@@ -161,8 +161,6 @@
 #define DKRT_FIT_BRIEF 32
 /* Bytes of DkrtFitRow.mem, with the NUL. */
 #define DKRT_FIT_MEM 8
-/* The bytes of the text page slot inside a core/ui menu (`dk_ui_menu`): its first word is the slot's own size, written by core/ui (this value), and the state of the page's scroll view follows. The package's `TextSlot` (dkrt-menu-list) must fit it, on the device and on a 64-bit host; the package refuses a smaller slot before it writes. */
-#define DKRT_UI_TEXT_SLOT_BYTES 104
 /* dkrt_ui_text_key / dkrt_ui_text_turn answer: the event is not the page's, the firmware's handler gets it. */
 #define DKRT_UI_TEXT_UNHANDLED 0
 /* dkrt_ui_text_key / dkrt_ui_text_turn answer: the page moved, draw it again. */
@@ -974,7 +972,10 @@ int32_t dkrt_aux_wait(void);
 /* Called by core/ui at the end of the SETTINGS rebuild (the `ui.settings_rows` hook of the system package): the package adds its rows to the stock menu `settings_menu` (the menu object the rebuild's hook gets) with dk_ui_stock_row. With no package, a package built before the hook, or a null hook entry, it does nothing: the stock menu stays as it is. */
 void dkrt_ui_settings_rows(uint8_t *settings_menu);
 
-/* Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE): the package's scroll view is made in `slot`, the text page slot of the menu, whose first word is its size in bytes (UI_TEXT_SLOT_BYTES). 0, or E_CONTRACT when the slot is null or smaller than the package's state (nothing is written then), or E_NOT_FOUND when there is no `ui.text_page` hook (no package: host and dev images only; a package on a device always has it, the boot refuses one without). core/ui refuses to make the page and logs it. Safe to call again. */
+/* Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE), before dkrt_ui_text_init: the bytes the package's page state needs, as the package's own build sizes it (so a device and a host each get their own size, and no number is kept in step by hand). core/ui gives each text page that many bytes, only for text pages, and writes the number into the slot's first word. 0 when there is no `ui.text_page` hook (no package: host and dev images only); core/ui then refuses the page. */
+uint32_t dkrt_ui_text_slot_bytes(void);
+
+/* Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE): the package's scroll view is made in `slot`, the text page slot of the menu, whose first word is its size in bytes (what dkrt_ui_text_slot_bytes answered). 0, or E_CONTRACT when the slot is null or smaller than the package's state (nothing is written then), or E_NOT_FOUND when there is no `ui.text_page` hook (no package: host and dev images only; a package on a device always has it, the boot refuses one without). core/ui refuses to make the page and logs it. Safe to call again. */
 int32_t dkrt_ui_text_init(uint8_t *slot);
 
 /* The page of `slot` is `count` rows and the screen holds `fit`: the top stays, kept valid. Safe on every draw. Does nothing for a slot the package refuses (size word) or with no hook. */

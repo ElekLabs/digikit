@@ -384,6 +384,15 @@ pub(crate) unsafe fn ui_record_name(owner: u32, out: *mut u8) -> i32 {
 
 // ---- the text page of core/ui ------------------------------------------------------------------------------------------------
 
+/// The bytes a text page's slot needs (`ui.text_page.slot_bytes`). Default: 0, no page can be made (no package: host and dev images only).
+pub(crate) unsafe fn ui_text_slot_bytes() -> u32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.slot_bytes(), 0)
+    } else {
+        0
+    }
+}
+
 /// Make the scroll of a text page in `slot` (`ui.text_page.init`). The package's refusal of the slot is `E_CONTRACT`; `E_NOT_FOUND` when there is no hook: no package, which
 /// only a host test or a dev image has, because `admit` refuses a package without it. There is no stock fallback: core/ui does not make the page.
 pub(crate) unsafe fn ui_text_init(slot: *mut u8) -> i32 {

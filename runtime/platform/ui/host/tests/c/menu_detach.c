@@ -295,7 +295,8 @@ void dt_text_new(int i, int rows)
     m->obj = calloc(1, 0x600);
     m->font = (uint8_t *)1;
     m->kind = K_TEXT;
-    *(uint32_t *)m->text = DKRT_UI_TEXT_SLOT_BYTES;
+    m->text = calloc(1, dkrt_ui_text_slot_bytes());
+    *(uint32_t *)m->text = dkrt_ui_text_slot_bytes();
     dkrt_ui_text_init((uint8_t *)m->text);
     m->sp = calloc(1, sizeof(shared_ptr));
     uint32_t end = (uint32_t)rows * 8;

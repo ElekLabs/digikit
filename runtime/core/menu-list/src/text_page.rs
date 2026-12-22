@@ -2,7 +2,7 @@
 //! rests at both ends, and the level knob moves it by the list's feel. The behaviour is the [`ScrollView`] of dkcontrols; this type adds the one decision core/ui needs, which events the page takes
 //! and which go to the firmware's own view handler (NO closes the page, the rest of the keys are the stock ones).
 
-use dkcontrols::{control_event, Control, ControlEvent, ScrollAction, ScrollView, TurnCurve};
+use dkcontrols::{control_event, Control, ControlEvent, ScrollAction, ScrollView};
 use dkrt_sdk::input::INPUT_KEY;
 
 /// What the page did with an event; the values are the `UI_TEXT_*` of `abi.toml`, which core/ui reads.
@@ -30,7 +30,7 @@ impl TextPage {
     /// A page of no rows, at its top.
     pub fn new() -> TextPage {
         TextPage {
-            scroll: ScrollView::new(TurnCurve::stock_list()),
+            scroll: ScrollView::new(),
         }
     }
 

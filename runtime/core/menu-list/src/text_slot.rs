@@ -1,9 +1,9 @@
-//! [`TextSlot`]: the scroll of a text page in the memory core/ui gives it. core/ui keeps one slot inside each menu record (`UI_TEXT_SLOT_BYTES` bytes, its first word the slot's own size) and calls
+//! [`TextSlot`]: the scroll of a text page in the memory core/ui gives it. core/ui keeps one slot per text page, of the bytes [`TextSlot::bytes`] answers (its first word the slot's own size) and calls
 //! the package's `ui.text_page` hook with the slot on every call; the package keeps no state, so the page is freed with the menu and there is nothing to leak or to forget. Every entry reads the size
 //! word first and refuses a slot that cannot hold a [`TextSlot`] before it reads or writes anything else.
 
 use crate::text_page::TextPage;
-use dkrt_sdk::{E_CONTRACT, OK, UI_TEXT_SLOT_BYTES, UI_TEXT_UNHANDLED};
+use dkrt_sdk::{E_CONTRACT, OK, UI_TEXT_UNHANDLED};
 
 /// The slot: its size word (written by core/ui) and the page.
 #[repr(C)]
@@ -12,12 +12,17 @@ pub struct TextSlot {
     page: TextPage,
 }
 
-// the slot of core/ui is at least this big on the device (32-bit) and on the 64-bit host that runs the tests
-const _: () = assert!(core::mem::size_of::<TextSlot>() <= UI_TEXT_SLOT_BYTES as usize);
-
 impl TextSlot {
-    /// The bytes a slot needs.
+    /// The bytes a slot needs, in this build's own layout: what core/ui asks (`ui.text_page.slot_bytes`) and gives, so the device and a 64-bit host each size their own.
     pub const BYTES: usize = core::mem::size_of::<TextSlot>();
+
+    /// [`Self::BYTES`] for the hook table.
+    ///
+    /// # Safety
+    /// Reads nothing: safe to call at any time.
+    pub unsafe extern "C" fn bytes() -> u32 {
+        Self::BYTES as u32
+    }
 
     /// The slot behind `p`, when `p` is not null, aligned, and its size word covers a `TextSlot`; otherwise `None` and nothing but that one word was read.
     ///

@@ -101,8 +101,16 @@ dk_ui_menu *dk_ui_menu_new(dk_ui *ui, const dk_ui_menu_desc *d)
                                                    : K_MENU;
     if (m->kind == K_TEXT) {
         /* the page's scroll is the package's (`ui.text_page`): no service, or a slot it refuses, is no page, and never a stock list with a hidden cursor in its place */
-        *(uint32_t *)m->text = DKRT_UI_TEXT_SLOT_BYTES;
-        int32_t made = dkrt_ui_text_init((uint8_t *)m->text);
+        uint32_t bytes = dkrt_ui_text_slot_bytes();
+        int32_t made = DKRT_E_NOT_FOUND; /* no package: no size */
+        if (bytes >= sizeof(uint32_t)) {
+            m->text = (uintptr_t *)ui_fw_new(bytes);
+            made = m->text ? DKRT_OK : DKRT_E_NOMEM;
+        }
+        if (made == DKRT_OK) {
+            *(uint32_t *)m->text = bytes;
+            made = dkrt_ui_text_init((uint8_t *)m->text);
+        }
         if (made != DKRT_OK) {
             ui_open_refused(owner, UI_OPEN_TEXT_PAGE, made);
             return 0;

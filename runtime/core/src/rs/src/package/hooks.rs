@@ -67,6 +67,7 @@ pub(crate) static HOOKS: PackageHooks = PackageHooks {
         settings_rows: Some(crate::package::menu::dk_app_settings_rows),
         record_name: Some(record_name),
         text_page: TextPageHooks {
+            slot_bytes: Some(dkrt_menu_list::TextSlot::bytes),
             init: Some(dkrt_menu_list::TextSlot::init),
             rows: Some(dkrt_menu_list::TextSlot::rows),
             to_top: Some(dkrt_menu_list::TextSlot::to_top),

@@ -39,12 +39,9 @@ struct dk_ui_menu {
     dk_ui_menu *panel; /* a list: its side panel */
     row *rows;
     int n, cap;
-    /* a text page: its scroll, in the package's hands (`ui.text_page`, dkrt_ui_text_*). The first word is the slot's size, written when the page is made; the package refuses a slot that is smaller than
-       its state before it writes. The state is freed with the menu: there is nothing else to free. */
-    uintptr_t text
-        [DKRT_UI_TEXT_SLOT_BYTES /
-         sizeof(
-             uintptr_t)]; /* pointer aligned: the package's state may hold pointer sized words (a host has 8 byte ones) */
+    /* a text page: its scroll, in the package's hands (`ui.text_page`, dkrt_ui_text_*), in memory only a text page has (null for the other kinds). The size is the package's own
+       (dkrt_ui_text_slot_bytes), written in the first word when the page is made; the package refuses a slot that is smaller than its state before it writes. It lives as long as the menu record. */
+    uintptr_t *text;
 };
 
 /* The rows of a menu object: its items vector (the CompactVerticalMenuView and VerticalMenuView share the Menu base). */

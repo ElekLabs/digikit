@@ -202,10 +202,12 @@ pub const UI_RECORD_NAME_SINCE: u16 = 4;
 pub const UI_TEXT_PAGE_SINCE: u16 = 10;
 
 /// The scroll of a text page (`DK_UI_TEXT_PAGE`), which core/ui keeps in a slot of its own menu record and the package works on (`dkrt_ui_text_*` of `abi.toml` are the core's thunks over these). The package keeps
-/// no state of its own: the slot is passed on every call. Each entry checks the slot's size word (`UI_TEXT_SLOT_BYTES` is what core/ui writes) before it reads or writes the slot.
+/// no state of its own: the slot is passed on every call. Each entry checks the slot's size word (what `slot_bytes` answered is what core/ui writes) before it reads or writes the slot.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct TextPageHooks {
+    /// The bytes the page state needs, as this build sizes it: core/ui gives a text page that many and writes it in the slot's first word.
+    pub slot_bytes: Option<unsafe extern "C" fn() -> u32>,
     /// Make the page in `slot`: 0, or `E_CONTRACT` for a null or too small slot (nothing is written then).
     pub init: Option<unsafe extern "C" fn(slot: *mut u8) -> i32>,
     /// The page is `count` rows and the screen holds `fit`; the top stays, kept valid.
@@ -223,7 +225,8 @@ pub struct TextPageHooks {
 impl TextPageHooks {
     /// Is every entry given? A package whose table has the group (`UI_TEXT_PAGE_SINCE`) must have all of them.
     pub fn is_complete(&self) -> bool {
-        self.init.is_some()
+        self.slot_bytes.is_some()
+            && self.init.is_some()
             && self.rows.is_some()
             && self.to_top.is_some()
             && self.top.is_some()

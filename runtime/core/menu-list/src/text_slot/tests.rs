@@ -25,7 +25,7 @@ fn slot(bytes: usize, size: u32) -> Slot {
 }
 
 fn page(count: u32, fit: u32) -> Slot {
-    let mut m = slot(UI_TEXT_SLOT_BYTES as usize, UI_TEXT_SLOT_BYTES);
+    let mut m = slot(TextSlot::BYTES, TextSlot::BYTES as u32);
     unsafe {
         assert_eq!(TextSlot::init(m.ptr()), OK);
         TextSlot::rows(m.ptr(), count, fit);
@@ -36,7 +36,7 @@ fn page(count: u32, fit: u32) -> Slot {
 #[test]
 fn a_too_small_slot_is_refused_before_anything_is_written() {
     for size in [0, 4, TextSlot::BYTES as u32 - 4] {
-        let mut m = slot(UI_TEXT_SLOT_BYTES as usize, size);
+        let mut m = slot(TextSlot::BYTES, size);
         let before = m.clone();
         let p = m.ptr();
         unsafe {
@@ -75,7 +75,7 @@ fn the_first_press_moves_the_page_and_it_rests_at_both_ends() {
     }
     assert_eq!(
         m.size_word(),
-        UI_TEXT_SLOT_BYTES,
+        TextSlot::BYTES as u32,
         "the size word is core/ui's: init and the calls leave it"
     );
 }

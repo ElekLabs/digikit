@@ -19,6 +19,15 @@ pub extern "C" fn dt_text_hook(on: i32) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn dkrt_ui_text_slot_bytes() -> u32 {
+    if present() {
+        TextSlot::BYTES as u32
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn dkrt_ui_text_init(slot: *mut u8) -> i32 {
     if present() {
         TextSlot::init(slot)

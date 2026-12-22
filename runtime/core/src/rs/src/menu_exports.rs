@@ -62,6 +62,12 @@ pub unsafe extern "C" fn dkrt_ui_settings_rows(settings_menu: *mut u8) {
     hooks::ui_settings_rows(settings_menu)
 }
 
+/// `dkrt_ui_text_slot_bytes()`: the bytes core/ui gives a text page (`ui.text_page.slot_bytes`).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_ui_text_slot_bytes() -> u32 {
+    hooks::ui_text_slot_bytes()
+}
+
 /// `dkrt_ui_text_init(slot)`: core/ui makes the scroll of a text page in the slot of its menu (`ui.text_page.init`).
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_ui_text_init(slot: *mut u8) -> i32 {
