@@ -61,3 +61,44 @@ pub unsafe extern "C" fn dkrt_record_name(owner: u32, out: *mut u8) -> i32 {
 pub unsafe extern "C" fn dkrt_ui_settings_rows(settings_menu: *mut u8) {
     hooks::ui_settings_rows(settings_menu)
 }
+
+/// `dkrt_ui_text_init(slot)`: core/ui makes the scroll of a text page in the slot of its menu (`ui.text_page.init`).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_ui_text_init(slot: *mut u8) -> i32 {
+    hooks::ui_text_init(slot)
+}
+
+/// `dkrt_ui_text_rows(slot, count, fit)`: the page is `count` rows and the screen holds `fit` (`ui.text_page.rows`).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_ui_text_rows(slot: *mut u8, count: u32, fit: u32) {
+    hooks::ui_text_rows(slot, count, fit)
+}
+
+/// `dkrt_ui_text_to_top(slot)`: back to the first row (`ui.text_page.to_top`).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_ui_text_to_top(slot: *mut u8) {
+    hooks::ui_text_to_top(slot)
+}
+
+/// `dkrt_ui_text_top(slot)`: the first row shown (`ui.text_page.top`).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_ui_text_top(slot: *const u8) -> u32 {
+    hooks::ui_text_top(slot)
+}
+
+/// `dkrt_ui_text_key(slot, now, key, flags)`: a firmware key for the page (`ui.text_page.key`).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_ui_text_key(slot: *mut u8, now: u32, key: u32, flags: u32) -> u32 {
+    hooks::ui_text_key(slot, now, key, flags)
+}
+
+/// `dkrt_ui_text_turn(slot, now, delta, coarse)`: a turn of the level encoder for the page (`ui.text_page.turn`).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_ui_text_turn(
+    slot: *mut u8,
+    now: u32,
+    delta: i32,
+    coarse: u32,
+) -> u32 {
+    hooks::ui_text_turn(slot, now, delta, coarse)
+}

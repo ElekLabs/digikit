@@ -43,6 +43,10 @@
 #define dk_make_sp det_make_sp
 #define dk_ui_view_keys det_view_keys
 #define dkrt_blocks det_blocks
+#define ui_open_refused det_open_refused
+#define ui_open_refused_drop_owner det_open_refused_drop_owner
+#define ui_refusals_first det_refusals_first
+#define ui_refusals_drop_owner det_refusals_drop_owner
 #define dkrt_ctx_owner det_ctx_owner
 #define dkrt_phase det_phase
 #define dkrt_poll_add det_poll_add
@@ -60,6 +64,8 @@ uint32_t det_sp_use(const shared_ptr *sp);
 #include "../../../src/menu_unload.c"
 #include "../../../src/menu_rows.c"
 #include "../../../src/menu_list.c"
+#include "../../../src/refusals.c"
+#include "../../../src/open_refused.c"
 #include "../../../src/menu.c"
 
 /* The owner handle of the core modules (owner_unload.c is not included: its unload observer reaches every owner of state of core/ui). */
@@ -137,12 +143,12 @@ static void det_close(void *ctx, void *menu)
 static const ui_menu_ops det_ops = {
     0, det_close, menu_ops_cut, menu_ops_unlink, menu_ops_retire, menu_ops_idle, menu_ops_release};
 
+void dt_text_hook(int on);
 void dt_reset(void)
 {
     for (int i = 0; i < DET_MENUS; i++) {
         if (menus[i]) {
             free(menus[i]->obj);
-            free(menus[i]->text);
             free(menus[i]->rows);
             free(menus[i]->sp);
             if (menus[i]->panel) {
@@ -156,6 +162,7 @@ void dt_reset(void)
         is_open[i] = 0;
     }
     memset(&det, 0, sizeof det);
+    dt_text_hook(1);
     value_a = 1;
     value_b = 3;
     memset(&g_menu_owners, 0, sizeof g_menu_owners);
@@ -288,8 +295,8 @@ void dt_text_new(int i, int rows)
     m->obj = calloc(1, 0x600);
     m->font = (uint8_t *)1;
     m->kind = K_TEXT;
-    m->text = calloc(1, ui_text_page_size());
-    ui_text_page_init(m->text);
+    *(uint32_t *)m->text = DKRT_UI_TEXT_SLOT_BYTES;
+    dkrt_ui_text_init((uint8_t *)m->text);
     m->sp = calloc(1, sizeof(shared_ptr));
     uint32_t end = (uint32_t)rows * 8;
     memcpy(m->obj + offsetof(CompactVerticalMenuView, items_end), &end, 4);
@@ -335,15 +342,6 @@ uint32_t dt_text_paint_cursor(void)
 void dt_text_set_cursor(int i, uint32_t row)
 {
     ((CompactVerticalMenuView *)menus[i]->obj)->cursor = row;
-}
-/* The release of the menu `i` as the owner table runs it, and whether the page's scroll block is still held. */
-void dt_text_release(int i)
-{
-    menu_ops_release(0, 1, menus[i]);
-}
-int dt_text_held(int i)
-{
-    return menus[i]->text != 0;
 }
 int dt_stock_encs(void)
 {
@@ -637,4 +635,12 @@ const uint8_t fw_name_cb_vt = 0;
 uint32_t dt_seen(int kind)
 {
     return seen[kind];
+}
+
+/* ---- a text page with no scroll service ------------------------------------------------------------------------------------- */
+/* dk_ui_menu_new of a DK_UI_TEXT_PAGE as the core's own menu: the page is refused (0) before any firmware object is made, and the refusal is logged. */
+dk_ui_menu *dt_text_open(void)
+{
+    static dk_ui_menu_desc d = {"PAGE", "PAGE", DK_UI_TEXT_PAGE};
+    return dk_ui_menu_new(dk_ui_core_handle(), &d);
 }

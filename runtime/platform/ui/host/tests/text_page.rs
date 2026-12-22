@@ -14,8 +14,10 @@ extern "C" {
     fn dt_text_cursor(i: c_int) -> u32;
     fn dt_text_paint_cursor() -> u32;
     fn dt_text_set_cursor(i: c_int, row: u32);
-    fn dt_text_release(i: c_int);
-    fn dt_text_held(i: c_int) -> c_int;
+    fn dt_text_hook(on: c_int);
+    fn dt_text_open() -> *const u8;
+    fn dt_events() -> c_int;
+    fn dt_event(i: c_int, word: c_int) -> u32;
     fn dt_stock_keys() -> c_int;
     fn dt_stock_encs() -> c_int;
 }
@@ -127,15 +129,27 @@ fn a_page_that_fits_does_not_move() {
 }
 
 #[test]
-fn releasing_the_menu_frees_the_page_once() {
-    let _g = page(9);
-    assert_eq!(unsafe { dt_text_held(0) }, 1);
-    unsafe { dt_text_release(0) };
-    assert_eq!(unsafe { dt_text_held(0) }, 0);
-    unsafe { dt_text_release(0) };
-    assert_eq!(
-        unsafe { dt_text_held(0) },
-        0,
-        "a second release does nothing more"
-    );
+fn a_text_page_with_no_scroll_service_is_refused_and_logged() {
+    let _g = session();
+    unsafe {
+        dt_reset();
+        dt_text_hook(0);
+        assert!(
+            dt_text_open().is_null(),
+            "no hook: no page, and no stock list in its place"
+        );
+        assert_eq!(dt_events(), 1, "the refusal is logged");
+        assert_eq!(dt_event(0, 0), u32::from(dkrt_sdk::logk::UI_OPEN_REFUSED));
+        assert_eq!(
+            dt_event(0, 2),
+            7,
+            "the call: a text page (UI_OPEN_TEXT_PAGE of refusals.h)"
+        );
+        assert_eq!(
+            dt_event(0, 3) as i32,
+            dkrt_sdk::E_NOT_FOUND,
+            "the reason the hook gave"
+        );
+        dt_text_hook(1);
+    }
 }

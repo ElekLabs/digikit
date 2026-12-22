@@ -7,6 +7,7 @@
 #include "dk_fw_menu.h"
 #include "dk_fw_string.h"
 #include "fw_view.h"
+#include "dkrt.h"
 
 #define CMP_FONT_AT 0x94 /* CompactVerticalMenuView: the font object itself */
 #define POP_PANEL_AT 0x380
@@ -38,8 +39,12 @@ struct dk_ui_menu {
     dk_ui_menu *panel; /* a list: its side panel */
     row *rows;
     int n, cap;
-    void *
-        text; /* a text page: its scroll position, the TextPage of text_page.h (made with the page) */
+    /* a text page: its scroll, in the package's hands (`ui.text_page`, dkrt_ui_text_*). The first word is the slot's size, written when the page is made; the package refuses a slot that is smaller than
+       its state before it writes. The state is freed with the menu: there is nothing else to free. */
+    uintptr_t text
+        [DKRT_UI_TEXT_SLOT_BYTES /
+         sizeof(
+             uintptr_t)]; /* pointer aligned: the package's state may hold pointer sized words (a host has 8 byte ones) */
 };
 
 /* The rows of a menu object: its items vector (the CompactVerticalMenuView and VerticalMenuView share the Menu base). */

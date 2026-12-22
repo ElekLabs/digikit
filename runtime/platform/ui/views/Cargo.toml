@@ -11,6 +11,4 @@ path = "src/lib.rs"
 [dependencies]
 dkrt-input-keys = { path = "../../input/keys" }
 dkrt-sdk = { path = "../../../core/sdk" }
-# the scroll view that a text page is (the one behaviour of a read-only page taller than the screen)
-dkcontrols = { path = "../../../../packages/dkcontrols" }
 dkheader = { path = "../../../../packages/dkheader" }

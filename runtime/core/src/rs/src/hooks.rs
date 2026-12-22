@@ -7,9 +7,11 @@
 
 use core::ptr::{addr_of, read_volatile, write_volatile};
 use dkrt_abi::hooks::{DspArea, ModuleExtra, PackageHooks, CMD_NONE, NO_MODULE, NO_OVERLAY};
-use dkrt_sdk::sel::Record;
 use dkrt_sdk::proto::{E_PROTO, E_STATE};
-use dkrt_sdk::{DkrtFitOut, DkrtFx, DkrtLive, DkrtModuleHeader, DkrtPool, DkrtScan, E_CONTRACT, E_NOT_FOUND, OK};
+use dkrt_sdk::sel::Record;
+use dkrt_sdk::{
+    DkrtFitOut, DkrtFx, DkrtLive, DkrtModuleHeader, DkrtPool, DkrtScan, E_CONTRACT, E_NOT_FOUND, OK,
+};
 
 /// What a core with no package holds: no entry is given, so each caller answers with its documented default. `Option<fn>` is its null pointer when `None`, so the
 /// all-zero table is the empty one.
@@ -33,12 +35,27 @@ fn table() -> &'static PackageHooks {
     unsafe { &*read_volatile(addr_of!(INSTALLED)) }
 }
 
+/// Does the core accept `table`, from a package built against resident table minor `built_minor`? The hooks that are mandatory from a table minor on (`UI_TEXT_PAGE_SINCE`) must be given: a package built
+/// before, or with an entry missing, is refused with the text that goes in the log, and the boot runs core-only (`PackageIncompatible`). Nothing is installed here: `install` is the call that does.
+pub(crate) fn admit(table: &PackageHooks, built_minor: u16) -> Result<(), &'static [u8]> {
+    if built_minor < dkrt_abi::hooks::UI_TEXT_PAGE_SINCE {
+        return Err(b"package: built before the text page hook\0");
+    }
+    if !table.ui.text_page.is_complete() {
+        return Err(b"package: text page hook incomplete\0");
+    }
+    Ok(())
+}
+
 /// Host tests: the package of this binary gets the resident table and gives its hooks, as `boot::run` does for the package stage 1 placed (`FakeBootEnv::start_package`). A table
 /// the package refuses (`dkrt_abi::resident::check`) is logged with its reason and no hooks are installed.
 #[cfg(test)]
 pub(crate) unsafe fn attach_package(table: &'static dkrt_abi::resident::ResidentTable) {
     match crate::package::attach(table) {
-        Ok(hooks) => install(hooks, dkrt_abi::resident::RESIDENT_MINOR),
+        Ok(hooks) => match admit(hooks, dkrt_abi::resident::RESIDENT_MINOR) {
+            Ok(()) => install(hooks, dkrt_abi::resident::RESIDENT_MINOR),
+            Err(why) => crate::state::log_at(dkrt_sdk::logk::L_ERROR as u32, why.as_ptr(), 0),
+        },
         Err(why) => crate::stage1::log_refusal(&why),
     }
 }
@@ -75,6 +92,12 @@ macro_rules! call {
             None => $default,
         }
     };
+    ($group:ident . $sub:ident . $hook:ident ( $($arg:expr),* ), $default:expr) => {
+        match table().$group.$sub.$hook {
+            Some(f) => f($($arg),*),
+            None => $default,
+        }
+    };
 }
 
 // ---- boot ----------------------------------------------------------------------------------------------------------------
@@ -86,7 +109,14 @@ pub(crate) unsafe fn boot_safe() {
 
 /// Read the file of each module of the selection (the head `rec` and the paths `selection` holds past it) and keep its header table. Default: no tables.
 pub(crate) unsafe fn boot_read_tables(rec: &Record, selection: &dkrt_abi::boot_paths::BootPaths) {
-    call!(boot.read_tables(rec as *const Record as *const u8, selection.tail(), selection.count() as u32), ())
+    call!(
+        boot.read_tables(
+            rec as *const Record as *const u8,
+            selection.tail(),
+            selection.count() as u32
+        ),
+        ()
+    )
 }
 
 /// Search the card for the providers the selection `count` modules long needs. Default: none.
@@ -96,7 +126,14 @@ pub(crate) unsafe fn boot_find_providers(count: usize) {
 
 /// The package manager's load of the selection. Default: nothing is loaded, every module stays as `boot::run` left it.
 pub(crate) unsafe fn boot_load(rec: &Record, selection: &dkrt_abi::boot_paths::BootPaths) {
-    call!(boot.load(rec as *const Record as *const u8, selection.tail(), selection.count() as u32), ())
+    call!(
+        boot.load(
+            rec as *const Record as *const u8,
+            selection.tail(),
+            selection.count() as u32
+        ),
+        ()
+    )
 }
 
 // ---- tick ----------------------------------------------------------------------------------------------------
@@ -124,13 +161,31 @@ pub(crate) unsafe fn command_registered(cmd: u8) -> bool {
 }
 
 /// Run the built-in command `cmd` of the package. Default: `E_PROTO`, a command the core does not know.
-pub(crate) unsafe fn command_run(cmd: u8, seq: u32, buf: *mut u8, body: *const u8, blen: usize) -> i32 {
-    call!(command.run(cmd as u32, seq, buf, body, blen as u32), E_PROTO)
+pub(crate) unsafe fn command_run(
+    cmd: u8,
+    seq: u32,
+    buf: *mut u8,
+    body: *const u8,
+    blen: usize,
+) -> i32 {
+    call!(
+        command.run(cmd as u32, seq, buf, body, blen as u32),
+        E_PROTO
+    )
 }
 
 /// Run the command a module registered; `out` takes the reply body. The length written, or a negative status. Default: `E_PROTO`.
-pub(crate) unsafe fn command_run_registered(cmd: u8, seq: u32, body: *const u8, blen: usize, out: *mut u8) -> i32 {
-    call!(command.run_registered(cmd as u32, seq, body, blen as u32, out), E_PROTO)
+pub(crate) unsafe fn command_run_registered(
+    cmd: u8,
+    seq: u32,
+    body: *const u8,
+    blen: usize,
+    out: *mut u8,
+) -> i32 {
+    call!(
+        command.run_registered(cmd as u32, seq, body, blen as u32, out),
+        E_PROTO
+    )
 }
 
 // ---- modules -------------------------------------------------------------------------------------------------------------
@@ -175,7 +230,12 @@ pub(crate) unsafe fn scan_reads() -> u32 {
 }
 
 /// `dkrt_fit`. Default: `E_NOT_FOUND`; `out` is not written.
-pub(crate) unsafe fn fit(entries: *const DkrtScan, n: u32, ticked: *const u8, out: *mut DkrtFitOut) -> i32 {
+pub(crate) unsafe fn fit(
+    entries: *const DkrtScan,
+    n: u32,
+    ticked: *const u8,
+    out: *mut DkrtFitOut,
+) -> i32 {
     call!(menu.fit(entries, n, ticked, out), E_NOT_FOUND)
 }
 
@@ -191,7 +251,19 @@ pub(crate) unsafe fn live(op: u32, path: *const u8) -> i32 {
 
 /// `dkrt_live_state`. Default: an idle job (all words 0).
 pub(crate) unsafe fn live_state(out: *mut DkrtLive) {
-    call!(menu.live_state(out), *out = DkrtLive { phase: 0, result: OK, step: 0, unloaded: 0, op: 0, serial: 0, done_serial: 0, done_result: OK })
+    call!(
+        menu.live_state(out),
+        *out = DkrtLive {
+            phase: 0,
+            result: OK,
+            step: 0,
+            unloaded: 0,
+            op: 0,
+            serial: 0,
+            done_serial: 0,
+            done_result: OK
+        }
+    )
 }
 
 // ---- diagnostics ---------------------------------------------------------------------------------------------------------
@@ -237,7 +309,17 @@ pub(crate) unsafe fn settings_opened(rec: usize) {
 
 /// The overlay's value of `key` for module `id`, or `None` when it has no say. Default: no overlay.
 pub(crate) unsafe fn overlay_get(id: &[u8], key: &[u8], buf: &mut [u8]) -> Option<i32> {
-    let r = call!(settings.overlay_get(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32, buf.as_mut_ptr(), buf.len() as u32), NO_OVERLAY);
+    let r = call!(
+        settings.overlay_get(
+            id.as_ptr(),
+            id.len() as u32,
+            key.as_ptr(),
+            key.len() as u32,
+            buf.as_mut_ptr(),
+            buf.len() as u32
+        ),
+        NO_OVERLAY
+    );
     if r == NO_OVERLAY {
         None
     } else {
@@ -247,12 +329,25 @@ pub(crate) unsafe fn overlay_get(id: &[u8], key: &[u8], buf: &mut [u8]) -> Optio
 
 /// The overlay takes a put: `OK` or its refusal. Default: `OK`.
 pub(crate) unsafe fn overlay_put(id: &[u8], key: &[u8], value: &[u8]) -> i32 {
-    call!(settings.overlay_put(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32, value.as_ptr(), value.len() as u32), OK)
+    call!(
+        settings.overlay_put(
+            id.as_ptr(),
+            id.len() as u32,
+            key.as_ptr(),
+            key.len() as u32,
+            value.as_ptr(),
+            value.len() as u32
+        ),
+        OK
+    )
 }
 
 /// The overlay takes a remove: `OK` or its refusal. Default: `OK`.
 pub(crate) unsafe fn overlay_remove(id: &[u8], key: &[u8]) -> i32 {
-    call!(settings.overlay_remove(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32), OK)
+    call!(
+        settings.overlay_remove(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32),
+        OK
+    )
 }
 
 // ---- providers -----------------------------------------------------------------------------------------------------------
@@ -284,6 +379,65 @@ pub(crate) unsafe fn ui_record_name(owner: u32, out: *mut u8) -> i32 {
         call!(ui.record_name(owner, out), E_NOT_FOUND)
     } else {
         E_NOT_FOUND
+    }
+}
+
+// ---- the text page of core/ui ------------------------------------------------------------------------------------------------
+
+/// Make the scroll of a text page in `slot` (`ui.text_page.init`). The package's refusal of the slot is `E_CONTRACT`; `E_NOT_FOUND` when there is no hook: no package, which
+/// only a host test or a dev image has, because `admit` refuses a package without it. There is no stock fallback: core/ui does not make the page.
+pub(crate) unsafe fn ui_text_init(slot: *mut u8) -> i32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.init(slot), E_NOT_FOUND)
+    } else {
+        E_NOT_FOUND
+    }
+}
+
+/// The page of `slot` is `count` rows and the screen holds `fit`. Default: nothing.
+pub(crate) unsafe fn ui_text_rows(slot: *mut u8, count: u32, fit: u32) {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.rows(slot, count, fit), ())
+    }
+}
+
+/// Back to the first row. Default: nothing.
+pub(crate) unsafe fn ui_text_to_top(slot: *mut u8) {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.to_top(slot), ())
+    }
+}
+
+/// The first row shown. Default: 0.
+pub(crate) unsafe fn ui_text_top(slot: *const u8) -> u32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.top(slot), 0)
+    } else {
+        0
+    }
+}
+
+/// A key for the page. Default: `UI_TEXT_UNHANDLED`.
+pub(crate) unsafe fn ui_text_key(slot: *mut u8, now: u32, key: u32, flags: u32) -> u32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(
+            ui.text_page.key(slot, now, key, flags),
+            dkrt_sdk::UI_TEXT_UNHANDLED
+        )
+    } else {
+        dkrt_sdk::UI_TEXT_UNHANDLED
+    }
+}
+
+/// A turn of the level encoder for the page. Default: `UI_TEXT_UNHANDLED`.
+pub(crate) unsafe fn ui_text_turn(slot: *mut u8, now: u32, delta: i32, coarse: u32) -> u32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(
+            ui.text_page.turn(slot, now, delta, coarse),
+            dkrt_sdk::UI_TEXT_UNHANDLED
+        )
+    } else {
+        dkrt_sdk::UI_TEXT_UNHANDLED
     }
 }
 

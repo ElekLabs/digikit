@@ -12,7 +12,6 @@
 #include "menu_unload.h"
 #include "dkrt.h"
 #include "owner_call.h"
-#include "text_page.h"
 #include "view_pool.h"
 
 /* The key ids of the firmware's key events (the id at +0xc of the event): the device's `[input.keys]` (YES, LEVEL_PUSH as the second YES, NO, RIGHT) and `[input.key_flags]`, in the per-device object src/keys/<dev>.s. */
@@ -59,7 +58,7 @@ static dk_ui_menu *text_menu_of(const uint8_t *obj)
     return m && m->d ? m : 0;
 }
 
-/* A text page is a scroll view: its top row is the page's own (ui_text_page_*), written into the stock view's scroll word for the stock paint, which draws the rows from there. The stock paint
+/* A text page is a scroll view: its top row is the page's own (dkrt_ui_text_*), written into the stock view's scroll word for the stock paint, which draws the rows from there. The stock paint
    (DT2 0x4011a234, DN2 0x4011bba8) reads the scroll word through the vtable getter at +0x38 and highlights the window row that the cursor getter at +0x3c names (Menu +0x18); the page has
    no selection, so the cursor names no row for the length of that one call and is put back after it. The stock key handler (DT2 0x4011a660) reads the selection (getter +0x24), never the
    cursor. docs/findings/231-text-page-stock-paint.md. */
@@ -70,8 +69,9 @@ static void text_paint(uint8_t *view, uint8_t *canvas)
     CompactVerticalMenuView *v = (CompactVerticalMenuView *)obj;
     uint32_t cursor = v->cursor;
     if (m) {
-        ui_text_page_rows(m->text, (uint32_t)ui_menu_rows_of(obj), DK_LIST_SETTINGS_VISIBLE);
-        v->scroll = ui_text_page_top(m->text);
+        dkrt_ui_text_rows((uint8_t *)m->text, (uint32_t)ui_menu_rows_of(obj),
+                          DK_LIST_SETTINGS_VISIBLE);
+        v->scroll = dkrt_ui_text_top((const uint8_t *)m->text);
         v->cursor = TEXT_NO_CURSOR;
     }
     ((void (*)(uint8_t *, uint8_t *))g_text_stock_paint)(view, canvas);
@@ -82,12 +82,12 @@ static void text_paint(uint8_t *view, uint8_t *canvas)
 static uint32_t text_key(uint8_t *view, uint8_t *ev)
 {
     dk_ui_menu *m = text_menu_of(view - VIEW_AT);
-    uint32_t step = m ? ui_text_page_key(m->text, dkrt_blocks(), ui_key_of_code(read_u32(ev + 0xc)),
-                                         read_u32(ev + 0x10))
-                      : UI_TEXT_UNHANDLED;
-    if (step == UI_TEXT_MOVED)
+    uint32_t step = m ? dkrt_ui_text_key((uint8_t *)m->text, dkrt_blocks(),
+                                         ui_key_of_code(read_u32(ev + 0xc)), read_u32(ev + 0x10))
+                      : DKRT_UI_TEXT_UNHANDLED;
+    if (step == DKRT_UI_TEXT_MOVED)
         ui_menu_invalidate(m);
-    if (step != UI_TEXT_UNHANDLED)
+    if (step != DKRT_UI_TEXT_UNHANDLED)
         return 1;
     return ((uint32_t (*)(uint8_t *, uint8_t *))g_text_stock_key)(view, ev);
 }
@@ -96,13 +96,13 @@ static uint32_t text_key(uint8_t *view, uint8_t *ev)
 static uint32_t text_enc(uint8_t *view, uint8_t *ev)
 {
     dk_ui_menu *m = text_menu_of(view - ENC_AT);
-    uint32_t step = UI_TEXT_UNHANDLED;
+    uint32_t step = DKRT_UI_TEXT_UNHANDLED;
     if (m && read_u32(ev + 0xc) == ENC_LEVEL)
-        step = ui_text_page_turn(m->text, dkrt_blocks(), (int32_t)read_u32(ev + 0x10),
+        step = dkrt_ui_text_turn((uint8_t *)m->text, dkrt_blocks(), (int32_t)read_u32(ev + 0x10),
                                  ((const uint8_t *)ev)[0x14] != 0);
-    if (step == UI_TEXT_MOVED)
+    if (step == DKRT_UI_TEXT_MOVED)
         ui_menu_invalidate(m);
-    if (step != UI_TEXT_UNHANDLED)
+    if (step != DKRT_UI_TEXT_UNHANDLED)
         return 1;
     return ((uint32_t (*)(uint8_t *, uint8_t *))g_text_stock_enc)(view, ev);
 }

@@ -1,11 +1,11 @@
-//! [`TextPage`]: the one owner of the scroll position of a read-only text page (`DK_UI_TEXT_PAGE`). A page is a scroll view, never a list with a hidden cursor: the first step moves the page, it
+//! [`TextPage`]: the one owner of the scroll position of a read-only text page (`DK_UI_TEXT_PAGE`), in the system package (the one copy of the scroll view). A page is a scroll view, never a list with a hidden cursor: the first step moves the page, it
 //! rests at both ends, and the level knob moves it by the list's feel. The behaviour is the [`ScrollView`] of dkcontrols; this type adds the one decision core/ui needs, which events the page takes
 //! and which go to the firmware's own view handler (NO closes the page, the rest of the keys are the stock ones).
 
 use dkcontrols::{control_event, Control, ControlEvent, ScrollAction, ScrollView, TurnCurve};
 use dkrt_sdk::input::INPUT_KEY;
 
-/// What the page did with an event; the values are `text_page.h`'s `UI_TEXT_*`.
+/// What the page did with an event; the values are the `UI_TEXT_*` of `abi.toml`, which core/ui reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum TextStep {
@@ -17,6 +17,11 @@ pub enum TextStep {
     Consumed = 2,
 }
 
+const _: () = assert!(TextStep::Unhandled as u32 == dkrt_sdk::UI_TEXT_UNHANDLED);
+const _: () = assert!(TextStep::Moved as u32 == dkrt_sdk::UI_TEXT_MOVED);
+const _: () = assert!(TextStep::Consumed as u32 == dkrt_sdk::UI_TEXT_CONSUMED);
+
+/// The scroll state of one text page. The package keeps no page of its own: core/ui keeps this in a slot of the menu record ([`crate::TextSlot`]) and passes the slot on every call.
 pub struct TextPage {
     scroll: ScrollView,
 }

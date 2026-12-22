@@ -13,9 +13,11 @@
 #include "fw_view.h"
 #include "menu.h"
 #include "menu_unload.h"
+#include "open_refused.h"
+#include "refusals.h"
+#include "dkrt.h"
 #include "owner_call.h"
 #include "owner_unload.h"
-#include "text_page.h"
 
 void ui_menu_invalidate(dk_ui_menu *m)
 {
@@ -58,10 +60,6 @@ static int build_menu(dk_ui_menu *m, const dk_ui_menu_desc *d)
         m->obj = obj;
         m->font = vmv_font();
         if (m->kind == K_TEXT) {
-            m->text = ui_fw_new(ui_text_page_size());
-            if (!m->text)
-                goto fail;
-            ui_text_page_init(m->text);
             *(dk_ui_menu **)(obj + TEXT_EXT_AT) = m;
             if (!ui_text_vtable_own(obj))
                 goto fail;
@@ -101,6 +99,15 @@ dk_ui_menu *dk_ui_menu_new(dk_ui *ui, const dk_ui_menu_desc *d)
     m->kind = d->flags & (DK_UI_LIST | DK_UI_WIDE) ? K_LIST
               : d->flags & DK_UI_TEXT_PAGE         ? K_TEXT
                                                    : K_MENU;
+    if (m->kind == K_TEXT) {
+        /* the page's scroll is the package's (`ui.text_page`): no service, or a slot it refuses, is no page, and never a stock list with a hidden cursor in its place */
+        *(uint32_t *)m->text = DKRT_UI_TEXT_SLOT_BYTES;
+        int32_t made = dkrt_ui_text_init((uint8_t *)m->text);
+        if (made != DKRT_OK) {
+            ui_open_refused(owner, UI_OPEN_TEXT_PAGE, made);
+            return 0;
+        }
+    }
     if (!build_menu(m, d))
         return 0; /* the partly built objects stay: the firmware heap is not given back */
     /* the menu keeps d, its fill and its arg until its owner unloads: menu_detach cuts them off then */
@@ -116,7 +123,7 @@ void ui_menu_refill(dk_ui_menu *m, int top)
         return;
     int sel = top ? 0 : (int)((CompactVerticalMenuView *)m->obj)->selected;
     if (m->kind == K_TEXT && top)
-        ui_text_page_to_top(m->text); /* a text page opens at its first row */
+        dkrt_ui_text_to_top((uint8_t *)m->text); /* a text page opens at its first row */
     dk_fw_menu_clear_items(m->obj);
     m->n = 0;
     m->filling = 1;

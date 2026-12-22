@@ -156,6 +156,14 @@ pub const FIT_REASON: usize = 40;
 pub const FIT_BRIEF: usize = 32;
 /// Bytes of DkrtFitRow.mem, with the NUL.
 pub const FIT_MEM: usize = 8;
+/// The bytes of the text page slot inside a core/ui menu (`dk_ui_menu`): its first word is the slot's own size, written by core/ui (this value), and the state of the page's scroll view follows. The package's `TextSlot` (dkrt-menu-list) must fit it, on the device and on a 64-bit host; the package refuses a smaller slot before it writes.
+pub const UI_TEXT_SLOT_BYTES: u32 = 104;
+/// dkrt_ui_text_key / dkrt_ui_text_turn answer: the event is not the page's, the firmware's handler gets it.
+pub const UI_TEXT_UNHANDLED: u32 = 0;
+/// dkrt_ui_text_key / dkrt_ui_text_turn answer: the page moved, draw it again.
+pub const UI_TEXT_MOVED: u32 = 1;
+/// dkrt_ui_text_key / dkrt_ui_text_turn answer: the page took the event and nothing moved (an end of the page).
+pub const UI_TEXT_CONSUMED: u32 = 2;
 /// Paths of the saved selection in the v1 card format (`[limits.format] sel_v1_paths` of sdk/sdk.toml).
 pub const SEL_V1_PATHS: usize = 8;
 /// Paths a saved selection holds in all (`[limits.max] selection_paths` of sdk/sdk.toml): the first `SEL_V1_PATHS` in the head record, the rest in a tail file.
@@ -995,6 +1003,24 @@ pub mod sig {
 
     /// Called by core/ui at the end of the SETTINGS rebuild (the `ui.settings_rows` hook of the system package): the package adds its rows to the stock menu `settings_menu` (the menu object the rebuild's hook gets) with dk_ui_stock_row. With no package, a package built before the hook, or a null hook entry, it does nothing: the stock menu stays as it is.
     pub type dkrt_ui_settings_rows = unsafe extern "C" fn(settings_menu: *mut u8);
+
+    /// Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE): the package's scroll view is made in `slot`, the text page slot of the menu, whose first word is its size in bytes (UI_TEXT_SLOT_BYTES). 0, or E_CONTRACT when the slot is null or smaller than the package's state (nothing is written then), or E_NOT_FOUND when there is no `ui.text_page` hook (no package: host and dev images only; a package on a device always has it, the boot refuses one without). core/ui refuses to make the page and logs it. Safe to call again.
+    pub type dkrt_ui_text_init = unsafe extern "C" fn(slot: *mut u8) -> i32;
+
+    /// The page of `slot` is `count` rows and the screen holds `fit`: the top stays, kept valid. Safe on every draw. Does nothing for a slot the package refuses (size word) or with no hook.
+    pub type dkrt_ui_text_rows = unsafe extern "C" fn(slot: *mut u8, count: u32, fit: u32);
+
+    /// The page of `slot` goes back to its first row.
+    pub type dkrt_ui_text_to_top = unsafe extern "C" fn(slot: *mut u8);
+
+    /// The first row shown by the page of `slot` (0 for a slot the package refuses or with no hook).
+    pub type dkrt_ui_text_top = unsafe extern "C" fn(slot: *const u8) -> u32;
+
+    /// A firmware key for the page of `slot`: `key` the logical key of its panel code, `flags` the event's flag word, `now` the block clock. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED.
+    pub type dkrt_ui_text_key = unsafe extern "C" fn(slot: *mut u8, now: u32, key: u32, flags: u32) -> u32;
+
+    /// A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED.
+    pub type dkrt_ui_text_turn = unsafe extern "C" fn(slot: *mut u8, now: u32, delta: i32, coarse: u32) -> u32;
 
     /// Called by core/ui: the name of the loaded record `owner` (the number `dkrt_ctx_owner` gave: a content module or a service file) into `out`, 32 bytes, NUL padded, as the file's header has it. core/ui keys the SETTINGS rows of an owner by it. OK, or E_NOT_FOUND for a record that is not loaded, with no package, or with a package built before the entry.
     pub type dkrt_record_name = unsafe extern "C" fn(owner: u32, out: *mut u8) -> i32;
