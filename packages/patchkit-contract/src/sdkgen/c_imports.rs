@@ -98,7 +98,10 @@ fn service_h(svc: &str, imps: &[(&Import, Option<Sig>)]) -> Option<String> {
 /// `imports.h` and the headers below it: (path relative to the repository root, text).
 pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     let imps = imports(sdk)?;
-    let mut out = vec![(format!("sdk/include/{}", include_path("handles")), handles_h(sdk)?)];
+    let mut out = vec![(
+        format!("sdk/include/{}", include_path("handles")),
+        handles_h(sdk)?,
+    )];
     let mut includes = String::from("#include <dk/shared/handles.h>\n");
     // the services of `[handle] services` (the runtime's and the older ones), then the services of a manifest (`[[service]]`): a service file's imports are in the header too
     let manifest = sdk

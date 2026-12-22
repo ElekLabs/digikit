@@ -22,6 +22,7 @@ pub mod actions;
 pub mod bindings;
 pub mod chords;
 pub use dkrt_sdk::{key_pair, key_range};
+pub mod page;
 pub mod query;
 pub mod shortcuts;
 pub mod subscription;

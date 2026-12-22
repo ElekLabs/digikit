@@ -11,7 +11,6 @@ import { FIRMWARE, FULL_TIER, describeOn } from '@digi/regression/runtime/device
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import {
   diffSlot,
-  dynType,
   panelKey,
   pattern0Changes,
   slotImage,
@@ -22,6 +21,7 @@ import {
   trackType,
   typeAt,
 } from '@digi/regression/runtime/project-kit.ts';
+import { dynType } from '@digi/regression/runtime/machine-type.ts';
 import { cardAfter } from '@digi/regression/runtime/write-safety.ts';
 
 /**

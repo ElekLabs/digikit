@@ -24,7 +24,11 @@ impl ViewPool {
                 return true;
             };
             let func = fw.key_down(keys::FUNC);
-            view.desc().call_input(fw, view.owner(), &InputEvent::encoder(encoder, delta, coarse, func));
+            view.desc().call_input(
+                fw,
+                view.owner(),
+                &InputEvent::encoder(encoder, delta, coarse, func),
+            );
         }
         true
     }

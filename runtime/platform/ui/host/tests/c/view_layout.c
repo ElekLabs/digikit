@@ -75,7 +75,27 @@ size_t lay_firmware(int field)
         return offsetof(ui_view_fw, key_down);
     case 11:
         return offsetof(ui_view_fw, enter);
-    default:
+    case 12:
         return offsetof(ui_view_fw, leave);
+    default:
+        return offsetof(ui_view_fw, top_view);
+    }
+}
+
+size_t lay_top_page(int field)
+{
+    switch (field) {
+    case 0:
+        return sizeof(ui_top_page);
+    case 1:
+        return offsetof(ui_top_page, owner);
+    case 2:
+        return offsetof(ui_top_page, id);
+    case 3:
+        return offsetof(ui_top_page, chords);
+    case 4:
+        return offsetof(ui_top_page, chord_count);
+    default:
+        return offsetof(ui_top_page, modal);
     }
 }

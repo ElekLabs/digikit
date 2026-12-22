@@ -41,7 +41,24 @@ static void selection_block_scrolling(const dk_canvas *c)
     dk_selection_block_draw(&box.canvas, "A:002", "SNRE", name, &state, &style);
 }
 
+/* a top line longer than the block: the right text stays whole, the left text is cut by whole characters to the room that is left (a gap kept), and does not reach it */
+static void selection_block_top_long(const dk_canvas *c)
+{
+    block_with(c, "TAKEN BY A LONG MODULE NAME", "STOCK", "NEXT TRACK", 0, 0);
+}
+/* a long top line with no right text: the left text takes the whole top line, cut at the block's right margin */
+static void selection_block_top_long_alone(const dk_canvas *c)
+{
+    block_with(c, "KEYS HELD BY A LONG MODULE NAME", 0, "NEXT TRACK", 0, 0);
+}
+
 static const dk_story selection_block_stories[] = {
+    {"selection-block-top-long", selection_block_top_long, 0,
+     "a top line longer than the block (the left text \"TAKEN BY ...\"): the right text keeps its width and the left text is cut by whole characters to the room left, with a gap, never overflowing",
+     DK_STORY_PAGE},
+    {"selection-block-top-long-alone", selection_block_top_long_alone, 0,
+     "a long left text and no right text: it fills the top line and is cut at the block's right margin",
+     DK_STORY_PAGE},
     {"selection-block-showcase", selection_block_showcase, 0,
      "the tall selected item of the preset browser: the bank and slot at the left and the category at the right of the top line in the small font, the name in the large font below",
      DK_STORY_PAGE},
