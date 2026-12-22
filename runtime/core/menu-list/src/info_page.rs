@@ -2,7 +2,7 @@
 
 use crate::info::{self, InfoFacts, InfoRow, MAX_ROWS};
 use crate::ModuleEntry;
-use dkcontrols::{Control, ControlEvent, ScrollAction, ScrollView, TurnCurve};
+use dkcontrols::{Control, ControlEvent, ScrollAction, ScrollView};
 
 pub(crate) struct InfoPage {
     open: bool,
@@ -25,7 +25,7 @@ impl InfoPage {
             open: false,
             rows: [InfoRow::BLANK; MAX_ROWS],
             count: 0,
-            scroll: ScrollView::new(TurnCurve::stock_list()),
+            scroll: ScrollView::new(),
         }
     }
 

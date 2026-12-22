@@ -88,7 +88,8 @@ impl Browser {
 
     // compares, not a `match`: see `list_input`
     fn main_input(&mut self, now: u32, event: &ControlEvent) -> BrowserAction {
-        let action = self.side.handle(event);
+        let has_row = self.list.visible(self.cursor.selected()).is_some();
+        let action = self.side.handle_with(event, has_row);
         if action == PanelAction::Open(PanelSide::Left) {
             self.panel.reset(&self.list);
             BrowserAction::Consumed
@@ -104,11 +105,10 @@ impl Browser {
         }
     }
 
-    /// RIGHT: the actions of the module under the cursor. A list with no row has none, so the panel does not open.
+    /// RIGHT opened the panel, so a row is under the cursor: its actions.
     fn open_actions(&mut self) {
-        match self.list.visible(self.cursor.selected()) {
-            Some(e) => self.actions.show(e.ticked()),
-            None => self.side = SidePanel::new(true, true),
+        if let Some(e) = self.list.visible(self.cursor.selected()) {
+            self.actions.show(e.ticked());
         }
     }
 
@@ -136,7 +136,7 @@ impl Browser {
             return BrowserAction::Consumed;
         };
         // a chosen action leaves the panel, as a stock action does
-        self.side = SidePanel::new(true, true);
+        self.side.close();
         let row = self.cursor.selected();
         if action == Action::Toggle {
             BrowserAction::Picked(row)

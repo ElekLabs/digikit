@@ -3,8 +3,7 @@
 
 use dkcontrols::{ControlEvent, ListAction, ListCursor, TurnCurve};
 
-const ROWS_ON_SCREEN: usize = 8;
-const SENSITIVITY: i32 = 16;
+use crate::panel::{ROWS_ON_SCREEN, SENSITIVITY};
 
 /// What a row of the panel asks for, on the module under the cursor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

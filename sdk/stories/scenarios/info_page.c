@@ -1,17 +1,15 @@
 /* Scenario: the INFO page (a scroll view) under key script (script.h). The behaviour is the real ScrollView of dkcontrols over the 9 rows of a module's INFO page with the rows the screen holds (info_screen_fit, the one the device asks) (the page of the digikit menu,
    runtime/core/menu-list info_page.rs); the frames draw it with the view's own function (info_screen.c, defined by menu_proposed.c). Script: UP at the top is taken and nothing moves, the first DOWN moves the
-   page a row (no dead zone), the second reaches the last position (9 rows, 7 on screen), further DOWN is taken and the page stays, FUNC + UP moves a whole screen back to the top. */
+   page a row (no dead zone), the second reaches the last position (9 rows, 7 on screen), a further DOWN is taken and the page stays, FUNC + UP moves a whole screen back to the top. */
 #include <dk/ui/ui.h>
 #include "../../../runtime/apps/digikit-menu/src/info_screen.h"
 #include "../script.h"
 #include "../stories.h"
 
-enum { INFO_ROWS = 9, INFO_STEPS = 7 };
+enum { INFO_ROWS = 9, INFO_STEPS = 5 };
 
 static const dk_story_step info_steps[INFO_STEPS] = {
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_UP, DK_STORY_PRESS, 0, 0}, 0},
-    {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_DOWN, DK_STORY_PRESS, 0, 0}, 0},
-    {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_DOWN, DK_STORY_PRESS, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_DOWN, DK_STORY_PRESS, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_DOWN, DK_STORY_PRESS, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_DOWN, DK_STORY_PRESS, 0, 0}, 0},
@@ -55,15 +53,11 @@ static void info_page_scenario_3(const dk_canvas *c)
 }
 static void info_page_scenario_4(const dk_canvas *c)
 {
-    info_page_frame(c, 5);
+    info_page_frame(c, 4);
 }
 static void info_page_scenario_5(const dk_canvas *c)
 {
-    info_page_frame(c, 6);
-}
-static void info_page_scenario_6(const dk_canvas *c)
-{
-    info_page_frame(c, 7);
+    info_page_frame(c, 5);
 }
 
 static const dk_story info_page_stories[] = {
@@ -73,12 +67,10 @@ static const dk_story info_page_stories[] = {
      "scenario, step 2, the first DOWN: the page moves one row at once", DK_STORY_SCREEN},
     {"info-page-scenario-3-second-down", info_page_scenario_3, 0,
      "scenario, step 3, the second DOWN: the last row rests at the bottom", DK_STORY_SCREEN},
-    {"info-page-scenario-4-last-position", info_page_scenario_4, 0,
-     "scenario, step 4, DOWN at the end: taken and the page stays", DK_STORY_SCREEN},
-    {"info-page-scenario-5-down-at-end", info_page_scenario_5, 0,
-     "scenario, step 5, DOWN again at the end: the page stays", DK_STORY_SCREEN},
-    {"info-page-scenario-6-func-up", info_page_scenario_6, 0,
-     "scenario, step 6, FUNC + UP: a whole screen back", DK_STORY_SCREEN},
+    {"info-page-scenario-4-down-at-end", info_page_scenario_4, 0,
+     "scenario, step 4, a third DOWN at the end: taken, the page stays", DK_STORY_SCREEN},
+    {"info-page-scenario-5-func-up", info_page_scenario_5, 0,
+     "scenario, step 5, FUNC + UP: a whole screen back to the top", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_scenarios_info_page(unsigned *count)

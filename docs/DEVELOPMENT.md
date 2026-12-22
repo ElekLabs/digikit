@@ -593,8 +593,6 @@ Keep the command running while using the panel. Ctrl-C stops the Vite browser se
 
 `dk:dev` accepts a module ID (including a test fixture) or a device patch set such as `emulator`. It builds and reloads that target, runs a key script and writes screenshots (`shot:NAME` writes `out/runs/devreload/<device>/NAME.png`); it does not open a browser. `--json` prints the report (how the screen was reached, timings, the firmware's view and a frame hash after each step), `--boot` starts from a clean boot, `--watch` rebuilds and reloads on each save until Ctrl-C. Choose `--device dn2` or `--device dt2`, or both as below:
 
-The MODULES list A/B (stock list against the browser view, [plan](plans/digikit-menu.md) section 5) is `node tools/devtools/menu-ab.mjs --device dt2 --report FILE`: two `dk:dev` calls on one card, a table of pixel differences and row geometry per shot and the view stack after each step.
-
 ```sh
 mise run dk:dev -- AUTHOR/NAME --device dn2 --keys 'shot:main' # your module: on the card, selected, reloaded in place
 mise run dk:dev -- AUTHOR/NAME --watch --keys 'shot:main'       # again on each save; Ctrl-C ends the loop and the emulator
@@ -604,6 +602,8 @@ mise run dk:dev -- emulator --store 'test/dyn-demo*,synth:HUGE:8000000'  # a car
 mise run dk:dev -- emulator --store 'test/ui-demo*' --stop      # end the kept daemon
 cargo test --offline -p dkui-host                               # menu and UI logic on the host, about 1 s
 ```
+
+The MODULES list A/B (stock list against the browser view, [plan](plans/digikit-menu.md) section 5) is `node tools/devtools/menu-ab.mjs --device dt2 --report FILE`: two `dk:dev` calls on one card, a table of pixel differences and row geometry per shot and the view stack after each step.
 
 For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([module loop](#module-loop)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
 

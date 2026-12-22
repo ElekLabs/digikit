@@ -7,7 +7,7 @@ use crate::EventFlags;
 const DOWN: u8 = EventFlags::DOWN;
 
 fn view(count: usize, fit: usize) -> ScrollView {
-    let mut v = ScrollView::new(TurnCurve::stock_list());
+    let mut v = ScrollView::new();
     v.set_content(count, fit);
     v
 }
@@ -113,7 +113,10 @@ fn repeats_scroll_again_and_the_release_does_not() {
     v.handle(0, &repeat);
     assert_eq!(v.top(), 2);
     assert_eq!(
-        v.handle(0, &ControlEvent::key(Control::Down, EventFlags::from_bits(0))),
+        v.handle(
+            0,
+            &ControlEvent::key(Control::Down, EventFlags::from_bits(0))
+        ),
         ScrollAction::Consumed
     );
     assert_eq!(v.top(), 2);

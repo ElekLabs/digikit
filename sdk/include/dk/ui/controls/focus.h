@@ -18,7 +18,10 @@
      per draw (the view pool redraws every pass): a module that sees it fixes the state it passed; the log is not rate limited (the same as `dk_ui_style_refused` of the style structs).
    - Time: the glue reads the block clock `dk_time_blocks()` itself. The knob motions settle from the difference of two readings, so a module passes no time and calls no tick. The view pool redraws every open view
      once per UI pass, so a value peek that ended shows in the next frame with no event and no `tick` of the view (`dk_focus_peeked_cell` reads the clock like `dk_focus_route`).
-   - The chord push to the view pool (`dk_ui_view_set_chords`, <dk/platform/ui.h>) is not connected yet: `dk_focus_init` keeps the view for it and a focus pushes its chords nowhere until the next step connects the sink. What a component does not take goes on to the module's handler and the pool's defaults as before. */
+   - Chords: the focus pushes the chords of the focused component to the view pool (`dk_ui_view_set_chords`, <dk/platform/ui.h>) whenever the focused component changes: in `dk_focus_init` (the empty list), when the first
+     component is added, and on every move of the focus. While a component has the focus, a shortcut does not fire on a key that component acts on, and none fires under a modal component (a dialog). The lists are static
+     data of the system package (the dkcontrols `CHORDS`), so a module keeps nothing for them. A push the pool refuses (the view is not open) is logged as `dk_focus chords` and changes nothing else.
+   - What a component does not take goes on to the module's handler and the pool's defaults as before. */
 #ifndef DK_UI_CONTROLS_FOCUS_H
 #define DK_UI_CONTROLS_FOCUS_H
 #include <dk/shared/keys.h>
@@ -44,8 +47,8 @@ enum { DK_FOCUS_NONE = -1 };
 typedef struct dk_focus {
     uint16_t
         size; /**< written by `dk_focus_init`: the bytes of this struct the glue uses (the Rust state; `dk_focus_init` refuses a struct smaller than that, so it is no more than `sizeof (dk_focus)`) */
-    uint16_t version;               /**< `DK_FOCUS_VERSION`, written by `dk_focus_init` */
-    dk_ui_view *view;               /**< private: the view `dk_focus_init` was given */
+    uint16_t version; /**< `DK_FOCUS_VERSION`, written by `dk_focus_init` */
+    dk_ui_view *view; /**< private: the view `dk_focus_init` was given, the one the chords go to */
     uint32_t words[DK_FOCUS_WORDS]; /**< private: the Rust `Focus` */
 } dk_focus;
 
@@ -111,6 +114,27 @@ typedef struct dk_route {
     int32_t arg1;           /**< the action's second value, else 0 */
 } dk_route;
 
+/** What the module's own memory gives `dk_focus_route`, whichever component has the focus: the focus keeps no pointer to module memory (immediate mode), so the sources come with every call. Make it with
+    `dk_focus_sources_make`, which writes `size`; a `size` below the first version is refused (logged, the event is not handled) before any other field is read, and a field a newer header appends reads as absent
+    for a module built with an older one. A source the focused component needs and that is NULL is refused too. */
+typedef struct dk_focus_sources {
+    uint32_t
+        size; /**< `sizeof (dk_focus_sources)` of the header the module was built with: written by `dk_focus_sources_make` */
+    const dk_cells *cells; /**< the cells of a cells component; NULL for a focus with none */
+    const struct dk_browser_view
+        *rows; /**< reserved for a list component (<dk/ui/components/browser_list.h>); NULL */
+} dk_focus_sources;
+
+/** The one constructor of `dk_focus_sources`: `cells` may be NULL when no cells component has the focus. */
+static inline dk_focus_sources dk_focus_sources_make(const dk_cells *cells)
+{
+    dk_focus_sources sources;
+    sources.size = (uint32_t)sizeof(dk_focus_sources);
+    sources.cells = cells;
+    sources.rows = 0;
+    return sources;
+}
+
 /* `dk_chord`, the list of chords one component acts on, is declared in <dk/platform/ui.h> with `dk_ui_view_set_chords`, the call this header's focus makes to push them. */
 
 /** The import behind `dk_focus_init`: `size` is the bytes of the caller's `dk_focus` (what its header was built with). Refused, nothing written and logged, on a null `focus` or a `size` below what the runtime's
@@ -131,10 +155,11 @@ static inline void dk_focus_init(dk_focus *focus, dk_ui_view *view)
     @return the component, or `DK_FOCUS_NONE` when refused */
 dk_component dk_focus_add_cells(dk_focus *focus, uint32_t own_page_key, const dk_cells *cells);
 
-/** Step 1 of the routing order: offer `event` to the focused component. `cells` is read only by a cells component (NULL otherwise; a NULL with a focused cells component is refused). A cell that cannot be read,
-    or whose range cannot fit its feel, is refused: the event is not handled and nothing changes. Encoders A to D turn cells 0 to 3 of the page shown, LEFT and RIGHT move the pages, PAGE, YES and NO are not
-    handled (the module's, then the pool's). Fills `out` on every call; `out->handled` is 0 when the module's own handler is next. */
-void dk_focus_route(dk_focus *focus, const dk_input_event *event, const dk_cells *cells,
+/** Step 1 of the routing order: offer `event` to the focused component. `sources` is read for the kind of component that has the focus (a cells component reads `sources->cells`): a NULL `sources`, a `size`
+    below the first version and a missing source the focused component needs are refused, and the event is not handled. A cell that cannot be read, or whose range cannot fit its feel, is refused: the event is not
+    handled and nothing changes. Encoders A to D turn cells 0 to 3 of the page shown, LEFT and RIGHT move the pages, PAGE, YES and NO are not handled (the module's, then the pool's). Fills `out` on every call;
+    `out->handled` is 0 when the module's own handler is next. */
+void dk_focus_route(dk_focus *focus, const dk_input_event *event, const dk_focus_sources *sources,
                     dk_route *out);
 
 /** The cell the cells component `component` shows its value for instead of its label (the cell turned last, until its knob has been still for 4 s of the block clock), or `DK_FOCUS_NONE`, for the `count` cells there are

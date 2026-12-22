@@ -19,7 +19,9 @@ import type { HostName } from '@digi/dk-session';
  * - the view opens over the stock list and is given back (log events VIEW_OPENED and VIEW_CLOSED): only the firmware's view stack shows it;
  * - a cursor key changes the frame: the host component draws into the real canvas of the device (one frame change; the host goldens say what the pixels are);
  * - LEFT then YES and NO reach the panel, not the stock list under the view (the menu's own TICK byte stays): firmware key routing;
- * - YES reaches our callback ahead of the stock list (TICK flips): firmware key routing.
+ * - YES reaches our callback ahead of the stock list (TICK flips): firmware key routing;
+ * - INFO on a module of the card runs the menu's real fact gathering (module header, scan, fit rule: `info_gather`, `browser_info`), which needs the card and the loader: the page draws a frame of its
+ *   own and NO gives the list back without a fault. The fact texts are not read here: the formatting and the facts over a fake card are host-tested through the same C (`runtime/platform/ui/host/tests/browser_view.rs`, INFO over the view; `menu.rs`, `info_page_shows_the_module`, the stock page on `info_gather`).
  *
  * Two code-only modules are on the card next to the debug module, one with a name wider than the tall block.
  */
@@ -76,6 +78,18 @@ async function expectMenuBrowser(rt: TestRuntime): Promise<void> {
   const first = await frameKey();
   await tapFrame('DOWN', 'the cursor moved');
   expect(await frameKey(), 'a frame of its own for each cursor row').not.toBe(first);
+
+  // INFO of the module under the cursor (RIGHT opens the actions, DOWN to INFO, YES): the real gathering runs and the page draws; NO gives the list back, and no check changed
+  const listFrame = await frameKey();
+  const beforeInfo = await peek('TICK');
+  await tapFrame('RIGHT', 'the actions opened');
+  await tapFrame('DOWN', 'the cursor moved to INFO');
+  await tapFrame('YES', 'the INFO page opened');
+  const infoFrame = await frameKey();
+  await tapFrame('NO', 'NO closed the INFO page');
+  expect(await frameKey(), 'the INFO page is a frame of its own').not.toBe(infoFrame);
+  expect(await peek('TICK'), 'INFO checked nothing').toBe(beforeInfo);
+  expect(infoFrame, 'INFO is not the list').not.toBe(listFrame);
 
   // YES checks the module under the cursor: the menu's own TICK byte flips, through our key callback, not the stock list's
   const ticks = await peek('TICK');

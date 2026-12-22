@@ -8,8 +8,8 @@ use dkcontrols::{
 use dkheader::category;
 
 /// The rows a side panel draws (the stock pitch over the screen).
-const ROWS_ON_SCREEN: usize = 8;
-const SENSITIVITY: i32 = 16;
+pub(crate) const ROWS_ON_SCREEN: usize = 8;
+pub(crate) const SENSITIVITY: i32 = 16;
 /// The page rows: `SORT <key>` and `FILTER`.
 const ROOT_ROWS: usize = 2;
 /// The filter page: `<CLEAR>`, then one row per category.
