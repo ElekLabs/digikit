@@ -71,31 +71,43 @@ static inline dk_browser_item dk_browser_item_header(const char *name)
     return it;
 }
 
-/** What a browser list shows. Make it with `dk_browser_view_make`, which writes the two sizes; then set the fields below it. */
+/** What a browser list shows. Make it with `dk_browser_view_make`, which writes the sizes; then set the fields below it.
+ *
+ * The rows come from one of two sources. A short list gives an array: `items`, `count` rows. A long list, or a list whose rows are costly to build, gives a row function: `item` and `arg`, with `count` the
+ * number of rows in all. The draw then calls `item` for the rows it shows and no others, so the module builds a few rows each frame and not all of them. `item` ignores `items`. Both are read on every call
+ * and none is kept (immediate mode). */
 typedef struct dk_browser_view {
     uint32_t
         size; /**< bytes of this struct in the header the module was built with, written by `dk_browser_view_make` */
     uint32_t
         item_size; /**< bytes of a `dk_browser_item` in that header: the stride of `items`, written by `dk_browser_view_make` */
-    const dk_browser_item *items; /**< the items; unused when `count` is 0 */
-    uint32_t count;               /**< the items in all */
-    uint32_t cursor;              /**< the item in the block; past the last item it clamps to it */
-    const char *empty;            /**< the text of an empty list, centred; NULL for none */
+    const dk_browser_item
+        *items; /**< the array source: `count` items; unused when `item` is set or `count` is 0 */
+    uint32_t count; /**< the rows in all, for either source */
+    uint32_t
+        cursor; /**< the row in the block; past the last row it clamps to it (a list of a focus has its own cursor: see `dk_focus_list_draw`) */
+    const char *empty; /**< the text of an empty list, centred; NULL for none */
     const dk_scroll_text *
         scroll; /**< the scroll state of the block's name (the caller's; see `dk_browser_list_advance`); NULL draws it from its start */
+    void *arg;  /**< the row function's argument */
+    void (*item)(
+        void *arg, uint32_t index,
+        dk_browser_item *
+            out); /**< the row function: fills `out` with row `index`, below `count`. `out` starts zeroed (use `dk_browser_item_make` for a whole row). The text stays valid until the function is called again, so one buffer serves every row. NULL for the array source */
 } dk_browser_view;
 
 /** The size of the first version of `dk_browser_view` and `dk_browser_item`: the least a view may say it has, and the least stride an item array may have. */
 enum {
-    DK_BROWSER_VIEW_SIZE_V1 = offsetof(dk_browser_view, scroll) + sizeof(const dk_scroll_text *),
+    DK_BROWSER_VIEW_SIZE_V1 =
+        offsetof(dk_browser_view, item) + sizeof(void (*)(void *, uint32_t, dk_browser_item *)),
     DK_BROWSER_ITEM_SIZE_V1 = offsetof(dk_browser_item, header) + sizeof(int32_t)
 };
 
 /**
- * The one constructor of a browser view: the sizes of this header, the `items` and their `count`, the cursor on the first item, no empty text and no scroll state. Set `cursor`, `empty` and `scroll`
- * after it.
- * @param items the items; NULL when `count` is 0
- * @param count the number of items
+ * The one constructor of a browser view: the sizes of this header, the array source `items` with `count` rows, the cursor on the first row, no empty text, no scroll state and no row function. Set `cursor`,
+ * `empty` and `scroll` after it. To use a row function, set `item` and `arg` after it (and `count` to the rows in all).
+ * @param items the items; NULL when `count` is 0 or the view has a row function
+ * @param count the number of rows
  * @return the view
  */
 static inline dk_browser_view dk_browser_view_make(const dk_browser_item *items, uint32_t count)
@@ -108,6 +120,8 @@ static inline dk_browser_view dk_browser_view_make(const dk_browser_item *items,
     v.cursor = 0;
     v.empty = 0;
     v.scroll = 0;
+    v.arg = 0;
+    v.item = 0;
     return v;
 }
 

@@ -15,7 +15,12 @@ pub(crate) struct CBrowserItem {
     header: i32,
 }
 
-/// `dk_browser_view` of <dk/ui/components/browser_list.h>: what the module's list shows, read through `dk_focus_sources.rows` on every call.
+/// The row function of a view: fills the item `out` (zeroed) with row `index`.
+pub(crate) type ItemFn =
+    Option<unsafe extern "C" fn(arg: *mut u8, index: u32, out: *mut CBrowserItem)>;
+
+/// `dk_browser_view` of <dk/ui/components/browser_list.h>: what the module's list shows, read through `dk_focus_sources.rows` on every call. The rows are an array (`items`, `item_size` apart) or, when `item`
+/// is set, the module's row function: the list asks it for a row only when the cursor needs to know whether it can rest there.
 #[repr(C)]
 pub struct CBrowserView {
     size: u32,
@@ -25,11 +30,23 @@ pub struct CBrowserView {
     cursor: u32,
     empty: *const u8,
     scroll: *const u8,
+    arg: *mut u8,
+    item: ItemFn,
 }
 
 /// The rows of a list in one call: the module's view, after it was checked ([`CRows::read`]). Its count and its headers are what the cursor reads; nothing is copied.
 pub(crate) struct CRows<'a> {
     view: &'a CBrowserView,
+}
+
+#[cfg(test)]
+pub(crate) type CBrowserItemForTest = CBrowserItem;
+
+#[cfg(test)]
+impl CBrowserItem {
+    pub(crate) fn set_header(&mut self, header: bool) {
+        self.header = i32::from(header);
+    }
 }
 
 #[cfg(test)]
@@ -44,6 +61,8 @@ impl CBrowserView {
             cursor: 0,
             empty: core::ptr::null(),
             scroll: core::ptr::null(),
+            arg: core::ptr::null_mut(),
+            item: None,
         }
     }
 
@@ -53,6 +72,11 @@ impl CBrowserView {
 
     pub(crate) fn set_item_size_for_test(&mut self, size: u32) {
         self.item_size = size;
+    }
+
+    pub(crate) fn set_row_fn_for_test(&mut self, arg: *mut u8, item: ItemFn) {
+        self.arg = arg;
+        self.item = item;
     }
 
     pub(crate) fn set_items_for_test(&mut self, items: *const u8) {
@@ -78,6 +102,9 @@ impl<'a> CRows<'a> {
             return None;
         }
         let view = &*at;
+        if view.item.is_some() {
+            return Some(CRows { view });
+        }
         if (view.item_size as usize) < size_of::<CBrowserItem>() {
             host.refused("dk_focus item size", view.item_size);
             return None;
@@ -98,6 +125,20 @@ impl Rows for CRows<'_> {
     fn selectable(&self, row: usize) -> bool {
         if row >= self.count() {
             return false;
+        }
+        if let Some(item) = self.view.item {
+            // the module builds the row; the cursor reads only whether it is a header, so one row is built for each row the cursor looks at
+            let mut built = CBrowserItem {
+                left: core::ptr::null(),
+                name: core::ptr::null(),
+                right: core::ptr::null(),
+                mark: core::ptr::null(),
+                tag: core::ptr::null(),
+                header: 0,
+            };
+            // SAFETY: the module's row function, with the arg it gave and a zeroed item to fill
+            unsafe { item(self.view.arg, row as u32, &mut built) };
+            return built.header == 0;
         }
         // SAFETY: `read` checked that `items` holds `count` items of `item_size` bytes each, the first version of an item among them
         unsafe {

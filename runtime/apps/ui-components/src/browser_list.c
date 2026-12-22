@@ -76,10 +76,21 @@ static void browser_list_row(const dk_canvas *c, const dk_browser_item *it, int3
     dk_column_row_draw(c, &view, 0, 0, &style->row);
 }
 
-/* Item `i` of `view`: the array's stride is the view's `item_size`, the header of the module that made it. */
-static const dk_browser_item *browser_list_item(const dk_browser_view *view, uint32_t i)
+/* Row `i` of `view` into `out`, whichever source the module gave: the row function, or the array at its stride (the module's header sizeof). A field the module's struct lacks stays zero. */
+static void browser_list_item(const dk_browser_view *view, uint32_t i, dk_browser_item *out)
 {
-    return (const dk_browser_item *)((const uint8_t *)view->items + (size_t)i * view->item_size);
+    *out = dk_browser_item_make(0, 0, 0, 0, 0);
+    if (view->item) {
+        view->item(view->arg, i, out);
+        return;
+    }
+    {
+        const uint8_t *from = (const uint8_t *)view->items + (size_t)i * view->item_size;
+        uint8_t *to = (uint8_t *)out;
+        uint32_t n = view->item_size < sizeof *out ? view->item_size : (uint32_t)sizeof *out;
+        for (uint32_t k = 0; k < n; k++)
+            to[k] = from[k];
+    }
 }
 
 /* The view and the style of a call, resolved once: the first `size` bytes the caller gave over a stock one. 0 after the loud refusal. */
@@ -90,7 +101,7 @@ static int browser_list_resolve(const dk_browser_view *view, dk_browser_view *v,
     *s = dk_browser_list_style_stock();
     if (!dk_ui_style_load(v, sizeof *v, view, DK_BROWSER_VIEW_SIZE_V1, "browser_view"))
         return 0;
-    if (v->item_size < DK_BROWSER_ITEM_SIZE_V1) {
+    if (!v->item && v->item_size < DK_BROWSER_ITEM_SIZE_V1) {
         dk_ui_style_refuse("browser_item", v->item_size);
         return 0;
     }
@@ -103,17 +114,42 @@ void dk_browser_list_advance(const dk_canvas *c, const dk_browser_view *view, dk
 {
     dk_browser_list_style s;
     dk_browser_view v;
+    dk_browser_item at;
     dk_sub_canvas list, bar, block;
     uint32_t cursor;
     if (!c || !view || !state || !browser_list_resolve(view, &v, style, &s))
         return;
-    if (!v.items || v.count == 0)
+    if ((!v.items && !v.item) || v.count == 0)
         return;
     dk_layout_list_area_w(c, s.scrollbar.width, &list, &bar);
     block = dk_canvas_sub(&list.canvas, s.block_x, s.block_y,
                           (int32_t)list.canvas.width - s.block_x, s.block_h);
     cursor = v.cursor < v.count ? v.cursor : v.count - 1;
-    dk_selection_block_advance(&block.canvas, browser_list_item(&v, cursor)->name, state, &s.block);
+    browser_list_item(&v, cursor, &at);
+    dk_selection_block_advance(&block.canvas, at.name, state, &s.block);
+}
+
+/* The widest bank and slot text and the widest tag text of the rows [from, to] (the header rows have none): the columns of the compact rows are as wide as these, so the names line up. A row is asked for
+   once for its widths and again to be drawn, so the module's text need only live until its next call. */
+static void browser_list_widths(const dk_canvas *list, const dk_browser_view *v, uint32_t from,
+                                uint32_t to, int32_t *left_w, int32_t *tag_w)
+{
+    dk_browser_item it;
+    *left_w = 0;
+    *tag_w = 0;
+    if (!list->text_width)
+        return;
+    for (uint32_t i = from; i <= to; i++) {
+        const char *left, *tag;
+        int32_t w;
+        browser_list_item(v, i, &it);
+        left = browser_list_column(it.left, &it);
+        tag = browser_list_column(it.tag, &it);
+        w = left ? list->text_width(list, left) : 0;
+        *left_w = w > *left_w ? w : *left_w;
+        w = tag ? list->text_width(list, tag) : 0;
+        *tag_w = w > *tag_w ? w : *tag_w;
+    }
 }
 
 uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
@@ -123,17 +159,16 @@ uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
     dk_browser_view v;
     dk_sub_canvas list, bar, block;
     dk_browser_window win;
-    const char *lefts[DK_BROWSER_ROWS_MAX], *tags[DK_BROWSER_ROWS_MAX];
-    uint32_t above_fit, below_fit, k, n = 0;
-    int32_t text_h, left_w, tag_w;
-    const dk_browser_item *at;
+    dk_browser_item it;
+    uint32_t above_fit, below_fit, k;
+    int32_t text_h, left_w = 0, tag_w = 0, lw, tw;
     if (!c || !view || !c->fill_rect || !c->text || c->width < 1)
         return 0;
     if (!browser_list_resolve(view, &v, style, &s))
         return 0;
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     dk_layout_list_area_w(c, s.scrollbar.width, &list, &bar);
-    if (v.count == 0 || !v.items) {
+    if (v.count == 0 || (!v.items && !v.item)) {
         if (v.empty && c->text_width)
             c->text(c, ((int32_t)list.canvas.width - c->text_width(c, v.empty)) / 2,
                     ((int32_t)c->height - 6) / 2, v.empty);
@@ -145,34 +180,38 @@ uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
     win = dk_layout_browser_window(v.count, v.cursor, above_fit, below_fit);
     /* the rows that fit, not the rows drawn: the stock's thumb keeps its size at every cursor (finding 210 section 3) */
     dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit, v.count, &s.scrollbar);
-    /* the bank and slot column and the tag column are as wide as the widest of the rows shown, so the names line up */
-    for (k = 1; k <= win.above && n < DK_BROWSER_ROWS_MAX; k++) {
-        at = browser_list_item(&v, win.cursor - k);
-        lefts[n] = browser_list_column(at->left, at);
-        tags[n++] = browser_list_column(at->tag, at);
+    /* the rows above and below the block that fit (at most DK_BROWSER_ROWS_MAX of them) are the module's rows to build */
+    if (win.above > DK_BROWSER_ROWS_MAX)
+        win.above = DK_BROWSER_ROWS_MAX;
+    if (win.below > DK_BROWSER_ROWS_MAX)
+        win.below = DK_BROWSER_ROWS_MAX;
+    if (win.above) {
+        browser_list_widths(&list.canvas, &v, win.cursor - win.above, win.cursor - 1, &lw, &tw);
+        left_w = lw;
+        tag_w = tw;
     }
-    for (k = 1; k <= win.below && n < DK_BROWSER_ROWS_MAX; k++) {
-        at = browser_list_item(&v, win.cursor + k);
-        lefts[n] = browser_list_column(at->left, at);
-        tags[n++] = browser_list_column(at->tag, at);
+    if (win.below) {
+        browser_list_widths(&list.canvas, &v, win.cursor + 1, win.cursor + win.below, &lw, &tw);
+        left_w = lw > left_w ? lw : left_w;
+        tag_w = tw > tag_w ? tw : tag_w;
     }
-    left_w = dk_layout_widest_text(&list.canvas, lefts, n);
-    tag_w = dk_layout_widest_text(&list.canvas, tags, n);
-    for (k = 1; k <= win.above && k <= DK_BROWSER_ROWS_MAX; k++) {
+    for (k = 1; k <= win.above; k++) {
         dk_sub_canvas row =
             dk_canvas_sub(&list.canvas, 0, s.above_y - (int32_t)(k - 1) * s.row.pitch,
                           (int32_t)list.canvas.width, s.row.height);
-        browser_list_row(&row.canvas, browser_list_item(&v, win.cursor - k), left_w, tag_w, &s);
+        browser_list_item(&v, win.cursor - k, &it);
+        browser_list_row(&row.canvas, &it, left_w, tag_w, &s);
     }
-    for (k = 1; k <= win.below && k <= DK_BROWSER_ROWS_MAX; k++) {
+    for (k = 1; k <= win.below; k++) {
         dk_sub_canvas row =
             dk_canvas_sub(&list.canvas, 0, s.below_y + (int32_t)(k - 1) * s.row.pitch,
                           (int32_t)list.canvas.width, s.row.height);
-        browser_list_row(&row.canvas, browser_list_item(&v, win.cursor + k), left_w, tag_w, &s);
+        browser_list_item(&v, win.cursor + k, &it);
+        browser_list_row(&row.canvas, &it, left_w, tag_w, &s);
     }
     block = dk_canvas_sub(&list.canvas, s.block_x, s.block_y,
                           (int32_t)list.canvas.width - s.block_x, s.block_h);
-    at = browser_list_item(&v, win.cursor);
-    dk_selection_block_draw(&block.canvas, at->left, at->right, at->name, v.scroll, &s.block);
+    browser_list_item(&v, win.cursor, &it);
+    dk_selection_block_draw(&block.canvas, it.left, it.right, it.name, v.scroll, &s.block);
     return above_fit + 1 + below_fit;
 }

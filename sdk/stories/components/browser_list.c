@@ -135,6 +135,39 @@ static void browser_list_grouped_end(const dk_canvas *c)
     screen(c, &view);
 }
 
+/* a list of a thousand rows that the module builds one at a time (the view's row function): the draw asks for the rows it shows and no others, and one buffer serves each row, as the text only has to
+   live until the next call */
+static void thousand_row(void *arg, uint32_t index, dk_browser_item *out)
+{
+    static char name[16], bank[8];
+    uint32_t n = index + 1, k = 0, d = 100;
+    (void)arg;
+    name[k++] = 'R';
+    name[k++] = 'O';
+    name[k++] = 'W';
+    name[k++] = ' ';
+    while (d > 1 && n < d)
+        d /= 10;
+    for (; d; d /= 10)
+        name[k++] = (char)('0' + (n / d) % 10);
+    name[k] = 0;
+    bank[0] = 'A';
+    bank[1] = ':';
+    bank[2] = (char)('0' + (index / 10) % 10);
+    bank[3] = (char)('0' + index % 10);
+    bank[4] = 0;
+    *out = dk_browser_item_make(bank, name, "KICK", 0, 0);
+}
+
+/* the rows are built by the module's function, not given as an array: the picture is a list like the others, with the cursor in the middle of a thousand rows */
+static void browser_list_row_function(const dk_canvas *c)
+{
+    dk_browser_view view = dk_browser_view_make(0, 1000);
+    view.item = thousand_row;
+    view.cursor = 500;
+    screen(c, &view);
+}
+
 /* the list of a focus (dk_focus_add_list): the keys go through dk_focus_route, the cursor is the focus's and the draw reads it. On the host the state sits in a bigger block than the device's, as the Rust
    state is larger on a 64-bit host (runtime/core/focus/tests/c/focus.c). `presses` DOWN presses, with FUNC held for the first when `func` */
 static void focus_list_frame(const dk_canvas *c, uint32_t presses, uint32_t func)
@@ -186,6 +219,9 @@ static void browser_list_focus_page(const dk_canvas *c)
 }
 
 static const dk_story browser_list_stories[] = {
+    {"browser-list-row-function", browser_list_row_function, 0,
+     "a list of a thousand rows that the module builds one at a time through the view's row function: the draw asks for the rows it shows, the cursor in the middle",
+     DK_STORY_SCREEN},
     {"browser-list-focus-start", browser_list_focus_start, 0,
      "a list a focus drives (dk_focus_add_list), as a module builds it: the cursor, which starts on a header, is the focus's and rests on the first action, drawn with no cursor field set by the module",
      DK_STORY_SCREEN},

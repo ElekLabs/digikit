@@ -195,3 +195,39 @@ fn the_list_pushes_its_chords_to_the_pool() {
     assert_eq!(last.0, dkcontrols::ListCursor::CHORDS.to_vec());
     assert!(!last.1);
 }
+
+/// A module whose rows are built one at a time: row 0 and 3 are headers, and the function counts the rows it was asked for.
+struct Source {
+    asked: core::cell::Cell<u32>,
+}
+
+unsafe extern "C" fn build(arg: *mut u8, index: u32, out: *mut crate::list::CBrowserItemForTest) {
+    let source = &*(arg as *const Source);
+    source.asked.set(source.asked.get() + 1);
+    (*out).set_header(index == 0 || index == 3);
+}
+
+#[test]
+fn a_list_of_a_row_function_asks_only_for_the_rows_the_cursor_looks_at() {
+    let (rig, id) = list_rig();
+    let source = Source {
+        asked: core::cell::Cell::new(0),
+    };
+    // 100000 rows in all and no array: the module builds none of them
+    let mut view = CBrowserView::for_test(core::ptr::null(), 100_000);
+    view.set_row_fn_for_test(&source as *const Source as *mut u8, Some(build));
+    let out = send_rows(&rig, &view, down());
+    assert_eq!((out.handled, out.kind, out.action), (1, 2, 5));
+    // the cursor started on header 0 and settled on 1, then moved to 2: it asked a few rows, never the list
+    assert_eq!(
+        unsafe { list_selected(&rig.host, rig.state(), id, &view) },
+        2
+    );
+    assert!(source.asked.get() < 20, "asked {}", source.asked.get());
+    unsafe { list_select(&rig.host, rig.state(), id, &view, 3) };
+    assert_eq!(
+        unsafe { list_selected(&rig.host, rig.state(), id, &view) },
+        4
+    );
+    assert!(rig.refusals().is_empty());
+}
