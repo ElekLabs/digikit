@@ -31,30 +31,23 @@ function sdkSymbols(root) {
 
 /**
  * `patchkit build --paths` (the packed CLI dist/patchkit/patchkit, which Nx builds and caches as patchkit:cli; no release build here): the cache entry of each object for the
- * sources of this tree (nothing is built), by module directory. null when `root` is not this checkout (the tests' trees) or patchkit
- * cannot answer; then a note says the objects of content modules are not checked.
+ * sources of this tree (nothing is built), by module directory. null only when `root` is not this checkout (the tests' trees). When patchkit
+ * cannot answer this throws with its error: a failed read is never a report on whatever object an older build left in out/cache/dko.
  */
 function storedObjects(root) {
   if (realPath(root) !== realPath(repo)) return null;
-  try {
-    const done = spawnSync(join(repo, 'dist/patchkit/patchkit'), ['--root', repo, 'build', '--paths'], {
-      cwd: repo,
-      encoding: 'utf8',
-      maxBuffer: 1 << 28,
-    });
-    if (done.error) throw done.error;
-    if (done.status !== 0) {
-      const lines = (done.stderr || done.stdout || '').trim().split('\n');
-      throw new Error(lines[0] || `exit status ${done.status}`);
-    }
-    const data = JSON.parse(done.stdout);
-    return Object.fromEntries(Object.entries(data).map(([key, files]) => [realPath(join(root, key)), files]));
-  } catch (e) {
-    console.error(
-      `layercheck: the objects of content modules are not checked: patchkit build --paths failed: ${e.message}`,
-    );
-    return null;
+  const done = spawnSync(join(repo, 'dist/patchkit/patchkit'), ['--root', repo, 'build', '--paths'], {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  });
+  if (done.error) throw new Error(`layercheck: patchkit build --paths could not run: ${done.error.message}`);
+  if (done.status !== 0) {
+    const lines = (done.stderr || done.stdout || '').trim().split('\n');
+    throw new Error(`layercheck: patchkit build --paths failed: ${lines[0] || `exit status ${done.status}`}`);
   }
+  const data = JSON.parse(done.stdout);
+  return Object.fromEntries(Object.entries(data).map(([key, files]) => [realPath(join(root, key)), files]));
 }
 
 /**
