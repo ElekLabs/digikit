@@ -112,12 +112,16 @@ dk_ui_menu *dk_ui_menu_new(dk_ui *ui, const dk_ui_menu_desc *d)
             made = dkrt_ui_text_init((uint8_t *)m->text);
         }
         if (made != DKRT_OK) {
+            ui_menu_text_free(m); /* no view exists yet, so nothing points at the record */
+            dk_fw_mem_free((uint8_t *)m);
             ui_open_refused(owner, UI_OPEN_TEXT_PAGE, made);
             return 0;
         }
     }
-    if (!build_menu(m, d))
-        return 0; /* the partly built objects stay: the firmware heap is not given back */
+    if (!build_menu(m, d)) {
+        ui_menu_text_free(m); /* the view may point at the record: it stays */
+        return 0;
+    } /* the partly built objects stay: the firmware heap is not given back */
     /* the menu keeps d, its fill and its arg until its owner unloads: menu_detach cuts them off then */
     if (owned)
         ui_menu_unload_record(m, owner);

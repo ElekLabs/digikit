@@ -144,6 +144,12 @@ static const ui_menu_ops det_ops = {
     0, det_close, menu_ops_cut, menu_ops_unlink, menu_ops_retire, menu_ops_idle, menu_ops_release};
 
 void dt_text_hook(int on);
+void dt_text_init_refused(int on);
+static int fail_alloc; /* the n-th next allocation of the firmware heap fails (0: none) */
+void dt_fail_alloc(int n)
+{
+    fail_alloc = n;
+}
 void dt_reset(void)
 {
     for (int i = 0; i < DET_MENUS; i++) {
@@ -151,6 +157,7 @@ void dt_reset(void)
             free(menus[i]->obj);
             free(menus[i]->rows);
             free(menus[i]->sp);
+            free(menus[i]->text);
             if (menus[i]->panel) {
                 free(menus[i]->panel->rows);
                 free(menus[i]->panel);
@@ -163,6 +170,8 @@ void dt_reset(void)
     }
     memset(&det, 0, sizeof det);
     dt_text_hook(1);
+    dt_text_init_refused(0);
+    fail_alloc = 0;
     value_a = 1;
     value_b = 3;
     memset(&g_menu_owners, 0, sizeof g_menu_owners);
@@ -494,6 +503,8 @@ void dk_fw_mem_free(uint8_t *p)
 }
 uint8_t *dk_fw_mem_new(uint32_t size)
 {
+    if (fail_alloc && --fail_alloc == 0)
+        return 0;
     return calloc(1, size);
 }
 const uint8_t dk_fw_menu_settings_vtable = 0;
@@ -644,4 +655,14 @@ dk_ui_menu *dt_text_open(void)
 {
     static dk_ui_menu_desc d = {"PAGE", "PAGE", DK_UI_TEXT_PAGE};
     return dk_ui_menu_new(dk_ui_core_handle(), &d);
+}
+
+/* The real release of menu `i` (menu_ops_release); and whether it still holds a text slot. */
+void dt_release(int i)
+{
+    menu_ops_release(0, 1, menus[i]);
+}
+int dt_text_slot_set(int i)
+{
+    return menus[i]->text != 0;
 }

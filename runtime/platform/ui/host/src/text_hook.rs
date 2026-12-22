@@ -7,6 +7,7 @@ use dkrt_sdk::{E_NOT_FOUND, UI_TEXT_UNHANDLED};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static HOOK: AtomicBool = AtomicBool::new(true);
+static INIT_REFUSED: AtomicBool = AtomicBool::new(false);
 
 fn present() -> bool {
     HOOK.load(Ordering::SeqCst)
@@ -16,6 +17,12 @@ fn present() -> bool {
 #[no_mangle]
 pub extern "C" fn dt_text_hook(on: i32) {
     HOOK.store(on != 0, Ordering::SeqCst);
+}
+
+/// Does the package give its size but refuse the init of the slot (1)? `dt_reset` and a call with 0 put it back.
+#[no_mangle]
+pub extern "C" fn dt_text_init_refused(on: i32) {
+    INIT_REFUSED.store(on != 0, Ordering::SeqCst);
 }
 
 #[no_mangle]
@@ -29,7 +36,9 @@ pub unsafe extern "C" fn dkrt_ui_text_slot_bytes() -> u32 {
 
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_ui_text_init(slot: *mut u8) -> i32 {
-    if present() {
+    if present() && INIT_REFUSED.load(Ordering::SeqCst) {
+        dkrt_sdk::E_NOMEM
+    } else if present() {
         TextSlot::init(slot)
     } else {
         E_NOT_FOUND

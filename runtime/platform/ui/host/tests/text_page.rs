@@ -16,6 +16,11 @@ extern "C" {
     fn dt_text_set_cursor(i: c_int, row: u32);
     fn dt_text_hook(on: c_int);
     fn dt_text_open() -> *const u8;
+    fn dt_text_init_refused(on: c_int);
+    fn dt_fail_alloc(n: c_int);
+    fn dt_frees() -> c_int;
+    fn dt_text_slot_set(i: c_int) -> c_int;
+    fn dt_release(i: c_int);
     fn dt_events() -> c_int;
     fn dt_event(i: c_int, word: c_int) -> u32;
     fn dt_stock_keys() -> c_int;
@@ -151,5 +156,45 @@ fn a_text_page_with_no_scroll_service_is_refused_and_logged() {
             "the reason the hook gave"
         );
         dt_text_hook(1);
+        // the package gives its size but refuses the slot: the slot and the record are given back
+        dt_reset();
+        dt_text_init_refused(1);
+        assert!(dt_text_open().is_null());
+        assert_eq!(dt_frees(), 2, "the slot and the record, once each");
+        dt_text_init_refused(0);
+    }
+}
+
+#[test]
+fn a_text_page_whose_view_cannot_be_made_gives_back_its_slot() {
+    let _g = session();
+    unsafe {
+        dt_reset();
+        assert!(
+            !dt_text_open().is_null(),
+            "the first open makes the shared parent block"
+        );
+        dt_reset();
+        dt_fail_alloc(3); // the record, the slot, then the view
+        assert!(dt_text_open().is_null());
+        assert_eq!(
+            dt_frees(),
+            1,
+            "the slot is freed; the record stays for the half-built view"
+        );
+    }
+}
+
+#[test]
+fn releasing_a_text_page_frees_its_slot_once() {
+    let _g = page(3);
+    unsafe {
+        let before = dt_frees();
+        dt_release(0);
+        let after = dt_frees();
+        assert!(after > before, "the slot is among the blocks freed");
+        assert_eq!(dt_text_slot_set(0), 0, "and the pointer is null");
+        dt_release(0);
+        assert_eq!(dt_frees(), after, "a second release frees nothing more");
     }
 }

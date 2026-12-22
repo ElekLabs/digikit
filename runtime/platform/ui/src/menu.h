@@ -40,7 +40,7 @@ struct dk_ui_menu {
     row *rows;
     int n, cap;
     /* a text page: its scroll, in the package's hands (`ui.text_page`, dkrt_ui_text_*), in memory only a text page has (null for the other kinds). The size is the package's own
-       (dkrt_ui_text_slot_bytes), written in the first word when the page is made; the package refuses a slot that is smaller than its state before it writes. It lives as long as the menu record. */
+       (dkrt_ui_text_slot_bytes), written in the first word when the page is made; the package refuses a slot that is smaller than its state before it writes. It is freed once, when the menu is released or its open fails (ui_menu_text_free). */
     uintptr_t *text;
 };
 
@@ -64,5 +64,7 @@ void ui_menu_add_item(dk_ui_menu *m, const char *text, int i, int with_value);
 /* The own View vtable of a list and of a text page (menu_list.c); 0 when the stock slots are not the thunks that were expected. */
 int ui_list_vtable_own(uint8_t *obj);
 int ui_text_vtable_own(uint8_t *obj);
+/* Gives back a text page's slot and nulls it (menu_unload.c); a second call does nothing. */
+void ui_menu_text_free(dk_ui_menu *m);
 
 #endif
