@@ -1,6 +1,6 @@
 # Stage profile: a total per stage in `wb profile report`
 
-Status: agreed with Em, 2026-12-22 (eight parts; the parts live in `[[chain.stage]]` of the device files; every function list is checked against the image by a second agent before it counts as [V]). Nothing is built. It serves step 2 of section 7 "How much room there is" of
+Status: agreed with Em, 2026-12-22 (eight parts; the parts live in `[[chain.stage]]` of the device files; every function list is checked against the image by a second agent before it counts as [V]). Nothing is built. First the chain tables move to `devices/<stem>-chain.toml` (Em, 2026-12-22; plan section 7), and the parts go there. It serves step 2 of section 7 "How much room there is" of
 [signal-path](signal-path.md) and [finding 231](../findings/231-headroom.md), whose stage sums were made by hand with a scratch
 script (`out/runs/headroom/scratch/stage_sum.py`, not committed).
 
