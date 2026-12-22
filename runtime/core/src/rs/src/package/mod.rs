@@ -54,5 +54,7 @@ pub(crate) mod resident;
 pub mod scan;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
+#[cfg(feature = "package-image")]
+mod shortcuts_link;
 pub(crate) mod svc_imports;
 pub(crate) mod tables;

@@ -1,6 +1,6 @@
 /* core/digikit-menu: SETTINGS > DIGIKIT, written in C on <dk/platform/ui.h> (core/ui draws it with the firmware's own views).
  *
- * DIGIKIT is a menu: ABOUT, HEALTH and MEMORY (text pages), and MODULES (a list). MODULES has one
+ * DIGIKIT is a menu: ABOUT, HEALTH and MEMORY (text pages), MODULES (a list) and SHORTCUTS (a page over the shortcuts service, shortcuts_view.h). MODULES has one
  * row per .dkm file of the store. The check mark of a row means "loaded"; it starts from the saved selection.
  * RIGHT opens the side panel (LOAD or UNLOAD, SETTINGS... for a loaded module that has a menu function, INFO).
  * The check mark is the only on/off of a module. Nothing is saved until NO leaves the list with
@@ -23,6 +23,7 @@
 #include <dk/shared/module_words.h>
 #include "dkrt.h"
 #include "browser_view.h"
+#include "shortcuts_view.h"
 
 #define MAX_ENT DKRT_SCAN_MAX
 #define NAME_COLS 12
@@ -691,6 +692,7 @@ static void safe_notice(void *ctx, int32_t arg)
 
 static void open_health(void *ctx, int32_t arg);
 static void open_modules(void *ctx, int32_t arg);
+static void open_shortcuts(void *ctx, int32_t arg);
 
 static void fill_main(dk_ui_menu *m, void *ctx)
 {
@@ -706,6 +708,7 @@ static void fill_main(dk_ui_menu *m, void *ctx)
     dk_ui_menu_add_action(m, "HEALTH", open_health, 0, 0);
     dk_ui_menu_add_submenu(m, "MEMORY", g_mem);
     dk_ui_menu_add_action(m, "MODULES", open_modules, 0, 0);
+    dk_ui_menu_add_action(m, "SHORTCUTS", open_shortcuts, 0, 0);
 }
 
 /* ---- ABOUT ----------------------------------------------------------------------------------------------------------- */
@@ -1898,6 +1901,18 @@ static void open_modules(void *ctx, int32_t arg)
                       STORE == 1 && NENT > 0 &&
                           g_boot.safe != 0); /* the first module, below the safe-mode header */
     dk_ui_menu_open(g_modules);
+}
+
+/* SHORTCUTS: the page over the shortcuts service (shortcuts_view.h); a card without the service says so and the menu stays. */
+static void open_shortcuts(void *ctx, int32_t arg)
+{
+    (void)ctx;
+    (void)arg;
+    int opened = shortcuts_view_open(g_ui);
+    if (opened == SHORTCUTS_NO_SERVICE)
+        say("SHORTCUTS", "SERVICE NOT LOADED", 0);
+    else if (opened != SHORTCUTS_OPENED)
+        say("SHORTCUTS", "NOT OPENED", 0);
 }
 
 /* ---- the SETTINGS row ------------------------------------------------------------------------------------------------ */

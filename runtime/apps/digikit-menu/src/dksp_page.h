@@ -1,4 +1,4 @@
-/* dksp_page.h: the model behind the SHORTCUTS page, as the one place that links it defines it (the stories now, the system package later). The model is Rust (`dkrt-menu-list`, `ShortcutsPage` of
+/* dksp_page.h: the model behind the SHORTCUTS page, as the one place that links it defines it (the stories, and the system package: `package/shortcuts_link.rs` of core/runtime). The model is Rust (`dkrt-menu-list`, `ShortcutsPage` of
    `shortcuts/`): it owns the level (the list of modules, or the actions of one module), the cursor of each level and what the page is doing (browsing, capturing keys, waiting for the answer to the confirm
    of a stock combination), decides the marks and the bottom line, and draws nothing. Where its actions come from is its source (`BindingSource`), given when the page is made. These functions are
    package-internal; no module links them. Hand-written. */
@@ -55,5 +55,9 @@ uint32_t dksp_page_answer(dksp_page *p, uint32_t yes);
 
 /* Takes the chord the source captured, if it has one (the view calls it on each redraw); 1 when the page changed. */
 uint32_t dksp_page_poll(dksp_page *p);
+
+/* The page over the shortcuts service and its end (`package/shortcuts_link.rs` of core/runtime). The page is in the module arena; open answers NULL when the service is not up or the arena is full. Closing NULL does nothing. */
+dksp_page *dksp_page_open(void);
+void dksp_page_close(dksp_page *p);
 
 #endif
