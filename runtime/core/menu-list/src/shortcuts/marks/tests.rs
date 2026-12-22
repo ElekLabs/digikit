@@ -12,7 +12,6 @@ fn row() -> ActionRow<'static> {
         label: "l",
         keys: KeyPair::none(),
         clashed_by: None,
-        clashed_by_more: 0,
         page_only: false,
         changed: false,
     }

@@ -1,6 +1,5 @@
 extern crate std;
 
-use crate::shortcuts::capi::{self, CLine};
 use crate::shortcuts::fake::{chord, Call, FakeSource};
 use crate::shortcuts::{
     ActionId, ActionRow, Level, Mark, Marks, Note, PageAction, RowView, ShortcutsPage,
@@ -206,47 +205,6 @@ fn rows_carry_keys_and_marks() {
 }
 
 #[test]
-fn the_bottom_line_is_about_the_selected_row() {
-    let mut page = sample();
-    // the first level: no bottom line, even on a module with a clash
-    assert_eq!(page.note(), Note::None);
-    tap_down(&mut page);
-    assert_eq!(page.note(), Note::None);
-    tap(&mut page, Control::Yes);
-    // MANTRA: page only, then clash, then stock
-    assert_eq!(page.note(), Note::PageOnly);
-    tap_down(&mut page);
-    assert_eq!(
-        page.note(),
-        Note::ClashWith {
-            module: "TRACK MANAGER",
-            more: 0
-        }
-    );
-    tap_down(&mut page);
-    assert_eq!(page.note(), Note::Stock("OPEN THE SOURCE MENU"));
-    // a changed action, then its default again
-    tap(&mut page, Control::No);
-    let mut page2 = sample();
-    on(&mut page2, "NEXT TRACK");
-    assert_eq!(page2.note(), Note::None);
-    tap(&mut page2, Control::Yes);
-    assert_eq!(
-        page2.note(),
-        Note::Capturing {
-            label: "NEXT TRACK"
-        }
-    );
-    page2
-        .source_mut()
-        .complete_chord(chord(keys::FUNC, keys::UP));
-    page2.poll();
-    assert_eq!(page2.note(), Note::Changed);
-    func_tap(&mut page2, Control::No);
-    assert_eq!(page2.note(), Note::None);
-}
-
-#[test]
 fn yes_on_an_action_asks_the_source_to_capture() {
     let mut page = sample();
     on(&mut page, "NEXT TRACK");
@@ -294,7 +252,6 @@ fn a_captured_chord_becomes_the_keys_and_the_row_shows_the_change() {
     page.source_mut()
         .complete_chord(chord(keys::FUNC, keys::UP));
     assert!(page.poll());
-    assert_eq!(page.note(), Note::Changed);
     assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+UP");
     let Some(RowView::Action { marks, .. }) = page.row(page.cursor()) else {
         panic!("the cursor stays on the action")
@@ -446,31 +403,4 @@ fn an_empty_list_has_no_rows_and_yes_does_nothing() {
     assert_eq!(page.count(), 0);
     assert_eq!(tap(&mut page, Control::Yes), PageAction::Unhandled);
     assert!(!page.source().armed());
-}
-
-#[test]
-fn a_key_group_that_clashes_with_two_modules_names_the_first_and_counts_the_rest() {
-    let mut page = sample();
-    open(&mut page, "LFO");
-    on(&mut page, "TRACK LFO");
-    assert_eq!(
-        page.note(),
-        Note::ClashWith {
-            module: "TRACK MANAGER",
-            more: 1
-        }
-    );
-    let mut c = CLine { text: [0; 64] };
-    capi::note(&page, &mut c);
-    assert!(c.text.starts_with(b"CLASH WITH TRACK MANAGER +1\0"));
-}
-
-#[test]
-fn the_bottom_line_text_of_a_clash_with_one_module_has_no_count() {
-    let mut page = sample();
-    open(&mut page, "MANTRA");
-    on(&mut page, "PREVIOUS MANTRA");
-    let mut c = CLine { text: [0; 64] };
-    capi::note(&page, &mut c);
-    assert!(c.text.starts_with(b"CLASH WITH TRACK MANAGER\0"));
 }

@@ -192,7 +192,6 @@ impl BindingSource for FakeSource {
             label: a.label,
             keys: a.keys,
             clashed_by: over.first().copied(),
-            clashed_by_more: over.len().saturating_sub(1),
             page_only: a.page_only,
             changed: a.keys != a.default,
         }

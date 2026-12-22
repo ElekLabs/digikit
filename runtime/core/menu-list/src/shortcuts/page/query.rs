@@ -1,7 +1,7 @@
 //! What the screen reads from the page.
 
 use super::{Level, Mode, ShortcutsPage};
-use crate::shortcuts::{ActionId, ActionRow, BindingSource, KeyText, Mark, Marks, Note, RowView};
+use crate::shortcuts::{ActionId, ActionRow, BindingSource, KeyText, Marks, Note, RowView};
 
 impl<S: BindingSource> ShortcutsPage<S> {
     pub fn level(&self) -> Level {
@@ -70,28 +70,13 @@ impl<S: BindingSource> ShortcutsPage<S> {
         self.source.action(index).clashed_by.is_some()
     }
 
-    /// The line under the list: about the row under the cursor, or what the page waits for.
+    /// The line under the list: the prompt while capturing, else empty.
     pub fn note(&self) -> Note<'_> {
         match self.mode {
             Mode::Capturing(id) => Note::Capturing {
                 label: self.action_by_id(id).map_or("", |a| a.label),
             },
-            Mode::Confirming { .. } => Note::None,
-            Mode::Browsing => match self.row(self.cursor()) {
-                Some(RowView::Action { row, marks, .. }) => match marks.first() {
-                    Some(Mark::Clash) => Note::ClashWith {
-                        module: row.clashed_by.unwrap_or(""),
-                        more: row.clashed_by_more,
-                    },
-                    Some(Mark::Stock) => {
-                        Note::Stock(self.source.stock_action(&row.keys).unwrap_or(""))
-                    }
-                    Some(Mark::PageOnly) => Note::PageOnly,
-                    Some(Mark::Changed) => Note::Changed,
-                    None => Note::None,
-                },
-                _ => Note::None,
-            },
+            Mode::Confirming { .. } | Mode::Browsing => Note::None,
         }
     }
 

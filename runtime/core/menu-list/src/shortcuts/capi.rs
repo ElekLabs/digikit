@@ -135,22 +135,10 @@ pub fn title<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
     }
 }
 
-/// The bottom line for C: what the page says about the selected row, or what it waits for; empty for nothing.
+/// The bottom line for C: the capture prompt while the page waits for keys; empty otherwise.
 pub fn note<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
     match page.note() {
         Note::None => put_parts(&mut out.text, &[]),
-        Note::ClashWith { module, more: 0 } => put_parts(&mut out.text, &["CLASH WITH ", module]),
-        Note::ClashWith { module, more } => {
-            let mut digits = [0u8; 24];
-            put_number(&mut digits, more);
-            let n = core::str::from_utf8(&digits)
-                .unwrap_or("")
-                .trim_end_matches('\0');
-            put_parts(&mut out.text, &["CLASH WITH ", module, " +", n])
-        }
-        Note::Stock(what) => put_parts(&mut out.text, &["STOCK: ", what]),
-        Note::PageOnly => put_parts(&mut out.text, &["ONLY ON ONE PAGE"]),
-        Note::Changed => put_parts(&mut out.text, &["CHANGED, FUNC+NO RESETS"]),
         Note::Capturing { .. } => put_parts(&mut out.text, &["PRESS THE NEW KEYS  NO CANCELS"]),
     }
 }

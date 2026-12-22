@@ -16,8 +16,6 @@ pub struct ActionRow<'a> {
     pub keys: KeyPair,
     /// The module that holds these keys when another owner does (the first in load order wins): this action does not fire.
     pub clashed_by: Option<&'a str>,
-    /// How many other modules also hold keys that clash with this action's (a key group can overlap several modules); 0 when `clashed_by` is `None` or the only one.
-    pub clashed_by_more: usize,
     /// The action works on one page only (a scope), not everywhere.
     pub page_only: bool,
     /// The keys are the user's, not the module's default.

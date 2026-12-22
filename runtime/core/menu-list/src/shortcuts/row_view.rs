@@ -19,19 +19,11 @@ pub enum RowView<'a> {
     },
 }
 
-/// The line under the list: what the page says about the selected row, or asks of the user.
+/// The line under the list: what the page asks of the user while it waits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Note<'a> {
     /// Nothing to say.
     None,
-    /// The keys clash with this module's (first in load order, which wins), and with `more` other modules.
-    ClashWith { module: &'a str, more: usize },
-    /// The keys are a stock combination; this is what the firmware does on them.
-    Stock(&'a str),
-    /// The action works on one page only.
-    PageOnly,
-    /// The keys are the user's; FUNC+NO gives the default back.
-    Changed,
     /// Waiting for the new keys of the action called `label`.
     Capturing { label: &'a str },
 }

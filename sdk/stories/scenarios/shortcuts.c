@@ -21,17 +21,12 @@ static const dk_story_chord shortcuts_chords[] = {{DK_KEY_FUNC, DK_KEY_UP, 1},
 
 /* ---- browse: the modules, into one with a clash, over its actions ---- */
 
-enum { BROWSE_STEPS = 20 };
+enum { BROWSE_STEPS = 8 };
 static const dk_story_step browse_steps[BROWSE_STEPS] = {
     TAP2(DK_KEY_DOWN, 0), /* on MANTRA: a clash inside */
     TAP2(DK_KEY_YES, 0),  /* opens it on NEXT MANTRA: one page only */
     TAP2(DK_KEY_DOWN, 0), /* PREVIOUS MANTRA: another module holds its keys */
-    TAP2(DK_KEY_DOWN, 0), /* RANDOM MANTRA: a stock combination */
-    TAP2(DK_KEY_NO, 0),   /* back to the modules, on MANTRA */
-    TAP2(DK_KEY_DOWN, 0), /* LFO */
-    TAP2(DK_KEY_YES, 0),  /* opens it on RETRIGGER LFO */
-    TAP2(DK_KEY_DOWN, 0), TAP2(DK_KEY_DOWN, 0),
-    TAP2(DK_KEY_DOWN, 0) /* TRACK LFO: a key group that overlaps two modules */
+    TAP2(DK_KEY_DOWN, 0)  /* RANDOM MANTRA: a stock combination */
 };
 
 /* ---- record: open a module, new keys, cancel, new keys, reset, back ---- */
@@ -96,10 +91,6 @@ static void browse_5(const dk_canvas *c)
 {
     shortcuts_frame(c, browse_steps, BROWSE_STEPS, 8);
 }
-static void browse_6(const dk_canvas *c)
-{
-    shortcuts_frame(c, browse_steps, BROWSE_STEPS, 20);
-}
 static void record_1(const dk_canvas *c)
 {
     shortcuts_frame(c, record_steps, RECORD_STEPS, 4);
@@ -135,19 +126,19 @@ static void stock_3(const dk_canvas *c)
 
 static const dk_story shortcuts_stories[] = {
     {"shortcuts-scenario-1-modules", browse_1, 0,
-     "scenario, browse, step 1: the page as it opens: one row for each module, its number of actions at the right, the cursor on the first; the bottom line says nothing",
+     "scenario, browse, step 1: the page as it opens: one row for each module, its number of actions at the right, the cursor on the first",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-2-module-clash", browse_2, 0,
-     "scenario, browse, step 2, key DOWN: MANTRA is marked ! because some of its keys clash with another module; the list has no bottom line",
+     "scenario, browse, step 2, key DOWN: MANTRA is marked ! because some of its keys clash with another module",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-3-actions", browse_3, 0,
      "scenario, browse, step 3, key YES: the actions of MANTRA under the title SHORTCUTS > MANTRA, label at the left, mark and keys at the right; the cursor on an action of one page only (mark P)",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-4-clash", browse_4, 0,
-     "scenario, browse, step 4, key DOWN: an action whose keys another module holds (mark !), the bottom line says CLASH WITH the module that wins",
+     "scenario, browse, step 4, key DOWN: an action whose keys another module holds (mark !), another module wins them",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-5-stock", browse_5, 0,
-     "scenario, browse, step 5, key DOWN: an action whose keys are a stock combination (mark *), the bottom line says what the firmware does on them",
+     "scenario, browse, step 5, key DOWN: an action whose keys are a stock combination (mark *)",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-6-record", record_1, 0,
      "scenario, record, step 1, key YES on an action of TRACK MANAGER: the page waits for the new keys, the bottom line says so",
@@ -156,7 +147,7 @@ static const dk_story shortcuts_stories[] = {
      "scenario, record, step 2, key NO: the capture ends and the keys stay as they were",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-8-recorded", record_3, 0,
-     "scenario, record, step 3, YES then the chord FUNC+UP: the new keys, marked as the user's (+), the bottom line says FUNC+NO resets",
+     "scenario, record, step 3, YES then the chord FUNC+UP: the new keys, marked as the user's (+)",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-9-reset", record_4, 0,
      "scenario, record, step 4, FUNC+NO: the module's default keys again, no mark",
@@ -171,10 +162,7 @@ static const dk_story shortcuts_stories[] = {
      "scenario, stock, step 2, NO on the confirm: the combination is dropped and the keys stay",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-13-kept", stock_3, 0,
-     "scenario, stock, step 3, YES and the same combination again, YES on the confirm: the stock combination is the action's keys, marked * (stock before changed), the bottom line says what it does on stock",
-     DK_STORY_SCREEN},
-    {"shortcuts-scenario-14-clash-two", browse_6, 0,
-     "scenario, browse, step 6, NO, DOWN, YES, then DOWN three times: the actions of LFO; TRACK LFO takes a group of keys that two other modules hold, so the bottom line names the first and counts the other: CLASH WITH TRACK MANAGER +1",
+     "scenario, stock, step 3, YES and the same combination again, YES on the confirm: the stock combination is the action's keys, marked * (stock before changed)",
      DK_STORY_SCREEN},
 };
 
