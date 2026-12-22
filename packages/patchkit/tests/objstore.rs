@@ -351,11 +351,12 @@ fn core_scratch() -> (Scratch, PathBuf) {
     std::fs::create_dir_all(&dir).unwrap();
     let obj = dir.join("storage-fault.dko.json");
     std::fs::copy(s.object(), &obj).unwrap();
-    std::fs::copy(
-        s.object().with_file_name("storage-fault.dko.prov.json"),
-        dir.join("storage-fault.dko.prov.json"),
-    )
-    .unwrap();
+    for name in [
+        "storage-fault.dko.prov.json",
+        "storage-fault.dko.origin.json",
+    ] {
+        std::fs::copy(s.object().with_file_name(name), dir.join(name)).unwrap();
+    }
     (s, obj)
 }
 
