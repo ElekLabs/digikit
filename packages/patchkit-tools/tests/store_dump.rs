@@ -1,4 +1,4 @@
-//! `patchkit store dump --json` end to end: a card image file, an overlay of the guest's writes, the device layout, the store header pair, the selection record and
+//! `patchkit-tools store dump --json` end to end: a card image file, an overlay of the guest's writes, the device layout, the store header pair, the selection record and
 //! the settings copies. The decoders have their own unit tests (src/storedump.rs); this checks the command puts the card's sectors together.
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -27,7 +27,7 @@ fn dev() -> &'static str {
 }
 
 fn dump(dir: &Path, image: &Path, overlay: Option<&Path>) -> Value {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_patchkit"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_patchkit-tools"));
     cmd.args(["store", "dump", "--json", "--device", dev()])
         .arg(image);
     if let Some(o) = overlay {

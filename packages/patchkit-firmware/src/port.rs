@@ -29,7 +29,7 @@ pub fn target_devices<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<String>
 
 /// The hooks of a service (name, devices it is for; empty: `module_devices`, `optional`) that are not `optional` and have no site on a committed port of a device they are for:
 /// a hook that a firmware lacks is declared `optional`, which installs it exactly where the port has its site. One line for each hook and port. A device the hook is for that
-/// has no committed port at all is a line too (its sites cannot be checked). `patchkit pack` refuses a service with any line, and `patchkit service-check` reports the same lines:
+/// has no committed port at all is a line too (its sites cannot be checked). `patchkit pack` refuses a service with any line, and `patchkit-tools service-check` reports the same lines:
 /// this is the one place of the rule, and the loader drops a hook with no site only when it carries the optional bit the packer wrote. `target_ids` are the port ids of the
 /// module's `[targets]` (`<device>-<version>`): only those ports are checked, so a hook missing from a reference port the module does not target (a patchkit-only reference port)
 /// does not block it; none: every committed port of the devices.

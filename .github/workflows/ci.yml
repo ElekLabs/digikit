@@ -101,13 +101,13 @@ jobs:
           restore-keys: objects-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-
       - id: plan
         run: |
-          plan=$(cargo run --release -p patchkit --no-default-features -- --root . objects plan | tail -n 1)
+          plan=$(cargo run --release -p patchkit -- --root . objects plan | tail -n 1)
           echo "plan=${plan%% *}" >> "$GITHUB_OUTPUT"
           echo "objects plan: $plan"
       # which objects this ref changes, listed for a pull request or merge group (a listing: it never fails for a missing index)
-      - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree runtime
+      - run: cargo run --release -p patchkit -- --root . build --check-hash --tree runtime
         if: steps.plan.outputs.plan == 'build' && github.event_name != 'push'
-      - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree services
+      - run: cargo run --release -p patchkit -- --root . build --check-hash --tree services
         if: steps.plan.outputs.plan == 'build' && github.event_name != 'push'
 
   # A pull request (or merge group) that changes what an object is built from: build every core object from source in the toolchain image and

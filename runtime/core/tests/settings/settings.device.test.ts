@@ -20,7 +20,7 @@ import { needPool } from '@digi/dk-session';
  * Only what the firmware shows is here: the record is written 2 s of the firmware's block counter after the last change, to the copy that is not current,
  * on the real card; a restart reads it back; CAPACITY and SETTINGS answer over USB; a put and at once a restart keeps the value.
  * The logic is in host tests: the put/get flow, the delay and its restart, the copy choice, the mailbox answers, a torn copy and a store that reaches into the
- * settings area are `settings_tests.rs` of the runtime; the format and the copy choice are `dkrt_sdk::settings`' tests; `patchkit store dump` decoding is
+ * settings area are `settings_tests.rs` of the runtime; the format and the copy choice are `dkrt_sdk::settings`' tests; `patchkit-tools store dump` decoding is
  * `storedump.rs`' tests. Route key persistence, error mapping with mocks and kit persistence are covered by fx-routes-persist, fault.test.ts and fx-kit-persist.
  * This file: the main flow and the restart. The first settings write on a blank card is a host test (`settings_tests.rs`). The older header B is in storage/card-images.
  */
