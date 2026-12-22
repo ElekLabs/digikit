@@ -393,6 +393,10 @@ impl ProviderHandle {
     // ---- the command part
 
     /// The command part's call: the length of the reply or a negative status; without the part `E_MISSING` (a refusal that no service answers itself).
+    ///
+    /// # Safety
+    ///
+    /// The core and the row tables must be live for the call, as for every part call.
     pub unsafe fn command(
         &self,
         core: *const c_void,

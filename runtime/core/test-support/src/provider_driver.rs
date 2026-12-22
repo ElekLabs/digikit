@@ -356,6 +356,10 @@ impl<R: Recipe> ProviderDriver<R> {
     }
 
     /// The command part's call (`ProviderHandle::command`) with `core`: the length of the reply or a negative status.
+    ///
+    /// # Safety
+    ///
+    /// The core and the row tables must be live for the call, as for every part call.
     pub unsafe fn command(&self, core: &FakeCore, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
         self.handle().command(cptr(core), op, req, reply)
     }

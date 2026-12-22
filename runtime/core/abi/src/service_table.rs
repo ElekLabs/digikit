@@ -304,6 +304,10 @@ impl ServiceTable {
     }
     /// The command part of the service named `service`: the length of the reply or a negative status, `E_MISSING` when no row has the name or its service has no command part.
     /// It runs on the owner of the service (the owner's guard refuses a call made while it is busy).
+    ///
+    /// # Safety
+    ///
+    /// The core and the row tables must be live for the call, as for every part call.
     pub unsafe fn command(&self, service: u32, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
         match self.rows.iter().find(|r| r.name() == service) {
             Some(row) => row.command(self.core, op, req, reply),
