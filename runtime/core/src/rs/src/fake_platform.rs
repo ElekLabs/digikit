@@ -475,14 +475,14 @@ unsafe fn write(p: &FakePlatform, sector: u32, sectors: u32) -> i32 {
 #[test]
 fn the_fake_platform_serves_info_entries_by_name_hash() {
     let f = FakePlatform::new(profiles::DT2);
-    unsafe {
+    f.with_addresses(|| unsafe {
         assert!(f.info(0x1111).is_null());
         f.info_entries.borrow_mut().push((0x1111, std::vec![5, 6]));
         let p = f.info(0x1111);
         assert!(!p.is_null());
         assert_eq!((*p, *p.add(1)), (5, 6));
         assert!(f.info(0x2222).is_null());
-    }
+    });
 }
 
 /// The table has one device address in full, whichever of `info` and `info_slot` runs first: a word past the first converts.
