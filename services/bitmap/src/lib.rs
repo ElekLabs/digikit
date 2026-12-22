@@ -14,6 +14,7 @@
 #[cfg(test)]
 extern crate std;
 pub mod glyph;
+use core::mem::offset_of;
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
 use core::sync::atomic::{compiler_fence, Ordering};
 use dkrt_abi::dev_addr::DevAddr;
@@ -74,6 +75,10 @@ pub unsafe fn publish(g: *mut Graph, mask: *mut u32, tiles: &[Tile; 4], unipolar
     }
     // the fields the cell reads are written once: the first publish of the slot (width 0 marks it unwritten)
     if read_volatile(addr_of_mut!((*g).elems[0][1])) == 0 {
+        // the graph is one static of the owner: every address the cell reads is an offset in it
+        let at = DevAddr::of_static(g);
+        let mask = DevAddr::of_static(mask.cast::<[u32; TILE_W]>()).get();
+        let tiles = at.add(offset_of!(Graph, tiles) as u32);
         let mut k = 0;
         while k < 4 {
             let e = addr_of_mut!((*g).elems[k]) as *mut u32;
@@ -82,13 +87,13 @@ pub unsafe fn publish(g: *mut Graph, mask: *mut u32, tiles: &[Tile; 4], unipolar
             write_volatile(e.add(3), 1);
             write_volatile(
                 e.add(4),
-                DevAddr::of_static(addr_of_mut!((*g).tiles[k])).get(),
+                tiles.add((k * core::mem::size_of::<Tile>()) as u32).get(),
             );
-            write_volatile(e.add(5), DevAddr::of_static(mask).get());
+            write_volatile(e.add(5), mask);
             write_volatile(e.add(6), 0);
             k += 1;
         }
-        let begin = DevAddr::of_static(addr_of_mut!((*g).elems)).get();
+        let begin = at.add(offset_of!(Graph, elems) as u32).get();
         write_volatile(addr_of_mut!((*g).vec[0]), begin);
         write_volatile(addr_of_mut!((*g).vec[1]), begin + 4 * 28);
         write_volatile(addr_of_mut!((*g).vec[2]), begin + 4 * 28);
