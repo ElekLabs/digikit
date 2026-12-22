@@ -46,7 +46,7 @@
    - The layout of the struct is fixed: the width and the height, then ten calls (48 bytes on the ColdFire). The state of the provider follows it.
    - DO NOT COPY A dk_canvas. A copy has no provider state. A provider that reads a copy reads memory that is not its state (undefined behaviour).
      Use the canvas where the provider made it, and pass the pointer you received.
-   - The machines provider refuses a `self` that has no tag, when it can; the tool-screen provider cannot check this. The tool-screen provider cannot tell.
+   - The machines provider refuses a `self` that has no tag, when it can; the tool-screen provider cannot check this.
    - The provider owns the canvas. The calls are valid only during `draw`.
      Do not keep the pointer. Do not call the functions from another callback. Callbacks run in the UI task. */
 #ifndef DK_CANVAS_H
