@@ -56,8 +56,10 @@ pub unsafe fn declare_provider(
     fills: &[(u32, *const u8)],
     exports: &[(u32, *const u8)],
 ) -> i32 {
+    #[cfg(not(target_pointer_width = "32"))]
+    let handler = entry_word(handler);
     for &(kind, len) in kinds {
-        let r = dk_service_declare_kind(ctx, kind, len, entry_word(handler));
+        let r = dk_service_declare_kind(ctx, kind, len, handler);
         if r != 0 {
             return r;
         }
@@ -69,18 +71,12 @@ pub unsafe fn declare_provider(
     declare_entries(ctx, hooks, fills, exports)
 }
 
-/// An entry as the C ABI of `dk_service_declare_*` carries it: the function's device address as the pointer's value. On the device that is the function's own address; a service
-/// compiled for the host names its function through the test's address space (`DevAddr::of_code`), so the runtime reads the same word it would read on the device.
-#[inline(always)]
+/// An entry as the C ABI of `dk_service_declare_*` carries it: the function's device address as the pointer's value. A service compiled for the host names its function through
+/// the test's address space (`DevAddr::of_code`), so the runtime reads the word it would read on the device. On the device the pointer is that word already: the call sites take no
+/// conversion there (a call of this function would change the code of the service objects).
+#[cfg(not(target_pointer_width = "32"))]
 fn entry_word(entry: *const u8) -> *const u8 {
-    #[cfg(target_pointer_width = "32")]
-    {
-        entry
-    }
-    #[cfg(not(target_pointer_width = "32"))]
-    {
-        dkrt_abi::dev_addr::DevAddr::of_code(entry as *const ()).get() as usize as *const u8
-    }
+    dkrt_abi::dev_addr::DevAddr::of_code(entry as *const ()).get() as usize as *const u8
 }
 
 #[inline(always)]
@@ -91,19 +87,25 @@ unsafe fn declare_entries(
     exports: &[(u32, *const u8)],
 ) -> i32 {
     for &(site, entry) in hooks {
-        let r = dk_service_declare_hook(ctx, site, entry_word(entry));
+        #[cfg(not(target_pointer_width = "32"))]
+        let entry = entry_word(entry);
+        let r = dk_service_declare_hook(ctx, site, entry);
         if r != 0 {
             return r;
         }
     }
     for &(slot, entry) in fills {
-        let r = dk_service_declare_slot(ctx, slot, 0, entry_word(entry));
+        #[cfg(not(target_pointer_width = "32"))]
+        let entry = entry_word(entry);
+        let r = dk_service_declare_slot(ctx, slot, 0, entry);
         if r != 0 {
             return r;
         }
     }
     for &(name, entry) in exports {
-        let r = dk_service_declare_export(ctx, name, entry_word(entry));
+        #[cfg(not(target_pointer_width = "32"))]
+        let entry = entry_word(entry);
+        let r = dk_service_declare_export(ctx, name, entry);
         if r != 0 {
             return r;
         }

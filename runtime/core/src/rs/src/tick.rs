@@ -49,7 +49,7 @@ pub(crate) unsafe fn poll_all() {
     while i < POLLS {
         let f = read_volatile(addr_of!(DKRT_POLLS[i]));
         if f != 0 {
-            let call: unsafe extern "C" fn() = dkrt_abi::dev_addr::DevAddr::new(f as u32).to_fn();
+            let call: unsafe extern "C" fn() = dkrt_abi::dev_fn!(f);
             dlog::spanned(dlog::SPAN_POLL | i as u32, || call());
         }
         i += 1;

@@ -131,8 +131,7 @@ pub(crate) unsafe fn notify_unload(owner: usize, base: u32, size: u32) {
     while i < OBSERVERS {
         let f = t[i];
         if f != 0 {
-            let call: unsafe extern "C" fn(u32) =
-                dkrt_abi::dev_addr::DevAddr::new(f as u32).to_fn();
+            let call: unsafe extern "C" fn(u32) = dkrt_abi::dev_fn!(f);
             call(owner as u32);
         }
         i += 1;

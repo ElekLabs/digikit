@@ -15,7 +15,6 @@
 use super::paramapi::{self, Ctx, Held};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::limits;
 
 mod action;
@@ -53,11 +52,11 @@ impl Click {
     pub unsafe fn run(self) {
         match self.arg {
             Some(arg) => {
-                let call: unsafe extern "C" fn(u32, u32) = DevAddr::new(self.callback).to_fn();
+                let call: unsafe extern "C" fn(u32, u32) = dkrt_abi::dev_fn!(self.callback);
                 call(arg, self.track);
             }
             None => {
-                let call: unsafe extern "C" fn(u32) = DevAddr::new(self.callback).to_fn();
+                let call: unsafe extern "C" fn(u32) = dkrt_abi::dev_fn!(self.callback);
                 call(self.track);
             }
         }

@@ -15,7 +15,6 @@
 use crate::module_call::ModuleCall;
 use crate::{platform::fw_blocks, platform::irq_mask, platform::irq_restore};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
-use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::module::Ctx;
 use dkrt_sdk::*;
 
@@ -190,15 +189,12 @@ fn keeps(kind: u16, flags: u16) -> bool {
 /// `dk_debug_log_sink_set(sink, tick)`, an import of the modules (sdk/sdk.toml).
 #[no_mangle]
 pub unsafe extern "C" fn dk_debug_log_sink_set(f: *mut u8, tick: *mut u8) {
-    let f = DevAddr::of_abi_addr(f).get() as usize;
+    let f = f as usize;
     write_volatile(addr_of_mut!(TICK_SRC), read_volatile(addr_of!(CURRENT_SRC)));
-    write_volatile(
-        addr_of_mut!(TICK),
-        DevAddr::of_abi_addr(tick).get() as usize,
-    );
+    write_volatile(addr_of_mut!(TICK), tick as usize);
     let sr = irq_mask();
     if f != 0 {
-        let call: unsafe extern "C" fn(*const Ev) = DevAddr::new(f as u32).to_fn();
+        let call: unsafe extern "C" fn(*const Ev) = dkrt_abi::dev_fn!(f);
         let (oldest, newest) = range();
         let mut s = oldest;
         while s != 0 && s <= newest {
@@ -246,7 +242,7 @@ pub unsafe extern "C" fn dk_sink_set(channel: u32, sink: *mut u8) -> i32 {
             addr_of_mut!(c.owner),
             if sink.is_null() { 0 } else { owner },
         );
-        write_volatile(addr_of_mut!(c.f), DevAddr::of_abi_addr(sink).get() as usize);
+        write_volatile(addr_of_mut!(c.f), sink as usize);
         if channel == SINK_SPAN {
             // The old API leaves no clock behind: a span sink set this way measures nothing.
             write_volatile(addr_of_mut!(SPAN_CLOCK), 0);
@@ -274,14 +270,10 @@ pub unsafe extern "C" fn dk_span_sink_set(emit: *mut u8, clock: *mut u8) -> i32 
             addr_of_mut!(c.owner),
             if emit.is_null() { 0 } else { owner },
         );
-        write_volatile(addr_of_mut!(c.f), DevAddr::of_abi_addr(emit).get() as usize);
+        write_volatile(addr_of_mut!(c.f), emit as usize);
         write_volatile(
             addr_of_mut!(SPAN_CLOCK),
-            if emit.is_null() {
-                0
-            } else {
-                DevAddr::of_abi_addr(clock).get() as usize
-            },
+            if emit.is_null() { 0 } else { clock as usize },
         );
         OK
     };
@@ -349,7 +341,7 @@ unsafe fn span_emit(owner: u32, cycles: u32, start_tick: u32) {
     let sr = irq_mask();
     let f = read_volatile(addr_of!((*addr_of!(CHAN))[SINK_SPAN as usize].f));
     if f != 0 {
-        let call: unsafe extern "C" fn(*const Span) = DevAddr::new(f as u32).to_fn();
+        let call: unsafe extern "C" fn(*const Span) = dkrt_abi::dev_fn!(f);
         call(&Span {
             owner,
             cycles,
@@ -378,7 +370,7 @@ fn clock_slow() -> Option<u32> {
         if k == 0 {
             return None;
         }
-        let clock: unsafe extern "C" fn() -> u32 = DevAddr::new(k as u32).to_fn();
+        let clock: unsafe extern "C" fn() -> u32 = dkrt_abi::dev_fn!(k);
         Some(clock())
     }
 }
@@ -391,7 +383,7 @@ pub unsafe extern "C" fn span_end(owner: u32, t0: u32) {
     if k == 0 {
         return;
     }
-    let clock: unsafe extern "C" fn() -> u32 = DevAddr::new(k as u32).to_fn();
+    let clock: unsafe extern "C" fn() -> u32 = dkrt_abi::dev_fn!(k);
     span_emit(owner, clock().wrapping_sub(t0), t0);
 }
 
@@ -441,7 +433,7 @@ pub unsafe fn run_tick() {
     let t = read_volatile(addr_of!(TICK));
     let src = read_volatile(addr_of!(TICK_SRC));
     if t != 0 && src != 0 {
-        let call: unsafe extern "C" fn() = DevAddr::new(t as u32).to_fn();
+        let call: unsafe extern "C" fn() = dkrt_abi::dev_fn!(t);
         ModuleCall::run(src as usize - 1, PHASE_CALLBACK, || call());
     }
 }
@@ -462,7 +454,7 @@ pub unsafe fn ev(kind: u16, flags: u16, a: [u32; 5]) {
     let sr = irq_mask();
     let sink = read_volatile(addr_of!(SINK));
     if sink != 0 {
-        let call: unsafe extern "C" fn(*const Ev) = DevAddr::new(sink as u32).to_fn();
+        let call: unsafe extern "C" fn(*const Ev) = dkrt_abi::dev_fn!(sink);
         call(&Ev {
             seq: 0,
             time,
@@ -473,7 +465,7 @@ pub unsafe fn ev(kind: u16, flags: u16, a: [u32; 5]) {
     }
     let chan = read_volatile(addr_of!((*addr_of!(CHAN))[SINK_LOG as usize].f));
     if chan != 0 {
-        let call: unsafe extern "C" fn(*const Ev) = DevAddr::new(chan as u32).to_fn();
+        let call: unsafe extern "C" fn(*const Ev) = dkrt_abi::dev_fn!(chan);
         call(&Ev {
             seq: 0,
             time,

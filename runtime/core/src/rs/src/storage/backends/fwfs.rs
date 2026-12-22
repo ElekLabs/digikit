@@ -3,7 +3,6 @@
 //! Every call runs in task context.
 
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
-use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::storage::{DirEntry, EntryKind, ListStep, Stat, HASH_ELEKTRON32, HASH_NONE};
 use dkrt_sdk::{E_BAD_STORE, E_NOT_FOUND, E_READ, E_SEL_PATH, E_TOO_BIG};
 
@@ -113,12 +112,12 @@ unsafe fn fs_table() -> Result<Fs, i32> {
         return Err(E_NOT_FOUND);
     }
     Ok(Fs {
-        open: DevAddr::new(open_addr).to_fn(),
-        read: DevAddr::new(read_addr).to_fn(),
-        close: DevAddr::new(close_addr).to_fn(),
-        size: DevAddr::new(size_addr).to_fn(),
+        open: dkrt_abi::dev_fn!(open_addr),
+        read: dkrt_abi::dev_fn!(read_addr),
+        close: dkrt_abi::dev_fn!(close_addr),
+        size: dkrt_abi::dev_fn!(size_addr),
         meta: if meta_addr != 0 {
-            Some(DevAddr::new(meta_addr).to_fn())
+            Some(dkrt_abi::dev_fn!(meta_addr))
         } else {
             None
         },
@@ -278,7 +277,7 @@ pub(crate) unsafe fn list_open(dir: &[u8], state: *mut u8) -> Result<(), i32> {
     let path = &mut (*l).path;
     path[0] = b'/';
     path[1..1 + dir.len()].copy_from_slice(dir);
-    let open: DirOpen = DevAddr::new(open).to_fn();
+    let open: DirOpen = dkrt_abi::dev_fn!(open);
     if open(path.as_ptr(), (*l).dir_state.as_mut_ptr()) != 0 {
         return Err(E_NOT_FOUND);
     }
@@ -297,8 +296,8 @@ pub(crate) unsafe fn list_next(state: *mut u8, out: &mut DirEntry) -> Result<Lis
     if next == 0 || meta == 0 {
         return Err(E_NOT_FOUND);
     }
-    let next: DirNext = DevAddr::new(next).to_fn();
-    let meta: FsMeta = DevAddr::new(meta).to_fn();
+    let next: DirNext = dkrt_abi::dev_fn!(next);
+    let meta: FsMeta = dkrt_abi::dev_fn!(meta);
     let buf = &mut l.out;
     {
         buf.fill(0);

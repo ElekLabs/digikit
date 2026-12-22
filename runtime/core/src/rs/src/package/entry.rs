@@ -123,7 +123,7 @@ pub unsafe fn tick_all() {
     while rec < REC_MAX {
         let t = read_volatile(addr_of!(DKRT_TICKS[rec]));
         if t != 0 {
-            let call: unsafe extern "C" fn(*const Ctx) = DevAddr::new(t as u32).to_fn();
+            let call: unsafe extern "C" fn(*const Ctx) = dkrt_abi::dev_fn!(t as u32);
             let t0 = ModuleScope::run(rec, dlog::PHASE_TICK, || {
                 let t0 = dlog::span_t0();
                 call(addr_of!(DKRT_CTXS[rec]));

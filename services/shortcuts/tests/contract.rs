@@ -114,6 +114,8 @@ impl Declared {
 /// tables, counts and strings of the three modules. All of it is there before the suite takes its first snapshot; `init` only sets the exports.
 fn image(core: &mut FakeCore) {
     core.set_tables(&[support::table()], 0);
+    // the entries name code of a 32-bit machine, which the contract never runs
+    core.fake_module_code(0x7000..0x8000);
     {
         let mut mem = core.mem.borrow_mut();
         for (at, on, arg) in [

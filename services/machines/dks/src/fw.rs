@@ -3,7 +3,6 @@
 //! resolves), and the entries that use it: the page's key and turn (called by the hooks), and the exports `dk_machine_param_get` and `dk_machine_param_set`. A host build has no firmware, and a firmware function that is not bound (address 0, `guard.rs`):
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
-use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_machines::held_keys::HeldKeys;
 use dkrt_svc_machines::paramapi;
@@ -93,21 +92,21 @@ impl Fw for DkFw {
     fn page_value(&self, view: usize, code: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32, i32) -> i32 =
-                DevAddr::new(vcall(view, VT_PAGE_VALUE) as u32).to_fn();
+                dkrt_abi::dev_fn!(vcall(view, VT_PAGE_VALUE) as u32);
             f(view, code, -1)
         }
     }
     fn object(&self, view: usize, code: u32, track: u32) -> usize {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32, u32) -> usize =
-                DevAddr::new(vcall(view, VT_PAGE_OBJECT) as u32).to_fn();
+                dkrt_abi::dev_fn!(vcall(view, VT_PAGE_OBJECT) as u32);
             f(view, code, track)
         }
     }
     fn object_value(&self, obj: usize, code: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32) -> i32 =
-                DevAddr::new(vcall(obj, VT_OBJECT_VALUE) as u32).to_fn();
+                dkrt_abi::dev_fn!(vcall(obj, VT_OBJECT_VALUE) as u32);
             f(obj, code)
         }
     }
@@ -120,7 +119,7 @@ impl Fw for DkFw {
     fn param_code(&self, view: usize, enc: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32) -> i32 =
-                DevAddr::new(vcall(view, VT_PARAM_CODE) as u32).to_fn();
+                dkrt_abi::dev_fn!(vcall(view, VT_PARAM_CODE) as u32);
             f(view, enc)
         }
     }

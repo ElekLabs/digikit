@@ -293,7 +293,7 @@ fn a_wide_pointer_is_no_abi_address_and_a_narrow_one_is_the_address() {
 }
 
 #[test]
-fn to_fn_names_only_an_interned_function() {
+fn dev_fn_names_only_an_interned_function() {
     type Twice = unsafe extern "C" fn(usize) -> usize;
     unsafe extern "C" fn twice(a: usize) -> usize {
         a * 2
@@ -301,12 +301,21 @@ fn to_fn_names_only_an_interned_function() {
     let map = AddressMap::new();
     map.with_addresses(|| {
         let at = DevAddr::of_code(twice as *const ());
-        let f: Twice = unsafe { at.to_fn() };
+        let f: Twice = unsafe { dkrt_abi::dev_fn!(at.get()) };
         assert_eq!(unsafe { f(21) }, 42);
-        let none: Option<Twice> = unsafe { DevAddr::NULL.to_fn_or_none() };
+        let none: Option<Twice> = unsafe { dkrt_abi::dev_fn_or_none!(0u32) };
         assert!(none.is_none());
-        // an address nobody interned, and the address 0, are errors of the test
-        assert!(catch_unwind(|| unsafe { DevAddr::new(0x7000).to_fn::<Twice>() }).is_err());
-        assert!(catch_unwind(|| unsafe { DevAddr::NULL.to_fn::<Twice>() }).is_err());
+        let some: Option<Twice> = unsafe { dkrt_abi::dev_fn_or_none!(at.get()) };
+        assert_eq!(unsafe { some.unwrap()(4) }, 8);
+        // an address nobody interned, the address 0 and a host pointer are errors of the test
+        let make = |word: usize| {
+            catch_unwind(|| unsafe {
+                let f: Twice = dkrt_abi::dev_fn!(word);
+                f
+            })
+        };
+        assert!(make(0x7000).is_err());
+        assert!(make(0).is_err());
+        assert!(make(twice as usize).is_err());
     });
 }

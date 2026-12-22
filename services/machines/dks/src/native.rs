@@ -209,7 +209,7 @@ unsafe fn machine_type(view: *const u8) -> i32 {
         let track = crate::fw::view_track(word(view, VIEW_TRACK_REF) as usize);
         fwcall::track_sound(word(view, VIEW_SOUNDS) as *const u8, track)
     };
-    let read: unsafe extern "C" fn(*const u8) -> u32 = DevAddr::new(reader).to_fn();
+    let read: unsafe extern "C" fn(*const u8) -> u32 = dkrt_abi::dev_fn!(reader);
     read(sound) as i32
 }
 
@@ -327,12 +327,12 @@ impl Content<FwSurface> for FwContent {
             match page.arg() {
                 Some(arg) => {
                     let f: unsafe extern "C" fn(u32, *const u8, *const u8) =
-                        DevAddr::new(page.draw()).to_fn();
+                        dkrt_abi::dev_fn!(page.draw());
                     f(arg, c.as_ptr(), state.0.as_ptr());
                 }
                 None => {
                     let f: unsafe extern "C" fn(*const u8, *const u8) =
-                        DevAddr::new(page.draw()).to_fn();
+                        dkrt_abi::dev_fn!(page.draw());
                     f(c.as_ptr(), state.0.as_ptr());
                 }
             }
@@ -345,12 +345,12 @@ impl Content<FwSurface> for FwContent {
             match page.arg() {
                 Some(arg) => {
                     let f: unsafe extern "C" fn(u32, *const u8, *const u8) =
-                        DevAddr::new(page.input()).to_fn();
+                        dkrt_abi::dev_fn!(page.input());
                     f(arg, ev.0.as_ptr(), state.0.as_ptr());
                 }
                 None => {
                     let f: unsafe extern "C" fn(*const u8, *const u8) =
-                        DevAddr::new(page.input()).to_fn();
+                        dkrt_abi::dev_fn!(page.input());
                     f(ev.0.as_ptr(), state.0.as_ptr());
                 }
             }

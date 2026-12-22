@@ -145,6 +145,10 @@ impl AddressMap {
         self.fake_code.borrow_mut().push(range);
     }
 
+    fn is_fake_code(&self, a: u32) -> bool {
+        self.fake_code.borrow().iter().any(|r| r.contains(&a))
+    }
+
     /// The device address of the host function at `f`: the same address for the same function.
     pub fn intern_fn(&self, f: usize) -> u32 {
         let mut fns = self.fns.borrow_mut();
@@ -201,6 +205,10 @@ impl AddressSpace for AddressMap {
     }
 
     fn of_host_fn(&self, f: usize) -> u32 {
+        // the function pointer of a fake code address is that address (`to_host_fn`)
+        if let Some(a) = u32::try_from(f).ok().filter(|a| self.is_fake_code(*a)) {
+            return a;
+        }
         self.intern_fn(f)
     }
 
@@ -213,7 +221,7 @@ impl AddressSpace for AddressMap {
     }
 
     fn to_host_fn(&self, a: u32) -> Option<usize> {
-        if self.fake_code.borrow().iter().any(|r| r.contains(&a)) {
+        if self.is_fake_code(a) {
             return Some(a as usize);
         }
         let i = a.checked_sub(FN_BASE)?;

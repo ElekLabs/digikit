@@ -71,7 +71,7 @@ pub unsafe extern "C" fn dkrt_blocks() -> u32 {
     }
     let mut r: HealthRaw = core::mem::zeroed();
     let read: unsafe extern "C" fn(*mut HealthRaw) =
-        dkrt_abi::dev_addr::DevAddr::of_code(health_read as *const ()).to_fn();
+        dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(health_fn(health_read)).get());
     read(&mut r);
     if r.magic == RAW_MAGIC {
         r.blocks
@@ -80,8 +80,12 @@ pub unsafe extern "C" fn dkrt_blocks() -> u32 {
     }
 }
 
+#[allow(
+    clippy::fn_to_numeric_cast_any,
+    reason = "the address of a linker symbol that is 0 when core/health is not in the image: the word is tested for 0 and then called; a pointer cast moves the object"
+)]
 fn health_fn(f: unsafe extern "C" fn()) -> usize {
-    core::hint::black_box(f as *const ()).addr()
+    core::hint::black_box(f as usize)
 }
 
 /// The block counter that times the walks: the firmware's (1500 per second), a settable clock in host tests, `None` where there is none.
@@ -136,7 +140,7 @@ unsafe fn read_raw(r: &mut HealthRaw) -> bool {
         return false;
     }
     let read: unsafe extern "C" fn(*mut HealthRaw) =
-        dkrt_abi::dev_addr::DevAddr::of_code(health_read as *const ()).to_fn();
+        dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(health_fn(health_read)).get());
     read(r);
     r.magic == RAW_MAGIC
 }
@@ -151,7 +155,7 @@ unsafe fn walk_raw(r: &mut HealthRaw) -> bool {
         return false;
     }
     let heap: unsafe extern "C" fn(*mut HealthRaw) =
-        dkrt_abi::dev_addr::DevAddr::of_code(health_heap as *const ()).to_fn();
+        dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(health_fn(health_heap)).get());
     heap(r);
     true
 }

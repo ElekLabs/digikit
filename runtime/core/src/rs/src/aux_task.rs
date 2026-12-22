@@ -180,7 +180,7 @@ pub unsafe fn wait() -> i32 {
 /// Adapter entry: `run` with the address of `void f(u8 *ctx)`.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_aux_run(f: usize, ctx: *mut u8) -> i32 {
-    match DevAddr::of_abi_addr(f as *const u8).to_fn_or_none::<Func>() {
+    match dkrt_abi::dev_fn_or_none!(f) {
         Some(f) => run(f, ctx),
         None => dkrt_sdk::E_CONTRACT,
     }
@@ -198,7 +198,7 @@ pub unsafe fn module_run(f: usize, ctx: *mut u8) -> i32 {
     if crate::io::step_owner().is_none() {
         return dkrt_sdk::E_CONTEXT;
     }
-    let f = match DevAddr::of_abi_addr(f as *const u8).to_fn_or_none::<Func>() {
+    let f = match dkrt_abi::dev_fn_or_none!(f) {
         Some(f) => f,
         None => return dkrt_sdk::E_CONTRACT,
     };

@@ -22,10 +22,11 @@ static mut LAST_CLEAR: u32 = 0;
 unsafe fn set_hook(feed: usize) {
     // `core/dsp-link`: `void dl_stats_hook(u32 (*cb)(u32, u32, u32))`, the feed of the stats pages from `dl_tick`. 0 when the image has no such function.
     let hook = crate::package::resident::links::dl_stats_hook();
-    if hook.is_null() {
+    if hook == 0 {
         return;
     }
-    let set: unsafe extern "C" fn(usize) = hook.to_fn();
+    let set: unsafe extern "C" fn(usize) =
+        dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(hook).get());
     set(feed);
 }
 

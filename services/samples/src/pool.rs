@@ -154,14 +154,14 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
             return None;
         }
         Some(PoolFns {
-            load: DevAddr::new(w(3)).to_fn::<LoadFn>(),
-            release: DevAddr::new(w(4)).to_fn::<ReleaseFn>(),
-            check: DevAddr::new(w(5)).to_fn::<CheckFn>(),
-            free_frames: DevAddr::new(w(6)).to_fn::<FreeFramesFn>(),
-            tick: DevAddr::new(w(7)).to_fn::<TickFn>(),
-            cancel: opt(w(8)).map(|a| a.to_fn::<CancelFn>()),
-            peaks: opt(w(9)).map(|a| a.to_fn::<PeaksFn>()),
-            window_step: opt(w(10)).map(|a| a.to_fn::<WindowStepFn>()),
+            load: dkrt_abi::dev_fn!(w(3)),
+            release: dkrt_abi::dev_fn!(w(4)),
+            check: dkrt_abi::dev_fn!(w(5)),
+            free_frames: dkrt_abi::dev_fn!(w(6)),
+            tick: dkrt_abi::dev_fn!(w(7)),
+            cancel: opt(w(8)).map(|a| dkrt_abi::dev_fn!(a.get())),
+            peaks: opt(w(9)).map(|a| dkrt_abi::dev_fn!(a.get())),
+            window_step: opt(w(10)).map(|a| dkrt_abi::dev_fn!(a.get())),
         })
     }
 }

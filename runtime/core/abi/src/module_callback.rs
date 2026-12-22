@@ -14,8 +14,7 @@ use crate::dev_addr::DevAddr;
 pub struct ModuleCallback {
     owner: u8,
     generation: u16,
-    /// The device address of the function: it becomes a function pointer only when the callback runs, so a table that names an address is read with no function behind it.
-    f: DevAddr,
+    f: ModuleFn,
     arg: *mut u8,
 }
 
@@ -44,19 +43,6 @@ impl ModuleCallback {
         f: ModuleFn,
         arg: *mut u8,
     ) -> Option<ModuleCallback> {
-        ModuleCallback::at(core, owner, DevAddr::of_code(f as *const ()), arg)
-    }
-
-    /// The callback of module `owner` at the device address `f`, as a table of the module names it (a record applied when the module loads).
-    ///
-    /// # Safety
-    /// `f` is the address of code of the module `owner` that is loaded now, with the signature of `ModuleFn`.
-    pub unsafe fn at<C: CoreApi>(
-        core: &C,
-        owner: u8,
-        f: DevAddr,
-        arg: *mut u8,
-    ) -> Option<ModuleCallback> {
         if owner == 0 {
             None
         } else {
@@ -76,7 +62,7 @@ impl ModuleCallback {
 
     /// The address of the callback (for a listing or a test; it cannot be called from here).
     pub fn address(&self) -> DevAddr {
-        self.f
+        DevAddr::of_code(self.f as *const ())
     }
 
     /// The argument the module gave.
@@ -87,6 +73,6 @@ impl ModuleCallback {
     /// Run the callback with `index` as the module that owns it (`CoreApi::call_module`): `OK`, or `E_NOT_FOUND` when that module is not loaded or another file was loaded into its record since the callback was made (nothing ran). On a task only.
     pub fn call<C: CoreApi>(&self, core: &C, index: u32) -> i32 {
         // SAFETY: the core runs `f` only while its owner is loaded at the generation the callback was made in.
-        unsafe { core.call_module(self.owner, self.generation, self.f.to_fn(), self.arg, index) }
+        unsafe { core.call_module(self.owner, self.generation, self.f, self.arg, index) }
     }
 }

@@ -73,10 +73,10 @@ pub(crate) unsafe fn info() -> *const u32 {
     #[cfg(not(test))]
     {
         let a = crate::package::resident::links::dyndsp_info();
-        if a.is_null() || !crate::package::resident::platform::has_dsp() {
+        if a == 0 || !crate::package::resident::platform::has_dsp() {
             return core::ptr::null();
         }
-        let p = a.ptr::<u32>() as *const u32;
+        let p = a as *const u32;
         if read_volatile(p.add(I_MAGIC)) != INFO_MAGIC {
             return core::ptr::null();
         }
@@ -96,9 +96,9 @@ pub(crate) unsafe fn have_link() -> bool {
     }
     #[cfg(not(test))]
     {
-        !links::dl_send().is_null()
-            && !links::dl_send_win().is_null()
-            && !links::dl_poll().is_null()
+        links::dl_send() != 0
+            && links::dl_send_win() != 0
+            && links::dl_poll() != 0
             && !info().is_null()
     }
 }
@@ -113,7 +113,8 @@ pub(crate) unsafe fn call_send(dst: u32, buf: *const u8, len: u32) -> i32 {
     }
     #[cfg(not(test))]
     {
-        let f: unsafe extern "C" fn(u32, *const u8, u32) -> i32 = links::dl_send().to_fn();
+        let f: unsafe extern "C" fn(u32, *const u8, u32) -> i32 =
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(links::dl_send()).get());
         f(dst, buf, len)
     }
 }
@@ -126,7 +127,7 @@ pub(crate) unsafe fn call_send_win(win: u32, dst: u32, buf: *const u32, len: u32
     #[cfg(not(test))]
     {
         let f: unsafe extern "C" fn(u32, u32, *const u32, u32) -> i32 =
-            links::dl_send_win().to_fn();
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(links::dl_send_win()).get());
         f(win, dst, buf, len)
     }
 }
@@ -141,7 +142,8 @@ pub(crate) unsafe fn call_poll(s: *mut DlStatus) -> i32 {
     }
     #[cfg(not(test))]
     {
-        let f: unsafe extern "C" fn(*mut DlStatus) -> i32 = links::dl_poll().to_fn();
+        let f: unsafe extern "C" fn(*mut DlStatus) -> i32 =
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(links::dl_poll()).get());
         f(s)
     }
 }

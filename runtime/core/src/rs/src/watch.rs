@@ -171,7 +171,7 @@ pub unsafe fn tick() {
 
 unsafe fn read_diag(buf: &mut [u32; DIAG_WORDS]) -> usize {
     let f: unsafe extern "C" fn(*mut u32, u32) -> i32 =
-        dkrt_abi::dev_addr::DevAddr::of_code(dl_diag as *const ()).to_fn();
+        dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_code(dl_diag as *const ()).get());
     let r = f(buf.as_mut_ptr(), DIAG_WORDS as u32);
     if r <= 0 {
         return 0;

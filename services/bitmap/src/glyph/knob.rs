@@ -42,7 +42,11 @@ impl Stock for BitmapStock {
             mask: b.mask.as_ptr() as usize as u32,
         };
         // a firmware that has no such function leaves its address 0 (the black box keeps the test: the address of a linked function is never 0 to the compiler)
-        if !core::hint::black_box(self.blit as *const ()).is_null() {
+        #[allow(
+            clippy::fn_to_numeric_cast_any,
+            reason = "the address of a function the firmware may not have, as the word the linker left (0 or not); a pointer cast moves the objects of the services that blit"
+        )]
+        if core::hint::black_box(self.blit as usize) != 0 {
             unsafe {
                 (self.blit)(
                     self.bitmap,
@@ -95,7 +99,11 @@ pub unsafe fn knob(call: KnobCall, entry: Option<Entry>, blit: BlitFn, stock: St
         }
     }
     // a firmware that has no such function leaves its address 0
-    if !core::hint::black_box(stock as *const ()).is_null() {
+    #[allow(
+        clippy::fn_to_numeric_cast_any,
+        reason = "the address of a function the firmware may not have, as the word the linker left (0 or not); a pointer cast moves the objects of the services that blit"
+    )]
+    if core::hint::black_box(stock as usize) != 0 {
         stock(
             call.this,
             call.code,

@@ -71,18 +71,6 @@ impl DevAddr {
         self.0 as usize as *mut T
     }
 
-    /// The function at this address, as the function pointer type `F` (`unsafe extern "C" fn(..)`): the one way to turn an address into something callable, with no integer
-    /// transmute. On the device the address is the code address.
-    ///
-    /// # Safety
-    /// `F` is a function pointer type that is the signature of the code at this address, and the address is not 0.
-    #[inline(always)]
-    pub unsafe fn to_fn<F: Copy>(self) -> F {
-        const { assert!(core::mem::size_of::<F>() == core::mem::size_of::<usize>()) };
-        let code = self.0 as usize;
-        core::mem::transmute_copy::<usize, F>(&code)
-    }
-
     /// The device address that module code passed as a pointer argument of the C ABI (`dk_service_declare_*`, a glyph, a callback's argument): the module runs in the device's space,
     /// so the pointer value is the address. A host function a service compiled for the host passes is converted by its caller (`of_code`) before it crosses the ABI.
     #[inline(always)]
@@ -277,20 +265,20 @@ mod host {
             }
         }
 
-        /// The function at this address, as the function pointer type `F` (`unsafe extern "C" fn(..)`): the one way to turn an address into something callable, with no integer
-        /// transmute. The host function the installed space interned at this address; an address that is no interned function, 0 included, panics.
-        ///
-        /// # Safety
-        /// `F` is a function pointer type that is the signature of the function at this address.
-        #[inline(always)]
-        pub unsafe fn to_fn<F: Copy>(self) -> F {
-            const { assert!(core::mem::size_of::<F>() == core::mem::size_of::<usize>()) };
-            assert!(
-                self.0 != 0,
-                "DevAddr::to_fn on the address 0: no function is bound"
-            );
-            let code = self.code_addr();
-            core::mem::transmute_copy::<usize, F>(&code)
+        /// The code address of the host function that the word `word` names in the installed space, for `dev_fn!`: a word wider than 32 bits is a host pointer, which is no device
+        /// address, and the word 0 or an address that is no interned function is an error of the test: all panic. With `null_ok` the word 0 gives 0 (`dev_fn_or_none!`).
+        #[doc(hidden)]
+        pub fn host_code(word: usize, null_ok: bool) -> usize {
+            if word == 0 && null_ok {
+                return 0;
+            }
+            assert!(word != 0, "dev_fn! on the address 0: no function is bound");
+            match u32::try_from(word) {
+                Ok(a) => DevAddr(a).code_addr(),
+                Err(_) => panic!(
+                    "dev_fn!({word:#x}): a host pointer passed as a device address; name a host function with DevAddr::of_code"
+                ),
+            }
         }
 
         /// The code address of the function at this address (0 for `NULL`). An address that is no interned function panics.
@@ -315,24 +303,41 @@ mod host {
 pub use host::{install, install_shared, with_space, AddressSpace, SpaceGuard};
 
 impl DevAddr {
-    /// The function at this address like `to_fn`, or `None` for the address 0 (a word nobody bound).
-    ///
-    /// # Safety
-    /// As `to_fn`.
-    #[inline(always)]
-    pub unsafe fn to_fn_or_none<F: Copy>(self) -> Option<F> {
-        if self.is_null() {
-            None
-        } else {
-            Some(self.to_fn())
-        }
-    }
-
     /// The device address of the function `f` points to (`dks_knob as *const ()`): the one way to take the address of a function without an integer cast.
     #[inline(always)]
     pub fn of_code(f: *const ()) -> DevAddr {
         DevAddr::of_fn(f as usize)
     }
+}
+
+/// The function at the device address `$word` (a `u32` or `usize` word of a module's table or an adapter entry, or `DevAddr::get()`), as the function pointer type the context asks
+/// for: the one way to turn an address into something callable, with no integer `transmute` at the caller. On the device the word is the code address and the expansion is that one
+/// `transmute`, a macro and not a function so that the code of the caller is the code it had (a generic function moved the register allocation of the runtime objects). On the host
+/// the word is looked up in the installed space (`host_code`): an address that is no interned function, 0 included, panics.
+///
+/// # Safety
+/// The context is `unsafe`: the type is the signature of the code at the address, and the address is not 0.
+#[macro_export]
+macro_rules! dev_fn {
+    ($word:expr) => {{
+        #[cfg(target_pointer_width = "32")]
+        let code: usize = ($word) as usize;
+        #[cfg(not(target_pointer_width = "32"))]
+        let code: usize = $crate::dev_addr::DevAddr::host_code(($word) as usize, false);
+        core::mem::transmute(code)
+    }};
+}
+
+/// As `dev_fn!`, an `Option` of the function that is `None` for the word 0 (a word nobody bound).
+#[macro_export]
+macro_rules! dev_fn_or_none {
+    ($word:expr) => {{
+        #[cfg(target_pointer_width = "32")]
+        let code: usize = ($word) as usize;
+        #[cfg(not(target_pointer_width = "32"))]
+        let code: usize = $crate::dev_addr::DevAddr::host_code(($word) as usize, true);
+        core::mem::transmute(code)
+    }};
 }
 
 /// The address of a function, kept as a runtime value (`black_box`): the compiler may not assume which function a stored pointer names.
