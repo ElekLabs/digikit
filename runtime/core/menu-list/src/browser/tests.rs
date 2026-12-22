@@ -388,11 +388,9 @@ fn info_asks_for_the_module_under_the_cursor_and_the_page_takes_the_keys_until_n
     assert_eq!(b.info_row(9, &mut l, &mut v), None);
     // DOWN scrolls the page and the list under it stays where it is
     let at = b.cursor();
-    for _ in 0..6 {
-        b.input(0, &press(Control::Down));
-        b.input(0, &release(Control::Down));
-    }
-    assert!(b.info_top() > 0);
+    b.input(0, &press(Control::Down));
+    b.input(0, &release(Control::Down));
+    assert_eq!(b.info_top(), 1, "the first DOWN moves the page");
     assert_eq!(b.cursor(), at);
     assert_eq!(
         b.input(0, &press(Control::Trig(0))),
