@@ -8,8 +8,9 @@ use dkrt_sdk::*;
 
 /// The index of the element `h` points to in `a`, None for the placeholder or any other pointer.
 pub fn find<T>(a: &[T], h: *mut u8) -> Option<usize> {
-    let base = a.as_ptr() as usize;
-    let at = h as usize;
+    // host arithmetic on two pointers of one state, not a device address
+    let base = a.as_ptr().addr();
+    let at = h.addr();
     let size = core::mem::size_of::<T>();
     if at < base || at >= base + a.len() * size || (at - base) % size != 0 {
         return None;
@@ -70,7 +71,7 @@ impl Gate {
     }
     /// The placeholder handle: the address of this gate, no element of any state.
     pub fn placeholder(&self) -> *mut u8 {
-        addr_of!(self.token) as usize as *mut u8
+        addr_of!(self.token) as *mut u8
     }
     /// A handle that is not null, not the placeholder and not an element of the service's state: it came from another service (or from nowhere).
     pub fn foreign(&self, h: *mut u8) -> bool {
