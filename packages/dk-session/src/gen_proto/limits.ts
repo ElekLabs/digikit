@@ -2,7 +2,7 @@
 
 export const PROTO_VERSION = 1;
 /** The runtime release (`[runtime] version`). */
-export const RUNTIME_VERSION = '0.20.1';
+export const RUNTIME_VERSION = '0.20.3';
 export const MAX_CHUNK = 32768;
 export const READ_MAX = 768;
 export const PEEK_MAX = 512;

@@ -8,7 +8,7 @@ type = "framework"
 author = "digikit"
 status = "experimental"
 summary = "Presses keys and turns encoders from software through the firmware's own panel decoders: dk_input_key(code, down) and dk_input_turn(encoder, delta) for modules"
-requires = ["core/runtime"]
+requires = ["core/runtime", "core/platform"]
 conflicts = []
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 
@@ -77,10 +77,35 @@ op = "hook"
 hook = "cf.input.hook.key_event"
 to = "input_key_walk_hook"
 
+# The releases the firmware drops (finding 220, docs/plans/shortcuts.md 8.5b): the decoder's swallow branch queues a record of the type 0x80 (src/cf/key-release.s, the one shim: it takes a slot of
+# `key_dropped`, fills it and pushes it with the decoder's own push), and the UI loop of core/platform hands it back to `key_dropped_take` through the registry `ui_record_consumers`, which this
+# module fills with its one row. The records live in `key_dropped` (src/rs/src/image.rs) until the pop frees them.
+[[object]]
+path = "build/key-release.dko.json"
+sources = ["src/cf/key-release.s"]
+place = "cf.expansion"
+
+[object.externs]
+input_release_tail = "hook.cf.input.site.key_release_dropped.tail"
+input_queue_lit = "cf.view.site.ui_loop.queue_lit"
+
+[[op]]
+op = "hook"
+hook = "cf.input.hook.key_release_dropped"
+to = "input_release_hook"
+
+[[claim]]
+resource = "cf.input.site.key_release_dropped"
+
+[[entry]]
+registry = "ui_record_consumers"
+id = "dropped"
+consumer = "key_dropped_take"
+
 [[claim]]
 resource = "cf.input.site.key_event_walk"
 
-# The calls and the tables (src/rs/src/keys_info.rs: 'KEYS', version 2: slots, subscribe, unsubscribe, the seams of core/ui, the capture table and the counters).
+# The calls and the tables (src/rs/src/keys_info.rs: 'KEYS', version 3: slots, subscribe, unsubscribe, the seams of core/ui, the capture table and the counters, the counters of the dropped releases).
 [[info]]
 name = "input_keys_info"
 symbol = "input_keys_info"

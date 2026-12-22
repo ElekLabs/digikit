@@ -9,7 +9,6 @@
         "firmwareOnly": "the machine page canvas and the encoder turns of the real menus reach the module's draw as the host stories assume: the page rectangle of the screen compared with the host goldens of the demo machine's key script",
         "dsp": "link",
         "modules": ["test/demo-machine", "digikit/debug", "core/services/machines"],
-        "sources": ["sdk/stories/scenarios/*.c", "sdk/stories/golden/**/demo-machine-*.png"],
         "incidental": [
           {
             "module": "digikit/debug",

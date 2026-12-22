@@ -251,6 +251,39 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 - Step 4 (milestone C part 1): stories with goldens per widget; device: shot's page on screen (SMP and ZOOM icon + text).
 - Step 5 (milestone C part 2): stories with goldens per drawn component and for the sub-canvas clip; ui-demo gains popup and progress rows; an assembly destructor test per wrapped firmware component (open, close, unload, destructor ran, heap back to its start); track-manager's existing device tests keep their assertions.
 
+### Contract coverage (audit 2026-12-21)
+
+The UI-surface selection rule (sdk-surface-selection.md section 8: a component change whose re-rendered story goldens are unchanged selects no device run) is only as safe as the stories are complete. The audit lists each public header against its stories (counts from the tree, `sdk/stories`, after the stories added with it; a story is a table row counted with `grep -cE '^\s*\{"[a-z0-9-]+",'` over the tier's `.c` files).
+
+| Tier | Headers | Showcase and edge stories | Contract story file (device viewer) | Notes |
+| --- | --- | --- | --- | --- |
+| `dk/ui/widgets` | 11 | 11 / 11 files, 42 stories | 11 / 11, in `test/design-stories-widgets` | every widget has a clamp, NULL-glyph, size or style story besides its showcase |
+| `dk/ui/components` | 18 | 18 / 18 files, 117 stories | 18 / 18, in `test/design-stories-components` | states read per component against its captions: selected, empty, long text (cut), scroll ends, paging, unavailable, style |
+| `dk/ui/layout` | 11 | 11 / 11 files, 24 stories | none by design (geometry, no pixels of its own) | edge cases: oversized, short and narrow boxes, overflowing columns |
+| `dk/ui/controls` (`focus.h`) | 1 | none: a draft, not built, no pixels | none | behaviour only, see below |
+| scenarios (`sdk/stories/scenarios`) | | 8 files, 86 stories | not on the viewer | `menu_*` (2 files, 26) and `demo_*` (2 files, 29) drawn scenarios; key-script scenarios `browser`, `cells` and `panel` (23, merged with #1349) and `track_toggle` (8, this PR) |
+
+`stories:check` (`tools/nx/check-stories.mjs`) keeps the first three columns true: a header without showcase or contract story, or a contract list that differs from the viewer sources, fails it. What it cannot see is a state a component has and no story draws, so the audit compared each header's states with the story captions. Gaps found and filled with this audit (8 stories, 24 goldens):
+
+| Gap | Story added |
+| --- | --- |
+| `dk_level_draw` value above 127 clamps (the other value widgets had a clamp story) | `level-clamp` |
+| `dk_zoom_text` shapes past x10: x10, x100, x1000, MAX (only x3.6 was drawn) | `zoom-range` |
+| `dk_value_bar_draw` with a maximum of 0 and in a box too small for the frame | `value-bar-degenerate` |
+| `dk_search_bar_draw_scrolling` / `dk_search_bar_advance` (only in a menu scenario, which the selection rule does not look at) | `search-bar-scrolling` |
+| `dk_layout_strips` in a box shorter than the strips | `strips-short` |
+| `dk_layout_list_area_w` with a wider strip, and a box narrower than the strip | `list-area-narrow` |
+| `dk_layout_list_rows` with fewer rows than fit and with more than fit | `list-rows-counts` |
+| `dk_layout_row_columns` with columns wider than the row, and with no flex column | `row-columns-overflow` |
+
+Behaviours (`packages/dkcontrols`). Seventeen modules have unit tests beside them (counted as `find packages/dkcontrols/src -name tests.rs`): `cell_page`, `component`, `dialog_result`, `feel`, `focus`, `input_event`, `knob_motion`, `list_cursor`, `page_peek`, `side_panel`, `text_field`, `track_toggle`, `turn_curve` and, added with this audit, `chord`, `control`, `control_event`, `cells` (the chord match rule, the key slots, the first-press and tap rules, and the cell range rule `span`/`fits`). The files not listed are plain data (`*_action`, `*_id`, `*_result`, `focus_error`, `turn_step`, `value_unit`, `key_timing`, `event_flags`, `char_set`) or traits (`chord_sink`; `chord_walk` is the test walker).
+
+Gaps left:
+
+- Scenarios of behaviours: `track_toggle` has a key-script scenario (`sdk/stories/scenarios/track_toggle.c`, 8 goldens per device) on the script harness of PR #1349. `text_field` and `dialog_result` have unit tests but no scenario: their frames are drawn by the firmware today and need our own components first.
+- Scenarios are not contract stories and do not run in the device viewers; the device viewer compares what the firmware's `dk_canvas` draws for the contract stories only.
+- The state audit is by reading headers against captions; it is not a mutation or line-coverage measurement of the component headers.
+
 ## 9. Phases
 
 **Status (2026-12-16, merged since: see 2026-12-19 below).** Merged: step 1 (#1157), milestone A (#1202), the SDK docs (#1211), the docs site (#1225, #1244, #1248), the behaviours (#1232) and the tags plan (#1221). This batch (lane ds-layout, one PR, reviewed as a whole) holds: B (the digikit font, stories, goldens, the on-device viewer), C part 1 (widgets rebuilt on `glyph`, components), the layout layer, the tiers, the catalogue, the contexts, the popup and progress wrappers, the P1 components (`side_panel`, `check_list`, `search_bar`), findings 203, 206 and 207, encoder feel (findings 201 stock encoder filter and 202 stock interaction conventions; the stock filter in dkcontrols, `ListCursor` on the class-E filter, feel by parameter role as device data, `DK_ROW_SLOT`, machines 0.13.1) and the canvas contract pilot (Nx project `canvas-contract`, the seam rule in `test-contract.mjs`). Also: [204](../findings/204-stock-side-panels-browsers-tags.md) (stock side panels, browsers and tags).
@@ -438,7 +471,7 @@ Rules:
 3. One concept, one type: one canvas, one input event, one text measure (the canvas measure and `text_height_in`, and a no-canvas helper over the same font data in place of the hand-kept width table `dk_ui_px_of`).
 4. Components draw only through `dk_canvas`, so a component works on every screen whoever provides it. A sub-canvas (a clipped box inside a canvas) lets a component draw in a region without knowing where it sits.
    - **Canvas calls take `self`.** Every `dk_canvas` call takes the canvas it is called on as its first argument (`c->text(c, x, y, s)`, `c->fill_rect(c, ...)`), as the calls of a C toolkit do. A provider embeds `dk_canvas` as the first member of its own struct and reaches its state by casting `self`; it keeps no static, so any number of canvases can exist and one can be built from another. The layout of `dk_canvas` is fixed (width, height, ten calls); a canvas is used where its provider made it and is never copied.
-   - **A sub-canvas is a value.** `dk_canvas_sub(parent, x, y, w, h)` (`<dk/platform/sub_canvas.h>`, plain C, no state but the value) returns a `dk_sub_canvas` that lives on the caller's stack: a box with its own coordinates that translates and cuts to itself and calls its parent's calls with the parent as `self`. A box cuts a text by whole lines and whole characters: a text whose glyph box (`text_height_in` rows from its y) is not wholly inside the box is not drawn. Boxes nest to any depth, and a component is handed `&box.canvas` like any canvas. Text is cut to whole characters; the canvas has no font height, so a box does not cut the rows of a text whose top row is inside it.
+   - **A sub-canvas is a value.** `dk_canvas_sub(parent, x, y, w, h)` (`<dk/platform/sub_canvas.h>`, plain C, no state but the value) returns a `dk_sub_canvas` that lives on the caller's stack: a box with its own coordinates that translates and cuts to itself and calls its parent's calls with the parent as `self`. A box cuts a text by whole characters and, inside the screen, by whole lines: a text whose glyph box (`text_height_in` rows from its y) is not wholly inside the box is not drawn. The one exception is the screen bitmap's own edge (`dk_sub_text_rows_fit`): the firmware text call cuts rows only where the bitmap ends and has no rectangle clip, so a box whose bottom or top is the bitmap's (through every box on the way) lets a partial line through and the bitmap cuts it, as stock's lists are cut; the host reference canvas does the same. Boxes nest to any depth, and a component is handed `&box.canvas` like any canvas. Text is cut to whole characters; a box never cuts the rows of a line itself.
 5. Lifetimes follow section 7. Nothing a module receives in a callback outlives the call. Firmware components are owned by their view and released with an explicit `dk_<component>_close`; there is no cleanup macro.
 6. Destruction is tested: each wrapped firmware component has an assembly test that opens it, closes it, unloads the module and checks that the firmware destructor ran and the heap is back to its starting state.
 7. File names: C header file names are lowercase with underscores (`title_bar.h`, `sub_canvas.h`), never hyphens; the stories check fails a hyphenated public header.
@@ -554,7 +587,7 @@ A key the module uses (`key` or `input` returns nonzero) is the module's, as bef
 
 ## 16. Focus (Em's decision, 2026-12-18)
 
-The focus chain of one view, the standard focus-manager (responder-chain) pattern. It sits under section 15: that section says what each surface does with a key it is offered; this one says who inside a view is offered it first. Branch feat/dk-focus; the Rust owner is `Focus` in `packages/dkcontrols`; the C glue is drafted in `sdk/include/dk/ui/controls/focus.h` (not built, for review).
+The focus chain of one view, the standard focus-manager (responder-chain) pattern. It sits under section 15: that section says what each surface does with a key it is offered; this one says who inside a view is offered it first. Branch feat/dk-focus; the Rust owner is `Focus` in `packages/dkcontrols`; the C glue is built for the parameter page component: `sdk/include/dk/ui/controls/focus.h` declares it, the `dkrt-focus` crate (`runtime/core/focus`) is the glue and the system package serves it as the `dk_focus_*` imports.
 
 **Vocabulary.**
 
@@ -588,7 +621,7 @@ The code lives in the system package by default (flashed only if it must work wi
 2. Add components (`add`, `add_text`, `add_cells`: a cells component is declared with its cells, whose ranges are checked then, `FocusError::BadCell`). Capacity is a const generic, 4 places and one text field by default; a fifth fails with `FocusError::Full`, in C a fault.
 3. Set the focus when the view changes it (`set`, `focus_next`, `focus_previous`; wrapping).
 4. In the view's input callback: `focus.route(now, event, seed, cells)`. `HandledBy(id, action)`: act on `action`; `Unhandled`: the module's own handling, and return 0 for what it does not use so the pool continues.
-5. Time is an argument, never a tick to remember: `route` and the draw verbs take the block clock reading (`dk_time_blocks`, 1500 a second) and each knob motion settles itself from the difference of two readings (a settle period is 150 blocks, the stock 100 ms of finding 201). In C the glue reads the clock inside `dk_focus_route` and `dk_focus_peeked_cell`, so a module passes and sees no time, and there is no tick to forget.
+5. Time is an argument, never a tick to remember: `route` and the draw verbs take the block clock reading (`dk_time_blocks`, 1500 a second) and each knob motion settles itself from the difference of two readings (a settle period is 150 blocks, the stock 100 ms of finding 201). In C the glue reads the clock inside `dk_focus_route` and `dk_focus_peeked_cell`, so a module passes and sees no time, and there is no tick to forget. No view `tick` is needed for the end of a peek: the view pool redraws every open view once per UI pass (`ViewPool::poll`), and `draw` calls `dk_focus_peeked_cell`, which reads the clock.
 
 ### The seam to core/ui
 
@@ -600,7 +633,13 @@ The pool must decide a key on its press alone, so the focus tells the pool its s
 
 What is decided here: the focus supplies only the innermost scope (the matcher keeps the one precedence rule of section 15), and `CellPage::with_page_keys(own)` names its one page key exactly. **Size:** one fact, `FOCUS_WORDS` in `focus.rs` (133 words, 532 bytes on a 32-bit target; four places and one text field, a text field lives beside the places). The C header takes it from a generated include, and the `lint` gate (the `focus-words` target) builds the crate for wasm32, where a compile-time assert checks it against the real layout (`tools/nx/check-focus-words.mjs`). The C state adds the view it pushes to (540 bytes on ColdFire).
 
-The dk_input_event `flags` word (section 15, "The event") is still needed before the glue can build a `ControlEvent`. `delta` is in encoder counts; `<dk/platform/input_event.h>` says so once.
+The `flags` word of `dk_input_event` is built (#1336); the glue maps it and the logical key to a `ControlEvent` (`Control::from_key`, `from_encoder`). `delta` is in encoder counts; `<dk/platform/input_event.h>` says so once.
+
+**Built (dk_focus glue).** Imports `dk_focus_init_sized` (the header's `dk_focus_init` passes `sizeof (dk_focus)`; a struct smaller than the runtime's state is refused before a write), `dk_focus_add_cells`, `dk_focus_route`, `dk_focus_peeked_cell`, `dk_focus_cells_page` (`since` 0.20.3, `sdk/decl/imports/runtime.toml`); the other components follow with their own `dk_focus_add_*`. A refused call (null, a state `dk_focus_init` did not write, a sources bundle that is null or too small, a source the focused component needs that is missing, a cell that cannot be read or whose range cannot fit its feel) is a warning event of the module and changes nothing. The feel of a stock role comes from the one feel table, now `dkcontrols::feel` (the machine rows use it too). First user: `tests/fixtures/modules/focus-page`.
+
+**Immediate mode.** `dk_focus` keeps only its own state (the focus, the cursors, the held keys) and the view; it stores no pointer to module memory. What the module owns comes on every call: `dk_focus_route(focus, event, &sources, out)` takes a `dk_focus_sources` (size first, one constructor `dk_focus_sources_make`, written like the other size-first structs). A source the focused kind needs and the bundle lacks is the loud refusal; a `size` below the first version is refused before any field is read; a field a later header appends reads as absent for an older module. The struct costs `dk_focus` nothing and a new kind of component adds a field, not a parameter.
+
+**Chords are connected.** Every change of the focused component (`dk_focus_init`: the empty list; the first component added; `set`, `focus_next`, `focus_previous` of the Rust owner) pushes that component's chords and `modal` (a dialog) to the view pool: the `ChordPush` sink of `runtime/core/focus` calls `dk_ui_view_set_chords` through the glue's `Host`. The dkcontrols `Chord` has the layout of `dk_chord` (five words, `#[repr(C)]`), so each `CHORDS` list is the very static table the pool keeps by pointer: no conversion, no registry, no copy in the module. A list is const-asserted at most `MAX_CHORDS` (64, the one constant of `dkrt-sdk` that core/ui also reads). A push the pool refuses (the view is not open) is logged as `dk_focus chords` and changes nothing else. While a component has the focus a shortcut does not fire on a key it acts on, and none fires under a modal one.
 
 ### The parameter page component (`CellPage`)
 
@@ -621,12 +660,14 @@ First user: mantra's knob page. Contract; the tests that prove each item are in 
 Constants, metrics and small pure layout helpers stay inline in the SDK headers. Anything that draws a component or holds behaviour (the parameter page, the browser list with its selection block, row columns, scroll text, the track grid, later the waveform, and the dkcontrols behaviours behind `dk_focus`) lives once in the system package and is called through SDK imports with the same function names:
 
 - The headers keep the style, the metrics, the docs and the declaration (`sdk/decl`). Host stories compile the same `.c`, so the goldens stay identical.
-- A style struct that crosses the boundary gets the size and version discipline of the glue template (`size` and `version` first, checked on every call). A module that calls a moved component gains a runtime version floor.
+- A style struct that crosses the boundary starts with its `size`, read once per draw call: the package takes the fields beyond a smaller `size` from the stock style, and refuses a `size` below the first version's. A style that grows adds fields at the end and must raise the `since` of every import that reads it, so an older runtime refuses the newer module at load; a module that calls a moved component gains a runtime version floor. No `version` field: `size` carries the growth.
 - A layer rule forbids flashed code from including a moved component, so safe mode and a core-only boot do not depend on the package.
 - Rollout: step 1 is the parameter page (proves the pattern; `dk_focus_add_cells`, `dk_focus_route` and the page's draw are package-side imports from the start); step 2 is the rest.
 - Proof is host-first (pixel-identical stories, the canvas contract, import checks, the layer rule), then device runs picked from the coverage map: the design-stories viewers on DT2, DN2 and Syntakt, the tests that ran the moved code, and a boot check.
 
-Not done in this step: the move itself. The `dk_focus` draft in `sdk/include/dk/ui/controls/focus.h` is written as imports (no behaviour in the header).
+**Step 1 done: the parameter page.** The draws of `param_page.h` and `param_row.h` (`dk_param_page_draw`, `dk_param_row_draw`, `dk_param_cell_draw`, `dk_param_cell_draw_picture`, `dk_param_text`) are C files of the package part `runtime/apps/ui-components` (`src/param_row.c`, `src/param_page.c`); the package's import table serves them under the same names (declared in `sdk/decl/imports/runtime.toml`, `kind = "helper"`: the typed prototype is in the header, like the stock `dk_ui_*` calls). The headers keep the style structs, the cell, the metrics, the `*_stock()` and `dk_param_cell_make` constructors. The style structs (`dk_param_row_style`, `dk_param_page_style`) start with `size`, written by `_stock()` and read once per draw call (the growth rule above); a style below the first version's size is refused loudly (a warning event on the device, an abort in a hosted build) and nothing is drawn. A module that calls a moved draw gets the `since` of its import in its header word, so an older runtime refuses it at load (`E_CONTRACT`). The host stories (`packages/dkstories/build.rs`) and the host tests compile the same `.c` files, so the goldens did not change. Flashed code cannot include a component: rule `flashed-components` of `check:layers`.
+
+Not done in this step: the other components, and the dkcontrols behaviours. The `dk_focus` draft in `sdk/include/dk/ui/controls/focus.h` is written as imports (no behaviour in the header).
 
 **Out of scope now.** Nested focus (a component inside a component), mouse and touch, a focus ring drawn by the system (the module draws focus state itself), and several components handling events at once: only the focused one is offered an event, so a page that wants a cells component and, say, a list live together moves the focus between them.
 
