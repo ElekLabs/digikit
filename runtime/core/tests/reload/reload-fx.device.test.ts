@@ -298,5 +298,6 @@ async function expectFxSend(rt: TestRuntime): Promise<void> {
   record(artifacts, 'send', { withSend, dry, back, reloaded });
 }
 
+// sharc: both cases read the PCM level of the effect across the swap
 runtimeTests('reload, unload and load of an effect on the master route keep the level, the knob value, a note held over the swap and the open page', expectFxMaster, { dsp: 'sharc' });
 runtimeTests('reload, unload and load of an effect that starts as a send give the send cell back and take it again', expectFxSend, { dsp: 'sharc' });

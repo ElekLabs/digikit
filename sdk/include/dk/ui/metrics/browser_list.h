@@ -20,6 +20,12 @@ enum {
         4, /* between the bank and slot and the name: a space of the small font (2 px and its 1 px spacing) and the 1 px stock keeps after it (stock name column 25 after "A:003" ending at 19; finding 210 section 3) */
     DK_BROWSER_TAG_GAP =
         6, /* digikit's: between a compact row's name and its tag at the right (not stock): one character of the small font and one more, so a cut name does not read as part of the tag */
+    DK_BROWSER_BLOCK_TOP_GAP =
+        3, /* digikit's: between the block's top line left text and its right text, at least (the left text is cut to keep it); one space of the small font like the rows' */
+    DK_BROWSER_HEADER_GAP =
+        3, /* digikit's: between a group header's text and the rule that runs on to the row's right margin */
+    DK_BROWSER_HEADER_RULE_Y =
+        2, /* digikit's: the header rule's row below the row's text row, the middle of the capitals' five rows */
     DK_BROWSER_ABOVE_Y =
         6, /* the text row of the row just above the block (then every pitch up; capitals 14..18 on screen) */
     DK_BROWSER_BELOW_Y =

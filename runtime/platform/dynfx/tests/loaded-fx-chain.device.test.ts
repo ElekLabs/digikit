@@ -65,6 +65,7 @@ for (const device of DEVICES) {
     describe('plain image', () => {
       const context = withPreparedFxSession(device, 'FX contract plain', {
         image: { name: 'fx-plain', modules: RT, inventory, symbols, policy: 'default' },
+        dsp: 'sharc', // PCM captures and compares
         initial: 'plain',
         presets: { plain: { selection: ['modules/m0.dkm'] } },
         requireAudible: true,
@@ -86,6 +87,7 @@ for (const device of DEVICES) {
           policy: 'default',
         },
         initial: 'dry',
+        dsp: 'sharc', // PCM captures and compares
         // The relative PCM comparisons below own the level thresholds.
         requireAudible: false,
         presets: {

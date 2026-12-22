@@ -13,8 +13,7 @@
      faults loudly on a mismatch, a null pointer or a bad argument (no silent no-op, no stale output). A failing verb leaves the state as it was.
    - Verbs are `dk_focus_<verb>(&state, ...)`. Inputs are arguments, never flags in the state. Events are `const dk_input_event *` (<dk/platform/input_event.h>).
    - Push, not pull: `dk_focus_init` takes the view (`dk_ui_view *`, <dk/platform/ui.h>) and keeps it. At init, and whenever the focus changes (`add` of the first component,
-     `set`, `next`, `previous`), the focus pushes the focused component's chords to the view pool with `dk_ui_view_set_chords(view, chords, count, modal)` (a call the shortcuts
-     session adds to core/ui; declared by it, used here). The pool keeps the list and decides a press by it, without asking back. The lists are static for the package's lifetime
+     `set`, `next`, `previous`), the focus pushes the focused component's chords to the view pool with `dk_ui_view_set_chords(view, chords, count, modal)` (a core/ui call declared in <dk/platform/ui.h>, used here). The pool keeps the list and decides a press by it, without asking back. The lists are static for the package's lifetime
      (one table per component kind, built from the Rust `CHORDS`), so the pool keeps the pointer. `modal`: while that component has the focus no view or global shortcut fires
      (a confirm or choice window). In Rust the push is an effect passed in (`ChordSink`), so host tests check every push.
    - A key group: a chord names one exact key (`group` 0) or a key group (`group` 1: all TRIG keys, all page keys, all encoder clicks, all data encoders).
@@ -153,17 +152,7 @@ typedef struct dk_route {
     int32_t arg1;           /**< the action's second value, else 0 */
 } dk_route;
 
-/** One chord a component acts on, as the Rust `Chord`: a key (`kind` DK_INPUT_KEY, `control` a `dk_key`) or a turn (`kind` DK_INPUT_ENCODER, `control` the encoder 0 to 7), and the
-    flag bits that must be set and clear. With `group` 1 `control` names a key group (the page keys 0 to 5 are the device's `page` key group; a group of TRIG keys, encoder clicks or
-    data encoders) and not one key. The flag bits are the Rust `EventFlags` (down 1, func 2, double 4, repeat 8, tap 16, hold 32, long hold 64): a release is a chord with `clear` = down.
-    The lists pushed with `dk_ui_view_set_chords` are arrays of these. */
-typedef struct dk_chord {
-    uint32_t kind;  /**< a `dk_input_kind` */
-    dk_key control; /**< a `dk_key` for a key (or the group's first key); the encoder for a turn */
-    uint32_t group; /**< 0 the exact key, 1 the key group of `control` */
-    uint32_t set;   /**< flag bits that must be set */
-    uint32_t clear; /**< flag bits that must be clear */
-} dk_chord;
+/* `dk_chord`, the list of chords one component acts on, is declared in <dk/platform/ui.h> with `dk_ui_view_set_chords`, the call this header's focus makes to push them. */
 
 /** Make `focus` an empty focus for `view`: writes the size and version, zeroes the rest, keeps `view` and pushes the empty chord list. Safe to repeat. Faults on a null pointer. */
 void dk_focus_init(dk_focus *focus, dk_ui_view *view);

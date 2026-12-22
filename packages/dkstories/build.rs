@@ -41,6 +41,13 @@ fn main() {
     for s in &sources {
         println!("cargo:rerun-if-changed={}", s.display());
     }
+    // sources outside sdk/stories that the stories include (the MODULES browser's screen, drawn by the view and by the menu stories)
+    for f in ["browser_screen.c", "browser_screen.h"] {
+        println!(
+            "cargo:rerun-if-changed={}",
+            root.join("../runtime/apps/digikit-menu/src").join(f).display()
+        );
+    }
     println!("cargo:rerun-if-changed={}", dir.display());
     println!("cargo:rerun-if-changed={}", root.join("include").display());
     build.compile("dkstories_c");

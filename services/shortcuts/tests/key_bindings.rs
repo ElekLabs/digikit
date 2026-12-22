@@ -2,6 +2,7 @@
 use dkrt_abi::platform::{DeviceProfile, KeyGroup, KEY_SLOTS};
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
 use dkrt_svc_shortcuts::bindings::{lacks_key, Added, Binding, KeyBindings};
+use dkrt_svc_shortcuts::chords::Precedence;
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
 
@@ -79,6 +80,10 @@ fn a_group_clashes_with_a_key_inside_it_and_the_first_owner_keeps_the_keys() {
     t.unbind(1);
     // the disabled binding works once its keeper is gone
     assert!(t
-        .completed(u32::from(TRIG1 + 2), |k| k == u32::from(TRK))
+        .completed(
+            u32::from(TRIG1 + 2),
+            |k| k == u32::from(TRK),
+            &Precedence::global_only(),
+        )
         .is_some());
 }

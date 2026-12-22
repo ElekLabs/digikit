@@ -731,6 +731,45 @@ fn every_write_outside_the_store_is_refused_for_range_and_counted_whatever_its_s
     assert!(f.writes.borrow().is_empty());
 }
 
+/// The card check and card refused events of the runtime log after the first `since` ones: `(kind, error flag, args)`.
+fn card_events_since(since: u32) -> std::vec::Vec<(u16, u16, [u32; 5])> {
+    unsafe {
+        let n = core::ptr::read_volatile(core::ptr::addr_of!(crate::dlog::DKRT_LOG_COUNT));
+        let ring = &*core::ptr::addr_of!(crate::dlog::DKRT_LOG);
+        (since.wrapping_add(1)..=n)
+            .map(|i| ring[(i as usize - 1) % crate::dlog::RING])
+            .filter(|e| e.kind == logk::CARD_CHECK || e.kind == logk::CARD_REFUSED)
+            .map(|e| (e.kind, e.flags & 1, e.a))
+            .collect()
+    }
+}
+
+#[test]
+fn the_card_check_and_each_refused_write_are_logged_with_their_arguments() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    card_reset();
+    let f = FakePlatform::new(profiles::DT2);
+    let since =
+        unsafe { core::ptr::read_volatile(core::ptr::addr_of!(crate::dlog::DKRT_LOG_COUNT)) };
+    check(&f);
+    assert_eq!(card::state(), CARD_BLANK);
+    let bad = [(L.first - 1, 512), (L.first + L.sectors, 1024)];
+    for (sector, bytes) in bad {
+        let r =
+            unsafe { block_write_with(&f, sector, bytes, core::ptr::addr_of!(BUF) as *const u8) };
+        assert_eq!(r, E_RANGE);
+    }
+    assert_eq!(
+        card_events_since(since),
+        [
+            (logk::CARD_CHECK, 0, [CARD_BLANK, u32::MAX, 0, 0, f.card_sectors.get()]),
+            (logk::CARD_REFUSED, 1, [L.first - 1, 512, 1, CARD_BLANK, 0]),
+            (logk::CARD_REFUSED, 1, [L.first + L.sectors, 1024, 1, CARD_BLANK, 0]),
+        ],
+        "the blank check is no error event; each refused write is one, with sector, bytes, reason (1 range) and the card state"
+    );
+}
+
 #[test]
 fn a_valid_selection_record_makes_the_area_ours_without_scanning_it() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());

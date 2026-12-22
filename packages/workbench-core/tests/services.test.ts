@@ -1,10 +1,9 @@
 // Service files as dependencies (src/modules/services.ts): the NEEDS and PROVIDES readers, the service set of an install and the delete plan.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { HEADER_BYTES } from '@digi/dk-session';
+import { HEADER_BYTES, PROVIDER_MAX } from '@digi/dk-session';
 import { FakeHeaders } from '../src/modules/fake-headers.ts';
 import {
-  PROVIDER_MAX,
   nameHash,
   portFileOf,
   planDelete,

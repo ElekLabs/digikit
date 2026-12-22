@@ -11,7 +11,7 @@ await useFitWasm();
 // The pure logic of the Transfer page (packages/workbench-core/src/transfer/transfer-core.ts).
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { PROVIDER_MAX } from '@digi/workbench-core/modules/services.ts';
+import { PROVIDER_MAX } from '@digi/dk-session';
 import {
   DONE_ON_CARD,
   applyEvent,
