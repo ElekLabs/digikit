@@ -207,16 +207,17 @@ static inline void dk_sub_bitmap_edges(const dk_sub_canvas *s, int *top, int *bo
     }
 }
 
-/* The one text rule of rows: a text at row y of the box with a glyph box of fh rows is drawn when the rows it draws lie wholly in the rows 0..h-1, or when the rows it spills
-   are cut by the bitmap's own edge (the box reaches it) and at least one row of it is inside the box. The firmware draws the glyphs `bearing` rows below the box top
-   (DK_FONT_*_BEARING, the one font-metrics source), so the box's first `bearing` rows are blank and may lie above the box. */
+/* The one text rule of rows: a text at row y of the box with a glyph box of fh rows is drawn when it fits the box, or when what it spills is cut by the bitmap's own edge
+   (the box reaches it) and at least one row of it is inside the box. The top allows the blank `bearing` rows above the box (the firmware draws the glyphs `bearing` rows
+   below the box top, DK_FONT_*_BEARING, the one font-metrics source); the bottom is judged against the box (y + fh <= h: capitals do not reach the extra row). A box of
+   no height fits nothing. */
 static inline int dk_sub_text_rows_fit(const dk_sub_canvas *s, int32_t y, int32_t fh,
                                        int32_t bearing)
 {
     int top, bottom;
     int32_t h = (int32_t)s->canvas.height;
     dk_sub_bitmap_edges(s, &top, &bottom);
-    if (y > h - 1 || y + fh - 1 < 0)
+    if (h <= 0 || y > h - 1 || y + fh - 1 < 0)
         return 0;
     return (y + bearing >= 0 || top) && (y + fh <= h || bottom);
 }

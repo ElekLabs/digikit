@@ -1204,6 +1204,20 @@ pixels
 .
 end
 
+# a box of no height fits nothing, even at the bottom of the screen where a partial line is let through
+case sub_text_in_a_box_of_no_height_draws_nothing
+crop 9 48 12 5
+op sub 10 53 20 0
+op text 0 0 A
+op endsub
+pixels
+............
+............
+............
+............
+............
+end
+
 case sub_text_in_large_keeps_whole_characters
 crop 9 9 22 18
 op sub 10 10 20 20

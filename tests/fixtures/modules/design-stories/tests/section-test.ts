@@ -18,7 +18,7 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
  * - outside the story's text boxes the device pixels equal the golden exactly: fills, frames, glyphs, blits and the place of every text;
  * - inside a text box the letter shapes differ in a few corner pixels (the device draws the firmware font, the golden ours), so the pixels are not compared one by one; the box must have the same ink rows (rows holding a lit pixel, rows holding a dark one) and the same first and last lit column as the golden.
  *   A text drawn a row too high or low, or a column off, fails; a corner pixel of a letter does not (docs/design/design-system.md section 8).
- * The text boxes are the ones the fixture recorded from the story's own `text` and `text_in` calls (x, y, measured width, 8 rows for the small font and 17 for the large one: the box and the rows the firmware draws its glyphs below it).
+ * The text boxes are the ones the fixture recorded from the story's own `text` and `text_in` calls (x, y, measured width, the box rows of the font: `DK_FONT_*_HEIGHT` plus `DK_FONT_*_BEARING`, with one margin row for the small font).
  * The strip above the page (rows 0 to 7) holds the fixture's own label and is not compared. A screen story (`DK_STORY_SCREEN`, sdk/stories/story.h) has no label and is compared over the whole screen.
  */
 const REPORT = 0x0f;

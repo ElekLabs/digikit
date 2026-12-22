@@ -23,7 +23,7 @@ The module is a tool: it goes on the card and `--module` opens its SETTINGS row 
 
 - Outside the text boxes of the story the pixels must be equal: fills, frames, glyphs, blits and the place of every text.
 - Inside a text box the pixels are not compared one by one (the device draws the firmware font, the golden ours; the widths are the same, a few corner pixels of the letters differ). The box must have the same ink rows (rows with a lit pixel, rows with a dark one) and the same first and last lit column as the golden, so a text one row high or low, or a column off, fails.
-- The text boxes come from the fixture: a recording canvas over the box records the box (x, y, measured width, 8 rows for the small font and 17 for the large one: the box and the rows the firmware draws its glyphs below it) of every `text` and `text_in` call of the story, and the command reports them.
+- The text boxes come from the fixture: a recording canvas over the box records the box (x, y, measured width, the box rows of the font: `DK_FONT_*_HEIGHT` plus `DK_FONT_*_BEARING`, with one margin row for the small font) of every `text` and `text_in` call of the story, and the command reports them.
 - The strip above the page holds the fixture's label and is not compared.
 
 The box cuts a story to the page canvas (99 x 53), with the whole-character rule of `dk_canvas_sub`.
