@@ -47,6 +47,7 @@ members = [
     "runtime/core/sdk",
     "runtime/core/abi",
     "runtime/core/fit",
+    "runtime/core/view-stack",
     "runtime/core/menu-list",
     "runtime/core/link",
     "runtime/core/lifecycle",

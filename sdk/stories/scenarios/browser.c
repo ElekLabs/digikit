@@ -9,12 +9,12 @@
 enum { BROWSER_ITEMS = 6, BROWSER_LONG_ITEM = 2, BROWSER_STEPS = 10 };
 
 static const dk_browser_item browser_items[BROWSER_ITEMS] = {
-    {"A:001", "SHORT", "KICK", 0, 0},
-    {"A:002", "ANOTHER ONE", "SNRE", 0, 0},
-    {"A:003", "A VERY LONG PRESET NAME INDEED", "PERC", 0, 0},
-    {"A:004", "SOFT TAP", "HAT", 0, 0},
-    {"A:005", "DEEP SUB", "BASS", 0, 0},
-    {"A:006", "WARM PAD", "PAD", 0, 0}};
+    {"A:001", "SHORT", "KICK", 0, 0, 0},
+    {"A:002", "ANOTHER ONE", "SNRE", 0, 0, 0},
+    {"A:003", "A VERY LONG PRESET NAME INDEED", "PERC", 0, 0, 0},
+    {"A:004", "SOFT TAP", "HAT", 0, 0, 0},
+    {"A:005", "DEEP SUB", "BASS", 0, 0, 0},
+    {"A:006", "WARM PAD", "PAD", 0, 0, 0}};
 
 static const dk_story_step browser_steps[BROWSER_STEPS] = {
     {DK_STEP_ADVANCE, {0, 0, 0, 0, 0}, 3 * DK_BLOCKS_PER_SECOND},

@@ -123,6 +123,19 @@ requires = "core/ui"
 absent = "0"
 
 [[import]]
+name = "dk_ui_view_set_chords"
+service = "ui"
+since = "0.20.1"
+context = "ui"
+sig = "i32 (dk_ui_view *view, const void *chords, u32 count, u32 modal)"
+doc = "Keep the chords the focused control of a screen acts on (a `dk_chord` list, declared in <dk/platform/ui.h>, which also has the typed prototype), and whether the screen is modal: at a key press the shortcuts service lets the control's chord win over every shortcut, a page's shortcut over a global one, and fires none under a modal screen. The list is kept by pointer."
+params = { view = "a view from dk_ui_view_open", chords = "count dk_chord entries, static module memory (kept, never the stack); NULL with a count of 0 is the empty list", count = "entries in chords, at most 64", modal = "1 while no page or global shortcut may fire" }
+returns = "0; DK_E_NOT_FOUND when view is not an open view; DK_E_CONTRACT when chords is NULL with a count, odd, or count is above 64 (logged as UI_OPEN_REFUSED; the view keeps its list)"
+kind = "helper"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
 name = "dk_ui_text_input"
 service = "ui"
 since = "0.10.5"
