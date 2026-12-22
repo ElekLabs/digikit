@@ -4,11 +4,14 @@
 //! [`Host`] (the block clock, the device, the log of a refusal), so the decisions are plain code that host tests run over a fake host. [`c_api!`] defines the `extern "C"` functions
 //! over one host; the package invokes it with the resident host, the host test with a fake one.
 //!
+//! The chords of the focused component go to the view pool of core/ui on every change of the focus ([`Host::set_view_chords`]); a push the pool refuses is logged and changes nothing else.
+//!
 //! A refused call (null pointer, a state that `dk_focus_init` did not write, a bad argument, a cell whose range cannot fit its feel) is logged through [`Host::refused`] and changes nothing.
 #![cfg_attr(not(test), no_std)]
 
 mod c_api;
 mod cells;
+mod chord_push;
 mod host;
 mod route;
 mod state;
@@ -16,6 +19,6 @@ mod verbs;
 
 pub use cells::{CCell, CCells};
 pub use host::Host;
-pub use route::{CEvent, CRoute};
+pub use route::{CEvent, CRoute, Sources};
 pub use state::FocusState;
 pub use verbs::{add_cells, cells_page, init, peeked_cell, route};

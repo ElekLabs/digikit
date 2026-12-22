@@ -31,6 +31,32 @@ fn an_encoder_number_maps_to_a_turn_control() {
     assert_eq!(Control::from_encoder(9), None);
 }
 
+#[test]
+fn a_control_round_trips_through_its_input_code() {
+    for &role in crate::chord_walk::ROLES {
+        let (kind, code) = role.input_code();
+        assert_eq!(Control::from_input_code(kind, code), role, "{role:?}");
+    }
+}
+
+#[test]
+fn the_input_code_of_a_key_is_the_key_of_its_event() {
+    // an event of key `code` has the role `from_key` gives: the chord and the event name one key
+    for key in [
+        keys::YES,
+        keys::LEFT,
+        keys::TRIG1,
+        keys::TRIG16,
+        keys::PAGE_TRIG,
+        keys::ENC8,
+    ] {
+        assert_eq!(
+            Control::from_key(key).input_code(),
+            (dkrt_sdk::input::INPUT_KEY, key)
+        );
+    }
+}
+
 /// Every key of every role, with the indices a role has (the crate has no allocator).
 fn keys() -> [Control; KEY_SLOTS] {
     let mut all = [Control::Other; KEY_SLOTS];
@@ -77,4 +103,13 @@ fn a_turn_and_an_index_past_the_role_have_no_slot() {
     assert_eq!(Control::Trig(16).key_slot(), None);
     assert_eq!(Control::Page(6).key_slot(), None);
     assert_eq!(Control::EncoderClick(8).key_slot(), None);
+}
+
+#[test]
+fn an_index_past_the_range_of_its_role_is_not_valid() {
+    assert!(Control::Trig(15).is_valid() && !Control::Trig(16).is_valid());
+    assert!(Control::Page(5).is_valid() && !Control::Page(6).is_valid());
+    assert!(Control::EncoderClick(7).is_valid() && !Control::EncoderClick(8).is_valid());
+    assert!(Control::Data(7).is_valid() && !Control::Data(8).is_valid());
+    assert!(Control::Level.is_valid() && Control::Other.is_valid());
 }

@@ -107,7 +107,8 @@ static int32_t input(void *arg, const dk_input_event *e)
 {
     dk_route r;
     (void)arg;
-    dk_focus_route(&focus, e, &cells, &r);
+    dk_focus_sources sources = dk_focus_sources_make(&cells);
+    dk_focus_route(&focus, e, &sources, &r);
     if (!r.handled) {
         left++;
         if (e->kind == DK_INPUT_KEY && (e->flags & DK_INPUT_FLAG_DOWN))

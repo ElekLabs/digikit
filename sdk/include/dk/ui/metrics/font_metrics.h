@@ -16,6 +16,7 @@
 /**
  * Font constants: DK_FONT_FIRST_CHAR and DK_FONT_LAST_CHAR bound the characters that have a width;
  * DK_FONT_SMALL_HEIGHT and DK_FONT_LARGE_HEIGHT are the rows of the glyph box;
+ * DK_FONT_SMALL_BEARING and DK_FONT_LARGE_BEARING are the rows the firmware draws the glyphs below the box top;
  * DK_FONT_SMALL_SPACING and DK_FONT_LARGE_SPACING are the pixels between two characters.
  */
 enum {

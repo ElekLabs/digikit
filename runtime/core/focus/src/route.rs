@@ -1,3 +1,5 @@
+use crate::{CCells, Host};
+use core::mem::size_of;
 use dkcontrols::{CellAction, Control, ControlEvent, EventFlags, PeekAction};
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_KEY};
 
@@ -86,5 +88,53 @@ impl CRoute {
             arg0,
             arg1,
         })
+    }
+}
+
+/// `dk_focus_sources` of focus.h: what the module's own memory gives `dk_focus_route` for the kind of component that has the focus. Made by the header's one constructor, which writes `size`; the
+/// glue reads nothing else of a struct whose `size` is below the first version, and a field it does not know (a newer module's) is not read.
+#[repr(C)]
+pub struct Sources {
+    size: u32,
+    cells: *const CCells,
+    /// The rows of a list (`dk_browser_view`): no component reads them yet.
+    #[allow(dead_code)]
+    rows: *const u8,
+}
+
+impl Sources {
+    /// The bytes of the first version of the struct: the least `size` a module may pass.
+    const V1_SIZE: u32 = size_of::<Sources>() as u32;
+
+    /// The sources of a module that has `cells` and no rows: what the header's `dk_focus_sources_make` writes.
+    pub const fn new(cells: *const CCells) -> Sources {
+        Sources {
+            size: Self::V1_SIZE,
+            cells,
+            rows: core::ptr::null(),
+        }
+    }
+
+    /// The sources at `at`; the refusal is logged (null, or a `size` below the first version, which is checked before any other field is read) and the result is `None`.
+    ///
+    /// # Safety
+    /// `at` is null (refused) or valid for reads of `size_of::<u32>()` bytes, and of `size` bytes when `size` covers the first version.
+    pub(crate) unsafe fn read<'a, H: Host>(host: &H, at: *const Sources) -> Option<&'a Sources> {
+        if at.is_null() {
+            host.refused("dk_focus no src", 0);
+            return None;
+        }
+        // `size` is the first word of every version: it is read alone, so a smaller struct is not read past its end
+        let size = at.cast::<u32>().read();
+        if size < Self::V1_SIZE {
+            host.refused("dk_focus src size", size);
+            return None;
+        }
+        Some(&*at)
+    }
+
+    /// The cells of the module, or null when it gave none.
+    pub(crate) fn cells(&self) -> *const CCells {
+        self.cells
     }
 }
