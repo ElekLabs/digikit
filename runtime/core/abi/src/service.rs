@@ -461,9 +461,9 @@ impl Declare {
     }
     /// The provider file's row and its instance.
     pub fn provider_row(&mut self, row: *const crate::provider::ProviderRow, instance: *mut u8) {
-        let at = row.addr() as u64;
+        let at = row as usize as u64;
         self.add(Declare::PROVIDER_ROW, at as u32, (at >> 32) as u32, 0);
-        let at = instance.addr() as u64;
+        let at = instance as usize as u64;
         self.add(Declare::PROVIDER_INSTANCE, at as u32, (at >> 32) as u32, 0);
     }
     /// The row and instance of the `PROVIDER_ROW` and `PROVIDER_INSTANCE` items, if a provider row was declared.

@@ -4,8 +4,12 @@
 # cast again to a narrower integer. The typed half is clippy's `fn_to_numeric_cast_any` (denied in the crates of the rule's files), which sees a function item; a plain `x as u32` of a
 # variable that holds a pointer is seen by neither, so the APIs that carry addresses take and give `DevAddr`.
 #
-# Exempt, each with its reason: `runtime/core/abi/src/dev_addr.rs`, the one owner of the conversion (the casts of the 32-bit build and the host's panic messages). The survey of the
-# tree found no other cast that has to stay: a linker symbol or a static of the image is taken with `DevAddr::of_static` (the pointer value on the device), a function with `of_code`,
+# Exempt, each with its reason:
+# - `runtime/core/abi/src/dev_addr.rs`, the one owner of the conversion (the casts of the 32-bit build and the host's panic messages);
+# - `runtime/core/abi/src/service.rs` and `runtime/core/abi/src/platform.rs` are inputs of the service ABI hash (`SVC_ABI_FILES`, `gen_svc_abi.rs`): any edit changes the ABI id of every
+#   service file and so the bytes of the device images, which a cleanup of two host-side casts must not do. `provider_row` splits a host pointer into two words (a host pointer, no
+#   device address); the casts in `platform.rs` are in its unit test of `info_find`. Convert them with the next change that moves the ABI hash anyway.
+# The survey of the tree found no other cast that has to stay: a linker symbol or a static of the image is taken with `DevAddr::of_static` (the pointer value on the device), a function with `of_code`,
 # a pointer a module passes through the C ABI with `of_abi_ptr`, and a host comparison of two pointers with `.addr()`, which is no cast. The `extern "C"` thunks of the `service!`
 # macro take their pointers as pointers and give the owner `of_abi_ptr` where it needs the address. A new exemption is added here with its reason, never silently.
 id: no-raw-device-address
@@ -19,6 +23,8 @@ files:
 ignores:
   - '**/node_modules/**'
   - 'runtime/core/abi/src/dev_addr.rs'
+  - 'runtime/core/abi/src/service.rs'
+  - 'runtime/core/abi/src/platform.rs'
 rule:
   any:
     - kind: type_cast_expression
