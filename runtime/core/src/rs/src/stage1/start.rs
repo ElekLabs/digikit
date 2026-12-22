@@ -30,7 +30,7 @@ pub unsafe fn start(
     entry: DevAddr,
     table: &'static ResidentTable,
 ) -> Option<&'static PackageHooks> {
-    let hooks = call_at(entry, &[(table as *const ResidentTable).addr()]) as *const PackageHooks;
+    let hooks = call_at(entry, &[table as *const ResidentTable as usize]) as *const PackageHooks;
     if hooks.is_null() {
         crate::state::log_at(logk::L_ERROR as u32, b"package: no hooks\0".as_ptr(), 0);
         return None;

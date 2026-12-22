@@ -1,6 +1,5 @@
 //! The firmware side of a glyph: one frame as a one-band `Bitmap` over the frame's columns and its mask, blitted by the stock blit onto the bitmap of the cell paint.
 use super::{draw, Blit, Entry, Shape, Stock};
-use dkrt_abi::dev_addr::DevAddr;
 
 /// The stock blit (`cf.draw.fn.blit`): `(dst, src, x, y, centre)`, copying the 1 bpp bitmap `src` onto `dst`.
 pub type BlitFn = unsafe extern "C" fn(*mut u8, *mut u8, i32, i32, u8);
@@ -37,11 +36,11 @@ impl Stock for BitmapStock {
             width: b.columns.len() as u32,
             height: b.height,
             bands: 1,
-            pixels: DevAddr::of_static(b.columns.as_ptr()).get(),
-            mask: DevAddr::of_static(b.mask.as_ptr()).get(),
+            pixels: b.columns.as_ptr() as usize as u32,
+            mask: b.mask.as_ptr() as usize as u32,
         };
         // a firmware that has no such function leaves its address 0 (the black box keeps the test: the address of a linked function is never 0 to the compiler)
-        if !core::hint::black_box(DevAddr::of_code(self.blit as *const ())).is_null() {
+        if core::hint::black_box(self.blit as usize) != 0 {
             unsafe {
                 (self.blit)(
                     self.bitmap,
@@ -94,7 +93,7 @@ pub unsafe fn knob(call: KnobCall, entry: Option<Entry>, blit: BlitFn, stock: St
         }
     }
     // a firmware that has no such function leaves its address 0
-    if !core::hint::black_box(DevAddr::of_code(stock as *const ())).is_null() {
+    if core::hint::black_box(stock as usize) != 0 {
         stock(
             call.this,
             call.code,

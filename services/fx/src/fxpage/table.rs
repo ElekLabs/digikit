@@ -241,6 +241,12 @@ pub(super) unsafe fn bind_table<C: CoreApi>(
     for (word, addr) in state {
         write_volatile(tab.add(word), addr.get());
     }
+    // the host's map places the page state and the empty string as wholes, so the addresses of their parts (the strings of a page row) are addresses in them: no code on the device
+    #[cfg(not(target_arch = "m68k"))]
+    {
+        let _ = DevAddr::of_static(core::ptr::addr_of!(DKRT_FXP));
+        let _ = DevAddr::of_static(core::ptr::addr_of!(DKRT_FXP_EMPTY));
+    }
     write_volatile(tab.add(w::ROWS_N), f.values_n / 8);
     write_volatile(tab.add(w::ID_OFF), f.store_off + 2 * f.values_n);
     write_volatile(tab.add(w::MARK_OFF), 2 * f.mark_index);

@@ -213,7 +213,7 @@ impl<M: FwMem, R: ModuleMemory, X: IrqMask> RowWriter for MaskedRows<'_, M, R, X
         let t = self.table(d)?;
         let number = (d.first() + row) as usize;
         let r = self.under(t, || unsafe {
-            self.mem.call(t.fill, &[number, bytes.as_ptr().addr()])
+            self.mem.call(t.fill, &[number, bytes.as_ptr() as usize])
         });
         if (r as i32) < 0 {
             Err(TableError::Write)

@@ -47,11 +47,13 @@ pub(super) fn firmware_slot() -> Option<u32> {
     }
     // SAFETY: the address is the firmware's variable, resolved by the port file; 0 when the port marks it absent.
     unsafe {
-        let at = core::hint::black_box(DevAddr::of_static(addr_of!(project_slot_byte)));
-        if at.is_null() {
+        let at = core::hint::black_box(
+            DevAddr::of_static(addr_of!(project_slot_byte)).get() as usize,
+        );
+        if at == 0 {
             return None;
         }
-        let slot = read_volatile(at.ptr::<u8>()) as i8;
+        let slot = read_volatile(at as *const u8) as i8;
         if slot >= 0 {
             Some(slot as u32)
         } else {
@@ -66,7 +68,9 @@ pub(super) fn slot_readable() -> bool {
         static project_slot_byte: u8;
     }
     // SAFETY: only the address is taken.
-    unsafe { !core::hint::black_box(DevAddr::of_static(addr_of!(project_slot_byte))).is_null() }
+    unsafe {
+        core::hint::black_box(DevAddr::of_static(addr_of!(project_slot_byte)).get() as usize) != 0
+    }
 }
 #[cfg(not(target_arch = "m68k"))]
 pub(super) fn slot_readable() -> bool {

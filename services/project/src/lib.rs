@@ -8,6 +8,7 @@
 //!
 //! The four stock hooks only record into [`engine::Pending`]; everything else happens in the file's tick, in the UI task.
 #![no_std]
+#![deny(clippy::fn_to_numeric_cast_any)]
 #[cfg(test)]
 extern crate std;
 pub mod dkp;

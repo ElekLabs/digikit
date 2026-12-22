@@ -21,14 +21,16 @@ impl CurrentSteps for FirmwareSteps {
         }
         // SAFETY: only the address is taken, as the port file resolves it (the firmware's table of one byte each track, 0 when absent); the read is a plain load
         unsafe {
-            let base = core::hint::black_box(DevAddr::of_static(core::ptr::addr_of!(seq_current_step)));
-            if base.is_null() {
+            let base = core::hint::black_box(
+                DevAddr::of_static(core::ptr::addr_of!(seq_current_step)).get() as usize,
+            );
+            if base == 0 {
                 Err(E_NOT_FOUND)
             } else if track >= DeviceTracks::count() {
                 Err(E_RANGE)
             } else {
                 Ok(u32::from(core::ptr::read_volatile(
-                    base.ptr::<u8>().add(track as usize),
+                    (base as *const u8).add(track as usize),
                 )))
             }
         }

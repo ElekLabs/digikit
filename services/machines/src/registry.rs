@@ -53,12 +53,12 @@ pub(crate) unsafe fn machine_text(
     copy_text(s.s.mach_short[k].as_mut_ptr(), short, MACH_TEXT);
     (
         dkrt_svc_rows::make_rep(
-            DevAddr::of_ptr(s.s.rep_long[k].as_ptr()),
+            s.s.rep_long[k].as_mut_ptr(),
             s.s.mach_name[k].as_ptr(),
             upper,
         ),
         dkrt_svc_rows::make_rep(
-            DevAddr::of_ptr(s.s.rep_short[k].as_ptr()),
+            s.s.rep_short[k].as_mut_ptr(),
             s.s.mach_short[k].as_ptr(),
             upper,
         ),

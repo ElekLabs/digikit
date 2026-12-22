@@ -14,10 +14,8 @@
 #[cfg(test)]
 extern crate std;
 pub mod glyph;
-use core::mem::offset_of;
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
 use core::sync::atomic::{compiler_fence, Ordering};
-use dkrt_abi::dev_addr::DevAddr;
 
 /// Columns of a tile, one period of the wave.
 pub const TILE_W: usize = 28;
@@ -56,9 +54,16 @@ pub const NONE: Graph = Graph {
 /// shared mask of [`TILE_W`] words.
 ///
 /// # Safety
-/// `g` and `mask` are valid for writes; one writer at a time.
+/// `g` and `mask` are valid for writes; one writer at a time. `device` gives the address a pointer has in the device's space (the words the cell reads are such addresses; this crate has
+/// no dependency, so the owner passes its conversion: `DevAddr::of_static` over its statics).
 #[inline(always)]
-pub unsafe fn publish(g: *mut Graph, mask: *mut u32, tiles: &[Tile; 4], unipolar: bool) {
+pub unsafe fn publish(
+    g: *mut Graph,
+    mask: *mut u32,
+    tiles: &[Tile; 4],
+    unipolar: bool,
+    device: impl Fn(*const u8) -> u32,
+) {
     let mut k = 0;
     while k < 4 {
         let mut c = 0;
@@ -75,25 +80,18 @@ pub unsafe fn publish(g: *mut Graph, mask: *mut u32, tiles: &[Tile; 4], unipolar
     }
     // the fields the cell reads are written once: the first publish of the slot (width 0 marks it unwritten)
     if read_volatile(addr_of_mut!((*g).elems[0][1])) == 0 {
-        // the graph is one static of the owner: every address the cell reads is an offset in it
-        let at = DevAddr::of_static(g);
-        let mask = DevAddr::of_static(mask.cast::<[u32; TILE_W]>()).get();
-        let tiles = at.add(offset_of!(Graph, tiles) as u32);
         let mut k = 0;
         while k < 4 {
             let e = addr_of_mut!((*g).elems[k]) as *mut u32;
             write_volatile(e.add(1), TILE_W as u32);
             write_volatile(e.add(2), 15);
             write_volatile(e.add(3), 1);
-            write_volatile(
-                e.add(4),
-                tiles.add((k * core::mem::size_of::<Tile>()) as u32).get(),
-            );
-            write_volatile(e.add(5), mask);
+            write_volatile(e.add(4), device(addr_of_mut!((*g).tiles[k]) as *const u8));
+            write_volatile(e.add(5), device(mask as *const u8));
             write_volatile(e.add(6), 0);
             k += 1;
         }
-        let begin = at.add(offset_of!(Graph, elems) as u32).get();
+        let begin = device(addr_of_mut!((*g).elems) as *const u8);
         write_volatile(addr_of_mut!((*g).vec[0]), begin);
         write_volatile(addr_of_mut!((*g).vec[1]), begin + 4 * 28);
         write_volatile(addr_of_mut!((*g).vec[2]), begin + 4 * 28);

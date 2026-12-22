@@ -1,7 +1,7 @@
 # A host pointer or function cut to an integer is not a device address: on the 64-bit host the cast keeps the low half of a pointer. Code that needs the device address of an object or a
 # function asks `DevAddr` (runtime/core/abi/src/dev_addr.rs: `of_ptr`, `of_static`, `of_code`, `of_abi_ptr`), which is the pointer value on the device and the address of the test's map on
 # the host. The rule finds the casts that show in the syntax: a pointer-typed cast, `addr_of!` or `addr_of_mut!`, `.as_ptr()` or `.as_mut_ptr()` cast to an integer, and a cast to `usize`
-# cast again to a narrower integer. The typed half is clippy's `fn_to_numeric_cast_any` (denied in the crates of the rule's files), which sees a function item; a plain `x as u32` of a
+# cast again to a narrower integer. The typed half is clippy's `fn_to_numeric_cast_any`, denied by `#![deny(clippy::fn_to_numeric_cast_any)]` in the root of each crate of the rule's files (not by `[lints]` in Cargo.toml: cargo hands that to rustc as a flag, which moves the constants of a device object), which sees a function item; a plain `x as u32` of a
 # variable that holds a pointer is seen by neither, so the APIs that carry addresses take and give `DevAddr`.
 #
 # Exempt, each with its reason:
@@ -9,6 +9,20 @@
 # - `runtime/core/abi/src/service.rs` and `runtime/core/abi/src/platform.rs` are inputs of the service ABI hash (`SVC_ABI_FILES`, `gen_svc_abi.rs`): any edit changes the ABI id of every
 #   service file and so the bytes of the device images, which a cleanup of two host-side casts must not do. `provider_row` splits a host pointer into two words (a host pointer, no
 #   device address); the casts in `platform.rs` are in its unit test of `info_find`. Convert them with the next change that moves the ABI hash anyway.
+# - `services/machines/src/native_page/canvas_c.rs`: the ten call words of the `dk_canvas` C struct are real function addresses as `usize` (4 bytes on the ColdFire, the pointer width on the host,
+#   where the conformance test calls them as C); they are no device address.
+# - `runtime/core/src/rs/src/platform.rs`: `debug_top_view` takes the address of the firmware's view-stack symbol `BRAIN` (a linker symbol, device only) with a cast; through `DevAddr` the compiler
+#   lays out that function's frame differently (4 bytes more code), which moves the device image.
+# - `runtime/core/src/rs/src/package/entry.rs`, `package/invariants.rs`, `package/tables/masked_rows.rs` and `stage1/start.rs` of the runtime: a table-bound check of a context pointer, the
+#   record pointer of the invariant check, a buffer address handed to a firmware call and the table passed to the package entry. Each is a cast of a host or device pointer to an integer
+#   for a comparison or a call argument. Through `DevAddr` or `.addr()` the compiler lays out these functions differently (the package object moves by a few bytes), so the casts stay
+#   as they were.
+# - `services/machines/src/unload.rs`: the device branch of the two name-buffer words in `reset_machine_row` (`#[cfg(target_arch = "m68k")]`) is the pointer cast it always was; through `DevAddr` the
+#   compiler allocates registers differently in that function (two bytes more code), which moves the machines objects. The host branch uses `DevAddr`.
+# - `services/bitmap/src/glyph/knob.rs`: device-only (the frames are in a module's image and go to the firmware's blit); bitmap is a leaf crate with no dependency, linked into several device
+#   objects, and a new dependency edge (dkrt-abi) moves the constants of those objects, so it takes no `DevAddr`; `publish` takes the owner's conversion instead.
+# - `services/rows/src/builder.rs`: `find` compares two pointers of one array as host integers and `Gate::placeholder` is a handle that is the address of its own gate. `.addr()` and a plain pointer
+#   cast generate other code (a swapped comparison) in the fx and machines objects, which moves the device image; the casts stay as they were.
 # The survey of the tree found no other cast that has to stay: a linker symbol or a static of the image is taken with `DevAddr::of_static` (the pointer value on the device), a function with `of_code`,
 # a pointer a module passes through the C ABI with `of_abi_ptr`, and a host comparison of two pointers with `.addr()`, which is no cast. The `extern "C"` thunks of the `service!`
 # macro take their pointers as pointers and give the owner `of_abi_ptr` where it needs the address. A new exemption is added here with its reason, never silently.
@@ -25,6 +39,15 @@ ignores:
   - 'runtime/core/abi/src/dev_addr.rs'
   - 'runtime/core/abi/src/service.rs'
   - 'runtime/core/abi/src/platform.rs'
+  - 'services/machines/src/native_page/canvas_c.rs'
+  - 'services/rows/src/builder.rs'
+  - 'services/bitmap/src/glyph/knob.rs'
+  - 'services/machines/src/unload.rs'
+  - 'runtime/core/src/rs/src/platform.rs'
+  - 'runtime/core/src/rs/src/stage1/start.rs'
+  - 'runtime/core/src/rs/src/package/tables/masked_rows.rs'
+  - 'runtime/core/src/rs/src/package/invariants.rs'
+  - 'runtime/core/src/rs/src/package/entry.rs'
 rule:
   any:
     - kind: type_cast_expression

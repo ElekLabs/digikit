@@ -1,4 +1,5 @@
 use super::*;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_test_support::address_map::AddressMap;
 
 /// The map of the test's graph and mask, installed for the test: the words `publish` writes are device addresses of these.
@@ -29,7 +30,9 @@ fn publish_writes_the_header_the_cell_reads_and_retract_withdraws_it() {
     let t = tiles();
     unsafe {
         assert!(is_empty(gp));
-        publish(gp, mask.as_mut_ptr(), &t, true);
+        publish(gp, mask.as_mut_ptr(), &t, true, |p| {
+            DevAddr::of_ptr(p).get()
+        });
         assert!(!is_empty(gp));
         assert_eq!(tiles_of(gp), Some(t));
         assert_eq!(*unipolar_word(gp), 1);
@@ -58,7 +61,9 @@ fn the_vtable_word_of_each_element_is_addressable_and_the_digest_follows_the_til
     let gp = &mut g as *mut Graph;
     unsafe {
         assert_eq!(digest(7, gp, 1), 7, "an unpublished graph changes nothing");
-        publish(gp, mask.as_mut_ptr(), &tiles(), false);
+        publish(gp, mask.as_mut_ptr(), &tiles(), false, |p| {
+            DevAddr::of_ptr(p).get()
+        });
         for k in 0..4 {
             write_volatile(vtable_word(gp, k), 0x1000 + k as u32);
         }

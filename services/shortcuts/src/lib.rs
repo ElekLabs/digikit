@@ -15,6 +15,7 @@
 //! - [`shortcuts::Shortcuts`]: the owner of the service, one instance in the file's cell, over a `KeyRoutine`. It holds the parts above, binds the tables of a module when it attaches, takes the key events (`on_key`: [`shortcuts::Verdict`]),
 //!   and implements `Provider` (lifecycle), `Ticker` (the UI pass) and `Query` ([`query`]: `Q_LIST` lists the bindings).
 //!
+#![deny(clippy::fn_to_numeric_cast_any)]
 #![no_std]
 #[cfg(test)]
 extern crate std;

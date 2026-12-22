@@ -675,7 +675,7 @@ pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
     use core::mem::offset_of;
     use dkfw::view::{View, ViewStackBrain, ViewStackController, ViewStackNode, BRAIN};
 
-    let slot = core::hint::black_box(DevAddr::of_static(addr_of!(BRAIN)).get());
+    let slot = core::hint::black_box(addr_of!(BRAIN) as u32);
     if slot == 0 {
         return E_NOT_FOUND;
     }

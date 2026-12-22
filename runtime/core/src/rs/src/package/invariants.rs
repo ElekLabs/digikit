@@ -16,7 +16,6 @@ use crate::package::dsp;
 use crate::package::resident::state::st;
 use crate::package::resident::{arena, dlog};
 use core::ptr::{addr_of, addr_of_mut};
-use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::cstr_eq;
 use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::REC_CEIL;
@@ -159,7 +158,7 @@ pub unsafe fn check() -> u32 {
                 return fail(5, i, m.base, 0);
             }
         } else {
-            let (lo, rec) = (DevAddr::of_ptr(at).get(), &*at);
+            let (lo, rec) = (at as usize as u32, &*at);
             if lo < arena_lo || lo - arena_lo >= ARENA_BYTES as u32 {
                 return fail(5, i, lo, 1);
             }

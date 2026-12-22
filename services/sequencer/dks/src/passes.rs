@@ -20,11 +20,13 @@ impl PassCounters for FirmwarePasses {
         }
         // SAFETY: only the address is taken, as the port file resolves it (the firmware's table of one word each track, 0 when absent); the read is a plain load.
         unsafe {
-            let base = core::hint::black_box(DevAddr::of_static(core::ptr::addr_of!(seq_pass_counter)));
-            if base.is_null() || track >= DeviceTracks::count() {
+            let base = core::hint::black_box(
+                DevAddr::of_static(core::ptr::addr_of!(seq_pass_counter)).get() as usize,
+            );
+            if base == 0 || track >= DeviceTracks::count() {
                 0
             } else {
-                core::ptr::read_volatile(base.ptr::<u32>().add(track as usize))
+                core::ptr::read_volatile((base as *const u32).add(track as usize))
             }
         }
     }

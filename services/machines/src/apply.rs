@@ -198,12 +198,12 @@ impl Applied {
                 MACH_TEXT,
             );
             let name = dkrt_svc_rows::make_rep(
-                DevAddr::of_ptr(s.s.rep_pname[k].as_ptr()),
+                s.s.rep_pname[k].as_mut_ptr(),
                 s.s.page_name[k].as_ptr(),
                 false,
             );
             let title = dkrt_svc_rows::make_rep(
-                DevAddr::of_ptr(s.s.rep_ptitle[k].as_ptr()),
+                s.s.rep_ptitle[k].as_mut_ptr(),
                 s.s.page_title[k].as_ptr(),
                 false,
             );

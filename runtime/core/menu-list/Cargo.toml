@@ -12,7 +12,3 @@ path = "src/lib.rs"
 dkheader = { path = "../../../packages/dkheader" }
 dkcontrols = { path = "../../../packages/dkcontrols" }
 dkrt-sdk = { path = "../sdk" }
-
-# a function address is taken with `DevAddr::of_code` (tools/lint/rules/no-raw-device-address.yml)
-[lints.clippy]
-fn_to_numeric_cast_any = "deny"

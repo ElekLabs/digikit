@@ -21,6 +21,8 @@ type Device = device_tracks::DeviceTracks;
 #[test]
 fn a_module_reads_and_edits_through_its_handle_and_an_unowned_track_is_refused() {
     stubs::DEVICE.store(Device::device_id(), Ordering::SeqCst);
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     file::dk_svc_start().expect("start");
     stubs::RUNNING.store(1, Ordering::SeqCst);
     let mut handle: *mut u8 = std::ptr::null_mut();

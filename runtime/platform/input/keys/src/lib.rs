@@ -7,6 +7,7 @@
 //!
 //! The crate is neutral: it holds no static and calls no firmware. The object crate (`src/rs`) owns the one instance of the image and the C seams over it; the host tests run here.
 //! Interior mutability (`Cell`) keeps every verb `&self`, because core/ui's route function re-enters the capture (`key_claim`, `key_unwind`) while a verb of it runs.
+#![deny(clippy::fn_to_numeric_cast_any)]
 #![cfg_attr(not(test), no_std)]
 
 mod count;

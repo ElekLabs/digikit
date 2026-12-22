@@ -11,6 +11,7 @@
 //! calls and their commit), `assign` (sticky type numbers), `guard` (the machine guard's diagnostics), `modules` (the MODULES reply), `validate` (the record rules), `rows` (the
 //! voice rows), `info` (the image table), `device_profile` (the device's profile), `click_ids` (the click id of encoder A for each device, generated), `held_keys` (the mode and step keys held during a turn), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`. Tests that cross the
 //! crate are in `tests/`.
+#![deny(clippy::fn_to_numeric_cast_any)]
 #![no_std]
 #[cfg(test)]
 extern crate std;

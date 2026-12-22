@@ -87,8 +87,8 @@ pub(crate) unsafe fn ctx_owner(ctx: *mut u8) -> Option<usize> {
 }
 
 unsafe fn ctx_rec(ctx: *mut u8) -> Option<usize> {
-    let base = addr_of!(DKRT_CTXS).addr();
-    let at = ctx.addr();
+    let base = addr_of!(DKRT_CTXS) as usize;
+    let at = ctx as usize;
     let size = core::mem::size_of::<Ctx>();
     if at < base || at >= base + REC_MAX * size || (at - base) % size != 0 {
         return None;
@@ -145,7 +145,7 @@ pub(crate) fn handle(client: i32) -> *mut u8 {
 }
 
 pub(crate) fn client(h: *mut u8) -> u32 {
-    DevAddr::of_abi_ptr(h).get()
+    h as usize as u32
 }
 
 /// Hand out `client` (positive) in `*out`: 0; a negative result is the error, `*out` untouched.

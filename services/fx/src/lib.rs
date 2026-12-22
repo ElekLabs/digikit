@@ -6,6 +6,7 @@
 //! Layout (README.md): `fx` (the owner `Fx` with `Provider`, `Ticker` and `Describe`), `records` (the `Records` part), `dsp/` (the `DspPart` and the effect rows' loader steps),
 //! `routing` (the FX ROUTING list and its picks, over a small `Ui` trait), `builder` (the builder calls' collection), `rule` (the rule for the effect records), `wants` (the rows an effect module's builder calls take, logged at the commit), `slots` (docs only: the file fills no pointer slot, see `service-check`); `fxpage`, `fxsend` and `rows` are the tables the service keeps by name;
 //! `tests/` (host tests over `FakeCore`).
+#![deny(clippy::fn_to_numeric_cast_any)]
 #![no_std]
 #[cfg(test)]
 extern crate std;

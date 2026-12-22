@@ -7,6 +7,7 @@
 //!
 //! Rules: task context only (never from an interrupt); no `core::fmt`; every `extern "C"` function takes and returns
 //! integers or pointers. Built with rustc_codegen_gcc for -mcpu=54418 (finding 26).
+#![deny(clippy::fn_to_numeric_cast_any)]
 #![cfg_attr(not(test), no_std)]
 #![allow(static_mut_refs)]
 

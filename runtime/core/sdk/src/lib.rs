@@ -3,6 +3,7 @@
 //! Shared by the runtime crate and by module crates (path dependency). `#![no_std]`; every function pointer is a
 //! gcc m68k cdecl function (arguments on the stack, result in d0); there are no small-struct results.
 //! Format and rules: docs/design/digikit-runtime.md and docs/design/digikit-dkm.md.
+#![deny(clippy::fn_to_numeric_cast_any)]
 #![no_std]
 
 /// The one version of the SDK: the runtime release. A module records the version it needs in the `.dkm` header (the newest `since` of its imports). 2: DSP sections and asynchronous loads
