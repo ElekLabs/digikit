@@ -14,16 +14,18 @@ export const loadAreas = (file = DATA) => JSON.parse(readFileSync(file, 'utf8'))
 const any = (file, globs = []) => globs.some((g) => matchesGlob(file, g));
 
 /** How a file is governed: { kind: 'area', areas: [names] } (every area whose globs match: a union) | { kind: 'host-proven' } |
- * { kind: 'unclassified' } | undefined (not a runtime-area file). An area match wins over `hostProven`. */
+ * { kind: 'unclassified' } | undefined (not a runtime-area file). An area match wins over `hostProven`. A `hostProven` file is host-proven
+ * wherever it is (inside `scope` or not), unless `exclude` keeps it with ownership; inside `scope` a file in neither is unclassified. */
 export const classify = (file, areas) => {
-  const governed = any(file, areas.scope) && !any(file, areas.exclude);
+  const excluded = any(file, areas.exclude);
+  const governed = any(file, areas.scope) && !excluded;
   if (governed && any(file, areas.testSources)) return { kind: 'host-proven' };
   const named = Object.entries(areas.areas)
     .filter(([, a]) => any(file, a.globs))
     .map(([name]) => name);
   if (named.length) return { kind: 'area', areas: named };
-  if (!governed) return undefined;
-  return any(file, areas.hostProven) ? { kind: 'host-proven' } : { kind: 'unclassified' };
+  if (!excluded && any(file, areas.hostProven)) return { kind: 'host-proven' };
+  return governed ? { kind: 'unclassified' } : undefined;
 };
 
 /** The entries an area runs; '@all' is every entry of every other area, dependents included. `wide`: the area's `dependents` run too. */

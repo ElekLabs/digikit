@@ -5,6 +5,9 @@ import path from 'node:path';
 export const MODULE = 'modules/tool/digikit/mantra';
 export const HOST_INCLUDES = [`${MODULE}/generators`, `${MODULE}/workbench/gen`, `${MODULE}/tests/stubs`, 'sdk/include'];
 
+/** The drawing of the components the system package serves to the page (runtime/apps/ui-components): a host test of a page compiles the same C the device draws with. */
+export const COMPONENT_SOURCES = ['runtime/apps/ui-components/src/param_row.c'];
+
 const root = path.join(import.meta.dirname, '../../../../..');
 
 export function generatorSources(): string[] {

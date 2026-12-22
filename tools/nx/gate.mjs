@@ -9,7 +9,8 @@ import { changedObjects, objectChangeMessage, objectState } from './object-state
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { gateTestTargets, levelNameOf } from './test-levels.mjs';
 import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
-import { runMeta, wholeRecord, writeSelection } from './selection-record.mjs';
+import { passedGates, runMeta, wholeRecord, writeOutcome, writeSelection } from './selection-record.mjs';
+import { gatedHead } from './reprove.mjs';
 import { diffArgs } from './lock-touched.mjs';
 
 // The merge gate: builds and checks that have no level, then every test target of the table in test-levels.mjs that has a
@@ -308,6 +309,34 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args = tier.runMany ? ['-t', targets, ...args] : [...baseArgs(), '-t', targets, ...args];
   }
   const explain = args.includes('--explain');
+  // `--reprove-from [commit]` (only with --explain): the head a passed device gate ran on (outcome.json, selection-record.mjs); without a commit
+  // the newest passed one that is an ancestor of HEAD. test-subset.mjs reports what main's changes since add to it.
+  let reproveFrom;
+  const reproveAt = args.indexOf('--reprove-from');
+  if (reproveAt >= 0) {
+    const asked = args[reproveAt + 1] && !args[reproveAt + 1].startsWith('-') ? args[reproveAt + 1] : undefined;
+    args.splice(reproveAt, asked ? 2 : 1);
+    if (!explain) {
+      console.error('gate: --reprove-from goes with --explain');
+      process.exit(2);
+    }
+    const git = (...a) => spawnSync('git', a, { encoding: 'utf8' });
+    const found = gatedHead({
+      passed: passedGates(resolve('out/runs/gate')),
+      from: asked,
+      full: (ref) => {
+        const done = git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
+        return done.status === 0 ? done.stdout.trim() : null;
+      },
+      isAncestor: (sha) => git('merge-base', '--is-ancestor', sha, 'HEAD').status === 0,
+    });
+    if (found.error) {
+      console.error(found.error);
+      process.exit(2);
+    }
+    reproveFrom = found.commit;
+    console.log(`gate: re-proving from the passed device gate at ${reproveFrom.slice(0, 12)}`);
+  }
   installShutdown();
   if (tier?.pgo) {
     try {
@@ -367,6 +396,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           process.env.DIGI_GATE_BASE,
           ...(wide ? ['--wide'] : []),
           ...(allDevices ? ['--all-devices'] : []),
+          ...(reproveFrom ? ['--reprove-from', reproveFrom] : []),
           '--level',
           tierName,
           ...(explain ? [] : ['--run']),
@@ -516,10 +546,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (map.status !== 0) console.log(`gate: coverage map exited ${map.status} (not a gate failure)`);
   }
   const moved = objectsMoved();
-  if (moved.length) {
-    console.error(objectChangeMessage(moved));
-    process.exit(1);
+  if (moved.length) console.error(objectChangeMessage(moved));
+  else for (const line of outcome.lines) console.error(line);
+  const code = moved.length ? 1 : (outcome.code ?? 0);
+  // The one place a gate run ends: its record gets the exit status (a killed gate writes none, which reads as not passed).
+  for (const r of results) {
+    if (!r.traceDir) continue;
+    try {
+      writeOutcome(r.traceDir, {
+        meta: runMeta(resolve('.'), { base: process.env.DIGI_GATE_BASE, level: tierName }),
+        status: code,
+      });
+    } catch (e) {
+      console.error(`gate: outcome record not written: ${e.message}`);
+    }
   }
-  for (const line of outcome.lines) console.error(line);
-  if (outcome.code) process.exit(outcome.code);
+  if (code) process.exit(code);
 }

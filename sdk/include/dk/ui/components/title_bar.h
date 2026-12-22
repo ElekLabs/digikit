@@ -73,7 +73,10 @@ static inline void dk_title_bar_draw(const dk_canvas *c, const char *text,
     if (text) {
         int32_t left = style->text_x;
         if (style->centred && c->text_width) {
-            left = ((int32_t)c->width - c->text_width(c, text)) / 2;
+            left =
+                (int32_t)c->width / 2 -
+                c->text_width(c, text) /
+                    2; /* the stock centre: x - width / 2, the half cut down (finding 203 section 1) */
             left = left < style->text_x ? style->text_x : left;
         }
         c->text(c, left, style->text_y, text);

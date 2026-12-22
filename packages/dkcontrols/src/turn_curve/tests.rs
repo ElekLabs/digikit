@@ -23,7 +23,11 @@ fn a_curve_is_worth_one_word_per_unit_until_a_scale_is_set() {
 
 #[test]
 fn the_unit_and_the_dead_zone_follow_the_feel() {
-    for digikit in [TurnCurve::detent(), TurnCurve::choice(3), TurnCurve::switch()] {
+    for digikit in [
+        TurnCurve::detent(),
+        TurnCurve::choice(3),
+        TurnCurve::switch(),
+    ] {
         assert_eq!(digikit.unit(), crate::ValueUnit::Integer);
         assert!(!digikit.dead_zone());
     }

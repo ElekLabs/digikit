@@ -1,10 +1,10 @@
 // The records one module committed, read from the emulated device: boot the patched runtime with the debug module and the module, wait for
-// the runtime's `MODULE_COMMIT` event, read the record block it names and decode it with `patchkit records --json`.
+// the runtime's `MODULE_COMMIT` event, read the record block it names and decode it with `patchkit records --json` and have `patchkit-tools records --problems` judge it.
 //
-//   node tools/devtools/commit_records.ts --device dn2|dt2 --module ID --dkm FILE.dkm --patchkit BIN [--binary DIGI_EMUD]
+//   node tools/devtools/commit_records.ts --device dn2|dt2 --module ID --dkm FILE.dkm --patchkit BIN --patchkit-tools BIN [--binary DIGI_EMUD]
 //        [--debug-dkm FILE.dkm] [--service FILE.dks]... [--port FILE.dkport]... [--emulated-ms 60000]
 //
-// Prints one JSON object on stdout: { module, latched: [mask per machine], fxRows?: {paramRows, sendRows}, commit: {index, machineRows, paramRows, pageRows, addr, size}, records: {counts, params, ...} }.
+// Prints one JSON object on stdout: { module, latched: [mask per machine], fxRows?: {paramRows, sendRows}, commit: {index, machineRows, paramRows, pageRows, addr, size}, records: {counts, params, ...}, problems: [what the owning services refuse] }.
 // `module:check` (tools/patchkit/pk_modcheck.py) writes `[uses]` and the gallery params from it; conformance reads its cases from it.
 // The event's encoding is isolated in `decodeCommitEvent` (packages/test-support/src/commit-records.ts).
 import { spawn } from 'node:child_process';
@@ -25,6 +25,7 @@ import { moduleStateText, stateModule } from '../../packages/dk-session/src/load
 import {
   committedRecords,
   decodeFxRowsEvent,
+  recordProblems,
   type RecordsExec,
 } from '../../packages/test-support/src/commit-records.ts';
 import { emulatorClock } from '../../packages/test-support/src/emulated-clock.ts';
@@ -46,18 +47,25 @@ const { values } = parseArgs({
     service: { type: 'string', multiple: true },
     port: { type: 'string', multiple: true },
     patchkit: { type: 'string' },
+    'patchkit-tools': { type: 'string' },
     binary: { type: 'string' },
     'emulated-ms': { type: 'string', default: '60000' },
   },
 });
 const usage =
-  'usage: commit_records.ts --device dn2|dt2 --module ID --dkm FILE.dkm --patchkit BIN [--binary DIGI_EMUD] [--debug-dkm FILE.dkm] [--service FILE.dks]... [--port FILE.dkport]... [--emulated-ms N]';
-if ((values.device !== 'dn2' && values.device !== 'dt2') || !values.module || !values.dkm || !values.patchkit) {
+  'usage: commit_records.ts --device dn2|dt2 --module ID --dkm FILE.dkm --patchkit BIN --patchkit-tools BIN [--binary DIGI_EMUD] [--debug-dkm FILE.dkm] [--service FILE.dks]... [--port FILE.dkport]... [--emulated-ms N]';
+if (
+  (values.device !== 'dn2' && values.device !== 'dt2') ||
+  !values.module ||
+  !values.dkm ||
+  !values.patchkit ||
+  !values['patchkit-tools']
+) {
   throw new Error(usage);
 }
 const device: Exclude<Device, 'st'> = values.device;
 
-/** Runs the patchkit binary BIN with stdin input (this tool is no Nx task, so it spawns the binary itself). */
+/** Runs the patchkit or patchkit-tools binary BIN with stdin input (this tool is no Nx task, so it spawns the binary itself). */
 const patchkitExec =
   (bin: string): RecordsExec =>
   (args, { input }) =>
@@ -142,7 +150,13 @@ try {
   const event = await events.until('MODULE_COMMIT', (e) => e.args[0] === index, {
     withinMs: Number(values['emulated-ms']),
   });
-  const result = await committedRecords(event, (addr) => s.client.memPeek(addr), patchkitExec(values.patchkit));
+  const { block, ...result } = await committedRecords(
+    event,
+    (addr) => s.client.memPeek(addr),
+    patchkitExec(values.patchkit),
+  );
+  // what the owning services refuse in the block: `module:check` stops on it (tools/patchkit/pk_modcheck.py)
+  const problems = await recordProblems(patchkitExec(values['patchkit-tools']), block);
   // the latch masks of the module's machines (the record block has no latched flag): one MODULE_LATCH event per machine that latches,
   // logged before the commit event; `latched[n]` is machine n's mask, bit w for its parameter word w
   const latchKind = (LOG_KIND as Record<string, number>).MODULE_LATCH;
@@ -165,6 +179,7 @@ try {
         latched,
         ...(fx ? { fxRows: { paramRows: fx.paramRows, sendRows: fx.sendRows } } : {}),
         ...result,
+        problems,
       },
       null,
       2,

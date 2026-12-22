@@ -109,6 +109,8 @@ Almost nothing, and that is the point. Three choices keep the way open:
 4. *What could be saved,* in this order: our own code (row dispatch, the send sum); stock work whose result nobody hears, such as a stock voice under one of our machines or a stock filter under one of ours; then stock loops that can be written faster. On the Digitone II an unused voice costs as much as a playing one, about 10,400 instructions each and 16 of them (finding 18), so it is the largest single item: half of all the work. It cannot simply be skipped. Its oscillators run on, and the next voice reads one of its buffers. An exact skip was judged not worth it for the emulator; on the device the gain would be real, so it is looked at again there.
 5. *Unloading stock parts.* Removing stock machines or effects from memory gives memory back, which the audio processor does not need today, and no time, because time goes to what runs. Not running them is step 4. On the ColdFire side the Digitakt II is the tight one: about 1.3 MB for everything of ours. There the question is what of the stock firmware can be given up safely, and it is answered from the memory map first: read only, no device.
 
+**Figures so far** (steps 2, 3 and 5, emulator instructions, no device figure): [finding 231](../findings/231-headroom.md); the stage sum it needed by hand is designed in [stage-profile](stage-profile.md).
+
 **Stop rules.** If the real load leaves less than about a fifth of a block for our use on a device, there are no per-track effects there, and effort goes to step 4 first. Nothing of the stock firmware is skipped or replaced before a second look at the bytes, a comparison of the sound on the emulator, and Em's OK. The Syntakt's analog side is not touched.
 
 ## 8. What it costs

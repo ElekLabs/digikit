@@ -63,6 +63,36 @@ pub struct Proto {
     pub relocs: Vec<PReloc>,
 }
 
+impl Proto {
+    /// Name every section and every local symbol after `part` (`<name>.<part>`), so that this object and another that was built from the same
+    /// headers (their `static` functions get the same `-ffunction-sections` names) never share a name when they are linked into one object.
+    /// Global symbols keep their names: they are the object's interface.
+    pub fn named_after(&mut self, part: &str) {
+        let tag = |n: &str| format!("{n}.{part}");
+        for s in &mut self.sections {
+            s.name = tag(&s.name);
+        }
+        let mut locals = std::collections::BTreeSet::new();
+        for y in &mut self.symbols {
+            if let Some(sec) = &mut y.section {
+                *sec = tag(sec);
+                if !y.global {
+                    locals.insert(y.name.clone());
+                    y.name = tag(&y.name);
+                }
+            }
+        }
+        for r in &mut self.relocs {
+            r.section = tag(&r.section);
+            match &mut r.to {
+                RelocTo::Section(n) => *n = tag(n),
+                RelocTo::Symbol(n) if locals.contains(n.as_str()) => *n = tag(n),
+                RelocTo::Symbol(_) => {}
+            }
+        }
+    }
+}
+
 pub(super) type Hdr = elf::FileHeader32<BigEndian>;
 
 pub(super) fn bad<E: std::fmt::Display>(e: E) -> Error {

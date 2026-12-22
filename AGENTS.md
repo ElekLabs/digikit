@@ -95,8 +95,9 @@ Four steps, no judging which tests to run:
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
    approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
    `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main
-   moved since the gate, merge `origin/main` into the branch and, in the lane that ran the gate, run `node tools/nx/gate.mjs --tier merge --explain`:
-   its `cache rerun` lines are the device tasks to re-prove, the `cache hit` lines need nothing ([testing](docs/TESTING.md) "Merge queue"
+   moved since the gate, merge `origin/main` into the branch and, in the lane that ran the gate, run `node tools/nx/gate.mjs --tier merge --explain --reprove-from`
+   (the gate records its exit status in `outcome.json` beside `selection.json`; the option takes the newest passed device gate that is an ancestor of HEAD,
+   or `--reprove-from <commit>` for one named commit that has a passed gate record, never the PR's merge base): its `cache rerun` lines are the device tasks to re-prove, the `cache hit` and `reproved by the gate` lines need nothing ([testing](docs/TESTING.md) "Merge queue"
    step 4). What decides is the task's Nx key as the gate computes it: the task's own inputs, the production inputs of the projects it
    depends on, and the bytes of the outputs of the tasks it depends on (images, objects, daemons, patchkit). So a source change in a crate
    that every image build reads (patchkit, dkcontrols) re-keys every device task. A lane with a cold cache, or without the builds, lists

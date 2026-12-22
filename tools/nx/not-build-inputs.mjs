@@ -37,6 +37,18 @@ export const NOT_TEST_NAMES = testSourceGlobs(TEST_ROOTS).filter((g) => !g.inclu
 /** A build input list leaves out the test directories as well (the `tests` entry of config/test-source-patterns.json). */
 export const NOT_BUILD_INPUTS = [...testSourceGlobs(TEST_ROOTS), ...NOT_DOCS_OR_CONFIG];
 
+/** The key files `patchkit:cli` writes beside the binary (one per device, the narrow key of a live device test). No build reads them. */
+export const PATCHKIT_KEY_FILES = 'dist/bytes/patchkit-test-*.key';
+
+/**
+ * The outputs of the tasks a build runs after (the patchkit binary, the objects it reads, the packs): every output but the key files. A task
+ * that runs the patchkit binary hashes the binary and what it reads, not the sources the binary was built from: a rebuild that writes the
+ * same bytes leaves the key alone, and a changed binary moves every build. The key files are outputs of the same `patchkit:cli` task and
+ * hold the source list of the patchkit build, so `**\/*` would move every build on a comment in a host-only file. An output that a build
+ * reads and no pattern here names cannot be missed: the pattern is "everything" but the key files.
+ */
+export const BUILD_DEP_OUTPUTS = { dependentTasksOutputFiles: `!${PATCHKIT_KEY_FILES}`, transitive: true };
+
 /** A suite that reads the data of a project's `tests/` directory leaves out the names, the Markdown and the project files. */
 export const NOT_SUITE_INPUTS = [...NOT_TEST_NAMES, ...NOT_DOCS_OR_CONFIG];
 

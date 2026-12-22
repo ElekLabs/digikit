@@ -13,7 +13,7 @@ suite on both devices, including when `--device` limits other checks. Its daemon
 use the existing harness resolution/overrides; only resolution holds a shared benchlock, released
 before the target. The target does not run the broad gate. Its bounded source inputs are conservative affected-selection inputs, not a cache-closure or
 fine-routing claim. This does not replace automatic gate routing.
-`module:check` runs the conformance suite on the SHARC-only rig (reports in `dist/conformance-rig` of the worktree) ("The Vitest kit") and writes `dsp_cost_*` with `patchkit uses set`.
+`module:check` runs the conformance suite on the SHARC-only rig (reports in `dist/conformance-rig` of the worktree) ("The Vitest kit") and writes `dsp_cost_*` with `patchkit-tools uses set`.
 `pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all-modules` runs it for every module.
 
 Machine rules (`packages/sharc-rig-kit/src/spec.ts`, `cases.ts`, `checks.ts`), checked in every block of every case:
@@ -76,7 +76,7 @@ The explicit target and raw Vitest accept `DIGI_CONFORM_MODULES`, `DIGI_CONFORM_
 `DIGI_CONFORM_REPORTS`. The explicit target runs uncached so those invocations write fresh
 reports. `module:check` refuses to write a cost from a report of another worktree.
 
-The cost writer, `patchkit uses set --id MODULE --device dt2 --dsp-cost-voice N` (or `--dsp-cost-fx N`), edits `[uses.<device>]` of the
+The cost writer, `patchkit-tools uses set --id MODULE --device dt2 --dsp-cost-voice N` (or `--dsp-cost-fx N`), edits `[uses.<device>]` of the
 module.toml like `pk_modcheck.write_uses` does: only the lines of the keys given change, comments and other keys stay, and the file
 is written only when a count differs. It prints `wrote PATH` or `unchanged PATH`.
 

@@ -41,7 +41,8 @@ export const coreModules = (byId) => ({
     [...byId]
       .filter(
         ([, { manifest, objects, doc }]) =>
-          manifest.category === 'core' && [...objects, doc.package_part].some((o) => o?.sources?.length),
+          manifest.category === 'core' &&
+          [...objects, doc.package_part, doc.package_shared].some((o) => o?.sources?.length),
       )
       .map(([id]) => id),
   ),

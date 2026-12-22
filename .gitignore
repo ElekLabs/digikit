@@ -7,10 +7,12 @@
 /firmware/*
 !/firmware/README.md
 out/
-# Core module objects: the objects store holds them (docs/LAYOUT.md "The objects store"); the sidecars next to them are committed.
+# Core module objects: the objects store holds them (docs/LAYOUT.md "The objects store"); their provenance sidecars next to them are build output too (the key comes from a build or the objects index; only the fixtures' stay committed).
 **/build/*.dko.json
 **/build/*.dko.names.json
 **/build/*.dko.origin.json
+runtime/**/build/*.dko.prov.json
+services/**/build/*.dko.prov.json
 venv/
 __pycache__/
 *.pyc
@@ -94,8 +96,8 @@ apps/web/public/modules/
 *.img.gz
 .pi/
 
-# cargo build output of the runtime crate (built in place by module:build)
-runtime/core/src/rs/target/
-runtime/platform/ui/src/rs/target/
+# cargo build output of every runtime or service crate (built in place by module:build)
+runtime/**/src/rs/target/
+services/**/src/rs/target/
 runtime/core/scenarios/target/
 runtime/platform/dsp-link/host/target/

@@ -151,10 +151,10 @@ fn a_verdict_is_given_for_the_package_it_was_asked_for_and_leaves_the_other_tabl
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
         let limit = arena_limit(&mut rt);
-        put_b(&mut l, limit / 4);
+        put_b(&mut l, (limit / 4 & !15));
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
         let table_of_a = l.tables.table(0).to_vec();
-        let others = arena_used(&mut rt) - limit / 4;
+        let others = arena_used(&mut rt) - (limit / 4 & !15);
         // too big for B alone: refused for package 1, though module 0's claims alone would fit it
         put_b(&mut l, limit - others - settle() + 1);
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
