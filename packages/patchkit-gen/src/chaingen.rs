@@ -1,4 +1,4 @@
-//! The signal chain tables (`packages/chain`): `patchkit gen` writes one Rust constant table for each device file that has a `[chain]` table,
+//! The signal chain tables (`packages/chain`): `patchkit gen` writes one Rust constant table for each `devices/<stem>-chain.toml`,
 //! and refuses a build where the crate's route numbers differ from the SDK's route constants. `gen --check` keeps the files current.
 
 use crate::devgen::GenFile;
@@ -6,10 +6,10 @@ use crate::error::*;
 use dkchain::{ChainData, Route};
 use std::path::Path;
 
-/// The generated tables, relative to the repository root: `<stem>.rs` for `devices/<stem>.toml`.
+/// The generated tables, relative to the repository root: `<stem>.rs` for `devices/<stem>-chain.toml`.
 pub const OUT_DIR: &str = "ports/bindings/chain";
 
-/// The tables of every device file with a `[chain]` table, and the route constants check.
+/// The tables of every chain file, and the route constants check.
 pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
     check_route_constants(root)?;
     let dir = root.join("devices");
@@ -18,23 +18,20 @@ pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            name.strip_suffix(".toml").map(String::from)
+            name.strip_suffix("-chain.toml").map(String::from)
         })
         .collect();
     stems.sort();
     let mut files = vec![];
     for stem in stems {
-        let path = dir.join(format!("{stem}.toml"));
+        let file = format!("devices/{stem}-chain.toml");
+        let path = root.join(&file);
         let text = std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
-        let data =
-            ChainData::from_device_toml(&text).map_err(|e| err!("devices/{stem}.toml: {e}"))?;
-        if let Some(data) = data {
-            let source = format!("devices/{stem}.toml");
-            files.push((
-                format!("{OUT_DIR}/{stem}.rs"),
-                data.render(&source).map_err(|e| err!("{source}: {e}"))?,
-            ));
-        }
+        let data = ChainData::from_chain_toml(&text).map_err(|e| err!("{file}: {e}"))?;
+        files.push((
+            format!("{OUT_DIR}/{stem}.rs"),
+            data.render(&file).map_err(|e| err!("{file}: {e}"))?,
+        ));
     }
     Ok(files)
 }
