@@ -278,6 +278,7 @@
     "port-users": {
       "executor": "nx:run-commands",
       "cache": false,
+      "dependsOn": ["patchkit:cli"],
       "options": {
         "command": "node tools/nx/check-port-users.mjs",
         "cwd": "."
