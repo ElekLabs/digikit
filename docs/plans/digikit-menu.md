@@ -1,6 +1,6 @@
 # DIGIKIT menu on the device: build plan
 
-Status: 2026-12-22. Merged: step 1 (#1286), step 2 (#1294), step 3 (#1334: the browser view behind the debug switch and one category dictionary) and step 4 (#1365: the sort and filter panel and the filter bar; one screen draw function, `browser_screen.c`, serves the view and the stories). Part D of the shortcuts work (#1354) is merged. Next: step 5 (INFO rows, scroll view, component catalogue: this PR, part 1; then the stock-versus-ours comparison and retiring the stock list), step 6 (key routing hookup, now possible: the view pool landed), step 7 (the text-page fix) and step 8 (PR B: the list component, and the panels and INFO into `dk_focus`). The chooser order is in section 7b. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign"; Em's answers are recorded below.
+Status: 2026-12-23. Merged: steps 1 to 4 (#1286, #1294, #1334, #1365), step 5 part 1 (#1398: the RIGHT panel, INFO as label/value rows, `ScrollView`, the component catalogue, the A/B tool), the text-page fix (#1400, step 7), and their prerequisites: the parameter page and `dk_focus` from the system package (#1374), grouped list headers (#1371), the contract coverage gaps (#1372), the browser stock comparison fixes (#1392), the host-proven device selection (#1395) and the `dk_focus` chord push (#1396). Open: PR B (step 8, lane `list-component`, no PR yet), #1405 (STE doc comments for the ui headers) and #1406 (stock scroll findings 233 and 234). Section 4 lists each remaining step with its owner, files, design, checks, seam tests, order and status. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign" and sections 16 and 17; Em's answers are recorded in section 2.
 
 Facts: the menu is `runtime/apps/digikit-menu/src/menu.c` (C on `dk_ui_menu`, stock firmware lists). It calls `dkrt_scan` / `dkrt_fit` and shows `NAME KIND SIZE`. Until step 1, kind is inferred from pool claims (`kind_text`). The approved screens are the `menu_proposed` stories (`sdk/stories/scenarios/menu_proposed.c`). The stock wrapper is retired only after an A/B (LOOK = pixels and geometry, BEHAVIOUR = key-script traces).
 
@@ -8,9 +8,31 @@ Facts: the menu is `runtime/apps/digikit-menu/src/menu.c` (C on `dk_ui_menu`, st
 
 Goal: MODULES becomes our own list: stock preset-browser layout (tall selected block with scrolling name, status word at the left and kind tag at the right; compact rows with check, name and short tag), a LEFT panel (SORT, FILTER, later SEARCH), a multi-select FILTER check list, a filter bar at the foot, INFO as label/value rows, and APPLY n CHANGES? kept.
 
-Out of scope: tags ([module-tags](module-tags.md), later), icons, services as rows, SEARCH, ABOUT/HEALTH/MEMORY restyle (their look stays stock; their behaviour is the text-page fix, step 7), stock dialogs (stay stock until their own A/B), Syntakt.
+Out of scope: tags ([module-tags](module-tags.md), later), icons, services as rows, SEARCH, ABOUT/HEALTH/MEMORY restyle (their look stays stock; their behaviour is the text-page fix, step 7, merged), stock dialogs (stay stock until their own A/B), Syntakt.
 
-## 2. Decisions (Em)
+## 2. Principles and decisions (Em)
+
+**Standing rules (Em, restated 2026-12-23).** Every step follows them. A reviewer checks them before Em sees a PR.
+
+- Composable, unit-testable code. One implementation per format and rule (DRY). Separation of concerns. Single responsibility: one owner per state, named as a noun, with private state and verb methods.
+- Use the established patterns and conventions of the repo: immediate mode, size-first structs, imports served from the package, plain code with effects passed in.
+- No foot-guns: a module that forgets a step or passes a wrong value gets the right behaviour or a loud refusal, never a silent wrong one.
+- Test pyramid: unit first, integration for seams, the fewest device runs. Use contract tests on the common code paths instead of fanning out device tests. A device test asserts only what the firmware or hardware shows.
+
+**Decisions of 2026-12-22 and 2026-12-23.**
+
+- **Catalogue rule.** Screens use the components of the catalogue (design-system section 17) and never another component's internals. A new look is a new component or a style, with an owner and a story.
+- **Host-proven UI paths.** A UI change that the host stories and key-script scenarios prove selects no device runs. Changed goldens or a changed canvas provider select only the viewers. One device test per seam (imports, view lifetime, firmware key routing). Implemented by #1395.
+- **No basic device check for a host-proven-only change.** If only host-proven paths changed, the PR needs no basic device check.
+- **Immediate mode and `cbSize`.** A component keeps no pointer to module data. The module gives its data on every call in a size-first bundle (`dk_focus_sources`). Every struct that crosses an interface starts with a `uint32_t size`, set by one constructor and read by `dk_ui_style_load`. One source per kind: a second list on a page is refused loudly.
+- **Panels and INFO go into `dk_focus` in PR B.** The menu's left panel, its right panel and the INFO page become `dk_focus` components. There is no separate follow-up.
+- **Text pages through a package-registered service.** The system package registers `ui.text_page`; core/ui calls it. One `ScrollView` copy lives in the package. No package means no page, with a logged refusal (`UI_OPEN_TEXT_PAGE`); never a stock list with a hidden cursor.
+- **Doc comments in Simplified Technical English (STE).** Every SDK header symbol gets a doc comment in short active sentences. `sdk:docs:check` counts what is missing.
+- **Milestone reviews.** Em reviews at milestones, not per PR. A reviewer sub-agent reads each whole diff before the PR opens. Findings left open go in the PR body.
+- **Components step 2 (2026-12-23).** One PR after PR B moves ten components into the package (step 10).
+- **Chooser screen design (2026-12-23).** Approved with O1 to O6 (step 9).
+
+**Earlier decisions.**
 
 - **Kind source (2026-12-17).** A header IDENTITY entry (type, category, author, version) written by `patchkit pack` from `module.toml`; kind, category and author are read from it, not inferred. The menu shows and filters by category (one table: category to tag and words); type stays internal for runtime and loader. Proposal, not a decision: old files fall back to inference for one release.
 - **Category dictionary (option a).** The category table lives in `sdk/decl` and is generated for Rust, C and TS.
@@ -39,16 +61,169 @@ The list model is plain code with effects passed in, so host tests run it over a
 
 ## 4. Steps
 
-1. **Catalogue gets kind, category, author, unmet flag, fit text** (#1286: module IDENTITY, scan, CardListing; runtime stays 0.19.0). Unit: scan entries over fixture headers; integration: a packed module round trip. Old menu reads it. Device: `menu` and `fits-*` stay green.
-2. **List model and selection set** (#1294): filter, sort, hidden-pending count, empty-result decision, apply over fakes; unit tests in the `dkui-host` suite. The old stock list renders from the model (behaviour-preserving, with the cap lift). Device: `menu`, `apply-live`.
-3. **Browser view** on our components, next to the stock list: rows, tall block, status words, scrolling name, check marks (#1334; the model `Browser` is linked into the system package, keys and the level encoder go through dkcontrols' `ListCursor`). The BROWSER row of the MODULES side panel, shown only on a card with the debug module, is a debug switch and not a setting; it goes away in step 5, when ours replaces the stock list after the A/B. Host: the stories become goldens for real menu data. Integration: the view opens, draws and closes without leaking. Device: new `menu-browser` test on dn2.
-4. **LEFT panel, FILTER check list, filter bar, empty message** in the same view (#1365, merged). The model owns the decisions: `Browser` holds the left panel (`LeftPanel`: pages SORT and FILTER, open and close by dkcontrols' `SidePanel`, rows by `ListCursor`), applies its choices to the one `ModuleList`, and answers the bar text (`ALL` has no bar; `+n HIDDEN` counts pending changes the filter hides) and the empty-result question; the view draws with `side_panel`, `check_list` rows and the filter `search_bar`. APPLY n CHANGES? counts from the menu's own check state, so hidden rows were always counted: a host test pins it. Tests: unit in `dkrt-menu-list`, host in `browser_view.rs`, stories `menu-proposed-*` for the panel, sort page, filter ticks, bar and empty text; the `menu-browser` device test only adds that the panel opens over the firmware view and takes its keys. The view and the stories share one screen draw function, `browser_screen.c`.
-5. **INFO rows, A/B, switch over, delete the wrapper path.** Part 1 (built, `menu-info` lane): INFO as label/value rows for the module under the cursor (the model decides the rows, `info.rs`; the screen is `info_screen.c`, shared with the stories), opened from a new RIGHT panel of the browser (LOAD or UNLOAD, INFO; SETTINGS... follows when a stock page can open over the view), and the A/B tool `tools/devtools/menu-ab.mjs` (section 5), run once on dt2 with the result in the PR. Part 2 (later): switch over and delete the wrapper path. Run the A/B (section 5); delete the stock MODULES list code if both match or each break is written down. Device: `menu`, `fits-*`, `apply-live` re-pinned (frame hashes in `runtime/apps/digikit-menu/tests/menu.toml` change), dt2 and dn2.
-6. **Key routing hookup** (section 6). The view pool has landed (runtime 0.20.0) and the shortcuts part D is merged (#1354); the browser still takes its keys through the page input. Prerequisite built (runtime 0.20.3, #1396): `dk_focus` pushes its focused component's chords to the view pool on every focus change, and `dk_focus_route` takes a size-first `dk_focus_sources` bundle (immediate mode; the list component adds its `rows` field in the next PR). Status: not started; follows part 1 of step 5.
-7. **Text-page fix.** The text pages (ABOUT, HEALTH, MEMORY, the stock INFO, chooser, picker) are firmware lists with the cursor hidden, so UP and DOWN spend presses on a hidden cursor (design-system section 17, "Known deviations"). The fix is a package-registered service that serves the pages as scroll views (`ScrollView` of dkcontrols, no dead zone). Status: in progress (Em's decision on where it registers; no PR yet).
-8. **PR B: the list component and the panels into `dk_focus`.** The `dk_focus` LIST component served to modules as package imports, then the browser's panels and INFO page moving under `Focus` instead of `Browser` holding their own `SidePanel`. Status: not started; Em is deciding the timing.
+### 4a. Done
 
-Device runs are batched once at the end of steps 3 to 5, with an estimate to Em first; steps 1 and 2 need only the existing menu device checks.
+| Step | What | PR | Proof that stays |
+| --- | --- | --- | --- |
+| 1 | Catalogue: kind, category, author, unmet flag, fit text (module IDENTITY, scan, CardListing; runtime 0.19.0) | #1286 | unit over fixture headers; integration packed round trip; device `menu`, `fits-*` |
+| 2 | List model and selection set (`dkrt-menu-list`; scan cap 128) | #1294 | unit in `dkui-host`; device `menu`, `apply-live` |
+| 3 | Browser view on our components, behind a debug switch (BROWSER row, debug module only) | #1334 | stories as goldens; integration view lifetime; device `menu-browser` (dn2) |
+| 4 | LEFT panel, FILTER check list, filter bar, empty message; one draw function `browser_screen.c` | #1365 | unit `dkrt-menu-list`; host `browser_view.rs`; stories `menu-proposed-*` |
+| 5, part 1 | RIGHT panel (LOAD or UNLOAD, INFO), INFO rows (`info.rs`, `info_screen.c`), `ScrollView`, catalogue (section 17), A/B tool `tools/devtools/menu-ab.mjs` | #1398 | unit, host, key-script stories `info-page-scenario-*`; A/B on dt2 |
+| 7 | Text-page fix: `ui.text_page` hook, seven `dkrt_ui_text_*` exports, finding 232 (resident minor 10) | #1400 | unit slot lifetime; device `core-only`, `reload-menus`, `ui` (dn2) |
+| (prerequisites) | Parameter page and `dk_focus` from the package (0.20.2); grouped list headers; coverage gaps; stock bearing fix; host-proven selection; chord push (0.20.3) | #1374, #1371, #1372, #1392, #1395, #1396 | stories and goldens |
+
+### 4b. Remaining, in order
+
+Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Steps 11 and 12 are owned elsewhere. Steps 13 to 16 are independent and run when their owner has time. Step 5 part 2 and step 6 follow PR B (they edit the same files).
+
+**Step 8. PR B: the list component served from the package.**
+
+| Field | Content |
+| --- | --- |
+| Goal | One list owner: `dk_focus` serves a LIST component to modules, and the menu's list, side panels and INFO page all run through one `Focus`. |
+| Owner | This session (lane `list-component`). |
+| Files | `runtime/core/focus/src/{list.rs, component.rs, focus.rs, state.rs, c_api.rs, verbs.rs, host.rs}`; `packages/dkcontrols` (`Control::key_code`, `Rows`, `Sources`); `sdk/include/dk/ui/controls/focus.h`; `sdk/include/dk/ui/components/browser_list.h` (size-first structs, draw bodies leave); `runtime/apps/ui-components/src/browser_list.c`; `sdk/decl/imports/runtime.toml` and `package/imports.rs`; `runtime/core/menu-list/src/{browser.rs, capi.rs}`; `runtime/apps/digikit-menu/src/{browser_view.c, browser_screen.c, info_screen.c, shortcuts_draw.c}`; `column_row.h` (mark column). |
+| Design | [design-system](../design/design-system.md) sections 16 and 17. The list design is Em-approved 2026-12-22 (revision 2): immediate mode, `dk_focus_sources`, list draw reads the library's cursor, no `page_rows`, `Chord` as `#[repr(C)]` equal to `dk_chord`, `uint32_t` sizes, one list per page. Em, 2026-12-22: the left panel, the right panel and INFO go into `dk_focus` in this PR. |
+| Also in it | The SHORTCUTS page's mark column folds into `column_row` (one character before the keys column: `!` priority clash, `*` stock, `P` page-only, `+` changed), with a story. Tell the shortcuts session when the API is fixed, so their page can move to `dk_focus_add_list`. |
+| Checks | Unit: header lists (skips, all headers, shrinking rows); `ListGlue` over a fake `Host` (bad `size`, null items refuse once and change nothing); `Control::key_code`; `rebuild` returns the row of the same module. Stories: `browser_list` goldens on dt2, dn2 and st must not change (that proves the move is pure); key-script stories for the list (UP, DOWN, FUNC page move, level turn, YES, NO, header skipped, release of a taken press). Integration: a module with `dk_focus_add_list` loads on a runtime with the import and is refused on an older one; the `size` growth test; the menu view opens, draws and closes without leaking. |
+| Device seams | `menu-browser` on dn2 (view lifetime and a real key through the pool). No viewers if goldens and the provider do not change. |
+| Depends on | #1396 (merged). The shortcuts session adds a chord assembly test once this lands: tell them. |
+| Status | In progress; no PR yet. |
+
+**Step 8b. Panel and scroll C verbs (PR B follow-up, O1).**
+
+| Field | Content |
+| --- | --- |
+| Goal | Modules can add a `Panel` and a `Scroll` (INFO text) component to `dk_focus`; the chooser is their first user. |
+| Owner | This session. |
+| Files | `focus.h`, `runtime/core/focus` (`Component::Panel`, `Component::Scroll`, verbs), `sdk/decl/imports/runtime.toml`, `package/imports.rs`, a fixture module for the seam test. |
+| Design | Chooser design (step 9), section 6. Same conventions as PR B (immediate mode, size-first, since-raised imports). |
+| Checks | Unit over the owners; key-script stories for panel open, YES on an action, NO closes, INFO scrolls to both ends; integration: import resolves, older runtime refuses. |
+| Device seams | None beyond the PR B seam. |
+| Depends on | Step 8 merged. Must merge before step 9. |
+| Status | Not started. |
+
+**Step 9. Sample chooser screen.**
+
+| Field | Content |
+| --- | --- |
+| Goal | The sample chooser draws on our components through one `dk_focus` view, off the firmware `dk_ui_menu` lists. |
+| Owner | This session for the screen. The Sample transfer session keeps `sdk/include/dk/chooser/logic.h`, the flow in `sdk/src/chooser/chooser.c` and the pool rules in `sdk/src/sample/picker.c`; their `dk_sample_pool_cell` function is the one state-to-row function. Tell them when step 9 starts. Their background-loading plan #1347 changes only `picker.c` and `logic.h`, in separate commits we follow. |
+| Files | New `sdk/src/chooser/screen.c` and `screen.h` (the one seam: `open`, `close`, `set_rows`, `select`, `selected`, `set_panel`, `set_info`, `rows_shown`, and an event table: `picked`, `back`, `panel_open`, `action`); `chooser.c` calls it instead of `dk_ui_menu_*` (their side); `logic.h` gains `dk_chooser_cell`, `dk_sample_pool_state`, `dk_sample_pool_cell` (their side); `picker_fake.c` implements `screen.h`; stories `chooser_list`, `chooser_browser`. |
+| Design | Chooser design, approved by Em 2026-12-23 with O1 to O6 as recommended: O1 panel and scroll verbs first (step 8b); O2 the waveform later (its own component once #1347 gives the header-known window); O3 browser rows point into `g_rows` (no copy); O4 the screen source lives in `sdk/src/chooser` as shared module source; O5 slot rows are rebuilt on every frame, file rows on change (no tick, no `refresh`); O6 the look is the preset-browser block until the stock sample-browser check says otherwise (finding 234, open in #1406: the stock DT2 sample browser shows plain compact rows at pitch 8 under a folder bar; compare before the screen is built). The design text was sent to the Sample transfer session for review; it goes into design-system when step 9 starts. |
+| Em's four conditions (2026-12-22) | (1) `picker.rs` assertions ported one for one, with an old-to-new mapping; (2) every implicit firmware-list behaviour tested (QUEUED/LOADING refresh, panel keys, message windows, long names, stories on all three devices); (3) device proof: `shot-picker` on dt2, `smp-click` on st, `smp-turn` on dn2 and st, plus screenshots; (4) the `shot.dkm` size change reported per device. |
+| Checks | Unit: `dk_sample_pool_cell` table (one case per state), mark-to-glyph table complete, select-after-rows clamps, empty texts. Contract: `runtime/platform/ui/host/tests/picker.rs` against the fake screen; a failure on our screen is a question for both sessions. Stories: goldens dt2, dn2, st; key-scripts (UP, DOWN, FUNC, YES, NO, RIGHT panel, INFO scroll). |
+| Device seams | `shot-picker` (dt2), `smp-click` (st), `smp-turn` (dn2, st): the conditions above. |
+| Depends on | Steps 8 and 8b. Their #1347 is independent (follow its commits). |
+| Status | Not started. |
+
+**Step 10. Components step 2.**
+
+| Field | Content |
+| --- | --- |
+| Goal | The shared drawing components live once in the system package and modules call them as imports. |
+| Owner | This session. |
+| Files | `sdk/include/dk/ui/components/{scroll_text, scrollbar, selection_row, check_list, selection_block, column_row, title_bar, side_panel, search_bar, page_dots}.h`; matching `runtime/apps/ui-components/src/*.c`; `sdk/decl/imports/runtime.toml`; `package/imports.rs`; `runtime/apps/digikit-menu/src/` (the menu part sheds its copies); `modules/tool/digikit/mantra/src/c/page_view.c` (title bar and dots). About 14 new imports. |
+| Design | One PR, approved by Em 2026-12-23 (ten components). Reason: after PR B the package holds two static copies of `scroll_text`, `scrollbar` and `selection_row`; this step removes them. Left out until a first user: `route`, `track_grid`, `settings_pane`, `hint_strip`, `value_bar`, `widgets/*`. Style structs start with `size`; `NULL` style means stock. Estimates (to be replaced by measured numbers): package -12 to -20 KB, mantra about -3 KB. |
+| Checks | Goldens do not change (no `--update`): that proves the move. Contract tests unchanged. Integration (one fixture, loop over the table): the import resolves, a style below the first size is refused, an older runtime refuses the module. Size table from `patchkit pack` before and after, per module and for the package, in the PR body. |
+| Device seams | None new. Existing tests that run the moved code (mantra, demo machine and effect frames, `menu-browser`) once as the milestone proof. |
+| Depends on | Step 8 merged (it changes `column_row`, `side_panel` and `browser_list`). Can run beside step 9. |
+| Status | Not started. Open question: part-to-part calls (menu part to the `ui-components` imports); decide with PR B's result. |
+
+**Step 5, part 2. Retire the stock INFO page and the duplicate formatting.**
+
+| Field | Content |
+| --- | --- |
+| Goal | One INFO: delete the stock INFO page and `fill_info`'s own formatting; then switch the MODULES list over and delete the stock list code. |
+| Owner | This session. |
+| Files | `runtime/apps/digikit-menu/src/menu.c` (`fill_info`, the stock list and the BROWSER debug row), `info_gather`, `runtime/apps/digikit-menu/tests/menu.toml` (frame hashes). |
+| Design | Section 5 (A/B). `info.rs` decides the rows; the facts come from `info_gather` once. |
+| Checks | The A/B (`menu-ab.mjs`) rerun; unit and host tests of INFO stay; re-pinned frame hashes. |
+| Device seams | `menu`, `fits-*`, `apply-live` on dt2 and dn2 (frame hashes change); `menu-browser`. One batched run with an estimate to Em first. |
+| Depends on | Step 8 (INFO is a `dk_focus` component by then). |
+| Status | Not started. |
+
+**Step 6. Key routing hookup.**
+
+| Field | Content |
+| --- | --- |
+| Goal | The menu follows the section 6 table: the view pool stops unused plain TRIG and passes transport. |
+| Owner | This session for the menu; the shortcuts session owns the pool. |
+| Files | `runtime/apps/digikit-menu/src/browser_view.c` (input returns), the menu's chord lists; no pool change expected. |
+| Design | Section 6. `dk_focus` already pushes chords to the pool (0.20.3, #1396). |
+| Checks | Host key-script: every turn used or not; plain TRIG stopped; transport, TRK+TRIG, FUNC and TEMPO pass. Integration: the shortcuts session's chord test. |
+| Device seams | `menu-browser` (dn2): one real key that must pass and one that must stop. |
+| Depends on | Step 8 (the chords come from the one `Focus`). |
+| Status | Not started. |
+
+**Step 11. Mantra onto the shared parameter page.**
+
+| Field | Content |
+| --- | --- |
+| Goal | Mantra uses `CellPage` (feel and wrap rules in one place) and drops its hand-rolled cell turning. |
+| Owner | The sequencer and mantra session. Request pending (sent by this session). |
+| Files | `modules/tool/digikit/mantra/src/c/page_view.c` and its page code. |
+| Design | design-system section 16 ("The parameter page component"); catalogue audit item 7: mantra clamps where `CellPage` wraps, so first decide which stock behaviour applies. |
+| Checks | Unit and key-script stories of the page; mantra device test as today. |
+| Depends on | None (#1374 is merged). Status: waiting for the owner's answer. |
+
+**Step 12. Track-manager grid onto `TrackToggle`.**
+
+| Field | Content |
+| --- | --- |
+| Goal | The track-manager grid uses `TrackToggle` (arrows stop at the edge; TRIG and YES come from its chord list). |
+| Owner | To find (the shortcuts session changed track-manager's return values; ask them). |
+| Files | The track-manager module's grid code; `packages/dkcontrols` `TrackToggle` (exists, stories only). |
+| Design | design-system section 17 (known deviations: the grid wraps on four arrows; stock check first). |
+| Checks | Key-script story for the grid; no new device test unless the stock behaviour is unknown. |
+| Depends on | None. Status: not started. |
+
+**Step 13. Generated constants.**
+
+| Field | Content |
+| --- | --- |
+| Goal | One source for the `focus.h` key codes (today copied by hand with a check script) and for the module name length (16 in one place, 15 in another). |
+| Owner | This session. |
+| Files | `sdk/decl` (new constants entry), `sdk/include/dk/ui/controls/focus.h`, the dkcontrols `Control` codes, the name-length users (`dkheader`, menu). |
+| Design | Generators emit data; hand-written headers include generated `.inc` files. Decide the real length first (a unit test over the header table). |
+| Checks | Unit: constants generated equal the table; the check script for `focus.h` is deleted. |
+| Depends on | None; do it after step 8 (it touches `focus.h`). Status: not started. |
+
+**Step 14. Stock checks.**
+
+| Field | Content |
+| --- | --- |
+| Goal | Take the open stock facts to [V]: a stock scroll on a long read-only page; the DN2 font capture for finding 210. |
+| Owner | This session; a second agent verifies against image bytes before any [V]. |
+| Design | Findings 233 and 234 (#1406, open) record that no stock page scrolls without a selection on DT2 1.17 or DN2 1.12. What is left is the DN2 capture of the preset browser text rows (bearing) and the second-agent check. |
+| Checks | Findings only; no code. |
+| Status | Partly done in #1406 (open). |
+
+**Step 15. SDK doc comments in STE.**
+
+| Field | Content |
+| --- | --- |
+| Goal | Every SDK header symbol has a doc comment in Simplified Technical English. |
+| Owner | This session. |
+| Files | `sdk/include/dk/**`; the rule is in `packages/sdkdocs/README.md` "Writing doc comments" (#1405). |
+| Checks | `mise run sdk:docs:check`: 223 of 1105 symbols missed docs on 2026-12-22; #1405 (open) brings it to 180 by covering `dk/ui/**`, `canvas.h` and `sub_canvas.h`. The files PR B edits (`focus.h`, `browser_list.h`) wait for PR B. The rest follow by folder. |
+| Depends on | #1405 merged; PR B for two files. Status: in progress. |
+
+**Step 16. Jump-table flag measurement (parked).**
+
+| Field | Content |
+| --- | --- |
+| Goal | One ColdFire build setting against jump tables (`-fno-jump-tables` or the LLVM equivalent) replaces about 20 hand-written if-chains. |
+| Owner | To assign; Em approved it as its own PR (2026-12-20). |
+| Checks | Size and speed before and after (`coupled_ab.py`, the size report); one wide device run. |
+| Status | Parked. Not part of the menu work. |
+
+**Step 17. Syntakt hardware check.**
+
+One real-Syntakt session at the end of the milestone, from the running checklist: the chooser screen on st (`smp-click`, `smp-turn` have emulator proof first), the shared components, the INFO page and scroll on a device. Owner: Em with this session. Status: waits for steps 8 to 10.
+
+Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4 needed only the existing menu device checks. A host-proven-only change selects none (section 2).
 
 ## 5. A/B and wrapper retirement
 
@@ -68,7 +243,7 @@ Per the section 15 table the menu is a full list page: every turn used or not; a
 
 Agreed with the Sample transfer session (option a). They keep the chooser and picker behaviour: `sdk/include/dk/chooser/logic.h`, the flow in `sdk/src/chooser/chooser.c`, the pool rules in `sdk/src/sample/picker.c`. We supply the screen (draw and view) on our components. The contract is `runtime/platform/ui/host/tests/picker.rs` with the clamping fake; a test that fails on our screen is a contract question for both sides. Their plan #1347 (background sample loading, open) changes only `picker.c` and `logic.h`, in separate commits we can follow. Tell them when we start the screen.
 
-**Decisions (Em, 2026-12-22).** The sample chooser moves off the firmware `dk_ui_menu` lists onto our own view, agreed with the Sample transfer session on four conditions: (1) the `picker.rs` assertions are ported one for one, with an old-to-new mapping; (2) every implicit firmware-list behaviour is tested: the QUEUED/LOADING refresh tick, panel keys, message windows (the stock Message for refused loads stays), long names, and stories on all three devices; (3) device proof: `shot-picker` on dt2, `smp-click` on st, `smp-turn` on dn2 and st, plus screenshots; (4) the `shot.dkm` size change is reported per device. The chooser waits for a `dk_focus` LIST component served to modules as package imports (a module cannot reach the Rust `ListCursor` otherwise). Order: the combined parameter-page and `dk_focus` PR, then the `dk_focus` list component, then the chooser, then components step 2.
+**Decisions (Em, 2026-12-22).** The sample chooser moves off the firmware `dk_ui_menu` lists onto our own view, agreed with the Sample transfer session on four conditions: (1) the `picker.rs` assertions are ported one for one, with an old-to-new mapping; (2) every implicit firmware-list behaviour is tested: the QUEUED/LOADING refresh tick, panel keys, message windows (the stock Message for refused loads stays), long names, and stories on all three devices; (3) device proof: `shot-picker` on dt2, `smp-click` on st, `smp-turn` on dn2 and st, plus screenshots; (4) the `shot.dkm` size change is reported per device. The chooser waits for a `dk_focus` LIST component served to modules as package imports (a module cannot reach the Rust `ListCursor` otherwise). Order (Em, 2026-12-23): PR B (step 8), the panel and scroll verbs follow-up (step 8b), the chooser screen (step 9); components step 2 (step 10) after PR B, beside the chooser.
 
 ## 8. Risks and open items
 
