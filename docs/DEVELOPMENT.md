@@ -603,6 +603,8 @@ mise run dk:dev -- emulator --store 'test/ui-demo*' --stop      # end the kept d
 cargo test --offline -p dkui-host                               # menu and UI logic on the host, about 1 s
 ```
 
+The MODULES list A/B (stock list against the browser view, [plan](plans/digikit-menu.md) section 5) is `node tools/devtools/menu-ab.mjs --device dt2 --report FILE`: two `dk:dev` calls on one card, a table of pixel differences and row geometry per shot and the view stack after each step.
+
 For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([module loop](#module-loop)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
 
 `dk:dev` builds what changed, brings a daemon it keeps per device and request to the new objects, runs the keys from the main screen and writes the frames its `shot` steps name. How it gets there depends on what changed:
