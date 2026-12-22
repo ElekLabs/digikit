@@ -155,7 +155,7 @@ fn the_fit_of_the_tenth_module_counts_the_records_of_the_nine() {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
         let limit = arena_limit(&mut rt);
-        let share = limit / 16;
+        let share = (limit / 16) & !15; // claims are placed in 16-byte units
         for k in 1..10 {
             put_module(&mut l, k, share);
             assert_eq!(rt.live_load(k, path_of(k).as_ptr()), OK, "module {k}");

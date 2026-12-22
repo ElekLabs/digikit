@@ -94,8 +94,8 @@ doc = "Most claim rows of the resource ledger, one for each (consumer, pool) pai
 [[const]]
 name = "ARENA_BYTES"
 type = "usize"
-value = 524288
-doc = "The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it)."
+value = 524256
+doc = "The module arena: 512 KiB less the two 16-byte guards, so that the arena with its guards is exactly one 512 KiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it)."
 
 [[const]]
 name = "STAGE_BYTES"

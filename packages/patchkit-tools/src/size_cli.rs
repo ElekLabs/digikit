@@ -1,4 +1,4 @@
-//! `patchkit size`: the size gate of the runtime work (docs/PATCHING.md "Size gate").
+//! `patchkit-tools size`: the size gate of the runtime work (docs/PATCHING.md "Size gate").
 //!
 //! Per device: the stored container of a patch set and of `core/runtime` with its `requires`, against the port's `container_max`
 //! (measured without the flash cap, so an image over the limit still gets a number), and the saving of dropping each module of
@@ -7,14 +7,14 @@
 //!
 //! `measure` fills a [`SizeReport`] (numbers and errors, no printing); `render_text` and `to_json` show it.
 
-use crate::apply::{self, Options};
-use crate::error::*;
-use crate::module::{LibrarySource, library_with};
-use crate::port::Registry;
+use patchkit::apply::{self, Options};
+use patchkit::error::*;
+use patchkit::module::{LibrarySource, library_with};
+use patchkit::port::Registry;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: patchkit size [--set NAME] [--device SHORT,...] [--firmware FILE]... [--no-drop-one]
+const USAGE: &str = "usage: patchkit-tools size [--set NAME] [--device SHORT,...] [--firmware FILE]... [--no-drop-one]
                      [--runtime-object FILE] [--package-object FILE] [--top N] [--json] [--baseline FILE] [--write-baseline FILE]
   --device filters by the device short name (`short` in devices/*.toml), also for --firmware files; --help prints this text";
 
@@ -465,13 +465,13 @@ fn measure_device(
 ) {
     let setup = || -> Result<_> {
         let raw = std::fs::read(fw_path).map_err(|e| err!("{}: {e}", fw_path.display()))?;
-        let fw = crate::firmware::Firmware::parse(&raw)?;
+        let fw = patchkit::firmware::Firmware::parse(&raw)?;
         let short = fw.device.short().to_string();
         let port = reg
             .find(&fw.syx_sha256)
             .ok_or_else(|| err!("no port for {}", fw_path.display()))?;
-        let info =
-            crate::devdata::by_short(&short).ok_or_else(|| err!("no device file for {short}"))?;
+        let info = patchkit::devdata::by_short(&short)
+            .ok_or_else(|| err!("no device file for {short}"))?;
         let roots: Vec<String> = info.patch_set(set)?.to_vec();
         Ok((raw, short, port, info, roots))
     };
@@ -574,7 +574,7 @@ fn measure_device(
 }
 
 fn measure_runtime_object(path: &Path) -> Result<RuntimeReport> {
-    let dko = crate::dko::read_named(path)?;
+    let dko = patchkit::dko::read_named(path)?;
     let mut r = RuntimeReport {
         path: path.display().to_string(),
         ..Default::default()
@@ -672,10 +672,13 @@ pub fn run(root: &Path, rest: &[String]) -> Result<()> {
     let reg = Registry::from_dir(&root.join("ports"))?;
     let set = cli.one("--set").unwrap_or("device").to_string();
     let want = cli.list("--device");
-    if let Some(bad) = want.iter().find(|w| crate::devdata::by_short(w).is_none()) {
+    if let Some(bad) = want
+        .iter()
+        .find(|w| patchkit::devdata::by_short(w).is_none())
+    {
         return Err(err!(
             "size: unknown device {bad} (known: {})",
-            crate::devdata::short_list()
+            patchkit::devdata::short_list()
         ));
     }
     let top = cli
@@ -721,7 +724,7 @@ pub fn run(root: &Path, rest: &[String]) -> Result<()> {
     match measure_runtime_object(&package_obj) {
         Ok(mut r) => {
             // the object alone leaves out the DIGIKIT menu part linked into the package: the placed size is the artifact's
-            match crate::syspkg::build_from_runtime_object(root, &package_obj) {
+            match patchkit::syspkg::build_from_runtime_object(root, &package_obj) {
                 Ok(a) => r.placed = Some(a.placed_bytes() as i64),
                 Err(e) => rep.errors.push(format!("package placed size: {e}")),
             }

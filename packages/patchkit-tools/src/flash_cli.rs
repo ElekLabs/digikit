@@ -1,4 +1,4 @@
-//! `patchkit flash`: the command line around `patchkit::flash`. The checks, the message list and the pacing live in the library; this file
+//! `patchkit-tools flash`: the command line around `patchkit::flash`. The checks, the message list and the pacing live in the library; this file
 //! adds the people (instructions, the word "flash"), a MIDI output (midir) or the emulator's control socket, and the look at the device after
 //! the restart (INFO: runtime version and image id).
 
@@ -16,7 +16,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 mod system_package;
-pub(crate) use system_package::recover as recover_system_package;
+pub use system_package::recover as recover_system_package;
 
 /// The emulator's control socket is a Unix socket. On another platform `--emulator` stops at the connect with this error, and the
 /// `--port` route builds and runs as before.
@@ -53,7 +53,7 @@ impl Write for UnixStream {
     }
 }
 
-pub const USAGE: &str = "usage: patchkit flash STOCK.syx (--port NAME | --emulator SOCKET) [--route rpc|menu] [--chunk N] [--restore] [--set NAME] [--dry-run] [--save OUT.syx] [--yes]
+pub const USAGE: &str = "usage: patchkit-tools flash STOCK.syx (--port NAME | --emulator SOCKET) [--route rpc|menu] [--chunk N] [--restore] [--set NAME] [--dry-run] [--save OUT.syx] [--yes]
   STOCK.syx   the stock firmware file of the device (it is identified by its SHA-256; a patched file is refused)
   --port      the MIDI port of the device (part of its name; USB MIDI)
   --emulator  the control socket of a running emulator (with --route menu: one that shows OS UPGRADE, tools/emulator/os_upgrade_rig.py)
