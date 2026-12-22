@@ -6,8 +6,11 @@ use super::list_browser::ListBrowser;
 use super::story_cells::StoryCells;
 use dkcontrols::{
     control_event, CellAction, CellPage, Chord, ChordSink, Component, ComponentAction,
-    ComponentId, Focus, PanelSide, PeekAction, RouteResult, SidePanel,
+    ComponentId, Focus, PanelSide, PeekAction, RouteResult, SidePanel, ToggleAction, TrackToggle,
+    CELLS_PER_PAGE,
 };
+
+const _: () = assert!(CELLS_PER_PAGE <= CELLS_MAX, "a toggle page reports its cells in `state.value`");
 
 /// The view pool's copy of the chords is not a story's business.
 struct NoSink;
@@ -32,6 +35,8 @@ pub struct Player {
     changed: i32,
     /// The taps of the page's own parameter page key: the module's page cycle counts them.
     page_taps: u32,
+    /// TOGGLE: whether each cell, counted over all pages, is on. The caller owns it, as a screen owns the state of its cells (the behaviour only says which cell a key switches).
+    lit: Vec<bool>,
 }
 
 impl Player {
@@ -52,6 +57,8 @@ impl Player {
             let id = if script.component == SCRIPT_PANEL {
                 let panel = SidePanel::new(script.has_left != 0, script.has_right != 0);
                 focus.add(Component::Panel(panel), &mut sink)
+            } else if script.component == SCRIPT_TOGGLE {
+                focus.add(Component::Toggle(TrackToggle::new(script.pages as usize)), &mut sink)
             } else if script.component == SCRIPT_CELLS {
                 let page = if script.own_page_key >= NO_PAGE_KEY {
                     CellPage::new()
@@ -73,6 +80,13 @@ impl Player {
             handled: false,
             changed: -1,
             page_taps: 0,
+            lit: if script.component == SCRIPT_TOGGLE {
+                (0..script.pages as usize * CELLS_PER_PAGE)
+                    .map(|n| n < u32::BITS as usize && script.on_mask >> n & 1 != 0)
+                    .collect()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -106,6 +120,13 @@ impl Player {
             result
         {
             self.cells.set(cell, value);
+            self.changed = cell as i32;
+        } else if let RouteResult::HandledBy(
+            _,
+            ComponentAction::Toggle(ToggleAction::Toggle(cell)),
+        ) = result
+        {
+            self.lit[cell] = !self.lit[cell];
             self.changed = cell as i32;
         } else if let RouteResult::HandledBy(
             _,
@@ -143,6 +164,13 @@ impl Player {
                     state.key_peek = u32::from(page.key_peeking());
                     for (i, slot) in state.value.iter_mut().enumerate().take(count) {
                         *slot = self.cells.value(i);
+                    }
+                }
+                Some(Component::Toggle(toggle)) => {
+                    state.page = toggle.page() as u32;
+                    // `value[k]`: 1 when the cell the key `k` switches on this page is on
+                    for (k, slot) in state.value.iter_mut().enumerate().take(CELLS_PER_PAGE) {
+                        *slot = i32::from(self.lit[toggle.page() * CELLS_PER_PAGE + k]);
                     }
                 }
                 Some(Component::Panel(panel)) => {

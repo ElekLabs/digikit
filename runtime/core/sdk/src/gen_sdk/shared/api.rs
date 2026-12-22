@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 166] = [
+pub const IMPORT_NAMES: [&str; 167] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -208,6 +208,7 @@ pub const IMPORT_NAMES: [&str; 166] = [
     "dk_sequencer_trigs",
     "dk_sequencer_edit_trigs",
     "dk_sequencer_freeze_rests",
+    "dk_ui_view_set_chords",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.

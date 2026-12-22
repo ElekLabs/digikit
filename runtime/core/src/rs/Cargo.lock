@@ -99,6 +99,7 @@ dependencies = [
  "dkrt-svc-rt",
  "dkrt-tables",
  "dkrt-test-support",
+ "dkrt-view-stack",
  "serde_json",
  "toml",
 ]
@@ -347,6 +348,8 @@ dependencies = [
 name = "dkrt-svc-shortcuts-dks"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
+ "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rt",
  "dkrt-svc-shortcuts",
@@ -378,6 +381,13 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-table-fakes",
  "dkrt-tables",
+]
+
+[[package]]
+name = "dkrt-view-stack"
+version = "0.1.0"
+dependencies = [
+ "dkfw",
 ]
 
 [[package]]

@@ -211,7 +211,7 @@ path, and the probe adds only its own PCs to the observed set (`boot/src/pcprobe
 guest state. A probe made for a task switch or a hook site settles questions that static reach cannot, such as whether an
 interrupt can enter the code of a patched site (R12 design, `docs/plans/runtime-and-services.md` section 13.2).
 
-For each hit of a probed PC, before its instruction runs, the probe counts the hit per (task, IPL) and, for the first `keep`
+For each hit of a probed PC, a hit is counted when its instruction is about to execute, after the step's interrupt deliveries: a step that an interrupt takes over counts nothing, and the task's later resume at the same PC counts once (finding 139). The probe counts the hit per (task, IPL) and, for the first `keep`
 hits (default 8), records: the instruction count (`icount`), SR and its IPL, SP, the task word, `words` (guest longs at given
 addresses; null when unmapped) and `stack` (longs from SP: at a function's first instruction, the return address and the
 arguments). "Task" is the long at the address `task_ptr`, the current-task pointer, which the caller gives (DT2 1.17
@@ -298,7 +298,7 @@ still fire from the page, and the report shows which probes had no hit.
 
 `coupled-run --span NAME=ENTRY:EXIT` (repeatable) counts the ColdFire instructions from the PC ENTRY to the PC EXIT on each pass.
 It also counts the instructions from one entry to the next. The count starts with the sample phase. The exit instruction is not
-counted. An exit with no open entry is ignored, and a second entry before the exit counts as `nested`. The instrument
+counted. An exit with no open entry is ignored, and a second entry before the exit counts as `nested`. A pass starts and ends at the instruction that executes: an entry or exit that an interrupt preempts is taken at the resume, not at the arrival, so it is neither counted twice nor `nested`. The instrument
 (`boot/src/spans.rs`, `Emulator::add_span`) reads no guest state.
 
 The report has `spans`: one object per span, with `length` and `gap` (`count`, `min`, `mean`, `p50`, `p99`, `max`,

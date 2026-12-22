@@ -4,8 +4,9 @@
 //! never see them, so a combination like [TRK]+[YES] does not also act as YES. The hold key is never swallowed (the stock firmware needs [TRK] itself). `on` runs with the index of
 //! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
-use super::KeyState;
+use super::{ChordScope, KeyState, Precedence};
 use crate::bindings::{Binding, KeyBindings};
+use crate::page::TopPage;
 use dkrt_abi::module_callback::ModuleCallback;
 
 /// What the key-dispatch hook does with the event.
@@ -50,6 +51,8 @@ const NONE: usize = 0;
 /// The held keys and the binding that is active. All-zero bytes are the initial state.
 pub struct ChordMatcher {
     held: KeyState,
+    /// The page the chord in progress was started on (docs/plans/shortcuts.md 8.6a).
+    scope: ChordScope,
     /// The binding that is active (its `on` ran, no key of it has been released since): its index in the table plus 1; 0 when none (so all-zero bytes are the initial state).
     active: usize,
     /// The press key that made `active` active (its release ends the binding).
@@ -60,18 +63,42 @@ impl ChordMatcher {
     pub const fn new() -> ChordMatcher {
         ChordMatcher {
             held: KeyState::new(),
+            scope: ChordScope::new(),
             active: NONE,
             active_key: 0,
         }
     }
 
-    /// The logical key `key` went down as a new press (a repeat never reaches here): the verdict, and the calls to queue. The press of a key that is held already is a new down whose
-    /// release never came (a skipped event), and it starts again from the true state, as core/input does with its entry (docs/plans/shortcuts.md 8.5a).
-    pub fn press(&mut self, key: u32, table: &KeyBindings) -> (Verdict, Fires) {
+    /// The logical key `key` went down as a new press (a repeat never reaches here): the verdict, and the calls to queue.
+    ///
+    /// A hold key that goes down with no other hold key down begins a chord and asks `ask` once for the page on top; the chord keeps that answer until all its hold keys are up: the scope of a chord is the page
+    /// that was on top when its hold key went down. A key that no binding waits for asks nothing. A chord is anchored by its hold key alone: the firmware does not always send the release of a key (a stock view
+    /// that the press opened can take it), so a press key that is down in the state from before neither keeps the scope of an earlier chord nor begins one. `rule` says, for the kept page, which bindings may fire
+    /// at a press that completes one (`Precedence`).
+    pub fn press(
+        &mut self,
+        key: u32,
+        table: &KeyBindings,
+        ask: impl FnOnce() -> Option<TopPage>,
+        rule: impl FnOnce(Option<TopPage>) -> Precedence,
+    ) -> (Verdict, Fires) {
+        let mut others = self.held;
+        others.release(key);
+        if table.starts(key) && !table.hold_down(|k| others.is_held(k)) {
+            self.scope.end();
+        }
         self.held.press(key);
         let held = self.held;
+        let completes = table.completes(key, |k| held.is_held(k));
+        if completes || table.starts(key) {
+            self.scope.decide(ask);
+        }
+        if !completes {
+            return (Verdict::Pass, Fires::NONE);
+        }
+        let rule = rule(self.scope.page());
         // another binding of the same hold key does not start while one is active; a press of the active binding's range fires it again
-        if let Some((i, index)) = table.completed(key, |k| held.is_held(k)) {
+        if let Some((i, index)) = table.completed(key, |k| held.is_held(k), &rule) {
             if self.active == NONE || self.active == i + 1 {
                 if let Some(b) = table.get(i).copied() {
                     let mut fires = Fires::NONE;
@@ -98,6 +125,10 @@ impl ChordMatcher {
     /// The logical key `key` went up: the `off` of the active binding when this key or its hold key ended it.
     pub fn release(&mut self, key: u32, table: &KeyBindings) -> Option<Fire> {
         self.held.release(key);
+        let held = self.held;
+        if !table.hold_down(|k| held.is_held(k)) {
+            self.scope.end();
+        }
         let b = self.active(table).copied()?;
         if u32::from(b.keys.hold()) == key || key == u32::from(self.active_key) {
             let index = b.keys.press().contains(u32::from(self.active_key));

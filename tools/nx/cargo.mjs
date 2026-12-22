@@ -10,6 +10,7 @@ import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
 import { hasRustTests } from './test-source.mjs';
+import { WASM_CORE, WASM_DKPROF_GROUP, WASM_PATCHKIT_GROUP, wasmPackage } from './wasm-crates.mjs';
 
 // The packs whose `needs` verdict tests read from dist/bytes/pack-verdicts.json (one list: tests/regression/runtime/needs-packs.json).
 const NEEDS_PACKS = JSON.parse(
@@ -786,6 +787,42 @@ export const createNodesV2 = [
         outputs: [],
         options: { command: `node tools/nx/clippy.mjs ${name}`, cwd: '.' },
       });
+      // `check-wasm`: the crates still compile for wasm32 (a `cargo check`, no artifact). The groups are the ones tools/nx/wasm.mjs builds
+      // for the browser (tools/nx/wasm-crates.mjs), each in ONE cargo call as there, so the crates they share resolve one feature set
+      // and compile once; `dkcontrols` is checked by tools/nx/check-focus-words.mjs (lint). The target dir is the one of that build
+      // (rust-env.mjs without --gen), so a build and a check share the compiled dependencies. Nothing here links the generated core:
+      // digi-wasm-core is checked without the features `sharc` and `fast-wasm` of its coupled build (they link the generated SHARC core,
+      // which CI lacks), so the code behind them stays unchecked here.
+      const checkWasm = (names, features = []) => {
+        const crates = names.map(wasmPackage);
+        const flags = crates.map((c) => `-p ${c}`).join(' ');
+        return {
+          executor: 'nx:run-commands',
+          cache: true,
+          parallelism: true,
+          description: `cargo check of ${crates.join(', ')} for wasm32-unknown-unknown: a native-only use in a crate the browser builds fails here, not in the integration build.`,
+          inputs: [
+            ...crates.flatMap(inputsOf),
+            '{workspaceRoot}/tools/nx/rust-env.mjs',
+            '{workspaceRoot}/tools/nx/wasm-crates.mjs',
+            ...crates.flatMap((c) => COMPILE_SOURCE[c] ?? []),
+            lockSlice(...crates.map((c) => rootOf.get(c))),
+            ...rustEnvInputs(rust),
+            { externalDependencies: ['smol-toml'] },
+          ],
+          outputs: [],
+          options: {
+            command: `node tools/nx/rust-env.mjs -- cargo check ${flags} --lib${features.length ? ` --features ${features.join(',')}` : ''} --target wasm32-unknown-unknown --locked --offline`,
+            cwd: '.',
+          },
+        };
+      };
+      // The project that owns each group's wasm build target (`patchkit` and `dkprof` have `wasm`; the core is its own crate).
+      const WASM_CHECKS = {
+        [WASM_PATCHKIT_GROUP[0]]: WASM_PATCHKIT_GROUP,
+        [WASM_DKPROF_GROUP[0]]: WASM_DKPROF_GROUP,
+        [WASM_CORE]: [WASM_CORE],
+      };
       const projects = {};
       for (const root of workspaceMembers(ctx.workspaceRoot)) {
         const { name } = read(ctx.workspaceRoot, join(root, 'Cargo.toml')).package;
@@ -823,6 +860,7 @@ export const createNodesV2 = [
                 ],
               }),
             }),
+            ...(name in WASM_CHECKS && { 'check-wasm': checkWasm(WASM_CHECKS[name]) }),
             ...CRATE_TARGETS[name],
             ...GATE[name],
           },

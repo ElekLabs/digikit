@@ -2,7 +2,8 @@
 
 //! The shortcut tables a content module exports (`[limits.module_shortcuts]`): the layout of a `dk_action_def` and a `dk_key_binding_def`, the limits of one module and the action kinds.
 
-pub const ACTION_DEF_BYTES: u32 = 40;
+pub const ACTION_DEF_BYTES: u32 = 44;
+pub const ACTION_DEF_BYTES_V1: u32 = 40;
 pub const ACTION_DEF_ID: u32 = 4;
 pub const ACTION_DEF_LABEL: u32 = 8;
 pub const ACTION_DEF_KIND: u32 = 12;
@@ -12,6 +13,7 @@ pub const ACTION_DEF_ON: u32 = 24;
 pub const ACTION_DEF_OFF: u32 = 28;
 pub const ACTION_DEF_SET: u32 = 32;
 pub const ACTION_DEF_ARG: u32 = 36;
+pub const ACTION_DEF_SCOPE: u32 = 40;
 pub const KEY_BINDING_DEF_BYTES: u32 = 12;
 pub const KEY_BINDING_DEF_ACTION: u32 = 4;
 pub const KEY_BINDING_DEF_HOLD: u32 = 8;
