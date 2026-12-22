@@ -90,7 +90,7 @@ const headHashes = (root) => {
  * when the index or the source hashes cannot be had (said once): a selection never rests on a missing answer. */
 export const changedObjectsAgainst = (root, base, io = {}) => {
   // the core objects the index names; the fixtures' objects keep tracked sidecars, so their changes are file changes
-  const paths = [...trackedObjects(root).keys()].filter((p) => p.startsWith('runtime/') || p.startsWith('services/'));
+  const paths = [...trackedObjects(root).keys()].filter((p) => /^(runtime|services)\//.test(p));
   let changed = paths;
   try {
     const index = objectsIndex(root, base);
