@@ -5,6 +5,7 @@
 #define DK_PLATFORM_CANVAS_RECORD_H
 #include <stdint.h>
 #include <dk/platform/canvas.h>
+#include <dk/ui/metrics/font_metrics.h>
 
 /** Called with the box (x, y, width, height in the wrapped canvas) of each text call. */
 typedef void dk_record_note(void *arg, int32_t x, int32_t y, int32_t w, int32_t h);
