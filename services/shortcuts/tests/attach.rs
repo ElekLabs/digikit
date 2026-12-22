@@ -3,8 +3,6 @@
 //! profile with the keys has them.
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
-use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Ticker};
-use dkrt_abi::service::tick_phase;
 use dkrt_sdk::keys::{PAGE, TRIG1, TRK};
 use dkrt_sdk::shortcuts::{
     ACTION_DEF_ID, ACTION_DEF_LABEL, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION,
@@ -18,6 +16,7 @@ mod support;
 use support::declared::{
     binding, entry, header, header_in, id, put, put32, trigger, value, Act, Bind, Image, BASE, SIZE,
 };
+use support::session::{attach, core, detach, key};
 use support::Owner as Shortcuts;
 
 /// The group of the keys that select a track (`DK_KEYGROUP_TRACK`).
@@ -28,32 +27,6 @@ fn profiles() -> impl Iterator<Item = DeviceProfile> {
     ALL.iter().copied().filter(|p| {
         p.key_code(TRK) != 0 && p.key_code(PAGE) != 0 && p.key_group(u32::from(TRACK)).is_some()
     })
-}
-
-/// A core of the device `p` with the modules 1 and 2 loaded; its callbacks are addresses of a 32-bit machine, so the core records their calls and runs nothing.
-fn core(p: &DeviceProfile) -> FakeCore {
-    let mut core = FakeCore::new();
-    core.device = p.id;
-    core.load_module(1, b"mod/one");
-    core.load_module(2, b"mod/two");
-    core.module_code_is_fake.set(true);
-    core
-}
-
-/// The module `owner`, whose header table is the one of selection index `sel`, attaches.
-fn attach(s: &mut Shortcuts, core: &FakeCore, sel: u32, owner: u8) -> Result<(), i32> {
-    core.boot_index.set(sel);
-    // a damaged module is refused without a read outside its image
-    core.forbid_reads_outside(BASE, SIZE);
-    // SAFETY: no records
-    let c = unsafe { Consumer::of_section(ConsumerId::new(owner), core::ptr::null(), BASE, SIZE) };
-    let r = Provider::attach(s, core, &c);
-    core.boot_index.set(u32::MAX);
-    r
-}
-
-fn detach(s: &mut Shortcuts, core: &FakeCore, owner: u8) {
-    Provider::detach(s, core, ConsumerId::new(owner));
 }
 
 /// A module with the trigger `name` (its entry in the image 0x100 bytes apart for each selection index, as the tests share one image; `on`, and its `off` 0x10 after) bound to
@@ -67,18 +40,6 @@ fn module(core: &FakeCore, sel: u32, name: &str, on: u32, hold: u32, press: u16)
         &[binding(name, at + 0x80, hold as u8, press)],
     );
     entry(core, at, 40, on, on + 0x10, 0x55);
-}
-
-/// One key event and the UI pass after it.
-fn key(s: &mut Shortcuts, p: &DeviceProfile, core: &FakeCore, key: u32, flags: u32) -> Verdict {
-    let fw = if flags & KeyFlags::RELEASE != 0 {
-        0
-    } else {
-        1 << p.key_flags.press
-    };
-    let v = s.dispatch(core, p.key_code(key), fw);
-    Ticker::tick(s, core, tick_phase::EARLY);
-    v
 }
 
 fn logs(core: &FakeCore) -> Vec<(u16, [u32; 5])> {

@@ -32,6 +32,7 @@ pub mod rustc_wrapper;
 pub mod sharc;
 pub mod sharc_legal;
 pub mod sharc_obj;
+pub mod shared;
 pub mod show;
 pub mod test_source;
 pub mod toolchain;
@@ -127,6 +128,9 @@ pub struct ModuleToml {
     /// others and is not linked into the image.
     #[serde(default)]
     package_part: Option<ObjectToml>,
+    /// The system package's shared object (`[package_shared]`, `shared.rs`): its sources are the part objects, and it is the compiler helpers they leave undefined.
+    #[serde(default)]
+    package_shared: Option<ObjectToml>,
 }
 
 #[derive(Deserialize)]
@@ -234,6 +238,22 @@ impl ModuleToml {
             .iter()
             .chain(self.system_package.iter())
             .chain(self.package_part.iter())
+            .chain(self.package_shared.iter())
+    }
+
+    /// The role of the object `o` in what links it: the `[package_part]` is a part of the system package, every other object stands alone.
+    fn role(&self, o: &ObjectToml) -> cf::Role {
+        match &self.package_part {
+            Some(p) if std::ptr::eq(p, o) => cf::Role::PackagePart {
+                name: Path::new(&o.path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(|n| n.split('.').next())
+                    .unwrap_or_default()
+                    .to_string(),
+            },
+            _ => cf::Role::Alone,
+        }
     }
 
     /// A content module: its objects are build output (the cache), not committed.
@@ -365,11 +385,15 @@ enum Kind {
     Sharc,
     Rust,
     Cf,
+    /// The package's shared object: its sources are part objects (`shared.rs`).
+    Shared,
 }
 
 fn kind_of(sources: &[String]) -> Kind {
     let paths: Vec<&Path> = sources.iter().map(Path::new).collect();
-    if paths
+    if !sources.is_empty() && sources.iter().all(|s| s.ends_with(".dko.json")) {
+        Kind::Shared
+    } else if paths
         .iter()
         .all(|p| p.extension().is_some_and(|e| e == "s"))
         && paths
@@ -431,12 +455,14 @@ fn source_hash(
             Ok(sharc::source_hash(&text))
         }
         Kind::Rust => rust::source_sha256(&paths[0], &o.cargo_flags()),
+        Kind::Shared => shared::source_hash(env, &paths),
         Kind::Cf => cf::source_digest_with_workbench(
             env,
             &paths,
             &cf_module_include_dirs(env, moddir, header),
             sdk,
             header,
+            &m.role(o),
         ),
     }
 }
@@ -489,12 +515,12 @@ fn object_unchanged(out: &Path, hash: &str, content: bool) -> bool {
     same
 }
 
-/// The install command of the toolchain the object's sources need when it is missing here; None when it is there (SHARC+ needs none).
+/// The install command of the toolchain the object's sources need when it is missing here; None when it is there (SHARC+ and the shared object, which only links part objects, need none).
 /// Not in the wasm build, which installs no toolchain and has no objects store.
 #[cfg(not(target_arch = "wasm32"))]
 fn missing_toolchain(env: &Env, o: &ObjectToml) -> Option<&'static str> {
     match kind_of(&o.sources) {
-        Kind::Sharc => None,
+        Kind::Sharc | Kind::Shared => None,
         Kind::Rust => (!env.codegen_gcc_ready())
             .then_some("uv run python -m tools.patchkit.pk_toolchains codegen-gcc"),
         Kind::Cf => env
@@ -617,6 +643,18 @@ fn build_object(
                 names: None,
             })
         }
+        Kind::Shared => {
+            let sha = shared::source_hash(env, &paths)?;
+            let dko = shared::build(env, &paths)?;
+            Ok(Built {
+                dko,
+                provenance: Provenance {
+                    source_sha256: sha,
+                    cflags: None,
+                },
+                names: None,
+            })
+        }
         k => {
             if !defines.is_empty() {
                 return Err(err!("--define applies to DSP sources only"));
@@ -649,6 +687,7 @@ fn build_object(
                     sdk,
                     header,
                     m.generated_glyphs(o, header),
+                    &m.role(o),
                 )?;
                 Ok(Built {
                     dko,
@@ -949,7 +988,7 @@ fn find_manifests(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every module directory under the given roots (default: [`module_roots`]), sorted.
+/// Every module directory under the given roots (default: [`module_roots`]), sorted, the module with the package's shared object last.
 pub fn all_modules(root: &Path, only: Option<&Path>) -> Vec<PathBuf> {
     let roots = match only {
         Some(r) => vec![r.to_path_buf()],
@@ -961,7 +1000,14 @@ pub fn all_modules(root: &Path, only: Option<&Path>) -> Vec<PathBuf> {
     }
     v.sort();
     v.dedup();
-    v
+    // The package's shared object is made from the part objects of other modules, so it is built after them whatever the path order.
+    let (shared, rest): (Vec<_>, Vec<_>) = v.into_iter().partition(|d| {
+        std::fs::read_to_string(d.join("module.toml"))
+            .ok()
+            .and_then(|t| ModuleToml::parse(&t).ok())
+            .is_some_and(|m| m.package_shared.is_some())
+    });
+    rest.into_iter().chain(shared).collect()
 }
 
 /// A module directory from a path (relative to the working directory or the repository) or from a module id.

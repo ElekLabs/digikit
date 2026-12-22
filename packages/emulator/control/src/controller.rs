@@ -37,7 +37,7 @@ use crate::{
     devicefolders::{DeviceFolders, DeviceFoldersConfig, device_ok},
     engine::{
         self, Chunk, Engine, EngineError, EngineEvent, EnvPaths, JobDone, PHASE_COLDFIRE,
-        PHASE_DSP, ResetStep, RuntimeStatus, Ticket, UiStep, Until,
+        PHASE_DSP, PHASE_WAITING, ResetStep, RuntimeStatus, Ticket, UiStep, Until,
     },
     events::Events,
     firmware,

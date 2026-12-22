@@ -1348,6 +1348,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-focus"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkcontrols",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [
@@ -1527,8 +1536,16 @@ dependencies = [
 name = "dkrt-ui-views"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
  "dkrt-input-keys",
  "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-view-stack"
+version = "0.1.0"
+dependencies = [
+ "dkfw",
 ]
 
 [[package]]
@@ -1553,6 +1570,7 @@ dependencies = [
  "cc",
  "dkcontrols",
  "dkrt-menu-list",
+ "dkrt-sdk",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-test-support",
@@ -1565,6 +1583,7 @@ name = "dkui-host"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "dkheader",
  "dkrt-input-keys",
  "dkrt-menu-list",
  "dkrt-sdk",

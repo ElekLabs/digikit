@@ -316,7 +316,7 @@ jobs:
           install: false
       - run: mise install rust node pnpm "github:nextest-rs/nextest" "pipx:clang-format"
       # The pinned toolchain also needs rustfmt and clippy (rust-fmt and rust-clippy, test-level static checks) and the wasm32 target
-      # (desktop test-host depends on the dkprof wasm build).
+      # (desktop test-host depends on the dkprof wasm build; the test-level `check-wasm` target compiles the browser crates for it, one cargo call per group).
       - run: |
           toolchain="$(rustc --version | cut -d' ' -f2)"
           rustup component add rustfmt clippy --toolchain "$toolchain"

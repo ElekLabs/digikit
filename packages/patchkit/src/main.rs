@@ -114,8 +114,8 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   service-check DIR... [--sdk sdk/decl]
                                          the structure check of a service crate (services/NAME): layout, one exported entry,
                                          declarations equal to the manifest in sdk/decl (`module:check service/NAME`)
-  syspkg build OBJECT [--part OBJECT]... --out FILE
-                                         the system package from the package object (`core/runtime` `build/package.dko.json`) and the objects linked into it (the DIGIKIT menu's): header, image, bss size and relocations
+  syspkg build OBJECT [--part OBJECT]... [--repo-parts] --out FILE
+                                         the system package from the package object (`core/runtime` `build/package.dko.json`) and the objects linked into it (`--part`, or `--repo-parts` for the repository's list, `PACKAGE_PARTS` of syspkg.rs): header, image, bss size and relocations
   syspkg pack BODY --out FILE --table MAJOR.MINOR
                                          the system package: the 48-byte header (`dkrt_sdk::syspkg`) in front of BODY
   syspkg envelope --out FILE

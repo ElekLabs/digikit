@@ -23,7 +23,7 @@
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
     "runtime/core/sdk/Cargo.toml",
-    "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky,time}.rs",
+    "runtime/core/sdk/src/{command,key_pair,key_range,module_owner,result_text,sel,sel_tail,sticky,time}.rs",
     "runtime/core/sdk/src/time/**",
     "runtime/platform/ui/host/**"
   ],
@@ -141,6 +141,26 @@
         "ui-settings-page-tests:*",
         "core/runtime-reload-tests:reload-menus.device.test.ts"
       ]
+    },
+    "focus": {
+      "globs": [
+        "runtime/core/focus/**",
+        "runtime/core/src/rs/src/package/focus.rs"
+      ],
+      "tests": [
+        "focus-page-tests:*"
+      ],
+      "note": "the dk_focus_* imports of the system package: the glue's decisions are host tests (runtime/core/focus); only the firmware shows the real block clock and the view pool's defaults for what the page leaves, which the focus-page fixture's device test reads"
+    },
+    "ui-components": {
+      "globs": [
+        "runtime/core/src/rs/src/package/ui_components.rs"
+      ],
+      "tests": [
+        "design-stories-components-tests:*",
+        "digikit/mantra-key-capture-tests:*"
+      ],
+      "note": "the package's import table hands out the C drawing of the UI components (runtime/apps/ui-components): the design-stories viewer draws the contract stories through the imports on each device; the mantra key-capture test opens the page that draws the parameter row"
     },
     "runtime-memory": {
       "globs": [
@@ -478,6 +498,7 @@
         "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,key_input}.{c,h}",
         "runtime/platform/ui/src/{panel_keys.c,screen_event.h,view_route.c,view_slot.h,view_unwind.c,view_cookie.h}",
         "runtime/platform/ui/views/**",
+        "runtime/core/view-stack/**",
         "runtime/platform/ui/src/rs/**"
       ],
       "tests": [

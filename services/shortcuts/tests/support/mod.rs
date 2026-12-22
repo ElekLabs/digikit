@@ -1,6 +1,10 @@
 #![allow(dead_code)] // each test file uses some of it
 //! Shared by the test files of the service: the owner over a routine address that names no code, and a core whose image has the shared table `key_subscribers`.
+use core::cell::Cell;
+use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::name_hash;
+use dkrt_sdk::module_owner::ModuleOwner;
+use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
 use dkrt_test_support::{FakeCore, Readers, TableDesc};
@@ -12,11 +16,40 @@ pub const ROWS: u16 = 3;
 /// The firmware number of the first row.
 pub const FIRST: u16 = 0;
 
+/// The owner of the module loaded as `id` (record + 1).
+pub fn owner(id: u8) -> ModuleOwner {
+    ModuleOwner::from_id(id).unwrap()
+}
+
 pub struct FakeRoutine;
+
+thread_local! {
+    /// The page core/ui answers with now (a test thread has its own), and how many times it was asked.
+    static TOP: Cell<Option<TopPage>> = const { Cell::new(None) };
+    static ASKED: Cell<u32> = const { Cell::new(0) };
+}
+
+impl FakeRoutine {
+    /// Core/ui answers with `page` (None: no module page is on top) from now on, and the count of questions starts again.
+    pub fn answer(page: Option<TopPage>) {
+        TOP.set(page);
+        ASKED.set(0);
+    }
+
+    /// How many times the service asked core/ui since `answer`.
+    pub fn asked() -> u32 {
+        ASKED.get()
+    }
+}
 
 impl KeyRoutine for FakeRoutine {
     fn address() -> u32 {
         ROUTINE
+    }
+
+    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
+        ASKED.set(ASKED.get() + 1);
+        TOP.get()
     }
 }
 
@@ -41,7 +74,7 @@ pub mod declared {
     use dkheader::{name_hash, tag};
     use dkrt_sdk::shortcuts::{
         ACTION_DEF_ARG, ACTION_DEF_ID, ACTION_DEF_KIND, ACTION_DEF_LABEL, ACTION_DEF_MAX,
-        ACTION_DEF_MIN, ACTION_DEF_OFF, ACTION_DEF_ON, KEY_BINDING_DEF_ACTION,
+        ACTION_DEF_MIN, ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_DEF_SCOPE, KEY_BINDING_DEF_ACTION,
         KEY_BINDING_DEF_HOLD, KEY_BINDING_DEF_PRESS,
     };
     use dkrt_test_support::FakeCore;
@@ -63,6 +96,8 @@ pub mod declared {
         pub kind: u32,
         pub min: i32,
         pub max: i32,
+        /// The text of the page id the action is for; `None`: global.
+        pub scope: Option<String>,
     }
 
     /// A default key binding of a module: the text of the action it names, the offset of its entry, the hold key and the press key or group.
@@ -112,6 +147,15 @@ pub mod declared {
             kind: 1,
             min: 0,
             max: 0,
+            scope: None,
+        }
+    }
+
+    /// The action `act`, for the page whose id is `page`.
+    pub fn scoped(act: Act, page: &str) -> Act {
+        Act {
+            scope: Some(page.to_string()),
+            ..act
         }
     }
 
@@ -191,6 +235,9 @@ pub mod declared {
                 put32(core, at + ACTION_DEF_KIND, a.kind);
                 put32(core, at + ACTION_DEF_MIN, a.min as u32);
                 put32(core, at + ACTION_DEF_MAX, a.max as u32);
+                if let Some(page) = &a.scope {
+                    put32(core, at + ACTION_DEF_SCOPE, string(page));
+                }
             }
             put32(core, base + counts, actions.len() as u32);
         }
@@ -252,5 +299,56 @@ pub mod declared {
         ] {
             mem.insert(def + field, word);
         }
+    }
+}
+
+/// A core of a device with two modules loaded, a module that attaches, and a key event over it: what the tests of the service over the tables of a module share.
+pub mod session {
+    use super::declared::{BASE, SIZE};
+    use super::Owner;
+    use dkrt_abi::platform::DeviceProfile;
+    use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Ticker};
+    use dkrt_abi::service::tick_phase;
+    use dkrt_svc_shortcuts::chords::KeyFlags;
+    use dkrt_svc_shortcuts::shortcuts::Verdict;
+    use dkrt_test_support::FakeCore;
+
+    /// A core of the device `p` with the modules 1 and 2 loaded; its callbacks are addresses of a 32-bit machine, so the core records their calls and runs nothing.
+    pub fn core(p: &DeviceProfile) -> FakeCore {
+        let mut core = FakeCore::new();
+        core.device = p.id;
+        core.load_module(1, b"mod/one");
+        core.load_module(2, b"mod/two");
+        core.module_code_is_fake.set(true);
+        core
+    }
+
+    /// The module `owner`, whose header table is the one of selection index `sel`, attaches.
+    pub fn attach(s: &mut Owner, core: &FakeCore, sel: u32, owner: u8) -> Result<(), i32> {
+        core.boot_index.set(sel);
+        // a damaged module is refused without a read outside its image
+        core.forbid_reads_outside(BASE, SIZE);
+        // SAFETY: no records
+        let c =
+            unsafe { Consumer::of_section(ConsumerId::new(owner), core::ptr::null(), BASE, SIZE) };
+        let r = Provider::attach(s, core, &c);
+        core.boot_index.set(u32::MAX);
+        r
+    }
+
+    pub fn detach(s: &mut Owner, core: &FakeCore, owner: u8) {
+        Provider::detach(s, core, ConsumerId::new(owner));
+    }
+
+    /// One key event and the UI pass after it.
+    pub fn key(s: &mut Owner, p: &DeviceProfile, core: &FakeCore, key: u32, flags: u32) -> Verdict {
+        let fw = if flags & KeyFlags::RELEASE != 0 {
+            0
+        } else {
+            1 << p.key_flags.press
+        };
+        let v = s.dispatch(core, p.key_code(key), fw);
+        Ticker::tick(s, core, tick_phase::EARLY);
+        v
     }
 }
