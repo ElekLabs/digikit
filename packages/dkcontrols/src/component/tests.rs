@@ -1,7 +1,7 @@
 extern crate std;
 use super::*;
 use crate::chord_walk::ROLES;
-use crate::{CellPage, DialogResult, EventFlags, NoCells, SidePanel, TurnCurve};
+use crate::{CellPage, DialogResult, EventFlags, PanelSide, Rows, SidePanel, TurnCurve};
 use std::vec::Vec;
 
 /// One component of each kind and variant, as a view declares them.
@@ -13,16 +13,32 @@ fn every_component() -> Vec<Component> {
         Component::Dialog(DialogResult::choice(3, true)),
         Component::Dialog(DialogResult::choice(3, false)),
         Component::Text(TextSlot(0)),
-        Component::Panel(SidePanel::new(true, true)),
+        Component::Panel(SidePanel::new(PanelSide::Left)),
+        Component::Panel(SidePanel::new(PanelSide::Right)),
+        Component::Scroll(ScrollView::new()),
         Component::Toggle(TrackToggle::new(2)),
         Component::Cells(CellPage::new()),
         Component::Cells(CellPage::with_page_keys(2).unwrap()),
     ]
 }
 
+/// Five rows, all of them selectable: what a list component reads in these tests.
+struct Five;
+
+impl Rows for Five {
+    fn count(&self) -> usize {
+        5
+    }
+
+    fn selectable(&self, _row: usize) -> bool {
+        true
+    }
+}
+
 fn taken(component: &mut Component, event: &ControlEvent) -> bool {
     let mut texts = [Some(TextField::<FOCUS_TEXT>::new(b"A", true))];
-    component.route(0, event, 0, &NoCells, &mut texts).is_some()
+    let sources = Sources::none().with_rows(&Five);
+    component.route(0, event, 0, &sources, &mut texts).is_some()
 }
 
 /// The contract of a behaviour (`Chord`): a key it took on the press is taken on its repeats and its release too, with or without the tap bit, so no event of a key it started

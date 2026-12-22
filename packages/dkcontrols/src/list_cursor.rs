@@ -32,6 +32,23 @@ impl ListCursor {
         Chord::new(Control::Level, 0, 0),
     ]);
 
+    /// The stock list's item sensitivity (finding 202): FUNC + LEFT/RIGHT adjusts by half of it.
+    pub const STOCK_SENSITIVITY: i32 = 16;
+
+    /// The rows the stock browser list holds until a draw reports the real number ([`set_visible`](Self::set_visible)).
+    pub const STOCK_VISIBLE: usize = 5;
+
+    /// An empty list with the stock feel (the stock list encoder, [`TurnCurve::stock_list`]) and the stock window: what a list component starts as. The owner gives it its rows
+    /// through `Rows` on each event and the draw gives it the rows its box holds.
+    pub fn stock() -> ListCursor {
+        ListCursor::new(
+            0,
+            Self::STOCK_VISIBLE,
+            Self::STOCK_SENSITIVITY,
+            TurnCurve::stock_list(),
+        )
+    }
+
     /// A cursor on row 0 of `count` rows with `visible` rows on screen. `sens` is the item sensitivity (16 in stock): FUNC + LEFT/RIGHT adjusts by half of it.
     pub fn new(count: usize, visible: usize, sens: i32, curve: TurnCurve) -> ListCursor {
         ListCursor {
@@ -56,6 +73,18 @@ impl ListCursor {
 
     pub const fn count(&self) -> usize {
         self.count
+    }
+
+    /// The rows the box holds now (at least one): the page a FUNC move steps by and the window the selection must stay in. The draw reports it on every frame.
+    pub fn set_visible(&mut self, rows: usize) {
+        self.visible = rows.max(1);
+        self.top = self.top.min(self.count.saturating_sub(self.visible));
+        self.scroll();
+    }
+
+    /// The rows the box holds.
+    pub const fn visible(&self) -> usize {
+        self.visible
     }
 
     /// The row count changed: keep the selection in range.

@@ -1,7 +1,9 @@
-use crate::{CellAction, DialogAction, ListAction, PanelAction, TextAction, ToggleAction};
 use crate::{
-    CellPage, Cells, Chord, ComponentAction, ControlEvent, DialogResult, ListCursor, SidePanel,
-    TextField, TrackToggle,
+    CellAction, DialogAction, ListAction, PanelAction, ScrollAction, TextAction, ToggleAction,
+};
+use crate::{
+    CellPage, Chord, ComponentAction, ControlEvent, DialogResult, ListCursor, ScrollView,
+    SidePanel, Sources, TextField, TrackToggle,
 };
 
 /// The most characters of a text component.
@@ -22,6 +24,8 @@ pub enum Component {
     Panel(SidePanel),
     Toggle(TrackToggle),
     Cells(CellPage),
+    /// A read-only page taller than the screen.
+    Scroll(ScrollView),
 }
 
 impl Component {
@@ -40,6 +44,8 @@ impl Component {
             TrackToggle::CHORDS
         } else if let Component::Cells(c) = self {
             c.chords()
+        } else if let Component::Scroll(_) = self {
+            ScrollView::CHORDS
         } else {
             &[]
         }
@@ -56,13 +62,16 @@ impl Component {
         now: u32,
         event: &ControlEvent,
         seed: u32,
-        cells: &dyn Cells,
+        sources: &Sources,
         texts: &mut [Option<TextField<FOCUS_TEXT>>],
     ) -> Option<ComponentAction> {
         // if-let chains, as in `chords`
         if let Component::List(c) = self {
+            // the rows are the owner's, read now: the count and the rows that cannot be selected may have changed since the last event
+            let rows = sources.rows();
+            c.set_count(rows.count());
             taken(
-                c.handle(now, event),
+                c.handle_over(now, event, |i| rows.selectable(i)),
                 ListAction::Unhandled,
                 ComponentAction::List,
             )
@@ -81,7 +90,7 @@ impl Component {
             )
         } else if let Component::Panel(c) = self {
             taken(
-                c.handle(event),
+                c.handle(now, event),
                 PanelAction::Unhandled,
                 ComponentAction::Panel,
             )
@@ -93,9 +102,15 @@ impl Component {
             )
         } else if let Component::Cells(c) = self {
             taken(
-                c.handle(now, event, cells),
+                c.handle(now, event, sources.cells()),
                 CellAction::Unhandled,
                 ComponentAction::Cells,
+            )
+        } else if let Component::Scroll(c) = self {
+            taken(
+                c.handle(now, event),
+                ScrollAction::Unhandled,
+                ComponentAction::Scroll,
             )
         } else {
             None

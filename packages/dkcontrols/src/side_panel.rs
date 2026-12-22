@@ -1,94 +1,79 @@
-use crate::{checked_chords, Chord, Control, ControlEvent, PanelAction, PanelSide};
+use crate::{Chord, Control, ControlEvent, ListAction, ListCursor, PanelAction, PanelSide};
 
-/// Which part of the view has the keys.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Active {
-    Main,
-    Panel(PanelSide),
-}
-
-/// The open/close rules of a view with side panels (finding 204, **[V]**). The flags are per instance: a view passes `has_left` and `has_right` to its ctor, and a pick view can
-/// have the left panel only. The bank overlay's own LEFT/RIGHT (bank step) is the owner's: it does not send those events here while the overlay is up.
+/// One side panel of a list (finding 204, **[V]**): the rows beside the main list and the cursor on them. It is a component of its own: the owner of the screen gives it the focus when the main
+/// list reports LEFT or RIGHT (the list's `Adjusted`), and takes it back when the panel reports [`Leave`](PanelAction::Leave). Which panel is open is which component has the focus, so there is no
+/// second state for it. The panel's rows are the owner's text: it says how many there are ([`show`](Self::show)) and the draw says how many fit ([`set_visible`](Self::set_visible)).
 ///
-/// - LEFT at the main list opens the left panel when the view has one; RIGHT opens the right panel when the view has one (not gated on a checked row).
-/// - From a panel the opposite arrow returns to the main list; LEFT in the left panel and RIGHT in the right panel do nothing.
-/// - NO (on a tap, as in the lists, finding 202 section 2) steps panel to main, and main to close.
+/// - The arrow that points back to the main list (RIGHT in a left panel, LEFT in a right one) and NO on a tap leave; the other arrow does nothing.
+/// - UP, DOWN, the level encoder, YES and the level push are the list's: the cursor of the rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SidePanel {
-    has_left: bool,
-    has_right: bool,
-    active: Active,
+    side: PanelSide,
+    cursor: ListCursor,
 }
 
 impl SidePanel {
-    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
-    pub const CHORDS: &'static [Chord] = checked_chords(&[
-        Chord::new(Control::Left, 0, 0),
-        Chord::new(Control::Right, 0, 0),
-        Chord::new(Control::No, 0, 0),
-    ]);
+    /// The chords this behaviour acts on (design-system.md section 15; a test walks the key space against it): the keys of its row cursor, the two arrows and NO among them.
+    pub const CHORDS: &'static [Chord] = ListCursor::CHORDS;
 
-    pub const fn new(has_left: bool, has_right: bool) -> SidePanel {
-        SidePanel {
-            has_left,
-            has_right,
-            active: Active::Main,
+    /// The rows a side panel holds until a draw reports the real number: the stock pitch over the screen.
+    pub const STOCK_VISIBLE: usize = 8;
+
+    /// A closed, empty panel on `side`.
+    pub fn new(side: PanelSide) -> SidePanel {
+        let mut cursor = ListCursor::stock();
+        cursor.set_visible(Self::STOCK_VISIBLE);
+        SidePanel { side, cursor }
+    }
+
+    pub const fn side(&self) -> PanelSide {
+        self.side
+    }
+
+    /// The panel shows `count` rows with the cursor on `row` (clamped). Safe to repeat.
+    pub fn show(&mut self, count: usize, row: usize) {
+        self.cursor.set_count(count);
+        self.cursor.select(row);
+    }
+
+    pub const fn count(&self) -> usize {
+        self.cursor.count()
+    }
+
+    pub const fn selected(&self) -> usize {
+        self.cursor.selected()
+    }
+
+    /// The first row in the window.
+    pub const fn top(&self) -> usize {
+        self.cursor.top()
+    }
+
+    /// The rows the box holds now: the draw reports it.
+    pub fn set_visible(&mut self, rows: usize) {
+        self.cursor.set_visible(rows);
+    }
+
+    pub fn handle(&mut self, now: u32, event: &ControlEvent) -> PanelAction {
+        let control = event.control();
+        let back = if self.side == PanelSide::Left {
+            Control::Right
+        } else {
+            Control::Left
+        };
+        if control == back && event.first_press() || control == Control::No && event.tap() {
+            return PanelAction::Leave;
         }
-    }
-
-    /// The open panel, if one is.
-    pub const fn open(&self) -> Option<PanelSide> {
-        match self.active {
-            Active::Main => None,
-            Active::Panel(side) => Some(side),
+        let action = self.cursor.handle(now, event);
+        if action == ListAction::Unhandled {
+            PanelAction::Unhandled
+        } else if action == ListAction::Moved {
+            PanelAction::Moved
+        } else if let ListAction::Picked(row) = action {
+            PanelAction::Picked(row)
+        } else {
+            PanelAction::Consumed
         }
-    }
-
-    /// Back to the main list, whichever panel was open (the owner leaves when its panel has nothing to show or a row was chosen). Safe to repeat.
-    pub fn close(&mut self) {
-        self.active = Active::Main;
-    }
-
-    pub fn handle(&mut self, event: &ControlEvent) -> PanelAction {
-        self.handle_with(event, true)
-    }
-
-    /// As [`handle`](Self::handle), with the right panel openable only when `right_ready` (the owner has something to show in it); RIGHT is consumed otherwise and nothing opens.
-    pub fn handle_with(&mut self, event: &ControlEvent, right_ready: bool) -> PanelAction {
-        match (event.control(), self.active) {
-            (Control::Left, Active::Main) if event.first_press() => {
-                self.enter(PanelSide::Left, self.has_left)
-            }
-            (Control::Right, Active::Main) if event.first_press() => {
-                self.enter(PanelSide::Right, self.has_right && right_ready)
-            }
-            (Control::Right, Active::Panel(PanelSide::Left)) if event.first_press() => self.leave(),
-            (Control::Left, Active::Panel(PanelSide::Right)) if event.first_press() => self.leave(),
-            (Control::Left, Active::Panel(PanelSide::Left))
-            | (Control::Right, Active::Panel(PanelSide::Right))
-                if event.first_press() =>
-            {
-                PanelAction::Ignored
-            }
-            (Control::No, Active::Panel(_)) if event.tap() => self.leave(),
-            (Control::No, Active::Main) if event.tap() => PanelAction::Close,
-            // the repeats and the release of a key taken on its press are consumed with it
-            (Control::No | Control::Left | Control::Right, _) => PanelAction::Ignored,
-            _ => PanelAction::Unhandled,
-        }
-    }
-
-    fn enter(&mut self, side: PanelSide, has: bool) -> PanelAction {
-        if !has {
-            return PanelAction::Ignored;
-        }
-        self.active = Active::Panel(side);
-        PanelAction::Open(side)
-    }
-
-    fn leave(&mut self) -> PanelAction {
-        self.active = Active::Main;
-        PanelAction::BackToMain
     }
 }
 
