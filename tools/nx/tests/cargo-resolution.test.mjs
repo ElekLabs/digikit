@@ -59,6 +59,11 @@ describe('resolutionMoved', () => {
     after.set('app@0.1.0+path', pkg([], [N('serde@1.0.1+registry')]));
     expect(resolutionMoved(base(), after)).toBe(true);
   });
+  it('is true when a path crate keeps name and version but moves to another manifest path', () => {
+    const before = new Map([['foo@0.1.0+path:a/foo/Cargo.toml', pkg()]]);
+    const after = new Map([['foo@0.1.0+path:b/foo/Cargo.toml', pkg()]]);
+    expect(resolutionMoved(before, after)).toBe(true);
+  });
   it('is false for a removed crate whose name is gone while the shared packages stay', () => {
     const before = base();
     before.set('old@1.0.0+registry', pkg());

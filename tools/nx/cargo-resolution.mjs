@@ -3,7 +3,7 @@
 // entry can switch on a feature of an existing crate (feature unification), which no text diff of the manifest shows.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toml } from './cargo-lock-slice.mjs';
 
@@ -77,15 +77,20 @@ const materialise = (root, ref, dir) => {
   }
 };
 
-const keyOf = (pkg) => `${pkg.name}@${pkg.version}+${pkg.source === null ? 'path' : pkg.source.split('+')[0]}`;
+/** A path package is keyed by its manifest path relative to the repository root, so retargeting a path dependency moves the key. */
+const keyOf = (pkg, root) =>
+  `${pkg.name}@${pkg.version}+${pkg.source === null ? `path:${relative(root, pkg.manifest_path)}` : pkg.source.split('+')[0]}`;
 
 /** The package of an edge key `pkgKey|kind|target`. */
 const edgePackage = (edge) => edge.slice(0, edge.indexOf('|'));
 
 /** The `Map<pkgKey, {features, deps}>` of `cargo metadata` output: features as resolved, dependencies as edges `pkgKey|kind|target` (kind `normal` or
  * `build`, target the cfg or triple of a target-specific dependency or empty) without the dev-only edges. */
-export const resolutionOf = (meta) => {
-  const keys = new Map(meta.packages.map((p) => [p.id, keyOf(p)]));
+export const resolutionOf = (meta, manifestDir) => {
+  // the repository root as cargo spells it (it may not be the path we gave): the workspace root without the directory of the root manifest
+  const ws = meta.workspace_root;
+  const root = manifestDir === '.' ? ws : ws.slice(0, ws.length - manifestDir.length - 1);
+  const keys = new Map(meta.packages.map((p) => [p.id, keyOf(p, root)]));
   const found = new Map();
   for (const node of meta.resolve.nodes) {
     const deps = node.deps.flatMap((d) =>
@@ -143,7 +148,7 @@ export const resolutionAt = (root, ref, manifest) => {
     let done = metadata(['--filter-platform', FIRMWARE_TRIPLE]);
     if (done.status !== 0) done = metadata([]);
     if (done.status !== 0) return null;
-    return resolutionOf(JSON.parse(done.stdout));
+    return resolutionOf(JSON.parse(done.stdout), dirname(manifest));
   } catch {
     return null;
   } finally {
