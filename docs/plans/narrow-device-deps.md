@@ -97,6 +97,7 @@ Rejected: a hand list of host-only files (it rots and under-reproves silently); 
 ## 7. Order
 
 1. Decide the open questions (Em).
+   - Measured 2026-12-22 [D]: dependency outputs are reproducible. In this lane (no source edit) two clean rebuilds of the 41 dependency tasks of `digikit/debug:test-device--setup--dt2` (`patchkit:cli`, `daemons`, `device-images`, `pack-verdicts`, `core/runtime:package`, the `build-objects` chain, `pack`, `device-js`, `plusdrive-format:cli`, `patchkit:wasm`), each into an empty Nx cache directory (0 of 41 hits), gave identical sha256 for all 1209 files under `dist/`, the `build/*.dko*` objects and `apps/web/public/*.wasm`, and an identical task key. The earlier key movement (116 of 472) came from the first build after merging main: the lane's `dist/` held objects from older sources (no `.dko.origin.json` notes), and the rebuild moved 28 outputs (the Rust objects, `patchkit`, `system.dksp`, the daemon keys, `patchkit.wasm`) because their sources had changed, not because of unstable bytes. Stable keys over two hours with no build agree. No reproducibility fix is needed.
 2. One PR: proposal 1 (moves, Cargo, target, layer rule, callers, `docs/PATCHING.md`), proposal 2 (four lines) and the `patchkit size` stub. Static proof first (moved lines, ledger, `test:plans` diff, `check:layers`), then the re-measurement of section 5 in a built lane, then this plan's section 3 is updated with the after column.
 3. Proposal 4 as a measurement only, after step 2.
 
