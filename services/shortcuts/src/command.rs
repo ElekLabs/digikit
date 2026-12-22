@@ -8,16 +8,12 @@ use crate::chords::CaptureTarget;
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::query_list::Q_OWN;
 use dkrt_abi::provider::{Command, Status};
 use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
 
-/// Take the next chord for an action.
-pub const C_CAPTURE_NEXT: u32 = Q_OWN;
-/// End the capture.
-pub const C_CANCEL_CAPTURE: u32 = Q_OWN + 1;
-/// Bytes of the request of `C_CAPTURE_NEXT`.
-pub const CAPTURE_NEXT_REQUEST_BYTES: usize = 8;
+pub use dkrt_abi::provider::shortcuts_wire::{
+    CAPTURE_NEXT_REQUEST_BYTES, C_CANCEL_CAPTURE, C_CAPTURE_NEXT,
+};
 
 impl<C: CoreApi, R: KeyRoutine> Command<C> for Shortcuts<R> {
     fn command(

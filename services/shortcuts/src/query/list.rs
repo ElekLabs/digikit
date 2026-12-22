@@ -4,7 +4,7 @@
 //! that declares it. The body is big-endian (offsets below): the action's id hash, its label, the hash of the page it is for (0: global), the binding's hold key and first press key and the press count
 //! (a group has more than one; all 0 for an unbound action), the flags, the action kind, and the binding that keeps the keys when this one is `clashed` (its owner and action; 0 when none).
 //!
-//! The kind is the version of the format: `LIST_KIND_ACTION` replaced the binding kind (1) of runtime 0.20.1, which listed only the bound actions. A reader of the old format asks for kind 1 and gets nothing.
+//! The layout is `dkrt_abi::provider::shortcuts_wire` (the service writes it, a page reads it). The kind is the version of the format: `LIST_KIND_ACTION` replaced the binding kind (1) of runtime 0.20.1, which listed only the bound actions. A reader of the old format asks for kind 1 and gets nothing.
 use crate::actions::Action;
 use crate::bindings::{Binding, LABEL_BYTES};
 use crate::shortcuts::Shortcuts;
@@ -13,30 +13,11 @@ use dkrt_abi::provider::query_list::{ListItem, ListReply, ListRequest};
 use dkrt_abi::provider::Status;
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 
-/// The kind of the items `Q_LIST` gives: an action.
-pub const LIST_KIND_ACTION: u16 = 2;
-
-pub const ACTION_ID: usize = 0;
-pub const ACTION_LABEL: usize = 4;
-pub const ACTION_SCOPE: usize = ACTION_LABEL + LABEL_BYTES;
-pub const HOLD: usize = ACTION_SCOPE + 4;
-pub const PRESS_FIRST: usize = HOLD + 2;
-pub const PRESS_COUNT: usize = PRESS_FIRST + 2;
-pub const FLAGS: usize = PRESS_COUNT + 1;
-pub const ACTION_KIND: usize = FLAGS + 1;
-pub const KEEPER_OWNER: usize = ACTION_KIND + 1;
-pub const KEEPER_ACTION: usize = KEEPER_OWNER + 1;
-/// Bytes of the body of one listed action.
-pub const BODY_BYTES: usize = KEEPER_ACTION + 4;
-
-/// Flag: a binding of a page takes keys of a live global binding and wins them while its page is on top.
-pub const FLAG_SHADOWS: u8 = 1;
-/// Flag: keys are bound to the action (the binding fields are set).
-pub const FLAG_BOUND: u8 = 2;
-/// Flag: another binding keeps the keys of this one; it does nothing until that one is gone (the keeper is in the body).
-pub const FLAG_CLASHED: u8 = 4;
-/// Flag: a key of the binding has no panel code on this device.
-pub const FLAG_INACTIVE: u8 = 8;
+pub use dkrt_abi::provider::shortcuts_wire::{
+    ACTION_ID, ACTION_KIND, ACTION_LABEL, ACTION_SCOPE, BODY_BYTES, FLAGS, FLAG_BOUND,
+    FLAG_CLASHED, FLAG_INACTIVE, FLAG_SHADOWS, HOLD, KEEPER_ACTION, KEEPER_OWNER, LIST_KIND_ACTION,
+    PRESS_COUNT, PRESS_FIRST,
+};
 
 const _: () = assert!(ACTION_LABEL_BYTES == LABEL_BYTES);
 

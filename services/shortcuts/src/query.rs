@@ -19,12 +19,11 @@ pub use list::{
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::query_list::{Q_LIST, Q_OWN};
+use dkrt_abi::provider::query_list::Q_LIST;
 use dkrt_abi::provider::{Query, Status};
 use dkrt_sdk::E_NOT_FOUND;
 
-/// The operation that reports the capture: where it stands and the chord it took.
-pub const Q_CAPTURE: u32 = Q_OWN;
+pub use dkrt_abi::provider::shortcuts_wire::Q_CAPTURE;
 
 impl<C: CoreApi, R: KeyRoutine> Query<C> for Shortcuts<R> {
     fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
