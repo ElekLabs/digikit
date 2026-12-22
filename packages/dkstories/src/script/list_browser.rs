@@ -64,11 +64,13 @@ impl ListBrowser {
             capi::input(
                 self.browser,
                 now,
-                e.kind,
-                e.control,
-                e.flags,
-                e.delta,
-                e.coarse,
+                capi::RawEvent {
+                    kind: e.kind,
+                    control: e.control,
+                    flags: e.flags,
+                    delta: e.delta,
+                    coarse: e.coarse,
+                },
                 &mut NoSink,
             )
         };
@@ -96,7 +98,11 @@ impl ListBrowser {
             return -1;
         }
         // SAFETY: `browser` is live until drop
-        unsafe { (*self.browser).entry_index(row as usize).map_or(-1, |i| i as i32) }
+        unsafe {
+            (*self.browser)
+                .entry_index(row as usize)
+                .map_or(-1, |i| i as i32)
+        }
     }
 }
 

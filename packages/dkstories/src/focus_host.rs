@@ -20,7 +20,13 @@ impl Host for StoryFocusHost {
         panic!("a story's dk_focus call was refused: {what} {value}");
     }
 
-    fn set_view_chords(&self, _view: *mut u8, _chords: *const u8, _count: u32, _modal: bool) -> i32 {
+    fn set_view_chords(
+        &self,
+        _view: *mut u8,
+        _chords: *const u8,
+        _count: u32,
+        _modal: bool,
+    ) -> i32 {
         0
     }
 }

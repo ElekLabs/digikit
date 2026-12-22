@@ -247,22 +247,25 @@ pub mod input_result {
     pub const INFO: u32 = 6;
 }
 
-/// One `dk_input_event` (`kind` 1 a key, 2 an encoder turn; the fields as the SDK's header has them) at the block clock reading `now`. A key carries the firmware's own flag bits (DOWN for a press, TAP for a release that ends a tap); an
-/// encoder turn is the level encoder's (the one list encoder), pushed when `coarse`.
+/// One `dk_input_event` as C gives it (`kind` 1 a key, 2 an encoder turn; the fields as the SDK's header has them). A key carries the firmware's own flag bits (DOWN for a press, TAP for a release that ends a
+/// tap); an encoder turn is the level encoder's (the one list encoder), pushed when `coarse`.
+#[derive(Clone, Copy)]
+pub struct RawEvent {
+    pub kind: u32,
+    pub control: u32,
+    pub flags: u32,
+    pub delta: i32,
+    pub coarse: u32,
+}
+
+/// One input event at the block clock reading `now`.
 ///
 /// # Safety
 /// `b` is a live browser.
-pub unsafe fn input(
-    b: *mut Browser,
-    now: u32,
-    kind: u32,
-    control: u32,
-    flags: u32,
-    delta: i32,
-    coarse: u32,
-    sink: &mut dyn ChordSink,
-) -> u32 {
-    let Some(event) = dkcontrols::control_event(kind, control, flags, delta, coarse != 0) else {
+pub unsafe fn input(b: *mut Browser, now: u32, raw: RawEvent, sink: &mut dyn ChordSink) -> u32 {
+    let Some(event) =
+        dkcontrols::control_event(raw.kind, raw.control, raw.flags, raw.delta, raw.coarse != 0)
+    else {
         return input_result::UNHANDLED;
     };
     // compares, not a `match`: a match over the variants compiles to a jump table in the code section, which the ColdFire image check refuses
@@ -377,7 +380,14 @@ macro_rules! export_c_api {
             coarse: u32,
         ) -> u32 {
             let mut sink = $crate::capi::view_chords(b, $set_chords);
-            $crate::capi::input(b, now, kind, control, flags, delta, coarse, &mut sink)
+            let raw = $crate::capi::RawEvent {
+                kind,
+                control,
+                flags,
+                delta,
+                coarse,
+            };
+            $crate::capi::input(b, now, raw, &mut sink)
         }
         /// Connects the browser to its open view: its chords go there.
         #[no_mangle]
