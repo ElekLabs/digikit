@@ -47,9 +47,8 @@ pub(super) fn firmware_slot() -> Option<u32> {
     }
     // SAFETY: the address is the firmware's variable, resolved by the port file; 0 when the port marks it absent.
     unsafe {
-        let at = core::hint::black_box(
-            DevAddr::of_static(addr_of!(project_slot_byte)).get() as usize,
-        );
+        let at =
+            core::hint::black_box(DevAddr::of_static(addr_of!(project_slot_byte)).get() as usize);
         if at == 0 {
             return None;
         }

@@ -14,11 +14,9 @@ dkrt-svc-machines = { path = "../../services/machines" }
 dkrt-svc-bitmap = { path = "../../services/bitmap" }
 dkcontrols = { path = "../dkcontrols" }
 dkrt-menu-list = { path = "../../runtime/core/menu-list" }
+dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
 png = "0.18"
 serde_json = "1"
-
-[dev-dependencies]
-dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
 
 [build-dependencies]
 cc = "1"
