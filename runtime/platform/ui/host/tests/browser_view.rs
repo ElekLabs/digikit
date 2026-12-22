@@ -37,7 +37,9 @@ const MODULES: usize = 3;
 const KEY_YES: u32 = 10;
 const KEY_UP: u32 = 11;
 const KEY_NO: u32 = 12;
+const KEY_LEFT: u32 = 13;
 const KEY_DOWN: u32 = 14;
+const KEY_RIGHT: u32 = 15;
 const KEY_FUNC: u32 = 17;
 
 fn add(path: &str, flags: u32, arena_kb: u32, fx_slots: u32, machines: u32) {
@@ -86,6 +88,11 @@ fn on_cursor() -> String {
     let big: Vec<_> = frame().into_iter().filter(|t| t.1 == 1).collect();
     assert_eq!(big.len(), 1, "one name in the block: {big:?}");
     big[0].0.clone()
+}
+
+/// Whether a text of the frame starts with `prefix`: the fake screen is narrow, and the side panel and the centred text cut what does not fit.
+fn has_prefix(prefix: &str) -> bool {
+    frame().iter().any(|t| t.0.starts_with(prefix))
 }
 
 fn has(text: &str) -> bool {
@@ -286,4 +293,126 @@ fn a_module_with_an_unmet_service_need_is_not_in_the_view() {
     // the only listed module is the last row: the cursor cannot reach the hidden one
     key(KEY_DOWN);
     assert_eq!(on_cursor(), "PLAIN");
+}
+
+/// The panel's rows as drawn, top to bottom (the panel is the last thing a frame draws): the last `n` texts of the frame.
+fn panel_rows(n: usize) -> Vec<String> {
+    let f = frame();
+    f[f.len() - n..].iter().map(|t| t.0.clone()).collect()
+}
+
+/// LEFT, FILTER, then DOWN to the row that reads `word` and YES on it: ticks that kind.
+fn tick_kind(word: &str) {
+    key(KEY_LEFT);
+    key(KEY_DOWN);
+    tap(KEY_YES); // the FILTER page
+                  // the fake screen shows 6 panel rows (53 rows at pitch 8), the side panel cuts a text to its room
+    let at = panel_rows(6)
+        .iter()
+        .position(|w| word.starts_with(w.as_str()))
+        .expect(word);
+    for _ in 0..at {
+        key(KEY_DOWN);
+    }
+    tap(KEY_YES);
+}
+
+#[test]
+fn the_left_panel_opens_over_the_list_offers_sort_and_filter_and_gives_every_block_back() {
+    let _g = session_on_modules();
+    card();
+    open_modules();
+    let before = unsafe { bh_live() };
+    unsafe { fk_open_browser() };
+    assert!(!has("FILTER"), "closed: its edge tab only");
+    assert_eq!(key(KEY_LEFT), 1);
+    assert!(has_prefix("SORT NA") && has("FILTER"), "{:?}", frame());
+    assert_eq!(key(KEY_RIGHT), 1);
+    assert!(!has("FILTER"));
+    key(KEY_LEFT);
+    tap(KEY_NO);
+    assert!(!has("FILTER"), "NO closes the panel and keeps the view");
+    assert_eq!(unsafe { bf_is_open() }, 1);
+    // the panel keeps no memory of its own: open, filtered and closed, the blocks are the view's and the model's
+    assert_eq!(unsafe { bh_live() }, before + 2);
+    tick_kind("FX");
+    tap(KEY_NO); // the FILTER page back to the first
+    tap(KEY_NO); // the panel closes
+    assert_eq!(unsafe { bf_is_open() }, 1);
+    tap(KEY_NO); // the view closes
+    assert_eq!(unsafe { bf_is_open() }, 0);
+    assert_eq!(unsafe { bh_live() }, before);
+}
+
+#[test]
+fn sort_by_kind_changes_the_rows_and_the_cursor_stays_on_its_module() {
+    let _g = session_on_modules();
+    card();
+    open_modules();
+    unsafe { fk_open_browser() };
+    assert_eq!(on_cursor(), "GAIN-FX");
+    key(KEY_LEFT);
+    tap(KEY_YES); // SORT
+    key(KEY_DOWN);
+    tap(KEY_YES); // KIND
+    assert!(has_prefix("SORT KI"), "{:?}", frame());
+    key(KEY_RIGHT);
+    assert_eq!(on_cursor(), "GAIN-FX");
+    // by kind the machine comes first: the row above the cursor
+    key(KEY_UP);
+    assert_eq!(on_cursor(), "WAVE");
+}
+
+#[test]
+fn a_filter_narrows_the_rows_shows_its_bar_and_clear_takes_it_off() {
+    let _g = session_on_modules();
+    card();
+    open_modules();
+    unsafe { fk_open_browser() };
+    assert!(!has("FILTER: "), "no filter, no bar");
+    tick_kind("FX");
+    key(KEY_RIGHT);
+    assert!(has("FILTER: "), "{:?}", frame());
+    assert_eq!(on_cursor(), "GAIN-FX");
+    assert!(!has("SEQ") && !has("WAVE"), "{:?}", frame());
+    // the check column keeps its blits: the rows are the visible ones
+    key(KEY_LEFT);
+    key(KEY_DOWN);
+    tap(KEY_YES); // the FILTER page, on <CLEAR>
+    tap(KEY_YES);
+    key(KEY_RIGHT);
+    assert!(!has("FILTER: ") && has("SEQ"), "{:?}", frame());
+}
+
+#[test]
+fn a_filter_with_no_rows_says_so_and_an_empty_card_keeps_its_own_words() {
+    let _g = session_on_modules();
+    card();
+    open_modules();
+    unsafe { fk_open_browser() };
+    tick_kind("LFO SHAPE");
+    key(KEY_RIGHT);
+    assert!(
+        has_prefix("MODULES OF THIS") && has("FILTER: "),
+        "{:?}",
+        frame()
+    );
+    assert!(!has_prefix("NO MODULES"), "the card is not empty");
+}
+
+#[test]
+fn a_change_the_filter_hides_is_still_asked_about_when_the_view_closes() {
+    let _g = session_on_modules();
+    card();
+    open_modules();
+    unsafe { fk_open_browser() };
+    key(KEY_DOWN); // SEQ
+    tap(KEY_YES); // checked: a load is pending
+    tick_kind("FX"); // SEQ is hidden now
+    key(KEY_RIGHT);
+    assert!(!has("SEQ"));
+    tap(KEY_NO); // closes the view
+    assert_eq!(unsafe { bf_is_open() }, 0);
+    press_no(); // leaves the stock list
+    assert_eq!(dialog().unwrap().1, "APPLY 1 CHANGE?");
 }

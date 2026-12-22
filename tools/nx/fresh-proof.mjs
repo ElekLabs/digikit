@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { budget, deviceParallel, workCores } from './resources.mjs';
+import { deviceParallel, emulatorBudget, workCores } from './resources.mjs';
 import { invocations, loadProjects, withParallel } from './test-subset.mjs';
 
 const DEVICE_RUN = /^[^:\s]+:test-device(--[\w-]+)?$/;
@@ -29,7 +29,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const targets = process.argv.slice(2);
   const projects = targets.length ? loadProjects(root) : [];
-  const { bad, calls } = freshPlan(targets, projects, deviceParallel(budget(workCores(), process.env.DIGI_BUDGET)));
+  const { bad, calls } = freshPlan(
+    targets,
+    projects,
+    deviceParallel(emulatorBudget(workCores(), process.env.DIGI_BUDGET)),
+  );
   if (!calls.length) {
     console.error(
       `usage: mise run test:fresh -- PROJECT:TARGET...   (a device run: core/runtime-boot-tests:test-device--boot-restart--dt2)${bad.length ? `\nnot a device run target: ${bad.join(', ')}` : ''}`,

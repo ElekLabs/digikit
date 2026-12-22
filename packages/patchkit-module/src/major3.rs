@@ -383,6 +383,7 @@ mod tests {
             digest: String::new(),
             dir: Default::default(),
             provenance: Default::default(),
+            names: Default::default(),
         }
     }
 

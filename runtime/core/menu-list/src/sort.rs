@@ -21,6 +21,20 @@ fn by_name(a: &ModuleEntry, b: &ModuleEntry) -> Ordering {
 }
 
 impl SortKey {
+    /// Every key, in the order the panel lists them.
+    pub const ALL: [SortKey; 3] = [SortKey::Name, SortKey::Kind, SortKey::Loaded];
+
+    /// The word the panel and its SORT row show.
+    pub fn word(self) -> &'static str {
+        if self == SortKey::Kind {
+            "KIND"
+        } else if self == SortKey::Loaded {
+            "LOADED"
+        } else {
+            "NAME"
+        }
+    }
+
     pub(crate) fn compare(self, a: &ModuleEntry, b: &ModuleEntry) -> Ordering {
         match self {
             SortKey::Name => by_name(a, b),

@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
-import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
+import { deviceParallel, emulatorBudget, startAtOnce, workCores } from './resources.mjs';
 import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
@@ -159,7 +159,7 @@ export const reachedBasicDeviceRuns = (projects, affected, check = DEVICE_CHECK_
 export const modeSummary = (tests, work = workCores()) => {
   const count = { sharc: 0, zero: 0 };
   for (const t of tests) count[t.dsp] += t.targets.length;
-  const b = budget(work, process.env.DIGI_BUDGET);
+  const b = emulatorBudget(work, process.env.DIGI_BUDGET);
   return { count, cores: b.budget, slots: b.tasks, once: startAtOnce(count, b.budget, b.tasks) };
 };
 
@@ -972,7 +972,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     }
     calls = withParallel(
       excludeDeps ? excludingDependencies(own) : own,
-      deviceParallel(budget(workCores(), process.env.DIGI_BUDGET)),
+      deviceParallel(emulatorBudget(workCores(), process.env.DIGI_BUDGET)),
     );
   }
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);

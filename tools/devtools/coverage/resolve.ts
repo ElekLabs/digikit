@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readAddrMap } from '../addrmap-file.ts';
 import { isFunction, type MapEntry } from './map-entry.ts';
 import { decodeAddresses, RUNTIME_MODULE, type RawFile, type RawWindow } from './raw.ts';
 
@@ -98,8 +99,7 @@ function resolveAddresses(tools: Tools, maps: string[], loads: Load[], addrs: nu
   return out;
 }
 
-const readEntries = (file: string): MapEntry[] =>
-  (JSON.parse(fs.readFileSync(file, 'utf8')) as { entries: MapEntry[] }).entries;
+const readEntries = (file: string): MapEntry[] => readAddrMap<{ entries: MapEntry[] }>(file).entries;
 
 /** The ColdFire functions of each module of a device: the runtime from the ship map, a module from its map. */
 export function functionsOf(shipMap: string, moduleMaps: Map<string, string>): Map<string, string[]> {

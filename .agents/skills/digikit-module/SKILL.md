@@ -70,6 +70,8 @@ Each task takes `-- --help`.
       };
       const uint32_t dk_module_key_bindings_count = 1;
 
+  A shortcut for one page of the module names it in `.scope`; declare the page id once (`static const char page_id[] = "my-page";`) and use it as the view desc's `.id` and as the action's `.scope`: patchkit cannot see which ids a module opens, so a second spelling that does not match never fires. The page is the one that was on top when the chord's first key went down.
+
   The module has a soft need on the shortcuts service (it loads without it); the removed `[[shortcut]]`, `dk_shortcuts_open` and `dk_shortcuts_bind` are not read or linked.
 - **No fixed type number** for a run-time machine. The runtime assigns it at load. Never write a number into code or a test.
 - **Effects.** MIX, the route and the send amounts belong to the framework. Write the wet signal only and do not assume you are last (guide 5.4, 7.2).

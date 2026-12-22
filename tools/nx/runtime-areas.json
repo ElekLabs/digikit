@@ -23,7 +23,7 @@
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
     "runtime/core/sdk/Cargo.toml",
-    "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky,time}.rs",
+    "runtime/core/sdk/src/{command,key_pair,key_range,module_owner,result_text,sel,sel_tail,sticky,time}.rs",
     "runtime/core/sdk/src/time/**",
     "runtime/platform/ui/host/**"
   ],
@@ -478,6 +478,7 @@
         "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,key_input}.{c,h}",
         "runtime/platform/ui/src/{panel_keys.c,screen_event.h,view_route.c,view_slot.h,view_unwind.c,view_cookie.h}",
         "runtime/platform/ui/views/**",
+        "runtime/core/view-stack/**",
         "runtime/platform/ui/src/rs/**"
       ],
       "tests": [

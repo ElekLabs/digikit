@@ -9,7 +9,8 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
+import { seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
@@ -76,8 +77,8 @@ for (const device of DEVICES)
       lifecycle: 'fresh',
       image: { kind: 'daemon' },
       fresh: true,
-      // the slot box shows a number only for a pool entry the DSP took: without the SHARC a store entry stays missing (a cross for every slot)
-      dsp: 'sharc',
+      // link: the slot box shows a number for a pool entry the pool pages were acknowledged for, and link acknowledges them (finding 190); no DSP code, PCM or DSP-written word is read
+      dsp: 'link',
       safety: { policy: 'off' },
       cards: { async cardImage() {
         const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack, extra: stockPool ? [pack('test/track-select'), pack('test/stock-pool')] : [] });

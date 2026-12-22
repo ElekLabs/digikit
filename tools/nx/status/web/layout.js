@@ -339,7 +339,7 @@ export const valuesAt = (samples, tasks, t, now, classify) => {
   if (samples.length === 0) return undefined;
   let best = samples[0];
   for (const s of samples) if (Math.abs(s.at - t) < Math.abs(best.at - t)) best = s;
-  const waiters = { budget: 0, machine: 0, queue: 0, other: 0 };
+  const waiters = { budget: 0, queue: 0, other: 0 };
   for (const w of best.waiting) waiters[classify(w.reason).cls] += 1;
   return {
     at: best.at,

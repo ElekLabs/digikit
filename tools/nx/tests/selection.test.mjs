@@ -1,5 +1,9 @@
 // Selector rules of the merge gate over fixture file lists (docs/TESTING.md "Runtime areas", "Nx gate"): the platform area map, the users of
 // a changed port declaration and the rule for a hand-edited device file.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { groupImporters, harnessGroupOf, ownedConformance, ownershipSelection } from '../device-owners.mjs';
@@ -375,20 +379,61 @@ describe('changedFiles', () => {
 describe('a changed object sidecar', () => {
   const F = 'runtime/core/build/runtime.dko.prov.json';
   const side = (hash) => JSON.stringify({ source_sha256: hash });
-  const ctx = (blobs) =>
+  // `published` and `built` map a source hash to a blob id; the loose file in the tree is not an input at all.
+  const ctx = (published, built = {}, over = {}) =>
     gateContext('/x', 'main', {
       read: () => side('new'),
       show: () => side('old'),
-      objectBlob: (_root, text) => blobs[JSON.parse(text).source_sha256],
+      publishedObject: (_root, hash) => published[hash],
+      builtObject: (_root, hash) => built[hash],
+      ...over,
     });
 
-  it('selects nothing when the store holds the same bytes for the old and the new hash', () => {
+  it('selects nothing when a built head has the bytes the base has published', () => {
+    expect(ctx({ old: 'b1' }, { new: 'b1' }).provenanceOnly(F)).toBe(true);
     expect(ctx({ old: 'b1', new: 'b1' }).provenanceOnly(F)).toBe(true);
   });
 
-  it('selects when the bytes differ or the new object is not published', () => {
+  it('selects when the bytes differ', () => {
+    expect(ctx({ old: 'b1' }, { new: 'b2' }).provenanceOnly(F)).toBe(false);
     expect(ctx({ old: 'b1', new: 'b2' }).provenanceOnly(F)).toBe(false);
-    expect(ctx({ old: 'b1' }).provenanceOnly(F)).toBe(false);
+  });
+
+  it('selects when nothing was built or published for the head hash, whatever the tree holds', () => {
+    expect(ctx({ old: 'b1' }, { other: 'b1' }).provenanceOnly(F)).toBe(false);
+  });
+
+  it('selects when the base is unknown, or both are', () => {
+    expect(ctx({}, { new: 'b1' }).provenanceOnly(F)).toBe(false);
+    expect(ctx({}, {}).provenanceOnly(F)).toBe(false);
+  });
+
+  it('takes the published object over the built one', () => {
+    expect(ctx({ old: 'b1', new: 'b2' }, { new: 'b1' }).provenanceOnly(F)).toBe(false);
+  });
+
+  it('never reads the loose object file in the tree, only the folder of recorded builds', () => {
+    const root = mkdtempSync(join(tmpdir(), 'gate-built-'));
+    mkdirSync(join(root, 'runtime/core/build'), { recursive: true });
+    writeFileSync(join(root, 'runtime/core/build/runtime.dko.json'), 'x');
+    const blob = execFileSync('git', ['hash-object', '--stdin'], { input: 'x', encoding: 'utf8' }).trim();
+    const at = (root_) =>
+      gateContext(root_, 'main', {
+        read: () => side('new'),
+        show: () => side('old'),
+        publishedObject: (_r, h) => (h === 'old' ? blob : undefined),
+      });
+    expect(at(root).provenanceOnly(F)).toBe(false);
+    mkdirSync(join(root, 'out/cache/built-objects/new'), { recursive: true });
+    writeFileSync(join(root, 'out/cache/built-objects/new/runtime.dko.json'), 'x');
+    expect(at(root).provenanceOnly(F)).toBe(true);
+  });
+
+  it('selects when a lookup fails', () => {
+    const boom = () => {
+      throw new Error('git failed');
+    };
+    expect(ctx({ old: 'b1' }, { new: 'b1' }, { builtObject: boom }).provenanceOnly(F)).toBe(false);
   });
 });
 

@@ -68,6 +68,8 @@ pub mod files_job;
 /// The press keys of a shortcut binding and its hold key: the one range and clash rule, shared by the shortcuts service and patchkit (`[[shortcut]]` checks).
 pub mod key_pair;
 pub mod key_range;
+/// A module's owner id (record + 1), the one name core/ui and the shortcuts service share.
+pub mod module_owner;
 
 /// The sticky machine type assignment (docs/design/module-sdk.md 11.5 D7) as a pure function, tested on the host; the runtime's `assign` calls it.
 pub mod sticky;

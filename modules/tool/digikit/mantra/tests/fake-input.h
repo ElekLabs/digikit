@@ -23,4 +23,16 @@ static int32_t fake_input_turn(fake_input_fn *input, void *arg, uint32_t encoder
     return input(arg, &e);
 }
 
+/* The same turn with FUNC held. */
+static int32_t fake_input_turn_func(fake_input_fn *input, void *arg, uint32_t encoder,
+                                    int32_t delta, uint32_t coarse)
+{
+    const dk_input_event e = {.kind = DK_INPUT_ENCODER,
+                              .control = encoder,
+                              .delta = delta,
+                              .coarse = coarse,
+                              .flags = DK_INPUT_FLAG_FUNC};
+    return input(arg, &e);
+}
+
 #endif
