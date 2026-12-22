@@ -6,7 +6,7 @@ use crate::records::{MAX_SHAPES, RANGE, SETTING};
 use crate::shapes;
 use crate::waves::Waves;
 use core::mem::MaybeUninit;
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::provider::{ConsumerId, Provider, Status};
 use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
@@ -199,7 +199,11 @@ impl<C: CoreApi> Provider<C> for Lfo {
             &self.key,
             &mut self.num,
             n,
-            &mut |_: &Event| {},
+            &mut |ev: &Event| {
+                let flags = if ev.error { logk::F_ERROR } else { LOG_INFO };
+                // SAFETY: a plain log entry
+                unsafe { core.log(ev.kind, flags, ev.args) };
+            },
         );
         // a refused write is tried again at the next boot: the same map gives the same numbers
         if dirty != 0 {

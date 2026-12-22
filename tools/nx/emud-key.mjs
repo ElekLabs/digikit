@@ -151,8 +151,7 @@ export const canonical = (value) => pythonJson(value, { sortKeys: true, compact:
 /** Whether no build reads the repository file `name`: a unit-test source below a project root, Markdown, an Nx project file or a service surface baseline.
  * The same files tools/nx/not-build-inputs.mjs leaves out of the Nx build inputs, so the Nx task and the store key agree. */
 export const isNotBuildInput = (name) =>
-  name.endsWith('.md') ||
-  name.endsWith('.dko.prov.json') ||
+  ['.md', '.dko.prov.json', '.dko.names.json', '.dko.origin.json'].some((suffix) => name.endsWith(suffix)) ||
   ['project.json', 'surface.toml'].includes(name.slice(name.lastIndexOf('/') + 1)) ||
   (TEST_ROOT_PREFIXES.some((p) => name.startsWith(p)) && isTestSource(name));
 

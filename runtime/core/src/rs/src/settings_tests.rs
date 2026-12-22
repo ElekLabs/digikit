@@ -224,6 +224,50 @@ fn the_record_is_written_after_the_delay_to_the_other_copy_and_a_restart_reads_i
 }
 
 #[test]
+fn on_a_blank_card_with_a_selection_record_the_first_settings_write_makes_only_copy_a() {
+    let _f = Fixture::new();
+    unsafe {
+        // the boot of a blank card wrote its selection record first: that marks the area ours
+        let mut sel = [0u8; 512];
+        dkrt_sdk::sel::encode(&dkrt_sdk::sel::Record::empty(), &mut sel);
+        card(|c| {
+            c.sectors.insert(L.sel_a(), sel);
+        });
+        crate::card::check();
+        assert_eq!(crate::card::state(), CARD_OURS);
+        boot();
+        mail(CMD_SETTINGS_PUT, KEY, &[1]);
+        ticks(DELAY);
+        assert_eq!(
+            written(),
+            [COPY_A],
+            "copy A only: no header pair was claimed"
+        );
+        assert_eq!(
+            (crate::card::state(), crate::card::info().claims),
+            (CARD_OURS, 0)
+        );
+        assert_eq!(
+            card(|c| c.sectors.get(&L.first).copied()),
+            None,
+            "header A is still blank"
+        );
+        assert_eq!(
+            card(|c| c.sectors.get(&(L.first + L.header_b())).copied()),
+            None,
+            "header B is still blank"
+        );
+        assert_eq!(
+            card(|c| c.sectors[&L.sel_a()]),
+            sel,
+            "the selection record is as it was"
+        );
+        assert_eq!(seq_in(COPY_A), Some(1));
+        assert_eq!(seq_in(COPY_B), None);
+    }
+}
+
+#[test]
 fn a_flush_writes_a_pending_change_at_once_and_a_clean_record_writes_nothing() {
     let _f = Fixture::new();
     unsafe {

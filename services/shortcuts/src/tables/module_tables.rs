@@ -11,9 +11,10 @@ use dkrt_abi::core_api::{CoreApi, ModuleFn};
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::provider::{Consumer, Status};
 use dkrt_sdk::shortcuts::{
-    action_kind, ACTION_DEF_ARG, ACTION_DEF_ID, ACTION_DEF_KIND, ACTION_DEF_LABEL, ACTION_DEF_MAX,
-    ACTION_DEF_MIN, ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION,
-    KEY_BINDING_DEF_HOLD, KEY_BINDING_DEF_PRESS, MODULE_ACTIONS, MODULE_KEY_BINDINGS,
+    action_kind, ACTION_DEF_ARG, ACTION_DEF_BYTES_V1, ACTION_DEF_ID, ACTION_DEF_KIND,
+    ACTION_DEF_LABEL, ACTION_DEF_MAX, ACTION_DEF_MIN, ACTION_DEF_OFF, ACTION_DEF_ON,
+    ACTION_DEF_SCOPE, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION, KEY_BINDING_DEF_HOLD,
+    KEY_BINDING_DEF_PRESS, MODULE_ACTIONS, MODULE_KEY_BINDINGS,
 };
 use dkrt_sdk::{E_FORMAT, E_TABLE_FULL};
 
@@ -22,9 +23,8 @@ const ACTIONS_COUNT: u32 = name_hash("dk_module_actions_count");
 const KEY_BINDINGS: u32 = name_hash("dk_module_key_bindings");
 const KEY_BINDINGS_COUNT: u32 = name_hash("dk_module_key_bindings_count");
 
-/// The size of a `dk_action_def` of version 1 of the SDK, and the least a table of actions may have as its stride: an entry is at least its version 1 size. It is a number of its own,
-/// not `ACTION_DEF_BYTES`: a field appended after version 1 reads as 0 in an entry that does not have it. No such field exists yet.
-const ACTION_ENTRY_V1_BYTES: u32 = 40;
+/// The least a table of actions may have as its stride: an entry is at least its version 1 size (`ACTION_DEF_BYTES_V1`, before `scope`), and a field appended after it reads as 0 in an entry that does not have it.
+const ACTION_ENTRY_V1_BYTES: u32 = ACTION_DEF_BYTES_V1;
 /// The same for a `dk_key_binding_def`.
 const KEY_BINDING_ENTRY_V1_BYTES: u32 = 12;
 /// The most characters of an action's id or of the action a binding names (patchkit refuses a longer one).
@@ -91,7 +91,7 @@ impl<'a, C: CoreApi> ModuleTables<'a, C> {
         }))
     }
 
-    /// The word at `field` of the entry at `at` whose `size` is `size`: a field appended after version 1 reads as 0 in an entry that does not have it (no such field exists yet).
+    /// The word at `field` of the entry at `at` whose `size` is `size`: a field appended after version 1 reads as 0 in an entry that does not have it (`scope` of an action).
     fn field(&self, at: u32, size: u32, field: u32) -> Result<u32, Status> {
         if size >= field + 4 {
             self.memory.word(at.checked_add(field).ok_or(E_FORMAT)?)
@@ -151,15 +151,8 @@ impl<'a, C: CoreApi> ModuleTables<'a, C> {
                 self.field(at, size, ACTION_DEF_MAX)? as i32,
             );
             let (on, off) = self.callbacks(at, size, kind)?;
-            each(Action::of(
-                self.owner,
-                id,
-                &label[..n],
-                kind,
-                range,
-                on,
-                off,
-            ));
+            let scope = self.scope(at, size)?;
+            each(Action::of(self.owner, id, &label[..n], kind, range, on, off).scoped(scope));
         }
         Ok(())
     }
@@ -189,8 +182,23 @@ impl<'a, C: CoreApi> ModuleTables<'a, C> {
         Ok(())
     }
 
+    /// The hash of the id of the page the entry's `scope` names: 0 (global) for a null pointer and for an entry of version 1, which has no such field. A scope that is not a string of the module's image, or is empty, is
+    /// a module that is damaged (`E_FORMAT`).
+    fn scope(&self, at: u32, size: u32) -> Result<u32, Status> {
+        let ptr = self.field(at, size, ACTION_DEF_SCOPE)?;
+        if ptr == 0 {
+            return Ok(0);
+        }
+        let mut name = [0u8; NAME_MAX];
+        let n = self.text(ptr, &mut name)?;
+        if n == 0 {
+            return Err(E_FORMAT);
+        }
+        Ok(name_hash_bytes(&name[..n]))
+    }
+
     /// The `on` and `off` of the trigger the entry at `at` declares. The entry's `size` says which fields it has: an entry is at least its version 1 size, a field appended after
-    /// version 1 reads as null in an entry that does not have it (no such field exists yet), and a field the entry has beyond what this reader knows is not read. A value action has none. A callback that is not null must lie inside the module's image and be even, else
+    /// version 1 reads as null in an entry that does not have it, and a field the entry has beyond what this reader knows is not read. A value action has none. A callback that is not null must lie inside the module's image and be even, else
     /// the module is damaged (`E_FORMAT`).
     fn callbacks(
         &self,

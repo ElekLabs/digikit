@@ -2,11 +2,14 @@ use super::*;
 use crate::pass_counters::fake::FakePasses;
 use crate::pattern_fields::fake::FakePattern;
 use crate::pattern_trigs::fake::FakeTrigs;
+use crate::step_masks::{StepMasks, MASK_BYTES};
 use crate::step_set::StepSet;
 use crate::tracks_facet::Dn2Tracks;
+use crate::transport::fake::FakeTransport;
 use crate::trig_edit::Op;
 use crate::TURN;
 use dkrt_abi::profiles::DN2;
+use dkrt_sdk::proto::E_STATE;
 use dkrt_sdk::{E_BUSY, E_CLAIMED, E_RANGE};
 use dkrt_test_support::FakeCore;
 
@@ -248,4 +251,95 @@ fn the_read_covers_the_steps_of_the_tracks_length_only() {
         steps(&[2]),
         "a step list is the length"
     );
+}
+
+fn mask(steps: &[u32]) -> [u8; MASK_BYTES] {
+    let mut m = [0; MASK_BYTES];
+    for s in steps {
+        m[(*s / 8) as usize] |= 1 << (s % 8);
+    }
+    m
+}
+
+fn freeze(s: &mut Sequencer, core: &FakeCore, consumer: u8, track: u32) -> Result<(), Status> {
+    s.freeze_rests::<_, FakePattern, FakeTrigs, FakeTransport>(core, consumer, track)
+}
+
+/// Track 1 holds trigs at 2 and 4 (4 muted), so a Freeze has something to mute at 2 and nothing at 4.
+#[test]
+fn a_freeze_mutes_the_trigs_the_mask_in_force_rests_and_leaves_the_others() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let (core, mut s) = owned();
+    FakeTransport::set(false);
+    FakePasses::set(1, 5);
+    // pass 5 is ruled by the mask published for it: it plays step 4 and rests the rest, step 2 included
+    StepMasks::publish(&core, 1, 5, mask(&[4]), 0);
+    freeze(&mut s, &core, 1, 1).unwrap();
+    assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
+    assert_eq!(FakeTrigs::state().muted(), steps(&[2, 4]));
+    assert_eq!(FakeTrigs::state().trigs(), steps(&[2, 4]));
+    freeze(&mut s, &core, 1, 1).unwrap();
+    assert_eq!(FakeTrigs::calls().len(), 1, "a second Freeze makes no call");
+}
+
+#[test]
+fn a_freeze_of_a_stopped_transport_goes_by_the_first_mask() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let (core, mut s) = owned();
+    FakeTransport::set(true);
+    FakePasses::set(1, 5);
+    StepMasks::publish(&core, 1, 0, mask(&[2]), 0);
+    StepMasks::publish(&core, 1, 5, mask(&[]), 0);
+    freeze(&mut s, &core, 1, 1).unwrap();
+    assert_eq!(
+        FakeTrigs::calls(),
+        [],
+        "the first mask plays step 2: nothing to mute"
+    );
+    StepMasks::publish(&core, 1, 0, mask(&[9]), 0);
+    freeze(&mut s, &core, 1, 1).unwrap();
+    assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
+    FakeTransport::set(false);
+}
+
+#[test]
+fn a_freeze_indexes_the_mask_by_the_step_list() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let (core, mut s) = owned();
+    FakeTransport::set(false);
+    FakePasses::set(1, 1);
+    // a list of 2: position 0 plays, so steps 2 and 4 play with it
+    StepMasks::publish(&core, 1, 1, mask(&[0]), 2);
+    freeze(&mut s, &core, 1, 1).unwrap();
+    assert_eq!(FakeTrigs::calls(), []);
+    // position 1 plays only: steps 2 and 4 rest
+    StepMasks::publish(&core, 1, 1, mask(&[1]), 2);
+    freeze(&mut s, &core, 1, 1).unwrap();
+    assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
+}
+
+#[test]
+fn a_freeze_is_the_owners_and_needs_a_mask() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let (core, mut s) = owned();
+    FakeTransport::set(false);
+    FakePasses::set(1, 1);
+    StepMasks::publish(&core, 1, 1, mask(&[]), 0);
+    assert_eq!(
+        freeze(&mut s, &core, 2, 1),
+        Err(E_CLAIMED),
+        "another module"
+    );
+    assert_eq!(
+        freeze(&mut s, &core, 1, 16),
+        Err(E_RANGE),
+        "a track the device lacks"
+    );
+    StepMasks::clear(&core, 1);
+    assert_eq!(
+        freeze(&mut s, &core, 1, 1),
+        Err(E_STATE),
+        "no mask in force"
+    );
+    assert_eq!(FakeTrigs::calls(), []);
 }

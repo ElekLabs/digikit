@@ -35,7 +35,6 @@ import {
   LOADED,
   moduleBlock,
   packageBlockBytes,
-  packSynth,
   RECORD_BYTES,
   stageFilePad,
   usageOf,
@@ -43,6 +42,7 @@ import {
   type SynthSpec,
   type Want,
 } from '@digi/regression/runtime/synth.ts';
+import { packSynth } from '@digi/regression/runtime/packsynth.ts';
 
 /**
  * Capacity of the runtime on the real memory map (docs/plans/capacity-isolation.md; ledger docs/plans/ledgers/debug-card-safe.md, sections capacity,

@@ -18,11 +18,12 @@ pub struct ViewFirmware {
     key_down: extern "C" fn(*mut c_void, u32) -> i32,
     enter: extern "C" fn(*mut c_void, usize) -> u32,
     leave: extern "C" fn(*mut c_void, u32),
+    top_view: extern "C" fn(*mut c_void) -> u32,
 }
 
 impl ViewFirmware {
     /// The field offsets in the order of the C struct, for the layout test.
-    pub const OFFSETS: [usize; 12] = [
+    pub const OFFSETS: [usize; 13] = [
         core::mem::offset_of!(ViewFirmware, fw),
         core::mem::offset_of!(ViewFirmware, poll_start),
         core::mem::offset_of!(ViewFirmware, push),
@@ -35,6 +36,7 @@ impl ViewFirmware {
         core::mem::offset_of!(ViewFirmware, key_down),
         core::mem::offset_of!(ViewFirmware, enter),
         core::mem::offset_of!(ViewFirmware, leave),
+        core::mem::offset_of!(ViewFirmware, top_view),
     ];
 
     /// Makes sure the per-pass poll runs: 0, or a negative code (the view is then not opened).
@@ -83,6 +85,11 @@ impl ViewFirmware {
         let result = code();
         (self.leave)(self.fw, token);
         result
+    }
+
+    /// The view on top of the firmware's view stack, as the opaque word `push` gave; 0 when the stack is empty or cannot be read now.
+    pub(crate) fn top_view(&self) -> u32 {
+        (self.top_view)(self.fw)
     }
 
     /// Whether the logical key `key` is down now (a question to core/input's capture table, not state of the pool).

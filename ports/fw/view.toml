@@ -31,7 +31,7 @@ name = "cf.view.struct.ViewStackBrain"
 size = 0x44
 fields = [{ name = "controller", off = 0x40, type = "u32" }]
 mark = "D"
-users = ["core/runtime"]
+users = ["core/runtime", "core/ui"]
 doc = "Brain prefix to the first word of the embedded ViewController, as returned by brain.view_manager."
 
 [[struct]]
@@ -39,7 +39,7 @@ name = "cf.view.struct.ViewStackController"
 size = 0x20
 fields = [{ name = "sentinel", off = 0x14, type = "u32" }]
 mark = "D"
-users = ["core/runtime"]
+users = ["core/runtime", "core/ui"]
 doc = "ViewController prefix through the intrusive view-list sentinel."
 
 [[struct]]
@@ -51,7 +51,7 @@ fields = [
   { name = "view", off = 0x8, type = "ptr" },
 ]
 mark = "D"
-users = ["core/runtime"]
+users = ["core/runtime", "core/ui"]
 doc = "View list node prefix. The sentinel's prev link points to the view currently at the top of the stack."
 
 [[fn]]

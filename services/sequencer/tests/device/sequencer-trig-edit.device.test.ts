@@ -11,6 +11,7 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { playBars } from '@digi/regression/runtime/sequencer-song.ts';
+import { guestByte, hasTrig, isMuted, patternFlags } from '@digi/regression/runtime/pattern-flags.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
@@ -84,16 +85,11 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     return { set: of('set'), mute: of('mute') };
   }
 
-  const byteAt = async (rt: TestRuntime, addr: number): Promise<number> => ((await word(rt.session, addr - (addr % 4))) >>> ((3 - (addr % 4)) * 8)) & 0xff;
+  const byteAt = guestByte;
   /** The flag words of steps 0 to 63 of `track` in the pattern the tick reads (the first 128 bytes of its record). */
-  async function flags(rt: TestRuntime, track: number, pattern?: number, steps = 64): Promise<number[]> {
-    const base = (pattern ?? (await word(rt.session, at(PATTERN_PTR)))) + track * at(RECORD_SIZE);
-    const words: number[] = [];
-    for (let s = 0; s < steps; s++) words.push(((await byteAt(rt, base + 2 * s)) << 8) | (await byteAt(rt, base + 2 * s + 1)));
-    return words;
-  }
-  const trig = (w: number) => (w & 1) === 1;
-  const muted = (w: number) => trig(w) && (w & 0x780) === 0 && (w & 0x7800) === 0x7800;
+  const flags = (rt: TestRuntime, track: number, pattern?: number, steps = 64): Promise<number[]> => patternFlags(rt, h.device, track, pattern, steps);
+  const trig = hasTrig;
+  const muted = isMuted;
 
   test('the edit sets, mutes and clears through the firmware setters in the pattern the tick reads; the keys show it, a save and a load keep it, and the same edit again calls no setter', async () => {
     const rt: TestRuntime = await h.load('sequencer-trig-edit', { modules: [FIXTURE], selection: [moduleStorePath(h.device, FIXTURE)] });

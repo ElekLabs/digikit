@@ -8,7 +8,6 @@
 //! `measure` fills a [`SizeReport`] (numbers and errors, no printing); `render_text` and `to_json` show it.
 
 use crate::apply::{self, Options};
-use crate::dko::Dko;
 use crate::error::*;
 use crate::module::{LibrarySource, library_with};
 use crate::port::Registry;
@@ -575,8 +574,7 @@ fn measure_device(
 }
 
 fn measure_runtime_object(path: &Path) -> Result<RuntimeReport> {
-    let text = crate::dko::read_object(path)?;
-    let dko = Dko::parse(&text).map_err(|e| err!("{}: {e}", path.display()))?;
+    let dko = crate::dko::read_named(path)?;
     let mut r = RuntimeReport {
         path: path.display().to_string(),
         ..Default::default()

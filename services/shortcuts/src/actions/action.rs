@@ -10,6 +10,8 @@ pub struct Action {
     owner: u8,
     kind: u32,
     id: u32,
+    /// The hash of the id of the page the action is for; 0 for a global action.
+    scope: u32,
     min: i32,
     max: i32,
     /// NUL padded.
@@ -25,6 +27,7 @@ impl Action {
             owner: 0,
             kind: 0,
             id: 0,
+            scope: 0,
             min: 0,
             max: 0,
             label: [0; ACTION_LABEL_BYTES],
@@ -50,12 +53,24 @@ impl Action {
             owner,
             kind,
             id,
+            scope: 0,
             min: range.0,
             max: range.1,
             label: text,
             on,
             off,
         }
+    }
+
+    /// The action is for the page whose id hashes to `scope` (the module's own page: a page is named by its owner and its id). 0 is global.
+    pub fn scoped(mut self, scope: u32) -> Action {
+        self.scope = scope;
+        self
+    }
+
+    /// The hash of the id of the page the action is for; 0 for a global action.
+    pub fn scope(&self) -> u32 {
+        self.scope
     }
 
     /// The module the action belongs to (record index + 1; 0: a free entry).
