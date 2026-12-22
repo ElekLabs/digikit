@@ -21,9 +21,36 @@ static void row_columns_showcase(const dk_canvas *c)
     }
 }
 
+/* the columns do not fit: the flex column shrinks to nothing and the fixed ones stay whole, and with no flex column the right of the row stays empty */
+static void row_columns_overflow(const dk_canvas *c)
+{
+    static const int32_t room[2] = {40, 90};
+    const dk_column_spec tight[3] = {
+        {DK_COLUMN_FIXED, 20, 4}, {DK_COLUMN_FLEX, 0, 4}, {DK_COLUMN_FIXED, 20, 0}};
+    const dk_column_spec rigid[2] = {{DK_COLUMN_FIXED, 20, 4}, {DK_COLUMN_FIXED, 20, 0}};
+    dk_sub_canvas rows[2], col[3];
+    dk_layout_rows(c, 2, 2, rows);
+    for (unsigned i = 0; i < 2; i++) {
+        dk_sub_canvas row;
+        row = dk_layout_inset(&rows[i].canvas, 0, 0, (int32_t)rows[i].canvas.width - room[i], 0);
+        if (i == 0) {
+            dk_layout_row_columns(&row.canvas, 3, tight, col);
+            for (unsigned k = 0; k < 3; k++)
+                dk_story_outline(&col[k], k == 1 ? "F" : "X");
+        } else {
+            dk_layout_row_columns(&row.canvas, 2, rigid, col);
+            for (unsigned k = 0; k < 2; k++)
+                dk_story_outline(&col[k], "X");
+        }
+    }
+}
+
 static const dk_story row_columns_stories[] = {
     {"row-columns-showcase", row_columns_showcase, 0,
      "fixed, flex and fixed columns in rows of 96, 80 and 60 pixels: the flex column takes the rest and the fixed ones keep their width",
+     DK_STORY_PAGE},
+    {"row-columns-overflow", row_columns_overflow, 0,
+     "columns wider than their row: the flex column shrinks to nothing, the fixed ones stay whole; with no flex column the right of the row stays empty",
      DK_STORY_PAGE},
 };
 

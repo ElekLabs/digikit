@@ -87,8 +87,8 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   objdiff OLD.dko.json NEW.dko.json [--format text|json] [--strict] [--erase TYPE]... [--owners owners.toml]
                                          do two objects hold the same code up to names, order and addresses? (proof for moves of Rust items;
                                          docs/PATCHING.md); exit 1 and the differences when not
-  syspkg build OBJECT [--part OBJECT]... --out FILE
-                                         the system package from the package object (`core/runtime` `build/package.dko.json`) and the objects linked into it (the DIGIKIT menu's): header, image, bss size and relocations
+  syspkg build OBJECT [--part OBJECT]... [--repo-parts] --out FILE
+                                         the system package from the package object (`core/runtime` `build/package.dko.json`) and the objects linked into it (`--part`, or `--repo-parts` for the repository's list, `PACKAGE_PARTS` of syspkg.rs): header, image, bss size and relocations
   syspkg pack BODY --out FILE --table MAJOR.MINOR
                                          the system package: the 48-byte header (`dkrt_sdk::syspkg`) in front of BODY
   syspkg envelope --out FILE

@@ -1,11 +1,13 @@
 //! `digi-emud`: the emulator without a window. The controller plus the control
 //! socket; start it, then drive it from `tools/control/digi_client.py`.
 //!
-//!   digi-emud [SYX] [--card-image FILE] [--auto-coupled ...] [--free] [--idle-exit SECS] [--exit-with-stdin]
+//!   digi-emud [SYX] [--card-image FILE] [--auto-coupled ...] [--free] [--idle-exit SECS|never] [--exit-with-stdin]
 //!
 //! The guest starts paused: a client steps it (`step`, `run_until`) or sets
-//! `run.mode free`. `--idle-exit SECS` quits after that long with no request;
-//! `--exit-with-stdin` quits when stdin closes. The socket is
+//! `run.mode free`. `--idle-exit SECS` quits after that long with no request (a running
+//! job counts as one); `--exit-with-stdin` quits when stdin closes. With neither flag the daemon quits
+//! after 30 minutes with no request, so one started by hand does not run for days; `--idle-exit never`
+//! keeps it. The socket is
 //! `out/native/run/<pid>.sock`; the discovery file `out/native/run/current.json`
 //! names it.
 

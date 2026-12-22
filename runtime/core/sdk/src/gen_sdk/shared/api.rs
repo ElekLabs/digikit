@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 167] = [
+pub const IMPORT_NAMES: [&str; 177] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -209,10 +209,20 @@ pub const IMPORT_NAMES: [&str; 167] = [
     "dk_sequencer_edit_trigs",
     "dk_sequencer_freeze_rests",
     "dk_ui_view_set_chords",
+    "dk_param_text",
+    "dk_param_cell_draw_picture",
+    "dk_param_cell_draw",
+    "dk_param_row_draw",
+    "dk_param_page_draw",
+    "dk_focus_init_sized",
+    "dk_focus_add_cells",
+    "dk_focus_route",
+    "dk_focus_peeked_cell",
+    "dk_focus_cells_page",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 69] = [
+pub const BUILTIN_NAMES: [&str; 79] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -282,6 +292,16 @@ pub const BUILTIN_NAMES: [&str; 69] = [
     "dk_selected_track",
     "dk_debug_log_sink_set",
     "dk_debug_speed_flags",
+    "dk_param_text",
+    "dk_param_cell_draw_picture",
+    "dk_param_cell_draw",
+    "dk_param_row_draw",
+    "dk_param_page_draw",
+    "dk_focus_init_sized",
+    "dk_focus_add_cells",
+    "dk_focus_route",
+    "dk_focus_peeked_cell",
+    "dk_focus_cells_page",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.

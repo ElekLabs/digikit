@@ -6,18 +6,26 @@ import { isLoading, StallCounter, unansweredLimit } from '@digi/dk-session';
 /** The status fields the watchdog reads (the daemon's `status` reply has more). */
 interface WatchedStatus {
   mode?: string;
-  job?: { icount?: number } | null;
+  job?: { icount?: number; holder_advance?: number } | null;
   epoch?: unknown;
   dsp_frames?: unknown;
   cf?: { mainloop_hits?: unknown; icount?: unknown; pc?: unknown };
   audio?: { frames?: unknown } | null;
 }
 
-const FIELDS = ['epoch', 'dsp_frames', 'cf.mainloop_hits', 'audio.frames', 'cf.icount', 'job.icount'];
+const FIELDS = [
+  'epoch',
+  'dsp_frames',
+  'cf.mainloop_hits',
+  'audio.frames',
+  'cf.icount',
+  'job.icount',
+  'job.holder_advance',
+];
 
 /** The part of a session the watchdog uses. */
 export interface WatchedSession {
-  /** The daemon status; only `mode`, `job`, `epoch`, `dsp_frames`, `cf.mainloop_hits`, `cf.icount`, `cf.pc`, `audio.frames` and `job.icount` are read. */
+  /** The daemon status; only `mode`, `job`, `epoch`, `dsp_frames`, `cf.mainloop_hits`, `cf.icount`, `cf.pc`, `audio.frames`, `job.icount` and `job.holder_advance` are read. */
   status(): Promise<object>;
   /** The same status over a second connection, used when present: a `firmware.load` on the main connection does not delay it. */
   watchStatus?(): Promise<object>;
@@ -74,7 +82,8 @@ const DEFAULT_POLL_MS = 5000;
  *
  * - STALLEDPOLLS status polls in a row were answered and none showed a counter move. Progress is any change of the DSP frames, the main loop
  *   hits, the audio frames and the epoch, and, only while a job runs (`job` in the status: cold boot, card load or stepping), the ColdFire
- *   instruction count (`cf.icount`) and the job's count (`job.icount`: a cold boot moves only these). The counts are not monotonic (a soft
+ *   instruction count (`cf.icount`), the job's count (`job.icount`: a cold boot moves only these) and, for a boot that waits for another process's boot of
+ *   the same snapshot, how far that boot has advanced (`job.holder_advance`; it stops moving when the holder stalls, which ends in a trip or a takeover). The counts are not monotonic (a soft
  *   reset or a snapshot restore lowers them): a change in either direction is progress.
  * - The control socket closed or failed (`closedReason`): at the next poll, whatever it answered.
  * - UNANSWEREDPOLLS polls in a row got no reply (a poll still outstanding when the next falls due counts): a deadlocked or SIGSTOPped daemon.
@@ -197,6 +206,7 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
         status.audio?.frames,
         loading ? status.cf?.icount : undefined,
         loading ? status.job?.icount : undefined,
+        loading ? status.job?.holder_advance : undefined,
       ];
       stalled = looks.look(parts.join('|'));
       if (stalled === 0) {

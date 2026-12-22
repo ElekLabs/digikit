@@ -108,7 +108,14 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
   ],
   // `patchkit build` also rewrites the system package object ([system_package]) and the object the package links in
   // ([package_part], the DIGIKIT menu): a task that reads one names it through this target.
-  outputs: [...objects, ...[byId.get(m.id)?.doc.system_package, byId.get(m.id)?.doc.package_part].filter(Boolean)]
+  outputs: [
+    ...objects,
+    ...[
+      byId.get(m.id)?.doc.system_package,
+      byId.get(m.id)?.doc.package_part,
+      byId.get(m.id)?.doc.package_shared,
+    ].filter(Boolean),
+  ]
     .filter((o) => o.sources?.length)
     .flatMap((o) => [
       o.path,
