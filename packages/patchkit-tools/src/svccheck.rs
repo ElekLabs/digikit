@@ -1,4 +1,4 @@
-//! `patchkit service-check DIR... [--sdk sdk/decl]`: the structure check of a service crate (`module:check service/NAME`).
+//! `patchkit-tools service-check DIR... [--sdk sdk/decl]`: the structure check of a service crate (`module:check service/NAME`).
 //!
 //! A service is a crate `services/NAME` with one layout (docs/plans/runtime-and-services.md 5.12, R12-1). The check reads the sources and
 //! `sdk/decl`; it builds nothing and runs nothing. It reports every problem, one line each, and the exit status is 1 when there is one.
@@ -25,7 +25,7 @@
 //!   `[[service.record]]` entries (`service = "NAME"`). The `service!(Owner, "NAME", KINDS, parts = [...])` call of `dks/src/lib.rs` takes its kinds from `KINDS_NAME`, the list `patchkit gen`
 //!   writes from those entries (`&[]` for a service without kinds); any other expression is a problem.
 
-use crate::error::*;
+use patchkit::error::*;
 use regex_lite::Regex;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -180,7 +180,7 @@ fn provider_kinds(
 
 /// The record kinds the manifest gives to service `name`, and whether it has a `[[service]]` row (a service file, `.dks`) in this crate.
 fn manifest(sdk: &Path, name: &str) -> Result<(BTreeSet<String>, bool)> {
-    let text = crate::sdkgen::decl::Decl::read_tables(sdk)?.text()?;
+    let text = patchkit::sdkgen::decl::Decl::read_tables(sdk)?.text()?;
     let v: toml::Table = text.parse().map_err(|e| err!("{}: {e}", sdk.display()))?;
     let row = v
         .get("service")
@@ -203,7 +203,7 @@ fn manifest(sdk: &Path, name: &str) -> Result<(BTreeSet<String>, bool)> {
 
 /// The names of the `provided = true` imports of service `name` in `sdk` (test-only ones too): the exports of its file (`patchkit gen` writes them to `dks/src/gen_exports.rs`).
 fn provided_imports(sdk: &Path, name: &str) -> Result<Vec<String>> {
-    let text = crate::sdkgen::decl::Decl::read_tables(sdk)?.text()?;
+    let text = patchkit::sdkgen::decl::Decl::read_tables(sdk)?.text()?;
     let v: toml::Table = text.parse().map_err(|e| err!("{}: {e}", sdk.display()))?;
     Ok(v.get("import")
         .and_then(|s| s.as_array())
@@ -482,7 +482,7 @@ fn check_dks(
                     .to_string()
             })
             .collect();
-        let dsp_names = crate::sdkgen::dsp_slot_names();
+        let dsp_names = patchkit::sdkgen::dsp_slot_names();
         for s in &dsp_fills {
             if !dsp_names.contains(s) {
                 out.push(format!(
@@ -518,7 +518,7 @@ fn check_dks(
                 let Some(dev) = stem
                     .rsplit('-')
                     .next()
-                    .filter(|d| crate::devdata::by_short(d).is_some())
+                    .filter(|d| patchkit::devdata::by_short(d).is_some())
                 else {
                     out.push(format!("dks/dsp/{file}: the name must end in -<device> (dt2 or dn2): a DSP object is for one device"));
                     continue;
@@ -566,7 +566,7 @@ fn check_dks(
         if local_service {
             match std::fs::read_to_string(dks.join("module.toml"))
                 .ok()
-                .and_then(|text| toml::from_str::<crate::module::Manifest>(&text).ok())
+                .and_then(|text| toml::from_str::<patchkit::module::Manifest>(&text).ok())
                 .map(|m| m.provided_service())
             {
                 Some(Ok(Some(service))) => {
@@ -710,7 +710,7 @@ fn check_dks(
                             called_optional.insert(n.clone());
                             vec![]
                         }
-                        Some(Filter::Capability(k, w)) => crate::devdata::devices_with(&k, &w)
+                        Some(Filter::Capability(k, w)) => patchkit::devdata::devices_with(&k, &w)
                             .unwrap_or_else(|e| {
                                 problems
                                     .borrow_mut()
@@ -773,7 +773,7 @@ fn check_dks(
 
 /// The short names of the devices the runtime runs on.
 fn runtime_devices() -> Vec<String> {
-    crate::devdata::all()
+    patchkit::devdata::all()
         .iter()
         .filter(|d| d.digikit_id.is_some())
         .map(|d| d.short.clone())
@@ -788,7 +788,7 @@ fn manifest_devices(what: &str, t: &toml::Table, problems: &mut Vec<String>) -> 
                 .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
                 .collect()
         });
-    match crate::module::entry_devices(
+    match patchkit::module::entry_devices(
         &format!("dks/module.toml: {what}"),
         &strings(t.get("devices")),
         &when,
@@ -975,8 +975,8 @@ fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
         .into_iter()
         .flat_map(|t| t.keys().cloned())
         .collect();
-    let module_devices = crate::port::target_devices(target_ids.iter().map(String::as_str));
-    let reg = match crate::port::Registry::from_dir(&root.join("ports")) {
+    let module_devices = patchkit::port::target_devices(target_ids.iter().map(String::as_str));
+    let reg = match patchkit::port::Registry::from_dir(&root.join("ports")) {
         Ok(r) => r,
         Err(e) => {
             return vec![format!(
@@ -984,7 +984,7 @@ fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
             )];
         }
     };
-    crate::port::hooks_missing_on_ports(&hooks, &module_devices, &target_ids, &reg)
+    patchkit::port::hooks_missing_on_ports(&hooks, &module_devices, &target_ids, &reg)
         .into_iter()
         .map(|l| format!("dks/module.toml: {l}"))
         .collect()
@@ -1027,7 +1027,7 @@ pub fn row_anchor_problems(name: &str, fw: &Path) -> Vec<String> {
                 && rule.and_then(|r| r.get("as")).is_none();
             let services: Vec<String> = strings(d.get("users"))
                 .into_iter()
-                .filter(|u| u.starts_with(crate::fwgen::SERVICE_USER_PREFIX))
+                .filter(|u| u.starts_with(patchkit::fwgen::SERVICE_USER_PREFIX))
                 .collect();
             if words && services.len() > 1 && services.contains(&me) {
                 out.push(format!(
@@ -1201,10 +1201,10 @@ pub fn check_with_root(dir: &Path, sdk: &Path, root: &Path) -> Result<Vec<String
     Ok(out)
 }
 
-/// `patchkit service-check DIR... [--sdk DIR]`.
+/// `patchkit-tools service-check DIR... [--sdk DIR]`.
 pub fn run(args: &[String]) -> Result<()> {
     let mut dirs = vec![];
-    let mut sdk = PathBuf::from(crate::sdkgen::decl::DIR);
+    let mut sdk = PathBuf::from(patchkit::sdkgen::decl::DIR);
     let mut i = 0;
     while i < args.len() {
         if args[i] == "--sdk" {
@@ -1220,7 +1220,7 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     if dirs.is_empty() {
         return Err(err!(
-            "usage: patchkit service-check DIR... [--sdk sdk/decl]"
+            "usage: patchkit-tools service-check DIR... [--sdk sdk/decl]"
         ));
     }
     let mut bad = 0;
@@ -1286,9 +1286,9 @@ mod tests {
         );
     }
 
-    fn committed_ports() -> crate::port::Registry {
+    fn committed_ports() -> patchkit::port::Registry {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ports");
-        crate::port::Registry::from_dir(&root).unwrap()
+        patchkit::port::Registry::from_dir(&root).unwrap()
     }
 
     /// A hook that a committed port of a device it is for does not declare is an error unless the hook is `optional`; limited to the devices that declare it, it is none.
@@ -1298,18 +1298,18 @@ mod tests {
         let runtime = runtime_devices();
         // a hook that some ports of the runtime devices declare and others do not (the lfo service's third wave name)
         let name = "cf.lfo.hook.wave_name3".to_string();
-        let lacking: Vec<&crate::port::Port> = reg
+        let lacking: Vec<&patchkit::port::Port> = reg
             .ports
             .iter()
             .filter(|p| runtime.contains(&p.port.device) && p.hook(&name).is_none())
             .collect();
-        let having: Vec<&crate::port::Port> = reg
+        let having: Vec<&patchkit::port::Port> = reg
             .ports
             .iter()
             .filter(|p| p.hook(&name).is_some())
             .collect();
         assert!(!lacking.is_empty() && !having.is_empty());
-        let found = crate::port::hooks_missing_on_ports(
+        let found = patchkit::port::hooks_missing_on_ports(
             &[(name.clone(), vec![], false)],
             &runtime,
             &[],
@@ -1321,7 +1321,7 @@ mod tests {
         }
         // optional: installs exactly where the port declares the site, so no port is an error
         assert!(
-            crate::port::hooks_missing_on_ports(
+            patchkit::port::hooks_missing_on_ports(
                 &[(name.clone(), vec![], true)],
                 &runtime,
                 &[],
@@ -1332,7 +1332,7 @@ mod tests {
         // limited to the devices of the ports that declare it
         let devices: Vec<String> = having.iter().map(|p| p.port.device.clone()).collect();
         assert!(
-            crate::port::hooks_missing_on_ports(&[(name, devices, false)], &runtime, &[], &reg)
+            patchkit::port::hooks_missing_on_ports(&[(name, devices, false)], &runtime, &[], &reg)
                 .is_empty()
         );
     }
@@ -1370,9 +1370,9 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         module(false);
         let found = hook_site_problems(&dir, &root);
-        let shared = crate::port::hooks_missing_on_ports(
+        let shared = patchkit::port::hooks_missing_on_ports(
             &[("cf.lfo.hook.wave_name3".into(), vec![], false)],
-            &crate::port::target_devices([]),
+            &patchkit::port::target_devices([]),
             &[],
             &committed_ports(),
         );
