@@ -203,7 +203,7 @@ fn a_page_binding_that_takes_a_global_binding_s_keys_is_marked() {
 }
 
 #[test]
-fn a_module_that_unloads_leaves_the_list_and_another_kind_lists_nothing() {
+fn a_module_that_unloads_leaves_the_list() {
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     declare(&mut s, 3, "a", 0);
@@ -211,11 +211,21 @@ fn a_module_that_unloads_leaves_the_list_and_another_kind_lists_nothing() {
     s.actions_mut().remove(3);
     let consumers: Vec<u8> = rows(&s).iter().map(|r| r.consumer).collect();
     assert_eq!(consumers, [5]);
-    let none = list(&s, LIST_KIND_ACTION + 1, 0, 512).unwrap();
-    assert_eq!(ListItems::parse(&none).unwrap().count(), 0);
-    // the binding kind of runtime 0.20.1 is gone
-    let old = list(&s, 1, 0, 512).unwrap();
-    assert_eq!(ListItems::parse(&old).unwrap().count(), 0);
+}
+
+#[test]
+fn a_kind_that_is_unknown_or_was_removed_is_refused_loudly_not_listed_empty() {
+    let core = core_with_table();
+    let mut s = start_boxed::<Owner>(&core).unwrap();
+    declare(&mut s, 3, "a", 0);
+    // the binding kind of runtime 0.20.1 is gone: its reader must hear that, not read an empty list
+    assert_eq!(list(&s, 1, 0, 512), Err(dkrt_sdk::E_CONTRACT));
+    assert_eq!(
+        list(&s, LIST_KIND_ACTION + 1, 0, 512),
+        Err(dkrt_sdk::E_CONTRACT)
+    );
+    assert!(list(&s, ANY_KIND, 0, 512).is_ok());
+    assert!(list(&s, LIST_KIND_ACTION, 0, 512).is_ok());
 }
 
 #[test]
