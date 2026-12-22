@@ -76,3 +76,6 @@ impl ControlEvent {
         self.flags.func()
     }
 }
+
+#[cfg(test)]
+mod tests;
