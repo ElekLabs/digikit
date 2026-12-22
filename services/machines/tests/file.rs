@@ -38,19 +38,13 @@ const ENC1_ID: u32 = 41;
 struct Started {
     // dropped first (fields drop in order): the owner stops inside the map
     _space: dkrt_abi::dev_addr::SpaceGuard<'static>,
-    _map: Box<AddressMap>,
+    _map: std::rc::Rc<AddressMap>,
 }
 
 impl Started {
     fn new() -> Started {
-        let map = Box::new(AddressMap::new());
-        // SAFETY: the box is a field of the value returned, which owns it for as long as the guard (a field before it) lives.
-        let space = unsafe {
-            core::mem::transmute::<
-                dkrt_abi::dev_addr::SpaceGuard<'_>,
-                dkrt_abi::dev_addr::SpaceGuard<'static>,
-            >(map.install())
-        };
+        let map = std::rc::Rc::new(AddressMap::new());
+        let space = map.install_shared();
         DK_SVC_OWNER
             .start(|slot| {
                 // the cell is a static of the file: its fields have device addresses (the file's `dk_svc_start` does the same)

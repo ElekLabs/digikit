@@ -6,6 +6,7 @@ use core::cell::Cell;
 use dkrt_abi::dev_addr::SpaceGuard;
 use dkrt_test_support::address_map::AddressMap;
 use std::boxed::Box;
+use std::rc::Rc;
 use std::sync::MutexGuard;
 
 /// The device address of the host RAM that stands for the firmware heap in a test, and its size.
@@ -15,9 +16,9 @@ const HEAP_BYTES: usize = 2 << 20;
 /// A map of host RAM as the firmware heap installed as the address space of this thread, with the boot's arena claim made from it (the package block is claimed by what stage 1
 /// places, from the same heap). Dropping it releases the claim, uninstalls the map and clears the arena's free list in the state (0, as when the runtime has not run `init`).
 pub(crate) struct ArenaMap {
-    // the guard borrows `map`; it is dropped first (`Drop`), the box never moves
+    // the guard shares `map` and is dropped first (`Drop`)
     space: Option<SpaceGuard<'static>>,
-    map: Box<AddressMap>,
+    map: Rc<AddressMap>,
     // the map points into this memory, which the box keeps in place; 16-byte aligned words
     _heap: Box<[u128]>,
 }
@@ -25,15 +26,13 @@ pub(crate) struct ArenaMap {
 impl ArenaMap {
     /// Map the arena and install the map on this thread.
     pub(crate) fn install() -> ArenaMap {
-        let map = Box::new(AddressMap::new());
+        let map = Rc::new(AddressMap::new());
         let mut heap = std::vec![0u128; HEAP_BYTES / 16].into_boxed_slice();
         map.map(
             HEAP_BASE..HEAP_BASE + HEAP_BYTES as u32,
             heap.as_mut_ptr() as *mut u8,
         );
-        // SAFETY: the box is owned by the returned value and outlives the guard, which `drop` releases first.
-        let space =
-            unsafe { core::mem::transmute::<SpaceGuard<'_>, SpaceGuard<'static>>(map.install()) };
+        let space = map.install_shared();
         // the boot's claim, from a heap that gives consecutive blocks of the RAM
         crate::memory::test_claim::claim_arena_over(crate::memory::fake_source::bump_heap(
             HEAP_BASE,

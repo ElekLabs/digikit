@@ -71,16 +71,22 @@ impl DevAddr {
         self.0 as usize as *mut T
     }
 
-    /// The address of a static that the package publishes for host tools (`host_dir`): on the device the pointer value, as `of_ptr`.
+    /// The function at this address, as the function pointer type `F` (`unsafe extern "C" fn(..)`): the one way to turn an address into something callable, with no integer
+    /// transmute. On the device the address is the code address.
+    ///
+    /// # Safety
+    /// `F` is a function pointer type that is the signature of the code at this address, and the address is not 0.
     #[inline(always)]
-    pub fn of_published<T>(p: *const T) -> DevAddr {
-        DevAddr(p as u32)
+    pub unsafe fn to_fn<F: Copy>(self) -> F {
+        const { assert!(core::mem::size_of::<F>() == core::mem::size_of::<usize>()) };
+        let code = self.0 as usize;
+        core::mem::transmute_copy::<usize, F>(&code)
     }
 
-    /// The device address that module code passed as a pointer argument of the C ABI (`dk_service_declare_*`): the module runs in the device's space, so the pointer value is the
-    /// address.
+    /// The device address that module code passed as a pointer argument of the C ABI (`dk_service_declare_*`, a glyph, a callback's argument): the module runs in the device's space,
+    /// so the pointer value is the address. A host function a service compiled for the host passes is converted by its caller (`of_code`) before it crosses the ABI.
     #[inline(always)]
-    pub fn of_abi_ptr<T>(p: *const T) -> DevAddr {
+    pub fn of_abi_addr<T>(p: *const T) -> DevAddr {
         DevAddr(p as u32)
     }
 }
@@ -91,6 +97,7 @@ mod host {
     use super::DevAddr;
     use core::cell::{Cell, RefCell};
     use core::marker::PhantomData;
+    use std::rc::Rc;
     use std::vec::Vec;
 
     /// The host's map between device addresses and host memory and code.
@@ -107,17 +114,25 @@ mod host {
         fn to_host_fn(&self, a: u32) -> Option<usize>;
     }
 
+    /// An installed space: borrowed for a scope (`install`), or shared with its guard (`install_shared`, for a space that lives as long as its guard and no longer than the thread).
+    #[derive(Clone)]
+    enum Installed {
+        Borrowed(*const dyn AddressSpace),
+        Shared(Rc<dyn AddressSpace>),
+    }
+
     std::thread_local! {
         /// The spaces of this thread, the newest last (each cargo test runs on its own thread, so tests do not see each other's spaces). A conversion asks the newest.
-        static SPACES: RefCell<Vec<(u64, *const dyn AddressSpace)>> = const { RefCell::new(Vec::new()) };
+        static SPACES: RefCell<Vec<(u64, Installed)>> = const { RefCell::new(Vec::new()) };
         static NEXT_ID: Cell<u64> = const { Cell::new(0) };
     }
 
-    /// The installed space of this thread until dropped. It borrows the space, so it cannot outlive it. Each guard removes its own entry, so guards may drop in any order (a
-    /// fake core that lives as long as its test installs one; two cores of a test drop in the order the test says); the newest space still installed answers.
+    /// The installed space of this thread until dropped. It borrows the space (`install`) or shares it (`install_shared`), so it cannot outlive it. Each guard removes its own
+    /// entry, so guards may drop in any order (a fake core that lives as long as its test installs one; two cores of a test drop in the order the test says); the newest space
+    /// still installed answers. The list is the thread's, so the guard is `!Send`: it cannot be dropped on another thread, where it would leave its entry behind.
     pub struct SpaceGuard<'a> {
         id: u64,
-        _space: PhantomData<&'a dyn AddressSpace>,
+        _space: PhantomData<(&'a dyn AddressSpace, *const ())>,
     }
 
     impl Drop for SpaceGuard<'_> {
@@ -127,19 +142,31 @@ mod host {
         }
     }
 
+    fn push(space: Installed) -> u64 {
+        let id = NEXT_ID.with(|n| {
+            n.set(n.get() + 1);
+            n.get()
+        });
+        SPACES.with(|s| s.borrow_mut().push((id, space)));
+        id
+    }
+
     /// Make `space` this thread's address space until the guard drops; installs nest.
     pub fn install(space: &dyn AddressSpace) -> SpaceGuard<'_> {
         // SAFETY: the transmute only erases the borrow's lifetime. The guard carries the borrow (`'a`), so `space` outlives it, and the guard removes its entry when it drops, so the
         // stored pointer never outlives `space`.
         let erased: *const dyn AddressSpace =
             unsafe { core::mem::transmute::<&dyn AddressSpace, &'static dyn AddressSpace>(space) };
-        let id = NEXT_ID.with(|n| {
-            n.set(n.get() + 1);
-            n.get()
-        });
-        SPACES.with(|s| s.borrow_mut().push((id, erased)));
         SpaceGuard {
-            id,
+            id: push(Installed::Borrowed(erased)),
+            _space: PhantomData,
+        }
+    }
+
+    /// Make `space` this thread's address space until the guard drops, and keep it alive until then: for an owner that holds the space and its guard together (a fake core).
+    pub fn install_shared(space: Rc<dyn AddressSpace>) -> SpaceGuard<'static> {
+        SpaceGuard {
+            id: push(Installed::Shared(space)),
             _space: PhantomData,
         }
     }
@@ -152,9 +179,13 @@ mod host {
 
     /// Run `f` on the installed space, or give `None` when this thread installed none.
     fn current<R>(f: impl FnOnce(&dyn AddressSpace) -> R) -> Option<R> {
-        // SAFETY: `install` stored the pointer and its guard keeps the space alive until the entry is removed.
-        let newest = SPACES.with(|s| s.borrow().last().map(|(_, p)| *p));
-        newest.map(|p| f(unsafe { &*p }))
+        // the entry is copied out so that `f` may install or read spaces itself
+        let newest = SPACES.with(|s| s.borrow().last().map(|(_, e)| e.clone()))?;
+        Some(match newest {
+            // SAFETY: `install` stored the pointer and its guard keeps the space alive until the entry is removed.
+            Installed::Borrowed(p) => f(unsafe { &*p }),
+            Installed::Shared(s) => f(&*s),
+        })
     }
 
     impl DevAddr {
@@ -202,16 +233,6 @@ mod host {
             }
         }
 
-        /// The address of a static that the package publishes for host tools (`host_dir`): the mapped device address when the installed space covers it, else the low 32 bits of
-        /// the host pointer (no tool reads a host test's directory by address; a test that checks the address maps the static).
-        #[inline(always)]
-        pub fn of_published<T>(p: *const T) -> DevAddr {
-            match current(|s| s.of_host(p as *const u8)) {
-                Some(Some(a)) => DevAddr(a),
-                _ => DevAddr(p as usize as u32),
-            }
-        }
-
         /// The device address of the function whose code address is `f` (`f as usize`).
         #[inline(always)]
         pub fn of_fn(f: usize) -> DevAddr {
@@ -226,14 +247,18 @@ mod host {
             }
         }
 
-        /// The device address that module code passed as a pointer argument of the C ABI (`dk_service_declare_*`). A value that fits 32 bits is the address itself (a host test
-        /// passes an address of the image under test as the pointer value); a wider one is a host function of a service compiled for the host, and the installed space names it.
+        /// The device address that module code passed as a pointer argument of the C ABI (`dk_service_declare_*`, a glyph, a callback's argument): the pointer's value is the
+        /// address. A value wider than 32 bits is a host pointer or function, which is no device address: it panics. The caller that holds a host function converts it with `of_code`
+        /// first.
         #[inline(always)]
-        pub fn of_abi_ptr<T>(p: *const T) -> DevAddr {
-            if p as usize > u32::MAX as usize {
-                return DevAddr::of_fn(p as usize);
+        pub fn of_abi_addr<T>(p: *const T) -> DevAddr {
+            match u32::try_from(p as usize) {
+                Ok(a) => DevAddr(a),
+                Err(_) => panic!(
+                    "DevAddr::of_abi_addr({:#x}): a host pointer passed as a device address; convert a function with DevAddr::of_code and an object with of_ptr",
+                    p as usize
+                ),
             }
-            DevAddr(p as usize as u32)
         }
 
         /// The pointer to the object at this address. It is `*mut T` for reads too: the caller keeps its own access kind (plain or volatile). The address 0 is the null pointer. An unmapped address panics.
@@ -252,9 +277,25 @@ mod host {
             }
         }
 
+        /// The function at this address, as the function pointer type `F` (`unsafe extern "C" fn(..)`): the one way to turn an address into something callable, with no integer
+        /// transmute. The host function the installed space interned at this address; an address that is no interned function, 0 included, panics.
+        ///
+        /// # Safety
+        /// `F` is a function pointer type that is the signature of the function at this address.
+        #[inline(always)]
+        pub unsafe fn to_fn<F: Copy>(self) -> F {
+            const { assert!(core::mem::size_of::<F>() == core::mem::size_of::<usize>()) };
+            assert!(
+                self.0 != 0,
+                "DevAddr::to_fn on the address 0: no function is bound"
+            );
+            let code = self.code_addr();
+            core::mem::transmute_copy::<usize, F>(&code)
+        }
+
         /// The code address of the function at this address (0 for `NULL`). An address that is no interned function panics.
         #[inline(always)]
-        pub(crate) fn code_addr(self) -> usize {
+        fn code_addr(self) -> usize {
             if self.0 == 0 {
                 return 0;
             }
@@ -271,9 +312,22 @@ mod host {
 }
 
 #[cfg(not(target_pointer_width = "32"))]
-pub use host::{install, with_space, AddressSpace, SpaceGuard};
+pub use host::{install, install_shared, with_space, AddressSpace, SpaceGuard};
 
 impl DevAddr {
+    /// The function at this address like `to_fn`, or `None` for the address 0 (a word nobody bound).
+    ///
+    /// # Safety
+    /// As `to_fn`.
+    #[inline(always)]
+    pub unsafe fn to_fn_or_none<F: Copy>(self) -> Option<F> {
+        if self.is_null() {
+            None
+        } else {
+            Some(self.to_fn())
+        }
+    }
+
     /// The device address of the function `f` points to (`dks_knob as *const ()`): the one way to take the address of a function without an integer cast.
     #[inline(always)]
     pub fn of_code(f: *const ()) -> DevAddr {
