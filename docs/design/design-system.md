@@ -1,6 +1,6 @@
 # Digikit design system
 
-Status (2026-12-22): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milestone A (#1202), batch 1 (#1260), batch 2 (#1288), the viewers and ui-demo on the Syntakt (#1289, #1299) and the SDK docs generator (#1196, published through the site, never committed) are merged. Also merged: #1316 (`dk_focus` core and the safe-by-default design half), #1315 and #1324 (highlight option B: `DK_PARAM_ROW_H`, `DK_PARAM_LAYOUT_H`), listed in the 2026-12-19 status below; merged since it: #1337 (ui-demo waits), #1345 and #1352 (selection plan, UI surface; parked), #1349 (key-script scenarios) and #1334, #1365 (menu steps 3 and 4), #1374 (the parameter page and the `dk_focus` glue served from the system package, runtime 0.20.2), #1371 (grouped list headers, long block top line, cut columns) and #1372 (the contract coverage gaps and the track toggle scenario). `dk_ui_view_set_input` is replaced by the desc's `input`. Section 9 holds the status of each phase and the next steps; the menu plan is [digikit-menu](../plans/digikit-menu.md).
+Status (2026-12-23): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milestone A (#1202), batch 1 (#1260), batch 2 (#1288), the viewers and ui-demo on the Syntakt (#1289, #1299) and the SDK docs generator (#1196, published through the site, never committed) are merged. Also merged: #1316 (`dk_focus` core and the safe-by-default design half), #1315 and #1324 (highlight option B: `DK_PARAM_ROW_H`, `DK_PARAM_LAYOUT_H`), listed in the 2026-12-19 status below; merged since it: #1337 (ui-demo waits), #1345 and #1352 (selection plan, UI surface; parked), #1349 (key-script scenarios) and #1334, #1365 (menu steps 3 and 4), #1374 (the parameter page and the `dk_focus` glue served from the system package, runtime 0.20.2), #1371 (grouped list headers, long block top line, cut columns), #1372 (the contract coverage gaps and the track toggle scenario), #1392 (stock text bearing), #1395 (host-proven UI paths select no device runs), #1396 (`dk_focus` chords and sources), #1398 (INFO rows, `ScrollView`, this catalogue) and #1400 (text pages through the package's scroll view). `dk_ui_view_set_input` is replaced by the desc's `input`. Section 9 holds the status of each phase and the next steps; the menu plan is [digikit-menu](../plans/digikit-menu.md).
 
 ## 1. Goal
 
@@ -306,17 +306,18 @@ Gaps left:
 
 **Status (2026-12-19).** Merged since the 2026-12-16 status: batch 1 (#1260), batch 2 with the menu redesign drafts, browser pieces and row columns (#1288), the design-stories viewer split (#1289) and the viewers and ui-demo on the Syntakt (#1299), #1315 (machines refuse parameters beyond the device's knobs; demo machine and effect fixtures), #1316 (`dk_focus` Rust core, `CellPage`, the `focus.h` draft; safe-by-default items 2, 3a, 3b, 4, 5a and 5b; 3c dropped) and #1324 (the selected parameter cell's highlight is one row taller, `DK_PARAM_ROW_H` and `DK_PARAM_LAYOUT_H`, Em's option B). In flight: #1286 (module IDENTITY, scan, CardListing; runtime stays 0.19.0) and #1294 (the menu list model); the menu steps are in [digikit-menu](../plans/digikit-menu.md).
 
-**Status (2026-12-22).** Merged since the 2026-12-19 status: see the top of this file. Of the work that was in flight: the parameter page with the C side of `dk_focus` is merged (#1374), the list gaps for grouped lists (header rows, constructors, the cursor skips headers) are merged (#1371), and the contract-coverage audit is merged with its gap fill (#1372). Also merged: the browser stock comparison fixes (#1392: the host font bearing matches the firmware; the device viewer contract compares text; text is clipped only at the screen bitmap edge), the `dk_focus` chord push to the view pool (#1396) and the host-proven device selection (#1395). Open: the menu step 5 PR (INFO page, scroll view, this catalogue).
+**Status (2026-12-23).** Merged since the 2026-12-19 status: #1374 (the parameter page and the C side of `dk_focus`), #1371, #1372, #1392, #1395, #1396, #1398 and #1400 (see the top of this file). In flight: PR B (the `dk_focus` list component served from the package; the menu's panels and INFO under `Focus`; lane `list-component`, no PR yet), #1405 (doc comments in Simplified Technical English for the ui headers; in the merge queue); #1406 (stock scroll and sample browser findings 233 and 234) is merged. The step list with owners, files, checks and order is in [digikit-menu](../plans/digikit-menu.md) section 4.
 
 **UI test approach (Em, 2026-12-21).** Host stories are the UI components' contract (pixel goldens per device) and key-script scenarios prove interaction (events in, frames out, a fake block clock). Device runs are only for what the host cannot see: the device canvas through the viewers, seams (imports, view lifetime, firmware key routing) and firmware facts.
 
-**Next steps (2026-12-22).**
+**Next steps (2026-12-23).** Details per step: [digikit-menu](../plans/digikit-menu.md) section 4.
 
-- Order (the combined parameter-page and `dk_focus` PR is merged, #1374): the `dk_focus` LIST component served to modules as package imports (a module cannot reach the Rust `ListCursor` otherwise), then the sample chooser screen on our own view (split and four conditions in the menu plan, section 7b), then components step 2 (move the rest of the component code into the system package).
-- The `dk_focus` chord hookup: part D is merged (#1354); the push is merged (#1396).
-- Menu steps 5 and 6 ([digikit-menu](../plans/digikit-menu.md)).
-- The measured jump-table flag PR (one ColdFire build setting, with before and after size and speed).
-- The Syntakt hardware check.
+- Order (Em): PR B (the `dk_focus` list component, panels and INFO into `Focus`), then a small follow-up with the panel and scroll C verbs, then the sample chooser screen (split and four conditions in the menu plan, step 9). Components step 2 (ten components into the package, one PR) follows PR B and can run beside the chooser.
+- Menu step 5 part 2 (retire the stock INFO page and the duplicate formatting) and step 6 (key routing: the pool stops unused TRIG and passes transport) follow PR B.
+- Mantra onto the shared parameter page (the mantra session; request pending) and the track-manager grid onto `TrackToggle` (owner to find).
+- Generated constants (`focus.h` key codes; name length 16 against 15) and the stock checks (DN2 font capture for finding 210).
+- Doc comments in Simplified Technical English for the rest of the SDK headers (`sdk:docs:check`: 223 of 1105 missing on 2026-12-22).
+- The measured jump-table flag PR (parked) and the Syntakt hardware check at the end of the milestone.
 
 **Next steps (2026-12-19), planned.**
 
