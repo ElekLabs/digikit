@@ -45,7 +45,7 @@ pub use cell_action::CellAction;
 pub use cell_page::{CellPage, CELLS_PER_ENCODER_PAGE, PAGE_KEYS, VALUE_PEEK_MS};
 pub use cells::{Cell, CellKind, Cells, NoCells};
 pub use char_set::{char_step, BLANK, CHAR_SET_A};
-pub use chord::Chord;
+pub use chord::{checked_chords, Chord};
 pub use chord_sink::ChordSink;
 pub use component::{Component, TextSlot, FOCUS_TEXT};
 pub use component_action::ComponentAction;
@@ -55,8 +55,8 @@ pub use control_event::ControlEvent;
 pub use dialog_action::{DialogAction, DialogStep};
 pub use dialog_result::DialogResult;
 pub use event_flags::EventFlags;
-pub use focus::{Focus, FOCUS_CAPACITY, FOCUS_TEXTS, FOCUS_WORDS};
 pub use feel::{curve_of_feel, FEEL_CHOICE, FEEL_DETENT, FEEL_SWITCH};
+pub use focus::{Focus, FOCUS_CAPACITY, FOCUS_TEXTS, FOCUS_WORDS};
 pub use focus_error::FocusError;
 pub use input_event::{control_event, control_of_key};
 pub use key_timing::{

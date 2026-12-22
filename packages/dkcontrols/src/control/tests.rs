@@ -30,3 +30,29 @@ fn an_encoder_number_maps_to_a_turn_control() {
     );
     assert_eq!(Control::from_encoder(9), None);
 }
+
+#[test]
+fn a_control_round_trips_through_its_input_code() {
+    for &role in crate::chord_walk::ROLES {
+        let (kind, code) = role.input_code();
+        assert_eq!(Control::from_input_code(kind, code), role, "{role:?}");
+    }
+}
+
+#[test]
+fn the_input_code_of_a_key_is_the_key_of_its_event() {
+    // an event of key `code` has the role `from_key` gives: the chord and the event name one key
+    for key in [
+        keys::YES,
+        keys::LEFT,
+        keys::TRIG1,
+        keys::TRIG16,
+        keys::PAGE_TRIG,
+        keys::ENC8,
+    ] {
+        assert_eq!(
+            Control::from_key(key).input_code(),
+            (dkrt_sdk::input::INPUT_KEY, key)
+        );
+    }
+}

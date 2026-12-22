@@ -79,6 +79,57 @@ impl Control {
         }
     }
 
+    /// The input kind and the number that name this control in a `dk_chord` (<dk/platform/ui.h>): `INPUT_KEY` and the `dk_key` of a key, `INPUT_ENCODER` and the encoder of a turn.
+    /// `Other` is `dk_key` `NONE`. The inverse is [`from_input_code`](Control::from_input_code); a test walks every role through both.
+    pub const fn input_code(&self) -> (u32, u32) {
+        use dkrt_sdk::input::{INPUT_ENCODER, INPUT_ENCODER_LEVEL, INPUT_KEY};
+        use dkrt_sdk::keys as k;
+        // if-let chains, not a `match`: see `key_slot`
+        if let Control::Up = *self {
+            (INPUT_KEY, k::UP)
+        } else if let Control::Down = *self {
+            (INPUT_KEY, k::DOWN)
+        } else if let Control::Left = *self {
+            (INPUT_KEY, k::LEFT)
+        } else if let Control::Right = *self {
+            (INPUT_KEY, k::RIGHT)
+        } else if let Control::Yes = *self {
+            (INPUT_KEY, k::YES)
+        } else if let Control::No = *self {
+            (INPUT_KEY, k::NO)
+        } else if let Control::Func = *self {
+            (INPUT_KEY, k::FUNC)
+        } else if let Control::Settings = *self {
+            (INPUT_KEY, k::SETTINGS)
+        } else if let Control::LevelPush = *self {
+            (INPUT_KEY, k::LEVEL_PUSH)
+        } else if let Control::Trig(n) = *self {
+            (INPUT_KEY, k::TRIG1 + n as u32)
+        } else if let Control::Page(n) = *self {
+            (INPUT_KEY, k::PAGE_TRIG + n as u32)
+        } else if let Control::EncoderClick(n) = *self {
+            (INPUT_KEY, k::ENC1 + n as u32)
+        } else if let Control::Level = *self {
+            (INPUT_ENCODER, INPUT_ENCODER_LEVEL)
+        } else if let Control::Data(n) = *self {
+            (INPUT_ENCODER, n as u32)
+        } else {
+            (INPUT_KEY, k::NONE)
+        }
+    }
+
+    /// The control a `dk_chord` names by `kind` and `code` (see [`input_code`](Control::input_code)).
+    pub const fn from_input_code(kind: u32, code: u32) -> Control {
+        if kind == dkrt_sdk::input::INPUT_ENCODER {
+            match Control::from_encoder(code) {
+                Some(control) => control,
+                None => Control::Other,
+            }
+        } else {
+            Control::from_key(code)
+        }
+    }
+
     /// The place of this key among the keys that can be held (a press and its release), or `None` for a turn (the level encoder and encoders 1 to 8 are never held).
     /// All keys of `Other` share one place; an index past the range of its role has none.
     pub const fn key_slot(&self) -> Option<usize> {
