@@ -234,8 +234,8 @@ mod package_block {
         let card = card_with(file);
         let mut chunk = vec![0u8; BASE_CHUNK];
         heap.with(|| unsafe {
-            // a buddy block that is not 16-byte aligned, as the firmware's allocator may give
-            crate::memory::test_claim::claim_heap(HEAP + 4).expect("the heap has the arena block");
+            // the allocator gives 16-byte aligned blocks (a block that is not is refused: UnfitBlock)
+            crate::memory::test_claim::claim_heap(HEAP).expect("the heap has the arena block");
             arena::init();
             // the placer is the one writer of the placed size and other tests place packages without releasing: a heap run starts from none
             crate::platform::st().package_bytes = 0;
@@ -260,7 +260,7 @@ mod package_block {
         let f = artifact();
         let h = BodyHeader::decode(&f[HEADER_BYTES..]).unwrap();
         let need = round16(h.placed_bytes() as u32);
-        const AT: u32 = 0x5008_0104;
+        const AT: u32 = 0x5008_0100;
         heap_placed(&f, AT, |status, s, _| {
             assert_eq!(status, PackageStatus::Ok);
             let (block, bytes) = crate::memory::runtime_memory().package();
@@ -289,7 +289,7 @@ mod package_block {
     fn a_large_package_places_in_a_block_sized_from_its_need() {
         const LARGE: u32 = 394_000;
         let f = small_package(16, LARGE, &[]);
-        heap_placed(&f, 0x5008_0104, |status, s, _| {
+        heap_placed(&f, 0x5008_0100, |status, s, _| {
             assert_eq!(
                 status,
                 PackageStatus::Ok,

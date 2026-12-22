@@ -5,11 +5,17 @@ use std::sync::atomic::{AtomicU32, Ordering};
 struct TestHost {
     now: AtomicU32,
     refused: AtomicU32,
+    pushes: AtomicU32,
+    last_count: AtomicU32,
+    last_modal: AtomicU32,
 }
 
 static HOST: TestHost = TestHost {
     now: AtomicU32::new(0),
     refused: AtomicU32::new(0),
+    pushes: AtomicU32::new(0),
+    last_count: AtomicU32::new(0),
+    last_modal: AtomicU32::new(0),
 };
 
 impl Host for TestHost {
@@ -18,6 +24,12 @@ impl Host for TestHost {
     }
     fn device(&self) -> u32 {
         2
+    }
+    fn set_view_chords(&self, _view: *mut u8, _chords: *const u8, count: u32, modal: bool) -> i32 {
+        self.pushes.fetch_add(1, Ordering::SeqCst);
+        self.last_count.store(count, Ordering::SeqCst);
+        self.last_modal.store(u32::from(modal), Ordering::SeqCst);
+        0
     }
     fn refused(&self, _what: &'static str, _value: u32) {
         self.refused.fetch_add(1, Ordering::SeqCst);
@@ -36,8 +48,25 @@ extern "C" fn test_refused() -> u32 {
     HOST.refused.load(Ordering::SeqCst)
 }
 
+#[no_mangle]
+extern "C" fn test_chord_pushes() -> u32 {
+    HOST.pushes.load(Ordering::SeqCst)
+}
+
+#[no_mangle]
+extern "C" fn test_last_chord_count() -> u32 {
+    HOST.last_count.load(Ordering::SeqCst)
+}
+
+#[no_mangle]
+extern "C" fn test_last_chord_modal() -> u32 {
+    HOST.last_modal.load(Ordering::SeqCst)
+}
+
 extern "C" {
     fn focus_c_run() -> i32;
+    fn focus_chord_size() -> u32;
+    fn focus_chord_sample(out: *mut u8);
 }
 
 #[test]
@@ -47,4 +76,25 @@ fn the_header_drives_the_glue() {
         0,
         "the number of the C check that failed"
     );
+}
+
+/// The dkcontrols `Chord` is the C `dk_chord` of <dk/platform/ui.h>: the pool keeps a `CHORDS` list by pointer and reads it as `dk_chord`. A chord built from the roles has the bytes the header's struct has
+/// for the same key, with a different value in each of the five fields.
+#[test]
+fn a_chord_has_the_layout_of_dk_chord() {
+    use dkcontrols::{Chord, Control};
+    use dkrt_sdk::input::{INPUT_FLAG_DOWN, INPUT_FLAG_TAP};
+    let chord = Chord::group(
+        Control::Trig(2),
+        INPUT_FLAG_DOWN as u8,
+        INPUT_FLAG_TAP as u8,
+    );
+    assert_eq!(core::mem::size_of::<Chord>() as u32, unsafe {
+        focus_chord_size()
+    });
+    let mut c = vec![0u8; core::mem::size_of::<Chord>()];
+    unsafe { focus_chord_sample(c.as_mut_ptr()) };
+    let rust =
+        unsafe { core::slice::from_raw_parts((&chord as *const Chord).cast::<u8>(), c.len()) };
+    assert_eq!(rust, &c[..]);
 }

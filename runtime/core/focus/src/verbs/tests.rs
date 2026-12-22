@@ -2,6 +2,7 @@ use super::*;
 use crate::cells::CCell;
 use core::cell::{Cell as StdCell, RefCell};
 use core::mem::MaybeUninit;
+use dkcontrols::CellPage;
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_FLAG_DOWN, INPUT_KEY};
 use dkrt_sdk::{keys, rows};
 
@@ -14,6 +15,10 @@ const PEEK_BLOCKS: u32 = 4 * 1500;
 struct FakeHost {
     now: StdCell<u32>,
     refused: RefCell<Vec<(&'static str, u32)>>,
+    /// Every chord push the pool got: the list it would read at the pointer and `modal`.
+    pushes: RefCell<Vec<(Vec<dkcontrols::Chord>, bool)>>,
+    /// What the pool answers a push.
+    push_status: StdCell<i32>,
 }
 
 impl Host for FakeHost {
@@ -22,6 +27,20 @@ impl Host for FakeHost {
     }
     fn device(&self) -> u32 {
         DEVICE
+    }
+    fn set_view_chords(&self, _view: *mut u8, chords: *const u8, count: u32, modal: bool) -> i32 {
+        // what the pool reads: `count` chords of the `dk_chord` layout at `chords` (null with 0 for none)
+        let list = if count == 0 {
+            assert!(chords.is_null(), "the empty list is the null pointer");
+            Vec::new()
+        } else {
+            unsafe {
+                core::slice::from_raw_parts(chords.cast::<dkcontrols::Chord>(), count as usize)
+            }
+            .to_vec()
+        };
+        self.pushes.borrow_mut().push((list, modal));
+        self.push_status.get()
     }
     fn refused(&self, what: &'static str, value: u32) {
         self.refused.borrow_mut().push((what, value));
@@ -100,8 +119,9 @@ impl Rig {
 
     fn send(&mut self, event: CEvent) -> CRoute {
         let cells = self.cells();
+        let sources = Sources::new(&cells);
         let mut out = CRoute::default();
-        unsafe { route(&self.host, self.state(), &event, &cells, &mut out) };
+        unsafe { route(&self.host, self.state(), &event, &sources, &mut out) };
         out
     }
 
@@ -394,7 +414,8 @@ fn a_cells_component_without_cells_is_refused_and_an_unknown_component_too() {
     let id = rig.add(6);
     let state = rig.state();
     let mut out = CRoute::default();
-    unsafe { route(&rig.host, state, &turn(0, 1), core::ptr::null(), &mut out) };
+    let none = Sources::new(core::ptr::null());
+    unsafe { route(&rig.host, state, &turn(0, 1), &none, &mut out) };
     assert_eq!(out.handled, 0);
     assert_eq!(unsafe { peeked_cell(&rig.host, state, id + 1, 2) }, -1);
     assert_eq!(unsafe { cells_page(&rig.host, state, -1, 2) }, 0);
@@ -406,4 +427,110 @@ fn a_cells_component_without_cells_is_refused_and_an_unknown_component_too() {
             "dk_focus component"
         ]
     );
+}
+
+/// The chords of the focused component as the pool got them last, and whether it is modal.
+fn pushed(rig: &Rig) -> (Vec<dkcontrols::Chord>, bool) {
+    rig.host.pushes.borrow().last().expect("no push").clone()
+}
+
+#[test]
+fn an_empty_focus_pushes_the_empty_list_and_the_first_component_its_chords() {
+    let mut rig = Rig::new(detents(2));
+    rig.init();
+    assert_eq!(pushed(&rig), (vec![], false));
+    assert_eq!(rig.add(6), 0);
+    assert_eq!(pushed(&rig), (CellPage::CHORDS.to_vec(), false));
+    // a second component does not take the focus: nothing to push
+    rig.add(6);
+    assert_eq!(rig.host.pushes.borrow().len(), 2);
+    // init again is an empty focus again, and says so to the pool
+    rig.init();
+    assert_eq!(pushed(&rig), (vec![], false));
+}
+
+#[test]
+fn a_page_that_owns_its_page_key_pushes_the_list_with_that_key() {
+    let mut rig = Rig::new(detents(2));
+    rig.init();
+    rig.add(0);
+    let (list, _) = pushed(&rig);
+    assert_eq!(list.len(), CellPage::CHORDS.len() + 1);
+    assert_eq!(
+        list.last(),
+        Some(&dkcontrols::Chord::new(dkcontrols::Control::Page(0), 0, 0))
+    );
+}
+
+#[test]
+fn a_refused_push_is_logged_and_the_focus_stands() {
+    let mut rig = Rig::new(detents(2));
+    rig.host.push_status.set(-30);
+    rig.init();
+    assert_eq!(rig.add(6), 0, "the component is added");
+    assert_eq!(rig.refusals(), ["dk_focus chords"; 2]);
+    assert_eq!(rig.host.refused.borrow()[0].1, -30i32 as u32);
+    // the pool takes the next push
+    rig.host.push_status.set(0);
+    rig.init();
+    assert_eq!(rig.add(6), 0);
+    assert_eq!(rig.refusals().len(), 2);
+    assert_eq!(rig.send(turn(0, 1)).handled, 1);
+}
+
+/// Every verb that moves the focus pushes through the sink the glue builds: the chords of the new holder, and `modal` for a dialog.
+#[test]
+fn the_sink_pushes_every_change_of_the_focus_and_a_dialog_is_modal() {
+    use crate::chord_push::ChordPush;
+    use dkcontrols::{Component, ComponentId, DialogResult, Focus, ListCursor, TurnCurve};
+    let host = FakeHost::default();
+    let mut sink = ChordPush::new(&host, core::ptr::null_mut());
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    let list = Component::List(ListCursor::new(5, 3, 16, TurnCurve::placeholder()));
+    focus.add(list, &mut sink).unwrap();
+    focus
+        .add(Component::Dialog(DialogResult::confirm(false)), &mut sink)
+        .unwrap();
+    focus.focus_next(&mut sink).unwrap();
+    focus.focus_previous(&mut sink).unwrap();
+    focus.set(ComponentId::new(1), &mut sink).unwrap();
+    let list_chords = ListCursor::CHORDS.to_vec();
+    let dialog_chords = DialogResult::CONFIRM_CHORDS.to_vec();
+    assert_eq!(
+        *host.pushes.borrow(),
+        [
+            (vec![], false),
+            (list_chords.clone(), false),
+            (dialog_chords.clone(), true),
+            (list_chords, false),
+            (dialog_chords, true),
+        ]
+    );
+}
+
+#[test]
+fn a_sources_bundle_that_is_missing_or_too_small_is_refused_before_it_is_read() {
+    let mut rig = Rig::new(detents(2));
+    rig.init();
+    rig.add(6);
+    let state = rig.state();
+    let mut out = CRoute::default();
+    unsafe { route(&rig.host, state, &turn(0, 1), core::ptr::null(), &mut out) };
+    assert_eq!(out.handled, 0);
+    // a bundle of 4 bytes: only its `size` word exists, and no other field may be read
+    let small: u32 = 4;
+    unsafe {
+        route(
+            &rig.host,
+            state,
+            &turn(0, 1),
+            (&small as *const u32).cast(),
+            &mut out,
+        )
+    };
+    assert_eq!(out.handled, 0);
+    assert_eq!(rig.refusals(), ["dk_focus no src", "dk_focus src size"]);
+    assert_eq!(rig.host.refused.borrow()[1].1, 4);
+    // the call changed nothing: a good bundle turns the cell
+    assert_eq!(rig.send(turn(0, 1)).handled, 1);
 }

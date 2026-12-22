@@ -481,6 +481,10 @@
    "owner": "ts:tools/nx",
    "purpose": "Path to the patchkit binary used by the patched DSP startup and stereo proof device tests."
   },
+  "DIGI_PATCHKIT_TOOLS": {
+   "owner": "ts:tests/regression",
+   "purpose": "Path to the patchkit-tools binary for device tests that run `store dump` (default dist/patchkit-tools/patchkit-tools)."
+  },
   "DIGI_PEER_PROFILE": {
    "owner": "rust:packages/emulator",
    "purpose": "Set to 1 to add a profile of the peer CPU's frame handler to the panel_drive peer report."

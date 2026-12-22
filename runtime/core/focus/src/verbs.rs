@@ -1,6 +1,7 @@
 use crate::cells::{BadCell, CCellsView};
-use crate::route::{CEvent, CRoute};
-use crate::state::{FocusState, Unconnected};
+use crate::chord_push::ChordPush;
+use crate::route::{CEvent, CRoute, Sources};
+use crate::state::FocusState;
 use crate::{CCells, Host};
 use dkcontrols::{
     CellAction, CellPage, Cells, Component, ComponentAction, ComponentId, FocusError, NoCells,
@@ -30,7 +31,7 @@ pub unsafe fn add_cells<H: Host>(
     own_page_key: u32,
     cells: *const CCells,
 ) -> i32 {
-    let Some(focus) = FocusState::open(host, focus) else {
+    let Some((focus, view)) = FocusState::open(host, focus) else {
         return NONE;
     };
     let Some(cells) = cells.as_ref() else {
@@ -46,11 +47,11 @@ pub unsafe fn add_cells<H: Host>(
         host.refused("dk_focus page key", own_page_key);
         return NONE;
     };
-    let view = CCellsView::new(host, cells);
-    if let Err(bad) = view.check() {
+    let cells = CCellsView::new(host, cells);
+    if let Err(bad) = cells.check() {
         return refuse_cell(host, bad);
     }
-    match focus.add_cells(page, &view, &mut Unconnected) {
+    match focus.add_cells(page, &cells, &mut ChordPush::new(host, view)) {
         Ok(id) => id.index() as i32,
         Err(FocusError::BadCell(index)) => {
             host.refused("dk_cell range", index as u32);
@@ -69,15 +70,17 @@ fn refuse_cell<H: Host>(host: &H, bad: BadCell) -> i32 {
     NONE
 }
 
-/// `dk_focus_route`: offer `event` to the focused component. `out` is filled on every call; `handled` 0 when the module's own handler is next.
+/// `dk_focus_route`: offer `event` to the focused component. `out` is filled on every call; `handled` 0 when the module's own handler is next. `sources` is what the module's memory gives the
+/// kind of component that has the focus (the cells of a cells component); a source the focused component needs and the bundle lacks is refused, as is a bundle that is null or smaller than the
+/// first version.
 ///
 /// # Safety
-/// `focus`, `event`, `cells` and `out` are null (refused) or valid for the call.
+/// `focus`, `event`, `sources` and `out` are null (refused) or valid for the call.
 pub unsafe fn route<H: Host>(
     host: &H,
     focus: *mut FocusState,
     event: *const CEvent,
-    cells: *const CCells,
+    sources: *const Sources,
     out: *mut CRoute,
 ) {
     let Some(out) = out.as_mut() else {
@@ -85,7 +88,10 @@ pub unsafe fn route<H: Host>(
         return;
     };
     *out = CRoute::unhandled();
-    let (Some(focus), Some(event)) = (FocusState::open(host, focus), event.as_ref()) else {
+    let (Some((focus, _)), Some(event)) = (FocusState::open(host, focus), event.as_ref()) else {
+        return;
+    };
+    let Some(sources) = Sources::read(host, sources) else {
         return;
     };
     let Some(event) = event.control_event() else {
@@ -95,7 +101,7 @@ pub unsafe fn route<H: Host>(
         .focused()
         .and_then(|id| focus.get(id))
         .is_some_and(|c| matches!(c, Component::Cells(_)));
-    let view = match (on_cells, cells.as_ref()) {
+    let view = match (on_cells, sources.cells().as_ref()) {
         (true, Some(cells)) => Some(CCellsView::new(host, cells)),
         (true, None) => {
             host.refused("dk_focus no cells", 1);
@@ -133,7 +139,7 @@ unsafe fn cells_component<'a, H: Host>(
     focus: *mut FocusState,
     component: i32,
 ) -> Option<&'a CellPage> {
-    let focus = FocusState::open(host, focus)?;
+    let (focus, _) = FocusState::open(host, focus)?;
     let id = u8::try_from(component).ok().map(ComponentId::new);
     match id.and_then(|id| focus.get(id)) {
         Some(Component::Cells(page)) => Some(page),
