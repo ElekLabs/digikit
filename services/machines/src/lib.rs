@@ -24,7 +24,6 @@ mod click_ids;
 pub mod declared;
 pub mod device_profile;
 pub mod dsp;
-mod feel;
 pub mod guard;
 pub mod held_keys;
 pub mod info;

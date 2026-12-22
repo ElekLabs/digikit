@@ -95,7 +95,9 @@ impl Rig {
                 .map(|(_, dko)| dko)
         };
         let (capture, hook) = (object("key-capture")?, object("key-walk")?);
-        let capture = link::link(capture, BASE, &BTreeMap::new()).unwrap();
+        // the capture's full-store log is the runtime's `dk_log_event`; these walks never fill the store, so only its address is bound
+        let log = BTreeMap::from([("dk_log_event".to_string(), 0x8100u64)]);
+        let capture = link::link(capture, BASE, &log).unwrap();
         // the hook is placed behind the capture and sees its exports by name, as the image link gives them
         let hook_base =
             (BASE + capture.image.len() as u64 + capture.bss_size).next_multiple_of(0x100);

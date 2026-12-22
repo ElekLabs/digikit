@@ -2,7 +2,7 @@
 
 A module declares its machines, parameters and pages with builder calls in `init`, so nothing in the repository lists them. The
 runtime's `MODULE_COMMIT` event names the record block it wrote; `tools/devtools/commit_records.ts` boots a device, reads that block from
-emulator memory and decodes it with `patchkit records --json` (the one decoder of the record format). This file runs that tool and turns its
+emulator memory and decodes it with `patchkit records --json`, `patchkit-tools records --problems` judges it (the one decoder of the record format). This file runs that tool and turns its
 output into what the callers need:
 
   * `committed(mid, device)`: the decoded records of module MID on DEVICE;
@@ -34,6 +34,7 @@ def committed(
     device: str,
     dkm: Path,
     patchkit: str,
+    patchkit_tools: str,
     binary: str | None = None,
     debug_dkm: Path | None = None,
     services: list[Path] | None = None,
@@ -42,7 +43,7 @@ def committed(
     DEBUG_DKM is the packed debug module the device boots with; without it the tool reads `dist/modules/<device>/debug.dkm`.
     SERVICES are the files the module needs on the card: the packed `.dks` files go to `services/<name>.dks` and a `.dkport` file to `ports/<name>.dkport`."""
     cmd = [
-        "node", CLI, "--device", device, "--module", mid, "--dkm", str(dkm), "--patchkit", patchkit,
+        "node", CLI, "--device", device, "--module", mid, "--dkm", str(dkm), "--patchkit", patchkit, "--patchkit-tools", patchkit_tools,
         *(["--binary", binary] if binary else []),
         *(["--debug-dkm", str(debug_dkm)] if debug_dkm else []),
         *[a for s in services or [] for a in (("--port", str(s)) if s.suffix == ".dkport" else ("--service", str(s)))],

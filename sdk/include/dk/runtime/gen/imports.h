@@ -823,7 +823,7 @@ uint32_t dk_debug_speed_flags(uint32_t clear, uint32_t set);
  * @param vp the caller's dk_sample_viewport, any bytes
  * @return 0, or DK_SAMPLE_VIEWPORT_E_NULL (-1) for a null pointer (the runtime logs it once,
  * VIEWPORT_REFUSED)
- * @since runtime 0.20.1
+ * @since runtime 0.20.4
  * @note Context: any.
  */
 int32_t dk_sample_viewport_init(void *vp);
@@ -839,7 +839,7 @@ int32_t dk_sample_viewport_init(void *vp);
  * @return 0, or a negative cause and nothing changed: DK_SAMPLE_VIEWPORT_E_NULL (-1), E_UNINIT (-2)
  * the state was not given to dk_sample_viewport_init, E_VERSION (-3) the state is of a newer
  * layout. The runtime logs each cause once (VIEWPORT_REFUSED).
- * @since runtime 0.20.1
+ * @since runtime 0.20.4
  * @note Context: any.
  */
 int32_t dk_sample_viewport_enter(void *vp, const void *input);
@@ -858,7 +858,7 @@ int32_t dk_sample_viewport_enter(void *vp, const void *input);
  * @param out a dk_sample_viewport_out written with the view: window (a dk_frame_window: first,
  * span, columns), end_active, ratio_q8, word_per_column
  * @return 0, or a negative cause as for dk_sample_viewport_enter
- * @since runtime 0.20.1
+ * @since runtime 0.20.4
  * @note Context: any.
  */
 int32_t dk_sample_viewport_sync(void *vp, const void *input, void *out);
@@ -875,7 +875,7 @@ int32_t dk_sample_viewport_sync(void *vp, const void *input, void *out);
  * @param vp an initialised dk_sample_viewport
  * @param delta zoom steps, positive to zoom in
  * @return 0, or a negative cause as for dk_sample_viewport_enter
- * @since runtime 0.20.1
+ * @since runtime 0.20.4
  * @note Context: any.
  */
 int32_t dk_sample_viewport_zoom(void *vp, int32_t delta);
@@ -888,7 +888,7 @@ int32_t dk_sample_viewport_zoom(void *vp, int32_t delta);
  * @param frames the sample length in frames
  * @param word the stored START or END word, 0 to 0x7f00
  * @return the frame, 0 to frames
- * @since runtime 0.20.1
+ * @since runtime 0.20.4
  * @note Context: any.
  */
 uint32_t dk_frame_window_frame_of_word(uint32_t frames, uint32_t word);
@@ -914,7 +914,7 @@ uint32_t dk_frame_window_frame_of_word(uint32_t frames, uint32_t word);
  * @param frame the frame, written on 0 and 1 (not on a negative status); may be null
  * @param slot the module's slot, written on 0 and 1 (not on a negative status); may be null
  * @return 1 sounding, 0 silent, a negative DK_PLAYHEAD_* status
- * @since runtime 0.20.1
+ * @since runtime 0.20.4
  * @note Context: ui.
  */
 int32_t dk_playhead_position(uint32_t track, uint32_t *frame, uint32_t *slot);
@@ -926,7 +926,7 @@ int32_t dk_playhead_position(uint32_t track, uint32_t *frame, uint32_t *slot);
  * See \<dk/platform/playhead.h\>.
  *
  * @param track the track, 0 to 15, or negative for none
- * @since runtime 0.20.1
+ * @since runtime 0.20.4
  * @note Context: ui.
  */
 void dk_playhead_select(int32_t track);

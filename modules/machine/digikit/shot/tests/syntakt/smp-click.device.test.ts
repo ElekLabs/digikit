@@ -4,7 +4,7 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewChanged, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';

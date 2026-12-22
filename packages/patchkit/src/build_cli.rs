@@ -60,9 +60,10 @@ pub fn module_dirs(root: &Path, rest: &[String]) -> Result<Vec<PathBuf>> {
 }
 
 pub fn build(root: &Path, rest: &[String]) -> Result<()> {
-    const KNOWN: [&str; 10] = [
+    const KNOWN: [&str; 11] = [
         "--check",
         "--check-hash",
+        "--keys",
         "--force",
         "--define",
         "--out",
@@ -90,6 +91,17 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
                 name.clone(),
                 if ok { "unchanged" } else { "needs build" }.into(),
             );
+        }
+        println!("{}", serde_json::Value::Object(m));
+        return Ok(());
+    }
+    if has("--keys") {
+        // path of each core object (repository-relative) to the hash of its sources now, null where it cannot be computed here
+        let mut m = serde_json::Map::new();
+        for (_, d) in &dirs {
+            for (path, key) in build::object_keys::module_keys(root, d)? {
+                m.insert(path, key.map_or(serde_json::Value::Null, Into::into));
+            }
         }
         println!("{}", serde_json::Value::Object(m));
         return Ok(());
@@ -127,45 +139,52 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// `build --check-hash`: each committed core object's sidecar against the hash of the sources now, with no compiler (`build::hashcheck`).
-/// ColdFire C and assembly objects are not judged here (their hash reads the compiler); `build --check` does that.
+/// `build --check-hash`: the hash of the sources of each core object now against the index of the merge base with main, with no compiler
+/// (`build::hashcheck`). A changed hash is the change of this branch (CI builds it): it is listed, not an error. ColdFire C and assembly
+/// objects are not judged here (their hash reads the compiler). Never fails for a missing index.
 fn check_hash(root: &Path, dirs: &[(String, PathBuf)]) -> Result<()> {
     use build::hashcheck::{Verdict, check_module};
-    let (mut judged, mut skipped, mut bad) = (0, 0, vec![]);
+    let store = patchkit::objstore::Store::for_dir(root).ok_or_else(|| {
+        Error("--check-hash needs a git repository with the objects store".into())
+    })?;
+    // a listing only: with no index to compare with (a push to main before its publish) nothing is listed, and nothing fails
+    let index = match store.base_index() {
+        Ok(i) => i,
+        Err(e) => {
+            println!("check-hash: no objects index to compare with: {e}");
+            return Ok(());
+        }
+    };
+    let base: std::collections::BTreeMap<String, String> = index
+        .objects
+        .iter()
+        .map(|(p, e)| (p.clone(), e.source_sha256.clone()))
+        .collect();
+    let (mut same, mut skipped, mut changed) = (0, 0, vec![]);
     for (name, d) in dirs {
-        for c in check_module(root, d)? {
+        for c in check_module(root, d, &base)? {
             match c.verdict {
                 None => skipped += 1,
-                Some(Verdict::Current) => judged += 1,
-                Some(v) => {
-                    judged += 1;
-                    let why = match v {
-                        Verdict::Stale { want, have } => {
-                            format!("sidecar names {have}, sources hash to {want}")
-                        }
-                        Verdict::NoSidecar { want } => {
-                            format!("no sidecar, sources hash to {want}")
-                        }
-                        Verdict::Current => unreachable!(),
-                    };
-                    bad.push(format!("{name}: {}: {why}", c.path));
+                Some(Verdict::Current) => same += 1,
+                Some(Verdict::Stale { want, have }) => changed.push(format!(
+                    "{name}: {}: {have} in the index, {want} now",
+                    c.path
+                )),
+                Some(Verdict::NoSidecar { want }) => {
+                    changed.push(format!("{name}: {}: new, {want}", c.path))
                 }
             }
         }
     }
-    for b in &bad {
-        eprintln!("stale: {b}");
+    for c in &changed {
+        println!("changed: {c}");
     }
     println!(
-        "{judged} object(s) judged by source hash, {} stale, {skipped} ColdFire C/asm object(s) left to build --check",
-        bad.len()
+        "{same} object(s) unchanged since {}, {} changed (judged by source hash), {skipped} ColdFire C/asm object(s) left to build --check",
+        index.commit,
+        changed.len()
     );
-    if bad.is_empty() {
-        return Ok(());
-    }
-    Err(Error(
-        "committed objects are stale: rebuild them with `patchkit build --tree runtime` or `--tree services` (a module: `patchkit build MODULE`) and commit the sidecars".into(),
-    ))
+    Ok(())
 }
 
 /// `patchkit lines MODULE... [--device D] --out DIR` and `patchkit lines --plan PLAN... --out DIR` (the library is `build::module_lines`).
@@ -200,7 +219,10 @@ fn isa_check_file(file: &str) -> Result<Option<u32>> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     if file.ends_with(".json") {
-        let o = Dko::parse(&patchkit::dko::read_object(Path::new(file))?)?;
+        let o = Dko::parse(&patchkit::dko::read_object_with(
+            Path::new(file),
+            &build::object_keys::BuildKeys::new(),
+        )?)?;
         if o.arch != "cf" {
             return Ok(None);
         }
@@ -268,7 +290,8 @@ pub fn dko(rest: &[String]) -> Result<()> {
         };
     }
     let file = &files[0];
-    let text = patchkit::dko::read_object(Path::new(file))?;
+    let text =
+        patchkit::dko::read_object_with(Path::new(file), &build::object_keys::BuildKeys::new())?;
     let o = Dko::parse(&text)?;
     if cmd == Some("isa-digest") {
         println!("{}", o.isa_digest()?);

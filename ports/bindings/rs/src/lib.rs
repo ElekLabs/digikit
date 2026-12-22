@@ -1575,7 +1575,7 @@ pub mod view {
     }
 
     unsafe extern "C" {
-        /// The literal queue address of the UI loop's `pea <queue>` (the boot hook peeks the queue for a held safe-mode key).
+        /// The literal queue address of the UI loop's `pea <queue>` (the boot hook reads only the queue's count and mask, never its records; finding 220).
         #[link_name = "cf.view.site.ui_loop.queue_lit"]
         pub static UI_LOOP_QUEUE_LIT: u8;
     }

@@ -8,7 +8,7 @@ import { stepWithProgress } from '@digi/test-support/device';
 import { describe, expect, test } from 'vitest';
 import { withSession } from '../device/session-handle.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
-import { optInPatchkit } from './patchkit.ts';
+import { optInPatchkit } from './patchkit-opt-in.ts';
 
 const binary = process.env.DIGI_STEREO_PROOF_EMUD;
 const patchkit = optInPatchkit();

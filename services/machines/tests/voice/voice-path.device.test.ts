@@ -12,7 +12,7 @@ import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';

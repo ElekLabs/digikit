@@ -1,0 +1,53 @@
+/* The one check of a style that crosses into the system package (docs/design/design-system.md section 16, "Where component code lives"). A style struct starts with its `size` in bytes, written
+   by its `_stock()` constructor. The package reads the first `size` bytes and takes every field beyond them from the stock style, so a module built against an older, smaller struct keeps
+   working. A `size` below the first version's size (the struct was not made by its constructor) is refused loudly and the call draws nothing: on the device the package logs it (a warning
+   event with the struct's name and its `size` as value), in a hosted build (the host stories and tests) it aborts. The check runs once per draw call, not per cell. Private to this module's C files. */
+#ifndef DK_UI_COMPONENTS_H
+#define DK_UI_COMPONENTS_H
+#include <stdint.h>
+#include <dk/platform/canvas.h>
+#include <dk/ui/components/param_row.h>
+#if __STDC_HOSTED__
+#include <stdlib.h>
+#else
+/* defined by the package (runtime/core/src/rs/src/package/ui_components.rs): appends a warning event with the first 16 characters of `what` and `value` to the runtime's log */
+void dk_ui_style_refused(const char *what, uint32_t value);
+#endif
+
+/** Draws one cell with an already resolved style (private: the row and the page resolve once per call, the cell imports resolve their own). */
+void dk_param_cell_draw_resolved(const dk_canvas *c, const dk_param_cell *cell,
+                                 dk_param_picture_fn *picture, const void *picture_arg,
+                                 const dk_glyph *knob, const dk_param_row_style *style);
+
+/** Fills `out` (`full` bytes, already holding the stock style) from `style` (whose first member is its `uint32_t size`): the first `min(size, full)` bytes come from the caller, the rest stay stock.
+ *  @return 1 when the style is usable; 0 after the loud refusal, when its `size` is below `min` (the first version's size). */
+static inline int dk_ui_style_load(void *out, uint32_t full, const void *style, uint32_t min,
+                                   const char *name)
+{
+    uint32_t size = *(const uint32_t *)style, n = size < full ? size : full;
+    const uint8_t *s = (const uint8_t *)style;
+    uint8_t *d = (uint8_t *)out;
+    if (size >= min) {
+        for (uint32_t i = 0; i < n; i++)
+            d[i] = s[i];
+        return 1;
+    }
+#if __STDC_HOSTED__
+    (void)name;
+    abort(); /* a style struct was not made by its _stock() constructor */
+#else
+    dk_ui_style_refused(name, size);
+#endif
+    return 0;
+}
+
+/** The style of a draw call, resolved once: `style` NULL is the stock style; else its first `size` bytes over the stock one.
+ *  @return 1 when `out` holds the style to draw with; 0 after the loud refusal (draw nothing). */
+static inline int dk_ui_row_style_resolve(dk_param_row_style *out, const dk_param_row_style *style)
+{
+    *out = dk_param_row_style_stock();
+    return !style ||
+           dk_ui_style_load(out, sizeof *out, style, DK_PARAM_ROW_STYLE_SIZE_V1, "param_row_style");
+}
+
+#endif

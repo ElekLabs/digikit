@@ -35,12 +35,13 @@ src/actions/      `Action` (an action of a loaded module) and `ActionRegistry` (
 src/bindings/     `KeyBindings` (the key pairs of the modules' bindings: `bind`, `unbind`, `resolve`; the first owner of clashing keys keeps the binding; a binding's `on` and `off` are
                   `ModuleCallback`s (svc-rt), fired by the UI pass through `CoreApi::call_module`, so they run as their module) and `BindingLayers` (which keys an action has, resolved through an
                   ordered list of layers: today the module default alone)
-src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `end_owner`), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`)
+src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `end_owner`), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`), `Precedence` (what may fire at a press: a modal page, the focused control's chords, the page's bindings, then the global ones; docs/plans/shortcuts.md 8.8c)
+src/page/         `TopPage`: the module page on top, as core/ui answers it (`ui_scope_info`); the file's `KeyRoutine::top_page` asks for it, once per press that could complete a binding
 (dkrt-sdk) key_range.rs  `KeyRange`: the press keys of a binding (first key and count); the one range rule (`contains`, `overlaps`, `is_valid`)
 (dkrt-sdk) key_pair.rs   `KeyPair`: the hold key with its press range; the one clash rule (same hold key, shared press key)
 src/lib.rs        docs, `mod` and `pub use` only
 dks/              the service file: `lib.rs` (the `service!` call: parts `Tick` and `Query`, no record kind, no export but the resident query), `key_routine.rs` (the key routine's address)
-tests/            host tests over `FakeCore`: `state.rs` (owner logic), `module_tables.rs`, `action_registry.rs`, `key_bindings.rs`, `chord_matcher.rs`, `attach.rs` (attach, detach, reload, clash and
+tests/            host tests over `FakeCore`: `state.rs` (owner logic), `module_tables.rs`, `action_registry.rs`, `key_bindings.rs`, `chord_matcher.rs`, `page_scopes.rs` (page-scoped shortcuts: on top, covered, modal, the focused control's chords, clashes per scope), `attach.rs` (attach, detach, reload, clash and
                   fire over the tables of a module), `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `stubs/` (the `dkc_*` imports as host functions); device test in `tests/device`.
                   `contract.rs` and `file.rs` compile `dks/src/lib.rs` into the test by path (the file has its own cargo workspace, so it cannot be a dependency)
 ```
@@ -68,7 +69,7 @@ What goes where (copy this split):
 - An owner that needs device-only SDK functions (calls that exist only on the ColdFire) is `Owner<H: Host>` in the service crate: `Host` is a trait of the crate that names those
   calls, the file in `dks/` implements it with the real calls and the crate's tests implement it with a fake. The trait impl for a foreign type has to sit where the type or the trait
   is local (Rust orphan rule), so the real host lives in `dks/` and the fake in `tests/`; `services/project` is the example (`Project<H>`, `DkHost` in `dks/src/glue/host.rs`).
-- A provider with no record kinds has no `src/records.rs` and no `pub mod records`/`slots` (`patchkit service-check` accepts it when the manifest gives it no kind and `service!` uses
+- A provider with no record kinds has no `src/records.rs` and no `pub mod records`/`slots` (`patchkit-tools service-check` accepts it when the manifest gives it no kind and `service!` uses
   `parts = [...]`): its parts (`Dsp`, `Tick`, ...) sit beside the owner, and `service!` takes `&[]` for the kinds. A provider with kinds keeps `records.rs`, `pub mod records` and
   `&KINDS_<NAME>`. A provider with no `provided` imports leaves out `exports`: `service!(Owner, "name", &[], parts = [...], hooks = [...], fills = [...])`.
 - Tests: logic in `state.rs` over `Shortcuts::new()` or `Provider::start_in`; the loader's walk (attach, detach, reload) in `attach.rs` over one owner per test and a `FakeCore` with the module's exports and image bytes; the shared
@@ -117,12 +118,12 @@ Steps for a new service:
 
 1. The owner file `src/<name>.rs`: private state, `Provider` (`start_in`, `detach`) and the other parts in one `impl` block each.
 2. The parts the owner adopts (`Records`, `Ticker`, ...), listed once in the `service!` call.
-3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit records --check`. A service that reads tables a module declares
+3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit-tools records --problems`. A service that reads tables a module declares
    (as this one does) needs none: it reads them in `Provider::attach` through `CoreApi::header_items`.
 4. `src/builder.rs` when modules call a builder function that must reach the owner: `wrapper = "builder"` in `sdk/decl` and a hand-written export in `dks/src/builder.rs`.
 5. The service file in `dks/`: `service!`, hooks and exports reach the owner through `DK_SVC_OWNER.with(...)`; answer "no service" on `None`.
 6. The contract test through `provider_contract`, with fixture functions reaching the owner via `dkrt_test_support::subject`; state and attach tests beside it.
-7. `patchkit service-check` on the file, then `patchkit objdiff` against the old object (explain every differing function; compare section sizes).
+7. `patchkit-tools service-check` on the file, then `patchkit objdiff` against the old object (explain every differing function; compare section sizes).
 
 How it works:
 

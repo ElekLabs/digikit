@@ -11,7 +11,7 @@ import { moduleArtifact } from './module-artifact.ts';
 import { liveProtocol } from './protocol.ts';
 import { linkedRuntimeNeed, runtimeVersion } from './upload-kit.ts';
 import type { RuntimePlan } from './runtime-plan.ts';
-import { optInPatchkit } from './patchkit.ts';
+import { optInPatchkit } from './patchkit-opt-in.ts';
 import { expectPollEmulated } from './waits.ts';
 
 const root = repoRoot();

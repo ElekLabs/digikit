@@ -72,7 +72,14 @@ message UiOpenRefused {
 // A call of the sample viewport (`dk_sample_viewport_*`, <dk/ui/controls/sample_viewport.h>) was refused (error level, once for each cause). `cause`: 1 a null pointer, 2 the state was never given to
 // `dk_sample_viewport_init`, 3 the state was written by a newer layout than this runtime knows. `call`: 1 init, 2 enter, 3 sync, 4 zoom.
 message ViewportRefused {
-  option (dk.log_id) = 82;
+  option (dk.log_id) = 83;
   uint32 cause = 1;
   uint32 call = 2;
+}
+
+// core/input's store of dropped key releases was full when the button decoder dropped one more (every slot waited for the UI task), so that release is lost and its key stays stale (counted at its next
+// press). Logged once, when the UI task first sees it; `lost` is the count of lost releases then (the full count is `input_keys_info`).
+message DroppedReleaseLost {
+  option (dk.log_id) = 77;
+  uint32 lost = 1;
 }

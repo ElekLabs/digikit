@@ -12,6 +12,7 @@
 #include <dk/ui/components/selection_block.h>
 #include <dk/ui/layout/browser_window.h>
 #include <dk/ui/layout/list_area.h>
+#include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/browser_list.h>
 
 /** One item of a browser list. */
@@ -22,7 +23,45 @@ typedef struct dk_browser_item {
     const dk_glyph *
         mark; /**< a glyph before the compact row's name (a check mark); NULL for none (the style's text column leaves its room) */
     const char *tag; /**< the compact row's text at its right edge (a short kind); NULL for none */
+    int32_t
+        header; /**< nonzero: a group header (a module's name over its rows), not an item: the row shows only `name` and a rule, never `left`, `right`, `mark` or `tag`, and the cursor never rests on it (`dkcontrols::ListCursor::select_over`). Set by `dk_browser_item_header`, never by hand. */
 } dk_browser_item;
+
+/**
+ * A normal row (an item): the five texts and the mark, `header` zero. The one way to fill an item field by field on the stack: a `dk_browser_item` declared and then set member by
+ * member holds whatever the stack held in the members not set, and a stray nonzero `header` turns the row into a header the cursor cannot rest on.
+ * @param left the compact row's bank and slot (the block's top line at the left); NULL for none
+ * @param name the item's name
+ * @param right the block's top line at the right; NULL for none
+ * @param mark a glyph before the compact row's name; NULL for none
+ * @param tag the compact row's text at its right edge; NULL for none
+ * @return the item
+ */
+static inline dk_browser_item dk_browser_item_make(const char *left, const char *name,
+                                                   const char *right, const dk_glyph *mark,
+                                                   const char *tag)
+{
+    dk_browser_item it = {0};
+    it.left = left;
+    it.name = name;
+    it.right = right;
+    it.mark = mark;
+    it.tag = tag;
+    return it;
+}
+
+/**
+ * A group header: `name` and a rule, every other member zero, `header` set.
+ * @param name the group's name (a module's name)
+ * @return the header row
+ */
+static inline dk_browser_item dk_browser_item_header(const char *name)
+{
+    dk_browser_item it = {0};
+    it.name = name;
+    it.header = 1;
+    return it;
+}
 
 /** What a browser list shows. */
 typedef struct dk_browser_view {
@@ -97,6 +136,30 @@ static inline dk_browser_list_style dk_browser_list_style_checks(void)
 
 enum { DK_BROWSER_ROWS_MAX = 16 /* the compact rows one list draws, the most */ };
 
+/* Internal to dk_browser_list_draw, not API: a group header's row in its own box: the name cut by whole characters to the row's text room, then a one pixel rule across what is left to the right margin (the design system's list style has no stock header to follow: the stock's grouped list, GroupedModDestListView, names its group in a side column instead). */
+static inline void dk_browser_list_header_row(const dk_canvas *c, const dk_browser_item *it,
+                                              const dk_browser_list_style *style)
+{
+    char line[DK_SUB_TEXT_MAX + 1];
+    int32_t room = (int32_t)c->width - 2 * style->row.text_x, w, from;
+    uint32_t n = dk_text_append(line, 0, DK_SUB_TEXT_MAX, it->name, DK_SUB_TEXT_MAX);
+    c->fill_rect(c, 0, 0, (int32_t)c->width - 1, style->row.height - 1, 0);
+    dk_text_fit(c, line, n, room);
+    c->text(c, style->row.text_x, style->row.text_y, line);
+    w = line[0] ? c->text_width(c, line) : 0;
+    from = style->row.text_x + w + DK_BROWSER_HEADER_GAP;
+    if (from <= (int32_t)c->width - style->row.text_x - 1)
+        c->fill_rect(c, from, style->row.text_y + DK_BROWSER_HEADER_RULE_Y,
+                     (int32_t)c->width - style->row.text_x - 1,
+                     style->row.text_y + DK_BROWSER_HEADER_RULE_Y, 1);
+}
+
+/* Internal to dk_browser_list_draw, not API: the text of a column of the rows' aligned columns (the bank and slot, the tag): a header has none. */
+static inline const char *dk_browser_list_column(const char *text, const dk_browser_item *it)
+{
+    return it->header ? 0 : text;
+}
+
 /* Internal to dk_browser_list_draw, not API: one compact row in its own box: the mark, the bank and slot in a column of `left_w` and the gap (a style with `row_left`), the name in the flex column, the gap and the tag in a column of `tag_w` (when a row shown has one). */
 static inline void dk_browser_list_row(const dk_canvas *c, const dk_browser_item *it,
                                        int32_t left_w, int32_t tag_w,
@@ -106,6 +169,10 @@ static inline void dk_browser_list_row(const dk_canvas *c, const dk_browser_item
     dk_column_cell cell[3];
     dk_column_row_view view;
     uint32_t n = 0;
+    if (it->header) {
+        dk_browser_list_header_row(c, it, style);
+        return;
+    }
     if (style->row_left) {
         spec[n].rule = DK_COLUMN_FIXED;
         spec[n].width = left_w;
@@ -193,16 +260,21 @@ static inline void dk_browser_list_draw(const dk_canvas *c, const dk_browser_vie
     above_fit = dk_layout_browser_above_fit(style->above_y, style->row.pitch, text_h);
     below_fit = dk_layout_browser_below_fit(style->below_y, style->row.pitch, (int32_t)c->height);
     win = dk_layout_browser_window(view->count, view->cursor, above_fit, below_fit);
-    dk_scrollbar_draw(&bar.canvas, win.cursor, win.above + 1 + win.below, view->count,
+    /* the rows that fit, not the rows drawn: the stock's thumb keeps its size at every cursor (finding 210 section 3) */
+    dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit, view->count,
                       &style->scrollbar);
     /* the bank and slot column and the tag column are as wide as the widest of the rows shown, so the names line up */
     for (k = 1; k <= win.above && n < DK_BROWSER_ROWS_MAX; k++) {
-        lefts[n] = view->items[win.cursor - k].left;
-        tags[n++] = view->items[win.cursor - k].tag;
+        lefts[n] =
+            dk_browser_list_column(view->items[win.cursor - k].left, &view->items[win.cursor - k]);
+        tags[n++] =
+            dk_browser_list_column(view->items[win.cursor - k].tag, &view->items[win.cursor - k]);
     }
     for (k = 1; k <= win.below && n < DK_BROWSER_ROWS_MAX; k++) {
-        lefts[n] = view->items[win.cursor + k].left;
-        tags[n++] = view->items[win.cursor + k].tag;
+        lefts[n] =
+            dk_browser_list_column(view->items[win.cursor + k].left, &view->items[win.cursor + k]);
+        tags[n++] =
+            dk_browser_list_column(view->items[win.cursor + k].tag, &view->items[win.cursor + k]);
     }
     left_w = dk_layout_widest_text(&list.canvas, lefts, n);
     tag_w = dk_layout_widest_text(&list.canvas, tags, n);

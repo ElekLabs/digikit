@@ -3174,8 +3174,8 @@ impl Emulator {
                 return;
             }
         }
-        if watched && self.midi.usb.enabled {
-            self.observe_usb_tx(pc);
+        if watched {
+            self.observe_executing(pc);
         }
         self.bus.clear();
         self.bus.current_pc = pc;
@@ -3290,9 +3290,14 @@ impl Emulator {
         }
     }
 
-    fn observe_marks(&mut self, pc: u32) {
+    /// The guest is about to execute the instruction at `pc`: the one place for what counts an execution, run after the step's
+    /// interrupt deliveries. The top of the step (`observe_marks`) cannot count it: an interrupt that takes the step over makes the task
+    /// resume at the same PC, and the arrival would be seen twice (finding 139). A host hook that replaces the instruction (the flash
+    /// and soft-float calls, below this) is counted here as before; a host call injected at the PC (`host_observers`) returns earlier
+    /// and is counted when the instruction runs.
+    fn observe_executing(&mut self, pc: u32) {
         if self.midi.usb.enabled {
-            self.observe_usb(pc);
+            self.observe_usb_tx(pc);
         }
         if !self.spans.is_empty() {
             self.spans.observe(pc, self.cpu.icount);
@@ -3318,6 +3323,12 @@ impl Emulator {
             let entry = self.probe_rets.entry((pc, ret, arg)).or_insert((0, 0));
             entry.0 += 1;
             entry.1 = self.cpu.icount;
+        }
+    }
+
+    fn observe_marks(&mut self, pc: u32) {
+        if self.midi.usb.enabled {
+            self.observe_usb(pc);
         }
         if pc == self.task_create {
             self.task_create_hits += 1;
@@ -6937,14 +6948,10 @@ mod tests {
         assert!(plain.accesses.is_empty());
     }
 
-    /// A send is recorded when its first instruction executes, not when the PC arrives: an interrupt that takes the step over (the peer's
-    /// frame, the USB hand-over) makes the task resume at the same PC later, and the arrival used to be seen twice (finding 139).
-    #[test]
-    fn a_transmit_call_that_an_interrupt_preempts_is_recorded_once() {
+    /// A guest function at `base` (`bra.s *`) and a queued USB hand-over whose interrupt takes the step at `base` over. `None` without firmware.
+    fn usb_preempt_rig() -> Option<(Emulator, u32)> {
         // a device with a peer CPU: its constructor sets the clock rate the other tests of that device read
-        let Some(syx) = peer_cpu_firmware() else {
-            return;
-        };
+        let syx = peer_cpu_firmware()?;
         let mut emu = Emulator::new(&syx, None).unwrap();
         let base = 0x47e8_b000u32;
         emu.bus.board.map_zeroed_ram_page(base & !0xf_ffff).unwrap();
@@ -6964,13 +6971,25 @@ mod tests {
             .usb
             .queue
             .push_back(crate::midi::UsbItem::Midi(vec![0xf0, 0xf7]));
-        emu.rebuild_watch();
-        let arrive = |emu: &mut Emulator| {
-            emu.cpu.pc = base;
-            emu.cpu.sr = 0x2000;
-            emu.cpu.a[7] = base + 0x800;
+        Some((emu, base))
+    }
+
+    /// The task arrives at `base` (or resumes there) with the call frame on its stack.
+    fn arrive_at(emu: &mut Emulator, base: u32) {
+        emu.cpu.pc = base;
+        emu.cpu.sr = 0x2000;
+        emu.cpu.a[7] = base + 0x800;
+    }
+
+    /// A send is recorded when its first instruction executes, not when the PC arrives: an interrupt that takes the step over (the peer's
+    /// frame, the USB hand-over) makes the task resume at the same PC later, and the arrival used to be seen twice (finding 139).
+    #[test]
+    fn a_transmit_call_that_an_interrupt_preempts_is_recorded_once() {
+        let Some((mut emu, base)) = usb_preempt_rig() else {
+            return;
         };
-        arrive(&mut emu);
+        emu.rebuild_watch();
+        arrive_at(&mut emu, base);
         emu.step_once();
         assert!(
             emu.midi.usb.active.is_some(),
@@ -6979,10 +6998,52 @@ mod tests {
         assert!(emu.take_usb_out().is_empty(), "nothing executed yet");
         // the task resumes at the same PC
         emu.midi.usb.active = None;
-        arrive(&mut emu);
+        arrive_at(&mut emu, base);
         emu.step_once();
         assert_eq!(emu.error, None);
         assert_eq!(emu.take_usb_out(), [0xf0, 0x7d, 0xf7]);
+    }
+
+    /// The PC probe, the hit counters (with their return records) and the spans count an arrival when its instruction executes, like the
+    /// transmit capture: the step that an interrupt takes over counts nothing, the resumed one counts once (finding 139).
+    #[test]
+    fn a_probed_instruction_that_an_interrupt_preempts_is_counted_once() {
+        let Some((mut emu, base)) = usb_preempt_rig() else {
+            return;
+        };
+        emu.probe_pcs(&[base]);
+        emu.add_span("preempted", base, base + 2);
+        emu.set_pc_probe(&crate::pcprobe::PcProbeSpec {
+            task_ptr: None,
+            keep: 8,
+            probes: vec![crate::pcprobe::ProbeSpec {
+                pc: base,
+                label: "entry".into(),
+                words: Vec::new(),
+                stack: 0,
+                frame: false,
+            }],
+        });
+        let counts = |emu: &Emulator| {
+            let probe = emu.pc_probe_report()["probes"][0]["count"].as_u64();
+            let rets: u64 = emu.probe_rets().iter().map(|(_, v)| v.0).sum();
+            (
+                emu.probe_hits(),
+                rets,
+                probe,
+                emu.spans_report(1, 1.0)[0]["nested"].as_u64(),
+            )
+        };
+        arrive_at(&mut emu, base);
+        emu.step_once();
+        assert!(emu.midi.usb.active.is_some(), "the interrupt took the step");
+        assert_eq!(counts(&emu), (vec![(base, 0)], 0, Some(0), Some(0)));
+        // the task resumes at the same PC and the instruction runs
+        emu.midi.usb.active = None;
+        arrive_at(&mut emu, base);
+        emu.step_once();
+        assert_eq!(emu.error, None);
+        assert_eq!(counts(&emu), (vec![(base, 1)], 1, Some(1), Some(0)));
     }
 
     #[test]

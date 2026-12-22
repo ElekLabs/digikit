@@ -5,11 +5,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { DependencyType } from '@nx/devkit';
-import { BUILD_SOURCES, NOT_BUILD_INPUTS, buildSourcesInput } from './not-build-inputs.mjs';
+import {
+  BUILD_DEP_OUTPUTS,
+  BUILD_SOURCES,
+  NOT_BUILD_INPUTS,
+  PATCHKIT_KEY_FILES,
+  buildSourcesInput,
+} from './not-build-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
 import { hasRustTests } from './test-source.mjs';
+import { WASM_CORE, WASM_DKPROF_GROUP, WASM_PATCHKIT_GROUP, wasmPackage } from './wasm-crates.mjs';
 
 // The packs whose `needs` verdict tests read from dist/bytes/pack-verdicts.json (one list: tests/regression/runtime/needs-packs.json).
 const NEEDS_PACKS = JSON.parse(
@@ -30,6 +37,21 @@ export const DAEMON_PLUMBING = ['!{workspaceRoot}/packages/emulator/control/**/*
 // emud-key.mjs (`isNotBuildInput`) leaves the same files out of the daemon key.
 export const NOT_COMPILED = NOT_BUILD_INPUTS;
 
+// What a build of the patchkit library crates reads outside the crates: patchkit and patchkit-tools link the same libraries.
+// The test-source rule is compiled into patchkit (include_str!) and read by the key script.
+const PATCHKIT_BUILD_INPUTS = [
+  BUILD_SOURCES,
+  `^${BUILD_SOURCES}`,
+  '{workspaceRoot}/config/test-source-patterns.json',
+  '{workspaceRoot}/tools/nx/test-source.mjs',
+  '{workspaceRoot}/sdk/proto/**/*', // wasm.rs: `include_str!` of dk/options.proto
+  // coldfire's build.rs `include!`s the kernels.rs of CF_NATIVE_DIR (untracked, firmware-derived): the variable and the file's bytes
+  '{workspaceRoot}/tools/nx/firmware-hash.mjs',
+  { env: 'CF_NATIVE_DIR' },
+  { runtime: 'node tools/nx/firmware-hash.mjs --cf-native' },
+  ...NOT_COMPILED,
+];
+
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
 const CLI = {
   patchkit: {
@@ -40,19 +62,15 @@ const CLI = {
     // Cached: the inputs are everything the build reads (the crate, its path dependencies, COMPILE_SOURCE and the toolchain), and a hit
     // restores the binary and the key files. Without it every gate run in every worktree rebuilt the binary.
     cache: true,
-    // The test-source rule is compiled into patchkit (include_str!) and read by the key script.
-    inputs: [
-      BUILD_SOURCES,
-      `^${BUILD_SOURCES}`,
-      '{workspaceRoot}/config/test-source-patterns.json',
-      '{workspaceRoot}/tools/nx/test-source.mjs',
-      '{workspaceRoot}/sdk/proto/**/*', // wasm.rs: `include_str!` of dk/options.proto
-      // coldfire's build.rs `include!`s the kernels.rs of CF_NATIVE_DIR (untracked, firmware-derived): the variable and the file's bytes
-      '{workspaceRoot}/tools/nx/firmware-hash.mjs',
-      { env: 'CF_NATIVE_DIR' },
-      { runtime: 'node tools/nx/firmware-hash.mjs --cf-native' },
-      ...NOT_COMPILED,
-    ],
+    inputs: PATCHKIT_BUILD_INPUTS,
+  },
+  // The host commands that shape no device byte (docs/plans/narrow-device-deps.md). No key file: a device test that runs it follows the binary.
+  'patchkit-tools': {
+    build: 'cargo build -p patchkit-tools --bin patchkit-tools --release --offline --target-dir dist/cargo',
+    bin: 'patchkit-tools',
+    dir: 'patchkit-tools',
+    cache: true,
+    inputs: PATCHKIT_BUILD_INPUTS,
   },
   'plusdrive-format': {
     build: 'cargo build -p plusdrive-format --bin plusdrive --release --locked --offline --target-dir dist/cargo',
@@ -84,7 +102,7 @@ const cliTarget = ({ build, bin, dir, key, inputs, cache = false }) => ({
   cache,
   ...(inputs && { inputs }),
   parallelism: true, // cargo locks dist/cargo itself and the install step is cp+mv, so it may run beside other tasks
-  outputs: [`{workspaceRoot}/dist/${dir}/${bin}`, ...(key ? ['{workspaceRoot}/dist/bytes/patchkit-test-*.key'] : [])],
+  outputs: [`{workspaceRoot}/dist/${dir}/${bin}`, ...(key ? [`{workspaceRoot}/${PATCHKIT_KEY_FILES}`] : [])],
   options: {
     commands: [
       build,
@@ -127,7 +145,7 @@ const CRATE_TARGETS = {
       inputs: [
         '{workspaceRoot}/tools/nx/pack-verdicts.mjs',
         '{workspaceRoot}/tests/regression/runtime/needs-packs.json',
-        { dependentTasksOutputFiles: '**/*', transitive: true },
+        BUILD_DEP_OUTPUTS,
       ],
       dependsOn: ['cli', ...NEEDS_PACKS.map((id) => `${id}:pack`)],
       outputs: ['{workspaceRoot}/dist/bytes/pack-verdicts.json'],
@@ -157,7 +175,7 @@ const CRATE_TARGETS = {
         // the stock images are untracked: hash their bytes and the environment overrides (a module root override refuses reuse)
         // the files the loader opens besides module.toml (payloads, registry index tables): derived from the manifests
         { runtime: 'node tools/nx/firmware-hash.mjs --syx --overrides --module-files' },
-        { dependentTasksOutputFiles: '**/*', transitive: true },
+        BUILD_DEP_OUTPUTS,
         { externalDependencies: ['smol-toml'] },
       ],
       dependsOn: ['cli', { target: 'build-objects', projects: ['tag:acceptance-image'] }],
@@ -527,6 +545,7 @@ const PATCHKIT_CRATES = [
   'patchkit-gen',
   'patchkit-wasm',
   'patchkit',
+  'patchkit-tools',
 ];
 const patchkitCrates = (entry) => Object.fromEntries(PATCHKIT_CRATES.map((c) => [c, entry(c)]));
 
@@ -535,7 +554,6 @@ const PATCHKIT_COMPILE_SOURCE = [
   '{workspaceRoot}/sdk/decl/**/*.toml',
   '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
   '{workspaceRoot}/runtime/core/abi.toml',
-  '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
   '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
   '{workspaceRoot}/devices/*.toml',
   '{workspaceRoot}/devices/*.json', // cycle-factors.json: `include_str!`
@@ -543,7 +561,11 @@ const PATCHKIT_COMPILE_SOURCE = [
   '{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json',
   '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
 ];
-const COMPILE_SOURCE = patchkitCrates(() => PATCHKIT_COMPILE_SOURCE);
+// What only the tools read: `store dump` is tested against the settings vectors of the runtime.
+const TOOLS_COMPILE_SOURCE = ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'];
+const compileSourceOf = (crate) =>
+  crate === 'patchkit-tools' ? [...PATCHKIT_COMPILE_SOURCE, ...TOOLS_COMPILE_SOURCE] : PATCHKIT_COMPILE_SOURCE;
+const COMPILE_SOURCE = patchkitCrates(compileSourceOf);
 
 // Crates whose library unit tests are cached while their integration tests (`tests/*.rs`, the binary's tests) stay uncached.
 // Unit tests of patchkit read the module library, ports, devices and the toolchain pins at run time; those files are inputs
@@ -552,9 +574,9 @@ const COMPILE_SOURCE = patchkitCrates(() => PATCHKIT_COMPILE_SOURCE);
 const PATCHKIT_LIB_TESTS = (crate) => ({
   env: { DIGI_REQUIRE_TOOLCHAINS: '1' },
   // only the crate with tests/*.rs and the binary has an integration target
-  integration: crate === 'patchkit',
+  integration: crate === 'patchkit' || crate === 'patchkit-tools',
   inputs: [
-    ...PATCHKIT_COMPILE_SOURCE,
+    ...compileSourceOf(crate),
     '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
     '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
     '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
@@ -792,6 +814,42 @@ export const createNodesV2 = [
         outputs: [],
         options: { command: `node tools/nx/clippy.mjs ${name}`, cwd: '.' },
       });
+      // `check-wasm`: the crates still compile for wasm32 (a `cargo check`, no artifact). The groups are the ones tools/nx/wasm.mjs builds
+      // for the browser (tools/nx/wasm-crates.mjs), each in ONE cargo call as there, so the crates they share resolve one feature set
+      // and compile once; `dkcontrols` is checked by tools/nx/check-focus-words.mjs (lint). The target dir is the one of that build
+      // (rust-env.mjs without --gen), so a build and a check share the compiled dependencies. Nothing here links the generated core:
+      // digi-wasm-core is checked without the features `sharc` and `fast-wasm` of its coupled build (they link the generated SHARC core,
+      // which CI lacks), so the code behind them stays unchecked here.
+      const checkWasm = (names, features = []) => {
+        const crates = names.map(wasmPackage);
+        const flags = crates.map((c) => `-p ${c}`).join(' ');
+        return {
+          executor: 'nx:run-commands',
+          cache: true,
+          parallelism: true,
+          description: `cargo check of ${crates.join(', ')} for wasm32-unknown-unknown: a native-only use in a crate the browser builds fails here, not in the integration build.`,
+          inputs: [
+            ...crates.flatMap(inputsOf),
+            '{workspaceRoot}/tools/nx/rust-env.mjs',
+            '{workspaceRoot}/tools/nx/wasm-crates.mjs',
+            ...crates.flatMap((c) => COMPILE_SOURCE[c] ?? []),
+            lockSlice(...crates.map((c) => rootOf.get(c))),
+            ...rustEnvInputs(rust),
+            { externalDependencies: ['smol-toml'] },
+          ],
+          outputs: [],
+          options: {
+            command: `node tools/nx/rust-env.mjs -- cargo check ${flags} --lib${features.length ? ` --features ${features.join(',')}` : ''} --target wasm32-unknown-unknown --locked --offline`,
+            cwd: '.',
+          },
+        };
+      };
+      // The project that owns each group's wasm build target (`patchkit` and `dkprof` have `wasm`; the core is its own crate).
+      const WASM_CHECKS = {
+        [WASM_PATCHKIT_GROUP[0]]: WASM_PATCHKIT_GROUP,
+        [WASM_DKPROF_GROUP[0]]: WASM_DKPROF_GROUP,
+        [WASM_CORE]: [WASM_CORE],
+      };
       const projects = {};
       for (const root of workspaceMembers(ctx.workspaceRoot)) {
         const { name } = read(ctx.workspaceRoot, join(root, 'Cargo.toml')).package;
@@ -829,6 +887,7 @@ export const createNodesV2 = [
                 ],
               }),
             }),
+            ...(name in WASM_CHECKS && { 'check-wasm': checkWasm(WASM_CHECKS[name]) }),
             ...CRATE_TARGETS[name],
             ...GATE[name],
           },

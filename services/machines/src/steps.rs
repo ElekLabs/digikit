@@ -90,7 +90,7 @@ impl Steps {
         device: u32,
         row: u32,
     ) -> Result<(), FeelMissing> {
-        let curve = crate::feel::curve(device, row).ok_or(FeelMissing { device, row })?;
+        let curve = dkcontrols::feel::curve(device, row).ok_or(FeelMissing { device, row })?;
         if let Some(l) = self.limits.get_mut(k) {
             // the range lies in a signed halfword: the commit refused any other
             *l = Limit {
