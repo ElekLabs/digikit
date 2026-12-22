@@ -197,7 +197,45 @@ pub const UI_HOOKS_SINCE: u16 = 3;
 /// The first resident table minor whose package has `UiHooks::record_name`: the `ui` group of an older package ends before it, so the core does not read the entry there.
 pub const UI_RECORD_NAME_SINCE: u16 = 4;
 
-/// What `core/ui` asks of the package: the rows the DIGIKIT menu adds to the SETTINGS rebuild, and the name of a record.
+/// The first resident table minor whose package has `UiHooks::text_page`. The hook is mandatory from here on: a package built against an older table has none, and the boot refuses it
+/// (`hooks::install`: core-only, the reason in the log), so no text page can open half-wired on a device.
+pub const UI_TEXT_PAGE_SINCE: u16 = 10;
+
+/// The scroll of a text page (`DK_UI_TEXT_PAGE`), which core/ui keeps in a slot of its own menu record and the package works on (`dkrt_ui_text_*` of `abi.toml` are the core's thunks over these). The package keeps
+/// no state of its own: the slot is passed on every call. Each entry checks the slot's size word (what `slot_bytes` answered is what core/ui writes) before it reads or writes the slot.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct TextPageHooks {
+    /// The bytes the page state needs, as this build sizes it: core/ui gives a text page that many and writes it in the slot's first word.
+    pub slot_bytes: Option<unsafe extern "C" fn() -> u32>,
+    /// Make the page in `slot`: 0, or `E_CONTRACT` for a null or too small slot (nothing is written then).
+    pub init: Option<unsafe extern "C" fn(slot: *mut u8) -> i32>,
+    /// The page is `count` rows and the screen holds `fit`; the top stays, kept valid.
+    pub rows: Option<unsafe extern "C" fn(slot: *mut u8, count: u32, fit: u32)>,
+    /// Back to the first row.
+    pub to_top: Option<unsafe extern "C" fn(slot: *mut u8)>,
+    /// The first row shown.
+    pub top: Option<unsafe extern "C" fn(slot: *const u8) -> u32>,
+    /// A firmware key at the block clock `now`: `UI_TEXT_UNHANDLED`, `UI_TEXT_MOVED` or `UI_TEXT_CONSUMED`.
+    pub key: Option<unsafe extern "C" fn(slot: *mut u8, now: u32, key: u32, flags: u32) -> u32>,
+    /// A turn of the level encoder by `delta` counts, `coarse` (non-zero) when it is pushed: the same answers.
+    pub turn: Option<unsafe extern "C" fn(slot: *mut u8, now: u32, delta: i32, coarse: u32) -> u32>,
+}
+
+impl TextPageHooks {
+    /// Is every entry given? A package whose table has the group (`UI_TEXT_PAGE_SINCE`) must have all of them.
+    pub fn is_complete(&self) -> bool {
+        self.slot_bytes.is_some()
+            && self.init.is_some()
+            && self.rows.is_some()
+            && self.to_top.is_some()
+            && self.top.is_some()
+            && self.key.is_some()
+            && self.turn.is_some()
+    }
+}
+
+/// What `core/ui` asks of the package: the rows the DIGIKIT menu adds to the SETTINGS rebuild, the name of a record, and the scroll of a text page.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct UiHooks {
@@ -206,10 +244,12 @@ pub struct UiHooks {
     /// The name of the loaded record `owner` (a module or a service file) into `out` (32 bytes, NUL padded): 0, or `E_NOT_FOUND` for a record that is not loaded. Appended with
     /// table minor `UI_RECORD_NAME_SINCE`.
     pub record_name: Option<unsafe extern "C" fn(owner: u32, out: *mut u8) -> i32>,
+    /// The scroll of a text page. Appended with table minor `UI_TEXT_PAGE_SINCE`; mandatory from there (every entry given, or the boot refuses the package).
+    pub text_page: TextPageHooks,
 }
 
 /// The first resident table minor whose package gives `PackageHooks::provider_command`.
-pub const PROVIDER_COMMAND_SINCE: u16 = 10;
+pub const PROVIDER_COMMAND_SINCE: u16 = 11;
 
 /// The provider commands of `dkrt_service_command` (`resident_query.rs`): the part of a service that may change it, beside the facet queries of `ProviderHooks`.
 #[repr(C)]

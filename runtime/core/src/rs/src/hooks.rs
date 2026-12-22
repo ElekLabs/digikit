@@ -35,12 +35,27 @@ fn table() -> &'static PackageHooks {
     unsafe { &*read_volatile(addr_of!(INSTALLED)) }
 }
 
+/// Does the core accept `table`, from a package built against resident table minor `built_minor`? The hooks that are mandatory from a table minor on (`UI_TEXT_PAGE_SINCE`) must be given: a package built
+/// before, or with an entry missing, is refused with the text that goes in the log, and the boot runs core-only (`PackageIncompatible`). Nothing is installed here: `install` is the call that does.
+pub(crate) fn admit(table: &PackageHooks, built_minor: u16) -> Result<(), &'static [u8]> {
+    if built_minor < dkrt_abi::hooks::UI_TEXT_PAGE_SINCE {
+        return Err(b"package: built before the text page hook\0");
+    }
+    if !table.ui.text_page.is_complete() {
+        return Err(b"package: text page hook incomplete\0");
+    }
+    Ok(())
+}
+
 /// Host tests: the package of this binary gets the resident table and gives its hooks, as `boot::run` does for the package stage 1 placed (`FakeBootEnv::start_package`). A table
 /// the package refuses (`dkrt_abi::resident::check`) is logged with its reason and no hooks are installed.
 #[cfg(test)]
 pub(crate) unsafe fn attach_package(table: &'static dkrt_abi::resident::ResidentTable) {
     match crate::package::attach(table) {
-        Ok(hooks) => install(hooks, dkrt_abi::resident::RESIDENT_MINOR),
+        Ok(hooks) => match admit(hooks, dkrt_abi::resident::RESIDENT_MINOR) {
+            Ok(()) => install(hooks, dkrt_abi::resident::RESIDENT_MINOR),
+            Err(why) => crate::state::log_at(dkrt_sdk::logk::L_ERROR as u32, why.as_ptr(), 0),
+        },
         Err(why) => crate::stage1::log_refusal(&why),
     }
 }
@@ -73,6 +88,12 @@ fn has_group(since: u16) -> bool {
 macro_rules! call {
     ($group:ident . $hook:ident ( $($arg:expr),* ), $default:expr) => {
         match table().$group.$hook {
+            Some(f) => f($($arg),*),
+            None => $default,
+        }
+    };
+    ($group:ident . $sub:ident . $hook:ident ( $($arg:expr),* ), $default:expr) => {
+        match table().$group.$sub.$hook {
             Some(f) => f($($arg),*),
             None => $default,
         }
@@ -387,6 +408,74 @@ pub(crate) unsafe fn ui_record_name(owner: u32, out: *mut u8) -> i32 {
         call!(ui.record_name(owner, out), E_NOT_FOUND)
     } else {
         E_NOT_FOUND
+    }
+}
+
+// ---- the text page of core/ui ------------------------------------------------------------------------------------------------
+
+/// The bytes a text page's slot needs (`ui.text_page.slot_bytes`). Default: 0, no page can be made (no package: host and dev images only).
+pub(crate) unsafe fn ui_text_slot_bytes() -> u32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.slot_bytes(), 0)
+    } else {
+        0
+    }
+}
+
+/// Make the scroll of a text page in `slot` (`ui.text_page.init`). The package's refusal of the slot is `E_CONTRACT`; `E_NOT_FOUND` when there is no hook: no package, which
+/// only a host test or a dev image has, because `admit` refuses a package without it. There is no stock fallback: core/ui does not make the page.
+pub(crate) unsafe fn ui_text_init(slot: *mut u8) -> i32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.init(slot), E_NOT_FOUND)
+    } else {
+        E_NOT_FOUND
+    }
+}
+
+/// The page of `slot` is `count` rows and the screen holds `fit`. Default: nothing.
+pub(crate) unsafe fn ui_text_rows(slot: *mut u8, count: u32, fit: u32) {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.rows(slot, count, fit), ())
+    }
+}
+
+/// Back to the first row. Default: nothing.
+pub(crate) unsafe fn ui_text_to_top(slot: *mut u8) {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.to_top(slot), ())
+    }
+}
+
+/// The first row shown. Default: 0.
+pub(crate) unsafe fn ui_text_top(slot: *const u8) -> u32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(ui.text_page.top(slot), 0)
+    } else {
+        0
+    }
+}
+
+/// A key for the page. Default: `UI_TEXT_UNHANDLED`.
+pub(crate) unsafe fn ui_text_key(slot: *mut u8, now: u32, key: u32, flags: u32) -> u32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(
+            ui.text_page.key(slot, now, key, flags),
+            dkrt_sdk::UI_TEXT_UNHANDLED
+        )
+    } else {
+        dkrt_sdk::UI_TEXT_UNHANDLED
+    }
+}
+
+/// A turn of the level encoder for the page. Default: `UI_TEXT_UNHANDLED`.
+pub(crate) unsafe fn ui_text_turn(slot: *mut u8, now: u32, delta: i32, coarse: u32) -> u32 {
+    if has_group(dkrt_abi::hooks::UI_TEXT_PAGE_SINCE) {
+        call!(
+            ui.text_page.turn(slot, now, delta, coarse),
+            dkrt_sdk::UI_TEXT_UNHANDLED
+        )
+    } else {
+        dkrt_sdk::UI_TEXT_UNHANDLED
     }
 }
 

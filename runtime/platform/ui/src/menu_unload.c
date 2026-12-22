@@ -124,6 +124,14 @@ static int menu_ops_idle(void *unused, void *menu)
     return !m->sp || ui_sp_use(m->sp) == 1;
 }
 
+/* The one owner of a text page's slot: freed once, from the release of the menu or from a failed open, and then null. */
+void ui_menu_text_free(dk_ui_menu *m)
+{
+    if (m->text)
+        dk_fw_mem_free((uint8_t *)m->text);
+    m->text = 0;
+}
+
 static void free_rows(dk_ui_menu *m)
 {
     if (m->rows)
@@ -151,6 +159,7 @@ static void menu_ops_release(void *unused, uintptr_t owner, void *menu)
         dk_fw_mem_free((uint8_t *)m->panel);
         m->panel = 0;
     }
+    ui_menu_text_free(m);
     free_rows(m);
     menu_event(UI_MENU_RELEASED, owner);
 }

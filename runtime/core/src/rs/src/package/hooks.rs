@@ -66,6 +66,15 @@ pub(crate) static HOOKS: PackageHooks = PackageHooks {
     ui: UiHooks {
         settings_rows: Some(crate::package::menu::dk_app_settings_rows),
         record_name: Some(record_name),
+        text_page: TextPageHooks {
+            slot_bytes: Some(dkrt_menu_list::TextSlot::bytes),
+            init: Some(dkrt_menu_list::TextSlot::init),
+            rows: Some(dkrt_menu_list::TextSlot::rows),
+            to_top: Some(dkrt_menu_list::TextSlot::to_top),
+            top: Some(dkrt_menu_list::TextSlot::top),
+            key: Some(dkrt_menu_list::TextSlot::key),
+            turn: Some(dkrt_menu_list::TextSlot::turn),
+        },
     },
     provider_command: ProviderCommandHooks {
         command: Some(provider_command),

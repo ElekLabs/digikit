@@ -61,10 +61,6 @@ fn a_file_with_the_processor_part_needs_the_patch_that_knows_it() {
 fn a_file_with_the_command_part_needs_the_patch_that_knows_it() {
     let plain = &built_object();
     let floor = patchkit::sdkgen::command_part_runtime();
-    assert!(
-        floor > patchkit::sdkgen::minor_runtime(),
-        "the command part came with a PATCH"
-    );
     assert_eq!(
         needed(&dkm::pack(plain, &opts()).unwrap()),
         patchkit::sdkgen::minor_runtime()

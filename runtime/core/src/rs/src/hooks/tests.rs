@@ -42,6 +42,7 @@ fn the_package_table_has_every_hook() {
             "diag.dsp_stats_owner_gone",
             t.diag.dsp_stats_owner_gone.is_none(),
         ),
+        ("ui.text_page", !t.ui.text_page.is_complete()),
         ("settings.in_init", t.settings.in_init.is_none()),
         ("settings.opened", t.settings.opened.is_none()),
         ("settings.overlay_get", t.settings.overlay_get.is_none()),
@@ -229,6 +230,7 @@ static RECORDING: PackageHooks = PackageHooks {
     ui: dkrt_abi::hooks::UiHooks {
         settings_rows: Some(record_rows),
         record_name: None,
+        ..unsafe { core::mem::zeroed() }
     },
     ..unsafe { core::mem::zeroed() }
 };
@@ -353,4 +355,82 @@ fn the_record_name_hook_reaches_the_package_and_refuses_without_one() {
             "no package"
         );
     }
+}
+
+// ---- ui.text_page ----------------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_package_is_admitted_only_with_the_whole_text_page_hook() {
+    use dkrt_abi::hooks::UI_TEXT_PAGE_SINCE;
+    let _l = locked();
+    let ours = &crate::package::hooks::HOOKS;
+    assert_eq!(admit(ours, UI_TEXT_PAGE_SINCE), Ok(()));
+    assert!(
+        admit(ours, UI_TEXT_PAGE_SINCE - 1).is_err(),
+        "a package built before the hook: core-only"
+    );
+    let mut partial = *ours;
+    partial.ui.text_page.turn = None;
+    assert!(
+        admit(&partial, UI_TEXT_PAGE_SINCE).is_err(),
+        "an entry missing: core-only"
+    );
+    let empty: PackageHooks = unsafe { core::mem::zeroed() };
+    assert!(admit(&empty, UI_TEXT_PAGE_SINCE).is_err());
+}
+
+#[test]
+fn a_text_page_with_no_package_is_refused_and_the_other_calls_do_nothing() {
+    let _l = locked();
+    without_package(|| unsafe {
+        let mut slot = [0u64; 13];
+        let p = slot.as_mut_ptr() as *mut u8;
+        assert_eq!(
+            ui_text_init(p),
+            E_NOT_FOUND,
+            "no hook: refused, never a half page"
+        );
+        ui_text_rows(p, 9, 5);
+        ui_text_to_top(p);
+        assert_eq!(ui_text_top(p), 0);
+        assert_eq!(ui_text_key(p, 0, 1, 1), dkrt_sdk::UI_TEXT_UNHANDLED);
+        assert_eq!(ui_text_turn(p, 0, 1, 0), dkrt_sdk::UI_TEXT_UNHANDLED);
+        assert_eq!(slot, [0u64; 13], "nothing was written");
+    });
+}
+
+#[test]
+fn the_text_page_hook_reaches_the_package_and_a_slot_it_cannot_use_is_refused() {
+    use dkrt_abi::hooks::UI_TEXT_PAGE_SINCE;
+    let _l = locked();
+    with_table(
+        &crate::package::hooks::HOOKS,
+        UI_TEXT_PAGE_SINCE,
+        || unsafe {
+            let mut slot = [0u64; 13];
+            let p = slot.as_mut_ptr() as *mut u8;
+            (p as *mut u32).write(104);
+            assert_eq!(ui_text_init(p), OK);
+            ui_text_rows(p, 9, 5);
+            assert_eq!(
+                ui_text_key(p, 0, dkrt_sdk::keys::DOWN, 1),
+                dkrt_sdk::UI_TEXT_MOVED
+            );
+            assert_eq!(ui_text_top(p), 1);
+            let mut small = [0u64; 13];
+            (small.as_mut_ptr() as *mut u32).write(4);
+            assert_eq!(ui_text_init(small.as_mut_ptr() as *mut u8), E_CONTRACT);
+        },
+    );
+    with_table(
+        &crate::package::hooks::HOOKS,
+        UI_TEXT_PAGE_SINCE - 1,
+        || unsafe {
+            assert_eq!(
+                ui_text_init(core::ptr::null_mut()),
+                E_NOT_FOUND,
+                "an older package has no entry to read"
+            );
+        },
+    );
 }

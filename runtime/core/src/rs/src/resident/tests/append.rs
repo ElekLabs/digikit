@@ -243,7 +243,7 @@ fn a_missing_group_is_refused_by_name() {
     each_group!(one);
 }
 
-/// `PackageHooks` is the table the package gives the core, not the resident table, and its appends follow the same rule: the group of table minor 10 (`provider_command`) is the last one, right after
+/// `PackageHooks` is the table the package gives the core, not the resident table, and its appends follow the same rule: the group of table minor 11 (`provider_command`) is the last one, right after
 /// the group of minor 3 (`ui`), which follows the group before it (`provider`), so a package built before is a prefix of the table the core reads, and the core reads a group only when the package's minor
 /// has it (`UI_HOOKS_SINCE`, `PROVIDER_COMMAND_SINCE`, `hooks::has_group`).
 #[test]
@@ -270,8 +270,8 @@ fn the_provider_command_hooks_are_the_last_group_of_the_package_hooks() {
         "the group came with table minor 3 (RC2s-3)"
     );
     assert_eq!(
-        PROVIDER_COMMAND_SINCE, 10,
-        "the group came with table minor 10 (the Command part)"
+        PROVIDER_COMMAND_SINCE, 11,
+        "the group came with table minor 11 (the Command part)"
     );
     assert!(RESIDENT_MINOR >= PROVIDER_COMMAND_SINCE);
     // minor 4 appended `record_name` after `settings_rows` inside that group, so a minor-3 package's `ui` group is a prefix of the one the core reads
@@ -286,6 +286,16 @@ fn the_provider_command_hooks_are_the_last_group_of_the_package_hooks() {
     assert_eq!(
         offset_of!(UiHooks, record_name)
             + size_of::<Option<unsafe extern "C" fn(u32, *mut u8) -> i32>>(),
+        offset_of!(UiHooks, text_page)
+    );
+    // minor 10 appended `text_page` at the end, so a package of minor 3 to 9 has the group as a prefix and the core reads the new one only for a package that has it
+    assert_eq!(
+        dkrt_abi::hooks::UI_TEXT_PAGE_SINCE,
+        10,
+        "the entries came with table minor 10 (text page in the package)"
+    );
+    assert_eq!(
+        offset_of!(UiHooks, text_page) + size_of::<dkrt_abi::hooks::TextPageHooks>(),
         size_of::<UiHooks>()
     );
 }
