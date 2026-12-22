@@ -2,7 +2,7 @@
 // left out. test-subset.mjs decides (the `why` of each test, `selectedPairs`, `narrowed`, `dropped`); this file only turns that data into the
 // record and writes it. The report (gate-history/selection.mjs) reads it with the run's slot and task times; docs/TESTING.md "Selection record".
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
 export const FILE = 'selection.json';
@@ -104,4 +104,45 @@ export const recordDir = ({ env, gate, root, now = new Date() }) =>
 export const writeSelection = (dir, record) => {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, FILE), `${JSON.stringify(record, null, 2)}\n`);
+};
+
+// How a gate run ended, beside its selection record: `outcome.json` holds the exit status and the commit. A gate that is killed writes nothing,
+// which reads as not passed. The re-proof (`gate --explain --reprove-from`) trusts only a commit with a passed `all` or `merge` run.
+export const OUTCOME = 'outcome.json';
+
+/** Writes `outcome.json` into `dir`: the exit `status` of the gate run at `meta.commit` (runMeta's). */
+export const writeOutcome = (dir, { meta, status }) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, OUTCOME),
+    `${JSON.stringify({ schema: 1, commit: meta.commit, status, at: new Date().toISOString() }, null, 2)}\n`,
+  );
+};
+
+/** The levels whose passed run proves the device tests of a commit. */
+export const DEVICE_GATE_LEVELS = ['all', 'merge'];
+
+/**
+ * The gate runs under `gateDir` (any lane: `out/` is shared) that passed on a device-gate level, newest first: `[{ commit, dir }]` with the
+ * 12-character commit. A run counts when its `selection.json` has a device-gate `level` and its `outcome.json` has status 0 at the same commit.
+ */
+export const passedGates = (gateDir, fs = { exists: existsSync, list: readdirSync, read: readFileSync }) => {
+  if (!fs.exists(gateDir)) return [];
+  const readJson = (file) => {
+    try {
+      return JSON.parse(fs.read(file, 'utf8'));
+    } catch {
+      return undefined;
+    }
+  };
+  const passed = [];
+  for (const name of fs.list(gateDir).toSorted().toReversed()) {
+    const dir = join(gateDir, name);
+    const outcome = readJson(join(dir, OUTCOME));
+    if (outcome?.status !== 0 || !outcome.commit) continue;
+    const record = readJson(join(dir, FILE));
+    if (DEVICE_GATE_LEVELS.includes(record?.level) && record.commit === outcome.commit)
+      passed.push({ commit: outcome.commit, dir });
+  }
+  return passed;
 };

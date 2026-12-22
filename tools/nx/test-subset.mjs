@@ -39,6 +39,7 @@ import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-d
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
+import { provenLines, splitReprove } from './reprove.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -708,6 +709,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const levelAt = args.indexOf('--level');
   const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
   if (levelAt >= 0) args.splice(levelAt, 2);
+  // `--reprove-from SHA` (the explain only): the head the device gate ran on; tasks whose key moved but nothing since SHA selects are reproved.
+  const reproveAt = args.indexOf('--reprove-from');
+  const reproveFrom = reproveAt >= 0 ? args[reproveAt + 1] : undefined;
+  if (reproveAt >= 0) args.splice(reproveAt, 2);
   const checkTasks = args.includes('--check-tasks');
   const run = args.includes('--run') || checkTasks;
   const why = args.includes('--why');
@@ -952,6 +957,25 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         if (here === undefined) return undefined;
         return answers.has(h) || remoteDown ? false : undefined;
       });
+      if (reproveFrom) {
+        const since = baseSelection(root, projects, { base: reproveFrom, gate: true });
+        const sincePicked = selectedPairs(projects, since.selection, { base: reproveFrom, gate: true });
+        const split = splitReprove({
+          tasks: ids,
+          moved: new Set(ids.filter((id) => status[id] === 'rerun')),
+          unknown: new Set(ids.filter((id) => status[id] === 'unknown')),
+          selectedSince: new Set(
+            withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map((p) => `${p.project}:${p.target}`),
+          ),
+          unkeyed: new Set(ids.filter((id) => !hashes[id])),
+        });
+        for (const id of split.proven) delete status[id];
+        const sha = spawnSync('git', ['rev-parse', '--short', reproveFrom], {
+          cwd: root,
+          encoding: 'utf8',
+        }).stdout.trim();
+        for (const line of provenLines(split.proven, sha, why)) console.log(line);
+      }
       console.log(cacheLines(status).join('\n'));
       toRun = reruns(status);
     } else console.log('test:subset: cache status unknown (task keys failed or not JSON); estimating every task');
