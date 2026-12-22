@@ -24,7 +24,7 @@ impl TextSlot {
     /// # Safety
     /// `p` is null or points at memory that is readable for its own size word and writable for the bytes that word says.
     unsafe fn at<'a>(p: *mut u8) -> Option<&'a mut TextSlot> {
-        if p.is_null() || (p as usize) % core::mem::align_of::<TextSlot>() != 0 {
+        if p.is_null() || !(p as usize).is_multiple_of(core::mem::align_of::<TextSlot>()) {
             return None;
         }
         if (p as *const u32).read() < Self::BYTES as u32 {
