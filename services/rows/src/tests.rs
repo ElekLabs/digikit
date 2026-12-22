@@ -1,18 +1,19 @@
 use super::*;
+use dkrt_test_support::address_map::AddressMap;
 
 #[test]
 fn a_firmware_string_holds_length_capacity_refcount_and_the_characters() {
     let mut rep = [0xaau8; 64];
-    let chars = unsafe { make_rep(rep.as_mut_ptr(), b"Name\0".as_ptr(), false) };
-    assert_eq!(
-        chars,
-        rep.as_ptr() as usize as u32 + 12,
-        "the address of the characters"
-    );
+    let map = AddressMap::new();
+    let at = DevAddr::new(map.place(rep.as_mut_ptr(), 64));
+    let _space = map.install();
+    let chars = unsafe { make_rep(at, b"Name\0".as_ptr(), false) };
+    assert_eq!(chars, at.get() + 12, "the address of the characters");
     assert_eq!(rep[..12], [0, 0, 0, 4, 0, 0, 0, 4, 0xff, 0xff, 0xff, 0xff]);
     assert_eq!(&rep[12..17], b"Name\0");
     let mut up = [0u8; 64];
-    unsafe { make_rep(up.as_mut_ptr(), b"Name 2\0".as_ptr(), true) };
+    let at = DevAddr::new(map.place(up.as_mut_ptr(), 64));
+    unsafe { make_rep(at, b"Name 2\0".as_ptr(), true) };
     assert_eq!(&up[12..19], b"NAME 2\0");
 }
 

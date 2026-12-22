@@ -6,6 +6,7 @@
 //! 8 rows for each effect row and the send rows). The blocks of the one parameter table are disjoint (`the_parameter_codes_of_machines_and_effects_are_disjoint_ranges_of_the_image` in the loader assembly tests).
 #![no_std]
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{cstr_len, iw, wr32, FwMem};
 pub mod block;
 pub mod builder;
@@ -206,9 +207,10 @@ pub unsafe fn set_stock_range(
     Some(prev)
 }
 
-/// Build a std::string representation {len, cap, refcount -1, chars, 0} at `rep` (upper-cased when `upper`); returns the
+/// Build a std::string representation {len, cap, refcount -1, chars, 0} at the device address `rep` (upper-cased when `upper`); returns the
 /// chars' address.
-pub unsafe fn make_rep(rep: *mut u8, src: *const u8, upper: bool) -> u32 {
+pub unsafe fn make_rep(at: DevAddr, src: *const u8, upper: bool) -> u32 {
+    let rep = at.ptr::<u8>();
     let n = cstr_len(src, MACH_TEXT) as u32;
     wr32(rep, n);
     wr32(rep.add(4), n);
@@ -224,7 +226,7 @@ pub unsafe fn make_rep(rep: *mut u8, src: *const u8, upper: bool) -> u32 {
         i += 1;
     }
     *rep.add(12 + n as usize) = 0;
-    rep as u32 + 12
+    at.add(12).get()
 }
 
 #[cfg(test)]

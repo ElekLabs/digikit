@@ -1,5 +1,6 @@
 //! The registry state of the machines service (`DKRT_REG`: who owns each reserved machine, parameter and page row), its row counts and the texts of a machine row.
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::iw;
 use dkrt_sdk::*;
 use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
@@ -52,12 +53,12 @@ pub(crate) unsafe fn machine_text(
     copy_text(s.s.mach_short[k].as_mut_ptr(), short, MACH_TEXT);
     (
         dkrt_svc_rows::make_rep(
-            s.s.rep_long[k].as_mut_ptr(),
+            DevAddr::of_ptr(s.s.rep_long[k].as_ptr()),
             s.s.mach_name[k].as_ptr(),
             upper,
         ),
         dkrt_svc_rows::make_rep(
-            s.s.rep_short[k].as_mut_ptr(),
+            DevAddr::of_ptr(s.s.rep_short[k].as_ptr()),
             s.s.mach_short[k].as_ptr(),
             upper,
         ),

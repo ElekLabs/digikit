@@ -20,6 +20,7 @@ mod storage;
 mod subject;
 use core::cell::{Cell, RefCell};
 use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ModuleFn};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
@@ -399,6 +400,15 @@ impl FakeCore {
     /// The device addresses of this core's memory and code.
     pub fn addresses(&self) -> &address_map::AddressMap {
         &self.addresses
+    }
+
+    /// The object `x` has device addresses in this core (a service state a test keeps on the host, not started through a driver): `DevAddr::of_ptr` of any part of it answers. The
+    /// object stays where it is while the core lives.
+    pub fn place<T>(&self, x: &mut T) -> DevAddr {
+        DevAddr::new(
+            self.addresses
+                .place(x as *mut T as *mut u8, core::mem::size_of::<T>()),
+        )
     }
 
     /// Run `body` with this core's addresses as the space of `DevAddr`: a test with several live cores calls into the service of one of them inside it. The newest core answers

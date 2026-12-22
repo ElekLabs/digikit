@@ -11,6 +11,7 @@ use crate::slots::Slots;
 use crate::steps::Steps;
 use crate::validate::PARAM_ROLE_AT;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Consumer;
 use dkrt_sdk::records::{
@@ -197,12 +198,12 @@ impl Applied {
                 MACH_TEXT,
             );
             let name = dkrt_svc_rows::make_rep(
-                s.s.rep_pname[k].as_mut_ptr(),
+                DevAddr::of_ptr(s.s.rep_pname[k].as_ptr()),
                 s.s.page_name[k].as_ptr(),
                 false,
             );
             let title = dkrt_svc_rows::make_rep(
-                s.s.rep_ptitle[k].as_mut_ptr(),
+                DevAddr::of_ptr(s.s.rep_ptitle[k].as_ptr()),
                 s.s.page_title[k].as_ptr(),
                 false,
             );
