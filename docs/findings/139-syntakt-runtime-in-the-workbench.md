@@ -48,6 +48,14 @@ an interrupt takes over records nothing. The callback unwind and the bulk dTD ca
 function) has the same ordering **[O]**: no duplicate seen there, not changed here, to keep the other devices' timing.
 Unit test: `a_transmit_call_that_an_interrupt_preempts_is_recorded_once`.
 
+Same fault in the PC probe, the hit counters (`probe_pcs`, with their return records) and the instruction spans **[C]**: they too were recorded at the top of
+the step (`observe_marks`), so a probed PC whose step an interrupt took over counted twice, and a span entry counted as `nested`. Fix: they are recorded
+in `observe_executing`, with the transmit capture, just before the instruction executes (still only for a watched PC). A pass of a span now starts and ends at
+the executing instruction. Unit test: `a_probed_instruction_that_an_interrupt_preempts_is_counted_once`. Not moved: the other counters of `observe_marks`
+(task create, main loop, job pump, display start), and the `host_observers` logs (`reg_log`, `captures`).
+At a PC where the host injects a call, the hit counter therefore shows one execution while those logs still show each step of the arrival. A probe on an
+idle-spin PC can still see a repeat, once in 20,000 passes: the idle-yield interrupt does not end the step.
+
 After the fix, DSP on: 0 duplicates in 400 replies (120 and 60 INFO round trips, 20 uploads of 40,000 bytes with the hash checked on the device);
 `dkrun digikit/debug --emu` and `dklog --emu follow` work; DSP off: 0 in 60.
 

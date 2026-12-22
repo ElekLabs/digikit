@@ -28,7 +28,9 @@ impl Engine {
                     &worker_pair,
                     &|| worker_pair.join("digi-audio-m5.snap").is_file(),
                     &worker_cancel,
+                    &|advance| boot.waiting_for_holder(advance),
                 );
+                boot.claim_ended();
                 let (boot_lock, restored_after) = match claim {
                     BootClaim::Boot(lock) => (Some(lock), None),
                     BootClaim::Ready { waited } => (None, Some(waited.as_secs_f64())),
