@@ -141,11 +141,10 @@ pub fn set_init_ctx(ctx: *mut u8) {
 /// Declare the optional resident query entry after the service's normal exports.
 #[doc(hidden)]
 pub unsafe fn declare_resident_query(ctx: *mut u8, entry: dkrt_sdk::ResidentQueryV1) -> i32 {
-    dk_service_declare_export(
-        ctx,
-        name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY),
-        entry as *const u8,
-    )
+    let entry = entry as *const u8;
+    #[cfg(not(target_pointer_width = "32"))]
+    let entry = entry_word(entry);
+    dk_service_declare_export(ctx, name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY), entry)
 }
 
 /// Whether `parts` (the names `service!` was given in `parts = [...]`) lists `part`: the const check that a service with record kinds adopts the `Records` part.

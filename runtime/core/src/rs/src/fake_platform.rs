@@ -227,7 +227,11 @@ impl Platform for FakePlatform {
             .borrow()
             .iter()
             .find(|(h, _)| *h == name_hash)
-            .map_or(core::ptr::null(), |(_, w)| w.as_ptr())
+            .map_or(core::ptr::null(), |(_, w)| {
+                // the table has its address in the thread's space, as an entry of the image has its own: the caller converts the pointer with `DevAddr::of_ptr`
+                DevAddr::of_static(w.as_ptr());
+                w.as_ptr()
+            })
     }
     unsafe fn info_slot(&self, name_hash: u32) -> DevAddr {
         if self.info_data.borrow().contains(&name_hash) {
