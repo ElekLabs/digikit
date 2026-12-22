@@ -7,9 +7,11 @@
 
 use super::cf::{Role, nm};
 use super::elf;
+use super::object_keys::BuildKeys;
 use super::toolchain::{self as tc, Env, TempDir};
-use crate::dko::{Dko, Provenance};
+use crate::dko::Dko;
 use crate::error::*;
+use crate::keys::Keys;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -38,18 +40,40 @@ pub fn union(parts: &[Dko], library: &HashSet<String>) -> Vec<String> {
         .collect()
 }
 
-/// The `source_sha256` of the shared object: the sources hashes of its parts (their committed sidecars) and the toolchain record. The
-/// object is a function of those and of the libgcc, which the toolchain record names.
+/// The `source_sha256` of the shared object: the sources hashes of its parts and the toolchain record. The object is a function of those and
+/// of the libgcc, which the toolchain record names. A part's hash is the one computed from its sources now ([`BuildKeys`]), never read from
+/// a sidecar the sources have not vouched for; a part whose hash cannot be computed here fails the hash, naming it.
 pub fn source_hash(env: &Env, parts: &[PathBuf]) -> Result<String> {
+    Ok(hash_of(
+        &part_keys(parts, &BuildKeys::new())?,
+        &env.toolchain_id()?,
+    ))
+}
+
+/// The key of each part from `keys` (the hash of its sources now); the first part that has none is named in the error.
+fn part_keys(parts: &[PathBuf], keys: &dyn Keys) -> Result<Vec<String>> {
+    parts
+        .iter()
+        .map(|p| {
+            keys.computed(p).ok_or_else(|| {
+                err!(
+                    "{}: the hash of the sources of this part cannot be computed here (is its toolchain installed?)",
+                    p.display()
+                )
+            })
+        })
+        .collect()
+}
+
+/// The shared object's hash over its parts' keys, in order, and the toolchain record.
+fn hash_of(part_keys: &[String], toolchain: &str) -> String {
     let mut h = Sha256::new();
-    for p in parts {
-        let have =
-            Provenance::read(p).ok_or_else(|| err!("{}: no provenance sidecar", p.display()))?;
-        h.update(have.source_sha256.as_bytes());
+    for k in part_keys {
+        h.update(k.as_bytes());
         h.update([0u8]);
     }
-    h.update(env.toolchain_id()?.as_bytes());
-    Ok(hex(&h.finalize()))
+    h.update(toolchain.as_bytes());
+    hex(&h.finalize())
 }
 
 fn hex(b: &[u8]) -> String {
@@ -58,10 +82,11 @@ fn hex(b: &[u8]) -> String {
 
 /// Build the shared object of the part objects `parts`.
 pub fn build(env: &Env, parts: &[PathBuf]) -> Result<Dko> {
+    let keys = BuildKeys::new();
     let objects = parts
         .iter()
         .map(|p| {
-            let text = crate::dko::read_object(p)?;
+            let text = crate::dko::read_object_with(p, &keys)?;
             Dko::parse(&text).map_err(|e| err!("{}: {e}", p.display()))
         })
         .collect::<Result<Vec<_>>>()?;

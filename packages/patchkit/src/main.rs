@@ -73,10 +73,10 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          module sources -> objects: build/*.dko.json for a core/* module (ignored; the objects store holds it, docs/LAYOUT.md), else the cache
                                          out/cache/dko/v<N>/<module id>/<src12>/<path> (ColdFire C, asm and Rust, and SHARC+ with Selache as a
                                          library: all in this process). MODULE is a directory or a module id; none: every module.
-                                         An object whose provenance sidecar (x.dko.prov.json) names the hash of its sources is not compiled
+                                         An object whose provenance sidecar (x.dko.prov.json, ignored build output) names the hash of its sources is not compiled
                                          (--force compiles it). --check writes nothing and fails on a stale object.
-                                         --check-hash compares each committed core object's sidecar with the hash of its sources and builds nothing
-                                         (no compiler; ColdFire C and asm objects are left to --check): for CI.
+                                         --check-hash lists the core objects whose source hash differs from the index of the merge base with main and builds
+                                         nothing (no compiler; ColdFire C and asm objects are left to --check).
                                          --define NAME[=V] selects an #ifdef of the DSP sources (needs --out; the stored objects
                                          stay). --status prints {module: \"unchanged\"|\"needs build\"} as JSON and builds nothing.
                                          --paths prints {module: {object path: stored file}} for the sources now and builds nothing.
@@ -95,9 +95,12 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          this build's system package behind its four-byte runtime version (big endian): what the desktop app and the site read
   owners RUNTIME.dko.json [--owners runtime/core/owners.toml] --out DIR
                                          one sha256 file per owner of the runtime object (docs/TESTING.md, Owner hashes)
-  objects publish [--push] [--remote NAME] [OBJECT.dko.json...]
-                                         add the core objects of the committed sidecars to the objects store (dry run without --push)
-  objects fetch [OBJECT.dko.json...]     make the object files equal to the store's build of their sidecars
+  objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT.dko.json...]
+                                         add the built core objects (and with --index the index of COMMIT) to the objects store (dry run without --push)
+  objects fetch [OBJECT.dko.json...]     make the object files equal to the store's build of their key (a local sidecar, else the index of the merge base)
+  objects index [REV]                    print the objects index that stands for REV (default: the merge base with origin/main)
+  objects plan                           `build`, or `copy COMMIT` when the objects index of an older main commit stands for HEAD (CI)
+  objects index-copy [--push] COMMIT     publish the index that stands for COMMIT as COMMIT's own (CI, a commit that changed no object)
   lines MODULE... [--device D] --out DIR | lines --plan PLAN... --out DIR   the source lines of the module's Rust code (module-relative address ranges; a build with line tables that must match the object on disk): DIR/<id>.lines.json
   dko show FILE.dko.json [--relocs]      arch, toolchain record, sections, symbols and relocations of an object
   dko isa-digest FILE.dko.json           the ISA check record the object's bytes need (toolchain.isa_check)
@@ -264,10 +267,14 @@ fn run(a: Args) -> Result<()> {
         #[cfg(not(target_arch = "wasm32"))]
         "dkmod" => patchkit::dkmod::run(&a.root, rest)?,
         "owners" => {
-            patchkit::owners::run(rest)?;
+            patchkit::owners::run(rest, &patchkit::build::object_keys::BuildKeys::new())?;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        "objects" => patchkit::objstore::publish::run(&a.root, rest)?,
+        "objects" => patchkit::objstore::publish::run(
+            &a.root,
+            rest,
+            &patchkit::build::object_keys::BuildKeys::new(),
+        )?,
         #[cfg(not(target_arch = "wasm32"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "envelope") => {
             patchkit::syspkg::run_envelope(&a.root, &rest[1..])?;
@@ -276,7 +283,8 @@ fn run(a: Args) -> Result<()> {
         #[cfg(not(target_arch = "wasm32"))]
         "services" => patchkit::services::run(&a.root, rest)?,
         "objdiff" => {
-            let code = patchkit::objdiff::run(rest)?;
+            let code =
+                patchkit::objdiff::run(rest, &patchkit::build::object_keys::BuildKeys::new())?;
             if code != 0 {
                 std::process::exit(code);
             }
