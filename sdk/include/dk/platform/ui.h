@@ -176,6 +176,28 @@ typedef struct dk_ui_view_desc {
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc);
 dk_ui_view *dk_ui_view_toggle(dk_ui *ui, const dk_ui_view_desc *desc);
 
+/* ---- The chords of a page's focused control ----
+   A view tells core/ui which key combinations its focused control acts on, so that a shortcut does not take them from it (docs/plans/shortcuts.md 8.6a, 8.8c). The control owns its list; the module (or the focus of
+   <dk/ui/controls/focus.h>, which calls this for it) pushes it when the focus changes. A chord is one `dk_chord`: */
+typedef struct dk_chord {
+    uint32_t
+        kind; /* a `dk_input_kind`: DK_INPUT_KEY for a key (a turn, DK_INPUT_ENCODER, is never taken from a view by a shortcut) */
+    dk_key
+        control; /* a `dk_key` for a key (with `group` 1 any key of the group that holds it, as the device has it: the TRIG keys, the page keys, the encoder pushes); the encoder for a turn */
+    uint32_t group; /* 0 the exact key, 1 the key group of `control` */
+    uint32_t
+        set; /* flag bits of the event that must be set (the DK_INPUT_FLAG_* bits of `dk_input_event.flags`: down 1, func 2, double 4, repeat 8, tap 16, hold 32, long hold 64) */
+    uint32_t
+        clear; /* flag bits that must be clear: a release is a chord with `clear` = DK_INPUT_FLAG_DOWN */
+} dk_chord;
+
+/* Keep `count` chords at `chords` as the list of `view`, and `modal`: while the page is on top no page or global shortcut fires at all (a confirm or choice window takes every key). The list replaces the
+   earlier one (an empty list is `count` 0); core/ui keeps the pointer, so the list is static module memory, never the stack; it is forgotten when the view closes. At a press the shortcuts service lets the
+   focused control's chord win over every shortcut, a page's shortcut over a global one, and nothing fire under a modal page. Returns 0; DK_E_NOT_FOUND when `view` is not an open view of core/ui, and
+   DK_E_CONTRACT when `chords` is NULL with a `count`, not even, or `count` is above 64; the refusal is logged (`UI_OPEN_REFUSED`) and the view keeps the list it had. Context: ui. Since runtime 0.20.1. */
+int32_t dk_ui_view_set_chords(dk_ui_view *view, const dk_chord *chords, uint32_t count,
+                              uint32_t modal);
+
 /* ---- Stock popup and progress windows ----
    Two more firmware windows (finding 188), pushed like the dialogs, each held by a handle that the caller closes itself: there is no cleanup macro, and a module never frees a window.
      dk_ui_popup *dk_ui_popup_open(ui, text)       the stock Popup: a short box with `text` (23 characters at most) that closes by itself after the firmware's timeout;

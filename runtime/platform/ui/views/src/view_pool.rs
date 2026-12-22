@@ -4,6 +4,7 @@
 //! removed the view yet), then FREE again when the firmware reports the view gone. A slot is not reused before that, because the firmware may still call draw or key of the view until the sweep.
 //! The verbs are one file each in `view_pool/`.
 
+mod chords;
 mod close;
 mod close_owner;
 mod draw;
@@ -14,6 +15,7 @@ mod open;
 mod poll;
 mod route;
 mod toggle;
+mod top_page;
 
 use crate::key_defer::KeyDefer;
 use crate::slot_index::SlotIndex;

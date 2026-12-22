@@ -5,7 +5,7 @@ int ui_refusals_first(ui_refusals *t, uintptr_t owner, uint32_t kind)
 {
     uint32_t i;
     uint8_t bit;
-    if (!owner || kind < UI_OPEN_VIEW || kind > UI_OPEN_TICK)
+    if (!owner || kind < UI_OPEN_VIEW || kind > UI_OPEN_CHORDS)
         return 0;
     bit = (uint8_t)(1u << kind);
     for (i = 0; i < UI_REFUSAL_OWNERS; i++) {
