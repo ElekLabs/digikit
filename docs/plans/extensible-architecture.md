@@ -810,6 +810,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 3. Remove value actions. A parameter replaces them.
 4. Move `shot`'s sample picker and the `native-page` fixture to `get` and `set`, then retire `dk_machine_param_get` and `_set`.
 5. Show parameters in the workbench.
+6. Callbacks the firmware makes without an object (`Describe::describe`, the route names of `fx`) get the service's owner from the runtime, so no service keeps state in a static cell that an explicit `clear()` empties (today's pattern in `fx`, `sequencer` and `machines`). An interface change for every service (Em, 2026-12-22).
 
 *Proof:* the contract suite, an assembly test with real files, one device run setting a value with its page closed.
 
