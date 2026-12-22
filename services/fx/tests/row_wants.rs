@@ -77,7 +77,6 @@ fn a_collection_with_no_effect_takes_nothing() {
 #[test]
 fn the_declare_pass_logs_the_rows_for_module_check() {
     let _rows = locked();
-    dkrt_svc_fx::route_view::RouteView.reset();
     let mut core = FakeCore::new();
     core.set_dynfx(6, 4);
     let mut fx = Fx::new();

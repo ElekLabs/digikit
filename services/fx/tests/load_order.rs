@@ -61,8 +61,8 @@ fn one_send(sel: u32, keys: fn() -> KeysCopy) -> Module {
 
 /// The order of the writes of a load, an unload and a refused load (`Fx::load_effect`, `Fx::unload_module`, `forget_row`). What a hook, the DSP or the firmware's lists read goes in the
 /// order of the code before the parts were split. A load publishes the kit hooks' defaults and ID, the page row and the list. An unload takes the pages out of the list first, then
-/// for each row: the page row, the kit hooks' ID and defaults (the parameter rows stay: the loader frees them at vacate, `PlatformTable::vacate_consumer`), the send cell (its row, then the count of the send page), the link's live values of the row (the first `forget` is the loader's clear of the
-/// DSP row, which runs before `detach`). A refusal gives back what it took through the same calls, and the refusal of the knob rows, which took nothing else, only gives the rows back.
+/// for each row: the page row, the kit hooks' ID and defaults (the parameter rows stay: the loader frees them at vacate, `PlatformTable::vacate_consumer`), the link's live values of the row (the first `forget` is the loader's clear of the
+/// DSP row, which runs before `detach`), then the send cell (its row, then the count of the send page). A refusal of the knob rows or of the send cell only gives the knob rows back.
 #[test]
 fn a_load_an_unload_and_a_refusal_write_in_one_order() {
     let _g = locked();
@@ -86,7 +86,7 @@ fn a_load_an_unload_and_a_refusal_write_in_one_order() {
     l.unload(0);
     assert_eq!(
         trace(&l.core, n),
-        ["forget", "list", "page", "ids", "defs", "send", "row", "list", "forget"]
+        ["forget", "list", "page", "ids", "defs", "forget", "send", "row", "list"]
     );
     // a knob row refused: the rows that were written go back, nothing else was taken
     let table = |first: u32| {
@@ -104,11 +104,11 @@ fn a_load_an_unload_and_a_refusal_write_in_one_order() {
     assert_ne!(l.load(0, &f.a), dkrt_sdk::OK);
     assert_eq!(trace(&l.core, n), ["row"]);
     assert_eq!(l.core.table_release(knobs, 47), 0);
-    // a send row refused: the page row, the kit hooks' words and the link go back, as in an unload and in its order, then the knob rows
+    // a send row refused: only the knob rows go back; the page row, the kit hooks' words and the link of a row never loaded are not written
     let sends = table(90);
     assert_eq!(l.core.table_add_at(sends, 90, 2, 90, &[0u8; 96]), 0);
     let n = at();
     assert_eq!(l.load(0, &one_send(0, keys_a)), dkrt_sdk::E_BUSY);
-    assert_eq!(trace(&l.core, n), ["page", "ids", "defs", "forget", "row"]);
+    assert_eq!(trace(&l.core, n), ["row"]);
     assert_eq!(l.core.table_release(sends, 90), 0);
 }

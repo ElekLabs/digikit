@@ -32,7 +32,6 @@ fn records(recs: &[usize]) -> RecordMask {
 /// A core with the effect table starting at row `FIRST_ROW`, an owner that holds no row and whose guard has seen nothing, but effect row 1, claimed by module record `REC`.
 fn core() -> (MutexGuard<'static, ()>, FakeCore, Fx) {
     let rows_lock = locked();
-    RouteView.reset();
     let mut core = FakeCore::new();
     core.set_dynfx(FIRST_ROW, 4);
     let mut fx = Fx::new();
@@ -286,7 +285,7 @@ fn the_section_check_adds_the_states_of_the_effects_rounded_to_eight() {
 #[test]
 fn without_the_table_of_the_effect_chain_the_service_has_no_rows_and_no_slot() {
     let _rows = locked();
-    RouteView.reset();
+    let _view = RouteView::new();
     let core = FakeCore::new();
     unsafe {
         assert_eq!(dkrt_svc_fx::image::fx_free_rows(&core), 0);

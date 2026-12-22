@@ -44,7 +44,7 @@ impl Routing {
         ui: &mut FakeUi,
         index: usize,
     ) {
-        RouteMenu::pick_route(&mut self.0, core, effects, &mut RouteView, ui, index)
+        RouteMenu::pick_route(&mut self.0, core, effects, &mut RouteView::new(), ui, index)
     }
     fn poll_job<C: dkrt_abi::core_api::CoreApi>(&mut self, core: &C, ui: &mut FakeUi) {
         RouteMenu::poll(&mut self.0, core, ui)

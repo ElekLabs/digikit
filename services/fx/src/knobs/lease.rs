@@ -93,7 +93,7 @@ impl Knobs {
         // the table row (with the registry row of core/rows as its second column, published last); the row is the effect's and is leased to its module
         let row = dkrt_svc_rows::lower_fx_param_row(c, inf, tpl, idx, min, max, def, name, short);
         if let Err(e) = self.rows.add_at(c, code, owner, code, &row) {
-            return crate::refused_row_status::of(c, &self.rows, e);
+            return e;
         }
         self.cur[k][j] = def_n;
         self.def[k][j] = def_n;

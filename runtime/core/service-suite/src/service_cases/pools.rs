@@ -11,7 +11,7 @@
 use crate::service_manifest::{Limit, Pool};
 use crate::service_run::ServiceRun;
 use dkheader::name_hash;
-use dkrt_sdk::{E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_TABLE_FULL, OK};
+use dkrt_sdk::{E_BUSY, E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_TABLE_FULL, OK};
 use dkrt_test_support::contract::{expect, locked, Lifecycle};
 use dkrt_test_support::FakeCore;
 use dkrt_test_support::{Provided, Recipe};
@@ -19,9 +19,9 @@ use dkrt_test_support::{Provided, Recipe};
 /// The consumer the rows that fill a table are leased to: no module record of a fixture reaches it.
 const STRANGER: u8 = 60;
 
-/// The answers that say a pool of this kind is full: a refusal under any other name (`E_FORMAT`, `E_BUSY`, `E_TYPE_USED`) does not tell the user what to free. Each code is the
+/// The answers that say a pool of this kind is full: a refusal under any other name (`E_FORMAT`, `E_TYPE_USED`) does not tell the user what to free. Each code is the
 /// answer of its own kind of pool only: the registry's row codes for the tables of its rows (`E_TABLE_FULL` for any table, `E_PARAM_FULL` and `E_PAGE_FULL` for the parameter and
-/// page rows), and for a counted pool only `E_PLAN_FIT`, which is what `pool_claim` answers when the pool's limit is spent:
+/// page rows), `E_BUSY` for a service that leases its rows at places of their own (`RowTable::add_at`: the table's own status for a place that is taken, which a full table is), and for a counted pool only `E_PLAN_FIT`, which is what `pool_claim` answers when the pool's limit is spent:
 /// - the runtime: `claim` in `runtime/core/src/rs/src/package/lifecycle/service_claims.rs` (`E_MISSING` when the service is not up, else `E_PLAN_FIT`);
 /// - the fake core the suite runs on: `FakeCore::pool_claim` in `runtime/core/test-support/src/lib.rs`;
 /// - the service that claims at run time and passes the answer to the loader: `services/fx/src/sends/send_cell.rs` (`Sends::lease` answers `E_PLAN_FIT`, "the `send_slots` pool").
@@ -30,7 +30,7 @@ const STRANGER: u8 = 60;
 fn full_codes(pool: &Pool) -> Vec<i32> {
     match &pool.limit {
         Limit::Table(t) => {
-            let mut codes = vec![E_TABLE_FULL];
+            let mut codes = vec![E_TABLE_FULL, E_BUSY];
             if t.ends_with("param_rows") {
                 codes.push(E_PARAM_FULL);
             }

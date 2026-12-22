@@ -51,7 +51,6 @@ impl FreshTables {
             core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NLOAD), 0);
             core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NINIT), 0);
         }
-        dkrt_svc_fx::route_view::RouteView.reset();
     }
 }
 

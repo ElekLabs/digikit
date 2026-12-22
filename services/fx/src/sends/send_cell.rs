@@ -78,17 +78,19 @@ impl Sends {
         self.amt[k] = a;
         self.dsp[k] = words_of(&a);
         self.want[k] = self.dsp[k];
-        let cells = cells.unwrap_or(0) as usize;
+        let free_to = cells.unwrap_or(0) as usize;
         let mut c = 0;
-        while c < cells && self.row[c] != 0 {
+        while c < free_to && self.row[c] != 0 {
             c += 1;
         }
         if picked.is_err()
             || want
-                && !(c < cells && core.pool_claim(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1) == OK)
+                && !(c < free_to && core.pool_claim(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1) == OK)
         {
             // a send effect that no cell can be given to does not load: it would run on another route than the one the user chose. The status is the ledger's own for a spent pool
-            // (`E_PLAN_FIT`); the log entry (`MOD_LOG`, error level, source the module, value the effect row) names the pool, since the load's `MOD_LOAD` carries only the status.
+            // (`E_PLAN_FIT`); the log entry (`MOD_LOG`, error level, source the module, value the effect row) says what is missing, the send page of the image or a free cell of it,
+            // since the load's `MOD_LOAD` carries only the status.
+            let missing = if cells.is_none() { *b"page" } else { *b"slot" };
             core.log(
                 logk::MOD_LOG,
                 logk::F_ERROR | (owner as u16) << logk::SOURCE_SHIFT,
@@ -96,7 +98,7 @@ impl Sends {
                     u32::from_be_bytes(*b"fx: "),
                     u32::from_be_bytes(*b"no s"),
                     u32::from_be_bytes(*b"end "),
-                    u32::from_be_bytes(*b"slot"),
+                    u32::from_be_bytes(missing),
                     k as u32,
                 ],
             );
@@ -151,7 +153,7 @@ impl Sends {
                     self.row[c] = 0;
                     self.cell[k] = 0;
                     core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
-                    return crate::refused_row_status::of(core, &self.rows, refused);
+                    return refused;
                 }
             }
             effect.on_send();

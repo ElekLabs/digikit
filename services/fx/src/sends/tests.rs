@@ -32,9 +32,10 @@ fn the_saved_send_value_is_the_packed_amounts_and_the_route_is_one_byte() {
         s.amt[1][0] = 40;
         s.amt[1][1] = 100;
         s.put_amounts(&core, effects.effect(1).unwrap(), 1);
+        let mut view = RouteView::new();
         let mut change = RouteChange::new();
         change.row = 1;
-        change.save_route(&core, &effects, &mut RouteView, Route::Send);
+        change.save_route(&core, &effects, &mut view, Route::Send);
         let put = |key: &[u8]| {
             core.settings
                 .borrow()
@@ -47,8 +48,7 @@ fn the_saved_send_value_is_the_packed_amounts_and_the_route_is_one_byte() {
         want.resize(AMOUNTS, 0);
         assert_eq!(put(b"fx/send/mod1"), Some(want));
         assert_eq!(put(b"fx/route/mod1"), Some(std::vec![1]));
-        change.save_route(&core, &effects, &mut RouteView, Route::Master);
+        change.save_route(&core, &effects, &mut view, Route::Master);
         assert_eq!(put(b"fx/route/mod1"), Some(std::vec![0]));
-        RouteView.reset();
     }
 }

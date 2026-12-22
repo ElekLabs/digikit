@@ -273,7 +273,6 @@ const FIRST_ROW: u32 = 6;
 /// A core whose `dynfx_info` says the effect table starts at row `FIRST_ROW`, with effect row 1 claimed by module record `REC` (the row the effect of ordinal 0 declares to).
 fn core() -> (MutexGuard<'static, ()>, FakeCore, Fx) {
     let rows_lock = locked();
-    dkrt_svc_fx::route_view::RouteView.reset();
     let mut core = FakeCore::new();
     core.set_dynfx(FIRST_ROW, 4);
     let mut fx = Fx::new();

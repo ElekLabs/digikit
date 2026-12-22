@@ -10,7 +10,6 @@ use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY, OK};
 use dkrt_svc_fx::effects::{ModuleOwner, Row};
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image;
-use dkrt_svc_fx::route_view::RouteView;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
@@ -24,7 +23,6 @@ const FIRST_ROW: u32 = 6;
 /// has not bound a table (no `rows_info` here).
 fn core_with_row() -> (MutexGuard<'static, ()>, FakeCore, Fx) {
     let rows_lock = locked();
-    RouteView.reset();
     let mut core = FakeCore::new();
     core.set_dynfx(FIRST_ROW, 4);
     let mut fx = Fx::new();
@@ -66,7 +64,6 @@ fn without_effect_pages_a_record_is_refused_and_the_tick_is_silent() {
 #[test]
 fn a_claimed_effect_publishes_its_words_in_order() {
     let _rows = locked();
-    RouteView.reset();
     let mut core = FakeCore::new();
     core.set_dynfx(FIRST_ROW, 4);
     let mut fx = Fx::new();

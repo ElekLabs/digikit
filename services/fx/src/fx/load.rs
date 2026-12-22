@@ -1,12 +1,12 @@
 //! The one load and the one unload of an effect. `Fx` holds the parts and this file orders them; a part knows nothing of another.
 //!
-//! A load takes in order: the knob rows (`Knobs::lease`), then the send cell (`Sends::lease`); a refusal of either gives back what was taken through `forget_row`, the verbs an unload
-//! uses, and nothing of the effect is published. Past the last refusal it publishes: the DSP row, the effect's row, the kit hooks' values, the page and list, the route view, the glyphs.
+//! A load takes in order: the knob rows (`Knobs::lease`), then the send cell (`Sends::lease`); a refusal of the send cell gives the knob rows back (`Knobs::give_back`) and nothing else,
+//! since nothing of the effect was published and the cell leaves its own state as it was. Past the last refusal it publishes: the DSP row, the effect's row, the kit hooks' values, the page and list, the route view, the glyphs.
 //! An unload (also of a module whose effect is refused, or that is replaced: `detach`) parks the user's values, takes the effects out of the rows and the list, and runs `forget_row` for
 //! each row. Each verb is safe to repeat, so doing either twice changes nothing.
 //!
-//! The order of `forget_row` is the one of the code before the parts were split: the page row, the glyphs and the kit hooks' defaults, the knob state, the send cell and
-//! amounts, then the link's live values of the row. Everything the DSP, the stock memory or a hook reads goes before the state that only this service reads.
+//! The order of `forget_row` is the one of the code before the parts were split: the page row, the glyphs and the kit hooks' defaults, the knob state, the link's live values of the
+//! row, then the send cell and amounts.
 use super::Fx;
 use crate::effects::{Effect, ModuleId, ModuleOwner, RowSet};
 use crate::image;
@@ -17,8 +17,8 @@ use dkrt_abi::mem::{iw, rd32};
 use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY, E_PAGE_FULL, OK};
 
 impl Fx {
-    /// Load the effect of the EFFECT record `b` of module `module` into the row the DSP part claimed for it: decide (reads only), take (the knob rows, then the send cell; a refusal gives
-    /// back what was taken, newest first, through `forget_row`), publish (nothing can fail). `glyphs` are the `dk_glyph`s the effect gave its knobs (`dk_fx_param_set_glyph`; 0: stock).
+    /// Load the effect of the EFFECT record `b` of module `module` into the row the DSP part claimed for it: decide (reads only), take (the knob rows, then the send cell; a refusal of the
+    /// send cell gives the knob rows back), publish (nothing can fail). `glyphs` are the `dk_glyph`s the effect gave its knobs (`dk_fx_param_set_glyph`; 0: stock).
     /// The status of the first refusal, or `OK`.
     ///
     /// # Safety
@@ -56,7 +56,6 @@ impl Fx {
         );
         let sent = self.sends.lease(core, k, &mut effect, b.add(16));
         if sent != OK {
-            self.forget_row(core, k);
             self.knobs.give_back(core, owner, k);
             return sent;
         }
@@ -106,7 +105,7 @@ impl Fx {
     unsafe fn forget_row<C: CoreApi>(&mut self, core: &C, k: usize) {
         self.pages.retract(core, k);
         self.knobs.release(core, k);
-        self.sends.release(core, k);
         self.dsp.forget(core, k);
+        self.sends.release(core, k);
     }
 }

@@ -23,7 +23,6 @@ src/route_change.rs  `RouteChange`: the rows listed, the effect chosen, the rout
 src/route_view.rs the describe words of the effect rows (the MODULES reply): what another task may read of the routes
 src/route_menu.rs `RouteMenu`: the popups of FX ROUTING (the SETTINGS list of the effects, the routes offered and the toasts), no state of its own, over `CoreApi` and the `Ui` trait;
                   `route_menu/menu_text.rs` the lines it shows, `route_menu/ui_bridge.rs` its calls into the service file's UI (ColdFire only), `route_menu/tests.rs` FakeCore and a fake UI
-src/refused_row_status.rs  the status of a refused parameter row: `E_PARAM_FULL` when the table has no free row (`of`), else the table's own
 src/text_copy.rs  `copy_text` and `copy_cstr`: the two copies of the names and tab strings (loops, so the file needs no `memcpy` import)
 src/records.rs    the free `validate`, the entry that `patchkit records --check` calls
 src/declared/     the builder calls (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_set_routes`, `dk_fx_set_mix`): `collection` (what one module's `init` declared), `builder` (the collection and

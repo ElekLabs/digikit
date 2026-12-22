@@ -22,12 +22,23 @@ static VIEW: Shared<View> = Shared::new(View {
     word: [0; dsp::MAX_FX],
 });
 
-/// The owner of `VIEW`: the one writer of the published table. It holds no state of its own, so `Fx` has it as a field and a host test makes one where it needs it
-/// (`RouteView.publish(..)`).
-#[derive(Default)]
-pub struct RouteView;
+/// The owner of the published table: the one writer of `VIEW`. `describe` has no object (it runs on the MODULES handler's task, outside the owner), so the cell it reads is a static of this
+/// file, and the owner is the only code that writes it. A new owner empties the table (`new`): a fresh service, or a host test that builds one, starts with nothing published.
+pub struct RouteView(());
 
 impl RouteView {
+    /// An owner with an empty published table. No task runs `describe` against the cell meanwhile (the service has just started, or a host test is between runs).
+    pub fn new() -> RouteView {
+        // SAFETY: only a start of the service or a host test makes an owner
+        unsafe {
+            VIEW.set_unmasked(View {
+                owner: [0; dsp::MAX_FX],
+                word: [0; dsp::MAX_FX],
+            })
+        };
+        RouteView(())
+    }
+
     /// Publish the describe words of every effect row: the state and the saved route are read outside a section (the settings are a call out), then copied in one (`VIEW`). Call it
     /// when a change of the page owners, the routes or the saved routes is complete. UI task.
     pub unsafe fn publish<C: CoreApi>(&mut self, core: &C, effects: &Effects) {
@@ -50,17 +61,6 @@ impl RouteView {
             v.owner = now.owner;
             v.word = now.word;
         });
-    }
-
-    /// Forget what `publish` made known: a fresh owner starts with an empty table, and a host test returns to the start with it. No task runs meanwhile.
-    pub fn reset(&mut self) {
-        // SAFETY: a host test calls it between runs
-        unsafe {
-            VIEW.set_unmasked(View {
-                owner: [0; dsp::MAX_FX],
-                word: [0; dsp::MAX_FX],
-            })
-        };
     }
 }
 
