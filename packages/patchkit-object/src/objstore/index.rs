@@ -108,12 +108,8 @@ pub fn pick(
 impl Store {
     /// The repository-relative path of `object` with `/`, when it lies in the repository.
     pub(super) fn rel_path(&self, object: &Path) -> Option<String> {
-        let abs = std::path::absolute(object).ok()?;
+        let abs = crate::keys::resolve(object)?;
         let canon = |p: &Path| p.canonicalize().ok();
-        let abs = match (abs.parent().and_then(canon), abs.file_name()) {
-            (Some(d), Some(n)) => d.join(n),
-            _ => abs,
-        };
         let top = canon(&self.top).unwrap_or_else(|| self.top.clone());
         let rel = abs.strip_prefix(&top).ok()?;
         Some(rel.to_string_lossy().replace('\\', "/"))
@@ -307,6 +303,12 @@ impl Store {
             }
             return Ok(h);
         }
+        self.fallback_key(object)
+    }
+
+    /// The key of a core object whose sources cannot be hashed here (no toolchain): the one CI attested for this very commit, else the
+    /// index of the merge base, only while no file that can change an object differs from it; its sidecar is written from the store.
+    fn fallback_key(&self, object: &Path) -> Result<String> {
         if let Some(h) = self.attested_key(object) {
             return Ok(h);
         }
@@ -343,6 +345,18 @@ impl Store {
             super::write_atomic(&side, &text)?;
         }
         Ok(entry.source_sha256)
+    }
+
+    /// The key of `object` for a reader that only needs to name it (it adopts nothing): the same order as [`Store::key_of`], so the
+    /// hash computed from the sources now, else the attested key, else the merge base's index, else a loud error.
+    pub fn peek_key(&self, object: &Path, keys: &dyn Keys) -> Result<String> {
+        if !self.is_core_object(object) {
+            return self.key_of(object, keys);
+        }
+        match keys.computed(object) {
+            Some(h) => Ok(h),
+            None => self.fallback_key(object),
+        }
     }
 
     /// The index of `commit` made from the built objects (object files with their sidecars beside them).

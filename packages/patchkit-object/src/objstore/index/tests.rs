@@ -62,3 +62,40 @@ fn a_history_without_any_index_fails_loudly() {
     assert!(run(&[], &[], 5, 2).is_err());
     assert!(run(&[], &[], 5, 0).is_err());
 }
+
+struct Fixed(Option<&'static str>);
+impl Keys for Fixed {
+    fn computed(&self, _: &Path) -> Option<String> {
+        self.0.map(str::to_string)
+    }
+}
+
+fn repo() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("pk-peek-{}-{:?}", std::process::id(), std::thread::current().id()));
+    std::fs::create_dir_all(dir.join("runtime/core/build")).unwrap();
+    let ok = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&dir)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+    dir
+}
+
+#[test]
+fn a_computed_key_needs_no_index() {
+    let dir = repo();
+    let store = Store::open(&dir, "origin").unwrap();
+    let object = dir.join("runtime/core/build/x.dko.json");
+    assert_eq!(store.peek_key(&object, &Fixed(Some("abc"))).unwrap(), "abc");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn no_computed_key_and_no_index_fails_loudly() {
+    let dir = repo();
+    let store = Store::open(&dir, "origin").unwrap();
+    let object = dir.join("runtime/core/build/x.dko.json");
+    assert!(store.peek_key(&object, &Fixed(None)).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
