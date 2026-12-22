@@ -32,8 +32,8 @@ import { lazyAbi } from './abi-class.mjs';
 import { isTestCode } from './test-source.mjs';
 import { isStripped } from './device-test-keys.mjs';
 import { sameProgram } from './device-js.mjs';
-import { registryMoved } from './lock-registry.mjs';
-import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
+import { manifestMoved, registryMoved } from './lock-registry.mjs';
+import { areaSelection, classify, loadAreas, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
@@ -557,32 +557,32 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   };
   const jsUnchanged = new Set(selectable.filter((f) => !unchangedFeeds.has(f) && sameJs(f)));
   for (const file of jsUnchanged) dropped.push({ file, why: 'type-stripped output unchanged' });
-  // A Cargo.lock that moved no registry package (only path crates added, removed, renamed or re-wired) selects no area by itself: those crates'
-  // own manifests and sources do. Nx-reached tasks that list the lock as an input still run, so it is not in `ignored` below.
-  const lockPathOnly = new Set(
+  // A Cargo.lock or Cargo.toml in a runtime area that only adds crates or dependencies (cargo-change decisions in lock-registry.mjs) selects no
+  // area or owner: the new code reaches the image through source files that use it, and those select their own areas.
+  const runtimeAreas = loadAreas();
+  const addsOnly = new Set(
     selectable.filter((f) => {
-      if (basename(f) !== 'Cargo.lock') return false;
+      const name = basename(f);
+      if (name !== 'Cargo.lock' && name !== 'Cargo.toml') return false;
+      if (classify(f, runtimeAreas)?.kind !== 'area') return false;
       const before = gitShow(root, base, f);
       const after = head ? gitShow(root, head, f) : readIfExists(resolve(root, f));
-      return !registryMoved(before, after);
+      return !(name === 'Cargo.lock' ? registryMoved(before, after) : manifestMoved(before, after));
     }),
   );
-  for (const file of lockPathOnly) {
-    console.log(`${file}: path crates only, no registry package or edge moved: selects no runtime area`);
-    dropped.push({ file, why: 'Cargo.lock: path crates only' });
+  for (const file of addsOnly) {
+    console.log(
+      `${file}: adds crates or dependencies only (no existing package, feature or profile changed): selects no device test`,
+    );
+    dropped.push({ file, why: 'adds crates or dependencies only' });
   }
-  const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f));
+  const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f) && !addsOnly.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
   // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.
   const [abiBase] = defaultGit(root, 'merge-base', base, head ?? 'HEAD');
   const abi = lazyAbi(root, abiBase ?? base, head);
-  const area = areaSelection(
-    projects,
-    changed.filter((f) => !lockPathOnly.has(f)),
-    undefined,
-    abi,
-  );
+  const area = areaSelection(projects, changed, undefined, abi);
   if (area.unclassified.length) {
     console.error(
       `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
@@ -596,7 +596,8 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   // The tasks Nx reaches by a live reason: the cut of explain.mjs (what the base already proves unchanged ends the walk).
   const reached = reachedTasks(reasons, projects, {
     differs: new Set(selectable),
-    ignored: new Set([...provenanceOnly, ...unchangedFeeds]),
+    // addsOnly is sound here: the files that use an added crate or dependency stay changed and keep their builds reached.
+    ignored: new Set([...provenanceOnly, ...unchangedFeeds, ...addsOnly]),
     configChange: (file) => {
       const { before, after } = projectJsonOf(file);
       return projectJsonChange(before, after);
