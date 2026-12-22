@@ -1120,6 +1120,10 @@ fn pack_inner(
             .sections
             .iter()
             .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
+        command_part: obj
+            .sections
+            .iter()
+            .any(|s| s.name.contains("DK_SVC_COMMAND")),
         module_exports: o.service.is_none() && !exports.is_empty(),
         module_identity: o.identity.is_some(),
     }

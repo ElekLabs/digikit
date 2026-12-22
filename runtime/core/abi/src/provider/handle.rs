@@ -1,6 +1,6 @@
 use super::row::{check, CheckedRow, PartLookup};
 use super::tables::*;
-use super::Step;
+use super::{callback_status, Step};
 use super::{
     ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS,
     PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
@@ -392,7 +392,8 @@ impl ProviderHandle {
 
     // ---- the command part
 
-    /// The command part's call: the length of the reply or a negative status; without the part `E_MISSING` (a refusal that no service answers itself).
+    /// The command part's call: the length of the reply or a negative status; without the part `E_MISSING`, the one answer that is the loader's. A service's own `E_MISSING` is an item that is missing
+    /// (`callback_status`), so `E_MISSING` from here always says the part is absent.
     ///
     /// # Safety
     ///
@@ -405,7 +406,7 @@ impl ProviderHandle {
         reply: &mut [u8],
     ) -> i32 {
         match self.command.as_ref() {
-            Some(c) => (c.command)(
+            Some(c) => callback_status((c.command)(
                 self.instance,
                 core,
                 op,
@@ -413,7 +414,7 @@ impl ProviderHandle {
                 req.len() as u32,
                 reply.as_mut_ptr(),
                 reply.len() as u32,
-            ),
+            )),
             None => dkrt_sdk::E_MISSING,
         }
     }

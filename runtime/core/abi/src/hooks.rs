@@ -216,7 +216,7 @@ pub const PROVIDER_COMMAND_SINCE: u16 = 10;
 #[derive(Clone, Copy, Default)]
 pub struct ProviderCommandHooks {
     /// Run operation `op` of `provider` (at version `minimum`) on its owner with the request and into the reply: the length of the reply, or a negative `E_*` code (`E_MISSING`: the
-    /// provider is not up, or has no command part).
+    /// provider is not up, or has no command part; a provider's own `E_MISSING` is already `E_NOT_FOUND`).
     pub command: Option<
         unsafe extern "C" fn(
             provider: u32,

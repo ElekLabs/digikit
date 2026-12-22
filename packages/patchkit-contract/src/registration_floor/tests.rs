@@ -1,5 +1,5 @@
 use super::*;
-use crate::sdkgen::{minor_runtime, module_exports_runtime};
+use crate::sdkgen::{command_part_runtime, minor_runtime, module_exports_runtime};
 
 #[test]
 fn a_file_with_none_of_the_features_declares_no_floor() {
@@ -69,5 +69,25 @@ fn the_resident_query_floor_wins_over_service_registration_and_the_processor_par
     assert_eq!(
         all.runtime(),
         resident_query_runtime().max(processor_part_runtime())
+    );
+}
+
+#[test]
+fn a_file_with_the_command_part_declares_its_floor_over_the_processor_part() {
+    let command = RegistrationFloor {
+        command_part: true,
+        ..Default::default()
+    };
+    assert_eq!(command.runtime(), command_part_runtime());
+    // a PATCH that adds a part raises its floor above the MINOR's first version
+    assert!(command.runtime() >= minor_runtime());
+    assert!(command_part_runtime() >= processor_part_runtime());
+    let both = RegistrationFloor {
+        processor_part: true,
+        ..command
+    };
+    assert_eq!(
+        both.runtime(),
+        processor_part_runtime().max(command_part_runtime())
     );
 }
