@@ -4,7 +4,7 @@
 //! never see them, so a combination like [TRK]+[YES] does not also act as YES. The hold key is never swallowed (the stock firmware needs [TRK] itself). `on` runs with the index of
 //! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
-use super::{Capture, CaptureTarget, ChordScope, KeyState, Precedence};
+use super::{Capture, CapturePhase, CaptureTarget, ChordScope, KeyState, Precedence};
 use crate::bindings::{Binding, KeyBindings};
 use crate::key_range::KeyRange;
 use crate::page::TopPage;
@@ -148,9 +148,19 @@ impl ChordMatcher {
         &self.capture
     }
 
-    /// Take the next chord for `target` (`Capture::start`).
-    pub fn capture_next(&mut self, target: CaptureTarget) {
-        self.capture.start(target);
+    /// Take the next chord for `target` for the page `page` that is on top (`Capture::start`).
+    pub fn capture_next(&mut self, target: CaptureTarget, page: &TopPage) {
+        self.capture.start(target, page);
+    }
+
+    /// The capture ends when the page it was started on is not on top (`Capture::keep_on`); `top` is core/ui's answer now.
+    pub fn keep_capture_on(&mut self, top: Option<&TopPage>) {
+        self.capture.keep_on(top);
+    }
+
+    /// Whether a capture is in progress or kept (not idle): the page it belongs to decides whether it goes on.
+    pub fn has_capture(&self) -> bool {
+        self.capture.phase() != CapturePhase::Idle
     }
 
     /// End the capture and forget its result (`Capture::cancel`).

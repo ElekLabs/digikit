@@ -4,9 +4,13 @@
 //! A chord is the first key pressed (the hold key) and the next key pressed while it is still down (the press). For a target whose binding is a key group the press is the device's group that has the key.
 //! `NO` cancels: the capture is `Cancelled` and the page sees that. One chord or a cancel ends the capture; the page reads the result and `cancel`s (or starts again) to free it.
 //!
+//! The capture belongs to the page that started it (its owner and id, from core/ui's answer at `start`) and ends by itself as soon as that page is no longer on top (`keep_on`, asked at each key
+//! press while the capture is not idle): a page that closes, or is covered, leaves no key swallowed.
+//!
 //! Every verb is safe to repeat. A new `start` for the same target and shape keeps a capture that is already waiting; a different one replaces it.
 use crate::key_pair::KeyPair;
 use crate::key_range::KeyRange;
+use crate::page::TopPage;
 use dkrt_sdk::keys::NO;
 
 /// Where a capture stands.
@@ -38,6 +42,9 @@ pub struct Capture {
     target_owner: u8,
     target_group: bool,
     target_action: u32,
+    /// The page the capture was started on: the module that owns it and the hash of its id.
+    page_owner: u8,
+    page_scope: u32,
     /// The first key of the chord in progress (0: none down).
     hold: u8,
     keys: KeyPair,
@@ -50,18 +57,24 @@ impl Capture {
             target_owner: 0,
             target_group: false,
             target_action: 0,
+            page_owner: 0,
+            page_scope: 0,
             hold: 0,
             keys: KeyPair::none(),
         }
     }
 
-    /// Take the next chord for `target`. Repeating it while the same capture waits changes nothing; a different target replaces the capture (and a kept result of an earlier one).
-    pub fn start(&mut self, target: CaptureTarget) {
-        if self.phase == CapturePhase::Waiting && self.target() == Some(target) {
+    /// Take the next chord for `target` for the page `page`, which is on top now. Repeating it while the same capture waits changes nothing; a different target or page replaces the capture (and a kept
+    /// result of an earlier one).
+    pub fn start(&mut self, target: CaptureTarget, page: &TopPage) {
+        if self.phase == CapturePhase::Waiting && self.target() == Some(target) && self.is_for(page)
+        {
             return;
         }
         *self = Capture::new();
         self.phase = CapturePhase::Waiting;
+        self.page_owner = page.owner();
+        self.page_scope = page.scope();
         self.target_owner = target.owner;
         self.target_action = target.action;
         self.target_group = target.group;
@@ -70,6 +83,17 @@ impl Capture {
     /// End the capture and forget its result: idle again. Repeating it changes nothing.
     pub fn cancel(&mut self) {
         *self = Capture::new();
+    }
+
+    /// The capture goes on only while the page it was started on is on top (`top`: core/ui's answer now); otherwise it is cancelled. Idle stays idle.
+    pub fn keep_on(&mut self, top: Option<&TopPage>) {
+        if self.phase != CapturePhase::Idle && !top.is_some_and(|t| self.is_for(t)) {
+            self.cancel();
+        }
+    }
+
+    fn is_for(&self, page: &TopPage) -> bool {
+        self.page_owner == page.owner() && self.page_scope == page.scope()
     }
 
     /// The capture's module unloads: its target is gone, so is the capture.
@@ -144,6 +168,9 @@ impl Capture {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 impl Default for Capture {
     fn default() -> Self {
