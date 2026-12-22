@@ -766,12 +766,18 @@ fn cached_object_file(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Re
 /// uses cached declarations to bootstrap headers that the next build may need. The file is judged against its own sidecar like every
 /// reader ([`crate::dko::read_object`]): the object of the sources the sidecar names, or an error; never an old file in silence.
 pub fn read_cached_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<String> {
-    crate::dko::read_object(&cached_object_file(env, moddir, m, rel)?)
+    crate::dko::read_object_with(
+        &cached_object_file(env, moddir, m, rel)?,
+        &object_keys::BuildKeys::new(),
+    )
 }
 
 /// An existing object with the compiler's names (see [`read_cached_object`]): what a reader that shows names takes.
 pub fn read_cached_named(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<Dko> {
-    crate::dko::read_named(&cached_object_file(env, moddir, m, rel)?)
+    crate::dko::read_named_with(
+        &cached_object_file(env, moddir, m, rel)?,
+        &object_keys::BuildKeys::new(),
+    )
 }
 
 /// The text of the object `rel` of the content module in `moddir`, for the module library: the stored object when its `source_sha256`
