@@ -757,8 +757,12 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             link,
             settings,
             pools,
-            state: (self.f.state)(core),
-            survives: Survivors(self.f.survives.map_or_else(Vec::new, |f| f(core))),
+            state: core.within(|| (self.f.state)(core)),
+            survives: Survivors(
+                self.f
+                    .survives
+                    .map_or_else(Vec::new, |f| core.within(|| f(core))),
+            ),
         }
     }
 

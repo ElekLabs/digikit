@@ -50,8 +50,8 @@ fn a_host_pointer_maps_back_to_its_device_address() {
 fn a_function_has_one_device_address_and_is_called_through_it() {
     let map = AddressMap::new();
     map.with_addresses(|| {
-        let a = DevAddr::of_fn(twice as *const () as usize);
-        assert_eq!(a, DevAddr::of_fn(twice as *const () as usize));
+        let a = DevAddr::of_code(twice as *const ());
+        assert_eq!(a, DevAddr::of_code(twice as *const ()));
         assert!(!a.is_null());
         assert_eq!(unsafe { call_at(a, &[21]) }, 42);
         assert_eq!(unsafe { call_at(DevAddr::NULL, &[21]) }, 0);
@@ -158,4 +158,15 @@ fn a_static_is_placed_on_first_use_and_keeps_its_address() {
         assert_eq!(DevAddr::of_ptr(&CELL[2] as *const u32), first);
         assert_eq!(first.ptr::<u32>() as *const u32, &CELL[2] as *const u32);
     });
+}
+
+#[test]
+fn a_static_has_the_same_address_in_every_map() {
+    static CELL: [u32; 4] = [0; 4];
+    let (one, two) = (AddressMap::new(), AddressMap::new());
+    let a = one.with_addresses(|| DevAddr::of_static(&CELL as *const [u32; 4]));
+    // another map, other placements before: the static keeps its address
+    two.place(vec![0u8; 64].leak().as_mut_ptr(), 64);
+    let b = two.with_addresses(|| DevAddr::of_static(&CELL[1] as *const u32));
+    assert_eq!(a.add(4), b);
 }

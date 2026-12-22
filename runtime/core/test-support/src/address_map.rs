@@ -6,6 +6,7 @@
 use core::cell::{Cell, RefCell};
 use core::ops::Range;
 use dkrt_abi::dev_addr::{install, with_space, AddressSpace, SpaceGuard};
+use std::sync::Mutex;
 use std::vec::Vec;
 
 /// The first device address that `intern_fn` hands out; one function takes `FN_STEP` addresses.
@@ -13,6 +14,13 @@ const FN_BASE: u32 = 0xF000_0000;
 const FN_STEP: u32 = 4;
 /// The first device address that `place` hands out; the arena is below, the function range above.
 const PLACE_BASE: u32 = 0x4000_0000;
+/// The first device address of a static (`of_host_static`); the placed objects are below, the function range above.
+const STATIC_BASE: u32 = 0x6000_0000;
+
+/// The device addresses of the statics of the test binary. A static lives as long as the process and a service file keeps words that name it in its own statics (a published graph), so
+/// its address is the process's, not the map's: every map that is asked for it maps the same device range. The extents are exact: a static is asked for by its whole extent or a part
+/// of what was registered.
+static STATICS: Mutex<Vec<(usize, usize, u32)>> = Mutex::new(Vec::new());
 
 struct Mapping {
     range: Range<u32>,
@@ -118,7 +126,41 @@ impl AddressSpace for AddressMap {
     }
 
     fn of_host_static(&self, p: *const u8, len: usize) -> u32 {
-        self.place(p as *mut u8, len)
+        // what this map placed or mapped is not a static of the process
+        if let Some(a) = self.of_host(p) {
+            return a;
+        }
+        let len = len.max(4);
+        let at = p as usize;
+        let (host, size, dev) = {
+            let mut all = STATICS.lock().unwrap_or_else(|e| e.into_inner());
+            match all.iter().find(|(h, n, _)| at >= *h && at < *h + *n) {
+                Some(&(h, n, d)) => {
+                    assert!(
+                        at + len <= h + n,
+                        "the static at {at:#x} ({len} bytes) reaches past the {n} bytes registered at {h:#x}"
+                    );
+                    (h, n, d)
+                }
+                None => {
+                    assert!(
+                        all.iter().all(|(h, n, _)| at + len <= *h || *h + *n <= at),
+                        "the static at {at:#x} ({len} bytes) overlaps a registered one"
+                    );
+                    let next = all
+                        .iter()
+                        .map(|(_, n, d)| d + ((*n as u32 + 15) & !15))
+                        .max()
+                        .unwrap_or(STATIC_BASE);
+                    all.push((at, len, next));
+                    (at, len, next)
+                }
+            }
+        };
+        if self.of_host(host as *const u8).is_none() {
+            self.map(dev..dev + size as u32, host as *mut u8);
+        }
+        dev + (at - host) as u32
     }
 
     fn of_host_fn(&self, f: usize) -> u32 {
