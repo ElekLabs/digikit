@@ -13,7 +13,7 @@ their pictures for the MOD page (`GRAPHS`) and the maximum of the three WAVE row
 ## Offers
 
 A module's `lfo_shape` record becomes a value of the WAVE parameter. `Q_LIST` lists every shape that a module keeps (key = wave number, body = name). `shape_rule::validate` is
-the rule `patchkit records --check` runs on a built module.
+the rule `patchkit-tools records --problems` runs on a built module.
 
 ## Limits
 

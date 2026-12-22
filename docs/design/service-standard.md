@@ -4,7 +4,7 @@ Status: **agreed with Em, 2026-12-21; being built.** It makes section 4.6 of the
 
 ## 1. What is wrong today
 
-- **Three layouts.** The plan describes one. `patchkit service-check` used to enforce an older one (`records.rs`, `slots.rs`, `dsp/mod.rs`), and the template (`sdk/templates/service`) followed it; the checker now holds the layout of section 2, and the template keeps its `records.rs` as the example of a rule file.
+- **Three layouts.** The plan describes one. `patchkit-tools service-check` used to enforce an older one (`records.rs`, `slots.rs`, `dsp/mod.rs`), and the template (`sdk/templates/service`) followed it; the checker now holds the layout of section 2, and the template keeps its `records.rs` as the example of a rule file.
 - **The shared contract suite is good and hard to use.** `dkrt_test_support::provider_contract` has about 15 cases: load, unload and reload leave nothing, one module's unload leaves another's rows alone, a refused load leaves nothing, state survives a reload. All seven services run it. But each one
   - describes itself in a `Fixture` of about 25 fields, most of them "none";
   - repeats 20 to 30 lines that tell the suite which parts the service has, which the service has already declared in its `service!` call;
@@ -91,7 +91,7 @@ The existing cases keep their code. They get names in place of numbers.
 
 ## 5. What enforces it
 
-`patchkit service-check` checks this layout: the files that must be there, that `contract.rs` holds the suite and nothing else, and that the README has its five answers. It stops asking for `records.rs`, `slots.rs` and `dsp/mod.rs`. `check:layers` gains the import-loop count, so that the numbers of the plan come from a tool.
+`patchkit-tools service-check` checks this layout: the files that must be there, that `contract.rs` holds the suite and nothing else, and that the README has its five answers. It stops asking for `records.rs`, `slots.rs` and `dsp/mod.rs`. `check:layers` gains the import-loop count, so that the numbers of the plan come from a tool.
 
 A service that does not follow yet is listed with what is missing. **The list can only shrink.** It starts with all seven.
 

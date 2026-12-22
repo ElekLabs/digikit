@@ -38,7 +38,9 @@ thing that moves (0xabe -> 0xa36), so it is separate from `Stage`, which is stab
 pool shared by master and send sites (`fx_slots=3`, `send_slots=2`). `Placement` and `Planner` are split so "swap master -> track" is a value change
 (`with_route`) tested without any backend. No `Graph`, no `Edge`, no `Node` trait: the Chain is a vector in order.
 
-## 2. Data: a `[chain]` table in `devices/*.toml`
+## 2. Data: a `[chain]` table in `devices/<stem>-chain.toml`
+
+The table sits in a file of its own, `devices/<stem>-chain.toml` (the chain of device `<stem>`, as `-keys.toml` and `-leds.toml`); the file has no `[device]` table, so device scans skip it.
 
 Rule fit (device-data.md): facts in the device file, addresses stay in `ports/fw` (`ports/fw/peer.toml`, `dsp/fx.toml`); the table holds
 anchor *names*. Code branches on the table's content (what routes a chain offers), never on a device id. Counts `fx_slots`/`send_slots`/`send_rows`
@@ -111,7 +113,7 @@ writes = "return"
 attach = { route = "send", anchor = "dsp.fx.fn.send", context = "task" }
 ```
 
-Where each field of today's `[[chain.site]]` (`devices/*.toml`, `packages/chain/src/site.rs`, `load.rs`) goes:
+Where each field of today's `[[chain.site]]` (`devices/*-chain.toml`, `packages/chain/src/site.rs`, `load.rs`) goes:
 
 | Field | Goes to | Note |
 | --- | --- | --- |
@@ -158,7 +160,7 @@ no dependency except `core`. Two faces:
 1. **Model + Planner** (`Chain`, `Planner`, ...): used on device by `services/fx` (decide the route of each effect row at load and on setting
    change; replaces `routes_of`, `saved_route`'s mapping and the allowed/default masks) and at build time by `patchkit` pack and
    `module:check` (refuse a module whose `[fx]` routes the target offers none of) and by `devgen`.
-2. **Loader** (`std` only, `chain/load.rs`): reads the `[chain]` table of a device TOML into `Chain`; used by `patchkit gen` and by tests. The
+2. **Loader** (`std` only, `chain/load.rs`): reads a chain file (`from_chain_toml`; a file without `[chain]` is an error) into `Chain`; used by `patchkit gen` and by tests. The
    device-side crate never parses TOML: it links the generated const table (phase 1 picks fixed arrays, max 8 stages/8 sites/4 buses).
 
 TS side gets generated data only (JSON/TS from the loader), not a port of the Planner: a TS test that needs a placement calls the rig, which is

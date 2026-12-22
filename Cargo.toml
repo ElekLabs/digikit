@@ -69,6 +69,7 @@ members = [
     "runtime/platform/ui/host",
     "ports/bindings/rs",
     "packages/patchkit",
+    "packages/patchkit-tools",
     "packages/patchkit-firmware",
     "packages/patchkit-object",
     "packages/patchkit-contract",

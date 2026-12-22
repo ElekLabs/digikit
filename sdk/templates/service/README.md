@@ -53,7 +53,7 @@ with `dkc_info` (`CoreApi::info`). The image half is the adapter's; the runtime 
 A service is an owner object (`__CAMEL__`) that implements `Provider` (the lifecycle: `start`, `attach`, `detach`, `can_stop`, `stop`, `settle`, `reload_done`) and the parts it needs, which the
 `service!` call names in `parts = [...]`: `Records` (the record kinds it owns: `validate`, `begin`, `commit`, `check`, `apply`), `DspPart`, `Ticker`, `Query` and `Describe`. A part method has a
 default that does nothing, so the service overrides only what it owns. `Records::validate` is the rule for the records of a kind, as far as the record bodies alone decide it: `check` runs it
-at load and `patchkit records --check` runs it on a built module, so the load and `module:check` cannot differ on these rules. What needs the device, the module's image or another kind stays in `check`.
+at load and `patchkit-tools records --problems` runs it on a built module, so the load and `module:check` cannot differ on these rules. What needs the device, the module's image or another kind stays in `check`.
 
 Make it a real service:
 
@@ -74,5 +74,5 @@ Make it a real service:
    A service that needs an image table (like `rows_info`) requires the adapter that provides it, as `core/services/machines` requires `core/rows`: put the adapter in `requires` of `dks/module.toml`.
    A service that offers functions to other modules: each is an `[[import]]` of the service in `sdk/decl` with `provided = true` (a function that is not a thin wrapper over the crate's `build::*` names its module in `wrapper = "fw"`). `patchkit gen` writes `dks/src/gen_exports.rs` (the pure wrappers and `exports()`); `lib.rs` declares `#[rustfmt::skip] mod gen_exports;` and passes `exports = gen_exports::exports()` after `fills =` (`hooks =` and `fills =` come first; pass `fills = []` when there is none). `service!` declares each export in `init`:
    a header entry `init` does not declare refuses the file with `E_DECL_KIND`. The header lists the provided imports. A provider may also declare the reserved `[[export]] name = "dk_service_query_v1"` and adopt the `Query` part in `parts = [...]` for [resident app queries](../../../docs/ARCHITECTURE.md#choosing-an-api).
-4. `mise run module:check -- service/__NAME__` runs `patchkit service-check` (the layout above, the `service!` hooks against `[[hook]]` per device, assembler only in `dks/src/hooks.rs`, firmware names only under `dks/`,
+4. `mise run module:check -- service/__NAME__` runs `patchkit-tools service-check` (the layout above, the `service!` hooks against `[[hook]]` per device, assembler only in `dks/src/hooks.rs`, firmware names only under `dks/`,
    the one exported entry symbol `dk_module`, the generated export list against the provided imports, the declarations against `sdk/decl`) and the crate's tests.

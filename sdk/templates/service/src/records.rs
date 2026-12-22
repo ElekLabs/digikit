@@ -1,4 +1,4 @@
-//! The rule for the `__NAME___item` records of one module: a body of one key word, not 0, and no key twice. The free [`validate`] is what `patchkit records --check` calls and what
+//! The rule for the `__NAME___item` records of one module: a body of one key word, not 0, and no key twice. The free [`validate`] is what `patchkit-tools records --problems` calls and what
 //! the `Records` part of the owner runs, so the load and `module:check` cannot differ on these rules.
 use dkrt_abi::service::Problem;
 use dkrt_sdk::records::KIND___UPPER___ITEM;

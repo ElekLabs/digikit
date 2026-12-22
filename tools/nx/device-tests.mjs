@@ -87,7 +87,7 @@ export const deviceParts = (
     if (rec.dksampleWasm) dependsOn.push('dksample:wasm');
     if (rec.dkprofWasm) dependsOn.push('dkprof:wasm');
   }
-  const { inputs, patchkitLive, patchkitWasm, needsPlusdrive, stripped } = deviceInputs(
+  const { inputs, patchkitLive, patchkitToolsLive, patchkitWasm, needsPlusdrive, stripped } = deviceInputs(
     root,
     tests,
     recs,
@@ -99,6 +99,7 @@ export const deviceParts = (
   );
   if (stripped.length && opts.stripName) dependsOn.push(opts.stripName);
   if (needsPlusdrive) dependsOn.push('plusdrive-format:cli'); // the cards the test builds are keyed on the plusdrive binary
+  if (patchkitToolsLive) dependsOn.push('patchkit-tools:cli'); // the test runs `patchkit-tools store dump`
   if (patchkitWasm) dependsOn.push('patchkit:wasm'); // patchkit.wasm: the test runs `wb transfer`, installs modules, or decodes the header of a declared pack
   const target = {
     executor: 'nx:run-commands',
@@ -112,6 +113,7 @@ export const deviceParts = (
       // a full key holds the patchkit binary, a live closure the patchkit key: runtime/patchkit-exec.ts runs patchkit only then
       env: {
         DIGI_PATCHKIT_LIVE: patchkitLive ? '1' : '',
+        DIGI_PATCHKIT_TOOLS_LIVE: patchkitToolsLive ? '1' : '',
         // the DSP mode of the files (the records' `dsp`): emu-slot.mjs takes the cores of the task from it
         DIGI_EMU_DSP: taskMode(tests, recs),
         // the packs and port files the key holds (`*`: all of them): the readers of dist/ artifacts throw on any other (declared-artifacts.ts)

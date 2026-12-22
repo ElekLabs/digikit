@@ -186,7 +186,7 @@ pub trait Query               { fn query(&self, op: u32, req: &[u8], reply: &mut
 pub trait Describe            { fn describe(&self, who: ConsumerId, out: &mut WordSink); }
 ```
 
-`Records::validate` stays callable without a device, so `patchkit records --check` runs the same rule before load.
+`Records::validate` stays callable without a device, so `patchkit-tools records --problems` runs the same rule before load.
 
 ### 6.2 C ABI: tagged parts
 
