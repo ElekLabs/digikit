@@ -4,8 +4,8 @@
 # cast again to a narrower integer. The typed half is clippy's `fn_to_numeric_cast_any`, denied by `tools/nx/clippy.mjs` for every crate under the rule's paths (so a new crate or a test target is covered with no line of its own), which sees a function item; a plain `x as u32` of a
 # variable that holds a pointer is seen by neither, so the APIs that carry addresses take and give `DevAddr`.
 #
-# A word turned into a function with `transmute` or `transmute_copy` is the same cut the other way: the call at the address of a word. `DevAddr::to_fn` (`to_fn_or_none` for a word that may be 0)
-# is the one such conversion; on the host it answers from the test's map and panics for an address that names no function. Any `transmute` of the rule's files is found, so a new use is a
+# A word turned into a function with `transmute` or `transmute_copy` is the same cut the other way: the call at the address of a word. The macro `dkrt_abi::dev_fn!` (`dev_fn_or_none!` for a word that may be 0)
+# is the one such conversion (a macro, so that the device code is the one `transmute` it was; a generic function moved the register allocation of the runtime objects); on the host it answers from the test's map and panics for an address that names no function. Any `transmute` of the rule's files is found, so a new use is a
 # decision made at its line.
 #
 # Where a line must stay, it carries `// ast-grep-ignore: no-raw-device-address -- REASON` on the line before it. Whole files are exempt only where an edit would change the bytes of the
@@ -18,7 +18,7 @@
 id: no-raw-device-address
 language: Rust
 severity: error
-message: A pointer or function is cut to an integer; take its device address with DevAddr (of_ptr, of_static, of_code, of_abi_addr), which is the pointer value on the device and the test map's address on the host; a word turned into a function goes through DevAddr::to_fn.
+message: A pointer or function is cut to an integer; take its device address with DevAddr (of_ptr, of_static, of_code, of_abi_addr), which is the pointer value on the device and the test map's address on the host; a word turned into a function goes through dev_fn!.
 files:
   - 'services/**/*.rs'
   - 'runtime/core/**/*.rs'
