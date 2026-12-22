@@ -16,6 +16,9 @@ typedef struct info_screen {
     uint32_t first;            /* the first row in the window (the model's scroll position) */
 } info_screen;
 
+/* The rows the page shows at once on `c` (the whole screen): the one number the model's scroll view needs. */
+uint32_t info_screen_fit(const dk_canvas *c);
+
 /* Draws the page on `c`, the whole screen. */
 void info_screen_draw(const dk_canvas *c, const info_screen *s);
 

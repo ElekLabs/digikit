@@ -107,7 +107,9 @@ static dk_side_panel_view panel_view(browser_state *s, uint32_t side)
 /* The INFO page as the model says. */
 static void info_draw(browser_state *s, const dk_canvas *c)
 {
-    uint32_t n = dkm_browser_info_count(s->model);
+    uint32_t n;
+    dkm_browser_info_set_fit(s->model, info_screen_fit(c));
+    n = dkm_browser_info_count(s->model);
     if (n > DKM_INFO_ROWS)
         n = DKM_INFO_ROWS;
     for (uint32_t i = 0; i < n; i++) {

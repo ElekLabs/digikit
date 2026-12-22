@@ -2,18 +2,14 @@
 
 use crate::info::{self, InfoFacts, InfoRow, MAX_ROWS};
 use crate::ModuleEntry;
-use dkcontrols::{ControlEvent, ListAction, ListCursor, TurnCurve};
-
-/// The rows the page shows at once: the fewest the view's canvas has beside the title (the view draws no more).
-pub const ROWS_ON_SCREEN: usize = 5;
-const SENSITIVITY: i32 = 16;
+use dkcontrols::{Control, ControlEvent, ScrollAction, ScrollView, TurnCurve};
 
 pub(crate) struct InfoPage {
     open: bool,
     rows: [InfoRow; MAX_ROWS],
     count: usize,
-    /// The position of the top row: a cursor over the positions the top can take (`0 ..= count - ROWS_ON_SCREEN`), so the page moves on the first press and rests at the last row.
-    top: ListCursor,
+    /// The scroll position on the rows; the rows the screen holds come from the view's draw ([`InfoPage::set_fit`]).
+    scroll: ScrollView,
 }
 
 /// What the page did with an event.
@@ -29,7 +25,7 @@ impl InfoPage {
             open: false,
             rows: [InfoRow::BLANK; MAX_ROWS],
             count: 0,
-            top: ListCursor::new(1, 1, SENSITIVITY, TurnCurve::stock_list()),
+            scroll: ScrollView::new(TurnCurve::stock_list()),
         }
     }
 
@@ -37,8 +33,8 @@ impl InfoPage {
     pub(crate) fn open(&mut self, entry: &ModuleEntry, facts: &InfoFacts) {
         let n = info::rows(entry, facts, &mut self.rows);
         self.count = n;
-        self.top.set_count(n.saturating_sub(ROWS_ON_SCREEN) + 1);
-        self.top.select(0);
+        self.scroll.set_content(n, self.scroll.fit());
+        self.scroll.to_top();
         self.open = true;
     }
 
@@ -55,7 +51,12 @@ impl InfoPage {
     }
 
     pub(crate) fn top(&self) -> usize {
-        self.top.selected()
+        self.scroll.top()
+    }
+
+    /// The screen holds `fit` rows of the page (the view's layout says so on every draw).
+    pub(crate) fn set_fit(&mut self, fit: usize) {
+        self.scroll.set_content(self.count, fit);
     }
 
     /// Row `i`, or none past the last.
@@ -63,15 +64,21 @@ impl InfoPage {
         (i < self.count()).then(|| &self.rows[i])
     }
 
-    /// One event: the keys that move the page scroll it by a row, NO closes it, YES and the arrows to the sides are taken and do nothing.
+    /// One event: the keys that move the page scroll it, NO closes it. The page is modal over the list: YES, the sides and the encoder keys are taken and do nothing.
     pub(crate) fn input(&mut self, now: u32, event: &ControlEvent) -> InfoStep {
-        let action = self.top.handle(now, event);
-        if action == ListAction::Unhandled {
+        let action = self.scroll.handle(now, event);
+        if action == ScrollAction::Back {
+            self.open = false;
+        }
+        let control = event.control();
+        let modal = control == Control::Yes
+            || control == Control::LevelPush
+            || control == Control::Left
+            || control == Control::Right
+            || matches!(control, Control::EncoderClick(_));
+        if action == ScrollAction::Unhandled && !modal {
             InfoStep::Unhandled
         } else {
-            if action == ListAction::Back {
-                self.open = false;
-            }
             InfoStep::Consumed
         }
     }

@@ -262,6 +262,11 @@ impl Browser {
         self.info.top()
     }
 
+    /// The screen holds `fit` rows of the INFO page: the view says so on every draw, from its layout.
+    pub fn set_info_fit(&mut self, fit: usize) {
+        self.info.set_fit(fit);
+    }
+
     /// The label and the value of INFO row `i`, each into its buffer; returns the lengths, or none past the last row.
     pub fn info_row(&self, i: usize, label: &mut [u8], value: &mut [u8]) -> Option<(usize, usize)> {
         let row = self.info.row(i)?;

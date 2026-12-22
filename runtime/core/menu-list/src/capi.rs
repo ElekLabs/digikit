@@ -347,6 +347,10 @@ macro_rules! export_c_api {
             (*b).info_top() as u32
         }
         #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_info_set_fit(b: *mut $crate::Browser, fit: u32) {
+            (*b).set_info_fit(fit as usize)
+        }
+        #[no_mangle]
         pub unsafe extern "C" fn dkm_browser_info_row(
             b: *const $crate::Browser,
             i: u32,

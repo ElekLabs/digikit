@@ -33,6 +33,14 @@ void info_rows_draw(const dk_canvas *area, const char *const *labels, const char
         dk_scrollbar_draw(&bar.canvas, first, fit, count, &bar_style);
 }
 
+uint32_t info_screen_fit(const dk_canvas *c)
+{
+    const int32_t sizes[2] = {DK_STRIP_TITLE_H, 0};
+    dk_sub_canvas part[2];
+    dk_layout_rows_sized(c, 2, 0, sizes, part);
+    return dk_layout_list_visible(&part[1].canvas, DK_LIST_COMPACT_PITCH);
+}
+
 void info_screen_draw(const dk_canvas *c, const info_screen *s)
 {
     const int32_t sizes[2] = {DK_STRIP_TITLE_H, 0};

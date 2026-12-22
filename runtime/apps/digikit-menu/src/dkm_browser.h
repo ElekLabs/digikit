@@ -72,6 +72,8 @@ void dkm_browser_info_open(dkm_browser *b, const dkm_entry *e, const dkm_info *i
 uint32_t dkm_browser_info_is_open(const dkm_browser *b);
 uint32_t dkm_browser_info_count(const dkm_browser *b); /* the rows of the page */
 uint32_t dkm_browser_info_top(const dkm_browser *b);   /* the first row in the window */
+void dkm_browser_info_set_fit(
+    dkm_browser *b, uint32_t fit); /* the rows the screen holds: the view says so on every draw */
 /* Row `i`: its label and value into the buffers (cut, NUL ended). Returns 1, or 0 for a row past the last. */
 uint32_t dkm_browser_info_row(const dkm_browser *b, uint32_t i, char *label, uint32_t label_cap,
                               char *value, uint32_t value_cap);

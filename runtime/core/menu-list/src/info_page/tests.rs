@@ -1,4 +1,6 @@
-use super::{InfoPage, ROWS_ON_SCREEN};
+use super::InfoPage;
+
+const FIT: usize = 5;
 use crate::{Category, Fit, InfoFacts, ModuleEntry};
 use dkcontrols::{Control, ControlEvent, EventFlags};
 use dkheader::category;
@@ -20,13 +22,14 @@ fn opened() -> InfoPage {
     };
     let mut p = InfoPage::new();
     p.open(&entry, &facts);
+    p.set_fit(FIT);
     p
 }
 
 #[test]
 fn the_first_down_moves_the_top_and_it_stops_at_count_minus_fit() {
     let mut p = opened();
-    let max = p.count() - ROWS_ON_SCREEN;
+    let max = p.count() - FIT;
     assert!(max > 0);
     p.input(0, &press(Control::Down));
     assert_eq!(p.top(), 1);
@@ -49,8 +52,7 @@ fn up_stops_at_the_first_row() {
 #[test]
 fn a_page_with_no_more_rows_than_fit_never_scrolls() {
     let mut p = opened();
-    p.count = ROWS_ON_SCREEN;
-    p.top.set_count(1);
+    p.set_fit(p.count());
     p.input(0, &press(Control::Down));
     assert_eq!(p.top(), 0);
 }

@@ -6,8 +6,8 @@ use super::list_browser::ListBrowser;
 use super::story_cells::StoryCells;
 use dkcontrols::{
     control_event, CellAction, CellPage, Chord, ChordSink, Component, ComponentAction,
-    ComponentId, Focus, PanelSide, PeekAction, RouteResult, SidePanel, ToggleAction, TrackToggle,
-    CELLS_PER_PAGE,
+    ComponentId, Focus, PanelSide, PeekAction, RouteResult, ScrollAction, ScrollView, SidePanel, ToggleAction,
+    TrackToggle, TurnCurve, CELLS_PER_PAGE,
 };
 
 const _: () = assert!(CELLS_PER_PAGE <= CELLS_MAX, "a toggle page reports its cells in `state.value`");
@@ -24,6 +24,8 @@ enum Behaviour {
     Focus(Box<Focus>, ComponentId),
     /// The MODULES browser.
     List(ListBrowser),
+    /// A scroll view over the script's rows.
+    Scroll(ScrollView),
 }
 
 pub struct Player {
@@ -51,6 +53,10 @@ impl Player {
         let cells = StoryCells::new(declared);
         let behaviour = if script.component == SCRIPT_LIST {
             Behaviour::List(ListBrowser::new(script))
+        } else if script.component == SCRIPT_SCROLL {
+            let mut view = ScrollView::new(TurnCurve::stock_list());
+            view.set_content(script.scroll_rows as usize, script.scroll_fit as usize);
+            Behaviour::Scroll(view)
         } else {
             let mut sink = NoSink;
             let mut focus = Box::new(Focus::new(&mut sink));
@@ -108,6 +114,12 @@ impl Player {
                 self.handled = list.input(self.now, e);
                 return;
             }
+            Behaviour::Scroll(view) => {
+                let event = control_event(e.kind, e.control, e.flags, e.delta, e.coarse != 0)
+                    .expect("the event of a story step is a key or an encoder turn");
+                self.handled = view.handle(self.now, &event) != ScrollAction::Unhandled;
+                return;
+            }
             Behaviour::Focus(focus, _) => {
                 let event = control_event(e.kind, e.control, e.flags, e.delta, e.coarse != 0)
                     .expect("the event of a story step is a key or an encoder turn");
@@ -156,6 +168,7 @@ impl Player {
                     *slot = list.entry_of_row(row as u32);
                 }
             }
+            Behaviour::Scroll(view) => state.top = view.top() as u32,
             Behaviour::Focus(focus, id) => match focus.get(*id) {
                 Some(Component::Cells(page)) => {
                     let count = dkcontrols::Cells::count(&self.cells);
