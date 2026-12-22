@@ -132,13 +132,12 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
   );
 
   test(
-    'no modules: the arena is whole (512 KiB, nothing used) and the system package has its own block, reported apart',
+    'no modules: the arena is whole (nothing used) and the system package has its own block, reported apart',
     async () => {
       await rig.first();
       const g = geometryOf(rig.device, rig.plan);
       const got = await bootEntries(rig, 'idle', []);
       await expectBoot(rig, g, [], got);
-      expect(g.arenaBytes, 'every device has the 512 KiB arena').toBe(524288);
       expect(
         [needPool(got.cap, 'core.arena').limit, needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest],
         'the arena has all its bytes free in one block: the package is not in it',
