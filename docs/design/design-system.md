@@ -2,6 +2,25 @@
 
 Status (2026-12-22): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milestone A (#1202), batch 1 (#1260), batch 2 (#1288), the viewers and ui-demo on the Syntakt (#1289, #1299) and the SDK docs generator (#1196, published through the site, never committed) are merged. Also merged: #1316 (`dk_focus` core and the safe-by-default design half), #1315 and #1324 (highlight option B: `DK_PARAM_ROW_H`, `DK_PARAM_LAYOUT_H`), listed in the 2026-12-19 status below; merged since it: #1337 (ui-demo waits), #1345 and #1352 (selection plan, UI surface; parked), #1349 (key-script scenarios) and #1334, #1365 (menu steps 3 and 4), #1374 (the parameter page and the `dk_focus` glue served from the system package, runtime 0.20.2), #1371 (grouped list headers, long block top line, cut columns) and #1372 (the contract coverage gaps and the track toggle scenario). `dk_ui_view_set_input` is replaced by the desc's `input`. Section 9 holds the status of each phase and the next steps; the menu plan is [digikit-menu](../plans/digikit-menu.md).
 
+## UI layers
+
+Each layer uses only the layers below it. `mise run check:layers` checks the rules marked "checked".
+
+```text
+  1  Screens      a whole page; composes components, supplies the data
+  2  Focus        decides which component gets the keys
+  3  Components   behaviour (Rust)  |  drawing (C)      never mixed
+  4  Basics       widgets, layout, metrics
+     Canvas       the only part that touches the firmware screen
+```
+
+1. **Screens.** A screen is a whole page, such as the module browser, the sample chooser or the mantra page. It composes components and supplies their data. It draws no pixels and handles no keys. Checked: no layer below a screen includes a screen.
+2. **Focus** (`dk_focus`, dkcontrols `Focus`). Focus decides which component gets each key. The caller passes the module data on every call.
+3. **Components.** A component has two halves that never mix. The behaviour half is Rust in `packages/dkcontrols` (`ListCursor`, `ScrollView`, `SidePanel`, `CellPage`, `Dialog`, `TextField`, `TrackToggle`). It has no drawing and no canvas. Checked: dkcontrols depends on no crate but `dkrt-sdk`. The drawing half is C in `sdk/include/dk/ui/components` and the `ui-components` part of the system package. It handles no keys and no input events. Checked: these headers include no input, key or `controls` header.
+4. **Basics.** Widgets, layout and metrics are small and plain. They use no component. Checked. Below them is the canvas (`dk/platform/canvas.h`, `sub_canvas.h`). Only the canvas touches the firmware screen.
+
+The components are listed in [the component catalogue](#17-component-catalogue-em-2026-12-22-audited-the-same-day). The check is the rule `ui-layers` (`tools/nx/layercheck/ui-layers.mjs`); a known break is listed there with its reason and the plan step that removes it.
+
 ## 1. Goal
 
 **Stock-faithful by default, extensible by design.** A template looks exactly like the stock UI: its measurements come from the firmware (finding 188), its glyphs are in the stock style and its encoders feel like the stock encoders. We own the drawing, so a module can compose layouts the stock never had; a real stock window (a menu, a dialog) is used only where the firmware must draw it.
