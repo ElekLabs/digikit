@@ -32,6 +32,11 @@ impl KeyFlags {
         Self(SYNTHETIC)
     }
 
+    /// These flags as the flags of a release: the press bit is cleared, whatever the word held.
+    pub const fn as_release(self) -> Self {
+        Self(self.0 & !PRESS)
+    }
+
     pub const fn raw(self) -> u32 {
         self.0
     }

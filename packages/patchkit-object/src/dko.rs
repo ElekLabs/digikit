@@ -15,24 +15,47 @@ pub use dksharc::dko::{
 use crate::error::*;
 use std::path::Path;
 
-/// The text of the object file `object`. A core object (one with a committed sidecar) is the build of the sources its sidecar names, or
-/// the read fails ([`crate::objstore::current_text`] is the lookup order: its origin note, then the store); any other file is read as it is.
+/// The text of the object file `object`. A core object (one with a sidecar, or under `runtime/` and `services/` `build/`, in a repository) is
+/// the build of its sources, or the read fails ([`crate::objstore::current_text`] is the lookup order: its origin note, then the store); any
+/// other file is read as it is. No builder computes the key here: see [`read_object_with`].
 pub fn read_object(object: &Path) -> Result<String> {
+    read_object_with(object, &crate::keys::NoKeys)
+}
+
+/// [`read_object`] with a builder that can compute the key of a core object: a sidecar the sources do not vouch for is refused, never trusted.
+pub fn read_object_with(object: &Path, keys: &dyn crate::keys::Keys) -> Result<String> {
     #[cfg(not(target_arch = "wasm32"))]
-    if provenance_path(object).is_some_and(|p| p.is_file()) {
+    {
         use crate::objstore::{Store, current_text, not_current, wanted};
-        let want = wanted(object)?;
         let store = Store::for_dir(object.parent().unwrap_or(Path::new(".")));
-        return current_text(object, &want, store.as_ref())?
-            .ok_or_else(|| not_current(object, &want));
+        let sidecar = provenance_path(object).is_some_and(|p| p.is_file());
+        if let Some(s) = store
+            .as_ref()
+            .filter(|s| sidecar || s.is_core_object(object))
+        {
+            let want = s.key_of(object, keys)?;
+            return current_text(object, &want, Some(s))?.ok_or_else(|| not_current(object, &want));
+        }
+        if sidecar {
+            let want = wanted(object)?;
+            return current_text(object, &want, None)?.ok_or_else(|| not_current(object, &want));
+        }
     }
+    #[cfg(target_arch = "wasm32")]
+    let _ = keys;
     std::fs::read_to_string(object).map_err(|e| err!("{}: {e}", object.display()))
 }
 
 /// The object file `object` with the compiler's names (its names sidecar, when it has one): what a reader that shows names reads (address
 /// maps, the object diff, the owner and size reports). The section order is the object's. Without a sidecar the names are the object's own.
 pub fn read_named(object: &Path) -> Result<Dko> {
-    let o = Dko::parse(&read_object(object)?).map_err(|e| err!("{}: {e}", object.display()))?;
+    read_named_with(object, &crate::keys::NoKeys)
+}
+
+/// [`read_named`] with a builder that can compute the key of a core object.
+pub fn read_named_with(object: &Path, keys: &dyn crate::keys::Keys) -> Result<Dko> {
+    let o = Dko::parse(&read_object_with(object, keys)?)
+        .map_err(|e| err!("{}: {e}", object.display()))?;
     Ok(match Names::read(object) {
         Some(names) => o.named(&names),
         None => o,

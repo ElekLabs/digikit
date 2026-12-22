@@ -4,6 +4,8 @@ use serde_json::Value;
 
 pub struct Font {
     height: i32,
+    /// the rows the firmware draws the glyphs below the box top
+    bearing: i32,
     spacing: i32,
     first: u8,
     widths: Vec<u8>,
@@ -31,6 +33,7 @@ impl Font {
         }
         Ok(Font {
             height: metrics["height"].as_i64().ok_or("no height")? as i32,
+            bearing: metrics["bearing"].as_i64().ok_or("no bearing")? as i32,
             spacing: metrics["spacing"].as_i64().ok_or("no spacing")? as i32,
             first,
             widths,
@@ -40,6 +43,10 @@ impl Font {
     /// The rows of the glyph box.
     pub fn height(&self) -> i32 {
         self.height
+    }
+    /// The rows the glyphs sit below the box top.
+    pub fn bearing(&self) -> i32 {
+        self.bearing
     }
     fn index(&self, ch: u8) -> Option<usize> {
         let i = ch.checked_sub(self.first)? as usize;

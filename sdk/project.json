@@ -10,6 +10,7 @@
         "{projectRoot}/tests/**/*",
         "{projectRoot}/include/**/*",
         "{projectRoot}/src/core/**/*",
+        "{workspaceRoot}/runtime/apps/ui-components/src/**/*",
         "jsToolchain",
         "{workspaceRoot}/vitest.host.config.ts",
         "{workspaceRoot}/vitest.host/sdk-host.json",
@@ -85,10 +86,7 @@
       },
       "inputs": [
         "jsToolchain",
-        {
-          "input": "production",
-          "projects": ["patchkit"]
-        },
+        { "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key", "transitive": true },
         "{workspaceRoot}/sdk/project.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/sdk/proto/**/*.proto",

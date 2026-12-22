@@ -2,7 +2,7 @@ use super::*;
 use std::sync::atomic::AtomicUsize;
 
 fn claim(entry: &Path, wait: BootWait, ready: impl Fn() -> bool, cancel: &AtomicBool) -> BootClaim {
-    claim_boot(entry, wait, ready, cancel)
+    claim_boot(entry, wait, ready, cancel, |_| {})
 }
 
 fn root(name: &str) -> PathBuf {
@@ -241,7 +241,7 @@ fn a_forced_fresh_boot_takes_no_lock_and_never_restores() {
     let entry = dir.join("k");
     let cancel = AtomicBool::new(false);
     publish(&entry);
-    let got = claim_boot_for(true, &entry, quick(500), ready_of(&entry), &cancel);
+    let got = claim_boot_for(true, &entry, quick(500), ready_of(&entry), &cancel, |_| {});
     assert!(matches!(got, BootClaim::Unlocked { .. }));
     assert!(!lock_path(&entry).unwrap().exists());
     let _ = fs::remove_dir_all(&dir);
@@ -285,5 +285,59 @@ fn clean_leftovers_removes_a_dead_lock_and_keeps_a_live_one() {
     clean_leftovers(&dir, Duration::from_secs(600));
     assert!(!lock_path(&dead).unwrap().exists());
     assert!(lock_path(&live).unwrap().exists());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_waiter_sees_the_advance_of_a_live_holder_and_takes_over_a_stalled_one() {
+    let dir = root("advance");
+    let entry = dir.join("k");
+    let cancel = AtomicBool::new(false);
+    let BootClaim::Boot(lock) = claim(&entry, quick(5000), ready_of(&entry), &cancel) else {
+        panic!("expected to boot");
+    };
+    let seen = Mutex::new(Vec::new());
+    let second = std::thread::scope(|s| {
+        let waiter = s.spawn(|| {
+            claim_boot(&entry, quick(5000), ready_of(&entry), &cancel, |advance| {
+                seen.lock().unwrap().push(advance)
+            })
+        });
+        // The holder's boot advances: each touch moves the lock file's mtime, which the waiter reports.
+        for _ in 0..5 {
+            std::thread::sleep(Duration::from_millis(30));
+            *lock.last_touch.lock().unwrap() = Instant::now() - TOUCH_EVERY;
+            lock.progress();
+        }
+        publish(&entry);
+        drop(lock);
+        waiter.join().unwrap()
+    });
+    assert!(matches!(second, BootClaim::Ready { .. }));
+    let seen = seen.into_inner().unwrap();
+    assert!(seen.windows(2).all(|w| w[0] <= w[1]), "{seen:?}");
+    assert!(
+        seen.first() < seen.last() && seen[0] > 0,
+        "the count advances with the holder: {seen:?}"
+    );
+
+    // A holder that stops advancing: the count stands still, and the waiter takes the boot over once the lock is stale.
+    let stalled = dir.join("s");
+    write_lock(&stalled, std::process::id() as i32, now_secs());
+    let wait = BootWait {
+        poll: Duration::from_millis(10),
+        deadline: Duration::from_secs(10),
+        stale: Duration::from_millis(300),
+    };
+    let seen = Mutex::new(Vec::new());
+    let got = claim_boot(&stalled, wait, ready_of(&stalled), &cancel, |advance| {
+        seen.lock().unwrap().push(advance)
+    });
+    assert!(matches!(got, BootClaim::Boot(_)));
+    let seen = seen.into_inner().unwrap();
+    assert!(
+        seen.len() > 1 && seen.iter().all(|v| *v == seen[0]),
+        "{seen:?}"
+    );
     let _ = fs::remove_dir_all(&dir);
 }

@@ -231,6 +231,12 @@ export const OTHER_DEVICE_PORTS = '!{workspaceRoot}/{other-device-ports}';
 // `apply --set`, and its image, plan and address map are hashed in dist/bytes/images-<device>.sha256. (An explicit module list goes
 // through runtime-plan-modules.ts, which imports patchkit.ts.)
 export const PATCHKIT_LIVE = ['tests/regression/runtime/patchkit.ts'].map((file) => `{workspaceRoot}/${file}`);
+// A test whose import closure holds this file runs patchkit-tools (the host commands that only read, `store dump`): its key holds the tools binary
+// (the output of `patchkit-tools:cli`, which a source comment edit leaves as it is), not the patchkit key. The tools shape no device byte.
+export const PATCHKIT_TOOLS_LIVE = ['tests/regression/runtime/patchkit-tools.ts'].map(
+  (file) => `{workspaceRoot}/${file}`,
+);
+export const PATCHKIT_TOOLS_BINARY = 'dist/patchkit-tools/patchkit-tools';
 export const DEVICE_INPUTS = [...READ_BY_TESTS, ...BUILT_OUTPUTS, ...DEVICE_COMMON];
 // A test whose import closure holds one of these loads apps/web/public/patchkit.wasm whatever its record declares: `wb transfer`, or the module
 // installer (`nodeHeaderReader`). The target depends on `patchkit:wasm` and the key holds the wasm.
@@ -490,6 +496,7 @@ export const deviceInputs = (
   // the image bytes: its key follows patchkit.
   const patchkitCompiles = recs.some((rec) => rec.patchModules?.length);
   const patchkitLive = opts.patchkitLive || imports.some((file) => PATCHKIT_LIVE.includes(file)) || patchkitCompiles;
+  const patchkitToolsLive = imports.some((file) => PATCHKIT_TOOLS_LIVE.includes(file));
   // a record with `patchkitWasm` packs modules the test synthesises (`packSynth`) and decodes their headers with the wasm, though it declares no pack of dist/
   const placesPacks =
     !opts.narrow ||
@@ -530,6 +537,7 @@ export const deviceInputs = (
         ]
       : []),
     ...(patchkitWasm ? [{ dependentTasksOutputFiles: 'apps/web/public/patchkit.wasm', transitive: true }] : []),
+    ...(patchkitToolsLive ? outputFiles([PATCHKIT_TOOLS_BINARY]) : []),
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
     ...(imports.includes(PACK_NEEDS) ? outputFiles(['dist/bytes/pack-verdicts.json']) : []),
     ...(imports.includes(SYSTEM_PACKAGE_USER) ? outputFiles([SYSTEM_PACKAGE_FILE]) : []),
@@ -620,5 +628,5 @@ export const deviceInputs = (
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),
   ].filter((input) => typeof input !== 'string' || !opts.foundations?.has(input));
-  return { inputs, patchkitLive, patchkitWasm, needsPlusdrive, stripped };
+  return { inputs, patchkitLive, patchkitToolsLive, patchkitWasm, needsPlusdrive, stripped };
 };

@@ -41,6 +41,11 @@ path = "build/views.dko.json"
 sources = ["src/rs/Cargo.toml"]
 place = "cf.expansion"
 
+# Which module page is on top (views/src/view_pool/top_page.rs), for the shortcuts service: the info table `ui_scope_info` of the Rust object (src/rs/src/scope_info.rs: 'SCOP', version 1, `top_page(out)`), as `input_keys_info` is core/input's.
+[[info]]
+name = "ui_scope_info"
+symbol = "ui_scope_info"
+
 # Hook before the last step of the rebuild (the selection restore); the displaced instructions run in the tail.
 [[op]]
 op = "hook"

@@ -22,7 +22,7 @@ import { workspaceMembers } from './cargo-members.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** A parsed TOML text; the lock and the manifests are read field by field, so they are untyped here. */
-const toml = (text) => /** @type {any} */ (parse(text));
+export const toml = (text) => /** @type {any} */ (parse(text));
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 
 /** Stable text of a parsed TOML value: object keys sorted. */

@@ -55,8 +55,19 @@ export function describeToolFailure(
   return `${path.basename(command)} ${args.join(' ')}: ${how}${tail ? `: ${tail}` : ''}`;
 }
 
-async function run(args: string[], { input, timeout }: Options) {
-  const binary = patchkitBinary();
+/** The patchkit-tools binary: `DIGI_PATCHKIT_TOOLS` (the gate sets it), else dist/patchkit-tools/patchkit-tools (nx run patchkit-tools:cli). */
+export function patchkitToolsBinary(): string {
+  const given = process.env.DIGI_PATCHKIT_TOOLS;
+  if (given) {
+    if (!fs.existsSync(given)) throw new Error(`DIGI_PATCHKIT_TOOLS names a missing file: ${given}`);
+    return given;
+  }
+  const binary = path.join(root, 'dist/patchkit-tools/patchkit-tools');
+  if (!fs.existsSync(binary)) throw new Error(`missing ${binary}: run nx run patchkit-tools:cli`);
+  return binary;
+}
+
+async function run(binary: string, args: string[], { input, timeout }: Options) {
   const full = ['--root', process.env.DIGI_PK_ROOT || root, ...args];
   const started = Date.now();
   const child = exec(binary, full, { cwd: root, timeout, maxBuffer: 64 << 20, encoding: 'utf8' });
@@ -83,11 +94,23 @@ export function patchkit(args: string[], options: Options = {}): Promise<{ stdou
     throw new Error(
       `patchkit ${args[0]}: this task's cache key does not follow patchkit. Import runtime/patchkit.ts in the test (that marks it live), or read the result from dist/bytes (images-<device>.sha256, daemon-test-<device>.key, pack-verdicts.json; live halves key on patchkit-test-<device>.key).`,
     );
-  return run(args, options);
+  return run(patchkitBinary(), args, options);
+}
+
+/**
+ * `patchkit-tools` for a test: the host commands that only read (`store dump`). Under Nx it throws unless the task is marked live for the tools:
+ * tools/nx/device-tests.mjs sets DIGI_PATCHKIT_TOOLS_LIVE=1 for a task whose import closure holds runtime/patchkit-tools.ts, and that task's key holds the tools binary.
+ */
+export function patchkitTools(args: string[], options: Options = {}): Promise<{ stdout: string; stderr: string }> {
+  if (underNx() && process.env.DIGI_PATCHKIT_TOOLS_LIVE !== '1')
+    throw new Error(
+      `patchkit-tools ${args[0]}: this task's cache key does not follow patchkit-tools. Import runtime/patchkit-tools.ts in the test (that marks it live).`,
+    );
+  return run(patchkitToolsBinary(), args, options);
 }
 
 /** `patchkit apply --set` for runtime-plan.ts only: its image, plan and address map are hashed in dist/bytes/images.sha256, so no flag is needed. */
 export function patchkitCovered(args: string[], options: Options = {}): Promise<{ stdout: string; stderr: string }> {
   if (args[0] !== 'apply' || !args.includes('--set')) throw new Error('patchkitCovered runs only `apply --set`');
-  return run(args, options);
+  return run(patchkitBinary(), args, options);
 }
