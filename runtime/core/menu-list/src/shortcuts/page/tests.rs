@@ -1,5 +1,6 @@
 extern crate std;
 
+use crate::shortcuts::capi::{self, CLine};
 use crate::shortcuts::fake::{chord, Call, FakeSource};
 use crate::shortcuts::{
     ActionId, ActionRow, Level, Mark, Marks, Note, PageAction, RowView, ShortcutsPage,
@@ -104,8 +105,8 @@ fn the_first_level_lists_the_modules_with_their_action_counts_and_clashes() {
     assert!(page.row(3).is_none());
 
     assert_eq!(module(&page, 0), ("TRACK MANAGER", 3, false));
-    assert_eq!(module(&page, 1), ("MANTRA", 3, true));
-    assert_eq!(module(&page, 2), ("LFO", 3, false));
+    assert_eq!(module(&page, 1), ("MANTRA", 4, true));
+    assert_eq!(module(&page, 2), ("LFO", 4, true));
     // the cursor walks the three rows and stops at the ends
     assert_eq!(page.cursor(), 0);
     assert_eq!(tap_down(&mut page), PageAction::Moved);
@@ -132,13 +133,13 @@ fn yes_or_right_opens_the_module_under_the_cursor_on_its_first_action() {
     assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
     assert_eq!(page.level(), Level::Actions);
     assert_eq!(page.open_module_name(), Some("MANTRA"));
-    assert_eq!(page.count(), 3);
+    assert_eq!(page.count(), 4);
     assert_eq!(page.cursor(), 0);
     let Some(RowView::Action { row, .. }) = page.row(0) else {
         panic!("an action")
     };
     assert_eq!(row.label, "NEXT MANTRA");
-    assert!(page.row(3).is_none());
+    assert!(page.row(4).is_none());
     // RIGHT does the same from the first level
     let mut page = sample();
     assert_eq!(
@@ -207,15 +208,21 @@ fn rows_carry_keys_and_marks() {
 #[test]
 fn the_bottom_line_is_about_the_selected_row() {
     let mut page = sample();
-    // the first level: a module with a clash says so
+    // the first level: no bottom line, even on a module with a clash
     assert_eq!(page.note(), Note::None);
     tap_down(&mut page);
-    assert_eq!(page.note(), Note::SomeClash);
+    assert_eq!(page.note(), Note::None);
     tap(&mut page, Control::Yes);
     // MANTRA: page only, then clash, then stock
     assert_eq!(page.note(), Note::PageOnly);
     tap_down(&mut page);
-    assert_eq!(page.note(), Note::TakenBy("TRACK MANAGER"));
+    assert_eq!(
+        page.note(),
+        Note::ClashWith {
+            module: "TRACK MANAGER",
+            more: 0
+        }
+    );
     tap_down(&mut page);
     assert_eq!(page.note(), Note::Stock("OPEN THE SOURCE MENU"));
     // a changed action, then its default again
@@ -415,7 +422,7 @@ fn the_cursor_stays_on_its_action_when_a_module_goes() {
     let Some(RowView::Action { row, .. }) = page.row(page.cursor()) else {
         panic!("on an action")
     };
-    assert_eq!(row.id, ActionId(7));
+    assert_eq!(row.id, ActionId(8));
     // back on the list, LFO is the second of the two modules left
     tap(&mut page, Control::No);
     assert_eq!(page.cursor(), 1);
@@ -439,4 +446,31 @@ fn an_empty_list_has_no_rows_and_yes_does_nothing() {
     assert_eq!(page.count(), 0);
     assert_eq!(tap(&mut page, Control::Yes), PageAction::Unhandled);
     assert!(!page.source().armed());
+}
+
+#[test]
+fn a_key_group_that_clashes_with_two_modules_names_the_first_and_counts_the_rest() {
+    let mut page = sample();
+    open(&mut page, "LFO");
+    on(&mut page, "TRACK LFO");
+    assert_eq!(
+        page.note(),
+        Note::ClashWith {
+            module: "TRACK MANAGER",
+            more: 1
+        }
+    );
+    let mut c = CLine { text: [0; 64] };
+    capi::note(&page, &mut c);
+    assert!(c.text.starts_with(b"CLASH WITH TRACK MANAGER +1\0"));
+}
+
+#[test]
+fn the_bottom_line_text_of_a_clash_with_one_module_has_no_count() {
+    let mut page = sample();
+    open(&mut page, "MANTRA");
+    on(&mut page, "PREVIOUS MANTRA");
+    let mut c = CLine { text: [0; 64] };
+    capi::note(&page, &mut c);
+    assert!(c.text.starts_with(b"CLASH WITH TRACK MANAGER\0"));
 }

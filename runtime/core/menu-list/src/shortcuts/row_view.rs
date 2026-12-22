@@ -24,10 +24,8 @@ pub enum RowView<'a> {
 pub enum Note<'a> {
     /// Nothing to say.
     None,
-    /// The selected module has actions whose keys another module holds.
-    SomeClash,
-    /// The keys are held by this module (first in load order), so the action does not fire.
-    TakenBy(&'a str),
+    /// The keys clash with this module's (first in load order, which wins), and with `more` other modules.
+    ClashWith { module: &'a str, more: usize },
     /// The keys are a stock combination; this is what the firmware does on them.
     Stock(&'a str),
     /// The action works on one page only.

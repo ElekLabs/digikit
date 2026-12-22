@@ -139,8 +139,15 @@ pub fn title<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
 pub fn note<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
     match page.note() {
         Note::None => put_parts(&mut out.text, &[]),
-        Note::SomeClash => put_parts(&mut out.text, &["SOME KEYS ARE TAKEN"]),
-        Note::TakenBy(module) => put_parts(&mut out.text, &["TAKEN BY ", module]),
+        Note::ClashWith { module, more: 0 } => put_parts(&mut out.text, &["CLASH WITH ", module]),
+        Note::ClashWith { module, more } => {
+            let mut digits = [0u8; 24];
+            put_number(&mut digits, more);
+            let n = core::str::from_utf8(&digits)
+                .unwrap_or("")
+                .trim_end_matches('\0');
+            put_parts(&mut out.text, &["CLASH WITH ", module, " +", n])
+        }
         Note::Stock(what) => put_parts(&mut out.text, &["STOCK: ", what]),
         Note::PageOnly => put_parts(&mut out.text, &["ONLY ON ONE PAGE"]),
         Note::Changed => put_parts(&mut out.text, &["CHANGED, FUNC+NO RESETS"]),

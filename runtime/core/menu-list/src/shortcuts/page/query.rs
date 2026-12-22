@@ -78,9 +78,11 @@ impl<S: BindingSource> ShortcutsPage<S> {
             },
             Mode::Confirming { .. } => Note::None,
             Mode::Browsing => match self.row(self.cursor()) {
-                Some(RowView::Module { clash: true, .. }) => Note::SomeClash,
                 Some(RowView::Action { row, marks, .. }) => match marks.first() {
-                    Some(Mark::Clash) => Note::TakenBy(row.clashed_by.unwrap_or("")),
+                    Some(Mark::Clash) => Note::ClashWith {
+                        module: row.clashed_by.unwrap_or(""),
+                        more: row.clashed_by_more,
+                    },
                     Some(Mark::Stock) => {
                         Note::Stock(self.source.stock_action(&row.keys).unwrap_or(""))
                     }

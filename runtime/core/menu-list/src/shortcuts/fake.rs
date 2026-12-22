@@ -80,7 +80,7 @@ impl FakeSource {
         self
     }
 
-    /// Three modules and nine actions: one clash, one page-only action, one stock combination in use. The firmware's behaviour named here is made up.
+    /// Three modules and eleven actions: three clashes (one with two modules), one page-only action, one stock combination in use. The firmware's behaviour named here is made up.
     pub fn sample() -> FakeSource {
         let trig = KeyRange::new(keys::TRIG1 as u8, 16);
         FakeSource::empty()
@@ -115,9 +115,21 @@ impl FakeSource {
                 chord(keys::FUNC, keys::SRC),
                 false,
             )
+            .with_action(
+                "MANTRA",
+                "MUTE TRACKS",
+                KeyPair::new(keys::TRK as u8, KeyRange::new(keys::TRIG1 as u8, 8)),
+                false,
+            )
             .with_action("LFO", "RETRIGGER LFO", chord(keys::FUNC, keys::PLAY), false)
             .with_action("LFO", "FREEZE LFO", chord(keys::FUNC, keys::STOP), false)
             .with_action("LFO", "SWAP SHAPE", chord(keys::PAGE_TRIG, keys::NO), false)
+            .with_action(
+                "LFO",
+                "TRACK LFO",
+                KeyPair::new(keys::TRK as u8, trig),
+                false,
+            )
             .with_stock(chord(keys::FUNC, keys::SRC), "OPEN THE SOURCE MENU")
             .with_stock(chord(keys::FUNC, keys::FLTR), "OPEN THE FILTER MENU")
     }
@@ -150,13 +162,19 @@ impl FakeSource {
         &self.calls
     }
 
-    /// The first action before `index` that holds keys that clash with its own: its module wins (load order).
-    fn winner_over(&self, index: usize) -> Option<&'static str> {
+    /// The modules of the actions before `index` that hold keys that clash with its own, each once, in load order: the first wins.
+    fn modules_over(&self, index: usize) -> Vec<&'static str> {
         let keys = self.actions[index].keys;
-        self.actions[..index]
+        let mut modules: Vec<&'static str> = Vec::new();
+        for a in self.actions[..index]
             .iter()
-            .find(|a| a.keys.clashes(&keys))
-            .map(|a| a.module)
+            .filter(|a| a.keys.clashes(&keys))
+        {
+            if !modules.contains(&a.module) {
+                modules.push(a.module);
+            }
+        }
+        modules
     }
 }
 
@@ -167,12 +185,14 @@ impl BindingSource for FakeSource {
 
     fn action(&self, index: usize) -> ActionRow<'_> {
         let a = &self.actions[index];
+        let over = self.modules_over(index);
         ActionRow {
             id: a.id,
             module: a.module,
             label: a.label,
             keys: a.keys,
-            clashed_by: self.winner_over(index),
+            clashed_by: over.first().copied(),
+            clashed_by_more: over.len().saturating_sub(1),
             page_only: a.page_only,
             changed: a.keys != a.default,
         }
