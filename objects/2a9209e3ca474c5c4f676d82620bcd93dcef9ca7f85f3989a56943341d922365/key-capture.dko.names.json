@@ -1,0 +1,29 @@
+{
+ "format": "dk-dko-names",
+ "object_sha256": "5983dd0daf1886be88dba8ad42adbbc07005eb6d5c9ca714f49c65d3dc5d0df3",
+ "sections": {
+  ".text.@1753a819d08a0518": ".text._RNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtB4_10KeyCapture16claim_subscriber",
+  ".text.@192d771604cd83ae": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys11subscribersNtB2_14KeySubscribers11unsubscribe",
+  ".text.@2517cda3a1d530c8": ".text._RNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtB4_10KeyCapture9set_route",
+  ".text.@2eaa2ec8ead6ab17": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys5routeNtB2_5Route7deliver",
+  ".text.@3799405e6139e223": ".text._RNvXs1_NtNtNtCsfNKbxzlXagj_4core3ops8function5implsQNCNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtBV_10KeyCapture6unwind0INtB7_5FnMutTRNtNtBX_12firmware_key11FirmwareKeyEE8call_mutBX_",
+  ".text.@4747f91457de7858": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys8receiverNtB2_8Receiver9from_word",
+  ".text.@4ee7b6a75ad8713d": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys8receiverNtB2_8Receiver7to_word",
+  ".text.@563dc08c13081aeb": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys10panel_codeNtB2_9PanelCode7tracked",
+  ".text.@56be5ed80e60bc36": ".text._RNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtB4_10KeyCapture10claim_view",
+  ".text.@617be524260adf34": ".text._RNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtB4_10KeyCapture6unwind",
+  ".text.@68c59320d3260441": ".text._RNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtB4_10KeyCapture5begin",
+  ".text.@95cf1ded3e62941f": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys11subscribersNtB2_14KeySubscribers9subscribe",
+  ".text.@9eaedc70fa00727f": ".text._RNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtB4_10KeyCapture11is_new_down",
+  ".text.@afa58178e382ee8f": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys12firmware_keyNtB2_11FirmwareKey4each",
+  ".text.@be958fb8af8e4e0c": ".text._RNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtB4_10KeyCapture3set",
+  ".text.@c009f196249f1d45": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys9key_eventNtB2_8KeyEvent4read",
+  ".text.@d20703d7adca51a8": ".text._RNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtB4_10KeyCapture8dispatch",
+  ".text.@e00ce49ebc22b913": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys9key_flagsNtB2_8KeyFlags11is_new_down",
+  ".text.@e4920dffe0773cbe": ".text._RINvXs0_NtNtNtCsfNKbxzlXagj_4core4iter8adapters3mapINtB6_3MapINtNtNtBc_3ops5range5RangehENcNtNtCslQEtZvH0Mrb_15dkrt_input_keys12firmware_key11FirmwareKey0ENtNtNtBa_6traits8iterator8Iterator8try_folduNCINvNvB2t_4find5checkB1r_QNCNvMs_NtB1v_11key_captureNtB3J_10KeyCapture6unwind0E0INtNtB12_12control_flow11ControlFlowB3x_EEB1v_",
+  ".text.@e514209bba424428": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys8key_walkNtB2_7KeyWalk3run",
+  ".text.@eb1c8b49ec5ace28": ".text._RNvXs1_NtNtNtCsfNKbxzlXagj_4core3ops8function5implsQNvMNtCslQEtZvH0Mrb_15dkrt_input_keys15subscriber_slotNtBR_14SubscriberSlot3newINtB7_5FnMutTjEE8call_mutBT_",
+  ".text.@ec8ff3503904d3d2": ".text._RNvMNtCslQEtZvH0Mrb_15dkrt_input_keys11subscribersNtB2_14KeySubscribers2at",
+  ".text.@f61a2986682fcf91": ".text._RNvMs_NtCslQEtZvH0Mrb_15dkrt_input_keys11key_captureNtB4_10KeyCapture5entry"
+ }
+}
