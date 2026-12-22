@@ -715,3 +715,13 @@ Screens are built from a catalogue of components, one per role, following the co
 | Rows-on-screen guesses (list 5, panel 8) differ from what C draws | menu-list | the list component PR |
 
 How to add one: define the behaviour in `packages/dkcontrols` as one owner with private state and verb methods, list its `CHORDS` (the chord walk test checks them against what it acts on), unit-test it, add a key-script component to `sdk/stories/script.h` and a scenario that proves the keys and both ends, and add a row here. `dk_focus` serves a component to modules as a kind (the list first; the scroll view follows).
+
+### UI test rule (Em, 2026-12-22)
+
+| Level | What it proves | Where |
+| --- | --- | --- |
+| Host stories | a component's contract: pixel goldens (dt2, dn2, st) and key-script stories (keys, both ends) | `sdk/stories` |
+| Unit | the owner's decisions | beside the owner (`dkcontrols/src`, `runtime/core/menu-list/src`) |
+| Device | only what the host cannot see: that the device canvas draws what the host draws (viewers; only when the canvas provider or the ui-components part changes), and one step per seam: imports, view lifetime, firmware key routing | `*.device.test.ts`, each kept step names why it needs the device |
+
+A change only in the host-proven paths (`packages/dkcontrols/src`, `sdk/include/dk/ui/components` and `metrics`, `sdk/stories`, `runtime/apps/ui-components/src`, `runtime/core/menu-list/src`, `runtime/apps/digikit-menu/src/*_screen.c`) selects no device run; the gate rule is added by the selection owner.
