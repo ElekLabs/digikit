@@ -4,12 +4,11 @@
 // The page only puts files on the card (upload and verify) and restarts the device. Which modules the device loads is its own
 // selection, made in SETTINGS > DIGIKIT > MODULES on the device and applied there.
 
-import { fmtVersion, type PoolEntry } from '@digi/dk-session';
+import { PROVIDER_MAX, fmtVersion, type PoolEntry } from '@digi/dk-session';
 import { formatBytes, isCancelled } from '../modules/backend.ts';
 import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
-import { PROVIDER_MAX } from '../modules/services.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
 import { GROUPS, groupRows, isSystemRow, portLine, unusedServices, type RowGroup } from './pane-groups.ts';
 import type { Target } from './target.ts';

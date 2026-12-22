@@ -8,7 +8,6 @@
 //! `measure` fills a [`SizeReport`] (numbers and errors, no printing); `render_text` and `to_json` show it.
 
 use crate::apply::{self, Options};
-use crate::dko::Dko;
 use crate::error::*;
 use crate::module::{LibrarySource, library_with};
 use crate::port::Registry;
@@ -212,6 +211,8 @@ struct DeviceReport {
 #[derive(Default)]
 struct RuntimeReport {
     path: String,
+    /// The bytes the package takes when stage 1 places it, the DIGIKIT menu part included (`Artifact::placed_bytes`); only the system package has it.
+    placed: Option<i64>,
     text: i64,
     data: i64,
     bss: i64,
@@ -259,6 +260,9 @@ impl SizeReport {
             m.insert("package/text".into(), r.text);
             m.insert("package/data".into(), r.data);
             m.insert("package/bss".into(), r.bss);
+            if let Some(n) = r.placed {
+                m.insert("package/placed".into(), n);
+            }
             for (k, v) in &r.groups {
                 m.insert(format!("package/group/{k}"), *v);
             }
@@ -320,7 +324,7 @@ fn to_json(r: &SizeReport) -> serde_json::Value {
     if let Some(o) = &r.package {
         m.insert(
             "package_object".into(),
-            serde_json::json!({"text": o.text, "data": o.data, "bss": o.bss, "groups": o.groups}),
+            serde_json::json!({"text": o.text, "data": o.data, "bss": o.bss, "placed": o.placed, "groups": o.groups}),
         );
     }
     m.insert("errors".into(), r.errors.clone().into());
@@ -386,6 +390,13 @@ fn render_text(r: &SizeReport) -> String {
             num(g.bss),
             num(total)
         );
+        if let Some(n) = g.placed {
+            let _ = writeln!(
+                o,
+                "  placed {} (what stage 1 asks the heap for, with the DIGIKIT menu part)",
+                num(n)
+            );
+        }
         let mut by: Vec<(&String, &i64)> = g.groups.iter().collect();
         by.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
         let _ = writeln!(o, "  text+data by crate and first module (top {}):", r.top);
@@ -563,8 +574,7 @@ fn measure_device(
 }
 
 fn measure_runtime_object(path: &Path) -> Result<RuntimeReport> {
-    let text = crate::dko::read_object(path)?;
-    let dko = Dko::parse(&text).map_err(|e| err!("{}: {e}", path.display()))?;
+    let dko = crate::dko::read_named(path)?;
     let mut r = RuntimeReport {
         path: path.display().to_string(),
         ..Default::default()
@@ -709,7 +719,14 @@ pub fn run(root: &Path, rest: &[String]) -> Result<()> {
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("runtime/core/build/package.dko.json"));
     match measure_runtime_object(&package_obj) {
-        Ok(r) => rep.package = Some(r),
+        Ok(mut r) => {
+            // the object alone leaves out the DIGIKIT menu part linked into the package: the placed size is the artifact's
+            match crate::syspkg::build_from_runtime_object(root, &package_obj) {
+                Ok(a) => r.placed = Some(a.placed_bytes() as i64),
+                Err(e) => rep.errors.push(format!("package placed size: {e}")),
+            }
+            rep.package = Some(r);
+        }
         Err(e) => rep.errors.push(format!("package object: {e}")),
     }
     let now = rep.flat();
@@ -759,3 +776,6 @@ pub fn run(root: &Path, rest: &[String]) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

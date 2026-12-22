@@ -228,13 +228,16 @@ static int turn_generator(page_edit *out, const page_input *in, int32_t delta)
     return 1;
 }
 
-/* Turning A: right switches on, left switches off; the same direction again changes nothing. The generator and the values are as stored (no generator when it is gone). */
-static int turn_on(page_edit *out, const page_input *in, int32_t delta)
+/* Turning A: right switches on, left switches off; the same direction again changes nothing. The generator and the values are as stored (no generator when it is gone). Left with FUNC held, on a track that is on
+ * and that mantra drives (its generator is known, no other module owns it), is a Freeze: the edit says so and the caller turns the track off when the Freeze was made. */
+static int turn_on(page_edit *out, const page_input *in, page_state state, int32_t delta,
+                   uint32_t func)
 {
     const uint32_t on = delta > 0 ? 1u : 0u;
     if (on == (in->setting->on ? 1u : 0u))
         return 0;
     out->on = on;
+    out->freeze = func && !on && state == PAGE_EDIT;
     out->generator = in->setting->generator;
     out->has_value = 0;
     return 1;
@@ -259,7 +262,7 @@ static int turn_param(page_edit *out, const page_input *in, uint32_t index, int3
 }
 
 int page_model_turn(page_edit *out, const page_input *in, uint32_t encoder, int32_t delta,
-                    uint32_t coarse)
+                    uint32_t coarse, uint32_t func)
 {
     page_model m;
     if (delta == 0 || encoder >= PAGE_CELLS)
@@ -269,7 +272,7 @@ int page_model_turn(page_edit *out, const page_input *in, uint32_t encoder, int3
         return 0;
     *out = (page_edit){.on = in->setting->on ? 1u : 0u};
     if (m.page == 0u && encoder == 0u)
-        return turn_on(out, in, delta);
+        return turn_on(out, in, m.state, delta, func);
     if (m.page == 0u && encoder == 1u)
         return turn_generator(out, in, delta);
     const uint32_t index = param_of(in->setting->generator, m.page, encoder);

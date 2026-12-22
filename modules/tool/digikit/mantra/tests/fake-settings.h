@@ -22,10 +22,13 @@ struct dk_settings {
 static dk_settings fake_settings;
 /* Runs once after the next dk_settings_get has answered (0: none): a second writer that changes the store between two reads. */
 static void (*fake_settings_after_get)(void);
+/* What dk_settings_put answers: 0 to store, or an error (the value is then not stored and not counted). */
+static int32_t fake_settings_put_result;
 
 static inline void fake_settings_reset(void)
 {
     memset(&fake_settings, 0, sizeof fake_settings);
+    fake_settings_put_result = 0;
 }
 
 int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out)
@@ -58,6 +61,8 @@ int32_t dk_settings_get(dk_settings *s, const char *key, void *out, uint32_t cap
 int32_t dk_settings_put(dk_settings *s, const char *key, const void *value, uint32_t len)
 {
     assert(len <= 1024 && strlen(key) < 16);
+    if (fake_settings_put_result)
+        return fake_settings_put_result;
     unsigned at = 0;
     while (at < 32 && s->entries[at].used && strcmp(s->entries[at].key, key) != 0)
         ++at;

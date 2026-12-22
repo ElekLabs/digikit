@@ -42,6 +42,9 @@ slots, and a heavy run inside a heavy run (the gate calling the Nx launcher) tak
 The queue order is the same (merge gate first). A waiter prints "waiting for a heavy-run slot (N ahead)"
 whenever N changes.
 
+Waits: when a hold that took the lock itself ends (nested holds and BENCHLOCK=0 write none), one JSON line goes to `<lock>.waits.jsonl` (`at`, `mode`, `label`,
+`lane`, `waited_s`, `held_s`). Over 5 MB the file is renamed to `<name>.1` first.
+
 Env: BENCHLOCK=0 disables (no-op); BENCHLOCK_PATH overrides the lock file;
 DIGI_BENCH_SLOTS sets the shared slot count; DIGI_HEAVY_SLOTS the heavy-run slot count.
 """
@@ -68,6 +71,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = ROOT / "out" / ".benchlock"
 POLL_S = 0.05
 DEFAULT_SLOTS = 4
+WAITS_MAX_BYTES = 5 * 1024 * 1024
 STALE_FILE_S = 5.0
 START_TTL_S = 2.0
 SLOTS_ENV = "DIGI_BENCH_SLOTS"
@@ -96,6 +100,10 @@ def disabled() -> bool:
 
 def _sidecar_dir(path: Path) -> Path:
     return path.with_name(path.name + ".d")
+
+
+def _waits_path(path: Path) -> Path:
+    return path.with_name(path.name + ".waits.jsonl")
 
 
 def _gate_path(path: Path) -> Path:
@@ -359,6 +367,41 @@ class Hold:
         self.waited = 0.0
 
 
+@contextlib.contextmanager
+def _record_hold(path: Path, h: Hold) -> Iterator[None]:
+    """Append one line to the waits file when a hold that took the lock itself ends, also when its body raises.
+
+    Emulator registrations that did not wait write one too; nested holds and BENCHLOCK=0 write none.
+
+    The file is advice for reading how long work waited for the lock: an OSError never fails the hold.
+    Over WAITS_MAX_BYTES it is renamed to `<name>.1` first, replacing the older one.
+    """
+    acquired = time.time()
+    began = time.monotonic()
+    try:
+        yield
+    finally:
+        record = {
+            "at": round(acquired, 1),
+            "mode": h.mode,
+            "label": h.label,
+            "lane": _lane(),
+            "waited_s": round(h.waited, 1),
+            "held_s": round(time.monotonic() - began, 1),
+        }
+        target = _waits_path(path)
+        try:
+            if target.exists() and target.stat().st_size > WAITS_MAX_BYTES:
+                os.replace(target, target.with_name(target.name + ".1"))
+            fd = os.open(target, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+            try:
+                os.write(fd, (json.dumps(record) + "\n").encode())
+            finally:
+                os.close(fd)
+        except OSError:
+            pass
+
+
 # In-process holders: the nested check and the marker in os.environ are one atomic step.
 _proc_lock = threading.Lock()
 _proc_count = 0
@@ -608,14 +651,16 @@ def hold(
         if heavy:
             with _heavy_marker(lpath):
                 try:
-                    yield h
+                    with _record_hold(lpath, h):
+                        yield h
                 finally:
                     with contextlib.suppress(OSError):
                         side.unlink()
             return
         _mark(lpath)
         try:
-            yield h
+            with _record_hold(lpath, h):
+                yield h
         finally:
             _leave()
             with contextlib.suppress(OSError):

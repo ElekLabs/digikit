@@ -51,7 +51,7 @@
   },
   "DIGI_BUDGET": {
    "owner": "python:tools/devtools",
-   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer)"
+   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer); also the emulator core budget, lifting the limit of 8"
   },
   "DIGI_CARD_CACHE": {
    "owner": "ts:packages/test-support",
@@ -307,7 +307,7 @@
   },
   "DIGI_EMU_RESERVE": {
    "owner": "ts:tools/nx",
-   "purpose": "Cores that stay idle for the rest of the machine when emu-slot admits an emulator (default: the efficiency cores, else a quarter of the cores, at least 2)."
+   "purpose": "Cores that stay idle for the rest of the machine when a narrow Rust test run takes the machine (nextest threads; default: the efficiency cores, else a quarter of the cores, at least 2). Emulator admission does not use it."
   },
   "DIGI_EMU_SECOND_CORE": {
    "owner": "python:tests/emulator",

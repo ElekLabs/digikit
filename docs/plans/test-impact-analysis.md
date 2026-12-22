@@ -60,10 +60,10 @@ Idiomatic Nx: no new rules in the custom selection layer (`tools/nx/test-subset.
 
 ### How it composes with overlap
 
-- `overlap.mjs` answers whether to re-prove (shared interfaces touched, same project changed on both sides). It stays the first gate.
-- TIA answers which tests, only when overlap says re-prove. The changed set is the diff from the gated head to the merged head
+- The gate's `--explain` cache lines answer whether to re-prove: a selected device task whose Nx key changed reruns ([reprove by inputs](reprove-by-inputs.md); `overlap.mjs` and its shared-interface list are gone). They stay the first gate.
+- TIA answers which tests, only when the cache lines say re-prove. The changed set is the diff from the gated head to the merged head
   (what main added, plus the branch's own changes since the gate), taken with `git diff -M --name-status`.
-- A shared-interface hit that is data or a header selects wide (see decisions); TIA never narrows below overlap's verdict.
+- A shared-interface hit that is data or a header selects wide (see decisions); TIA never narrows below the key rule's verdict.
 
 ### The map: storage and staleness
 
@@ -91,7 +91,7 @@ matches, and no changed path is in the always-wide classes. One failed condition
 
 | Step | What | Size |
 | --- | --- | --- |
-| 1 | Map reader and the decision (`tools/nx/tia/`: `map-files.mjs`, `select.mjs`, `diff-parse.mjs`, `type-strip.mjs`, `wide-class.mjs`) | built |
+| 1 | Map reader and the decision (`tools/nx/tia/`: `map-files.ts`, `select.ts`, `diff-parse.ts`, `type-strip.ts`, `wide-class.ts`) | built |
 | 2 | Shadow mode: the decision computed beside every recheck by `test-subset --gate --run`, printed, recorded under `tia` in `selection.json`, not acted on; `mise run tia:explain` | built; see [TESTING](../TESTING.md) "Test impact analysis" |
 | 3 | Recheck mode of the gate acts on file level, basic check always, always-wide classes | 1 to 2 days |
 | 4 | HTML per-line "which tests run this line" view on the reader | 1 day |
