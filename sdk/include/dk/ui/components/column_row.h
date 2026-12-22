@@ -33,6 +33,52 @@ typedef struct dk_column_row_view {
 } dk_column_row_view;
 
 /**
+ * The mark of a row: one character before the keys column of a list of shortcuts (the SHORTCUTS page). A row shows one mark. When more than one applies, the first of this order shows: clash,
+ * stock, page-only, changed. `DK_COLUMN_MARK_NONE` shows no character.
+ */
+typedef enum dk_column_mark {
+    DK_COLUMN_MARK_NONE = 0,     /**< no mark */
+    DK_COLUMN_MARK_CLASH = '!',  /**< the keys clash with another action; the first in the order */
+    DK_COLUMN_MARK_STOCK = '*',  /**< the keys are the stock's own */
+    DK_COLUMN_MARK_PAGE = 'P',   /**< the action works on one page only */
+    DK_COLUMN_MARK_CHANGED = '+' /**< the keys differ from the default; the last in the order */
+} dk_column_mark;
+
+/**
+ * The text of a mark: a string of one character, or NULL for no mark. The text is static, so a row keeps no buffer for it.
+ * @param mark the mark
+ * @return the text, or NULL
+ */
+static inline const char *dk_column_mark_text(dk_column_mark mark)
+{
+    if (mark == DK_COLUMN_MARK_CLASH)
+        return "!";
+    if (mark == DK_COLUMN_MARK_STOCK)
+        return "*";
+    if (mark == DK_COLUMN_MARK_PAGE)
+        return "P";
+    if (mark == DK_COLUMN_MARK_CHANGED)
+        return "+";
+    return 0;
+}
+
+/**
+ * The spec of the mark column, a fixed column as wide as the widest mark, so every row has the same box whatever its mark. Put it before the keys column and after the label column.
+ * @param c the list's box; a NULL box or one without `text_width` gives a column of width 0
+ * @param gap_after the pixels between the mark column and the next column
+ * @return the spec
+ */
+static inline dk_column_spec dk_column_mark_spec(const dk_canvas *c, int32_t gap_after)
+{
+    static const char *const marks[] = {"!", "*", "P", "+"};
+    dk_column_spec spec;
+    spec.rule = DK_COLUMN_FIXED;
+    spec.width = dk_layout_widest_text(c, marks, 4);
+    spec.gap_after = gap_after;
+    return spec;
+}
+
+/**
  * The room of the columns of a row: the row inset by the style's text margins (the left one after the glyph when there is one, the same at the right, the text's top row down).
  * The caller splits it with `dk_layout_row_columns` and keeps it alive while the column boxes are used.
  * @param c the row's box; NULL gives a box with no pixels that must not be drawn on
