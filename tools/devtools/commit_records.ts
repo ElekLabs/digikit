@@ -4,7 +4,7 @@
 //   node tools/devtools/commit_records.ts --device dn2|dt2 --module ID --dkm FILE.dkm --patchkit BIN --patchkit-tools BIN [--binary DIGI_EMUD]
 //        [--debug-dkm FILE.dkm] [--service FILE.dks]... [--port FILE.dkport]... [--emulated-ms 60000]
 //
-// Prints one JSON object on stdout: { module, latched: [mask per machine], fxRows?: {paramRows, sendRows}, commit: {index, machineRows, paramRows, pageRows, addr, size}, records: {counts, params, ..., problems} }.
+// Prints one JSON object on stdout: { module, latched: [mask per machine], fxRows?: {paramRows, sendRows}, commit: {index, machineRows, paramRows, pageRows, addr, size}, records: {counts, params, ...}, problems: [what the owning services refuse] }.
 // `module:check` (tools/patchkit/pk_modcheck.py) writes `[uses]` and the gallery params from it; conformance reads its cases from it.
 // The event's encoding is isolated in `decodeCommitEvent` (packages/test-support/src/commit-records.ts).
 import { spawn } from 'node:child_process';
@@ -179,7 +179,7 @@ try {
         latched,
         ...(fx ? { fxRows: { paramRows: fx.paramRows, sendRows: fx.sendRows } } : {}),
         ...result,
-        records: { ...result.records, problems },
+        problems,
       },
       null,
       2,

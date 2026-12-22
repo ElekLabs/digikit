@@ -42,5 +42,5 @@ midir = { version = "0.11", optional = true }
 plusdrive-format = { path = "../emulator/plusdrive" }
 emmc-card = { path = "../emulator/card" }
 dkrt-abi = { path = "../../runtime/core/abi" }
-# `records --check` runs the inherent `validate` of the service that owns each record kind (src/record_rules.rs).
+# `records --problems` runs the inherent `validate` of the service that owns each record kind (src/record_rules.rs).
 dk-service-rules = { path = "../service-rules" }

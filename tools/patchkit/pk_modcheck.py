@@ -146,9 +146,7 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
         return False
     kept = tomllib.loads(original).get("uses", {})
     refused = {
-        dev: d["records"].get("problems", [])
-        for dev, d in per.items()
-        if d["records"].get("problems")
+        dev: d.get("problems", []) for dev, d in per.items() if d.get("problems")
     }
     if refused:
         manifest_path.write_text(original, encoding="utf-8")
