@@ -193,10 +193,40 @@ impl Store {
         {
             return Ok(i.clone());
         }
+        // the commit itself has an index when it is main's own (a push build, Pages, a shallow checkout of a published commit): no history needed
+        let head = self
+            .lines(&["rev-parse", "--verify", "HEAD"])?
+            .into_iter()
+            .next();
+        if let Some(own) = head
+            .as_deref()
+            .map(|h| self.published_index(h))
+            .transpose()?
+            .flatten()
+        {
+            MEMO.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(memo_key, own.clone());
+            return Ok(own);
+        }
         let main = format!("refs/remotes/{}/main", self.remote);
+        let shallow = self
+            .lines(&["rev-parse", "--is-shallow-repository"])
+            .map(|l| l.first().is_some_and(|s| s == "true"))
+            .unwrap_or(false);
         let base = self
             .lines(&["merge-base", "HEAD", &main])
-            .map_err(|e| err!("{e}; `git fetch {} main` first", self.remote))?
+            .map_err(|e| {
+                err!(
+                    "{e}; `git fetch {} main`{} first",
+                    self.remote,
+                    if shallow {
+                        " --unshallow (this checkout is shallow)"
+                    } else {
+                        ""
+                    }
+                )
+            })?
             .into_iter()
             .next()
             .ok_or_else(|| err!("no merge base of HEAD with {main}"))?;
