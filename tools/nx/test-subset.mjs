@@ -11,7 +11,7 @@
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { basename, relative, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { deviceParallel, emulatorBudget, startAtOnce, workCores } from './resources.mjs';
@@ -32,7 +32,8 @@ import { lazyAbi } from './abi-class.mjs';
 import { isTestCode } from './test-source.mjs';
 import { isStripped } from './device-test-keys.mjs';
 import { sameProgram } from './device-js.mjs';
-import { manifestMoved, registryMoved } from './lock-registry.mjs';
+import { registryMoved } from './lock-registry.mjs';
+import { resolutionAt, resolutionMoved } from './cargo-resolution.mjs';
 import { areaSelection, classify, loadAreas, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
@@ -560,19 +561,49 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   // A Cargo.lock or Cargo.toml in a runtime area that only adds crates or dependencies (cargo-change decisions in lock-registry.mjs) selects no
   // area or owner: the new code reaches the image through source files that use it, and those select their own areas.
   const runtimeAreas = loadAreas();
+  // Cargo's resolution of a workspace at the base and at the head, computed once per run (cargo-resolution.mjs).
+  const resolutions = new Map();
+  const resolutionMovedIn = (manifest) => {
+    if (!resolutions.has(manifest))
+      resolutions.set(
+        manifest,
+        resolutionMoved(resolutionAt(root, base, manifest), resolutionAt(root, head ?? null, manifest)),
+      );
+    return resolutions.get(manifest);
+  };
+  const workspaceRoot = (file) => {
+    let dir = dirname(file);
+    for (;;) {
+      const manifest = dir === '.' ? 'Cargo.toml' : `${dir}/Cargo.toml`;
+      const at = (path) => (head ? gitShow(root, head, path) : readIfExists(resolve(root, path)));
+      const text = at(manifest);
+      // the nearest manifest that declares a workspace or keeps a lock of its own (a standalone crate)
+      if (
+        text !== null &&
+        (/^\[workspace[\].]/m.test(text) || at(manifest.replace(/Cargo\.toml$/, 'Cargo.lock')) !== null)
+      )
+        return manifest;
+      if (dir === '.') return null;
+      dir = dirname(dir);
+    }
+  };
   const addsOnly = new Set(
     selectable.filter((f) => {
       const name = basename(f);
       if (name !== 'Cargo.lock' && name !== 'Cargo.toml') return false;
       if (classify(f, runtimeAreas)?.kind !== 'area') return false;
-      const before = gitShow(root, base, f);
-      const after = head ? gitShow(root, head, f) : readIfExists(resolve(root, f));
-      return !(name === 'Cargo.lock' ? registryMoved(before, after) : manifestMoved(before, after));
+      if (name === 'Cargo.lock') {
+        const before = gitShow(root, base, f);
+        const after = head ? gitShow(root, head, f) : readIfExists(resolve(root, f));
+        if (registryMoved(before, after)) return false;
+      }
+      const manifest = workspaceRoot(f);
+      return manifest !== null && !resolutionMovedIn(manifest);
     }),
   );
   for (const file of addsOnly) {
     console.log(
-      `${file}: adds crates or dependencies only (no existing package, feature or profile changed): selects no device test`,
+      `${file}: adds crates or dependencies only (Cargo resolves every existing crate as before): selects no device test`,
     );
     dropped.push({ file, why: 'adds crates or dependencies only' });
   }

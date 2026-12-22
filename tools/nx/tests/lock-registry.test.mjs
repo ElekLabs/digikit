@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { manifestMoved, registryMoved } from '../lock-registry.mjs';
+import { registryMoved } from '../lock-registry.mjs';
 
 const pkg = (name, { version = '0.1.0', source, checksum, deps } = {}) =>
   [
@@ -48,39 +48,5 @@ describe('registryMoved', () => {
   });
   it('is true for an added file with registry packages', () => {
     expect(registryMoved(null, lock(serde()))).toBe(true);
-  });
-});
-
-describe('manifestMoved', () => {
-  const base = [
-    '[package]',
-    'name = "app"',
-    '',
-    '[dependencies]',
-    'serde = { version = "1", features = ["derive"] }',
-    '',
-  ].join('\n');
-  it('is false when a dependency is added', () => {
-    expect(manifestMoved(base, `${base}rand = "0.8"\n`)).toBe(false);
-  });
-  it('is false when a build-dependency is added', () => {
-    expect(manifestMoved(base, `${base}\n[build-dependencies]\ncc = "1"\n`)).toBe(false);
-  });
-  it('is false when a dependency is removed', () => {
-    expect(manifestMoved(`${base}rand = "0.8"\n`, base)).toBe(false);
-  });
-  it('is false when a dev-dependency changes', () => {
-    expect(manifestMoved(`${base}\n[dev-dependencies]\nfoo = "1"\n`, `${base}\n[dev-dependencies]\nfoo = "2"\n`)).toBe(
-      false,
-    );
-  });
-  it('is true when the features of an existing dependency change', () => {
-    expect(manifestMoved(base, base.replace('"derive"', '"derive", "rc"'))).toBe(true);
-  });
-  it('is true when the profile changes', () => {
-    expect(manifestMoved(base, `${base}\n[profile.release]\nopt-level = 3\n`)).toBe(true);
-  });
-  it('is true for text that does not parse', () => {
-    expect(manifestMoved(base, 'not = [toml')).toBe(true);
   });
 });
