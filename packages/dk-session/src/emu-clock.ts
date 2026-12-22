@@ -30,6 +30,8 @@ export interface ProgressStatus {
     phase?: string | null;
     progress?: number | null;
     icount?: number;
+    /** While the boot waits for another process's boot: how far that boot has advanced (grows while it does). */
+    holder_advance?: number;
   } | null;
   epoch?: unknown;
   cf?: object | null;
@@ -42,6 +44,10 @@ export function isLoading(status: ProgressStatus | undefined): boolean {
   return Boolean(status?.job);
 }
 
+function holderAdvance(job: object | null | undefined): unknown {
+  return job && 'holder_advance' in job ? job.holder_advance : undefined;
+}
+
 function icount(counts: object | null | undefined): unknown {
   return counts && 'icount' in counts ? counts.icount : undefined;
 }
@@ -52,7 +58,12 @@ function icount(counts: object | null | undefined): unknown {
  */
 export function restartProgress(status: ProgressStatus | undefined): string {
   const loading = isLoading(status);
-  return [status?.epoch, loading ? icount(status?.cf) : undefined, loading ? icount(status?.job) : undefined].join('|');
+  return [
+    status?.epoch,
+    loading ? icount(status?.cf) : undefined,
+    loading ? icount(status?.job) : undefined,
+    loading ? holderAdvance(status?.job) : undefined,
+  ].join('|');
 }
 
 /** The counts for a stuck message, empty when no job runs. */
