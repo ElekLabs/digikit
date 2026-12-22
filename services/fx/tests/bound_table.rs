@@ -4,7 +4,7 @@
 mod claimed;
 use claimed::claim_row;
 use dkrt_abi::provider::DspPart;
-use dkrt_sdk::{E_NO_REGISTRY, OK};
+use dkrt_sdk::{E_MISSING, E_NO_REGISTRY, OK};
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self, DeviceFacts};
 use dkrt_test_support::FakeCore;
@@ -35,23 +35,16 @@ fn facts(cells: u32) -> DeviceFacts {
     }
 }
 
-/// An image with `rows_info` that holds the blocks of the effect knobs (owner 2) and the send knobs (owner 3) for `device`.
-/// `image::bind` as the lifecycle runs it: inside `start_in`, where the core issues the table handles.
-fn bind_as_service(core: &FakeCore, fw: [u32; 2]) -> i32 {
-    core.tables()
-        .begin_start(dkrt_test_support::SERVICE_PACKAGE);
-    let r = unsafe { image::PageTable.bind(core, fw) };
-    let r = if r == dkrt_sdk::OK {
-        unsafe { image::open_rows(core) }
-            .err()
-            .unwrap_or(dkrt_sdk::OK)
-    } else {
-        r
-    };
-    core.tables().end_start();
-    r
+/// The service's own start sequence (`Provider::start_in`, which the loader runs): the platform tables opened, then the table bound. `OK` or the code of the refusal. The firmware words
+/// are the file's own, so a host start binds none (`0, 0`).
+fn start_as_service(core: &FakeCore) -> i32 {
+    match dkrt_test_support::start_boxed::<Fx>(core) {
+        Ok(_) => OK,
+        Err(e) => e,
+    }
 }
 
+/// An image with `rows_info` that holds the blocks of the effect knobs (owner 2) and the send knobs (owner 3) for `device`.
 fn core_with_blocks(device: u32) -> FakeCore {
     let mut core = FakeCore::new();
     core.device = device;
@@ -84,7 +77,7 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
         unsafe {
             image::PageTable.unbind();
             let core = core_with_blocks(f.device);
-            assert_eq!(bind_as_service(&core, [7, 9]), OK, "device {}", f.device);
+            assert_eq!(start_as_service(&core), OK, "device {}", f.device);
             let t = bound_words();
             let want: [(usize, u32); 25] = [
                 (0, 0x4658_5047),
@@ -93,8 +86,8 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
                 (5, f.page_first),
                 (6, f.slots),
                 (8, 8),
-                (10, 7),
-                (11, 9),
+                (10, 0),
+                (11, 0),
                 (12, KNOBS_FIRST),
                 (13, 8),
                 (14, f.array_off),
@@ -148,7 +141,8 @@ fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
         // no `rows_info` in the image
         let mut bare = FakeCore::new();
         bare.device = device;
-        assert_eq!(bind_as_service(&bare, [0, 0]), E_NO_REGISTRY);
+        // neither `rows_info` nor the platform tables: the tables are opened first, and the core refuses them
+        assert_eq!(start_as_service(&bare), E_MISSING);
         assert!(!image::available(&bare));
         // `rows_info` without the block of the effect knobs, or without the send block
         for kept in [[(3, SEND_FIRST, 2, 0x75)], [(2, KNOBS_FIRST, 24, 0x75)]] {
@@ -156,24 +150,29 @@ fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
             core.device = device;
             core.set_rows_blocks(&kept);
             core.place_param_blocks(dkrt_svc_rows::param_blocks);
-            assert_eq!(bind_as_service(&core, [0, 0]), E_NO_REGISTRY, "{kept:?}");
+            // the platform table of the missing block cannot be opened: the core refuses it before the bind
+            assert_eq!(start_as_service(&core), E_MISSING, "{kept:?}");
         }
         // a knob block that holds fewer rows than 8 for each effect row, a send block that holds fewer rows than the device has cells
-        for blocks in [
-            [(2, KNOBS_FIRST, 8, 0x75), (3, SEND_FIRST, 2, 0x75)],
-            [(2, KNOBS_FIRST, 24, 0x75), (3, SEND_FIRST, 0, 0x75)],
+        // (the table of an empty block does not open: the core's E_MISSING; a short one opens and the bind refuses it)
+        for (blocks, refused) in [
+            (
+                [(2, KNOBS_FIRST, 8, 0x75), (3, SEND_FIRST, 2, 0x75)],
+                E_NO_REGISTRY,
+            ),
+            (
+                [(2, KNOBS_FIRST, 24, 0x75), (3, SEND_FIRST, 0, 0x75)],
+                E_MISSING,
+            ),
         ] {
             let mut core = FakeCore::new();
             core.device = device;
             core.set_rows_blocks(&blocks);
             core.place_param_blocks(dkrt_svc_rows::param_blocks);
-            assert_eq!(bind_as_service(&core, [0, 0]), E_NO_REGISTRY, "{blocks:?}");
+            assert_eq!(start_as_service(&core), refused, "{blocks:?}");
         }
         // a device the generated facts do not name
-        assert_eq!(
-            bind_as_service(&core_with_blocks(0xdead), [0, 0]),
-            E_NO_REGISTRY
-        );
+        assert_eq!(start_as_service(&core_with_blocks(0xdead)), E_NO_REGISTRY);
         // facts that ask for more rows than the service holds state for
         let mut big = facts(2);
         big.slots = 99;
@@ -192,8 +191,9 @@ fn the_owner_starts_over_the_blocks_of_the_image_and_refuses_the_file_without_th
     unsafe { image::PageTable.unbind() };
     let mut bare = FakeCore::new();
     bare.device = device;
-    assert!(
-        dkrt_test_support::start_boxed::<Fx>(&bare).is_err(),
+    assert_eq!(
+        start_as_service(&bare),
+        E_MISSING,
         "no rows_info and no platform tables in the image"
     );
     assert!(unsafe { !image::available(&bare) }, "nothing stays bound");
@@ -366,10 +366,10 @@ fn a_second_start_keeps_the_live_table() {
         let tab = std::ptr::addr_of!(image::DKRT_FXP_TAB) as *const u32;
         let before: Vec<u32> = (0..64).map(|i| *tab.add(i)).collect();
         // a reload of the file binds again: the live table stays, it is not made again over it
-        assert_eq!(bind_as_service(&core_with_blocks(1), [1, 2]), OK);
+        assert_eq!(start_as_service(&core_with_blocks(1)), OK);
         assert!(image::available(&FakeCore::new()));
-        // other firmware words and another image do not touch the bound table
-        assert_eq!(bind_as_service(&core_with_blocks(1), [3, 4]), OK);
+        // a third start does not touch the bound table either
+        assert_eq!(start_as_service(&core_with_blocks(1)), OK);
         let after: Vec<u32> = (0..64).map(|i| *tab.add(i)).collect();
         assert_eq!(before, after);
         assert_eq!((after[10], after[11]), (1, 2));
