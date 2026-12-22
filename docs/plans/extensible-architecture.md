@@ -803,6 +803,8 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 - Record whether it limits the value on each device. On the Syntakt this decides the analog rule in 4.8.
 - If it fails, parameters can be listed and read. MIDI and snapshots need a new design.
 
+**Gap for 3b (found 2026-12-23):** no current device test proves that a machine of ours sounds on the Digitone II through the `dsp.voice.hook.render_entry` hook (which sits after the FM synthesis there, by design: finding 06). Only two older emulator proofs in Python exist ([D]). The `machines` restructure adds one TypeScript device test on DN2 that asserts the machine's sound in the PCM.
+
 **PR 3e, list, get and set**
 
 1. Add the `ParameterStore` part and the directory of parameters in the system package (4.4), without offsets.

@@ -70,17 +70,17 @@ Put the call in the facet of the devices that have it, or name it in [[firmware]
 
 ## 4. The behaviour that differs: a facet
 
-The three functions are parts of one question that `machines` asks: which sound does this page show? That is one facet:
+The three functions are parts of one question that `machines` asks: what machine type does the sound selected on the machine page have? That is one facet:
 
 ```rust
-/// The sound a page of the machine shows.
-pub trait ShownSoundFacet {
-    fn shown_sound(view: PageView) -> ShownSound;
+/// The machine type of the sound selected on the machine page: the browser's sound, or else the track's.
+pub trait MachineTypeFacet {
+    fn machine_type(page: &MachinePage) -> MachineType;
 }
 
-impl ShownSoundFacet for Dt2ShownSound { ... }   // asks for the type of the current track
-impl ShownSoundFacet for Dn2ShownSound { ... }   // the browser's sound, or the track's
-impl ShownSoundFacet for StShownSound  { ... }   // the track's
+impl MachineTypeFacet for Dt2 { ... }   // the firmware's track type function
+impl MachineTypeFacet for Dn2 { ... }   // the browser's or the track's sound, then its type
+impl MachineTypeFacet for St  { ... }   // the track's sound, then its type
 ```
 
 No default methods. `machines` builds one file for the Digitakt II and Digitone II today; with the facet it builds one per device, as `sequencer` does. Names and types are settled when `machines` is restructured (step 3b), after #1220.
