@@ -1,6 +1,6 @@
 # 109. DT2 1.17: a module can borrow the stock sample pool
 
-Trigger: the sampler needs PCM backing on DT2. This finding checks whether a module can place its own samples in the stock sample pool. Static results are read once from the DT2 1.17 image. Emulator results are marked separately. Marks: **[D]** measured or read once, **[O]** open.
+Trigger: the sampler needs PCM backing on DT2. This finding checks whether a module can place its own samples in the stock sample pool. Static results are read once from the DT2 1.17 image. The reset callers in section 2 were checked a second time against the image bytes on 2026-12-23. Emulator results are marked separately. Marks: **[V]** verified against image bytes by a second agent, **[D]** measured or read once, **[C]** corrects an earlier claim, **[O]** open.
 
 ## 1. Tables and records **[D]**
 
@@ -39,18 +39,25 @@ Slot ids are bank<<7 | index (8 banks of 127; index 0 means none). Stock uses id
 
 Persistence: only the stock assign wrapper `0x4004b502` writes the key into the project settings (`settings + 2 + (slot+0x1d)*0x10`). A direct loader call writes RAM tables only.
 
-Reset `0x40154634` clears slots 0..0x3ff. It is called only from `ProjectSettings::ReloadAllSamples` (`0x4004e8be`) with arg 1. Callers with 1:
+Reset `0x40154634` clears slots 0..0x3ff. Its only caller is `ProjectSettings::ReloadAllSamples` (`0x4004e8be`) at `0x4004e976` **[V]**. Every caller passes 1 except `0x400a0ad8`, which passes 0 and does not reset **[V]**. The boot, settings-dump and project jobs run only when the project pointer `0x44f370a0` is not null **[V]**. The card repair callers were not checked for this **[O]**.
 
-| Caller | Path |
-| --- | --- |
-| `0x400110ca`, `0x4001190a`, `0x40011b40` | card repair confirm windows |
-| `0x40030d04` | boot load all samples |
-| `0x40030fe2` | kit or preset received over SysEx |
-| `0x400461a6` | project new **[O]** (owner not checked) |
-| `0x400461cc` | `loadProjectFromMemory` |
-| `0x400461f2` | `loadProjectFromMmc` (project load) |
+| Call site | Job function | Path |
+| --- | --- | --- |
+| `0x400110ca`, `0x4001190a`, `0x40011b40` | — | card repair confirm windows **[D]** |
+| `0x40030d04` | `0x40030ce8`, queued in `FUN_400311d0`, job name "Load all samples" (`0x4023aaa6`) | boot load of all samples **[V]** (that it runs at boot is **[D]**) |
+| `0x40030fe2` | `0x40030fc6`, queued in the received-SysEx handler `FUN_40031ec2` | settings dump (type 0x54, "Received SETTINGS") received over SysEx; job name "Reload all samples due to settings change" (`0x4023aba0`) **[V]** **[C]** |
+| `0x400461a6` | `0x4004618c`, queued by `0x400465e2` | project load or switch; job name "ReloadAllSamples" (`0x4023c04e`) **[V]** |
+| `0x400461cc` | `0x400461b2`, queued by `0x40043f74` | project load or switch; job name "ReloadAllSamples" **[V]** |
+| `0x400461f2` | `0x400461d8`, queued by `0x40046906` | project load or switch; job name "ReloadAllSamples" **[V]** |
+| `0x4004eaf0` | `0x4004eae4`, queued by `0x4004e8be` itself | the function queues itself on the sample loader thread when another task calls it; not a new trigger **[D]** |
 
-`0x400a0ad8` passes 0. Purge `FUN_40043d9a` loops over slots 1..0x3ff and removes only slots with a project entry.
+**[C]** An earlier version of this finding named `0x40030fe2` "kit or preset received over SysEx". That is not correct. `FUN_40031ec2` (called from `0x4003420c` in `FUN_40033fda`) handles received KIT, PRESET, PATTERN, SEQ and SETTINGS dumps. Only the SETTINGS case queues the reload. A received kit or preset does not clear the pool **[V]**. Which action on the unit sends a settings dump is **[O]**.
+
+**[C]** The earlier names "project new", "loadProjectFromMemory" and "loadProjectFromMmc" for `0x400461a6`, `0x400461cc` and `0x400461f2` have no evidence in the image. All three are project load or switch jobs; which one is which is **[O]**.
+
+So every path that clears the pool is a project-level event: boot, project load or switch, a received settings dump, or card repair.
+
+Purge `FUN_40043d9a` loops over slots 1..0x3ff and removes only slots with a project entry.
 
 ## 3. Emulator results **[D]**
 
