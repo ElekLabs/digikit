@@ -776,9 +776,8 @@ export const createNodesV2 = [
               ...reads(name),
               '{workspaceRoot}/tools/nx/clippy.mjs',
               '{workspaceRoot}/tools/nx/rust-env.mjs',
-              // the lint levels and limits every crate opts in to: [workspace.lints] of the root manifest and clippy.toml
+              // the lint levels and limits every crate opts in to: [workspace.lints] of the root manifest
               '{workspaceRoot}/Cargo.toml',
-              '{workspaceRoot}/clippy.toml',
               { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
             ]
           : [...inputsOf(name), '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],

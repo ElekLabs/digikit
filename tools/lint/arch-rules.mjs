@@ -7,6 +7,7 @@
 //     tools/lint/ratchet.mjs compares the baseline with its version at the merge-base, so neither `--write` nor an edit raises one, and a new case
 //     in a file cannot hide behind a fixed one of another file or rule. A file with more cases of a rule than the baseline allows fails and names
 //     the lines; a count that fell asks for the baseline to shrink (`node tools/lint/arch-rules.mjs --write`);
+//   - only git-tracked files count (as in CI), so a scratch file cannot fail or pass a check;
 //   - every member of the Cargo workspace opts in to `[workspace.lints]` with `[lints] workspace = true`;
 //   - each ast-grep rule has an example that fails and one that passes (`ast-grep test`, tools/lint/arch/rule-tests).
 //
@@ -40,17 +41,30 @@ const OXLINT_IGNORES = [
 const run = (cmd, args) =>
   spawnSync(join(root, 'node_modules/.bin', cmd), args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 
+/** The files git tracks (the index, so a staged new file counts): CI sees only these, so a scratch file cannot fail or pass a check. */
+const tracked = () => {
+  const done = spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (done.status !== 0) throw new Error(`git ls-files failed: ${done.stderr.slice(0, 500)}`);
+  return new Set(done.stdout.split('\0'));
+};
+const inTracked = (cases) => {
+  const files = tracked();
+  return cases.filter((c) => files.has(c.key.slice(0, c.key.lastIndexOf(': '))));
+};
+
 /** The cases of the ast-grep rules, `only` limiting the files. Each is `{ key: 'file: rule', line, message }`. */
 export const astGrepCases = (only = []) => {
   const done = run('ast-grep', ['scan', '-c', SGCONFIG, '--json=stream', ...only]);
   // ast-grep exits 1 when a rule matches; a run that wrote nothing and failed is a broken rule
   if (done.status !== 0 && done.status !== 1)
     throw new Error(`ast-grep failed (${done.status}): ${done.stderr.slice(0, 500)}`);
-  return done.stdout
-    .split('\n')
-    .filter((l) => l.startsWith('{'))
-    .map((l) => JSON.parse(l))
-    .map((m) => ({ key: `${m.file}: ${m.ruleId}`, line: m.range.start.line + 1, message: m.message }));
+  return inTracked(
+    done.stdout
+      .split('\n')
+      .filter((l) => l.startsWith('{'))
+      .map((l) => JSON.parse(l))
+      .map((m) => ({ key: `${m.file}: ${m.ruleId}`, line: m.range.start.line + 1, message: m.message })),
+  );
 };
 
 /** The cases of the oxlint limits (`eslint/max-params`, `eslint/max-lines`). */
@@ -63,11 +77,13 @@ export const oxlintCases = (only = []) => {
   } catch {
     throw new Error(`oxlint failed (${done.status}): ${done.stderr.slice(0, 500)}${done.stdout.slice(0, 500)}`);
   }
-  return diagnostics.map((d) => ({
-    key: `${d.filename}: ${d.code.replace('(', '/').replace(/\)$/, '')}`,
-    line: d.labels?.[0]?.span?.line ?? 0,
-    message: d.message,
-  }));
+  return inTracked(
+    diagnostics.map((d) => ({
+      key: `${d.filename}: ${d.code.replace('(', '/').replace(/\)$/, '')}`,
+      line: d.labels?.[0]?.span?.line ?? 0,
+      message: d.message,
+    })),
+  );
 };
 
 /** The members of the workspace that do not opt in to `[workspace.lints]`. */
@@ -106,7 +122,9 @@ const main = (argv) => {
   const dash = argv.indexOf('--files');
   if (dash !== -1) {
     const files = argv.slice(dash + 1).filter((f) => f !== '--');
-    const cases = [...astGrepCases(files), ...oxlintCases(files.filter((f) => /\.(m?[jt]sx?)$/.test(f)))];
+    // oxlint given no file lints the whole repo: with no TS/JS staged it does not run
+    const scripts = files.filter((f) => /\.(m?[jt]sx?)$/.test(f));
+    const cases = [...astGrepCases(files), ...(scripts.length > 0 ? oxlintCases(scripts) : [])];
     const problems = caseProblems(cases, baseline());
     for (const p of problems) console.error(`  ${p}`);
     process.exit(problems.length > 0 ? 1 : 0);

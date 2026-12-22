@@ -12,9 +12,9 @@ Status: **agreed with Em, 2026-12-21. Built on lane `arch-rules`, 2026-12-22.** 
 | --- | --- | --- |
 | State is private; a part of a service is its own module | the compiler | done with each restructure |
 | No new `static mut` | clippy, or ast-grep if none fits | 226 in 73 files |
-| At most 7 arguments | `clippy::too_many_arguments` | 12 (the clippy ratchet) |
+| At most 7 arguments | `clippy::too_many_arguments` (clippy's default); an `#[allow]` of it is ast-grep `no-allow-too-many-arguments` | 12 (the clippy ratchet) and 36 allows |
 | Public only if used outside | `unreachable_pub` | not counted |
-| Banned calls, with the reason in the message: `call_if_bound` | `disallowed-methods` in `clippy.toml` | 17 in 2 files |
+| Banned calls, with the reason in the message: `call_if_bound` | ast-grep `no-call-if-bound`: the function lives in a service file crate outside the workspace, which clippy cannot see | 17 in 2 files |
 | No device `cfg` inside behaviour: the device is picked once, in `dks/`, by the alias of a facet | ast-grep | 0 |
 | A trait named `...Facet` has no default method, so a device without an implementation fails the build | ast-grep | 0 of 1 facet |
 | No fallback to a default device: an unknown device is an error | ast-grep | 1 |
@@ -48,13 +48,17 @@ A clippy count must be the same in every build. A deny lint (an error) in a crat
 - `cargo-modules` can draw and test the modules of a crate for loops. If it reads grouped imports and runs without a build, it replaces our own counter. If it needs a build of the ColdFire crates, it does not.
 - Whether `unreachable_pub` gives useful results in crates that export through `pub use`.
 
+## Open items
+
+- Six `#[allow(clippy::not_unsafe_ptr_arg_deref)]` in `services/fx/src/builder.rs` and `services/machines/src/build/collection.rs` give a wrong reason. Fix: make those methods `unsafe fn`. To be done after the fx branch merges (machines waits on another session).
+
 ## 5. What stays with people
 
 Whether a thing has the right owner, whether a name says what it is, and whether two pieces are really the same. The design shown before each piece and the milestone reviews are for that.
 
 ## 6. Steps
 
-1. `[workspace.lints]`, `clippy.toml`, the opt-in and the list per rule. No code is changed for a rule: today's cases are listed.
+1. `[workspace.lints]` (empty: it is needed for the opt-in, and clippy's defaults already hold the limit of 7), the opt-in and the list per rule. No code is changed for a rule: today's cases are listed.
 2. The ast-grep rules, and the two of oxlint.
 3. `docs/ENGINEERING.md` names for each rule what checks it, so that a rule without a tool is visible.
 

@@ -96,7 +96,8 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 
 | Rule | Checked by | Cases today |
 | --- | --- | --- |
-| At most 7 arguments (Rust) | `clippy::too_many_arguments`, threshold in `clippy.toml`; counted per lint and crate in `tools/nx/clippy-baseline.json` (`rust-clippy` target, `tools/nx/clippy.mjs`) | 12 |
+| At most 7 arguments (Rust) | `clippy::too_many_arguments` (clippy's default limit and level); counted per lint and crate in `tools/nx/clippy-baseline.json` (`rust-clippy` target, `tools/nx/clippy.mjs`) | 12 |
+| No `#[allow(clippy::too_many_arguments)]` (Rust): an allow hides a case from the clippy ratchet | ast-grep `no-allow-too-many-arguments`, counted in the same baseline | 36 |
 | Public only if used outside (Rust) | not checked: `unreachable_pub` gives 844 cases, mostly in crates that export through `pub use`, so it stays off | none |
 | Every crate takes the lints | `tools/lint/arch-rules.mjs`: each workspace member has `[lints] workspace = true` | 0 |
 | No `static mut` | ast-grep `no-static-mut` | 226 |
@@ -104,7 +105,7 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | No device `cfg` outside `dks/src/device_*.rs` | ast-grep `no-device-cfg` | 0 |
 | A `...Facet` trait has no default method | ast-grep `facet-no-default-method` | 0 |
 | No fallback to a default device | ast-grep `no-default-device` | 1 |
-| No call into module code around the core, in services | ast-grep `no-module-call-pointer` (the firmware calls of `services/*/dks` are left out) | 12 |
+| No call into module code around the core, in services | ast-grep `no-module-call-pointer` (the firmware calls of `services/*/dks` are left out) | 11 |
 | No `_for_test` function in product code | ast-grep `no-for-test-in-product` | 12 |
 | No `utils`, `types`, `common`, `helpers` or `misc` file | ast-grep `no-grab-bag-file` | 1 |
 | At most 6 arguments (TypeScript) | oxlint `max-params` in `tools/lint/arch/oxlintrc.json` | 19 |

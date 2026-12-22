@@ -91,11 +91,11 @@ exclude = [
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/ElekLabs/digikit"
 
-# The architecture rules of Rust that clippy and rustc express (docs/design/architecture-rules.md, docs/ENGINEERING.md "What checks each rule").
-# Every member opts in with `[lints] workspace = true` (checked by tools/lint/arch-rules.mjs). The levels are `warn`: the clippy ratchet
-# (tools/nx/clippy.mjs) fails a case that is not in tools/nx/clippy-baseline.json, which counts per rule and crate. The limit is in clippy.toml.
+# `[lints] workspace = true` in every member (checked by tools/lint/arch-rules.mjs, docs/ENGINEERING.md "What checks each rule") needs this table
+# to exist; cargo refuses the opt-in without it. It is empty on purpose: clippy's own defaults already warn at more than 7 arguments
+# (`too_many_arguments`), and the clippy ratchet (tools/nx/clippy.mjs, tools/nx/clippy-baseline.json) counts what it finds. A setting
+# that restates a default would be a second place for the same rule.
 [workspace.lints.clippy]
-too_many_arguments = "warn"
 
 # Timing and shipping profile. Matches what the desktop app has always been
 # built with (default codegen units, unwinding panics): changing it moves the
