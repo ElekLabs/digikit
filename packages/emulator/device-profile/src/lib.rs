@@ -24,6 +24,8 @@ pub use card::{
 
 // The profiles embedded at compile time: file name under `devices/` and its text, one for every device file (`build.rs`).
 include!(concat!(env!("OUT_DIR"), "/device_files.rs"));
+// `KEY_TABLES` (same file): the panel key tables (`*-leds.toml`), read for the label of a key. They come from the build, not from
+// `$DIGI_DEVICES_DIR`: a key code is not a firmware hash.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Registry {
@@ -207,9 +209,19 @@ pub struct PanelProfile {
     pub linear_channels: u8,
     pub encoders: u8,
     pub exceptions: BTreeMap<u8, (u8, u8)>,
+    /// The panel code of the key labelled "NO" in the device's key table (`devices/<stem>-leds.toml`, `[[key]]`); `None` when the
+    /// table has no such key.
+    pub no_code: Option<u8>,
 }
 
 impl PanelProfile {
+    /// The panel code of NO, which closes a dialog. An error when the device's key table has no NO key: a press must never fall back to
+    /// another device's code.
+    pub fn no_button(&self) -> Result<u8, String> {
+        self.no_code
+            .ok_or_else(|| "the device's key table has no NO key".into())
+    }
+
     pub fn button(&self, code: u8) -> Option<(u8, u8)> {
         if code == 0 {
             return None;
@@ -827,7 +839,40 @@ fn validate_panel(source: &str, panel: SourcePanel) -> Result<PanelProfile, Regi
         linear_channels: panel.linear_channels,
         encoders: panel.encoders,
         exceptions,
+        no_code: key_code(source, "NO")?,
     })
+}
+
+/// `[[key]]` rows of a `*-leds.toml`: the labels of the panel codes.
+#[derive(Debug, Deserialize)]
+struct SourceKeys {
+    #[serde(default)]
+    key: Vec<SourceKey>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SourceKey {
+    code: u8,
+    label: String,
+}
+
+/// The panel code of the key labelled `label` in the key table that belongs to the device file `source` (`<stem>.toml` has
+/// `<stem>-leds.toml`, embedded at build time); `None` when the device has no table or no such key.
+fn key_code(source: &str, label: &str) -> Result<Option<u8>, RegistryError> {
+    let stem = source
+        .rsplit(['/', '\\'])
+        .next()
+        .and_then(|file| file.strip_suffix(".toml"))
+        .unwrap_or(source);
+    let table = format!("{stem}-leds.toml");
+    let Some(&(_, text)) = KEY_TABLES.iter().find(|&&(name, _)| name == table) else {
+        return Ok(None);
+    };
+    let keys: SourceKeys = toml::from_str(text).map_err(|error| RegistryError::Parse {
+        source: table.clone(),
+        detail: error.to_string(),
+    })?;
+    Ok(keys.key.iter().find(|k| k.label == label).map(|k| k.code))
 }
 
 fn invalid<T>(source: &str, detail: impl Into<String>) -> Result<T, RegistryError> {

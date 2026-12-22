@@ -10,6 +10,22 @@ pub struct Scheduled {
     pub action: Action,
 }
 
+/// The press and the scheduled release of NO that close the boot dialog: the device's own NO code (`PanelProfile::no_button`), held
+/// `NO_HOLD` instructions from `elapsed`. A device without a NO key is an error.
+fn auto_no_inputs(
+    no: Result<u8, String>,
+    elapsed: u64,
+) -> EngineResult<[(Option<u64>, Action); 2]> {
+    let code = no.map_err(EngineError::bad_params)?;
+    Ok([
+        (None, Action::Button { code, down: true }),
+        (
+            Some(elapsed + NO_HOLD),
+            Action::Button { code, down: false },
+        ),
+    ])
+}
+
 impl Engine {
     /// The desktop `--scenario` mode: fire due events, finish the run with a `scenario.done` event, and clip the chunk so exact
     /// events land exactly.
@@ -65,22 +81,13 @@ impl Engine {
     /// Press NO once a runtime that asked for it is ready, and fire the scheduled inputs that are due.
     pub fn fire_due(&mut self) -> EngineResult<()> {
         if self.auto_no && self.runtime.as_mut().is_some_and(|r| r.status().ready) {
+            // Consumed first: a device without a NO key reports once, not on every pump.
             self.auto_no = false;
-            let elapsed = self.runtime.as_ref().map_or(0, Runtime::elapsed_emulated);
-            self.place_input(
-                None,
-                Action::Button {
-                    code: 12,
-                    down: true,
-                },
-            )?;
-            self.place_input(
-                Some(elapsed + NO_HOLD),
-                Action::Button {
-                    code: 12,
-                    down: false,
-                },
-            )?;
+            let runtime = self.runtime.as_ref().expect("checked ready above");
+            let presses = auto_no_inputs(runtime.no_button(), runtime.elapsed_emulated())?;
+            for (at, action) in presses {
+                self.place_input(at, action)?;
+            }
         }
         let Some(runtime) = self.runtime.as_mut() else {
             return Ok(());
@@ -91,5 +98,50 @@ impl Engine {
             scenario::fire(runtime, due.action).map_err(EngineError::bad_params)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auto_no_presses_the_devices_own_no_key_and_fails_without_one() {
+        let registry = plusdrive_format::device_profile::Registry::load().unwrap();
+        let no_of = |short: &str| {
+            let device = registry
+                .devices()
+                .iter()
+                .find(|d| d.short == short)
+                .unwrap();
+            device.panel.as_ref().unwrap().no_button()
+        };
+        // DT2 and DN2 keep NO at code 12; the Syntakt's is 28 and its code 12 is TRIG 12.
+        assert_eq!(no_of("dt2"), Ok(12));
+        assert_eq!(no_of("dn2"), Ok(12));
+        assert_eq!(no_of("st"), Ok(28));
+        let [(down_at, down), (up_at, up)] = auto_no_inputs(no_of("st"), 100).unwrap();
+        assert_eq!((down_at, up_at), (None, Some(100 + NO_HOLD)));
+        assert!(matches!(
+            down,
+            Action::Button {
+                code: 28,
+                down: true
+            }
+        ));
+        assert!(matches!(
+            up,
+            Action::Button {
+                code: 28,
+                down: false
+            }
+        ));
+        let missing = plusdrive_format::device_profile::PanelProfile {
+            linear_channels: 6,
+            encoders: 9,
+            exceptions: Default::default(),
+            no_code: None,
+        };
+        assert!(auto_no_inputs(missing.no_button(), 0).is_err());
     }
 }
