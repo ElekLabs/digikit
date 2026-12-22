@@ -962,7 +962,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         const sincePicked = selectedPairs(projects, since.selection, { base: reproveFrom, gate: true });
         const split = splitReprove({
           tasks: ids,
-          moved: new Set(ids.filter((id) => status[id] !== 'hit')),
+          moved: new Set(ids.filter((id) => status[id] === 'rerun')),
+          unknown: new Set(ids.filter((id) => status[id] === 'unknown')),
           selectedSince: new Set(
             withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map((p) => `${p.project}:${p.target}`),
           ),
