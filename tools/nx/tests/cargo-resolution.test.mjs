@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { resolutionMoved } from '../cargo-resolution.mjs';
 
 const pkg = (features = [], deps = []) => ({ features, deps });
+const N = (key) => `${key}|normal|`;
 const base = () =>
   new Map([
-    ['app@0.1.0+path', pkg([], ['serde@1.0.0+registry'])],
+    ['app@0.1.0+path', pkg([], [N('serde@1.0.0+registry')])],
     ['serde@1.0.0+registry', pkg(['std'])],
   ]);
 
@@ -26,7 +27,7 @@ describe('resolutionMoved', () => {
   });
   it('is false when an existing crate gains a dependency on a new crate', () => {
     const after = base();
-    after.set('app@0.1.0+path', pkg([], ['rand@0.8.0+registry', 'serde@1.0.0+registry']));
+    after.set('app@0.1.0+path', pkg([], [N('rand@0.8.0+registry'), N('serde@1.0.0+registry')]));
     after.set('rand@0.8.0+registry', pkg());
     expect(resolutionMoved(base(), after)).toBe(false);
   });
@@ -38,24 +39,24 @@ describe('resolutionMoved', () => {
   it('is false when a crate swaps a dependency for a renamed one', () => {
     const before = base();
     before.set('old@0.1.0+path', pkg());
-    before.set('app@0.1.0+path', pkg([], ['old@0.1.0+path']));
+    before.set('app@0.1.0+path', pkg([], [N('old@0.1.0+path')]));
     const after = base();
     after.set('new@0.1.0+path', pkg());
-    after.set('app@0.1.0+path', pkg([], ['new@0.1.0+path']));
+    after.set('app@0.1.0+path', pkg([], [N('new@0.1.0+path')]));
     expect(resolutionMoved(before, after)).toBe(false);
   });
   it('is true when an existing crate gains a dependency on an existing crate', () => {
     const before = base();
     before.set('rand@0.8.0+registry', pkg());
     const after = new Map(before);
-    after.set('app@0.1.0+path', pkg([], ['rand@0.8.0+registry', 'serde@1.0.0+registry']));
+    after.set('app@0.1.0+path', pkg([], [N('rand@0.8.0+registry'), N('serde@1.0.0+registry')]));
     expect(resolutionMoved(before, after)).toBe(true);
   });
   it('is true for a version bump', () => {
     const after = new Map(base());
     after.delete('serde@1.0.0+registry');
     after.set('serde@1.0.1+registry', pkg(['std']));
-    after.set('app@0.1.0+path', pkg([], ['serde@1.0.1+registry']));
+    after.set('app@0.1.0+path', pkg([], [N('serde@1.0.1+registry')]));
     expect(resolutionMoved(base(), after)).toBe(true);
   });
   it('is false for a removed crate whose name is gone while the shared packages stay', () => {
@@ -66,5 +67,15 @@ describe('resolutionMoved', () => {
   it('is true when a side is null', () => {
     expect(resolutionMoved(null, base())).toBe(true);
     expect(resolutionMoved(base(), null)).toBe(true);
+  });
+  it('is true when an edge changes from normal to build', () => {
+    const after = base();
+    after.set('app@0.1.0+path', pkg([], ['serde@1.0.0+registry|build|']));
+    expect(resolutionMoved(base(), after)).toBe(true);
+  });
+  it('is true when an edge moves to a target-specific dependency', () => {
+    const after = base();
+    after.set('app@0.1.0+path', pkg([], ['serde@1.0.0+registry|normal|cfg(unix)']));
+    expect(resolutionMoved(base(), after)).toBe(true);
   });
 });

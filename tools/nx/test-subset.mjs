@@ -32,7 +32,7 @@ import { lazyAbi } from './abi-class.mjs';
 import { isTestCode } from './test-source.mjs';
 import { isStripped } from './device-test-keys.mjs';
 import { sameProgram } from './device-js.mjs';
-import { registryMoved } from './lock-registry.mjs';
+import { manifestSettingsMoved, registryMoved } from './lock-registry.mjs';
 import { resolutionAt, resolutionMoved } from './cargo-resolution.mjs';
 import { areaSelection, classify, loadAreas, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
@@ -596,7 +596,10 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
         const before = gitShow(root, base, f);
         const after = head ? gitShow(root, head, f) : readIfExists(resolve(root, f));
         if (registryMoved(before, after)) return false;
-      }
+      } else if (
+        manifestSettingsMoved(gitShow(root, base, f), head ? gitShow(root, head, f) : readIfExists(resolve(root, f)))
+      )
+        return false;
       const manifest = workspaceRoot(f);
       return manifest !== null && !resolutionMovedIn(manifest);
     }),

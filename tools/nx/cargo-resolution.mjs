@@ -9,6 +9,8 @@ import { toml } from './cargo-lock-slice.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RUST_ENV = join(ROOT, 'tools', 'nx', 'rust-env.mjs');
+// The built-in target that has the cfg of tools/patchkit/toolchain/m68k-cf-none-elf-a2.json (cargo metadata rejects a .json spec on stable).
+const FIRMWARE_TRIPLE = 'm68k-unknown-none-elf';
 const isTable = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** The stub files Cargo needs to load the package of a manifest text (auto-discovered and declared targets); [] for a virtual manifest. */
@@ -77,12 +79,20 @@ const materialise = (root, ref, dir) => {
 
 const keyOf = (pkg) => `${pkg.name}@${pkg.version}+${pkg.source === null ? 'path' : pkg.source.split('+')[0]}`;
 
-/** The `Map<pkgKey, {features, deps}>` of `cargo metadata` output: features as resolved, dependencies without the dev-only edges. */
+/** The package of an edge key `pkgKey|kind|target`. */
+const edgePackage = (edge) => edge.slice(0, edge.indexOf('|'));
+
+/** The `Map<pkgKey, {features, deps}>` of `cargo metadata` output: features as resolved, dependencies as edges `pkgKey|kind|target` (kind `normal` or
+ * `build`, target the cfg or triple of a target-specific dependency or empty) without the dev-only edges. */
 export const resolutionOf = (meta) => {
   const keys = new Map(meta.packages.map((p) => [p.id, keyOf(p)]));
   const found = new Map();
   for (const node of meta.resolve.nodes) {
-    const deps = node.deps.filter((d) => d.dep_kinds.some((k) => k.kind !== 'dev')).map((d) => keys.get(d.pkg));
+    const deps = node.deps.flatMap((d) =>
+      d.dep_kinds
+        .filter((k) => k.kind !== 'dev')
+        .map((k) => `${keys.get(d.pkg)}|${k.kind ?? 'normal'}|${k.target ?? ''}`),
+    );
     found.set(keys.get(node.id), {
       features: [...node.features].toSorted(),
       deps: [...new Set(deps)].toSorted(),
@@ -108,25 +118,30 @@ export const resolutionAt = (root, ref, manifest) => {
       materialise(root, ref, temp);
       base = temp;
     }
-    const done = spawnSync(
-      'node',
-      [
-        RUST_ENV,
-        '--',
-        'cargo',
-        'metadata',
-        '--format-version',
-        '1',
-        '--locked',
-        '--offline',
-        '--manifest-path',
-        join(base, manifest),
-      ],
-      {
-        encoding: 'utf8',
-        maxBuffer: 1 << 29,
-      },
-    );
+    const metadata = (extra) =>
+      spawnSync(
+        'node',
+        [
+          RUST_ENV,
+          '--',
+          'cargo',
+          'metadata',
+          '--format-version',
+          '1',
+          '--locked',
+          '--offline',
+          ...extra,
+          '--manifest-path',
+          join(base, manifest),
+        ],
+        { encoding: 'utf8', maxBuffer: 1 << 29 },
+      );
+    // The firmware builds for FIRMWARE_TRIPLE, so a feature that only another platform switches on does not move the image. When cargo refuses the
+    // triple the union over all platforms is used. Accepted residual risk: the platform filter follows Cargo's own per-target feature resolution
+    // and the built-in triple stands for the custom target spec (same arch, os, endianness and pointer width); a dependency that only the spec's
+    // other cfg values would select is not seen.
+    let done = metadata(['--filter-platform', FIRMWARE_TRIPLE]);
+    if (done.status !== 0) done = metadata([]);
     if (done.status !== 0) return null;
     return resolutionOf(JSON.parse(done.stdout));
   } catch {
@@ -158,8 +173,8 @@ export const resolutionMoved = (before, after) => {
     if (!now) continue;
     if (!same(was.features, now.features)) return true;
     // an edge to a package on one side only (a new crate, a removed or renamed one) changes code only through the sources that use it
-    if (was.deps.some((d) => !now.deps.includes(d) && after.has(d))) return true;
-    if (now.deps.some((d) => !was.deps.includes(d) && before.has(d))) return true;
+    if (was.deps.some((d) => !now.deps.includes(d) && after.has(edgePackage(d)))) return true;
+    if (now.deps.some((d) => !was.deps.includes(d) && before.has(edgePackage(d)))) return true;
   }
   return false;
 };
