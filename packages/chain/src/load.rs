@@ -10,7 +10,7 @@ use crate::stage::{Cpu, Stage};
 use serde::Deserialize;
 use std::fmt;
 
-/// Why a device file's `[chain]` table did not load.
+/// Why a chain file did not load.
 #[derive(Debug)]
 pub enum LoadError {
     /// The file or the table is not valid TOML of the expected shape.
@@ -19,6 +19,8 @@ pub enum LoadError {
     Word { what: &'static str, value: String },
     /// The table is not a chain.
     Build(String),
+    /// The file has no `[chain]` table.
+    NoChain,
 }
 
 impl fmt::Display for LoadError {
@@ -29,6 +31,7 @@ impl fmt::Display for LoadError {
                 write!(f, "[chain]: {what} \"{value}\" is not known")
             }
             LoadError::Build(e) => write!(f, "[chain]: {e}"),
+            LoadError::NoChain => write!(f, "no [chain] table"),
         }
     }
 }
@@ -101,7 +104,7 @@ fn word<T>(
     })
 }
 
-/// The `[chain]` table of one device file, read and with its words resolved; [`ChainData::chain`] checks it.
+/// The `[chain]` table of one chain file, read and with its words resolved; [`ChainData::chain`] checks it.
 #[derive(Debug)]
 pub struct ChainData {
     frames: u16,
@@ -119,10 +122,12 @@ struct OwnedStage(String, Cpu, Option<String>, Option<String>);
 struct OwnedSite(String, String, String, Route, Context, String, Option<u32>);
 
 impl ChainData {
-    /// Read the `[chain]` table of a device file; `None` when the file has none. Other tables are not looked at.
-    pub fn from_device_toml(text: &str) -> Result<Option<ChainData>, LoadError> {
+    /// Read a chain file (`devices/<stem>-chain.toml`). A file without a `[chain]` table is an error, never an empty chain.
+    pub fn from_chain_toml(text: &str) -> Result<ChainData, LoadError> {
         let file: File = toml::from_str(text).map_err(|e| LoadError::Toml(e.to_string()))?;
-        let Some(t) = file.chain else { return Ok(None) };
+        let Some(t) = file.chain else {
+            return Err(LoadError::NoChain);
+        };
         let mut buses = vec![];
         for b in t.bus {
             buses.push(OwnedBus(
@@ -161,7 +166,7 @@ impl ChainData {
             slots: Slots::new(t.slots.total, t.slots.send),
         };
         data.chain()?;
-        Ok(Some(data))
+        Ok(data)
     }
 
     /// Check the table and make the chain, which borrows its words from this value.

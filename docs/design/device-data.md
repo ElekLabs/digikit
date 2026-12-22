@@ -48,16 +48,16 @@ each reads the tables it needs and checks those.
   words against the same closed sets and refuses a repeated `short` or `syx_id`. The Python build tools read the rest of the
   file themselves (`tools/patchkit/pk_device.py`).
 
-Faceplates and LED maps are not device-file tables. The web app and the workbench pair files by the stem of the device file
-(`devices/<stem>.toml`): the faceplate is `apps/web/src/data/faceplates/<stem>.toml`, the LED map `devices/<stem>-leds.toml`. A
-device has a faceplate when its faceplate file exists; the LED map is optional. The LED maps carry no `[device]` table, so
-readers that scan `devices/` skip them. The LED map's `[[key]] code, label` table and `[key_aliases]` are the one place that names the panel keys: `DeviceRecord.panelKeys` (`@digi/devices`) resolves a name to its wire code, the faceplate names each key (`key = "FUNC"`) and the test harness presses keys by those names (`Session.key`). Which devices the public site offers is not a device fact: `SITE_DEVICES` in `apps/web/src/data/site-devices.mjs` is the one list that its pages, gallery, emulator pick and Transfer library follow.
+Faceplates, LED maps and chains are not device-file tables. The web app and the workbench pair files by the stem of the device file
+(`devices/<stem>.toml`): the faceplate is `apps/web/src/data/faceplates/<stem>.toml`, the LED map `devices/<stem>-leds.toml`, the chain `devices/<stem>-chain.toml`. A
+device has a faceplate when its faceplate file exists; the LED map and the chain are optional. These files carry no `[device]` table, so
+readers that scan `devices/` skip them; `patchkit gen` scans `devices/*-chain.toml` only. The LED map's `[[key]] code, label` table and `[key_aliases]` are the one place that names the panel keys: `DeviceRecord.panelKeys` (`@digi/devices`) resolves a name to its wire code, the faceplate names each key (`key = "FUNC"`) and the test harness presses keys by those names (`Session.key`). Which devices the public site offers is not a device fact: `SITE_DEVICES` in `apps/web/src/data/site-devices.mjs` is the one list that its pages, gallery, emulator pick and Transfer library follow.
 
 ## Where each fact lives
 
 | Fact | Source (data) | Used by | How it gets there |
 |---|---|---|---|
-| The signal chain: frames, buses, stages, the sites where digikit takes over (by ports anchor name) and the effect rows | `[chain]` (`[[chain.bus]]`, `[[chain.stage]]`, `[[chain.site]]`, `[chain.slots]`); only sites that work today are listed | `dkchain` (`ChainData` reads the table; `Chain::build` checks it) | `ports/bindings/chain/<stem>.rs` (constant tables, `no_std`), written by `patchkit gen`; `gen` also checks that `DK_ROUTE_*` of `sdk/sdk.toml` equal the bits of `dkchain::Route` |
+| The signal chain: frames, buses, stages, the sites where digikit takes over (by ports anchor name) and the effect rows | `devices/<stem>-chain.toml` `[chain]` (`[[chain.bus]]`, `[[chain.stage]]`, `[[chain.site]]`, `[chain.slots]`); only sites that work today are listed | `dkchain` (`ChainData::from_chain_toml` reads the file and refuses one without `[chain]`; `Chain::build` checks it) | `ports/bindings/chain/<stem>.rs` (constant tables, `no_std`), written by `patchkit gen`; `gen` also checks that `DK_ROUTE_*` of `sdk/sdk.toml` equal the bits of `dkchain::Route` |
 | Short name, long name, firmware list (sha256, version) | `devices/<dev>.toml` `[device]`, `[[firmware]]` | everything | read directly |
 | DMA timer counters that the emulator runs free at the bus clock (a firmware that polls one without starting it) | `[emulator] free_running_dtcn` (channels 0..3; absent = none) | emulator boot (`device-profile` `free_running_dtcn_mask`); `DIGI_DTCN0=bus\|off` overrides channel 0 | read directly |
 | SysEx device byte of the `.syx` framing | `[device] syx_id` | patchkit (`syx.rs`, `devdata.rs`) | embedded by `packages/patchkit/build.rs` |
