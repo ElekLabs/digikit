@@ -219,16 +219,18 @@ static int own_table(uint8_t *at, uint32_t *copy, const own_slot *s, int n)
 
 int ui_list_vtable_own(uint8_t *obj)
 {
-    const own_slot s[2] = {{VT_PAINT, (void *)list_paint, &g_list_stock_paint, THUNK_VIEW},
-                           {VT_KEY, (void *)list_key, &g_list_stock_key, THUNK_VIEW}};
+    static const own_slot s[2] = {{VT_PAINT, (void *)list_paint, &g_list_stock_paint, THUNK_VIEW},
+                                  {VT_KEY, (void *)list_key, &g_list_stock_key, THUNK_VIEW}};
     return own_table(obj + VIEW_AT, g_list_vt, s, 2);
 }
 
 int ui_text_vtable_own(uint8_t *obj)
 {
-    const own_slot view[2] = {{VT_PAINT, (void *)text_paint, &g_text_stock_paint, THUNK_VIEW},
-                              {VT_KEY, (void *)text_key, &g_text_stock_key, THUNK_VIEW}};
-    const own_slot enc[1] = {{VT_ENCODER, (void *)text_enc, &g_text_stock_enc, THUNK_ENCODER}};
+    static const own_slot view[2] = {
+        {VT_PAINT, (void *)text_paint, &g_text_stock_paint, THUNK_VIEW},
+        {VT_KEY, (void *)text_key, &g_text_stock_key, THUNK_VIEW}};
+    static const own_slot enc[1] = {
+        {VT_ENCODER, (void *)text_enc, &g_text_stock_enc, THUNK_ENCODER}};
     return own_table(obj + VIEW_AT, g_text_vt, view, 2) &&
            own_table(obj + ENC_AT, g_text_enc_vt, enc, 1);
 }
