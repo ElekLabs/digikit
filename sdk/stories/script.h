@@ -53,8 +53,10 @@ typedef enum dk_story_component {
     DK_SCRIPT_CELLS =
         2, /**< a parameter page over `cells` (`own_page_key`: 0 to 5, or DK_FOCUS_NO_PAGE_KEY) */
     DK_SCRIPT_PANEL = 3, /**< a side panel pair (`has_left`, `has_right`) */
+    DK_SCRIPT_TOGGLE =
+        4, /**< a track toggle screen of `pages` pages (`on_mask`): TRIG keys switch cells, UP and DOWN change the page */
     DK_SCRIPT_SHORTCUTS =
-        4 /**< the device's SHORTCUTS page over a sample source (dkrt-menu-list `ShortcutsPage`): read it after the play with `dk_story_shortcuts_page` */
+        5 /**< the device's SHORTCUTS page over a sample source (dkrt-menu-list `ShortcutsPage`): read it after the play with `dk_story_shortcuts_page` */
 } dk_story_component;
 
 /** One module of a LIST script (the browser's `id` and the label it shows). */
@@ -74,6 +76,9 @@ typedef struct dk_story_script {
     const dk_cell *
         cells; /**< CELLS: the cells and their values at the start (DK_FEEL_DETENT, DK_FEEL_CHOICE or DK_FEEL_SWITCH) */
     uint32_t cell_count; /**< CELLS */
+    uint32_t pages; /**< TOGGLE: the pages of the screen (a page holds the cells of one grid) */
+    uint32_t
+        on_mask; /**< TOGGLE: the cells that are on at the start, bit n the cell n counted over all pages (the first 32) */
     const dk_story_step *steps;
     uint32_t step_count;
     const dk_story_chord
@@ -86,16 +91,16 @@ typedef struct dk_story_state {
     uint32_t now;      /**< the block clock reading the script reached */
     uint32_t handled;  /**< 1 when the component took the last event */
     uint32_t selected; /**< LIST: the cursor row */
-    uint32_t page;     /**< CELLS: the page of cells shown, 0 for the first */
+    uint32_t page;     /**< CELLS and TOGGLE: the page shown, 0 for the first */
     int32_t peeked;    /**< CELLS: the cell that shows its value in place of its label, or -1 */
     int32_t
-        changed; /**< CELLS: the cell whose value the page changed last (a module's selection), or -1 */
+        changed; /**< CELLS: the cell whose value the page changed last (a module's selection), or -1; TOGGLE: the cell switched last, counted over all pages, or -1 */
     uint32_t
         page_taps; /**< CELLS: the taps of the page's own parameter page key (a module cycles its pages by them) */
     uint32_t key_peek; /**< CELLS: 1 while the page key's peek of all values is on */
     int32_t panel;     /**< PANEL: the open panel, 0 left, 1 right, or -1 for none */
     int32_t value
-        [DK_STORY_CELLS_MAX]; /**< CELLS: the value of each cell; LIST: the entry on each row (the browser sorts), -1 past the last */
+        [DK_STORY_CELLS_MAX]; /**< TOGGLE: 1 for each cell of the shown page that is on; CELLS: the value of each cell; LIST: the entry on each row (the browser sorts), -1 past the last */
 } dk_story_state;
 
 /** Follows a script: called with the state before the first step and after each step, the block clock at the moment reached. */

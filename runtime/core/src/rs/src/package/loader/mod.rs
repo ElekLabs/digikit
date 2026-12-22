@@ -139,6 +139,8 @@ pub(crate) struct ProvRec {
     pub callback_order: Option<u32>,
     /// The activated, resident-only v1 query entry. Zero when absent or retired.
     query_v1: u32,
+    /// The provider is up: its row answers commands (`resident_command`). Set with `query_v1`, cleared with it.
+    up: bool,
     /// Bytes of the DSP image of the file (0: it has no DSP section): the bound of the entries of its DSP slot fills.
     pub dsp_image: u32,
     /// The patches the file declared in `init` (`dk_service_declare_patch`): name hash, value, length. Kept by the commit for the install; `npatch` of them.
@@ -162,6 +164,7 @@ impl ProvRec {
         provides: None,
         callback_order: None,
         query_v1: 0,
+        up: false,
         dsp_image: 0,
         patches: [(0, 0, 0); install::SERVICE_PATCHES_MAX],
         npatch: 0,
@@ -297,6 +300,11 @@ pub(crate) fn real() -> *mut Real {
 /// Copy the query address out of the loader before entering provider code. Both run on the UI task.
 pub fn resident_query(provider: u32, minimum: u32) -> Result<u32, i32> {
     loader().resident_query(provider, minimum)
+}
+
+/// Whether the provider is up at version `minimum`, before a command runs on its row (`dkrt_service_command`). Both run on the UI task.
+pub fn resident_command(provider: u32, minimum: u32) -> Result<(), i32> {
+    loader().resident_command(provider, minimum)
 }
 
 /// The name part of the module id of the last file whose header a check read (zero: none); a live or reload job reports it.
@@ -435,19 +443,25 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.missing
     }
 
-    fn resident_query(&self, provider: u32, minimum: u32) -> Result<u32, i32> {
+    /// The record of the provider named `provider` that is up and has what `wants` asks of it, at version `minimum`: `E_CONTEXT` outside a closed loader, `E_MISSING` for none,
+    /// `E_CONTRACT` for an incompatible version.
+    fn provider_up(
+        &self,
+        provider: u32,
+        minimum: u32,
+        wants: impl Fn(&ProvRec) -> bool,
+    ) -> Result<&ProvRec, i32> {
         if self.phase != Phase::Closed {
             return Err(E_CONTEXT);
         }
         for record in self.provs.iter() {
-            // the entry is published from the activation of the package to its deactivation: a provider with one is up
-            if record.query_v1 == 0 {
+            if !wants(record) {
                 continue;
             }
             if let Some((name, version)) = record.provides {
                 if name == provider {
                     return if version_satisfies(version, minimum) {
-                        Ok(record.query_v1)
+                        Ok(record)
                     } else {
                         Err(E_CONTRACT)
                     };
@@ -455,6 +469,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
         }
         Err(E_MISSING)
+    }
+
+    fn resident_query(&self, provider: u32, minimum: u32) -> Result<u32, i32> {
+        // the entry is published from the activation of the package to its deactivation: a provider with one is up
+        self.provider_up(provider, minimum, |r| r.query_v1 != 0)
+            .map(|r| r.query_v1)
+    }
+
+    fn resident_command(&self, provider: u32, minimum: u32) -> Result<(), i32> {
+        self.provider_up(provider, minimum, |r| r.up).map(|_| ())
     }
 }
 

@@ -74,6 +74,7 @@ resident! {
     dkrt_settings_flush = settings_flush: fn() -> i32;
     dkrt_menu_built = menu_built: fn(code: usize, data: usize);
     dkrt_menu_release = menu_release: fn(code: usize, data: usize);
+    dkrt_service_command = service_command: fn(provider: u32, minimum: u32, op: u32, request: *const u8, request_size: u32, reply: *mut u8, reply_size: u32) -> i32;
     dkrt_service_query = service_query: fn(provider: u32, minimum: u32, op: u32, request: *const u8, request_size: u32, reply: *mut u8, reply_size: u32) -> i32;
     dk_ui_core_handle = ui_core_handle: fn() -> *mut u8;
     dk_ui_stock_row = ui_stock_row: fn(stock_menu: *mut u8, text: *const u8, run: *const (), arg: *mut u8);

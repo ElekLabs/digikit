@@ -157,7 +157,7 @@ fn stray_record(init: &mut Init) {
     init.record(0x7fff, &[0; 8]);
 }
 
-/// The service's own view: the actions and the table of bindings: its size, and for each binding the owner, the keys, whether it is disabled, the action hash, the first four
+/// The service's own view: the actions and the table of bindings: its size, and for each binding the owner, the keys, whether it is clashed, the action hash, the first four
 /// characters of the label, the argument and the callbacks.
 fn table(_core: &FakeCore) -> Vec<u32> {
     subject::<Shortcuts, _>(|s| {
@@ -170,7 +170,7 @@ fn table(_core: &FakeCore) -> Vec<u32> {
                     u32::from(b.keys.hold()),
                     u32::from(b.keys.press().first()),
                     u32::from(b.keys.press().count()),
-                    u32::from(b.disabled),
+                    u32::from(b.clashed),
                     b.action,
                     u32::from_be_bytes([b.label[0], b.label[1], b.label[2], b.label[3]]),
                     b.on.map_or(0, |c| c.arg() as usize as u32),

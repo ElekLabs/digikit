@@ -39,4 +39,6 @@ pub struct ExportFns {
     pub selection_begin: sig::dkrt_selection_begin,
     pub selection_add: sig::dkrt_selection_add,
     pub selection_commit: sig::dkrt_selection_commit,
+    /// The command entry beside `service_query` (table minor 10).
+    pub service_command: sig::dkrt_service_command,
 }

@@ -119,7 +119,7 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
     let mut second = binding(2, [TRK, YES], &mut log);
     // SAFETY: a test function
     second.on = unsafe { ModuleCallback::of(&loaded_core(), 2, on_b, core::ptr::null_mut()) };
-    assert_eq!(t.bind(second), Added::Disabled { owner: 1 });
+    assert_eq!(t.bind(second), Added::Clashed { owner: 1 });
     // another pair is no clash
     assert_eq!(t.bind(binding(2, [TRK, OTHER], &mut log)), Added::Enabled);
     assert_eq!(t.count(), 3);
@@ -135,7 +135,7 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
     assert_eq!(
         t.get(i).unwrap().owner,
         2,
-        "the disabled binding is enabled when its keeper is gone"
+        "the clashed binding is live when its keeper is gone"
     );
     assert!(t
         .get(i)
@@ -381,7 +381,7 @@ fn only_one_binding_is_active_and_the_first_owner_of_a_pair_is_the_one_called() 
     assert_eq!(
         *log,
         ["on0"],
-        "the second owner's binding of the same pair is disabled"
+        "the second owner's binding of the same pair is clashed"
     );
     // a second combination while the first is active passes
     assert_eq!(key(&mut s, &p, C_OTHER, 0), Verdict::Pass);
@@ -711,7 +711,7 @@ fn a_group_and_a_single_key_of_it_clash_and_the_first_owner_keeps_the_keys() {
     group.keys = KeyPair::new(TRK, GROUP);
     assert_eq!(t.bind(group), Added::Enabled);
     let single = binding(2, [TRK, TRIG1 + 1], &mut log);
-    assert_eq!(t.bind(single), Added::Disabled { owner: 1 });
+    assert_eq!(t.bind(single), Added::Clashed { owner: 1 });
     // another hold key shares no binding with the group
     assert_eq!(
         t.bind(binding(2, [YES, TRIG1 + 1], &mut log)),
@@ -735,7 +735,7 @@ fn two_groups_that_overlap_in_part_clash_and_two_that_only_touch_do_not() {
     assert_eq!(t.bind(first), Added::Enabled);
     let mut partial = binding(2, [TRK, TRIG1 + 2], &mut log);
     partial.keys = KeyPair::new(TRK, KeyRange::new(TRIG1 + 2, 3)); // shares TRIG1 + 2
-    assert_eq!(t.bind(partial), Added::Disabled { owner: 1 });
+    assert_eq!(t.bind(partial), Added::Clashed { owner: 1 });
     let mut next = binding(3, [TRK, TRIG1 + 3], &mut log);
     next.keys = KeyPair::new(TRK, KeyRange::new(TRIG1 + 3, 3)); // starts where the first ends
     assert_eq!(t.bind(next), Added::Enabled);

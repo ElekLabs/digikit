@@ -1,4 +1,4 @@
-//! Optional reads from a loaded provider by resident image code on the UI task.
+//! Optional reads (`dkrt_service_query`) and changes (`dkrt_service_command`) of a loaded provider by resident image code on the UI task.
 
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_sdk::{ResidentQueryV1, E_BUSY, E_CONTEXT, E_CONTRACT, E_MISSING, E_NOT_FOUND};
@@ -13,6 +13,47 @@ pub(crate) unsafe fn note_ui_task() {
     }
 }
 
+/// The checks both entries share, before any provider code runs: the UI task, not nested, not in a load or unload, and a valid call.
+unsafe fn admit(
+    provider: u32,
+    minimum: u32,
+    request: *const u8,
+    request_size: u32,
+    reply: *mut u8,
+    reply_size: u32,
+) -> Result<(), i32> {
+    let ui = read_volatile(addr_of!(UI_TASK));
+    if ui == 0 || crate::io::current_task() != ui {
+        return Err(E_CONTEXT);
+    }
+    if read_volatile(addr_of!(ACTIVE)) {
+        return Err(E_BUSY);
+    }
+    if matches!(
+        crate::dlog::current_phase(),
+        crate::dlog::PHASE_INIT | crate::dlog::PHASE_FINI
+    ) {
+        return Err(E_CONTEXT);
+    }
+    if provider == 0
+        || minimum == 0
+        || (request_size != 0 && request.is_null())
+        || (reply_size != 0 && reply.is_null())
+    {
+        return Err(E_CONTRACT);
+    }
+    Ok(())
+}
+
+/// Run `call` as the one provider call in flight: the UI task runs loader jobs and provider DSP failure teardown between events, and the callback cannot wait, pump the UI loop,
+/// or store its request/reply pointers. No loader reference is held across the call.
+unsafe fn in_flight(call: impl FnOnce() -> i32) -> i32 {
+    write_volatile(addr_of_mut!(ACTIVE), true);
+    let result = call();
+    write_volatile(addr_of_mut!(ACTIVE), false);
+    result
+}
+
 /// A synchronous, read-only call from resident image code. The provider and caller must agree on the operation's layout.
 /// A nonempty buffer has to point to the stated number of bytes for the duration of the call.
 #[no_mangle]
@@ -25,40 +66,50 @@ pub unsafe extern "C" fn dkrt_service_query(
     reply: *mut u8,
     reply_size: u32,
 ) -> i32 {
-    let ui = read_volatile(addr_of!(UI_TASK));
-    if ui == 0 || crate::io::current_task() != ui {
-        return E_CONTEXT;
-    }
-    if read_volatile(addr_of!(ACTIVE)) {
-        return E_BUSY;
-    }
-    if matches!(
-        crate::dlog::current_phase(),
-        crate::dlog::PHASE_INIT | crate::dlog::PHASE_FINI
-    ) {
-        return E_CONTEXT;
-    }
-    if provider == 0
-        || minimum == 0
-        || (request_size != 0 && request.is_null())
-        || (reply_size != 0 && reply.is_null())
-    {
-        return E_CONTRACT;
+    if let Err(code) = admit(provider, minimum, request, request_size, reply, reply_size) {
+        return code;
     }
     let addr = match crate::hooks::provider_query(provider, minimum) {
         Ok(addr) => addr,
         Err(code) => return code,
     };
-    // The UI task runs loader jobs and provider DSP failure teardown between events. The callback cannot wait,
-    // pump the UI loop, or store its request/reply pointers. No loader reference is held across the call.
     let query: ResidentQueryV1 = core::mem::transmute(addr as usize);
-    write_volatile(addr_of_mut!(ACTIVE), true);
-    let result = query(op, request, request_size, reply, reply_size);
-    write_volatile(addr_of_mut!(ACTIVE), false);
+    let result = in_flight(|| query(op, request, request_size, reply, reply_size));
     // Only discovery reports absence of the facet. A callback can report a missing item.
     if result == E_MISSING {
         E_NOT_FOUND
     } else {
         result
     }
+}
+
+/// A synchronous change from resident image code: operation `op` of the provider's command part, run on its owner. As the query, and the provider's own refusal comes back unchanged
+/// (`E_MISSING` means the provider is not up or has no command part). The provider and caller must agree on the operation's layout.
+///
+/// # Safety
+/// A nonempty buffer points to the stated number of bytes for the duration of the call; the caller is the UI task.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_service_command(
+    provider: u32,
+    minimum: u32,
+    op: u32,
+    request: *const u8,
+    request_size: u32,
+    reply: *mut u8,
+    reply_size: u32,
+) -> i32 {
+    if let Err(code) = admit(provider, minimum, request, request_size, reply, reply_size) {
+        return code;
+    }
+    in_flight(|| {
+        crate::hooks::provider_command(
+            provider,
+            minimum,
+            op,
+            request,
+            request_size,
+            reply,
+            reply_size,
+        )
+    })
 }

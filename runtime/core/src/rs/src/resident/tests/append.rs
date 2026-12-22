@@ -20,10 +20,15 @@ fn grown<T, E: Copy>(g: *const Group<T>, extra: E) -> *const Group<T> {
     // SAFETY: `Group<T>` is the prefix of `Grown<T, E>` (both `repr(C)`: the size word, then the entries); the extra entry is written after it.
     unsafe {
         let p = out.as_mut_ptr();
-        core::ptr::copy_nonoverlapping(g as *const u8, p as *mut u8, core::mem::size_of::<Group<T>>());
+        core::ptr::copy_nonoverlapping(
+            g as *const u8,
+            p as *mut u8,
+            core::mem::size_of::<Group<T>>(),
+        );
         (*p).size = (core::mem::size_of::<T>() + core::mem::size_of::<E>()) as u32;
         core::ptr::addr_of_mut!((*p).extra).write(extra);
-        std::boxed::Box::leak(std::boxed::Box::new(out.assume_init())) as *const Grown<T, E> as *const Group<T>
+        std::boxed::Box::leak(std::boxed::Box::new(out.assume_init())) as *const Grown<T, E>
+            as *const Group<T>
     }
 }
 
@@ -33,9 +38,16 @@ fn short<T>(g: *const Group<T>) -> (*const Group<T>, u32) {
     let mut out = core::mem::MaybeUninit::<Group<T>>::zeroed();
     // SAFETY: a bitwise copy of a group of function pointers is a group; the size word is its first four bytes.
     unsafe {
-        core::ptr::copy_nonoverlapping(g as *const u8, out.as_mut_ptr() as *mut u8, core::mem::size_of::<Group<T>>());
+        core::ptr::copy_nonoverlapping(
+            g as *const u8,
+            out.as_mut_ptr() as *mut u8,
+            core::mem::size_of::<Group<T>>(),
+        );
         (out.as_mut_ptr() as *mut u32).write(need as u32 - 1);
-        (std::boxed::Box::leak(std::boxed::Box::new(out.assume_init())) as *const Group<T>, need as u32 - 1)
+        (
+            std::boxed::Box::leak(std::boxed::Box::new(out.assume_init())) as *const Group<T>,
+            need as u32 - 1,
+        )
     }
 }
 
@@ -55,21 +67,56 @@ struct Guarded {
 /// The bytes of the groups `table` gives for the package, and whether the guard after them is untouched.
 fn opened(table: &ResidentTable) -> (std::vec::Vec<u8>, bool) {
     let mut g: Guarded = unsafe { core::mem::zeroed() };
-    unsafe { dkrt_abi::resident::check(table, RESIDENT_MINOR, g.resident.as_mut_ptr()) }.expect("the grown table is accepted");
-    let bytes = unsafe { core::slice::from_raw_parts(g.resident.as_ptr() as *const u8, core::mem::size_of::<Resident>()) }.to_vec();
+    unsafe { dkrt_abi::resident::check(table, RESIDENT_MINOR, g.resident.as_mut_ptr()) }
+        .expect("the grown table is accepted");
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            g.resident.as_ptr() as *const u8,
+            core::mem::size_of::<Resident>(),
+        )
+    }
+    .to_vec();
     (bytes, g.guard.iter().all(|b| *b == 0))
 }
 
 /// The bytes of the real groups.
 fn expected() -> std::vec::Vec<u8> {
     let r = real();
-    unsafe { core::slice::from_raw_parts(&r as *const Resident as *const u8, core::mem::size_of::<Resident>()) }.to_vec()
+    unsafe {
+        core::slice::from_raw_parts(
+            &r as *const Resident as *const u8,
+            core::mem::size_of::<Resident>(),
+        )
+    }
+    .to_vec()
 }
 
 /// The fields of the table, in one list for the tests that go through every group.
 macro_rules! each_group {
     ($m:ident) => {
-        $m!(views, platform, boot, dlog, store, store_writer, card, settings, arena, selection, worker, io, intro, sdk_files, api, fault, transport, state, imports, links, host_dir);
+        $m!(
+            views,
+            platform,
+            boot,
+            dlog,
+            store,
+            store_writer,
+            card,
+            settings,
+            arena,
+            selection,
+            worker,
+            io,
+            intro,
+            sdk_files,
+            api,
+            fault,
+            transport,
+            state,
+            imports,
+            links,
+            host_dir
+        );
     };
 }
 
@@ -106,7 +153,10 @@ fn a_table_with_several_grown_groups_is_read_at_the_package_layout() {
     assert!(guard_ok);
     // a package built against the minor before the growth reads the same
     assert!(open(&t, RESIDENT_MINOR + 1).is_ok());
-    assert_eq!(open(&t, RESIDENT_MINOR + 3).err().map(|r| r.reason), Some(Reason::Minor));
+    assert_eq!(
+        open(&t, RESIDENT_MINOR + 3).err().map(|r| r.reason),
+        Some(Reason::Minor)
+    );
 }
 
 /// The heap row came with 2.6: a package built for it is refused by a 2.5 resident (no index past the older imports table), and a 2.5 package runs on a 2.6 one.
@@ -115,7 +165,10 @@ fn a_package_needing_the_heap_row_is_refused_by_a_2_5_resident() {
     assert!(RESIDENT_MINOR >= 6);
     let mut resident_2_5 = copy();
     resident_2_5.header.minor = 5;
-    assert_eq!(open(&resident_2_5, 6).err().map(|r| r.reason), Some(Reason::Minor));
+    assert_eq!(
+        open(&resident_2_5, 6).err().map(|r| r.reason),
+        Some(Reason::Minor)
+    );
     assert!(open(&copy(), 5).is_ok());
 }
 
@@ -125,7 +178,10 @@ fn a_package_reading_the_package_block_length_is_refused_by_a_2_6_resident() {
     assert!(RESIDENT_MINOR >= 7);
     let mut resident_2_6 = copy();
     resident_2_6.header.minor = 6;
-    assert_eq!(open(&resident_2_6, 7).err().map(|r| r.reason), Some(Reason::Minor));
+    assert_eq!(
+        open(&resident_2_6, 7).err().map(|r| r.reason),
+        Some(Reason::Minor)
+    );
     assert!(open(&copy(), 6).is_ok());
 }
 
@@ -136,11 +192,20 @@ fn a_package_reading_the_heap_row_words_is_refused_by_a_2_6_resident() {
     assert!(RESIDENT_MINOR >= 7);
     // 64 bytes of scalars and 25 per row (result 4, needs 12, state 1, detail 8): 264 with 8 rows
     let before_heap_words = 64 + 25 * dkrt_sdk::BOOT_ROWS;
-    assert_eq!(core::mem::offset_of!(dkrt_sdk::DkrtBootInfo, memory_on_heap), before_heap_words);
-    assert_eq!(core::mem::size_of::<dkrt_sdk::DkrtBootInfo>(), before_heap_words + 4 * 4);
+    assert_eq!(
+        core::mem::offset_of!(dkrt_sdk::DkrtBootInfo, memory_on_heap),
+        before_heap_words
+    );
+    assert_eq!(
+        core::mem::size_of::<dkrt_sdk::DkrtBootInfo>(),
+        before_heap_words + 4 * 4
+    );
     let mut resident_2_6 = copy();
     resident_2_6.header.minor = 6;
-    assert_eq!(open(&resident_2_6, 7).err().map(|r| r.reason), Some(Reason::Minor));
+    assert_eq!(
+        open(&resident_2_6, 7).err().map(|r| r.reason),
+        Some(Reason::Minor)
+    );
     assert!(open(&copy(), 6).is_ok());
 }
 
@@ -178,21 +243,51 @@ fn a_missing_group_is_refused_by_name() {
     each_group!(one);
 }
 
-/// `PackageHooks` is the table the package gives the core, not the resident table, and its appends follow the same rule: the group of table minor 3 (`ui`) is the last one, right after
-/// the group of the minor before (`provider`), so a package built before it is a prefix of the table the core reads, and the core reads `ui` only when the package's minor has it
-/// (`UI_HOOKS_SINCE`, `hooks::has_group`).
+/// `PackageHooks` is the table the package gives the core, not the resident table, and its appends follow the same rule: the group of table minor 10 (`provider_command`) is the last one, right after
+/// the group of minor 3 (`ui`), which follows the group before it (`provider`), so a package built before is a prefix of the table the core reads, and the core reads a group only when the package's minor
+/// has it (`UI_HOOKS_SINCE`, `PROVIDER_COMMAND_SINCE`, `hooks::has_group`).
 #[test]
-fn the_ui_hooks_are_the_last_group_of_the_package_hooks() {
+fn the_provider_command_hooks_are_the_last_group_of_the_package_hooks() {
     use core::mem::{offset_of, size_of};
-    use dkrt_abi::hooks::{PackageHooks, ProviderHooks, UiHooks, UI_HOOKS_SINCE, UI_RECORD_NAME_SINCE};
-    assert_eq!(offset_of!(PackageHooks, provider) + size_of::<ProviderHooks>(), offset_of!(PackageHooks, ui));
-    assert_eq!(offset_of!(PackageHooks, ui) + size_of::<UiHooks>(), size_of::<PackageHooks>());
-    assert_eq!(UI_HOOKS_SINCE, 3, "the group came with table minor 3 (RC2s-3)");
-    assert!(RESIDENT_MINOR >= UI_HOOKS_SINCE);
+    use dkrt_abi::hooks::{
+        PackageHooks, ProviderCommandHooks, ProviderHooks, UiHooks, PROVIDER_COMMAND_SINCE,
+        UI_HOOKS_SINCE, UI_RECORD_NAME_SINCE,
+    };
+    assert_eq!(
+        offset_of!(PackageHooks, provider) + size_of::<ProviderHooks>(),
+        offset_of!(PackageHooks, ui)
+    );
+    assert_eq!(
+        offset_of!(PackageHooks, ui) + size_of::<UiHooks>(),
+        offset_of!(PackageHooks, provider_command)
+    );
+    assert_eq!(
+        offset_of!(PackageHooks, provider_command) + size_of::<ProviderCommandHooks>(),
+        size_of::<PackageHooks>()
+    );
+    assert_eq!(
+        UI_HOOKS_SINCE, 3,
+        "the group came with table minor 3 (RC2s-3)"
+    );
+    assert_eq!(
+        PROVIDER_COMMAND_SINCE, 10,
+        "the group came with table minor 10 (the Command part)"
+    );
+    assert!(RESIDENT_MINOR >= PROVIDER_COMMAND_SINCE);
     // minor 4 appended `record_name` after `settings_rows` inside that group, so a minor-3 package's `ui` group is a prefix of the one the core reads
-    assert_eq!(UI_RECORD_NAME_SINCE, 4, "the entry came with table minor 4 (E1 step 1)");
-    assert_eq!(offset_of!(UiHooks, settings_rows) + size_of::<Option<unsafe extern "C" fn(*mut u8)>>(), offset_of!(UiHooks, record_name));
-    assert_eq!(offset_of!(UiHooks, record_name) + size_of::<Option<unsafe extern "C" fn(u32, *mut u8) -> i32>>(), size_of::<UiHooks>());
+    assert_eq!(
+        UI_RECORD_NAME_SINCE, 4,
+        "the entry came with table minor 4 (E1 step 1)"
+    );
+    assert_eq!(
+        offset_of!(UiHooks, settings_rows) + size_of::<Option<unsafe extern "C" fn(*mut u8)>>(),
+        offset_of!(UiHooks, record_name)
+    );
+    assert_eq!(
+        offset_of!(UiHooks, record_name)
+            + size_of::<Option<unsafe extern "C" fn(u32, *mut u8) -> i32>>(),
+        size_of::<UiHooks>()
+    );
 }
 
 /// `links` is the group that version 1.1 appended (RC2s-2 step c), `host_dir` the one of 1.2 (the host directory) and `exports` the one of 1.3 (the menu's calls, RC2s-3): the
@@ -202,27 +297,55 @@ fn the_ui_hooks_are_the_last_group_of_the_package_hooks() {
 fn the_appended_groups_are_the_last_ones_so_an_older_package_is_a_prefix() {
     use core::mem::{offset_of, size_of};
     let pointer = size_of::<*const ()>();
-    assert_eq!(offset_of!(ResidentTable, links) + pointer, offset_of!(ResidentTable, host_dir));
-    assert_eq!(offset_of!(ResidentTable, host_dir) + pointer, offset_of!(ResidentTable, exports));
-    assert_eq!(offset_of!(ResidentTable, exports) + pointer, size_of::<ResidentTable>());
-    assert_eq!(offset_of!(Resident, links) + size_of::<dkrt_abi::resident::LinkRows>(), offset_of!(Resident, host_dir));
-    assert_eq!(offset_of!(Resident, host_dir) + size_of::<dkrt_abi::resident::HostDirFns>(), offset_of!(Resident, exports));
-    assert_eq!(offset_of!(Resident, exports) + size_of::<dkrt_abi::resident::ExportFns>(), size_of::<Resident>());
+    assert_eq!(
+        offset_of!(ResidentTable, links) + pointer,
+        offset_of!(ResidentTable, host_dir)
+    );
+    assert_eq!(
+        offset_of!(ResidentTable, host_dir) + pointer,
+        offset_of!(ResidentTable, exports)
+    );
+    assert_eq!(
+        offset_of!(ResidentTable, exports) + pointer,
+        size_of::<ResidentTable>()
+    );
+    assert_eq!(
+        offset_of!(Resident, links) + size_of::<dkrt_abi::resident::LinkRows>(),
+        offset_of!(Resident, host_dir)
+    );
+    assert_eq!(
+        offset_of!(Resident, host_dir) + size_of::<dkrt_abi::resident::HostDirFns>(),
+        offset_of!(Resident, exports)
+    );
+    assert_eq!(
+        offset_of!(Resident, exports) + size_of::<dkrt_abi::resident::ExportFns>(),
+        size_of::<Resident>()
+    );
     // the 1.2 table, as the 1.2 core built it: no `exports` pointer, minor 2
     let mut core_1_2 = copy();
     core_1_2.header.minor = 2;
     core_1_2.header.size = offset_of!(ResidentTable, exports) as u32;
     core_1_2.exports = core::ptr::null();
-    let refused = open(&core_1_2, 3).err().expect("a 1.3 package on a 1.2 core is refused");
-    assert_eq!((refused.reason, refused.found, refused.need), (Reason::Minor, 2, 3));
+    let refused = open(&core_1_2, 3)
+        .err()
+        .expect("a 1.3 package on a 1.2 core is refused");
+    assert_eq!(
+        (refused.reason, refused.found, refused.need),
+        (Reason::Minor, 2, 3)
+    );
     // the 1.1 table, as the 1.1 core built it: no `host_dir` pointer, minor 1
     let mut core_1_1 = copy();
     core_1_1.header.minor = 1;
     core_1_1.header.size = offset_of!(ResidentTable, host_dir) as u32;
     core_1_1.host_dir = core::ptr::null();
     core_1_1.exports = core::ptr::null();
-    let refused = open(&core_1_1, 2).err().expect("a 1.2 package on a 1.1 core is refused");
-    assert_eq!((refused.reason, refused.found, refused.need), (Reason::Minor, 1, 2));
+    let refused = open(&core_1_1, 2)
+        .err()
+        .expect("a 1.2 package on a 1.1 core is refused");
+    assert_eq!(
+        (refused.reason, refused.found, refused.need),
+        (Reason::Minor, 1, 2)
+    );
     // the 1.0 table, as the 1.0 core built it: no `links` and no `host_dir`, minor 0
     let mut core_1_0 = copy();
     core_1_0.header.minor = 0;
@@ -230,8 +353,13 @@ fn the_appended_groups_are_the_last_ones_so_an_older_package_is_a_prefix() {
     core_1_0.links = core::ptr::null();
     core_1_0.host_dir = core::ptr::null();
     core_1_0.exports = core::ptr::null();
-    let refused = open(&core_1_0, 1).err().expect("a 1.1 package on a 1.0 core is refused");
-    assert_eq!((refused.reason, refused.found, refused.need), (Reason::Minor, 0, 1));
+    let refused = open(&core_1_0, 1)
+        .err()
+        .expect("a 1.1 package on a 1.0 core is refused");
+    assert_eq!(
+        (refused.reason, refused.found, refused.need),
+        (Reason::Minor, 0, 1)
+    );
     // an older package on the newest table: accepted (the version rule); it reads the groups it knows as they were
     assert!(open(&copy(), 1).is_ok());
     assert!(open(&copy(), 0).is_ok());
@@ -251,14 +379,22 @@ fn observer_imports_extend_the_resident_2_4_prefix() {
     assert_eq!(offset_of!(ImportRows, dk_debug_log_sink_set), 35 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_speed_flags), 36 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_top_view), 37 * pointer);
-    assert_eq!(offset_of!(ImportRows, dk_debug_read_parameter), 38 * pointer);
+    assert_eq!(
+        offset_of!(ImportRows, dk_debug_read_parameter),
+        38 * pointer
+    );
     assert_eq!(offset_of!(ImportRows, dk_debug_heap), 39 * pointer);
 
     assert!(open(&copy(), 5).is_ok());
     let mut old = copy();
     old.header.minor = 4;
-    let refused = open(&old, 5).err().expect("observer imports require a 2.5 resident");
-    assert_eq!((refused.reason, refused.found, refused.need), (Reason::Minor, 4, 5));
+    let refused = open(&old, 5)
+        .err()
+        .expect("observer imports require a 2.5 resident");
+    assert_eq!(
+        (refused.reason, refused.found, refused.need),
+        (Reason::Minor, 4, 5)
+    );
 }
 
 /// The module records left `PackageState` for `ModuleEntry` (reached through `DKRT_INDEX`) and `DkrtBootInfo` lost its rows for `BootSummary`: a view layout change is a major bump
@@ -267,12 +403,24 @@ fn observer_imports_extend_the_resident_2_4_prefix() {
 /// laid out for another major.
 #[test]
 fn a_change_of_a_shared_view_layout_is_a_major_version() {
-    assert_eq!(dkrt_abi::resident::RESIDENT_MAJOR, 4, "the views are sized for 64 module records: the major is 4");
+    assert_eq!(
+        dkrt_abi::resident::RESIDENT_MAJOR,
+        4,
+        "the views are sized for 64 module records: the major is 4"
+    );
     let mut previous_core = copy();
     previous_core.header.major = 3;
-    let refused = open(&previous_core, RESIDENT_MINOR).err().expect("a major-4 package on a major-3 core is refused");
-    assert_eq!((refused.reason, refused.found, refused.need), (Reason::Major, 3, 4));
+    let refused = open(&previous_core, RESIDENT_MINOR)
+        .err()
+        .expect("a major-4 package on a major-3 core is refused");
+    assert_eq!(
+        (refused.reason, refused.found, refused.need),
+        (Reason::Major, 3, 4)
+    );
     let mut newer_core = copy();
     newer_core.header.major = 5;
-    assert_eq!(open(&newer_core, RESIDENT_MINOR).err().map(|r| r.reason), Some(Reason::Major));
+    assert_eq!(
+        open(&newer_core, RESIDENT_MINOR).err().map(|r| r.reason),
+        Some(Reason::Major)
+    );
 }

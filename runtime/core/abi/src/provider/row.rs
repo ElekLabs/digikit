@@ -32,6 +32,8 @@ pub const PART_STATE: u32 = 7;
 pub const PART_PAYLOADS: u32 = 8;
 /// The processor a service runs on the peer CPU (`ProcessorPart`, `ProcessorV1`).
 pub const PART_PROCESSOR: u32 = 9;
+/// The changes a resident app asks of a service (`Command`, `CommandV1`).
+pub const PART_COMMAND: u32 = 10;
 
 /// One part of a service: its tag, its version (a new callback is a new version of one part) and its function table.
 ///

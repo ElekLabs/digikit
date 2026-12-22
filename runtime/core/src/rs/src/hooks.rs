@@ -7,9 +7,11 @@
 
 use core::ptr::{addr_of, read_volatile, write_volatile};
 use dkrt_abi::hooks::{DspArea, ModuleExtra, PackageHooks, CMD_NONE, NO_MODULE, NO_OVERLAY};
-use dkrt_sdk::sel::Record;
 use dkrt_sdk::proto::{E_PROTO, E_STATE};
-use dkrt_sdk::{DkrtFitOut, DkrtFx, DkrtLive, DkrtModuleHeader, DkrtPool, DkrtScan, E_CONTRACT, E_NOT_FOUND, OK};
+use dkrt_sdk::sel::Record;
+use dkrt_sdk::{
+    DkrtFitOut, DkrtFx, DkrtLive, DkrtModuleHeader, DkrtPool, DkrtScan, E_CONTRACT, E_NOT_FOUND, OK,
+};
 
 /// What a core with no package holds: no entry is given, so each caller answers with its documented default. `Option<fn>` is its null pointer when `None`, so the
 /// all-zero table is the empty one.
@@ -86,7 +88,14 @@ pub(crate) unsafe fn boot_safe() {
 
 /// Read the file of each module of the selection (the head `rec` and the paths `selection` holds past it) and keep its header table. Default: no tables.
 pub(crate) unsafe fn boot_read_tables(rec: &Record, selection: &dkrt_abi::boot_paths::BootPaths) {
-    call!(boot.read_tables(rec as *const Record as *const u8, selection.tail(), selection.count() as u32), ())
+    call!(
+        boot.read_tables(
+            rec as *const Record as *const u8,
+            selection.tail(),
+            selection.count() as u32
+        ),
+        ()
+    )
 }
 
 /// Search the card for the providers the selection `count` modules long needs. Default: none.
@@ -96,7 +105,14 @@ pub(crate) unsafe fn boot_find_providers(count: usize) {
 
 /// The package manager's load of the selection. Default: nothing is loaded, every module stays as `boot::run` left it.
 pub(crate) unsafe fn boot_load(rec: &Record, selection: &dkrt_abi::boot_paths::BootPaths) {
-    call!(boot.load(rec as *const Record as *const u8, selection.tail(), selection.count() as u32), ())
+    call!(
+        boot.load(
+            rec as *const Record as *const u8,
+            selection.tail(),
+            selection.count() as u32
+        ),
+        ()
+    )
 }
 
 // ---- tick ----------------------------------------------------------------------------------------------------
@@ -124,13 +140,31 @@ pub(crate) unsafe fn command_registered(cmd: u8) -> bool {
 }
 
 /// Run the built-in command `cmd` of the package. Default: `E_PROTO`, a command the core does not know.
-pub(crate) unsafe fn command_run(cmd: u8, seq: u32, buf: *mut u8, body: *const u8, blen: usize) -> i32 {
-    call!(command.run(cmd as u32, seq, buf, body, blen as u32), E_PROTO)
+pub(crate) unsafe fn command_run(
+    cmd: u8,
+    seq: u32,
+    buf: *mut u8,
+    body: *const u8,
+    blen: usize,
+) -> i32 {
+    call!(
+        command.run(cmd as u32, seq, buf, body, blen as u32),
+        E_PROTO
+    )
 }
 
 /// Run the command a module registered; `out` takes the reply body. The length written, or a negative status. Default: `E_PROTO`.
-pub(crate) unsafe fn command_run_registered(cmd: u8, seq: u32, body: *const u8, blen: usize, out: *mut u8) -> i32 {
-    call!(command.run_registered(cmd as u32, seq, body, blen as u32, out), E_PROTO)
+pub(crate) unsafe fn command_run_registered(
+    cmd: u8,
+    seq: u32,
+    body: *const u8,
+    blen: usize,
+    out: *mut u8,
+) -> i32 {
+    call!(
+        command.run_registered(cmd as u32, seq, body, blen as u32, out),
+        E_PROTO
+    )
 }
 
 // ---- modules -------------------------------------------------------------------------------------------------------------
@@ -175,7 +209,12 @@ pub(crate) unsafe fn scan_reads() -> u32 {
 }
 
 /// `dkrt_fit`. Default: `E_NOT_FOUND`; `out` is not written.
-pub(crate) unsafe fn fit(entries: *const DkrtScan, n: u32, ticked: *const u8, out: *mut DkrtFitOut) -> i32 {
+pub(crate) unsafe fn fit(
+    entries: *const DkrtScan,
+    n: u32,
+    ticked: *const u8,
+    out: *mut DkrtFitOut,
+) -> i32 {
     call!(menu.fit(entries, n, ticked, out), E_NOT_FOUND)
 }
 
@@ -191,7 +230,19 @@ pub(crate) unsafe fn live(op: u32, path: *const u8) -> i32 {
 
 /// `dkrt_live_state`. Default: an idle job (all words 0).
 pub(crate) unsafe fn live_state(out: *mut DkrtLive) {
-    call!(menu.live_state(out), *out = DkrtLive { phase: 0, result: OK, step: 0, unloaded: 0, op: 0, serial: 0, done_serial: 0, done_result: OK })
+    call!(
+        menu.live_state(out),
+        *out = DkrtLive {
+            phase: 0,
+            result: OK,
+            step: 0,
+            unloaded: 0,
+            op: 0,
+            serial: 0,
+            done_serial: 0,
+            done_result: OK
+        }
+    )
 }
 
 // ---- diagnostics ---------------------------------------------------------------------------------------------------------
@@ -237,7 +288,17 @@ pub(crate) unsafe fn settings_opened(rec: usize) {
 
 /// The overlay's value of `key` for module `id`, or `None` when it has no say. Default: no overlay.
 pub(crate) unsafe fn overlay_get(id: &[u8], key: &[u8], buf: &mut [u8]) -> Option<i32> {
-    let r = call!(settings.overlay_get(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32, buf.as_mut_ptr(), buf.len() as u32), NO_OVERLAY);
+    let r = call!(
+        settings.overlay_get(
+            id.as_ptr(),
+            id.len() as u32,
+            key.as_ptr(),
+            key.len() as u32,
+            buf.as_mut_ptr(),
+            buf.len() as u32
+        ),
+        NO_OVERLAY
+    );
     if r == NO_OVERLAY {
         None
     } else {
@@ -247,12 +308,25 @@ pub(crate) unsafe fn overlay_get(id: &[u8], key: &[u8], buf: &mut [u8]) -> Optio
 
 /// The overlay takes a put: `OK` or its refusal. Default: `OK`.
 pub(crate) unsafe fn overlay_put(id: &[u8], key: &[u8], value: &[u8]) -> i32 {
-    call!(settings.overlay_put(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32, value.as_ptr(), value.len() as u32), OK)
+    call!(
+        settings.overlay_put(
+            id.as_ptr(),
+            id.len() as u32,
+            key.as_ptr(),
+            key.len() as u32,
+            value.as_ptr(),
+            value.len() as u32
+        ),
+        OK
+    )
 }
 
 /// The overlay takes a remove: `OK` or its refusal. Default: `OK`.
 pub(crate) unsafe fn overlay_remove(id: &[u8], key: &[u8]) -> i32 {
-    call!(settings.overlay_remove(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32), OK)
+    call!(
+        settings.overlay_remove(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32),
+        OK
+    )
 }
 
 // ---- providers -----------------------------------------------------------------------------------------------------------
@@ -265,6 +339,35 @@ pub(crate) unsafe fn provider_query(provider: u32, minimum: u32) -> Result<u32, 
         Err(r)
     } else {
         Ok(addr)
+    }
+}
+
+/// Run operation `op` of the command part of `provider` (at version `minimum`) on its owner: the length of the reply or a negative code. Default: `E_NOT_FOUND` (no package, or a package
+/// built before the entry).
+pub(crate) unsafe fn provider_command(
+    provider: u32,
+    minimum: u32,
+    op: u32,
+    request: *const u8,
+    request_size: u32,
+    reply: *mut u8,
+    reply_size: u32,
+) -> i32 {
+    if has_group(dkrt_abi::hooks::PROVIDER_COMMAND_SINCE) {
+        call!(
+            provider_command.command(
+                provider,
+                minimum,
+                op,
+                request,
+                request_size,
+                reply,
+                reply_size
+            ),
+            E_NOT_FOUND
+        )
+    } else {
+        E_NOT_FOUND
     }
 }
 
