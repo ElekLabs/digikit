@@ -17,7 +17,7 @@ import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflig
 import { deviceParallel, emulatorBudget, startAtOnce, workCores } from './resources.mjs';
 import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
-import { gateContext, selectableChanges } from './gate-context.mjs';
+import { gateContext } from './gate-context.mjs';
 import {
   closureInputs,
   fileFeeds,
@@ -535,15 +535,18 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const importInputs = testImportInputs(root);
   const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
   const reasons = reasonsOf(explainOf(base));
-  // A sidecar whose new source hash names the same object bytes in the store selects nothing (gate-context.mjs `provenanceOnly`).
-  const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
+  const selectable = changedAll;
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
-  const dropped = provenanceOnly.map((file) => ({ file, why: 'same object bytes' }));
-  for (const file of provenanceOnly) console.log(`${file}: same object bytes, selects none`);
+  const dropped = [];
+  // The core objects are not tracked: the ones whose built bytes differ from the objects index at the base join the changed files, so a source
+  // that feeds only objects selects tests when (and only when) an object it feeds changed (gate-context.mjs `changedObjects`).
+  // Lazy: only a source that feeds objects asks, and the answer costs a read of every built object.
+  let objectsDiffer;
+  const differs = { has: (file) => (objectsDiffer ??= new Set([...selectable, ...ctx.changedObjects()])).has(file) };
   // A source file that feeds only committed objects, none of which differs from the base, selects none (explain.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
   const candidates = objectGateCandidates(selectable, isDocumentationFile);
-  const gated = objectGated(candidates, fileFeeds(reasons, projects), new Set(selectable));
+  const gated = objectGated(candidates, fileFeeds(reasons, projects), differs);
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
   for (const { file, objects } of gated.unchanged)
@@ -643,9 +646,9 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   });
   // The tasks Nx reaches by a live reason: the cut of explain.mjs (what the base already proves unchanged ends the walk).
   const reached = reachedTasks(reasons, projects, {
-    differs: new Set(selectable),
+    differs,
     // addsOnly is sound here: the files that use an added crate or dependency stay changed and keep their builds reached.
-    ignored: new Set([...provenanceOnly, ...unchangedFeeds, ...addsOnly, ...hostProven]),
+    ignored: new Set([...unchangedFeeds, ...addsOnly, ...hostProven]),
     configChange: (file) => {
       const { before, after } = projectJsonOf(file);
       return projectJsonChange(before, after);

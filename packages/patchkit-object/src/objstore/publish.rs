@@ -2,6 +2,7 @@
 use super::{BRANCH, Store, branch_path, git};
 use crate::dko::{Origin, Provenance, names_path, provenance_path};
 use crate::error::*;
+use crate::objstore::index::Index;
 use std::path::{Path, PathBuf};
 
 /// What a publish found for one object.
@@ -18,6 +19,17 @@ impl Store {
     /// branch's head. A file already there with other bytes is an error and nothing is added. With `push` false nothing is written
     /// (a dry run). Returns the outcome per object.
     pub fn publish(&self, objects: &[PathBuf], push: bool) -> Result<Vec<(PathBuf, Outcome)>> {
+        self.publish_at(objects, None, push)
+    }
+
+    /// [`Store::publish`], and with `index` that index (`objects/index/<commit>.json`) in the same commit of the branch. An index already
+    /// there with the same text is left; with other text it is an error (the store only adds).
+    pub fn publish_at(
+        &self,
+        objects: &[PathBuf],
+        index: Option<&Index>,
+        push: bool,
+    ) -> Result<Vec<(PathBuf, Outcome)>> {
         let spec = format!("+{BRANCH}:{}", self.tracking_ref());
         let fetch = git(&self.top, &["fetch", "--quiet", &self.remote, &spec])?;
         let parent = rev(&self.top, &self.tracking_ref());
@@ -70,6 +82,20 @@ impl Store {
                 }
             }
             result.push((obj.clone(), state));
+        }
+        if let Some(index) = index {
+            let path = super::index::index_path(&index.commit);
+            let text = index.to_text()?;
+            let blob = hash_object(&self.top, text.as_bytes(), push)?;
+            match parent.as_deref().and_then(|p| blob_at(&self.top, p, &path)) {
+                Some(old) if old == blob => {}
+                Some(_) => {
+                    return Err(err!(
+                        "{path}: already on the {BRANCH} branch with other text; the store only adds"
+                    ));
+                }
+                None => adds.push((path, blob)),
+            }
         }
         if !push || adds.is_empty() {
             return Ok(result);
@@ -128,39 +154,6 @@ impl Store {
     }
 }
 
-impl Store {
-    /// The object files of the committed sidecars (`**/build/*.dko.prov.json`) that exist in the working tree.
-    fn committed_objects(&self) -> Result<Vec<PathBuf>> {
-        Ok(self
-            .committed_objects_listed()?
-            .into_iter()
-            .filter(|o| o.is_file())
-            .collect())
-    }
-
-    /// The object files of the committed sidecars, present or not.
-    fn committed_objects_listed(&self) -> Result<Vec<PathBuf>> {
-        let out = git(
-            &self.top,
-            &["ls-files", "-z", "--", ":(glob)**/build/*.dko.prov.json"],
-        )?;
-        if !out.status.success() {
-            return Err(err!(
-                "git ls-files: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-        }
-        Ok(String::from_utf8_lossy(&out.stdout)
-            .split('\0')
-            .filter(|p| !p.is_empty())
-            .map(|p| {
-                self.top
-                    .join(p.trim_end_matches(".dko.prov.json").to_string() + ".dko.json")
-            })
-            .collect())
-    }
-}
-
 fn rev(top: &Path, name: &str) -> Option<String> {
     let out = git(
         top,
@@ -194,7 +187,7 @@ fn blob_at(top: &Path, commit: &str, path: &str) -> Option<String> {
 }
 
 /// The blob id of `bytes`; written to the repository when `write`.
-fn hash_object(top: &Path, bytes: &[u8], write: bool) -> Result<String> {
+pub(super) fn hash_object(top: &Path, bytes: &[u8], write: bool) -> Result<String> {
     use std::io::Write;
     let mut cmd = std::process::Command::new("git");
     cmd.arg("-C").arg(top).args(["hash-object", "--stdin"]);
@@ -218,19 +211,27 @@ fn hash_object(top: &Path, bytes: &[u8], write: bool) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// `patchkit objects publish [--push] [--remote NAME] [OBJECT...]`: the dry run lists what would be added. Without objects: every object
-/// of a committed sidecar whose file is in the tree (a sidecar without its file has nothing new to add).
-/// `patchkit objects fetch [OBJECT...]`: makes each object file equal to the store's build of its sidecar (every committed sidecar's
-/// object without arguments), for a reader that opens the files itself (the site's module data).
-pub fn run(root: &Path, args: &[String]) -> Result<()> {
+/// `patchkit objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT...]`: the dry run lists what would be added. Without objects:
+/// every built core object of the working tree (an object file with its sidecar beside it). `--index COMMIT` adds the index of COMMIT.
+/// `patchkit objects fetch [OBJECT...]`: makes each object file equal to the store's build of its key (the sidecar a local build wrote, else the
+/// index of the merge base with the remote's main; without arguments every object of that index), for a reader that opens the files itself.
+/// `patchkit objects index [REV]`: prints the index that stands for REV (default: the merge base with the remote's main), as published.
+/// `patchkit objects plan`: `build` when no published index stands for HEAD (a file that can change an object differs since the nearest one),
+/// else `copy <commit>`: the index of that commit stands, and `objects index-copy` publishes it for HEAD.
+/// `patchkit objects index-copy [--push] COMMIT`: publish the index that stands for COMMIT as the index of COMMIT (it built no object).
+pub fn run(root: &Path, args: &[String], keys: &dyn crate::keys::Keys) -> Result<()> {
     let mut push = false;
     let mut remote = std::env::var(super::REMOTE_VAR).unwrap_or_else(|_| "origin".into());
     let mut files = vec![];
+    let mut index_commit = None;
     let mut it = args.iter();
     let verb = it.next().map(String::as_str);
-    if verb != Some("publish") && verb != Some("fetch") {
+    if !matches!(
+        verb,
+        Some("publish" | "fetch" | "index" | "plan" | "index-copy")
+    ) {
         return Err(err!(
-            "usage: patchkit objects publish [--push] [--remote NAME] [OBJECT.dko.json...] | patchkit objects fetch [OBJECT.dko.json...]"
+            "usage: patchkit objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT.dko.json...] | fetch [OBJECT.dko.json...] | index [REV] | plan | index-copy [--push] COMMIT"
         ));
     }
     while let Some(a) = it.next() {
@@ -242,25 +243,100 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                     .ok_or_else(|| err!("--remote needs a name"))?
                     .clone()
             }
+            "--index" => {
+                index_commit = Some(
+                    it.next()
+                        .ok_or_else(|| err!("--index needs a commit"))?
+                        .clone(),
+                )
+            }
             f => files.push(PathBuf::from(f)),
         }
     }
     let store = Store::open(root, &remote)
         .ok_or_else(|| err!("{}: not in a git repository", root.display()))?;
-    if verb == Some("fetch") {
-        if files.is_empty() {
-            files = store.committed_objects_listed()?;
+    match verb {
+        Some("plan") => {
+            match store.index_at("HEAD") {
+                Ok(i) => println!("copy {}", i.commit),
+                // any failure to find a standing index builds: never a key that could be wrong
+                Err(e) => {
+                    eprintln!("objects plan: {e}");
+                    println!("build")
+                }
+            }
+            return Ok(());
         }
-        for f in &files {
-            store.object_text(f)?;
+        Some("index-copy") => {
+            let rev = files
+                .first()
+                .ok_or_else(|| err!("index-copy needs the commit"))?
+                .to_string_lossy()
+                .into_owned();
+            let commit = store
+                .lines(&["rev-parse", "--verify", &format!("{rev}^{{commit}}")])?
+                .into_iter()
+                .next()
+                .unwrap_or(rev);
+            let mut index = store.index_at(&commit)?;
+            index.commit = commit.clone();
+            store.publish_at(&[], Some(&index), push)?;
+            println!(
+                "{} the index of {commit} ({} objects)",
+                if push { "published" } else { "would publish" },
+                index.objects.len()
+            );
+            return Ok(());
         }
-        println!("{} object(s) in the tree", files.len());
-        return Ok(());
+        Some("index") => {
+            let rev = files.first().map(|f| f.to_string_lossy().into_owned());
+            let index = match rev {
+                Some(r) => store.index_at(&r)?,
+                None => store.base_index()?,
+            };
+            print!("{}", index.to_text()?);
+            return Ok(());
+        }
+        Some("fetch") => {
+            if files.is_empty() {
+                // every core object: the ones built here, and the ones the index of the merge base names (it may be missing while the
+                // objects of this tree are all built here: said, not hidden)
+                files = store.built_objects();
+                match store.base_index() {
+                    Ok(index) => {
+                        for p in index.objects.keys() {
+                            let f = store.top.join(p);
+                            if !files.contains(&f) {
+                                files.push(f);
+                            }
+                        }
+                    }
+                    Err(e) if files.is_empty() => return Err(e),
+                    Err(e) => eprintln!("patchkit: {e}; fetching the objects built here only"),
+                }
+            }
+            for f in &files {
+                store.object_text_with(f, keys)?;
+            }
+            println!("{} object(s) in the tree", files.len());
+            return Ok(());
+        }
+        _ => {}
     }
     if files.is_empty() {
-        files = store.committed_objects()?;
+        files = store.built_objects();
     }
-    for (f, o) in store.publish(&files, push)? {
+    let index = index_commit
+        .map(|c| {
+            let commit = store
+                .lines(&["rev-parse", "--verify", &format!("{c}^{{commit}}")])?
+                .into_iter()
+                .next()
+                .unwrap_or(c);
+            store.index_of_built(&commit, &files)
+        })
+        .transpose()?;
+    for (f, o) in store.publish_at(&files, index.as_ref(), push)? {
         println!(
             "{} {}",
             if push { "published" } else { "would publish" },
