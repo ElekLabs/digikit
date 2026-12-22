@@ -5,8 +5,8 @@
 //! One UI task draws and turns, so the clipped bitmap, its header and the canvas the content draws on are statics (as in the image's adapter: the planes are 6.8 KiB, too big
 //! for a UI stack). A host build has no firmware: the firmware calls are no-ops.
 use crate::fw::DkFw;
-use core::mem::transmute;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
 use dkrt_svc_machines::info::{w, DKRT_MF_TAB};
@@ -209,7 +209,7 @@ unsafe fn machine_type(view: *const u8) -> i32 {
         let track = crate::fw::view_track(word(view, VIEW_TRACK_REF) as usize);
         fwcall::track_sound(word(view, VIEW_SOUNDS) as *const u8, track)
     };
-    let read: unsafe extern "C" fn(*const u8) -> u32 = transmute(reader as usize);
+    let read: unsafe extern "C" fn(*const u8) -> u32 = dkrt_abi::dev_fn!(reader);
     read(sound) as i32
 }
 
@@ -327,12 +327,12 @@ impl Content<FwSurface> for FwContent {
             match page.arg() {
                 Some(arg) => {
                     let f: unsafe extern "C" fn(u32, *const u8, *const u8) =
-                        transmute(page.draw() as usize);
+                        dkrt_abi::dev_fn!(page.draw());
                     f(arg, c.as_ptr(), state.0.as_ptr());
                 }
                 None => {
                     let f: unsafe extern "C" fn(*const u8, *const u8) =
-                        transmute(page.draw() as usize);
+                        dkrt_abi::dev_fn!(page.draw());
                     f(c.as_ptr(), state.0.as_ptr());
                 }
             }
@@ -345,12 +345,12 @@ impl Content<FwSurface> for FwContent {
             match page.arg() {
                 Some(arg) => {
                     let f: unsafe extern "C" fn(u32, *const u8, *const u8) =
-                        transmute(page.input() as usize);
+                        dkrt_abi::dev_fn!(page.input());
                     f(arg, ev.0.as_ptr(), state.0.as_ptr());
                 }
                 None => {
                     let f: unsafe extern "C" fn(*const u8, *const u8) =
-                        transmute(page.input() as usize);
+                        dkrt_abi::dev_fn!(page.input());
                     f(ev.0.as_ptr(), state.0.as_ptr());
                 }
             }
@@ -463,7 +463,7 @@ pub unsafe extern "C" fn dks_native_descriptor(ty: u32, page: u32) -> u32 {
         .with(|m| {
             m.pages()
                 .page(ty, page)
-                .map_or(0, |p| p.descriptor_ptr() as usize as u32)
+                .map_or(0, |p| DevAddr::of_ptr(p.descriptor_ptr()).get())
         })
         .unwrap_or(0)
 }

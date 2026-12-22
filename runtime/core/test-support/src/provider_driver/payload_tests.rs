@@ -72,3 +72,22 @@ fn a_payload_goes_through_the_part_table_with_its_body_on_the_first_call_only() 
         assert_eq!(slow.retired, [4]);
     }
 }
+
+#[test]
+fn a_fresh_start_places_its_owner_at_the_same_device_addresses() {
+    let range = || {
+        let core = FakeCore::new();
+        // another object placed first would move the owner; the same order gives the same range
+        let started = RowBuilder::<Slow>::new("slow").start(&core).unwrap();
+        let range = started.owner_range(&core);
+        started.stop(&core);
+        range
+    };
+    let (one, two) = (range(), range());
+    assert_eq!(one, two);
+    assert_eq!(
+        (one.end - one.start) as usize,
+        core::mem::size_of::<Slow>(),
+        "the owner object is the range"
+    );
+}

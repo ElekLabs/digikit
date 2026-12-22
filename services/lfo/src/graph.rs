@@ -15,6 +15,7 @@
 use crate::records::{MAX_SHAPES, RANGE, SAMPLES};
 use crate::shapes::interp;
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_bitmap as bitmap;
 use dkrt_svc_bitmap::{Graph, NONE};
 pub use dkrt_svc_bitmap::{Tile, MASK_WORD, TILE_W};
@@ -118,7 +119,13 @@ unsafe fn at(i: usize) -> *mut Graph {
 pub unsafe fn publish(i: usize, samples: &[i16; SAMPLES], unipolar: bool) {
     let g = at(i);
     bitmap::retract(g);
-    bitmap::publish(g, addr_of_mut!(MASK) as *mut u32, &build(samples), unipolar);
+    let mask = addr_of_mut!(MASK) as *mut u32;
+    // the graph and the mask are statics of this file: the host's map places each whole first (no code on the device), then the words are addresses in them
+    let _ = DevAddr::of_static(g);
+    let _ = DevAddr::of_static(addr_of_mut!(MASK));
+    bitmap::publish(g, mask, &build(samples), unipolar, |p| {
+        DevAddr::of_static(p).get()
+    });
 }
 
 /// Withdraws the graph of slot `i`: the hook gives the cell the stock vector from now on.

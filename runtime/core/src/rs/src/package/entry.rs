@@ -87,6 +87,7 @@ pub(crate) unsafe fn ctx_owner(ctx: *mut u8) -> Option<usize> {
 }
 
 unsafe fn ctx_rec(ctx: *mut u8) -> Option<usize> {
+    // ast-grep-ignore: no-raw-device-address -- a table-bound check of a host or device pointer: through DevAddr the package object moves by a few bytes
     let base = addr_of!(DKRT_CTXS) as usize;
     let at = ctx as usize;
     let size = core::mem::size_of::<Ctx>();
@@ -122,7 +123,7 @@ pub unsafe fn tick_all() {
     while rec < REC_MAX {
         let t = read_volatile(addr_of!(DKRT_TICKS[rec]));
         if t != 0 {
-            let call: unsafe extern "C" fn(*const Ctx) = core::mem::transmute(t as usize);
+            let call: unsafe extern "C" fn(*const Ctx) = dkrt_abi::dev_fn!(t as u32);
             let t0 = ModuleScope::run(rec, dlog::PHASE_TICK, || {
                 let t0 = dlog::span_t0();
                 call(addr_of!(DKRT_CTXS[rec]));
@@ -145,6 +146,7 @@ pub(crate) fn handle(client: i32) -> *mut u8 {
 }
 
 pub(crate) fn client(h: *mut u8) -> u32 {
+    // ast-grep-ignore: no-raw-device-address -- a client handle as the word its caller keeps: through DevAddr the package object moves, as above
     h as usize as u32
 }
 

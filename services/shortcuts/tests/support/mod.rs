@@ -319,7 +319,7 @@ pub mod session {
         core.device = p.id;
         core.load_module(1, b"mod/one");
         core.load_module(2, b"mod/two");
-        core.module_code_is_fake.set(true);
+        core.fake_module_code(0x7000..0x8000);
         core
     }
 
