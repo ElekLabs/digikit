@@ -233,7 +233,7 @@ impl PageTable {
         }
     }
 
-    /// Forget the bound table: a refused start that bound it gives it back, and host tests that change the fake image bind it again.
+    /// Forget the bound table: host tests that change the fake image bind it again.
     pub unsafe fn unbind(&mut self) {
         write_volatile(addr_of_mut!(DKRT_FXP_TAB) as *mut u32, 0);
     }

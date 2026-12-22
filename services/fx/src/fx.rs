@@ -43,6 +43,7 @@ impl Fx {
             at.write_bytes(0, 1);
             Builder::make_in(addr_of_mut!((*at).builder));
             addr_of_mut!((*at).route_view).write(RouteView::new());
+            (*at).route_view.clear();
             (*at).sends.bind(tables.sends);
             (*at).knobs.bind(tables.knobs);
             addr_of_mut!((*at).ui).write(ui);

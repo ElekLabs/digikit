@@ -23,24 +23,15 @@ impl<C: CoreApi> Provider<C> for Fx {
     /// The file's `init`, before its hooks are installed: the table of the effect pages is bound (the device facts, the parameter blocks of `rows_info` and the firmware words of the
     /// hooks), or the file is refused (`E_NO_REGISTRY`: no `rows_info` with the blocks, or no effect pages on this device).
     fn start_in(core: &C, slot: &mut core::mem::MaybeUninit<Fx>) -> Result<(), Status> {
-        // a second start (a reload of the file) keeps the live table; a start that made it and is then refused gives it back
+        // the platform tables are opened first: a refusal here has changed nothing, and the bind below is the last step that can fail
+        // SAFETY: inside `start_in`, where the core issues the table handles
+        let tables = unsafe { image::open_rows(core) }?;
+        // a second start (a reload of the file) keeps the live table (`bind` does not make it again over it)
         // SAFETY: the table is this crate's static; the words are the file's own data (none on a host)
-        let kept = unsafe { image::available(core) };
         let r = unsafe { image::PageTable.bind(core, image::firmware()) };
         if r != dkrt_sdk::OK {
             return Err(r);
         }
-        // SAFETY: inside `start_in`, where the core issues the table handles
-        let tables = match unsafe { image::open_rows(core) } {
-            Ok(tables) => tables,
-            Err(refused) => {
-                if !kept {
-                    // SAFETY: this start bound the table and no hook has been installed over it
-                    unsafe { image::PageTable.unbind() };
-                }
-                return Err(refused);
-            }
-        };
         Fx::make_in(slot, route_menu::attach(), tables);
         Ok(())
     }

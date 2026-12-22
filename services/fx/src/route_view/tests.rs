@@ -105,9 +105,9 @@ fn describe_is_one_state_when_the_effect_changes_between_its_reads() {
     }
 }
 
-/// A new owner starts with nothing published: a later `describe` does not answer with the effects of the owner before.
+/// `clear` empties the table: a later `describe` does not answer with the effects published before.
 #[test]
-fn a_new_owner_has_no_published_effect_words() {
+fn clear_empties_the_published_effect_words() {
     use dkrt_abi::provider::{ConsumerId, Describe, WordSink};
     use dkrt_test_support::FakeCore;
     let _g = crate::test_lock::hold();
@@ -125,6 +125,6 @@ fn a_new_owner_has_no_published_effect_words() {
         sink.words().len()
     };
     assert_eq!(words(&core), 1, "published");
-    let _fresh = RouteView::new();
-    assert_eq!(words(&core), 0, "the new owner starts empty");
+    RouteView::new().clear();
+    assert_eq!(words(&core), 0, "cleared");
 }

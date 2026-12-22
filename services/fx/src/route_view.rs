@@ -23,20 +23,24 @@ static VIEW: Shared<View> = Shared::new(View {
 });
 
 /// The owner of the published table: the one writer of `VIEW`. `describe` has no object (it runs on the MODULES handler's task, outside the owner), so the cell it reads is a static of this
-/// file, and the owner is the only code that writes it. A new owner empties the table (`new`): a fresh service, or a host test that builds one, starts with nothing published.
+/// file, as the cells of the machines and sequencer services are; the owner is the only code that writes it. The service empties it at its start (`clear`, as `TrackOwners::clear`).
 pub struct RouteView(());
 
 impl RouteView {
-    /// An owner with an empty published table. No task runs `describe` against the cell meanwhile (the service has just started, or a host test is between runs).
+    /// The owner of the table. It does not touch the cell: `clear` empties it.
     pub fn new() -> RouteView {
-        // SAFETY: only a start of the service or a host test makes an owner
+        RouteView(())
+    }
+
+    /// Publish nothing: the service starts (or a host test begins) with no effect words. No task runs `describe` against the cell meanwhile.
+    pub fn clear(&mut self) {
+        // SAFETY: only the start of the service or a host test between runs calls it
         unsafe {
             VIEW.set_unmasked(View {
                 owner: [0; dsp::MAX_FX],
                 word: [0; dsp::MAX_FX],
             })
         };
-        RouteView(())
     }
 
     /// Publish the describe words of every effect row: the state and the saved route are read outside a section (the settings are a call out), then copied in one (`VIEW`). Call it

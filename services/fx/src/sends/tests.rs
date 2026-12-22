@@ -52,3 +52,37 @@ fn the_saved_send_value_is_the_packed_amounts_and_the_route_is_one_byte() {
         assert_eq!(put(b"fx/route/mod1"), Some(std::vec![0]));
     }
 }
+
+/// A send-only effect in an image with no send page is refused (`E_PLAN_FIT`) and the one error log entry says the *page* is missing, not a slot of it.
+#[test]
+fn a_send_only_effect_in_an_image_without_a_send_page_is_refused_and_logged_as_a_missing_page() {
+    use crate::effects::fixture::ROUTE_SEND;
+    use dkrt_test_support::{FakeCore, ServiceCall};
+    let _g = crate::test_lock::hold();
+    // SAFETY: the lock is held: no other test uses the bound table
+    unsafe { crate::image::PageTable.unbind() };
+    let core = FakeCore::new();
+    let mut effect = effect(1, b"mod1", ROUTE_SEND, ROUTE_SEND, false);
+    let mut sends: std::boxed::Box<Sends> = std::boxed::Box::new(unsafe { core::mem::zeroed() });
+    let r = unsafe { sends.lease(&core, 1, &mut effect, b"TAB\0".as_ptr()) };
+    assert_eq!(r, dkrt_sdk::E_PLAN_FIT);
+    let said: std::vec::Vec<_> = core
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            ServiceCall::Log { kind, args, .. } if *kind == dkrt_sdk::logk::MOD_LOG => Some(*args),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [[
+            0x6678_3a20,
+            0x6e6f_2073,
+            0x656e_6420,
+            u32::from_be_bytes(*b"page"),
+            1
+        ]],
+        "`fx: no send page`, for the effect row"
+    );
+}

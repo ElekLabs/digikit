@@ -192,17 +192,54 @@ fn the_owner_starts_over_the_blocks_of_the_image_and_refuses_the_file_without_th
     unsafe { image::PageTable.unbind() };
     let mut bare = FakeCore::new();
     bare.device = device;
-    assert_eq!(
-        dkrt_test_support::start_boxed::<Fx>(&bare).map(|_| ()),
-        Err(E_NO_REGISTRY),
-        "no rows_info in the image"
+    assert!(
+        dkrt_test_support::start_boxed::<Fx>(&bare).is_err(),
+        "no rows_info and no platform tables in the image"
     );
-    unsafe { image::PageTable.unbind() };
+    assert!(unsafe { !image::available(&bare) }, "nothing stays bound");
     let core = core_with_blocks(device);
     assert!(dkrt_test_support::start_boxed::<Fx>(&core).is_ok());
     assert!(
         unsafe { image::available(&FakeCore::new()) },
         "the table stays bound for the hooks"
+    );
+    unsafe { image::PageTable.unbind() };
+}
+
+/// A refused start leaves the state as it was: a first one binds nothing, and a later one (a reload of the file) keeps the table the live file's hooks read, word for word.
+#[test]
+fn a_refused_start_leaves_the_bound_table_as_it_was() {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let device = image::all_device_facts()[0].device;
+    // the image has the blocks of `rows_info` but not the platform tables the rows are opened from
+    let refusing = || {
+        let mut core = FakeCore::new();
+        core.device = device;
+        core.set_rows_blocks(&[
+            (1, 20, 16, 0xd1),
+            (2, KNOBS_FIRST, 24, 0x75),
+            (3, SEND_FIRST, 5, 0x75),
+        ]);
+        core
+    };
+    unsafe { image::PageTable.unbind() };
+    let before = unsafe { bound_words() };
+    assert!(dkrt_test_support::start_boxed::<Fx>(&refusing()).is_err());
+    assert_eq!(
+        unsafe { bound_words() },
+        before,
+        "first start refused: nothing bound"
+    );
+    assert!(unsafe { !image::available(&refusing()) });
+
+    let core = core_with_blocks(device);
+    let _live = dkrt_test_support::start_boxed::<Fx>(&core).expect("starts");
+    let bound = unsafe { bound_words() };
+    assert!(dkrt_test_support::start_boxed::<Fx>(&refusing()).is_err());
+    assert_eq!(
+        unsafe { bound_words() },
+        bound,
+        "second start refused: the live table is kept"
     );
     unsafe { image::PageTable.unbind() };
 }
