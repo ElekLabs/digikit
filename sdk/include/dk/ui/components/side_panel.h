@@ -29,7 +29,7 @@ typedef struct dk_side_panel_view {
     uint32_t count;           /**< the items in all */
     const uint8_t
         *checked;      /**< NULL: plain rows; else one flag per item and the rows are check rows */
-    uint32_t first;    /**< the first visible item; past the last page it clamps to it */
+    uint32_t first;    /**< the first visible item; past the last page it uses the last one */
     uint32_t selected; /**< the highlighted item; one that is not visible shows no highlight */
 } dk_side_panel_view;
 

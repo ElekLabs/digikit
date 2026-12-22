@@ -38,7 +38,7 @@
 
    Counting what is cut
    - A box made by `dk_canvas_sub_counted` adds to the `dk_clip_count` it is given:
-     the lit pixels it cuts (fills with colour 1, inversions, frames, the lit pixels of a blit or glyph),
+     the lit pixels it cuts (fills with `color` 1, inversions, frames, the lit pixels of a blit or glyph),
      and the visible characters it leaves out of a text (including the characters past the 32 of the cap).
    - A box made by `dk_canvas_sub` inside a counted box counts into the same record. The count holds every cut on the way.
    - The stories runner counts this way. It fails a showcase that cuts anything.
@@ -60,13 +60,14 @@ typedef struct dk_clip_count {
 
 /**
  * A box in a parent canvas. Make it with `dk_canvas_sub` or `dk_canvas_sub_counted`. Do not fill the members by hand.
- * The caller owns the value (on its stack). The box borrows `parent` and `cut`.
+ * The caller owns the value (on its stack). The box uses `parent` and `cut` but does not own them.
  */
 struct dk_sub_canvas {
     dk_canvas canvas;        /**< first member: the `self` of every call is a pointer to it */
-    const dk_canvas *parent; /**< the canvas the box draws on; borrowed */
+    const dk_canvas *parent; /**< the canvas the box draws on; the caller keeps it alive */
     int32_t x, y;            /**< the top-left pixel of the box in the coordinates of the parent */
-    dk_clip_count *cut;      /**< where this box counts what it cuts, or NULL; borrowed */
+    dk_clip_count
+        *cut; /**< where this box counts what it cuts, or NULL; the caller keeps it alive */
 };
 
 /* Limits of the box code. The largest coordinate used as given is DK_SUB_COORD_LIMIT: the arithmetic below cannot overflow with it. */
@@ -84,12 +85,12 @@ static inline int32_t dk_sub_coord(int32_t v)
                                     : v;
 }
 
-/* Adds `n` cut pixels to the count of the box, when it has one. One call counts at most 2^24 pixels. */
+/* Adds `n` cut pixels to the count of the box, when it has one. One call counts at most 0xffffff pixels (fewer than 2^24). */
 static inline void dk_sub_count_pixels(const dk_sub_canvas *s, int64_t n)
 {
     if (s->cut && n > 0)
         s->cut->pixels +=
-            n > 0xffffff ? 0xffffffu : (uint32_t)n; /* one cut is counted up to 2^24 pixels */
+            n > 0xffffff ? 0xffffffu : (uint32_t)n; /* one cut is counted up to 0xffffff pixels */
 }
 
 /**
@@ -434,12 +435,12 @@ static inline void dk_sub_glyph(const dk_canvas *self, const dk_glyph *g, uint32
 /**
  * Makes a box of `parent` at (x, y), `w` wide and `h` high, that counts what it cuts into `cut`.
  * A negative size counts as 0. Coordinates are limited by `dk_sub_coord`.
- * @param parent the canvas to draw on; the box borrows it
+ * @param parent the canvas to draw on; the box does not own it
  * @param x the left edge of the box in the parent
  * @param y the top row of the box in the parent
  * @param w the width
  * @param h the height
- * @param cut the record the box counts into; NULL for no counting. The box borrows it
+ * @param cut the record the box counts into; NULL for no counting. The box does not own it
  * @return the box, to be kept on the stack of the caller
  */
 static inline dk_sub_canvas dk_canvas_sub_counted(const dk_canvas *parent, int32_t x, int32_t y,
@@ -467,7 +468,7 @@ static inline dk_sub_canvas dk_canvas_sub_counted(const dk_canvas *parent, int32
 
 /**
  * Makes a box of `parent` at (x, y), `w` wide and `h` high. When `parent` is a counted box, the new box counts into the same record.
- * @param parent the canvas to draw on; the box borrows it
+ * @param parent the canvas to draw on; the box does not own it
  * @param x the left edge of the box in the parent
  * @param y the top row of the box in the parent
  * @param w the width

@@ -46,7 +46,7 @@ static inline dk_slot_style dk_slot_style_stock(void)
  * @param box the box to draw in
  * @param place where the cell sits in the box
  * @param icon the slot icon (`&dk_glyph_play_slot`); NULL draws nothing
- * @param slot the slot number; READY and MISSING show it, larger than 99 clamps
+ * @param slot the slot number; READY and MISSING show it, larger than 99 shows as 99
  * @param state what the slot holds
  * @param style the measurements; NULL for the stock style
  */

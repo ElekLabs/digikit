@@ -205,4 +205,9 @@ describe('enforced docs', () => {
     expect(enforcedMissing(check, ['dk/demo/']).length).toBe(check.missing.length);
     expect(enforcedMissing(check, ['dk/other/'])).toEqual([]);
   });
+
+  it('does not report the missing docs of an exempt header', () => {
+    const check = checkDocs([header()]);
+    expect(enforcedMissing(check, ['dk/demo/'], [check.missing[0].header])).toEqual([]);
+  });
 });

@@ -9,7 +9,7 @@
 
    Text
    - `text` draws with the stock UI font. y is the top row of the text. x is the left edge.
-   - The glyphs are ORed into the pixels that are there. To get a clean background, clear the area with `fill_rect` first.
+   - The glyphs are drawn over the pixels that are there: lit glyph pixels are set and the other pixels keep their value. To get a clean background, clear the area with `fill_rect` first.
    - `text_in` and `text_width_in` take a font. DK_FONT_SMALL is the stock UI font that `text` uses.
      DK_FONT_LARGE is the large ROM font. Its box is 15 rows high. It has A to Z, 0 to 9, the space and the symbols `~!@#$%^&()_+-=`.
      A device without the large font uses the small font to draw and to measure.
@@ -26,7 +26,7 @@
    Bitmaps
    - `blit` draws a 1-bit bitmap in the layout of <dk/design/glyph.h>. It has one uint32_t per column. Bit 31 is row 0.
      A set bit is a lit pixel. `blit` writes only the lit pixels. The other pixels keep their value.
-   - `glyph` draws frame `frame` of a `dk_glyph`. The call clamps `frame` to the last frame.
+   - `glyph` draws frame `frame` of a `dk_glyph`. If `frame` is too large, the call uses the last frame.
      <dk/design/glyph.h> `dk_glyph_frame_at` picks a frame from a value. x and y are the top-left pixel of the glyph.
    - `blit` and `glyph` clip to the canvas.
 
@@ -46,7 +46,7 @@
    - The layout of the struct is fixed: the width and the height, then ten calls (48 bytes on the ColdFire). The state of the provider follows it.
    - DO NOT COPY A dk_canvas. A copy has no provider state. A provider that reads a copy reads memory that is not its state (undefined behaviour).
      Use the canvas where the provider made it, and pass the pointer you received.
-   - The machines provider refuses a `self` that has no tag, on a best-effort basis. The tool-screen provider cannot tell.
+   - The machines provider refuses a `self` that has no tag, when it can; the tool-screen provider cannot check this. The tool-screen provider cannot tell.
    - The provider owns the canvas. The calls are valid only during `draw`.
      Do not keep the pointer. Do not call the functions from another callback. Callbacks run in the UI task. */
 #ifndef DK_CANVAS_H
@@ -76,7 +76,7 @@ struct dk_canvas {
     /** Draws the one-pixel outline of the rectangle with `color`. */
     void (*frame_rect)(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
                        int32_t color);
-    /** Returns the width in pixels of `text` drawn with `text`. Returns 0 for NULL. */
+    /** Returns the width in pixels of `text` drawn in the small font. Returns 0 for NULL. */
     int32_t (*text_width)(const dk_canvas *self, const char *text);
     /** Draws `text` in `font`: x is the left edge, y the top row of the glyph box. */
     void (*text_in)(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *text);
@@ -91,7 +91,7 @@ struct dk_canvas {
      * Returns the height of the glyph box of a font. A text drawn with `text_in` (or `text` for DK_FONT_SMALL) covers this many rows from its `y`.
      * @param self the canvas
      * @param font the font; any value except DK_FONT_LARGE means the small font
-     * @return the height in pixels (6 and 15 on the stock fonts); the same on every provider
+     * @return the height in pixels (DK_FONT_SMALL_HEIGHT or DK_FONT_LARGE_HEIGHT); the same on every provider
      */
     int32_t (*text_height_in)(const dk_canvas *self, dk_font font);
 };

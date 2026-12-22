@@ -1,6 +1,6 @@
 /* <dk/ui/layout/split.h>: divide a box into rows or columns. A box is any `dk_canvas` (a screen, a page, or a `dk_sub_canvas` of <dk/platform/sub_canvas.h>); the parts are
    written as boxes of it into an array the caller provides, in the box's own coordinates, and a component draws in each part through `&out[k].canvas`. Stateless plain C:
-   no allocation, no static state, no macro. The boxes borrow `box`; they must not outlive it (see <dk/platform/sub_canvas.h>).
+   no allocation, no static state, no macro. The boxes depend on `box`; they must not outlive it (see <dk/platform/sub_canvas.h>).
 
      dk_sub_canvas rows[3];
      dk_layout_rows(&screen, 3, 1, rows);   // three rows with one pixel between them

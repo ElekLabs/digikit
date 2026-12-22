@@ -2,7 +2,7 @@
    (stock 5) columns wide from its left edge: the strip is cleared, the inner columns are a dithered track (a checkerboard, the first inner column lit on the rows an even number above the
    bottom), and the thumb is a rectangle of the full width, cleared and outlined. `offset` is the first visible row, `visible` the rows that fit and `count` the rows in all. Nothing is
    drawn when `count` is not above `visible` (nothing to scroll; with `style->when_fits` the thumb is then the whole strip with no bottom edge, as the preset browser draws it, finding 210), or the box is lower than `style->min_height` (stock 3). The thumb is `visible / count` of the strip and sits at `offset /
-   count`, both rounded half up, with no minimum: a thumb that rounds to 0 rows draws 2, one of 1 row draws 1; an `offset` past the last page clamps to it. The box is the bar strip of
+   count`, both rounded half up, with no minimum: a thumb that rounds to 0 rows draws 2, one of 1 row draws 1; an `offset` past the last page uses the last one. The box is the bar strip of
    `dk_layout_list_area` (<dk/ui/layout/list_area.h>). */
 #ifndef DK_UI_COMPONENTS_SCROLLBAR_H
 #define DK_UI_COMPONENTS_SCROLLBAR_H
@@ -40,7 +40,7 @@ static inline dk_scrollbar_style dk_scrollbar_style_stock_narrow(void)
 /**
  * Draws the scroll bar in `c`, which is its box.
  * @param c the box; NULL or a canvas without the calls draws nothing
- * @param offset the first visible row; past the last page it clamps to it
+ * @param offset the first visible row; past the last page it uses the last one
  * @param visible the rows that fit
  * @param count the rows in all
  * @param style the measurements; NULL for the stock style

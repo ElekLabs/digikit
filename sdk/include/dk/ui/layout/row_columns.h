@@ -50,7 +50,7 @@ static inline int32_t dk_layout_widest_text(const dk_canvas *c, const char *cons
  * @param row the row's box (inset it first for the margins); NULL gives `count` boxes with no pixels that must not be drawn on
  * @param count the number of columns
  * @param spec `count` specs
- * @param out `count` boxes, borrowing `row`
+ * @param out `count` boxes, valid only while `row` lives
  */
 static inline void dk_layout_row_columns(const dk_canvas *row, uint32_t count,
                                          const dk_column_spec *spec, dk_sub_canvas *out)

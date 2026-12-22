@@ -50,7 +50,7 @@ static inline int32_t dk_align_half(int32_t space)
  * @param h the child's height
  * @param across DK_ALIGN_LEFT, DK_ALIGN_CENTER or DK_ALIGN_RIGHT
  * @param down DK_ALIGN_TOP, DK_ALIGN_MIDDLE or DK_ALIGN_BOTTOM
- * @return the child's box, borrowing `box`
+ * @return the child's box, valid only while `box` lives
  */
 static inline dk_sub_canvas dk_layout_place(const dk_canvas *box, int32_t w, int32_t h,
                                             dk_align_h across, dk_align_v down)
@@ -70,7 +70,7 @@ static inline dk_sub_canvas dk_layout_place(const dk_canvas *box, int32_t w, int
  * @param w the child's width
  * @param h the child's height
  * @param place where the child sits; an unknown value counts as DK_PLACE_CENTER
- * @return the child's box, borrowing `box`
+ * @return the child's box, valid only while `box` lives
  */
 static inline dk_sub_canvas dk_layout_place_at(const dk_canvas *box, int32_t w, int32_t h,
                                                dk_place place)

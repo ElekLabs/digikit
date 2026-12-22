@@ -48,8 +48,12 @@ export function isDocEnforced(
 }
 
 /** The missing docs that fail the check. */
-export function enforcedMissing(check: DocCheck, covered: readonly string[] = ENFORCED_DOC_PATHS): MissingDoc[] {
-  return check.missing.filter((m) => isDocEnforced(m.header, covered));
+export function enforcedMissing(
+  check: DocCheck,
+  covered: readonly string[] = ENFORCED_DOC_PATHS,
+  exempt: readonly string[] = EXEMPT_DOC_PATHS,
+): MissingDoc[] {
+  return check.missing.filter((m) => isDocEnforced(m.header, covered, exempt));
 }
 
 /** Counts the public symbols, lists those without a doc comment, and the `@param` names that match no parameter. */
