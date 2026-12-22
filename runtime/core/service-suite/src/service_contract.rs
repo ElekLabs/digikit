@@ -58,28 +58,22 @@ pub fn manifest_of(crate_dir: &str) -> ServiceManifest {
     ServiceManifest::read(std::path::Path::new(crate_dir)).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// One `#[test]` for each case of `service_cases::cases`: the one list of the names as identifiers, since a test function needs one. A name that `cases` does not have fails its own
-/// test (`run_case`).
+/// The one list of this suite's own cases (the contract's are `__dk_contract_cases!`), and what is made from the two lists: the `cases` of `service_cases` (`@vec`) and one `#[test]` for
+/// each case, a test function needing an identifier (the entry arm). A case is added here once; it is then a test and a case of `cases`.
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __dk_case_tests {
+    // the entry: the contract's names first
     ($fx:ty, $recipe:ident, $manifest:ident, $wiring:ident) => {
-        $crate::__dk_case_tests!(@each [$fx, $recipe, $manifest, $wiring]
-            declares_its_kinds
-            validates_its_fixtures_records
-            check_writes_nothing
-            reload_equivalence
-            another_module_is_untouched
-            a_refused_commit_leaves_nothing
-            reload_ten_times
-            leaves_no_residue
-            a_refusal_during_apply_leaves_nothing
-            settle_over_the_live_set_changes_nothing
-            teardown_refusal_leaves_no_residue
-            a_reload_that_ends_leaves_no_placeholder
-            a_live_unload_and_load_keeps_the_numbers
-            a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row
-            parked_values_belong_to_the_module_and_kit_that_left
+        $crate::__dk_contract_cases! { $crate::__dk_case_tests, @contract [$fx, $recipe, $manifest, $wiring] }
+    };
+    // the contract's names are here: the own names next
+    (@contract $ctx:tt ; $($c:ident)*) => {
+        $crate::__dk_case_tests! { @own $crate::__dk_case_tests, @each $ctx [$($c)*] }
+    };
+    // this suite's own cases
+    (@own $($cb:ident)::+, $($pre:tt)*) => {
+        $($cb)::+! { $($pre)* ;
             state_round_trip
             rows_after_stop
             loading_what_is_loaded_changes_nothing
@@ -89,14 +83,25 @@ macro_rules! __dk_case_tests {
             every_pool_is_empty_after_its_modules_leave
             a_hook_that_fires_inside_a_call_never_enters_the_owner
             the_kinds_match_the_manifest
-        );
+        }
     };
-    (@each [$fx:ty, $recipe:ident, $manifest:ident, $wiring:ident] $($case:ident)*) => {
+    // the cases of `service_cases::cases` for the recipe `$r`
+    (@vec $r:ty ; $($o:ident)*) => {
+        ::std::vec![$((stringify!($o), ::std::boxed::Box::new($o::<$r> as fn(&$crate::ServiceRun)) as $crate::Case)),*]
+    };
+    (@each [$fx:ty, $recipe:ident, $manifest:ident, $wiring:ident] [$($c:ident)*] ; $($o:ident)*) => {
         $(
             #[test]
-            fn $case() {
-                let applied = $crate::run_case::<$fx, $recipe>(stringify!($case), $manifest(), $wiring());
-                ::std::println!("{}", applied.report(stringify!($case)));
+            fn $c() {
+                let applied = $crate::run_case::<$fx, $recipe>(stringify!($c), $manifest(), $wiring());
+                ::std::println!("{}", applied.report(stringify!($c)));
+            }
+        )*
+        $(
+            #[test]
+            fn $o() {
+                let applied = $crate::run_case::<$fx, $recipe>(stringify!($o), $manifest(), $wiring());
+                ::std::println!("{}", applied.report(stringify!($o)));
             }
         )*
     };

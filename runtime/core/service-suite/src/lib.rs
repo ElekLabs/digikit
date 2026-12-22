@@ -23,6 +23,7 @@ mod service_run;
 // everything a fixture names, so that it imports from this crate only
 #[doc(hidden)]
 pub use dkrt_abi::keys::KeysCopy;
+pub use dkrt_test_support::__dk_contract_cases;
 pub use dkrt_test_support::contract::{Dsp, Init, Late, Module, ParkedKnobs, Rows};
 pub use dkrt_test_support::{subject, FakeCore, Recipe, RowBuilder};
 pub use part_probe::{Probe, RowParts};

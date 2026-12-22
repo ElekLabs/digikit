@@ -27,55 +27,38 @@ pub fn locked() -> MutexGuard<'static, ()> {
     SUITE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The cases of the contract (docs/plans/extension-model.md 3.5) for the subject `S`, each with its name: the one list, run by [`run`] and by the shared suite.
-pub fn cases<S: Subject>() -> [(&'static str, fn(&Fixture)); 15] {
-    [
-        ("declares_its_kinds", declares_its_kinds::<S>),
-        (
-            "validates_its_fixtures_records",
-            validates_its_fixtures_records::<S>,
-        ),
-        ("check_writes_nothing", check_writes_nothing::<S>),
-        ("reload_equivalence", reload_equivalence::<S>),
-        (
-            "another_module_is_untouched",
-            another_module_is_untouched::<S>,
-        ),
-        (
-            "a_refused_commit_leaves_nothing",
-            a_refused_commit_leaves_nothing::<S>,
-        ),
-        ("reload_ten_times", reload_ten_times::<S>),
-        ("leaves_no_residue", leaves_no_residue::<S>),
-        (
-            "a_refusal_during_apply_leaves_nothing",
-            a_refusal_during_apply_leaves_nothing::<S>,
-        ),
-        (
-            "settle_over_the_live_set_changes_nothing",
-            settle_over_the_live_set_changes_nothing::<S>,
-        ),
-        (
-            "teardown_refusal_leaves_no_residue",
-            teardown_refusal_leaves_no_residue::<S>,
-        ),
-        (
-            "a_reload_that_ends_leaves_no_placeholder",
-            a_reload_that_ends_leaves_no_placeholder::<S>,
-        ),
-        (
-            "a_live_unload_and_load_keeps_the_numbers",
-            a_live_unload_and_load_keeps_the_numbers::<S>,
-        ),
-        (
-            "a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row",
-            a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row::<S>,
-        ),
-        (
-            "parked_values_belong_to_the_module_and_kit_that_left",
-            parked_values_belong_to_the_module_and_kit_that_left::<S>,
-        ),
-    ]
+/// The one list of the contract's cases (docs/plans/extension-model.md 3.5), by name. `__dk_contract_cases!(path::to::macro, prefix tokens)` calls that macro with the prefix, a `;` and
+/// the names; `cases` and the service suite's `#[test]` functions are made from it, so a case is in both or in neither.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __dk_contract_cases {
+    (@vec $s:ty ; $($n:ident)*) => {
+        ::std::vec![$((stringify!($n), $crate::contract::$n::<$s> as fn(&$crate::contract::Fixture))),*]
+    };
+    ($($cb:ident)::+, $($pre:tt)*) => {
+        $($cb)::+! { $($pre)* ;
+            declares_its_kinds
+            validates_its_fixtures_records
+            check_writes_nothing
+            reload_equivalence
+            another_module_is_untouched
+            a_refused_commit_leaves_nothing
+            reload_ten_times
+            leaves_no_residue
+            a_refusal_during_apply_leaves_nothing
+            settle_over_the_live_set_changes_nothing
+            teardown_refusal_leaves_no_residue
+            a_reload_that_ends_leaves_no_placeholder
+            a_live_unload_and_load_keeps_the_numbers
+            a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row
+            parked_values_belong_to_the_module_and_kit_that_left
+        }
+    };
+}
+
+/// The cases of the contract for the subject `S`, each with its name: run by [`run`] and by the shared suite.
+pub fn cases<S: Subject>() -> Vec<(&'static str, fn(&Fixture))> {
+    crate::__dk_contract_cases!(crate::__dk_contract_cases, @vec S)
 }
 
 /// The cases of the contract for the subject `S` on the profile of `f`.

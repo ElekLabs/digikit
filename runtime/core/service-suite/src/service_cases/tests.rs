@@ -85,7 +85,7 @@ fn a_full_pool_that_refuses_under_another_name_is_seen() {
             Fault::FullAnswersOtherCode,
             Shape::TABLE
         ),
-        "toy (dt2): the pool `rows` (toy_rows) is full, and the load answered -5, which does not say so (one of [-14])"
+        "toy (dt2): the pool `rows` (toy_rows) is full, and the load answered -5, which does not say so (one of [-14, -24, -25])"
     );
 }
 
