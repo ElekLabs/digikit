@@ -13,8 +13,8 @@ export interface ExpectedImage {
 }
 
 /**
- * RESTART, wait for the boot (the log: BOOT_START, then FW_READY), then report what MODULES lists (the names, and the entries as the device sent them). Which modules were expected, and which of them failed, is the caller's: see `addToBootSelection`.
- * A restart counts only as a new boot: with the debug log, the new boot's own events; without it, a changed INFO boot report (`requireBootEvidence` against the report read before the RESTART), so a port that stays listed or an old image that answers again proves nothing.
+ * RESTART, wait for the boot (a changed INFO boot report), then report what MODULES lists (the names, and the entries as the device sent them). Which modules were expected, and which of them failed, is the caller's: see `addToBootSelection`.
+ * A restart counts only as a new boot: a changed INFO boot report (`requireBootEvidence` against the report read before the RESTART), never the debug log, which the app edition lacks, so a port that stays listed or an old image that answers again proves nothing.
  * INFO after the boot must report the image id and runtime version read before (or those the caller names in `opts.expect`).
  * The waits run on the session's clock (`DkSession.waitForRestart`): no timer of its own.
  */

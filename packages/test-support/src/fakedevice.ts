@@ -67,6 +67,8 @@ export class FakeDevice implements DkTransport {
   }; // the live job RELOAD_STATE reports
   jobPolls = 1; // RELOAD_STATE answers phase 1 (running) this many times before the finished job
   jobResult = 0; // the result the next live job ends with (0 ok; else the job fails and the module stays as it was)
+  bootReports = false; // INFO carries the resident core's boot report (counter of the boots so far, stable only on the first), as a runtime does; a restart is judged from it
+  boots = 1;
   pending = 0; // after a RESTART: requests that are still answered by the old boot before the reset
   reply(cmd: number, seq: number, status: number, body: Uint8Array = new Uint8Array()): Uint8Array {
     const packed = encode8in7(concat(Uint8Array.of(status & 255), body));
@@ -106,7 +108,27 @@ export class FakeDevice implements DkTransport {
     if (r) this.queue.push(r);
     if (this.pending > 0 && cmd !== CMD.RESTART && --this.pending === 0) this.silent = 2; // the guest is resetting: two requests get no answer
   }
+  /** INFO's tail after the caps: image id, ABI, firmware id, card sectors and state, the empty card guard, then the DKB1 boot report. */
+  private bootReportBytes(): Uint8Array {
+    return concat(
+      this.imageId ? [] : new Uint8Array(8),
+      this.imageId && this.svcAbi !== null ? [] : be32(0),
+      this.imageId && this.svcAbi !== null && this.fwId ? [] : new Uint8Array(8),
+      be32(0),
+      be32(0),
+      new Uint8Array(24),
+      be32(0x444b4231),
+      be32(1),
+      be32(this.boots),
+      be32(0),
+      be32(0),
+      be32(this.boots === 1 ? 1 : 0),
+      be32(0),
+      be32(0),
+    );
+  }
   boot(): void {
+    this.boots++;
     this.log = bootLog();
   }
   async recv(_timeoutMs?: number): Promise<Uint8Array | null> {
@@ -141,6 +163,7 @@ export class FakeDevice implements DkTransport {
             this.imageId ? Uint8Array.from(Buffer.from(this.imageId, 'hex')) : [],
             this.imageId && this.svcAbi !== null ? be32(this.svcAbi) : [],
             this.imageId && this.svcAbi !== null && this.fwId ? Uint8Array.from(Buffer.from(this.fwId, 'hex')) : [],
+            this.bootReports ? this.bootReportBytes() : [],
           ),
         );
       }

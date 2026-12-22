@@ -15,7 +15,6 @@ struct Target {
     broken_verify: bool,
     first_verify_error: Option<Status>,
     verify_error: Option<Status>,
-    log_page: Vec<u8>,
     boot_seen: bool,
     proof_required: bool,
     confirm_called: bool,
@@ -32,7 +31,6 @@ impl Target {
             broken_verify: false,
             first_verify_error: None,
             verify_error: None,
-            log_page: vec![],
             boot_seen: false,
             proof_required: false,
             confirm_called: false,
@@ -69,7 +67,6 @@ impl Transport for &mut Target {
                 None if self.broken_verify => reply(Status::Ok, &[0; 32]),
                 None => self.store.handle(bytes).unwrap(),
             },
-            SVC_LOG => reply(Status::Ok, &self.log_page),
             CMD_RETRY | CMD_RESTART => reply(Status::Ok, &[]),
             _ => self.store.handle(bytes).unwrap(),
         };
@@ -316,36 +313,19 @@ fn midi_boot(report: Option<BootReport>) -> MidiBoot {
     MidiBoot {
         endpoint: None,
         port_disappeared: false,
-        log: None,
         report,
     }
 }
 
 #[test]
-fn midi_boot_proof_requires_the_endpoint_to_return_or_a_changed_boot_log() {
-    let mut target = Target::new(Status::Ok, 0);
-    let mut event = [0; 32];
-    event[..4].copy_from_slice(&1u32.to_be_bytes());
-    event[8..10].copy_from_slice(&BOOT_START.to_be_bytes());
-    target.log_page = vec![0, 0, 0, 1, 0, 0, 0, 1, 1];
-    target.log_page.extend_from_slice(&event);
-    let mut session = Session::new(&mut target);
-    let log = log_boot_start(&mut session);
-    assert_eq!(log, Some(event));
+fn midi_boot_proof_requires_the_endpoint_to_return_or_a_later_boot_report() {
     let mut boot = midi_boot(None);
-    boot.log = log;
-    assert!(!boot.ready(None, None, None));
-    assert!(!boot.ready(Some(true), log, None));
-
-    session.transport.log_page[40] = 1;
-    assert!(boot.ready(Some(true), log_boot_start(&mut session), None));
-    session.transport.log_page.pop();
-    assert!(!boot.ready(Some(true), log_boot_start(&mut session), None));
-
+    assert!(!boot.ready(None, None));
+    assert!(!boot.ready(Some(true), None));
     boot.port_disappeared = true;
-    assert!(!boot.ready(Some(false), None, None));
-    assert!(!boot.ready(None, None, None));
-    assert!(boot.ready(Some(true), None, None));
+    assert!(!boot.ready(Some(false), None));
+    assert!(!boot.ready(None, None));
+    assert!(boot.ready(Some(true), None));
 }
 
 #[test]
@@ -353,14 +333,14 @@ fn an_old_boot_answering_after_a_spurious_timeout_is_not_a_restart() {
     // a dropped INFO changes nothing the proof reads: the old boot answers with its own report
     let old = boot_report(7, true);
     let boot = midi_boot(Some(old));
-    assert!(!boot.ready(Some(true), None, Some(old)));
-    assert!(!boot.ready(Some(true), None, None));
+    assert!(!boot.ready(Some(true), Some(old)));
+    assert!(!boot.ready(Some(true), None));
 }
 
 #[test]
 fn a_changed_boot_report_is_a_restart_whether_or_not_the_device_went_silent_first() {
     // after silence (the port stayed listed), and without any (a fast boot): the new boot is not yet stable
     let boot = midi_boot(Some(boot_report(7, true)));
-    assert!(boot.ready(Some(true), None, Some(boot_report(7, false))));
-    assert!(boot.ready(Some(true), None, Some(boot_report(8, false))));
+    assert!(boot.ready(Some(true), Some(boot_report(7, false))));
+    assert!(boot.ready(Some(true), Some(boot_report(8, false))));
 }

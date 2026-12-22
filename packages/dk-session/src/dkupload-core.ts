@@ -851,9 +851,9 @@ export interface BootWaitOptions {
    * where the firmware may never reach its UI loop. `waitForRestart` always waits for 'ready'.
    */
   until?: 'boot' | 'ready';
-  /** Require fresh boot events. An INFO reply after a missed probe is insufficient. */
+  /** Judge the new boot from the INFO boot report alone, never from the debug log. An INFO reply after a missed probe is insufficient. */
   requireBootEvidence?: boolean;
-  /** The INFO boot report read before the restart: the baseline `requireBootEvidence` compares with when the device has no debug log. */
+  /** The INFO boot report read before the restart: the baseline `requireBootEvidence` compares with. */
   bootBefore?: DkBootReport;
 }
 
@@ -2188,12 +2188,12 @@ export class DkSession {
   }
 
   /**
-   * After `restart()`: wait until the device has booted again and its UI loop runs. With the debug module loaded a reboot is seen in the log: the old
+   * After `restart()`: wait until the device has booted again and its UI loop runs. With `opts.requireBootEvidence` (a restart or a flash: the runtime core alone decides, the debug module is developer-only and its log is never read) the INFO boot report must change, see below. Otherwise, with the debug module loaded a reboot is seen in the log: the old
    * boot's log holds the RESTART request (an UPLOAD event whose first argument is the command), the new boot's log starts with BOOT_START and never saw
    * it; then FW_READY (first UI-loop pass, the stock MidiRpc service answers). A runtime older than FW_READY logs only UI_FIRST: FW_READY_GRACE_MS of
    * clock time after UI_FIRST without FW_READY ends the wait. `opts.until: 'boot'` ends the wait at BOOT_START instead (a test of a crash, a fault or the boot itself). Without the
    * log (INFO has no LOG capability) the device is taken as booted when it answers again after a failed read (the port is silent while it resets); with
-   * `opts.requireBootEvidence` it must show a new boot in the INFO boot report instead (a changed counter, or the stable flag gone; an answer after a silent first probe
+   * `opts.requireBootEvidence`, on every device, it must show a new boot in the INFO boot report instead (a changed counter, or the stable flag gone; an answer after a silent first probe
    * counts when the report is not stable yet). Every request goes through `probe` (2 s emulated on the emulator, 1 s on hardware), so a request lost while the device resets costs one probe, not
    * `timeoutMs` of the session. Time is the session clock (`timeoutMs` in its ms; default `wallClock`).
    * `opts.signal` cancels the wait; `opts.stillBooting()` extends the deadline.
@@ -2256,7 +2256,7 @@ export class DkSession {
       if (elapsed >= timeoutMs) break;
       try {
         const info = await this.probe((q) => this.info(q), quick);
-        if (hasCap(info, 'LOG')) {
+        if (!opts.requireBootEvidence && hasCap(info, 'LOG')) {
           if (cursor === null) {
             cursor = new LogCursor(
               { logPage: (from, q) => this.logPage(from, q) },
@@ -2288,9 +2288,9 @@ export class DkSession {
             last = 'the new boot has not reached its UI loop';
           } else last = 'the old boot still runs';
         } else if (opts.requireBootEvidence) {
-          // Without the debug module the boot report of INFO is the evidence (counter, stable flag, boot level and selection sequence, see `bootChanged`).
+          // The boot report of INFO is the evidence (counter, stable flag, boot level and selection sequence, see `bootChanged`), with or without the debug module: the log is never read.
           const now = info.boot;
-          if (now === undefined) last = 'INFO answered without a boot log or a boot report';
+          if (now === undefined) last = 'INFO answered without a boot report';
           else if (before === undefined && !silent) {
             before = now;
             last = 'the old boot still runs';
@@ -2332,23 +2332,3 @@ function bootChanged(before: DkBootReport, now: DkBootReport): boolean {
 export const HEADER_BYTES = 0xa0;
 /** The most bytes one READ returns. */
 export { READ_MAX };
-
-/**
- * Has the device booted since its RESTART was answered? True: this log has no RESTART request (a new boot, with BOOT_START); false: the
- * old boot still runs or nothing booted. Throws `DkError` kind "refused" when the runtime refused the restart.
- */
-export function restarted(events: DkLogEvent[]): boolean {
-  let asked = false;
-  for (const e of events) {
-    if (e.kind === LOG_KIND.UPLOAD && e.args[0] === GCMD.RESTART) {
-      if ((e.flags & 1) !== 0 && e.args[1] !== 0)
-        throw new DkError({
-          error: `the runtime refused the restart (status ${e.args[1]! | 0}; a card transfer is in flight, try again)`,
-          kind: 'refused',
-        });
-      asked = true;
-    }
-  }
-  if (asked) return false;
-  return events.some((e) => e.kind === LOG_KIND.BOOT_START);
-}

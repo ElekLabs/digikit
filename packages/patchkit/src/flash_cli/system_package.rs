@@ -1,10 +1,7 @@
 //! The CLI system package installer, over the same MIDI and emulator links as flash.
 
 use super::{Emu, EmuRpcLink, INSTR_PER_MS, MidiLink, find_port, is_patched, open, out_names};
-use dkrt_sdk::logk::BOOT_START;
-use dkrt_sdk::proto::{
-    CAP_FOLDERS, CAP_LOG, CAP_MODULES, CMD_MODULES, CMD_RESTART, CMD_RETRY, SVC_LOG,
-};
+use dkrt_sdk::proto::{CAP_FOLDERS, CAP_MODULES, CMD_MODULES, CMD_RESTART, CMD_RETRY};
 use dkupload::{BootReport, Error as UploadError, Info, Session, Status, Transport, file_hash};
 use patchkit::error::{Error, Result};
 use patchkit::flash::Prepared;
@@ -318,7 +315,6 @@ struct Midi<'a> {
 struct MidiBoot {
     endpoint: Option<(midir::MidiOutput, String)>,
     port_disappeared: bool,
-    log: Option<[u8; 32]>,
     /// The INFO boot report read before the restart. Silence is no evidence: an INFO
     /// that went unanswered while the old boot still ran would count, and the old boot
     /// answers the identity check too. Hosts that keep the port listed during the
@@ -327,29 +323,13 @@ struct MidiBoot {
 }
 
 impl MidiBoot {
-    fn ready(
-        &self,
-        port_present: Option<bool>,
-        current_log: Option<[u8; 32]>,
-        current_report: Option<BootReport>,
-    ) -> bool {
+    /// A new boot: the port left the list and came back, or the boot report is later
+    /// than the one read before. The runtime core's INFO alone decides; the debug
+    /// module's log is developer-only and is never read.
+    fn ready(&self, port_present: Option<bool>, current_report: Option<BootReport>) -> bool {
         (self.port_disappeared && port_present == Some(true))
-            || matches!((self.log, current_log), (Some(old), Some(new)) if old != new)
             || matches!((self.report, current_report), (Some(old), Some(new)) if new.is_later_than(&old))
     }
-}
-
-fn log_boot_start(session: &mut Session<impl Transport>) -> Option<[u8; 32]> {
-    let page = session.request(SVC_LOG, &0u32.to_be_bytes()).ok()?;
-    let count = usize::from(*page.get(8)?);
-    if count == 0 || page.len() != 9 + 32 * count {
-        return None;
-    }
-    let first = &page[9..41];
-    // Sequence 1 is the boot event. Its arguments include the card's boot record
-    // sequence and counter, as used by dk-session's LogCursor.
-    (first[..4] == 1u32.to_be_bytes() && first[8..10] == BOOT_START.to_be_bytes())
-        .then(|| first.try_into().expect("32-byte event"))
 }
 
 impl<'a> Midi<'a> {
@@ -445,16 +425,11 @@ impl PackageTransport for Midi<'_> {
             });
             let (timeout, retries) = (session.timeout, session.retries);
             quick_probes(session);
-            let log = initial
-                .has_cap(CAP_LOG)
-                .then(|| log_boot_start(session))
-                .flatten();
             session.timeout = timeout;
             session.retries = retries;
             session.transport.boot = Some(MidiBoot {
                 endpoint,
                 port_disappeared: false,
-                log,
                 report: initial.boot,
             });
         }
@@ -466,16 +441,10 @@ impl PackageTransport for Midi<'_> {
             session,
             identity,
             |s, info, port_present| {
-                let should_read_log = s.transport.boot.as_ref().is_some_and(|boot| {
-                    boot.log.is_some()
-                        && !boot.ready(port_present, None, info.boot)
-                        && info.has_cap(CAP_LOG)
-                });
-                let log = should_read_log.then(|| log_boot_start(s)).flatten();
                 Ok(s.transport
                     .boot
                     .as_ref()
-                    .is_some_and(|boot| boot.ready(port_present, log, info.boot)))
+                    .is_some_and(|boot| boot.ready(port_present, info.boot)))
             },
             "a new boot",
         );
