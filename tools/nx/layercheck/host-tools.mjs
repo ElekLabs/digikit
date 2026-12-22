@@ -8,7 +8,7 @@ import { workspaceMembers } from '../cargo-members.mjs';
 import { lineOf, violation } from './violation.mjs';
 
 /** The convention: a workspace package whose name ends in `-tools` is a host-tools package (the tree names it, no list). */
-const isHostTools = (root, folder) => String(read(root, join(folder, 'Cargo.toml')).package?.name).endsWith('-tools');
+const isHostTools = (root, folder) => String(read(root, join(folder, 'Cargo.toml')).package.name).endsWith('-tools');
 
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
