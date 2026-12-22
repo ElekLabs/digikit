@@ -56,8 +56,11 @@ macro_rules! __dk_contract_cases {
     };
 }
 
+/// A case of the contract with its name.
+pub type NamedCase = (&'static str, fn(&Fixture));
+
 /// The cases of the contract for the subject `S`, each with its name: run by [`run`] and by the shared suite.
-pub fn cases<S: Subject>() -> Vec<(&'static str, fn(&Fixture))> {
+pub fn cases<S: Subject>() -> Vec<NamedCase> {
     crate::__dk_contract_cases!(crate::__dk_contract_cases, @vec S)
 }
 

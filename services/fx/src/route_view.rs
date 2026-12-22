@@ -85,5 +85,11 @@ pub fn describe<C: CoreApi>(core: &C, owner: u8, out: &mut WordSink) {
     }
 }
 
+impl Default for RouteView {
+    fn default() -> RouteView {
+        RouteView::new()
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -64,7 +64,7 @@ fn a_send_only_effect_in_an_image_without_a_send_page_is_refused_and_logged_as_a
     let core = FakeCore::new();
     let mut effect = effect(1, b"mod1", ROUTE_SEND, ROUTE_SEND, false);
     let mut sends: std::boxed::Box<Sends> = std::boxed::Box::new(unsafe { core::mem::zeroed() });
-    let r = unsafe { sends.lease(&core, 1, &mut effect, b"TAB\0".as_ptr()) };
+    let r = unsafe { sends.lease(&core, 1, &mut effect, c"TAB".as_ptr().cast()) };
     assert_eq!(r, dkrt_sdk::E_PLAN_FIT);
     let said: std::vec::Vec<_> = core
         .calls()
