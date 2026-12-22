@@ -1,4 +1,4 @@
-//! `patchkit service-check`: the layout, the one exported entry and the declarations against the manifest of a service crate.
+//! `patchkit-tools service-check`: the layout, the one exported entry and the declarations against the manifest of a service crate.
 //! The good case is the real template (`sdk/templates/service`), the bad ones are that template broken one way each.
 
 use patchkit_tools::svccheck::check;

@@ -1,4 +1,4 @@
-//! `patchkit imports` and `patchkit coverage`: which SDK imports the packed modules link, and which `[[import]]` entries of sdk/decl no module links.
+//! `patchkit-tools imports` and `patchkit-tools coverage`: which SDK imports the packed modules link, and which `[[import]]` entries of sdk/decl no module links.
 //!
 //! A `.dkm` records one thing about the SDK surface it uses: its import table (`Dkm::imports`, the undefined symbols of its ColdFire object, resolved by
 //! the runtime at load). The builder calls of `init` (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, `dk_fx_set_routes`, ...) are
@@ -207,11 +207,11 @@ fn load(paths: &[&String]) -> Result<Vec<(String, String, Vec<String>)>> {
         .collect()
 }
 
-/// `patchkit imports [--json] FILE.dkm...`
+/// `patchkit-tools imports [--json] FILE.dkm...`
 pub fn run_imports(rest: &[String]) -> Result<()> {
     let paths = files(rest);
     if paths.is_empty() {
-        return Err(err!("usage: patchkit imports [--json] FILE.dkm..."));
+        return Err(err!("usage: patchkit-tools imports [--json] FILE.dkm..."));
     }
     let mods = load(&paths)?;
     if rest.iter().any(|a| a == "--json") {
@@ -247,10 +247,10 @@ fn is_service_link_name(n: &str) -> bool {
     SERVICE_LINK_PREFIXES.iter().any(|p| n.starts_with(p)) || SERVICE_LINK_NAMES.contains(&n)
 }
 
-/// `patchkit coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...`; exit 1 (an error) when an import is uncovered.
+/// `patchkit-tools coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...`; exit 1 (an error) when an import is uncovered.
 pub fn run_coverage(rest: &[String]) -> Result<()> {
     let sdk_path = flag(rest, "--sdk").ok_or_else(|| {
-        err!("usage: patchkit coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...")
+        err!("usage: patchkit-tools coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...")
     })?;
     let sdk = sdk_imports(
         &patchkit::sdkgen::decl::Decl::read_tables(std::path::Path::new(&sdk_path))?.text()?,

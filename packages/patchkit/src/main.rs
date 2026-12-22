@@ -61,7 +61,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          counts as listed); exit 1 on a difference
   dkm-identity BEFORE_DIR AFTER_DIR      do two sets of .dkm (patchkit pack-all) differ only in the header table? (image, relocs, imports, DSP section compared)
   fit     --json -                       the fit rule (dkrt-fit): {caps, needs, empty?} on stdin -> {each, set, line}; exit 1 on a bad request
-  records --json FILE|-                  the decoded records (counts, params, machines, pages, effects, and `problems`) of a committed record block
+  records --json FILE|-                  the decoded records (counts, params, machines, pages, effects) of a committed record block
   needs   [--json] FILE.dkm...           what a load of each file takes (arena, DSP area, rows), inferred from its contents; `-` reads stdin;
                                          --json: one object, file -> the needs or {\"error\": text}; exit 1 when a file has none
   decode  --json FILE|-...               the header and the header table of each .dkm/.dks/port file (or of a prefix that holds them): one object, file -> {name, role, group, table, ...}\n                                         or {\"error\": text}; exit 1 when a file is not of the format

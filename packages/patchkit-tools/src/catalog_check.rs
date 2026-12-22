@@ -1,4 +1,4 @@
-//! Whole-repository consistency checks that `patchkit catalog-check` runs after the manifests are read. Each one used to be a Rust test over the
+//! Whole-repository consistency checks that `patchkit-tools catalog-check` runs after the manifests are read. Each one used to be a Rust test over the
 //! repository; they are gate commands now, because they check committed sources against each other and not the behaviour of the code.
 //!
 //! - [`core_generation`]: generating the files of the core modules from the explicit catalog of their manifests gives the files of a full scan.

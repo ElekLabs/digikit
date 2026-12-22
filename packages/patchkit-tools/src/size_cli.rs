@@ -1,4 +1,4 @@
-//! `patchkit size`: the size gate of the runtime work (docs/PATCHING.md "Size gate").
+//! `patchkit-tools size`: the size gate of the runtime work (docs/PATCHING.md "Size gate").
 //!
 //! Per device: the stored container of a patch set and of `core/runtime` with its `requires`, against the port's `container_max`
 //! (measured without the flash cap, so an image over the limit still gets a number), and the saving of dropping each module of
@@ -14,7 +14,7 @@ use patchkit::port::Registry;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: patchkit size [--set NAME] [--device SHORT,...] [--firmware FILE]... [--no-drop-one]
+const USAGE: &str = "usage: patchkit-tools size [--set NAME] [--device SHORT,...] [--firmware FILE]... [--no-drop-one]
                      [--runtime-object FILE] [--package-object FILE] [--top N] [--json] [--baseline FILE] [--write-baseline FILE]
   --device filters by the device short name (`short` in devices/*.toml), also for --firmware files; --help prints this text";
 

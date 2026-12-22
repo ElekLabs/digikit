@@ -1,4 +1,4 @@
-//! `patchkit service-check DIR... [--sdk sdk/decl]`: the structure check of a service crate (`module:check service/NAME`).
+//! `patchkit-tools service-check DIR... [--sdk sdk/decl]`: the structure check of a service crate (`module:check service/NAME`).
 //!
 //! A service is a crate `services/NAME` with one layout (docs/plans/runtime-and-services.md 5.12, R12-1). The check reads the sources and
 //! `sdk/decl`; it builds nothing and runs nothing. It reports every problem, one line each, and the exit status is 1 when there is one.
@@ -1201,7 +1201,7 @@ pub fn check_with_root(dir: &Path, sdk: &Path, root: &Path) -> Result<Vec<String
     Ok(out)
 }
 
-/// `patchkit service-check DIR... [--sdk DIR]`.
+/// `patchkit-tools service-check DIR... [--sdk DIR]`.
 pub fn run(args: &[String]) -> Result<()> {
     let mut dirs = vec![];
     let mut sdk = PathBuf::from(patchkit::sdkgen::decl::DIR);
@@ -1220,7 +1220,7 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     if dirs.is_empty() {
         return Err(err!(
-            "usage: patchkit service-check DIR... [--sdk sdk/decl]"
+            "usage: patchkit-tools service-check DIR... [--sdk sdk/decl]"
         ));
     }
     let mut bad = 0;

@@ -1,6 +1,6 @@
 //! `patchkit records --json FILE|-`: the records of a module's committed record block, decoded.
 //!
-//! The rule of each record kind's owning service over the block is `patchkit-tools records` (it takes the service crates; `patchkit` does not).
+//! The rule of each record kind's owning service over the block is `patchkit-tools records --problems` (it takes the service crates; `patchkit` does not).
 //!
 //! The block is in the format of the register table (`register::Register::parse`). `module:check` and conformance read it from the
 //! emulated device (the runtime's `MODULE_COMMIT` event gives its address and size) and take the counts for `[uses]`, the parameter

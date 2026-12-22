@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 const STORE_PATH: &str = "digikit/system.dksp";
 const BOOT_TIMEOUT: Duration = Duration::from_secs(90);
-const USAGE: &str = "usage: patchkit syspkg install [FILE.dksp] (--port NAME | --emulator SOCKET)
+const USAGE: &str = "usage: patchkit-tools syspkg install [FILE.dksp] (--port NAME | --emulator SOCKET)
   Recover module support on a core-only runtime from the same build.
   Omit FILE.dksp to use the package linked from this checkout.";
 
@@ -106,7 +106,7 @@ pub(super) fn after_emu_flash(
 
 fn after_flash(result: Result<()>) -> Result<()> {
     result.map_err(|e| Error(format!(
-        "firmware flash verified, but system package setup failed: {e}\n         If the target boots in core-only mode, use patchkit syspkg install to recover module support."
+        "firmware flash verified, but system package setup failed: {e}\n         If the target boots in core-only mode, use patchkit-tools syspkg install to recover module support."
     )))
 }
 

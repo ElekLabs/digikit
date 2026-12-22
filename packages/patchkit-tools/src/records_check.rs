@@ -1,4 +1,4 @@
-//! `patchkit-tools records --check FILE|-` and `--problems FILE|-`: the rule of each record kind's owning service over a record block
+//! `patchkit-tools records --problems FILE|-`: the rule of each record kind's owning service over a record block
 //! (`record_rules`). The decoder of the block is `patchkit records --json`; the rule needs the service crates, which `patchkit` does not link.
 
 use crate::record_rules;
@@ -53,7 +53,7 @@ pub fn block_problems(bytes: &[u8]) -> Result<Vec<String>> {
     Ok(out)
 }
 
-const USAGE: &str = "usage: patchkit-tools records (--check | --problems) FILE|-";
+const USAGE: &str = "usage: patchkit-tools records --problems FILE|-";
 
 /// The subcommand: arguments after `records`.
 pub fn run(rest: &[String]) -> Result<()> {
@@ -61,19 +61,9 @@ pub fn run(rest: &[String]) -> Result<()> {
     let [f] = files.as_slice() else {
         return Err(Error(USAGE.into()));
     };
-    let problems = block_problems(&read_block(f)?)?;
-    if rest.iter().any(|a| a == "--problems") {
-        println!("{}", serde_json::json!(problems));
-    } else if rest.iter().any(|a| a == "--check") {
-        if !problems.is_empty() {
-            return Err(Error(format!(
-                "the records are refused:\n  {}",
-                problems.join("\n  ")
-            )));
-        }
-        println!("records ok");
-    } else {
+    if !rest.iter().any(|a| a == "--problems") {
         return Err(Error(USAGE.into()));
     }
+    println!("{}", serde_json::json!(block_problems(&read_block(f)?)?));
     Ok(())
 }
