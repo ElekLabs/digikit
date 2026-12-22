@@ -1,6 +1,8 @@
 //! What the service reads of the firmware: the `MmcFs` object's slot records and the byte of the current slot.
 #[cfg(target_arch = "m68k")]
 use core::ptr::{addr_of, read_volatile};
+#[cfg(target_arch = "m68k")]
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_project::engine::ListingLayout;
 
 /// `MmcFs *f(void)` of the firmware (`cf.project.fn.mmcfs`); 0 on a host build and when the port has no such name.
@@ -45,11 +47,11 @@ pub(super) fn firmware_slot() -> Option<u32> {
     }
     // SAFETY: the address is the firmware's variable, resolved by the port file; 0 when the port marks it absent.
     unsafe {
-        let at = core::hint::black_box(addr_of!(project_slot_byte) as usize);
-        if at == 0 {
+        let at = core::hint::black_box(DevAddr::of_static(addr_of!(project_slot_byte)));
+        if at.is_null() {
             return None;
         }
-        let slot = read_volatile(at as *const u8) as i8;
+        let slot = read_volatile(at.ptr::<u8>()) as i8;
         if slot >= 0 {
             Some(slot as u32)
         } else {
@@ -64,7 +66,7 @@ pub(super) fn slot_readable() -> bool {
         static project_slot_byte: u8;
     }
     // SAFETY: only the address is taken.
-    unsafe { core::hint::black_box(addr_of!(project_slot_byte) as usize) != 0 }
+    unsafe { !core::hint::black_box(DevAddr::of_static(addr_of!(project_slot_byte))).is_null() }
 }
 #[cfg(not(target_arch = "m68k"))]
 pub(super) fn slot_readable() -> bool {
