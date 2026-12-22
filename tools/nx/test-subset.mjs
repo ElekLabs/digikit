@@ -33,7 +33,7 @@ import { isTestCode } from './test-source.mjs';
 import { isStripped } from './device-test-keys.mjs';
 import { sameProgram } from './device-js.mjs';
 import { registryMoved } from './lock-registry.mjs';
-import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
+import { areaSelection, classify, loadAreas, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
@@ -574,7 +574,19 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     console.log(`${file}: path crates only, no registry package or edge moved: selects no runtime area`);
     dropped.push({ file, why: 'Cargo.lock: path crates only' });
   }
-  const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f));
+  // A host-proven file (runtime-areas.json `hostProven`) selects no device test by any route: its host tests are its contract. It leaves the
+  // owner and area selection here and the Nx build route below (`ignored`); the basic device check still runs.
+  const runtimeAreas = loadAreas();
+  const hostProven = new Set(
+    selectable.filter(
+      (f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f) && classify(f, runtimeAreas)?.kind === 'host-proven',
+    ),
+  );
+  for (const file of hostProven) {
+    console.log(`${file}: host-proven: selects no device test`);
+    dropped.push({ file, why: 'host-proven: its host tests are its contract' });
+  }
+  const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f) && !hostProven.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
   // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.
@@ -599,7 +611,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   // The tasks Nx reaches by a live reason: the cut of explain.mjs (what the base already proves unchanged ends the walk).
   const reached = reachedTasks(reasons, projects, {
     differs,
-    ignored: new Set(unchangedFeeds),
+    ignored: new Set([...unchangedFeeds, ...hostProven]),
     configChange: (file) => {
       const { before, after } = projectJsonOf(file);
       return projectJsonChange(before, after);

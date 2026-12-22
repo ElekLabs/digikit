@@ -39,6 +39,33 @@ describe('platform areas', () => {
     expect(classify('runtime/platform/new-module/tests/x.c', areas)).toEqual({ kind: 'host-proven' });
   });
 
+  it('treats a hostProven file as host-proven outside the scope too', () => {
+    expect(classify('services/shortcuts/README.md', { ...areas, hostProven: ['services/**/*.md'] })).toEqual({
+      kind: 'host-proven',
+    });
+    expect(classify('services/shortcuts/dks/src/lib.rs', { ...areas, hostProven: ['services/**/lib.rs'] })).toEqual({
+      kind: 'host-proven',
+    });
+  });
+
+  it('classifies the runtime version file as an area, not host-proven', () => {
+    expect(classify('runtime/core/abi/src/version.rs', areas)).toEqual({ kind: 'area', areas: ['resident'] });
+  });
+
+  it('lets an area glob win over hostProven', () => {
+    const both = { ...areas, hostProven: ['runtime/platform/input/**'] };
+    expect(classify('runtime/platform/input/module.toml', both)).toEqual({ kind: 'area', areas: ['platform-input'] });
+  });
+
+  it('keeps an object sidecar with ownership, not host-proven', () => {
+    expect(classify('runtime/core/build/runtime.dko.prov.json', areas)).toBeUndefined();
+  });
+
+  it('does not treat project.json or Markdown outside the runtime as host-proven', () => {
+    expect(classify('apps/web/project.json', areas)).toBeUndefined();
+    expect(classify('docs/TESTING.md', areas)).toBeUndefined();
+  });
+
   it('leaves a path outside the runtime scope to ownership', () => {
     expect(classify('services/shortcuts/dks/src/lib.rs', areas)).toBeUndefined();
   });
