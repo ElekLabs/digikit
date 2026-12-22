@@ -548,7 +548,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const moved = objectsMoved();
   if (moved.length) console.error(objectChangeMessage(moved));
   else for (const line of outcome.lines) console.error(line);
-  const code = moved.length ? 1 : outcome.code || 0;
+  const code = moved.length ? 1 : (outcome.code ?? 0);
   // The one place a gate run ends: its record gets the exit status (a killed gate writes none, which reads as not passed).
   for (const r of results) {
     if (!r.traceDir) continue;
