@@ -1,6 +1,6 @@
 # 231: what the stock VerticalMenuView paint and key handler read (text pages of core/ui)
 
-Static reading of DT2 1.17 and DN2 1.12 with `tools/coldfire/fw.py` (disasm, class). Not run on a device.
+Static reading of DT2 1.17 and DN2 1.12 with `tools/coldfire/fw.py` (disasm, class). The device fact below was read on DN2.
 
 ## Paint reads the scroll word and the cursor word, not the selection **[D]**
 
@@ -26,6 +26,10 @@ Slot 34 (DT2 `0x4011a660`, DN2 `0x4011bfd4`) reaches the selection through vtabl
 
 `text_paint` writes the page's top row into +0x14 and sets the cursor word out of the window only around the one stock paint call, then puts the stock value back. The cursor word is never out of range outside that call.
 
-## Open **[O]**
+## Device readback, DN2 **[D]**
 
-Both reads are static. The one device step that proves them: open ABOUT in the DIGIKIT menu on DT2 and DN2, press DOWN on a page taller than the screen, and see the rows move from the first press with no row highlighted.
+DN2 1.12, read through the emulator: ABOUT has five rows and the screen shows five, so it cannot scroll. On HEALTH and MEMORY the first DOWN moves the scroll word (+0x14) from 0 to 1 and the frame changes; the selection (+0x10) and the cursor word (+0x18) stay 0. Proved by the device step "the first DOWN on a stock text page (MEMORY) moves the page" in `runtime/core/tests/reload/reload-menus.device.test.ts` and by the UI DEMO text page in `ui.device.test.ts`.
+
+## Device run **[D]**
+
+On DN2 1.12 (`reload-menus` and `ui` device runs, 2026-12-23), HEALTH and MEMORY of the DIGIKIT menu are text pages taller than the screen: the first DOWN moves the scroll word (Menu +0x14) from 0 to 1, the frame is redrawn, and the selection (+0x10) and cursor (+0x18) words stay 0, so no row is highlighted. A scroll-driven page never moves the selection word. ABOUT holds five rows, as many as the screen shows, so it cannot scroll. DT2 is not run.
