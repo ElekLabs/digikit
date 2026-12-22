@@ -610,7 +610,20 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     );
     dropped.push({ file, why: 'adds crates or dependencies only' });
   }
-  const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f) && !addsOnly.has(f));
+  // A host-proven file (runtime-areas.json `hostProven`) selects no device test by any route: its host tests are its contract. It leaves the
+  // owner and area selection here and the Nx build route below (`ignored`); the basic device check still runs.
+  const hostProven = new Set(
+    selectable.filter(
+      (f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f) && classify(f, runtimeAreas)?.kind === 'host-proven',
+    ),
+  );
+  for (const file of hostProven) {
+    console.log(`${file}: host-proven: selects no device test`);
+    dropped.push({ file, why: 'host-proven: its host tests are its contract' });
+  }
+  const changed = selectable.filter(
+    (f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f) && !addsOnly.has(f) && !hostProven.has(f),
+  );
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
   // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.
@@ -631,7 +644,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const reached = reachedTasks(reasons, projects, {
     differs: new Set(selectable),
     // addsOnly is sound here: the files that use an added crate or dependency stay changed and keep their builds reached.
-    ignored: new Set([...provenanceOnly, ...unchangedFeeds, ...addsOnly]),
+    ignored: new Set([...provenanceOnly, ...unchangedFeeds, ...addsOnly, ...hostProven]),
     configChange: (file) => {
       const { before, after } = projectJsonOf(file);
       return projectJsonChange(before, after);
