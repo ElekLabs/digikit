@@ -3,6 +3,7 @@
 use super::*;
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_sdk::*;
 
@@ -202,26 +203,43 @@ pub(super) unsafe fn bind_table<C: CoreApi>(
         write_volatile((tab as *mut u8).add(w::INDICES + i), f.value_indices[i]);
         i += 1;
     }
-    let at = |p: usize| p as u32;
     let state = [
-        (w::ROWS, addr_of_mut!(DKRT_FXP_ROWS) as usize),
-        (w::LIST, addr_of_mut!(DKRT_FXP_LIST_BUF) as usize),
-        (w::COUNT, addr_of_mut!(DKRT_FXP_COUNT) as usize),
-        (w::IDS, addr_of_mut!(DKRT_FXP_IDS) as usize),
-        (w::DEFS, addr_of_mut!(DKRT_FXP_DEFS) as usize),
-        (w::LAST_LOAD, addr_of_mut!(DKRT_FXP_LAST_LOAD) as usize),
-        (w::NLOAD, addr_of_mut!(DKRT_FXP_NLOAD) as usize),
-        (w::NSAVE, addr_of_mut!(DKRT_FXP_NSAVE) as usize),
-        (w::LAST_SAVE, addr_of_mut!(DKRT_FXP_LAST_SAVE) as usize),
-        (w::LOAD_SRC, addr_of_mut!(DKRT_FXP_LOAD_SRC) as usize),
-        (w::SAVE_DST, addr_of_mut!(DKRT_FXP_SAVE_DST) as usize),
-        (w::NINIT, addr_of_mut!(DKRT_FXP_NINIT) as usize),
-        (w::SEND_ROW, addr_of_mut!(DKRT_FXP_SEND_ROW) as usize),
-        (w::SEND_COUNT, addr_of_mut!(DKRT_FXP_SEND_COUNT) as usize),
-        (w::NSOUND, addr_of_mut!(DKRT_FXP_NSOUND) as usize),
+        (w::ROWS, DevAddr::of_static(addr_of_mut!(DKRT_FXP_ROWS))),
+        (w::LIST, DevAddr::of_static(addr_of_mut!(DKRT_FXP_LIST_BUF))),
+        (w::COUNT, DevAddr::of_static(addr_of_mut!(DKRT_FXP_COUNT))),
+        (w::IDS, DevAddr::of_static(addr_of_mut!(DKRT_FXP_IDS))),
+        (w::DEFS, DevAddr::of_static(addr_of_mut!(DKRT_FXP_DEFS))),
+        (
+            w::LAST_LOAD,
+            DevAddr::of_static(addr_of_mut!(DKRT_FXP_LAST_LOAD)),
+        ),
+        (w::NLOAD, DevAddr::of_static(addr_of_mut!(DKRT_FXP_NLOAD))),
+        (w::NSAVE, DevAddr::of_static(addr_of_mut!(DKRT_FXP_NSAVE))),
+        (
+            w::LAST_SAVE,
+            DevAddr::of_static(addr_of_mut!(DKRT_FXP_LAST_SAVE)),
+        ),
+        (
+            w::LOAD_SRC,
+            DevAddr::of_static(addr_of_mut!(DKRT_FXP_LOAD_SRC)),
+        ),
+        (
+            w::SAVE_DST,
+            DevAddr::of_static(addr_of_mut!(DKRT_FXP_SAVE_DST)),
+        ),
+        (w::NINIT, DevAddr::of_static(addr_of_mut!(DKRT_FXP_NINIT))),
+        (
+            w::SEND_ROW,
+            DevAddr::of_static(addr_of_mut!(DKRT_FXP_SEND_ROW)),
+        ),
+        (
+            w::SEND_COUNT,
+            DevAddr::of_static(addr_of_mut!(DKRT_FXP_SEND_COUNT)),
+        ),
+        (w::NSOUND, DevAddr::of_static(addr_of_mut!(DKRT_FXP_NSOUND))),
     ];
     for (word, addr) in state {
-        write_volatile(tab.add(word), at(addr));
+        write_volatile(tab.add(word), addr.get());
     }
     write_volatile(tab.add(w::ROWS_N), f.values_n / 8);
     write_volatile(tab.add(w::ID_OFF), f.store_off + 2 * f.values_n);
