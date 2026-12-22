@@ -5,7 +5,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { DependencyType } from '@nx/devkit';
-import { BUILD_SOURCES, NOT_BUILD_INPUTS, buildSourcesInput } from './not-build-inputs.mjs';
+import {
+  BUILD_DEP_OUTPUTS,
+  BUILD_SOURCES,
+  NOT_BUILD_INPUTS,
+  PATCHKIT_KEY_FILES,
+  buildSourcesInput,
+} from './not-build-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
@@ -84,7 +90,7 @@ const cliTarget = ({ build, bin, dir, key, inputs, cache = false }) => ({
   cache,
   ...(inputs && { inputs }),
   parallelism: true, // cargo locks dist/cargo itself and the install step is cp+mv, so it may run beside other tasks
-  outputs: [`{workspaceRoot}/dist/${dir}/${bin}`, ...(key ? ['{workspaceRoot}/dist/bytes/patchkit-test-*.key'] : [])],
+  outputs: [`{workspaceRoot}/dist/${dir}/${bin}`, ...(key ? [`{workspaceRoot}/${PATCHKIT_KEY_FILES}`] : [])],
   options: {
     commands: [
       build,
@@ -127,7 +133,7 @@ const CRATE_TARGETS = {
       inputs: [
         '{workspaceRoot}/tools/nx/pack-verdicts.mjs',
         '{workspaceRoot}/tests/regression/runtime/needs-packs.json',
-        { dependentTasksOutputFiles: '**/*', transitive: true },
+        BUILD_DEP_OUTPUTS,
       ],
       dependsOn: ['cli', ...NEEDS_PACKS.map((id) => `${id}:pack`)],
       outputs: ['{workspaceRoot}/dist/bytes/pack-verdicts.json'],
@@ -157,7 +163,7 @@ const CRATE_TARGETS = {
         // the stock images are untracked: hash their bytes and the environment overrides (a module root override refuses reuse)
         // the files the loader opens besides module.toml (payloads, registry index tables): derived from the manifests
         { runtime: 'node tools/nx/firmware-hash.mjs --syx --overrides --module-files' },
-        { dependentTasksOutputFiles: '**/*', transitive: true },
+        BUILD_DEP_OUTPUTS,
         { externalDependencies: ['smol-toml'] },
       ],
       dependsOn: ['cli', { target: 'build-objects', projects: ['tag:acceptance-image'] }],

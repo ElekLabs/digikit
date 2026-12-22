@@ -11,7 +11,7 @@ import {
   manifestArgs,
   packDevices,
 } from './module-manifests.mjs';
-import { BUILD_SOURCES, NOT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
+import { BUILD_DEP_OUTPUTS, BUILD_SOURCES, NOT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 
@@ -42,7 +42,7 @@ export const BUILD_INPUTS = [
   BUILD_SOURCES,
   `^${BUILD_SOURCES}`,
   'jsToolchain',
-  { dependentTasksOutputFiles: '**/*', transitive: true },
+  BUILD_DEP_OUTPUTS,
   // gen reads the library manifests and device facts; builders read shared SDK headers and pins.
   ...ALL_MANIFESTS,
   // pack and build-objects run the Rust patchkit binary (its build output arrives through dependentTasksOutputFiles, so the workspace
@@ -97,8 +97,6 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
       coreManifests,
     ),
     ...packSourceInputs(workspaceRoot, byId, manifestClosure(byId, [m.id])),
-    // A changed generator changes the objects: the patchkit sources are inputs besides the binary it runs.
-    { input: BUILD_SOURCES, projects: ['patchkit'] },
   ],
   description: 'Check generated sources, then incrementally build committed core objects; may update tracked outputs.',
   dependsOn: [
@@ -210,7 +208,7 @@ export const workbenchTsCheckTarget = (root) => ({
     '{workspaceRoot}/packages/wire/scripts/*.ts',
     '{workspaceRoot}/packages/wire/package.json',
     'jsToolchain',
-    { dependentTasksOutputFiles: '**/*', transitive: true },
+    BUILD_DEP_OUTPUTS,
   ],
   dependsOn: ['patchkit:cli'],
   outputs: [],
