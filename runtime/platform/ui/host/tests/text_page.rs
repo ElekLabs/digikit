@@ -12,6 +12,10 @@ extern "C" {
     fn dt_text_turn(i: c_int, id: u32, delta: i32, coarse: c_int) -> u32;
     fn dt_text_paint(i: c_int) -> u32;
     fn dt_text_cursor(i: c_int) -> u32;
+    fn dt_text_paint_cursor() -> u32;
+    fn dt_text_set_cursor(i: c_int, row: u32);
+    fn dt_text_release(i: c_int);
+    fn dt_text_held(i: c_int) -> c_int;
     fn dt_stock_keys() -> c_int;
     fn dt_stock_encs() -> c_int;
 }
@@ -76,10 +80,15 @@ fn func_moves_a_screen_and_the_paint_shows_no_highlight() {
     let _g = page(20);
     assert_eq!(unsafe { dt_text_key(0, code(keys::DOWN), PRESS | FUNC) }, 1);
     assert_eq!(top(), FIT);
+    // the stock paint is told to highlight no row for that one call; the view's cursor word is its own again after it
+    assert_eq!(unsafe { dt_text_paint_cursor() }, 0x7fff_ffff);
+    assert_eq!(unsafe { dt_text_cursor(0) }, 0, "restored");
+    unsafe { dt_text_set_cursor(0, 3) };
+    top();
     assert_eq!(
         unsafe { dt_text_cursor(0) },
-        0x7fff_ffff,
-        "the stock paint is told to highlight no row"
+        3,
+        "whatever the stock code left"
     );
 }
 
@@ -115,4 +124,18 @@ fn a_page_that_fits_does_not_move() {
     let _g = page(3);
     assert_eq!(down(), 1);
     assert_eq!(top(), 0);
+}
+
+#[test]
+fn releasing_the_menu_frees_the_page_once() {
+    let _g = page(9);
+    assert_eq!(unsafe { dt_text_held(0) }, 1);
+    unsafe { dt_text_release(0) };
+    assert_eq!(unsafe { dt_text_held(0) }, 0);
+    unsafe { dt_text_release(0) };
+    assert_eq!(
+        unsafe { dt_text_held(0) },
+        0,
+        "a second release does nothing more"
+    );
 }

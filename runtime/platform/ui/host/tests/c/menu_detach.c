@@ -72,6 +72,7 @@ dk_ui *dk_ui_core_handle(void)
 static struct {
     int draw_boxes, clears, pushes, invalidates;
     int stock_keys, stock_paints, stock_encs;
+    uint32_t paint_cursor; /* the cursor word the last stock paint saw */
     int actions, changes, backs, fills, closes;
     int sp_releases, frees, views_freed;
     uint32_t events[8][5];
@@ -320,9 +321,29 @@ uint32_t dt_text_paint(int i)
     text_paint(menus[i]->obj + VIEW_AT, 0);
     return ((CompactVerticalMenuView *)menus[i]->obj)->scroll;
 }
+/* The cursor word of the view, now (after a paint: the stock one again). */
 uint32_t dt_text_cursor(int i)
 {
     return ((CompactVerticalMenuView *)menus[i]->obj)->cursor;
+}
+/* The cursor word that the stock paint saw on its last call. */
+uint32_t dt_text_paint_cursor(void)
+{
+    return det.paint_cursor;
+}
+/* Sets the view's own cursor word, as the stock code leaves it. */
+void dt_text_set_cursor(int i, uint32_t row)
+{
+    ((CompactVerticalMenuView *)menus[i]->obj)->cursor = row;
+}
+/* The release of the menu `i` as the owner table runs it, and whether the page's scroll block is still held. */
+void dt_text_release(int i)
+{
+    menu_ops_release(0, 1, menus[i]);
+}
+int dt_text_held(int i)
+{
+    return menus[i]->text != 0;
 }
 int dt_stock_encs(void)
 {
@@ -456,6 +477,7 @@ uint32_t det_stock_enc(uint8_t *view, uint8_t *ev)
 void det_stock_paint(uint8_t *view, uint8_t *canvas)
 {
     det.stock_paints++;
+    det.paint_cursor = ((CompactVerticalMenuView *)(view - VIEW_AT))->cursor;
 }
 
 void dk_fw_draw_fill_rect(uint8_t *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1,

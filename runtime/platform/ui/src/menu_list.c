@@ -30,7 +30,7 @@ extern const uint32_t dk_ui_view_keys[6];
 /* ---- own View vtables ------------------------------------------------------------------------------------------------- */
 
 static uint32_t g_text_vt[VT_WORDS];
-static uint32_t g_text_enc_vt[VT_WORDS];
+static uint32_t g_text_enc_vt[ENC_VT_WORDS];
 static uint32_t g_list_vt[VT_WORDS];
 /* the stock handlers: words of the firmware vtable (32 bits on the device); uintptr_t so that the host test can point them at a fake */
 static uintptr_t g_text_stock_paint;
@@ -50,7 +50,7 @@ static int is_thunk(uint32_t addr, uint16_t word)
    at DT2 0x4011a990, DN2 0x4011c304, ST 0x400ff696). The delta is the word at +0x10 and the byte at +0x14 is set while the encoder is pushed. */
 #define ENC_LEVEL 9
 #define ENC_AT (VIEW_AT + 4) /* the encoder vtable's pointer sits next to the View's */
-/* A text page row that the stock paint never highlights: the highlight is the row of the cursor word, and a page has no cursor. */
+/* A cursor row that is in no window: the stock paint highlights none. */
 #define TEXT_NO_CURSOR 0x7fffffff
 
 static dk_ui_menu *text_menu_of(const uint8_t *obj)
@@ -59,19 +59,23 @@ static dk_ui_menu *text_menu_of(const uint8_t *obj)
     return m && m->d ? m : 0;
 }
 
-/* A text page is a scroll view: its top row is the page's own (ui_text_page_*), written into the stock view's scroll word for the stock paint, which draws the rows from there; the
-   screen holds the rows of the settings list that the view is. The highlight is out of range: the page has no selection. */
+/* A text page is a scroll view: its top row is the page's own (ui_text_page_*), written into the stock view's scroll word for the stock paint, which draws the rows from there. The stock paint
+   (DT2 0x4011a234, DN2 0x4011bba8) reads the scroll word through the vtable getter at +0x38 and highlights the window row that the cursor getter at +0x3c names (Menu +0x18); the page has
+   no selection, so the cursor names no row for the length of that one call and is put back after it. The stock key handler (DT2 0x4011a660) reads the selection (getter +0x24), never the
+   cursor. docs/findings/231-text-page-stock-paint.md. */
 static void text_paint(uint8_t *view, uint8_t *canvas)
 {
     uint8_t *obj = view - VIEW_AT;
     dk_ui_menu *m = text_menu_of(obj);
+    CompactVerticalMenuView *v = (CompactVerticalMenuView *)obj;
+    uint32_t cursor = v->cursor;
     if (m) {
-        CompactVerticalMenuView *v = (CompactVerticalMenuView *)obj;
         ui_text_page_rows(m->text, (uint32_t)ui_menu_rows_of(obj), DK_LIST_SETTINGS_VISIBLE);
         v->scroll = ui_text_page_top(m->text);
         v->cursor = TEXT_NO_CURSOR;
     }
     ((void (*)(uint8_t *, uint8_t *))g_text_stock_paint)(view, canvas);
+    v->cursor = cursor;
 }
 
 /* UP, DOWN (a row, with FUNC a page) of a text page move the page from the first press; every other key is the stock handler's (NO closes the page). */
@@ -195,33 +199,38 @@ typedef struct own_slot {
     uint16_t thunk;
 } own_slot;
 
-/* Copies the vtable that the pointer at `at` holds into `copy` (once) and replaces `n` slots of the copy; the object's pointer then names the copy. 0 when a slot is not the thunk it was
-   expected to be. */
-static int own_table(uint8_t *at, uint32_t *copy, const own_slot *s, int n)
+/* Copies the vtable that the pointer at `at` holds (`words` words from its header) into `copy` once and replaces `n` slots of the copy. 0 when a slot is not the thunk it was expected to be;
+   nothing is written then. The object's pointer is not touched: `own_point` does that, so that a pair of tables is taken whole or not at all. */
+static int own_prepare(const uint8_t *at, uint32_t *copy, int words, const own_slot *s, int n)
 {
     uint32_t *old = *(uint32_t **)at;
-    if (old == &copy[2])
+    if (old == &copy[2] || *s[0].stock)
         return 1;
-    if (!*s[0].stock) {
-        for (int k = 0; k < n; k++)
-            if (!is_thunk(old[s[k].slot], s[k].thunk))
-                return 0;
-        for (int i = 0; i < VT_WORDS; i++)
-            copy[i] = old[i - 2];
-        for (int k = 0; k < n; k++) {
-            *s[k].stock = copy[2 + s[k].slot];
-            copy[2 + s[k].slot] = (uint32_t)s[k].fn;
-        }
+    for (int k = 0; k < n; k++)
+        if (!is_thunk(old[s[k].slot], s[k].thunk))
+            return 0;
+    for (int i = 0; i < words; i++)
+        copy[i] = old[i - 2];
+    for (int k = 0; k < n; k++) {
+        *s[k].stock = copy[2 + s[k].slot];
+        copy[2 + s[k].slot] = (uint32_t)s[k].fn;
     }
-    *(uint32_t **)at = &copy[2];
     return 1;
+}
+
+static void own_point(uint8_t *at, uint32_t *copy)
+{
+    *(uint32_t **)at = &copy[2];
 }
 
 int ui_list_vtable_own(uint8_t *obj)
 {
     static const own_slot s[2] = {{VT_PAINT, (void *)list_paint, &g_list_stock_paint, THUNK_VIEW},
                                   {VT_KEY, (void *)list_key, &g_list_stock_key, THUNK_VIEW}};
-    return own_table(obj + VIEW_AT, g_list_vt, s, 2);
+    if (!own_prepare(obj + VIEW_AT, g_list_vt, VT_WORDS, s, 2))
+        return 0;
+    own_point(obj + VIEW_AT, g_list_vt);
+    return 1;
 }
 
 int ui_text_vtable_own(uint8_t *obj)
@@ -231,8 +240,12 @@ int ui_text_vtable_own(uint8_t *obj)
         {VT_KEY, (void *)text_key, &g_text_stock_key, THUNK_VIEW}};
     static const own_slot enc[1] = {
         {VT_ENCODER, (void *)text_enc, &g_text_stock_enc, THUNK_ENCODER}};
-    return own_table(obj + VIEW_AT, g_text_vt, view, 2) &&
-           own_table(obj + ENC_AT, g_text_enc_vt, enc, 1);
+    if (!own_prepare(obj + VIEW_AT, g_text_vt, VT_WORDS, view, 2) ||
+        !own_prepare(obj + ENC_AT, g_text_enc_vt, ENC_VT_WORDS, enc, 1))
+        return 0;
+    own_point(obj + VIEW_AT, g_text_vt);
+    own_point(obj + ENC_AT, g_text_enc_vt);
+    return 1;
 }
 
 /* ---- check marks ------------------------------------------------------------------------------------------------------ */

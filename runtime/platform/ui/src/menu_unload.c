@@ -151,6 +151,10 @@ static void menu_ops_release(void *unused, uintptr_t owner, void *menu)
         dk_fw_mem_free((uint8_t *)m->panel);
         m->panel = 0;
     }
+    if (m->text) {
+        dk_fw_mem_free((uint8_t *)m->text);
+        m->text = 0;
+    }
     free_rows(m);
     menu_event(UI_MENU_RELEASED, owner);
 }
