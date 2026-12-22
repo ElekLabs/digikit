@@ -915,10 +915,33 @@ pub fn text(c: &Calibration) -> String {
 }
 
 /// Estimated device cycles of the DSP rows of a model profile (instructions) with the calibration, as JSON and text.
+/// What the DSP factor says of `insn` emulator instructions: the one formula of the estimate of a row and of a stage part.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DspEstimate {
+    /// Cycles with the fit factor.
+    pub cycles: f64,
+    /// Cycles with the budget factor (never below a measured pair).
+    pub budget: f64,
+    /// The budget cycles as a fraction of a device block, when the calibration knows the block length.
+    pub share_of_block: Option<f64>,
+}
+
+impl Calibration {
+    /// `None` when the calibration has no DSP section.
+    pub fn dsp_estimate(&self, insn: f64) -> Option<DspEstimate> {
+        let s = self.dsp.as_ref()?;
+        let budget = s.factor.budget * insn;
+        Some(DspEstimate {
+            cycles: s.factor.fit * insn,
+            budget,
+            share_of_block: self.key.block_cycles.map(|b| budget / b as f64),
+        })
+    }
+}
+
 pub fn estimate(c: &Calibration, profile: &Value) -> Result<(Value, String), String> {
     let (_, side) = read_side(profile)?;
     let s = c.dsp.as_ref().ok_or("calibration has no dsp section")?;
-    let block = c.key.block_cycles.map(|b| b as f64);
     let mut rows = Vec::new();
     let mut o = String::new();
     let _ = writeln!(
@@ -933,9 +956,10 @@ pub fn estimate(c: &Calibration, profile: &Value) -> Result<(Value, String), Str
         if r.calls == 0 {
             continue;
         }
-        let fit = s.factor.fit * r.max_block as f64;
-        let bud = s.factor.budget * r.max_block as f64;
-        let share = block.map(|b| bud / b);
+        let e = c
+            .dsp_estimate(r.max_block as f64)
+            .ok_or("calibration has no dsp section")?;
+        let (fit, bud, share) = (e.cycles, e.budget, e.share_of_block);
         let _ = writeln!(
             o,
             "row {row:>2}: {:>9} insn/block -> {:>10.0} cycles (fit), budget {:>10.0}{}",

@@ -43,7 +43,7 @@ export async function resolveSavedHotspots(
   symbols?: Pick<NonNullable<Host['symbols']>, 'maps'>,
   prof?: () => Promise<ProfileReader>,
   library?: Pick<Host['library'], 'readMaps'>,
-  stages?: StageInput,
+  extras: { stages?: StageInput; calibration?: unknown } = {},
 ): Promise<SavedEvidence> {
   const { sha256, pcs, target, moduleHashes, rig } = profile;
   const result: SavedEvidence = { pcs };
@@ -64,7 +64,8 @@ export async function resolveSavedHotspots(
         profile: profile.document,
         maps: verified,
         analyses: rig?.analyses,
-        stages,
+        stages: extras.stages,
+        calibration: extras.stages ? extras.calibration : undefined,
         top: 8,
       }) as { unit: string; series: (SharcCosts & { cpu: string; series: string })[] };
       const sharc = report.series.find((row) => row.cpu === 'sharc' && row.series === 'pc');

@@ -22,12 +22,14 @@ import {
 import { cardRefresh } from '../card/card-state';
 import { createDkProfLoader } from '../dkprof-env';
 import { createEmulatorNames, createDeviceNames } from '../log/log-names-backend';
-import { deviceNameOf, deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
+import { deviceNameOf, deviceOfInfoPort, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { createRecorder } from './recorder';
 import { createProfileSession } from './session';
 import HistoryGraph from './HistoryGraph';
 import HotspotTable from './HotspotTable';
 import { fmtPct, resolveSavedHotspots } from './hotspots';
+import { stageFiles } from './stage-files';
+import { stageInputOf } from '@digi/workbench-core/profile/stage-table.ts';
 import { createProfileReference } from './reference';
 import { ReferenceView } from './ReferenceView';
 import SavedSpanSummary from './SavedSpanSummary';
@@ -108,7 +110,11 @@ export default function ProfilePanel(props: {
   const reference = createProfileReference({
     capture: () => props.savedCapture,
     visible: () => props.visible,
-    resolve: (profile) => resolveSavedHotspots(profile, host?.symbols, prof, host?.library),
+    resolve: async (profile) =>
+      resolveSavedHotspots(profile, host?.symbols, prof, host?.library, {
+        stages: await stageInputOf(profile, registry.devices, stageFiles).catch(() => undefined),
+        calibration: props.hub.active.get(profile.target ?? '')?.doc,
+      }),
   });
   const showTargetStatus = () => !props.savedCapture;
   const comparison = () => props.savedCapture?.spans;

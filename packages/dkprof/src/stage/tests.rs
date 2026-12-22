@@ -35,7 +35,17 @@ fn a_count_inside_a_function_belongs_to_its_part_and_the_rest_is_unassigned() {
     let t = StageTable::new(&input()).unwrap();
     // 0x13f is the last word of f.voice, 0x140 is past it; 0x305 is in f.powf; 0x10 is in no function
     let r = t
-        .sum(&[(0x100, 5), (0x13f, 3), (0x140, 7), (0x205, 2), (0x305, 11), (0x10, 1)], None)
+        .sum(
+            &[
+                (0x100, 5),
+                (0x13f, 3),
+                (0x140, 7),
+                (0x205, 2),
+                (0x305, 11),
+                (0x10, 1),
+            ],
+            None,
+        )
         .unwrap();
     assert_eq!(r.rows[0].count.self_count, 10);
     assert_eq!(r.rows[1].count.self_count, 11);
@@ -47,7 +57,10 @@ fn a_count_inside_a_function_belongs_to_its_part_and_the_rest_is_unassigned() {
 fn the_parts_and_unassigned_add_up_to_the_total() {
     let t = StageTable::new(&input()).unwrap();
     let r = t
-        .sum(&[(0x100, 4), (0x300, 6), (0x9999, 5), (0x201, 1)], Some(2.0))
+        .sum(
+            &[(0x100, 4), (0x300, 6), (0x9999, 5), (0x201, 1)],
+            Some(2.0),
+        )
         .unwrap();
     let parts: u64 = r.rows.iter().map(|x| x.count.self_count).sum();
     assert_eq!(parts + r.unassigned.self_count, r.total.self_count);
@@ -84,4 +97,47 @@ fn two_overlapping_functions_are_refused() {
     let mut i = input();
     i.anchors[1] = anchor("f.voice_tail", 0x120, 0x40);
     assert!(StageTable::new(&i).unwrap_err().contains("overlap"));
+}
+
+fn calibration(block_cycles: Option<u64>) -> Calibration {
+    serde_json::from_value(serde_json::json!({
+        "schema": "dk.calibration/1",
+        "key": {"device": "dt2", "block_cycles": block_cycles, "device_unit": "cycles"},
+        "dsp": {"factor": {"fit": 1.5, "budget": 2.0}, "error": {"n": 0, "mean": 0.0, "worst_under": 0.0},
+                "steady": {"n": 0, "mean": 0.0, "worst_under": 0.0}, "spread": 0.0, "pairs": []},
+        "refused": [], "warnings": []
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_calibration_adds_cycles_per_block_with_the_factor_of_the_dsp_rows() {
+    let mut r = StageTable::new(&input())
+        .unwrap()
+        .sum(&[(0x100, 40), (0x300, 10)], Some(2.0))
+        .unwrap();
+    r.calibrate(&calibration(Some(100)));
+    let c = Calibration::dsp_estimate(&calibration(Some(100)), 20.0).unwrap();
+    assert_eq!(r.rows[0].count.est_cycles, Some(c.cycles));
+    assert_eq!(r.rows[0].count.est_cycles, Some(30.0));
+    // the share of a block uses the budget factor, as the estimate of a row does
+    assert_eq!(r.rows[0].count.pct_of_block, Some(40.0));
+    assert!(text(&r).contains("cyc/blk"));
+}
+
+#[test]
+fn without_a_block_length_or_blocks_there_is_no_share_or_estimate() {
+    let mut r = StageTable::new(&input())
+        .unwrap()
+        .sum(&[(0x100, 4)], Some(2.0))
+        .unwrap();
+    r.calibrate(&calibration(None));
+    assert!(r.rows[0].count.est_cycles.is_some());
+    assert_eq!(r.rows[0].count.pct_of_block, None);
+    let mut r = StageTable::new(&input())
+        .unwrap()
+        .sum(&[(0x100, 4)], None)
+        .unwrap();
+    r.calibrate(&calibration(Some(100)));
+    assert_eq!(r.rows[0].count.est_cycles, None);
 }

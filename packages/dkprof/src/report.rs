@@ -4,6 +4,7 @@
 //! nothing else: callers are not credited with their callees, and nothing here adds inclusive costs. Series (`pc`, `idle_pc`, ...) and CPUs are
 //! reported apart.
 
+use crate::calibrate::Calibration;
 use crate::profile::{Metric, Profile};
 use crate::stage::{self, StageReport, StageTable};
 use dkaddrmap::{AddrMap, Cpu, Layer, LoadTable, Resolver};
@@ -178,7 +179,7 @@ pub fn build(
     loads: &LoadTable,
     top: usize,
 ) -> Result<Report, String> {
-    build_with(p, maps, loads, &BTreeMap::new(), None, top)
+    build_with(p, maps, loads, &BTreeMap::new(), None, None, top)
 }
 
 /// [`build`] with the static analyses of module DSP code (`dksharc`, by module id): SHARC counters inside a loop body are added to the loop,
@@ -189,6 +190,7 @@ pub fn build_with(
     loads: &LoadTable,
     analyses: &BTreeMap<String, Analysis>,
     stages: Option<&StageTable>,
+    calibration: Option<&Calibration>,
     top: usize,
 ) -> Result<Report, String> {
     let blocks = p
@@ -281,7 +283,14 @@ pub fn build_with(
                 vec![]
             },
             stages: match (stages, cpu) {
-                (Some(t), Cpu::Sharc) => Some(t.sum(&a.addrs, blocks)?),
+                (Some(t), Cpu::Sharc) => {
+                    let mut st = t.sum(&a.addrs, blocks)?;
+                    // a device capture is in cycles already: only emulator instructions are estimated
+                    if let Some(c) = calibration.filter(|_| p.clock.unit == "insn") {
+                        st.calibrate(c);
+                    }
+                    Some(st)
+                }
                 _ => None,
             },
         });
@@ -443,8 +452,18 @@ pub fn text(r: &Report, top: usize) -> String {
         if let Some(st) = &x.stages {
             let _ = writeln!(
                 s,
-                "{} {cpu} by stage part (self counts of the functions of each part; unit {}):",
-                x.series, r.unit
+                "{} {cpu} by stage part (self counts of the functions of each part; unit {}{}):",
+                x.series,
+                if r.unit == "insn" {
+                    "emulator instructions"
+                } else {
+                    &r.unit
+                },
+                if st.total.est_cycles.is_some() {
+                    "; est. cyc/blk by the calibration"
+                } else {
+                    ""
+                }
             );
             s.push_str(&stage::text(st));
         }
@@ -744,7 +763,16 @@ mod tests {
         ]);
         p.metrics = vec![Metric::value(BLOCKS_METRIC, 10.0, "blocks")];
         let analyses = BTreeMap::from([("vendor/demo".to_string(), analysis())]);
-        let r = build_with(&p, &maps(), &LoadTable::default(), &analyses, None, 10).unwrap();
+        let r = build_with(
+            &p,
+            &maps(),
+            &LoadTable::default(),
+            &analyses,
+            None,
+            None,
+            10,
+        )
+        .unwrap();
         let s = &r.series[0];
         assert_eq!(r.blocks, Some(10.0));
         let render = s.functions.iter().find(|f| f.name == "_pk_render").unwrap();

@@ -4,6 +4,7 @@
 //! An anchor of that file covers a whole function, so a count at any address inside it belongs to its part. This is the one place that adds
 //! counts up per stage: the CLI and the workbench get the rows from `dkprof.wasm`.
 
+use crate::calibrate::Calibration;
 use dkchain::{Part, check_parts};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -118,6 +119,8 @@ impl StageTable {
                 100.0 * self_count as f64 / total as f64
             },
             per_block: blocks.map(|b| self_count as f64 / b),
+            est_cycles: None,
+            pct_of_block: None,
         };
         Ok(StageReport {
             rows: self
@@ -143,6 +146,22 @@ pub struct StageCount {
     pub share: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub per_block: Option<f64>,
+    /// With a calibration: the estimated device cycles per block (the fit factor of the DSP rows).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub est_cycles: Option<f64>,
+    /// With a calibration that knows the block length: the budget cycles as a percentage of a block.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pct_of_block: Option<f64>,
+}
+
+impl StageCount {
+    fn calibrate(&mut self, c: &Calibration) {
+        let Some(e) = self.per_block.and_then(|b| c.dsp_estimate(b)) else {
+            return;
+        };
+        self.est_cycles = Some(e.cycles);
+        self.pct_of_block = e.share_of_block.map(|x| x * 100.0);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -161,6 +180,17 @@ pub struct StageReport {
     pub total: StageCount,
 }
 
+impl StageReport {
+    /// Add the estimated cycles per block and the share of a block to every row, with the factor of the DSP rows (`calibrate`).
+    pub fn calibrate(&mut self, c: &Calibration) {
+        for r in &mut self.rows {
+            r.count.calibrate(c);
+        }
+        self.unassigned.calibrate(c);
+        self.total.calibrate(c);
+    }
+}
+
 /// The text view: one line per part, then `unassigned` and the total.
 pub fn text(r: &StageReport) -> String {
     use std::fmt::Write;
@@ -169,16 +199,16 @@ pub fn text(r: &StageReport) -> String {
         let pb = c
             .per_block
             .map_or(String::new(), |b| format!(" {b:>12.1}/block"));
-        format!("{:>14} {:5.1}%{pb}", c.self_count, c.share)
+        let est = c
+            .est_cycles
+            .map_or(String::new(), |e| format!(" {e:>12.0} cyc/blk"));
+        let pct = c
+            .pct_of_block
+            .map_or(String::new(), |p| format!(" {p:6.2}% of block"));
+        format!("{:>14} {:5.1}%{pb}{est}{pct}", c.self_count, c.share)
     };
     for row in &r.rows {
-        let _ = writeln!(
-            s,
-            "  {:<8} {:<8} {}",
-            row.stage,
-            row.part,
-            cell(&row.count)
-        );
+        let _ = writeln!(s, "  {:<8} {:<8} {}", row.stage, row.part, cell(&row.count));
     }
     let _ = writeln!(s, "  {:<17} {}", "unassigned", cell(&r.unassigned));
     let _ = writeln!(s, "  {:<17} {}", "total", cell(&r.total));

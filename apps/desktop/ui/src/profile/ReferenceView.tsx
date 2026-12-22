@@ -37,7 +37,7 @@ export function ReferenceView(props: {
                       unit={costs().unit}
                       rows={stageTableRows(costs())}
                       label={(row) => row.label}
-                      detail={(row) => `${row.share.toFixed(1)} %`}
+                      detail={(row) => row.detail}
                     />
                     <SharcCostsTable
                       title="DSP loops"

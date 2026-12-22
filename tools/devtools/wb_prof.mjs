@@ -184,6 +184,8 @@ function reportProfile(prof, opts, format, profile, fail) {
   if (top !== undefined) req.top = top;
   if (opts.loads) req.loads = readJson(opts.loads);
   if (opts.stages) req.stages = stagesOf(opts.stages, fail);
+  const cal = opts.calibration ? readJson(opts.calibration) : undefined;
+  if (cal) req.calibration = cal;
   if (opts.analyse?.length) req.analyses = { ...req.analyses };
   for (const spec of opts.analyse ?? []) {
     const [id, dkm, dko] = analyseSpec(spec, fail);
@@ -233,7 +235,6 @@ function reportProfile(prof, opts, format, profile, fail) {
     else rep.text += formatPeerFrames(frames);
   }
   if (opts.calibration) {
-    const cal = readJson(opts.calibration);
     const est = prof.calibrateReport({ calibration: cal, profile: req.profile, estimate_only: true, format });
     if (format === 'json') rep.estimate = est.estimate;
     else rep.text += est.text;

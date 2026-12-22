@@ -73,6 +73,8 @@ export interface ProfileReportRequest {
     parts: { stage: string; id: string; fns: string[] }[];
     anchors: { name: string; pm: number; len: number }[];
   };
+  /** A `dk.calibration/1`: the stage rows also get estimated device cycles per block (the factor of the DSP rows). */
+  calibration?: unknown;
   top?: number;
 }
 
