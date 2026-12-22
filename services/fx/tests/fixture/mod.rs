@@ -108,6 +108,15 @@ impl ServiceFixture for FxFixture {
         ]
     }
 
+    /// The effect's parameter rows and send rows are leased at places of their own (`RowTable::add_at`), and the table answers a place that is taken with its own status, `E_BUSY`.
+    fn full_pool_answers() -> &'static [(&'static str, i32, &'static str)] {
+        const WHY: &str = "the rows of an effect have places of their own: a full table answers with the table's status for a place that is taken";
+        &[
+            ("param_rows", dkrt_sdk::E_BUSY, WHY),
+            ("send_rows", dkrt_sdk::E_BUSY, WHY),
+        ]
+    }
+
     fn rules() -> bool {
         true
     }

@@ -235,6 +235,9 @@ pub fn provider_contract<R: Recipe>(f: &Fixture) {
     run::<Provided<R>>(f);
     state_round_trip::<R>(f);
     rows_after_stop::<R>(f);
+    for line in crate::contract::take_not_applicable() {
+        std::println!("not applicable: {line}");
+    }
 }
 
 /// The state part of a service that adopts it (nothing to check otherwise): what one copy exports another takes and exports again as it was, the bytes fit the room
@@ -256,6 +259,11 @@ pub fn state_round_trip<R: Recipe>(f: &Fixture) {
     (f.image)(&mut other);
     let (old, new) = (start(&core), start(&other));
     let Some((version, from)) = old.handle.state_versions() else {
+        crate::contract::not_applicable(
+            R::name(),
+            "the state round trip",
+            "the row has no state part",
+        );
         return;
     };
     assert!(
@@ -273,6 +281,13 @@ pub fn state_round_trip<R: Recipe>(f: &Fixture) {
     let fresh = export(&new);
     let changed = R::change_state(unsafe { &mut *(old.instance as *mut R::P) });
     let bytes = export(&old);
+    if !changed {
+        crate::contract::not_applicable(
+            R::name(),
+            "a changed state exports other bytes",
+            "the recipe's `change_state` changes nothing",
+        );
+    }
     if changed {
         assert_ne!(
             bytes,

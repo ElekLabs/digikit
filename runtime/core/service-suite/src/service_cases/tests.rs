@@ -18,7 +18,7 @@ const ALL: [fn(&ServiceRun); 7] = [
 ];
 
 /// The message of the failure of `case` on the toy of `shape` with `fault`; the case must fail.
-fn fails(case: fn(&ServiceRun), fault: Fault, shape: Shape) -> String {
+fn fails(case: impl Fn(&ServiceRun), fault: Fault, shape: Shape) -> String {
     let run = run_shaped(fault, shape);
     let e =
         catch_unwind(AssertUnwindSafe(|| case(&run))).expect_err("the case did not see the fault");
@@ -380,7 +380,11 @@ fn a_pool_the_host_cannot_judge_is_listed_or_a_failure() {
 #[test]
 fn a_service_with_state_and_a_changed_module_equal_to_a_is_seen() {
     assert_eq!(
-        fails(leaves_no_residue::<ToyRecipe>, Fault::None, Shape::TABLE),
+        fails(
+            &*case::<ToyRecipe>("leaves_no_residue").expect("a case"),
+            Fault::None,
+            Shape::TABLE
+        ),
         "toy: a2 loads to the same state as A: the comparison cannot see a leftover"
     );
 }
@@ -407,13 +411,12 @@ fn every_case_leaves_the_service_empty_for_the_next_in_the_process() {
     );
 }
 
-/// The list names each case once, and every name has a function.
+/// The list names each case once.
 #[test]
-fn every_name_of_the_list_is_a_case_and_none_is_twice() {
+fn no_case_is_listed_twice() {
     let mut seen = std::collections::BTreeSet::new();
-    for name in NAMES {
-        assert!(seen.insert(*name), "{name} is listed twice");
-        assert!(case::<ToyRecipe>(name).is_some(), "{name} has no function");
+    for (name, _) in cases::<ToyRecipe>() {
+        assert!(seen.insert(name), "{name} is listed twice");
     }
     assert!(case::<ToyRecipe>("a_case_nobody_wrote").is_none());
 }

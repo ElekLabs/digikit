@@ -26,7 +26,7 @@ pub use dkrt_abi::keys::KeysCopy;
 pub use dkrt_test_support::contract::{Dsp, Init, Late, Module, ParkedKnobs, Rows};
 pub use dkrt_test_support::{subject, FakeCore, Recipe, RowBuilder};
 pub use part_probe::{Probe, RowParts};
-pub use service_cases::{case, NAMES};
+pub use service_cases::{case, cases, Case};
 pub use service_contract::{manifest_of, run_case, Applied};
 pub use service_fixture::{AbsentRows, Changed, Modules, OwnerGuard, ServiceFixture, Wiring};
 pub use service_hooks::Hooks;

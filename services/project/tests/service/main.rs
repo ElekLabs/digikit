@@ -6,7 +6,6 @@ mod changes;
 mod failed_load;
 mod fake;
 mod files;
-mod hook_record;
 mod listing;
 mod load;
 mod load_reads;

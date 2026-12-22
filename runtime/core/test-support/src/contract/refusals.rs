@@ -62,10 +62,16 @@ pub fn teardown_refusal_leaves_no_residue<S: Subject>(f: &Fixture) {
 /// of the start. The same with another module loaded, which the refusal leaves alone  (`Late::beside_b`).
 pub fn a_refusal_during_apply_leaves_nothing<S: Subject>(f: &Fixture) {
     let Some(late) = &f.bad_late else {
+        not_applicable(f.name, "a commit refused while its records are applied", "the service has no such path: its `check` covers every limit its `apply` has (`bad_late`)");
         return;
     };
     for with_b in [false, true] {
         if with_b && !late.beside_b {
+            not_applicable(
+                f.name,
+                "the same refusal beside module B",
+                "the rows of the late module do not fit beside B (`Late::beside_b`)",
+            );
             continue;
         }
         let setup = |l: &Lifecycle<S>| {

@@ -46,6 +46,7 @@ mod kinds;
 mod leaves_nothing;
 mod lifecycle;
 mod module;
+mod not_applicable;
 mod parked;
 mod refusals;
 mod reload;
@@ -76,9 +77,10 @@ pub use guard::row_is_guarded;
 pub use init::Init;
 pub use lifecycle::{CheckRun, Lifecycle};
 pub use module::{Dsp, Module};
+pub use not_applicable::{not_applicable, take as take_not_applicable};
 pub use rows::Rows;
 pub use snapshot::Snapshot;
-pub use suite::{locked, run};
+pub use suite::{cases, locked, run};
 
 #[cfg(test)]
 mod tests;

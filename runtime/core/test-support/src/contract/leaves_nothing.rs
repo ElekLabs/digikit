@@ -111,16 +111,32 @@ pub fn leaves_no_residue<S: Subject>(f: &Fixture) {
         f.parks_rows,
         end_a.enable
     );
-    assert!(
-        f.live.is_none() || loaded_a.live != start.live,
-        "{}: the live hook queues no value: the check of the link queue sees nothing",
-        f.name
-    );
-    assert!(
-        f.enable.is_empty() || on(&loaded_a) > 0,
-        "{}: the load of A publishes no row: the check of the words that turn a row off sees nothing",
-        f.name
-    );
+    if f.live.is_some() {
+        assert!(
+            loaded_a.live != start.live,
+            "{}: the live hook queues no value: the check of the link queue sees nothing",
+            f.name
+        );
+    } else {
+        not_applicable(
+            f.name,
+            "values left on the link queue after an unload",
+            "the fixture queues no live value (`live`)",
+        );
+    }
+    if f.enable.is_empty() {
+        not_applicable(
+            f.name,
+            "the words that turn a row off",
+            "the fixture names no link word that runs a row (`enable`)",
+        );
+    } else {
+        assert!(
+            on(&loaded_a) > 0,
+            "{}: the load of A publishes no row: the check of the words that turn a row off sees nothing",
+            f.name
+        );
+    }
     // nothing of the module is queued on the link after its unload
     assert!(
         end_a.live == start.live && end_a.reqs == start.reqs,
@@ -160,6 +176,9 @@ pub fn leaves_no_residue<S: Subject>(f: &Fixture) {
     let loaded_a2 = l.snapshot();
     // a fixture that names every area as equal keeps nothing a module could leave behind (a service with no state of its own): there is no leftover to see
     let stateless = excuses_equal_loads(f.stateless, f.salt_same);
+    if stateless {
+        not_applicable(f.name, "loaded A and a2 differ", "the service has no state of its own, and no module can differ from another of the same keys");
+    }
     assert!(
         stateless
             || loaded_a.same_after_unload(&loaded_a2, true).is_err()

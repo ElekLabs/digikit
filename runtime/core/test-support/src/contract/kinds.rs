@@ -64,11 +64,19 @@ pub fn validates_its_fixtures_records<S: Subject>(f: &Fixture) {
                     .validate_records(kind, &short, &mut |_| refused += 1);
             }
         }
-        assert!(
-            !f.rules || refused > 0,
-            "{}: module {what}: validate_records accepts every kind with its first record one byte short",
-            f.name
-        );
+        if f.rules {
+            assert!(
+                refused > 0,
+                "{}: module {what}: validate_records accepts every kind with its first record one byte short",
+                f.name
+            );
+        } else {
+            not_applicable(
+                f.name,
+                "validate_records refuses a short record",
+                "the service has no rule of its own (`rules`)",
+            );
+        }
         assert!(
             f.kinds.is_empty() || with_records > 0,
             "{}: module {what} commits no record of the kinds the service owns, so validate_records saw none",

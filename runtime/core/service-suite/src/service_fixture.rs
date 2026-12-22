@@ -102,6 +102,12 @@ pub trait ServiceFixture: 'static {
         &[]
     }
 
+    /// The table pools whose full table the service refuses under a name the registry does not give (`E_TABLE_FULL`, `E_PARAM_FULL`, `E_PAGE_FULL`): `(pool, code, reason)`. A pool
+    /// that is full answers one of these, or the case fails; an entry that is not a table pool of `module.toml` fails it too.
+    fn full_pool_answers() -> &'static [(&'static str, i32, &'static str)] {
+        &[]
+    }
+
     /// The service's row tables in statics of its own.
     fn rows() -> Rows {
         Rows::NONE
@@ -112,12 +118,7 @@ pub trait ServiceFixture: 'static {
         &[]
     }
 
-    /// The service keeps the DSP rows of an absent module (a placeholder) after every unload.
-    fn parks_rows() -> bool {
-        false
-    }
-
-    /// (placeholder voice rows, numbers held for absent modules) now, for a service that parks rows.
+    /// (placeholder voice rows, numbers held for absent modules) now: the service keeps the DSP rows of an absent module (a placeholder) after every unload. `None`: it frees them.
     fn absent_rows() -> Option<AbsentRows> {
         None
     }

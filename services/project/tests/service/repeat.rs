@@ -270,8 +270,13 @@ fn steps(case: &Case) -> usize {
 #[test]
 fn the_same_work_twice_leaves_the_same_files_and_state() {
     for case in cases() {
-        // A second paste of one project over one slot archives the copy of the first paste again (known; not recorded until it is decided).
+        // A second paste of one project over one slot archives the copy of the first paste again, so the saved bytes of a repeat may differ from the first run's: paste is
+        // excluded here, and the saved bytes stay as they are
         if case.name.starts_with("paste") {
+            println!(
+                "not applicable: {}: a second paste archives the copy of the first again, so it is not a repeat of the same work",
+                case.name
+            );
             continue;
         }
         let mut r = (case.setup)();

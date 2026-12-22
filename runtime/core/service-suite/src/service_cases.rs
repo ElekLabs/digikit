@@ -1,91 +1,84 @@
-//! The cases of the shared service suite, each a function of one [`ServiceRun`] (a service on one device). The one list of their names is `__dk_cases!` below: the macro
-//! `service_contract!` makes one `#[test]` for each, the lookup finds the function by name, and `NAMES` is the list for a test that counts them.
+//! The cases of the shared service suite, each a function of one [`ServiceRun`] (a service on one device). `cases` is their one list, by name and in the order the suite runs
+//! them; `service_contract!` makes one `#[test]` for each name of it (`__dk_case_tests`), and `run_case` finds the case by name.
 //!
-//! - `as_today`: the cases that ran in the suite before it had names; their code is in `contract`.
+//! - the cases of `contract` (`dkrt_test_support::contract::cases`): the ones that ran in the suite before it had names, run over this service's fixture.
 //! - `idempotent`: loading what is loaded, removing twice and stopping twice change nothing.
 //! - `pools`: a full pool refuses by name and changes nothing; every pool is empty after its modules leave.
 //! - `hooks`: a hook that fires inside a call never enters the owner.
 //! - `manifest`: what the row declares is what the manifest declares.
-mod as_today;
 mod hooks;
 mod idempotent;
 mod manifest;
 mod pools;
 
-pub use as_today::*;
-pub use hooks::a_hook_that_fires_inside_a_call_never_enters_the_owner;
-pub use idempotent::{
-    loading_what_is_loaded_changes_nothing, removing_twice_changes_nothing,
-    stopping_twice_changes_nothing,
-};
-pub use manifest::the_kinds_match_the_manifest;
-pub use pools::{
-    a_full_pool_refuses_by_name_and_changes_nothing, every_pool_is_empty_after_its_modules_leave,
-};
+pub use hooks::*;
+pub use idempotent::*;
+pub use manifest::*;
+pub use pools::*;
 
 use crate::service_run::ServiceRun;
-use dkrt_test_support::Recipe;
+use dkrt_test_support::contract::{self, locked};
+use dkrt_test_support::{rows_after_stop, state_round_trip, Provided, Recipe};
 
-/// One list of the cases, handed to the macro `$mode` with it. A case is added here and nowhere else.
-#[macro_export]
-#[doc(hidden)]
-macro_rules! __dk_cases {
-    ($mode:ident $($args:tt)*) => {
-        $crate::$mode! {
-            [$($args)*]
-            declares_its_kinds
-            validates_its_fixtures_records
-            check_writes_nothing
-            reload_equivalence
-            another_module_is_untouched
-            a_refused_commit_leaves_nothing
-            reload_ten_times
-            leaves_no_residue
-            a_refusal_during_apply_leaves_nothing
-            settle_over_the_live_set_changes_nothing
-            teardown_refusal_leaves_no_residue
-            a_reload_that_ends_leaves_no_placeholder
-            a_live_unload_and_load_keeps_the_numbers
-            a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row
-            parked_values_belong_to_the_module_and_kit_that_left
-            state_round_trip
-            rows_after_stop
-            loading_what_is_loaded_changes_nothing
-            removing_twice_changes_nothing
-            stopping_twice_changes_nothing
-            a_full_pool_refuses_by_name_and_changes_nothing
-            every_pool_is_empty_after_its_modules_leave
-            a_hook_that_fires_inside_a_call_never_enters_the_owner
-            the_kinds_match_the_manifest
-        }
-    };
+/// A case: what runs on one service on one device.
+pub type Case = Box<dyn Fn(&ServiceRun)>;
+
+/// The cases for the recipe `R`, by name, in the order the suite runs them. A case is added here, and its name in `__dk_case_tests`.
+pub fn cases<R: Recipe>() -> Vec<(&'static str, Case)> {
+    // the contract's own cases run under the lock of the service statics (a `Lifecycle` leaves the service empty when it is dropped)
+    let mut all: Vec<(&'static str, Case)> = contract::cases::<Provided<R>>()
+        .into_iter()
+        .map(|(name, case)| {
+            let run: Case = Box::new(move |run| {
+                let _g = locked();
+                case(&run.f)
+            });
+            (name, run)
+        })
+        .collect();
+    // the state round trip and the rows after a stop take the lock themselves
+    let own: [(&'static str, fn(&ServiceRun)); 9] = [
+        ("state_round_trip", |run| state_round_trip::<R>(&run.f)),
+        ("rows_after_stop", |run| rows_after_stop::<R>(&run.f)),
+        (
+            "loading_what_is_loaded_changes_nothing",
+            loading_what_is_loaded_changes_nothing::<R>,
+        ),
+        (
+            "removing_twice_changes_nothing",
+            removing_twice_changes_nothing::<R>,
+        ),
+        (
+            "stopping_twice_changes_nothing",
+            stopping_twice_changes_nothing::<R>,
+        ),
+        (
+            "a_full_pool_refuses_by_name_and_changes_nothing",
+            a_full_pool_refuses_by_name_and_changes_nothing::<R>,
+        ),
+        (
+            "every_pool_is_empty_after_its_modules_leave",
+            every_pool_is_empty_after_its_modules_leave::<R>,
+        ),
+        (
+            "a_hook_that_fires_inside_a_call_never_enters_the_owner",
+            a_hook_that_fires_inside_a_call_never_enters_the_owner::<R>,
+        ),
+        (
+            "the_kinds_match_the_manifest",
+            the_kinds_match_the_manifest::<R>,
+        ),
+    ];
+    all.extend(own.map(|(name, case)| (name, Box::new(case) as Case)));
+    all
 }
-
-#[macro_export]
-#[doc(hidden)]
-macro_rules! __dk_case_names {
-    ([] $($case:ident)*) => { &[$(stringify!($case)),*] };
-}
-
-#[macro_export]
-#[doc(hidden)]
-macro_rules! __dk_case_lookup {
-    ([$name:ident, $r:ty] $($case:ident)*) => {{
-        $(
-            if $name == stringify!($case) {
-                return Some($crate::service_cases::$case::<$r> as fn(&$crate::ServiceRun));
-            }
-        )*
-        None
-    }};
-}
-
-/// The names of the cases, in the order the suite runs them.
-pub const NAMES: &[&str] = __dk_cases!(__dk_case_names);
 
 /// The case called `name` for the recipe `R`.
-pub fn case<R: Recipe>(name: &str) -> Option<fn(&ServiceRun)> {
-    __dk_cases!(__dk_case_lookup name, R)
+pub fn case<R: Recipe>(name: &str) -> Option<Case> {
+    cases::<R>()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, case)| case)
 }
 
 #[cfg(test)]

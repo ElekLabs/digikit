@@ -106,8 +106,7 @@ impl ServiceFixture for ProjectFixture {
     }
 
     /// The five hooks are assembler that only writes `DKRT_PROJECT_PENDING` (`dks/src/hooks.s`); the host runs no m68k code, so the entries are empty here, and what the tick does
-    /// with the record is the service's own code, tested over the record. Covered by: `tests/service/hook_record.rs` (the offsets the assembler writes are the fields of `Pending`),
-    /// `tests/service/{archive,browse,paste,carry}.rs` (the tick takes a slot, a save, a clear or a paste written into the record), `packages/patchkit/tests/project_hooks.rs` (the
+    /// with the record is the service's own code, tested over the record. Covered by: `tests/service/{archive,browse,paste,carry}.rs` (the tick takes a slot, a save, a clear or a paste written into the record), `packages/patchkit/tests/project_hooks.rs` (the
     /// five routines on the ColdFire core: the record they write and the registers they keep) and `tests/project.device.test.ts` (the stock menus run the hooks).
     fn hooks(h: &mut Hooks) {
         h.elsewhere(

@@ -11,7 +11,7 @@
 use crate::service_manifest::{Limit, Pool};
 use crate::service_run::ServiceRun;
 use dkheader::name_hash;
-use dkrt_sdk::{E_BUSY, E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_TABLE_FULL, OK};
+use dkrt_sdk::{E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_TABLE_FULL, OK};
 use dkrt_test_support::contract::{expect, locked, Lifecycle};
 use dkrt_test_support::FakeCore;
 use dkrt_test_support::{Provided, Recipe};
@@ -19,9 +19,9 @@ use dkrt_test_support::{Provided, Recipe};
 /// The consumer the rows that fill a table are leased to: no module record of a fixture reaches it.
 const STRANGER: u8 = 60;
 
-/// The answers that say a pool of this kind is full: a refusal under any other name (`E_FORMAT`, `E_TYPE_USED`) does not tell the user what to free. Each code is the
+/// The answers that say a pool of this kind is full: a refusal under any other name (`E_FORMAT`, `E_BUSY`, `E_TYPE_USED`) does not tell the user what to free. Each code is the
 /// answer of its own kind of pool only: the registry's row codes for the tables of its rows (`E_TABLE_FULL` for any table, `E_PARAM_FULL` and `E_PAGE_FULL` for the parameter and
-/// page rows), `E_BUSY` for a service that leases its rows at places of their own (`RowTable::add_at`: the table's own status for a place that is taken, which a full table is), and for a counted pool only `E_PLAN_FIT`, which is what `pool_claim` answers when the pool's limit is spent:
+/// page rows), and for a counted pool only `E_PLAN_FIT`, which is what `pool_claim` answers when the pool's limit is spent:
 /// - the runtime: `claim` in `runtime/core/src/rs/src/package/lifecycle/service_claims.rs` (`E_MISSING` when the service is not up, else `E_PLAN_FIT`);
 /// - the fake core the suite runs on: `FakeCore::pool_claim` in `runtime/core/test-support/src/lib.rs`;
 /// - the service that claims at run time and passes the answer to the loader: `services/fx/src/sends/send_cell.rs` (`Sends::lease` answers `E_PLAN_FIT`, "the `send_slots` pool").
@@ -30,7 +30,7 @@ const STRANGER: u8 = 60;
 fn full_codes(pool: &Pool) -> Vec<i32> {
     match &pool.limit {
         Limit::Table(t) => {
-            let mut codes = vec![E_TABLE_FULL, E_BUSY];
+            let mut codes = vec![E_TABLE_FULL];
             if t.ends_with("param_rows") {
                 codes.push(E_PARAM_FULL);
             }
@@ -143,8 +143,21 @@ fn listed(run: &ServiceRun, pool: &Pool) -> Option<&'static str> {
         .map(|(_, why)| *why)
 }
 
-/// An entry of the fixture's list that is not a pool of `module.toml`, or is a table pool (which the suite judges itself, so the entry says nothing true): a stale entry.
+/// An entry of the fixture's list that is not a pool of `module.toml`, or is a table pool (which the suite judges itself, so the entry says nothing true): a stale entry. An
+/// entry of `full_pool_answers` that is not a table pool of `module.toml` is stale too.
 fn check_listing(run: &ServiceRun) {
+    for (name, _, _) in run.full_answers {
+        let is_table = run
+            .manifest
+            .pools()
+            .iter()
+            .any(|p| p.name == *name && matches!(p.limit, Limit::Table(_)));
+        assert!(
+            is_table,
+            "{}: the fixture lists the pool `{name}` in `full_pool_answers`, and module.toml has no table pool of that name: remove the entry",
+            at(run)
+        );
+    }
     for (name, _) in run.judged_elsewhere {
         match run.manifest.pools().iter().find(|p| p.name == *name) {
             None => panic!(
@@ -242,7 +255,14 @@ fn full_table<R: Recipe>(run: &ServiceRun, pool: &Pool, table: &str, hash: u32, 
     fill(&l.core, hash);
     let before = l.snapshot();
     let refused = l.load(0, &f.a);
-    let codes = full_codes(pool);
+    let mut codes = full_codes(pool);
+    // a service that answers a full table in another name says so, with its reason (`ServiceFixture::full_pool_answers`)
+    codes.extend(
+        run.full_answers
+            .iter()
+            .filter(|(name, _, _)| *name == pool.name)
+            .map(|(_, code, _)| *code),
+    );
     assert!(
         codes.contains(&refused),
         "{} ({}): the pool `{}` ({table}) is full, and the load answered {refused}, which does not say so (one of {codes:?})",
@@ -276,12 +296,12 @@ fn full_counted<R: Recipe>(run: &ServiceRun, pool: &Pool, what: &str) {
         (with_a, claimed(&l.core, pool, run.manifest.name()))
     };
     if claims_at_run_time(run, pool, with_both, what) {
-        runtime_claim_refuses::<R>(run, pool, with_a, what);
+        runtime_claim_refuses::<R>(run, pool, with_a);
     }
 }
 
 /// The service claims units of its pool as it applies the records: with the pool as large as what A holds, loading B is refused by a code that says it is full and changes nothing.
-fn runtime_claim_refuses<R: Recipe>(run: &ServiceRun, pool: &Pool, held: u32, _what: &str) {
+fn runtime_claim_refuses<R: Recipe>(run: &ServiceRun, pool: &Pool, held: u32) {
     let f = &run.f;
     let l = Lifecycle::<Provided<R>>::new(f);
     l.core.pool_limit.set(Some(held));

@@ -34,7 +34,13 @@ pub fn reload_equivalence<S: Subject>(f: &Fixture) {
     // what `A` held and released stays as the service's free values (a machine row is `A`'s by its key, whatever loads next), which `B` alone never wrote: `B`'s own
     // words, DSP state and ids are what is compared, and the capacity counts
     // (a service that parks the rows of an absent module keeps A's row, so B has the next one: B's words are in another row and are not compared)
-    if !f.parks_rows {
+    if f.parks_rows {
+        not_applicable(
+            f.name,
+            "B's rows after A came and went",
+            "the service parks the rows of an absent module, so B takes the next row",
+        );
+    } else {
         let lost = after_b.by_type(&f.rows).lost_in(
             &l.snapshot().by_type(&f.rows),
             &|o, v| (f.kept_dsp)(&l.core, o, v),

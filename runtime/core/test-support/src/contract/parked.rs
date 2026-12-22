@@ -126,11 +126,19 @@ pub fn a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row<S:
     let l = Lifecycle::<S>::new(f);
     assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);
     let loaded = l.snapshot();
-    assert!(
-        f.enable.is_empty() || on(&loaded).contains(&true),
-        "{}: the load of A publishes no row: the check of the parked rows sees nothing",
-        f.name
-    );
+    if f.enable.is_empty() {
+        not_applicable(
+            f.name,
+            "the rows of A while A is gone",
+            "the fixture names no link word that runs a row (`enable`)",
+        );
+    } else {
+        assert!(
+            on(&loaded).contains(&true),
+            "{}: the load of A publishes no row: the check of the parked rows sees nothing",
+            f.name
+        );
+    }
     // the reload: A is parked, then taken over
     l.core.live_op.set(1);
     l.unload(0);
@@ -239,7 +247,14 @@ pub fn gap_rows_after_an_unload(
 /// when another kit is live at the load, when a kit load ran while the module was gone, when another module takes the row, and when a module of another name has the
 /// same keys. The user's value is `0x1234`, a word no fixture holds as a default. Docs: docs/plans/extension-model.md, E5b.
 pub fn parked_values_belong_to_the_module_and_kit_that_left<S: Subject>(f: &Fixture) {
-    let Some(k) = f.parked_knobs else { return };
+    let Some(k) = f.parked_knobs else {
+        not_applicable(
+            f.name,
+            "the values the user turned survive a reload",
+            "the service keeps no knob values for a module that is gone (`parked_knobs`)",
+        );
+        return;
+    };
     const TURNED: i32 = 0x1234;
     const LEFT: i32 = 0x2222;
     let mut l = Lifecycle::<S>::with_image(f, k.image);

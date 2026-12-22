@@ -58,10 +58,40 @@ pub fn manifest_of(crate_dir: &str) -> ServiceManifest {
     ServiceManifest::read(std::path::Path::new(crate_dir)).unwrap_or_else(|e| panic!("{e}"))
 }
 
+/// One `#[test]` for each case of `service_cases::cases`: the one list of the names as identifiers, since a test function needs one. A name that `cases` does not have fails its own
+/// test (`run_case`).
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __dk_case_tests {
-    ([$fx:ty, $recipe:ident, $manifest:ident, $wiring:ident] $($case:ident)*) => {
+    ($fx:ty, $recipe:ident, $manifest:ident, $wiring:ident) => {
+        $crate::__dk_case_tests!(@each [$fx, $recipe, $manifest, $wiring]
+            declares_its_kinds
+            validates_its_fixtures_records
+            check_writes_nothing
+            reload_equivalence
+            another_module_is_untouched
+            a_refused_commit_leaves_nothing
+            reload_ten_times
+            leaves_no_residue
+            a_refusal_during_apply_leaves_nothing
+            settle_over_the_live_set_changes_nothing
+            teardown_refusal_leaves_no_residue
+            a_reload_that_ends_leaves_no_placeholder
+            a_live_unload_and_load_keeps_the_numbers
+            a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row
+            parked_values_belong_to_the_module_and_kit_that_left
+            state_round_trip
+            rows_after_stop
+            loading_what_is_loaded_changes_nothing
+            removing_twice_changes_nothing
+            stopping_twice_changes_nothing
+            a_full_pool_refuses_by_name_and_changes_nothing
+            every_pool_is_empty_after_its_modules_leave
+            a_hook_that_fires_inside_a_call_never_enters_the_owner
+            the_kinds_match_the_manifest
+        );
+    };
+    (@each [$fx:ty, $recipe:ident, $manifest:ident, $wiring:ident] $($case:ident)*) => {
         $(
             #[test]
             fn $case() {
@@ -134,7 +164,7 @@ macro_rules! service_contract {
                 }
             }
 
-            $crate::__dk_cases!(__dk_case_tests $m::$fx, Recipe, manifest, wiring);
+            $crate::__dk_case_tests!($m::$fx, Recipe, manifest, wiring);
         }
     };
     ($($other:tt)*) => {
