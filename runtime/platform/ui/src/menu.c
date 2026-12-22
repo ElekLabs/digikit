@@ -15,6 +15,7 @@
 #include "menu_unload.h"
 #include "owner_call.h"
 #include "owner_unload.h"
+#include "text_page.h"
 
 void ui_menu_invalidate(dk_ui_menu *m)
 {
@@ -23,13 +24,6 @@ void ui_menu_invalidate(dk_ui_menu *m)
 
 /* A zeroed heap block the size of a VerticalMenuView's tail: the parent dk_make_sp clears a shared_ptr in (at +0x90). */
 static uint8_t *g_parent;
-
-static int rows_of(const uint8_t *obj)
-{
-    return (int)((read_u32(obj + offsetof(CompactVerticalMenuView, items_end)) -
-                  read_u32(obj + offsetof(CompactVerticalMenuView, items_begin))) >>
-                 3);
-}
 
 static int build_menu(dk_ui_menu *m, const dk_ui_menu_desc *d)
 {
@@ -57,14 +51,21 @@ static int build_menu(dk_ui_menu *m, const dk_ui_menu_desc *d)
         pm->owner = m;
         m->panel = pm;
     } else {
-        obj = ui_fw_new(sizeof(VerticalMenuView));
+        obj = ui_fw_new(TEXT_EXT_AT + 8);
         if (!obj)
             goto fail;
         dk_fw_menu_vertical_menu_view_ctor(obj, d->name, 8, &title, 0);
         m->obj = obj;
         m->font = vmv_font();
-        if (m->kind == K_TEXT && !ui_text_vtable_own(obj))
-            goto fail;
+        if (m->kind == K_TEXT) {
+            m->text = ui_fw_new(ui_text_page_size());
+            if (!m->text)
+                goto fail;
+            ui_text_page_init(m->text);
+            *(dk_ui_menu **)(obj + TEXT_EXT_AT) = m;
+            if (!ui_text_vtable_own(obj))
+                goto fail;
+        }
     }
     dk_fw_string_std_string_dtor(&title);
     m->sp = (shared_ptr *)ui_fw_new(sizeof(shared_ptr));
@@ -114,6 +115,8 @@ void ui_menu_refill(dk_ui_menu *m, int top)
     if (m->filling || !m->d)
         return;
     int sel = top ? 0 : (int)((CompactVerticalMenuView *)m->obj)->selected;
+    if (m->kind == K_TEXT && top)
+        ui_text_page_to_top(m->text); /* a text page opens at its first row */
     dk_fw_menu_clear_items(m->obj);
     m->n = 0;
     m->filling = 1;
@@ -127,8 +130,9 @@ void ui_menu_refill(dk_ui_menu *m, int top)
         ui_menu_add_item(
             m, "", 0,
             0); /* the hidden item of an empty list: m->n stays 0, so run_row ignores it */
-    int count = rows_of(m->obj);
-    if (count > 0) {
+    int count = ui_menu_rows_of(m->obj);
+    /* a text page has no selection: its scroll position is the page's own, kept across a fill and cut to the rows by its next paint */
+    if (count > 0 && m->kind != K_TEXT) {
         if (sel >= count)
             sel = count - 1;
         if (sel < 0)
@@ -150,8 +154,7 @@ int ui_menu_open(dk_ui_menu *m)
 {
     if (!m || !m->obj || !m->d || m->kind == K_PANEL)
         return -1;
-    ui_menu_refill(m, m->kind == K_TEXT &&
-                          !ui_menu_is_open(m)); /* a text page opens at its first row */
+    ui_menu_refill(m, m->kind == K_TEXT && !ui_menu_is_open(m));
     if (ui_menu_is_open(m))
         return 0;
     return dk_fw_view_view_controller_push(view_manager(), m->sp, 0) ? 0 : -1;

@@ -1,14 +1,19 @@
-/* The own View vtables of a list and of a text page, the keys of a list and the check marks (menu.h). A list and a text page get a copy of the firmware's View vtable (core/ui's own
-   RAM, one per kind, written once) with slot 4 (paint) and, for a list, slot 2 (key) replaced; the replacement calls the stock thunk for everything it does not handle. */
+/* The own View vtables of a list and of a text page, the keys of a list and a text page, and the check marks (menu.h). A list and a text page get a copy of the firmware's View vtable (core/ui's own
+   RAM, one per kind, written once) with slot 4 (paint) and slot 2 (key) replaced; a text page also gets a copy of the encoder vtable (View + 4) with slot 2 replaced. The replacements call the stock
+   thunk for everything they do not handle. */
 #include <stddef.h>
 #include <dk/platform/ui.h>
+#include <dk/ui/metrics/list.h>
 #include "dk_fw_draw.h"
 #include "dk_fw_menu.h"
 #include "dk_fw_text.h"
 #include "fw_view.h"
 #include "menu.h"
 #include "menu_unload.h"
+#include "dkrt.h"
 #include "owner_call.h"
+#include "text_page.h"
+#include "view_pool.h"
 
 /* The key ids of the firmware's key events (the id at +0xc of the event): the device's `[input.keys]` (YES, LEVEL_PUSH as the second YES, NO, RIGHT) and `[input.key_flags]`, in the per-device object src/keys/<dev>.s. */
 extern const uint32_t dk_ui_view_keys[6];
@@ -25,26 +30,77 @@ extern const uint32_t dk_ui_view_keys[6];
 /* ---- own View vtables ------------------------------------------------------------------------------------------------- */
 
 static uint32_t g_text_vt[VT_WORDS];
+static uint32_t g_text_enc_vt[VT_WORDS];
 static uint32_t g_list_vt[VT_WORDS];
 /* the stock handlers: words of the firmware vtable (32 bits on the device); uintptr_t so that the host test can point them at a fake */
 static uintptr_t g_text_stock_paint;
+static uintptr_t g_text_stock_key;
+static uintptr_t g_text_stock_enc;
 static uintptr_t g_list_stock_paint;
 static uintptr_t g_list_stock_key;
 
-/* The stock View vtable slots 2 and 4 of these views are thunks that start with `moveq #-0x38,d0` (0x70c8). */
-static int is_thunk(uint32_t addr)
+/* The stock slots of these views that we replace are thunks that start with `moveq #-0x38,d0` (0x70c8, the View's: key and paint) or `moveq #-0x3c,d0` (0x70c4, the encoder's). */
+enum { THUNK_VIEW = 0x70c8, THUNK_ENCODER = 0x70c4 };
+static int is_thunk(uint32_t addr, uint16_t word)
 {
-    return *(const uint16_t *)addr == 0x70c8;
+    return *(const uint16_t *)addr == word;
 }
 
-/* A text page paints without the highlighted row: the cursor is set out of range around the stock paint. */
+/* The firmware's code of the level encoder in a key event of the encoder vtable (the id at +0xc): rotation 9 of the device's `[panel]` (DT2, DN2 and ST alike; the stock handler tests it
+   at DT2 0x4011a990, DN2 0x4011c304, ST 0x400ff696). The delta is the word at +0x10 and the byte at +0x14 is set while the encoder is pushed. */
+#define ENC_LEVEL 9
+#define ENC_AT (VIEW_AT + 4) /* the encoder vtable's pointer sits next to the View's */
+/* A text page row that the stock paint never highlights: the highlight is the row of the cursor word, and a page has no cursor. */
+#define TEXT_NO_CURSOR 0x7fffffff
+
+static dk_ui_menu *text_menu_of(const uint8_t *obj)
+{
+    dk_ui_menu *m = *(dk_ui_menu **)(obj + TEXT_EXT_AT);
+    return m && m->d ? m : 0;
+}
+
+/* A text page is a scroll view: its top row is the page's own (ui_text_page_*), written into the stock view's scroll word for the stock paint, which draws the rows from there; the
+   screen holds the rows of the settings list that the view is. The highlight is out of range: the page has no selection. */
 static void text_paint(uint8_t *view, uint8_t *canvas)
 {
-    uint32_t *cursor = (uint32_t *)(view - VIEW_AT + offsetof(VerticalMenuView, cursor));
-    uint32_t saved = *cursor;
-    *cursor = 0x7fffffff;
+    uint8_t *obj = view - VIEW_AT;
+    dk_ui_menu *m = text_menu_of(obj);
+    if (m) {
+        CompactVerticalMenuView *v = (CompactVerticalMenuView *)obj;
+        ui_text_page_rows(m->text, (uint32_t)ui_menu_rows_of(obj), DK_LIST_SETTINGS_VISIBLE);
+        v->scroll = ui_text_page_top(m->text);
+        v->cursor = TEXT_NO_CURSOR;
+    }
     ((void (*)(uint8_t *, uint8_t *))g_text_stock_paint)(view, canvas);
-    *cursor = saved;
+}
+
+/* UP, DOWN (a row, with FUNC a page) of a text page move the page from the first press; every other key is the stock handler's (NO closes the page). */
+static uint32_t text_key(uint8_t *view, uint8_t *ev)
+{
+    dk_ui_menu *m = text_menu_of(view - VIEW_AT);
+    uint32_t step = m ? ui_text_page_key(m->text, dkrt_blocks(), ui_key_of_code(read_u32(ev + 0xc)),
+                                         read_u32(ev + 0x10))
+                      : UI_TEXT_UNHANDLED;
+    if (step == UI_TEXT_MOVED)
+        ui_menu_invalidate(m);
+    if (step != UI_TEXT_UNHANDLED)
+        return 1;
+    return ((uint32_t (*)(uint8_t *, uint8_t *))g_text_stock_key)(view, ev);
+}
+
+/* The level encoder moves the page by the list's turn feel; `view` is the encoder sub-object. */
+static uint32_t text_enc(uint8_t *view, uint8_t *ev)
+{
+    dk_ui_menu *m = text_menu_of(view - ENC_AT);
+    uint32_t step = UI_TEXT_UNHANDLED;
+    if (m && read_u32(ev + 0xc) == ENC_LEVEL)
+        step = ui_text_page_turn(m->text, dkrt_blocks(), (int32_t)read_u32(ev + 0x10),
+                                 ((const uint8_t *)ev)[0x14] != 0);
+    if (step == UI_TEXT_MOVED)
+        ui_menu_invalidate(m);
+    if (step != UI_TEXT_UNHANDLED)
+        return 1;
+    return ((uint32_t (*)(uint8_t *, uint8_t *))g_text_stock_enc)(view, ev);
 }
 
 /* A list with no rows. The firmware's list code is not made for an empty Menu (its paint, LED and key code read the item at the
@@ -131,38 +187,50 @@ static uint32_t list_key(uint8_t *view, uint8_t *ev)
     return ((uint32_t (*)(uint8_t *, uint8_t *))g_list_stock_key)(view, ev);
 }
 
-/* Copies the View vtable of `obj` into `copy` and replaces slot 4 (and slot 2 when key is not 0). 0 when a slot is not the thunk. */
-static int own_vtable(uint8_t *obj, uint32_t *copy, uintptr_t *stock_paint, uintptr_t *stock_key,
-                      void *paint, void *key)
+/* A slot of a vtable that is replaced: the slot, the replacement, where the stock word is kept and the thunk it must be. */
+typedef struct own_slot {
+    int slot;
+    void *fn;
+    uintptr_t *stock;
+    uint16_t thunk;
+} own_slot;
+
+/* Copies the vtable that the pointer at `at` holds into `copy` (once) and replaces `n` slots of the copy; the object's pointer then names the copy. 0 when a slot is not the thunk it was
+   expected to be. */
+static int own_table(uint8_t *at, uint32_t *copy, const own_slot *s, int n)
 {
-    uint32_t *old = *(uint32_t **)(obj + VIEW_AT);
+    uint32_t *old = *(uint32_t **)at;
     if (old == &copy[2])
         return 1;
-    if (!*stock_paint) {
-        if (!is_thunk(old[VT_PAINT]) || (key && !is_thunk(old[VT_KEY])))
-            return 0;
+    if (!*s[0].stock) {
+        for (int k = 0; k < n; k++)
+            if (!is_thunk(old[s[k].slot], s[k].thunk))
+                return 0;
         for (int i = 0; i < VT_WORDS; i++)
             copy[i] = old[i - 2];
-        *stock_paint = copy[2 + VT_PAINT];
-        copy[2 + VT_PAINT] = (uint32_t)paint;
-        if (key) {
-            *stock_key = copy[2 + VT_KEY];
-            copy[2 + VT_KEY] = (uint32_t)key;
+        for (int k = 0; k < n; k++) {
+            *s[k].stock = copy[2 + s[k].slot];
+            copy[2 + s[k].slot] = (uint32_t)s[k].fn;
         }
     }
-    *(uint32_t **)(obj + VIEW_AT) = &copy[2];
+    *(uint32_t **)at = &copy[2];
     return 1;
 }
 
 int ui_list_vtable_own(uint8_t *obj)
 {
-    return own_vtable(obj, g_list_vt, &g_list_stock_paint, &g_list_stock_key, (void *)list_paint,
-                      (void *)list_key);
+    const own_slot s[2] = {{VT_PAINT, (void *)list_paint, &g_list_stock_paint, THUNK_VIEW},
+                           {VT_KEY, (void *)list_key, &g_list_stock_key, THUNK_VIEW}};
+    return own_table(obj + VIEW_AT, g_list_vt, s, 2);
 }
 
 int ui_text_vtable_own(uint8_t *obj)
 {
-    return own_vtable(obj, g_text_vt, &g_text_stock_paint, 0, (void *)text_paint, 0);
+    const own_slot view[2] = {{VT_PAINT, (void *)text_paint, &g_text_stock_paint, THUNK_VIEW},
+                              {VT_KEY, (void *)text_key, &g_text_stock_key, THUNK_VIEW}};
+    const own_slot enc[1] = {{VT_ENCODER, (void *)text_enc, &g_text_stock_enc, THUNK_ENCODER}};
+    return own_table(obj + VIEW_AT, g_text_vt, view, 2) &&
+           own_table(obj + ENC_AT, g_text_enc_vt, enc, 1);
 }
 
 /* ---- check marks ------------------------------------------------------------------------------------------------------ */

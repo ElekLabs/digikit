@@ -4,11 +4,15 @@
 #define DK_UI_MENU_H
 #include <stdint.h>
 #include <dk/platform/ui.h>
+#include "dk_fw_menu.h"
 #include "dk_fw_string.h"
+#include "fw_view.h"
 
 #define CMP_FONT_AT 0x94 /* CompactVerticalMenuView: the font object itself */
 #define POP_PANEL_AT 0x380
 #define POP_EXT_AT 0x548 /* our word behind a popout view: the dk_ui_menu */
+#define TEXT_EXT_AT                                                                                \
+    0x1ac /* our word behind a text page's VerticalMenuView (its size): the dk_ui_menu */
 
 enum { K_MENU, K_TEXT, K_LIST, K_PANEL };
 enum { R_ACTION, R_SUBMENU, R_TEXT, R_TOGGLE, R_VALUE };
@@ -34,7 +38,17 @@ struct dk_ui_menu {
     dk_ui_menu *panel; /* a list: its side panel */
     row *rows;
     int n, cap;
+    void *
+        text; /* a text page: its scroll position, the TextPage of text_page.h (made with the page) */
 };
+
+/* The rows of a menu object: its items vector (the CompactVerticalMenuView and VerticalMenuView share the Menu base). */
+static inline int ui_menu_rows_of(const uint8_t *obj)
+{
+    return (int)((read_u32(obj + offsetof(CompactVerticalMenuView, items_end)) -
+                  read_u32(obj + offsetof(CompactVerticalMenuView, items_begin))) >>
+                 3);
+}
 
 /* Marks the menu's view for a redraw. */
 void ui_menu_invalidate(dk_ui_menu *m);

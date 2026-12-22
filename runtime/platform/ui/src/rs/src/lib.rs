@@ -1,6 +1,7 @@
 //! core/ui: the pool of module views of the image. The rules and owners are the crate `dkrt-ui-views`; this object holds what the image links by name:
 //! - [`image`]: the one `ViewPool` and `ui_views_pool` to reach it from C.
 //! - [`seams`]: the C ABI of `view_pool.h` over a pool (`ui_views_*`).
+//! - [`text_page_seams`]: the C ABI of `text_page.h` (`ui_text_page_*`): the scroll position of a text page.
 //! - [`fw_stack`]: the top of the firmware's view stack (`ui_fw_top_view`), by the walk the runtime shares (`dkrt-view-stack`).
 //! - [`scope_info`]: the info table `ui_scope_info`, by which the shortcuts service asks which module page is on top.
 //!
@@ -12,6 +13,7 @@ mod fw_stack;
 mod image;
 mod scope_info;
 mod seams;
+mod text_page_seams;
 
 /// Nothing here panics (every index is a typed slot). If it did, the fault handler of the runtime must report it, and `core::intrinsics::abort` is not stable: a write to an odd address raises an address
 /// error, which it does report with the stack (the return addresses lead to the panicking code).

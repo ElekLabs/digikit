@@ -71,7 +71,7 @@ dk_ui *dk_ui_core_handle(void)
 
 static struct {
     int draw_boxes, clears, pushes, invalidates;
-    int stock_keys, stock_paints;
+    int stock_keys, stock_paints, stock_encs;
     int actions, changes, backs, fills, closes;
     int sp_releases, frees, views_freed;
     uint32_t events[8][5];
@@ -79,6 +79,7 @@ static struct {
 } det;
 
 uint32_t det_stock_key(uint8_t *view, uint8_t *ev);
+uint32_t det_stock_enc(uint8_t *view, uint8_t *ev);
 void det_stock_paint(uint8_t *view, uint8_t *canvas);
 
 /* ---- the menus under test ---------------------------------------------------------------------------------------------- */
@@ -140,6 +141,7 @@ void dt_reset(void)
     for (int i = 0; i < DET_MENUS; i++) {
         if (menus[i]) {
             free(menus[i]->obj);
+            free(menus[i]->text);
             free(menus[i]->rows);
             free(menus[i]->sp);
             if (menus[i]->panel) {
@@ -159,6 +161,9 @@ void dt_reset(void)
     ui_menu_owners_init(&g_menu_owners, &det_ops);
     g_list_stock_key = (uintptr_t)det_stock_key;
     g_list_stock_paint = (uintptr_t)det_stock_paint;
+    g_text_stock_key = (uintptr_t)det_stock_key;
+    g_text_stock_enc = (uintptr_t)det_stock_enc;
+    g_text_stock_paint = (uintptr_t)det_stock_paint;
 }
 
 /* Menu `i` of kind K_MENU with an action, a toggle, a value and (when `sub` is not -1) a submenu row to menu `sub`; recorded under `owner` unless that is 0 (a core menu). */
@@ -271,6 +276,61 @@ uint32_t dt_key(int i, int key_index, int release)
 void dt_paint(int i)
 {
     list_paint(menus[i]->obj + VIEW_AT, 0);
+}
+
+/* ---- a text page: the page's own scroll over the stock view's words --------------------------------------------------------- */
+/* Menu `i` of kind K_TEXT with `rows` rows (the items vector of the firmware view is two words per item here: only its length is read). */
+void dt_text_new(int i, int rows)
+{
+    dk_ui_menu *m = calloc(1, sizeof *m);
+    m->d = &det_desc;
+    m->obj = calloc(1, 0x600);
+    m->font = (uint8_t *)1;
+    m->kind = K_TEXT;
+    m->text = calloc(1, ui_text_page_size());
+    ui_text_page_init(m->text);
+    m->sp = calloc(1, sizeof(shared_ptr));
+    uint32_t end = (uint32_t)rows * 8;
+    memcpy(m->obj + offsetof(CompactVerticalMenuView, items_end), &end, 4);
+    *(dk_ui_menu **)(m->obj + TEXT_EXT_AT) = m;
+    menus[i] = m;
+}
+/* A key of the text page `i`: `panel_code` of the key event (core/input's code of the logical key) and its flag word. */
+uint32_t dt_text_key(int i, uint32_t panel_code, uint32_t flags)
+{
+    uint8_t ev[0x20];
+    memset(ev, 0, sizeof ev);
+    memcpy(ev + 0xc, &panel_code, 4);
+    memcpy(ev + 0x10, &flags, 4);
+    return text_key(menus[i]->obj + VIEW_AT, ev);
+}
+/* A turn of the encoder with panel code `id` (9: the level encoder). */
+uint32_t dt_text_turn(int i, uint32_t id, int32_t delta, int coarse)
+{
+    uint8_t ev[0x20];
+    memset(ev, 0, sizeof ev);
+    memcpy(ev + 0xc, &id, 4);
+    memcpy(ev + 0x10, &delta, 4);
+    ev[0x14] = (uint8_t)coarse;
+    return text_enc(menus[i]->obj + ENC_AT, ev);
+}
+/* Paints and answers the first row that the stock paint was told to draw from. */
+uint32_t dt_text_paint(int i)
+{
+    text_paint(menus[i]->obj + VIEW_AT, 0);
+    return ((CompactVerticalMenuView *)menus[i]->obj)->scroll;
+}
+uint32_t dt_text_cursor(int i)
+{
+    return ((CompactVerticalMenuView *)menus[i]->obj)->cursor;
+}
+int dt_stock_encs(void)
+{
+    return det.stock_encs;
+}
+int dt_invalidates(void)
+{
+    return det.invalidates;
 }
 
 int dt_rows(int i)
@@ -387,6 +447,11 @@ uint32_t det_stock_key(uint8_t *view, uint8_t *ev)
 {
     det.stock_keys++;
     return 7;
+}
+uint32_t det_stock_enc(uint8_t *view, uint8_t *ev)
+{
+    det.stock_encs++;
+    return 9;
 }
 void det_stock_paint(uint8_t *view, uint8_t *canvas)
 {

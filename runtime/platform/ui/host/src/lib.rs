@@ -11,6 +11,7 @@ mod limits;
 mod menu;
 mod menu_desc;
 mod model;
+mod text_page_seams;
 mod tick;
 mod toast;
 mod ui_token;

@@ -1527,6 +1527,7 @@ dependencies = [
 name = "dkrt-ui-views"
 version = "0.1.0"
 dependencies = [
+ "dkcontrols",
  "dkheader",
  "dkrt-input-keys",
  "dkrt-sdk",
