@@ -89,7 +89,8 @@ const headHashes = (root) => {
 /** The core objects (`.dko.json` and its sidecar: the outputs of `build-objects`) that changed against the objects index at `base`, every one
  * when the index or the source hashes cannot be had (said once): a selection never rests on a missing answer. */
 export const changedObjectsAgainst = (root, base, io = {}) => {
-  const paths = [...trackedObjects(root).keys()];
+  // the core objects the index names; the fixtures' objects keep tracked sidecars, so their changes are file changes
+  const paths = [...trackedObjects(root).keys()].filter((p) => p.startsWith('runtime/') || p.startsWith('services/'));
   let changed = paths;
   try {
     const index = objectsIndex(root, base);
