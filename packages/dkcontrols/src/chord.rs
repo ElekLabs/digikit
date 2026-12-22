@@ -90,3 +90,6 @@ impl Chord {
         key && bits & set == set && bits & clear == 0
     }
 }
+
+#[cfg(test)]
+mod tests;

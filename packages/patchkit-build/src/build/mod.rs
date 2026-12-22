@@ -514,7 +514,9 @@ fn object_unchanged(out: &Path, hash: &str, content: bool) -> bool {
     same
 }
 
-/// The install command of the toolchain the object's sources need when it is missing here; None when it is there (SHARC+ needs none).
+/// The install command of the toolchain the object's sources need when it is missing here; None when it is there (SHARC+ and the shared object, which only links part objects, need none).
+/// Not in the wasm build, which installs no toolchain and has no objects store.
+#[cfg(not(target_arch = "wasm32"))]
 fn missing_toolchain(env: &Env, o: &ObjectToml) -> Option<&'static str> {
     match kind_of(&o.sources) {
         Kind::Sharc | Kind::Shared => None,
@@ -538,9 +540,12 @@ fn build_or_explain(
     header: Option<&workbench::Header>,
     (file, want): (&Path, &str),
 ) -> Result<Built> {
+    #[cfg(not(target_arch = "wasm32"))]
     if let Some(install) = missing_toolchain(env, o) {
         return Err(crate::objstore::not_supplied(file, want, install));
     }
+    #[cfg(target_arch = "wasm32")]
+    let _ = (file, want);
     build_object(env, moddir, o, defines, m, header)
 }
 
