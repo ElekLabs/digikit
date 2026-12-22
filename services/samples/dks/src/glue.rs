@@ -1,6 +1,7 @@
 //! The C entry points of the samples service file: the nine imports a module calls (`dk_sample_pool_*`, the handle first) and the two slots the sample-pool
 //! adapter calls. The handle a module holds is its client number, as a pointer (never null: a client is 1 or more); each call resolves it inside the service.
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, OK};
 use dkrt_svc_rt::ImportCore;
 use dkrt_svc_samples::events::PoolEvent;
@@ -21,8 +22,9 @@ pub unsafe extern "C" fn peak_done(ctx: *mut u8, status: i32) {
     let _ = crate::DK_SVC_OWNER.post(event);
 }
 
+/// The client of a call: the handle the module passed, as the address it has in the device's space.
 fn client(h: *mut u8) -> u32 {
-    h as usize as u32
+    DevAddr::of_abi_ptr(h).get()
 }
 
 /// The owner for the duration of `f`; `E_CONTEXT` when there is none (before `init` or after `fini`: the file answers as "no service").
