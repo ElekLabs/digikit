@@ -1,0 +1,182 @@
+use crate::cells::{BadCell, CCellsView};
+use crate::chord_push::ChordPush;
+use crate::route::{CEvent, CRoute, Sources};
+use crate::state::FocusState;
+use crate::{CCells, Host};
+use dkcontrols::{
+    CellAction, CellPage, Cells, Component, ComponentAction, ComponentId, FocusError, NoCells,
+    RouteResult,
+};
+
+/// What `dk_focus_add_cells`, `dk_focus_peeked_cell` and the like return for a refused call or nothing to report (`DK_FOCUS_NONE`).
+const NONE: i32 = -1;
+/// `own_page_key` of `dk_focus_add_cells`: the page handles no page key (`DK_FOCUS_NO_PAGE_KEY`, the count of the page keys).
+const NO_PAGE_KEY: u32 = dkcontrols::PAGE_KEYS as u32;
+
+/// `dk_focus_init_sized`: make `focus`, a struct of `room` bytes, an empty focus for `view`; refused (nothing written) when `room` is below what the state needs.
+///
+/// # Safety
+/// `focus` is null (refused) or valid for writes of `room` bytes.
+pub unsafe fn init<H: Host>(host: &H, focus: *mut FocusState, view: *mut u8, room: u32) {
+    FocusState::init(host, focus, view, room);
+}
+
+/// `dk_focus_add_cells`: declare a parameter page of `cells`; the component's id, or `NONE` when the call is refused (the focus is then as it was).
+///
+/// # Safety
+/// `focus` and `cells` are null (refused) or valid for the call; `cells` has working callbacks.
+pub unsafe fn add_cells<H: Host>(
+    host: &H,
+    focus: *mut FocusState,
+    own_page_key: u32,
+    cells: *const CCells,
+) -> i32 {
+    let Some((focus, view)) = FocusState::open(host, focus) else {
+        return NONE;
+    };
+    let Some(cells) = cells.as_ref() else {
+        host.refused("dk_focus no cells", 0);
+        return NONE;
+    };
+    let page = match own_page_key {
+        NO_PAGE_KEY => Some(CellPage::new()),
+        key if key < NO_PAGE_KEY => CellPage::with_page_keys(key as u8),
+        _ => None,
+    };
+    let Some(page) = page else {
+        host.refused("dk_focus page key", own_page_key);
+        return NONE;
+    };
+    let cells = CCellsView::new(host, cells);
+    if let Err(bad) = cells.check() {
+        return refuse_cell(host, bad);
+    }
+    match focus.add_cells(page, &cells, &mut ChordPush::new(host, view)) {
+        Ok(id) => id.index() as i32,
+        Err(FocusError::BadCell(index)) => {
+            host.refused("dk_cell range", index as u32);
+            NONE
+        }
+        Err(_) => {
+            host.refused("dk_focus full", 0);
+            NONE
+        }
+    }
+}
+
+fn refuse_cell<H: Host>(host: &H, bad: BadCell) -> i32 {
+    let (what, value) = bad.refusal();
+    host.refused(what, value);
+    NONE
+}
+
+/// `dk_focus_route`: offer `event` to the focused component. `out` is filled on every call; `handled` 0 when the module's own handler is next. `sources` is what the module's memory gives the
+/// kind of component that has the focus (the cells of a cells component); a source the focused component needs and the bundle lacks is refused, as is a bundle that is null or smaller than the
+/// first version.
+///
+/// # Safety
+/// `focus`, `event`, `sources` and `out` are null (refused) or valid for the call.
+pub unsafe fn route<H: Host>(
+    host: &H,
+    focus: *mut FocusState,
+    event: *const CEvent,
+    sources: *const Sources,
+    out: *mut CRoute,
+) {
+    let Some(out) = out.as_mut() else {
+        host.refused("dk_focus no out", 0);
+        return;
+    };
+    *out = CRoute::unhandled();
+    let (Some((focus, _)), Some(event)) = (FocusState::open(host, focus), event.as_ref()) else {
+        return;
+    };
+    let Some(sources) = Sources::read(host, sources) else {
+        return;
+    };
+    let Some(event) = event.control_event() else {
+        return;
+    };
+    let on_cells = focus
+        .focused()
+        .and_then(|id| focus.get(id))
+        .is_some_and(|c| matches!(c, Component::Cells(_)));
+    let view = match (on_cells, sources.cells().as_ref()) {
+        (true, Some(cells)) => Some(CCellsView::new(host, cells)),
+        (true, None) => {
+            host.refused("dk_focus no cells", 1);
+            return;
+        }
+        (false, _) => None,
+    };
+    if let Some(bad) = view.as_ref().and_then(|v| v.check().err()) {
+        refuse_cell(host, bad);
+        return;
+    }
+    let cells: &dyn Cells = match &view {
+        Some(view) => view,
+        None => &NoCells,
+    };
+    let RouteResult::HandledBy(id, action) = focus.route(host.now(), &event, 0, cells) else {
+        return;
+    };
+    let ComponentAction::Cells(action) = action else {
+        host.refused("dk_focus action", id.index() as u32);
+        return;
+    };
+    if let CellAction::BadRange { cell } = action {
+        host.refused("dk_cell range", cell as u32);
+        return;
+    }
+    if let Some(done) = CRoute::cells(id.index(), action) {
+        *out = done;
+    }
+}
+
+/// The cells component `component` of `focus`, or the refusal logged.
+unsafe fn cells_component<'a, H: Host>(
+    host: &H,
+    focus: *mut FocusState,
+    component: i32,
+) -> Option<&'a CellPage> {
+    let (focus, _) = FocusState::open(host, focus)?;
+    let id = u8::try_from(component).ok().map(ComponentId::new);
+    match id.and_then(|id| focus.get(id)) {
+        Some(Component::Cells(page)) => Some(page),
+        _ => {
+            host.refused("dk_focus component", component as u32);
+            None
+        }
+    }
+}
+
+/// `dk_focus_peeked_cell`: the cell whose value shows instead of its label for the `count` cells there are now, or `NONE`.
+///
+/// # Safety
+/// `focus` is null (refused) or valid for the call.
+pub unsafe fn peeked_cell<H: Host>(
+    host: &H,
+    focus: *mut FocusState,
+    component: i32,
+    count: u32,
+) -> i32 {
+    cells_component(host, focus, component)
+        .and_then(|page| page.peeked(host.now(), count as usize))
+        .map_or(NONE, |cell| cell as i32)
+}
+
+/// `dk_focus_cells_page`: the page of cells the component shows for the `count` cells there are now (0 for the first).
+///
+/// # Safety
+/// `focus` is null (refused) or valid for the call.
+pub unsafe fn cells_page<H: Host>(
+    host: &H,
+    focus: *mut FocusState,
+    component: i32,
+    count: u32,
+) -> u32 {
+    cells_component(host, focus, component).map_or(0, |page| page.page(count as usize) as u32)
+}
+
+#[cfg(test)]
+mod tests;

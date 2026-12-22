@@ -1,9 +1,9 @@
 //! The chords a view's focused component acts on, as `dk_chord` of `<dk/platform/ui.h>`: kept by pointer, because the lists are static for the life of the module.
 
-use dkrt_sdk::E_CONTRACT;
+use dkrt_sdk::{E_CONTRACT, MAX_CHORDS};
 
 /// The most chords one list may have: a list names what one component acts on, and the shortcuts service reads it for each press, so a count far above a real list is a wrong call.
-const MAX: u32 = 64;
+const MAX: u32 = MAX_CHORDS as u32;
 
 /// The list of a view and whether the view is modal. All zero is the empty list: the focused component acts on no chord, and the view is not modal.
 #[derive(Clone, Copy)]

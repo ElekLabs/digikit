@@ -56,3 +56,6 @@ impl Cells for NoCells {
         unreachable!("NoCells has no cell")
     }
 }
+
+#[cfg(test)]
+mod tests;
