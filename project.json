@@ -42,7 +42,7 @@
     "layercheck": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["patchkit:cli"],
+      "dependsOn": ["patchkit:cli", "core/digikit-menu:fetch-objects", "core/ui-components:fetch-objects", "core/package-shared:fetch-objects"],
       "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
       "outputs": [],
       "options": {

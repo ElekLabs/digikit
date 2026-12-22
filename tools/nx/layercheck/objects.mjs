@@ -34,9 +34,12 @@ function sdkSymbols(root) {
  * sources of this tree (nothing is built), by module directory. null only when `root` is not this checkout (the tests' trees); a module patchkit cannot hash here is named and skipped. When patchkit
  * cannot answer this throws with its error: a failed read is never a report on whatever object an older build left in out/cache/dko.
  */
-function storedObjects(root) {
+function storedObjects(root, mods) {
   if (realPath(root) !== realPath(repo)) return null;
-  const done = spawnSync(join(repo, 'dist/patchkit/patchkit'), ['--root', repo, 'build', '--paths'], {
+  // only the content modules: a core object is a file of the module (fetch-objects takes it from the store by the one key rule)
+  const dirs = mods.filter((m) => classify(root, m) !== 'core').map((m) => rel(root, m.dir));
+  if (!dirs.length) return {};
+  const done = spawnSync(join(repo, 'dist/patchkit/patchkit'), ['--root', repo, 'build', '--paths', ...dirs], {
     cwd: repo,
     encoding: 'utf8',
     maxBuffer: 1 << 28,
@@ -96,7 +99,7 @@ export function checkObjects(root, mods) {
   const serviceImports = new Set(
     existsSync(serviceAbi) ? [...readFileSync(serviceAbi, 'utf8').matchAll(/^\s*fn (\w+)\(/gm)].map((m) => m[1]) : [],
   );
-  const stored = storedObjects(root);
+  const stored = storedObjects(root, mods);
   for (const m of mods) {
     const kind = classify(root, m);
     const isApp = kind === 'core' && m.mod.role === 'app';
@@ -124,8 +127,10 @@ export function checkObjects(root, mods) {
       let data;
       try {
         data = JSON.parse(readFileSync(path, 'utf8'));
-      } catch {
-        continue; // not built (nothing to read) or not an object
+      } catch (e) {
+        // a content module's object is built only for some sources; a core app's object is a file fetch-objects put in the module
+        if (classify(root, m) !== 'core') continue;
+        throw new Error(`layercheck: the object of ${m.id} cannot be read (${path}): ${e.message}`, { cause: e });
       }
       for (const s of isObject(data) ? (data.symbols ?? []) : []) {
         const name = s.name;
