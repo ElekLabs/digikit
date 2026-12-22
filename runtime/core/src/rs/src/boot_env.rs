@@ -1,16 +1,16 @@
 //! What the boot (`boot::run`) asks of the system besides the platform: the steps that read the firmware's RAM, the stores and the intro screen, or reach the loader and the
 //! lifecycle of the device. `RealBootEnv` is the device's; a host test gives the same steps over a fake card and its own loader (`loader/tests/host_boot_env.rs`).
 
-use crate::platform::RealPlatform;
-use dkrt_abi::boot_paths::BootPaths;
 use crate::fault;
-use crate::level::PackageStatus;
 use crate::hooks;
+use crate::level::PackageStatus;
 use crate::memory::{boot_memory, FirmwareHeap, MemoryRefusal};
+use crate::platform::RealPlatform;
 use crate::stage1::{self, PackagePlacer, Placer, Stage1, StoreSource, PACKAGE_PATH};
 use crate::state::DKRT_STAGE;
 use core::cell::{Cell, RefCell};
 use core::ptr::addr_of_mut;
+use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::platform::Platform;
 use dkrt_sdk::sel::Record;
@@ -60,7 +60,10 @@ pub(crate) struct RealBootEnv {
 
 impl RealBootEnv {
     pub(crate) const fn new() -> RealBootEnv {
-        RealBootEnv { placed: Cell::new(None), placer: RefCell::new(PackagePlacer::new()) }
+        RealBootEnv {
+            placed: Cell::new(None),
+            placer: RefCell::new(PackagePlacer::new()),
+        }
     }
 }
 
@@ -97,12 +100,24 @@ impl BootEnv for RealBootEnv {
         self.placer.borrow().extent()
     }
     unsafe fn start_package(&self) -> bool {
-        let Some((entry, built_minor)) = self.placed.get() else { return false };
+        let Some((entry, built_minor)) = self.placed.get() else {
+            return false;
+        };
         match stage1::start(entry, &crate::resident::TABLE) {
-            Some(hooks) => {
-                hooks::install(hooks, built_minor);
-                true
-            }
+            Some(hooks) => match hooks::admit(hooks, built_minor) {
+                Ok(()) => {
+                    hooks::install(hooks, built_minor);
+                    true
+                }
+                Err(why) => {
+                    crate::state::log_at(
+                        dkrt_sdk::logk::L_ERROR as u32,
+                        why.as_ptr(),
+                        built_minor as u32,
+                    );
+                    false
+                }
+            },
             None => false,
         }
     }

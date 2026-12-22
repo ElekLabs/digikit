@@ -10,6 +10,8 @@ import { word, pollUntil } from '@digi/test-support';
 import { withHeapMonitor } from '@digi/dk-session';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
 import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
+import { guestScroll } from '@digi/regression/runtime/menu-cursor.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
  * What only the firmware shows of the menu lifetime (docs/plans/extension-model.md E5b item 1): a module that built a menu object with `dk_ui_menu_new` reloads and unloads live (core/ui detaches
@@ -179,3 +181,24 @@ async function expectMenusFreed(rt: TestRuntime): Promise<void> {
 }
 
 runtimeTests('the menus a module built are freed: the free heap returns to its level after build and unload cycles', expectMenusFreed, { dsp: 'zero' });
+
+/**
+ * The first DOWN on a stock-kind text page moves the page (docs/findings/232-text-page-stock-paint.md: the stock paint draws from the scroll word, Menu +0x14, and highlights the row the
+ * cursor word names; only the firmware shows that a page driven by core/ui's scroll word moves on the very first press, with nothing highlighted). MEMORY of the DIGIKIT menu is such a
+ * page and is taller than the screen (ABOUT has five rows and the screen shows five: it cannot scroll). One DOWN ends on the scroll word at 1, and the frame is redrawn.
+ */
+async function expectFirstDownScrolls(rt: TestRuntime): Promise<void> {
+  const { session } = rt;
+  const scroll = guestScroll(rt);
+  await openDigikitMenu(rt);
+  for (let i = 0; i < 2; i++) await tapOf(rt)('DOWN'); // ABOUT, HEALTH, MEMORY
+  const [menu] = await rt.ui.stack();
+  await rt.ui.tap('YES', { until: { stack: (now) => now[0]?.view !== menu?.view, what: 'the MEMORY page opens' } });
+  const first = await session.frameHash();
+  expect(await scroll(), 'the page opens on its first row').toBe(0);
+  await rt.ui.tap('DOWN', { until: { state: scroll, done: (n: number) => n === 1, what: 'the first DOWN moved the text page', withinMs: 10_000 } });
+  const moved = await pollEmulated(session, () => session.frameHash(), (hash) => hash !== first, { emulatedMs: 10_000, message: 'the page was redrawn after the first DOWN' });
+  record(liveArtifacts(session, 'reload-menus'), 'text-page-first-down', { first, moved });
+}
+
+runtimeTests('the first DOWN on a stock text page (MEMORY) moves the page', expectFirstDownScrolls, { dsp: 'zero' });
