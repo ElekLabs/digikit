@@ -9,7 +9,6 @@
 //! The pool holds no firmware: everything that touches a firmware view goes through [`ViewFirmware`]. Every call into a module or into the firmware may re-enter the pool, so the pool is `&self` over `Cell`s;
 //! a callback and its argument are copied out of a slot before the call and a state that matters after it is read again. The C ABI of `view_pool.h` is `../src/rs/src/seams.rs`: the object crate
 //! (`../src/rs`) owns the one pool of the image and the host tests own theirs, and both compile that one file. UI task only; no allocation, no `core::fmt`, no panic path (every slot is a typed [`SlotIndex`]).
-#![deny(clippy::fn_to_numeric_cast_any)]
 #![cfg_attr(not(test), no_std)]
 
 mod input_event;

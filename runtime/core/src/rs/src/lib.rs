@@ -7,7 +7,6 @@
 //!
 //! Rules: task context only (never from an interrupt); no `core::fmt`; every `extern "C"` function takes and returns
 //! integers or pointers. Built with rustc_codegen_gcc for -mcpu=54418 (finding 26).
-#![deny(clippy::fn_to_numeric_cast_any)]
 #![cfg_attr(not(test), no_std)]
 #![allow(static_mut_refs)]
 
@@ -100,7 +99,7 @@ pub(crate) unsafe extern "C" fn selected_track() -> i32 {
 pub(crate) unsafe extern "C" fn debug_selected_params(out: *mut i16, n: u32) -> i32 {
     let Some((track, sound)) = platform::selected_sound() else { return -2 };
     let vt = read_volatile(sound as *const u32);
-    let record: unsafe extern "C" fn(u32) -> u32 = core::mem::transmute(read_volatile((vt + SOUND_VT_RECORD) as *const u32) as usize);
+    let record: unsafe extern "C" fn(u32) -> u32 = dkrt_abi::dev_addr::DevAddr::new(read_volatile((vt + SOUND_VT_RECORD) as *const u32)).to_fn();
     let rec = record(sound);
     if rec == 0 {
         return -3;

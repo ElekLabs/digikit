@@ -7,7 +7,6 @@
 //! - [`TableDesc`]: what the platform flashed for a table (name, rows, columns, reader classes, flags, grace).
 //! - [`ServiceTables`]: the tables with the writer and the clock, the verbs behind `CoreApi::table*` and the lifecycle's taking verbs; [`TableHandle`] names a table for the service that opened it.
 //! - [`Quiet`]: whether the rows a service wrote are idle, so its memory may be freed.
-#![deny(clippy::fn_to_numeric_cast_any)]
 #![no_std]
 
 mod platform_table;

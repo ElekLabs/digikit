@@ -30,6 +30,7 @@ pub unsafe fn start(
     entry: DevAddr,
     table: &'static ResidentTable,
 ) -> Option<&'static PackageHooks> {
+    // ast-grep-ignore: no-raw-device-address -- the table passed to the package entry: through DevAddr the stage1 object changes
     let hooks = call_at(entry, &[table as *const ResidentTable as usize]) as *const PackageHooks;
     if hooks.is_null() {
         crate::state::log_at(logk::L_ERROR as u32, b"package: no hooks\0".as_ptr(), 0);

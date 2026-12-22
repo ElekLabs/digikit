@@ -11,7 +11,6 @@
 //! - `module_def`: the record `dk_module` (`ModuleDef`).
 //!
 //! `#![no_std]`. The boundary is `extern "C"` with `repr(C)` types only (`improper_ctypes` is denied).
-#![deny(clippy::fn_to_numeric_cast_any)]
 #![no_std]
 #![deny(improper_ctypes, improper_ctypes_definitions)]
 

@@ -8,6 +8,7 @@ use dkrt_sdk::*;
 
 /// The index of the element `h` points to in `a`, None for the placeholder or any other pointer.
 pub fn find<T>(a: &[T], h: *mut u8) -> Option<usize> {
+    // ast-grep-ignore: no-raw-device-address -- two pointers of one array compared as integers: .addr() generates other code in the fx and machines objects
     let base = a.as_ptr() as usize;
     let at = h as usize;
     let size = core::mem::size_of::<T>();
@@ -70,6 +71,7 @@ impl Gate {
     }
     /// The placeholder handle: the address of this gate, no element of any state.
     pub fn placeholder(&self) -> *mut u8 {
+        // ast-grep-ignore: no-raw-device-address -- the placeholder is the address of its own gate: a plain cast keeps the fx and machines objects as they are
         addr_of!(self.token) as usize as *mut u8
     }
     /// A handle that is not null, not the placeholder and not an element of the service's state: it came from another service (or from nowhere).

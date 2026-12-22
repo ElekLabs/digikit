@@ -17,7 +17,6 @@
 //! the same code over a model of the link's states (`FakeLink`).
 //!
 //! If chains, not a `match`: dense arms become a PC-relative jump table, which is not ColdFire code.
-#![deny(clippy::fn_to_numeric_cast_any)]
 #![cfg_attr(not(any(test, feature = "fake")), no_std)]
 use dkrt_abi::link::*;
 

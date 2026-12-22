@@ -9,7 +9,6 @@
 //!
 //! The runtime's module set is fixed per session, so the menu checks a selection against the limits with the other ticked modules taken out
 //! (the next boot loads them into an empty runtime), and a host checks against CAPACITY as the device reports it.
-#![deny(clippy::fn_to_numeric_cast_any)]
 #![no_std]
 
 pub mod ledger;

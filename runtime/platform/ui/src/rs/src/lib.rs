@@ -3,7 +3,6 @@
 //! - [`seams`]: the C ABI of `view_pool.h` over a pool (`ui_views_*`).
 //!
 //! Rules: UI task only; no `core::fmt`; every `extern "C"` function takes and returns integers or pointers. Built with rustc_codegen_gcc for -mcpu=54418 (finding 26).
-#![deny(clippy::fn_to_numeric_cast_any)]
 // a host build (`cargo check`) has std; the object is `no_std` on the ColdFire
 #![cfg_attr(target_arch = "m68k", no_std)]
 

@@ -17,7 +17,6 @@
 //! - [`tracks_facet::TracksFacet`]: the device's track count, one impl a device from its profile; the owner is generic over it. [`trig_look::TrigLook`]: the device's LED values of the trig keys, one impl a device.
 //! - [`playhead::Playhead`]: the step a track plays now, as the mask indexes it, over [`current_steps::CurrentSteps`] (the firmware's counter), [`track_length::TrackLength`] and [`transport::Transport`]; [`view_page::ViewPage`]: the page of 16 steps the trig keys show (the project settings' one value, a seam).
 //! - [`sequencer::Sequencer`]: the owner of the service (it holds the claims and is the only writer of the mask).
-#![deny(clippy::fn_to_numeric_cast_any)]
 #![no_std]
 #[cfg(test)]
 extern crate std;

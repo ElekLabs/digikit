@@ -15,7 +15,6 @@
 //!
 //! Modules: `files` (the sample root of the device and the identity of a file), [`dsp`] (check and claim of the track-table record of a DSP section). The C entry points
 //! (`dk_sample_pool_*` and the two pool event slots) are in `dks/src/glue.rs`.
-#![deny(clippy::fn_to_numeric_cast_any)]
 #![no_std]
 #[cfg(test)]
 extern crate std;
