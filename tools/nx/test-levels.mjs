@@ -17,6 +17,10 @@
 /** Exact target names (any project). */
 export const TARGET_LEVELS = {
   // test: no device, no firmware
+  'check-wasm': {
+    level: 'test',
+    note: 'cargo check of the crates the browser builds (tools/nx/wasm-crates.mjs, one call per group) for wasm32: a native-only use fails here, not in the integration build',
+  },
   'test-host': { level: 'test', note: 'Vitest host projects (vitest.host/*.json)' },
   'test:host': { level: 'test', gate: 'script', note: 'workspace script: the host Vitest projects' },
   'python-tests': {
