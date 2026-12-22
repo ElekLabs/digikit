@@ -1,6 +1,7 @@
 //! The key routine of the service: the one function it subscribes to the platform's key walk (`core/input`, the shared table `key_subscribers`). The walker calls it as `uint32_t f(void *vc, const void *ev)` in
 //! the UI task, for every key event of the panel, before any view.
 use core::ffi::c_void;
+use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::KeyRoutine;
 
@@ -12,7 +13,7 @@ pub struct FileRoutine;
 
 impl KeyRoutine for FileRoutine {
     fn address() -> u32 {
-        dk_shortcuts_key as *const () as usize as u32
+        DevAddr::of_code(dk_shortcuts_key as *const ()).get()
     }
 }
 
