@@ -9,7 +9,7 @@ Status: **agreed with Em, 2026-12-21. Not built yet.** Step 3d of the [extensibl
 1. `ports/fw/lfo.toml` describes the spot in the firmware: registers, context, devices. The port files hold its address for each firmware.
 2. `services/lfo/dks/module.toml` says which function goes there (`[[hook]]`).
 3. `services/lfo/dks/src/lib.rs` says the same again in `service!( hooks = [...] )`.
-4. `patchkit service-check` compares 2 and 3.
+4. `patchkit-tools service-check` compares 2 and 3.
 
 What a missing part does:
 

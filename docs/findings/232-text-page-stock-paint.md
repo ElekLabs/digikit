@@ -1,4 +1,4 @@
-# 231: what the stock VerticalMenuView paint and key handler read (text pages of core/ui)
+# 232: what the stock VerticalMenuView paint and key handler read (text pages of core/ui)
 
 Static reading of DT2 1.17 and DN2 1.12 with `tools/coldfire/fw.py` (disasm, class). The device fact below was read on DN2.
 

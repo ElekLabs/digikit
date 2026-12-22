@@ -183,7 +183,7 @@ async function expectMenusFreed(rt: TestRuntime): Promise<void> {
 runtimeTests('the menus a module built are freed: the free heap returns to its level after build and unload cycles', expectMenusFreed, { dsp: 'zero' });
 
 /**
- * The first DOWN on a stock-kind text page moves the page (docs/findings/231-text-page-stock-paint.md: the stock paint draws from the scroll word, Menu +0x14, and highlights the row the
+ * The first DOWN on a stock-kind text page moves the page (docs/findings/232-text-page-stock-paint.md: the stock paint draws from the scroll word, Menu +0x14, and highlights the row the
  * cursor word names; only the firmware shows that a page driven by core/ui's scroll word moves on the very first press, with nothing highlighted). MEMORY of the DIGIKIT menu is such a
  * page and is taller than the screen (ABOUT has five rows and the screen shows five: it cannot scroll). One DOWN ends on the scroll word at 1, and the frame is redrawn.
  */

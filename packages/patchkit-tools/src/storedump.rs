@@ -1,4 +1,4 @@
-//! `patchkit store dump`: read digikit's own data from a card image, a raw sector dump, or a settings record file, and print it (text, or `--json`).
+//! `patchkit-tools store dump`: read digikit's own data from a card image, a raw sector dump, or a settings record file, and print it (text, or `--json`).
 //!
 //! What it shows (docs/design/digikit-store.md): the store header (the copy in use, its sequence number, the sectors used), the file table, the selection
 //! record (both copies and the one the runtime uses), and the settings record (both copies, the valid one with the higher sequence number, every entry
@@ -20,8 +20,8 @@ use serde_json::{Value, json};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-pub const USAGE: &str = "usage: patchkit store dump IMAGE [--device dt2|dn2] [--overlay FILE] [--base-sector N] [--json]
-       patchkit store dump --record FILE [--json]
+pub const USAGE: &str = "usage: patchkit-tools store dump IMAGE [--device dt2|dn2] [--overlay FILE] [--base-sector N] [--json]
+       patchkit-tools store dump --record FILE [--json]
 
   IMAGE           a card image (a regular file of 512-byte sectors; sparse is fine), or a raw dump of part of a card (--base-sector)
   --device        the card layout of dt2 (default) or dn2: where the store, the settings record and the selection record are

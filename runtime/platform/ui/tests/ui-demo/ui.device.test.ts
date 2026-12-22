@@ -126,7 +126,7 @@ runtimeTests(
 
       await go(5);
       const page = await flip('YES', undefined, 'text-page');
-      // A text page is a scroll view: its DOWN moves the scroll word (Menu +0x14), never the selection, so each press ends on the word that moves (finding 231; the module's page is taller than the screen).
+      // A text page is a scroll view: its DOWN moves the scroll word (Menu +0x14), never the selection, so each press ends on the word that moves (finding 232; the module's page is taller than the screen).
       const scroll = guestScroll(rt);
       for (let i = 0; i < 3; i++) {
         const was = await scroll();

@@ -1,4 +1,4 @@
-//! `patchkit workbench-ts MODDIR [--write|--check]`: the generated files of a module that are committed in `workbench/gen/` (the library is
+//! `patchkit-tools workbench-ts MODDIR [--write|--check]`: the generated files of a module that are committed in `workbench/gen/` (the library is
 //! `patchkit::build::workbench_gen_files`; `--write` removes the files patchkit generated before and no longer generates, `--check` reports them): from `workbench.toml` the settings TypeScript and the descriptor header, from `generators/*/` the generators
 //! TypeScript and the C of the generators (parameters, wrappers, table), and from `workbench/*.proto` the protobuf-es files and the methods list
 //! and the C header of the query structs (`build::wire::WireFiles`). The host tests of the module compile the C from there.
@@ -8,7 +8,7 @@ use patchkit::build::{GenFile, workbench_gen_files};
 use patchkit::error::{Error, Result};
 use std::path::Path;
 
-const USAGE: &str = "usage: patchkit workbench-ts MODDIR [--write|--check]";
+const USAGE: &str = "usage: patchkit-tools workbench-ts MODDIR [--write|--check]";
 
 pub fn run(root: &Path, rest: &[String]) -> Result<()> {
     let mut dirs = vec![];
@@ -58,7 +58,7 @@ pub fn run(root: &Path, rest: &[String]) -> Result<()> {
             Ok(())
         } else {
             Err(Error(format!(
-                "{} missing, out of date or no longer generated: run patchkit workbench-ts {} --write",
+                "{} missing, out of date or no longer generated: run patchkit-tools workbench-ts {} --write",
                 stale.join(", "),
                 dir.display()
             )))

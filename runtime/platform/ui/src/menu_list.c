@@ -61,7 +61,7 @@ static dk_ui_menu *text_menu_of(const uint8_t *obj)
 /* A text page is a scroll view: its top row is the page's own (dkrt_ui_text_*), written into the stock view's scroll word for the stock paint, which draws the rows from there. The stock paint
    (DT2 0x4011a234, DN2 0x4011bba8) reads the scroll word through the vtable getter at +0x38 and highlights the window row that the cursor getter at +0x3c names (Menu +0x18); the page has
    no selection, so the cursor names no row for the length of that one call and is put back after it. The stock key handler (DT2 0x4011a660) reads the selection (getter +0x24), never the
-   cursor. docs/findings/231-text-page-stock-paint.md. */
+   cursor. docs/findings/232-text-page-stock-paint.md. */
 static void text_paint(uint8_t *view, uint8_t *canvas)
 {
     uint8_t *obj = view - VIEW_AT;
