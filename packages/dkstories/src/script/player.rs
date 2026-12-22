@@ -5,12 +5,15 @@ use super::c_types::*;
 use super::list_browser::ListBrowser;
 use super::story_cells::StoryCells;
 use dkcontrols::{
-    control_event, CellAction, CellPage, Chord, ChordSink, Component, ComponentAction,
-    ComponentId, Focus, PanelSide, PeekAction, RouteResult, ScrollAction, ScrollView, SidePanel, ToggleAction,
-    TrackToggle, TurnCurve, CELLS_PER_PAGE,
+    control_event, CellAction, CellPage, Chord, ChordSink, Component, ComponentAction, ComponentId,
+    Focus, PanelSide, PeekAction, RouteResult, ScrollAction, ScrollView, SidePanel, ToggleAction,
+    TrackToggle, CELLS_PER_PAGE,
 };
 
-const _: () = assert!(CELLS_PER_PAGE <= CELLS_MAX, "a toggle page reports its cells in `state.value`");
+const _: () = assert!(
+    CELLS_PER_PAGE <= CELLS_MAX,
+    "a toggle page reports its cells in `state.value`"
+);
 
 /// The view pool's copy of the chords is not a story's business.
 struct NoSink;
@@ -64,7 +67,10 @@ impl Player {
                 let panel = SidePanel::new(script.has_left != 0, script.has_right != 0);
                 focus.add(Component::Panel(panel), &mut sink)
             } else if script.component == SCRIPT_TOGGLE {
-                focus.add(Component::Toggle(TrackToggle::new(script.pages as usize)), &mut sink)
+                focus.add(
+                    Component::Toggle(TrackToggle::new(script.pages as usize)),
+                    &mut sink,
+                )
             } else if script.component == SCRIPT_CELLS {
                 let page = if script.own_page_key >= NO_PAGE_KEY {
                     CellPage::new()
@@ -74,7 +80,10 @@ impl Player {
                 };
                 focus.add_cells(page, &cells, &mut sink)
             } else {
-                panic!("a story script of component {} has no behaviour", script.component)
+                panic!(
+                    "a story script of component {} has no behaviour",
+                    script.component
+                )
             }
             .expect("the component of a story script is declared");
             Behaviour::Focus(focus, id)
@@ -107,7 +116,10 @@ impl Player {
             self.now = self.now.wrapping_add(step.blocks);
             return;
         }
-        assert!(step.kind == STEP_EVENT, "a story step is an event or an advance");
+        assert!(
+            step.kind == STEP_EVENT,
+            "a story step is an event or an advance"
+        );
         let e = &step.event;
         let result = match &mut self.behaviour {
             Behaviour::List(list) => {
@@ -128,8 +140,10 @@ impl Player {
         };
         self.handled = matches!(result, RouteResult::HandledBy(..));
         // the module writes the value the page proposed
-        if let RouteResult::HandledBy(_, ComponentAction::Cells(CellAction::Changed { cell, value })) =
-            result
+        if let RouteResult::HandledBy(
+            _,
+            ComponentAction::Cells(CellAction::Changed { cell, value }),
+        ) = result
         {
             self.cells.set(cell, value);
             self.changed = cell as i32;
@@ -187,13 +201,10 @@ impl Player {
                     }
                 }
                 Some(Component::Panel(panel)) => {
-                    state.panel = panel.open().map_or(-1, |side| {
-                        if side == PanelSide::Left {
-                            0
-                        } else {
-                            1
-                        }
-                    });
+                    state.panel =
+                        panel
+                            .open()
+                            .map_or(-1, |side| if side == PanelSide::Left { 0 } else { 1 });
                 }
                 _ => {}
             },

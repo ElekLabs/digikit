@@ -113,7 +113,10 @@ fn repeats_scroll_again_and_the_release_does_not() {
     v.handle(0, &repeat);
     assert_eq!(v.top(), 2);
     assert_eq!(
-        v.handle(0, &ControlEvent::key(Control::Down, EventFlags::from_bits(0))),
+        v.handle(
+            0,
+            &ControlEvent::key(Control::Down, EventFlags::from_bits(0))
+        ),
         ScrollAction::Consumed
     );
     assert_eq!(v.top(), 2);

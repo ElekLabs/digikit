@@ -11,6 +11,12 @@ pub struct ScrollView {
     motion: KnobMotion,
 }
 
+impl Default for ScrollView {
+    fn default() -> ScrollView {
+        ScrollView::new()
+    }
+}
+
 impl ScrollView {
     /// The chords this behaviour acts on (design-system.md section 15): every event of the keys it takes, so the repeats and the release of a press are its own.
     pub const CHORDS: &'static [Chord] = &[
