@@ -7,7 +7,7 @@ use crate::EventFlags;
 const DOWN: u8 = EventFlags::DOWN;
 
 fn view(count: usize, fit: usize) -> ScrollView {
-    let mut v = ScrollView::new(TurnCurve::stock_list());
+    let mut v = ScrollView::new();
     v.set_content(count, fit);
     v
 }

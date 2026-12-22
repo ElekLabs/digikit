@@ -687,15 +687,15 @@ Screens are built from a catalogue of components, one per role, following the co
 
 | Component | Role | Owner | Used by |
 | --- | --- | --- | --- |
-| title bar, hint strip | the top and bottom strips | `title_bar.h`, `hint_strip.h` | digikit-menu screens |
-| selection row, selection block, column row | one list row; the tall block; label and value columns | `selection_row.h`, `selection_block.h`, `column_row.h` | MODULES browser, INFO rows |
-| scroll bar | position of a window over rows (5 px, stock) | `scrollbar.h` | browser lists, INFO |
-| page dots / tabs | page position (`PagePeek` peeks the page) | `page_dots.h` | mantra page view, browser tabs |
+| title bar, hint strip | the top and bottom strips | `title_bar.h`, `hint_strip.h` | title bar: digikit-menu browser and INFO, mantra page view; hint strip: stories only |
+| selection row, selection block, column row | one list row; the tall block; label and value columns | `selection_row.h`, `selection_block.h`, `column_row.h` | selection row and block: MODULES browser (through side panel, check list, browser list); column row: INFO rows and the browser block |
+| scroll bar | position of a window over rows (5 px, stock) | `scrollbar.h` | INFO, browser list (through `browser_list.h`) |
+| page dots / tabs | page position (`PagePeek` peeks the page) | `page_dots.h` | mantra page view |
 | filter / search bar | the browser's filter line | `search_bar.h` | MODULES browser |
 | scroll text | a name that scrolls inside its row | `scroll_text.h` | MODULES browser |
 | browser list | the stock browser list | `browser_list.h` | MODULES browser |
 | toggle grid track | the track grid | `track_grid.h` | stories (grid views hand-draw it) |
-| settings pane, param page/row, value bar, check list, route | settings and parameter screens | `settings_pane.h`, `param_page.h`, `param_row.h`, `value_bar.h`, `check_list.h`, `route.h` | settings screens, machine pages |
+| settings pane, param page/row, value bar, check list, route | settings and parameter screens | `settings_pane.h`, `param_page.h`, `param_row.h`, `value_bar.h`, `check_list.h`, `route.h` | param row: mantra page view; check list: MODULES browser; route: the demo-fx test fixture; settings pane, param page, value bar: stories only |
 
 ### Firmware wrappers (`runtime/platform/ui`)
 

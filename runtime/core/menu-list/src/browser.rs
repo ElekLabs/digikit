@@ -108,7 +108,7 @@ impl Browser {
     fn open_actions(&mut self) {
         match self.list.visible(self.cursor.selected()) {
             Some(e) => self.actions.show(e.ticked()),
-            None => self.side = SidePanel::new(true, true),
+            None => self.side.close(),
         }
     }
 
@@ -136,7 +136,7 @@ impl Browser {
             return BrowserAction::Consumed;
         };
         // a chosen action leaves the panel, as a stock action does
-        self.side = SidePanel::new(true, true);
+        self.side.close();
         let row = self.cursor.selected();
         if action == Action::Toggle {
             BrowserAction::Picked(row)

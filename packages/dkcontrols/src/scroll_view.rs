@@ -8,7 +8,6 @@ pub struct ScrollView {
     count: usize,
     fit: usize,
     top: usize,
-    curve: TurnCurve,
     motion: KnobMotion,
 }
 
@@ -21,13 +20,12 @@ impl ScrollView {
         Chord::new(Control::Level, 0, 0),
     ];
 
-    /// An empty page at its top; the knob turns by `curve`.
-    pub fn new(curve: TurnCurve) -> ScrollView {
+    /// An empty page at its top. The knob turns by the stock list feel ([`TurnCurve::stock_list`]), the view's one choice: a screen and its story cannot differ.
+    pub fn new() -> ScrollView {
         ScrollView {
             count: 0,
             fit: 1,
             top: 0,
-            curve,
             motion: KnobMotion::new(),
         }
     }
@@ -109,7 +107,7 @@ impl ScrollView {
         } else if control == Control::Level {
             let top = self.motion.turn(
                 now,
-                &self.curve,
+                &TurnCurve::stock_list(),
                 event.delta(),
                 event.pushed(),
                 self.top as i32,

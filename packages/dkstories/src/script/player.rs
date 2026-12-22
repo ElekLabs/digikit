@@ -54,7 +54,7 @@ impl Player {
         let behaviour = if script.component == SCRIPT_LIST {
             Behaviour::List(ListBrowser::new(script))
         } else if script.component == SCRIPT_SCROLL {
-            let mut view = ScrollView::new(TurnCurve::stock_list());
+            let mut view = ScrollView::new();
             view.set_content(script.scroll_rows as usize, script.scroll_fit as usize);
             Behaviour::Scroll(view)
         } else {

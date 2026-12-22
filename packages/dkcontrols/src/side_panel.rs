@@ -44,6 +44,11 @@ impl SidePanel {
         }
     }
 
+    /// Back to the main list, whichever panel was open (the owner leaves when its panel has nothing to show or a row was chosen). Safe to repeat.
+    pub fn close(&mut self) {
+        self.active = Active::Main;
+    }
+
     pub fn handle(&mut self, event: &ControlEvent) -> PanelAction {
         match (event.control(), self.active) {
             (Control::Left, Active::Main) if event.first_press() => {
