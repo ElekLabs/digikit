@@ -22,6 +22,7 @@ dkrt-tables = { path = "../../tables" }
 dkrt-menu-list = { path = "../../menu-list" }
 dkheader = { path = "../../../../packages/dkheader" }
 dkfw = { path = "../../../../ports/bindings/rs" }
+dkrt-view-stack = { path = "../../view-stack" }
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../test-support" }

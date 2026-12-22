@@ -1527,8 +1527,16 @@ dependencies = [
 name = "dkrt-ui-views"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
  "dkrt-input-keys",
  "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-view-stack"
+version = "0.1.0"
+dependencies = [
+ "dkfw",
 ]
 
 [[package]]
@@ -1566,6 +1574,7 @@ name = "dkui-host"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "dkheader",
  "dkrt-input-keys",
  "dkrt-menu-list",
  "dkrt-sdk",

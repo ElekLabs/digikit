@@ -74,12 +74,9 @@ static void rows_from_source(browser_state *s)
     for (uint32_t row = 0; row < dkm_browser_count(s->model); row++) {
         uint32_t i = (uint32_t)dkm_browser_entry(s->model, row);
         const dkm_entry *e = &s->entries[i];
-        dk_browser_item *it = &s->items[row];
-        it->left = browser_status_word(e);
-        it->name = item_name(s, i);
-        it->right = dk_module_category_word(e->category);
-        it->mark = s->checked[i] ? dk_check_list_mark() : 0;
-        it->tag = dk_module_category_tag(e->category);
+        s->items[row] = dk_browser_item_make(
+            browser_status_word(e), item_name(s, i), dk_module_category_word(e->category),
+            s->checked[i] ? dk_check_list_mark() : 0, dk_module_category_tag(e->category));
     }
 }
 

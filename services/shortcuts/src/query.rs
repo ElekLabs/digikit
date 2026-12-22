@@ -2,7 +2,7 @@
 //!
 //! An item is one binding, in the order of the table: its key is the hold key and the first press key (`hold << 8 | first`), its kind `LIST_KIND_BINDING`, its consumer the module record + 1 that
 //! registered it. The body is the binding's action id hash (4 bytes, big-endian), its label (24) and four bytes: disabled (another owner keeps keys that clash), inactive (a key has no panel
-//! code on this device), the press count, then one reserved.
+//! code on this device), the press count, then the page flags: bit 0 the binding is for a page (`FLAG_PAGE`), bit 1 it takes keys of an enabled global binding and wins them while its page is on top (`FLAG_SHADOWS`).
 use crate::bindings::{LABEL_BYTES, MAX_BINDINGS};
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
@@ -13,6 +13,10 @@ use dkrt_sdk::E_NOT_FOUND;
 
 /// The kind of the items `Q_LIST` gives: a binding.
 pub const LIST_KIND_BINDING: u16 = 1;
+
+/// The page flags of the last body byte.
+pub const FLAG_PAGE: u8 = 1;
+pub const FLAG_SHADOWS: u8 = 2;
 
 /// Bytes of the body of one listed binding.
 pub const BODY_BYTES: usize = 4 + LABEL_BYTES + 4;
@@ -27,7 +31,7 @@ impl<C: CoreApi, R: KeyRoutine> Query<C> for Shortcuts<R> {
         let mut head = [(0u32, 0u8); MAX_BINDINGS];
         let mut bodies = [[0u8; BODY_BYTES]; MAX_BINDINGS];
         let mut n = 0;
-        for b in (0..MAX_BINDINGS).filter_map(|i| self.bindings().get(i)) {
+        for (i, b) in (0..MAX_BINDINGS).filter_map(|i| self.bindings().get(i).map(|b| (i, b))) {
             head[n] = (
                 u32::from(b.keys.hold()) << 8 | u32::from(b.keys.press().first()),
                 b.owner,
@@ -38,6 +42,12 @@ impl<C: CoreApi, R: KeyRoutine> Query<C> for Shortcuts<R> {
             body[4 + LABEL_BYTES] = b.disabled as u8;
             body[4 + LABEL_BYTES + 1] = b.inactive as u8;
             body[4 + LABEL_BYTES + 2] = b.keys.press().count();
+            body[4 + LABEL_BYTES + 3] = if b.scope == 0 { 0 } else { FLAG_PAGE }
+                | if self.bindings().shadows_global(i) {
+                    FLAG_SHADOWS
+                } else {
+                    0
+                };
             n += 1;
         }
         let items = head[..n]

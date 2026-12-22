@@ -8,7 +8,7 @@ import { expect, test } from 'vitest';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { withSession } from '@digi/regression/device/session-handle.ts';
 import type { RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { optInPatchkit } from '@digi/regression/runtime/patchkit.ts';
+import { optInPatchkit } from '@digi/regression/runtime/patchkit-opt-in.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 const binary = process.env.DIGI_PATCHED_STARTUP_EMUD;

@@ -130,6 +130,20 @@ impl ViewDesc {
         }
     }
 
+    /// The hash of the `id` text (`dkheader::name_hash`): the name that an action's `scope` gives. 0 for a desc with no `id`.
+    pub(crate) fn id_hash(&self) -> u32 {
+        if self.id.is_null() {
+            return 0;
+        }
+        let mut len = 0;
+        // SAFETY: the `id` of a desc is a NUL-terminated string in module memory, valid for the life of its view (`<dk/platform/ui.h>`); it is read up to the NUL.
+        while unsafe { self.id.add(len).read() } != 0 {
+            len += 1;
+        }
+        // SAFETY: the `len` bytes before the NUL were just read.
+        dkheader::name_hash_bytes(unsafe { core::slice::from_raw_parts(self.id, len) })
+    }
+
     pub const fn is_overlay(&self) -> bool {
         self.flags & OVERLAY != 0
     }
