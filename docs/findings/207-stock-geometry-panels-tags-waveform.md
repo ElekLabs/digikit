@@ -128,5 +128,5 @@ Paint `0x4001c53a` (1144 B); bitmap renderer `0x4001bffc`; blit `0x4001a5e6` -> 
 - The status row's meaning (`---`, `---`, `LOOP`) and the size of its icon `0x44f365c8` (a frame-list object, not a plain Bitmap) **[O]**.
 - ST's exact left-panel item list (slot 42, 948 B) and the ProjectManager panel flags (204) **[O]**.
 - SamplerView (recorder, `0x40022c6e`) and other waveform draws; LFO and envelope graphs are 204's P3 **[O]**.
-- The sample browser (SampleManager over DesignerVerticalMenuView) is read in [233](233-stock-sample-browser.md); the geometry of `SampleBrowserPopupMenuView` (the file menu, seen only as a frame there) **[O]**.
+- The sample browser (SampleManager over DesignerVerticalMenuView) is read in [234](234-stock-sample-browser.md); the geometry of `SampleBrowserPopupMenuView` (the file menu, seen only as a frame there) **[O]**.
 - The plane semantics of `0x40113700` (data 0, mask on is the reading) **[O]**.

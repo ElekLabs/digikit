@@ -1,8 +1,8 @@
-# 233: The stock sample browser (SampleManager, DT2 1.17): look and keys
+# 234: The stock sample browser (SampleManager, DT2 1.17): look and keys
 
 Marks: **[V]** verified here (a second agent checked it against image bytes), **[D]** read or measured once, **[O]** open. Nothing here is [V] yet. Answers the open item of [207](207-stock-geometry-panels-tags-waveform.md) section 8 (the sample browser was never read). Companion of [204](204-stock-side-panels-browsers-tags.md) (its menu and file-system select), [203](203-stock-ui-geometry.md) (compact list, scrollbar) and [209](209-stock-scrolling-text.md) (the scrolling selected row).
 
-**DT2 only:** SampleManager, SampleFSSelectView and SampleBrowserPopupMenuView are in the DT2 image and not in DN2's class list (232 section 1; the DN2 has no sample pool). **[D]**
+**DT2 only:** SampleManager, SampleFSSelectView and SampleBrowserPopupMenuView are in the DT2 image and not in DN2's class list (233 section 1; the DN2 has no sample pool). **[D]**
 
 Method: `dk:dev` on DT2 1.17 (firmware screens, DSP `zero`) through a throw-away device test that boots, presses keys and saves the frame (not committed); the keys are `FUNC+SAMPLING` (key 50), `UP`/`DOWN`, `FUNC+RIGHT`, `FUNC+LEFT`, `RIGHT`, `LEFT`, `NO`, the level knob. The emulated card's `/factory` folders exist but their sample folders hold no files (the emulated +Drive has none), so **only folders were listed; a file row was not seen** **[O]**. Frames stay in the scratchpad (stock-checks/dt2/browse), not in the repository.
 
