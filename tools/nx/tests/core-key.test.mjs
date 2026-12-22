@@ -11,7 +11,7 @@ const ROOT_TOML = (members, profile = 'opt-level = 3') =>
 const manifest = (name) => `[package]\nname = "${name}"\nversion = "0.0.1"\n`;
 const entry = (name, deps = [], version = '0.0.1') =>
   `[[package]]\nname = "${name}"\nversion = "${version}"\n${deps.length ? `dependencies = [${deps.map((d) => `"${d}"`).join(', ')}]\n` : ''}\n`;
-/** The lock of the three core crates (the library links gen and rt, rt links `dep`), a crate `near` that rt does not reach and `outside`. */
+/** The lock of the three core crates (the library links gen and rt, rt links `dep`), and `outside`, a crate the library does not reach. */
 const lock = ({ dep = '1.0.0', outside = '1.0.0' } = {}) =>
   `version = 4\n\n${entry('sharc-core-lib', ['sharc-gen', 'sharc-rt'])}${entry('sharc-gen', ['sharc-rt'])}${entry('sharc-rt', ['dep'])}${entry('dep', [], dep)}${entry('outside', ['dep'], outside)}`;
 
