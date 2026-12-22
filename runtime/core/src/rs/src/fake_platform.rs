@@ -228,8 +228,8 @@ impl Platform for FakePlatform {
             .iter()
             .find(|(h, _)| *h == name_hash)
             .map_or(core::ptr::null(), |(_, w)| {
-                // the table has its address in the thread's space, as an entry of the image has its own: the caller converts the pointer with `DevAddr::of_ptr`
-                DevAddr::of_static(w.as_ptr());
+                // the table has its address in the thread's space, whole (not its first word only), as an entry of the image has its own: the caller converts the pointer with `DevAddr::of_ptr`
+                DevAddr::of_static_slice(w.as_slice());
                 w.as_ptr()
             })
     }
@@ -483,6 +483,33 @@ fn the_fake_platform_serves_info_entries_by_name_hash() {
         assert_eq!((*p, *p.add(1)), (5, 6));
         assert!(f.info(0x2222).is_null());
     }
+}
+
+/// The table has one device address in full, whichever of `info` and `info_slot` runs first: a word past the first converts.
+#[test]
+fn the_info_table_is_placed_once_and_in_full() {
+    let f = FakePlatform::new(profiles::DT2);
+    f.info_entries
+        .borrow_mut()
+        .push((0x1111, std::vec![5, 6, 7, 8, 9]));
+    f.with_addresses(|| unsafe {
+        let p = f.info(0x1111);
+        let slot = f.info_slot(0x1111);
+        assert_eq!(DevAddr::of_ptr(p), slot);
+        assert_eq!(DevAddr::of_ptr(p.add(4)), slot.add(16));
+        assert_eq!(f.info_slot(0x1111), slot);
+    });
+    // the other order: the slot first, then the table through `info`
+    let g = FakePlatform::new(profiles::DT2);
+    g.info_entries
+        .borrow_mut()
+        .push((0x1111, std::vec![5, 6, 7, 8, 9]));
+    g.with_addresses(|| unsafe {
+        let slot = g.info_slot(0x1111);
+        let p = g.info(0x1111);
+        assert_eq!(DevAddr::of_ptr(p), slot);
+        assert_eq!(DevAddr::of_ptr(p.add(4)), slot.add(16));
+    });
 }
 
 #[test]
