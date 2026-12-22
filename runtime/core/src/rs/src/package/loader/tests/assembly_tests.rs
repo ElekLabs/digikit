@@ -4036,9 +4036,47 @@ fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
     }
 }
 
-/// The growth rule of `dk_focus` (the rule is in focus.h): the state is sized by `DK_FOCUS_WORDS`, so a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus_*` import together (every verb
-/// reads the struct, and `dk_focus_init_sized` is refused by a runtime whose state is larger than the module's struct). A module built against an older, smaller struct is then refused at load by the
-/// newer runtime's floor, and the init check is only the net under that. The imports share one floor, and a module that drives a focus carries it.
+/// The growth rule of the browser list's structs (`dk_browser_view` and `dk_browser_list_style`; the rule is on the structs in the SDK header): a view or a style that grows raises the `since` of every
+/// import that reads it, so a newer module on an older runtime is refused at load. The four draws read both structs and all were added together: they share the floor, and a module that calls one
+/// carries it. The item array's stride is the view's `item_size`, so an item that grows is the view's growth.
+#[test]
+fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
+    let (since, _, _) = sdk_versions();
+    let readers = [
+        "dk_browser_list_draw",
+        "dk_browser_list_advance",
+        "dk_focus_list_draw",
+        "dk_focus_list_advance",
+    ];
+    let floor = readers.iter().map(|n| since[*n]).max().unwrap();
+    for n in readers {
+        assert_eq!(
+            since[n], floor,
+            "{n} reads dk_browser_view and dk_browser_list_style: its since is their floor"
+        );
+    }
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let file = packed(*dev, FOCUS_USER.leaf, "dkm", FOCUS_USER.nx);
+        let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+        assert!(
+            import_names(&file)
+                .iter()
+                .any(|n| n == "dk_focus_list_draw"),
+            "{}: the fixture draws no list",
+            dev.name
+        );
+        assert!(
+            word >= floor,
+            "{}: a module that draws a browser list is below the structs' floor",
+            dev.name
+        );
+    }
+}
+
+/// The growth rule of `dk_focus` (the rule is in focus.h): the state is sized by `DK_FOCUS_WORDS`, so a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus_*` import that exists then (every
+/// verb reads the struct, and `dk_focus_init_sized` is refused by a runtime whose state is larger than the module's struct). A module built against an older, smaller struct is then refused at load by
+/// the newer runtime's floor, and the init check is only the net under that. The floor of the struct is the `since` of `dk_focus_init_sized`, the verb that carries the size: no verb is older, a
+/// verb added later (a new kind of component) is newer, and a module that drives a focus carries the newest of those it names.
 #[test]
 fn a_focus_that_grows_raises_the_since_of_every_dk_focus_import() {
     let (since, _, _) = sdk_versions();
@@ -4050,18 +4088,24 @@ fn a_focus_that_grows_raises_the_since_of_every_dk_focus_import() {
         focus.len() >= 5,
         "the dk_focus imports are not all declared"
     );
-    let floor = focus.iter().map(|(_, s)| **s).max().unwrap();
+    let floor = since["dk_focus_init_sized"];
     for (n, s) in &focus {
-        assert_eq!(
-            **s, floor,
-            "{n}: every dk_focus import has the floor of the struct they share"
+        assert!(
+            **s >= floor,
+            "{n}: a dk_focus import is below the floor of the struct they share"
         );
     }
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let file = packed(*dev, FOCUS_USER.leaf, "dkm", FOCUS_USER.nx);
         let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+        let newest = import_names(&file)
+            .iter()
+            .filter(|n| n.starts_with("dk_focus_"))
+            .map(|n| since[n])
+            .max()
+            .unwrap();
         assert!(
-            word >= floor,
+            word >= newest.max(floor),
             "{}: a module that drives a focus is below the struct's floor",
             dev.name
         );

@@ -3,6 +3,7 @@
 
 use crate::{Browser, BrowserAction, Category, Fit, InfoFacts, ModuleEntry, Pending};
 use core::mem::size_of;
+use dkcontrols::{Chord, ChordSink};
 
 #[cfg(test)]
 mod tests;
@@ -110,12 +111,64 @@ impl CInfo {
     }
 }
 
+/// `dk_ui_view_set_chords` of core/ui (<dk/platform/ui.h>): the view pool keeps the pointer, so `chords` is a static `CHORDS` list of dkcontrols, whose layout is `dk_chord`. The status is 0 or the
+/// pool's refusal; a refusal is the function's to log.
+pub type SetChords = unsafe fn(view: *mut u8, chords: *const u8, count: u32, modal: u32) -> i32;
+
+/// Where the chords of the browser's focus go: the view pool, for the view the browser is [connected](Browser::connect) to. Built for one call; owns nothing.
+pub struct ViewChords {
+    view: *mut u8,
+    push: SetChords,
+}
+
+/// The sink of `b`'s chords through `push`.
+///
+/// # Safety
+/// `b` is a live browser.
+pub unsafe fn view_chords(b: *const Browser, push: SetChords) -> ViewChords {
+    ViewChords {
+        view: (*b).view(),
+        push,
+    }
+}
+
+impl ChordSink for ViewChords {
+    fn set_chords(&mut self, chords: &'static [Chord], modal: bool) {
+        // not connected: there is no view to push to, and `connect` pushes the current list
+        if self.view.is_null() {
+            return;
+        }
+        // an empty list is the null pointer with a count of 0, as the header of core/ui says
+        let at = if chords.is_empty() {
+            core::ptr::null()
+        } else {
+            chords.as_ptr().cast::<u8>()
+        };
+        // SAFETY: the view is the one the browser was connected to; the list is static
+        unsafe { (self.push)(self.view, at, chords.len() as u32, u32::from(modal)) };
+    }
+}
+
+/// Connects the browser to `view`: its chords go there from now on, and the focused component's are pushed now.
+///
+/// # Safety
+/// `b` is a live browser; `view` is an open view of core/ui that stays open until the browser is closed.
+pub unsafe fn connect(b: *mut Browser, view: *mut u8, push: SetChords) {
+    let mut sink = ViewChords { view, push };
+    (*b).connect(view, &mut sink);
+}
+
 /// Opens the INFO page of `entry` from `info`.
 ///
 /// # Safety
 /// `b` is a live browser; `entry` and `info` are valid and their texts stay valid for the call.
-pub unsafe fn open_info(b: *mut Browser, entry: *const CEntry, info: *const CInfo) {
-    (*b).open_info(&(*entry).entry(), &(*info).facts());
+pub unsafe fn open_info(
+    b: *mut Browser,
+    entry: *const CEntry,
+    info: *const CInfo,
+    sink: &mut dyn ChordSink,
+) {
+    (*b).open_info(&(*entry).entry(), &(*info).facts(), sink);
 }
 
 /// INFO row `i`: its label and its value, each into its buffer (see `dkm_browser_info_row`); returns 0 when there is no such row.
@@ -175,6 +228,14 @@ pub unsafe fn rebuild(b: *mut Browser, entries: *const CEntry, n: u32) {
     (*b).rebuild_with(n as usize, |i| (*entries.add(i)).entry());
 }
 
+/// The rows the list's box and the open panel's box hold, from the frame just drawn (see `dkm_browser_set_shown`).
+///
+/// # Safety
+/// `b` is a live browser.
+pub unsafe fn set_shown(b: *mut Browser, list_rows: u32, panel_rows: u32) {
+    (*b).set_shown(list_rows as usize, panel_rows as usize);
+}
+
 /// What the list did with an input event, as `dkm_browser_input` answers (`DKM_INPUT_*` of the header: the one place that names the values; a test compares).
 pub mod input_result {
     pub const UNHANDLED: u32 = 0;
@@ -199,12 +260,13 @@ pub unsafe fn input(
     flags: u32,
     delta: i32,
     coarse: u32,
+    sink: &mut dyn ChordSink,
 ) -> u32 {
     let Some(event) = dkcontrols::control_event(kind, control, flags, delta, coarse != 0) else {
         return input_result::UNHANDLED;
     };
     // compares, not a `match`: a match over the variants compiles to a jump table in the code section, which the ColdFire image check refuses
-    let action = (*b).input(now, &event);
+    let action = (*b).input(now, &event, sink);
     if action == BrowserAction::Unhandled {
         input_result::UNHANDLED
     } else if action == BrowserAction::Moved {
@@ -270,7 +332,7 @@ pub unsafe fn bar(b: *const Browser, out: *mut u8, cap: u32) -> u32 {
 /// Defines the `dkm_*` symbols that `dkm_browser.h` declares, over the allocator `alloc` / `free` (`unsafe fn(u32) -> *mut u8`, `unsafe fn(*mut u8)`). The one crate that links the browser into C invokes it once.
 #[macro_export]
 macro_rules! export_c_api {
-    (alloc: $alloc:path, free: $free:path) => {
+    (alloc: $alloc:path, free: $free:path, set_chords: $set_chords:path) => {
         #[no_mangle]
         pub unsafe extern "C" fn dkm_mem_alloc(n: u32) -> *mut u8 {
             $alloc(n)
@@ -314,7 +376,22 @@ macro_rules! export_c_api {
             delta: i32,
             coarse: u32,
         ) -> u32 {
-            $crate::capi::input(b, now, kind, control, flags, delta, coarse)
+            let mut sink = $crate::capi::view_chords(b, $set_chords);
+            $crate::capi::input(b, now, kind, control, flags, delta, coarse, &mut sink)
+        }
+        /// Connects the browser to its open view: its chords go there.
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_connect(b: *mut $crate::Browser, view: *mut u8) {
+            $crate::capi::connect(b, view, $set_chords)
+        }
+        /// The rows the list's box and the open panel's box hold, from the frame just drawn.
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_set_shown(
+            b: *mut $crate::Browser,
+            list_rows: u32,
+            panel_rows: u32,
+        ) {
+            $crate::capi::set_shown(b, list_rows, panel_rows)
         }
         /// 0 no panel open, 1 the left panel, 2 the right panel.
         #[no_mangle]
@@ -332,7 +409,8 @@ macro_rules! export_c_api {
             entry: *const $crate::capi::CEntry,
             info: *const $crate::capi::CInfo,
         ) {
-            $crate::capi::open_info(b, entry, info)
+            let mut sink = $crate::capi::view_chords(b, $set_chords);
+            $crate::capi::open_info(b, entry, info, &mut sink)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_browser_info_is_open(b: *const $crate::Browser) -> u32 {

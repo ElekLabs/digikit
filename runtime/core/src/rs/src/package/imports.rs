@@ -186,6 +186,13 @@ import_table! {
     ("dk_focus_route", own super::focus::dk_focus_route),
     ("dk_focus_peeked_cell", own super::focus::dk_focus_peeked_cell),
     ("dk_focus_cells_page", own super::focus::dk_focus_cells_page),
+    ("dk_browser_list_draw", own super::ui_components::dk_browser_list_draw),
+    ("dk_browser_list_advance", own super::ui_components::dk_browser_list_advance),
+    ("dk_focus_add_list", own super::focus::dk_focus_add_list),
+    ("dk_focus_list_selected", own super::focus::dk_focus_list_selected),
+    ("dk_focus_list_select", own super::focus::dk_focus_list_select),
+    ("dk_focus_list_draw", own super::ui_components::dk_focus_list_draw),
+    ("dk_focus_list_advance", own super::ui_components::dk_focus_list_advance),
 }
 
 const _: () = assert!(

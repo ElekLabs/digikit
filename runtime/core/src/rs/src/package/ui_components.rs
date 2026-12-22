@@ -7,14 +7,16 @@
 //! and `sdk/tests`.
 
 macro_rules! components {
-    ($($name:ident: fn($($a:ident: $t:ty),*);)*) => {
+    ($($name:ident: fn($($a:ident: $t:ty),*) $(-> $r:ty)?;)*) => {
         #[cfg(feature = "package-image")]
         extern "C" {
-            $(pub fn $name($($a: $t),*);)*
+            $(pub fn $name($($a: $t),*) $(-> $r)?;)*
         }
         $(
             #[cfg(not(feature = "package-image"))]
-            pub unsafe extern "C" fn $name($(_: $t),*) {}
+            pub unsafe extern "C" fn $name($(_: $t),*) $(-> $r)? {
+                $(<$r>::default())?
+            }
         )*
     };
 }
@@ -25,6 +27,10 @@ components! {
     dk_param_cell_draw: fn(c: *const u8, cell: *const u8, knob: *const u8, style: *const u8);
     dk_param_row_draw: fn(c: *const u8, cells: *const u8, n: u32, knob: *const u8, style: *const u8);
     dk_param_page_draw: fn(c: *const u8, cells: *const u8, n: u32, knob: *const u8, page: *const u8, style: *const u8);
+    dk_browser_list_draw: fn(c: *const u8, view: *const u8, style: *const u8) -> u32;
+    dk_browser_list_advance: fn(c: *const u8, view: *const u8, state: *mut u8, style: *const u8);
+    dk_focus_list_draw: fn(c: *const u8, focus: *mut u8, component: i32, rows: *const u8, style: *const u8) -> u32;
+    dk_focus_list_advance: fn(c: *const u8, focus: *mut u8, component: i32, rows: *const u8, state: *mut u8, style: *const u8);
 }
 
 /// The one symbol the C of the components needs from the package: a style struct that is smaller than the first version of its struct is logged (a warning event, `what` cut to 16 bytes) and the call draws

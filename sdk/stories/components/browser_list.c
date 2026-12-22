@@ -32,37 +32,41 @@ static void screen(const dk_canvas *c, const dk_browser_view *view)
 /* five items, the second in the block: one row above and three below, all whole */
 static void browser_list_showcase(const dk_canvas *c)
 {
-    const dk_browser_view view = {demo, 5, 1, 0, 0};
+    dk_browser_view view = dk_browser_view_make(demo, 5);
+    view.cursor = 1;
     screen(c, &view);
 }
 /* the cursor in the middle of a long list: two rows above (the third is under the title) and four below, the last cut by the bottom edge */
 static void browser_list_middle(const dk_canvas *c)
 {
-    const dk_browser_view view = {demo, DEMO_COUNT, 4, 0, 0};
+    dk_browser_view view = dk_browser_view_make(demo, DEMO_COUNT);
+    view.cursor = 4;
     screen(c, &view);
 }
 /* the first item: nothing above the block, the block does not move */
 static void browser_list_first(const dk_canvas *c)
 {
-    const dk_browser_view view = {demo, DEMO_COUNT, 0, 0, 0};
+    dk_browser_view view = dk_browser_view_make(demo, DEMO_COUNT);
     screen(c, &view);
 }
 /* the last item: nothing below the block */
 static void browser_list_last(const dk_canvas *c)
 {
-    const dk_browser_view view = {demo, DEMO_COUNT, DEMO_COUNT - 1, 0, 0};
+    dk_browser_view view = dk_browser_view_make(demo, DEMO_COUNT);
+    view.cursor = DEMO_COUNT - 1;
     screen(c, &view);
 }
 /* one item: only the block, and no scroll bar */
 static void browser_list_one(const dk_canvas *c)
 {
-    const dk_browser_view view = {demo, 1, 0, 0, 0};
+    dk_browser_view view = dk_browser_view_make(demo, 1);
     screen(c, &view);
 }
 /* an empty list: its text, centred */
 static void browser_list_empty(const dk_canvas *c)
 {
-    const dk_browser_view view = {0, 0, 0, "NO PRESETS", 0};
+    dk_browser_view view = dk_browser_view_make(0, 0);
+    view.empty = "NO PRESETS";
     screen(c, &view);
 }
 /* long names: the large name is cut at the block's width, a compact row at the list's; an item without a left or a right text has an empty top line side */
@@ -73,7 +77,8 @@ static void browser_list_long(const dk_canvas *c)
         {"A:002", "A VERY LONG PRESET NAME INDEED", "SNARE", 0, 0, 0},
         {0, "NO LEFT TEXT", 0, 0, 0, 0},
         {"A:004", "SHORT NAME", "HAT", 0, 0, 0}};
-    const dk_browser_view view = {items, 4, 1, 0, 0};
+    dk_browser_view view = dk_browser_view_make(items, 4);
+    view.cursor = 1;
     screen(c, &view);
 }
 
@@ -86,7 +91,9 @@ static void browser_list_scrolling(const dk_canvas *c)
         {"A:003", "ANOTHER", "HAT", 0, 0, 0}};
     dk_browser_list_style style = dk_browser_list_style_stock();
     dk_scroll_text state = dk_scroll_text_make();
-    dk_browser_view view = {items, 3, 1, 0, &state};
+    dk_browser_view view = dk_browser_view_make(items, 3);
+    view.cursor = 1;
+    view.scroll = &state;
     dk_sub_canvas list = dk_layout_inset(c, 2, 8, 0, 0);
     style.block = dk_selection_block_style_scrolling();
     dk_scroll_text_wind(&state, 3000);
@@ -109,23 +116,88 @@ static const dk_browser_item grouped[] = {
 /* the cursor on the first action under a header: the header is the row above the block (the cursor never rests on it) */
 static void browser_list_grouped_top(const dk_canvas *c)
 {
-    const dk_browser_view view = {grouped, 9, 1, 0, 0};
+    dk_browser_view view = dk_browser_view_make(grouped, 9);
+    view.cursor = 1;
     screen(c, &view);
 }
 /* the cursor in the middle: a header above (cut by the title bar's edge) and one below, the actions' columns line up over the rows shown only */
 static void browser_list_grouped_middle(const dk_canvas *c)
 {
-    const dk_browser_view view = {grouped, 9, 3, 0, 0};
+    dk_browser_view view = dk_browser_view_make(grouped, 9);
+    view.cursor = 3;
     screen(c, &view);
 }
 /* the cursor on the last action of a group: the next group's header is the row below, and a header whose name is wider than the row is cut (no rule is drawn after it) */
 static void browser_list_grouped_end(const dk_canvas *c)
 {
-    const dk_browser_view view = {grouped, 9, 6, 0, 0};
+    dk_browser_view view = dk_browser_view_make(grouped, 9);
+    view.cursor = 6;
     screen(c, &view);
 }
 
+/* the list of a focus (dk_focus_add_list): the keys go through dk_focus_route, the cursor is the focus's and the draw reads it. On the host the state sits in a bigger block than the device's, as the Rust
+   state is larger on a 64-bit host (runtime/core/focus/tests/c/focus.c). `presses` DOWN presses, with FUNC held for the first when `func` */
+static void focus_list_frame(const dk_canvas *c, uint32_t presses, uint32_t func)
+{
+    static union {
+        dk_focus focus;
+        uint8_t block[1024];
+    } slot;
+    dk_focus *focus = &slot.focus;
+    dk_browser_view rows = dk_browser_view_make(grouped, 9);
+    dk_focus_sources sources = dk_focus_sources_make(0, &rows);
+    dk_sub_canvas list = dk_layout_inset(c, 2, 8, 0, 0),
+                  title = dk_layout_inset(c, 0, 0, 0, (int32_t)c->height - 7);
+    dk_input_event down = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_DOWN, .flags = DK_INPUT_FLAG_DOWN};
+    dk_route out;
+    dk_component id;
+    dk_focus_init_sized(focus, 0, sizeof slot);
+    id = dk_focus_add_list(focus);
+    /* the first frame tells the focus how many rows the box holds: the page of the FUNC move below */
+    dk_focus_list_draw(&list.canvas, focus, id, &rows, 0);
+    for (uint32_t i = 0; i < presses; i++) {
+        down.flags = DK_INPUT_FLAG_DOWN | (i == 0 && func ? DK_INPUT_FLAG_FUNC : 0);
+        dk_focus_route(focus, &down, &sources, &out);
+    }
+    dk_focus_list_draw(&list.canvas, focus, id, &rows, 0);
+    dk_title_bar_draw(&title.canvas, "LOAD PRESET > TRACK 1", 0);
+}
+
+/* the cursor starts on a header: the focus settles it on the first action and the draw shows that row in the block, with no event */
+static void browser_list_focus_start(const dk_canvas *c)
+{
+    focus_list_frame(c, 0, 0);
+}
+/* one DOWN: the next action */
+static void browser_list_focus_down(const dk_canvas *c)
+{
+    focus_list_frame(c, 1, 0);
+}
+/* three DOWN: the second header is passed over, the cursor lands on the first action of the next module */
+static void browser_list_focus_over_header(const dk_canvas *c)
+{
+    focus_list_frame(c, 3, 0);
+}
+/* FUNC and DOWN: a page, the rows the draw reported (the box's own count, not a guess) */
+static void browser_list_focus_page(const dk_canvas *c)
+{
+    focus_list_frame(c, 1, 1);
+}
+
 static const dk_story browser_list_stories[] = {
+    {"browser-list-focus-start", browser_list_focus_start, 0,
+     "a list a focus drives (dk_focus_add_list), as a module builds it: the cursor, which starts on a header, is the focus's and rests on the first action, drawn with no cursor field set by the module",
+     DK_STORY_SCREEN},
+    {"browser-list-focus-down", browser_list_focus_down, 0,
+     "one DOWN through dk_focus_route: the cursor is on the second action and the draw shows it",
+     DK_STORY_SCREEN},
+    {"browser-list-focus-over-header", browser_list_focus_over_header, 0,
+     "three DOWN: the cursor passes the header between the modules and lands on the next action, never on the header",
+     DK_STORY_SCREEN},
+    {"browser-list-focus-page", browser_list_focus_page, 0,
+     "FUNC and DOWN: the cursor steps by the rows the box holds, which the draw told the focus",
+     DK_STORY_SCREEN},
     {"browser-list-grouped-top", browser_list_grouped_top, 0,
      "a list grouped by module: a header row (the module's name and a rule to the right margin) above its rows; the cursor, on the first action under a header, has the header as the row above the block",
      DK_STORY_SCREEN},

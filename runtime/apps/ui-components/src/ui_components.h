@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/components/param_row.h>
+#include <dk/ui/controls/focus.h>
 #if __STDC_HOSTED__
 #include <stdlib.h>
 #else
@@ -14,10 +15,25 @@
 void dk_ui_style_refused(const char *what, uint32_t value);
 #endif
 
+/** The rows the box of a list holds, which the focus keeps for the page of a FUNC move: called by the list's draw on every frame (package-internal: it is not an import of a module). */
+void dk_focus_list_shown(dk_focus *focus, dk_component list, uint32_t rows);
+
 /** Draws one cell with an already resolved style (private: the row and the page resolve once per call, the cell imports resolve their own). */
 void dk_param_cell_draw_resolved(const dk_canvas *c, const dk_param_cell *cell,
                                  dk_param_picture_fn *picture, const void *picture_arg,
                                  const dk_glyph *knob, const dk_param_row_style *style);
+
+/** The loud refusal of a struct (or a stride) that is below its first version: logged on the device (a warning event with `name` and `size`), an abort in a hosted build. */
+static inline void dk_ui_style_refuse(const char *name, uint32_t size)
+{
+#if __STDC_HOSTED__
+    (void)name;
+    (void)size;
+    abort();
+#else
+    dk_ui_style_refused(name, size);
+#endif
+}
 
 /** Fills `out` (`full` bytes, already holding the stock style) from `style` (whose first member is its `uint32_t size`): the first `min(size, full)` bytes come from the caller, the rest stay stock.
  *  @return 1 when the style is usable; 0 after the loud refusal, when its `size` is below `min` (the first version's size). */
@@ -32,12 +48,7 @@ static inline int dk_ui_style_load(void *out, uint32_t full, const void *style, 
             d[i] = s[i];
         return 1;
     }
-#if __STDC_HOSTED__
-    (void)name;
-    abort(); /* a style struct was not made by its _stock() constructor */
-#else
-    dk_ui_style_refused(name, size);
-#endif
+    dk_ui_style_refuse(name, size); /* a struct was not made by its constructor */
     return 0;
 }
 

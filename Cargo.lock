@@ -1569,6 +1569,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkcontrols",
+ "dkrt-focus",
  "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-svc-bitmap",

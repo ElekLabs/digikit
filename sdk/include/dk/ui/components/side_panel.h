@@ -78,9 +78,10 @@ static inline void dk_side_panel_tab(const dk_canvas *c, int32_t at, int32_t inw
  * @param c the list box; NULL or a canvas without the calls draws nothing
  * @param view what the panel shows; NULL draws nothing
  * @param style the measurements; NULL for the stock style
+ * @return the item rows an open panel holds (the page of its cursor); 0 for a closed panel or when nothing was drawn
  */
-static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_view *view,
-                                      const dk_side_panel_style *style)
+static inline uint32_t dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_view *view,
+                                          const dk_side_panel_style *style)
 {
     dk_side_panel_style stock;
     dk_check_list_style check_row;
@@ -88,7 +89,7 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
     dk_sub_canvas panel, list, strip;
     uint32_t first, shown;
     if (!c || !view || !c->fill_rect || !c->text || c->width < 1)
-        return;
+        return 0;
     if (!style) {
         stock = dk_side_panel_style_stock();
         style = &stock;
@@ -101,7 +102,7 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
         c->fill_rect(c, edge, 0, edge, h - 1, 1);
         c->fill_rect(c, edge + dir, 0, edge + dir, h - 1, 0);
         dk_side_panel_tab(c, edge, dir, edge + dir, edge);
-        return;
+        return 0;
     }
     pw = left ? style->left_w : style->right_w;
     x0 = left ? 0 : w - pw;
@@ -142,5 +143,6 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
     if (bar) {
         dk_scrollbar_draw(&strip.canvas, first, (uint32_t)rows, view->count, &style->scrollbar);
     }
+    return (uint32_t)rows;
 }
 #endif

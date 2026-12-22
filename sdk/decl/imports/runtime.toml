@@ -612,3 +612,80 @@ doc = "The page of cells a cells component shows (0 for the first) for the `coun
 params = { focus = "the module's dk_focus", component = "the id dk_focus_add_cells returned", count = "the cells there are now" }
 returns = "the page (0 for a refused call)"
 kind = "helper"
+
+[[import]]
+name = "dk_browser_list_draw"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (const void *c, const void *view, const void *style)"
+doc = "Draw a browser list in its box `c`: the cursor item as one tall block, the rows above and below it, and the scroll bar. A `view` or `style` that was not made by its constructor (`dk_browser_view_make`, `dk_browser_list_style_stock`) is refused: logged and nothing drawn. A struct from an older header draws with the stock value of the fields it lacks. Prototype and types in <dk/ui/components/browser_list.h>."
+params = { c = "the list's box; NULL draws nothing", view = "the rows and the cursor; NULL draws nothing", style = "the measurements; NULL for the stock style" }
+returns = "the rows the box holds, or 0 when nothing was drawn"
+kind = "helper"
+
+[[import]]
+name = "dk_browser_list_advance"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const void *view, void *state, const void *style)"
+doc = "Advance the scrolling of the name on the cursor item by the block clock time since the last call. Only a style whose block scrolls shows it. Prototype and types in <dk/ui/components/browser_list.h>."
+params = { c = "the list's box; NULL does nothing", view = "the rows and the cursor; NULL does nothing", state = "the scroll state the module owns; NULL does nothing", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_add_list"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "i32 (void *focus)"
+doc = "Declare the list of a view in `focus`. A view has one list: a second call is refused. The list reads its rows from the sources of `dk_focus_route` on every event. A refused call is logged and the focus stays as it was. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus" }
+returns = "the component, or -1 when refused"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_selected"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (void *focus, i32 component, const void *rows)"
+doc = "The row the cursor of a list is on. The call first checks the cursor against the rows given. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view)" }
+returns = "the row, or 0 for a refused call"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_select"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (void *focus, i32 component, const void *rows, u32 row)"
+doc = "Put the cursor of a list on a row. A row that cannot be selected gives the nearest row after it that can. The window follows. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view)", row = "the row to select" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_draw"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (const void *c, void *focus, i32 component, const void *rows, const void *style)"
+doc = "Draw the list of a focus in its box `c`. The cursor is the focus's. The draw tells the focus how many rows the box holds, and a FUNC move steps by that number. Prototype and types in <dk/ui/components/browser_list.h>."
+params = { c = "the list's box; NULL draws nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view); its cursor is ignored", style = "the measurements; NULL for the stock style" }
+returns = "the rows the box holds, or 0 when nothing was drawn"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_advance"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, void *focus, i32 component, const void *rows, void *state, const void *style)"
+doc = "Advance the scrolling of the name on the cursor row of the list of a focus. The cursor is the focus's. Prototype and types in <dk/ui/components/browser_list.h>."
+params = { c = "the list's box; NULL does nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view)", state = "the scroll state the module owns; NULL does nothing", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"

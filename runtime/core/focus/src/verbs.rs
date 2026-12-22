@@ -1,11 +1,12 @@
 use crate::cells::{BadCell, CCellsView};
 use crate::chord_push::ChordPush;
-use crate::route::{CEvent, CRoute, Sources};
+use crate::list::CRows;
+use crate::route::{CEvent, CRoute, Sources as CSources};
 use crate::state::FocusState;
 use crate::{CCells, Host};
 use dkcontrols::{
     CellAction, CellPage, Cells, Component, ComponentAction, ComponentId, FocusError, NoCells,
-    RouteResult,
+    NoRows, RouteResult, Rows, Sources,
 };
 
 /// What `dk_focus_add_cells`, `dk_focus_peeked_cell` and the like return for a refused call or nothing to report (`DK_FOCUS_NONE`).
@@ -80,7 +81,7 @@ pub unsafe fn route<H: Host>(
     host: &H,
     focus: *mut FocusState,
     event: *const CEvent,
-    sources: *const Sources,
+    sources: *const CSources,
     out: *mut CRoute,
 ) {
     let Some(out) = out.as_mut() else {
@@ -91,35 +92,59 @@ pub unsafe fn route<H: Host>(
     let (Some((focus, _)), Some(event)) = (FocusState::open(host, focus), event.as_ref()) else {
         return;
     };
-    let Some(sources) = Sources::read(host, sources) else {
+    let Some(sources) = CSources::read(host, sources) else {
         return;
     };
     let Some(event) = event.control_event() else {
         return;
     };
-    let on_cells = focus
-        .focused()
-        .and_then(|id| focus.get(id))
-        .is_some_and(|c| matches!(c, Component::Cells(_)));
-    let view = match (on_cells, sources.cells().as_ref()) {
-        (true, Some(cells)) => Some(CCellsView::new(host, cells)),
+    let kind = focus.focused().and_then(|id| focus.get(id));
+    let on_cells = matches!(kind, Some(Component::Cells(_)));
+    let on_list = matches!(kind, Some(Component::List(_)));
+    // a source the module gave is read for every component that may take an event (a release goes to the component that took the press, even when the focus moved); one that is missing or
+    // unreadable is refused when the focused component needs it
+    let cells = match (on_cells, sources.cells().as_ref()) {
         (true, None) => {
             host.refused("dk_focus no cells", 1);
             return;
         }
-        (false, _) => None,
+        (_, cells) => cells.map(|c| CCellsView::new(host, c)),
     };
-    if let Some(bad) = view.as_ref().and_then(|v| v.check().err()) {
+    if let Some(bad) = cells
+        .as_ref()
+        .filter(|_| on_cells)
+        .and_then(|v| v.check().err())
+    {
         refuse_cell(host, bad);
         return;
     }
-    let cells: &dyn Cells = match &view {
+    let rows = if sources.rows().is_null() && !on_list {
+        None
+    } else {
+        match CRows::read(host, sources.rows()) {
+            Some(rows) => Some(rows),
+            None if on_list => return,
+            None => None,
+        }
+    };
+    let cells_src: &dyn Cells = match &cells {
         Some(view) => view,
         None => &NoCells,
     };
-    let RouteResult::HandledBy(id, action) = focus.route(host.now(), &event, 0, cells) else {
+    let rows_src: &dyn Rows = match &rows {
+        Some(rows) => rows,
+        None => &NoRows,
+    };
+    let sources = Sources::none().with_cells(cells_src).with_rows(rows_src);
+    let RouteResult::HandledBy(id, action) = focus.route(host.now(), &event, 0, &sources) else {
         return;
     };
+    if let ComponentAction::List(action) = action {
+        if let Some(done) = CRoute::list(id.index(), action) {
+            *out = done;
+        }
+        return;
+    }
     let ComponentAction::Cells(action) = action else {
         host.refused("dk_focus action", id.index() as u32);
         return;
