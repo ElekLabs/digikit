@@ -581,3 +581,18 @@ Costs, **[O]:**
 - **[O]** Actions are control rate (the UI task), not audio rate.
 - **[O]** Exposing the firmware's own stock parameters as actions is a separate large item: a provider over port values, after firmware reading.
 
+
+## 9. The page over the service [P]
+
+The DIGIKIT > SHORTCUTS page (`runtime/core/menu-list/src/shortcuts/`) decides; a `BindingSource` gives it data and effects. The resident source is `ServiceBindings` over a `ResidentLink` (the package's `dkrt_service_query` and `dkrt_service_command` on the provider `shortcuts`, `package/shortcuts_link.rs`). The wire is `dkrt_abi::provider::shortcuts_wire`, the one owner of the layouts the service writes and the page reads.
+
+### 9.1 What works now
+
+- **List:** the actions and their keys, clash keeper and page scope come from `Q_LIST` (kind `LIST_KIND_ACTION`, paged); the module of each is the record that declares it. The page has no list of its own.
+- **Capture:** YES on an action sends `C_CAPTURE_NEXT` with the module and the action; each redraw reads `Q_CAPTURE`; a chord is taken once and the capture is freed (`C_CANCEL_CAPTURE`); a capture the service ended (its own NO, or the service gone) ends the page's capture too.
+
+### 9.2 What is refused until the shared binding list exists
+
+- **Rebind and reset** are the binding list's, not the service's (`command.rs`). The source refuses both; the page shows NOTHING CHANGED and the keys stay the module's. Nothing is kept anywhere, so no row is marked changed.
+- **Stock combinations:** the card has no table of them. The source answers "not stock" and the stock confirm never opens. The generated per-device table of the system package (b.3) replaces this answer; the page's code does not change.
+- Both are one place each in `ServiceBindings`; the list, the capture and the marks need no change when they come.

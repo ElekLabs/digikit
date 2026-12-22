@@ -6,12 +6,12 @@ use dkrt_abi::provider::name_hash;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
-use dkrt_svc_shortcuts::bindings::Binding;
-use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_sdk::shortcuts::action_kind;
 use dkrt_svc_shortcuts::actions::Action;
-use dkrt_svc_shortcuts::query::{CaptureReply, Q_CAPTURE, LIST_KIND_ACTION};
+use dkrt_svc_shortcuts::bindings::Binding;
 use dkrt_svc_shortcuts::command::{C_CANCEL_CAPTURE, C_CAPTURE_NEXT};
+use dkrt_svc_shortcuts::page::TopPage;
+use dkrt_svc_shortcuts::query::{CaptureReply, LIST_KIND_ACTION, Q_CAPTURE};
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
@@ -182,9 +182,15 @@ fn the_commands_of_the_row_start_and_end_a_capture_that_the_query_reports() {
     req[0] = 1;
     req[4..].copy_from_slice(&name_hash("hint").to_be_bytes());
     let mut reply = [0u8; 0];
-    assert_eq!(unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) }, 0);
+    assert_eq!(
+        unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) },
+        0
+    );
     let waiting = capture_state(&d, &core);
-    assert_eq!((waiting.phase, waiting.owner, waiting.action), (1, 1, name_hash("hint")));
+    assert_eq!(
+        (waiting.phase, waiting.owner, waiting.action),
+        (1, 1, name_hash("hint"))
+    );
     // an action nobody declared is refused and the capture waits as it did
     req[4..].copy_from_slice(&name_hash("none").to_be_bytes());
     assert_eq!(
@@ -192,6 +198,117 @@ fn the_commands_of_the_row_start_and_end_a_capture_that_the_query_reports() {
         dkrt_sdk::E_NOT_FOUND
     );
     assert_eq!(capture_state(&d, &core), waiting);
-    assert_eq!(unsafe { d.command(&core, C_CANCEL_CAPTURE, &[], &mut reply) }, 0);
+    assert_eq!(
+        unsafe { d.command(&core, C_CANCEL_CAPTURE, &[], &mut reply) },
+        0
+    );
     assert_eq!(capture_state(&d, &core).phase, 0);
+}
+
+/// The page's link to the real service: the calls the system package makes through `dkrt_service_query` and `dkrt_service_command`, here straight into the driven row, and the module names of
+/// the fake core.
+struct DrivenLink<'a> {
+    d: &'a Driven,
+    core: &'a FakeCore,
+}
+
+impl dkrt_menu_list::shortcuts::ResidentLink for DrivenLink<'_> {
+    fn query(&mut self, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, i32> {
+        let n = unsafe { self.d.query(self.core, op, req, reply) };
+        if n < 0 {
+            Err(n)
+        } else {
+            Ok(n as usize)
+        }
+    }
+
+    fn command(&mut self, op: u32, req: &[u8]) -> Result<(), i32> {
+        let n = unsafe { self.d.command(self.core, op, req, &mut []) };
+        if n < 0 {
+            Err(n)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn module_name(
+        &self,
+        record: u8,
+        out: &mut [u8; dkrt_menu_list::shortcuts::MODULE_NAME_BYTES],
+    ) -> bool {
+        let name = unsafe { CoreApi::module_name(self.core, record + 1) };
+        if name.is_null() {
+            return false;
+        }
+        let text = unsafe { std::ffi::CStr::from_ptr(name as *const std::ffi::c_char) }.to_bytes();
+        if text.is_empty() {
+            return false;
+        }
+        out[..text.len()].copy_from_slice(text);
+        true
+    }
+}
+
+/// The key `key` pressed on the panel: the hold key and then the press key of a chord.
+fn press(d: &Driven, key: u32) {
+    let panel = dkrt_abi::profiles::ALL[0];
+    d.with_instance(|s| {
+        s.on_key(
+            &panel,
+            panel.key_code(key),
+            0,
+            || None,
+            |_| dkrt_svc_shortcuts::chords::Precedence::global_only(),
+        )
+    });
+}
+
+#[test]
+fn the_page_lists_the_actions_of_the_service_by_module_and_takes_the_chord_the_service_captured() {
+    use dkcontrols::{Control, ControlEvent, EventFlags};
+    use dkrt_menu_list::shortcuts::{
+        BindingSource, Note, PageAction, ServiceBindings, ShortcutsPage,
+    };
+    use dkrt_sdk::keys;
+
+    let mut core = core_with_the_table();
+    core.device = dkrt_abi::profiles::ALL[0].id;
+    core.load_module(1, b"track");
+    core.load_module(2, b"mantra");
+    let d = <Driven as Driver>::start(&core);
+    d.with_instance(|s| {
+        declare(s, 1, [keys::FUNC as u8, keys::RIGHT as u8], "next");
+        declare(s, 2, [keys::FUNC as u8, keys::LEFT as u8], "previous");
+        declare(s, 2, [keys::FUNC as u8, keys::DOWN as u8], "random");
+    });
+    let source = ServiceBindings::open(DrivenLink { d: &d, core: &core }).unwrap();
+    let mut page = ShortcutsPage::new(source);
+    let key = |c: Control, bits: u8| ControlEvent::key(c, EventFlags::from_bits(bits));
+    let tap = |p: &mut ShortcutsPage<ServiceBindings<DrivenLink<'_>>>, c: Control| {
+        p.input(0, &key(c, EventFlags::DOWN));
+        p.input(0, &key(c, EventFlags::TAP))
+    };
+    // two modules, in load order; the first has one action
+    assert_eq!(page.count(), 2);
+    assert_eq!(page.open_module_name(), None);
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
+    assert_eq!(page.open_module_name(), Some("track"));
+    // YES on the action starts the capture in the service
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
+    assert!(matches!(page.note(), Note::Capturing { .. }));
+    assert_eq!(capture_state(&d, &core).phase, 1);
+    // the user plays a chord: the service takes it and the page reads it
+    press(&d, keys::FUNC);
+    assert!(!page.poll(), "no chord yet");
+    press(&d, keys::PLAY);
+    assert!(page.poll());
+    // the binding list is not there yet: the change is refused, the keys stay, the capture is free
+    assert_eq!(page.note(), Note::NothingChanged);
+    assert_eq!(
+        page.source().action(0).keys.press().first() as u32,
+        keys::RIGHT
+    );
+    assert_eq!(capture_state(&d, &core).phase, 0);
+    // NO leaves the capture and the page alone when none runs
+    assert_eq!(tap(&mut page, Control::No), PageAction::Changed);
 }
