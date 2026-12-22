@@ -96,66 +96,66 @@ impl<const N: usize> TextField<N> {
     /// Apply one event; `seed` feeds the random name of SETTINGS.
     pub fn handle(&mut self, event: &ControlEvent, seed: u32) -> TextAction {
         let func = event.func();
-        match event.control() {
-            Control::Up | Control::Down if event.down() => {
-                let delta = if event.control() == Control::Up {
-                    1
-                } else {
-                    -1
-                };
-                self.text[self.cursor] = char_step(self.text[self.cursor], delta);
-                self.len = self.len.max(self.cursor + 1);
-                TextAction::Edited
+        // if-chains, not a `match`: a match on a control becomes a PC-relative jump table, which is not ColdFire code
+        let control = event.control();
+        if matches!(control, Control::Up | Control::Down) && event.down() {
+            let delta = if control == Control::Up { 1 } else { -1 };
+            self.text[self.cursor] = char_step(self.text[self.cursor], delta);
+            self.len = self.len.max(self.cursor + 1);
+            TextAction::Edited
+        } else if control == Control::Left && event.down() {
+            self.cursor = self.cursor.saturating_sub(1);
+            TextAction::Edited
+        } else if control == Control::Right && event.down() {
+            self.cursor = (self.cursor + 1).min(self.max_cursor());
+            TextAction::Edited
+        // the press of a key that acts on its release is taken too (the contract of `Chord`)
+        } else if control == Control::Yes && event.down() {
+            TextAction::Ignored
+        } else if control == Control::Yes && event.tap() && func {
+            self.text.copy_within(self.cursor..N - 1, self.cursor + 1);
+            self.text[self.cursor] = BLANK;
+            self.len = (self.len + 1).min(N);
+            TextAction::Edited
+        } else if control == Control::Yes && event.tap() {
+            self.trim();
+            TextAction::Finished {
+                call_done: self.len > 0 || self.allow_empty,
             }
-            Control::Left if event.down() => {
-                self.cursor = self.cursor.saturating_sub(1);
-                TextAction::Edited
+        } else if control == Control::No && event.down() && func {
+            if self.cursor < self.len {
+                self.text.copy_within(self.cursor + 1..N, self.cursor);
+                self.text[N - 1] = BLANK;
+                self.len -= 1;
+                self.cursor = self.cursor.min(self.max_cursor());
             }
-            Control::Right if event.down() => {
-                self.cursor = (self.cursor + 1).min(self.max_cursor());
-                TextAction::Edited
-            }
-            // the press of a key that acts on its release is taken too (the contract of `Chord`)
-            Control::Yes if event.down() => TextAction::Ignored,
-            Control::Yes if event.tap() && func => {
-                self.text.copy_within(self.cursor..N - 1, self.cursor + 1);
-                self.text[self.cursor] = BLANK;
-                self.len = (self.len + 1).min(N);
-                TextAction::Edited
-            }
-            Control::Yes if event.tap() => {
-                self.trim();
-                TextAction::Finished {
-                    call_done: self.len > 0 || self.allow_empty,
-                }
-            }
-            Control::No if event.down() && func => {
-                if self.cursor < self.len {
-                    self.text.copy_within(self.cursor + 1..N, self.cursor);
-                    self.text[N - 1] = BLANK;
-                    self.len -= 1;
-                    self.cursor = self.cursor.min(self.max_cursor());
-                }
-                TextAction::Edited
-            }
-            Control::No if event.down() => TextAction::Ignored,
-            Control::No if event.tap() && !func => TextAction::Cancelled,
-            Control::Settings if event.down() && !func => TextAction::Ignored,
-            Control::Settings if event.tap() && !func => {
-                self.random_name(seed);
-                TextAction::Edited
-            }
-            Control::Func if event.first_press() => TextAction::OpenPicker,
-            // the repeats and the release of a key taken on its press are consumed with it
+            TextAction::Edited
+        } else if control == Control::No && event.down() {
+            TextAction::Ignored
+        } else if control == Control::No && event.tap() && !func {
+            TextAction::Cancelled
+        } else if control == Control::Settings && event.down() && !func {
+            TextAction::Ignored
+        } else if control == Control::Settings && event.tap() && !func {
+            self.random_name(seed);
+            TextAction::Edited
+        } else if control == Control::Func && event.first_press() {
+            TextAction::OpenPicker
+        // the repeats and the release of a key taken on its press are consumed with it
+        } else if matches!(
+            control,
             Control::Up
-            | Control::Down
-            | Control::Left
-            | Control::Right
-            | Control::Yes
-            | Control::No
-            | Control::Func => TextAction::Ignored,
-            Control::Settings if !func => TextAction::Ignored,
-            _ => TextAction::Unhandled,
+                | Control::Down
+                | Control::Left
+                | Control::Right
+                | Control::Yes
+                | Control::No
+                | Control::Func
+        ) || control == Control::Settings && !func
+        {
+            TextAction::Ignored
+        } else {
+            TextAction::Unhandled
         }
     }
 }

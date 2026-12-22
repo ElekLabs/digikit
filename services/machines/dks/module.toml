@@ -222,7 +222,7 @@ path = "../src/click_ids/tables.rs"
 
 [[gen]]
 kind = "rust-feel-rows"
-path = "../src/feel/tables.rs"
+path = "../../../packages/dkcontrols/src/feel/tables.rs"
 
 [[object]]
 path = "build/machines-dsp-dt2.dko.json"
