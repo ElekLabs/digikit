@@ -14,6 +14,9 @@ import {
   withRemoteRelease,
 } from '@digi/regression/runtime/remote.ts';
 import { openDigikitMenu, openRuntimeAbout } from '@digi/regression/runtime/flows/menu.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({});
 
 /** KEY navigation opens semantic ABOUT content; TURN reports accepted signed deltas. */
 async function expectRemoteKeys(runtime: TestRuntime): Promise<void> {

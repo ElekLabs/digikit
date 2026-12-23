@@ -10,6 +10,15 @@ import { emuBulkAddresses } from '@digi/regression/runtime/device-data.ts';
 import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.device', contains: 'core/sdhc-large' },
+  modules: ['digikit/usb-fast'],
+  patchSets: ['device'],
+  sources: ['sdk/decl/imports/sdhc_large.toml'],
+  plusdrive: true,
+});
 
 /**
  * core/sdhc-large through the real writers, driven over the usb-fast bulk link (the emulator's usb.bulk.in / usb.bulk.out).

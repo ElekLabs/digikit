@@ -6,6 +6,38 @@ import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { CMD_RESET, CMD_STATUS, installProbe, PROBE, readRing, status } from '@digi/regression/runtime/probe-kit.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  modules: [
+    'core/services/fx',
+    'core/services/machines',
+    'digikit/probe',
+    'digikit/remote',
+    'test/dsp-facts',
+    'test/sharc-probe',
+    'test/step-beacon',
+  ],
+  sources: [
+    'tests/fixtures/modules/dsp-facts/src/facts_seq.inc',
+    'tests/fixtures/sharc/dsp-facts-values-dt2-1.17.json',
+  ],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fx service pack requires; the machines service is not exercised here',
+    },
+    { module: 'digikit/probe', reason: 'loaded as a module that logs in its init; the probe itself is not exercised' },
+    {
+      module: 'digikit/remote',
+      reason: 'loaded as a module that registers early; the remote module itself is not exercised',
+    },
+    {
+      module: 'core/services/fx',
+      reason: 'service pack the DSP probe modules require (dsp-facts.services.json); the fx service is not exercised',
+    },
+  ],
+});
 
 /** The probe stream (tools/device/dkprobe_seq.py): frames of a header word (0xB0, payload size, frame number), 4 records of 3 words and a checksum. A run is a header record (run counter, item count, table checksum), a record of the start state and one record per item (result, ASTAT, STKY). */
 const FRAME_MAGIC = 0xb0;

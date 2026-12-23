@@ -9,6 +9,15 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the colour of the trig keys that the grid's step loop sets, read from the panel LEDs: the relay site in the view's draw, the registers and stack words the hook reads, and the setter's value reaching the panel; the decision and the masks are unit tests of the crate",
+  devices: ['dt2', 'dn2', 'st'],
+  dsp: 'zero',
+  modules: ['test/sequencer-mask', 'core/services/sequencer'],
+});
 
 /**
  * What only the panel shows: a programmed trig that the track's step mask rests shows the sequencer service's look on its trig key, in grid recording, and the module's unload gives the stock

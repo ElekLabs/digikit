@@ -12,6 +12,29 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { readCrashSeen, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { expectNoDebugModule, waitForSafeMode, waitForSafeUi } from './fault-trace-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'sharc',
+  modules: [
+    'digikit/debug',
+    'test/dyn-fx-hang',
+    'test/dyn-fx-nan',
+    'test/dyn-dsp-hang',
+    'core/services/machines',
+    'core/services/fx',
+  ],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+    {
+      module: 'core/services/fx',
+      reason: 'loaded as the effects host the fixtures need; the fx service is not exercised here',
+    },
+  ],
+});
 
 const SOURCE_SHIFT = 8;
 /** The watch declares a stop after 4500 blocks (3 s) without a heartbeat; the daemon emulates the DSP far slower than 1500 blocks a second. */

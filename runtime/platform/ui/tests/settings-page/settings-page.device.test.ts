@@ -10,6 +10,14 @@ import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the page of a module opens under its SETTINGS... row in the real DIGIKIT menu (the menu object the firmware shows), the stock choice popup returns the picked index to the page, and the saved value is read in init after a restart (the settings record on the card)',
+  modules: ['test/settings-page'],
+  plusdrive: true,
+});
 
 /**
  * The settings page of a module (fixture `test/settings-page`, <dk/settings/page.h>) in the firmware: it opens from the module's SETTINGS... row of

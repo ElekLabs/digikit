@@ -17,6 +17,14 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { cardAfter } from '@digi/regression/runtime/write-safety.ts';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dt2'],
+  sources: ['packages/workbench-core/src/transfer/sample-upload.ts'],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 const exec = promisify(execFile);
 

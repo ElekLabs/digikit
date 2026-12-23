@@ -3,6 +3,9 @@ import { pokeKnob, pokeWord } from '@digi/regression/runtime/guest-mailbox.ts';
 import { word } from '@digi/test-support';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { pdwSuite, pattern, slot4, cat, drive, staged, noStagingFolder, WRITE, BIG_CALL, SAMPLES, BITMAP, FRAG_LAST_WORD, IDLE_MS } from './plusdrive-write-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ devices: ['dt2'], modules: ['test/file-write'], plusdrive: true });
 
 // +Drive writes through core/plusdrive-write, the write levers (finding 134) (docs/plans/usb-fast.md 3.1, finding 120; setup: plusdrive-write-support.ts).
 

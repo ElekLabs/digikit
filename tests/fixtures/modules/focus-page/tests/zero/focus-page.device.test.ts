@@ -5,6 +5,13 @@ import { installModule } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dn2'],
+  modules: ['test/focus-page'],
+  sources: ['sdk/decl/imports/runtime.toml', 'sdk/include/dk/ui/controls/focus.h'],
+});
 
 /**
  * What only the firmware shows of a parameter page driven by `dk_focus` (docs/design/design-system.md section 16): the glue in the system package reads the real block clock and the real input events of a

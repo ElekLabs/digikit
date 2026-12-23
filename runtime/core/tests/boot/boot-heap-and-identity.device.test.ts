@@ -11,6 +11,16 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the firmware's heap allocator is initialised at the claim hook and answers the runtime's one request with a block that lies in its heap range: shown on every device; the claim's logic and the guard layout are unit tests (memory), the package at the claimed base an assembly test; the same boot shows the platform's identity words, a USB MIDI reply and the runtime's UI hook reached (the contract rows only a real platform answers)",
+  devices: { where: 'patch_sets.emulator', contains: 'core/health' },
+  dsp: 'zero',
+  sources: ['runtime/core/tests/platform/contract.toml'],
+  plusdrive: true,
+});
 
 /**
  * The runtime's memory on every device: the boot's claim is served by the firmware's heap.

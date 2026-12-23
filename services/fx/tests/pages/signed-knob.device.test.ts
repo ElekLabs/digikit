@@ -6,6 +6,16 @@ import { bits, mainPage, openPages, pageKit } from '@digi/regression/runtime/fx-
 import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the signed FX page words and the MIX endpoints through the firmware pages and the kit save and load reacting to the signed value; the page and row tables exist only in firmware memory (the signed knob range, the page row and the reorder tables are host-tested: services/fx/tests/contract.rs)',
+  dsp: 'link',
+  modules: ['test/dyn-fx-gain-bipolar', 'core/services/fx'],
+  plusdrive: true,
+});
+
 // The effect pages' reaction in the firmware's kit path for the signed knob of test/dyn-fx-gain-bipolar: the row words after a turn, the MIX endpoints, kit save and load, all on the link responder. The DSP's PCM and its per-block fault count are the rig's (the conformance suite, packages/sharc-rig-kit/src/checks.ts).
 // The host proves the rest: the page row, the strings and the parameter records, the signed knob's raw range with its default in the middle (services/fx/tests/contract.rs), the send amounts (fx-track-route and fxsend/tests.rs), and the gain law of the bias and of MIX (the rig of
 // tests/fixtures/modules/dyn-fx-gain-bipolar). The kit and project persistence of test/dyn-fx-gain is in kit-persistence.device.test.ts.

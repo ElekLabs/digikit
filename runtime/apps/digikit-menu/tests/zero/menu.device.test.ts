@@ -7,6 +7,12 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import type { Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
 import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "core/ui's hook at the end of the real SETTINGS rebuild reaches the package's menu on a normal boot and has nothing to add on a core-only boot",
+});
 
 /**
  * The DIGIKIT menu is part of the system package (docs/plans/resident-core-and-system-package.md, RC2s-3). What only the firmware shows: core/ui's hook at the end of the real

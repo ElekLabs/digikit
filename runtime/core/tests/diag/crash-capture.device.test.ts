@@ -8,6 +8,14 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { crashRecord, pausedProtocol } from '@digi/regression/runtime/debug-kit.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dt2'],
+  dsp: 'zero',
+  modules: ['digikit/debug', 'test/dyn-crash'],
+  plusdrive: true,
+});
 
 /**
  * CPU exception capture (DT2, full tier; the Python scenario crash-capture is deleted). A module raises an exception some blocks into the

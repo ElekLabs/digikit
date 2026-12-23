@@ -13,6 +13,20 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { guestCursor, guestPanelCursor, guestScroll, moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dt2', 'dn2', 'st'],
+  modules: ['digikit/debug', 'test/ui-demo'],
+  sources: ['sdk/decl/imports/ui.toml'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its view observer (the VIEW_CHANGED events the test waits on); its own behaviour is not asserted here',
+    },
+  ],
+});
 
 /**
  * What only the firmware shows of the controls of core/ui (docs/TESTING.md, fixture `test/ui-demo`): a content module that adds the SETTINGS row UI DEMO in `init`

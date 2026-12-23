@@ -13,37 +13,5 @@
     "core/services/fx",
     "dkrt-svc-machines",
     "dkrt-svc-fx"
-  ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "inferred-needs.device.test.ts"
-        ],
-        "firmwareOnly": "the DSP area and range the real DSP loader places, the voice rows of the MODULES record and the arena of the modules the host card cannot hold equal the needs patchkit infers (full tier; the arena blocks of a module without DSP and its ledger claims are assembly_tests/inferred_needs.rs)",
-        "dsp": "link",
-        "modules": [
-          "digikit/probe",
-          "digikit/remote",
-          "test/commit-demo",
-          "test/dyn-fx-gain",
-          "test/dyn-dn2",
-          "test/sine",
-          "core/services/fx",
-          "core/services/machines"
-        ],
-        "incidental": [
-          {
-            "module": "digikit/probe",
-            "reason": "loaded as a module that logs in its init; the probe itself is not exercised"
-          },
-          {
-            "module": "digikit/remote",
-            "reason": "loaded as a module that registers early; the remote module itself is not exercised"
-          }
-        ],
-        "plusdrive": true
-      }
-    ]
-  }
+  ]
 }

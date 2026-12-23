@@ -3,6 +3,9 @@ import { pokeKnob } from '@digi/regression/runtime/guest-mailbox.ts';
 import { readSectors } from '@digi/regression/runtime/card-record.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { pdwSuite, pattern, slot4, cat, drive, staged, WRITE, ABORT, SAMPLES, HASH_PAGES, IDLE_MS } from './plusdrive-write-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ devices: ['dt2'], modules: ['test/file-write'], plusdrive: true });
 
 // +Drive writes through core/plusdrive-write, the close hash (docs/plans/usb-fast.md 3.1, finding 120; setup: plusdrive-write-support.ts).
 

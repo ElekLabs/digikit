@@ -13,6 +13,20 @@ import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { area, found, glyphById, H, glyphSet, grid, picture, settledGlyph, type Glyph } from '@digi/regression/runtime/glyph-screen.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the stock cell paint's knob call: every value and states glyph of the default set drawn in its cell on a machine page and an effect page of the real screen, and the frame that follows the value",
+  dsp: 'link',
+  modules: ['digikit/debug', 'test/glyph-set', 'core/services/machines', 'core/services/fx'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason: 'loaded for its debug service (the log the test waits on); its own behaviour is not asserted here',
+    },
+  ],
+});
 
 /** The width of one knob cell of the stock grid. */
 const CELL = 26;

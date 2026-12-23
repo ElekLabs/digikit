@@ -13,6 +13,16 @@ import { expectNoRefusedCalls } from '@digi/regression/runtime/service-symbols.t
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the native callback page of the real menus: draw, turn and click callbacks run on the ColdFire and the test reads the machines service's counters and the firmware's font operand; it reads no DSP state and the machine's DSP part is only acknowledged by the link responder",
+  dsp: 'link',
+  modules: ['test/native-page', 'core/services/machines'],
+  patchSets: ['device'],
+  plusdrive: true,
+});
 
 /** `DK_PARAM_E_STATE` (sdk/include/dk/platform/param.h). */
 const DK_PARAM_E_STATE = -0x10001;

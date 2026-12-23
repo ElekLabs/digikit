@@ -10,6 +10,16 @@ import { amountShown, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { lockCheck } from '@digi/regression/runtime/project-kit.ts';
 import { sendKey, trackRouteSuite } from './track-send-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/fxsend/tests.rs; the gain law is on the rig)',
+  modules: ['test/dyn-fx-gain-both', 'core/services/fx'],
+  aliases: { 'test/dyn-fx-gain-both-2': 'test/dyn-fx-gain-both', 'test/dyn-fx-gain-both-3': 'test/dyn-fx-gain-both' },
+  sources: ['tools/patchkit/hook_ab.py'],
+  plusdrive: true,
+});
 
 // Track FX send page (setup: track-send-support.ts), kit and lock legs: kit loading keeps the amounts and the project save controls stay ordered. What the host proves is listed in track-send-pcm.device.test.ts.
 

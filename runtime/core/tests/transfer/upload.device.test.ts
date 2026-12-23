@@ -46,6 +46,9 @@ import {
   usbSend,
   usbTake,
 } from '@digi/regression/runtime/upload-kit.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ plusdrive: true });
 
 /** Python tools/patchkit/pk_digikit_upload.py: the `quick`, `ops`, `folders`, `stock`, `txfull` and `screenshot` parts. */
 

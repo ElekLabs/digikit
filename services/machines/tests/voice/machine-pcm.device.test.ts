@@ -1,4 +1,11 @@
 import { defineEquiv, DT2_TRIG, pcmPinFile, type Equiv } from '@digi/regression/runtime/equiv.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'sharc',
+  modules: ['test/dyn-dn2', 'test/sine', 'core/services/machines'],
+  plusdrive: true,
+});
 
 const SCENARIOS: Equiv[] = [
   {

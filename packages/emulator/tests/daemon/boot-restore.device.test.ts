@@ -3,6 +3,14 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { digest, ownCard, reach, run, SECOND } from './ready-pair.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the firmware's state after a restore equals its state after a cold boot: the digest, frame and LEDs of the pair are the machine's, read through the daemon",
+  dsp: 'zero',
+  plusdrive: true,
+});
 
 /**
  * Controller contract, boot and restore: a card boots cold to ready; the snapshot that boot left restores to ready; and the restored pair

@@ -14,6 +14,19 @@ import { windowRms } from '@digi/signal';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'sharc',
+  modules: ['digikit/debug', 'test/dyn-guard-nan', 'test/sine', 'core/services/machines'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * The runtime guard of core/dsp-voice (full tier; the Python scenario debug-guard is deleted). The NaN fixture

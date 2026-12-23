@@ -9,6 +9,19 @@ import { peak } from '@digi/signal';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { introNow } from '@digi/regression/runtime/intro-frame.ts';
 import { IB } from './introblank-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'sharc',
+  modules: ['test/sine', 'core/services/machines'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /** core/introblank, the boot after the early end of the intro: the one test that reads DSP output (the PCM tap), so it keeps the SHARC (introblank.device.test.ts runs on link). */
 

@@ -8,6 +8,19 @@ import { cardPortFile, servicePath } from '@digi/regression/runtime/service-file
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "a live load with a DSP section starts a service that was not selected at boot: the DSP part is sent and acknowledged on the code channel (the link responder answers, no DSP code runs) and the service rows reach the firmware's tables; the check, the service bring-up order and the refusal detail are host and assembly tests (live.rs, live_dsp_owner.rs)",
+  dsp: 'link',
+  modules: ['digikit/debug', 'test/sine', 'core/services/machines'],
+  patchSets: ['device'],
+  incidental: [
+    { module: 'digikit/debug', reason: 'the only module selected at boot; its log gives the boot-ready event' },
+  ],
+  plusdrive: true,
+});
 
 /** The waiter word of the BgWorker's job loop, from its object (the semaphore is at object + 0x14). */
 const BGWORKER_WAITER = 0x18;

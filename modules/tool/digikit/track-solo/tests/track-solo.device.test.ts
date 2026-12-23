@@ -14,6 +14,19 @@ import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack } from '@digi/regression/runtime/sequencer-song.ts';
 import { AUDIBLE_RATIO, noteHz, soundsOver, toneLevel } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'capabilities.dsp', is: 'sharc' },
+  dsp: 'sharc',
+  modules: ['test/sine', 'core/services/machines', 'core/services/shortcuts', 'core/services/sequencer'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host test/sine needs; the machines service is not exercised here',
+    },
+  ],
+});
 
 /**
  * What only the audio and the panel show: holding NO and pressing a track key solos that track (the other tracks play no trigs), pressing it again restores them, and unloading the module

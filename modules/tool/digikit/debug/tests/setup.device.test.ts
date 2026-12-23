@@ -5,6 +5,14 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "SETUP sets the machine type and filter type rows and commits the kit, so it needs core/rows' machine rows on the device (device data has no direct key for machine type rows; the core/rows patch set is the one that adds them)",
+  devices: { where: 'patch_sets.emulator', contains: 'core/rows' },
+  modules: ['digikit/debug'],
+});
 
 /**
  * The debug module's SETUP command (calibration setup) on the firmware: a track's machine type and filter type are set through the firmware's own kit commit in the UI

@@ -9,6 +9,13 @@ import { drainInputs } from '@digi/regression/runtime/fx-session.ts';
 import { introNow, safeFrame } from '@digi/regression/runtime/intro-frame.ts';
 import { stateName } from '@digi/regression/runtime/load-states.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'sharc',
+  modules: ['test/c-demo', 'test/entry-demo', 'test/dyn-crash'],
+  plusdrive: true,
+});
 
 /**
  * Safe mode by the REC key (the rest of safe-mode.device.test.ts runs on link). The key is pressed before the cold boot through the daemon's

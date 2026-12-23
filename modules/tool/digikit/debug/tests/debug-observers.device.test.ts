@@ -7,6 +7,21 @@ import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeSuite } from '@digi/regression/runtime/runtime-tests.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the firmware build emits lifecycle events to the debug module's log (a live load logs a begin and an end for each step, named by the module file), the observer's view snapshot equals the stock view stack, the span table counts the module tick, and core/health's heap walk, read through dk_debug_heap, answers a free figure above 0 with the largest block within it",
+  devices: { where: 'capabilities.dsp', is: 'sharc' },
+  dsp: 'zero',
+  modules: ['digikit/debug', 'digikit/probe'],
+  incidental: [
+    {
+      module: 'digikit/probe',
+      reason: 'the module that is unloaded and loaded again; it is only a package with an init that logs',
+    },
+  ],
+});
 
 /**
  * What the debug module observes on the firmware: one boot, the debug module and a probe module installed once, then three facts in order, each leaving the firmware as it found it.

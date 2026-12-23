@@ -10,6 +10,18 @@ import { withSession } from '@digi/regression/device/session-handle.ts';
 import type { RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { optInPatchkit } from '@digi/regression/runtime/patchkit-opt-in.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dt2'],
+  dsp: 'sharc',
+  sources: [
+    'runtime/platform/dsp-link/{module.toml,src/**/*,build/**/*}',
+    'runtime/platform/expansion/{module.toml,src/**/*,build/**/*}',
+    'runtime/platform/fx/{module.toml,src/**/*,build/**/*}',
+  ],
+  compiles: true,
+});
 
 const binary = process.env.DIGI_PATCHED_STARTUP_EMUD;
 const patchkit = optInPatchkit();

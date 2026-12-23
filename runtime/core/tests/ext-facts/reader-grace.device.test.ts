@@ -12,6 +12,14 @@ import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "how many UI passes the firmware's scheduler keeps a preempted below-UI task off the CPU (the O2 grace of docs/plans/extensibility.md)",
+  devices: 'all',
+  sources: ['runtime/platform/rows/module.toml', 'runtime/core/tests/ext-facts/tasks-*.json'],
+});
 
 /**
  * O2 (docs/plans/extensibility.md section 14): the grace in UI passes for a platform table that a task below the UI task reads.

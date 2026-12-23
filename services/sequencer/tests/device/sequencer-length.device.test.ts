@@ -8,6 +8,16 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the length the service reads from the live pattern against where the firmware's step counter wraps; the fields and the choice of the record are unit tests of the crate, the step counter and the answer before the first play are what only the firmware shows",
+  devices: { where: 'capabilities.dsp', is: 'peer' },
+  dsp: 'zero',
+  modules: ['test/sequencer-skip', 'core/services/sequencer'],
+  sources: ['sdk/decl/imports/sequencer.toml', 'sdk/decl/services/sequencer.toml'],
+});
 
 /**
  * What only the firmware shows: the track length the sequencer service reports (`dk_sequencer_track_length`) is the length at which the firmware wraps the track, and the service answers it before

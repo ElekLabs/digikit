@@ -10,6 +10,15 @@ import { moduleRingEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { LOADED } from '@digi/regression/runtime/synth.ts';
 import { bootEntries, COUPLED_ROOTS, SYMBOLS, type Entry } from './capacity-helpers.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the MODULE_COMMIT event against the record block in firmware memory, and the knob ranges and the latch mask in the real DSP voice row',
+  dsp: 'sharc',
+  modules: ['test/commit-demo', 'core/services/machines', 'core/services/fx'],
+  plusdrive: true,
+});
 
 /**
  * The commit of a module (docs/plans/sdk.md 6.3) on both devices, with the fixture test/commit-demo: a machine `cmach` with three params (Mode is latched) and an effect `cfx` with

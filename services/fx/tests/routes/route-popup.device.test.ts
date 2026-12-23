@@ -8,6 +8,16 @@ import { serviceHash } from '@digi/dk-session';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)',
+  dsp: 'link',
+  modules: ['test/dyn-fx-gain', 'test/dyn-fx-gain-send', 'test/dyn-fx-gain-sendonly', 'core/services/fx'],
+  aliases: { 'test/dyn-fx-gain-send-3': 'test/dyn-fx-gain-send' },
+  plusdrive: true,
+});
 
 // The FX ROUTING popup in the stock firmware: the stock choice returns the index of a row after the first, and a full send bus offers no SEND. The route legs with PCM are in route-persistence.device.test.ts.
 

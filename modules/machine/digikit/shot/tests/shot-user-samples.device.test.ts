@@ -18,6 +18,30 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { expectedWindow, onset, setSmp, tone, trackApi as sharedTrackApi } from './shot-support.ts';
 import { emulatedClockMs, expectPollEmulated, pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dt2'],
+  dsp: 'sharc',
+  modules: [
+    'digikit/shot',
+    'digikit/debug',
+    'test/stock-pool',
+    'test/track-select',
+    'core/services/machines',
+    'core/services/samples',
+  ],
+  patchSets: ['sample-tracks'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // End to end, DT2 1.17: the device-neutral runtime (API 1.5 sample pool), core/sample-pool (the borrowed stock pool), machine contract 1.2
 // and digikit/shot playing a stereo sample that a fixture module added to the pool by path (docs/design/sample-api-1.5.md).

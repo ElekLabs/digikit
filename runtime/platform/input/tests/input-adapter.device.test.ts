@@ -12,6 +12,9 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ modules: ['test/input-probe'], sources: ['sdk/decl/imports/input.toml'] });
 
 /** The runtime's input probe (request 0x38 [code, down]) as a remote-shaped path: the reply status must be 0, and it cannot turn. */
 function probeInput(

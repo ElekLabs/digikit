@@ -13,6 +13,22 @@ import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { withGainFxSession } from '@digi/regression/runtime/fx-live.ts';
 import { hasSlotBus } from '@digi/regression/runtime/device-data.ts';
 import { chordCase } from './send-bus-chord.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the send bus wired through the patched stock image: zero, other and full amounts as PCM, and on the device that sums the send over voice slots the release-tail chord and free voice slots (the gain law and the slot sum are on the rig)',
+  dsp: 'sharc',
+  modules: ['test/dyn-fx-gain', 'test/sine', 'core/services/fx', 'core/services/machines'],
+  sources: ['tools/patchkit/hook_ab.py'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX SEND`, () => {

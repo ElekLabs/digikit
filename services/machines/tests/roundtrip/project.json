@@ -11,21 +11,5 @@
     "core/runtime-package",
     "dkrt-svc-machines",
     "dkrt-svc-rows"
-  ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "project-roundtrip.device.test.ts"
-        ],
-        "dsp": "link",
-        "modules": [
-          "test/dyn-dn2",
-          "test/sine",
-          "core/services/machines"
-        ],
-        "plusdrive": true
-      }
-    ]
-  }
+  ]
 }

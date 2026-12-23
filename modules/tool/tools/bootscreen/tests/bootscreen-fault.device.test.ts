@@ -3,6 +3,9 @@ import { expect, test } from 'vitest';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ dsp: 'sharc', modules: ['test/dyn-crash', 'test/intro-ticks'], plusdrive: true });
 
 /** tools/bootscreen, fault in the intro callback (see bootscreen.device.test.ts). */
 

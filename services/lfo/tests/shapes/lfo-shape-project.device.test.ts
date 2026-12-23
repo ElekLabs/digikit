@@ -7,6 +7,15 @@ import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import { servicePath } from '@digi/regression/runtime/service-files.ts';
 import { bootWith, pinFrame, shapeWords, SHAPE_A, SHAPE_B, storePath } from './lfo-cards.ts';
 import { BAD, evalSine, evalSqr, evalTable, evalTri, fitShape, FIRST_SHAPE, KNOB_WORD, LfoRig, RAMP_SAMPLES, SINE_OK, WAVE } from './lfo-rig.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'stock readers clamp a stored shape number (ERR, RAND) and the tick plays the fallback with the firmware; the routing decision is a unit test (services/lfo route.rs)',
+  modules: ['test/lfo-shape', 'test/lfo-shape-b', 'core/services/lfo'],
+  sources: ['services/lfo/tests/shapes/goldens.json'],
+  plusdrive: true,
+});
 
 /**
  * E6 on the device: a project that holds a shape number, loaded where the shape or the service is missing (docs/plans/extension-model.md E6, item 4 of "What" and the tests

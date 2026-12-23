@@ -13,6 +13,15 @@ import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/pro
 import { playBars } from '@digi/regression/runtime/sequencer-song.ts';
 import { guestByte, hasTrig, isMuted, patternFlags } from '@digi/regression/runtime/pattern-flags.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the firmware's own per-step setters called from the UI task through the service: the trigs reach the pattern the tick reads, the mute and the clear as the finding says, the key LEDs, the saved project and an edit while playing; the owner's rules, the masks and the steps that change are unit tests of the crate and of the file",
+  devices: ['dt2', 'dn2', 'st'],
+  dsp: 'zero',
+  modules: ['test/sequencer-trig-edit', 'core/services/sequencer'],
+});
 
 /**
  * What only the firmware shows about the trig edit of the sequencer service (finding 213, docs/plans/sequencer-change.md 12.10): the firmware's own setters, called from the UI task through the service, put

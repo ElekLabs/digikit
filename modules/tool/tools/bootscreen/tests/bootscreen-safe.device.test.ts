@@ -7,6 +7,9 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { safeFrame } from '@digi/regression/runtime/intro-frame.ts';
 import { intro, lastFrame, SAFE_COUNTER, SAFE_KEY, spec, valid } from './bootscreen-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ dsp: 'sharc', modules: ['test/dyn-crash', 'test/intro-ticks'], plusdrive: true });
 
 /** tools/bootscreen, safe mode (see bootscreen.device.test.ts): by the REC key and by the boot counter after resets from the intro callback. */
 

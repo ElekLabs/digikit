@@ -1,17 +1,5 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/sdhc-large",
-  "implicitDependencies": ["core/runtime", "core/usb-bulk", "digikit/usb-fast"],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": ["tests/sdhc-large.device.test.ts"],
-        "patchSets": ["device"],
-        "devices": { "where": "patch_sets.device", "contains": "core/sdhc-large" },
-        "modules": ["digikit/usb-fast"],
-        "plusdrive": true,
-        "sources": ["sdk/decl/imports/sdhc_large.toml"]
-      }
-    ]
-  }
+  "implicitDependencies": ["core/runtime", "core/usb-bulk", "digikit/usb-fast"]
 }

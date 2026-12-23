@@ -1,17 +1,5 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/usb-bulk-audio",
-  "implicitDependencies": ["core/runtime", "core/usb-bulk"],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": ["tests/usb-bulk-audio.device.test.ts"],
-        "patchSets": ["device"],
-        "dsp": "zero",
-        "devices": { "where": "patch_sets.device", "contains": "core/usb-bulk-audio" },
-        "modules": ["test/usb-echo"],
-        "plusdrive": true
-      }
-    ]
-  }
+  "implicitDependencies": ["core/runtime", "core/usb-bulk"]
 }

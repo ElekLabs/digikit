@@ -15,6 +15,19 @@ import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { playBars, programTrack } from '@digi/regression/runtime/sequencer-song.ts';
 import { AUDIBLE_RATIO, noteHz, soundsOver, toneLevel } from '@digi/regression/runtime/tone-level.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'capabilities.dsp', is: 'sharc' },
+  dsp: 'sharc',
+  modules: ['test/sequencer-skip', 'test/sine', 'core/services/machines', 'core/services/sequencer'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host test/sine needs; the machines service is not exercised here',
+    },
+  ],
+});
 
 /**
  * What only the audio shows: a track skipped through the sequencer service is silent, the others sound, and the unload of the module that skipped it gives the track back

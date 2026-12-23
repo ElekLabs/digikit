@@ -12,6 +12,22 @@ import { packSynth } from '@digi/regression/runtime/packsynth.ts';
 import { E_NOMEM, geometryOf } from '@digi/regression/runtime/synth.ts';
 import { pollUntil } from '@digi/test-support';
 import { SYMBOLS } from '../capacity/capacity-helpers.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the USB SELECT writes the record the next boot of the real firmware reads and that boot reports every module of the selection loaded (MOD_LOAD); a selection of more than 8 paths on the real firmware's card (the head record keeps the first 8, the tail file is in the store, the next boot reads it and has a row for every path, a path not on the card is absent, E_NOT_FOUND, the same in DKRT_BOOT and LOADS, and a short SELECT writes the record without the tail bit); twenty selected modules, LOADS (version 3) and MODULES paged through every one, and a live load past memory refused with the loaded modules and the arena unchanged; the copy choice, the write order, the paging, masks and ledger at this size are unit and assembly tests of the runtime",
+  dsp: 'zero',
+  modules: ['digikit/debug', 'test/c-demo'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its log: the events say when each module of the selection is in; its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * The module selection on the firmware and its card: what the record, the tail file and the boot show that no host test can. The write order, the copy choice, the cut

@@ -11,6 +11,20 @@ import { packageSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runt
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { packSynth } from '@digi/regression/runtime/packsynth.ts';
 import type { HostName } from '@digi/dk-session';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the browser view on the real view stack and screen: it opens, the real components draw into the real canvas, a long name scrolls, YES reaches our key callback ahead of the stock list, NO closes it',
+  modules: ['digikit/debug'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded as the debug switch that shows the BROWSER row and for the log events the test waits on; its own behaviour is not asserted here',
+    },
+  ],
+});
 
 /**
  * The MODULES browser view on the real firmware: SETTINGS > DIGIKIT > MODULES > RIGHT > BROWSER opens a full-screen view of our own (the debug module is loaded: the row is the debug switch).

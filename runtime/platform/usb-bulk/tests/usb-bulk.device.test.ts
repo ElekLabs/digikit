@@ -13,6 +13,23 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import type { DkSession } from '@digi/dk-session';
 import type { Device } from '@digi/test-support';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.device', contains: 'core/usb-bulk' },
+  dsp: 'zero',
+  modules: ['test/usb-echo', 'digikit/debug'],
+  patchSets: ['device'],
+  sources: ['sdk/decl/imports/usb_bulk.toml'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * core/usb-bulk (docs/plans/usb-fast.md step 3). The fixture test/usb-echo enables the bulk interface from an I/O job and echoes every buffer back on

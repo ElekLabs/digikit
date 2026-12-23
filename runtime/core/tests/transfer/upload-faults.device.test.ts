@@ -19,6 +19,20 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { SYSTEM_PACKAGE_STORE_PATH, systemPackageFiles } from '@digi/regression/runtime/system-package.ts';
 import { deviceListing, uploadTests } from '@digi/regression/runtime/upload-kit.ts';
 import type { DkSession } from '@digi/dk-session';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dt2'],
+  dsp: 'sharc',
+  modules: ['test/sine', 'core/services/machines'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /** Python tools/patchkit/pk_digikit_upload.py: the `cut`, `clearcut` and `playback` parts (faults during an upload, and an upload while a note plays). */
 

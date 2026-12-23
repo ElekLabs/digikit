@@ -3,6 +3,23 @@ import { fileHashHex } from '@digi/dk-session';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { RATE, expectedWindow } from './shot-support.ts';
 import { LAYOUTS, PAGE, FOLDER, dn2Tests, physOf, plane, planePages, type Dn2, type Fixture } from './shot-dn2-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dn2'],
+  dsp: 'sharc',
+  modules: ['digikit/shot', 'digikit/debug', 'test/track-select', 'core/services/machines', 'core/services/samples'],
+  patchSets: ['sample-tracks'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // One boot, one install and one upload for the two DN2 sample-pool files that shared a setup: the pool (load, planes, dedup, windows, reselect,
 // throughput) and the store read leases. The pool phases run first and need the empty pool; the lease phases select their own files on track 0.

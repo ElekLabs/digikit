@@ -5,6 +5,22 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { ownCard, reach } from './ready-pair.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the runtime's boot log read over the emulated USB opens with BOOT_START and reaches UI_FIRST in sequence order, beside the events the daemon pushes for a load",
+  dsp: 'zero',
+  modules: ['digikit/debug'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its log: the module answers the log commands the test reads; its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * Controller contract, events: the names and the order of what the tests and the app wait on. The daemon pushes `session.changed` when a

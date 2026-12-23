@@ -6,28 +6,5 @@
   ],
   "implicitDependencies": [
     "core/runtime-storage"
-  ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "file-write.device.test.ts"
-        ],
-        "modules": [
-          "test/file-write",
-          "test/file-write-b"
-        ],
-        "plusdrive": true
-      },
-      {
-        "files": [
-          "file-write-power-loss.device.test.ts"
-        ],
-        "modules": [
-          "test/file-write"
-        ],
-        "plusdrive": true
-      }
-    ]
-  }
+  ]
 }

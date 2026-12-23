@@ -16,6 +16,31 @@ import { packModuleVariant } from '@digi/regression/runtime/module-variant.ts';
 import { refusedCalls, serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
 import { entry, nameHash } from '../refusal/dkm-patch.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  modules: [
+    'digikit/debug',
+    'test/svc-test',
+    'test/svc-test-user',
+    'test/local-ping',
+    'test/local-ping-user',
+    'test/local-patch',
+    'test/local-patch-user',
+    'test/local-step',
+    'test/local-step-user',
+  ],
+  aliases: { 'test/svc-test-user-b': 'test/svc-test-user' },
+  sources: ['tests/fixtures/modules/svc-test/**/*'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * Providers (docs/plans/runtime-and-services.md section 13.2, R12-3; docs/plans/port-file.md): the selection [debug, svc-test-user] needs the service `svc-test`, which

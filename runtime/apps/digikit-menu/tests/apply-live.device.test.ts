@@ -11,6 +11,13 @@ import { logEvents, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.t
 import type { HostName } from '@digi/dk-session';
 import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { packSynth } from '@digi/regression/runtime/packsynth.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware: 'the real MODULES page applies a change without a boot, and a playing transport refuses it',
+  plusdrive: true,
+  patchkitWasm: true,
+});
 
 /**
  * SETTINGS > DIGIKIT > MODULES applies a change without a restart (docs/plans/extension-model.md, E5c-2). Two code-only modules (`a`, `b`) are on the card;

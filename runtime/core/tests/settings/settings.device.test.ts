@@ -14,6 +14,14 @@ import {
 import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { AMOUNTS, byte, DELAY_MS, ROUTE, SECTOR, SEND, settingsCase, suiteName } from './settings-support.ts';
 import { needPool } from '@digi/dk-session';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the settings write 2 s of the firmware block counter after the last change, copy A then B in the real card's sectors, the restart flush and the boot read-back across a restart. The put and get flow, the copy choice, the mailbox answers, a torn copy and a store that overlaps the settings area are host tests (runtime settings_tests.rs)",
+  modules: ['test/c-demo'],
+  plusdrive: true,
+});
 
 /**
  * The settings store of the runtime on the firmware (docs/design/digikit-store.md "The settings record"; port of 6a5bb1ed:tools/patchkit/pk_digikit_settings.py).

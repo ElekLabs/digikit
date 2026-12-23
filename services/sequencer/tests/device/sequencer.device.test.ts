@@ -9,6 +9,15 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { servicePath } from '@digi/regression/runtime/service-files.ts';
 import { playBars } from '@digi/regression/runtime/sequencer-song.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the relay site of a device with no SHARC (the peer-audio device): the jmp.l at the real site, the real tail through a played transport, and a reload that reuses the entry; the SHARC devices run the real tail in sequencer-audio',
+  devices: { where: 'capabilities.dsp', is: 'peer' },
+  modules: ['test/sequencer-skip', 'core/services/sequencer'],
+  sources: ['sdk/decl/imports/sequencer.toml', 'sdk/decl/services/sequencer.toml'],
+});
 
 /**
  * The `sequencer` service on a device with a relay site and no SHARC DSP (the peer-audio device). The devices with a SHARC run the same checks on the real firmware in `sequencer-audio.device.test.ts` (the `jmp.l` at the real site, the row word, the reload that reuses the entry, and three played phases ending on `expectNoFault`); the installer's claim logic is also a host case over a fake platform (`relay_tests.rs`), which does not count as cover for the firmware path. The devices whose port declares the builder's relay site (`devicesOf(portHasAnchor ...)`; the record leaves `devices` to the `ports` of the service module, which `patchkit port check` holds to the same

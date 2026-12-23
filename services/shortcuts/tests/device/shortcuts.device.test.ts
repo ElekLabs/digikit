@@ -10,6 +10,13 @@ import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.emulator', contains: 'core/input' },
+  modules: ['test/shortcut-demo', 'core/services/shortcuts'],
+  sources: ['sdk/decl/services/shortcuts.toml'],
+});
 
 /**
  * The `shortcuts` service on the device (docs/plans/track-manager.md, phase 3): its key routine, subscribed to core/input's walker at the entry of the firmware's key walker.
