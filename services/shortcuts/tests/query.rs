@@ -31,6 +31,7 @@ fn list(s: &Owner, kind: u16, cursor: u16, room: usize) -> Result<Vec<u8>, Statu
 
 #[test]
 fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its_text() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     s.bindings_mut()
@@ -84,6 +85,7 @@ fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its
 
 #[test]
 fn a_module_that_unloads_leaves_the_list_and_another_kind_lists_nothing() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     s.bindings_mut().bind(binding(3, [TRK, YES], 1, b"A"));
@@ -101,6 +103,7 @@ fn a_module_that_unloads_leaves_the_list_and_another_kind_lists_nothing() {
 
 #[test]
 fn an_operation_of_another_number_is_refused() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let s = start_boxed::<Owner>(&core).unwrap();
     let mut reply = [0u8; 16];
@@ -112,6 +115,7 @@ fn an_operation_of_another_number_is_refused() {
 
 #[test]
 fn a_binding_for_a_page_is_marked_and_so_is_one_that_takes_the_keys_of_a_global_binding() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     s.bindings_mut()
