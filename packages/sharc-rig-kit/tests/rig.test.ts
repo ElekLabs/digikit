@@ -19,6 +19,10 @@ rl.on('line', (line) => {
   const pcs = j.ops.filter((o) => o.call).map((o) => o.call.pc);
   if (pcs.includes(666)) return void process.stdout.write(JSON.stringify({ error: 'bad call' }) + '\\n');
   if (pcs.includes(777)) process.exit(3);
+  if (pcs.includes(779)) {
+    process.stderr.write('panic: boom\\n');
+    process.exit(5);
+  }
   process.stdout.write(JSON.stringify({ build: 'fake', results: pcs.map((pc) => ({ instructions: pc })) }) + '\\n');
 });
 `;
@@ -63,6 +67,17 @@ describe('openRig', () => {
     const { port } = await openRig(setup);
     await expect(port.run([call(777)])).rejects.toThrow('exited with 3');
     await expect(port.run([call(1)])).rejects.toThrow('exited with 3');
+    await port.close();
+  });
+
+  it('reports the exit code and stderr of a rig that dies mid-case, also for a write that hits the dead pipe', async () => {
+    const { port } = await openRig(setup);
+    const results = await Promise.allSettled([port.run([call(779)]), port.run([call(1)]), port.run([call(2)])]);
+    for (const r of results) {
+      expect(r.status).toBe('rejected');
+      expect(String((r as PromiseRejectedResult).reason)).toMatch(/exited with 5: panic: boom/);
+    }
+    await expect(port.run([call(3)])).rejects.toThrow('exited with 5');
     await port.close();
   });
 });

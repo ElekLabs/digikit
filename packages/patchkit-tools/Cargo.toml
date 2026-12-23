@@ -47,3 +47,6 @@ dk-service-rules = { path = "../service-rules" }
 
 [dev-dependencies]
 tempfile = "3"
+
+[lints]
+workspace = true

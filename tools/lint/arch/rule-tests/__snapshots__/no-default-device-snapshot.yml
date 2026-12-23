@@ -1,0 +1,38 @@
+id: no-default-device
+snapshots:
+  "let p = lookup(id).unwrap_or(dkrt_abi::profiles::DT2);\n":
+    labels:
+      - source: lookup(id).unwrap_or(dkrt_abi::profiles::DT2)
+        style: primary
+        start: 8
+        end: 53
+      - source: unwrap_or
+        style: secondary
+        start: 19
+        end: 28
+      - source: lookup(id).unwrap_or
+        style: secondary
+        start: 8
+        end: 28
+      - source: (dkrt_abi::profiles::DT2)
+        style: secondary
+        start: 28
+        end: 53
+  "let p = lookup(id).unwrap_or_else(|| profiles::DN2);\n":
+    labels:
+      - source: lookup(id).unwrap_or_else(|| profiles::DN2)
+        style: primary
+        start: 8
+        end: 51
+      - source: unwrap_or_else
+        style: secondary
+        start: 19
+        end: 33
+      - source: lookup(id).unwrap_or_else
+        style: secondary
+        start: 8
+        end: 33
+      - source: (|| profiles::DN2)
+        style: secondary
+        start: 33
+        end: 51

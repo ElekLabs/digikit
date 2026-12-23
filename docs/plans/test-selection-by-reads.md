@@ -205,7 +205,7 @@ dependency edge itself narrows.
   It holds no sources and no other device's files. A byte-identical regenerated artifact changes no key.
 - **Producers are content-addressed and cached**: pack, device-images, device-bytes and the bindings generator. They
   reach consumers through `dependentTasksOutputFiles`, so identical outputs mean downstream replays.
-- **Selection = recorded read sets.** The read audit's per-test reads, extended with the digests of the artifacts
+- **Selection = recorded read sets.** (Superseded 2026-12-23 by folder placement, see [test-structure-conventions](test-structure-conventions.md).) The read audit's per-test reads, extended with the digests of the artifacts
   read, are stored per test and device outside git, beside the snapshot store (`out/` or a shared local store). A
   change selects the tests whose recorded set contains a changed file or a changed artifact digest.
 - **A fallback only for the unknown**: a test with no recording yet, or a changed file no recording has seen.
@@ -261,6 +261,8 @@ against section 3 before starting the next phase. Commits and PR titles follow C
   - The cache-hit rate is reported before and after.
 
 ### P2: Recorded read sets (4–6 days, medium confidence)
+
+Superseded in part (2026-12-23): selection by folder placement, in [test-structure-conventions](test-structure-conventions.md), replaces the selection and the retirement of `runtime-areas.json` and the hub rule below; the read audit as `fail` and the cost guard stay here.
 
 - Extend the read audit to store, per test and device: the files read plus the content digest of every artifact
   read (packs, images, bindings, runtime packages). Put the store outside git and key it by test id and device.

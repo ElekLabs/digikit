@@ -21,3 +21,6 @@ dkrt-test-support = { path = "../test-support" }
 patchkit-module = { path = "../../../packages/patchkit-module" }
 patchkit-contract = { path = "../../../packages/patchkit-contract" }
 patchkit-firmware = { path = "../../../packages/patchkit-firmware" }
+
+[lints]
+workspace = true
