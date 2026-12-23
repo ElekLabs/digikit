@@ -37,6 +37,7 @@ fn the_bindings_cannot_collide_with_a_module_or_a_service() {
     );
     assert_eq!(spelled(Owner::module(b"~b"), b"hash1"), None);
     assert_eq!(spelled(Owner::service(b"~b/"), b"hash1"), None);
+    assert_eq!(spelled(Owner::service(b""), b"~b/x"), None);
 }
 
 #[test]

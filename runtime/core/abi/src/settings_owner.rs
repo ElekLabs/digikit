@@ -71,20 +71,20 @@ impl<'a> Owner<'a> {
         }
     }
 
-    /// The key as the record stores it, written into `out`: its length, or `None` for a key or an id the rules refuse. A module's or a service's name never starts with `~`.
+    /// The key as the record stores it, written into `out`: its length, or `None` for a key or an id the rules refuse. Only the bindings may spell a key that starts with `~`.
     pub fn stored_key(&self, key: &[u8], out: &mut [u8; KEY_MAX]) -> Option<usize> {
-        match self.kind {
-            Kind::Module if self.name.first() == Some(&RESERVED) => None,
-            Kind::Module | Kind::Bindings => module_key(self.name, key, out),
+        let n = match self.kind {
+            Kind::Module | Kind::Bindings => module_key(self.name, key, out)?,
             Kind::Service => {
-                if self.name.first() == Some(&RESERVED) || self.name.len() + key.len() > KEY_MAX {
-                    return None;
-                }
-                out[..self.name.len()].copy_from_slice(self.name);
-                out[self.name.len()..self.name.len() + key.len()].copy_from_slice(key);
-                Some(self.name.len() + key.len())
+                let n = self.name.len() + key.len();
+                let stored = out.get_mut(..n)?;
+                stored[..self.name.len()].copy_from_slice(self.name);
+                stored[self.name.len()..].copy_from_slice(key);
+                n
             }
-        }
+        };
+        let reserved = out[..n].first() == Some(&RESERVED);
+        (!reserved || self.kind == Kind::Bindings).then_some(n)
     }
 }
 
