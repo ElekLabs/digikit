@@ -7,6 +7,9 @@ use dkrt_sdk::*;
 
 /// What the fake system answers, and what the job asked of it, in order.
 struct Script {
+    /// A job logs through the runtime's channels (`dlog`), which hold the device address of a sink in the map of the test that set it: a script holds the test lock (shared by the
+    /// scripts of one test) for its life, so no other test has a sink set while a job runs.
+    _lock: std::rc::Rc<std::sync::MutexGuard<'static, ()>>,
     found: Option<(usize, usize)>,
     /// The index a load is given (`Ops::alloc_index`).
     alloc: Result<usize, i32>,
@@ -57,6 +60,7 @@ struct Script {
 impl Script {
     fn new() -> Script {
         Script {
+            _lock: crate::test_lock::lock_shared_with_package(),
             found: Some((2, 5)),
             alloc: Ok(5),
             refusal: None,

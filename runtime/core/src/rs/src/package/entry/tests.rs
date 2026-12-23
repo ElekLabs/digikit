@@ -8,14 +8,14 @@ fn a_context_is_one_live_entry_of_the_table() {
     unsafe {
         let rec = REC_CEIL - 1;
         // the table of contexts at a device address
-        let map = crate::fake_platform::address_map::AddressMap::new();
+        let map = dkrt_test_support::address_map::AddressMap::new();
         map.map(
             0x3000_0000..0x3000_0000 + core::mem::size_of::<[Ctx; REC_MAX]>() as u32,
             addr_of_mut!(DKRT_CTXS) as *mut u8,
         );
         let _space = map.install();
         unbind(rec);
-        let before = addr_of!(DKRT_CTXS[rec]) as usize as *mut u8;
+        let before = addr_of!(DKRT_CTXS[rec]).addr() as *mut u8;
         assert!(
             ctx_rec(before).is_none(),
             "an unbound record is not a context"
@@ -31,7 +31,7 @@ fn a_context_is_one_live_entry_of_the_table() {
         );
         assert!(ctx_rec(core::ptr::null_mut()).is_none());
         assert!(
-            ctx_rec(addr_of!(DKRT_TICKS) as usize as *mut u8).is_none(),
+            ctx_rec(addr_of!(DKRT_TICKS).addr() as *mut u8).is_none(),
             "another table is no context"
         );
         unbind(rec);

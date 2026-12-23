@@ -1,5 +1,5 @@
 use super::*;
-use crate::fake_platform::address_map::AddressMap;
+use dkrt_test_support::address_map::AddressMap;
 
 #[test]
 fn the_table_is_in_the_order_of_the_list_with_the_hash_of_each_name() {

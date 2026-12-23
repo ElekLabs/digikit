@@ -166,7 +166,7 @@ fn the_services_share_one_scratch_block_each_share_aligned_and_in_table_order() 
     assert_eq!(unsafe { table.module_scratch_bytes(&keys) }, 32 + 64);
     let mut block = std::vec![0u128; 6];
     let bytes = unsafe { core::slice::from_raw_parts_mut(block.as_mut_ptr() as *mut u8, 96) };
-    let base = bytes.as_ptr() as usize;
+    let base = bytes.as_ptr().addr();
     SHARES.lock().unwrap().clear();
     unsafe { table.module_begin(0, &keys, bytes) };
     let shares = SHARES.lock().unwrap().clone();

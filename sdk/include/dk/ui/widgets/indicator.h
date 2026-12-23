@@ -1,7 +1,7 @@
 /* <dk/ui/widgets/indicator.h>: shows a status as a status glyph: the busy spinner (`status/busy`), the load state (`status/load`), the progress (`status/progress`), the health
    (`status/health`) or the LED (`widget/led`). The glyph is placed in the box it is given. A value glyph (busy, progress) takes `value` of 0..`max` and shows the frame
    `dk_glyph_frame_at` picks (a spinner's `value` is its step: the caller advances it); a states glyph (load, health, LED) takes `value` as the state's index and an index past the last
-   state clamps to it (`max` is not used). A NULL glyph draws nothing. Display only. */
+   state uses the last one (`max` is not used). A NULL glyph draws nothing. Display only. */
 #ifndef DK_UI_WIDGETS_INDICATOR_H
 #define DK_UI_WIDGETS_INDICATOR_H
 #include <dk/platform/canvas.h>
