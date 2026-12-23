@@ -2,11 +2,15 @@
 //! (`E_NOT_FOUND`, as a port without the fields does); the checks themselves, the masks and the tracks are tested over fakes in the crate (`sequencer/trigs/tests.rs`) and in the file (`builder/trigs/tests.rs`).
 use dkrt_sdk::{E_CLAIMED, E_CONTRACT, E_FORMAT, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_sequencer::TracksFacet;
+use dkrt_test_support::contract::locked;
 use std::sync::atomic::Ordering;
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
 mod stubs;
+
+#[cfg(not(feature = "as-service-file"))]
+compile_error!("the service file is compiled into this test with the `as-service-file` feature on: without it the file's own unit tests join this binary and share its statics (they run once, in the file's own workspace)");
 
 // the service file's source: its `service!` call is the one place that lists the exports
 #[allow(clippy::missing_safety_doc)]
@@ -20,6 +24,7 @@ type Device = device_tracks::DeviceTracks;
 
 #[test]
 fn a_module_reads_and_edits_through_its_handle_and_an_unowned_track_is_refused() {
+    let _g = locked();
     stubs::DEVICE.store(Device::device_id(), Ordering::SeqCst);
     let map = dkrt_test_support::address_map::AddressMap::new();
     let _space = map.install();

@@ -1,10 +1,14 @@
 //! Drawing one parameter glyph: the frame the value picks, blitted into the cell where the stock knob would be.
 use super::shape::{Shape, MAX_WIDTH};
 
-/// The box the stock knob graphic lights, measured on the emulator screens (docs/findings/189): 17 rows, whose bottom row is at the `y` the cell paint passes (the bitmap is
-/// bottom-origin), centred on the cell's 26-column pitch. A glyph is centred in this box, not in the 27-row cell: a taller box would sit 5 rows too high, cover the label of the
-/// row above and, in the first row, run under the title bar.
-pub const CELL_W: i32 = 26;
+/// The columns of the stock knob cell's picture, from the `x` the cell paint passes: the painters of every template code a module parameter copies draw a picture
+/// centred on column `x + 9` (DT2 1.17, DN2 1.12 and Syntakt 1.42, read from the images, docs/findings/189 "Where the stock picture sits": 19-column frames blitted at `x`,
+/// 17-column frames at `x + 1`, 21-column frames at `x - 1`). A glyph is centred on that column, not on the 26-column cell pitch: blitted at `x + (26 - w) / 2`, an
+/// odd-width glyph's centre was on `x + 12`, 3 columns right of the stock picture. An odd width is centred exactly, an even one half a column to the left, and a
+/// glyph wider than 19 columns reaches as far left as right.
+pub const PICTURE_W: i32 = 19;
+/// The rows of the stock knob picture: 17, whose bottom row is at the `y` the cell paint passes (the bitmap is bottom-origin). A glyph is centred in these rows, not in
+/// the 27-row cell: a taller box would sit 5 rows too high, cover the label of the row above and, in the first row, run under the title bar.
 pub const KNOB_H: i32 = 17;
 
 /// One blit of a glyph frame in the stock bitmap's own order: the bitmap is bottom-origin (as `native_page/canvas.rs` draws into it), so `columns` hold the frame's rows
@@ -85,7 +89,7 @@ pub fn draw(
         shape.height(),
         0..shape.height(),
         Cover::Box,
-        x + (CELL_W - shape.width() as i32) / 2,
+        x + (PICTURE_W - shape.width() as i32).div_euclid(2),
         y + (KNOB_H - shape.height() as i32) / 2,
     );
 }

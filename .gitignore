@@ -13,6 +13,8 @@ out/
 **/build/*.dko.origin.json
 runtime/**/build/*.dko.prov.json
 services/**/build/*.dko.prov.json
+# the temporary file of an atomic write of any of them (`x.dko.prov.tmp123`, `x.dko.json.tmp-123-0`)
+**/build/*.dko.*.tmp*
 venv/
 __pycache__/
 *.pyc

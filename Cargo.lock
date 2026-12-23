@@ -1316,6 +1316,8 @@ name = "dkprof"
 version = "0.1.0"
 dependencies = [
  "dkaddrmap",
+ "dkchain",
+ "dkports",
  "dkrt-fit",
  "dksharc",
  "serde",
