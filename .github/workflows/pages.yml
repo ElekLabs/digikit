@@ -34,14 +34,14 @@ jobs:
       - run: |
           sudo rm -f $(grep -rl packages.microsoft.com /etc/apt/sources.list.d)
           sudo apt-get update && sudo apt-get install -y libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev libasound2-dev pkg-config flex bison texinfo clang make xz-utils
-      - uses: jdx/mise-action@v5.2.7
+      - uses: jdx/mise-action@v5.6.2
         with:
           install: false
       - run: mise install rust node pnpm "aqua:WebAssembly/binaryen"
       # CI publishes the core objects and the objects index of a merge to the `objects` branch (ci.yml, jobs objects-publish and objects-index); the site build reads them from there
       - name: Wait for the objects of this commit
         run: node tools/nx/check-objects-published.mjs --wait 5400
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: rustup target add wasm32-unknown-unknown --toolchain 1.98.1
       - name: Fetch Rust crates
         run: cargo fetch --locked
@@ -78,7 +78,7 @@ jobs:
           DIGI_SITE_BASE: /digikit
           DIGI_SITE_NO_FIXTURES: '1'
       - uses: actions/configure-pages@v6.0.0
-      - uses: actions/upload-pages-artifact@v5.0.0
+      - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: apps/web/dist
 

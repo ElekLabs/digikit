@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: jdx/mise-action@v5.2.7
+      - uses: jdx/mise-action@v5.6.2
         with:
           install: false
       - run: mise install node pnpm
@@ -85,7 +85,7 @@ jobs:
           else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::warning::toolchain image $image is not built yet (.github/workflows/toolchain-image.yml)"; fi
       # The plan and the listing need only stable Rust: the source hash is computed without the ColdFire toolchains
       # (`patchkit build --check-hash`, the Rust and DSP objects; the full rebuild check is `patchkit:objects-check`).
-      - uses: jdx/mise-action@v5.2.7
+      - uses: jdx/mise-action@v5.6.2
         with:
           install: false
       - run: mise install rust
@@ -232,7 +232,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: jdx/mise-action@v5.2.7
+      - uses: jdx/mise-action@v5.6.2
         with:
           install: false
       - run: mise install rust node
@@ -318,7 +318,7 @@ jobs:
       - run: |
           sudo rm -f $(grep -rl packages.microsoft.com /etc/apt/sources.list.d)
           sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config clang
-      - uses: jdx/mise-action@v5.2.7
+      - uses: jdx/mise-action@v5.6.2
         with:
           install: false
       - run: mise install rust node pnpm "github:nextest-rs/nextest" "pipx:clang-format"
@@ -328,7 +328,7 @@ jobs:
           toolchain="$(rustc --version | cut -d' ' -f2)"
           rustup component add rustfmt clippy --toolchain "$toolchain"
           rustup target add wasm32-unknown-unknown --toolchain "$toolchain"
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
       # Rust build dirs (Nx targets build into dist/cargo and dist/cargo-tests, rust-env.mjs into out/native/target) and the Nx cache,
       # restored from the newest entry (own shard first), saved only by a push to main (also a failed run: the builds stay valid);
       # a pull request or merge group run only restores, or four 320 MiB entries per push would fill the 10 GB repo cache and evict main's
