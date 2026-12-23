@@ -29,7 +29,13 @@ fn a_posted_record_has_the_dropped_type_and_a_take_gives_its_key() {
 fn the_record_carries_the_code_flags_and_time_where_a_key_record_has_them() {
     let store = DroppedReleases::new();
     let record = post(&store, 0x2b).cast::<u32>();
-    let words = unsafe { [record.add(1).read(), record.add(2).read(), record.add(3).read()] };
+    let words = unsafe {
+        [
+            record.add(1).read(),
+            record.add(2).read(),
+            record.add(3).read(),
+        ]
+    };
     assert_eq!(words, [0x2b, 0x12, 77]);
 }
 
@@ -94,10 +100,18 @@ fn a_full_store_reports_its_first_loss_once_and_keeps_counting() {
     for code in 0..DROPPED_SLOTS as u32 {
         post(&store, code);
     }
-    assert_eq!(store.first_loss(), None, "nothing is lost while a slot is free");
+    assert_eq!(
+        store.first_loss(),
+        None,
+        "nothing is lost while a slot is free"
+    );
     assert!(store.post(99, 0, 0).is_none());
     assert_eq!(store.first_loss(), Some(1));
     assert!(store.post(100, 0, 0).is_none());
-    assert_eq!(store.first_loss(), None, "later losses are not reported again");
+    assert_eq!(
+        store.first_loss(),
+        None,
+        "later losses are not reported again"
+    );
     assert_eq!(store.lost(), 2);
 }

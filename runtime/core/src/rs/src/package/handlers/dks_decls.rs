@@ -7,7 +7,7 @@ pub fn fx_row() -> &'static dkrt_abi::provider::ProviderRow {
 }
 
 /// The owner of the fx file in its cell, made as the file's `init` makes it before the declarations, except that no table of the effect pages is bound: a host test binds it
-/// when it first needs it (`fxpage::info`), as the file's own code does. `E_LOADED` when the cell holds one.
+/// when it first needs it (`image::info`), as the file's own code does. `E_LOADED` when the cell holds one.
 pub fn fx_start() -> Result<*mut u8, i32> {
     dkrt_svc_fx_dks::DK_SVC_OWNER
         .start(|slot| {

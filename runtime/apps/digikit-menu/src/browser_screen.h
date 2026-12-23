@@ -19,7 +19,13 @@ typedef struct browser_screen {
     const dk_side_panel_view *right; /* the right panel, or NULL */
 } browser_screen;
 
-/* Draws the screen on `c`, the whole screen. A side that has a panel leaves its edge for the panel's tab; the list ends above the bar, so its lowest row is cut there. */
-void browser_screen_draw(const dk_canvas *c, const browser_screen *s);
+/* The rows the boxes of a frame hold: the list's and the open panel's (0 with no panel open). The view tells the model, so a FUNC move steps by what the screen shows. */
+typedef struct browser_screen_rows {
+    uint32_t list;
+    uint32_t panel;
+} browser_screen_rows;
+
+/* Draws the screen on `c`, the whole screen. A side that has a panel leaves its edge for the panel's tab; the list ends above the bar, so its lowest row is cut there. Returns the rows the frame's boxes hold. */
+browser_screen_rows browser_screen_draw(const dk_canvas *c, const browser_screen *s);
 
 #endif

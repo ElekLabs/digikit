@@ -60,6 +60,7 @@ Both checks were done for DT2 1.17 and DN2 1.12: a first read and a second check
 
 **[D]** (rename and the stamp):
 - Emulator, DN2 1.12: the menu rename (MANAGE PROJECTS > RENAME) of the current project from "NEW PROJECT" to "ROUTINE CLOVE" gives the project a new live stamp, and the stock save that follows writes it into the card header. The static read (rename callback `0x400a1246` / `0x4009b3bc`, finding above) shows no stamp builder call on the path of a non-current slot, so a rename of a non-current project keeps its stamp.
+- **[C]** Finding 228 reads the code differently (a stock rename does not touch the stamp; the new stamp comes from a load from the card and reaches the slot with the next save), so the claim above that the rename itself gives a new stamp is doubtful; an emulator run has to confirm it.
 
 **[O]**:
 - A `+Drive` rename of the loaded project: not checked whether it changes the stamp like the menu rename.

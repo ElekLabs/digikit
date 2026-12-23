@@ -8,7 +8,7 @@ use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
 use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::OK;
 use dkrt_svc_lfo::lfo::Lfo;
-use dkrt_svc_lfo::records::SAMPLES;
+use dkrt_svc_lfo::shape::SAMPLES;
 use dkrt_svc_lfo::waves::{ROW_BYTES, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
 use dkrt_test_support::{Driver, FakeCore, ProviderDriver, Recipe, RowBuilder, SettleBacking, SERVICE_PACKAGE};

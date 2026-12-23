@@ -7,14 +7,16 @@
    and the hint, and `dk_search_bar_advance` spends time on it. Only an unquoted style scrolls; digikit's own behaviour, the stock search text is cut. */
 #ifndef DK_UI_COMPONENTS_SEARCH_BAR_H
 #define DK_UI_COMPONENTS_SEARCH_BAR_H
+#include <stddef.h>
 #include <dk/platform/canvas.h>
 #include <dk/platform/sub_canvas.h>
 #include <dk/ui/components/scroll_text.h>
 #include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/search_bar.h>
 
-/** The measurements and wording of a search bar. Plain data: copy a style, change a field, pass it. */
+/** The measurements and wording of a search bar. Plain data: copy a style, change a field, pass it. It crosses into the system package, so `size` comes first (the growth rule is on `dk_param_row_style`). */
 typedef struct dk_search_bar_style {
+    uint32_t size;  /**< bytes of this struct, written by the stock constructors */
     int32_t height; /**< rows of the bar, cleared before drawing */
     int32_t rule_y; /**< the rule's row */
     int32_t text_x; /**< the text's left column */
@@ -26,15 +28,26 @@ typedef struct dk_search_bar_style {
     const char *hint;  /**< the text ending at the right edge; NULL for none */
 } dk_search_bar_style;
 
+/** The size of the first version of `dk_search_bar_style`: the least `size` a style may have. Never changes. */
+enum {
+    DK_SEARCH_BAR_STYLE_SIZE_V1 = offsetof(struct dk_search_bar_style, hint) + sizeof(const char *)
+};
+
 /**
  * The stock style: `SEARCH: "` the value cut at 12 characters `"` and `FN+NO: CLEAR` (finding 207 section 3 [V], <dk/ui/metrics/search_bar.h>).
  * @return the measurements
  */
 static inline dk_search_bar_style dk_search_bar_style_stock(void)
 {
-    dk_search_bar_style s = {DK_SEARCH_BAR_H,      DK_SEARCH_BAR_RULE_Y,    DK_SEARCH_BAR_TEXT_X,
-                             DK_SEARCH_BAR_TEXT_Y, DK_SEARCH_BAR_MAX_CHARS, 1,
-                             "SEARCH: ",           "FN+NO: CLEAR"};
+    dk_search_bar_style s = {(uint32_t)sizeof(dk_search_bar_style),
+                             DK_SEARCH_BAR_H,
+                             DK_SEARCH_BAR_RULE_Y,
+                             DK_SEARCH_BAR_TEXT_X,
+                             DK_SEARCH_BAR_TEXT_Y,
+                             DK_SEARCH_BAR_MAX_CHARS,
+                             1,
+                             "SEARCH: ",
+                             "FN+NO: CLEAR"};
     return s;
 }
 
@@ -78,34 +91,12 @@ static inline void dk_search_bar_hint(const dk_canvas *c, const dk_search_bar_st
 }
 
 /**
- * Draws the bar in `c`, which is its box. The value is cut at the style's `max_chars`.
+ * Draws the bar in `c`, which is its box. An import of the system package. The value is cut at the style's `max_chars`.
  * @param c the box; NULL or a canvas without the calls draws nothing
  * @param value the search text or the filter value; NULL for an empty one
- * @param style the measurements; NULL for the stock search style
+ * @param style the measurements, made by `dk_search_bar_style_stock`; NULL for the stock search style
  */
-static inline void dk_search_bar_draw(const dk_canvas *c, const char *value,
-                                      const dk_search_bar_style *style)
-{
-    dk_search_bar_style stock;
-    char line[33];
-    uint32_t n = 0, room;
-    if (!c || !c->fill_rect || !c->text || !c->text_width)
-        return;
-    if (!style) {
-        stock = dk_search_bar_style_stock();
-        style = &stock;
-    }
-    dk_search_bar_chrome(c, style);
-    n = dk_text_append(line, 0, 32, style->label, 32);
-    if (style->quoted)
-        n = dk_text_append(line, n, 32, "\"", 1);
-    room = style->max_chars < 0 ? 0 : (uint32_t)style->max_chars;
-    n = dk_text_append(line, n, style->quoted ? 31 : 32, value, room);
-    if (style->quoted)
-        n = dk_text_append(line, n, 32, "\"", 1);
-    c->text(c, style->text_x, style->text_y, line);
-    dk_search_bar_hint(c, style);
-}
+void dk_search_bar_draw(const dk_canvas *c, const char *value, const dk_search_bar_style *style);
 
 /**
  * The column where the value starts: the place the plain draw puts it, in one text call with the label. That is the label's width plus the font's spacing after its last character (a
@@ -126,7 +117,7 @@ static inline int32_t dk_search_bar_value_x(const dk_canvas *c, const dk_search_
  * The box of the value of an unquoted bar: from the end of the label to the start of the hint (or the right edge), the rows of the text. The value of a bar that scrolls is drawn and
  * advanced in this box.
  * @param c the bar's box; NULL or a canvas without `text_width` gives an empty box and must not be drawn on
- * @param style the measurements; NULL for the stock search style
+ * @param style the measurements, made by `dk_search_bar_style_stock`; NULL for the stock search style
  * @return the value's box, valid only while `c` lives
  */
 static inline dk_sub_canvas dk_search_bar_value_box(const dk_canvas *c,
@@ -150,57 +141,23 @@ static inline dk_sub_canvas dk_search_bar_value_box(const dk_canvas *c,
 }
 
 /**
- * Draws the bar with the value as a scrolling text: the label, then the part of the value that starts at the scroll's offset and fits the room, then the hint. A quoted style, or a
+ * An import of the system package. Draws the bar with the value as a scrolling text: the label, then the part of the value that starts at the scroll's offset and fits the room, then the hint. A quoted style, or a
  * NULL `scroll`, draws as `dk_search_bar_draw` (the value cut at `max_chars`).
  * @param c the box; NULL or a canvas without the calls draws nothing
  * @param value the filter value; NULL for an empty one
  * @param scroll the state of the value's scroll, advanced with `dk_search_bar_advance`
- * @param style the measurements; NULL for the stock search style
+ * @param style the measurements, made by `dk_search_bar_style_stock`; NULL for the stock search style
  */
-static inline void dk_search_bar_draw_scrolling(const dk_canvas *c, const char *value,
-                                                const dk_scroll_text *scroll,
-                                                const dk_search_bar_style *style)
-{
-    dk_search_bar_style stock;
-    dk_sub_canvas box;
-    if (!c || !c->fill_rect || !c->text || !c->text_width)
-        return;
-    if (!style) {
-        stock = dk_search_bar_style_stock();
-        style = &stock;
-    }
-    if (!scroll || style->quoted) {
-        dk_search_bar_draw(c, value, style);
-        return;
-    }
-    dk_search_bar_chrome(c, style);
-    c->text(c, style->text_x, style->text_y, style->label);
-    box = dk_search_bar_value_box(c, style);
-    dk_scroll_text_draw(&box.canvas, value, scroll);
-    dk_search_bar_hint(c, style);
-}
+void dk_search_bar_draw_scrolling(const dk_canvas *c, const char *value,
+                                  const dk_scroll_text *scroll, const dk_search_bar_style *style);
 
 /**
- * Advances the scroll of the value, in the value's room, by the block clock time since the last call. A quoted style does not scroll, so nothing changes.
+ * An import of the system package. Advances the scroll of the value, in the value's room, by the block clock time since the last call. A quoted style does not scroll, so nothing changes.
  * @param c the bar's box
  * @param value the filter value
  * @param scroll the state; NULL does nothing
- * @param style the measurements; NULL for the stock search style
+ * @param style the measurements, made by `dk_search_bar_style_stock`; NULL for the stock search style
  */
-static inline void dk_search_bar_advance(const dk_canvas *c, const char *value,
-                                         dk_scroll_text *scroll, const dk_search_bar_style *style)
-{
-    dk_search_bar_style stock;
-    dk_sub_canvas box;
-    if (!c || !c->text_width)
-        return;
-    if (!style) {
-        stock = dk_search_bar_style_stock();
-        style = &stock;
-    }
-    if (style->quoted)
-        return;
-    box = dk_search_bar_value_box(c, style);
-    dk_scroll_text_advance(&box.canvas, value, scroll, 0);
-}
+void dk_search_bar_advance(const dk_canvas *c, const char *value, dk_scroll_text *scroll,
+                           const dk_search_bar_style *style);
 #endif

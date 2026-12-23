@@ -50,8 +50,28 @@ fn a_glyph_of_the_knob_height_sits_exactly_in_the_stock_knob_box() {
     draw(&g, 0, 1, 0, &mut s, 24, 7);
     let (_, mask, _, x, y) = &s.blits[0];
     assert_eq!(mask.len(), 17);
-    // the stock knob is 17 rows with its bottom row at the passed y: the glyph's box is that box (top and bottom)
-    assert_eq!((*x, *y), (24 + (CELL_W - 17) / 2, 7));
+    // the stock knob is 17 rows with its bottom row at the passed y, centred on column x + 9: the glyph covers 25..41, as a 17-column stock frame blitted at x + 1
+    assert_eq!((*x, *y), (25, 7));
+}
+
+#[test]
+fn a_wider_glyph_reaches_left_as_far_as_right() {
+    let frames = [0u32; 25];
+    let g = Shape::new(25, 17, KIND_STATIC, &frames, 1, &[], 0).unwrap();
+    let mut s = FakeStock::default();
+    draw(&g, 0, 1, 0, &mut s, 102, 7);
+    // centred on x + 9 = 111: the 25 columns 99..123
+    assert_eq!(s.blits[0].3, 99);
+}
+
+#[test]
+fn an_even_width_glyph_leans_half_a_column_left() {
+    let frames = [0u32; 18];
+    let g = Shape::new(18, 17, KIND_STATIC, &frames, 1, &[], 0).unwrap();
+    let mut s = FakeStock::default();
+    draw(&g, 0, 1, 0, &mut s, 24, 7);
+    // centre 33: the 18 columns 24..41
+    assert_eq!(s.blits[0].3, 24);
 }
 
 #[test]

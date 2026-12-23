@@ -18,7 +18,7 @@ const bar = (over: Record<string, unknown>) => {
         remoteAudio={null}
         dspOff={false}
         jobCount={1}
-        reloadNote=""
+        statusMessage=""
         unreadErrors={0}
         onShowLog={onShowLog}
         onShowPgo={() => {}}

@@ -113,5 +113,5 @@ const _: api::DkSequencerTrigsFn = dk_sequencer_trigs;
 const _: api::DkSequencerEditTrigsFn = dk_sequencer_edit_trigs;
 const _: api::DkSequencerFreezeRestsFn = dk_sequencer_freeze_rests;
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "as-service-file")))]
 mod tests;

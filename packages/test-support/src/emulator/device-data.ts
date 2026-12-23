@@ -104,7 +104,17 @@ const PROFILES: Record<Device, string> = { dt2: 'digitakt-ii', dn2: 'digitone-ii
 
 const readToml = <T>(...parts: string[]) => parse(fs.readFileSync(path.join(repoRoot(), ...parts), 'utf8')) as T;
 
-export const deviceProfile = (device: Device) => readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
+const profiles = new Map<Device, DeviceProfile>();
+
+/** The profile of `device`, read once: a checked-in file does not change under a run, and the safety checks ask for it on every call. A copy, so a caller may edit it. */
+export const deviceProfile = (device: Device): DeviceProfile => {
+  let profile = profiles.get(device);
+  if (!profile) {
+    profile = readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
+    profiles.set(device, profile);
+  }
+  return structuredClone(profile);
+};
 
 /** The 0 based tracks of `device` that play its own sound, from `[digikit] sound_tracks`, or `[adapter.peer_audio] digital_tracks` on a device that has that instead (the audio, synth or digital tracks; a test never touches the others). Throws when the device file has none. */
 export function soundTracks(device: Device): readonly number[] {
