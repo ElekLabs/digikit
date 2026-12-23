@@ -280,10 +280,10 @@ fn press(d: &Driven, key: u32) {
 }
 
 #[test]
-fn the_page_lists_the_actions_of_the_service_by_module_and_takes_the_chord_the_service_captured() {
+fn the_page_lists_the_actions_of_the_service_by_module_and_its_source_takes_the_captured_chord() {
     use dkcontrols::{Control, ControlEvent, EventFlags};
     use dkrt_menu_list::shortcuts::{
-        BindingSource, Note, PageAction, ServiceBindings, ShortcutsPage,
+        BindingSource, Captured, Note, PageAction, ServiceBindings, ShortcutsPage,
     };
     use dkrt_sdk::keys;
 
@@ -309,7 +309,12 @@ fn the_page_lists_the_actions_of_the_service_by_module_and_takes_the_chord_the_s
     assert_eq!(page.open_module_name(), None);
     assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
     assert_eq!(page.open_module_name(), Some("track"));
-    // a module page is on top: a capture belongs to the page that started it
+    // the binding list is not there yet, so the service cannot keep a change: YES on the action records nothing
+    assert!(!page.source().can_change());
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Consumed);
+    assert!(matches!(page.note(), Note::None));
+    assert_eq!(capture_state(&d, &core).phase, 0);
+    // the capture of the page's source over the service's wire: a module page is on top, because a capture belongs to the page that started it
     TOP.set(Some(TopPage::new(
         dkrt_sdk::module_owner::ModuleOwner::from_id(1).unwrap(),
         name_hash("page"),
@@ -317,22 +322,20 @@ fn the_page_lists_the_actions_of_the_service_by_module_and_takes_the_chord_the_s
         0,
         false,
     )));
-    // YES on the action starts the capture in the service
-    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
-    assert!(matches!(page.note(), Note::Capturing { .. }));
+    let id = page.source().action(0).id;
+    assert!(page.source_mut().capture_next(id).is_ok());
     assert_eq!(capture_state(&d, &core).phase, 1);
     // the user plays a chord: the service takes it and the page reads it
     press(&d, keys::FUNC);
-    assert!(!page.poll(), "no chord yet");
-    press(&d, keys::PLAY);
-    assert!(page.poll());
-    // the binding list is not there yet: the change is refused, the keys stay, the capture is free
-    assert_eq!(page.note(), Note::NothingChanged);
-    assert_eq!(
-        page.source().action(0).keys.press().first() as u32,
-        keys::RIGHT
+    assert!(
+        matches!(page.source_mut().take_captured(), Captured::Pending),
+        "no chord yet"
     );
+    press(&d, keys::PLAY);
+    let Captured::Chord(chord) = page.source_mut().take_captured() else {
+        panic!("the service reports the chord");
+    };
+    assert_eq!(chord.press().first() as u32, keys::PLAY);
+    page.source_mut().cancel_capture();
     assert_eq!(capture_state(&d, &core).phase, 0);
-    // NO leaves the capture and the page alone when none runs
-    assert_eq!(tap(&mut page, Control::No), PageAction::Changed);
 }

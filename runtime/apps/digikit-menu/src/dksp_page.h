@@ -13,7 +13,7 @@ typedef struct dksp_row {
     uint8_t kind;  /* DKSP_ROW_* */
     uint8_t marks; /* DKSP_MARK_* bits */
     char
-        mark; /* the one character shown before the keys (the first mark: ! clash, * stock, P page only, + changed); 0 for none */
+        mark; /* the row's dk_column_mark (<dk/ui/components/column_row.h>), shown before the keys; 0 for none */
     char name[40]; /* a module's name, or an action's label */
     char keys[24]; /* an action's keys (FUNC+LEFT, TRK+TRIG1-16); a module's number of actions */
 } dksp_row;
@@ -59,5 +59,7 @@ uint32_t dksp_page_poll(dksp_page *p);
 /* The page over the shortcuts service and its end (`package/shortcuts_link.rs` of core/runtime). The page is in the module arena; open answers NULL when the service is not up, is older than the page needs or the arena is full, and then sets `*why` to the status of the service (DK_E_CONTRACT: too old; DK_E_MISSING: not up) or to 0 for the arena. Closing NULL does nothing. */
 dksp_page *dksp_page_open(int32_t *why);
 void dksp_page_close(dksp_page *p);
+/* Connects the page to its open view: the chords of its list go to the view pool, so no shortcut fires on a key the list acts on. NULL does nothing. */
+void dksp_page_connect(dksp_page *p, void *view);
 
 #endif

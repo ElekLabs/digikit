@@ -7,12 +7,8 @@ enum {
     SHORTCUTS_WINDOW_MAX =
         8, /* the rows of the window the draw holds (the body shows DKSP_LIST_ROWS) */
     SHORTCUTS_COLUMN_GAP = 2, /* pixels between the label and the mark */
-    SHORTCUTS_MARK_GAP = 4,   /* pixels between the mark and the keys */
-    SHORTCUTS_MARK_TEXT = 2   /* one character and its end */
+    SHORTCUTS_MARK_GAP = 4    /* pixels between the mark and the keys */
 };
-
-/* the characters a row can show before its keys, measured once so the column is as wide in every row */
-static const char *const shortcuts_mark_samples[] = {"!", "*", "P", "+"};
 
 void shortcuts_screen_init(shortcuts_screen *s)
 {
@@ -25,7 +21,6 @@ static void shortcuts_draw_rows(const dk_canvas *list, shortcuts_screen *s, cons
 {
     dk_sub_canvas boxes[SHORTCUTS_WINDOW_MAX];
     dksp_row rows[SHORTCUTS_WINDOW_MAX];
-    char marks[SHORTCUTS_WINDOW_MAX][SHORTCUTS_MARK_TEXT];
     const char *keys[SHORTCUTS_WINDOW_MAX];
     dk_column_spec spec[3];
     dk_column_cell cell[3];
@@ -37,8 +32,6 @@ static void shortcuts_draw_rows(const dk_canvas *list, shortcuts_screen *s, cons
         visible = SHORTCUTS_WINDOW_MAX;
     while (n < visible && top + n < count) {
         dksp_page_row(page, top + n, &rows[n]);
-        marks[n][0] = rows[n].mark;
-        marks[n][1] = 0;
         keys[n] = rows[n].keys;
         n++;
     }
@@ -46,11 +39,7 @@ static void shortcuts_draw_rows(const dk_canvas *list, shortcuts_screen *s, cons
     spec[0].rule = DK_COLUMN_FLEX;
     spec[0].width = 0;
     spec[0].gap_after = SHORTCUTS_COLUMN_GAP;
-    spec[1].rule = DK_COLUMN_FIXED;
-    spec[1].width =
-        dk_layout_widest_text(list, shortcuts_mark_samples,
-                              sizeof shortcuts_mark_samples / sizeof shortcuts_mark_samples[0]);
-    spec[1].gap_after = SHORTCUTS_MARK_GAP;
+    spec[1] = dk_column_mark_spec(list, SHORTCUTS_MARK_GAP);
     spec[2].rule = DK_COLUMN_FIXED;
     spec[2].width = dk_layout_widest_text(list, keys, n);
     spec[2].gap_after = 0;
@@ -64,7 +53,7 @@ static void shortcuts_draw_rows(const dk_canvas *list, shortcuts_screen *s, cons
     for (uint32_t k = 0; k < n; k++) {
         int selected = top + k == cursor;
         cell[0].text = rows[k].name;
-        cell[1].text = marks[k][0] ? marks[k] : 0;
+        cell[1].text = dk_column_mark_text((dk_column_mark)rows[k].mark);
         cell[2].text = rows[k].keys;
         if (selected)
             dk_column_row_advance(&boxes[k].canvas, &view, &s->scroll, style);

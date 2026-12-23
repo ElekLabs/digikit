@@ -1,16 +1,17 @@
-//! [`ShortcutsPage`]: the one owner of the state of DIGIKIT > SHORTCUTS: the level the user is on (the modules, or the actions of one module), the cursor of each level and what the page is doing (browsing,
+//! [`ShortcutsPage`]: the one owner of the state of DIGIKIT > SHORTCUTS: the level the user is on (the modules, or the actions of one module), the list of each level ([`LevelList`], which owns its selected row) and what the page is doing (browsing,
 //! capturing keys, waiting for the answer to a confirm of a stock combination). The actions, their keys and marks, the capture, the confirm and the changes belong to the [`BindingSource`] passed in;
 //! the page keeps none of them, so it reads the source again whenever it draws.
 
 mod input;
 mod query;
 
+use super::level_list::LevelList;
 use super::{
     module_count, module_of, module_span, ActionId, BindingSource, Captured, Level, PageAction,
     Refused,
 };
 use core::ops::Range;
-use dkcontrols::{ListCursor, TurnCurve};
+use dkcontrols::ChordSink;
 use dkrt_sdk::key_pair::KeyPair;
 
 #[cfg(test)]
@@ -34,24 +35,15 @@ enum Mode {
     },
 }
 
-fn cursor_over(count: usize) -> ListCursor {
-    ListCursor::new(
-        count,
-        LIST_ROWS,
-        ListCursor::STOCK_SENSITIVITY,
-        TurnCurve::stock_list(),
-    )
-}
-
 /// The page over a source of bindings. Verbs: [`input`](Self::input) for a key or the encoder, [`poll`](Self::poll) for the captured chord, [`refresh`](Self::refresh) after the source
 /// changed on its own; the queries (`level`, `count`, `cursor`, `row`, `note`) are what the screen draws.
 pub struct ShortcutsPage<S: BindingSource> {
     source: S,
     level: Level,
-    /// The cursor on the list of modules; on the second level it rests on the open module, so going back finds it there.
-    modules: ListCursor,
-    /// The cursor on the actions of the open module (made again each time a module opens).
-    actions: ListCursor,
+    /// The list of modules; on the second level its selected row is the open module, so going back finds it there.
+    modules: LevelList,
+    /// The list of the actions of the open module (made again each time a module opens).
+    actions: LevelList,
     /// The action under the cursor of the second level as the page last saw it: the source may change before the page reads it again, and the cursor follows this action.
     anchor: Option<ActionId>,
     mode: Mode,
@@ -63,8 +55,8 @@ impl<S: BindingSource> ShortcutsPage<S> {
         let mut page = ShortcutsPage {
             source,
             level: Level::Modules,
-            modules: cursor_over(0),
-            actions: cursor_over(0),
+            modules: LevelList::new(0, LIST_ROWS),
+            actions: LevelList::new(0, LIST_ROWS),
             anchor: None,
             mode: Mode::Browsing,
         };
@@ -83,12 +75,17 @@ impl<S: BindingSource> ShortcutsPage<S> {
     ) -> Result<(), E> {
         init_source(core::ptr::addr_of_mut!((*slot).source))?;
         core::ptr::addr_of_mut!((*slot).level).write(Level::Modules);
-        core::ptr::addr_of_mut!((*slot).modules).write(cursor_over(0));
-        core::ptr::addr_of_mut!((*slot).actions).write(cursor_over(0));
+        core::ptr::addr_of_mut!((*slot).modules).write(LevelList::new(0, LIST_ROWS));
+        core::ptr::addr_of_mut!((*slot).actions).write(LevelList::new(0, LIST_ROWS));
         core::ptr::addr_of_mut!((*slot).anchor).write(None);
         core::ptr::addr_of_mut!((*slot).mode).write(Mode::Browsing);
         (*slot).refresh();
         Ok(())
+    }
+
+    /// The chords of the page's lists to `sink`, once its view is open: both levels are lists with the same chords, so a change of level pushes nothing.
+    pub fn connect(&mut self, sink: &mut dyn ChordSink) {
+        self.modules.connect(sink);
     }
 
     /// The source, for a host that plays the other side of it (the chord the user pressed, in a test or a story).
@@ -137,7 +134,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
             return;
         };
         self.modules.select(module);
-        self.actions = cursor_over(span.len());
+        self.actions = LevelList::new(span.len(), LIST_ROWS);
         self.level = Level::Actions;
         self.anchor = self.selected_action();
     }

@@ -4,11 +4,13 @@
 //!
 //! Only in the `package-image` build, like `menu_link`.
 
+use crate::package::menu_link::menu_set_chords;
 use crate::package::records;
 use crate::package::resident::arena;
 use crate::package::resident::exports as table;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::provider::name_hash;
+use dkrt_menu_list::capi::ViewChords;
 use dkrt_menu_list::shortcuts::{
     LinkError, ResidentLink, ServiceBindings, ShortcutsPage, MODULE_NAME_BYTES,
 };
@@ -102,6 +104,14 @@ pub unsafe extern "C" fn dksp_page_open(why: *mut i32) -> *mut Page {
         return refuse(status);
     }
     page
+}
+
+/// Connects the page to its open view: the chords of its list go there, as the browser's do. NULL does nothing.
+#[no_mangle]
+pub unsafe extern "C" fn dksp_page_connect(page: *mut Page, view: *mut u8) {
+    if !page.is_null() && !view.is_null() {
+        (*page).connect(&mut ViewChords::new(view, menu_set_chords));
+    }
 }
 
 /// Ends the page and gives its memory back. NULL does nothing.

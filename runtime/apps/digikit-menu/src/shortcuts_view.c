@@ -75,6 +75,7 @@ int shortcuts_view_open(dk_ui *ui)
         dkm_mem_free(s);
         return SHORTCUTS_NO_ROOM;
     }
+    dksp_page_connect(s->page, s->handle); /* the chords of the page's list go to the view pool */
     g_view = s;
     return SHORTCUTS_OPENED;
 }
