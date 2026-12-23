@@ -159,6 +159,9 @@ impl Task {
         } = *self
         {
             let size = env.read(from.as_bytes(), &mut buffer.0);
+            if is_busy(size) {
+                return Prepared::Busy(size);
+            }
             if size < 0 || dkp::check(&buffer.0[..(size as usize).min(AREA)], env.device()).is_err()
             {
                 return Prepared::Skip;
