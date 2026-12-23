@@ -132,7 +132,9 @@ impl WorkQueue {
 
     /// Queue what the hooks recorded. Both a load and a save in one record: when they are of the same slot the load came first (the setter's call and the save of the same project: a
     /// New project, or a save-as, `next` tells them apart). When they are of two slots the order is not known, and the live record, which the save's fact read after both, may be
-    /// the other project's: the save writes nothing (one IGNORED event) and the load goes on.
+    /// the other project's: the save writes nothing (one IGNORED event and a toast) and the load goes on. Stock never does this in one go (finding 110 section 5: its New and save-as
+    /// flows call the setter with the saved slot only), so a load of another slot needs a user action after the save and a UI pass before it [O: not proved on the image]; the guard
+    /// is here for the case it does happen.
     pub fn add<E: Env + ?Sized>(&mut self, records: &HookRecords, env: &mut E) {
         let mut saved = records.saved;
         if let (Some(slot), Some(fact)) = (records.slot_set, saved) {
@@ -141,6 +143,7 @@ impl WorkQueue {
                     logk::PROJECT_IGNORED,
                     [fact.slot(), Ignore::SaveUnsure as u32, slot, 0, 0],
                 );
+                env.toast(Ignore::SaveFailed as u32);
                 saved = None;
             }
         }
@@ -257,6 +260,7 @@ impl WorkQueue {
                         logk::PROJECT_IGNORED,
                         [fact.slot(), Ignore::SaveImageMoved as u32, 0, 0, 0],
                     );
+                    env.toast(Ignore::SaveFailed as u32);
                     continue;
                 }
                 // a save into the slot whose load failed has no image to write and must not archive the slot's file: it is skipped (one IGNORED event) and the load goes again

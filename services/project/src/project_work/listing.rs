@@ -143,7 +143,7 @@ impl ProjectWork {
         self.clock.answered();
         if self.scan.scan_for() == ScanFor::Save {
             // the save is given up: the project stays unsaved, and a load after this may replace it
-            env.toast(Ignore::Store as u32);
+            env.toast(Ignore::SaveFailed as u32);
         }
         if load {
             let now = env.now_ms();

@@ -173,5 +173,10 @@ fn a_save_and_a_load_of_another_slot_in_one_pass_write_nothing_for_the_save_and_
         ignored(&mut r, Ignore::SaveUnsure),
         [[SONG, 9, OTHER, 0, 0]]
     );
+    assert_eq!(
+        r.f().toasts,
+        [Ignore::SaveFailed as u32],
+        "the user is told"
+    );
     assert_eq!(r.get(b"k"), b"other");
 }

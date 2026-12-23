@@ -294,7 +294,7 @@ impl TaskRun {
             );
             if self.result != OK {
                 // the file was not written, or not cleaned up: the project stays unsaved, and a load after this may replace it
-                env.toast(Ignore::Store as u32);
+                env.toast(Ignore::SaveFailed as u32);
             }
         }
     }

@@ -152,6 +152,8 @@ impl Env for DkHost {
             self.ui,
             &[if reason == Ignore::Store as u32 {
                 b"PROJECT DATA NOT READ"
+            } else if reason == Ignore::SaveFailed as u32 {
+                b"PROJECT DATA NOT SAVED"
             } else {
                 b"PROJECT DATA IGNORED"
             }],

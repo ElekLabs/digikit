@@ -39,6 +39,8 @@ pub enum Ignore {
     QueueFull = 10,
     /// Not a file's reason: a stock save was not written because the project changed before a later save of another slot; the image no longer is the one of its moment.
     SaveImageMoved = 11,
+    /// Not a file's reason: the toast of a save that was given up or not written (the log has the reason of each case).
+    SaveFailed = 12,
 }
 
 /// The header of `b` as it stands (no checks; `b` holds at least `HEADER` bytes).
