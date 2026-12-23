@@ -277,10 +277,13 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     }
   }
 
-  /** A card is let go (`card`: none for the emulator the launcher loaded, which has none): its state is forgotten, then the host releases it. */
+  /**
+   * A card is let go (`card`: none for the emulator the launcher loaded, which has none): the host releases it, and only a confirmed release
+   * forgets its state. A refused release leaves the card held, as the emulator that may still run it.
+   */
   async function letGo(card: string | undefined) {
-    cardState.forget();
     if (card !== undefined) await cardState.release(card);
+    cardState.forget();
   }
 
   /**
@@ -409,7 +412,8 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
         throw refused;
       }
       if (result.kind === 'cancelled') {
-        await keepOrRelease(current.card);
+        // the cancel stays the result; a release the host refuses is reported beside it
+        await keepOrRelease(current.card, new Error('The load was cancelled.'));
         return { kind: 'cancelled' };
       }
       cleanStop.watch();

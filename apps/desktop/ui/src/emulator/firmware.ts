@@ -129,13 +129,20 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
 
   /**
    * An operation ended without a clean result: the run state is what the controller runs now, read from its report and never assumed. A controller
-   * that runs an image is joined, which reports that image's status; one that runs nothing (or cannot be read) leaves the emulator stopped.
+   * that runs an image is joined, which reports that image's status; one that runs nothing leaves the emulator stopped. A report that cannot be
+   * read (or an image that cannot be joined) leaves the state as it was before, and the cause is logged: unknown is not stopped.
    */
   const reconcile = async () => {
     run.reconciling();
     const r = runtime();
-    const report = await r?.controllerStatus?.().catch(() => undefined);
-    if (report?.firmware) await r?.join?.().catch(() => {});
+    try {
+      const report = await r?.controllerStatus?.();
+      if (report?.firmware) await r?.join?.();
+    } catch (error) {
+      run.unreadable();
+      logInput(failureEntry('emulator', 'reading the controller state', errorText(error)));
+      return;
+    }
     if (!run.loaded()) run.stopped();
   };
 

@@ -98,6 +98,7 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
   const document = createWorkspaceDocument();
   document.open(open);
   const booted = vi.fn();
+  const log = vi.fn();
   const coldNotice = vi.fn();
   const clearCapture = vi.fn();
   const select = vi.fn().mockResolvedValue(undefined);
@@ -112,7 +113,7 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     runtime,
     native,
     cardModules,
-    log: vi.fn(),
+    log,
     app: () => ({ path: '/launched.syx', runtime: false, dsp: false }),
     coldNotice,
     clearCapture,
@@ -145,6 +146,7 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     job,
     run,
     started,
+    log,
   };
 }
 
@@ -401,6 +403,22 @@ describe('a start that is stopped or refused', () => {
     await expect(made.target.boot('Started at', signal(), made.run)).rejects.toEqual(new StartRefused('no'));
     expect(made.host.release).toHaveBeenCalledOnce();
     expect(made.target.starting()).toBe(false);
+  });
+
+  test('a release the host refuses keeps the card held, and a cancel stays the result beside it', async () => {
+    const made = setup();
+    await made.started();
+    // the controller reports nothing running, yet the host still refuses the release
+    made.firmware.emulatorLoaded.mockReturnValueOnce(true).mockReturnValue(false);
+    made.host.release.mockRejectedValue(new Error('held'));
+    made.load.mockResolvedValue({ kind: 'cancelled', started: false });
+    expect(await made.target.reboot('reload', 'Reloaded at', signal(), made.run)).toEqual({ kind: 'cancelled' });
+    expect(made.target.mount()).toBe('/private/card.img');
+    expect(made.log).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', detail: 'held' }));
+    made.firmware.emulatorLoaded.mockReturnValueOnce(true).mockReturnValue(false);
+    made.load.mockResolvedValue({ kind: 'refused', reason: 'no' });
+    await expect(made.target.reboot('reload', 'Reloaded at', signal(), made.run)).rejects.toThrow('no');
+    expect(made.target.mount()).toBe('/private/card.img');
   });
 
   test('the unsaved workspace follows the build: a stale image pin starts again without it; a saved one is refused', async () => {

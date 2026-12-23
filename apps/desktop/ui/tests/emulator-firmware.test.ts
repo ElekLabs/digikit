@@ -559,13 +559,16 @@ test.each([
   expect(firmware.status() !== undefined, 'the image report and the run are one value').toBe(controllerRuns);
 });
 
-test('a load that cannot read the controller leaves nothing claimed: the emulator is stopped', async () => {
-  const { firmware, runtime, boot } = mountFirmware();
+test('a load that cannot read the controller leaves the run state as it was, and logs why', async () => {
+  const { firmware, runtime, boot, logWriter } = mountFirmware();
   await boot(plain('/tmp/working.syx'));
   runtime.controllerStatus.mockRejectedValue(new Error('no daemon'));
   runtime.loadPath.mockRejectedValueOnce(new Error('controller busy'));
   await boot(plain('/tmp/second.syx'));
-  expect(firmware.emulatorLoaded()).toBe(false);
+  expect(firmware.emulatorLoaded()).toBe(true);
+  expect(logWriter.logInput).toHaveBeenCalledWith(
+    expect.objectContaining({ source: 'emulator', level: 'error', text: expect.stringContaining('no daemon') }),
+  );
 });
 
 test('a first load cancelled after the controller loaded the image: the emulator runs it, with its status', async () => {

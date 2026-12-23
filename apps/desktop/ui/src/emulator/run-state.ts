@@ -24,10 +24,15 @@ export interface Running {
 
 export type RunState =
   | { kind: 'stopped' }
-  /** A load is under way, or the controller's report is being read (`reconciling`): the emulator claims nothing until that ends. */
-  | { kind: 'booting' }
+  /** A load is under way: the emulator claims nothing until the controller reports an image. `was` is what the owner held before the load. */
+  | { kind: 'booting'; was: RunState }
+  /** The controller's report is being read after an operation ended unclean; `was` is what the owner held before the operation, and what it keeps if the report cannot be read. */
+  | { kind: 'reconciling'; was: RunState }
   | Running
   | { kind: 'stopping' };
+
+/** What the owner held before the operation in `s` began (`s` itself when none is under way). */
+const before = (s: RunState): RunState => (s.kind === 'booting' || s.kind === 'reconciling' ? s.was : s);
 
 export function createRunState() {
   const [state, setState] = createSignal<RunState>({ kind: 'stopped' });
@@ -45,12 +50,22 @@ export function createRunState() {
     /** How the setup of the running emulator ended; none while it has not ended, or nothing runs. */
     setup: (): SetupResult | undefined => running()?.setup,
     /** A load begins: nothing is claimed until the controller reports an image. */
-    booting: () => setState({ kind: 'booting' }),
+    booting() {
+      setState({ kind: 'booting', was: before(state()) });
+    },
     /**
      * An operation ended without a clean result (a load refused or cancelled, a stop that threw), so the owner does not know what runs: it claims
-     * nothing while the caller reads the controller's report, which ends in `running` (the report's image) or `stopped`.
+     * nothing while the caller reads the controller's report, which ends in `running` (the report's image), `stopped`, or `unreadable`.
      */
-    reconciling: () => setState({ kind: 'booting' }),
+    reconciling() {
+      const s = state();
+      setState({ kind: 'reconciling', was: before(s) });
+    },
+    /** The controller's report could not be read: unknown is not stopped, so the state returns to what it was before the reconcile began. */
+    unreadable() {
+      const s = state();
+      if (s.kind === 'reconciling') setState(s.was);
+    },
     /** The emulator reports `status`: it runs. A report of the image that runs already keeps what the setup came to. */
     running(status: ImageStatus) {
       const s = state();
