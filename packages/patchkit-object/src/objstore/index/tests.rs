@@ -103,3 +103,17 @@ fn no_computed_key_and_no_index_fails_loudly() {
     assert!(store.peek_key(&object, &Fixed(None)).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn object_build_output_never_affects_objects() {
+    for p in [
+        "runtime/platform/input/build/key-release.dko.json",
+        "runtime/platform/input/build/key-release.dko.prov.json",
+        "runtime/platform/input/build/key-release.dko.prov.tmp5054",
+        "services/x/build/y.dko.json.tmp-12-3",
+    ] {
+        assert!(!affects_objects(p), "{p}");
+    }
+    assert!(affects_objects("runtime/platform/input/key-release.c"));
+    assert!(affects_objects("runtime/platform/input/build/gen/input-dn2.inc"));
+}
