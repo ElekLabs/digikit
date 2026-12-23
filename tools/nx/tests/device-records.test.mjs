@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { hasNeeds, readNeeds, withoutNeeds } from '../device-needs.mjs';
-import { deviceTestsUnder, records } from '../device-records.mjs';
+import { hasNeeds, needsEditSelectsNothing, readNeeds, withoutNeeds } from '../device-needs.mjs';
+import { deviceTestsUnder, records, recordsOfNeeds } from '../device-records.mjs';
 
 const block = (body) =>
   `import { deviceNeeds } from '@digi/test-support/device-needs';\nexport const needs = deviceNeeds(${body});\n`;
@@ -25,7 +25,7 @@ describe('readNeeds', () => {
   it('refuses what is no literal, an unknown field, a missing or a second block', () => {
     expect(() => readNeeds('a.ts', block(`{ modules: [name] }`))).toThrow(/must be a literal/);
     expect(() => readNeeds('a.ts', block(`{ nope: true }`))).toThrow(/unknown field nope/);
-    expect(() => readNeeds('a.ts', 'const x = 1;')).toThrow(/no deviceNeeds block/);
+    expect(() => readNeeds('a.ts', 'const x = 1;')).toThrow(/a\.ts: the needs block is missing/);
     expect(() => readNeeds('a.ts', block('{}') + block('{}'))).toThrow(/two deviceNeeds blocks/);
   });
   it('withoutNeeds leaves what the test itself says', () => {
@@ -34,8 +34,9 @@ describe('readNeeds', () => {
     expect(withoutNeeds('a.ts', text)).toMatch(/describeOn\('dn2'/);
   });
   it('hasNeeds sees the exported block only', () => {
-    expect(hasNeeds(block('{}'))).toBe(true);
-    expect(hasNeeds('const needs = 1;')).toBe(false);
+    expect(hasNeeds('a.ts', block('{}'))).toBe(true);
+    expect(hasNeeds('a.ts', 'const needs = 1;')).toBe(false);
+    expect(hasNeeds('a.ts', '// export const needs = deviceNeeds({})\n')).toBe(false);
   });
 });
 
@@ -80,5 +81,48 @@ describe('records', () => {
     expect(() => records(root)).toThrow(
       /tests\/a\.device\.test\.ts: needs are declared in the file and in the runtimeAcceptance record/,
     );
+  });
+});
+
+describe('needsEditSelectsNothing', () => {
+  const file = (body, rest = 'test(1);') => `${block(body)}${rest}\n`;
+  const v1 = file(`{ firmware: 'a', modules: ['m/a'], incidental: [{ module: 'm/a', reason: 'x' }] }`);
+  it('holds for an edit of the descriptive fields only', () => {
+    const v2 = file(`{ firmware: 'b', modules: ['m/a'], incidental: [{ module: 'm/a', reason: 'y' }] }`);
+    expect(needsEditSelectsNothing('a.ts', v1, v2)).toBe(true);
+  });
+  it('does not hold for a change of what loads or of the rest of the file', () => {
+    expect(
+      needsEditSelectsNothing(
+        'a.ts',
+        v1,
+        file(`{ firmware: 'a', modules: ['m/b'], incidental: [{ module: 'm/a', reason: 'x' }] }`),
+      ),
+    ).toBe(false);
+    expect(
+      needsEditSelectsNothing(
+        'a.ts',
+        v1,
+        file(`{ firmware: 'a', dsp: 'sharc', modules: ['m/a'], incidental: [{ module: 'm/a', reason: 'x' }] }`),
+      ),
+    ).toBe(false);
+    expect(needsEditSelectsNothing('a.ts', v1, v1.replace('test(1)', 'test(2)'))).toBe(false);
+  });
+  it('does not hold for a new or deleted file or one without a block', () => {
+    expect(needsEditSelectsNothing('a.ts', null, v1)).toBe(false);
+    expect(needsEditSelectsNothing('a.ts', v1, 'x;')).toBe(false);
+  });
+});
+
+describe('recordsOfNeeds', () => {
+  it('gives one record per variant, the shared needs folded in', () => {
+    const needs = {
+      modules: ['m/a'],
+      variants: [{ devices: ['dn2'] }, { devices: ['dt2'], modules: ['m/b'] }],
+    };
+    expect(recordsOfNeeds('t.ts', needs)).toEqual([
+      { files: ['t.ts'], modules: ['m/a'], devices: ['dn2'] },
+      { files: ['t.ts'], modules: ['m/a', 'm/b'], devices: ['dt2'] },
+    ]);
   });
 });

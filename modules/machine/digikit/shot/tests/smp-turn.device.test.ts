@@ -24,27 +24,28 @@ import { deviceNeeds } from '@digi/test-support/device-needs';
 export const needs = deviceNeeds({
   firmware:
     "a turn of SMP reaches the sound object through the firmware's own setter, a turn under the track's step key stays a p-lock of the stock page, and the stock TUNE word reaches the module in its declared units",
-  // dt2 reads the stock pool and dn2 the DDR one: the two records of the old form, one file, one block
-  devices: { where: 'capabilities.dsp', is: 'sharc' },
   dsp: 'link',
-  modules: [
-    'digikit/shot',
-    'core/services/machines',
-    'core/services/samples',
-    'digikit/debug',
-    'test/track-select',
-    'test/stock-pool',
-  ],
-  incidental: [
-    { module: 'digikit/debug', reason: 'reports module load status' },
+  modules: ['digikit/shot', 'core/services/machines', 'core/services/samples', 'digikit/debug'],
+  incidental: [{ module: 'digikit/debug', reason: 'reports module load status' }],
+  // dt2 draws its samples from the stock pool and dn2 from the DDR one; only the stock one needs the fixtures that add pool entries
+  variants: [
     {
-      module: 'test/track-select',
-      reason:
-        'adds the pool entries by path on a device whose samples are the stock +Drive; no behaviour of it is asserted',
+      devices: { where: 'capabilities.sample_pool', is: 'ddr' },
     },
     {
-      module: 'test/stock-pool',
-      reason: 'the borrowed stock pool those entries live in; no behaviour of it is asserted',
+      devices: { where: 'capabilities.sample_pool', is: 'stock' },
+      modules: ['test/track-select', 'test/stock-pool'],
+      incidental: [
+        {
+          module: 'test/track-select',
+          reason:
+            'adds the pool entries by path on a device whose samples are the stock +Drive; no behaviour of it is asserted',
+        },
+        {
+          module: 'test/stock-pool',
+          reason: 'the borrowed stock pool those entries live in; no behaviour of it is asserted',
+        },
+      ],
     },
   ],
   plusdrive: true,

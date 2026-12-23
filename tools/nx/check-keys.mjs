@@ -28,7 +28,7 @@ import { DEVICES, groupImporters, HARNESS_GROUPS, harnessGroupOf as harnessGroup
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
 import { moduleManifests, packDevices } from './module-manifests.mjs';
-import { hasNeeds, withoutNeeds } from './device-needs.mjs';
+import { withoutNeeds } from './device-needs.mjs';
 import { records } from './device-records.mjs';
 import { notBuildFiles } from './not-build-inputs.mjs';
 import { testSourceGlobs } from './test-source.mjs';
@@ -155,7 +155,7 @@ for (const file of testFiles) {
   const declaredList = recordDevices(declared, root, file);
   const text = readFileSync(join(root, file), 'utf8');
   // the needs block names the devices too: what the source pins is what the test itself says
-  const source = hasNeeds(text) ? withoutNeeds(file, text) : text;
+  const source = withoutNeeds(file, text);
   const { pins, partial } = pinned(source, DEVICES);
   // a file whose source pins a device in only some tests, or several devices, is left on both (or lists several devices)
   const expected = pins.size === 1 && !partial ? [...pins] : undefined;

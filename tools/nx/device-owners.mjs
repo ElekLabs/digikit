@@ -31,6 +31,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { driverSubjectsOf } from './driver-subjects.mjs';
+import { DESCRIPTIVE_FIELDS } from '../../packages/test-support/src/device-needs.ts';
 import { isNotBuildFile } from './not-build-inputs.mjs';
 import { isTestSource } from './test-source.mjs';
 
@@ -119,9 +120,9 @@ export const leavesOf = (file, targets, tier = 'test-device') => {
 export const fullTierOnly = (file, targets) => leavesOf(file, targets, 'test-device-full').length > 0;
 
 // Fields of a project.json that cannot change what a device test runs: the record's tags, its incidental list (loaded, not exercised),
-// its text-only reason (firmwareOnly), and the project's implicitDependencies (they name modules under test: a module under test edit moves selection of
+// its descriptive fields (DESCRIPTIVE_FIELDS: `firmware`, `incidental`), and the project's implicitDependencies (they name modules under test: a module under test edit moves selection of
 // later changes, not the test).
-export const METADATA_FIELDS = { record: ['tags', 'incidental', 'firmwareOnly'], project: ['implicitDependencies'] };
+export const METADATA_FIELDS = { record: ['tags', ...DESCRIPTIVE_FIELDS], project: ['implicitDependencies'] };
 
 const canonical = (v) =>
   JSON.stringify(v, (_, x) =>

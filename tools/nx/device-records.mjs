@@ -5,6 +5,7 @@
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { hasNeeds, readNeeds } from './device-needs.mjs';
+import { foldVariant } from '../../packages/test-support/src/device-needs.ts';
 
 const SKIP = new Set(['node_modules', 'target', 'dist', 'out', '.git']);
 
@@ -21,8 +22,16 @@ export const deviceTestsUnder = (root) => {
     .toSorted();
 };
 
-/** The record of one device test file from its needs block: the needs fields, with `files` the file itself; `firmware` is text only. */
-export const recordOfNeeds = (file, needs) => ({ files: [file], ...needs });
+/**
+ * The records of one device test file from its needs block: the needs with `files` the file itself. A block with `variants` gives one record per
+ * variant (its devices as the variant wrote them, the shared needs folded in), the form the keys read per device.
+ */
+export const recordsOfNeeds = (file, needs) => {
+  const { variants, ...shared } = needs;
+  return variants
+    ? variants.map((variant) => ({ files: [file], ...foldVariant(shared, variant) }))
+    : [{ files: [file], ...shared }];
+};
 
 /**
  * The records of the project at `root` (absolute): the records of its project.json for tests with no block, and one record per device test
@@ -37,12 +46,12 @@ export const records = (root) => {
   const listed = new Set(own.flatMap((rec) => rec.files ?? []));
   for (const file of deviceTestsUnder(root)) {
     const text = readFileSync(join(root, file), 'utf8');
-    if (!hasNeeds(text)) continue;
+    if (!hasNeeds(join(root, file), text)) continue;
     if (listed.has(file))
       throw new Error(
         `${join(root, file)}: needs are declared in the file and in the runtimeAcceptance record of ${projectFile}: keep one`,
       );
-    out.push(recordOfNeeds(file, readNeeds(join(root, file), text)));
+    out.push(...recordsOfNeeds(file, readNeeds(join(root, file), text)));
   }
   return out;
 };

@@ -32,6 +32,7 @@ import { lazyAbi } from './abi-class.mjs';
 import { isTestCode } from './test-source.mjs';
 import { isStripped } from './device-test-keys.mjs';
 import { sameProgram } from './device-js.mjs';
+import { needsEditSelectsNothing } from './device-needs.mjs';
 import { manifestSettingsMoved, registryMoved } from './lock-registry.mjs';
 import { resolutionAt, resolutionMoved } from './cargo-resolution.mjs';
 import { areaSelection, classify, loadAreas, portAreaSelection } from './runtime-areas.mjs';
@@ -560,8 +561,16 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     const after = head ? gitShow(root, head, file) : readIfExists(resolve(root, file));
     return before !== null && after !== null && sameProgram(file, before, after);
   };
-  const jsUnchanged = new Set(selectable.filter((f) => !unchangedFeeds.has(f) && sameJs(f)));
-  for (const file of jsUnchanged) dropped.push({ file, why: 'type-stripped output unchanged' });
+  // A device test whose edit is only in the descriptive fields of its needs block selects nothing either (`needsEditSelectsNothing`, device-needs.mjs).
+  const sameNeeds = (file) => {
+    if (!file.endsWith('.device.test.ts')) return false;
+    const before = gitShow(root, base, file);
+    const after = head ? gitShow(root, head, file) : readIfExists(resolve(root, file));
+    return needsEditSelectsNothing(file, before, after);
+  };
+  const jsUnchanged = new Set(selectable.filter((f) => !unchangedFeeds.has(f) && (sameJs(f) || sameNeeds(f))));
+  for (const file of jsUnchanged)
+    dropped.push({ file, why: 'type-stripped output or the descriptive part of its needs block only' });
   // A Cargo.lock or Cargo.toml in a runtime area that only adds crates or dependencies (cargo-change decisions in lock-registry.mjs) selects no
   // area or owner: the new code reaches the image through source files that use it, and those select their own areas.
   const runtimeAreas = loadAreas();

@@ -259,7 +259,9 @@ export const checkRecordsCover = (root, recs, deviceTests) => {
   const listed = new Set(recs.flatMap((rec) => rec.files ?? []));
   const missing = deviceTests.filter((t) => !listed.has(t));
   if (missing.length)
-    throw new Error(`metadata.runtimeAcceptance of ${root} has no record for the device tests: ${missing.join(', ')}`);
+    throw new Error(
+      `metadata.runtimeAcceptance of ${root} has no needs block (export const needs = deviceNeeds({ ... })) and no record for the device tests: ${missing.join(', ')}`,
+    );
 };
 
 // Throws when a record loads a real service or module (not a fixture) that the project neither names as a module under test nor lists
