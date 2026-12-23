@@ -51,7 +51,8 @@ fn a_glyph_of_the_knob_height_sits_exactly_in_the_stock_knob_box() {
     let (_, mask, _, x, y) = &s.blits[0];
     assert_eq!(mask.len(), 17);
     // the stock knob is 17 rows with its bottom row at the passed y: the glyph's box is that box (top and bottom)
-    assert_eq!((*x, *y), (24 + (CELL_W - 17) / 2, 7));
+    // the stock knob lights x' + 1 .. x' + 17 (finding 203 section 7): a glyph of its width starts at x' + 1
+    assert_eq!((*x, *y), (24 + 1, 7));
 }
 
 #[test]
@@ -60,7 +61,7 @@ fn a_shorter_glyph_is_centred_in_the_knob_box() {
     let g = Shape::new(9, 9, KIND_STATIC, &frames, 1, &[], 0).unwrap();
     let mut s = FakeStock::default();
     draw(&g, 0, 1, 0, &mut s, 24, 7);
-    assert_eq!(s.blits[0].4, 7 + (KNOB_H - 9) / 2);
+    assert_eq!(s.blits[0].4, 7 + 4);
 }
 
 #[test]
@@ -70,4 +71,24 @@ fn a_thirty_two_row_glyph_writes_every_row() {
     let mut s = FakeStock::default();
     draw(&g, 0, 1, 0, &mut s, 0, 0);
     assert_eq!(s.blits[0].1, [u32::MAX; 4]);
+}
+
+#[test]
+fn a_glyph_is_centred_in_the_stock_knob_box_whatever_its_width() {
+    // (width, column from the cell origin x'): the box is x' + 1 .. x' + 17, its centre x' + 9; an odd space rounds toward the left, a glyph wider than the box
+    // (the stock picture is 19 columns) starts left of it
+    for (width, column) in [(1, 9), (8, 5), (9, 5), (16, 1), (17, 1), (18, 0), (19, 0)] {
+        assert_eq!(
+            glyph_origin(24, 7, width, 17),
+            (24 + column, 7),
+            "width {width}"
+        );
+    }
+}
+
+#[test]
+fn a_glyph_is_centred_down_the_stock_knob_box() {
+    for (height, row) in [(1, 8), (8, 4), (9, 4), (17, 0), (18, -1)] {
+        assert_eq!(glyph_origin(24, 7, 9, height).1, 7 + row, "height {height}");
+    }
 }

@@ -27,11 +27,11 @@ void dk_param_text(const dk_canvas *c, int32_t y, const char *text)
     c->text(c, ((int32_t)c->width - w) / 2, y, cut);
 }
 
-/* The stock empty cell: the dotted outline (<dk/ui/widgets/dotted_frame.h>) of the knob box, 17 x 17 pixels at DK_PARAM_KNOB_X (finding 203 section 7: measured on DT2 1.17, DN2 1.12 and
+/* The stock empty cell: the dotted outline (<dk/ui/widgets/dotted_frame.h>) of the knob box, 17 x 17 pixels at DK_KNOB_BOX_X (finding 203 section 7: measured on DT2 1.17, DN2 1.12 and
    ST 1.42 [D]). */
 static void empty_draw(const dk_canvas *c, int32_t knob_h)
 {
-    dk_dotted_frame_draw(c, DK_PARAM_KNOB_X, 0, DK_PARAM_KNOB_W, knob_h);
+    dk_dotted_frame_draw(c, DK_KNOB_BOX_X, 0, DK_KNOB_BOX_W, knob_h);
 }
 
 /* The stock "off" picture of an unavailable cell: a padlock 9 pixels wide and 10 rows high, 3 rows below the top of the knob box and centred in it (finding 203 section 7 [D], measured
@@ -39,7 +39,7 @@ static void empty_draw(const dk_canvas *c, int32_t knob_h)
    one-pixel keyhole in two rows. A fixed picture: it does not follow `knob_h`. */
 static void off_draw(const dk_canvas *c)
 {
-    int32_t x = DK_PARAM_KNOB_X + (DK_PARAM_KNOB_W - 9) / 2, y = 3;
+    int32_t x = DK_KNOB_BOX_X + dk_align_half(DK_KNOB_BOX_W - 9), y = 3;
     if (!c->fill_rect)
         return;
     c->fill_rect(c, x + 2, y, x + 6, y, 1);
@@ -80,8 +80,12 @@ void dk_param_cell_draw_resolved(const dk_canvas *c, const dk_param_cell *cell,
         picture(&box.canvas, picture_arg);
     } else if (cell->glyph && c->glyph) {
         const dk_glyph *g = cell->glyph;
-        c->glyph(c, g, dk_glyph_frame_at(g, cell->value, cell->min, cell->max),
-                 ((int32_t)c->width - (int32_t)g->w) / 2, (style->knob_h - (int32_t)g->h) / 2);
+        /* the glyph's place in the stock knob box: the same centring as the default knob below */
+        dk_sub_canvas knob_box = dk_canvas_sub(c, DK_KNOB_BOX_X, 0, DK_KNOB_BOX_W, style->knob_h);
+        dk_sub_canvas at = dk_layout_place(&knob_box.canvas, (int32_t)g->w, (int32_t)g->h,
+                                           DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+        c->glyph(c, g, dk_glyph_frame_at(g, cell->value, cell->min, cell->max), knob_box.x + at.x,
+                 knob_box.y + at.y);
     } else if (!cell->glyph) {
         int64_t span = (int64_t)cell->max - cell->min, along = (int64_t)cell->value - cell->min;
         if (span < 1)
@@ -90,7 +94,8 @@ void dk_param_cell_draw_resolved(const dk_canvas *c, const dk_param_cell *cell,
             along = 0;
         if (along > span)
             along = span;
-        dk_encoder_draw(&box.canvas, DK_PLACE_CENTER, knob,
+        dk_sub_canvas knob_box = dk_canvas_sub(c, DK_KNOB_BOX_X, 0, DK_KNOB_BOX_W, style->knob_h);
+        dk_encoder_draw(&knob_box.canvas, DK_PLACE_CENTER, knob,
                         (uint32_t)((along * 127 + span / 2) / span));
     }
     dk_param_text(c, style->text_y,

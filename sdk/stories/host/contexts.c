@@ -58,7 +58,7 @@ static void slot_size(context_id c, int32_t *w, int32_t *h)
     switch (c) {
     case C_PARAM_CELL:
         *w = DK_PARAM_CELL_W;
-        *h = DK_PARAM_KNOB_H;
+        *h = DK_KNOB_BOX_H;
         break;
     case C_LIST_ROW:
         *w = DK_SELECTION_ICON_SIZE;

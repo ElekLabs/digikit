@@ -234,7 +234,7 @@ int main(void)
     dk_sub_canvas grid = dk_layout_inset(&canvas, -1, 0, 0, 0);
     dk_sub_canvas cells[4];
     dk_layout_knob_grid(&grid.canvas, 0, 4, cells);
-    int dot_x = grid.x + cells[0].x + DK_PARAM_KNOB_X + SHOT_TUNE_DOT_X;
+    int dot_x = grid.x + cells[0].x + DK_KNOB_BOX_X + SHOT_TUNE_DOT_X;
     int dot_y = grid.y + cells[0].y + SHOT_TUNE_DOT_Y;
     memset(bitmap, 0, sizeof(bitmap));
     shot_controls_draw(&canvas, &f);

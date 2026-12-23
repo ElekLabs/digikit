@@ -256,3 +256,4 @@ Agreed with the Sample transfer session (option a). They keep the chooser and pi
 - The catalogue grows in the resident runtime (limited memory in `core`; the scan table holds 128 entries (#1286, merged; `DKRT_SCAN_MAX` is 128)).
 - Order inside a kind: by name (Em, 2026-12-19).
 - Open: an "unknown" service status needs an ABI change.
+- Follow-up (own PR, after the knob box PR): the shot widgets' canvas origin. The knob box is now declared once (`sdk/decl/ui.toml`, `[knob_box]`), but the shot controls page still lays its TUNE, PLAY and SMP cells from the canvas corner as if it were the box of cell A: the pixels sit about 2.5 columns and 3 rows (TUNE), 1 column and 3 rows (PLAY) and half a column and 2 rows (SMP) from the stock picture. It needs a per-widget stock measurement, kept out of the knob box change so that each pixel move has one cause.
