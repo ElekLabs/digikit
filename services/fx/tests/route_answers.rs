@@ -52,6 +52,7 @@ fn send_only(i: &mut Init) {
 /// decided it, but for the one agreed change: an effect that only works on a send does not load on a device with no send page (it ran on the master there).
 #[test]
 fn the_route_an_effect_gets_is_the_planners_answer_on_every_device() {
+    let _g = dkrt_test_support::contract::locked();
     use dkrt_sdk::{E_PLAN_FIT, OK};
     const M: i32 = 0;
     const S: i32 = 1;

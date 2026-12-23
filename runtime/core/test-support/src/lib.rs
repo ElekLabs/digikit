@@ -35,7 +35,7 @@ pub use driver::{Driver, Subject};
 pub use load_scratch::load_scratch;
 pub use mem_rows::MemRows;
 pub use provider_driver::{
-    provider_contract, start_boxed, start_in_as_service, state_round_trip, Provided,
+    provider_contract, start_boxed, start_in_as_service, state_round_trip, OwnerBox, Provided,
     ProviderDriver, Recipe, RowBuilder, Started,
 };
 pub use service_tables::{rows_after_stop, starting, SERVICE_PACKAGE};
@@ -418,6 +418,11 @@ impl FakeCore {
     /// The device addresses of this core's memory and code.
     pub fn addresses(&self) -> &address_map::AddressMap {
         &self.addresses
+    }
+
+    /// The address map itself, for an object that ends a placement when it drops.
+    pub(crate) fn address_map(&self) -> std::rc::Rc<address_map::AddressMap> {
+        self.addresses.clone()
     }
 
     /// The object `x` has device addresses in this core (a service state a test keeps on the host, not started through a driver): `DevAddr::of_ptr` of any part of it answers. The
