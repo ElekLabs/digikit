@@ -392,3 +392,21 @@ fn a_header_edit_reaches_the_file_and_the_crc_follows() {
     let g = check(b, DEV).unwrap();
     assert_eq!((g.slot, g.counter, g.stamp, g.name_len), (99, 4, 5, 3));
 }
+
+/// The bytes of an image with no record part, as `origin/main` (587709b739, before the part) wrote them: a module list, two owners, a counter of 5. Made by a throwaway test of the
+/// same calls on that commit, which printed the image up to `used`. An image without a part is still written byte for byte like this.
+const GOLDEN_WITHOUT_PART: &str = "444b504a000112340c04474f4c4400000000000000000000000012345678000000050000006f895ae3bd01001306636f72652f610000000703782f790102030402001d03612f6207612f622f6f6e65000331313107612f622f74776f0002090802000c03632f6405632f642f6b0000";
+
+#[test]
+fn an_image_without_a_part_is_written_byte_for_byte_as_before_the_part() {
+    let mut i = image(&name16(b"GOLD"));
+    let b = &mut i.0;
+    let room = Room::whole();
+    set_modules(b, room, &[(b"core/a", 7), (b"x/y", 0x0102_0304)]).unwrap();
+    put(b, room, b"a/b", b"one", b"111").unwrap();
+    put(b, room, b"a/b", b"two", &[9, 8]).unwrap();
+    put(b, room, b"c/d", b"k", b"").unwrap();
+    seal(b, 5);
+    let used = get32(b, FMT.o_used()) as usize;
+    assert_eq!(&b[..used], &hex(GOLDEN_WITHOUT_PART)[..]);
+}

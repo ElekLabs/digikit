@@ -7,28 +7,15 @@ use dkrt_sdk::proto::{E_SET_FULL, E_SET_OFF};
 use dkrt_sdk::{logk, E_NOT_FOUND, E_RANGE};
 
 impl<H: Host> ProjectService<H> {
-    /// `dk_project_part_register`: the part `tag` of the calling service, with its callback. See `RecordPart::register`; a project that is current installs for it once.
-    pub fn part_register(&mut self, tag: u8, callback: ModuleCallback) -> i32 {
-        self.part
-            .register(tag, callback, self.current.epoch(), self.current.is_bound())
-    }
-
-    /// `dk_project_part_unregister`: the part leaves; its reserve is given back.
-    pub fn part_unregister(&mut self, tag: u8) -> i32 {
-        let status = self.part.unregister(tag);
-        if status == 0 {
-            self.current.keep_room(0);
-        }
-        status
-    }
-
-    /// `dk_project_part_reserve`: the part keeps `bytes` of the image free from now on (0 gives them back). `E_NOT_FOUND` for a tag that is not registered. Safe to repeat.
-    pub fn part_reserve(&mut self, tag: u8, bytes: u32) -> i32 {
-        if !self.part.holds(tag) {
-            return E_NOT_FOUND;
-        }
-        self.current.keep_room(bytes);
-        0
+    /// `dk_project_part_register`: the part `tag` of the calling service, with its reserve and callback. See `RecordPart::register`; a project that is current installs for it once.
+    pub fn part_register(&mut self, tag: u8, reserve: u32, callback: ModuleCallback) -> i32 {
+        self.part.register(
+            tag,
+            reserve,
+            callback,
+            self.current.epoch(),
+            self.current.is_bound(),
+        )
     }
 
     /// `dk_project_part_bytes`: the part's bytes in the live image.
@@ -67,11 +54,9 @@ impl<H: Host> ProjectService<H> {
         self.part.take_call()
     }
 
-    /// The call ended with `status`: a part whose module is gone is forgotten and its reserve given back.
+    /// The call ended with `status`: a part whose module is gone is forgotten (with its reserve).
     pub fn part_fired(&mut self, call: &PartCall, status: i32) {
-        if self.part.fired(call, status) {
-            self.current.keep_room(0);
-        }
+        self.part.fired(call, status);
     }
 }
 

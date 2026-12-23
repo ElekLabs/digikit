@@ -132,16 +132,47 @@ fn another_tag_is_kept_unchanged_when_a_part_is_edited() {
 }
 
 #[test]
-fn two_sections_of_one_part_tag_are_a_bad_file() {
+fn two_sections_of_one_tag_are_kept_and_the_window_uses_the_first() {
     let mut i = image();
     let b = &mut i.0;
     write(b, 3, b"abc");
     let at = used(b);
-    b[at] = 3;
-    b[at + 1] = 0;
-    b[at + 2] = 1;
-    b[at + 3] = 7;
+    b[at..at + 4].copy_from_slice(&[3, 0, 1, 7]);
     dkrt_sdk::settings::put32(b, FMT.o_used(), (at + 4) as u32);
     seal(b, 1);
-    assert_eq!(check(b, DEV).err(), Some(Ignore::Format));
+    assert!(
+        check(b, DEV).is_ok(),
+        "main skips an unknown tag, twice too"
+    );
+    assert_eq!(part(b, 3), b"abc");
+    write(b, 3, b"longer first");
+    assert_eq!(part(b, 3), b"longer first");
+    let end = used(b);
+    assert_eq!(
+        &b[end - 4..end],
+        [3, 0, 1, 7],
+        "the second one is unchanged"
+    );
+}
+
+#[test]
+fn a_huge_count_is_refused_before_any_sum_and_changes_nothing() {
+    let mut i = image();
+    let b = &mut i.0;
+    write(b, 3, b"abc");
+    let before: Vec<u8> = b[..used(b)].to_vec();
+    // on 32 bits a sum of such counts wraps: each is judged alone first
+    for huge in [usize::MAX, u32::MAX as usize, 0x8000_0000, 0x1_0000] {
+        assert_eq!(part_splice(b, 3, 0, 0, huge).err(), Some(Refused::Range));
+        assert_eq!(part_splice(b, 3, 0, huge, 0).err(), Some(Refused::Range));
+        assert_eq!(part_splice(b, 3, huge, 0, 0).err(), Some(Refused::Range));
+        assert_eq!(part_splice(b, 3, 1, 1, huge).err(), Some(Refused::Range));
+        assert_eq!(part_splice(b, 9, 0, 0, huge).err(), Some(Refused::Range));
+    }
+    // the largest part that is allowed is judged by the room, not by a wrap
+    assert!(matches!(
+        part_splice(b, 3, 0, 0, 0xffff - 3),
+        Err(Refused::Full { .. })
+    ));
+    assert_eq!(&b[..used(b)], &before[..]);
 }

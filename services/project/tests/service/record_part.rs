@@ -1,5 +1,5 @@
-//! The record part of another service, over the fake store: the part is a closure that gets the owner, as the file's tick gives the real part the exports (the call between two services is
-//! `tests/part_seam.rs` of the assembly tier). The cases of the byte rules and of the room are unit tests of `dkp` and `RecordPart`; here the owner's order of work.
+//! The record part of another service, over the fake store: the part is a closure that gets the owner, as the file's tick gives the real part the exports (the call between two services runs module code, which only a device
+//! runs: the host assembly tier cannot). The cases of the byte rules and of the room are unit tests of `dkp` and `RecordPart`; here the owner's order of work.
 use crate::*;
 use dkrt_abi::core_api::ModuleFn;
 use dkrt_abi::module_callback::ModuleCallback;
@@ -24,7 +24,7 @@ fn full_file(keys: usize) -> Vec<u8> {
 
 unsafe extern "C" fn nothing(_: *mut u8, _: u32) {}
 
-fn callback() -> ModuleCallback {
+pub(crate) fn callback() -> ModuleCallback {
     let core = FakeCore::new();
     let f: ModuleFn = nothing;
     unsafe { ModuleCallback::of(&core, 1, f, core::ptr::null_mut()) }.unwrap()
@@ -102,14 +102,14 @@ fn a_part_that_registers_when_a_project_is_current_is_told_once_and_one_that_reg
     );
     late.load(12);
     let mut part = Part::default();
-    assert_eq!(late.p.part_register(TAG, callback()), OK);
+    assert_eq!(late.p.part_register(TAG, 0, callback()), OK);
     late.settle_with(&mut part);
     assert_eq!(
         (part.events.clone(), part.seen.clone()),
         (vec![PART_INSTALLED], vec![b"\x01x".to_vec()])
     );
     // registering again is the same registration: the part is told once more and holds the same bytes
-    assert_eq!(late.p.part_register(TAG, callback()), OK);
+    assert_eq!(late.p.part_register(TAG, 0, callback()), OK);
     late.settle_with(&mut part);
     assert_eq!(part.seen, vec![b"\x01x".to_vec(); 2]);
 
@@ -120,7 +120,7 @@ fn a_part_that_registers_when_a_project_is_current_is_told_once_and_one_that_reg
         file_with_parts(12, b"A", 1, 1, &[], &[(TAG, b"\x01y")]),
     );
     let mut part = Part::default();
-    assert_eq!(early.p.part_register(TAG, callback()), OK);
+    assert_eq!(early.p.part_register(TAG, 0, callback()), OK);
     early.settle_with(&mut part);
     assert!(part.events.is_empty(), "no project is current yet");
     early.load_with(&mut part, 12);
@@ -135,7 +135,7 @@ fn the_parts_bytes_are_saved_with_a_stock_save_and_come_back_at_the_load() {
         freeze: Some(b"\x01kits".to_vec()),
         ..Part::default()
     };
-    r.p.part_register(TAG, callback());
+    r.p.part_register(TAG, 0, callback());
     r.load_with(&mut part, 12);
     r.hook_save(12);
     r.settle_with(&mut part);
@@ -149,7 +149,7 @@ fn the_parts_bytes_are_saved_with_a_stock_save_and_come_back_at_the_load() {
     // a restart: a new service, a part that registers at the power-on, the same bytes at its first install
     r.restart();
     let mut again = Part::default();
-    r.p.part_register(TAG, callback());
+    r.p.part_register(TAG, 0, callback());
     r.load_with(&mut again, 12);
     assert_eq!(again.seen, vec![b"\x01kits".to_vec()]);
 }
@@ -162,7 +162,7 @@ fn the_part_is_asked_before_anything_waits_and_a_repeat_changes_nothing() {
         freeze: Some(b"\x01a".to_vec()),
         ..Part::default()
     };
-    r.p.part_register(TAG, callback());
+    r.p.part_register(TAG, 0, callback());
     r.load_with(&mut part, 12);
     r.hook_save(12);
     // without the tick that fires the call the service waits: nothing is listed or written
@@ -197,7 +197,7 @@ fn a_file_with_no_change_by_the_part_is_written_as_it_was_before_parts_existed()
         file_bytes(12, b"SONG", 7, 1, &[(b"test/owner/k", b"saved")]),
     );
     let mut part = Part::default();
-    r.p.part_register(TAG, callback());
+    r.p.part_register(TAG, 0, callback());
     r.load_with(&mut part, 12);
     assert_eq!(r.put(b"k", b"changed"), OK);
     r.hook_save(12);
@@ -228,7 +228,7 @@ fn bytes_of_a_tag_or_version_nobody_reads_stay_through_load_and_save() {
     );
     // a registered part that reads version 0x63 and writes nothing keeps them too
     let mut part = Part::default();
-    r.p.part_register(TAG, callback());
+    r.p.part_register(TAG, 0, callback());
     r.settle_with(&mut part);
     assert_eq!(part.seen, vec![b"\x63newer".to_vec()]);
     assert_eq!(r.put(b"k", b"x"), OK);
@@ -255,7 +255,7 @@ fn two_projects_hold_their_own_bytes_and_a_save_as_takes_them_along() {
         file_with_parts(5, b"TWO", 2, 1, &[], &[(TAG, b"\x01two")]),
     );
     let mut part = Part::default();
-    r.p.part_register(TAG, callback());
+    r.p.part_register(TAG, 0, callback());
     r.load_with(&mut part, 4);
     r.load_with(&mut part, 5);
     r.load_with(&mut part, 4);
@@ -280,7 +280,7 @@ fn a_part_that_does_not_fit_gets_one_refusal_one_log_and_the_image_as_it_was() {
     r.rec(12, b"SONG", 7);
     r.f().store.insert(path(12, b"SONG"), full_file(15));
     let mut part = Part::default();
-    r.p.part_register(TAG, callback());
+    r.p.part_register(TAG, 0, callback());
     r.load_with(&mut part, 12);
     let used = dkp::head_of(&r.p.live_image().0).used as usize;
     let before = r.p.live_image().0[..used].to_vec();
@@ -296,7 +296,7 @@ fn a_part_that_does_not_fit_gets_one_refusal_one_log_and_the_image_as_it_was() {
 }
 
 #[test]
-fn the_reserve_keeps_the_settings_out_of_the_parts_room_and_goes_with_the_part() {
+fn the_reserve_keeps_the_settings_out_of_the_parts_room_until_the_part_asks_for_none() {
     // a project saved before the update: 13 thousand bytes, already inside the 4000 bytes the part will ask for
     let mut r = Rig::new();
     r.rec(12, b"SONG", 7);
@@ -305,9 +305,8 @@ fn the_reserve_keeps_the_settings_out_of_the_parts_room_and_goes_with_the_part()
     // no part: a put that fits is accepted (the behaviour as it always was)
     assert_eq!(r.put(b"c", &[1u8; 200]), OK);
     assert_eq!(r.put(b"c", b""), OK);
-    r.p.part_register(TAG, callback());
-    assert_eq!(r.p.part_reserve(TAG, 4000), OK);
-    assert_eq!(r.p.part_reserve(TAG, 4000), OK);
+    assert_eq!(r.p.part_register(TAG, 4000, callback()), OK);
+    assert_eq!(r.p.part_register(TAG, 4000, callback()), OK);
     // the same put that grows is refused now; puts that do not grow are not: same size, smaller, and a removal; nothing is removed or refused at load
     assert_eq!(r.put(b"c", &[1u8; 200]), E_SET_FULL);
     assert_eq!(r.put(b"k0", &[6u8; 1000]), OK);
@@ -320,22 +319,20 @@ fn the_reserve_keeps_the_settings_out_of_the_parts_room_and_goes_with_the_part()
     assert_eq!(r.put(b"k0", &[6u8; 1020]), E_SET_FULL);
     assert_eq!(r.p.scope_remove(OWNER, b"k1"), OK);
     // a reserve of 0 is no reserve
-    assert_eq!(r.p.part_reserve(TAG, 0), OK);
+    assert_eq!(r.p.part_register(TAG, 0, callback()), OK);
     assert_eq!(r.put(b"c", &[1u8; 200]), OK);
     // the part uses what is really free, the room kept for it too
-    assert_eq!(r.p.part_reserve(TAG, 4000), OK);
+    assert_eq!(r.p.part_register(TAG, 4000, callback()), OK);
     let used = dkp::head_of(&r.p.live_image().0).used as usize;
     assert!(r.p.part_splice(TAG, 0, 0, AREA - used - 3).is_ok());
-    // the part leaves with 100 bytes: the reserve is given back, leaving twice is safe
+    // the part keeps 100 bytes
     assert!(r.p.part_splice(TAG, 0, AREA - used - 3, 100).is_ok());
     assert_eq!(
         r.put(b"k0", &[7u8; 1000]),
         E_SET_FULL,
         "the reserve still holds while it is registered"
     );
-    assert_eq!(r.p.part_unregister(TAG), OK);
-    assert_eq!(r.p.part_unregister(TAG), E_NOT_FOUND);
-    assert_eq!(r.p.part_bytes(TAG).err(), Some(E_NOT_FOUND));
+    assert_eq!(r.p.part_register(TAG, 0, callback()), OK);
     assert_eq!(r.put(b"k0", &[7u8; 1000]), OK);
 }
 
@@ -344,8 +341,7 @@ fn a_part_whose_service_went_away_is_forgotten_and_gives_the_reserve_back() {
     let mut r = Rig::new();
     r.rec(12, b"SONG", 7);
     r.f().store.insert(path(12, b"SONG"), full_file(13));
-    r.p.part_register(TAG, callback());
-    r.p.part_reserve(TAG, 4000);
+    r.p.part_register(TAG, 4000, callback());
     let mut part = Part {
         status: E_NOT_FOUND,
         ..Part::default()
@@ -367,11 +363,10 @@ fn a_part_whose_service_went_away_is_forgotten_and_gives_the_reserve_back() {
 fn the_calls_of_a_part_with_a_wrong_tag_or_no_registration_are_refused() {
     let mut r = Rig::new();
     r.rec(12, b"SONG", 7);
-    assert_eq!(r.p.part_register(2, callback()), E_RANGE);
-    assert_eq!(r.p.part_reserve(TAG, 1), E_NOT_FOUND);
+    assert_eq!(r.p.part_register(2, 0, callback()), E_RANGE);
     assert_eq!(r.p.part_splice(TAG, 0, 0, 1).err(), Some(E_NOT_FOUND));
-    r.p.part_register(TAG, callback());
-    assert_eq!(r.p.part_register(4, callback()), E_BUSY);
+    r.p.part_register(TAG, 0, callback());
+    assert_eq!(r.p.part_register(4, 0, callback()), E_BUSY);
     assert_eq!(
         r.p.part_bytes(TAG).err(),
         Some(dkrt_sdk::proto::E_SET_OFF),

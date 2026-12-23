@@ -130,7 +130,7 @@ impl<H: Host> ProjectService<H> {
 
     /// `dk_settings_put`: no current project is `E_SET_OFF`; a put of the stored value changes nothing and sets no dirty flag.
     pub fn scope_put(&mut self, id: &[u8], key: &[u8], value: &[u8]) -> i32 {
-        self.current.put(id, key, value)
+        self.current.put(self.part.room(), id, key, value)
     }
 
     /// `dk_settings_remove`.

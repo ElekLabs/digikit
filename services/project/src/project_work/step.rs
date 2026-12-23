@@ -1,6 +1,7 @@
 //! `ProjectWork::step`: one step of the work in a pass.
 use super::{ProjectWork, Stage};
 use crate::current_project::CurrentProject;
+use crate::dkp::Room;
 use crate::env::Env;
 use crate::project_work::job::StoreJob;
 use crate::project_work::outcome::Outcome;
@@ -9,12 +10,13 @@ use crate::project_work::writer::JobPoll;
 
 impl ProjectWork {
     /// Finish a job that ended, then advance the stage: ask the queue, poll the listing or post the next task. Never blocks: a listing is polled, a write is a job. When a piece of work
-    /// ended that changes what the Project Manager shows, the outcome says what.
+    /// ended that changes what the Project Manager shows, the outcome says what. `room` is what a module list recorded by a save may fill.
     pub fn step<'a, E: Env + ?Sized>(
         &'a mut self,
         env: &mut E,
         current: &mut CurrentProject,
         job: &StoreJob,
+        room: Room,
     ) -> Option<Outcome<'a>> {
         if !self.take_job_end(env, current, job) {
             return None;
@@ -24,7 +26,7 @@ impl ProjectWork {
             self.start_next_work(env, current, job);
             None
         } else if self.stage == Stage::Listing {
-            self.advance_scan(env, current, job)
+            self.advance_scan(env, current, job, room)
         } else {
             self.advance_run(env, current, job)
         }

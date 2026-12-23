@@ -54,6 +54,10 @@ pub fn part_splice(
     if at > old_len || remove > old_len - at {
         return Err(Refused::Range);
     }
+    // each count is judged alone first: a sum of caller counts can wrap on 32 bits
+    if insert > 0xffff {
+        return Err(Refused::Range);
+    }
     let new_len = old_len - remove + insert;
     if new_len > 0xffff {
         return Err(Refused::Range);

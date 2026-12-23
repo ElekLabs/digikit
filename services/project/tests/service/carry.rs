@@ -236,3 +236,16 @@ fn the_fixed_bytes_of_layout_3_decode_to_the_bound_project_and_the_hooks_record(
     assert_eq!((got.clear, got.paste), (want.clear, want.paste));
     assert!(r.f().toasts.is_empty() && r.f().count(PROJECT_IGNORED) == 0);
 }
+
+/// A reload of the project service brings its consumers down and up with it (`runtime/core/lifecycle`, test `reloading_a_service_reloads_its_consumers_and_ends_with_the_same_live_set`),
+/// so a part registers again in its own `init`. The registration is therefore not carried: the new copy holds none until then.
+#[test]
+fn a_new_copy_holds_no_part_until_its_service_registers_again() {
+    let (mut r, bytes) = bound_5();
+    assert_eq!(r.p.part_register(3, 100, crate::record_part::callback()), 0);
+    new_copy(&mut r, 1000, Some(&bytes));
+    assert_eq!(r.p.part_bytes(3).err(), Some(dkrt_sdk::E_NOT_FOUND));
+    assert!(!r.p.busy(), "nothing is due to a part that is not there");
+    assert_eq!(r.p.part_register(3, 100, crate::record_part::callback()), 0);
+    assert!(r.p.part_bytes(3).is_ok());
+}

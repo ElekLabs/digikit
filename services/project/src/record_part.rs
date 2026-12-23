@@ -1,9 +1,12 @@
 //! `RecordPart`: the one record part a service has registered with the project service, and what is due to it. The service keeps its bytes in the current image (tag 3 and up, opaque to
 //! this crate); this owner keeps only who to call and when. It knows no kit, knob or effect, and the part knows no file, stamp or freeze.
 //!
-//! Lifecycle: `register` (a service gives its callback; it is called once when a project is current already), `installed` calls after each image that became current (the epoch moved),
-//! a `before_freeze` call after a stock save was recorded, and `unregister` (or a callback the core refuses because its module left: `fired`). The calls are values (`PartCall`) that the
+//! It also owns the reserve: the bytes of the image the part keeps free for itself, given out as the `Room` that the module list and the settings write within.
+//!
+//! Lifecycle: `register` (a service gives its tag, its reserve and its callback; it is called once when a project is current already), `installed` calls after each image that became current (the epoch moved),
+//! a `before_freeze` call after a stock save was recorded, and a callback the core refuses because its module left (`fired`: the part is forgotten). The calls are values (`PartCall`) that the
 //! file fires outside the owner's borrow, so the part may call back into the service.
+use crate::dkp::Room;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RANGE};
@@ -50,6 +53,8 @@ pub struct RecordPart {
     told_epoch: u32,
     installed_due: bool,
     freeze_due: bool,
+    /// The bytes the part keeps free in the image (0: none); the one fact behind `room`.
+    reserve: u32,
 }
 
 impl RecordPart {
@@ -60,12 +65,20 @@ impl RecordPart {
             told_epoch: 0,
             installed_due: false,
             freeze_due: false,
+            reserve: 0,
         }
     }
 
-    /// Register the part `tag` with `callback`. `E_RANGE` for a tag the file's own sections use (below 3), `E_BUSY` while another tag is registered. The same tag again replaces the callback.
+    /// Register the part `tag` with `callback`, keeping `reserve` bytes of the image free for it. `E_RANGE` for a tag the file's own sections use (below 3), `E_BUSY` while another tag is registered. The same tag again replaces the callback and the reserve; what is due stays.
     /// A project that is current (`bound`, at `epoch`) installs for the part once.
-    pub fn register(&mut self, tag: u8, callback: ModuleCallback, epoch: u32, bound: bool) -> i32 {
+    pub fn register(
+        &mut self,
+        tag: u8,
+        reserve: u32,
+        callback: ModuleCallback,
+        epoch: u32,
+        bound: bool,
+    ) -> i32 {
         if tag < crate::dkp::TAG_PART_FIRST {
             return E_RANGE;
         }
@@ -79,21 +92,17 @@ impl RecordPart {
             callback,
         });
         self.told_epoch = epoch;
+        self.reserve = reserve;
         self.installed_due = bound;
-        self.freeze_due = false;
         0
     }
 
-    /// Forget the part `tag`: nothing is due to it any more. `E_NOT_FOUND` when it is not the registered one. Safe to repeat.
-    pub fn unregister(&mut self, tag: u8) -> i32 {
-        if !self.holds(tag) {
-            return E_NOT_FOUND;
-        }
-        self.forget();
-        0
+    /// The room the module list and the settings may fill: the image less the reserve. A part whose module is gone gives the reserve back.
+    pub fn room(&self) -> Room {
+        Room::keeping(self.reserve as usize)
     }
 
-    /// Nothing is registered and nothing is due (the count of registrations stays).
+    /// Nothing is registered, nothing is due and no reserve is kept (the count of registrations stays).
     fn forget(&mut self) {
         *self = RecordPart {
             registered: self.registered,
@@ -101,7 +110,7 @@ impl RecordPart {
         };
     }
 
-    /// Is `tag` the registered part? (The window and the reserve are for it alone.)
+    /// Is `tag` the registered part? (The window is for it alone.)
     pub fn holds(&self, tag: u8) -> bool {
         self.registration.is_some_and(|r| r.tag == tag)
     }

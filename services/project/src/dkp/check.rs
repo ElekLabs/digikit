@@ -61,16 +61,6 @@ pub(super) fn sections_ok(b: &[u8], used: usize) -> Result<(), Ignore> {
                 }
                 p += 1 + n + 4;
             }
-        } else if s.tag >= TAG_PART_FIRST {
-            // one section of a part: the window finds the first
-            let mut q = HEADER;
-            while q < s.at {
-                let earlier = sec_at(b, used, q).ok_or(Ignore::Format)?;
-                if earlier.tag == s.tag {
-                    return Err(Ignore::Format);
-                }
-                q = earlier.end;
-            }
         } else if s.tag == TAG_DATA {
             let (o, n) = owner_of(b, &s).ok_or(Ignore::Format)?;
             // one section of an owner

@@ -30,7 +30,10 @@ impl<H: Host> ProjectService<H> {
             return;
         }
         self.restore.step(&mut self.host, &self.current);
-        match self.work.step(&mut self.host, &mut self.current, job) {
+        match self
+            .work
+            .step(&mut self.host, &mut self.current, job, self.part.room())
+        {
             Some(Outcome::Listed(found)) => self.browser.listed(found),
             Some(Outcome::File { slot, has_file }) => self.browser.file_changed(slot, has_file),
             Some(Outcome::Peeked(result)) => {

@@ -1,7 +1,7 @@
 //! Installing an image: which modules' settings it changes, and the stock save's module list.
 use crate::bytes_equal::bytes_equal;
 use crate::current_project::*;
-use crate::dkp::{self, Image};
+use crate::dkp::{self, Image, Room};
 use crate::env::Env;
 
 /// Does the entry (`owner`, `key`, `value`) of one image read another value than with the image `other` current? A module reads the image's value, else the settings record's,
@@ -144,15 +144,14 @@ impl CurrentProject {
     }
 
     /// A stock save is about to write the image: its module list becomes the content modules that are loaded now (a list that differs counts as a change). An image that is too
-    /// full for the list keeps the list it has.
-    pub fn record_modules<E: Env + ?Sized>(&mut self, env: &E) {
+    /// full for the list (within `room`) keeps the list it has.
+    pub fn record_modules<E: Env + ?Sized>(&mut self, env: &E, room: Room) {
         let loaded = ModuleSet::of_loaded(env);
         if loaded.same_as_image(&self.live.0) {
             return;
         }
         let mut list: [(&[u8], u32); MODULES_MAX] = [(&[], 0); MODULES_MAX];
         let count = loaded.list(&mut list);
-        let room = self.room();
         if dkp::set_modules(&mut self.live.0, room, &list[..count]).is_ok() {
             self.note_change();
         }
