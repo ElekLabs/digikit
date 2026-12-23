@@ -113,6 +113,10 @@ PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted 
 - **Unit:** each part of section 2 is built on its own with plain arguments: numbers from a list of machines and a saved map, list order from entries, a press or turn from an event. No service start, no lock, no fake core where a value will do.
 - **Contract:** the standard service suite for the lifecycle, and one suite per facet that all three device implementations run, over made-up page memory: the browser's sound wins over the track's, an unknown type has a defined answer, capacity 0 means one page.
 - **Integration:** the service file built for each device starts, stops and reloads in the assembly tests; every hook resolves.
+- **Machine contract (proposed 2026-12-24, waits for Em), integration level:** what every machine must do on `machines`, written once and run for every machine module on every device it supports. The [common module suite](../plans/common-module-suite.md) already does this for the sound, on the SHARC rig; this adds the other half, which only device tests cover today. No firmware boots.
+  - Cases: every declared knob gets its row, range, default and page place; every knob is an LFO destination; the machine is in the list once, under its label; a second load changes nothing; a refused load leaves nothing behind; unload gives back every row, voice and number; a reload keeps the machine's number.
+  - Selection is by place, with no list to maintain: a module under `modules/machine/<author>/<name>/` is found and gets its own target. The expected values come from what the module declares. The cases live in `services/machines/tests/machine_contract/`.
+  - A module's own `tests/` holds only what is special to it (SHOT: sample picking, slices, playhead). A test there that repeats a contract case is deleted, and the PR names the case that replaces it.
 - **Device:** only what the firmware shows. The existing machine tests are enough for PRs 5 and 6; the one new test is the Digitone II sound. A device test whose assertion the levels above now make is deleted in PR 4, so the number goes down, not up.
 
 ## 6. Size
