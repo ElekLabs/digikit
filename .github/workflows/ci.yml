@@ -307,7 +307,7 @@ jobs:
       # the objects the store does not hold yet (a pull request's), built by objects-build: put next to their sidecars, where the readers
       # of the store (patchkit, the port-user scan) take them as a local build not yet published
       - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.plan == 'build'
-        uses: actions/download-artifact@v4.3.0
+        uses: actions/download-artifact@v8.0.2
         with:
           name: ci-objects
           path: out/ci-objects
