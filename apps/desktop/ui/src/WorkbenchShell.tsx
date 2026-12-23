@@ -564,6 +564,7 @@ export default function WorkbenchShell(
       jobs: app.jobs,
       logJob: app.env.logJob,
       notices,
+      runtimeReport: () => (isEmulator() ? safeBootWarning() : undefined),
       announce: setReloadNote,
       workspaces,
       hardware: {
@@ -848,11 +849,6 @@ export default function WorkbenchShell(
         tone: 'error',
         text: 'This page is the desktop app’s console; start it with mise run workbench.',
       });
-  });
-  createEffect(() => {
-    const warning = isEmulator() && safeBootWarning();
-    if (warning) notices.post({ key: 'safe-boot', tone: 'warn', text: warning });
-    else notices.clear('safe-boot');
   });
 
   return (
@@ -1144,7 +1140,7 @@ export default function WorkbenchShell(
                       ? (path, sha256, entry) => openCatalog({ path, sha256, entry })
                       : undefined
                   }
-                  active={!isEmulator() || !!status()}
+                  active={!isEmulator() || emulatorLoaded()}
                   starting={emulatorStarting()}
                   source={source}
                 />
@@ -1164,7 +1160,7 @@ export default function WorkbenchShell(
                     host={props.host}
                     follow={logFollow}
                     log={log}
-                    emulatorRunning={props.logSources?.emulator.running ?? (() => !!status())}
+                    emulatorRunning={props.logSources?.emulator.running ?? (() => emulatorLoaded())}
                     devicePort={props.logSources?.device.port ?? lastMidiPort}
                   />
                 </div>
@@ -1180,7 +1176,7 @@ export default function WorkbenchShell(
                     showProfile={showProfile}
                     recording={spanRecording()}
                     savedPerformance={savedPerformance}
-                    activeTarget={selected().target.kind !== 'none' && (!isEmulator() || !!status())}
+                    activeTarget={selected().target.kind !== 'none' && (!isEmulator() || emulatorLoaded())}
                     metrics={readings()}
                   />
                 </Suspense>
@@ -1203,11 +1199,11 @@ export default function WorkbenchShell(
 
       <StatusBar
         isEmulator={isEmulator()}
-        inactive={isEmulator() ? paused() || !status() || !!booting() : connection().state !== 'connected'}
+        inactive={isEmulator() ? paused() || !emulatorLoaded() || !!booting() : connection().state !== 'connected'}
         label={statusLabel()}
         remoteAudio={<Show when={remoteAudio}>{(audio) => <RemoteAudio audio={audio()} source={selected} />}</Show>}
         outputDevice={audio()?.output_device}
-        dspOff={isEmulator() && !!status() && dspHere() && info()?.dsp?.enabled === false}
+        dspOff={isEmulator() && emulatorLoaded() && dspHere() && info()?.dsp?.enabled === false}
         rate={rate()}
         starting={starting()}
         buildInfo={buildInfo()}

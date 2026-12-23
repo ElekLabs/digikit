@@ -19,6 +19,7 @@ import type { LoadResult, LoadSpec } from '../../emulator/firmware';
 import { coldNotice, resumeFacts } from '../../emulator/resume';
 import { createCleanStop, type CleanStopDeps } from './clean-stop';
 import { createStaleModules, type CardModules } from './stale-modules';
+import { errorText } from '@digi/error-text';
 import { createWorkspaceCard, type Mounted } from './workspace-card';
 import { createTakeover, type NativeDeps } from './takeover';
 import { targetKindOf } from '../../workspace/workspace-decisions';
@@ -69,7 +70,7 @@ export interface EmulatorTargetDeps {
     /** What a boot does after it, for one an earlier page left (`takeover.ts`). */
     takeOver(spec: LoadSpec, why: string, run: { job: JobHandle; signal: AbortSignal }): Promise<LoadResult>;
     reloadModules(follow?: () => Promise<void>): Promise<void>;
-    /** The emulator is loaded: it runs a firmware, whoever loaded it. */
+    /** The emulator is loaded: it runs a firmware, whoever loaded it (the run state's own answer, `emulator/run-state.ts`). */
     emulatorLoaded(): boolean;
     /** Stop the emulator inside the caller's job. */
     stop(): Promise<void>;
@@ -105,8 +106,12 @@ export interface EmulatorTarget extends WorkspaceTarget {
   held(): string | undefined;
   /** Mount the document's card (on the firmware `replacement`, when given), as the user has it now. */
   mountCard(replacement?: string): Promise<void>;
-  /** Boot the mounted card. Stopped by `signal`: everything it started is let go and the step ends `cancelled`. */
-  boot(why: string, signal: AbortSignal, run: TargetRun): Promise<StepResult>;
+  /**
+   * Boot the mounted card (`how.cold`: without its checkpoint, a Cold Boot of an emulator that does not run). A start that runs the card (a degraded one
+   * included: the setup's failure is the run state's, `emulator/run-state.ts`) holds it; every other end stops what it loaded and lets the card go.
+   * Stopped by `signal`: the step ends `cancelled`.
+   */
+  boot(why: string, signal: AbortSignal, run: TargetRun, how?: { cold: boolean }): Promise<StepResult>;
   /** Read what the native side holds now: a boot under way, and whose card it loads or runs. The planner reads it as `facts().native`. */
   observe(): Promise<void>;
   /** Wait for the boot the native side runs to end. A stop of `signal` cancels that boot. A boot that failed leaves nothing to take over. */
@@ -116,7 +121,10 @@ export interface EmulatorTarget extends WorkspaceTarget {
    * left), which gets the work a boot gives (setup, the checkpoint after a cold boot), else the launcher's file.
    */
   adopt(signal: AbortSignal, run: TargetRun): Promise<StepResult>;
-  /** Load the running emulator again from the document as it is now, keeping its card. A stop leaves it running what it ran. */
+  /**
+   * Load the running emulator again from the document as it is now, keeping its card. A load that did not boot leaves what the controller reports:
+   * the card stays with an image that still runs and is let go when nothing runs. A stop of `signal` leaves it running what it loaded.
+   */
   reboot(how: 'reload' | 'cold', why: string, signal: AbortSignal, run: TargetRun): Promise<StepResult>;
   /** The controller builds the stale modules and applies them to the running session. */
   rebuild(): Promise<void>;
@@ -148,6 +156,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     hold: holdCard,
     booted: options.booted,
     holdLauncher,
+    abandon: (card, cause) => abandon(card, cause),
   });
   /** The card's modules the runtime refused as stale, and their update (`stale-modules.ts`): read for the open workspace's device, while the emulator is the app's target. */
   const stale = createStaleModules({ ...options, device: () => document.current()?.device });
@@ -221,16 +230,15 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       if (outcome.kind === 'cold' && outcome.dropToken) document.edit(withoutResume);
     }
     if (result.kind !== 'running') return result;
-    if (result.installed) document.edit(withCardSetUp);
+    if (result.setup === 'installed') document.edit(withCardSetUp);
     // a used card keeps the modules it has: the runtime's verdict on each goes to the stale fact (a module built for another runtime stays refused)
     if (!spec.workspace.needsSetUp) report(result.outcome.kind === 'resumed' ? options.runtime.loadStates : options.runtime.modulesLoaded);
     return result;
   }
 
   /** The first boot of a mounted card: retry once without the image pin when the unsaved workspace follows the build. */
-  async function start(mounted: Mounted, why: string, signal: AbortSignal, run: TargetRun) {
-    const load = (pin: boolean) =>
-      loadCard(mounted.card, mounted.firmwarePath, { cold: false, pin }, why, signal, run);
+  async function start(mounted: Mounted, why: string, signal: AbortSignal, run: TargetRun, cold: boolean) {
+    const load = (pin: boolean) => loadCard(mounted.card, mounted.firmwarePath, { cold, pin }, why, signal, run);
     let result = await load(true);
     // the unsaved workspace follows the current build: it drops the pin and starts again. A saved one keeps its pin and offers the action.
     if (result.kind === 'refused' && onRefusedStart(result.reason, follows()) === 'retry-unpinned') {
@@ -253,6 +261,53 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     const app = options.app();
     cardState.holdLauncher({ runtime: app.runtime, dsp: app.dsp });
     cleanStop.watch();
+  }
+
+  /**
+   * The one rule of the card: the target holds it exactly while the controller runs something on it, and lets it go only after a confirmed stop. The
+   * host refuses the release of a card an emulator runs, and that refusal is not swallowed: it is the caller's, except beside an error that is already
+   * the cause of this end (`cause`), where it is logged.
+   */
+  async function guarded(cause: unknown, work: () => Promise<void>) {
+    try {
+      await work();
+    } catch (error) {
+      if (cause === undefined) throw error;
+      options.log({ group: 'emulator', level: 'warn', text: 'The card could not be let go', detail: errorText(error) });
+    }
+  }
+
+  /** A card is let go (`card`: none for the emulator the launcher loaded, which has none): its state is forgotten, then the host releases it. */
+  async function letGo(card: string | undefined) {
+    cardState.forget();
+    if (card !== undefined) await cardState.release(card);
+  }
+
+  /**
+   * A start that did not run `card` ends here, whatever its cause (refused, stopped, thrown): the emulator it loaded is stopped, then the card is let
+   * go, so the target holds both or neither. A stop that fails leaves the emulator running, so the card stays held with it (`holdCard`).
+   */
+  async function abandon(card: string, cause?: unknown) {
+    await guarded(cause, async () => {
+      if (firmware.emulatorLoaded()) {
+        try {
+          await firmware.stop();
+        } catch (error) {
+          if (firmware.emulatorLoaded()) await holdCard(card);
+          throw error;
+        }
+      }
+      await letGo(card);
+    });
+  }
+
+  /**
+   * A load of the running emulator ended without running the card: the run state is what the controller reports. One that still runs an image (a
+   * refused reload restored the session, a cancelled one never replaced it) keeps its card; one that runs nothing lets it go.
+   */
+  async function keepOrRelease(card: string | undefined, cause?: unknown) {
+    if (firmware.emulatorLoaded()) return;
+    await guarded(cause, () => letGo(card));
   }
 
   const target: EmulatorTarget = {
@@ -282,7 +337,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
         await options.select({ kind: 'emulator' });
       } catch (error) {
         // a card mounted for a start whose target could not be selected is never booted: it is let go here
-        await cardState.releasePending();
+        await guarded(error, () => cardState.releasePending());
         throw error;
       }
     },
@@ -297,24 +352,24 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       cardState.begin(mounted);
     },
 
-    async boot(why, signal, run): Promise<StepResult> {
+    async boot(why, signal, run, how = { cold: false }): Promise<StepResult> {
       const mounted = cardState.starting();
       if (!mounted || !document.root()) throw new Error('No card is mounted.');
-      const release = () => cardState.drop(mounted.card);
       setBooting(true);
       let resumed = false;
       try {
-        const result = signal.aborted ? ({ kind: 'cancelled', started: false } as const) : await start(mounted, why, signal, run);
+        let result: LoadResult | { kind: 'cancelled'; started: boolean };
+        try {
+          result = signal.aborted ? { kind: 'cancelled', started: false } : await start(mounted, why, signal, run, how.cold);
+        } catch (error) {
+          await abandon(mounted.card, error);
+          throw error;
+        }
         if (result.kind === 'cancelled') {
-          // the emulator runs the card's image when the stop came after the load: it goes with the card
-          if (result.started) await firmware.stop();
-          await release();
+          await abandon(mounted.card);
           return { kind: 'cancelled' };
         }
         resumed = result.outcome.kind === 'resumed';
-      } catch (error) {
-        await release();
-        throw error;
       } finally {
         cardState.endStart();
         setBooting(false);
@@ -329,8 +384,9 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     adopt: takeover.adopt,
 
     async reboot(how, why, signal, run): Promise<StepResult> {
-      const current = cardState.running();
-      if (!current) throw new Error('No firmware is loaded.');
+      if (!firmware.emulatorLoaded()) throw new Error('No firmware is loaded.');
+      // a loaded emulator is held (`holdCard`, `holdLauncher`): its card and the choices it booted with
+      const current = cardState.bootedWith()!;
       if (signal.aborted) return { kind: 'cancelled' };
       const fw = document.current()?.emulator?.firmware;
       // another runtime or DSP choice is another image: the pin of the old one is dropped
@@ -340,11 +396,22 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       try {
         await cleanStop.markCleanStop();
         result = await loadCard(current.card, fw?.path ?? '', { cold: how === 'cold', pin: !changed }, why, signal, run);
+      } catch (error) {
+        await keepOrRelease(current.card, error);
+        throw error;
       } finally {
         setBooting(false);
       }
-      if (result.kind === 'refused') throw new Error(result.reason ?? 'The load failed. See the Log.');
-      if (result.kind === 'cancelled') return { kind: 'cancelled' };
+      if (result.kind === 'refused') {
+        // nothing booted: the target holds the card while the controller still runs an image (a restored session), else it lets it go
+        const refused = new Error(result.reason ?? 'The load failed. See the Log.');
+        await keepOrRelease(current.card, refused);
+        throw refused;
+      }
+      if (result.kind === 'cancelled') {
+        await keepOrRelease(current.card);
+        return { kind: 'cancelled' };
+      }
       cleanStop.watch();
       if (fw) cardState.choose({ runtime: fw.runtime, dsp: fw.dsp });
       if (result.outcome.kind !== 'resumed' && current.card !== undefined) options.booted();
@@ -367,16 +434,13 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       // a card that was mounted for a start that never began (the run was stopped between the two steps) is let go too
       await cardState.releasePending();
       const card = cardState.mount();
-      // a card's emulator, and one the launcher loaded (it has no card): either runs until it is stopped here
-      if (cardState.loaded()) {
-        try {
-          await cleanStop.markCleanStop();
-          await firmware.closeWorkspace();
-        } finally {
-          // stopped, or not known to be running: either way the target no longer holds the card
-          cardState.forget();
-        }
-        if (card) await host.release(card);
+      // a card's emulator, and one the launcher loaded (it has no card): either runs until it is stopped here. The run state decides, not the card:
+      // an emulator that runs without a held card is stopped too
+      if (firmware.emulatorLoaded() || card) {
+        await cleanStop.markCleanStop();
+        // a stop that fails throws here: the emulator may still run, so the card stays held and the failure is the caller's
+        await firmware.closeWorkspace();
+        await letGo(card);
       }
       stale.clear();
       options.clearCapture();

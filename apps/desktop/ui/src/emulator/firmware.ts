@@ -22,15 +22,25 @@ import { createBuildInfo } from './firmware/build-info';
 import { createFirmwareDefaults } from './firmware/defaults';
 import { createFirmwareLoad } from './firmware/load';
 import { createProvisioning } from './firmware/provision';
+import { createRunState } from './run-state';
 import { createFirmwareSource } from './firmware/source';
 import type { SessionRuntime } from './session';
 import { errorText } from '@digi/error-text';
 
 export type { LoadResult, LoadSpec } from './firmware/load';
+export type { SetupResult } from './run-state';
 
 type FirmwareRuntime = Pick<
   SessionRuntime,
-  'loadPath' | 'firmwareInfo' | 'cancelJob' | 'controllerStatus' | 'reloadModules' | 'restart' | 'pause' | 'resume'
+  | 'loadPath'
+  | 'firmwareInfo'
+  | 'cancelJob'
+  | 'controllerStatus'
+  | 'join'
+  | 'reloadModules'
+  | 'restart'
+  | 'pause'
+  | 'resume'
 >;
 
 type FirmwareOptions = {
@@ -70,7 +80,9 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   const { logInput, logEvent } = options.logWriter;
   const stopped = () => signal.aborted;
 
-  const [status, setStatus] = createSignal<RuntimeSnapshot['status']>();
+  /** What the emulator is doing, and what the running image reports: the one owner of both (`run-state.ts`). */
+  const run = createRunState();
+  const status = run.status;
   const [paused, setPaused] = createSignal(false);
   const [lastDevice, setLastDevice] = createSignal<string>();
   const [emulatorGeneration, setEmulatorGeneration] = createSignal(1);
@@ -105,7 +117,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       return;
     }
     showSnapshot(event.snapshot);
-    setStatus(event.snapshot.status);
+    run.running(event.snapshot.status);
     const running = event.snapshot.status.device;
     // the module browser follows the emulator's device when it is one modules are built for
     if (target().kind === 'emulator' && lastDevice() !== running && registry.runtimeIds.includes(running))
@@ -113,6 +125,18 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     setLastDevice(event.snapshot.status.device);
     setError(event.snapshot.status.error ?? '');
     options.watchSnapshotError(event.snapshot.status.error);
+  };
+
+  /**
+   * An operation ended without a clean result: the run state is what the controller runs now, read from its report and never assumed. A controller
+   * that runs an image is joined, which reports that image's status; one that runs nothing (or cannot be read) leaves the emulator stopped.
+   */
+  const reconcile = async () => {
+    run.reconciling();
+    const r = runtime();
+    const report = await r?.controllerStatus?.().catch(() => undefined);
+    if (report?.firmware) await r?.join?.().catch(() => {});
+    if (!run.loaded()) run.stopped();
   };
 
   const provisioning = createProvisioning({
@@ -143,7 +167,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     setFailed,
     status,
     update,
-    clearStatus: () => setStatus(undefined),
+    run,
+    reconcile,
     unpause: () => setPaused(false),
     generation: emulatorGeneration,
     nextGeneration,
@@ -169,7 +194,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     const id = knownDevice();
     return id === undefined || !registry.ids.includes(id) || hasDspChoice(registry.get(id));
   };
-  const emulatorLoaded = createMemo(() => !!status());
+  const emulatorLoaded = createMemo(run.loaded);
   createEffect(() => {
     setEmulatorAvailable(emulatorLoaded() && runtimeHere());
   });
@@ -238,10 +263,11 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   /** The controller's own reset of the running session: no file is read again, no card changes. */
   const restart = async () => {
     if (signal.aborted || busy('emulator')) return;
+    const emulatorTarget = target().kind === 'emulator';
     try {
       await runJob('Resetting the emulator', { group: 'emulator' }, async () => {
         // The indicator asks again after reset.
-        if (target().kind === 'emulator') noteConnection({ type: 'target' });
+        if (emulatorTarget) noteConnection({ type: 'target' });
         resetHealth();
         const began = performance.now();
         const s = await runtime()?.restart();
@@ -269,9 +295,16 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   /** Stop the emulator and forget what it reported: the work of a close, inside the caller's job. */
   const stop = async () => {
     options.releaseHeldKeys();
-    await options.stopSession?.();
+    run.stopping();
+    try {
+      await options.stopSession?.();
+    } catch (error) {
+      // a stop that failed may have left the emulator running: the controller's report says, and nothing is cleared that still belongs to it
+      await reconcile();
+      throw error;
+    }
+    run.stopped();
     buildInfo.clear();
-    setStatus(undefined);
     source.clear();
     nextGeneration();
     clearInventory();
@@ -287,12 +320,14 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     stop,
     /** Close the emulator as a job of its own, when it runs one. */
     async closeWorkspace() {
-      if (!status()) return;
+      if (!run.loaded()) return;
       await runJob('Closing emulator', { group: 'emulator' }, stop);
     },
     restart,
     status,
     emulatorLoaded,
+    /** How the setup after the last boot ended (`run-state.ts`). */
+    setup: run.setup,
     paused,
     source: source.source,
     booting,
