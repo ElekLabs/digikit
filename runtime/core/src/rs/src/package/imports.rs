@@ -186,6 +186,22 @@ import_table! {
     ("dk_focus_route", own super::focus::dk_focus_route),
     ("dk_focus_peeked_cell", own super::focus::dk_focus_peeked_cell),
     ("dk_focus_cells_page", own super::focus::dk_focus_cells_page),
+    ("dk_browser_list_draw", own super::ui_components::dk_browser_list_draw),
+    ("dk_browser_list_advance", own super::ui_components::dk_browser_list_advance),
+    ("dk_focus_add_list", own super::focus::dk_focus_add_list),
+    ("dk_focus_list_selected", own super::focus::dk_focus_list_selected),
+    ("dk_focus_list_select", own super::focus::dk_focus_list_select),
+    ("dk_focus_list_draw", own super::ui_components::dk_focus_list_draw),
+    ("dk_scrollbar_draw", own super::ui_components::dk_scrollbar_draw),
+    ("dk_title_bar_draw", own super::ui_components::dk_title_bar_draw),
+    ("dk_column_row_draw", own super::ui_components::dk_column_row_draw),
+    ("dk_column_row_advance", own super::ui_components::dk_column_row_advance),
+    ("dk_side_panel_draw", own super::ui_components::dk_side_panel_draw),
+    ("dk_search_bar_draw", own super::ui_components::dk_search_bar_draw),
+    ("dk_search_bar_draw_scrolling", own super::ui_components::dk_search_bar_draw_scrolling),
+    ("dk_search_bar_advance", own super::ui_components::dk_search_bar_advance),
+    ("dk_canvas_sub_into", own super::ui_components::dk_canvas_sub_into),
+    ("dk_canvas_sub_counted_into", own super::ui_components::dk_canvas_sub_counted_into),
 }
 
 const _: () = assert!(

@@ -14,6 +14,12 @@
 #include <dk/ui/widgets/tune.h>
 #include <dk/ui/components/value_bar.h>
 
+/* the block clock the components read: no time passes in this test */
+uint32_t dk_time_blocks(void)
+{
+    return 0;
+}
+
 enum { W = 128, H = 64 };
 static unsigned char pixels[H][W];
 static char last_text[48];

@@ -1,6 +1,6 @@
 //! Host tests of the `lfo` service over `FakeCore`: what it declares, how it numbers, checks, applies and removes `lfo_shape` records, how the interrupt
 //! wave table receives the samples, and that it ignores a record of another service. The statics of the crate (the shape table, the settled keys) are shared,
-//! so each test takes `LOCK` and starts from an empty table.
+//! so each test takes `contract::locked()` and starts from an empty table.
 //! The runtime's own tests (`handlers/lfo_tests.rs` in the runtime crate) drive the same service through the collector, the registry walkers and the planner.
 use dkrt_abi::core_api::LOG_INFO;
 use dkrt_abi::mem::FwMem;
@@ -14,19 +14,17 @@ use dkrt_svc_lfo::shape::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES};
 use dkrt_svc_lfo::shape_pictures as graph;
 use dkrt_svc_lfo::shape_table::{highest, name_into, name_of, shape, unipolar_of, used};
 use dkrt_svc_lfo::wave_numbers::SETTING;
-use dkrt_test_support::{FakeCore, ServiceCall, SettleBacking, Write};
-use std::sync::{Mutex, MutexGuard};
+use dkrt_test_support::{FakeCore, OwnerBox, ServiceCall, SettleBacking, Write};
+use std::sync::MutexGuard;
 use std::vec::Vec;
 
 mod support;
 
 type Owner = Lfo;
 
-static LOCK: Mutex<()> = Mutex::new(());
-
 /// The lock, with an empty shape table and no settled keys, and a started owner object.
-fn fresh() -> (MutexGuard<'static, ()>, FakeCore, Owner) {
-    let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+fn fresh() -> (MutexGuard<'static, ()>, FakeCore, OwnerBox<Owner>) {
+    let g = dkrt_test_support::contract::locked();
     let core = support::core_with_waves(8);
     support::set_firmware(0, [0; 3]);
     let lfo = started(&core);
@@ -34,12 +32,12 @@ fn fresh() -> (MutexGuard<'static, ()>, FakeCore, Owner) {
 }
 
 /// A started owner object with no module in the table and the boot's keys settled.
-fn started(core: &FakeCore) -> Owner {
-    let mut lfo = *dkrt_test_support::start_boxed::<Owner>(core).unwrap();
+fn started(core: &FakeCore) -> OwnerBox<Owner> {
+    let mut lfo = dkrt_test_support::start_boxed::<Owner>(core).unwrap();
     for owner in 0..=8u8 {
         detach(&mut lfo, core, owner);
     }
-    Provider::settle(&mut lfo, core, &SettleBacking::new().ctx());
+    Provider::settle(&mut *lfo, core, &SettleBacking::new().ctx());
     assert_eq!(used(), 0);
     lfo
 }
@@ -629,7 +627,7 @@ fn a_shape_reaches_the_wave_table_when_it_is_applied_and_leaves_it_when_the_modu
         "one fill of the wave's row"
     );
     // the service's `detach` withdraws the graph and leaves the row to the lifecycle, which vacates it next: the wave plays until then
-    Provider::detach(&mut lfo, &core, ConsumerId::new(1));
+    Provider::detach(&mut *lfo, &core, ConsumerId::new(1));
     assert!(
         graph::tiles_of(7).is_none(),
         "the graph of the shape is withdrawn first"
@@ -660,7 +658,7 @@ fn a_table_with_fewer_waves_than_the_service_has_numbers_refuses_the_rest_as_ful
     // the image's table has one wave now (the first, 7)
     drop(lfo);
     support::with_waves(&core, 1);
-    let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
+    let mut lfo = dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
     settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
     core.boot_index.set(1);
     // the numbers are the table's: the second key finds none left
@@ -865,7 +863,7 @@ fn image_with_rows(core: &mut FakeCore) {
 }
 
 /// The service knows the stock addresses: it starts again with the words the loader would resolve for the file (`Lfo::start_in` reads them).
-fn bind_rows(core: &FakeCore, lfo: &mut Owner) {
+fn bind_rows(core: &FakeCore, lfo: &mut OwnerBox<Owner>) {
     support::set_firmware(STOCK, CODES.map(|c| STOCK + 60 * c));
     *lfo = started(core);
 }
@@ -976,7 +974,7 @@ fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_t
     assert_eq!(support::playing(&core, 7), None, "the sine, with no shape");
     // the new owner object (`Provider::start_in` makes it from zero bytes) and the consumers back in the other order
     image_with_rows(&mut core);
-    let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
+    let mut lfo = dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
     bind_rows(&core, &mut lfo);
     assert_eq!(
         (lfo.number_of(0, KEY_A), lfo.number_of(0, KEY_B)),
@@ -1172,7 +1170,7 @@ fn the_numbers_follow_the_capacity_of_the_table_not_the_size_of_the_store() {
         let (_g, core, lfo) = fresh();
         drop(lfo);
         support::with_waves(&core, waves);
-        let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
+        let mut lfo = dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
         let modules: Vec<&[u32]> = keys.chunks(8).collect();
         settle(&mut lfo, &core, &modules);
         keys.iter()
