@@ -1,0 +1,2733 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 154,
+   "section": ".text.dk_glyph_frame_at.ui-components",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 182,
+   "section": ".text.dk_glyph_frame_at.ui-components",
+   "symbol": "__divdi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 268,
+   "section": ".text.dk_glyph_frame_at.ui-components",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 304,
+   "section": ".text.dk_glyph_frame_at.ui-components",
+   "symbol": "__divdi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 28,
+   "section": ".rodata.ui-components",
+   "symbol": ".sec..rodata.dk_search_bar_style_stock.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 9,
+   "offset": 32,
+   "section": ".rodata.ui-components",
+   "symbol": ".sec..rodata.dk_search_bar_style_stock.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text.dk_search_bar_style_stock.ui-components",
+   "symbol": ".sec..rodata.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 20,
+   "section": ".text.dk_search_bar_style_stock.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 58,
+   "section": ".text.dk_ui_style_load.ui-components",
+   "symbol": "dk_ui_style_refused",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 30,
+   "section": ".text.dk_ui_row_style_resolve.ui-components",
+   "symbol": ".sec..rodata.dk_ui_row_style_resolve.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".text.dk_ui_row_style_resolve.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 34,
+   "section": ".text.browser_list_item.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".text.browser_list_widths.ui-components",
+   "symbol": ".sec..text.browser_list_item.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 106,
+   "section": ".text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "symbol": ".sec..text.dk_text_append.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 126,
+   "section": ".text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "symbol": ".sec..text.dk_text_fit_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 134,
+   "section": ".text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "symbol": "dk_time_blocks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text.dk_sub_glyph.ui-components",
+   "symbol": ".sec..text.dk_sub_blit.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 36,
+   "offset": 8,
+   "section": ".text.dk_selection_row_style_stock_compact.ui-components",
+   "symbol": ".sec..rodata.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 20,
+   "section": ".text.dk_selection_row_style_stock_compact.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 294,
+   "section": ".text.dk_sub_clip.ui-components",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 410,
+   "section": ".text.dk_sub_clip.ui-components",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 38,
+   "section": ".text.dk_sub_fill_rect.ui-components",
+   "symbol": ".sec..text.dk_sub_clip.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 122,
+   "section": ".text.dk_sub_frame_rect.ui-components",
+   "symbol": ".sec..text.dk_sub_fill_rect.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 228,
+   "section": ".text.dk_sub_frame_rect.ui-components",
+   "symbol": ".sec..text.dk_sub_fill_rect.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 30,
+   "section": ".text.dk_sub_invert_rect.ui-components",
+   "symbol": ".sec..text.dk_sub_clip.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 172,
+   "section": ".text.dk_sub_text_in.ui-components",
+   "symbol": ".sec..text.dk_sub_fill_rect.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 20,
+   "section": ".text.dk_sub_text.ui-components",
+   "symbol": ".sec..text.dk_sub_text_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 34,
+   "section": ".text.dk_scroll_text_draw.ui-components",
+   "symbol": ".sec..text.dk_scroll_text_offset.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text.dk_scroll_text_draw.ui-components",
+   "symbol": ".sec..text.dk_text_append.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 82,
+   "section": ".text.dk_scroll_text_draw.ui-components",
+   "symbol": ".sec..text.dk_text_fit_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..rodata.dk_canvas_sub_counted_into.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 136,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_text.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 146,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_fill_rect.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 156,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_invert_rect.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 166,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_frame_rect.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 176,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_text_width.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 186,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_text_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 196,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_text_width_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 206,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_blit.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 216,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_glyph.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 226,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..text.dk_sub_text_height_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 62,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": "dk_ui_style_refused",
+   "type": "cf.32"
+  },
+  {
+   "addend": 15,
+   "offset": 74,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..rodata.dk_canvas_sub_counted_into.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": "dk_ui_style_refused",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 88,
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "symbol": ".sec..rodata.dk_sub_none.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 10,
+   "section": ".text.dk_canvas_sub_into.ui-components",
+   "symbol": ".sec..text.dk_sub_fill_rect.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 50,
+   "section": ".text.dk_canvas_sub_into.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub_counted_into.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 42,
+   "section": ".text.dk_canvas_sub.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub_into.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 56,
+   "section": ".text.dk_canvas_sub.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 60,
+   "section": ".text.dk_layout_list_area_w.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text.dk_layout_list_area_w.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 226,
+   "section": ".text.dk_layout_row_columns.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 250,
+   "section": ".text.dk_layout_row_columns.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 128,
+   "section": ".text.dk_search_bar_value_box.ui-components",
+   "symbol": ".sec..rodata.dk_search_bar_value_box.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 20,
+   "section": ".text.dk_search_bar_value_box.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text.dk_search_bar_value_box.ui-components",
+   "symbol": ".sec..text.dk_text_append.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 90,
+   "section": ".text.dk_search_bar_value_box.ui-components",
+   "symbol": ".sec..rodata.dk_search_bar_value_box.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 104,
+   "section": ".text.dk_search_bar_value_box.ui-components",
+   "symbol": ".sec..text.dk_text_append.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 174,
+   "section": ".text.dk_column_row_room.isra.0.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 56,
+   "section": ".text.dk_param_text.ui-components",
+   "symbol": ".sec..text.dk_text_append.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 72,
+   "section": ".text.dk_param_text.ui-components",
+   "symbol": ".sec..text.dk_text_fit_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text.dk_param_cell_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 88,
+   "section": ".text.dk_param_cell_draw_resolved.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 526,
+   "section": ".text.dk_param_cell_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_param_text.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 632,
+   "section": ".text.dk_param_cell_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_glyph_frame_at.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 794,
+   "section": ".text.dk_param_cell_draw_resolved.ui-components",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 840,
+   "section": ".text.dk_param_cell_draw_resolved.ui-components",
+   "symbol": "__divdi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 910,
+   "section": ".text.dk_param_cell_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_glyph_frame_at.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 18,
+   "section": ".text.dk_param_cell_draw_picture.ui-components",
+   "symbol": ".sec..text.dk_ui_row_style_resolve.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 52,
+   "section": ".text.dk_param_cell_draw_picture.ui-components",
+   "symbol": ".sec..text.dk_param_cell_draw_resolved.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text.dk_param_cell_draw.ui-components",
+   "symbol": ".sec..text.dk_param_cell_draw_picture.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".text.dk_param_row_draw.ui-components",
+   "symbol": ".sec..text.dk_ui_row_style_resolve.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 148,
+   "section": ".text.dk_param_row_draw.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 154,
+   "section": ".text.dk_param_row_draw.ui-components",
+   "symbol": ".sec..text.dk_param_cell_draw_resolved.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 430,
+   "section": ".text.dk_param_page_draw.ui-components",
+   "symbol": ".sec..rodata.empty.2.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 76,
+   "offset": 36,
+   "section": ".text.dk_param_page_draw.ui-components",
+   "symbol": ".sec..rodata.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".text.dk_param_page_draw.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 84,
+   "section": ".text.dk_param_page_draw.ui-components",
+   "symbol": ".sec..rodata.dk_param_page_draw.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 102,
+   "section": ".text.dk_param_page_draw.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 148,
+   "section": ".text.dk_param_page_draw.ui-components",
+   "symbol": ".sec..text.dk_ui_row_style_resolve.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 196,
+   "section": ".text.dk_param_page_draw.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 230,
+   "section": ".text.dk_param_page_draw.ui-components",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 240,
+   "section": ".text.dk_param_page_draw.ui-components",
+   "symbol": ".sec..text.dk_param_cell_draw_resolved.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 58,
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "symbol": ".sec..text.dk_selection_row_style_stock_compact.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 96,
+   "offset": 68,
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "symbol": ".sec..rodata.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 78,
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 112,
+   "offset": 90,
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "symbol": ".sec..rodata.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 210,
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "symbol": ".sec..rodata.dk_browser_list_resolve.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 220,
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 13,
+   "offset": 270,
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "symbol": ".sec..rodata.dk_browser_list_resolve.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 276,
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "symbol": "dk_ui_style_refused",
+   "type": "cf.32"
+  },
+  {
+   "addend": 26,
+   "offset": 304,
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "symbol": ".sec..rodata.dk_browser_list_resolve.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 58,
+   "section": ".text.dk_browser_list_advance.ui-components",
+   "symbol": ".sec..text.dk_browser_list_resolve.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 118,
+   "section": ".text.dk_browser_list_advance.ui-components",
+   "symbol": ".sec..text.dk_layout_list_area_w.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 154,
+   "section": ".text.dk_browser_list_advance.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 178,
+   "section": ".text.dk_browser_list_advance.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 210,
+   "section": ".text.dk_browser_list_advance.ui-components",
+   "symbol": ".sec..text.browser_list_item.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 278,
+   "section": ".text.dk_browser_list_advance.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 310,
+   "section": ".text.dk_browser_list_advance.ui-components",
+   "symbol": ".sec..text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 112,
+   "offset": 56,
+   "section": ".text.dk_scrollbar_draw.ui-components",
+   "symbol": ".sec..rodata.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 64,
+   "section": ".text.dk_scrollbar_draw.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 96,
+   "section": ".text.dk_scrollbar_draw.ui-components",
+   "symbol": ".sec..rodata.dk_scrollbar_draw.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 114,
+   "section": ".text.dk_scrollbar_draw.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 414,
+   "section": ".text.dk_scrollbar_draw.ui-components",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 430,
+   "section": ".text.dk_scrollbar_draw.ui-components",
+   "symbol": "__udivdi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 128,
+   "offset": 64,
+   "section": ".text.dk_title_bar_draw.ui-components",
+   "symbol": ".sec..rodata.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 72,
+   "section": ".text.dk_title_bar_draw.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 120,
+   "section": ".text.dk_title_bar_draw.ui-components",
+   "symbol": ".sec..rodata.dk_title_bar_draw.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 138,
+   "section": ".text.dk_title_bar_draw.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 254,
+   "section": ".text.dk_title_bar_draw.ui-components",
+   "symbol": ".sec..text.dk_text_append.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 272,
+   "section": ".text.dk_title_bar_draw.ui-components",
+   "symbol": ".sec..text.dk_text_fit_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 56,
+   "section": ".text.dk_column_row_advance.ui-components",
+   "symbol": ".sec..text.dk_selection_row_style_stock_compact.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text.dk_column_row_advance.ui-components",
+   "symbol": ".sec..rodata.dk_column_row_advance.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 84,
+   "section": ".text.dk_column_row_advance.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 142,
+   "section": ".text.dk_column_row_advance.ui-components",
+   "symbol": ".sec..text.dk_column_row_room.isra.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 162,
+   "section": ".text.dk_column_row_advance.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 188,
+   "section": ".text.dk_column_row_advance.ui-components",
+   "symbol": ".sec..text.dk_layout_row_columns.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 226,
+   "section": ".text.dk_column_row_advance.ui-components",
+   "symbol": ".sec..text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 86,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": ".sec..text.dk_selection_row_style_stock_compact.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 108,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": ".sec..text.dk_selection_row_draw.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 132,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": ".sec..text.dk_column_row_room.isra.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 156,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 180,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": ".sec..text.dk_layout_row_columns.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 254,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": ".sec..rodata.dk_column_row_advance.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 272,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 348,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": ".sec..text.dk_scroll_text_draw.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 372,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": ".sec..text.dk_text_append.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 388,
+   "section": ".text.dk_column_row_draw.ui-components",
+   "symbol": ".sec..text.dk_text_fit_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 64,
+   "section": ".text.browser_list_row.ui-components",
+   "symbol": ".sec..text.dk_text_append.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 126,
+   "section": ".text.browser_list_row.ui-components",
+   "symbol": ".sec..text.dk_text_fit_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 416,
+   "section": ".text.browser_list_row.ui-components",
+   "symbol": ".sec..text.dk_column_row_draw.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 102,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_layout_list_area_w.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 346,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_scrollbar_draw.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 410,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.browser_list_widths.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 456,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.browser_list_widths.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 490,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 582,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 598,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.browser_list_item.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 624,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_selection_row_style_stock_compact.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 888,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.browser_list_item.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 914,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.browser_list_row.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 968,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.browser_list_item.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 992,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.browser_list_row.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1096,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1122,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_column_row_draw.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1218,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_scroll_text_offset.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1246,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_text_append.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1266,
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "symbol": ".sec..text.dk_text_fit_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 64,
+   "section": ".text.dk_browser_list_draw.ui-components",
+   "symbol": ".sec..text.dk_browser_list_resolve.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 84,
+   "section": ".text.dk_browser_list_draw.ui-components",
+   "symbol": ".sec..text.dk_browser_list_draw_resolved.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 64,
+   "section": ".text.dk_focus_list_draw.ui-components",
+   "symbol": ".sec..text.dk_browser_list_resolve.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 88,
+   "section": ".text.dk_focus_list_draw.ui-components",
+   "symbol": "dk_focus_list_selected",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 106,
+   "section": ".text.dk_focus_list_draw.ui-components",
+   "symbol": ".sec..text.dk_browser_list_draw_resolved.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 132,
+   "section": ".text.dk_focus_list_draw.ui-components",
+   "symbol": "dk_focus_list_shown",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1254,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..rodata.mark.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 76,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_selection_row_style_stock_compact.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 112,
+   "offset": 86,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..rodata.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 96,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 206,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..rodata.dk_side_panel_draw.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 264,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 430,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_side_panel_tab.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 598,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_side_panel_tab.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 658,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 678,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 724,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 918,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_scrollbar_draw.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1012,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_layout_list_area_w.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1072,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_canvas_sub.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1128,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_text_append.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1158,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_text_fit_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1216,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1274,
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "symbol": ".sec..text.dk_selection_row_draw.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 58,
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "symbol": ".sec..text.dk_search_bar_style_stock.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 68,
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "symbol": ".sec..rodata.dk_search_bar_draw.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 86,
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 106,
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "symbol": ".sec..text.dk_search_bar_chrome.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 126,
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "symbol": ".sec..text.dk_text_append.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 132,
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "symbol": ".sec..text.dk_text_append.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 17,
+   "offset": 154,
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "symbol": ".sec..rodata.dk_search_bar_draw.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 17,
+   "offset": 218,
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "symbol": ".sec..rodata.dk_search_bar_draw.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 260,
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "symbol": ".sec..text.dk_search_bar_hint.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 50,
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "symbol": ".sec..text.dk_search_bar_style_stock.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 60,
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "symbol": ".sec..rodata.dk_search_bar_draw.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 78,
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 112,
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "symbol": ".sec..text.dk_search_bar_draw.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 136,
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "symbol": ".sec..text.dk_search_bar_chrome.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 178,
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "symbol": ".sec..text.dk_search_bar_value_box.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 202,
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 218,
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "symbol": ".sec..text.dk_scroll_text_draw.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 228,
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "symbol": ".sec..text.dk_search_bar_hint.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".text.dk_search_bar_advance.ui-components",
+   "symbol": ".sec..text.dk_search_bar_style_stock.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".text.dk_search_bar_advance.ui-components",
+   "symbol": ".sec..rodata.dk_search_bar_draw.str1.1.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 68,
+   "section": ".text.dk_search_bar_advance.ui-components",
+   "symbol": ".sec..text.dk_ui_style_load.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 100,
+   "section": ".text.dk_search_bar_advance.ui-components",
+   "symbol": ".sec..text.dk_search_bar_value_box.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 120,
+   "section": ".text.dk_search_bar_advance.ui-components",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 138,
+   "section": ".text.dk_search_bar_advance.ui-components",
+   "symbol": ".sec..text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".rodata.mark.1.ui-components",
+   "symbol": ".sec..rodata.columns.0.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".rodata.dk_sub_none.ui-components",
+   "symbol": ".sec..text.dk_sub_none_text_width.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 32,
+   "section": ".rodata.dk_sub_none.ui-components",
+   "symbol": ".sec..text.dk_sub_none_text_width_in.ui-components",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".rodata.dk_sub_none.ui-components",
+   "symbol": ".sec..text.dk_sub_none_text_height_in.ui-components",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 2,
+   "hex": "4fefffe048d70cfc2e2f002c5bc649c6222f00285bc049c0246f0024760175aa000292879186b68266000112262f00305bc249c2968795869c864a8395866e04428276012c002e014a806c0442864287200622072c002e019e839d826f0420022203266a00104a8b677042867e017bea000642849e859d846c522f012f0070ff72ff2e02d285d184781fe9af2a03e28d2802e2842f012f004eb900000000da874fef00102f032f022c002e01de85dd842f072f064eb9000000004fef001071f31a004cd70cfc4fef00204e7542867e019e859d84660471d360e87fea000491c8224728082a09448540846d0691c8327c00012a082c092f01781f2f00428753869b872f062c02e9ae2f054eb9000000002a03e28d2802e2844fef00102f032f02da862c002e01de85dd842f072f064eb9000000004fef00102001608655824a82665475ea00087601b682643e76ffd6825bc249c298844a8191846f344285068100000080d1857c1828002e01edace08f2c00e086de8420022203928791866f042406260720036000ff3a4282428360c44286428760e042806000ff28",
+   "kind": "text",
+   "name": ".text.dk_glyph_frame_at.ui-components",
+   "size": 412
+  },
+  {
+   "align": 2,
+   "hex": "2f02202f000c2400d4af0018226f0008206f00144a88670e1210670ab4806706b0af0010650a420113810800241f4e75138108005288528060da",
+   "kind": "text",
+   "name": ".text.dk_text_append.ui-components",
+   "size": 58
+  },
+  {
+   "align": 2,
+   "hex": "4feffff448d70c04246f0010266f00184aaf00206f36242f001c4200178028004a82671c206a00204a8867282f0b2f2f00182f0a4e904fef000cb0af00206e1020024cd70c044fef000c4e75428260ca538260c64aaf00146608206a00184a886604428060d42f0b2f0a4e90508f60ca",
+   "kind": "text",
+   "name": ".text.dk_text_fit_in.ui-components",
+   "size": 112
+  },
+  {
+   "align": 2,
+   "hex": "206f0004206800302f480004226800204ed1",
+   "kind": "text",
+   "name": ".text.dk_sub_text_width_in.ui-components",
+   "size": 18
+  },
+  {
+   "align": 2,
+   "hex": "206f0004206800302f4800042268002c4ed1",
+   "kind": "text",
+   "name": ".text.dk_sub_text_height_in.ui-components",
+   "size": 18
+  },
+  {
+   "align": 2,
+   "hex": "206f0004206800302f480004226800184ed1",
+   "kind": "text",
+   "name": ".text.dk_sub_text_width.ui-components",
+   "size": 18
+  },
+  {
+   "align": 2,
+   "hex": "42804e75",
+   "kind": "text",
+   "name": ".text.dk_sub_none_text_width.ui-components",
+   "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "42804e75",
+   "kind": "text",
+   "name": ".text.dk_sub_none_text_width_in.ui-components",
+   "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "42804e75",
+   "kind": "text",
+   "name": ".text.dk_sub_none_text_height_in.ui-components",
+   "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "4feffff448d70c04266f0010246b00045b8a200a6a02528042a7e280240058822f022f2f001c2f002f2f00242f0b2440206b000c4e90202f002cd0af003042a72f022f002f0a2f002f0b206b000c4e904fef003048780001486a00032f2f0024486a0001548a2f2f002c2f0b206b000c4e90487800012f0a2f2f00402f0a2f2f00482f0b206b000c4e904cef0c0400304fef003c4e75",
+   "kind": "text",
+   "name": ".text.dk_side_panel_tab.ui-components",
+   "size": 150
+  },
+  {
+   "align": 1,
+   "hex": "5345415243483a2000464e2b4e4f3a20434c45415200",
+   "kind": "data",
+   "name": ".rodata.dk_search_bar_style_stock.str1.1.ui-components",
+   "size": 22
+  },
+  {
+   "align": 2,
+   "hex": "00000024000000090000000100000000000000030000000c000000010000000000000000000000280000000d0000000b000000030000000c000000020000000100000001000000010000003d000000140000000400000002ffffffff0000000000000002000000010000000300000000000000100000000500000003000000000000001c000000070000000100000002000000000000000100000078",
+   "kind": "data",
+   "name": ".rodata.ui-components",
+   "size": 156
+  },
+  {
+   "align": 2,
+   "hex": "598f487800244879000000002f082f48000c4eb900000000202f000c4fef00104e75",
+   "kind": "text",
+   "name": ".text.dk_search_bar_style_stock.ui-components",
+   "size": 34
+  },
+  {
+   "align": 2,
+   "hex": "2f0a2f02246f000c2412538242a7206f00142028000453802f002f0242a742a72f0a206a000c4e90206f002820280008487800012f002f022f0042a72f0a206a000c4e904fef0030241f245f4e75",
+   "kind": "text",
+   "name": ".text.dk_search_bar_chrome.ui-components",
+   "size": 78
+  },
+  {
+   "align": 2,
+   "hex": "598f2f0b2f0a266f0014246f0010202b00204a80672e2f5200082f002f0a206a00184e902f2b00202f2b0010222f001892806a0242812f012f0a206a00084e904fef0018245f265f588f4e75",
+   "kind": "text",
+   "name": ".text.dk_search_bar_hint.ui-components",
+   "size": 76
+  },
+  {
+   "align": 2,
+   "hex": "2f0a206f0010226f0008222f000c2010b0af0014651cb28064022001428145f01800139218005281b28065f27001245f4e752f002f2f001c4eb900000000508f428060ea",
+   "kind": "text",
+   "name": ".text.dk_ui_style_load.ui-components",
+   "size": 68
+  },
+  {
+   "align": 1,
+   "hex": "706172616d5f726f775f7374796c6500",
+   "kind": "data",
+   "name": ".rodata.dk_ui_row_style_resolve.str1.1.ui-components",
+   "size": 16
+  },
+  {
+   "align": 2,
+   "hex": "206f0004720c202f000820817211214100047213214100084a80671e4879000000004878000c2f004878000c2f084eb9000000004fef00144e75700160fa",
+   "kind": "text",
+   "name": ".text.dk_ui_row_style_resolve.ui-components",
+   "size": 62
+  },
+  {
+   "align": 2,
+   "hex": "4e56ffbc2d6e000cffcc48d71c0448780018486effd0240e0682ffffffe82f0249f90000000042aeffe4246e000842aeffd0266e001042aeffd442aeffd842aeffdc42aeffe04e94487800182f022f0b4e944fef0018226a00204a89671a2d4b00102d6effcc000c2d6a001c00084cee1c04ffbc4e5e4ed1202a00047418222effcc226a00084c001800b4806402701891c8d3c1b088660a4cee1c04ffbc4e5e4e7545f1880017928800528860e6",
+   "kind": "text",
+   "name": ".text.browser_list_item.ui-components",
+   "size": 174
+  },
+  {
+   "align": 2,
+   "hex": "4fefffd048d75c0c246f0044266f00482c6f0034242f003c429242934aae0018670c49f900000000b4af0040630a4cd75c0c4fef00304e75486f00182f022f2f00404e94202f00384fef000c4a806640222f0018262f00284a81670c206e00182f012f0e4e90508f2212b0816f02220024814a836720206e00182f032f0e4e90508f2213b0816f0222002681528260984283428060d2428060e8",
+   "kind": "text",
+   "name": ".text.browser_list_widths.ui-components",
+   "size": 154
+  },
+  {
+   "align": 2,
+   "hex": "2f032f02206f000c4280226f001024094482b480670c1231080067067620b680660c420111810800241f261f4e7511810800528060dc",
+   "kind": "text",
+   "name": ".text.dk_text_append.constprop.0.ui-components",
+   "size": 54
+  },
+  {
+   "align": 2,
+   "hex": "4fefffcc48d7401c2c6f0044206f00404a8e670000b44282203c811c9dc54a88660000c04aae0018671eb4ae001c6606b0ae00206720429642ae000442ae000842ae000c42ae001478012d4400182d42001c2d400020226f003826112f08280f0684000000172f044eb9000000002f032f002f042f2f00502f2f00504eb90000000026004eb9000000004fef001c222e00144a816706220092ae001078012d4000102d44001420010c8100010000630470014840d0ae000c204253882d40000c0c80000000956e244cd7401c4fef00344e7573815282b380223c010001934c0108001230280066ea6000ff3a0680ffffff6a2d40000cb6826d04429660c2222e00084a816f3052817808b8816d062d41000860124aae000457c142ae0008730144812d4100042216b2826d0422082c884a816c8c60c422164aae000466147801b8816d0842962d44000860da53812c8160d45281224293c12c81b3c36ec8720160ac",
+   "kind": "text",
+   "name": ".text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "size": 354
+  },
+  {
+   "align": 2,
+   "hex": "4fefffe448d70c3c246f00202a2f0024282f0028266f00302f6f002c00184a8a67000116206a000c4a886700010c4aaa0010670001044aaa0008670000fc24124a82670000f4262b000c538242a7202b000853802f002f0242a742a72f0a4e904fef00184a856720206a00284a8867182f2b001c2f2b001842a72f052f0a4e904fef0014262b00104a8467142f042f2b00142f032f0a206a00084e904fef00104aaf001867000092202b000853802f002f0242a742a72f0a206a00104e904fef00144aab002067704a826f6c7001b0ab00086c6442a742a742a742a72f0a206a00104e9042a72f0242a72f022f0a206a00104e904fef0024202b000853802e8042a72f0042a72f0a206a00104e90202b000853802f4200402f4200382f4a00342f4000442f40003c226a00104cef0c3c00144fef00304ed14cd70c3c4fef001c4e75",
+   "kind": "text",
+   "name": ".text.dk_selection_row_draw.ui-components",
+   "size": 322
+  },
+  {
+   "align": 2,
+   "hex": "4feffec048d77cfc246f0144202f014c242f0154222f01584aaf0148670001804a806700017a206f0150761f5388b6886500016c28020c82001000006f00016a781048442a010c81001000006f00016e7a104845d48295822e044487ce822f4700302c470c800010000063047010484024129484b0826c022400d28193812c0544862e2f0150cc812f46002c2c2a00049c852f460034be866c042f470034266a003c4a8b677099cc9bcd91c8226f014822318c0093c97e1f9e890f016724b1ef00306d10b1c26c0cb3ef002c6d06b3ef00346d0e2c0c2e0d42835287dd8328462a475289b3ef015066cc5288b1c066bc4a8c66044a8d671e200c220d42862e3c00ffffff204c224d928791866f04204622472e09df93b4af00306f000082202f002cb0af00346c762e2f003472209e80b2876700009c7001efa82c0053867e209eaf0034efae2e0276409e8eb6876c027e40206f0148428043f0ec0041ef0040220826195280c68620c3b08766f42245d3ea0038206a00302f092244d3ea00344871e8002f2f01582f072f012f08206800244e90ddc74fef0018bdc26da84cd77cfc4fef01404e750c82ffefffff6e00fe94283cfff000006000fe8a0c81ffefffff6e00fe902a3cfff000006000fe867cff6000ff6a",
+   "kind": "text",
+   "name": ".text.dk_sub_blit.ui-components",
+   "size": 470
+  },
+  {
+   "align": 2,
+   "hex": "206f0008222f000c4a88673e2268000c4a89673630280004673071c0b2806504220053812f2f00142f2f001471a800012f0071902f00c0c148710c002f2f00184eb9000000004fef00184e75",
+   "kind": "text",
+   "name": ".text.dk_sub_glyph.ui-components",
+   "size": 76
+  },
+  {
+   "align": 2,
+   "hex": "598f487800284879000000002f082f48000c4eb900000000206f000c70082140000470072140000870012140000c200842a8001442a8002042a800244fef00104e75",
+   "kind": "text",
+   "name": ".text.dk_selection_row_style_stock_compact.ui-components",
+   "size": 66
+  },
+  {
+   "align": 2,
+   "hex": "4fefffb848d77cfc246f0050282f004c2044266f00542012286f00582a6f005c2c6f00602c102a2800040c80001000006f0001ec70104840248020130c80001000006f0001ee70104840268020140c80001000006f0001f070104840288020150c80001000006f0001f2701048402a8020122214b2806c042481288020132255b3c06c0626892a80224020142f40003c5bc149c12f4100382f4900445bc249c22f4200402e122053220982806b0001dcbc876f0001d6ba886f0001d0bc806e0001ae72ffd2865bc049c024074a876c02428226025bc249c29283918242827601d681d5802f4200302f430034b3c56d00018a76ffd6855bc249c220084a886c02428022005bc049c02f2f00342f2f00349681958042807201d283d1822f012f002f48003c4eb9000000004fef00102f4000302f410034206f002c4a8e6700008e22442c69003c4a8e67000082202f0038222f003c26075bc249c29283918226085bc249c22f4000382f41003c202f0040222f0044928391822401220042835282d3832f022f0142807201242f0040d2af0044d1822f012f004eb9000000004fef0010262f003092af0034918394824a8191826f184282263c00ffffff968195806c084280223c00ffffffd396262f003086af0034670000b04a926c0242924a936c024293bc946e0453862886ba956e0453852a852044202800343c7c0001d19220280034d19422280038d39328280038d995200e4cd77cfc4fef00484e750c80ffefffff6e00fe12203cfff000006000fe080c80ffefffff6e00fe10203cfff000006000fe060c80ffefffff6e00fe0e203cfff000006000fe040c80ffefffff6e00fe0c203cfff000006000fe02202f0038222f003c6000fe52242f0040262f00446000fe769dce60884a8e6784428242832f4200302f4300346000fea4",
+   "kind": "text",
+   "name": ".text.dk_sub_clip.ui-components",
+   "size": 670
+  },
+  {
+   "align": 2,
+   "hex": "4e5600004aae001c56c0710044802f00486e0018486e0014486e0010486e000c2f2e00084eb9000000004fef00184a806728226e0008206900302f2e001c2f2e00182f2e00142f2e00102f2e000c2f082068000c4e904fef00184e5e4e75",
+   "kind": "text",
+   "name": ".text.dk_sub_fill_rect.ui-components",
+   "size": 94
+  },
+  {
+   "align": 2,
+   "hex": "4fefffe448d704fc2a2f00242c2f0020262f0028282f002c242f00302e2f00340c85001000006f0000c07a1048450c83001000006f0000c6761048430c84001000006f0000cc781048440c82001000006f0000d274104842ba846e06200428052a00b6826e062002240326002f072f022f052f022f042f0645f9000000004e924fef0018b6826f0000b02f072f032f052f032f042f064e924fef00182003908253804a80670000922f0753832f032f0452822f022f042f064e924fef0018ba846f762f4700342f4300302f45002c2f4200282f4500242f4600204cd704fc4fef001c4ef9000000000c85ffefffff6e00ff3e2a3cfff000006000ff340c83ffefffff6e00ff38263cfff000006000ff2e0c84ffefffff6e00ff32283cfff000006000ff280c82ffefffff6e00ff2c243cfff000006000ff224cd704fc4fef001c4e75",
+   "kind": "text",
+   "name": ".text.dk_sub_frame_rect.ui-components",
+   "size": 322
+  },
+  {
+   "align": 2,
+   "hex": "4e56000048780001486e0018486e0014486e0010486e000c2f2e00084eb9000000004fef00184a806724226e0008206900302f2e00182f2e00142f2e00102f2e000c2f08206800104e904fef00144e5e4e75",
+   "kind": "text",
+   "name": ".text.dk_sub_invert_rect.ui-components",
+   "size": 82
+  },
+  {
+   "align": 2,
+   "hex": "4e56ff9c48d73cfc266e0018246e00084a8b670001122d52ffd6428310333800670c1d8038df52837020b08366ee42012a431d8138df4aaa003c660000f62a2e00100c85001000006f0000f27a1048454a83670001d47401b4ae0014660000f27c02206a003078012f2e00142f082068002c4e90508f226a00042e097201204a2d41ffc62848222c0038206800304a815fc2d28922680004b3c15fc1750244827301c5aeffc64481c881223c00000000b2a8000c67ce4a876e00009c7cff74ff2d46ffca428442804281b28d66000176528272ffb2aeffca660001924281206a003c4a88670a90814a806f04d1a8000470ffb0aeffca672e4201206a0030daaa00381d8128df242effca487628df2f2e00142f05d8aa00342f042f082068001c4e904fef00144cee3cfcff9c4e5e4e75528d4a33d80066f86000ff040c85ffefffff6e00ff0c2a3cfff000006000ff027c016000ff0ebe856f00ff62d0854a806f00ff5adc854a866c084aaeffc6670000c6b0876f064a84670000b02e2e000c0c87001000006f767e10484772ff428674ff42802d41ffca428441eeffdf2d46ffc62840528612306800226a0030d9c71d41ffdb4201118168002f082f2e00142f09226900202d48ffd24e91122effdb4fef000c206effd2118168004a8c6d302247d3c0b3eeffd66e2674ffb4aeffca672a242effc6bc8366a46000feca0c87ffefffff6e862e3cfff000006000ff7e72ffb2aeffca67de6000feac242effc6280c2d42ffca60ce42847cff74ff2d46ffca6000fe9272ff428474ff2d41ffca6000fe84773318007c20bc836702528052816000fe76773388007c20bc83670252815288b1c26dee6000fe74206effca428160f0",
+   "kind": "text",
+   "name": ".text.dk_sub_text_in.ui-components",
+   "size": 628
+  },
+  {
+   "align": 2,
+   "hex": "2f2f001042a72f2f00142f2f00142f2f00144eb9000000004fef00144e75",
+   "kind": "text",
+   "name": ".text.dk_sub_text.ui-components",
+   "size": 30
+  },
+  {
+   "align": 2,
+   "hex": "2f0a2f02206f000c4a8866084280241f245f4e7524104a826ff293c9223c811c9dc54aaf00106628202800184a8067deb3e8001c66d6b2a8002066d0200260ce71805289b181203c010001934c001800246f00101032980066e660cc",
+   "kind": "text",
+   "name": ".text.dk_scroll_text_offset.ui-components",
+   "size": 92
+  },
+  {
+   "align": 2,
+   "hex": "4fefffdc2f0e2f0a246f00302c6f00344aaa000867524a8e674e2f0e2f2f003c4eb900000000508f220ed08e2041b081670652814a1066f42f084def000f2f0e4eb9000000002f122f002f0e42a72f0a4eb9000000002f0e42a742a7206a00082f0a4e904fef002c245f2c5f4fef00244e75",
+   "kind": "text",
+   "name": ".text.dk_scroll_text_draw.ui-components",
+   "size": 114
+  },
+  {
+   "align": 1,
+   "hex": "63616e7661735f7375625f6f75740063616e7661735f7375625f706172656e7400",
+   "kind": "data",
+   "name": ".rodata.dk_canvas_sub_counted_into.str1.1.ui-components",
+   "size": 33
+  },
+  {
+   "align": 2,
+   "hex": "4feffff048d7040c246f0014206f0018262f001c242f0020202f00282f6f002c000c4a8a661c4cd7040c203c0000000042af00182f4000144fef00104ef9000000004a88661c42a74879000000004eb900000000508f41f900000000428142806022222f00240c81001000006f0000b4721048414a806de60c80001000006f04701048402481223c0000000025400004203c0000000025410008223c000000002540000c203c0000000025410010223c0000000025400014203c0000000025410018223c000000002540001c203c0000000025410020223c0000000025400024203c00000000254100282540002c254800300c83001000006f3470104840254000340c82001000006f367010484025400038256f000c003c4cd7040c4fef00104e754a816c00ff4e42816000ff4820030c83ffefffff6ec6203cfff0000060be20020c82ffefffff6ec4203cfff0000060bc",
+   "kind": "text",
+   "name": ".text.dk_canvas_sub_counted_into.ui-components",
+   "size": 338
+  },
+  {
+   "align": 2,
+   "hex": "206f00084a886734203c00000000b0a8000c66282028003c2f002f2f001c2f2f001c2f2f001c2f2f001c2f082f2f001c4eb9000000004fef001c4e75428060d8",
+   "kind": "text",
+   "name": ".text.dk_canvas_sub_into.ui-components",
+   "size": 64
+  },
+  {
+   "align": 2,
+   "hex": "4fefffc02f0e2f022f2f005c2f2f005c2c482f2f005c2f2f005c2f2f005c240f06820000001c2f024eb900000000487800402f022f0e4eb9000000004fef0024241f200e2c5f4fef00404e75",
+   "kind": "text",
+   "name": ".text.dk_canvas_sub.ui-components",
+   "size": 76
+  },
+  {
+   "align": 2,
+   "hex": "4fefffa848d74c1c2c6f005c4a8e677e2416282e0004262f00604a836c024283200290832f0453804a806c0242802f0042a742a72f0e41ef002c45f9000000004e9248780040486f00302f2f008047f9000000004e934fef00202002b6826c0220032f042f0042a794802f022f0e41ef002c4e9248780040486f00302f2f00844e934cef4c1c00204fef00784e75428242846082",
+   "kind": "text",
+   "name": ".text.dk_layout_list_area_w.ui-components",
+   "size": 148
+  },
+  {
+   "align": 2,
+   "hex": "4fefff88206f007c226f008048d77cfc206800044283266f0084284b2f480034206f007c22105bc049c0b3c3662628002c414a806c0442849dce428642874283428545ef0038b3c366464cd77cfc4fef00784e754a94662c206c00044a886c0291c82a085bc449c4928591845283b3c363182a2c00085bc449c49285918449ec000c60a64284428560de4284428560ea7001b09367000096202b00044a806c02428024005bc149c128412a424281243c7fffffff2f2f0034200320472f0ded8842a7948793866c06207c7fffffff2f082f2f008c2f4000442f490040204a52834eb900000000487800402f0a202f004c206f00a4487008004eb9000000004fef0020226f002cb3c36338202b00084a806c02428022005bc049c0240cd28dd18247eb000cde81dd806000ff1c4a85660a28442a4e7a016000ff7499cc9bcd6000ff6c4280428160d2",
+   "kind": "text",
+   "name": ".text.dk_layout_row_columns.ui-components",
+   "size": 328
+  },
+  {
+   "align": 1,
+   "hex": "4900",
+   "kind": "data",
+   "name": ".rodata.dk_search_bar_value_box.str1.1.ui-components",
+   "size": 2
+  },
+  {
+   "align": 2,
+   "hex": "4fefffc448d74c1c2c6f00402808266f004445f9000000004a8e67064aae0018661e42a742a742a742a742a720444e924fef001420044cd74c1c4fef003c4e752f2b001c260f06830000001e2f034eb90000000048780001487900000000487800212f002f034eb900000000242b000c2f032f0e206e00184e904fef00202ebc000000002f0e206e0018d4804e902616508f9480202b00204a8067102f002f0e206e00184e90508f52809680202e0004222b0010b28064169081b4836c1496822f002f032f012f022f0e6000ff60428060e8428360ea",
+   "kind": "text",
+   "name": ".text.dk_search_bar_value_box.ui-components",
+   "size": 214
+  },
+  {
+   "align": 2,
+   "hex": "4fefffdc2f480020206f003048d70cfc246f00282668000c2a2800144aaf002c670000a0282800104a8a6700009c22124280262a0004428220450c85001000006f000092207c001000002e085bc649c6204622472e08968995876a04428242832f0320440c84001000006f7c207c0010000026085bc249c220422243240bb7fc001000006f747410484226025bc249c22c08d689d586928391826a04428042812f012f052f042f0a206f00344eb9000000004cef0cfc0014202f00344fef00384e75280b6000ff6242804281428242836000ff660c85ffefffff6e00ff6e207cfff000006000ff640c84ffefffff6e82207cfff000006000ff7ab7fcffefffff6e88243cfff000006080",
+   "kind": "text",
+   "name": ".text.dk_column_row_room.isra.0.ui-components",
+   "size": 266
+  },
+  {
+   "align": 2,
+   "hex": "4fefffe02f0e2f02202f00342c6f002c4a80676a4aae000867644aae0018675e4878001f2f004878001f42a7240f0682000000182f024eb9000000002f162f002f0242a72f0e4eb9000000004fef00284a80672a206e00182f022f0e4e902f022f2f003c2216928022016a025281206e0008e2812f012f0e4e904fef0018241f2c5f4fef00204e75",
+   "kind": "text",
+   "name": ".text.dk_param_text.ui-components",
+   "size": 136
+  },
+  {
+   "align": 2,
+   "hex": "4fefff1848d77c7c2c6f00ec246f00f0242f00f4266f00fc286f01004a8e670000944a8a6700008e2f2c00042f1642a742a72f0e260f06830000003c2043280f4bf90000000006840000007c4e95487800402f032f044eb9000000004fef0020202a001c7202b2806600008c4aae000c6742262c000474045383487800017a1442a72f0242a72f022f0e206e000c4e90487800012f032f022f032f022f0e5482206e000c4e904fef0030ba8266cc7401b4836d0a4cd77c7c4fef00e84e75487800012f02487800032f02487800032f0e206e000c4e90487800012f02487800132f02487800132f0e5482206e000c4e904fef003060ba53804a806600014a206e000c4a88670000ee48780001487800034878000d48780003487800092f0e4e9048780001487800064878000848780004487800082f0e206e000c4e904fef003048780001487800064878000e487800044878000e2f0e206e000c4e9048780001487800074878000f48780007487800072f0e206e000c4e904fef0030487800014878000b4878000748780008487800072f0e206e000c4e90487800014878000b4878000f487800084878000f2f0e206e000c4e904fef0030487800014878000c4878000f4878000c487800072f0e206e000c4e90487800014878000a4878000b487800094878000b2f0e206e000c4e904fef00304aaa00186708202a00044a80660220122f002f2c00082f0e4eb9000000004fef000c4aaa00186700fe98206e00104a886700fe8e2c2e000453862f06201653802f0042a742a72f0e4e904fef00146000fe704a82670e2f2f00f82f0420424e90508f609c242a00084a826756266e00284a8b678c2f2a00142f2a00102f2a000c2f024eb9000000004fef0010204277a80001222c0004928322016a025281e2812f0177902216928322016a025281e2812f012f002f022f0e4e934fef00146000ff404aaf00906700ff384a8b6700ff32222a00105bc049c0262a00145bc249c2204022412208968995819a854a8395856e0442827601222a000c5bc049c02c08928991866a04428042812a002c019c839b826f04200222034878007f7c1f42a72f012f004eb9000000004fef00102f032a022f022040224122032002edade289e28024082609d2857a7fd681d5802f032f024eb9000000004fef00102601ba816402767f7393242f00687bab0001202f006c94816b48e28290856b54e2802f052f012f002f022f0441ef00bc4e954878007f42a72f032f0b4eb9000000004fef00102f2f00f42f2f00f42f002f0b2f04206f00b84e904fef00286000fe44307c000191c224086a025282e282448260a8327c000193c020096a025280e2804480609c",
+   "kind": "text",
+   "name": ".text.dk_param_cell_draw_resolved.ui-components",
+   "size": 982
+  },
+  {
+   "align": 2,
+   "hex": "4feffff42f0e2f2f00284def00082f0e4eb900000000508f4a8067202f0e2f2f00282f2f00282f2f00282f2f00282f2f00284eb9000000004fef00182c5f4fef000c4e75",
+   "kind": "text",
+   "name": ".text.dk_param_cell_draw_picture.ui-components",
+   "size": 68
+  },
+  {
+   "align": 2,
+   "hex": "2f2f00102f2f001042a742a72f2f00182f2f00184eb9000000004fef00184e75",
+   "kind": "text",
+   "name": ".text.dk_param_cell_draw.ui-components",
+   "size": 32
+  },
+  {
+   "align": 2,
+   "hex": "4fefff9048d74cfc2f2f0084280f0684000000282f044eb900000000508f4a8066624cd74cfc4fef00704e7542867e1048474878001a4878001942a720039e839d826c04701048402f002f2f008420454e922f042f2f0098200e42a7eb8842a7206f009c48700800428006830000001ad5802f054e93528e4fef002cbdef007c66aa609e2a0f9dce4282428306850000003045f90000000047f90000000060dc",
+   "kind": "text",
+   "name": ".text.dk_param_row_draw.ui-components",
+   "size": 160
+  },
+  {
+   "align": 1,
+   "hex": "706172616d5f706167655f7374796c6500",
+   "kind": "data",
+   "name": ".rodata.dk_param_page_draw.str1.1.ui-components",
+   "size": 17
+  },
+  {
+   "align": 2,
+   "hex": "4feffef048d77cfc246f0114262f01244a8a670000e4240f06820000007c487800144879000000002f0247f9000000004e934fef000c4a83670000c8700472027cff2f4000802f4100842f46008842af008c487900000000487800142f03487800142f024eb9000000004fef00144a8067000086242f0080262f00842a2f00882c2f008c2f2f0128280f0684000000742f044eb900000000508f4a80675a4a8267562e2a00049e862f07201290852f002f062f052f0a2c0f06860000004420462a0f45f9000000000685000000a44e924c023800487800402f062f054e934fef00209dce47f9000000004bef00d049f900000000bdc366164cd77cfc4fef01104e7542867aff760274046000ff78200e4c4200064c4200002f46002c4878001b42a72f0042a74e934fef00104878001a4878001942867e1048472040224120082209928791866f04204622472f094878001a42a72f2f004042a74e934fef001042867e1048472040224120082209928791866f04204622472f092f05204d4e924fef0014bdef011c6422200eeb88d0af01182f042f2f012442a742a72f002f0d4e94528e4fef00186000ff4a203c0000000060de",
+   "kind": "text",
+   "name": ".text.dk_param_page_draw.ui-components",
+   "size": 436
+  },
+  {
+   "align": 1,
+   "hex": "62726f777365725f766965770062726f777365725f6974656d0062726f777365725f6c6973745f7374796c6500",
+   "kind": "data",
+   "name": ".rodata.dk_browser_list_resolve.str1.1.ui-components",
+   "size": 45
+  },
+  {
+   "align": 2,
+   "hex": "4e56ff28206e000c70242f0a2f02746c208070182140000442a8000842a8000c42a8001042a8001442a8001842a8001c42a8002041eeff4c4eb90000000048780010487900000000486eff7445f9000000004e9248780010487900000000486eff844e922d42ff2874142d42ff3074052d42ff387404700d2d40ff2c70012d42ff4074062d40ff3470222d42ff482d42ff502d42ff5474014878006c2d40ff3c70012d42ff90486eff282d40ff447002240e0682ffffff942f022d40ff584e924fef00244878006c2f022f2e00144e924879000000004878002445f9000000002f2e0008487800242f2e000c4e924fef00204a806726206e000c4aa800206628222800047417b481651e2f014879000000004eb900000000508f4280242eff20246eff244e5e4e754aae001067ee4879000000004878006c2f2e00104878006c2f2e00144e924fef001460d0",
+   "kind": "text",
+   "name": ".text.dk_browser_list_resolve.ui-components",
+   "size": 332
+  },
+  {
+   "align": 2,
+   "hex": "4e56fdc8202e000c48d7041c246e00084a8a6700012a4a80670001244aae00106700011c486eff942f2e0014280e0684fffffe302f042f004eb9000000004fef00104a80670000f84aaefe3866084aaefe50670000ea242efe3c4a82670000e0486efe94260e0683fffffe542f032f2efff42f0a4eb90000000045eefdd82f2eff9c202effa0204a222efe5492802f012f2eff982f002f034eb9000000004fef0024068300000080487800402f0a2f0345f9000000004e924fef000c202efe40b082650420025380486efe182f002f044eb9000000004fef000c4aaeffec675e222effe8242efed894812f02202effe0242efed494802f022f012f002f03260e0683ffffff542043240e0682ffffff14282efe1c4eb900000000487800402f032f024e924fef001c2eae00102f04487800012f024eb9000000004fef00104cee041cfdc84e5e4e75",
+   "kind": "text",
+   "name": ".text.dk_browser_list_advance.ui-components",
+   "size": 328
+  },
+  {
+   "align": 1,
+   "hex": "7363726f6c6c6261725f7374796c6500",
+   "kind": "data",
+   "name": ".rodata.dk_scrollbar_draw.str1.1.ui-components",
+   "size": 16
+  },
+  {
+   "align": 2,
+   "hex": "4fefffac48d77cfc2c6f0058286f0060262f0064242f00684a8e6700010a4aae000c670001024aae0014670000fa45ef0044487800104879000000002f0a4eb9000000004fef000c4a82670000e4700572032f4000482f41004c42af0050487900000000487800102f02487800102f0a4eb9000000004fef00144a80670000a8242f0048222f004c202f0050246e0004b28a6e0000924a8a6f00008cb9c365064a806700008242a747eaffff53822f0b2f0242a742a72f0e3a7c0001206e000c4e904fef0018b48d6e702a6e000cb9c3650000a242a72f0b2f0242a742a72f0e4e954878000142a72f0242a742a72f0e206e000c4e904fef0030487800012f0b42a742a742a72f0e206e000c4e90487800012f0b2f0242a72f022f0e206e000c4e904fef00304cd77cfc4fef00544e754280720374056000ff54200d72014680c081b5c06e06528d6000ff7c48780001220b92802f012f0d2f012f0d2f0e206e000c2f4000504e90202f005054804fef001860ce2003e2882a032e0a42af003c42862f4000404284968cb6af005c6304262f005c2f072f062f0342a743f9000000002f4900484e914fef001041f9000000002f40002c2f4100302f052f04202f0044222f0048262f0034d2af0038d1832f012f002f4800444e904fef00102f072f062f0c42a726412601226f00484e914fef000c2e852f04282f00442a2f0048da81d9802f052f04206f00444e904fef001020414a816604307c00022008d08bb08a6304204a91cb45f0b8ff42a72f0a2f022f0342a72f0e4e95487800012f0a2f022f0342a72f0e206e00146000fed2",
+   "kind": "text",
+   "name": ".text.dk_scrollbar_draw.ui-components",
+   "size": 592
+  },
+  {
+   "align": 1,
+   "hex": "7469746c655f6261725f7374796c6500",
+   "kind": "data",
+   "name": ".rodata.dk_title_bar_draw.str1.1.ui-components",
+   "size": 16
+  },
+  {
+   "align": 2,
+   "hex": "4fefff7c48d75cfc2c6f0088246f008c262f00904a8e670001ea4aae000c670001e24aae0010670001da4aae0008670001d2240f0682000000284878001c4879000000002f024eb9000000004fef000c4a83670001b8720170072f40002c70022f4100302f41003c72782f40003442af00382f4100404879000000004878001c2f034878001c2f024eb9000000004fef00144a806700016c262f002c2e2f0030282f00342c2f00382a2f003c286f004042a753832f03201653802f0042a742a7206e000c2f0e4e904fef00184a8a670000b84a8c6f72206e00184a88676a2f0a2f0e4e90508fb9c06c5e4878003f2f0a4878003f42a747ef00542f0b4eb9000000002f0c2f002f0b42a72f0e24004eb9000000004fef00284a322800662a7201b2806424b0826420323c2e2e5482204291c0d1ca3f4100447202b081660000e04200244b1f8018444a87672a206e00184a88672224166a0252822f0a2f0e4e90508f20006a025280e2822202e2809280b2846f0228012f0a2f06206e00082f042f0e4e904fef00102f03221653812f0142a7206e001042a72f0e4e904fef00144a85675e24167001b08264564a836f5242a742a742a742a742a72f0e5382206e000c4e9042a742a72f0242a72f022f0e206e000c4e904fef002c42972f0342a72f0342a72f0e206e000c4e9042a72f032f022f032f022f0e206e000c4e904fef00304cd75cfc4fef00844e75387c00787a01428678027e0176076000fe941798180052816000ff14",
+   "kind": "text",
+   "name": ".text.dk_title_bar_draw.ui-components",
+   "size": 552
+  },
+  {
+   "align": 1,
+   "hex": "73656c656374696f6e5f726f775f7374796c6500",
+   "kind": "data",
+   "name": ".rodata.dk_column_row_advance.str1.1.ui-components",
+   "size": 20
+  },
+  {
+   "align": 2,
+   "hex": "4feffd4448d7441c262f02c0246f02c42c6f02cc4a83670000d24aaf02c8670000ca7008b0aa0004650000c0240f06820000005420424eb9000000004a8e6722487900000000487800282f0e487800282f024eb9000000004fef00144a806700008a222a000442809dceb28e677c206a00087801b8b00800667a2f022f122f03240f0682000000202042260f4eb900000000487800402f020683000000882f034eb900000000240f0682000000d42f022f2a00082f2a00042f034eb9000000004fef0028200ee788206a000c2f2f02c82f300800200e2042ed8842a7487008004eb9000000004fef00104cd7441c4fef02bc4e7506800000000c528e6000ff6c",
+   "kind": "text",
+   "name": ".text.dk_column_row_advance.ui-components",
+   "size": 256
+  },
+  {
+   "align": 2,
+   "hex": "4feffd1048d77c3c246f02f4266f02f8262f03044a8a670001064aaa000c670000fe4aaa0010670000f64aaa0008670000ee4aaa0018670000e64a92670000e07008b0ab0004650000d6240f06820000008820424eb9000000004a836600009e2f0242a742a72f132f0a4eb9000000002f022f132f0a260f0683000000442043240f4eb9000000004fef00200682000000d0487800402f032f024eb9000000004def00fc42832f0e2f2b00082f2b00042f024eb9000000004fef001c222b00044280b2836662280f4282068400000067b4ab000465684aaf03006742242f009053822f02201253802f0042a742a7206a00102f0a4e904fef00146022487900000000487800282f03487800282f024eb9000000004fef00144a806600ff444cd77c3c4fef02f04e75206b00087401b4b00800679206800000000c528360842a02e78d206b000c203058004a806716b682661c2f2f02fc2f002f0e4eb9000000004fef000c52824dee00406000ff642f002f044eb9000000002f162f002f0442a72f0e4eb9000000004fef001c206b000c7002b0b0580466142a16206e00182f042f0e4e90508f220592806a0242812f0442a7206e00082f012f0e4e904fef001060a2",
+   "kind": "text",
+   "name": ".text.dk_column_row_draw.ui-components",
+   "size": 450
+  },
+  {
+   "align": 2,
+   "hex": "4e56ff98206e000c48d71c0c242e0014246e00184aa80014670000d8202a0030240e226e00080682ffffffdcd0802651220b2f2800042f0292802d41ffac4eb90000000042a7262a002c53832f03226e0008486bffff42a742a72069000c2d40ffb02f2e00084e904fef001c2eaeffac2f2effb02f0242a72f2e00084eb9000000002f02286e00082f2a0038206c00082f2a00302f2e00084e904fef00244a2effdc674a206c00182f022f0c4e90508f266a0030286e000841f30803225493cbb3c86f20202a00385680487800012f004869ffff2f002f082f0c206c000c4e904fef00184cee1c0cff984e5e4e75428060be4aaa001c670000b442aeffdc72012d6e0010ffe02d6a0018ffe42d50ffc442aeffc8700c76014c0108002d8308dc42b608e04a826700008a226a00202d8908e42001e78843f608002001528023680004ffc442a9ffc84a826728760c4c003800e78842b638dc2d8238e042b638e443f6080070022340ffc82001548023680010ffc443eeffc42d68000cffb4486a002442a742a7486effb441eeffdc2d40ffb82d48ffbc2d49ffc02f2e00084eb9000000004fef00146000ff3a42816000ff6493c96000ff78",
+   "kind": "text",
+   "name": ".text.browser_list_row.ui-components",
+   "size": 440
+  },
+  {
+   "align": 2,
+   "hex": "4e56fdd448d73cfc246e0008266e000c4a8a670000b2206a000c4a88670000a84aaa0008670000a028524a8c6700009a42a7202a000453802f00486cffff42a742a72f0a4e90280e0684ffffff002f04240e0682fffffec0226e00102f022f2900602f0a4eb9000000004fef00284aab000c670c4aab0008665a4aab00206654282b00144a84673e206a00184a886736266a0008222a00045d812f042f0a26016a025283242efec04e902f042202928022016a025281e2832f03e2812f012f0a4e934fef001899cc200c4cee3cfcfdd44e5e4e75206a002c4a886700023e42a72f0a4e90508f226e0010222900284a816f000236d0a9001091c822482600528890814a836ef4206e0010262a00042028001491c8b0836d000208202b000c4a806700020e246b001026005383b08a620224432c09b5c964022c0a968ab1c36402260849f18801226e00102a064869005c2f002f0c2f0a2f044eb9000000004fef00147010b08664027a102d43fdfc7010b0836408327c00102d49fdfc4a86670001ba486efe44486efe40486affff200a90852f002f0b2f024eb9000000004fef00182e2efe40282efe444a836736226efdfc486efe44486efe404871a800486a00012f0b2f024eb9000000004fef0018202efe40b0876f022e00202efe44b0846f022800260e7c014bf9000000000683fffffe68ba866400014a2c0e7a010686ffffffc0222efec0226e0010baaefdfc6300018c2029000c92802f2900082f012f2900042f002c0e0686fffffe002f022046280e4e95487800402f060684ffffff402f044eb9000000004fef001c2e832f0a2f0b4eb900000000266b001841eefe98242efe6c246efe702a2efe684eb90000000042aefe84206eff4c42aefe8870012d40fe8042aefe8c42aefe9042aefe944fef000c4a886700fe2e4aaeff506700fe264aaeff486700fe1e4aaeff586700fe164aaeff5c6700fe0e262eff404a836700fe04226eff444a896700fdfa42a74869ffff2e0353872f0742a742a72f044e904fef0018226e001070062d40fea02d69004cfea44a8a670000f04a12660002284280206eff582f0a2f042d40fe884e90508f600000da70066000fdc85288d0816000fdee93c991c86000fdec4283428695ca6000fe0a428442876000fe6a226e0010220653812f29002c2f2efec041e900284c10180041eeffc02029001090812f0042a72f024e952f03200a90862f002f0b4eb9000000004fef001c52862eae00102f042f072f03486effc04eb9000000004fef00146000fe582f29002c2f0141e90028200553804c1008002046d0a900142f0042a72f024e952f03487258002f0b4eb9000000004fef001c52852eae00102f042f072f032f064eb9000000004fef00146000fe1a42aefe88428043eefe482d49fe6448780006226e00102f0341eefe802d45fe487a022f29005042a72d48fe602f042046260e2d40fe902d4afe502d45fe542d45fe5c42aefe4c42aefe584e95487800400683ffffff802f062f0345f9000000004e924fef0020486efe9842a742a7486efe582f034eb900000000226e00102a2eff44222900549a812029004c2f052a2eff409a802f052f012f002a0e0685ffffffc02f0420454e954fef0028487800402f052f034e924fef000c226e00104aa90058660297cb4aaeff9c67544a8267502f022f0b4eb900000000508f2202d0822041b280670652814a1066f42f082f054eb9000000002f2eff802f002f05487800012f034eb9000000002f054878000142a7206eff9c42a72f034e904fef0030202eff4453802f002f0742a7206eff5042a72f044e904fef00146000fba070036000fdd8",
+   "kind": "text",
+   "name": ".text.dk_browser_list_draw_resolved.ui-components",
+   "size": 1328
+  },
+  {
+   "align": 2,
+   "hex": "4fefff6448d7400c2c6f00a0202f00a44a8e660c42804cd7400c4fef009c4e754a8067f0260f0683000000302f032f2f00ac240f0682000000142f022f004eb9000000004fef00104a8067c82f032f022f0e4eb9000000004fef000c60b8",
+   "kind": "text",
+   "name": ".text.dk_browser_list_draw.ui-components",
+   "size": 94
+  },
+  {
+   "align": 2,
+   "hex": "4fefff6448d7400c2c6f00ac4aaf00a0660e9dce200e4cd7400c4fef009c4e754a8e67ee260f0683000000302f032f2f00b4240f0682000000142f022f0e4eb9000000004fef00104a8067c62f0e2f2f00ac2f2f00ac4eb9000000002f4000282f032f022f2f00b44eb9000000004fef00182c404a80679c2f002f2f00ac2f2f00ac4eb9000000004fef000c6086",
+   "kind": "text",
+   "name": ".text.dk_focus_list_draw.ui-components",
+   "size": 142
+  },
+  {
+   "align": 1,
+   "hex": "736964655f70616e656c5f7374796c6500",
+   "kind": "data",
+   "name": ".rodata.dk_side_panel_draw.str1.1.ui-components",
+   "size": 17
+  },
+  {
+   "align": 2,
+   "hex": "4e56fd7c48d73cfc246e000c2a2e00104aae000867044a8a661242aefdc44cee3cfcfd7c202efdc44e5e4e75226e00084aa9000c67e44aa9000867de2d51fdc44aaefdc467d841eeff784eb90000000048780010487900000000486effa047f9000000004e9348780050280e0684ffffff602f0470502d40ff60702c2d40ff64703d2d40ff6870042d40ff6c70012d40ff707002240e0682ffffffb02f022d40ff744e93487800502f022f044e934fef0024242effcc262effd42a6effdc4a85670000f8702c2d40ff64703d4879000000002d40ff687004487800502d40ff6c70012f052d40ff707002487800502d40ff7470052f042d42ff7c2d43ff842d4dff8c2d40ffa44eb9000000004fef00144a806700ff06242eff7c262eff842a6eff8c2d6eff64fda82d6eff68fdb82d6eff6cfdb42d6eff70fdac2d6eff74fdbc2d6effa4fdc0266e00082c2a00042a2b00042805225353842e12206b000c4a86660000884a87677e2c0974ff5386487800012f042f0642a72f062602d6862f2e00084e9042a7226e00082f042f0342a72069000c2f032f2e00084e904fef002c2e862f032f022f062f2e00084eb9000000004fef00146000fe62327c000470052d40fdc070022d40fdbc70012d49fdb4327c002c2d40fdac703d2d40fdb82d49fda86000ff62740160844a87660001b4226efdb4202efda842a72f04487108ff42a742a7266efdac2f2e0008d7eefda84e902c2efda84fef001842aefdb048780001226e00082f042f0b42a72069000c2f0b2f2e00084e904fef0018220b4a8766000194528170012f012f0b2f002f0b2f2e00084eb9000000004fef00144a826f00017c28054c424804266a000c2f052f0642a72f2efdb02c0e0686fffffde020462a0e2d4bfdd42d44fdc42f2e00084eb900000000487800402f060685fffffea02f054eb9000000004fef0020b88b6500013242852e2a000c2d6efea0fdcc48780028486eff782c0e0686fffffe6c2f0647f9000000009e852d42ff7c2d43ff842d4dff8c4e93487800342f0649eeffb043ed00022d49fdd822435a892d49fdc82f0c2d42fe702d43fe782d4dfe802d43fe942d6efdd8fe982d6efdc8fe9c4e93487800342f0c2f064e934fef0024b88764022e04de852d47fddc2c0599cc47eefe23bcaefddc660000d0b8aefdd46400fccc486effa02f2a000c2f042f05486eff202d42ff7c2d43ff842d4dff8c2d6efda8ff642d6efdb8ff682d6efdb4ff6c2d6efdacff702d6efdbcff742d6efdc0ffa44eb9000000004fef00146000fc7e200990aefdb842a72f044869ffff2d40fdb02640538b42a790aefdb497eefdac2f002f2e00084e902c2efdb84fef00186000fe4a538170ff6000fe6c42846000fe88486eff20486efee02f2efdc02f054eb9000000004fef0010202a00142e2a000c2a072d6efee0fdcc9a84b0856400feae2a006000fea82f022f2efdcc2f0c2f2efdb041eeffb02f2e00084eb9000000004fef0014206a00084a88670420706c00222efdcc92aefdbc4aaa0010670000b87005bcaa001857c72f0892802f0b2d41fdd04eb9000000002f2efdd0220e0681ffffffb02f002f0b42a72f012d41fda44eb9000000007f074fef001c206a0010222efda444874a8867761030680048780028486efe6c486efe442d42fe702d43fe782d4dfe801d40fdd04eb9000000002d43fe5c226efdc82d6efdd8fe604fef000c2d49fe542d49fe504a2efdd0672c203c00000000486efe442f072f0b2f00486effb04eb9000000004fef00145286d9c26000fe3c42806000ff48428060d6486eff782f072f0b42a72d42ff7c2d43ff842d4dff8c2f012d6efda8ff642d6efdb8ff682d6efdb4ff6c2d6efdacff702d6efdbcff742d6efdc0ffa460a6",
+   "kind": "text",
+   "name": ".text.dk_side_panel_draw.ui-components",
+   "size": 1362
+  },
+  {
+   "align": 1,
+   "hex": "7365617263685f6261725f7374796c65002200",
+   "kind": "data",
+   "name": ".rodata.dk_search_bar_draw.str1.1.ui-components",
+   "size": 19
+  },
+  {
+   "align": 2,
+   "hex": "4fefffa448d7441c2c6f0060242f00684a8e670000f84aae000c670000f04aae0008670000e84aae0018670000e0260f06830000003820434eb9000000004a826722487900000000487800242f02487800242f034eb9000000004fef00144a80670000aa2f032f0e4eb9000000002f2f005c240f0682000000232f024eb90000000045f900000000282f00604fef00104a84671848780001487900000000487800202f002f024e924fef0014222f004c4a816c0242814a84675c307c001f2f012f2f00682f082f002f024e924fef00144a84671848780001487900000000487800202f002f024e924fef00142f022f2f004c206e00082f2f004c2f0e4e902f032f0e4eb9000000004fef00184cd7441c4fef005c4e75307c002060a2",
+   "kind": "text",
+   "name": ".text.dk_search_bar_draw.ui-components",
+   "size": 284
+  },
+  {
+   "align": 2,
+   "hex": "4fefff4c48d7401c2c6f00b8262f00c44a8e67644aae000c675e4aae000867584aae00186752240f06820000005020424eb9000000004a836720487900000000487800242f03487800242f024eb9000000004fef00144a80671e4aaf00c067064aaf0068671c2f022f2f00c02f0e4eb9000000004fef000c4cd7401c4fef00b44e752f022f0e4eb9000000002f2f00742f2f006c206e00082f2f006c2f0e4e902f022f0e280f0684000000302044260f4eb9000000004fef0020068300000094487800402f042f034eb9000000002f2f00cc2f2f00cc2f034eb9000000002f022f0e4eb9000000004fef0020608a",
+   "kind": "text",
+   "name": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "size": 238
+  },
+  {
+   "align": 2,
+   "hex": "4fefff5c2f0e2f022c6f00b04a8e670000824aae0018677a240f06820000004820424eb9000000004aaf00bc6722487900000000487800242f2f00c4487800242f024eb9000000004fef00144a8067424aaf0060663c2f022f0e4def0010204e240f4eb900000000487800402f0e0682000000742f024eb9000000002f2f00cc2f2f00cc42a72f024eb9000000004fef0024241f2c5f4fef00a44e75",
+   "kind": "text",
+   "name": ".text.dk_search_bar_advance.ui-components",
+   "size": 156
+  },
+  {
+   "align": 2,
+   "hex": "40000000200000004000000080000000",
+   "kind": "data",
+   "name": ".rodata.columns.0.ui-components",
+   "size": 16
+  },
+  {
+   "align": 2,
+   "hex": "040300000001000000000000000000000000000000000000",
+   "kind": "data",
+   "name": ".rodata.mark.1.ui-components",
+   "size": 24
+  },
+  {
+   "align": 2,
+   "hex": "0000000000000000000000000000000000000000000000000000000000000002",
+   "kind": "data",
+   "name": ".rodata.empty.2.ui-components",
+   "size": 32
+  },
+  {
+   "align": 2,
+   "hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "kind": "data",
+   "name": ".rodata.dk_sub_none.ui-components",
+   "size": 48
+  }
+ ],
+ "symbols": [
+  {
+   "global": false,
+   "name": ".sec..rodata.columns.0.ui-components",
+   "section": ".rodata.columns.0.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_browser_list_resolve.str1.1.ui-components",
+   "section": ".rodata.dk_browser_list_resolve.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_canvas_sub_counted_into.str1.1.ui-components",
+   "section": ".rodata.dk_canvas_sub_counted_into.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_column_row_advance.str1.1.ui-components",
+   "section": ".rodata.dk_column_row_advance.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_param_page_draw.str1.1.ui-components",
+   "section": ".rodata.dk_param_page_draw.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_scrollbar_draw.str1.1.ui-components",
+   "section": ".rodata.dk_scrollbar_draw.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_search_bar_draw.str1.1.ui-components",
+   "section": ".rodata.dk_search_bar_draw.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_search_bar_style_stock.str1.1.ui-components",
+   "section": ".rodata.dk_search_bar_style_stock.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_search_bar_value_box.str1.1.ui-components",
+   "section": ".rodata.dk_search_bar_value_box.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_side_panel_draw.str1.1.ui-components",
+   "section": ".rodata.dk_side_panel_draw.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_sub_none.ui-components",
+   "section": ".rodata.dk_sub_none.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_title_bar_draw.str1.1.ui-components",
+   "section": ".rodata.dk_title_bar_draw.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.dk_ui_row_style_resolve.str1.1.ui-components",
+   "section": ".rodata.dk_ui_row_style_resolve.str1.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.empty.2.ui-components",
+   "section": ".rodata.empty.2.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.mark.1.ui-components",
+   "section": ".rodata.mark.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.ui-components",
+   "section": ".rodata.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.browser_list_item.ui-components",
+   "section": ".text.browser_list_item.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.browser_list_row.ui-components",
+   "section": ".text.browser_list_row.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.browser_list_widths.ui-components",
+   "section": ".text.browser_list_widths.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_browser_list_draw_resolved.ui-components",
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_browser_list_resolve.ui-components",
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_canvas_sub.ui-components",
+   "section": ".text.dk_canvas_sub.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_canvas_sub_counted_into.ui-components",
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_canvas_sub_into.ui-components",
+   "section": ".text.dk_canvas_sub_into.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_column_row_draw.ui-components",
+   "section": ".text.dk_column_row_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_column_row_room.isra.0.ui-components",
+   "section": ".text.dk_column_row_room.isra.0.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_glyph_frame_at.ui-components",
+   "section": ".text.dk_glyph_frame_at.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_layout_list_area_w.ui-components",
+   "section": ".text.dk_layout_list_area_w.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_layout_row_columns.ui-components",
+   "section": ".text.dk_layout_row_columns.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_param_cell_draw_picture.ui-components",
+   "section": ".text.dk_param_cell_draw_picture.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_param_cell_draw_resolved.ui-components",
+   "section": ".text.dk_param_cell_draw_resolved.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_param_text.ui-components",
+   "section": ".text.dk_param_text.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "section": ".text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_scroll_text_draw.ui-components",
+   "section": ".text.dk_scroll_text_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_scroll_text_offset.ui-components",
+   "section": ".text.dk_scroll_text_offset.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_scrollbar_draw.ui-components",
+   "section": ".text.dk_scrollbar_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_search_bar_chrome.ui-components",
+   "section": ".text.dk_search_bar_chrome.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_search_bar_draw.ui-components",
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_search_bar_hint.ui-components",
+   "section": ".text.dk_search_bar_hint.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_search_bar_style_stock.ui-components",
+   "section": ".text.dk_search_bar_style_stock.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_search_bar_value_box.ui-components",
+   "section": ".text.dk_search_bar_value_box.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_selection_row_draw.ui-components",
+   "section": ".text.dk_selection_row_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_selection_row_style_stock_compact.ui-components",
+   "section": ".text.dk_selection_row_style_stock_compact.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_side_panel_tab.ui-components",
+   "section": ".text.dk_side_panel_tab.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_blit.ui-components",
+   "section": ".text.dk_sub_blit.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_clip.ui-components",
+   "section": ".text.dk_sub_clip.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_fill_rect.ui-components",
+   "section": ".text.dk_sub_fill_rect.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_frame_rect.ui-components",
+   "section": ".text.dk_sub_frame_rect.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_glyph.ui-components",
+   "section": ".text.dk_sub_glyph.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_invert_rect.ui-components",
+   "section": ".text.dk_sub_invert_rect.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_none_text_height_in.ui-components",
+   "section": ".text.dk_sub_none_text_height_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_none_text_width.ui-components",
+   "section": ".text.dk_sub_none_text_width.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_none_text_width_in.ui-components",
+   "section": ".text.dk_sub_none_text_width_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_text.ui-components",
+   "section": ".text.dk_sub_text.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_text_height_in.ui-components",
+   "section": ".text.dk_sub_text_height_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_text_in.ui-components",
+   "section": ".text.dk_sub_text_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_text_width.ui-components",
+   "section": ".text.dk_sub_text_width.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sub_text_width_in.ui-components",
+   "section": ".text.dk_sub_text_width_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_text_append.constprop.0.ui-components",
+   "section": ".text.dk_text_append.constprop.0.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_text_append.ui-components",
+   "section": ".text.dk_text_append.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_text_fit_in.ui-components",
+   "section": ".text.dk_text_fit_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_ui_row_style_resolve.ui-components",
+   "section": ".text.dk_ui_row_style_resolve.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_ui_style_load.ui-components",
+   "section": ".text.dk_ui_style_load.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "__divdi3",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "__muldi3",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "__udivdi3",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "browser_list_item.ui-components",
+   "section": ".text.browser_list_item.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "browser_list_row.ui-components",
+   "section": ".text.browser_list_row.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "browser_list_widths.ui-components",
+   "section": ".text.browser_list_widths.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "columns.0.ui-components",
+   "section": ".rodata.columns.0.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_browser_list_advance",
+   "section": ".text.dk_browser_list_advance.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_browser_list_draw",
+   "section": ".text.dk_browser_list_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_browser_list_draw_resolved",
+   "section": ".text.dk_browser_list_draw_resolved.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_browser_list_resolve",
+   "section": ".text.dk_browser_list_resolve.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_canvas_sub.ui-components",
+   "section": ".text.dk_canvas_sub.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_canvas_sub_counted_into",
+   "section": ".text.dk_canvas_sub_counted_into.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_canvas_sub_into",
+   "section": ".text.dk_canvas_sub_into.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_column_row_advance",
+   "section": ".text.dk_column_row_advance.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_column_row_draw",
+   "section": ".text.dk_column_row_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_column_row_room.isra.0.ui-components",
+   "section": ".text.dk_column_row_room.isra.0.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_focus_list_draw",
+   "section": ".text.dk_focus_list_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_focus_list_selected",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_focus_list_shown",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_glyph_frame_at.ui-components",
+   "section": ".text.dk_glyph_frame_at.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_layout_list_area_w.ui-components",
+   "section": ".text.dk_layout_list_area_w.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_layout_row_columns.ui-components",
+   "section": ".text.dk_layout_row_columns.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_param_cell_draw",
+   "section": ".text.dk_param_cell_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_param_cell_draw_picture",
+   "section": ".text.dk_param_cell_draw_picture.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_param_cell_draw_resolved",
+   "section": ".text.dk_param_cell_draw_resolved.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_param_page_draw",
+   "section": ".text.dk_param_page_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_param_row_draw",
+   "section": ".text.dk_param_row_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_param_text",
+   "section": ".text.dk_param_text.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_scroll_text_advance_in.constprop.0.ui-components",
+   "section": ".text.dk_scroll_text_advance_in.constprop.0.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_scroll_text_draw.ui-components",
+   "section": ".text.dk_scroll_text_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_scroll_text_offset.ui-components",
+   "section": ".text.dk_scroll_text_offset.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_scrollbar_draw",
+   "section": ".text.dk_scrollbar_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_search_bar_advance",
+   "section": ".text.dk_search_bar_advance.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_search_bar_chrome.ui-components",
+   "section": ".text.dk_search_bar_chrome.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_search_bar_draw",
+   "section": ".text.dk_search_bar_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_search_bar_draw_scrolling",
+   "section": ".text.dk_search_bar_draw_scrolling.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_search_bar_hint.ui-components",
+   "section": ".text.dk_search_bar_hint.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_search_bar_style_stock.ui-components",
+   "section": ".text.dk_search_bar_style_stock.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_search_bar_value_box.ui-components",
+   "section": ".text.dk_search_bar_value_box.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_selection_row_draw.ui-components",
+   "section": ".text.dk_selection_row_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_selection_row_style_stock_compact.ui-components",
+   "section": ".text.dk_selection_row_style_stock_compact.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_side_panel_draw",
+   "section": ".text.dk_side_panel_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_side_panel_tab.ui-components",
+   "section": ".text.dk_side_panel_tab.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_blit.ui-components",
+   "section": ".text.dk_sub_blit.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_clip.ui-components",
+   "section": ".text.dk_sub_clip.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_fill_rect.ui-components",
+   "section": ".text.dk_sub_fill_rect.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_frame_rect.ui-components",
+   "section": ".text.dk_sub_frame_rect.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_glyph.ui-components",
+   "section": ".text.dk_sub_glyph.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_invert_rect.ui-components",
+   "section": ".text.dk_sub_invert_rect.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_none.ui-components",
+   "section": ".rodata.dk_sub_none.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_none_text_height_in.ui-components",
+   "section": ".text.dk_sub_none_text_height_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_none_text_width.ui-components",
+   "section": ".text.dk_sub_none_text_width.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_none_text_width_in.ui-components",
+   "section": ".text.dk_sub_none_text_width_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_text.ui-components",
+   "section": ".text.dk_sub_text.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_text_height_in.ui-components",
+   "section": ".text.dk_sub_text_height_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_text_in.ui-components",
+   "section": ".text.dk_sub_text_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_text_width.ui-components",
+   "section": ".text.dk_sub_text_width.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_sub_text_width_in.ui-components",
+   "section": ".text.dk_sub_text_width_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_text_append.constprop.0.ui-components",
+   "section": ".text.dk_text_append.constprop.0.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_text_append.ui-components",
+   "section": ".text.dk_text_append.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_text_fit_in.ui-components",
+   "section": ".text.dk_text_fit_in.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_time_blocks",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_title_bar_draw",
+   "section": ".text.dk_title_bar_draw.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_ui_row_style_resolve.ui-components",
+   "section": ".text.dk_ui_row_style_resolve.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dk_ui_style_load.ui-components",
+   "section": ".text.dk_ui_style_load.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_ui_style_refused",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "empty.2.ui-components",
+   "section": ".rodata.empty.2.ui-components",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "mark.1.ui-components",
+   "section": ".rodata.mark.1.ui-components",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "memcpy",
+   "section": null,
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "4830",
+  "isa_check": "e8febc2ab77f5f579c4e312f76d5c8063160cbd78e3ffe3d2448d6e83fe7ccb8",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}
