@@ -256,10 +256,11 @@ static int32_t init(dk_module_ctx *ctx)
     list_items[4] = dk_browser_item_header("SYNTHS");
     list_items[5] = dk_browser_item_make("D", "BASS", 0, 0, 0);
     list_items[6] = dk_browser_item_make("E", "LEAD", 0, 0, 0);
-    r = dk_ui_settings_row(ui, "FOCUS PAGE", open_view, 0);
+    r = dk_ui_settings_row(ui, "FOCUS LIST", open_list, 0);
     if (r != DK_OK)
         return r;
-    r = dk_ui_settings_row(ui, "FOCUS LIST", open_list, 0);
+    /* FOCUS PAGE stays the last row: the device test walks to the last row of SETTINGS (a stock menu item's title is not readable), so a row added later goes before it */
+    r = dk_ui_settings_row(ui, "FOCUS PAGE", open_view, 0);
     if (r != DK_OK)
         return r;
     dk_host_register(0x0f, 1, command);
