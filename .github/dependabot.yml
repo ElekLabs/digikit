@@ -1,0 +1,81 @@
+# Dependabot: monthly version updates, grouped per ecosystem (minor and patch
+# together, majors one by one), and one grouped pull request for security
+# updates. Titles read `build(deps): ...` and pass commitlint.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      prefix-development: build
+      include: scope
+    groups:
+      npm-updates:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  # Every tracked Cargo.lock except tests/fixtures/** (test inputs, pinned on purpose).
+  - package-ecosystem: cargo
+    directories:
+      - "/"
+      - "/runtime/core/scenarios"
+      - "/runtime/core/src/rs"
+      - "/runtime/platform/input/src/rs"
+      - "/runtime/platform/ui/src/rs"
+      - "/services/fx/dks"
+      - "/services/lfo/dks"
+      - "/services/machines/dks"
+      - "/services/project/dks"
+      - "/services/samples/dks"
+      - "/services/sequencer/dks"
+      - "/services/shortcuts/dks"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      prefix-development: build
+      include: scope
+    groups:
+      cargo-updates:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      cargo-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      prefix-development: build
+      include: scope
+    groups:
+      uv-updates:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      uv-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      github-actions-updates:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]

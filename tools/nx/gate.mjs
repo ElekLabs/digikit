@@ -4,6 +4,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newTally, overlapOutcome, overlapPlan, runChain, runWithPrebuild, tallyLine } from './gate-overlap.mjs';
+import { parseGraph } from './heavy-tasks.mjs';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
@@ -12,6 +13,9 @@ import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
 import { passedGates, runMeta, wholeRecord, writeOutcome, writeSelection } from './selection-record.mjs';
 import { gatedHead } from './reprove.mjs';
 import { diffArgs } from './lock-touched.mjs';
+import { parseShard } from './shard.mjs';
+import { renderCommand, shardCommand } from './gate-command.mjs';
+import { planShard, readDurations } from './shard-plan.mjs';
 
 // The merge gate: builds and checks that have no level, then every test target of the table in test-levels.mjs that has a
 // level and no `gate` reason. (`rust-tests` has no table entry: its level depends on the crate.)
@@ -276,9 +280,31 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       args.splice(i, inline ? 1 : 2);
     } else i++;
   }
+  // `--shard N/M` (or DIGI_GATE_SHARD): run only shard N of M of the selected tasks (tools/nx/shard.mjs; docs/TESTING.md "CI shards").
+  // `--durations FILE` (or DIGI_GATE_DURATIONS): recorded task times to balance by, an nx-profile.json or a JSON object of seconds.
+  const takeFlag = (name) => {
+    const at = args.findIndex((arg) => arg === name || arg.startsWith(`${name}=`));
+    if (at < 0) return undefined;
+    const inline = args[at].startsWith(`${name}=`);
+    const value = inline ? args[at].slice(name.length + 1) : args[at + 1];
+    args.splice(at, inline ? 1 : 2);
+    return value;
+  };
+  const shardText = takeFlag('--shard') ?? process.env.DIGI_GATE_SHARD;
+  const durationsFile = takeFlag('--durations') ?? process.env.DIGI_GATE_DURATIONS;
+  let shard;
+  if (shardText) {
+    try {
+      shard = parseShard(shardText);
+    } catch (error) {
+      console.error(`gate: ${error.message}`);
+      process.exit(2);
+    }
+  }
   const tierIndex = args.findIndex((arg) => arg === '--tier' || arg.startsWith('--tier='));
   let tier;
   let tierName;
+  let tierCommand;
   if (tierIndex >= 0 || levelName) {
     let name = levelName;
     if (tierIndex >= 0) {
@@ -306,7 +332,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const targets = deviceByOwnership(tier, allAffected)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
       : tier.targets.join(',');
-    args = tier.runMany ? ['-t', targets, ...args] : [...baseArgs(), '-t', targets, ...args];
+    tierCommand = {
+      verb: tier.runMany ? 'run-many' : 'affected',
+      diff: tier.runMany ? [] : baseArgs(),
+      targets: targets.split(','),
+      flags: args,
+    };
   }
   const explain = args.includes('--explain');
   // `--reprove-from [commit]` (only with --explain): the head a passed device gate ran on (outcome.json, selection-record.mjs); without a commit
@@ -366,22 +397,69 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     tier && !explain && !noRemote
       ? ['node', ['tools/nx/remote-cache.mjs', 'exec', '--access', tier.access, '--', 'pnpm', 'nx:pilot', ...command]]
       : ['pnpm', ['nx:pilot', ...command]];
-  const commands = [tier?.runMany ? ['run-many', ...args] : ['affected', ...args]];
-  if (tier?.skipCache) commands[0].push(...fullTierFlags(tier).flags);
+  const specs = [
+    tierCommand ? { ...tierCommand, flags: [...tierCommand.flags] } : { verb: 'affected', flags: [...args] },
+  ];
+  if (tier?.skipCache) specs[0].flags.push(...fullTierFlags(tier).flags);
   // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` (tools/nx/cargo.mjs) are not linted there.
-  if (process.env.CI && tier?.targets?.includes('rust-clippy')) commands[0].push('--exclude', 'tag:rust-local');
+  if (process.env.CI && tier?.targets?.includes('rust-clippy')) specs[0].flags.push('--exclude', 'tag:rust-local');
   if (tier?.env) Object.assign(process.env, tier.env);
   // The full gate (`test:all`) records guest coverage in every device test it runs: the per-test map below (docs/TESTING.md "Coverage map").
   if (tierName === 'all' && !explain) process.env.DIGI_GATE_COVERAGE ??= '1';
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
-    commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);
+    specs.push({
+      verb: 'affected',
+      diff: baseArgs(),
+      targets: ['rust-tests'],
+      flags: ['--exclude', '!tag:rust-cached'],
+    });
   }
-  console.log(`gate: ${commands[0][0]} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
+  if (shard && (!tier || tier.runMany || tier.ownedDevice)) {
+    console.error('gate: --shard goes with a level that has no device selection (test, changed, integration)');
+    process.exit(2);
+  }
+  if (shard) {
+    // The durations to balance by: only the file asked for. Every shard must read the same inputs or the shards would not partition the
+    // tasks, so nothing is picked up by itself (a gate run that ends between two shards would change the split); without one it hashes.
+    let seconds;
+    if (durationsFile) {
+      try {
+        seconds = readDurations(durationsFile);
+      } catch (error) {
+        // Every shard must split the same way: a file that one shard cannot read must not make that shard split alone.
+        console.error(`gate: durations ${durationsFile} not read (${error.message})`);
+        process.exit(2);
+      }
+    }
+    const sharded = [];
+    for (const spec of specs) {
+      const graphArgs = renderCommand(spec).filter((arg) => arg !== '--explain');
+      const graph = spawnSync('node', ['tools/nx/nx.mjs', ...graphArgs, '--graph=stdout'], {
+        encoding: 'utf8',
+        maxBuffer: 1 << 28,
+      });
+      if (graph.status !== 0) {
+        console.error(`gate: the task graph for the shard failed:\n${(graph.stderr || graph.stdout).slice(-2000)}`);
+        process.exit(graph.status ?? 1);
+      }
+      const plan = planShard(parseGraph(graph.stdout), spec.targets, shard.index, shard.count, seconds);
+      console.log(
+        `gate: shard ${shard.index}/${shard.count} (${plan.how}): ${plan.tasks.length} of ${plan.selected} tasks of \`${spec.verb} -t ${spec.targets.length} targets\``,
+      );
+      if (explain) for (const task of plan.tasks) console.log(`gate: shard task ${task}`);
+      const part = shardCommand(spec, plan.projects);
+      if (part) sharded.push(part);
+    }
+    if (!sharded.length) console.log(`gate: shard ${shard.index}/${shard.count} has no tasks`);
+    specs.splice(0, specs.length, ...(explain ? [] : sharded));
+  }
+  const commands = specs.map(renderCommand);
+  console.log(`gate: ${commands[0]?.[0] ?? 'nothing'} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
   // The repo-wide checks (test-names, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
   // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.
   // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint` and test-plans.mjs reads it.
-  if (tier && !tier.runMany && tier.targets?.includes('lint'))
+  if (tier && !tier.runMany && tier.targets?.includes('lint') && (!shard || shard.index === 1))
     if (explain) console.log(`gate: nx ${WORKSPACE_LINT.join(' ')} (always, whatever is affected)`);
     else commands.unshift(WORKSPACE_LINT); // first: it is the quickest and fails before the long tasks
   // The device tests the changed files select by ownership and the basic device check: test-subset.mjs plans the run (it runs it itself, with the

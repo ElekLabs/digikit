@@ -1,6 +1,7 @@
+use crate::list::CBrowserView;
 use crate::{CCells, Host};
 use core::mem::size_of;
-use dkcontrols::{CellAction, Control, ControlEvent, EventFlags, PeekAction};
+use dkcontrols::{CellAction, Control, ControlEvent, EventFlags, ListAction, PeekAction};
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_KEY};
 
 /// `dk_input_event` of <dk/platform/input_event.h>.
@@ -44,8 +45,14 @@ pub struct CRoute {
     pub(crate) arg1: i32,
 }
 
-/// `DK_COMPONENT_CELLS` of focus.h.
+/// `DK_COMPONENT_CELLS` and `DK_COMPONENT_LIST` of focus.h.
 const KIND_CELLS: u32 = 1;
+const KIND_LIST: u32 = 2;
+/// `DK_FOCUS_LIST_*` of focus.h, the actions of a list component.
+const LIST_MOVED: u32 = 5;
+const LIST_PICKED: u32 = 6;
+const LIST_BACK: u32 = 7;
+const LIST_CONSUMED: u32 = 8;
 /// `DK_FOCUS_CELLS_*` of focus.h, the actions of a cells component.
 const CELLS_CHANGED: u32 = 1;
 const CELLS_PAGE_CHANGED: u32 = 2;
@@ -57,6 +64,30 @@ const KEY_PEEK_START: i32 = 2;
 const KEY_PEEK_END: i32 = 3;
 
 impl CRoute {
+    /// What a list component reported for `component`. `Adjusted` (LEFT and RIGHT: a list of rows has no value to adjust) is consumed; `Unhandled` is `unhandled()`.
+    pub(crate) fn list(component: usize, action: ListAction) -> Option<CRoute> {
+        // if-let chains, not a `match`: see `CRoute::cells`
+        let (action, arg0) = if action == ListAction::Moved {
+            (LIST_MOVED, 0)
+        } else if let ListAction::Picked(row) = action {
+            (LIST_PICKED, row as i32)
+        } else if action == ListAction::Back {
+            (LIST_BACK, 0)
+        } else if action == ListAction::Unhandled {
+            return None;
+        } else {
+            (LIST_CONSUMED, 0)
+        };
+        Some(CRoute {
+            handled: 1,
+            component: component as i32,
+            kind: KIND_LIST,
+            action,
+            arg0,
+            arg1: 0,
+        })
+    }
+
     /// An event nobody took: `handled` 0 and the rest zero.
     pub(crate) fn unhandled() -> CRoute {
         CRoute::default()
@@ -97,21 +128,20 @@ impl CRoute {
 pub struct Sources {
     size: u32,
     cells: *const CCells,
-    /// The rows of a list (`dk_browser_view`): no component reads them yet.
-    #[allow(dead_code)]
-    rows: *const u8,
+    /// The rows of a list (`dk_browser_view`).
+    rows: *const CBrowserView,
 }
 
 impl Sources {
     /// The bytes of the first version of the struct: the least `size` a module may pass.
     const V1_SIZE: u32 = size_of::<Sources>() as u32;
 
-    /// The sources of a module that has `cells` and no rows: what the header's `dk_focus_sources_make` writes.
-    pub const fn new(cells: *const CCells) -> Sources {
+    /// The sources of a module with these `cells` and `rows` (either may be null): what the header's `dk_focus_sources_make` writes.
+    pub const fn new(cells: *const CCells, rows: *const CBrowserView) -> Sources {
         Sources {
             size: Self::V1_SIZE,
             cells,
-            rows: core::ptr::null(),
+            rows,
         }
     }
 
@@ -136,5 +166,10 @@ impl Sources {
     /// The cells of the module, or null when it gave none.
     pub(crate) fn cells(&self) -> *const CCells {
         self.cells
+    }
+
+    /// The rows of the module's list, or null when it gave none.
+    pub(crate) fn rows(&self) -> *const CBrowserView {
+        self.rows
     }
 }

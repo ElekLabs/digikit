@@ -2,9 +2,16 @@
    (<dk/ui/components/selection_block.h>) that never moves, compact one-line rows above and below it at pitch 6 (the items before and after the cursor, as many as the box holds; near an end of the list the
    rows on that side stay blank), and the scroll bar (<dk/ui/components/scrollbar.h>) at the right edge when there are more items than the one block. An item has two texts for the top line, `left` and
    `right` (either may be NULL: the stock has bank and slot, and the category) and a `name`; a compact row shows `left`, a space and `name`. An empty list draws `empty` centred. Which rows show is
-   `dk_layout_browser_window` (<dk/ui/layout/browser_window.h>). The title bar and the panel tab are the screen's, drawn by their components. The compact rows are rows of aligned columns (<dk/ui/components/column_row.h>: the bank and slot measured over the rows shown, a gap, the name), the same piece as the block's top line. */
+   `dk_layout_browser_window` (<dk/ui/layout/browser_window.h>). The title bar and the panel tab are the screen's, drawn by their components. The compact rows are rows of aligned columns (<dk/ui/components/column_row.h>: the bank and slot measured over the rows shown, a gap, the name), the same piece as the block's top line.
+
+   The drawing lives once in the system package (runtime/apps/ui-components/src/browser_list.c) and a module reaches it through the imports declared below (`dk_browser_list_draw`, `dk_browser_list_advance`: a module that
+   calls one carries the runtime version that serves it, the `since` of its import, and an older runtime refuses it at load); the host stories and the host tests compile the same C file. This header keeps the item,
+   the view, the style, the metrics and the constructors. The view and the style start with their `size`, written by their constructors (`dk_browser_view_make`, `dk_browser_list_style_stock`) and read once per
+   draw call, as the parameter row's style is (a smaller struct is an older module: the fields it lacks read as stock; one below the first version is refused loudly and nothing is drawn). The items are an array
+   whose stride is the view's `item_size`, so an item may grow too. Flashed code never includes it (tools/nx/layercheck/flashed-components.mjs). */
 #ifndef DK_UI_COMPONENTS_BROWSER_LIST_H
 #define DK_UI_COMPONENTS_BROWSER_LIST_H
+#include <stddef.h>
 #include <dk/platform/sub_canvas.h>
 #include <dk/ui/components/check_list.h>
 #include <dk/ui/components/column_row.h>
@@ -63,18 +70,70 @@ static inline dk_browser_item dk_browser_item_header(const char *name)
     return it;
 }
 
-/** What a browser list shows. */
+/** What a browser list shows. Make it with `dk_browser_view_make`, which writes the sizes; then set the fields below it.
+ *
+ * The rows come from one of two sources. A short list gives an array: `items`, `count` rows. A long list, or a list whose rows are costly to build, gives a row function: `item` and `arg`, with `count` the
+ * number of rows in all. The draw then calls `item` for the rows it shows and no others, so the module builds a few rows each frame and not all of them. `item` ignores `items`. Both are read on every call
+ * and none is kept (immediate mode).
+ *
+ * Rules for the row function:
+ * - It answers every index from 0 to `count` - 1. The list can ask for any of them in a call.
+ * - It answers for the row the cursor is about to move to. Before the cursor moves, the list asks for that row, to learn if it is a header (`header`). Only a row that is not a header can be selected.
+ * - It builds the row in the item it gets. That item has the size of the package's `dk_browser_item`. The module's header is never newer than the package, because the import is bound from its `since`
+ *   floor. So the item is at least as large as the module's own struct, and the module writes only the fields it knows. The other fields stay zero.
+ * - It keeps no state that the order of the calls changes: the list can ask for the same row twice, and in any order. */
 typedef struct dk_browser_view {
-    const dk_browser_item *items; /**< the items; unused when `count` is 0 */
-    uint32_t count;               /**< the items in all */
-    uint32_t cursor;   /**< the item in the block; past the last item it uses the last one */
+    uint32_t
+        size; /**< bytes of this struct in the header the module was built with, written by `dk_browser_view_make` */
+    uint32_t
+        item_size; /**< bytes of a `dk_browser_item` in that header: the stride of `items`, written by `dk_browser_view_make` */
+    const dk_browser_item
+        *items; /**< the array source: `count` items; unused when `item` is set or `count` is 0 */
+    uint32_t count; /**< the rows in all, for either source */
+    uint32_t
+        cursor; /**< the row in the block; past the last row it clamps to it (a list of a focus has its own cursor: see `dk_focus_list_draw`) */
     const char *empty; /**< the text of an empty list, centred; NULL for none */
     const dk_scroll_text *
         scroll; /**< the scroll state of the block's name (the caller's; see `dk_browser_list_advance`); NULL draws it from its start */
+    void *arg;  /**< the row function's argument */
+    void (*item)(
+        void *arg, uint32_t index,
+        dk_browser_item *
+            out); /**< the row function: fills `out` with row `index`, below `count`. `out` starts zeroed (use `dk_browser_item_make` for a whole row). The text stays valid until the function is called again, so one buffer serves every row. NULL for the array source */
 } dk_browser_view;
+
+/** The size of the first version of `dk_browser_view` and `dk_browser_item`: the least a view may say it has, and the least stride an item array may have. */
+enum {
+    DK_BROWSER_VIEW_SIZE_V1 =
+        offsetof(dk_browser_view, item) + sizeof(void (*)(void *, uint32_t, dk_browser_item *)),
+    DK_BROWSER_ITEM_SIZE_V1 = offsetof(dk_browser_item, header) + sizeof(int32_t)
+};
+
+/**
+ * The one constructor of a browser view: the sizes of this header, the array source `items` with `count` rows, the cursor on the first row, no empty text, no scroll state and no row function. Set `cursor`,
+ * `empty` and `scroll` after it. To use a row function, set `item` and `arg` after it (and `count` to the rows in all).
+ * @param items the items; NULL when `count` is 0 or the view has a row function
+ * @param count the number of rows
+ * @return the view
+ */
+static inline dk_browser_view dk_browser_view_make(const dk_browser_item *items, uint32_t count)
+{
+    dk_browser_view v;
+    v.size = (uint32_t)sizeof(dk_browser_view);
+    v.item_size = (uint32_t)sizeof(dk_browser_item);
+    v.items = items;
+    v.count = count;
+    v.cursor = 0;
+    v.empty = 0;
+    v.scroll = 0;
+    v.arg = 0;
+    v.item = 0;
+    return v;
+}
 
 /** The measurements of a browser list. Plain data: copy the stock value, change a field, pass it. */
 typedef struct dk_browser_list_style {
+    uint32_t size;   /**< bytes of this struct, written by `dk_browser_list_style_stock` */
     int32_t block_y; /**< the block's top row in the box */
     int32_t block_h; /**< the block's rows */
     int32_t block_x; /**< the block's left column in the list area */
@@ -91,6 +150,9 @@ typedef struct dk_browser_list_style {
     dk_scrollbar_style scrollbar;   /**< the scroll bar's style */
 } dk_browser_list_style;
 
+/** The size of the first version of `dk_browser_list_style`: the least `size` a style may have. The nested styles are frozen while this is the only version (a build check in the package's C). */
+enum { DK_BROWSER_LIST_STYLE_SIZE_V1 = 108 };
+
 /**
  * The stock style (finding 210, <dk/ui/metrics/browser_list.h>).
  * @return the measurements
@@ -98,6 +160,7 @@ typedef struct dk_browser_list_style {
 static inline dk_browser_list_style dk_browser_list_style_stock(void)
 {
     dk_browser_list_style s;
+    s.size = (uint32_t)sizeof(dk_browser_list_style);
     s.block_y = DK_BROWSER_BLOCK_Y;
     s.block_h = DK_BROWSER_BLOCK_H;
     s.block_x = DK_BROWSER_BLOCK_X;
@@ -136,164 +199,24 @@ static inline dk_browser_list_style dk_browser_list_style_checks(void)
 
 enum { DK_BROWSER_ROWS_MAX = 16 /* the compact rows one list draws, the most */ };
 
-/* Internal to dk_browser_list_draw, not API: a group header's row in its own box: the name cut by whole characters to the row's text room, then a one pixel rule across what is left to the right margin (the design system's list style has no stock header to follow: the stock's grouped list, GroupedModDestListView, names its group in a side column instead). */
-static inline void dk_browser_list_header_row(const dk_canvas *c, const dk_browser_item *it,
-                                              const dk_browser_list_style *style)
-{
-    char line[DK_SUB_TEXT_MAX + 1];
-    int32_t room = (int32_t)c->width - 2 * style->row.text_x, w, from;
-    uint32_t n = dk_text_append(line, 0, DK_SUB_TEXT_MAX, it->name, DK_SUB_TEXT_MAX);
-    c->fill_rect(c, 0, 0, (int32_t)c->width - 1, style->row.height - 1, 0);
-    dk_text_fit(c, line, n, room);
-    c->text(c, style->row.text_x, style->row.text_y, line);
-    w = line[0] ? c->text_width(c, line) : 0;
-    from = style->row.text_x + w + DK_BROWSER_HEADER_GAP;
-    if (from <= (int32_t)c->width - style->row.text_x - 1)
-        c->fill_rect(c, from, style->row.text_y + DK_BROWSER_HEADER_RULE_Y,
-                     (int32_t)c->width - style->row.text_x - 1,
-                     style->row.text_y + DK_BROWSER_HEADER_RULE_Y, 1);
-}
-
-/* Internal to dk_browser_list_draw, not API: the text of a column of the rows' aligned columns (the bank and slot, the tag): a header has none. */
-static inline const char *dk_browser_list_column(const char *text, const dk_browser_item *it)
-{
-    return it->header ? 0 : text;
-}
-
-/* Internal to dk_browser_list_draw, not API: one compact row in its own box: the mark, the bank and slot in a column of `left_w` and the gap (a style with `row_left`), the name in the flex column, the gap and the tag in a column of `tag_w` (when a row shown has one). */
-static inline void dk_browser_list_row(const dk_canvas *c, const dk_browser_item *it,
-                                       int32_t left_w, int32_t tag_w,
-                                       const dk_browser_list_style *style)
-{
-    dk_column_spec spec[3];
-    dk_column_cell cell[3];
-    dk_column_row_view view;
-    uint32_t n = 0;
-    if (it->header) {
-        dk_browser_list_header_row(c, it, style);
-        return;
-    }
-    if (style->row_left) {
-        spec[n].rule = DK_COLUMN_FIXED;
-        spec[n].width = left_w;
-        spec[n].gap_after = style->gap;
-        cell[n].text = it->left;
-        cell[n++].align = DK_ALIGN_LEFT;
-    }
-    spec[n].rule = DK_COLUMN_FLEX;
-    spec[n].width = 0;
-    spec[n].gap_after = tag_w ? style->tag_gap : 0;
-    cell[n].text = it->name;
-    cell[n++].align = DK_ALIGN_LEFT;
-    if (tag_w) {
-        spec[n].rule = DK_COLUMN_FIXED;
-        spec[n].width = tag_w;
-        spec[n].gap_after = 0;
-        cell[n].text = it->tag;
-        cell[n++].align = DK_ALIGN_RIGHT;
-    }
-    view.glyph = it->mark;
-    view.count = n;
-    view.spec = spec;
-    view.cell = cell;
-    dk_column_row_draw(c, &view, 0, 0, &style->row);
-}
-
 /**
  * Advances the scrolling of the cursor item's name (only a style whose block scrolls) by the block clock time since the last call. The caller owns `state`; it starts again by itself when the cursor
- * moves to another name.
+ * moves to another name. An import of the system package.
  * @param c the list's box; NULL does nothing
  * @param view what the list shows; NULL does nothing
  * @param state the scroll state; NULL does nothing
- * @param style the measurements; NULL for the stock style
+ * @param style the measurements, made by `dk_browser_list_style_stock`; NULL for the stock style
  */
-static inline void dk_browser_list_advance(const dk_canvas *c, const dk_browser_view *view,
-                                           dk_scroll_text *state,
-                                           const dk_browser_list_style *style)
-{
-    dk_browser_list_style stock;
-    dk_sub_canvas list, bar, block;
-    uint32_t cursor;
-    if (!c || !view || !view->items || view->count == 0)
-        return;
-    if (!style) {
-        stock = dk_browser_list_style_stock();
-        style = &stock;
-    }
-    dk_layout_list_area_w(c, style->scrollbar.width, &list, &bar);
-    block = dk_canvas_sub(&list.canvas, style->block_x, style->block_y,
-                          (int32_t)list.canvas.width - style->block_x, style->block_h);
-    cursor = view->cursor < view->count ? view->cursor : view->count - 1;
-    dk_selection_block_advance(&block.canvas, view->items[cursor].name, state, &style->block);
-}
+void dk_browser_list_advance(const dk_canvas *c, const dk_browser_view *view, dk_scroll_text *state,
+                             const dk_browser_list_style *style);
 
 /**
- * Draws a browser list in `c`, which is its box.
+ * Draws a browser list in `c`, which is its box. An import of the system package.
  * @param c the box; NULL or a canvas without the calls draws nothing
- * @param view what the list shows; NULL draws nothing
- * @param style the measurements; NULL for the stock style
+ * @param view what the list shows, made by `dk_browser_view_make`; NULL draws nothing
+ * @param style the measurements, made by `dk_browser_list_style_stock`; NULL for the stock style
+ * @return the rows the box holds (the rows above the block, the block and the rows below it that fit; the scroll bar's page), or 0 when nothing was drawn
  */
-static inline void dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
-                                        const dk_browser_list_style *style)
-{
-    dk_browser_list_style stock;
-    dk_sub_canvas list, bar, block;
-    dk_browser_window win;
-    const char *lefts[DK_BROWSER_ROWS_MAX], *tags[DK_BROWSER_ROWS_MAX];
-    uint32_t above_fit, below_fit, k, n = 0;
-    int32_t text_h, left_w, tag_w;
-    if (!c || !view || !c->fill_rect || !c->text || c->width < 1)
-        return;
-    if (!style) {
-        stock = dk_browser_list_style_stock();
-        style = &stock;
-    }
-    c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
-    dk_layout_list_area_w(c, style->scrollbar.width, &list, &bar);
-    if (view->count == 0 || !view->items) {
-        if (view->empty && c->text_width)
-            c->text(c, ((int32_t)list.canvas.width - c->text_width(c, view->empty)) / 2,
-                    ((int32_t)c->height - 6) / 2, view->empty);
-        return;
-    }
-    text_h = c->text_height_in ? c->text_height_in(c, DK_FONT_SMALL) : 6;
-    above_fit = dk_layout_browser_above_fit(style->above_y, style->row.pitch, text_h);
-    below_fit = dk_layout_browser_below_fit(style->below_y, style->row.pitch, (int32_t)c->height);
-    win = dk_layout_browser_window(view->count, view->cursor, above_fit, below_fit);
-    /* the rows that fit, not the rows drawn: the stock's thumb keeps its size at every cursor (finding 210 section 3) */
-    dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit, view->count,
-                      &style->scrollbar);
-    /* the bank and slot column and the tag column are as wide as the widest of the rows shown, so the names line up */
-    for (k = 1; k <= win.above && n < DK_BROWSER_ROWS_MAX; k++) {
-        lefts[n] =
-            dk_browser_list_column(view->items[win.cursor - k].left, &view->items[win.cursor - k]);
-        tags[n++] =
-            dk_browser_list_column(view->items[win.cursor - k].tag, &view->items[win.cursor - k]);
-    }
-    for (k = 1; k <= win.below && n < DK_BROWSER_ROWS_MAX; k++) {
-        lefts[n] =
-            dk_browser_list_column(view->items[win.cursor + k].left, &view->items[win.cursor + k]);
-        tags[n++] =
-            dk_browser_list_column(view->items[win.cursor + k].tag, &view->items[win.cursor + k]);
-    }
-    left_w = dk_layout_widest_text(&list.canvas, lefts, n);
-    tag_w = dk_layout_widest_text(&list.canvas, tags, n);
-    for (k = 1; k <= win.above && k <= DK_BROWSER_ROWS_MAX; k++) {
-        dk_sub_canvas row =
-            dk_canvas_sub(&list.canvas, 0, style->above_y - (int32_t)(k - 1) * style->row.pitch,
-                          (int32_t)list.canvas.width, style->row.height);
-        dk_browser_list_row(&row.canvas, &view->items[win.cursor - k], left_w, tag_w, style);
-    }
-    for (k = 1; k <= win.below && k <= DK_BROWSER_ROWS_MAX; k++) {
-        dk_sub_canvas row =
-            dk_canvas_sub(&list.canvas, 0, style->below_y + (int32_t)(k - 1) * style->row.pitch,
-                          (int32_t)list.canvas.width, style->row.height);
-        dk_browser_list_row(&row.canvas, &view->items[win.cursor + k], left_w, tag_w, style);
-    }
-    block = dk_canvas_sub(&list.canvas, style->block_x, style->block_y,
-                          (int32_t)list.canvas.width - style->block_x, style->block_h);
-    dk_selection_block_draw(&block.canvas, view->items[win.cursor].left,
-                            view->items[win.cursor].right, view->items[win.cursor].name,
-                            view->scroll, &style->block);
-}
+uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
+                              const dk_browser_list_style *style);
 #endif

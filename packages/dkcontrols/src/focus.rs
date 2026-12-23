@@ -1,6 +1,6 @@
 use crate::{
     CellPage, Cells, Chord, ChordSink, Component, ComponentId, ControlEvent, FocusError,
-    RouteResult, TextField, TextSlot, FOCUS_TEXT, KEY_SLOTS,
+    RouteResult, Sources, TextField, TextSlot, FOCUS_TEXT, KEY_SLOTS,
 };
 
 /// The default places of one view's focus chain: a typical view has one or two components.
@@ -225,8 +225,8 @@ impl<const N: usize, const T: usize> Focus<N, T> {
     }
 
     /// Step 1 of the routing order: a component's behaviour takes the event or leaves it. `now` is the block clock reading (`dk_time_blocks`): the knob motions of the cells and of a list
-    /// settle themselves from it, so nothing ticks a focus. `seed` feeds a text component's random name; `cells` is what a cell component reads
-    /// (use [`NoCells`](crate::NoCells) when there is none).
+    /// settle themselves from it, so nothing ticks a focus. `seed` feeds a text component's random name; `sources` is what the kinds of component read from the owner's memory (the cells of a cell page, the rows of a list)
+    /// (use [`Sources::none`] when there is none).
     ///
     /// - A turn, and the first press of a key, go to the focused component. A press nobody takes is unhandled.
     /// - The repeats and the release of a key go to the component that took its press, even if the focus moved meanwhile (a behaviour takes every event of a key it took
@@ -236,13 +236,13 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         now: u32,
         event: &ControlEvent,
         seed: u32,
-        cells: &dyn Cells,
+        sources: &Sources,
     ) -> RouteResult {
         let Some(slot) = event.control().key_slot() else {
-            return self.offer(now, self.focused(), event, seed, cells);
+            return self.offer(now, self.focused(), event, seed, sources);
         };
         if event.first_press() {
-            let result = self.offer(now, self.focused(), event, seed, cells);
+            let result = self.offer(now, self.focused(), event, seed, sources);
             self.held[slot] = match result {
                 RouteResult::HandledBy(id, _) => id.0 + 1,
                 RouteResult::Unhandled => 0,
@@ -255,7 +255,7 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         }
         match holder {
             0 => RouteResult::Unhandled,
-            held => self.offer(now, Some(ComponentId(held - 1)), event, seed, cells),
+            held => self.offer(now, Some(ComponentId(held - 1)), event, seed, sources),
         }
     }
 
@@ -265,7 +265,7 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         id: Option<ComponentId>,
         event: &ControlEvent,
         seed: u32,
-        cells: &dyn Cells,
+        sources: &Sources,
     ) -> RouteResult {
         let Some(id) = id else {
             return RouteResult::Unhandled;
@@ -274,7 +274,7 @@ impl<const N: usize, const T: usize> Focus<N, T> {
             .components
             .get_mut(id.index())
             .and_then(Option::as_mut)
-            .and_then(|component| component.route(now, event, seed, cells, &mut self.texts));
+            .and_then(|component| component.route(now, event, seed, sources, &mut self.texts));
         match taken {
             Some(action) => RouteResult::HandledBy(id, action),
             None => RouteResult::Unhandled,
