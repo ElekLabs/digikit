@@ -870,7 +870,7 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 **One PR**
 
 1. Add offsets to the store in `machines`: written by tasks, read in the interrupt, with a limit on how many.
-2. Model the LFO in `lfo`: waveform, rate, depth, phase, sync and destination.
+2. Model the LFO in `lfo`: waveform, rate, depth, phase, sync and destination. Depth is scaled to the range the destination declares, so a full-depth LFO sweeps a knob of 0 to 15 evenly; the stock LFO adds raw units and only clips (Em, 2026-12-24).
 3. A module declares one as data. Its rate and depth are ordinary parameters, so `lfo` is their `ParameterStore`.
 4. Give it a page in the module's own view. The stock LFO page comes later, if wanted.
 5. Save its settings per project, by permanent ID. They do not follow a change of sound or kit, and cannot be p-locked.
