@@ -59,6 +59,15 @@ export const diagnostics = (stream, dir = '') => {
   return [...seen.values()].toSorted();
 };
 
+// The crates under the paths of the ast-grep rule `no-raw-device-address` (its `files:`): the typed half of that rule is clippy's `fn_to_numeric_cast_any`, denied for each of them here, so a
+// new crate or test target under those paths is covered with no line of its own. A crate root is no place for the list: cargo hands `[lints]` to rustc as a flag, which moves the constants
+// of a device object.
+const RULE = 'tools/lint/rules/no-raw-device-address.yml';
+const DENIED = 'clippy::fn_to_numeric_cast_any';
+export const ruleRoots = () =>
+  [...readFileSync(join(root, RULE), 'utf8').matchAll(/^ {2}- '([^*']+)\/\*\*\//gm)].map((m) => `${m[1]}/`);
+export const deniesCasts = (dir) => ruleRoots().some((r) => `${dir}/`.startsWith(r));
+
 const runCrate = (name, dir) => {
   const gen = LINKS_GEN.has(name) ? ['--gen'] : [];
   const env = { ...process.env };
@@ -83,6 +92,7 @@ const runCrate = (name, dir) => {
       '--locked',
       '--offline',
       '--message-format=json',
+      ...(deniesCasts(dir) ? ['--', '-D', DENIED] : []),
     ],
     { cwd: root, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 },
   );
@@ -124,6 +134,13 @@ const main = async (argv) => {
           .join('\n') || stderr.slice(-2000),
       );
       console.error(`clippy: ${name}: cargo failed without a diagnostic`);
+      process.exit(1);
+    }
+    // the denied lint is no ratchet entry: one finding fails the crate, whatever its baseline
+    const casts = found.filter((l) => l.includes(`: ${DENIED}:`));
+    if (casts.length) {
+      for (const line of casts) console.error(line);
+      console.error(`clippy: ${name}: a function cut to an integer; take its device address with DevAddr::of_code`);
       process.exit(1);
     }
     const limit = base[name] ?? {};

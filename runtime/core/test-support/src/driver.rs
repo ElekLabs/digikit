@@ -1,6 +1,7 @@
 //! What the contract suite drives: the calls the loader makes on one service, over a `FakeCore`. The one implementation is [`ProviderDriver`](crate::ProviderDriver): an owner
 //! object, through the part tables of its row, as the runtime calls them. A service runs the suite with `provider_contract::<R>`; the suite itself is one body.
 use crate::FakeCore;
+use core::ops::Range;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::record_mask::RecordMask;
@@ -15,9 +16,10 @@ pub trait Driver: Sized {
     /// A fresh service over `core` (the image of the fixture is in it): the instance a provider's `start` makes.
     fn start(core: &FakeCore) -> Self;
 
-    /// The address range of the owner object the driver started (`None`: no object, or the driver cannot tell). A snapshot compares a memory word that holds a pointer into it by its
-    /// offset (`OWNER_PTR_TAG`), because the owner of a second driver is at another address and a service whose firmware rows point at strings of its owner would differ for that reason only.
-    fn owner_range(&self) -> Option<(usize, usize)> {
+    /// The device addresses of the owner object the driver started, as `core`'s map placed it (`None`: no object). A snapshot compares a memory word that lies in it by its
+    /// offset (`OWNER_PTR_TAG`), because the owner of a second driver is at another address when it was restored, and a service whose firmware rows point at strings of its owner would
+    /// differ for that reason only.
+    fn owner(&self, _core: &FakeCore) -> Option<Range<u32>> {
         None
     }
 

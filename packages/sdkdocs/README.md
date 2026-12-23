@@ -50,8 +50,37 @@ non-zero on a broken one; it prints the page, cross-link and broken-link counts.
 ## Check mode
 
 `--check` counts the public symbols (members and enum values included), lists those without a doc comment, and lists each `@param` name that is not
-a parameter of the function it documents. It also prints what was skipped and each header with parse errors. It exits non-zero on `@param` mismatches and on parse errors. Missing docs are reported, not failed, until the existing
-headers are brought up to the convention; the check will fail on them then.
+a parameter of the function it documents. It also prints what was skipped and each header with parse errors. It exits non-zero on `@param` mismatches and on parse errors. A missing doc fails the check only in the enforced headers (`ENFORCED_DOC_PATHS` in `src/check-docs.ts`: `dk/ui/`, `dk/platform/canvas.h`, `dk/platform/sub_canvas.h`). Elsewhere it is reported only. `EXEMPT_DOC_PATHS` lists covered headers still to document (`focus.h` and `browser_list.h`). Add a folder to the first list when its headers are fully documented.
+
+## Writing doc comments
+
+Write in Simplified Technical English (ASD-STE100 style). A reader of the site must understand each sentence on the first read.
+
+- Write short sentences: at most 20 words for an instruction, at most 25 for a description. One instruction in each sentence.
+- Use the active voice and the present tense: "The call returns 0", not "0 will be returned".
+- Use plain, approved words. Use one word for one meaning: do not call the same thing a box, a cell and a frame.
+- Say what a function does, what each parameter means, and what it returns.
+- Say what the function refuses and how: it logs, it returns a code, or it draws nothing.
+- Say who owns the memory: who allocates it, who frees it, and how long a pointer stays valid.
+- Write no jargon, no filler, no marketing words (never "simply", "just", "easily", "robust", "seamless", "leverage"), and no hedging ("should", "may", "usually").
+- Use `@param name text`, `@return text` and `@see name` as above. Document every enum value and struct member.
+
+Before and after, from `dk/ui/layout/align.h` and `dk/platform/canvas.h`:
+
+```c
+/* Before */
+ * A box of `w` x `h` pixels placed at an anchor of `box`. The size is kept as given (it is not cut to `box`: a child larger than `box` hangs out and is cut by `box` when
+ * drawn); a size below 0 counts as 0. Centring rounds as `dk_align_half`.
+/* After */
+ * Returns a box of `w` x `h` pixels at an anchor of `box`. The size is not cut to `box`.
+ * A child that is larger than `box` hangs out, and `box` cuts it when it is drawn. A size below 0 counts as 0.
+ * Centring rounds as `dk_align_half` does.
+
+/* Before */
+/* Width in pixels of `text` drawn with `font`; 0 for NULL. */
+/* After */
+/** Returns the width in pixels of `text` drawn in `font`. Returns 0 for NULL. */
+```
 
 ## Layout
 

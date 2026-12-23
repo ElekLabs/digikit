@@ -12,5 +12,8 @@ path = "src/lib.rs"
 dkrt-abi = { path = "../abi" }
 dkrt-sdk = { path = "../sdk" }
 
+[dev-dependencies]
+dkrt-test-support = { path = "../test-support" }
+
 [lints]
 workspace = true

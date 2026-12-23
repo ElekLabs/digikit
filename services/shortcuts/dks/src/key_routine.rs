@@ -3,6 +3,7 @@
 use core::ffi::c_void;
 use dkheader::name_hash;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::iw;
 use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
@@ -16,7 +17,7 @@ pub struct FileRoutine;
 
 impl KeyRoutine for FileRoutine {
     fn address() -> u32 {
-        dk_shortcuts_key as *const () as usize as u32
+        DevAddr::of_code(dk_shortcuts_key as *const ()).get()
     }
 
     fn top_page<C: CoreApi>(core: &C) -> Option<TopPage> {
@@ -31,7 +32,7 @@ impl KeyRoutine for FileRoutine {
                 return None;
             }
             let ask: unsafe extern "C" fn(*mut u32) -> i32 =
-                core::mem::transmute(iw(table, W_TOP_PAGE) as usize);
+                dkrt_abi::dev_fn!(iw(table, W_TOP_PAGE));
             // the words of the pool's `TopPage`: owner, id hash, chords, chord count, modal
             let mut page = [0u32; 5];
             if ask(page.as_mut_ptr()) == 0 {

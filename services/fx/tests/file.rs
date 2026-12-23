@@ -62,6 +62,8 @@ fn without_an_owner_a_builder_call_has_no_handle() {
 #[test]
 fn the_file_refuses_an_image_without_the_effect_pages_and_keeps_no_owner() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     assert_eq!(dk_svc_start(), Err(E_NO_REGISTRY));
     assert!(DK_SVC_OWNER.with(|_| ()).is_none(), "the cell stays empty");
 }

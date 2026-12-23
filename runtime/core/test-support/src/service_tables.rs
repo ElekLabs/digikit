@@ -29,7 +29,7 @@ pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
     let started = R::parts(RowBuilder::<R::P>::new(R::NAME))
         .start(&core)
         .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::NAME));
-    let at = started.owner_range::<R::P>();
+    let at = started.owner_range(&core);
     let placed: u32 = core
         .tables()
         .tables()
@@ -62,7 +62,7 @@ pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
             );
         }
         assert_eq!(
-            t.writer().words_in(&desc, at.0 as u32..at.1 as u32),
+            t.writer().words_in(&desc, at.clone()),
             0,
             "{}: a row of table {:#x} points into the stopped service",
             R::NAME,

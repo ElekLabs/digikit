@@ -350,7 +350,7 @@ fn a_table_outside_the_package_a_null_instance_and_a_misaligned_table_are_refuse
     let r = row(std::vec![part(PART_LIFECYCLE, 1, lifecycle())]);
     assert_eq!(resolve(r, core::ptr::null_mut()).err(), Some(E_FORMAT));
     // an extent that holds the row and its part list but not the table
-    let at = r as *const ProviderRow as usize;
+    let at = (r as *const ProviderRow).addr();
     let extent = at..at + size_of::<ProviderRow>();
     let h = unsafe { ProviderHandle::resolve(r, extent, instance(0)) };
     assert_eq!(h.err(), Some(E_FORMAT));
@@ -407,7 +407,7 @@ fn a_kinds_array_that_leaves_the_package_or_overflows_is_refused() {
         ProviderHandle::resolve(&p.row, e, instance(0)).err()
     };
     let whole_pack = |p: &Pack| {
-        let a = p as *const Pack as usize;
+        let a = (p as *const Pack).addr();
         a..a + size_of::<Pack>()
     };
     let widen = whole_pack;
@@ -430,7 +430,7 @@ fn a_kinds_array_that_leaves_the_package_or_overflows_is_refused() {
     assert_eq!(resolve_in(big, widen(big)), Some(E_FORMAT));
     // a misaligned array
     let odd = pack(core::ptr::null(), 0);
-    odd.records.kinds = (odd.kinds.as_ptr() as usize + 1) as *const (u32, u32);
+    odd.records.kinds = (odd.kinds.as_ptr().addr() + 1) as *const (u32, u32);
     odd.records.nkinds = 1;
     assert_eq!(resolve_in(odd, widen(odd)), Some(E_FORMAT));
 }

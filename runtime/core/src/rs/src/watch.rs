@@ -1,10 +1,10 @@
 //! The DSP diagnostics poll and its heartbeat watch, the effect and voice guards, the module list for a stop, and the health snapshot. They stay in
 //! the runtime: the fault record, `dk/fault`, ABOUT and the machine table read their results. What they log goes through `dlog::ev`.
-use crate::hooks;
 use crate::dlog::{ev, sink_present, word_of, INFO};
+use crate::hooks;
 use crate::{arena, platform::fw_blocks, platform::st};
-use dkrt_abi::platform::Platform;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::platform::Platform;
 use dkrt_sdk::fault::{Hang, DIAG_HEARTBEAT, DIAG_MAGIC, DIAG_WORDS};
 use dkrt_sdk::*;
 
@@ -115,7 +115,13 @@ pub fn dsp_stopped() -> bool {
 
 /// The breadcrumb the DSP left when the watch decided it stopped (0: not stopped).
 pub fn stop_crumb() -> u32 {
-    unsafe { if dsp_stopped() { W.stop_crumb } else { 0 } }
+    unsafe {
+        if dsp_stopped() {
+            W.stop_crumb
+        } else {
+            0
+        }
+    }
 }
 
 pub fn heartbeat() -> (bool, u32) {
@@ -164,7 +170,8 @@ pub unsafe fn tick() {
 }
 
 unsafe fn read_diag(buf: &mut [u32; DIAG_WORDS]) -> usize {
-    let f: unsafe extern "C" fn(*mut u32, u32) -> i32 = core::mem::transmute(dl_diag as unsafe extern "C" fn());
+    let f: unsafe extern "C" fn(*mut u32, u32) -> i32 =
+        dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_code(dl_diag as *const ()).get());
     let r = f(buf.as_mut_ptr(), DIAG_WORDS as u32);
     if r <= 0 {
         return 0;
@@ -258,7 +265,11 @@ unsafe fn poll_diag(w: &mut Watch, now: u32) {
     if n > DIAG_HEARTBEAT && buf[0] & 0xffff == DIAG_MAGIC {
         let hb = buf[DIAG_HEARTBEAT];
         let ahead = hb.wrapping_sub(w.hb) as i32;
-        let margin = if dsp_stopped() { RESUME_MARGIN as i32 } else { 0 };
+        let margin = if dsp_stopped() {
+            RESUME_MARGIN as i32
+        } else {
+            0
+        };
         if !w.hb_valid || ahead > margin {
             if w.hb_valid {
                 w.seen_alive = true;
@@ -289,11 +300,19 @@ unsafe fn stall_check(w: &mut Watch, now: u32, buf: &[u32; DIAG_WORDS]) {
         return;
     }
     let still = now.wrapping_sub(w.changed_at);
-    let limit = if w.seen_alive { STALL_BLOCKS } else { NEVER_BLOCKS };
+    let limit = if w.seen_alive {
+        STALL_BLOCKS
+    } else {
+        NEVER_BLOCKS
+    };
     if still >= limit {
         write_volatile(addr_of_mut!(DKRT_DSP_STOPPED), 1);
         w.stop_crumb = buf[14];
-        ev(logk::DSP_STOPPED, logk::F_ERROR, [w.hb, buf[2], buf[14], buf[15], 0]);
+        ev(
+            logk::DSP_STOPPED,
+            logk::F_ERROR,
+            [w.hb, buf[2], buf[14], buf[15], 0],
+        );
         log_words(buf, DIAG_WORDS, logk::F_ERROR);
         w.seen[0] = *buf;
         w.nseen = 1;
@@ -329,15 +348,31 @@ fn merge_stop(w: &mut Watch, buf: &[u32; DIAG_WORDS]) {
 /// The site of a stop: (site, stage, id, last, module). The site word names the route an effect ran on; the module behind its row is the same for both. With no call pending
 /// the stop was in the core itself and the site is `SITE_NONE`; with no package, no module is behind any site.
 #[inline(always)]
-pub(crate) unsafe fn hang_site(m_fx: u32, m_voice: u32, stop_crumb: u32) -> (u32, u32, u32, u32, Option<usize>) {
+pub(crate) unsafe fn hang_site(
+    m_fx: u32,
+    m_voice: u32,
+    stop_crumb: u32,
+) -> (u32, u32, u32, u32, Option<usize>) {
     use dkrt_sdk::fault::*;
     if m_fx != 0 {
         let site = (m_fx >> 8) & 0xff;
         let off = m_fx >> 16;
-        (site, m_fx & 0xff, off, m_fx, hooks::watch_attribute(site, off))
+        (
+            site,
+            m_fx & 0xff,
+            off,
+            m_fx,
+            hooks::watch_attribute(site, off),
+        )
     } else if m_voice != 0 {
         let ty = m_voice >> 16;
-        (SITE_VOICE, m_voice & 0xff, ty, m_voice, hooks::watch_attribute(SITE_VOICE, ty))
+        (
+            SITE_VOICE,
+            m_voice & 0xff,
+            ty,
+            m_voice,
+            hooks::watch_attribute(SITE_VOICE, ty),
+        )
     } else {
         (SITE_NONE, 0, 0, stop_crumb, None)
     }
@@ -350,9 +385,27 @@ unsafe fn write_hang(w: &mut Watch) {
     let mut diag = w.seen[0];
     diag[D_STEP] = w.m_step;
     let (site, stage, id, last, module) = hang_site(w.m_fx, w.m_voice, w.stop_crumb);
-    ev(logk::FAULT_FOUND, logk::F_ERROR, [KIND_DSP | site << 8 | stage << 16, id, w.m_step, last, module.map_or(u32::MAX, |m| m as u32)]);
+    ev(
+        logk::FAULT_FOUND,
+        logk::F_ERROR,
+        [
+            KIND_DSP | site << 8 | stage << 16,
+            id,
+            w.m_step,
+            last,
+            module.map_or(u32::MAX, |m| m as u32),
+        ],
+    );
     crate::settings::flush_if_dirty();
-    crate::fault::write_hang(&Hang { site, id, stage, step: w.m_step, last, module: module.unwrap_or(usize::MAX), diag });
+    crate::fault::write_hang(&Hang {
+        site,
+        id,
+        stage,
+        step: w.m_step,
+        last,
+        module: module.unwrap_or(usize::MAX),
+        diag,
+    });
 }
 
 /// The loaded modules, one event each (`logk::MOD_LIST`, an error event when the DSP stopped): index, whether it has a tick, 12 bytes of name.
@@ -363,7 +416,13 @@ unsafe fn list_modules() {
             ev(
                 logk::MOD_LIST,
                 logk::F_ERROR,
-                [i as u32, hooks::module_has_tick(i) as u32, word_of(m.name.as_ptr(), 0, 32), word_of(m.name.as_ptr(), 4, 32), word_of(m.name.as_ptr(), 8, 32)],
+                [
+                    i as u32,
+                    hooks::module_has_tick(i) as u32,
+                    word_of(m.name.as_ptr(), 0, 32),
+                    word_of(m.name.as_ptr(), 4, 32),
+                    word_of(m.name.as_ptr(), 8, 32),
+                ],
             );
         }
         i += 1;

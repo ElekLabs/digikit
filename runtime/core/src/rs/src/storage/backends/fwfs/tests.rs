@@ -13,7 +13,13 @@ fn fs_key_is_rooted_and_terminated() {
 
 #[test]
 fn an_ended_dt2_listing_gives_end_without_the_firmware() {
-    let mut l = Dt2List { tag: TAG_FS, ended: true, dir_state: [0; 4], out: [0; 0x114], path: [0; 258] };
+    let mut l = Dt2List {
+        tag: TAG_FS,
+        ended: true,
+        dir_state: [0; 4],
+        out: [0; 0x114],
+        path: [0; 258],
+    };
     let mut e = DirEntry::empty();
     let r = unsafe { list_next(&mut l as *mut Dt2List as *mut u8, &mut e) };
     assert!(matches!(r, Ok(ListStep::End)));
