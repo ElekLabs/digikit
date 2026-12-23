@@ -1,9 +1,5 @@
-//! [`ActionsPanel`]: the one owner of the browser's right side panel: the actions of the module under the cursor (LOAD or UNLOAD, and INFO) and the cursor on them. The open and close rules are dkcontrols' `SidePanel`, which the
-//! [`Browser`](crate::Browser) holds for both panels; the panel decides nothing about the list: a pick leaves it as an [`Action`].
-
-use dkcontrols::{ControlEvent, ListAction, ListCursor, TurnCurve};
-
-use crate::panel::{ROWS_ON_SCREEN, SENSITIVITY};
+//! [`ActionsPanel`]: the one owner of the browser's right side panel: the actions of the module under the cursor (LOAD or UNLOAD, and INFO). The cursor on them and the open and close rules are the `SidePanel` component the
+//! [`Browser`](crate::Browser)'s focus holds; the panel decides nothing about the list: a pick leaves it as an [`Action`].
 
 /// What a row of the panel asks for, on the module under the cursor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,34 +14,20 @@ const ROWS: [Action; 2] = [Action::Toggle, Action::Info];
 
 pub(crate) struct ActionsPanel {
     ticked: bool,
-    cursor: ListCursor,
 }
 
 impl ActionsPanel {
     pub(crate) fn new() -> ActionsPanel {
-        ActionsPanel {
-            ticked: false,
-            cursor: ListCursor::new(
-                ROWS.len(),
-                ROWS_ON_SCREEN,
-                SENSITIVITY,
-                TurnCurve::stock_list(),
-            ),
-        }
+        ActionsPanel { ticked: false }
     }
 
-    /// Shows the actions of a module whose check is `ticked`, the cursor on the first.
+    /// Shows the actions of a module whose check is `ticked`.
     pub(crate) fn show(&mut self, ticked: bool) {
         self.ticked = ticked;
-        self.cursor.select(0);
     }
 
     pub(crate) fn count(&self) -> usize {
         ROWS.len()
-    }
-
-    pub(crate) fn selected(&self) -> usize {
-        self.cursor.selected()
     }
 
     /// The text of row `i`, empty past the last row.
@@ -63,23 +45,8 @@ impl ActionsPanel {
         }
     }
 
-    /// One event at the block clock reading `now`: `Some` of the action a YES chose, or the list answer the event gets otherwise.
-    pub(crate) fn input(&mut self, now: u32, event: &ControlEvent) -> Step {
-        let action = self.cursor.handle(now, event);
-        if action == ListAction::Unhandled {
-            Step::Unhandled
-        } else if let ListAction::Picked(row) = action {
-            Step::Do(ROWS[row.min(ROWS.len() - 1)])
-        } else {
-            Step::Consumed
-        }
+    /// What YES on row `row` asks for (a row past the last is the last).
+    pub(crate) fn action(&self, row: usize) -> Action {
+        ROWS[row.min(ROWS.len() - 1)]
     }
-}
-
-/// What the panel did with an event.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Step {
-    Consumed,
-    Unhandled,
-    Do(Action),
 }

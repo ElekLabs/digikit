@@ -52,7 +52,12 @@ pub fn index_path(commit: &str) -> String {
 
 /// Whether a change to `path` can change a core object. The list of what cannot is short and conservative: documents, the apps, the tests, CI
 /// files and the Nx tooling never reach a compiler; everything else (the sources, the SDK, patchkit, the pins, the lockfiles) may.
+/// A file named `*.dko.*` is object build output (the object, its sidecar, origin note, names, and the temporary file of an atomic write
+/// of any of them), never a source.
 pub fn affects_objects(path: &str) -> bool {
+    if path.rsplit('/').next().is_some_and(|f| f.contains(".dko.")) {
+        return false;
+    }
     const NEVER: [&str; 10] = [
         ".gitignore",
         ".gitattributes",

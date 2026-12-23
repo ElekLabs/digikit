@@ -84,7 +84,8 @@ impl Builder {
         short: *const u8,
     ) -> *mut u8 {
         if self.gate.open_for(core, ctx) {
-            self.build.add_fx(&self.gate, index, name, short)
+            // SAFETY: the caller's contract on `name` and `short` is this method's own.
+            unsafe { self.build.add_fx(&self.gate, index, name, short) }
         } else {
             self.placeholder()
         }
@@ -100,7 +101,8 @@ impl Builder {
         short: *const u8,
     ) -> *mut u8 {
         if self.gate.open_any(core) {
-            self.build.fx_add_page(&self.gate, f, name, short)
+            // SAFETY: the caller's contract on `name` and `short` is this method's own.
+            unsafe { self.build.fx_add_page(&self.gate, f, name, short) }
         } else {
             self.placeholder()
         }
@@ -121,8 +123,11 @@ impl Builder {
         def: f32,
     ) -> *mut u8 {
         if self.gate.open_any(core) {
-            self.build
-                .page_add_fx_param(&self.gate, p, name, short, kind, min, max, def)
+            // SAFETY: the caller's contract on `name` and `short` is this method's own.
+            unsafe {
+                self.build
+                    .page_add_fx_param(&self.gate, p, name, short, kind, min, max, def)
+            }
         } else {
             self.placeholder()
         }

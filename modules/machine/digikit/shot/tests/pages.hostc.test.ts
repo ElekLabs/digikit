@@ -54,6 +54,7 @@ test('pages draw the region over the viewport, cache failed peak fetches per tok
         path.join(module, 'src/pages.c'),
         path.join(module, 'src/sample_view.c'),
         path.join(directory, 'libviewport_exports.a'),
+        path.join(module, '../../../../runtime/apps/ui-components/src/sub_canvas.c'),
         '-o',
         binary,
       ],

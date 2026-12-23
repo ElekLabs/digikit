@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 186] = [
+pub const IMPORT_NAMES: [&str; 202] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -219,6 +219,22 @@ pub const IMPORT_NAMES: [&str; 186] = [
     "dk_focus_route",
     "dk_focus_peeked_cell",
     "dk_focus_cells_page",
+    "dk_browser_list_draw",
+    "dk_browser_list_advance",
+    "dk_focus_add_list",
+    "dk_focus_list_selected",
+    "dk_focus_list_select",
+    "dk_focus_list_draw",
+    "dk_scrollbar_draw",
+    "dk_title_bar_draw",
+    "dk_column_row_draw",
+    "dk_column_row_advance",
+    "dk_side_panel_draw",
+    "dk_search_bar_draw",
+    "dk_search_bar_draw_scrolling",
+    "dk_search_bar_advance",
+    "dk_canvas_sub_into",
+    "dk_canvas_sub_counted_into",
     "dk_sample_viewport_init",
     "dk_sample_viewport_enter",
     "dk_sample_viewport_sync",
@@ -231,7 +247,7 @@ pub const IMPORT_NAMES: [&str; 186] = [
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 86] = [
+pub const BUILTIN_NAMES: [&str; 102] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -311,6 +327,22 @@ pub const BUILTIN_NAMES: [&str; 86] = [
     "dk_focus_route",
     "dk_focus_peeked_cell",
     "dk_focus_cells_page",
+    "dk_browser_list_draw",
+    "dk_browser_list_advance",
+    "dk_focus_add_list",
+    "dk_focus_list_selected",
+    "dk_focus_list_select",
+    "dk_focus_list_draw",
+    "dk_scrollbar_draw",
+    "dk_title_bar_draw",
+    "dk_column_row_draw",
+    "dk_column_row_advance",
+    "dk_side_panel_draw",
+    "dk_search_bar_draw",
+    "dk_search_bar_draw_scrolling",
+    "dk_search_bar_advance",
+    "dk_canvas_sub_into",
+    "dk_canvas_sub_counted_into",
     "dk_sample_viewport_init",
     "dk_sample_viewport_enter",
     "dk_sample_viewport_sync",

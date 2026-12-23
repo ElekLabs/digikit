@@ -31,11 +31,11 @@ import { LIBRARY_JOB } from '../../src/session/resources';
 /** The session with the menus' names for its commands: each submits the command and answers whether it ran to its end. */
 /** What a load that ran the card reports: a cold boot of a card with nothing to install, or a resume of its checkpoint. */
 export const ranCard = (
-  how: { resumed?: boolean; installed?: boolean } = {},
+  how: { resumed?: boolean; installed?: boolean; setup?: Extract<LoadResult, { kind: 'running' }>['setup'] } = {},
 ): Extract<LoadResult, { kind: 'running' }> => ({
   kind: 'running',
   outcome: how.resumed ? { kind: 'resumed' } : { kind: 'cold', reason: 'no checkpoint', dropToken: false },
-  installed: how.installed ?? false,
+  setup: how.setup ?? (how.installed ? 'installed' : 'done'),
 });
 
 export function verbs(session: WorkspaceSession) {
@@ -218,7 +218,7 @@ export function setup(
   const firmware = {
     source: () => ({ path: '/firmware.syx' }),
     emulatorLoaded: running,
-    status: () => (running() ? {} : undefined),
+    setup: () => undefined,
     watching: () => true,
     defaultRuntime: () => true,
     defaultDsp: () => true,
@@ -282,6 +282,7 @@ export function setup(
       jobs,
       logJob: (line) => log.push(line),
       notices,
+      runtimeReport: () => undefined,
       announce: (text) => announced.push(text),
       selectTarget,
       runtime: {

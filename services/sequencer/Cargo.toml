@@ -14,7 +14,9 @@ dkrt-sdk = { path = "../../runtime/core/sdk" }
 
 # Not used by this crate: the names the service file's features have (`dks/`), declared so the host contract, which compiles that file's source into its test, selects the device the same way. The host default is dt2.
 [features]
-default = ["dt2"]
+default = ["dt2", "as-service-file"]
+# On when the service file's source is compiled into a host test (tests/*.rs by `#[path]`): the file's own unit tests then stay out of that binary, where they would share statics with the host tests (they run once, in the file's own workspace). The file's build (`dks/`) takes this crate with default features off.
+as-service-file = []
 dt2 = []
 dn2 = []
 st = []
