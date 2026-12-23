@@ -79,7 +79,8 @@ unsafe fn drop_tick_cb(base: u32, size: u32) {
     // `core/dsp-link`: clears the per-block callback when it points into [lo, hi); 0 when the module is not in the image.
     let a = crate::package::resident::links::dl_tick_cb_drop();
     if a != 0 {
-        let f: unsafe extern "C" fn(u32, u32) = core::mem::transmute(a);
+        let f: unsafe extern "C" fn(u32, u32) =
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(a).get());
         f(base, base.wrapping_add(size));
     }
 }

@@ -45,6 +45,8 @@ fn without_an_owner_the_exports_answer_no_service_and_the_events_are_dropped() {
 #[test]
 fn the_exports_reach_the_started_owner_and_a_stopped_one_is_gone() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     // SAFETY: as above; `out` is a local
     unsafe {
@@ -77,6 +79,8 @@ fn the_exports_reach_the_started_owner_and_a_stopped_one_is_gone() {
 #[test]
 fn the_row_reaches_the_object_through_the_owner_guard() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     dkrt_test_support::contract::row_is_guarded(
         file::dk_svc_row(),
@@ -91,6 +95,8 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
 #[test]
 fn the_end_of_a_peak_job_inside_a_call_of_the_service_is_queued_and_applied_after_it() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     // the job task's end entry fires while the UI task is inside the owner: the end waits, it is not refused and not applied beside the call
     let ctx = &file::glue::DK_PEAK_JOBS as *const _ as *mut u8;
@@ -129,6 +135,8 @@ fn claim_a_table(started: bool) {
 #[test]
 fn the_pool_calls_answer_at_once_while_the_owner_is_inside_a_call() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     // a host build has no sample-pool adapter: say there is one, then publish the client
     dkrt_svc_samples::table::PoolTable::reset(&POOL_TABLE, &ImportCore, true);

@@ -7,7 +7,7 @@
 
 /** The rows a browser list shows: row k above shows item `cursor - k` (k = 1 .. above), row k below item `cursor + k`. */
 typedef struct dk_browser_window {
-    uint32_t cursor; /**< the cursor item (clamped to the list); meaningless when `count` is 0 */
+    uint32_t cursor; /**< the cursor item (limited to the list); meaningless when `count` is 0 */
     uint32_t above;  /**< the rows above the block that show an item */
     uint32_t below;  /**< the rows below the block that show an item */
 } dk_browser_window;
@@ -15,7 +15,7 @@ typedef struct dk_browser_window {
 /**
  * The window of a list.
  * @param count the items in all; 0 gives no rows at all
- * @param cursor the cursor item; past the last item it clamps to it
+ * @param cursor the cursor item; past the last item it uses the last one
  * @param above_fit the rows that fit above the block
  * @param below_fit the rows that fit below the block
  * @return the cursor and the rows shown on each side

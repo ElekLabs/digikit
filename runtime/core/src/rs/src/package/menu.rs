@@ -26,7 +26,7 @@ macro_rules! menu_statics {
         #[allow(unused_unsafe)]
         pub(crate) fn published(id: u32) -> Option<DevAddr> {
             $(if id == dkrt_sdk::$id {
-                return Some(DevAddr::of_published(unsafe { addr_of!($name) }));
+                return Some(DevAddr::of_static(unsafe { addr_of!($name) }));
             })*
             None
         }

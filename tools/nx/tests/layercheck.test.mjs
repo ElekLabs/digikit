@@ -663,6 +663,19 @@ describe('objects', () => {
   });
 });
 
+describe('objects of a service', () => {
+  it('lets a service module call the core tables sdk/decl/services.toml declares', () => {
+    const root = tree({
+      'sdk/decl/services.toml': '[[core_table]]\nname = "dkc_table_add"\nargs = ""\n',
+      'modules/fx/a/b/module.toml': manifest('a/b', 'role = "service"\n[[object]]\npath = "build/o.dko.json"\n'),
+      'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({
+        symbols: [{ name: 'dkc_table_add', section: null }],
+      }),
+    });
+    expect(checkObjects(root, loadModules(root))).toEqual([]);
+  });
+});
+
 describe('self-contained', () => {
   const base = {
     'modules/fx/a/b/module.toml': manifest('a/b'),

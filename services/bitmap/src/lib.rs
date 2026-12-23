@@ -54,9 +54,16 @@ pub const NONE: Graph = Graph {
 /// shared mask of [`TILE_W`] words.
 ///
 /// # Safety
-/// `g` and `mask` are valid for writes; one writer at a time.
+/// `g` and `mask` are valid for writes; one writer at a time. `device` gives the address a pointer has in the device's space (the words the cell reads are such addresses; this crate has
+/// no dependency, so the owner passes its conversion: `DevAddr::of_static` over its statics).
 #[inline(always)]
-pub unsafe fn publish(g: *mut Graph, mask: *mut u32, tiles: &[Tile; 4], unipolar: bool) {
+pub unsafe fn publish(
+    g: *mut Graph,
+    mask: *mut u32,
+    tiles: &[Tile; 4],
+    unipolar: bool,
+    device: impl Fn(*const u8) -> u32,
+) {
     let mut k = 0;
     while k < 4 {
         let mut c = 0;
@@ -79,12 +86,12 @@ pub unsafe fn publish(g: *mut Graph, mask: *mut u32, tiles: &[Tile; 4], unipolar
             write_volatile(e.add(1), TILE_W as u32);
             write_volatile(e.add(2), 15);
             write_volatile(e.add(3), 1);
-            write_volatile(e.add(4), addr_of_mut!((*g).tiles[k]) as usize as u32);
-            write_volatile(e.add(5), mask as usize as u32);
+            write_volatile(e.add(4), device(addr_of_mut!((*g).tiles[k]) as *const u8));
+            write_volatile(e.add(5), device(mask as *const u8));
             write_volatile(e.add(6), 0);
             k += 1;
         }
-        let begin = addr_of_mut!((*g).elems) as usize as u32;
+        let begin = device(addr_of_mut!((*g).elems) as *const u8);
         write_volatile(addr_of_mut!((*g).vec[0]), begin);
         write_volatile(addr_of_mut!((*g).vec[1]), begin + 4 * 28);
         write_volatile(addr_of_mut!((*g).vec[2]), begin + 4 * 28);

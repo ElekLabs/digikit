@@ -23,11 +23,12 @@ impl DkFw {
 #[cfg(target_arch = "m68k")]
 mod native {
     use crate::guard::call_if_bound;
+    use dkrt_abi::dev_addr::DevAddr;
 
     /// A buffer of `bytes` from the firmware's operator new (0 when it is not bound).
     pub unsafe fn alloc(bytes: u32) -> u32 {
         call_if_bound(dkfw::mem::new as usize, 0, || {
-            dkfw::mem::new(bytes) as usize as u32
+            DevAddr::of_abi_addr(dkfw::mem::new(bytes)).get()
         })
     }
 
@@ -91,21 +92,21 @@ impl Fw for DkFw {
     fn page_value(&self, view: usize, code: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32, i32) -> i32 =
-                core::mem::transmute(vcall(view, VT_PAGE_VALUE));
+                dkrt_abi::dev_fn!(vcall(view, VT_PAGE_VALUE) as u32);
             f(view, code, -1)
         }
     }
     fn object(&self, view: usize, code: u32, track: u32) -> usize {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32, u32) -> usize =
-                core::mem::transmute(vcall(view, VT_PAGE_OBJECT));
+                dkrt_abi::dev_fn!(vcall(view, VT_PAGE_OBJECT) as u32);
             f(view, code, track)
         }
     }
     fn object_value(&self, obj: usize, code: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32) -> i32 =
-                core::mem::transmute(vcall(obj, VT_OBJECT_VALUE));
+                dkrt_abi::dev_fn!(vcall(obj, VT_OBJECT_VALUE) as u32);
             f(obj, code)
         }
     }
@@ -118,7 +119,7 @@ impl Fw for DkFw {
     fn param_code(&self, view: usize, enc: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32) -> i32 =
-                core::mem::transmute(vcall(view, VT_PARAM_CODE));
+                dkrt_abi::dev_fn!(vcall(view, VT_PARAM_CODE) as u32);
             f(view, enc)
         }
     }

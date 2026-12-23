@@ -7,3 +7,8 @@ description = "What a service shares to show its own picture in a firmware cell:
 
 [lib]
 path = "src/lib.rs"
+
+# only the host tests use the address map (the crate itself has no dependency: it is a leaf of several device objects)
+[dev-dependencies]
+dkrt-abi = { path = "../../runtime/core/abi" }
+dkrt-test-support = { path = "../../runtime/core/test-support" }

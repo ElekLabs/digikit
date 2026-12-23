@@ -110,13 +110,20 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
         return check_hash(root, &dirs);
     }
     if has("--paths") {
+        // module to the cache file of each object for the sources now; null where a hash cannot be computed here (the toolchain is
+        // missing), as `--keys` says it: the caller names that module as not checked, it never reads an object of other sources
         let mut m = serde_json::Map::new();
         for (name, d) in &dirs {
-            let files: serde_json::Map<String, serde_json::Value> = build::object_files(root, d)?
-                .into_iter()
-                .map(|(p, f)| (p, f.display().to_string().into()))
-                .collect();
-            m.insert(name.clone(), files.into());
+            let files = match build::object_files(root, d) {
+                Ok(files) => serde_json::Value::Object(
+                    files
+                        .into_iter()
+                        .map(|(p, f)| (p, f.display().to_string().into()))
+                        .collect(),
+                ),
+                Err(_) => serde_json::Value::Null,
+            };
+            m.insert(name.clone(), files);
         }
         println!("{}", serde_json::Value::Object(m));
         return Ok(());

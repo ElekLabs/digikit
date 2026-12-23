@@ -1,8 +1,8 @@
+use core::mem::MaybeUninit;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::hooks::PackageHooks;
 use dkrt_abi::mem::call_at;
 use dkrt_abi::resident::{check, Refusal, Resident, ResidentTable};
-use core::mem::MaybeUninit;
 use dkrt_sdk::logk;
 
 /// Would a package built against resident table `built_minor` accept `table`? The same `dkrt_abi::resident::check` the package runs in its entry (a table that is null, of
@@ -26,7 +26,11 @@ pub unsafe fn log_refusal(why: &Refusal) {
 ///
 /// # Safety
 /// `entry` is the entry of a package that `PackagePlacer::finish` made runnable, and `table` outlives the boot.
-pub unsafe fn start(entry: DevAddr, table: &'static ResidentTable) -> Option<&'static PackageHooks> {
+pub unsafe fn start(
+    entry: DevAddr,
+    table: &'static ResidentTable,
+) -> Option<&'static PackageHooks> {
+    // ast-grep-ignore: no-raw-device-address -- the table passed to the package entry: through DevAddr the stage1 object changes
     let hooks = call_at(entry, &[table as *const ResidentTable as usize]) as *const PackageHooks;
     if hooks.is_null() {
         crate::state::log_at(logk::L_ERROR as u32, b"package: no hooks\0".as_ptr(), 0);

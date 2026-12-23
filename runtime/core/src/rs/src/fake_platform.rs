@@ -5,7 +5,6 @@
 //!
 //! The contract table `tests/platform/contract.toml` names a host test for each check; `every_contract_row_names_a_host_test` keeps the names real.
 
-pub mod address_map;
 pub(crate) mod test_arena;
 
 use crate::card;
@@ -88,7 +87,7 @@ pub struct FakePlatform {
     /// The files of the two roots (`Storage`).
     pub storage: FakeStorage,
     /// The device addresses of host memory and code; `with_addresses` makes it the space of `DevAddr`.
-    pub addresses: address_map::AddressMap,
+    pub addresses: dkrt_test_support::address_map::AddressMap,
 }
 
 /// One logged platform call of the installer path: the mask, the code and slot writes, the flushes and the restore.
@@ -105,7 +104,7 @@ impl FakePlatform {
     pub fn new(profile: DeviceProfile) -> Self {
         let storage = FakeStorage::new();
         storage.samples_path_max.set(profile.sample_path_max);
-        let addresses = address_map::AddressMap::new();
+        let addresses = dkrt_test_support::address_map::AddressMap::new();
         FakePlatform {
             profile,
             card: RefCell::new(BTreeMap::new()),
@@ -228,7 +227,11 @@ impl Platform for FakePlatform {
             .borrow()
             .iter()
             .find(|(h, _)| *h == name_hash)
-            .map_or(core::ptr::null(), |(_, w)| w.as_ptr())
+            .map_or(core::ptr::null(), |(_, w)| {
+                // the table has its address in the thread's space, whole (not its first word only), as an entry of the image has its own: the caller converts the pointer with `DevAddr::of_ptr`
+                DevAddr::of_static_slice(w.as_slice());
+                w.as_ptr()
+            })
     }
     unsafe fn info_slot(&self, name_hash: u32) -> DevAddr {
         if self.info_data.borrow().contains(&name_hash) {
@@ -472,14 +475,41 @@ unsafe fn write(p: &FakePlatform, sector: u32, sectors: u32) -> i32 {
 #[test]
 fn the_fake_platform_serves_info_entries_by_name_hash() {
     let f = FakePlatform::new(profiles::DT2);
-    unsafe {
+    f.with_addresses(|| unsafe {
         assert!(f.info(0x1111).is_null());
         f.info_entries.borrow_mut().push((0x1111, std::vec![5, 6]));
         let p = f.info(0x1111);
         assert!(!p.is_null());
         assert_eq!((*p, *p.add(1)), (5, 6));
         assert!(f.info(0x2222).is_null());
-    }
+    });
+}
+
+/// The table has one device address in full, whichever of `info` and `info_slot` runs first: a word past the first converts.
+#[test]
+fn the_info_table_is_placed_once_and_in_full() {
+    let f = FakePlatform::new(profiles::DT2);
+    f.info_entries
+        .borrow_mut()
+        .push((0x1111, std::vec![5, 6, 7, 8, 9]));
+    f.with_addresses(|| unsafe {
+        let p = f.info(0x1111);
+        let slot = f.info_slot(0x1111);
+        assert_eq!(DevAddr::of_ptr(p), slot);
+        assert_eq!(DevAddr::of_ptr(p.add(4)), slot.add(16));
+        assert_eq!(f.info_slot(0x1111), slot);
+    });
+    // the other order: the slot first, then the table through `info`
+    let g = FakePlatform::new(profiles::DT2);
+    g.info_entries
+        .borrow_mut()
+        .push((0x1111, std::vec![5, 6, 7, 8, 9]));
+    g.with_addresses(|| unsafe {
+        let slot = g.info_slot(0x1111);
+        let p = g.info(0x1111);
+        assert_eq!(DevAddr::of_ptr(p), slot);
+        assert_eq!(DevAddr::of_ptr(p.add(4)), slot.add(16));
+    });
 }
 
 #[test]

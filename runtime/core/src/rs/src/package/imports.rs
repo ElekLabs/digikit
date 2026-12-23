@@ -264,7 +264,7 @@ pub(crate) unsafe fn ui_view_set_chords(
         if t[i].0 == "dk_ui_view_set_chords" {
             let at = if t[i].1 != 0 { t[i].1 } else { t[i].2 };
             let call: unsafe extern "C" fn(*mut u8, *const u8, u32, u32) -> i32 =
-                core::mem::transmute(at);
+                dkrt_abi::dev_fn!(at);
             return call(view, chords, count, modal);
         }
         i += 1;

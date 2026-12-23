@@ -221,6 +221,8 @@ fn the_lfo_service_passes_the_contract_on_every_device_with_a_dsp() {
 #[test]
 fn the_row_reaches_the_object_through_the_owner_guard() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     file::dk_svc_start().expect("start");
     dkrt_test_support::contract::row_is_guarded(
         file::dk_svc_row(),
@@ -237,6 +239,8 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
 fn an_lfo_page_hook_fired_inside_a_part_call_never_enters_the_owner() {
     use dkrt_test_support::hook_context::HookContext;
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     file::dk_svc_start().expect("start");
     let hold = |f: &mut dyn FnMut()| {
         DK_SVC_OWNER.run((), |_| f());

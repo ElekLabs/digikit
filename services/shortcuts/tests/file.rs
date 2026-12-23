@@ -23,6 +23,7 @@ use file::{dk_svc_start, dk_svc_stop};
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
 mod stubs;
+use dkrt_test_support::address_map::AddressMap;
 use stubs::DEVICE;
 
 /// One key event as the walker hands it over: the firmware's `KeyEvent` has the key code at +0xc and the flags at +0x10.
@@ -56,6 +57,8 @@ fn started_with_binding() -> (u32, u32, u32) {
 #[test]
 fn without_an_owner_the_hook_answers_the_neutral_way() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = AddressMap::new();
+    let _space = map.install();
     assert!(DK_SVC_OWNER.with(|_| ()).is_none());
     assert_eq!(key(1, 0), 0, "the stock walker runs");
 }
@@ -63,6 +66,8 @@ fn without_an_owner_the_hook_answers_the_neutral_way() {
 #[test]
 fn the_hook_swallows_a_completed_binding_and_passes_again_after_the_service_stops() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = AddressMap::new();
+    let _space = map.install();
     let (trk, yes, press) = started_with_binding();
     assert_eq!(key(trk, press), 0, "the first key passes");
     assert_eq!(key(yes, press), 1, "the second key is swallowed");
@@ -73,6 +78,8 @@ fn the_hook_swallows_a_completed_binding_and_passes_again_after_the_service_stop
 #[test]
 fn a_key_in_the_ui_task_with_the_owner_idle_enters_the_owner_and_is_not_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = AddressMap::new();
+    let _space = map.install();
     let (trk, yes, press) = started_with_binding();
     let hold = |f: &mut dyn FnMut()| {
         DK_SVC_OWNER.run((), |_| f());
@@ -92,6 +99,8 @@ fn a_key_in_the_ui_task_with_the_owner_idle_enters_the_owner_and_is_not_refused(
 #[test]
 fn a_key_that_arrives_inside_a_call_of_the_service_is_refused_and_counted() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = AddressMap::new();
+    let _space = map.install();
     let (trk, yes, press) = started_with_binding();
     // the hook fires inside a part call (a module's callback reaches the key walker): the stock walker runs and the service never sees the key
     let hold = |f: &mut dyn FnMut()| {
@@ -112,6 +121,8 @@ fn a_key_that_arrives_inside_a_call_of_the_service_is_refused_and_counted() {
 #[test]
 fn the_row_reaches_the_object_through_the_owner_guard() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     dkrt_test_support::contract::row_is_guarded(
         file::dk_svc_row(),

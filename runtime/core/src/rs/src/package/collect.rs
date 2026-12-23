@@ -197,7 +197,7 @@ pub unsafe extern "C" fn dk_service_declare_kind(
         Declare::KIND,
         kind,
         len,
-        DevAddr::of_abi_ptr(handler).get(),
+        DevAddr::of_abi_addr(handler).get(),
     )
 }
 #[cfg_attr(test, no_mangle)]
@@ -213,7 +213,7 @@ pub unsafe extern "C" fn dk_service_declare_slot(
         Declare::SLOT,
         slot,
         flags,
-        DevAddr::of_abi_ptr(entry).get(),
+        DevAddr::of_abi_addr(entry).get(),
     )
 }
 #[cfg_attr(test, no_mangle)]
@@ -222,7 +222,7 @@ pub unsafe extern "C" fn dk_service_declare_hook(ctx: *mut u8, site: u32, entry:
         ctx,
         Declare::HOOK,
         site,
-        DevAddr::of_abi_ptr(entry).get(),
+        DevAddr::of_abi_addr(entry).get(),
         0,
     )
 }
@@ -258,7 +258,7 @@ pub unsafe extern "C" fn dk_service_declare_export(
         ctx,
         Declare::EXPORT,
         name_hash,
-        DevAddr::of_abi_ptr(entry).get(),
+        DevAddr::of_abi_addr(entry).get(),
         0,
     )
 }
