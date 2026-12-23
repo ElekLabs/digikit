@@ -12,6 +12,7 @@
 //!
 //! Result: [`Calibration`], the file `dk.calibration/1` (docs/INSTRUMENTATION.md "Calibration").
 
+use crate::profile::is_instruction_unit;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -752,7 +753,7 @@ pub fn fit(req: &Request) -> Result<Calibration, String> {
             );
             continue;
         }
-        if let Some(mu) = m.unit.as_ref().filter(|mu| *mu != "insn") {
+        if let Some(mu) = m.unit.as_ref().filter(|mu| !is_instruction_unit(mu)) {
             refuse(
                 &mut refused,
                 "dsp",
@@ -815,7 +816,7 @@ pub fn fit(req: &Request) -> Result<Calibration, String> {
             ));
         }
     }
-    if unit.as_deref() == Some("insn") {
+    if unit.as_deref().is_some_and(is_instruction_unit) {
         warnings.push("the device side counted instructions: an emulator-against-emulator check, not a device calibration".into());
     }
     Ok(Calibration {
@@ -1312,6 +1313,14 @@ mod tests {
                 .iter()
                 .any(|w| w.contains("emulator-against-emulator"))
         );
+    }
+
+    #[test]
+    fn a_model_that_says_instructions_is_accepted_like_one_that_says_insn() {
+        let (d, mut m) = pair_for(2.0, "shot", &[(0, 1000, 3000), (8, 500, 900)]);
+        m["dsp"]["unit"] = json!("instructions");
+        let c = fit(&req(vec![d], vec![m])).unwrap();
+        assert!((c.dsp.unwrap().factor.fit - 2.0).abs() < 1e-9);
     }
 
     #[test]

@@ -33,6 +33,9 @@ test('the reason of the report reaches the view in place of the table', () => {
     unavailable: 'no chain file for dx-1.0',
   });
   expect(stageView({})).toBeUndefined();
+  expect(stageView({ calibrationNote: 'no stage table was given' })).toEqual({
+    unavailable: 'calibration not applied: no stage table was given',
+  });
   const shown = stageView({ stages, calibrationNote: 'no blocks' });
   expect(shown && 'rows' in shown && shown.calibrationNote).toBe('no blocks');
 });

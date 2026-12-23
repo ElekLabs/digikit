@@ -54,8 +54,13 @@ impl Clock {
     /// The counts are emulator instructions. Two spellings are in use: the emulator's own profile says `insn`, the SHARC rig's says
     /// `instructions`; this is the one place that knows both.
     pub fn counts_instructions(&self) -> bool {
-        matches!(self.unit.as_str(), "insn" | "instructions")
+        is_instruction_unit(&self.unit)
     }
+}
+
+/// Whether a unit string (of a clock, a model or a device capture) names emulator instructions; the one definition of the two spellings.
+pub fn is_instruction_unit(unit: &str) -> bool {
+    matches!(unit, "insn" | "instructions")
 }
 
 /// A counter: `count` units of the clock at `addr` (ColdFire byte address, SHARC software PC).

@@ -9,11 +9,11 @@ fn part(stage: &str, id: &str, fns: &[&str]) -> PartRow {
 }
 
 fn anchor(name: &str, pm: u64, words: u64) -> Anchor {
-    Anchor {
-        name: name.into(),
-        pm,
-        len: words * 2,
-    }
+    let text = format!(
+        "[[anchor]]\nname = \"{name}\"\ncpu = \"sharc\"\naddr = 0\npm = {pm}\nlen = {}\nsha256 = \"\"\nmark = \"\"\nrule = \"\"\n",
+        words * 2
+    );
+    dkports::anchors_of(&text).unwrap().remove(0)
 }
 
 fn input() -> StageParts {
@@ -131,4 +131,17 @@ fn without_a_block_length_or_blocks_there_is_no_share_or_estimate() {
     let mut r = StageTable::new(&input()).unwrap().sum(&[(0x100, 4)], None);
     r.calibrate(&calibration(Some(100)));
     assert_eq!(r.rows[0].count.est_cycles, None);
+}
+
+#[test]
+fn a_port_text_with_a_duplicated_anchor_gives_a_stages_reason_naming_it() {
+    let one = "[[anchor]]\nname = \"f.voice\"\ncpu = \"sharc\"\naddr = 0\npm = 1\nlen = 2\nsha256 = \"\"\nmark = \"\"\nrule = \"\"\n";
+    let input = StageInput {
+        device: "dn2".into(),
+        unavailable: None,
+        chain: Some(include_str!("../../../../devices/digitakt-ii-chain.toml").into()),
+        port: Some(format!("{one}{one}")),
+    };
+    let e = input.read().unwrap_err();
+    assert!(e.contains("f.voice") && e.contains("twice"), "{e}");
 }

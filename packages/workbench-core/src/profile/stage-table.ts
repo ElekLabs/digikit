@@ -31,7 +31,8 @@ export function stageView(report: {
   calibrationNote?: string;
 }): StageView | undefined {
   if (report.stagesUnavailable !== undefined) return { unavailable: report.stagesUnavailable };
-  if (!report.stages) return undefined;
+  if (!report.stages)
+    return report.calibrationNote ? { unavailable: `calibration not applied: ${report.calibrationNote}` } : undefined;
   return {
     rows: stageRows(report.stages),
     ...(report.calibrationNote ? { calibrationNote: report.calibrationNote } : {}),

@@ -7,6 +7,7 @@
 
 use crate::calibrate::Calibration;
 use dkchain::{ChainData, Part, check_parts};
+use dkports::Anchor;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -18,16 +19,8 @@ pub struct PartRow {
     pub fns: Vec<String>,
 }
 
-/// A resolved anchor of the image: the entry `pm` (SHARC short-word pc) and the length of the function in bytes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Anchor {
-    pub name: String,
-    pub pm: u64,
-    pub len: u64,
-}
-
 /// The parts of a device and the anchors its image resolves, read.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct StageParts {
     pub parts: Vec<PartRow>,
     pub anchors: Vec<Anchor>,
@@ -66,21 +59,8 @@ impl StageInput {
             .ok_or_else(|| format!("no dsp/stage port file for {d}"))?;
         let data =
             ChainData::from_chain_toml(chain).map_err(|e| format!("chain file of {d}: {e}"))?;
-        let anchors = dkports::anchors_of(port)
-            .map_err(|e| format!("dsp/stage port file of {d}: {e}"))?
-            .into_iter()
-            .map(|a| match a.pm {
-                Some(pm) => Ok(Anchor {
-                    name: a.name,
-                    pm,
-                    len: a.len,
-                }),
-                None => Err(format!(
-                    "dsp/stage port file of {d}: anchor {} has no pm",
-                    a.name
-                )),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let anchors =
+            dkports::anchors_of(port).map_err(|e| format!("dsp/stage port file of {d}: {e}"))?;
         let parts = data
             .parts()
             .iter()
@@ -129,7 +109,10 @@ impl StageTable {
                         p.id()
                     )
                 })?;
-                ranges.push((a.pm, a.pm + a.len / 2, i));
+                let pm = a.pm.ok_or_else(|| {
+                    format!("stage parts: anchor {f} has no pm (it is not SHARC code)")
+                })?;
+                ranges.push((pm, pm + a.len / 2, i));
             }
         }
         ranges.sort();
@@ -138,7 +121,7 @@ impl StageTable {
                 input
                     .anchors
                     .iter()
-                    .find(|a| a.pm == pm)
+                    .find(|a| a.pm == Some(pm))
                     .map_or("?", |a| a.name.as_str())
             };
             return Err(format!(

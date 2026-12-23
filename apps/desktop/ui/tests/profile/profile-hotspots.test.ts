@@ -228,3 +228,36 @@ test('a stage table that could not be made leaves the functions and shows its re
   assert.equal(evidence.sharc?.functions.length, 1);
   assert.deepEqual(stageSection(evidence.sharc!), { unavailable: 'anchor f.voice does not resolve on dx-1.0' });
 });
+
+test('a calibration without a stage table still reaches the report, which says why it is not applied', async () => {
+  const profile = readSavedProfile({ ...doc, run: { firmware_sha256: hash, target: 'dx' } });
+  const calibration = { schema: 'dk.calibration/1' };
+  let asked: { calibration?: unknown } = {};
+  const reader = async () => ({
+    addrLookup: () => ({ unloaded: [], results: [] }),
+    profileReport: (req: { calibration?: unknown }) => {
+      asked = req;
+      return {
+        unit: 'insn',
+        calibration_note: 'no stage table was given',
+        series: [{ cpu: 'sharc', series: 'pc', functions: [] }],
+      };
+    },
+  });
+  const evidence = await resolveSavedHotspots(profile, { maps: async () => [map] }, reader, undefined, { calibration });
+  assert.equal(asked.calibration, calibration);
+  assert.equal(evidence.sharc?.calibrationNote, 'no stage table was given');
+});
+
+test('a failing report shows its error in the evidence and keeps the raw PCs', async () => {
+  const profile = readSavedProfile({ ...doc, run: { firmware_sha256: hash, target: 'dx' } });
+  const reader = async () => ({
+    addrLookup: () => ({ unloaded: [], results: [] }),
+    profileReport: () => {
+      throw new Error('dkprof refused the profile');
+    },
+  });
+  const evidence = await resolveSavedHotspots(profile, { maps: async () => [map] }, reader);
+  assert.equal(evidence.error, 'dkprof refused the profile');
+  assert.ok(evidence.pcs.cf.length);
+});

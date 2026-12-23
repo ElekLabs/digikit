@@ -11,7 +11,7 @@ export function ReferenceView(props: {
   return (
     <>
       <Show when={props.evidence} keyed>
-        {({ pcs, sharc }) => (
+        {({ pcs, sharc, error }) => (
           <Show
             when={pcs.cf.length || pcs.sharc.length}
             fallback={<p class="empty">{props.name} has no sampled program counters.</p>}
@@ -22,6 +22,9 @@ export function ReferenceView(props: {
                   Saved hotspots · {props.name}
                 </span>
               </div>
+              <Show when={error}>
+                <p class="hint">Hotspot names or the DSP report failed: {error}</p>
+              </Show>
               <Show when={sharc}>
                 {(costs) => (
                   <>

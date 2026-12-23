@@ -127,7 +127,20 @@ pub fn anchors_of(text: &str) -> Result<Vec<Anchor>> {
         #[serde(default)]
         anchor: Vec<Anchor>,
     }
-    Ok(toml::from_str::<Only>(text)?.anchor)
+    let anchors = toml::from_str::<Only>(text)?.anchor;
+    if let Some(name) = duplicate_anchor(&anchors) {
+        return Err(err!("anchor `{name}` is declared twice"));
+    }
+    Ok(anchors)
+}
+
+/// The name of an anchor declared twice, if any: the one rule of `Port::parse` and `anchors_of`.
+fn duplicate_anchor(anchors: &[Anchor]) -> Option<&str> {
+    let mut seen = std::collections::BTreeSet::new();
+    anchors
+        .iter()
+        .find(|a| !seen.insert(a.name.as_str()))
+        .map(|a| a.name.as_str())
 }
 
 impl Port {
@@ -138,11 +151,10 @@ impl Port {
         p.anchor.sort_by(|a, b| a.name.cmp(&b.name));
         p.hook.sort_by(|a, b| a.name.cmp(&b.name));
         // two entries of one name would make a lookup depend on the file order
-        if let Some(w) = p.anchor.windows(2).find(|w| w[0].name == w[1].name) {
+        if let Some(name) = duplicate_anchor(&p.anchor) {
             return Err(err!(
-                "port {}: anchor `{}` is declared twice",
-                p.port.version,
-                w[0].name
+                "port {}: anchor `{name}` is declared twice",
+                p.port.version
             ));
         }
         if let Some(w) = p.hook.windows(2).find(|w| w[0].name == w[1].name) {

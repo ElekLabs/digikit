@@ -36,6 +36,8 @@ interface SharcCosts {
 
 export interface SavedEvidence {
   pcs: SavedProfile['pcs'];
+  /** Why the names or the report could not be had; the raw PCs are still shown. */
+  error?: string;
   sharc?: SharcCosts & { unit: string };
 }
 
@@ -68,7 +70,7 @@ export async function resolveSavedHotspots(
         maps: verified,
         analyses: rig?.analyses,
         stages: extras.stages,
-        calibration: extras.stages ? extras.calibration : undefined,
+        calibration: extras.calibration,
         top: 8,
       }) as {
         unit: string;
@@ -85,8 +87,9 @@ export async function resolveSavedHotspots(
           calibrationNote: report.calibration_note,
         };
     }
-  } catch {
-    // Keep the raw PCs if the maps fail, or the named PCs if the aggregate report fails.
+  } catch (e) {
+    // The raw PCs (or the named ones, if only the aggregate report failed) stay; the view says what failed.
+    result.error = e instanceof Error ? e.message : String(e);
   }
   return result;
 }

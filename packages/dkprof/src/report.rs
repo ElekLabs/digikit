@@ -5,7 +5,7 @@
 //! reported apart.
 
 use crate::calibrate::Calibration;
-use crate::profile::{Metric, Profile};
+use crate::profile::{Metric, Profile, is_instruction_unit};
 use crate::stage::{self, StageReport, StageTable};
 use dkaddrmap::{AddrMap, Cpu, Layer, LoadTable, Resolver};
 use dksharc::{Analysis, LoopCount};
@@ -238,6 +238,9 @@ pub fn build_with(
     // one reason for every series: the unit and the block count are the profile's, not a series'
     let calibration_note = match (calibration, stages) {
         (Some(c), Some(Ok(_))) => calibration_gap(c, &p.clock, blocks),
+        (Some(_), None) => {
+            Some("no stage table was given, so there are no stage rows to estimate".into())
+        }
         _ => None,
     };
     type Key = (String, Cpu);
@@ -328,6 +331,7 @@ pub fn build_with(
             },
         });
     }
+    let has_sharc = series.iter().any(|s| s.cpu == Cpu::Sharc);
     Ok(Report {
         run: p.run.id.clone(),
         target: p.run.target.clone(),
@@ -348,6 +352,7 @@ pub fn build_with(
         annotations: annotation_series(p, top),
         stages_unavailable: match stages {
             Some(Err(why)) => Some(why.to_string()),
+            Some(Ok(_)) if !has_sharc => Some("no SHARC series in this profile".into()),
             _ => None,
         },
         calibration_note,
@@ -498,7 +503,7 @@ pub fn text(r: &Report, top: usize) -> String {
                 s,
                 "{} {cpu} by stage part (self counts of the functions of each part; unit {}{}):",
                 x.series,
-                if r.unit == "insn" {
+                if is_instruction_unit(&r.unit) {
                     "emulator instructions"
                 } else {
                     &r.unit
@@ -766,18 +771,17 @@ mod tests {
     }
 
     fn table() -> StageTable {
-        use crate::stage::{Anchor, PartRow, StageParts};
+        use crate::stage::{PartRow, StageParts};
         StageTable::new(&StageParts {
             parts: vec![PartRow {
                 stage: "tracks".into(),
                 id: "voice".into(),
                 fns: vec!["f.voice".into()],
             }],
-            anchors: vec![Anchor {
-                name: "f.voice".into(),
-                pm: 0x100,
-                len: 0x40,
-            }],
+            anchors: dkports::anchors_of(
+                "[[anchor]]\nname = \"f.voice\"\ncpu = \"sharc\"\naddr = 0\npm = 256\nlen = 64\nsha256 = \"\"\nmark = \"\"\nrule = \"\"\n",
+            )
+            .unwrap(),
         })
         .unwrap()
     }
@@ -822,6 +826,23 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_rig_spelling_is_labelled_as_emulator_instructions() {
+        let t = table();
+        let p = sharc_profile("instructions", Some(2.0));
+        let r = build_with(
+            &p,
+            &[],
+            &LoadTable::default(),
+            &BTreeMap::new(),
+            Some(Ok(&t)),
+            None,
+            10,
+        )
+        .unwrap();
+        assert!(text(&r, 10).contains("unit emulator instructions"));
+    }
+
     /// A calibration that cannot apply says why in the report; the column is never dropped without a word.
     #[test]
     fn a_calibration_that_cannot_apply_says_why() {
@@ -856,6 +877,40 @@ mod tests {
         assert_eq!(r.series[0].total, 40);
         assert!(r.series[0].stages.is_none());
         assert!(text(&r, 10).contains(&format!("stages: unavailable: {why}")));
+    }
+
+    /// A calibration with no stage table, or a table with no SHARC series to put it on, says so; neither is dropped silently.
+    #[test]
+    fn a_calibration_without_a_table_and_a_table_without_sharc_say_why() {
+        let c = calibration(true);
+        let p = sharc_profile("insn", Some(2.0));
+        let r = build_with(
+            &p,
+            &[],
+            &LoadTable::default(),
+            &BTreeMap::new(),
+            None,
+            Some(&c),
+            10,
+        )
+        .unwrap();
+        assert!(r.calibration_note.unwrap().contains("no stage table"));
+        let t = table();
+        let cf = profile(vec![raw(Cpu::Cf, 0x100, 5, "pc")]);
+        let r = build_with(
+            &cf,
+            &[],
+            &LoadTable::default(),
+            &BTreeMap::new(),
+            Some(Ok(&t)),
+            None,
+            10,
+        )
+        .unwrap();
+        assert_eq!(
+            r.stages_unavailable.as_deref(),
+            Some("no SHARC series in this profile")
+        );
     }
 
     fn analysis() -> Analysis {
