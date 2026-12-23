@@ -12,7 +12,7 @@ description = "WebAssembly backend for the SHARC fast tier's kernel IR (packages
 
 [dependencies]
 sharc-native = { path = "../sharc" }
-wasm-encoder = "0.259.0"
+wasm-encoder = "0.264.0"
 # The native replay (the gate's Cranelift column) needs Cranelift.
 sharc-fast-cl = { path = "../sharc-fast-cl", optional = true }
 
