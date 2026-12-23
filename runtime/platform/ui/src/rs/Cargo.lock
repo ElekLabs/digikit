@@ -3,13 +3,6 @@
 version = 4
 
 [[package]]
-name = "dkcontrols"
-version = "0.1.0"
-dependencies = [
- "dkrt-sdk",
-]
-
-[[package]]
 name = "dkfw"
 version = "0.1.0"
 
@@ -18,9 +11,18 @@ name = "dkheader"
 version = "0.1.0"
 
 [[package]]
+name = "dkrt-abi"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [
+ "dkrt-abi",
  "dkrt-sdk",
 ]
 
@@ -42,7 +44,6 @@ dependencies = [
 name = "dkrt-ui-views"
 version = "0.1.0"
 dependencies = [
- "dkcontrols",
  "dkheader",
  "dkrt-input-keys",
  "dkrt-sdk",

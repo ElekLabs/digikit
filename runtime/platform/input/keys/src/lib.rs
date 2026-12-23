@@ -25,7 +25,6 @@ mod route;
 mod slot_set;
 mod subscriber_slot;
 mod subscribers;
-mod ui_task;
 mod view_cookie;
 
 pub use counters::Counters;
@@ -44,5 +43,5 @@ pub use route::{Route, RouteFn};
 pub use slot_set::SlotSet;
 pub use subscriber_slot::SubscriberSlot;
 pub use subscribers::{KeySubscribers, SubscribeError, Subscriber, SLOTS};
-pub use ui_task::UiTask;
+pub use dkrt_abi::ui_task::UiTask;
 pub use view_cookie::ViewCookie;
