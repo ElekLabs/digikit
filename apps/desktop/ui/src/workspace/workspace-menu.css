@@ -109,6 +109,15 @@
   font-size: 12px;
 }
 
+.workspace-error {
+  margin: 0;
+  padding: 0.25rem 0.8rem;
+  background: var(--bad-bg);
+  color: var(--alert-text);
+  border-bottom: 1px solid var(--alert-outline);
+  font-size: 12px;
+}
+
 .workspace-notice .spinner {
   width: 10px;
   height: 10px;

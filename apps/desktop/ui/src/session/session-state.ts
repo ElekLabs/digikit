@@ -75,8 +75,6 @@ export type CardFacts = 'off' | 'starting' | 'mounted';
 export interface FirmwareFacts {
   /** A firmware file is chosen (Reload reads it again). */
   source: boolean;
-  /** The emulator has started and reports a status. */
-  started: boolean;
   /** The file watcher is on: a change of the firmware file reloads a workspace that follows it. */
   watching: boolean;
 }
@@ -127,7 +125,6 @@ export interface FactsDeps {
   firmware: {
     /** The path of the chosen firmware file. */
     source(): string | undefined;
-    status(): unknown;
     watching(): boolean;
     emulatorLoaded(): boolean;
     defaultRuntime(): boolean;
@@ -166,7 +163,7 @@ export function facts(deps: FactsDeps): SessionFacts {
     slotRoot: deps.slotRoot(),
     card: deps.card() ? 'mounted' : deps.cardStarting() ? 'starting' : 'off',
     targets: deps.targets(),
-    firmware: { source: !!firmware.source(), started: !!firmware.status(), watching: firmware.watching() },
+    firmware: { source: !!firmware.source(), watching: firmware.watching() },
     emulatorLoaded: firmware.emulatorLoaded(),
     holds: deps.holds(),
     appTarget: deps.target(),
