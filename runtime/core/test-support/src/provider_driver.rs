@@ -1,7 +1,7 @@
 //! The provider side of the contract suite: an owner object driven through the part tables of its `ProviderRow`, as the runtime calls them (`ProviderHandle`), over a
 //! `FakeCore`. `RowBuilder` makes the row the way `service!` does (the parts a service adopts, each table from `of::<P, FakeCore>()`), and [`ProviderDriver`] is the
 //! [`Driver`] of the suite over it. The old static-callback suite and this one are one body (`contract::run`).
-use crate::contract::{locked, run_cases, Fixture};
+use crate::contract::{run, Fixture};
 use crate::driver::{Driver, Subject};
 use crate::service_tables::{rows_after_stop, starting, SERVICE_PACKAGE};
 use crate::subject::SubjectGuard;
@@ -217,6 +217,10 @@ pub trait Recipe {
     type P: Provider<FakeCore> + 'static;
     /// The name of the service.
     const NAME: &'static str;
+    /// The name the row is made under: `NAME`, unless the recipe reads it from somewhere else than a constant (the suite macro reads it from the manifest).
+    fn name() -> &'static str {
+        Self::NAME
+    }
     fn parts(b: RowBuilder<Self::P>) -> RowBuilder<Self::P>;
 
     /// Why `import(None)` does not give the state of a fresh copy, when the service decides otherwise (it then starts from what a run-time start cannot know).
@@ -235,24 +239,27 @@ pub trait Recipe {
 
 /// The cases of the contract for the provider `R` describes, on the profile of `f`.
 pub fn provider_contract<R: Recipe>(f: &Fixture) {
-    // one lock for every case: the state round trip and the stop case start the service on the same statics as the suite
-    let _g = locked();
-    run_cases::<Provided<R>>(f);
+    // each case takes the suite lock itself (`run`, `state_round_trip`, `rows_after_stop`), so none runs on the statics while another parallel test has them
+    run::<Provided<R>>(f);
     state_round_trip::<R>(f);
     rows_after_stop::<R>(f);
+    for line in crate::contract::take_not_applicable() {
+        std::println!("not applicable: {line}");
+    }
 }
 
 /// The state part of a service that adopts it (nothing to check otherwise): what one copy exports another takes and exports again as it was, the bytes fit the room
 /// `export_max` asked for, and `import(None)` gives the start state of a fresh copy. The runtime's own checks (name, version range) are the loader's and sit in its tests.
-fn state_round_trip<R: Recipe>(f: &Fixture) {
+pub fn state_round_trip<R: Recipe>(f: &Fixture) {
+    let _g = crate::contract::locked();
     // the core of the fixture's profile and image: a service that binds an image table at its start (lfo, machines) is refused with `E_NO_REGISTRY` on a bare core
     let mut core = FakeCore::new();
     core.device = f.device;
     (f.image)(&mut core);
     let start = |core: &FakeCore| {
-        R::parts(RowBuilder::<R::P>::new(R::NAME))
+        R::parts(RowBuilder::<R::P>::new(R::name()))
             .start(core)
-            .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::NAME))
+            .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::name()))
     };
     // each copy has a core of its own: a service that takes a row of a shared table under one key cannot start twice on one image
     let mut other = FakeCore::new();
@@ -260,12 +267,17 @@ fn state_round_trip<R: Recipe>(f: &Fixture) {
     (f.image)(&mut other);
     let (old, new) = (start(&core), start(&other));
     let Some((version, from)) = old.handle.state_versions() else {
+        crate::contract::not_applicable(
+            R::name(),
+            "the state round trip",
+            "the row has no state part",
+        );
         return;
     };
     assert!(
         from <= version,
         "{}: the range of the state part is empty",
-        R::NAME
+        R::name()
     );
     let c = cptr(&core);
     let export = |s: &Started| unsafe {
@@ -277,12 +289,19 @@ fn state_round_trip<R: Recipe>(f: &Fixture) {
     let fresh = export(&new);
     let changed = R::change_state(unsafe { &mut *(old.instance as *mut R::P) });
     let bytes = export(&old);
+    if !changed {
+        crate::contract::not_applicable(
+            R::name(),
+            "a changed state exports other bytes",
+            "the recipe's `change_state` changes nothing",
+        );
+    }
     if changed {
         assert_ne!(
             bytes,
             fresh,
             "{}: `change_state` did not change what the part exports",
-            R::NAME
+            R::name()
         );
     }
     // a copy that took the old copy's bytes exports them again
@@ -290,27 +309,27 @@ fn state_round_trip<R: Recipe>(f: &Fixture) {
         unsafe { new.handle.state_import(c, Some((version, &bytes))) },
         dkrt_sdk::OK,
         "{}",
-        R::NAME
+        R::name()
     );
     assert_eq!(
         export(&new),
         bytes,
         "{}: import then export is the same bytes",
-        R::NAME
+        R::name()
     );
     // no bytes: the start state of a fresh copy
     assert_eq!(
         unsafe { new.handle.state_import(c, None) },
         dkrt_sdk::OK,
         "{}",
-        R::NAME
+        R::name()
     );
     if R::NONE_STARTS_DIFFERENTLY.is_none() {
         assert_eq!(
             export(&new),
             fresh,
             "{}: import(None) is the fresh state",
-            R::NAME
+            R::name()
         );
     }
 }
@@ -368,9 +387,9 @@ pub fn start_boxed<P: Provider<FakeCore>>(core: &FakeCore) -> Result<Box<P>, Sta
 
 impl<R: Recipe> Driver for ProviderDriver<R> {
     fn start(core: &FakeCore) -> Self {
-        let started = R::parts(RowBuilder::<R::P>::new(R::NAME))
+        let started = R::parts(RowBuilder::<R::P>::new(R::name()))
             .start(core)
-            .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::NAME));
+            .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::name()));
         let _subject = SubjectGuard::publish(started.handle.instance() as *mut R::P);
         ProviderDriver {
             started,

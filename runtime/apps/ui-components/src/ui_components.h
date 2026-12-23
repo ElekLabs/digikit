@@ -7,7 +7,6 @@
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/components/param_row.h>
-#include <dk/ui/controls/focus.h>
 #include <dk/ui/components/browser_list.h>
 #if __STDC_HOSTED__
 #include <stdlib.h>
@@ -15,9 +14,6 @@
 /* defined by the package (runtime/core/src/rs/src/package/ui_components.rs): appends a warning event with the first 16 characters of `what` and `value` to the runtime's log */
 void dk_ui_style_refused(const char *what, uint32_t value);
 #endif
-
-/** The rows the box of a list holds, which the focus keeps for the page of a FUNC move: called by the list's draw on every frame (package-internal: it is not an import of a module). */
-void dk_focus_list_shown(dk_focus *focus, dk_component list, uint32_t rows);
 
 /** The view and the style of a browser list call, resolved once (`view` and `style` over the stock ones, as `dk_ui_style_load` does). `style` NULL is the stock style.
  *  @return 1 when `v` and `s` hold what to draw with; 0 after the loud refusal (draw nothing). */

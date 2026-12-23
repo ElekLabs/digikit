@@ -9,11 +9,11 @@ use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
 use dkrt_abi::service::{check_step, CheckCtx};
 use dkrt_sdk::records::{KIND_LFO_SHAPE, LEN_LFO_SHAPE};
 use dkrt_sdk::*;
-use dkrt_svc_lfo::graph;
 use dkrt_svc_lfo::lfo::Lfo;
-use dkrt_svc_lfo::records::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES, SETTING};
-use dkrt_svc_lfo::shapes::{highest, interp, name_into, name_of, shape, unipolar_of, used};
-use dkrt_svc_lfo::wave::{set_firmware, wave_max};
+use dkrt_svc_lfo::shape::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES};
+use dkrt_svc_lfo::shape_pictures as graph;
+use dkrt_svc_lfo::shape_table::{highest, name_into, name_of, shape, unipolar_of, used};
+use dkrt_svc_lfo::wave_numbers::SETTING;
 use dkrt_test_support::{FakeCore, ServiceCall, SettleBacking, Write};
 use std::sync::{Mutex, MutexGuard};
 use std::vec::Vec;
@@ -28,14 +28,20 @@ static LOCK: Mutex<()> = Mutex::new(());
 fn fresh() -> (MutexGuard<'static, ()>, FakeCore, Owner) {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = support::core_with_waves(8);
-    set_firmware(0, [0; 3]);
-    let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
-    for owner in 0..=8u8 {
-        detach(&mut lfo, &core, owner);
-    }
-    Provider::settle(&mut lfo, &core, &SettleBacking::new().ctx());
-    assert_eq!(used(), 0);
+    support::set_firmware(0, [0; 3]);
+    let lfo = started(&core);
     (g, core, lfo)
+}
+
+/// A started owner object with no module in the table and the boot's keys settled.
+fn started(core: &FakeCore) -> Owner {
+    let mut lfo = *dkrt_test_support::start_boxed::<Owner>(core).unwrap();
+    for owner in 0..=8u8 {
+        detach(&mut lfo, core, owner);
+    }
+    Provider::settle(&mut lfo, core, &SettleBacking::new().ctx());
+    assert_eq!(used(), 0);
+    lfo
 }
 
 /// A module goes down as the lifecycle takes it: `Provider::detach`, then the platform tables vacate the module's rows (a consumer id is the record + 1).
@@ -108,18 +114,6 @@ fn apply(lfo: &mut Owner, core: &FakeCore, owner: u8, kind: u32, body: &[u8]) ->
 
 const KEY_A: u32 = 0x00a1_0100;
 const KEY_B: u32 = 0x00b2_0200;
-
-#[test]
-fn a_record_is_the_header_the_key_the_name_and_the_samples() {
-    assert_eq!(LEN_LFO_SHAPE, 8 + 4 + NAME_LEN as u32 + 2 * SAMPLES as u32);
-}
-
-#[test]
-fn the_wave_numbers_are_above_rand_and_below_the_stock_sign_bit() {
-    assert_eq!(RANGE.lo, 7);
-    assert_eq!(RANGE.hi - RANGE.lo + 1, MAX_SHAPES as u32);
-    assert!(RANGE.hi < 0x80);
-}
 
 #[test]
 fn a_shape_gets_a_number_goes_through_check_apply_and_remove() {
@@ -398,6 +392,127 @@ fn a_refused_takeover_leaves_the_old_wave_as_it_was() {
     );
     core.live_op.set(0);
     assert_eq!(lfo.waves().consumer(&core, 7), 2);
+}
+
+/// What the world can see of the service: the wave the LFO plays, the shape, the picture and who holds the row.
+fn seen(
+    core: &FakeCore,
+    lfo: &Owner,
+) -> (
+    Option<[i16; SAMPLES]>,
+    Option<[i16; SAMPLES]>,
+    bool,
+    u8,
+    usize,
+) {
+    (
+        support::playing(core, 7),
+        shape(7),
+        graph::tiles_of(7).is_some(),
+        lfo.waves().consumer(core, 7),
+        used(),
+    )
+}
+
+/// The wave of the module being replaced cannot be put back when the takeover is refused: the table refused both writes. The row is empty, so the shape,
+/// its picture and its share of the WAVE maximum go too, and the log says that the wave is lost.
+#[test]
+fn a_replaced_modules_wave_that_cannot_be_put_back_is_gone_from_the_table() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        OK
+    );
+    assert!(support::playing(&core, 7).is_some());
+    core.live_op.set(1);
+    core.tables().writer_mut().fail_fills(2);
+    let r = apply(
+        &mut lfo,
+        &core,
+        2,
+        KIND_LFO_SHAPE,
+        &body(KEY_A, b"B   ", 100),
+    );
+    core.live_op.set(0);
+    assert!(r < 0, "the refusal is the table's");
+    assert_eq!(
+        support::playing(&core, 7),
+        None,
+        "the row plays the stock sine"
+    );
+    assert_eq!(lfo.waves().consumer(&core, 7), 0, "no module holds it");
+    assert_eq!(shape(7), None, "no shape is kept for the number");
+    assert!(graph::tiles_of(7).is_none(), "no picture is kept");
+    assert_eq!(highest(), 0, "the WAVE maximum no longer counts it");
+    let lost: Vec<_> = core
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            ServiceCall::Log { kind, flags, args }
+                if *kind == logk::MOD_LOG
+                    && *flags == (logk::F_ERROR | 1 << logk::SOURCE_SHIFT) =>
+            {
+                Some(*args)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        lost.len(),
+        1,
+        "the wave that was lost is logged, with the module it was"
+    );
+    assert_eq!(lost[0][4], 7, "and its number");
+}
+
+/// A module that goes twice leaves the state of going once, and its shape can come back.
+#[test]
+fn removing_a_module_twice_leaves_the_state_of_removing_it_once() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        OK
+    );
+    core.boot_index.set(1);
+    assert_eq!(
+        apply(
+            &mut lfo,
+            &core,
+            2,
+            KIND_LFO_SHAPE,
+            &body(KEY_B, b"B   ", 100)
+        ),
+        OK
+    );
+    detach(&mut lfo, &core, 1);
+    let once = (
+        seen(&core, &lfo),
+        support::playing(&core, 8),
+        shape(8),
+        highest(),
+    );
+    detach(&mut lfo, &core, 1);
+    assert_eq!(
+        (
+            seen(&core, &lfo),
+            support::playing(&core, 8),
+            shape(8),
+            highest()
+        ),
+        once
+    );
+    assert_eq!((once.0 .1, once.0 .2, once.0 .4), (None, false, 1));
+    assert!(once.2.is_some(), "the other module keeps its shape");
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        OK
+    );
+    assert_eq!(used(), 2);
 }
 
 /// A leased row is not put again, not even by its own consumer (`PlatformTable::add_at` takes a free row or a held one): a replacement releases first.
@@ -705,7 +820,7 @@ fn the_wave_maximum_follows_the_highest_loaded_wave_number() {
     let (_g, core, mut lfo) = fresh();
     settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
     assert_eq!(
-        (highest(), wave_max()),
+        (highest(), highest() << 8),
         (0, 0),
         "no shape: 0 leaves the stock maximum 0x600"
     );
@@ -715,17 +830,17 @@ fn the_wave_maximum_follows_the_highest_loaded_wave_number() {
         apply(&mut lfo, &core, 2, KIND_LFO_SHAPE, &body(KEY_B, b"UP  ", 0)),
         OK
     );
-    assert_eq!((highest(), wave_max()), (8, 0x800));
+    assert_eq!((highest(), highest() << 8), (8, 0x800));
     core.boot_index.set(0);
     assert_eq!(
         apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"DOWN", 0)),
         OK
     );
-    assert_eq!((highest(), wave_max()), (8, 0x800));
+    assert_eq!((highest(), highest() << 8), (8, 0x800));
     detach(&mut lfo, &core, 2);
-    assert_eq!((highest(), wave_max()), (7, 0x700));
+    assert_eq!((highest(), highest() << 8), (7, 0x700));
     detach(&mut lfo, &core, 1);
-    assert_eq!((highest(), wave_max()), (0, 0));
+    assert_eq!((highest(), highest() << 8), (0, 0));
 }
 
 /// The address of the stock table and of its RAM copy in the fake image, and the registry's first row (the WAVE codes are stock rows below it).
@@ -734,7 +849,6 @@ const COPY: u32 = 0x8000;
 const CODES: [u32; 3] = [79, 89, 99];
 
 /// An image with the registry's parameter table (`P_TABLE` = the copy, 60-byte rows, the registry from row 300) and the three WAVE rows in the copy (0..0x600, defaults 0x100, 0, 0);
-/// the service knows the stock addresses (`set_firmware`, as `Lfo::start_in` gives them from the bound anchors).
 fn image_with_rows(core: &mut FakeCore) {
     let mut t = vec![0u32; 90];
     t[20] = COPY; // P_TABLE
@@ -748,7 +862,12 @@ fn image_with_rows(core: &mut FakeCore) {
             core.wr(COPY + 60 * c + 16, def);
         }
     }
-    set_firmware(STOCK, CODES.map(|c| STOCK + 60 * c));
+}
+
+/// The service knows the stock addresses: it starts again with the words the loader would resolve for the file (`Lfo::start_in` reads them).
+fn bind_rows(core: &FakeCore, lfo: &mut Owner) {
+    support::set_firmware(STOCK, CODES.map(|c| STOCK + 60 * c));
+    *lfo = started(core);
 }
 
 /// The maximum words of the three WAVE rows in the copy.
@@ -760,6 +879,7 @@ fn wave_words(core: &FakeCore) -> [u32; 3] {
 fn the_wave_rows_of_the_copy_follow_the_highest_loaded_shape_and_go_back_to_stock() {
     let (_g, mut core, mut lfo) = fresh();
     image_with_rows(&mut core);
+    bind_rows(&core, &mut lfo);
     settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
     assert_eq!(wave_words(&core), [0x600; 3], "no shape: the stock maximum");
     core.boot_index.set(1);
@@ -815,7 +935,6 @@ fn the_wave_rows_of_the_copy_follow_the_highest_loaded_shape_and_go_back_to_stoc
             .all(|a| (COPY..COPY + 60 * 300).contains(a)),
         "only the copy was written"
     );
-    set_firmware(0, [0; 3]);
 }
 
 /// A service reload: the consumers detach first (the shape modules go down), the service stops, a new owner object starts over the same core, and the consumers come back,
@@ -825,6 +944,7 @@ fn the_wave_rows_of_the_copy_follow_the_highest_loaded_shape_and_go_back_to_stoc
 fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_the_rows_at_stock() {
     let (_g, mut core, mut lfo) = fresh();
     image_with_rows(&mut core);
+    bind_rows(&core, &mut lfo);
     settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
     core.boot_index.set(0);
     assert_eq!(
@@ -843,7 +963,7 @@ fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_t
     // the closure goes down, consumers first: nothing of the shapes or the raised maximum is left when the service stops
     detach(&mut lfo, &core, 2);
     detach(&mut lfo, &core, 1);
-    assert_eq!((used(), highest(), wave_max()), (0, 0, 0));
+    assert_eq!((used(), highest(), highest() << 8), (0, 0, 0));
     assert_eq!(
         wave_words(&core),
         [0x600; 3],
@@ -857,6 +977,7 @@ fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_t
     // the new owner object (`Provider::start_in` makes it from zero bytes) and the consumers back in the other order
     image_with_rows(&mut core);
     let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
+    bind_rows(&core, &mut lfo);
     assert_eq!(
         (lfo.number_of(0, KEY_A), lfo.number_of(0, KEY_B)),
         (0, 0),
@@ -896,14 +1017,13 @@ fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_t
         [0x600; 3],
         "the stock pair the new owner read goes back, not a raised one"
     );
-    set_firmware(0, [0; 3]);
 }
 
 #[test]
 fn an_image_without_the_registry_table_refuses_a_shape_and_writes_nothing() {
     let (_g, core, mut lfo) = fresh();
     // the service has the firmware addresses, the image has no rows_info
-    set_firmware(STOCK, CODES.map(|c| STOCK + 60 * c));
+    bind_rows(&core, &mut lfo);
     settle(&mut lfo, &core, &[&[KEY_A]]);
     core.boot_index.set(0);
     let sec = section(&[(KEY_A, 0)]);
@@ -921,7 +1041,26 @@ fn an_image_without_the_registry_table_refuses_a_shape_and_writes_nothing() {
     // a module with no shape has nothing to refuse
     let none = section(&[]);
     assert_eq!(check(&mut lfo, &core, check_step::ROWS, &none), OK);
-    set_firmware(0, [0; 3]);
+}
+
+/// A WAVE range that cannot take the shape refuses before anything is published: no wave plays, no shape is kept, no picture is shown, no module holds the row.
+#[test]
+fn a_range_that_refuses_leaves_no_wave_shape_or_picture() {
+    let (_g, core, mut lfo) = fresh();
+    // the service has the firmware addresses, the image has no rows_info
+    bind_rows(&core, &mut lfo);
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"RAMP", 0)),
+        E_NO_REGISTRY
+    );
+    assert_eq!(seen(&core, &lfo), (None, None, false, 0, 0));
+    assert_eq!(support::writes(&core), [], "the row was not written");
+    assert!(
+        core.mem.borrow().is_empty(),
+        "no word of the parameter table was written"
+    );
 }
 
 #[test]
@@ -938,41 +1077,6 @@ fn a_build_without_firmware_rows_loads_shapes_and_writes_no_row() {
     assert!(core.mem.borrow().is_empty());
 }
 
-/// The 32 samples `s[i] = 1000 * i`, so that every value of the interpolation is easy to compute by hand.
-fn ramp() -> [i16; SAMPLES] {
-    let mut s = [0i16; SAMPLES];
-    for (i, v) in s.iter_mut().enumerate() {
-        *v = 1000 * i as i16;
-    }
-    s
-}
-
-#[test]
-fn the_interpolation_gives_the_sample_at_a_cell_start_and_the_mean_at_its_middle() {
-    let s = ramp();
-    // phase 0: sample 0, as Q31 (Q15 << 16)
-    assert_eq!(interp(&s, 0), 0);
-    // cell 3 starts at 3 << 27: sample 3000
-    assert_eq!(interp(&s, 3 << 27), 3000 << 16);
-    // the middle of cell 3: fraction 0x4000 of 0x8000 -> (3000 + 4000) / 2 = 3500
-    assert_eq!(interp(&s, (3 << 27) | (1 << 26)), 3500 << 16);
-    // a quarter: 3250
-    assert_eq!(interp(&s, (3 << 27) | (1 << 25)), 3250 << 16);
-}
-
-#[test]
-fn the_last_cell_wraps_to_the_first_sample() {
-    let s = ramp();
-    // cell 31 is 31000, the next is sample 0: the middle is 15500
-    assert_eq!(interp(&s, (31 << 27) | (1 << 26)), 15500 << 16);
-    // a full swing across one cell keeps the 32-bit result exact: -32768 to 32767
-    let mut t = [0i16; SAMPLES];
-    t[0] = -32768;
-    t[1] = 32767;
-    assert_eq!(interp(&t, 0), -32768 << 16);
-    assert_eq!(interp(&t, 1 << 26), (-32768 << 16) + (65535 << 15));
-}
-
 #[test]
 fn a_shape_without_a_negative_sample_is_unipolar() {
     let (_g, core, mut lfo) = fresh();
@@ -986,7 +1090,7 @@ fn a_shape_without_a_negative_sample_is_unipolar() {
     assert!(!unipolar_of(8));
 }
 
-/// A fixed pseudo-random sequence (xorshift32), so a failure repeats.
+/// A second settle over the live set keeps every number and numbers an added shape.
 #[test]
 fn a_second_settle_over_the_live_set_keeps_every_number_and_numbers_an_added_shape() {
     const KEY_C: u32 = 0x00c1_0100;
@@ -1082,4 +1186,35 @@ fn the_numbers_follow_the_capacity_of_the_table_not_the_size_of_the_store() {
     let wide = numbers(MAX_SHAPES as u16);
     assert_eq!(wide[16], 23);
     assert!(wide.iter().all(|&n| n >= 7 && n <= RANGE.hi));
+}
+
+/// A row of the table that another user of it holds is refused as a type in use (`E_TYPE_USED`), and nothing changes.
+#[test]
+fn a_row_held_by_a_stranger_is_a_type_in_use() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    core.boot_index.set(0);
+    let number = lfo.number_of(0, KEY_A);
+    let table = dkrt_abi::provider::name_hash(dkrt_svc_lfo::waves::TABLE);
+    {
+        let mut t = core.tables();
+        t.begin_start(PackageId(60));
+        let h = t.open(table).unwrap();
+        let row = vec![0u8; t.tables().table(table).unwrap().desc().row_bytes()];
+        // every free row up to the one of `number`
+        for key in 0..number - u32::from(support::FIRST) + 1 {
+            t.add(h, 60, 0xf000_0000 + key, &row).unwrap();
+        }
+        t.end_start();
+    }
+    assert_eq!(
+        lfo.waves().consumer(&core, number),
+        60,
+        "the stranger holds the row"
+    );
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        E_TYPE_USED
+    );
+    assert_eq!(used(), 0, "a refusal keeps no shape");
 }

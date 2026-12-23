@@ -4,7 +4,7 @@
    Hand-written; no allocation. Flashed code never includes it.
 
    Built now: the parameter page component (`dk_focus_add_cells`, the first user: tests/fixtures/modules/focus-page; mantra's knob page adopts it later) and the list component (`dk_focus_add_list`; its draw is
-   `dk_focus_list_draw` of <dk/ui/components/browser_list.h>). The other components of the dkcontrols crate (dialog, text field, side panel, scroll view, track toggle) join the same state and `dk_focus_route`
+   `dk_focus_list_draw` below). The other components of the dkcontrols crate (dialog, text field, side panel, scroll view, track toggle) join the same state and `dk_focus_route`
    with their own `dk_focus_add_*` import and their own kind and action codes, appended to the ones below. The DIGIKIT menu already uses the side panel and the scroll view through the same dkcontrols `Focus`;
    a C verb for them comes with the first module that needs one.
 
@@ -197,4 +197,17 @@ int32_t dk_focus_peeked_cell(dk_focus *focus, dk_component component, uint32_t c
 /** The page of cells a cells component shows (0 for the first), for the `count` cells there are now (pulled back when the cells shrank, even with no event since). Call it in `draw`. */
 uint32_t dk_focus_cells_page(dk_focus *focus, dk_component component, uint32_t count);
 
+/**
+ * Draws the list that a focus serves (`dk_focus_add_list`) in `c`. The cursor is the focus's: the draw reads it, so the module sets no `cursor`. The draw tells the focus how many rows the box holds, and
+ * a FUNC move steps by that number. Call it in `draw`. An import of the system package.
+ * @param c the box; NULL draws nothing
+ * @param focus the view's focus
+ * @param list the component `dk_focus_add_list` returned
+ * @param rows the rows now, made by `dk_browser_view_make` (<dk/ui/components/browser_list.h>); its `cursor` is ignored
+ * @param style the measurements, made by `dk_browser_list_style_stock` (<dk/ui/components/browser_list.h>); NULL for the stock style
+ * @return the rows the box holds, or 0 when nothing was drawn
+ */
+uint32_t dk_focus_list_draw(const dk_canvas *c, dk_focus *focus, dk_component list,
+                            const struct dk_browser_view *rows,
+                            const struct dk_browser_list_style *style);
 #endif
