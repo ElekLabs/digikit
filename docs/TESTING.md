@@ -529,6 +529,31 @@ The harness stays the final proof: a swap shows what a change looks like and is 
 boot of the real image. `tools/emulator/boot_phases.py` measures where a boot of the workbench's patched image spends its time (cold and
 warm `firmware.load`, `state.load`, first run of our runtime).
 
+### The log check of a command
+
+Every `dk:dev` call and every `wb` command that talks to a runtime reads the runtime's log, so an error is never missed. The one rule is `packages/dk-session/src/log-check.ts` (host
+tests: `packages/dk-session/tests/log-check.test.ts`); the tools only call it, over the `LogCursor` of `runtime-events.ts` (anchor, new boot, lost events).
+
+- At the start the command takes the position of the log and, from the position the last command left, reads what happened since. At the end it reads on, prints one line for each
+  warning, error, crash record, refused or failed module load (`MOD_LOAD`, `MOD_DSP` below 0) and safe or core-only boot, and keeps the position for the next command.
+  Lines are `error   #12 3.402s MOD_LOAD  debug  result=-48 (debug not loaded: ...)`; a quiet log prints nothing.
+- Events since the last command are marked `[since the last command]`. A restart in between and events the ring dropped before they were read have their own line (`warning since the last command: the runtime restarted`).
+  They are reported and never fail the command that did not cause them.
+- Errors are: an event with the error flag or level, a crash or fault record, a refused or failed module load, a safe or core-only boot (INFO says it when there is no log), and a debug module that was loaded when the command started and is gone at its end
+  (`DEBUG_MODULE`; a restart that refuses the old debug module). Warnings are events at the warn level. The command exits 1 when its own log has an error it did not expect.
+  `--expect-log KIND[,KIND]` names an expected kind (`MOD_LOAD`, `SAFE`, `UPLOAD`, ... or `DEBUG_MODULE`); the line is shown with `(expected)`. A name that is no log kind is refused.
+- Without the debug module there is no log: the command prints one line with the reason INFO knows (a core-only boot, a module refused at boot with its load status). `wb` does not fail for that alone.
+  `dk:dev` put the module on the card, so there its absence is an error (`DEBUG_MODULE`, expectable like any kind): a card that refuses `digikit/debug` exits 1.
+- A start that could not take the position (INFO failed, no log yet) cannot tell the command's events from older ones: the log is then read at the end, reported as "since the last command" with one note line,
+  and never fails the command. When `dk:dev` stops a kept daemon for a boot, the log of the old daemon is read and printed first (the crash that made the reload fall back), and its errors count for the exit code.
+- One rule for reading: a failure to read the log (INFO or a page that fails, a position that cannot be saved) is a note line (`log: could not read the log: ...`) and never a failed command, in `dk:dev` and `wb` alike.
+- The events of the command are saved: `dk:dev` writes `<out>/<device>/log.txt` (`out/runs/devreload/<device>/log.txt`), `wb` writes `out/runs/device-log/<port>/<time>-<command>.log`. The position is kept per daemon
+  (`<run directory>/log-position.json`, shared by `dk:dev` and `wb --emu`, not locked: two overlapping commands report the same span twice, a harmless duplicate) and per device port (`out/runs/device-log/<port>/position.json`).
+- `dk:dev --json` carries the report in the field `log` (`debugModule`, `since`, `during`, `failing`); `wb --format json` prints it as one line `{"event":"log", ...}` on stdout (the text lines go to stderr).
+- `dk:dev --test FILE` prints the same lines for the kept test daemon at its end (the log of the run, or of the whole boot when the run started the daemon); the test's own result is the exit code.
+- Every `dk:dev` card has `digikit/debug` (the log, PEEK and this check need it) unless the target or `--store` names it. It adds one module file of the card and its arena; see the measured cost in the PR.
+- The check adds INFO and about three log pages at the start of a command and the same at its end (a few milliseconds on the emulator).
+
 ### Debugging a device test: `dk:dev --test`
 
 Debugging a device test through Nx boots a fresh emulator on every run. `mise run dk:dev -- --test FILE [--device dn2]` (FILE: the path of a `*.device.test.ts` from the
