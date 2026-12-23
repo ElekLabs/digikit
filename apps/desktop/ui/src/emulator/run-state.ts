@@ -24,8 +24,8 @@ export interface Running {
 
 export type RunState =
   | { kind: 'stopped' }
-  /** A load is under way. `previous` is what ran before it: the controller may still run it when the load ends without booting. */
-  | { kind: 'booting'; previous: Running | undefined }
+  /** A load is under way, or the controller's report is being read (`reconciling`): the emulator claims nothing until that ends. */
+  | { kind: 'booting' }
   | Running
   | { kind: 'stopping' };
 
@@ -44,8 +44,13 @@ export function createRunState() {
     status: (): ImageStatus | undefined => running()?.status,
     /** How the setup of the running emulator ended; none while it has not ended, or nothing runs. */
     setup: (): SetupResult | undefined => running()?.setup,
-    /** A load begins: what ran before is gone, unless the controller still runs it when the load ends (`unbooted`). */
-    booting: () => setState({ kind: 'booting', previous: running() }),
+    /** A load begins: nothing is claimed until the controller reports an image. */
+    booting: () => setState({ kind: 'booting' }),
+    /**
+     * An operation ended without a clean result (a load refused or cancelled, a stop that threw), so the owner does not know what runs: it claims
+     * nothing while the caller reads the controller's report, which ends in `running` (the report's image) or `stopped`.
+     */
+    reconciling: () => setState({ kind: 'booting' }),
     /** The emulator reports `status`: it runs. A report of the image that runs already keeps what the setup came to. */
     running(status: ImageStatus) {
       const s = state();
@@ -56,15 +61,6 @@ export function createRunState() {
     finishSetup(setup: SetupResult) {
       const s = running();
       if (s) setState({ ...s, setup });
-    },
-    /**
-     * A load ended without a boot and reported nothing: the state is what the controller runs now (`controllerRuns`). It still runs what it ran
-     * before the load (restored or never replaced), or nothing. A load that already reported an image is left as it is.
-     */
-    unbooted(controllerRuns: boolean) {
-      const s = state();
-      if (s.kind !== 'booting') return;
-      setState(controllerRuns && s.previous ? s.previous : { kind: 'stopped' });
     },
     stopping: () => setState({ kind: 'stopping' }),
     /** Nothing runs: a stop ended. */

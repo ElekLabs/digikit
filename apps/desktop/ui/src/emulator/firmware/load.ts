@@ -68,7 +68,7 @@ export interface LoadDeps {
   emu: Pick<Host['emu'], 'setSource'>;
   /** The app's lifetime. */
   signal: AbortSignal;
-  runtime(): Pick<SessionRuntime, 'loadPath' | 'cancelJob' | 'controllerStatus'> | undefined;
+  runtime(): Pick<SessionRuntime, 'loadPath' | 'cancelJob'> | undefined;
   target: Pick<TargetApp, 'target' | 'emulatorRuntime'>;
   connection: Pick<ConnectionApp, 'noteConnection'>;
   logWriter: Pick<LogWriter, 'logInput'>;
@@ -83,8 +83,10 @@ export interface LoadDeps {
   /** What the emulator reports: the status of a snapshot, the one a load starts from, and the pause it ends. */
   status(): RuntimeSnapshot['status'] | undefined;
   update(event: RuntimeUpdate): void;
-  /** What the emulator is doing: a load begins (`booting`), ends without a boot (`unbooted`), and its setup ends (`finishSetup`). */
-  run: Pick<RunStateOwner, 'booting' | 'unbooted' | 'finishSetup'>;
+  /** What the emulator is doing: a load begins (`booting`) and its setup ends (`finishSetup`). */
+  run: Pick<RunStateOwner, 'booting' | 'finishSetup'>;
+  /** A load ended without a boot: the run state becomes what the controller runs now (`firmware.ts`). */
+  reconcile(): Promise<void>;
   unpause(): void;
   generation(): number;
   nextGeneration(): void;
@@ -103,19 +105,6 @@ export function createFirmwareLoad(deps: LoadDeps) {
   const { signal, source, buildInfo, provisioning } = deps;
   const { logInput } = deps.logWriter;
   const cancelControllerJob = () => void deps.runtime()?.cancelJob?.();
-
-  /**
-   * A load ended without a boot (cancelled, or refused): the run state is what the controller runs now. A cancel leaves what ran before it, and
-   * a refusal may have restored it; the controller's status says which. A status that cannot be read leaves what ran before, which a stop can
-   * still end.
-   */
-  async function settleUnbooted() {
-    const status = await deps
-      .runtime()
-      ?.controllerStatus?.()
-      .catch(() => undefined);
-    deps.run.unbooted(status === undefined || !!status.firmware);
-  }
 
   /** The controller's `firmware.load` of one card. From the moment it is issued an abort of the run asks the controller to cancel its job. */
   async function controllerLoad(spec: LoadSpec, file: EmuSource | null, run: AbortSignal): Promise<Boot> {
@@ -178,16 +167,15 @@ export function createFirmwareLoad(deps: LoadDeps) {
     } catch (e) {
       if (signal.aborted) return cancelled();
       if (isCancelled(e) || isCancelled((e as { cause?: unknown })?.cause)) {
-        await settleUnbooted();
+        await deps.reconcile();
         deps.setReloadNote(`Load of ${name} cancelled.`);
         logInput({ source: 'firmware', level: 'info', text: `loading ${name} cancelled` });
         if (deps.status()) await buildInfo.refresh();
         return cancelled();
       }
       const detail = errorText(e);
-      // the load did not boot: a failure after the controller had loaded the image leaves it running (the run state holds it, and the target
-      // stops it)
-      await settleUnbooted();
+      // the load did not boot: the controller may run the image it loaded, the one it restored, or nothing; the run state is what it reports
+      await deps.reconcile();
       deps.setError(detail);
       deps.setFailed(starting);
       deps.setReloadNote(loadFailure(name, detail));

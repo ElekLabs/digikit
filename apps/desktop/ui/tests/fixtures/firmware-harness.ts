@@ -74,6 +74,8 @@ export function mountFirmware(
   extras: {
     /** The open workspace the controls act on; none: the ticks are the defaults of the next one. */
     workspace?: ControlsWorkspace;
+    /** The native session's stop (the controller's `firmware.stop`). */
+    stopSession?: () => Promise<void>;
   } = {},
 ) {
   const host = createFakeHost({ 'emu.setSource': (path: string) => file(path) });
@@ -87,6 +89,8 @@ export function mountFirmware(
     cancelJob: vi.fn(async () => {}),
     /** What the controller runs: it keeps the session of an earlier load unless a test says otherwise. */
     controllerStatus: vi.fn(async (): Promise<ControllerStatus> => ({ firmware: { card: null } })),
+    /** The controller's session taken over: the status it reports goes through the firmware like any snapshot (wired below). */
+    join: vi.fn(async () => {}),
     pause: vi.fn(),
     resume: vi.fn(),
   };
@@ -122,9 +126,11 @@ export function mountFirmware(
       ticked,
       refreshServices,
       systemPackage,
+      stopSession: extras.stopSession,
       logWriter,
       ...callbacks,
     });
+    runtime.join.mockImplementation(async () => firmware.update({ type: 'snapshot', snapshot }));
     // what the session's boot step does: load in a job of the emulator, with a run signal of its own; no spec loads the last one again
     let last: LoadSpec | undefined;
     const boot = (spec?: LoadSpec, why = 'Loaded at') => {

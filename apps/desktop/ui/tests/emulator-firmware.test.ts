@@ -559,11 +559,45 @@ test.each([
   expect(firmware.status() !== undefined, 'the image report and the run are one value').toBe(controllerRuns);
 });
 
-test('a load that cannot read the controller leaves what ran before it, which a stop can still end', async () => {
+test('a load that cannot read the controller leaves nothing claimed: the emulator is stopped', async () => {
   const { firmware, runtime, boot } = mountFirmware();
   await boot(plain('/tmp/working.syx'));
   runtime.controllerStatus.mockRejectedValue(new Error('no daemon'));
   runtime.loadPath.mockRejectedValueOnce(new Error('controller busy'));
   await boot(plain('/tmp/second.syx'));
+  expect(firmware.emulatorLoaded()).toBe(false);
+});
+
+test('a first load cancelled after the controller loaded the image: the emulator runs it, with its status', async () => {
+  const { firmware, runtime, boot } = mountFirmware();
+  runtime.controllerStatus.mockResolvedValue({ firmware: { card: '/card.img' } });
+  runtime.loadPath.mockRejectedValueOnce(cancelledLoad());
+
+  expect(await boot(plain('/tmp/first.syx'))).toMatchObject({ kind: 'cancelled' });
+
   expect(firmware.emulatorLoaded()).toBe(true);
+  expect(firmware.status()).toBe(snapshot.status);
+});
+
+test('a stop that throws leaves the emulator running when the controller still runs it', async () => {
+  const stopSession = vi.fn().mockRejectedValueOnce(new Error('stop refused'));
+  const { firmware, boot } = mountFirmware({}, { kind: 'emulator' }, undefined, { stopSession });
+  await boot(plain('/tmp/working.syx'));
+
+  await expect(firmware.stop()).rejects.toThrow('stop refused');
+  expect(firmware.emulatorLoaded()).toBe(true);
+  expect(firmware.status()).toBe(snapshot.status);
+
+  // the stop is safe to repeat
+  await firmware.stop();
+  expect(firmware.emulatorLoaded()).toBe(false);
+});
+
+test('a stop that throws after the controller stopped leaves the emulator stopped', async () => {
+  const stopSession = vi.fn().mockRejectedValueOnce(new Error('late failure'));
+  const { firmware, runtime, boot } = mountFirmware({}, { kind: 'emulator' }, undefined, { stopSession });
+  await boot(plain('/tmp/working.syx'));
+  runtime.controllerStatus.mockResolvedValue({ firmware: null });
+  await expect(firmware.stop()).rejects.toThrow('late failure');
+  expect(firmware.emulatorLoaded()).toBe(false);
 });

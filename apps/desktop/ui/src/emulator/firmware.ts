@@ -32,7 +32,15 @@ export type { SetupResult } from './run-state';
 
 type FirmwareRuntime = Pick<
   SessionRuntime,
-  'loadPath' | 'firmwareInfo' | 'cancelJob' | 'controllerStatus' | 'reloadModules' | 'restart' | 'pause' | 'resume'
+  | 'loadPath'
+  | 'firmwareInfo'
+  | 'cancelJob'
+  | 'controllerStatus'
+  | 'join'
+  | 'reloadModules'
+  | 'restart'
+  | 'pause'
+  | 'resume'
 >;
 
 type FirmwareOptions = {
@@ -119,6 +127,18 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     options.watchSnapshotError(event.snapshot.status.error);
   };
 
+  /**
+   * An operation ended without a clean result: the run state is what the controller runs now, read from its report and never assumed. A controller
+   * that runs an image is joined, which reports that image's status; one that runs nothing (or cannot be read) leaves the emulator stopped.
+   */
+  const reconcile = async () => {
+    run.reconciling();
+    const r = runtime();
+    const report = await r?.controllerStatus?.().catch(() => undefined);
+    if (report?.firmware) await r?.join?.().catch(() => {});
+    if (!run.loaded()) run.stopped();
+  };
+
   const provisioning = createProvisioning({
     signal,
     runtime,
@@ -148,6 +168,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     status,
     update,
     run,
+    reconcile,
     unpause: () => setPaused(false),
     generation: emulatorGeneration,
     nextGeneration,
@@ -276,9 +297,12 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     run.stopping();
     try {
       await options.stopSession?.();
-    } finally {
-      run.stopped();
+    } catch (error) {
+      // a stop that failed may have left the emulator running: the controller's report says, and nothing is cleared that still belongs to it
+      await reconcile();
+      throw error;
     }
+    run.stopped();
     buildInfo.clear();
     source.clear();
     nextGeneration();
