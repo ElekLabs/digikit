@@ -89,6 +89,9 @@ export function rigBinary(): string {
   return binary;
 }
 
+/** How long a failed write waits for the process to report its exit. */
+const CLOSE_GRACE_MS = 2000;
+
 interface Pending {
   resolve(line: string): void;
   reject(error: Error): void;
@@ -108,8 +111,16 @@ export async function openRig(setup: RigSetup): Promise<{ port: RigPort; first: 
     for (const p of waiting.splice(0)) p.reject(error);
   };
   child.on('error', (error) => end(error));
+  // A write to a rig that already exited fails with EPIPE before `close` reports why it died: wait a moment for the exit code
+  // and stderr (the close message wins), and fall back to the write error only if `close` does not come.
+  let grace: NodeJS.Timeout | undefined;
+  child.stdin.on('error', (error) => {
+    if (ended || grace) return;
+    grace = setTimeout(() => end(error), CLOSE_GRACE_MS);
+  });
   const exited = new Promise<void>((resolve) =>
     child.on('close', (code) => {
+      clearTimeout(grace);
       end(new Error(`sharc-rig exited with ${code}: ${stderr.trim()}`));
       resolve();
     }),
