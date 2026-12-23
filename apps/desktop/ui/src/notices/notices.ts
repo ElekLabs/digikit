@@ -53,12 +53,13 @@ export function createNotices(deps: {
     ];
     const notice: Notice = { id: shown?.id ?? next++, key, tone: input.tone, text: input.text, actions };
     setNotices((all) => (shown ? all.map((n) => (n === shown ? notice : n)) : [...all, notice]));
+    record(input.tone, input.text, cause);
+  }
+
+  /** Write the line of something shown elsewhere (the dialog's own error line) to the Log, with the same dedupe on `cause` as `post`. */
+  function record(tone: NoticeTone, text: string, cause?: unknown): void {
     if (cause !== undefined && jobReported(cause)) return;
-    deps.log(
-      LEVEL[input.tone],
-      input.text,
-      cause instanceof Error && cause.message !== input.text ? cause.message : undefined,
-    );
+    deps.log(LEVEL[tone], text, cause instanceof Error && cause.message !== text ? cause.message : undefined);
     if (cause !== undefined) markReported(cause);
   }
 
@@ -67,6 +68,7 @@ export function createNotices(deps: {
     /** A notice with this key is shown. */
     has: (key: string): boolean => notices().some((n) => n.key === key),
     post,
+    record,
     /** The notice goes (its ×, or the thing it reported is over). */
     dismiss(id: number): void {
       setNotices((all) => all.filter((n) => n.id !== id));

@@ -14,8 +14,10 @@ export function createDraftDialog() {
     open: () => pending() !== undefined,
     /** The dialog's own error line; none when nothing failed. */
     error,
-    /** Show `text` in the dialog (or clear it with `undefined`). */
-    setError,
+    /** Show `text` in the dialog's error line; the next question or a new attempt (`retry`) clears it. */
+    fail: (text: string) => setError(text),
+    /** A new attempt at what failed starts: the error line goes. */
+    retry: () => setError(undefined),
     /** The inquiry: resolves with the dialog's result, or `null` when `signal` aborts first. */
     ask(signal: AbortSignal): Promise<Draft | null> {
       return new Promise<Draft | null>((resolve) => {

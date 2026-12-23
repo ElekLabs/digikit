@@ -362,11 +362,13 @@ export function createWorkspaceSession(deps: SessionDeps) {
     firmwarePath: () => firmware.source()?.path,
     /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is the dialog's error line (the dialog is modal, a notice would be behind it). */
     chooseFirmware: async () => {
-      draftDialog.setError(undefined);
+      draftDialog.retry();
       try {
         return await deps.pickFirmware(firmware.source()?.path ?? null);
       } catch (e) {
-        draftDialog.setError(`Choosing firmware failed. ${errorText(e)}`);
+        const text = `Choosing firmware failed. ${errorText(e)}`;
+        draftDialog.fail(text);
+        deps.notices.record('error', text, e);
         return null;
       }
     },
