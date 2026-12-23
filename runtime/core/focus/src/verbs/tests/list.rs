@@ -150,14 +150,14 @@ fn a_view_that_cannot_be_read_is_refused_and_changes_nothing() {
     };
     assert_eq!(out.handled, 0);
     // a view built by an older header than the first version, and one with a stride below an item
-    bad.set_size_for_test(4);
+    bad.size = 4;
     assert_eq!(send_rows(&rig, &bad, down()).handled, 0);
     let mut stride = view(&rows);
-    stride.set_item_size_for_test(4);
+    stride.item_size = 4;
     assert_eq!(send_rows(&rig, &stride, down()).handled, 0);
     // items that are null with rows to read
     let mut empty = view(&rows);
-    empty.set_items_for_test(core::ptr::null());
+    empty.items = core::ptr::null();
     assert_eq!(send_rows(&rig, &empty, down()).handled, 0);
     assert_eq!(
         rig.refusals(),
@@ -215,7 +215,8 @@ fn a_list_of_a_row_function_asks_only_for_the_rows_the_cursor_looks_at() {
     };
     // 100000 rows in all and no array: the module builds none of them
     let mut view = CBrowserView::for_test(core::ptr::null(), 100_000);
-    view.set_row_fn_for_test(&source as *const Source as *mut u8, Some(build));
+    view.arg = &source as *const Source as *mut u8;
+    view.item = Some(build);
     let out = send_rows(&rig, &view, down());
     assert_eq!((out.handled, out.kind, out.action), (1, 2, 5));
     // the cursor started on header 0 and settled on 1, then moved to 2: it asked a few rows, never the list

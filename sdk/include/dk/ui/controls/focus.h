@@ -33,6 +33,10 @@
 #include <dk/ui/gen/focus_words.h>
 #include <stdint.h>
 
+/* The types of the list draws below, made by <dk/ui/components/browser_list.h>. */
+struct dk_browser_view;
+struct dk_browser_list_style;
+
 /** Limits of the focus chain, fixed by the Rust owner. */
 enum {
     DK_FOCUS_VERSION = 1,   /**< the version of `dk_focus` this header describes */
@@ -234,4 +238,60 @@ int32_t dk_focus_peeked_cell(dk_focus *focus, dk_component component, uint32_t c
 /** The page of cells a cells component shows (0 for the first), for the `count` cells there are now (pulled back when the cells shrank, even with no event since). Call it in `draw`. */
 uint32_t dk_focus_cells_page(dk_focus *focus, dk_component component, uint32_t count);
 
+/**
+ * Draws the list that a focus serves (`dk_focus_add_list`) in `c`. The cursor is the focus's: the draw reads it, so the module sets no `cursor`. The draw tells the focus how many rows the box holds, and
+ * a FUNC move steps by that number. Call it in `draw`. An import of the system package.
+ * @param c the box; NULL draws nothing
+ * @param focus the view's focus
+ * @param list the component `dk_focus_add_list` returned
+ * @param rows the rows now, made by `dk_browser_view_make` (<dk/ui/components/browser_list.h>); its `cursor` is ignored
+ * @param style the measurements, made by `dk_browser_list_style_stock` (<dk/ui/components/browser_list.h>); NULL for the stock style
+ * @return the rows the box holds, or 0 when nothing was drawn
+ */
+uint32_t dk_focus_list_draw(const dk_canvas *c, dk_focus *focus, dk_component list,
+                            const struct dk_browser_view *rows,
+                            const struct dk_browser_list_style *style);
+
+/**
+ * Draws the list that a focus serves as plain rows in `c`, the look of the stock sample browser (finding 234 [D]): compact rows at pitch 8, the cursor row inverted, each row `left`, the name and `right`
+ * (kept at the right edge) in aligned columns, and the scroll bar at the right edge when there are more rows than the box holds. The window follows the cursor: the rows scroll by one at the edge of
+ * the box, and a FUNC move steps by the rows the box holds (the draw tells the focus). The cursor, the window and the knob are the focus's, as in `dk_focus_list_draw`. An empty list draws `rows->empty`
+ * centred. The title and the folder bar are the screen's. An import of the system package.
+ * @param c the box; NULL draws nothing
+ * @param focus the view's focus
+ * @param list the component `dk_focus_add_list` returned
+ * @param rows the rows now, made by `dk_browser_view_make` (<dk/ui/components/browser_list.h>); its `cursor` is ignored
+ * @param style the measurements, made by `dk_browser_list_style_plain` (<dk/ui/components/browser_list.h>); NULL for the plain style
+ * @return the rows the box holds, or 0 when nothing was drawn
+ */
+uint32_t dk_focus_list_draw_plain(const dk_canvas *c, dk_focus *focus, dk_component list,
+                                  const struct dk_browser_view *rows,
+                                  const struct dk_browser_list_style *style);
+
+/**
+ * Draws the side panel that a focus serves (`dk_focus_add_panel`), open, over the list box `c`. The cursor and the window are the focus's, so the module keeps none. The draw tells the focus how many
+ * rows the panel holds, and a FUNC move steps by that number. Call it in `draw` while the panel has the focus. An import of the system package.
+ * @param c the list box; NULL draws nothing
+ * @param focus the view's focus
+ * @param panel the component `dk_focus_add_panel` returned
+ * @param side the box edge the panel is on: 0 left, 1 right (`dk_panel_side` of <dk/ui/components/side_panel.h>)
+ * @param items the item texts: `count` of them (the module's; `dk_focus_panel_show` gave the count to the focus)
+ * @param count the items in all
+ * @param style the measurements, made by `dk_side_panel_style_stock`; NULL for the stock style
+ * @return the item rows the panel holds, or 0 when nothing was drawn
+ */
+uint32_t dk_focus_panel_draw(const dk_canvas *c, dk_focus *focus, dk_component panel, uint32_t side,
+                             const char *const *items, uint32_t count, const void *style);
+
+/**
+ * Draws a text page in `c`, which is its box, below the screen's title bar, from the first row of the scroll component of a focus (`dk_focus_add_scroll`). Tells the focus how many rows the text has when
+ * wrapped and how many the box holds, so the page rests with its last row at the bottom. An import of the system package (<dk/ui/components/scroll_page.h> has the drawing without a focus).
+ * @param c the box; NULL draws nothing
+ * @param focus the view's focus
+ * @param scroll the component `dk_focus_add_scroll` returned
+ * @param text the lines, each ended by a newline ('\n'); NULL draws nothing
+ * @return the rows the box holds, or 0 when nothing was drawn
+ */
+uint32_t dk_focus_scroll_page_draw(const dk_canvas *c, dk_focus *focus, dk_component scroll,
+                                   const char *text);
 #endif

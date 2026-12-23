@@ -212,6 +212,16 @@ import_table! {
     ("dk_focus_panel_draw", own super::ui_components::dk_focus_panel_draw),
     ("dk_focus_scroll_page_draw", own super::ui_components::dk_focus_scroll_page_draw),
     ("dk_scroll_page_draw", own super::ui_components::dk_scroll_page_draw),
+    ("dk_chooser_view_attach", own super::ui_components::dk_chooser_view_attach),
+    ("dk_chooser_view_set_level", own super::ui_components::dk_chooser_view_set_level),
+    ("dk_chooser_view_show", own super::ui_components::dk_chooser_view_show),
+    ("dk_chooser_view_set_folder", own super::ui_components::dk_chooser_view_set_folder),
+    ("dk_chooser_view_select", own super::ui_components::dk_chooser_view_select),
+    ("dk_chooser_view_selected", own super::ui_components::dk_chooser_view_selected),
+    ("dk_chooser_view_set_panel", own super::ui_components::dk_chooser_view_set_panel),
+    ("dk_chooser_view_set_info", own super::ui_components::dk_chooser_view_set_info),
+    ("dk_chooser_view_draw", own super::ui_components::dk_chooser_view_draw),
+    ("dk_chooser_view_input", own super::ui_components::dk_chooser_view_input),
 }
 
 const _: () = assert!(

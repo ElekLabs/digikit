@@ -19,7 +19,6 @@
 #include <dk/ui/components/selection_block.h>
 #include <dk/ui/layout/browser_window.h>
 #include <dk/ui/layout/list_area.h>
-#include <dk/ui/controls/focus.h>
 #include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/browser_list.h>
 
@@ -234,32 +233,4 @@ void dk_browser_list_advance(const dk_canvas *c, const dk_browser_view *view, dk
  */
 uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
                               const dk_browser_list_style *style);
-
-/**
- * Draws the list that a focus serves (`dk_focus_add_list`) in `c`. The cursor is the focus's: the draw reads it, so the module sets no `cursor`. The draw tells the focus how many rows the box holds, and
- * a FUNC move steps by that number. Call it in `draw`. An import of the system package.
- * @param c the box; NULL draws nothing
- * @param focus the view's focus
- * @param list the component `dk_focus_add_list` returned
- * @param rows the rows now, made by `dk_browser_view_make`; its `cursor` is ignored
- * @param style the measurements, made by `dk_browser_list_style_stock`; NULL for the stock style
- * @return the rows the box holds, or 0 when nothing was drawn
- */
-uint32_t dk_focus_list_draw(const dk_canvas *c, dk_focus *focus, dk_component list,
-                            const dk_browser_view *rows, const dk_browser_list_style *style);
-
-/**
- * Draws the list that a focus serves as plain rows in `c`, the look of the stock sample browser (finding 234 [D]): compact rows at pitch 8, the cursor row inverted, each row `left`, the name and `right`
- * (kept at the right edge) in aligned columns with the item's `mark` before them, and the scroll bar at the right edge when there are more rows than the box holds. The window follows the cursor: the
- * rows scroll by one at the edge of the box, and a FUNC move steps by the rows the box holds (the draw tells the focus). The cursor, the window and the knob are the focus's, as in `dk_focus_list_draw`.
- * An empty list draws `rows->empty` centred. The title and the folder bar are the screen's (`dk_title_bar_draw`). An import of the system package.
- * @param c the box; NULL draws nothing
- * @param focus the view's focus
- * @param list the component `dk_focus_add_list` returned
- * @param rows the rows now, made by `dk_browser_view_make`; its `cursor` is ignored
- * @param style the measurements, made by `dk_browser_list_style_plain`; NULL for the plain style
- * @return the rows the box holds, or 0 when nothing was drawn
- */
-uint32_t dk_focus_list_draw_plain(const dk_canvas *c, dk_focus *focus, dk_component list,
-                                  const dk_browser_view *rows, const dk_browser_list_style *style);
 #endif

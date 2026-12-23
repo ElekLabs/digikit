@@ -7,6 +7,9 @@
 #include <string.h>
 #include "../../../../../../sdk/src/chooser/screen.h"
 
+dk_chooser_view
+    dk_chooser_screen_state; /* only its address is used: the fake keeps its own state */
+
 static struct {
     int open, shown, closed_by_close;
     const dk_chooser_rows *rows[DK_CHOOSER_LEVELS];
@@ -75,33 +78,39 @@ int32_t dk_chooser_screen_is_open(void)
 {
     return F.open;
 }
-void dk_chooser_screen_set_level(int32_t level, const dk_chooser_rows *rows,
-                                 const dk_chooser_events *events)
+void dk_chooser_view_set_level(dk_chooser_view *v, int32_t level, const dk_chooser_rows *rows,
+                               const dk_chooser_events *events)
 {
+    (void)v;
     F.rows[level] = rows;
     F.ev[level] = events;
 }
-void dk_chooser_screen_show(int32_t level)
+void dk_chooser_view_show(dk_chooser_view *v, int32_t level)
 {
+    (void)v;
     F.shown = level;
     F.panel_open = F.info_open = 0;
 }
-void dk_chooser_screen_set_folder(const char *text)
+void dk_chooser_view_set_folder(dk_chooser_view *v, const char *text)
 {
+    (void)v;
     strncpy(F.folder, text, sizeof F.folder - 1);
 }
-void dk_chooser_screen_select(int32_t level, uint32_t row)
+void dk_chooser_view_select(dk_chooser_view *v, int32_t level, uint32_t row)
 {
+    (void)v;
     F.pending[level] = row;
     F.has_pending[level] = 1;
 }
-uint32_t dk_chooser_screen_selected(int32_t level)
+uint32_t dk_chooser_view_selected(dk_chooser_view *v, int32_t level)
 {
+    (void)v;
     pull(level);
     return F.cursor[level];
 }
-void dk_chooser_screen_set_panel(const char *const *texts, uint32_t n)
+void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uint32_t n)
 {
+    (void)v;
     F.panel_n = 0;
     for (uint32_t i = 0; i < n && i < DK_CHOOSER_PANEL_ROWS; i++) {
         strncpy(F.panel[i], texts[i], DK_CHOOSER_PANEL_TEXT - 1);
@@ -109,8 +118,9 @@ void dk_chooser_screen_set_panel(const char *const *texts, uint32_t n)
         F.panel_n++;
     }
 }
-void dk_chooser_screen_set_info(const char *const *lines, uint32_t n)
+void dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n)
 {
+    (void)v;
     F.info_n = 0;
     for (uint32_t i = 0; i < n && i < 8; i++) {
         strncpy(F.info[i], lines[i], sizeof F.info[i] - 1);

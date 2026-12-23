@@ -3,9 +3,9 @@
 #ifndef DK_CHOOSER_LOGIC_H
 #define DK_CHOOSER_LOGIC_H
 #include <stdint.h>
+#include <dk/chooser/cell.h>
 
 #define DK_CHOOSER_ROWS 128 /* rows kept per folder */
-#define DK_CHOOSER_NAME 48  /* a leaf name, NUL included; a longer name is not shown */
 #define DK_CHOOSER_PATH 256 /* path buffer; the public path limit is 255 bytes */
 #define DK_CHOOSER_TEXT 23  /* characters of a row (DK_UI_ROW - 1) */
 
@@ -45,14 +45,6 @@ void dk_sample_pool_err_info(char *out, int code);
    says what it needs and what it has: "NEED 3.1M MAX 1.2M" (need_bytes: the file's size, 0 when unknown; free_frames: dk_sample_pool_free, below 0 when unknown, then
    only "NEED 3.1M"). Another error, or a TOO BIG with no size, gives the INFO text of dk_sample_pool_err_info. */
 void dk_sample_pool_fail_text(char *out, int code, uint32_t need_bytes, int32_t free_frames);
-
-/* One row as the screen shows it: plain data, a copy (the screen asks for the rows of its window each frame; nothing points into the flow's storage after the call that filled it). */
-typedef struct dk_chooser_cell {
-    char left
-        [4]; /* "03" or "03>" (the pool index, and '>' when the SMP value points here); "" for folders and files */
-    char name[DK_CHOOSER_NAME]; /* the name; a pool entry that is empty shows "-" */
-    char right[16];             /* the tail: "S 1.2s", "LOADING...", "!TOO BIG", the size "92K" */
-} dk_chooser_cell;
 
 /* What the pool says of one entry. Pure input of `dk_sample_pool_cell`; later states (a sample held while another waits) join here as fields. */
 typedef struct dk_sample_pool_state {

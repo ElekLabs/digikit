@@ -2,6 +2,25 @@
 
 Status (2026-12-23): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milestone A (#1202), batch 1 (#1260), batch 2 (#1288), the viewers and ui-demo on the Syntakt (#1289, #1299) and the SDK docs generator (#1196, published through the site, never committed) are merged. Also merged: #1316 (`dk_focus` core and the safe-by-default design half), #1315 and #1324 (highlight option B: `DK_PARAM_ROW_H`, `DK_PARAM_LAYOUT_H`), listed in the 2026-12-19 status below; merged since it: #1337 (ui-demo waits), #1345 and #1352 (selection plan, UI surface; parked), #1349 (key-script scenarios) and #1334, #1365 (menu steps 3 and 4), #1374 (the parameter page and the `dk_focus` glue served from the system package, runtime 0.20.2), #1371 (grouped list headers, long block top line, cut columns), #1372 (the contract coverage gaps and the track toggle scenario), #1392 (stock text bearing), #1395 (host-proven UI paths select no device runs), #1396 (`dk_focus` chords and sources), #1398 (INFO rows, `ScrollView`, this catalogue) and #1400 (text pages through the package's scroll view). `dk_ui_view_set_input` is replaced by the desc's `input`. Section 9 holds the status of each phase and the next steps; the menu plan is [digikit-menu](../plans/digikit-menu.md).
 
+## UI layers
+
+Each layer uses only the layers below it. `mise run check:layers` checks the rules marked "checked".
+
+```text
+  1  Screens      a whole page; composes components, supplies the data
+  2  Focus        decides which component gets the keys
+  3  Components   behaviour (Rust)  |  drawing (C)      never mixed
+  4  Basics       widgets, layout, metrics
+     Canvas       the only part that touches the firmware screen
+```
+
+1. **Screens.** A screen is a whole page, such as the module browser, the sample chooser or the mantra page. It composes components and supplies their data. It draws no pixels and handles no keys.
+2. **Focus** (`dk_focus`, dkcontrols `Focus`). Focus decides which component gets each key. The caller passes the module data on every call.
+3. **Components.** A component has two halves that never mix. The behaviour half is Rust in `packages/dkcontrols` (`ListCursor`, `ScrollView`, `SidePanel`, `CellPage`, `Dialog`, `TextField`, `TrackToggle`). It has no drawing and no canvas. Checked: dkcontrols depends on no crate but `dkrt-sdk`. The drawing half is C in `sdk/include/dk/ui/components` and the `ui-components` part of the system package. It handles no keys and no input events. Checked: the headers in `components`, `widgets`, `layout`, `metrics` and `gen` (not `stock`, whose wrappers carry the firmware windows and their keys), and the C sources of `runtime/apps/ui-components`, include no input, key or `controls` header, directly or through other includes.
+4. **Basics.** Widgets, layout and metrics are small and plain. They use no component. Checked: the headers in `widgets`, `layout`, `metrics` and `gen` include no component and not `dk/ui/ui.h`, directly or through other includes. Below them is the canvas (`dk/platform/canvas.h`, `sub_canvas.h`). Only the canvas touches the firmware screen.
+
+The components are listed in [the component catalogue](#17-component-catalogue-em-2026-12-22-audited-the-same-day). The check is the rule `ui-layers` (`tools/nx/layercheck/ui-layers.mjs`); a known break is listed there with its reason and the plan step that removes it.
+
 ## 1. Goal
 
 **Stock-faithful by default, extensible by design.** A template looks exactly like the stock UI: its measurements come from the firmware (finding 188), its glyphs are in the stock style and its encoders feel like the stock encoders. We own the drawing, so a module can compose layouts the stock never had; a real stock window (a menu, a dialog) is used only where the firmware must draw it.
@@ -661,6 +680,7 @@ Constants, metrics and small pure layout helpers stay inline in the SDK headers.
 - The headers keep the style, the metrics, the docs and the declaration (`sdk/decl`). Host stories compile the same `.c`, so the goldens stay identical.
 - A style struct that crosses the boundary starts with its `size`, read once per draw call: the package takes the fields beyond a smaller `size` from the stock style, and refuses a `size` below the first version's. A style that grows adds fields at the end and must raise the `since` of every import that reads it, so an older runtime refuses the newer module at load; a module that calls a moved component gains a runtime version floor. No `version` field: `size` carries the growth.
 - A layer rule forbids flashed code from including a moved component, so safe mode and a core-only boot do not depend on the package.
+- The canvas boxes (`dk_canvas_sub`, `dk_canvas_sub_counted`, basics layer, <dk/platform/sub_canvas.h>) are served from the ui-components part by choice: one copy of the box calls for the whole package, and nothing flashed uses them. The header stays in the basics layer and includes no component; the two functions behind it (`dk_canvas_sub_into`, `dk_canvas_sub_counted_into`) are imports since runtime 0.20.4. A module that calls `dk_canvas_sub` needs runtime 0.20.4 or newer and the package.
 - Rollout: step 1 is the parameter page (proves the pattern; `dk_focus_add_cells`, `dk_focus_route` and the page's draw are package-side imports from the start); step 2 is the rest.
 - Proof is host-first (pixel-identical stories, the canvas contract, import checks, the layer rule), then device runs picked from the coverage map: the design-stories viewers on DT2, DN2 and Syntakt, the tests that ran the moved code, and a boot check.
 

@@ -7,7 +7,6 @@
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/components/param_row.h>
-#include <dk/ui/controls/focus.h>
 #include <dk/ui/components/browser_list.h>
 #if __STDC_HOSTED__
 #include <stdlib.h>
@@ -16,19 +15,11 @@
 void dk_ui_style_refused(const char *what, uint32_t value);
 #endif
 
-/** The rows the box of a list holds, which the focus keeps for the page of a FUNC move: called by the list's draw on every frame (package-internal: it is not an import of a module). */
-void dk_focus_list_shown(dk_focus *focus, dk_component list, uint32_t rows);
-
-/** The window start of a list, the cursor and the window of a panel and the page of a scroll component: read and reported by the draws of the package (package-internal: not imports of a module). */
-uint32_t dk_focus_list_top(dk_focus *focus, dk_component list);
-uint32_t dk_focus_panel_top(dk_focus *focus, dk_component panel);
-uint32_t dk_focus_panel_selected(dk_focus *focus, dk_component panel);
-void dk_focus_panel_shown(dk_focus *focus, dk_component panel, uint32_t rows);
-uint32_t dk_focus_scroll_top(dk_focus *focus, dk_component scroll);
-void dk_focus_scroll_set(dk_focus *focus, dk_component scroll, uint32_t count, uint32_t fit);
-
 /** Row `i` of a resolved view into `out`, whichever source it has (the row function, or the array at its stride); `out` is zeroed first (package-internal). */
 void dk_browser_list_item(const dk_browser_view *view, uint32_t i, dk_browser_item *out);
+
+/** The rows of `text` wrapped for the box `c` (package-internal: the focus's page draw sets them in its scroll component). */
+uint32_t dk_scroll_page_rows(const dk_canvas *c, const char *text);
 
 /** The view and the style of a browser list call, resolved once (`view` and `style` over the stock ones, as `dk_ui_style_load` does). `style` NULL is the stock style.
  *  @return 1 when `v` and `s` hold what to draw with; 0 after the loud refusal (draw nothing). */

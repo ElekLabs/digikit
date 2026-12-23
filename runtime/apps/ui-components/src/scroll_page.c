@@ -50,8 +50,8 @@ static int32_t page_can_draw(const dk_canvas *c, const char *text)
     return c && text && c->fill_rect && c->text && c->text_width && c->width >= 1;
 }
 
-/* The rows of `text` wrapped for the box `c`. */
-static uint32_t page_rows(const dk_canvas *c, const char *text)
+/* The rows of `text` wrapped for the box `c` (package-internal: the focus's page draw sets them in its scroll component). */
+uint32_t dk_scroll_page_rows(const dk_canvas *c, const char *text)
 {
     dk_scrollbar_style bar_style;
     dk_sub_canvas area, bar;
@@ -101,15 +101,4 @@ uint32_t dk_scroll_page_draw(const dk_canvas *c, const char *text, uint32_t firs
     if (rows > fit)
         dk_scrollbar_draw(&bar.canvas, first, fit, rows, &bar_style);
     return fit;
-}
-
-uint32_t dk_focus_scroll_page_draw(const dk_canvas *c, dk_focus *focus, dk_component scroll,
-                                   const char *text)
-{
-    uint32_t fit;
-    if (!page_can_draw(c, text))
-        return 0;
-    fit = c->height / PAGE_PITCH;
-    dk_focus_scroll_set(focus, scroll, page_rows(c, text), fit);
-    return dk_scroll_page_draw(c, text, dk_focus_scroll_top(focus, scroll));
 }

@@ -11,7 +11,6 @@
 #include <dk/ui/components/check_list.h>
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/components/selection_row.h>
-#include <dk/ui/controls/focus.h>
 #include <dk/ui/layout/list_area.h>
 #include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/side_panel.h>
@@ -76,20 +75,4 @@ static inline dk_side_panel_style dk_side_panel_style_stock(void)
  */
 uint32_t dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_view *view,
                             const dk_side_panel_style *style);
-
-/**
- * Draws the side panel that a focus serves (`dk_focus_add_panel`), open, over the list box `c`. The cursor and the window are the focus's, so the module keeps none. The draw tells the focus how many rows
- * the panel holds, and a FUNC move steps by that number. Call it in `draw` while the panel has the focus. An import of the system package.
- * @param c the list box; NULL draws nothing
- * @param focus the view's focus
- * @param panel the component `dk_focus_add_panel` returned
- * @param side the box edge the panel is on
- * @param items the item texts: `count` of them (the module's; `dk_focus_panel_show` gave the count to the focus)
- * @param count the items in all
- * @param style the measurements, made by `dk_side_panel_style_stock`; NULL for the stock style
- * @return the item rows the panel holds, or 0 when nothing was drawn
- */
-uint32_t dk_focus_panel_draw(const dk_canvas *c, dk_focus *focus, dk_component panel,
-                             dk_panel_side side, const char *const *items, uint32_t count,
-                             const dk_side_panel_style *style);
 #endif

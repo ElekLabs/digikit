@@ -63,3 +63,16 @@ export const shrunk = (root, rel, pick, found) => {
   const refused = added(found, was, renamedSince(root));
   return { keep: found.filter((x) => !refused.includes(x)), refused };
 };
+
+/** The counts of a list of keys: `['a', 'a', 'b']` -> `{ a: 2, b: 1 }`. */
+export const tally = (keys) => {
+  const out = {};
+  for (const k of keys) out[k] = (out[k] ?? 0) + 1;
+  return out;
+};
+
+/** The keys whose count in `now` is above the one `allowed` holds (a key `allowed` lacks allows 0): a new case, never hidden behind a fixed one of another key. */
+export const risen = (now, allowed) => Object.keys(now).filter((k) => now[k] > (allowed[k] ?? 0));
+
+/** The keys whose count in `now` is below the one `allowed` holds: fixed cases, so the list shrinks. */
+export const fallen = (now, allowed) => Object.keys(allowed).filter((k) => (now[k] ?? 0) < allowed[k]);

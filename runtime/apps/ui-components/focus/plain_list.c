@@ -1,6 +1,6 @@
 /* core/ui-components: the plain list of a focus (<dk/ui/components/browser_list.h>, `dk_focus_list_draw_plain`), the stock sample browser's look (finding 234 [D]). The list's cursor and its window are the
    focus's, so this draw reads them. Linked into the system package and compiled by the host stories; see browser_list.c. */
-#include "ui_components.h"
+#include "focus_internal.h"
 #include <dk/ui/components/browser_list.h>
 
 /* The widest `left` and `right` text of the rows shown: the columns of the rows are as wide as these, so the names line up. A row is asked for twice (the widths, then the draw): the module's text need

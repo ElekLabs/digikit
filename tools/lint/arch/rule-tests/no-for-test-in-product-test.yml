@@ -1,0 +1,15 @@
+id: no-for-test-in-product
+valid:
+  - |
+    fn open_row(&mut self) {}
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn open_row_for_test() {}
+    }
+invalid:
+  - |
+    impl Owner {
+        pub fn open_row_for_test(&mut self) {}
+    }
+  - fn make_for_test() -> u32 { 0 }

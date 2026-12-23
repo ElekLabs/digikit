@@ -1,0 +1,52 @@
+id: facet-no-default-method
+snapshots:
+  "pub trait LookFacet {\n    fn id() -> u32;\n    fn names() -> u32 { 0 }\n}\n":
+    labels:
+      - source: fn names() -> u32 { 0 }
+        style: primary
+        start: 46
+        end: 69
+      - source: LookFacet
+        style: secondary
+        start: 10
+        end: 19
+      - source: |-
+          pub trait LookFacet {
+              fn id() -> u32;
+              fn names() -> u32 { 0 }
+          }
+        style: secondary
+        start: 0
+        end: 71
+      - source: |-
+          {
+              fn id() -> u32;
+              fn names() -> u32 { 0 }
+          }
+        style: secondary
+        start: 20
+        end: 71
+  "trait TracksFacet {\n    fn count() -> u32 { 8 }\n}\n":
+    labels:
+      - source: fn count() -> u32 { 8 }
+        style: primary
+        start: 24
+        end: 47
+      - source: TracksFacet
+        style: secondary
+        start: 6
+        end: 17
+      - source: |-
+          trait TracksFacet {
+              fn count() -> u32 { 8 }
+          }
+        style: secondary
+        start: 0
+        end: 49
+      - source: |-
+          {
+              fn count() -> u32 { 8 }
+          }
+        style: secondary
+        start: 18
+        end: 49

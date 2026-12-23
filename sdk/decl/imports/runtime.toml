@@ -906,3 +906,113 @@ doc = "Draw a read-only text page in its box `c` from row `first`: the text wrap
 params = { c = "the page's box; NULL draws nothing", text = "the lines, each ended by a newline", first = "the first row shown, after wrapping" }
 returns = "the rows the box holds, or 0 when nothing was drawn"
 kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_attach"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "i32 (void *v, void *view, const void *title)"
+doc = "Make the state of the chooser view for the module's open view: clear it and make a focus for each of the two levels (a list, a right panel and a text page). The title is copied. Prototype and types in <dk/ui/controls/chooser_view.h>."
+params = { v = "the module's dk_chooser_view", view = "the module's open view (dk_ui_view_open)", title = "the title of the slot list" }
+returns = "0, or a negative DK_E_* code"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_set_level"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *v, i32 level, const void *rows, const void *events)"
+doc = "Give a level of the chooser view its rows and events (kept by pointer). The cursor of the level is kept."
+params = { v = "the module's dk_chooser_view", level = "0 the slot list, 1 the file browser", rows = "the level's dk_chooser_rows", events = "the level's dk_chooser_events" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_show"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *v, i32 level)"
+doc = "Show a level of the chooser view, its cursor kept, with no side panel."
+params = { v = "the module's dk_chooser_view", level = "0 or 1" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_set_folder"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *v, const void *text)"
+doc = "The folder bar of the browser level (copied)."
+params = { v = "the module's dk_chooser_view", text = "the folder" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_select"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *v, i32 level, u32 row)"
+doc = "Put the cursor of a level on a row at the next draw, kept in range."
+params = { v = "the module's dk_chooser_view", level = "0 or 1", row = "the row" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_selected"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "u32 (void *v, i32 level)"
+doc = "The row of the cursor of a level."
+params = { v = "the module's dk_chooser_view", level = "0 or 1" }
+returns = "the row, 0 when there is none"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_set_panel"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *v, const void *texts, u32 n)"
+doc = "The rows of the side panel for the row of the cursor (copied), called from the panel_open event. n 0 opens nothing."
+params = { v = "the module's dk_chooser_view", texts = "n texts", n = "at most 4" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_set_info"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *v, const void *lines, u32 n)"
+doc = "Open the INFO page of the chooser view with n lines (copied). The page wraps them by width."
+params = { v = "the module's dk_chooser_view", lines = "n texts", n = "the lines" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_draw"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *v, const void *canvas)"
+doc = "Draw the chooser view: the shown level, the panel or the INFO page. The module's draw callback calls it."
+params = { v = "the module's dk_chooser_view", canvas = "the view's canvas" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_input"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "i32 (void *v, const void *event)"
+doc = "Route one input event through the chooser view and call the flow's events. The module's input callback returns its result."
+params = { v = "the module's dk_chooser_view", event = "the dk_input_event" }
+returns = "1 when the key was used, 0 to leave it to the view pool"
+kind = "helper"

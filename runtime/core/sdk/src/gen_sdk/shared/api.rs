@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 203] = [
+pub const IMPORT_NAMES: [&str; 213] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -245,10 +245,20 @@ pub const IMPORT_NAMES: [&str; 203] = [
     "dk_focus_panel_draw",
     "dk_focus_scroll_page_draw",
     "dk_scroll_page_draw",
+    "dk_chooser_view_attach",
+    "dk_chooser_view_set_level",
+    "dk_chooser_view_show",
+    "dk_chooser_view_set_folder",
+    "dk_chooser_view_select",
+    "dk_chooser_view_selected",
+    "dk_chooser_view_set_panel",
+    "dk_chooser_view_set_info",
+    "dk_chooser_view_draw",
+    "dk_chooser_view_input",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 105] = [
+pub const BUILTIN_NAMES: [&str; 115] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -354,6 +364,16 @@ pub const BUILTIN_NAMES: [&str; 105] = [
     "dk_focus_panel_draw",
     "dk_focus_scroll_page_draw",
     "dk_scroll_page_draw",
+    "dk_chooser_view_attach",
+    "dk_chooser_view_set_level",
+    "dk_chooser_view_show",
+    "dk_chooser_view_set_folder",
+    "dk_chooser_view_select",
+    "dk_chooser_view_selected",
+    "dk_chooser_view_set_panel",
+    "dk_chooser_view_set_info",
+    "dk_chooser_view_draw",
+    "dk_chooser_view_input",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
