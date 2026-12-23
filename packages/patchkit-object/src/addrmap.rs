@@ -583,13 +583,7 @@ mod tests {
 
     #[test]
     fn dsp_symbols_are_short_word_offsets_from_the_image_start() {
-        let map = module_map(
-            Some(&object()),
-            Some(&dsp_object()),
-            "test/demo",
-            "cd",
-        )
-        .unwrap();
+        let map = module_map(Some(&object()), Some(&dsp_object()), "test/demo", "cd").unwrap();
         let dsp: Vec<_> = map.entries.iter().filter(|e| e.cpu == Cpu::Sharc).collect();
         let at = |n: &str| dsp.iter().find(|e| e.name == n).map(|e| (e.addr, e.size));
         // 40 bytes of text are 20 parcels: init runs 6 parcels, render to the end
