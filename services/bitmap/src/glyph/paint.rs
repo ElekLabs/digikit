@@ -2,13 +2,16 @@
 use super::shape::{Shape, MAX_WIDTH};
 use dkrt_sdk::knob_box::{KNOB_BOX_H, KNOB_BOX_W, KNOB_BOX_X, KNOB_ORIGIN_X};
 
-/// The column of a glyph of `width` columns and its row, from the stock cell origin `(x, y)` that the cell paint passes: the glyph is centred in the stock knob box (docs/findings/189 and 203:
-/// 17 rows, whose bottom row is at the `y` the cell paint passes, the bitmap being bottom-origin; `[knob_box]` of sdk/decl). A taller box would sit 5 rows too high, cover the label of the
-/// row above and, in the first row, run under the title bar. The one rule of the glyph's place: `param_row.c` centres in the same box with `dk_layout_place`, and both round toward minus infinity.
-pub fn glyph_origin(x: i32, y: i32, width: i32, height: i32) -> (i32, i32) {
+/// The top-left of a glyph of `width` x `height` pixels, from `origin_x` and `origin_y`: the stock cell origin x' that the cell paint passes (3 columns right of the left edge of the C cell's box,
+/// `KNOB_ORIGIN_X`) and the row of the knob box's bottom edge (the bitmap is bottom-origin). The glyph is centred in the stock knob box (docs/findings/189 and 203; `[knob_box]` of sdk/decl): 17 x 17,
+/// from x' + 1. A taller box would sit 5 rows too high, cover the label of the row above and, in the first row, run under the title bar.
+/// The one rule of the glyph's place: `param_row.c` centres in the same box with `dk_layout_place`. A spare column goes to the right (the glyph starts as far left as the integer halving gives). A spare row
+/// is a difference of the two bitmaps (the C canvas counts from the top, this one from the bottom), and it only shows for an even height: every glyph the digikit set puts in a knob cell is 17 or 9 rows
+/// (`mise run glyphs:json`: the other heights are the brand, font and LED glyphs, which no cell draws), so the question of which side stock leaves it on does not arise.
+pub fn glyph_origin(origin_x: i32, origin_y: i32, width: i32, height: i32) -> (i32, i32) {
     (
-        x + KNOB_BOX_X - KNOB_ORIGIN_X + (KNOB_BOX_W - width).div_euclid(2),
-        y + (KNOB_BOX_H - height).div_euclid(2),
+        origin_x + KNOB_BOX_X - KNOB_ORIGIN_X + (KNOB_BOX_W - width).div_euclid(2),
+        origin_y + (KNOB_BOX_H - height).div_euclid(2),
     )
 }
 

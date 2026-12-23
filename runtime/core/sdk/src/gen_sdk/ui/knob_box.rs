@@ -10,5 +10,3 @@ pub const KNOB_ORIGIN_X: i32 = 3;
 pub const KNOB_BOX_W: i32 = 17;
 /// The rows the stock knob box lights, from the top of the cell.
 pub const KNOB_BOX_H: i32 = 17;
-/// The columns of the stock plain-knob picture: the box and one clear column at each side.
-pub const KNOB_PICTURE_W: i32 = 19;

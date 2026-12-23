@@ -75,21 +75,21 @@ fn a_thirty_two_row_glyph_writes_every_row() {
 
 #[test]
 fn a_glyph_is_centred_in_the_stock_knob_box_whatever_its_width() {
-    // (width, column from the cell origin x'): the box is x' + 1 .. x' + 17, its centre x' + 9; an odd space rounds toward the left, a glyph wider than the box
-    // (the stock picture is 19 columns) starts left of it, as far left as it reaches right (25 columns: 3 left of x')
-    for (width, column) in [
-        (1, 9),
-        (8, 5),
-        (9, 5),
-        (16, 1),
-        (17, 1),
-        (18, 0),
-        (19, 0),
-        (25, -3),
-    ] {
+    // the box is x' + 1 .. x' + 17, its centre x' + 9. Every width from 1 to 25 (the 18 and the 25 of the stock picture and an overflow among them) leaves the same room at the
+    // left and at the right of the box, the spare column on the right (a glyph wider than the box starts left of it, as far left as it reaches right)
+    for width in 1..=25 {
+        let (column, _) = glyph_origin(24, 7, width, 17);
+        let (left, right) = (column - (24 + 1), (24 + 17) - (column + width - 1));
+        assert!(
+            left == right || left + 1 == right,
+            "width {width}: {left} / {right}"
+        );
+    }
+    // the columns the stock paint gives (finding 189, main's cases from #1271)
+    for (width, column) in [(1, 9), (9, 5), (17, 1), (18, 0), (19, 0), (25, -3)] {
         assert_eq!(
-            glyph_origin(24, 7, width, 17),
-            (24 + column, 7),
+            glyph_origin(24, 7, width, 17).0,
+            24 + column,
             "width {width}"
         );
     }

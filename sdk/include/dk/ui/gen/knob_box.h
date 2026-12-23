@@ -11,9 +11,7 @@ enum {
     /** The columns the stock knob box lights. */
     DK_KNOB_BOX_W = 17,
     /** The rows the stock knob box lights, from the top of the cell. */
-    DK_KNOB_BOX_H = 17,
-    /** The columns of the stock plain-knob picture: the box and one clear column at each side. */
-    DK_KNOB_PICTURE_W = 19
+    DK_KNOB_BOX_H = 17
 };
 
 #endif /* DK_GEN_KNOB_BOX_H */
