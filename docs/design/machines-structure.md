@@ -1,8 +1,8 @@
 # The `machines` service by concept (plan step 3b)
 
-Status: design, for Em. Nothing is built. Facts read from PR #1220 (`feat/st-second-page`), which is the base: nothing starts before it is on main. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
+Status: agreed with Em, 2026-12-24, all three recommendations. Nothing is built. Facts read from PR #1220 (`feat/st-second-page`), which is the base: nothing starts before it is on main. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
 
-## Decisions for Em
+## Decisions (Em, 2026-12-24: yes to all three)
 
 1. **One built file per device** (Digitakt II, Digitone II, Syntakt), as `sequencer` has. Today the first two share a file that chooses at run time. Recommended.
 2. **Calls into a module's page code go through the core** (plan decision 21), which checks that the module is still loaded. This adds one entry to the runtime interface. Recommended.
@@ -26,7 +26,7 @@ services/machines/src/
   type_numbers/        which number each machine has: assign, parking, unload, carry, declared, type_tables
   machine_list/        the list the user picks from: list, selection_view, info
   voices/              what the DSP or the peer CPU plays: dsp/, rows, peer_voices/
-  clicks/              presses and turns: slots, held_keys, key_capture, steps, click_ids, parameter access
+  controls/            what the user does with keys and encoders: slots, held_keys, key_capture, steps, click_ids, parameter access
   report/              what the workbench reads: modules, guard, validate
   native_page/         unchanged (decision 3), with source_pages
   build/               unchanged (decision 3)
@@ -40,7 +40,7 @@ services/machines/dks/src/
 | `TypeNumbers` | the number of each machine, what is parked, the map carried over a reload | plan, park, take back, carry |
 | `MachineList` | the entries and their order | build, find, refresh |
 | `Voices` | the voice rows, claims, placeholders | claim, place, release |
-| `Clicks` | queued presses, held keys, step motion | press, turn, drain |
+| `Controls` | queued presses, held keys, step motion | press, turn, drain |
 
 Parts take what they need as arguments and never import the owner; that removes the loops. Tables that assembly or tools read by address (`DKRT_MF_TAB`, `DKRT_VROWS`, `DKRT_ASSIGN`) stay at fixed places behind their owner.
 

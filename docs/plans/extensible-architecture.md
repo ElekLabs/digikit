@@ -769,7 +769,9 @@ A finding is fixed, or listed in the PR with the reason. A fix that changes beha
 
 **PR 3b, `machines` by concept.** Pure moves first, then the fixes, in their own commits.
 
-1. `machine`, `machine_list`, `type_numbers`, `clicks`, `voices`. The two page flows, `PageTable` and `SourcePages` from #1220, are named and kept apart. Pages themselves wait for the parameter page lane.
+Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md), six small PRs.
+
+1. `machine_list`, `type_numbers`, `controls`, `voices`, `report`. The two page flows, `PageTable` and `SourcePages` from #1220, are named and kept apart. Pages themselves wait for the parameter page lane.
 2. Break the import loops, shorten the public lists, remove the test-only methods.
 3. The fixed 16 tracks in `paramapi.rs` reads the device profile.
 4. `call_if_bound` goes, #1220's new use included. Each function is required, or declared optional.
@@ -1069,7 +1071,7 @@ These can run at any time unless noted. No device runs except where noted.
 
 **Before PR 3b**
 
-21. Page draw and input: a new entry in the core (recommended), or a written exception.
+21. Page draw and input: a new entry in the core. **Yes (Em, 2026-12-24)**, with the redraw time measured first; if it is visible, a written exception.
 
 **Before Phase 4**
 
