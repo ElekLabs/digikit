@@ -17,6 +17,7 @@ use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::platform::DeviceProfile;
+use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{logk, E_TABLE_FULL};
@@ -199,10 +200,19 @@ impl<R: KeyRoutine> Shortcuts<R> {
         if flags & KeyFlags::REPEAT != 0 {
             return Verdict::Pass;
         }
+        // the page on top is asked once per key press, by whoever needs it first
+        let mut ask = Some(ask);
+        let mut top: Option<Option<TopPage>> = None;
+        let mut page = || *top.get_or_insert_with(|| ask.take().and_then(|f| f()));
+        // a capture belongs to the page that started it: with that page gone or covered it ends here, and this key is an ordinary one
+        if self.chords.has_capture() {
+            let now = page();
+            self.chords.keep_capture_on(now.as_ref());
+        }
         if self.chords.capturing() {
             return self.chords.press_captured(key, |k| group_of(profile, k));
         }
-        let (verdict, fires) = self.chords.press(key, &self.bindings, ask, rule);
+        let (verdict, fires) = self.chords.press(key, &self.bindings, page, rule);
         for fire in fires.iter() {
             self.defer(fire);
         }
@@ -290,6 +300,9 @@ impl<R: KeyRoutine> Shortcuts<R> {
         result?;
         let profile = DeviceProfile::by_id(core.device_id());
         tables.key_bindings(|item| {
+            if u32::from(item.press()) > KEY_GROUP_BASE {
+                self.actions.mark_grouped(owner, item.action());
+            }
             if result.is_ok() {
                 result = self.bind(
                     core,

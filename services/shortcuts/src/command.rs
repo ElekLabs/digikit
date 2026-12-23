@@ -2,14 +2,15 @@
 //! binding list's, not the service's; the service takes keys, so its commands are the capture of the next chord.
 //!
 //! - `C_CAPTURE_NEXT` `[owner u8, 3 reserved, action u32 BE]`: the next chord the panel completes is taken for that action instead of fired (`Capture`). Repeating it keeps the capture that waits.
-//!   `E_NOT_FOUND` for a module or action that is not loaded or that no key can fire; the capture is then as it was. The result is read with `Q_CAPTURE`.
+//!   `E_NOT_FOUND` for a module or action that is not loaded or that no key can fire, `E_CONTEXT` when no module page is on top (a capture belongs to the page that starts it, and ends when that page is
+//!   no longer on top); the capture is then as it was. The result is read with `Q_CAPTURE`.
 //! - `C_CANCEL_CAPTURE` (no request): end the capture and forget its result.
 use crate::chords::CaptureTarget;
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{Command, Status};
-use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
+use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND};
 
 pub use dkrt_abi::provider::shortcuts_wire::{
     CAPTURE_NEXT_REQUEST_BYTES, C_CANCEL_CAPTURE, C_CAPTURE_NEXT,
@@ -18,7 +19,7 @@ pub use dkrt_abi::provider::shortcuts_wire::{
 impl<C: CoreApi, R: KeyRoutine> Command<C> for Shortcuts<R> {
     fn command(
         &mut self,
-        _core: &C,
+        core: &C,
         op: u32,
         req: &[u8],
         _reply: &mut [u8],
@@ -28,7 +29,8 @@ impl<C: CoreApi, R: KeyRoutine> Command<C> for Shortcuts<R> {
                 let b = req.get(..CAPTURE_NEXT_REQUEST_BYTES).ok_or(E_CONTRACT)?;
                 let (owner, action) = (b[0], u32::from_be_bytes([b[4], b[5], b[6], b[7]]));
                 let target = self.capture_target(owner, action).ok_or(E_NOT_FOUND)?;
-                self.chords_mut().capture_next(target);
+                let page = R::top_page(core).ok_or(E_CONTEXT)?;
+                self.chords_mut().capture_next(target, &page);
                 Ok(0)
             }
             C_CANCEL_CAPTURE => {
@@ -41,20 +43,16 @@ impl<C: CoreApi, R: KeyRoutine> Command<C> for Shortcuts<R> {
 }
 
 impl<R: KeyRoutine> Shortcuts<R> {
-    /// What a capture for the action `action` of module `owner` needs to know: that a key can fire it, and whether its keys are a group (so the chord's press is the device's key group).
+    /// What a capture for the action `action` of module `owner` needs to know: that a key can fire it, and whether its keys are a group, as its declaration says (so the chord's press is the device's key group).
     fn capture_target(&self, owner: u8, action: u32) -> Option<CaptureTarget> {
         let found = self
             .actions()
             .find(owner, action)
             .filter(|a| a.is_trigger())?;
-        let group = self
-            .bindings()
-            .of_action(owner, found.id())
-            .is_some_and(|(_, b)| b.keys.press().count() > 1);
         Some(CaptureTarget {
             owner,
             action,
-            group,
+            group: found.is_group(),
         })
     }
 }

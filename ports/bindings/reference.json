@@ -1090,6 +1090,57 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x4011fbfa"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4011feda"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4011e566"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x401032e2"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "core/input's stub queues a record of the type 0x80 for the key released: a slot of its own store, filled with the key code `*(A2 + D4*4)` (the value the decoder stores in a queued record), the flags word in D0 and the timer word at 0x38(SP), and pushed with the decoder's own queue push (A4) on the queue of the UI loop. Then the displaced instructions run (the tail) and the decoder goes on at the site's end. Held in A4 on all three images: the push, `lea (FUN_40001896).l,A4` on DT2 and DN2, `0x40001c0e` on the Syntakt.",
+      "file": "devices/fw/input.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.input.hook.key_release_dropped",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d7",
+          "a0",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "d4",
+          "a2",
+          "a4"
+        ]
+      },
+      "site": "cf.input.site.key_release_dropped",
+      "subsystem": "input",
+      "users": [
+        "core/input"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x4011f9bc",
             "len": 4
           }
@@ -1195,6 +1246,63 @@
           "len": 8,
           "mark": "D",
           "offset": 0
+        }
+      },
+      "subsystem": "input",
+      "users": [
+        "core/input"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4011fbfa",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4011feda",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4011e566",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x401032e2",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The release of a key that a stock view swallowed, in the button decoder (finding 220): reached only by fall-through from the `beq.w` at +0x24a. DT2 0x4011e566, DN2 0x4011feda, Syntakt 0x401032e2. D0 holds the flags word of the record that is not queued.",
+      "file": "devices/fw/input.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.input.site.key_release_dropped",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 590
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 590
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "mark": "D",
+          "offset": 590
         }
       },
       "subsystem": "input",
@@ -23930,7 +24038,7 @@
         "rust": "dkfw::view::UI_LOOP_QUEUE_LIT"
       },
       "cpu": "cf",
-      "doc": "The literal queue address of the UI loop's `pea <queue>` (the boot hook peeks the queue for a held safe-mode key).",
+      "doc": "The literal queue address of the UI loop's `pea <queue>` (the boot hook reads only the queue's count and mask, never its records; finding 220).",
       "file": "devices/fw/view.toml",
       "kind": "site",
       "mark": "D",
@@ -23955,6 +24063,7 @@
       },
       "subsystem": "view",
       "users": [
+        "core/input",
         "core/runtime"
       ],
       "was": [
@@ -31072,7 +31181,7 @@
       "name": "filter"
     },
     {
-      "count": 6,
+      "count": 8,
       "cpu": "cf",
       "file": "devices/fw/input.toml",
       "meaning": "key and encoder decoding",

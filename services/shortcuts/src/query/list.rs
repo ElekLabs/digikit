@@ -4,14 +4,15 @@
 //! that declares it. The body is big-endian (offsets below): the action's id hash, its label, the hash of the page it is for (0: global), the binding's hold key and first press key and the press count
 //! (a group has more than one; all 0 for an unbound action), the flags, the action kind, and the binding that keeps the keys when this one is `clashed` (its owner and action; 0 when none).
 //!
-//! The layout is `dkrt_abi::provider::shortcuts_wire` (the service writes it, a page reads it). The kind is the version of the format: `LIST_KIND_ACTION` replaced the binding kind (1) of runtime 0.20.1, which listed only the bound actions. A reader of the old format asks for kind 1 and gets nothing.
+//! The layout is `dkrt_abi::provider::shortcuts_wire` (the service writes it, a page reads it). The kind is the version of the format: `LIST_KIND_ACTION` replaced the binding kind (1) of runtime 0.20.1, which listed only the bound actions. A reader of the old format asks for kind 1 and is refused (`E_CONTRACT`), not given an empty list; so is any kind that is neither `ANY_KIND` nor `LIST_KIND_ACTION`.
 use crate::actions::Action;
 use crate::bindings::{Binding, LABEL_BYTES};
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
-use dkrt_abi::provider::query_list::{ListItem, ListReply, ListRequest};
+use dkrt_abi::provider::query_list::{ListItem, ListReply, ListRequest, ANY_KIND};
 use dkrt_abi::provider::Status;
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
+use dkrt_sdk::E_CONTRACT;
 
 pub use dkrt_abi::provider::shortcuts_wire::{
     ACTION_ID, ACTION_KIND, ACTION_LABEL, ACTION_SCOPE, BODY_BYTES, FLAGS, FLAG_BOUND,
@@ -75,6 +76,9 @@ pub(super) fn list<R: KeyRoutine>(
     reply: &mut [u8],
 ) -> Result<usize, Status> {
     let req = ListRequest::parse(req)?;
+    if req.kind != ANY_KIND && req.kind != LIST_KIND_ACTION {
+        return Err(E_CONTRACT);
+    }
     let mut rows = [Row {
         key: 0,
         consumer: 0,

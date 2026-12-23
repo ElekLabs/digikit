@@ -1,7 +1,8 @@
 //! Optional reads (`dkrt_service_query`) and changes (`dkrt_service_command`) of a loaded provider by resident image code on the UI task.
 
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
-use dkrt_sdk::{ResidentQueryV1, E_BUSY, E_CONTEXT, E_CONTRACT, E_MISSING, E_NOT_FOUND};
+use dkrt_abi::provider::callback_status;
+use dkrt_sdk::{ResidentQueryV1, E_BUSY, E_CONTEXT, E_CONTRACT};
 
 static mut UI_TASK: u32 = 0;
 static mut ACTIVE: bool = false;
@@ -76,15 +77,11 @@ pub unsafe extern "C" fn dkrt_service_query(
     let query: ResidentQueryV1 = core::mem::transmute(addr as usize);
     let result = in_flight(|| query(op, request, request_size, reply, reply_size));
     // Only discovery reports absence of the facet. A callback can report a missing item.
-    if result == E_MISSING {
-        E_NOT_FOUND
-    } else {
-        result
-    }
+    callback_status(result)
 }
 
 /// A synchronous change from resident image code: operation `op` of the provider's command part, run on its owner. As the query, and the provider's own refusal comes back unchanged
-/// (`E_MISSING` means the provider is not up or has no command part). The provider and caller must agree on the operation's layout.
+/// (`E_MISSING` means the provider is not up or has no command part; its own `E_MISSING` is `E_NOT_FOUND`). The provider and caller must agree on the operation's layout.
 ///
 /// # Safety
 /// A nonempty buffer points to the stated number of bytes for the duration of the call; the caller is the UI task.

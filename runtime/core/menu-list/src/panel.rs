@@ -1,15 +1,15 @@
-//! [`LeftPanel`]: the one owner of the browser's left side panel: whether it is open, which page it shows (SORT and FILTER, the sort keys, the kinds) and its cursor. The open and close rules are dkcontrols' [`SidePanel`], the
-//! rows are its [`ListCursor`]; the panel decides nothing about the list: a choice leaves it as a [`Choice`] for the browser to apply.
+//! [`LeftPanel`]: the one owner of the browser's left side panel: which page it shows (SORT and FILTER, the sort keys, the kinds) and its cursor. The open and close rules are dkcontrols' [`SidePanel`], which the
+//! [`Browser`](crate::Browser) holds for both panels, the rows are the panel's [`ListCursor`]; the panel decides nothing about the list: a choice leaves it as a [`Choice`] for the browser to apply.
 
 use crate::{Category, ModuleList, SortKey};
 use dkcontrols::{
-    Control, ControlEvent, ListAction, ListCursor, PanelAction, PanelSide, SidePanel, TurnCurve,
+    Control, ControlEvent, ListAction, ListCursor, PanelAction, SidePanel, TurnCurve,
 };
 use dkheader::category;
 
 /// The rows a side panel draws (the stock pitch over the screen).
-const ROWS_ON_SCREEN: usize = 8;
-const SENSITIVITY: i32 = 16;
+pub(crate) const ROWS_ON_SCREEN: usize = 8;
+pub(crate) const SENSITIVITY: i32 = 16;
 /// The page rows: `SORT <key>` and `FILTER`.
 const ROOT_ROWS: usize = 2;
 /// The filter page: `<CLEAR>`, then one row per category.
@@ -33,20 +33,15 @@ pub(crate) enum Choice {
 /// What the panel did with an event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PanelInput {
-    /// The panel is closed and the event is not its: the list acts.
-    Pass,
     /// Taken, nothing for the list.
     Consumed,
     /// The panel is open and the key is not its: it goes on to the stack below.
     Unhandled,
-    /// NO at the list with the panel closed.
-    Close,
     /// A row chose this.
     Choose(Choice),
 }
 
 pub(crate) struct LeftPanel {
-    side: SidePanel,
     page: Page,
     cursor: ListCursor,
 }
@@ -54,7 +49,6 @@ pub(crate) struct LeftPanel {
 impl LeftPanel {
     pub(crate) fn new() -> LeftPanel {
         LeftPanel {
-            side: SidePanel::new(true, false),
             page: Page::Root,
             cursor: ListCursor::new(
                 ROOT_ROWS,
@@ -65,8 +59,9 @@ impl LeftPanel {
         }
     }
 
-    pub(crate) fn is_open(&self) -> bool {
-        self.side.open() == Some(PanelSide::Left)
+    /// Opens on the first page (the browser has opened the side).
+    pub(crate) fn reset(&mut self, list: &ModuleList) {
+        self.show(Page::Root, list);
     }
 
     /// Whether the rows show check marks (the sort keys and the kinds do; the first page does not).
@@ -130,32 +125,20 @@ impl LeftPanel {
         }
     }
 
-    /// One event at the block clock reading `now`, over the list the panel narrows.
+    /// One event at the block clock reading `now` while the left panel is open (`side` is the browser's), over the list the panel narrows.
     pub(crate) fn input(
         &mut self,
+        side: &mut SidePanel,
         now: u32,
         event: &ControlEvent,
         list: &ModuleList,
     ) -> PanelInput {
-        if !self.is_open() {
-            let action = self.side.handle(event);
-            return if action == PanelAction::Open(PanelSide::Left) {
-                self.show(Page::Root, list);
-                PanelInput::Consumed
-            } else if action == PanelAction::Close {
-                PanelInput::Close
-            } else if action == PanelAction::Ignored {
-                PanelInput::Consumed
-            } else {
-                PanelInput::Pass
-            };
-        }
         // NO on a page below the first goes back one page; on the first page it leaves the panel
         if event.control() == Control::No && event.tap() && self.page != Page::Root {
             self.show(Page::Root, list);
             return PanelInput::Consumed;
         }
-        if self.side.handle(event) != PanelAction::Unhandled {
+        if side.handle(event) != PanelAction::Unhandled {
             return PanelInput::Consumed;
         }
         let action = self.cursor.handle(now, event);

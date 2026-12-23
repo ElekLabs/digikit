@@ -28,8 +28,8 @@ pub const LIVE_RELOAD: u32 = 3;
 pub const POOL_MAX: usize = 64;
 /// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin.
 pub const CLAIM_MAX: usize = 256;
-/// The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
-pub const ARENA_BYTES: usize = 524288;
+/// The module arena: 512 KiB less the two 16-byte guards, so that the arena with its guards is exactly one 512 KiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
+pub const ARENA_BYTES: usize = 524256;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml).
 pub const STAGE_BYTES: usize = 131072;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).
@@ -156,6 +156,12 @@ pub const FIT_REASON: usize = 40;
 pub const FIT_BRIEF: usize = 32;
 /// Bytes of DkrtFitRow.mem, with the NUL.
 pub const FIT_MEM: usize = 8;
+/// dkrt_ui_text_key / dkrt_ui_text_turn answer: the event is not the page's, the firmware's handler gets it.
+pub const UI_TEXT_UNHANDLED: u32 = 0;
+/// dkrt_ui_text_key / dkrt_ui_text_turn answer: the page moved, draw it again.
+pub const UI_TEXT_MOVED: u32 = 1;
+/// dkrt_ui_text_key / dkrt_ui_text_turn answer: the page took the event and nothing moved (an end of the page).
+pub const UI_TEXT_CONSUMED: u32 = 2;
 /// Paths of the saved selection in the v1 card format (`[limits.format] sel_v1_paths` of sdk/sdk.toml).
 pub const SEL_V1_PATHS: usize = 8;
 /// Paths a saved selection holds in all (`[limits.max] selection_paths` of sdk/sdk.toml): the first `SEL_V1_PATHS` in the head record, the rest in a tail file.
@@ -870,7 +876,7 @@ pub mod sig {
     /// Resident query v1. UI task only, synchronous. Use the provider's typed wrapper. E_MISSING means the provider or facet is absent, E_CONTRACT an incompatible provider or invalid call, E_CONTEXT outside the UI task, E_BUSY for a nested call.
     pub type dkrt_service_query = unsafe extern "C" fn(provider: u32, minimum: u32, op: u32, request: *const u8, request_size: u32, reply: *mut u8, reply_size: u32) -> i32;
 
-    /// Resident command v1: a change a provider's command part makes on its owner. As dkrt_service_query (UI task only, synchronous, the same codes), except that the provider's own refusal comes back unchanged and a provider without the command part is E_MISSING. A command is safe to repeat and a refusal leaves the provider as it was.
+    /// Resident command v1: a change a provider's command part makes on its owner. As dkrt_service_query (UI task only, synchronous, the same codes), except that the provider's own refusal comes back unchanged (its E_MISSING is E_NOT_FOUND, as in a query) and a provider without the command part is E_MISSING. A command is safe to repeat and a refusal leaves the provider as it was.
     pub type dkrt_service_command = unsafe extern "C" fn(provider: u32, minimum: u32, op: u32, request: *const u8, request_size: u32, reply: *mut u8, reply_size: u32) -> i32;
 
     /// CPU load, the DSP's block time, the heap, the arena and the DSP area (finding 41). The heap walk is bounded: ask twice a second at most.
@@ -998,6 +1004,27 @@ pub mod sig {
 
     /// Called by core/ui at the end of the SETTINGS rebuild (the `ui.settings_rows` hook of the system package): the package adds its rows to the stock menu `settings_menu` (the menu object the rebuild's hook gets) with dk_ui_stock_row. With no package, a package built before the hook, or a null hook entry, it does nothing: the stock menu stays as it is.
     pub type dkrt_ui_settings_rows = unsafe extern "C" fn(settings_menu: *mut u8);
+
+    /// Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE), before dkrt_ui_text_init: the bytes the package's page state needs, as the package's own build sizes it (so a device and a host each get their own size, and no number is kept in step by hand). core/ui gives each text page that many bytes, only for text pages, and writes the number into the slot's first word. 0 when there is no `ui.text_page` hook (no package: host and dev images only); core/ui then refuses the page.
+    pub type dkrt_ui_text_slot_bytes = unsafe extern "C" fn() -> u32;
+
+    /// Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE): the package's scroll view is made in `slot`, the text page slot of the menu, whose first word is its size in bytes (what dkrt_ui_text_slot_bytes answered). 0, or E_CONTRACT when the slot is null or smaller than the package's state (nothing is written then), or E_NOT_FOUND when there is no `ui.text_page` hook (no package: host and dev images only; a package on a device always has it, the boot refuses one without). core/ui refuses to make the page and logs it. Safe to call again.
+    pub type dkrt_ui_text_init = unsafe extern "C" fn(slot: *mut u8) -> i32;
+
+    /// The page of `slot` is `count` rows and the screen holds `fit`: the top stays, kept valid. Safe on every draw. Does nothing for a slot the package refuses (size word) or with no hook.
+    pub type dkrt_ui_text_rows = unsafe extern "C" fn(slot: *mut u8, count: u32, fit: u32);
+
+    /// The page of `slot` goes back to its first row.
+    pub type dkrt_ui_text_to_top = unsafe extern "C" fn(slot: *mut u8);
+
+    /// The first row shown by the page of `slot` (0 for a slot the package refuses or with no hook).
+    pub type dkrt_ui_text_top = unsafe extern "C" fn(slot: *const u8) -> u32;
+
+    /// A firmware key for the page of `slot`: `key` the logical key of its panel code, `flags` the event's flag word, `now` the block clock. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED.
+    pub type dkrt_ui_text_key = unsafe extern "C" fn(slot: *mut u8, now: u32, key: u32, flags: u32) -> u32;
+
+    /// A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED.
+    pub type dkrt_ui_text_turn = unsafe extern "C" fn(slot: *mut u8, now: u32, delta: i32, coarse: u32) -> u32;
 
     /// Called by core/ui: the name of the loaded record `owner` (the number `dkrt_ctx_owner` gave: a content module or a service file) into `out`, 32 bytes, NUL padded, as the file's header has it. core/ui keys the SETTINGS rows of an owner by it. OK, or E_NOT_FOUND for a record that is not loaded, with no package, or with a package built before the entry.
     pub type dkrt_record_name = unsafe extern "C" fn(owner: u32, out: *mut u8) -> i32;

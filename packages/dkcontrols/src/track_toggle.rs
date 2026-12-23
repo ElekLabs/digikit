@@ -1,4 +1,4 @@
-use crate::{Chord, Control, ControlEvent, ToggleAction};
+use crate::{checked_chords, Chord, Control, ControlEvent, ToggleAction};
 
 /// The TRIG keys of a page: the cells of the track toggle grid it shows (finding 211).
 pub const CELLS_PER_PAGE: usize = 16;
@@ -17,11 +17,11 @@ pub struct TrackToggle {
 
 impl TrackToggle {
     /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
-    pub const CHORDS: &'static [Chord] = &[
+    pub const CHORDS: &'static [Chord] = checked_chords(&[
         Chord::group(Control::Trig(0), 0, 0),
         Chord::new(Control::Up, 0, 0),
         Chord::new(Control::Down, 0, 0),
-    ];
+    ]);
 
     /// A screen of `pages` pages (at least 1) on page 0.
     pub const fn new(pages: usize) -> TrackToggle {

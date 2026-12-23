@@ -42,7 +42,7 @@ pub use row::{
     PART_TICK, PROVIDER_ABI,
 };
 pub(crate) use status::code;
-pub use status::Status;
+pub use status::{callback_status, Status};
 pub(crate) use step::step_code;
 pub use step::Step;
 pub use tables::*;

@@ -16,6 +16,7 @@ pub mod dsp;
 pub mod dsp_stats;
 pub mod entry;
 pub(crate) mod files;
+mod focus;
 #[rustfmt::skip]
 pub(crate) mod gen_services;
 pub(crate) mod handlers;
@@ -58,3 +59,4 @@ pub(crate) mod settings_reload;
 mod shortcuts_link;
 pub(crate) mod svc_imports;
 pub(crate) mod tables;
+pub(crate) mod ui_components;

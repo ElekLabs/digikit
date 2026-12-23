@@ -1,13 +1,9 @@
 // Selector rules of the merge gate over fixture file lists (docs/TESTING.md "Runtime areas", "Nx gate"): the platform area map, the users of
 // a changed port declaration and the rule for a hand-edited device file.
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { groupImporters, harnessGroupOf, ownedConformance, ownershipSelection } from '../device-owners.mjs';
-import { gateContext } from '../gate-context.mjs';
+import { changedObjectPaths, gateContext } from '../gate-context.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
 import { checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
@@ -41,6 +37,33 @@ describe('platform areas', () => {
   it('keeps the host crate of ui and unit-test sources host-proven', () => {
     expect(classify('runtime/platform/ui/host/src/lib.rs', areas)).toEqual({ kind: 'host-proven' });
     expect(classify('runtime/platform/new-module/tests/x.c', areas)).toEqual({ kind: 'host-proven' });
+  });
+
+  it('treats a hostProven file as host-proven outside the scope too', () => {
+    expect(classify('services/shortcuts/README.md', { ...areas, hostProven: ['services/**/*.md'] })).toEqual({
+      kind: 'host-proven',
+    });
+    expect(classify('services/shortcuts/dks/src/lib.rs', { ...areas, hostProven: ['services/**/lib.rs'] })).toEqual({
+      kind: 'host-proven',
+    });
+  });
+
+  it('classifies the runtime version file as an area, not host-proven', () => {
+    expect(classify('runtime/core/abi/src/version.rs', areas)).toEqual({ kind: 'area', areas: ['resident'] });
+  });
+
+  it('lets an area glob win over hostProven', () => {
+    const both = { ...areas, hostProven: ['runtime/platform/input/**'] };
+    expect(classify('runtime/platform/input/module.toml', both)).toEqual({ kind: 'area', areas: ['platform-input'] });
+  });
+
+  it('keeps an object sidecar with ownership, not host-proven', () => {
+    expect(classify('runtime/core/build/runtime.dko.prov.json', areas)).toBeUndefined();
+  });
+
+  it('does not treat project.json or Markdown outside the runtime as host-proven', () => {
+    expect(classify('apps/web/project.json', areas)).toBeUndefined();
+    expect(classify('docs/TESTING.md', areas)).toBeUndefined();
   });
 
   it('leaves a path outside the runtime scope to ownership', () => {
@@ -376,74 +399,39 @@ describe('changedFiles', () => {
   });
 });
 
-describe('a changed object sidecar', () => {
-  const F = 'runtime/core/build/runtime.dko.prov.json';
-  const side = (hash) => JSON.stringify({ source_sha256: hash });
-  // `published` and `built` map a source hash to a blob id; the loose file in the tree is not an input at all.
-  const ctx = (published, built = {}, over = {}) =>
-    gateContext('/x', 'main', {
-      read: () => side('new'),
-      show: () => side('old'),
-      publishedObject: (_root, hash) => published[hash],
-      builtObject: (_root, hash) => built[hash],
-      ...over,
-    });
+describe('changed core objects, hash first', () => {
+  const P = 'runtime/core/build/runtime.dko.json';
+  const base = { [P]: { source_sha256: 'old', object_blob: 'b1' } };
+  const run = (heads, ids = {}, b = base) =>
+    changedObjectPaths({ paths: [P], heads, base: b, idOf: (hash) => ids[hash] });
 
-  it('selects nothing when a built head has the bytes the base has published', () => {
-    expect(ctx({ old: 'b1' }, { new: 'b1' }).provenanceOnly(F)).toBe(true);
-    expect(ctx({ old: 'b1', new: 'b1' }).provenanceOnly(F)).toBe(true);
+  it('is unchanged when the hash of the sources is the base hash', () => {
+    expect(run({ [P]: 'old' })).toEqual([]);
   });
 
-  it('selects when the bytes differ', () => {
-    expect(ctx({ old: 'b1' }, { new: 'b2' }).provenanceOnly(F)).toBe(false);
-    expect(ctx({ old: 'b1', new: 'b2' }).provenanceOnly(F)).toBe(false);
+  it('is unchanged when other sources build the same bytes (the published or the recorded object)', () => {
+    expect(run({ [P]: 'new' }, { new: 'b1' })).toEqual([]);
   });
 
-  it('selects when nothing was built or published for the head hash, whatever the tree holds', () => {
-    expect(ctx({ old: 'b1' }, { other: 'b1' }).provenanceOnly(F)).toBe(false);
+  it('is changed when the bytes differ', () => {
+    expect(run({ [P]: 'new' }, { new: 'b2' })).toEqual([P]);
   });
 
-  it('selects when the base is unknown, or both are', () => {
-    expect(ctx({}, { new: 'b1' }).provenanceOnly(F)).toBe(false);
-    expect(ctx({}, {}).provenanceOnly(F)).toBe(false);
-  });
-
-  it('takes the published object over the built one', () => {
-    expect(ctx({ old: 'b1', new: 'b2' }, { new: 'b1' }).provenanceOnly(F)).toBe(false);
-  });
-
-  it('never reads the loose object file in the tree, only the folder of recorded builds', () => {
-    const root = mkdtempSync(join(tmpdir(), 'gate-built-'));
-    mkdirSync(join(root, 'runtime/core/build'), { recursive: true });
-    writeFileSync(join(root, 'runtime/core/build/runtime.dko.json'), 'x');
-    const blob = execFileSync('git', ['hash-object', '--stdin'], { input: 'x', encoding: 'utf8' }).trim();
-    const at = (root_) =>
-      gateContext(root_, 'main', {
-        read: () => side('new'),
-        show: () => side('old'),
-        publishedObject: (_r, h) => (h === 'old' ? blob : undefined),
-      });
-    expect(at(root).provenanceOnly(F)).toBe(false);
-    mkdirSync(join(root, 'out/cache/built-objects/new'), { recursive: true });
-    writeFileSync(join(root, 'out/cache/built-objects/new/runtime.dko.json'), 'x');
-    expect(at(root).provenanceOnly(F)).toBe(true);
-  });
-
-  it('selects when a lookup fails', () => {
-    const boom = () => {
-      throw new Error('git failed');
-    };
-    expect(ctx({ old: 'b1' }, { new: 'b1' }, { builtObject: boom }).provenanceOnly(F)).toBe(false);
+  it('is changed when an answer is missing: no hash here, no base entry, no known bytes', () => {
+    expect(run({ [P]: null })).toEqual([P]);
+    expect(run({})).toEqual([P]);
+    expect(run({ [P]: 'old' }, {}, {})).toEqual([P]);
+    expect(run({ [P]: 'new' })).toEqual([P]);
   });
 });
 
 describe('committed objects during a gate run', () => {
   const state = (o) => new Map(Object.entries(o));
 
-  it('reports a rewritten, a new and a removed object', () => {
+  it('reports a rewritten and a removed object, not a new one', () => {
     const before = state({ 'a/build/x.dko.json': '1', 'b/build/y.dko.json': '2', 'c/build/z.dko.json': '3' });
     const after = state({ 'a/build/x.dko.json': '1', 'b/build/y.dko.json': '9', 'd/build/w.dko.json': '4' });
-    expect(changedObjects(before, after)).toEqual(['b/build/y.dko.json', 'c/build/z.dko.json', 'd/build/w.dko.json']);
+    expect(changedObjects(before, after)).toEqual(['b/build/y.dko.json', 'c/build/z.dko.json']);
   });
 
   it('is silent when nothing moved and names the files and the fix when something did', () => {
@@ -451,7 +439,7 @@ describe('committed objects during a gate run', () => {
     expect(objectChangeMessage([])).toBe('');
     const message = objectChangeMessage(['runtime/core/build/runtime.dko.json']);
     expect(message).toContain('runtime/core/build/runtime.dko.json');
-    expect(message).toContain('patchkit objects publish');
+    expect(message).toContain('build --tree runtime');
   });
 });
 

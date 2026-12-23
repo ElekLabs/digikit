@@ -274,7 +274,7 @@ pub const DEFAULT_OWNERS: &str = "runtime/core/owners.toml";
 
 /// `patchkit owners RUNTIME.dko.json [--owners owners.toml] --out DIR`: writes `<tag>.sha256` for every tag and `shared.sha256`,
 /// and prints one line per tag.
-pub fn run(rest: &[String]) -> Result<i32> {
+pub fn run(rest: &[String], keys: &dyn crate::keys::Keys) -> Result<i32> {
     let usage =
         format!("usage: patchkit owners RUNTIME.dko.json [--owners {DEFAULT_OWNERS}] --out DIR");
     let (mut file, mut owners, mut out) = (None, DEFAULT_OWNERS.to_string(), None);
@@ -295,7 +295,7 @@ pub fn run(rest: &[String]) -> Result<i32> {
         return Err(Error(usage));
     };
     let owners = Owners::read(Path::new(&owners))?;
-    let o = crate::dko::read_named(Path::new(&file))?;
+    let o = crate::dko::read_named_with(Path::new(&file), keys)?;
     let hashes = hashes(&o, &owners)?;
     std::fs::create_dir_all(&out).map_err(|e| Error(format!("{out}: {e}")))?;
     for (tag, (n, h)) in &hashes {

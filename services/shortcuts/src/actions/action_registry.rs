@@ -45,6 +45,17 @@ impl ActionRegistry {
             .find(|a| a.owner() != 0 && a.owner() == owner && a.id() == id)
     }
 
+    /// The action `id` of module `owner` has a key group as its default binding (`Action::grouped`); nothing for an action that is not registered.
+    pub fn mark_grouped(&mut self, owner: u8, id: u32) {
+        if let Some(a) = self
+            .items
+            .iter_mut()
+            .find(|a| a.owner() != 0 && a.owner() == owner && a.id() == id)
+        {
+            *a = a.grouped();
+        }
+    }
+
     /// The actions of all modules, in the order they were registered.
     pub fn iter(&self) -> impl Iterator<Item = &Action> {
         self.items.iter().filter(|a| a.owner() != 0)

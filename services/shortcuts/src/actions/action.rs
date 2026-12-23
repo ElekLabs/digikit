@@ -18,6 +18,8 @@ pub struct Action {
     label: [u8; ACTION_LABEL_BYTES],
     on: Option<ModuleCallback>,
     off: Option<ModuleCallback>,
+    /// The action's default binding is a key group (its press is one of the device's key groups); false with no default binding.
+    group: bool,
 }
 
 impl Action {
@@ -33,6 +35,7 @@ impl Action {
             label: [0; ACTION_LABEL_BYTES],
             on: None,
             off: None,
+            group: false,
         }
     }
 
@@ -59,7 +62,19 @@ impl Action {
             label: text,
             on,
             off,
+            group: false,
         }
+    }
+
+    /// The action's default key binding is a key group: the chord that is captured for it presses a group.
+    pub fn grouped(mut self) -> Action {
+        self.group = true;
+        self
+    }
+
+    /// Whether the keys of the action are a group, as its declaration says (not as it is bound now).
+    pub fn is_group(&self) -> bool {
+        self.group
     }
 
     /// The action is for the page whose id hashes to `scope` (the module's own page: a page is named by its owner and its id). 0 is global.

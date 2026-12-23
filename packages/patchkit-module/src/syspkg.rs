@@ -294,11 +294,19 @@ pub fn build_from_repo(root: &Path) -> Result<Artifact> {
     build_from_runtime_object(root, &root.join("runtime/core/build/package.dko.json"))
 }
 
-/// Build the companion of the selected runtime object with the repository's menu object.
+/// The `[package_part]` objects of the repository that `core/runtime:package` links into the package (`--part` of its command): the DIGIKIT menu, the UI components and their shared compiler helpers. The one list
+/// the desktop app, the site, the firmware images and the CLI (`syspkg build --repo-parts`, which `core/runtime:package` runs) build the package from.
+pub const PACKAGE_PARTS: [&str; 3] = [
+    "runtime/apps/digikit-menu/build/digikit-menu.dko.json",
+    "runtime/apps/ui-components/build/ui-components.dko.json",
+    "runtime/apps/package-shared/build/package-shared.dko.json",
+];
+
+/// Build the companion of the selected runtime object with the repository's package parts.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn build_from_runtime_object(root: &Path, object: &Path) -> Result<Artifact> {
-    let menu = root.join("runtime/apps/digikit-menu/build/digikit-menu.dko.json");
-    let (bytes, _, _) = build_files(object, [menu.as_path()])?;
+    let parts: Vec<PathBuf> = PACKAGE_PARTS.iter().map(|p| root.join(p)).collect();
+    let (bytes, _, _) = build_files(object, parts.iter().map(PathBuf::as_path))?;
     Artifact::from_bytes(bytes)
 }
 
@@ -498,8 +506,9 @@ fn build_files<'a>(
     object: &Path,
     parts: impl IntoIterator<Item = &'a Path>,
 ) -> Result<(Vec<u8>, u16, u16)> {
+    let keys = crate::build::object_keys::BuildKeys::new();
     let read_object = |path: &Path| {
-        let text = crate::dko::read_object(path)?;
+        let text = crate::dko::read_object_with(path, &keys)?;
         Dko::parse(&text).map_err(|e| err!("{}: {e}", path.display()))
     };
     let mut obj = read_object(object)?;
@@ -522,11 +531,11 @@ fn table(s: &str) -> Result<(u16, u16)> {
     Ok((num(major)?, num(minor)?))
 }
 
-const USAGE: &str = "usage: patchkit syspkg pack BODY --out FILE --table MAJOR.MINOR\n       patchkit syspkg build OBJECT [--part OBJECT]... --out FILE\n       patchkit syspkg envelope --out FILE";
+const USAGE: &str = "usage: patchkit syspkg pack BODY --out FILE --table MAJOR.MINOR\n       patchkit syspkg build OBJECT [--part OBJECT]... [--repo-parts] --out FILE\n       patchkit syspkg envelope --out FILE";
 
 pub fn run(args: &[String]) -> Result<()> {
     let (mut body, mut out, mut tab) = (None, None, None);
-    let mut parts: Vec<&String> = vec![];
+    let mut parts: Vec<&str> = vec![];
     let mut it = args.iter();
     let build_cmd = match it.next().map(String::as_str) {
         Some("pack") => false,
@@ -538,6 +547,7 @@ pub fn run(args: &[String]) -> Result<()> {
             "--out" => out = it.next(),
             "--table" => tab = it.next(),
             "--part" => parts.push(it.next().ok_or_else(|| err!("{USAGE}"))?),
+            "--repo-parts" => parts.extend(PACKAGE_PARTS),
             _ if body.is_none() => body = Some(a),
             _ => return Err(err!("{USAGE}")),
         }
@@ -551,10 +561,10 @@ pub fn run(args: &[String]) -> Result<()> {
                 "syspkg build takes the table version from the package"
             ));
         }
-        build_files(Path::new(body), parts.iter().map(Path::new))?
+        build_files(Path::new(body), parts.iter().copied().map(Path::new))?
     } else {
         if !parts.is_empty() {
-            return Err(err!("--part belongs to syspkg build"));
+            return Err(err!("--part and --repo-parts belong to syspkg build"));
         }
         let Some(tab) = tab else {
             return Err(err!("{USAGE}"));

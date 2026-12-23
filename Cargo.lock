@@ -1348,6 +1348,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-focus"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkcontrols",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [
@@ -3752,18 +3761,15 @@ name = "patchkit"
 version = "0.1.0"
 dependencies = [
  "coldfire",
- "dk-service-rules",
  "dkdecl",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-lfo",
  "dkrt-svc-rows",
- "dkupload",
  "dt2-firmware-loader",
  "emmc-card",
  "machine",
- "midir",
  "object",
  "patchkit-apply",
  "patchkit-build",
@@ -3772,10 +3778,6 @@ dependencies = [
  "patchkit-gen",
  "patchkit-module",
  "patchkit-object",
- "plusdrive-format",
- "proc-macro2",
- "regex-lite",
- "rustc-demangle",
  "serde_json",
  "sha2",
  "tempfile",
@@ -3918,6 +3920,28 @@ dependencies = [
 [[package]]
 name = "patchkit-src-id"
 version = "0.1.0"
+
+[[package]]
+name = "patchkit-tools"
+version = "0.1.0"
+dependencies = [
+ "dk-service-rules",
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkupload",
+ "emmc-card",
+ "midir",
+ "patchkit",
+ "patchkit-firmware",
+ "plusdrive-format",
+ "proc-macro2",
+ "regex-lite",
+ "rustc-demangle",
+ "serde_json",
+ "sha2",
+ "toml 0.9.12+spec-1.1.0",
+]
 
 [[package]]
 name = "patchkit-wasm"

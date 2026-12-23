@@ -141,7 +141,9 @@ fn every_release_in_the_chords_has_its_press_taken_and_a_release_without_tap_is_
     assert_releases_have_their_press(DialogResult::CONFIRM_CHORDS, ROLES, |e| {
         DialogResult::confirm(false).handle(e) != DialogAction::Unhandled
     });
-    assert_a_release_without_tap_is_no_tap(ROLES, |e| acted(DialogResult::confirm(false).handle(e)));
+    assert_a_release_without_tap_is_no_tap(ROLES, |e| {
+        acted(DialogResult::confirm(false).handle(e))
+    });
     for (vertical, chords) in [
         (true, DialogResult::VERTICAL_CHOICE_CHORDS),
         (false, DialogResult::HORIZONTAL_CHOICE_CHORDS),

@@ -46,7 +46,7 @@ impl PackOptions {
 }
 
 /// Refuse a service with a required (not `optional`) hook that has no site on a committed port of a device it is for, or whose ports cannot be read. The same rule as
-/// `patchkit service-check` (`port::hooks_missing_on_ports`), at the one place every service file passes.
+/// `patchkit-tools service-check` (`port::hooks_missing_on_ports`), at the one place every service file passes.
 fn check_hook_sites(
     id: &str,
     s: &crate::dkm::Provided,

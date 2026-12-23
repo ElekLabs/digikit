@@ -55,8 +55,10 @@ typedef enum dk_story_component {
     DK_SCRIPT_PANEL = 3, /**< a side panel pair (`has_left`, `has_right`) */
     DK_SCRIPT_TOGGLE =
         4, /**< a track toggle screen of `pages` pages (`on_mask`): TRIG keys switch cells, UP and DOWN change the page */
+    DK_SCRIPT_SCROLL =
+        5, /**< a scroll view (`scroll_rows` rows, `scroll_fit` on screen): UP and DOWN move the page, FUNC a screen, the level encoder by the list's feel, NO is taken */
     DK_SCRIPT_SHORTCUTS =
-        5 /**< the device's SHORTCUTS page over a sample source (dkrt-menu-list `ShortcutsPage`): read it after the play with `dk_story_shortcuts_page` */
+        6 /**< the device's SHORTCUTS page over a sample source (dkrt-menu-list `ShortcutsPage`): read it after the play with `dk_story_shortcuts_page` */
 } dk_story_component;
 
 /** One module of a LIST script (the browser's `id` and the label it shows). */
@@ -79,6 +81,8 @@ typedef struct dk_story_script {
     uint32_t pages; /**< TOGGLE: the pages of the screen (a page holds the cells of one grid) */
     uint32_t
         on_mask; /**< TOGGLE: the cells that are on at the start, bit n the cell n counted over all pages (the first 32) */
+    uint32_t scroll_rows; /**< SCROLL: the rows of the content */
+    uint32_t scroll_fit;  /**< SCROLL: the rows the screen holds */
     const dk_story_step *steps;
     uint32_t step_count;
     const dk_story_chord
@@ -99,6 +103,7 @@ typedef struct dk_story_state {
         page_taps; /**< CELLS: the taps of the page's own parameter page key (a module cycles its pages by them) */
     uint32_t key_peek; /**< CELLS: 1 while the page key's peek of all values is on */
     int32_t panel;     /**< PANEL: the open panel, 0 left, 1 right, or -1 for none */
+    uint32_t top;      /**< SCROLL: the first row on screen */
     int32_t value
         [DK_STORY_CELLS_MAX]; /**< TOGGLE: 1 for each cell of the shown page that is on; CELLS: the value of each cell; LIST: the entry on each row (the browser sorts), -1 past the last */
 } dk_story_state;

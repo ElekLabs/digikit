@@ -12,9 +12,9 @@ PID. Example:
     uv run python -m tools.emulator.os_upgrade_rig dt2 --binary BIN --ready out/snapshots/dt2-audio-ready-cold-2026-10-20 \
         --syx firmware/Digitakt_II_OS1.17.syx --out out/runs/os-upgrade --yes --limit 12000000000
 
-With `--patchkit BIN` the rig does not send the stream itself: after the panel steps it runs `patchkit flash STOCK --emulator SOCKET`, which sends
+With `--patchkit BIN` the rig does not send the stream itself: after the panel steps it runs `patchkit-tools flash STOCK --emulator SOCKET`, which sends
 the patched image through the shared sender, compares the emulated flash with the image, waits for the restart and reads INFO. `--restore-after`
-then opens OS UPGRADE again on the patched image and runs `patchkit flash --restore` (the stock file back).
+then opens OS UPGRADE again on the patched image and runs `patchkit-tools flash --restore` (the stock file back).
 
 With `--exec CMD` the rig runs CMD instead (arguments split like a shell, `{socket}` replaced by the control socket, `DIGI_FW_EMU_SOCKET` set), for
 example the Firmware page's own flash logic headless: the Vitest file apps/web/tests/firmware-emulator.wasm.test.ts, which reads the socket from
@@ -383,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument(
         "--patchkit",
-        help="patchkit binary: flash with `patchkit flash --emulator` instead of sending the stream here",
+        help="patchkit binary: flash with `patchkit-tools flash --emulator` instead of sending the stream here",
     )
     p.add_argument(
         "--restore-after",

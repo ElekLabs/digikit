@@ -9,6 +9,7 @@ static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #include "../../../../../apps/digikit-menu/src/menu.c"
 #include "../../../../../apps/digikit-menu/src/browser_view.c"
 #include "../../../../../apps/digikit-menu/src/browser_screen.c"
+#include "../../../../../apps/digikit-menu/src/info_screen.c"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>

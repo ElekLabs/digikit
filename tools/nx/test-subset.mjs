@@ -11,13 +11,13 @@
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { basename, relative, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { deviceParallel, emulatorBudget, startAtOnce, workCores } from './resources.mjs';
 import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
-import { gateContext, selectableChanges } from './gate-context.mjs';
+import { gateContext } from './gate-context.mjs';
 import {
   closureInputs,
   fileFeeds,
@@ -32,12 +32,14 @@ import { lazyAbi } from './abi-class.mjs';
 import { isTestCode } from './test-source.mjs';
 import { isStripped } from './device-test-keys.mjs';
 import { sameProgram } from './device-js.mjs';
-import { registryMoved } from './lock-registry.mjs';
-import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
+import { manifestSettingsMoved, registryMoved } from './lock-registry.mjs';
+import { resolutionAt, resolutionMoved } from './cargo-resolution.mjs';
+import { areaSelection, classify, loadAreas, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
+import { provenLines, splitReprove } from './reprove.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -533,15 +535,18 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const importInputs = testImportInputs(root);
   const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
   const reasons = reasonsOf(explainOf(base));
-  // A sidecar whose new source hash names the same object bytes in the store selects nothing (gate-context.mjs `provenanceOnly`).
-  const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
+  const selectable = changedAll;
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
-  const dropped = provenanceOnly.map((file) => ({ file, why: 'same object bytes' }));
-  for (const file of provenanceOnly) console.log(`${file}: same object bytes, selects none`);
+  const dropped = [];
+  // The core objects are not tracked: the ones whose built bytes differ from the objects index at the base join the changed files, so a source
+  // that feeds only objects selects tests when (and only when) an object it feeds changed (gate-context.mjs `changedObjects`).
+  // Lazy: only a source that feeds objects asks, and the answer costs a read of every built object.
+  let objectsDiffer;
+  const differs = { has: (file) => (objectsDiffer ??= new Set([...selectable, ...ctx.changedObjects()])).has(file) };
   // A source file that feeds only committed objects, none of which differs from the base, selects none (explain.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
   const candidates = objectGateCandidates(selectable, isDocumentationFile);
-  const gated = objectGated(candidates, fileFeeds(reasons, projects), new Set(selectable));
+  const gated = objectGated(candidates, fileFeeds(reasons, projects), differs);
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
   for (const { file, objects } of gated.unchanged)
@@ -557,32 +562,78 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   };
   const jsUnchanged = new Set(selectable.filter((f) => !unchangedFeeds.has(f) && sameJs(f)));
   for (const file of jsUnchanged) dropped.push({ file, why: 'type-stripped output unchanged' });
-  // A Cargo.lock that moved no registry package (only path crates added, removed, renamed or re-wired) selects no area by itself: those crates'
-  // own manifests and sources do. Nx-reached tasks that list the lock as an input still run, so it is not in `ignored` below.
-  const lockPathOnly = new Set(
+  // A Cargo.lock or Cargo.toml in a runtime area that only adds crates or dependencies (cargo-change decisions in lock-registry.mjs) selects no
+  // area or owner: the new code reaches the image through source files that use it, and those select their own areas.
+  const runtimeAreas = loadAreas();
+  // Cargo's resolution of a workspace at the base and at the head, computed once per run (cargo-resolution.mjs).
+  const resolutions = new Map();
+  const resolutionMovedIn = (manifest) => {
+    if (!resolutions.has(manifest))
+      resolutions.set(
+        manifest,
+        resolutionMoved(resolutionAt(root, base, manifest), resolutionAt(root, head ?? null, manifest)),
+      );
+    return resolutions.get(manifest);
+  };
+  const workspaceRoot = (file) => {
+    let dir = dirname(file);
+    for (;;) {
+      const manifest = dir === '.' ? 'Cargo.toml' : `${dir}/Cargo.toml`;
+      const at = (path) => (head ? gitShow(root, head, path) : readIfExists(resolve(root, path)));
+      const text = at(manifest);
+      // the nearest manifest that declares a workspace or keeps a lock of its own (a standalone crate)
+      if (
+        text !== null &&
+        (/^\[workspace[\].]/m.test(text) || at(manifest.replace(/Cargo\.toml$/, 'Cargo.lock')) !== null)
+      )
+        return manifest;
+      if (dir === '.') return null;
+      dir = dirname(dir);
+    }
+  };
+  const addsOnly = new Set(
     selectable.filter((f) => {
-      if (basename(f) !== 'Cargo.lock') return false;
-      const before = gitShow(root, base, f);
-      const after = head ? gitShow(root, head, f) : readIfExists(resolve(root, f));
-      return !registryMoved(before, after);
+      const name = basename(f);
+      if (name !== 'Cargo.lock' && name !== 'Cargo.toml') return false;
+      if (classify(f, runtimeAreas)?.kind !== 'area') return false;
+      if (name === 'Cargo.lock') {
+        const before = gitShow(root, base, f);
+        const after = head ? gitShow(root, head, f) : readIfExists(resolve(root, f));
+        if (registryMoved(before, after)) return false;
+      } else if (
+        manifestSettingsMoved(gitShow(root, base, f), head ? gitShow(root, head, f) : readIfExists(resolve(root, f)))
+      )
+        return false;
+      const manifest = workspaceRoot(f);
+      return manifest !== null && !resolutionMovedIn(manifest);
     }),
   );
-  for (const file of lockPathOnly) {
-    console.log(`${file}: path crates only, no registry package or edge moved: selects no runtime area`);
-    dropped.push({ file, why: 'Cargo.lock: path crates only' });
+  for (const file of addsOnly) {
+    console.log(
+      `${file}: adds crates or dependencies only (Cargo resolves every existing crate as before): selects no device test`,
+    );
+    dropped.push({ file, why: 'adds crates or dependencies only' });
   }
-  const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f));
+  // A host-proven file (runtime-areas.json `hostProven`) selects no device test by any route: its host tests are its contract. It leaves the
+  // owner and area selection here and the Nx build route below (`ignored`); the basic device check still runs.
+  const hostProven = new Set(
+    selectable.filter(
+      (f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f) && classify(f, runtimeAreas)?.kind === 'host-proven',
+    ),
+  );
+  for (const file of hostProven) {
+    console.log(`${file}: host-proven: selects no device test`);
+    dropped.push({ file, why: 'host-proven: its host tests are its contract' });
+  }
+  const changed = selectable.filter(
+    (f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f) && !addsOnly.has(f) && !hostProven.has(f),
+  );
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
   // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.
   const [abiBase] = defaultGit(root, 'merge-base', base, head ?? 'HEAD');
   const abi = lazyAbi(root, abiBase ?? base, head);
-  const area = areaSelection(
-    projects,
-    changed.filter((f) => !lockPathOnly.has(f)),
-    undefined,
-    abi,
-  );
+  const area = areaSelection(projects, changed, undefined, abi);
   if (area.unclassified.length) {
     console.error(
       `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
@@ -595,8 +646,9 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   });
   // The tasks Nx reaches by a live reason: the cut of explain.mjs (what the base already proves unchanged ends the walk).
   const reached = reachedTasks(reasons, projects, {
-    differs: new Set(selectable),
-    ignored: new Set([...provenanceOnly, ...unchangedFeeds]),
+    differs,
+    // addsOnly is sound here: the files that use an added crate or dependency stay changed and keep their builds reached.
+    ignored: new Set([...unchangedFeeds, ...addsOnly, ...hostProven]),
     configChange: (file) => {
       const { before, after } = projectJsonOf(file);
       return projectJsonChange(before, after);
@@ -660,6 +712,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const levelAt = args.indexOf('--level');
   const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
   if (levelAt >= 0) args.splice(levelAt, 2);
+  // `--reprove-from SHA` (the explain only): the head the device gate ran on; tasks whose key moved but nothing since SHA selects are reproved.
+  const reproveAt = args.indexOf('--reprove-from');
+  const reproveFrom = reproveAt >= 0 ? args[reproveAt + 1] : undefined;
+  if (reproveAt >= 0) args.splice(reproveAt, 2);
   const checkTasks = args.includes('--check-tasks');
   const run = args.includes('--run') || checkTasks;
   const why = args.includes('--why');
@@ -904,6 +960,25 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         if (here === undefined) return undefined;
         return answers.has(h) || remoteDown ? false : undefined;
       });
+      if (reproveFrom) {
+        const since = baseSelection(root, projects, { base: reproveFrom, gate: true });
+        const sincePicked = selectedPairs(projects, since.selection, { base: reproveFrom, gate: true });
+        const split = splitReprove({
+          tasks: ids,
+          moved: new Set(ids.filter((id) => status[id] === 'rerun')),
+          unknown: new Set(ids.filter((id) => status[id] === 'unknown')),
+          selectedSince: new Set(
+            withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map((p) => `${p.project}:${p.target}`),
+          ),
+          unkeyed: new Set(ids.filter((id) => !hashes[id])),
+        });
+        for (const id of split.proven) delete status[id];
+        const sha = spawnSync('git', ['rev-parse', '--short', reproveFrom], {
+          cwd: root,
+          encoding: 'utf8',
+        }).stdout.trim();
+        for (const line of provenLines(split.proven, sha, why)) console.log(line);
+      }
       console.log(cacheLines(status).join('\n'));
       toRun = reruns(status);
     } else console.log('test:subset: cache status unknown (task keys failed or not JSON); estimating every task');

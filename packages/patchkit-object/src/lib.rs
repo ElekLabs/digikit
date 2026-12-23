@@ -6,6 +6,7 @@ extern crate patchkit_firmware;
 
 pub mod addrmap;
 pub mod dko;
+pub mod keys;
 pub mod link;
 pub mod objdiff;
 #[cfg(not(target_arch = "wasm32"))]

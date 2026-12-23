@@ -28,8 +28,13 @@ impl KeyRoutine for Routine {
     }
 
     fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
-        None
+        TOP.get()
     }
+}
+
+thread_local! {
+    /// The page core/ui answers with (a test thread has its own); None: no module page is on top.
+    static TOP: core::cell::Cell<Option<TopPage>> = const { core::cell::Cell::new(None) };
 }
 
 struct ShortcutsRecipe;
@@ -182,10 +187,21 @@ fn the_commands_of_the_row_start_and_end_a_capture_that_the_query_reports() {
     req[0] = 1;
     req[4..].copy_from_slice(&name_hash("hint").to_be_bytes());
     let mut reply = [0u8; 0];
+    // no page on top: the capture is refused and nothing waits
     assert_eq!(
         unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) },
-        0
+        dkrt_sdk::E_CONTEXT
     );
+    assert_eq!(capture_state(&d, &core).phase, 0);
+    // a module page is on top
+    TOP.set(Some(TopPage::new(
+        dkrt_sdk::module_owner::ModuleOwner::from_id(1).unwrap(),
+        name_hash("page"),
+        0,
+        0,
+        false,
+    )));
+    assert_eq!(unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) }, 0);
     let waiting = capture_state(&d, &core);
     assert_eq!(
         (waiting.phase, waiting.owner, waiting.action),

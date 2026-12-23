@@ -29,8 +29,13 @@ fn main() {
         .std("c11");
     let mut sources = Vec::new();
     collect(&dir, &mut sources);
+    // the component drawings the system package links (runtime/apps/ui-components/src): the same C the device draws with, so the goldens are the device's
+    let components = root.join("../runtime/apps/ui-components/src");
+    println!("cargo:rerun-if-changed={}", components.display());
+    collect(&components, &mut sources);
     sources.sort();
     // one translation unit: a box finds the count of its parent by the address of the box functions, which every unit would otherwise have a copy of
+    build.include(&components);
     let unity: String = sources
         .iter()
         .map(|s| format!("#include \"{}\"\n", s.display()))
@@ -42,7 +47,7 @@ fn main() {
         println!("cargo:rerun-if-changed={}", s.display());
     }
     // sources outside sdk/stories that the stories include (the MODULES browser's screen, drawn by the view and by the menu stories)
-    for f in ["browser_screen.c", "browser_screen.h"] {
+    for f in ["browser_screen.c", "browser_screen.h", "info_screen.c", "info_screen.h"] {
         println!(
             "cargo:rerun-if-changed={}",
             root.join("../runtime/apps/digikit-menu/src").join(f).display()

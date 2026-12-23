@@ -4,9 +4,9 @@
 > docs/MIDI-SYSEX-RPC.md), verify speed and DSP debugging. Known since this draft: Transfer sends a 1.9 MB image in about 20 s and the device asks
 > YES after the data. Kept for later.
 
-Status: design, 2026-10-19 (plan `docs/plans/digikit-runtime.md` Phase 10 item 1). Nothing in sections 1, 2 and 4 to 8 is built; section 3 (flashing) was replaced by `patchkit flash` on 2026-10-28. Marks: **[V]** read in the
+Status: design, 2026-10-19 (plan `docs/plans/digikit-runtime.md` Phase 10 item 1). Nothing in sections 1, 2 and 4 to 8 is built; section 3 (flashing) was replaced by `patchkit-tools flash` on 2026-10-28. Marks: **[V]** read in the
 code or a finding for this design, **[D]** measured once elsewhere, **[O]** open. No device command was sent and no emulator was run to
-write this file (section 3 was rewritten after `patchkit flash` was built and run in the emulator).
+write this file (section 3 was rewritten after `patchkit-tools flash` was built and run in the emulator).
 
 ## 1. Goals, non-goals, guardrails
 
@@ -14,7 +14,7 @@ Goal: tools, scenarios and agents address "a device" (the emulator, or Em's Digi
 address string. The set of facts about the device (peek ranges, store, panel codes) comes from `devices/*.toml`
 (`docs/design/device-data.md`), not from the bridge's code.
 
-Non-goals: no card or flash write except the OS update through the vendor path (`patchkit flash`); no sample transfer (Phase "Later");
+Non-goals: no card or flash write except the OS update through the vendor path (`patchkit-tools flash`); no sample transfer (Phase "Later");
 no DSP peek, tracepoints or PC sampler (Phase 10 items 3 and 4); no GDB bridge (item 6); no remote access (local socket only); no
 change to the stock MidiRpc route.
 
@@ -22,8 +22,8 @@ change to the stock MidiRpc route.
 |---|---|
 | Read-only by default | The device backend offers INFO, LIST, LOG, PEEK, SCREEN and raw notes. Every other method is refused with `E_READONLY` before a byte is sent. |
 | Writes need DEBUG and the remote module | KEY (and a later POKE) are accepted only when the debug log is ON **and** `digikit/remote` is loaded (checked in SETTINGS > DIGIKIT > MODULES, applied at the next restart). The per-boot REMOTE CONTROL switch was removed in phase 4 of docs/plans/sdk-api.md: a host that can upload and select modules could already load any module that calls `input_key`, so the switch was not a boundary against the host. |
-| No card or flash writes except the OS update | The bridge never calls BEGIN, DATA, END, DELETE or CLEAR unless the client asked for `store.*`; `store.*` is the upload protocol, which writes only store sectors and is already guarded by the runtime ("Card safety", `docs/design/digikit-upload.md:100`). The OS update goes only through `patchkit flash`. |
-| Dialogs stay human | The OS-update screen asks no YES (finding 75), so `patchkit flash` has nothing to press. The runtime cannot tell which prompt is on screen, so KEY refuses YES (code 10) and NO (12) always; Em presses them. [O] whether this is too strict for tests (open question 3). |
+| No card or flash writes except the OS update | The bridge never calls BEGIN, DATA, END, DELETE or CLEAR unless the client asked for `store.*`; `store.*` is the upload protocol, which writes only store sectors and is already guarded by the runtime ("Card safety", `docs/design/digikit-upload.md:100`). The OS update goes only through `patchkit-tools flash`. |
+| Dialogs stay human | The OS-update screen asks no YES (finding 75), so `patchkit-tools flash` has nothing to press. The runtime cannot tell which prompt is on screen, so KEY refuses YES (code 10) and NO (12) always; Em presses them. [O] whether this is too strict for tests (open question 3). |
 | Rate limits | Bridge side: one request in flight per command class; SCREEN at most 10 per second, KEY at most 20 per second, LOG poll 1 per second by default. Runtime side: a mailbox of 8 key slots, a full mailbox answers `E_BUSY`; every reply keeps the TX-ring guard (`digikit-upload.md:15`). |
 | Nothing in interrupt context allocates | The runtime handles SysEx in the firmware's MIDI task, not in an interrupt (`digikit-upload.md` "Where the device handles it"). KEY only writes a mailbox slot there; the key is posted to the UI queue from the UI loop hook (`modules/core/runtime/src/rs/src/lib.rs:776`, task context), as the module mailbox is polled today. SCREEN copies 512 bytes into the static reply buffer. No heap use. |
 
@@ -44,7 +44,7 @@ change to the stock MidiRpc route.
 On the device today (runtime 3, finding 47): INFO, LIST, LOG, PEEK work over USB MIDI through `RtMidiTransport` **[D]**
 (`docs/findings/47-dt2-device-rungs.md:3-4,10-18`). So the read-only half of the bridge needs no flash.
 
-## 3. Flashing: `patchkit flash`
+## 3. Flashing: `patchkit-tools flash`
 
 Built on 2026-10-28 (plan `docs/plans/sdk-api.md`, step 6d). It replaces the Python `dkflash` of the earlier draft: one Rust core,
 `packages/patchkit/src/flash.rs`, with no I/O, for the command line, the desktop app and the browser. The device side is
@@ -53,7 +53,7 @@ message (content checksum, on DT2 the build floor "0060", HMAC) and erases nothi
 
 ### 3.1 Steps
 
-`patchkit flash STOCK.syx --port NAME [--restore] [--set device] [--dry-run]` (`--emulator SOCKET` sends through the control daemon's
+`patchkit-tools flash STOCK.syx --port NAME [--restore] [--set device] [--dry-run]` (`--emulator SOCKET` sends through the control daemon's
 `midi.usb.in` instead).
 
 | # | Step | Refuses when |
@@ -94,7 +94,7 @@ With the capability `SVC_ABI` INFO ends with 4 more bytes after the image id: th
 
 Recovery **[V in the emulator, not on hardware]**: hold FUNC while powering on; the bootstrap's STARTUP menu comes up (patchkit never changes
 section 2); TRIG 4 selects OS UPGRADE; it receives over **MIDI DIN only**, so a DIN interface is needed; send the stock `.syx` of the
-installed version (`docs/PATCHING.md`, "Recovery"). A DIN mode of `patchkit flash` is not built.
+installed version (`docs/PATCHING.md`, "Recovery"). A DIN mode of `patchkit-tools flash` is not built.
 
 ## 4. The bridge
 
@@ -132,7 +132,7 @@ the bridge socket client the other. Scenarios and agents write `Device("dt2:Digi
 | `input.turn` | same | KEY with an encoder record | emulator yes; device new, **[O]** |
 | `midi.usb.in` / `midi.usb.out` | same | raw bytes to and from the port (notes); dk replies are taken out of the stream by the bridge | emulator yes; device new, no runtime change |
 | `store.ls`, `store.put`, `store.rm`, `store.clear` | the Uploader over `EmuTransport` | the Uploader over the port | tool yes (`dkupload.py`); bridge methods new |
-| `flash` | `firmware.load` (the emulator's flash is a load) | `patchkit flash` steps 3-5 after the human steps | device new |
+| `flash` | `firmware.load` (the emulator's flash is a load) | `patchkit-tools flash` steps 3-5 after the human steps | device new |
 | `events.subscribe` | emulator kinds | `log` events, `port.up`, `port.down`, `reboot` | emulator yes; device new |
 | `restart`, `step`, `run.mode`, `state.*`, `dsp.*`, `guard.*`, `pcm.tap`, `leds.get` | yes | `E_NOT_ON_DEVICE` | emulator yes |
 
@@ -208,8 +208,8 @@ code). The emulator does not model USB timing, enumeration, the 4 KiB TX ring ti
 | Bridge framing, rate limits, refusals, reconnect | A fake `rtmidi` loopback driven by a reference decoder of the protocol; port vanishes and returns | `test_bridge_fake.py` (new) |
 | Same commands on both addresses | `emu` and `emu-usb:` give equal results for `info`, `mem.cf.peek` (inside the ranges), `log.follow`, `store.ls` | `test_bridge_emu.py` (new) |
 | Log streaming | Events from `emu-usb:` equal `dklog --emu` output (existing `tests/digikit/test_dklog.py` pattern) | same |
-| `patchkit flash` refusals | Failing checks, a tampered image, a wrong product byte or build word, a damaged message list: nothing is sent | `packages/patchkit/src/flash.rs` and `packages/patchkit/tests/flash.rs` (built) |
-| `patchkit flash` happy path | Emulator: the update streamed through `midi.usb.in` at OS UPGRADE; the flash equals the image; the emulator boots it; INFO `image_id` equals patchkit's (built, finding 75) | `tools/emulator/os_upgrade_rig.py --patchkit` |
+| `patchkit-tools flash` refusals | Failing checks, a tampered image, a wrong product byte or build word, a damaged message list: nothing is sent | `packages/patchkit/src/flash.rs` and `packages/patchkit/tests/flash.rs` (built) |
+| `patchkit-tools flash` happy path | Emulator: the update streamed through `midi.usb.in` at OS UPGRADE; the flash equals the image; the emulator boots it; INFO `image_id` equals patchkit's (built, finding 75) | `tools/emulator/os_upgrade_rig.py --patchkit` |
 | Cut transfer | Emulator: truncate the stream at N messages; assert the flash model is unchanged and the old image boots (answers 3.2 (a), (b)) | same |
 | Image id | Build, flash in the emulator, INFO equals; a stock image has no marker and gives none | `imageid.rs` and `packages/patchkit/tests/flash.rs` (built) |
 | SCREEN | Emulator: SCREEN bytes equal `framebuffer.get` data for the same frame (hash compare) once the emulator exposes the Bitmap object to the runtime; layout test on the Bitmap object for 1.17 | `tests/digikit/scenarios` case |
@@ -229,7 +229,7 @@ for KEY (anchor and encoder record). About 4 days in total, as the plan says.
 |---|---|---|---|
 | 1 | Static read of the MAIN OS update receive path (ack, storage, truncated stream) and an emulator run of the USB update, with a truncated stream | 3 h | finding with [V]/[O] marks; pacing decision |
 | 2 | `device.py`, `dkbridge.py` (log, info, peek, store, notes), `LiveEmuTransport`, fake-port tests | 4 h | `emu-usb:` and fake proofs |
-| 3 | `patchkit flash` (built 2026-10-28; `--din` is not built) | done | tests |
+| 3 | `patchkit-tools flash` (built 2026-10-28; `--din` is not built) | done | tests |
 | 4 | Runtime 4: INFO tail with `image_id` and `caps`, patchkit stamp, `preflight` prints the id | 3 h | emulator proof |
 | 5 | Find the 1.17 Bitmap object; PEEK-based screen (route A) in the bridge; SCREEN (route B) if the layout is simple | 4 h | frame equals `framebuffer.get` |
 | 6 | REMOTE CONTROL row, KEY, anchor `ui_post_key`, emulator proof | 6 h | key proofs |
@@ -237,7 +237,7 @@ for KEY (anchor and encoder record). About 4 days in total, as the plan says.
 
 First device rung (**D1**, no flash): with the runtime 3 image already on the device (rung C4, finding 47), run the bridge read-only: INFO, LOG
 follow, PEEK inside the ranges, LIST, notes. It proves the port handling and the JSON-lines stream on silicon and needs only Em to plug in the
-cable. D2: Em flashes the runtime 4 image with `patchkit flash` at 2 ms per message, watching the OLED (no YES is asked); this is also the first
+cable. D2: Em flashes the runtime 4 image with `patchkit-tools flash` at 2 ms per message, watching the OLED (no YES is asked); this is also the first
 real-device test of the pacing and the image id. D3: SCREEN. D4: REMOTE CONTROL and KEY, with Em setting the row by hand.
 
 ## 8. Open questions for Em

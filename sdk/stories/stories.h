@@ -72,6 +72,7 @@ const dk_story *dk_stories_scenarios_cells_peek(unsigned *count);
 const dk_story *dk_stories_scenarios_cells_pages(unsigned *count);
 const dk_story *dk_stories_scenarios_panel(unsigned *count);
 const dk_story *dk_stories_scenarios_track_toggle(unsigned *count);
+const dk_story *dk_stories_scenarios_info_page(unsigned *count);
 
 const dk_story *dk_stories_components_check_list_contract(unsigned *count);
 const dk_story *dk_stories_components_hint_strip_contract(unsigned *count);
