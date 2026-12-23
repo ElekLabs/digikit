@@ -61,7 +61,6 @@ static void slots_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *
         chooser_put(out[k].left, sizeof out[k].left, left);
         chooser_put(out[k].name, sizeof out[k].name, i < 5 ? slot_names[i] : "-");
         chooser_put(out[k].right, sizeof out[k].right, i < 5 ? slot_tails[i] : "");
-        out[k].current = i == 1;
     }
 }
 static uint32_t files_count(void *arg)

@@ -169,12 +169,9 @@ void dk_sample_pool_fail_text(char *out, int code, uint32_t need_bytes, int32_t 
 
 static void cell_copy(char *to, uint32_t cap, const char *from)
 {
-    uint32_t i = 0;
-    while (from && from[i] && i + 1 < cap) {
-        to[i] = from[i];
-        i++;
-    }
-    to[i] = 0;
+    to[0] = 0;
+    if (from)
+        dk_text_append(to, cap, 0, from);
 }
 
 void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
@@ -189,7 +186,6 @@ void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
     out->left[3] = 0;
     out->name[0] = 0;
     out->right[0] = 0;
-    out->current = current ? 1 : 0;
     if (status == DK_SAMPLE_UNUSED) {
         cell_copy(out->name, sizeof out->name, "-");
         return;

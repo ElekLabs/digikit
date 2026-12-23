@@ -319,7 +319,6 @@ static void toy_cell(void *arg, int32_t i, int32_t is_current, dk_chooser_cell *
     out->left[0] = is_current ? '>' : ' ';
     out->name[0] = 'r';
     out->name[1] = (char)('0' + i);
-    out->current = is_current ? 1 : 0;
 }
 static int32_t toy_fill(void *arg, int32_t slot, const char *path, uint32_t size)
 {

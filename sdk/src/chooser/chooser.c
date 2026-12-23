@@ -291,7 +291,6 @@ static uint32_t browser_count(void *arg)
 static void text_cell(dk_chooser_cell *out, const char *name)
 {
     out->left[0] = out->right[0] = 0;
-    out->current = 0;
     dk_text_trunc(out->name, name, DK_CHOOSER_NAME - 1);
 }
 

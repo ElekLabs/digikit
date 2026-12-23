@@ -14,7 +14,7 @@
    The rules it keeps (ui-rules.md):
      - a folder that is gone is left for the nearest one above it that lists (at last the root); the cursor goes to the file when the listing is complete, by name,
        and only when it is in the listing (otherwise it stays on the first row); at most DK_CHOOSER_ROWS rows are kept, so a file past them is not found;
-     - the list opens with the current slot marked and the cursor on it (the cell callback sets `current` and the '>' in `left`);
+     - the list opens with the current slot marked and the cursor on it (the cell callback puts the '>' in `left`);
      - YES on a file finishes the flow: every level closes in one step, then done runs, on the page the flow started from;
      - NO goes back one level and changes nothing;
      - LEFT or NO closes the side panel; the file browser looks and keys as the stock sample browser (FUNC pages, FUNC with LEFT or RIGHT walks the folders, the level knob does nothing);
@@ -46,7 +46,7 @@ typedef struct dk_chooser_panel dk_chooser_panel;
 typedef struct dk_chooser_desc {
     const char *title; /* list title */
     int32_t count;     /* slots 0 .. count-1 */
-    /* Fills the cell of slot i: the two digits and '>' when it is current, the name, the tail and the `current` flag (see <dk/chooser/logic.h>). An empty slot gets a cell too
+    /* Fills the cell of slot i: the two digits and '>' when it is current, the name and the tail (see <dk/chooser/logic.h>). An empty slot gets a cell too
        (for example the name "-"). Called for the rows on screen each frame: keep it short and pure of effects. */
     void (*cell)(void *arg, int32_t i, int32_t is_current, dk_chooser_cell *out);
     uint32_t root; /* DK_FILES_* root of the browser */

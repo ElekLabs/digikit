@@ -60,7 +60,6 @@ static void row_item(void *arg, uint32_t index, dk_browser_item *out)
     const level *lv = (const level *)arg;
     dk_chooser_cell *cell = &S.cell;
     cell->left[0] = cell->name[0] = cell->right[0] = 0;
-    cell->current = 0;
     lv->rows->cells(lv->rows->arg, index, 1, cell);
     *out = dk_browser_item_make(cell->left[0] ? cell->left : 0, cell->name,
                                 cell->right[0] ? cell->right : 0, 0, 0);
