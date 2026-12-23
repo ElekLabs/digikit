@@ -96,6 +96,8 @@ On the device the reader is estimated at a few KB in each service, against the b
 - **A module that has both** a table and builder calls (between PR 3 and PR 5) is refused, so there is never a question which wins.
 - **A loader run with no `init`** is accepted by reading the code, not yet by running it: the first test of PR 3.
 
+- **Open, to answer before PR 3: a module that is already live and is refused later.** The packer checks every table, but on the device only `machines` or `fx` checks its own, when a module attaches. If that service is reloaded and refuses a module the user is playing, what do they see and hear? Rule to aim for: the module is taken out as if it had been unloaded, with a named reason in the list and the log, and never stays half there. First read how a failed attach is handled today; a contract case for both services pins the answer.
+
 ## 8. Not in this step
 
 List, read and set by id (3e, which uses this table), bindings and MIDI, offsets, and new names for the other SDK calls.
