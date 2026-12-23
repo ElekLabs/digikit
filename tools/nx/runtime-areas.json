@@ -214,7 +214,7 @@
         "runtime/core/src/rs/src/package/settings.rs",
         "runtime/core/src/rs/src/package/settings/**",
         "runtime/core/abi/src/{settings_owner,settings_refusal,settings_scope}.rs",
-        "runtime/core/abi/src/settings_owner/**",
+        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_scope}/**",
         "runtime/core/src/cf/*/storage.s",
         "runtime/core/abi/src/{storage,store_path}.rs",
         "runtime/core/abi/src/store_path/**",
