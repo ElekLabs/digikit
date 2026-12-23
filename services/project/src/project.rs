@@ -8,6 +8,7 @@
 //! - [`ProjectWork`] (`project_work/`): what is to be done on the card: the queue, the listing, the plan, the tasks, the busy clock. It says what happened ([`Outcome`]).
 //! - [`ModuleRestore`] (`module_restore/`): after a project's data is installed, the live load of the modules of its module list that are on the card and not loaded.
 //! - [`ProjectBrowser`] (`project_browser/`): the list of projects and the summary of one project for the Project Manager.
+//! - [`RecordPart`] (`record_part.rs`): the one part of another service that keeps opaque bytes in the image (tag 3 and up); who to call after an install and before a freeze.
 //!
 //! The write job's cell ([`StoreJob`]) is outside the owner: the host hands it out (`Host::job`).
 //!
@@ -18,6 +19,7 @@
 mod carry;
 mod host;
 mod manager;
+mod part;
 mod pass;
 mod provider;
 
@@ -29,6 +31,7 @@ use crate::dkp::Image;
 use crate::module_restore::ModuleRestore;
 use crate::project_browser::ProjectBrowser;
 use crate::project_work::ProjectWork;
+use crate::record_part::RecordPart;
 
 /// `dk_project_status` bits.
 pub const ST_FILE: u32 = 1;
@@ -42,6 +45,7 @@ pub struct ProjectService<H: Host> {
     work: ProjectWork,
     restore: ModuleRestore,
     browser: ProjectBrowser,
+    part: RecordPart,
     host: H,
 }
 
@@ -53,6 +57,7 @@ impl<H: Host> ProjectService<H> {
             work: ProjectWork::new(),
             restore: ModuleRestore::new(),
             browser: ProjectBrowser::new(),
+            part: RecordPart::new(),
             host,
         }
     }
@@ -111,9 +116,9 @@ impl<H: Host> ProjectService<H> {
         self.work.can_carry(self.host.job())
     }
 
-    /// Is there work in progress (a stage that is not idle, a job that was not taken, a module to restore)? For a host test that drives the service by hand.
+    /// Is there work in progress (a stage that is not idle, a job that was not taken, a module to restore, a call due to the record part)? For a host test that drives the service by hand.
     pub fn busy(&self) -> bool {
-        self.work.busy(self.host.job()) || self.restore.busy()
+        self.work.busy(self.host.job()) || self.restore.busy() || self.part.is_due()
     }
 
     // ---- the project scope (UI task) -------------------------------------------------------------------------------------------------
@@ -125,7 +130,7 @@ impl<H: Host> ProjectService<H> {
 
     /// `dk_settings_put`: no current project is `E_SET_OFF`; a put of the stored value changes nothing and sets no dirty flag.
     pub fn scope_put(&mut self, id: &[u8], key: &[u8], value: &[u8]) -> i32 {
-        self.current.put(id, key, value)
+        self.current.put(self.part.room(), id, key, value)
     }
 
     /// `dk_settings_remove`.

@@ -36,8 +36,8 @@ pub fn get(b: &[u8], owner: &[u8], bare: &[u8], out: &mut [u8]) -> i32 {
 }
 
 /// `dk_settings_put` on the project scope: set `<owner>/<bare>`. `Ok(true)` when the image changed, `Ok(false)` when the key already had this value, `E_SET_KEY`, `E_SET_VALUE`
-/// (over 1024 bytes) or `E_SET_FULL` (the image would pass 16 KiB: it is left as it was).
-pub fn put(b: &mut [u8], owner: &[u8], bare: &[u8], value: &[u8]) -> Result<bool, i32> {
+/// (over 1024 bytes) or `E_SET_FULL` (the image would grow past `room`: it is left as it was).
+pub fn put(b: &mut [u8], room: Room, owner: &[u8], bare: &[u8], value: &[u8]) -> Result<bool, i32> {
     let mut full = [0u8; KEY_MAX];
     let kn = module_key(owner, bare, &mut full).ok_or(E_SET_KEY)?;
     let key = &full[..kn];
@@ -49,7 +49,7 @@ pub fn put(b: &mut [u8], owner: &[u8], bare: &[u8], value: &[u8]) -> Result<bool
     match find_section(b, used, owner) {
         None => {
             let body = 1 + owner.len() + entry_len;
-            if used + 3 + body > AREA {
+            if !room.admits(used, used + 3 + body) {
                 return Err(E_SET_FULL);
             }
             let mut p = used;
@@ -76,7 +76,7 @@ pub fn put(b: &mut [u8], owner: &[u8], bare: &[u8], value: &[u8]) -> Result<bool
                         return Ok(false);
                     }
                     let new_used = used - old + value.len();
-                    if new_used > AREA {
+                    if !room.admits(used, new_used) {
                         return Err(E_SET_FULL);
                     }
                     shift(b, e.end, used, e.value.0 + value.len());
@@ -92,7 +92,7 @@ pub fn put(b: &mut [u8], owner: &[u8], bare: &[u8], value: &[u8]) -> Result<bool
                     Ok(true)
                 }
                 None => {
-                    if used + entry_len > AREA {
+                    if !room.admits(used, used + entry_len) {
                         return Err(E_SET_FULL);
                     }
                     shift(b, s.end, used, s.end + entry_len);

@@ -137,4 +137,72 @@ int32_t dk_project_settings(uint32_t slot, const uint8_t *module_id, uint32_t id
  */
 int32_t dk_project_read(uint32_t slot, uint32_t version, uint32_t offset, uint8_t *out, uint32_t max, uint32_t *total);
 
+/**
+ * Register the calling service's record part: opaque bytes of the current project's `.dkp` (a
+ * section `tag`, 3 or more; the part's own version byte is inside them). `reserve` bytes of the 16
+ * KiB image stay free for the part: the module list and the settings may not grow the image into
+ * them (a put that would is refused with DK_E_SET_FULL), but the part's own
+ * `dk_project_part_splice` may use them; 0 keeps none. A put that does not grow the image is never
+ * refused, and nothing is removed from an image that holds more than the room leaves free. `fn(arg,
+ * event)` runs in the UI task as the calling service, outside the project service's own call, so it
+ * may call every `dk_project_part_*` import: with event 0 (installed) after each image became
+ * current (a load, a restart, a clear, a new project, none) and once after this call when a project
+ * is current; with event 1 (before_freeze) after a stock save was recorded and before the image is
+ * frozen, so the part brings its bytes up to date. Both are safe to repeat. What `fn` returns:
+ * DK_E_NOT_FOUND ends the registration (the core says the service is gone); any other value is
+ * ignored and the call is not repeated. Call it from module code (a service's `init` or tick). The
+ * registration ends when the service unloads; the bytes stay in the image and are saved with it. It
+ * is not kept when the project service reloads: the services that import it reload with it, so call
+ * this again in `init`. Returns 0, DK_E_FORMAT (null `fn`), DK_E_RANGE (a `tag` below 3),
+ * DK_E_CONTEXT (no module code runs) or DK_E_BUSY (another tag is registered, or the project
+ * service is busy: call again). A second call for the same tag replaces the callback and the
+ * reserve; a call that is due stays due.
+ *
+ * @param tag
+ * @param reserve
+ * @param fn
+ * @param arg
+ * @since project 0.13.8
+ * @note Context: ui.
+ */
+int32_t dk_project_part_register(uint32_t tag, uint32_t reserve, dk_project_part_fn *fn, void *arg);
+
+/**
+ * The bytes of part `tag` in the current project's live image: their count, and in `*out` where
+ * they are (the image itself, no copy). The pointer is valid only until the next call into the
+ * project service, and until `fn` returns when you read it in `fn`. It can be odd: read the bytes
+ * one at a time or as bytes, never as a wider type. 0 and no pointer written when the image holds
+ * none. DK_E_NOT_FOUND when `tag` is not registered, DK_E_SET_OFF when no project is current,
+ * DK_E_RANGE for a null `out`.
+ *
+ * @param tag
+ * @param out
+ * @since project 0.13.8
+ * @note Context: ui.
+ */
+int32_t dk_project_part_bytes(uint32_t tag, const uint8_t **out);
+
+/**
+ * Replace `remove` bytes at `at` of part `tag` by `insert` bytes in the live image: the sections
+ * behind move. `*out` is the window of the `insert` bytes: the old bytes where the part kept its
+ * length, zeros for the bytes it added; fill it in place. The pointer is valid only until the next
+ * call into the project service, and until `fn` returns when you got it in `fn`. It can be odd:
+ * write the bytes one at a time or as bytes, never as a wider type. Write the whole window before
+ * you call again. The image is marked changed, so a part with nothing new does not call. Returns 0,
+ * DK_E_SET_FULL (the image would pass 16 KiB: nothing changed, one PROJECT_PART_FULL log event with
+ * the slot, tag, bytes wanted and bytes free; the part keeps its last bytes and tells the user),
+ * DK_E_RANGE (the range is not inside the part, the part would pass 65535 bytes, a null `out`),
+ * DK_E_SET_OFF (no project is current) or DK_E_NOT_FOUND (`tag` is not registered). A part of 0
+ * bytes has no section.
+ *
+ * @param tag
+ * @param at
+ * @param remove
+ * @param insert
+ * @param out
+ * @since project 0.13.8
+ * @note Context: ui.
+ */
+int32_t dk_project_part_splice(uint32_t tag, uint32_t at, uint32_t remove, uint32_t insert, uint8_t **out);
+
 #endif /* DK_GEN_IMPORTS_PROJECT_H */

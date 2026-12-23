@@ -28,6 +28,8 @@ io_done_fn = "void (void *arg, i32 status)"
 helper_fn = "void (void *arg)"
 # A pass event (`dk_sequencer_on_pass`), in the UI task: a track the module owns (`dk_sequencer_shape_claim`) started a pass. `event` is `pass << 4 | track` (a track is below 16): the pass number is the firmware's per-track pass counter, and the module publishes the step mask of the pass after it (`dk_sequencer_shape_mask`).
 sequencer_pass_fn = "void (void *arg, u32 event)"
+# A record part event (`dk_project_part_register`), in the UI task, as the registering service, outside the project service's own call (the part may call the `dk_project_part_*` imports): `event` 0 an image became current (`installed`), 1 a stock save was recorded (`before_freeze`). The part keeps no state that a repeat of either would change.
+project_part_fn = "void (void *arg, u32 event)"
 # A menu row action or change (`dk_ui_menu_add_action`, `dk_ui_menu_add_toggle`, `dk_ui_menu_add_value`), in the UI task: `arg` is the pointer the row was added with, `value` the
 # value the row was added with (an action) or the new value.
 ui_action_fn = "void (void *arg, i32 value)"

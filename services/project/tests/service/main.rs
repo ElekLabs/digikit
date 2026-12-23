@@ -14,6 +14,7 @@ mod module_restore;
 mod modules;
 mod paste;
 mod read;
+mod record_part;
 mod refusals;
 mod rename;
 mod repeat;

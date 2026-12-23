@@ -1,7 +1,7 @@
 //! `ProjectWork` while a listing runs: the scan, the plan of what it found, and a refused listing.
 use super::{ProjectWork, Stage};
 use crate::current_project::{Applied, CurrentProject};
-use crate::dkp::Ignore;
+use crate::dkp::{Ignore, Room};
 use crate::env::Env;
 use crate::project_work::clock::{is_busy, BusyVerdict};
 use crate::project_work::job::StoreJob;
@@ -17,6 +17,7 @@ impl ProjectWork {
         env: &mut E,
         current: &mut CurrentProject,
         job: &StoreJob,
+        room: Room,
     ) -> Option<Outcome<'a>> {
         let step = self.scan.step(env);
         if step == ScanStep::Waiting {
@@ -49,7 +50,7 @@ impl ProjectWork {
         self.run.begin();
         let slot = result.slot();
         if result.scan_for() == ScanFor::Save && result.record().is_some() {
-            current.record_modules(env);
+            current.record_modules(env, room);
         }
         let plan = plan::plan(&result, &current.view(), &mut self.run);
         self.stage = Stage::Idle;

@@ -14,14 +14,14 @@ project, and the table of the runtime's settings overlay. It owns no record kind
 ### Offers
 
 `dk_project_current` and `dk_project_status` (the open project and its state bits), `dk_project_list`, `dk_project_get`, `dk_project_modules`,
-`dk_project_settings` and `dk_project_read` (what the Project Manager shows), and the settings overlay: the runtime's `dk_settings_get`, `put` and `remove` read and write the
+`dk_project_settings` and `dk_project_read` (what the Project Manager shows), the record part calls `dk_project_part_register` (with the reserve), `bytes` and `splice` (one other service keeps opaque bytes of its own in the project: tag 3 and up, its version byte inside; `docs/design/digikit-project.md` section 9), and the settings overlay: the runtime's `dk_settings_get`, `put` and `remove` read and write the
 current project's data first (`sdk/sdk.toml`, `surface.toml`).
 
 ### Limits
 
 128 slots (`store_name::SLOTS`); one image of 16 KiB (`dkp::AREA`); 9 archive copies of one name and stamp; at most 9 file operations in one piece of work;
 a busy store is asked again every second for 30 s (`RETRY_MS`, `DEFER_MS`); the Project Manager keeps one summary, one page of 4 settings and a window of 4096 bytes of another
-project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. A save always writes a new write counter; everything else is safe to repeat.
+project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. A record part may reserve (in `register`) a minimum of the 16 KiB for itself (the module list and the settings may not grow the image into it; a write that does not grow the image is never refused, and an image that holds more than the reserve leaves free loads whole); one part at a time, 65535 bytes at most. A save always writes a new write counter; everything else is safe to repeat.
 
 ### Firmware
 
@@ -43,6 +43,7 @@ src/project.rs          `ProjectService<H>`: the one root. It holds the four par
 src/current_project/    `CurrentProject`: the open project's live image, its binding, its file and what is unsaved; `module_set.rs` is the module list of an image
 src/project_work/       `ProjectWork`: the hooks' record (`pending.rs`), the queue, the listing (`scan.rs`), the plan (`plan.rs`), the tasks (`task.rs`), the busy clock, the write job
                         (`job.rs`, `writer.rs`, `buffer.rs`); `ProjectWork` itself is `project_work.rs`: one step of the work in a pass (`step.rs`, `listing.rs`, `run.rs`, `add.rs`), which says what happened (`outcome.rs`)
+src/record_part.rs      `RecordPart`: the registered part of another service and the calls due to it (`installed` after an image became current, `before_freeze` after a stock save was recorded); `project/part.rs` is the calls of its exports; the window into the image is `dkp/part.rs` and the size rule `dkp/room.rs`
 src/module_restore/     `ModuleRestore`: loading a project's modules live after a switch
 src/project_browser/    `ProjectBrowser`: the index of the slots that have a file, the peek cache, and the calls of the Project Manager (`list`, `get`, `modules`, `settings`, `read`)
 src/carry.rs, carry/    the reader and the writer of the bytes a reload carries
@@ -77,4 +78,7 @@ Differences from the shortcuts template:
   which the runtime runs outside the tick. `tests/file.rs` pins the refusal. The service takes no events (no `Reentry` part).
 - Re-entry and the I/O task are two cases: re-entry (a call that arrives while the owner is in a call) is refused by the busy state; the I/O task never needs the owner, because the
   state it works on is not in it. Every host write test drives the job cell with a real posted job (`tests/job.rs` pins the phases).
+- The record part's calls run outside the owner's borrow: the owner only makes a call due (`take_part_call`), the file's tick (`glue/part.rs`, before the owner's pass) takes it, runs the callback as the registering service
+  (`ModuleCallback`, so a service that left answers `E_NOT_FOUND` and is forgotten with its reserve), and tells the owner (`part_fired`). A recorded stock save stops the pass until the part has been called, so its bytes are in the image
+  before the wait for the firmware's record. The registration is not carried over a reload of this service: the part's service is a consumer and reloads with it, then registers again.
 - `service-check` requires no `src/records.rs`: the service has no record kind, so it has no rule file and no `validate`.

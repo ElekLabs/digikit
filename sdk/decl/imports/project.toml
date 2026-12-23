@@ -68,3 +68,32 @@ context = "ui"
 sig = "i32 (u32 slot, u32 version, u32 offset, u8 *out, u32 max, u32 *total)"
 doc = "The raw `.dkp` bytes of project `slot` from byte `offset` into `out` (`max` bytes at most): the number written, 0 at or past the end. `*total` (may be NULL) is the length of the whole file image. `version` is the write counter of the project (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read the summary again). Every project, the open one too, is read from its `.dkp` on the card: the first call queues the read and returns DK_E_AGAIN, as does every call until it ended (the file of the open project holds its last save, not unsaved changes). One read keeps a window of at most 4096 bytes of the file, so a call can write less than `max` (continue at `offset` plus the number written); a call inside the window reads nothing again, a call for an offset outside it reads the file again. The settings and summary of the same slot share the read. DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. DK_E_RANGE for a null `out` or a `max` of 0."
 
+[[import]]
+name = "dk_project_part_register"
+service = "project"
+provided = true
+wrapper = "glue"
+since = "0.13.8"
+context = "ui"
+sig = "i32 (u32 tag, u32 reserve, project_part_fn fn, void *arg)"
+doc = "Register the calling service's record part: opaque bytes of the current project's `.dkp` (a section `tag`, 3 or more; the part's own version byte is inside them). `reserve` bytes of the 16 KiB image stay free for the part: the module list and the settings may not grow the image into them (a put that would is refused with DK_E_SET_FULL), but the part's own `dk_project_part_splice` may use them; 0 keeps none. A put that does not grow the image is never refused, and nothing is removed from an image that holds more than the room leaves free. `fn(arg, event)` runs in the UI task as the calling service, outside the project service's own call, so it may call every `dk_project_part_*` import: with event 0 (installed) after each image became current (a load, a restart, a clear, a new project, none) and once after this call when a project is current; with event 1 (before_freeze) after a stock save was recorded and before the image is frozen, so the part brings its bytes up to date. Both are safe to repeat. What `fn` returns: DK_E_NOT_FOUND ends the registration (the core says the service is gone); any other value is ignored and the call is not repeated. Call it from module code (a service's `init` or tick). The registration ends when the service unloads; the bytes stay in the image and are saved with it. It is not kept when the project service reloads: the services that import it reload with it, so call this again in `init`. Returns 0, DK_E_FORMAT (null `fn`), DK_E_RANGE (a `tag` below 3), DK_E_CONTEXT (no module code runs) or DK_E_BUSY (another tag is registered, or the project service is busy: call again). A second call for the same tag replaces the callback and the reserve; a call that is due stays due."
+
+[[import]]
+name = "dk_project_part_bytes"
+service = "project"
+provided = true
+wrapper = "glue"
+since = "0.13.8"
+context = "ui"
+sig = "i32 (u32 tag, const u8 **out)"
+doc = "The bytes of part `tag` in the current project's live image: their count, and in `*out` where they are (the image itself, no copy). The pointer is valid only until the next call into the project service, and until `fn` returns when you read it in `fn`. It can be odd: read the bytes one at a time or as bytes, never as a wider type. 0 and no pointer written when the image holds none. DK_E_NOT_FOUND when `tag` is not registered, DK_E_SET_OFF when no project is current, DK_E_RANGE for a null `out`."
+
+[[import]]
+name = "dk_project_part_splice"
+service = "project"
+provided = true
+wrapper = "glue"
+since = "0.13.8"
+context = "ui"
+sig = "i32 (u32 tag, u32 at, u32 remove, u32 insert, u8 **out)"
+doc = "Replace `remove` bytes at `at` of part `tag` by `insert` bytes in the live image: the sections behind move. `*out` is the window of the `insert` bytes: the old bytes where the part kept its length, zeros for the bytes it added; fill it in place. The pointer is valid only until the next call into the project service, and until `fn` returns when you got it in `fn`. It can be odd: write the bytes one at a time or as bytes, never as a wider type. Write the whole window before you call again. The image is marked changed, so a part with nothing new does not call. Returns 0, DK_E_SET_FULL (the image would pass 16 KiB: nothing changed, one PROJECT_PART_FULL log event with the slot, tag, bytes wanted and bytes free; the part keeps its last bytes and tells the user), DK_E_RANGE (the range is not inside the part, the part would pass 65535 bytes, a null `out`), DK_E_SET_OFF (no project is current) or DK_E_NOT_FOUND (`tag` is not registered). A part of 0 bytes has no section."

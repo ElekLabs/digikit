@@ -51,3 +51,12 @@ message ProjectModule {
   uint32 index = 4;
   uint32 id_hash = 5;
 }
+
+// The record part of a service did not fit (docs/design/digikit-project.md section 9): `wanted` bytes more were asked, `free` bytes are free in the image. The image is as it was. The toast belongs to the part's owner.
+message ProjectPartFull {
+  option (dk.log_id) = 78;
+  uint32 slot = 1;
+  uint32 tag = 2;
+  uint32 wanted = 3;
+  uint32 free = 4;
+}

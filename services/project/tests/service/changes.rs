@@ -12,7 +12,7 @@ pub(crate) fn file_owned(
     let mut i = Box::new(Image::new());
     dkp::reset(&mut i.0, DEV, slot, &n16(name), stamp);
     for (o, k, v) in data {
-        dkp::put(&mut i.0, o, k, v).unwrap();
+        dkp::put(&mut i.0, dkp::Room::whole(), o, k, v).unwrap();
     }
     dkp::seal(&mut i.0, 1);
     let used = dkp::head_of(&i.0).used as usize;
