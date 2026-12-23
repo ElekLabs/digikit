@@ -3,6 +3,7 @@
 use crate::build_error::BuildError;
 use crate::bus::{Bus, Format, Layout};
 use crate::chain::Chain;
+use crate::part::{Part, check_parts};
 use crate::route::Route;
 use crate::site::{Context, Site};
 use crate::slots::Slots;
@@ -21,6 +22,8 @@ pub enum LoadError {
     Build(String),
     /// The file has no `[chain]` table.
     NoChain,
+    /// The cost parts of the stages are not a partition ([`check_parts`]).
+    Parts(String),
 }
 
 impl fmt::Display for LoadError {
@@ -32,6 +35,7 @@ impl fmt::Display for LoadError {
             }
             LoadError::Build(e) => write!(f, "[chain]: {e}"),
             LoadError::NoChain => write!(f, "no [chain] table"),
+            LoadError::Parts(e) => write!(f, "[chain] parts: {e}"),
         }
     }
 }
@@ -72,6 +76,18 @@ struct StageRow {
     cpu: String,
     reads: Option<String>,
     writes: Option<String>,
+    /// A stage that only holds cost parts (the stage profile): the planner does not see it.
+    #[serde(default)]
+    cost_only: bool,
+    #[serde(default)]
+    part: Vec<PartRow>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PartRow {
+    id: String,
+    fns: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -112,12 +128,15 @@ pub struct ChainData {
     stages: Vec<OwnedStage>,
     sites: Vec<OwnedSite>,
     slots: Slots,
+    parts: Vec<OwnedPart>,
 }
 
 #[derive(Debug)]
 struct OwnedBus(String, Format, Layout, u8);
 #[derive(Debug)]
 struct OwnedStage(String, Cpu, Option<String>, Option<String>);
+#[derive(Debug)]
+struct OwnedPart(String, String, Vec<String>);
 #[derive(Debug)]
 struct OwnedSite(String, String, String, Route, Context, String, Option<u32>);
 
@@ -138,7 +157,14 @@ impl ChainData {
             ));
         }
         let mut stages = vec![];
+        let mut parts = vec![];
         for s in t.stage {
+            for p in s.part {
+                parts.push(OwnedPart(s.id.clone(), p.id, p.fns));
+            }
+            if s.cost_only {
+                continue;
+            }
             stages.push(OwnedStage(
                 s.id,
                 word("stage cpu", &s.cpu, Cpu::from_name)?,
@@ -164,9 +190,19 @@ impl ChainData {
             stages,
             sites,
             slots: Slots::new(t.slots.total, t.slots.send),
+            parts,
         };
+        check_parts(&data.parts()).map_err(|e| LoadError::Parts(format!("{e:?}")))?;
         data.chain()?;
         Ok(data)
+    }
+
+    /// The cost parts of the stages, in file order (the stage profile, docs/design/stage-profile.md). The planner does not read them.
+    pub fn parts(&self) -> Vec<Part<'_, String>> {
+        self.parts
+            .iter()
+            .map(|p| Part::new(&p.0, &p.1, &p.2))
+            .collect()
     }
 
     /// Check the table and make the chain, which borrows its words from this value.

@@ -1,7 +1,7 @@
 //! The two registry crates: what a host or a test needs from every service crate, written from the service manifests so that a new service is a folder and no line elsewhere
 //! (docs/plans/extensibility.md section 7, "Adding a service, end to end").
 //!
-//! - `packages/service-rules` (`dk-service-rules`, a member of the repository workspace): `rule(owner)` is the free `records::validate` of the crate of each service that owns a record
+//! - `packages/service-rules` (`dk-service-rules`, a member of the repository workspace): `rule(owner)` is the free `validate` at the root of the crate of each service that owns a record
 //!   kind; `patchkit-tools records --problems` runs it.
 //! - `packages/service-declarations` (`dk-service-declarations`, its own cargo workspace like the service files it links): `declarations()` is the `dk_svc_declare` of the service file of each
 //!   service, which the runtime's assembly tests replay against the packed header table.
@@ -114,11 +114,11 @@ fn declarations_cargo(entries: &[Entry]) -> String {
 
 fn rules_rs(entries: &[Entry]) -> String {
     let mut s = format!("// {HEADER}\n\n");
-    s.push_str("/// The rule of the service `owner` that owns record kinds: its crate's free `records::validate`; none for a service that owns no kind.\npub fn rule(owner: &str) -> Option<crate::Rule> {\n    match owner {\n");
+    s.push_str("/// The rule of the service `owner` that owns record kinds: its crate's free `validate` (re-exported at the crate root); none for a service that owns no kind.\npub fn rule(owner: &str) -> Option<crate::Rule> {\n    match owner {\n");
     for e in entries.iter().filter(|e| e.records) {
         let _ = writeln!(
             s,
-            "        {:?} => Some({}::records::validate),",
+            "        {:?} => Some({}::validate),",
             e.service,
             ident(&e.package)
         );

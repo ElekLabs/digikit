@@ -17,10 +17,11 @@ test('a start that fails offers Locate Firmware only when the firmware file is m
   expect(workspace.error()).toBeUndefined();
 });
 
-test('a firmware picker that fails is a notice and picks nothing', async () => {
+test("a firmware picker that fails is the draft dialog's error line, not a notice, and picks nothing", async () => {
   const { session, notices } = setup({ pickFirmware: () => Promise.reject(new Error('no dialog')) });
   expect(await session.chooseFirmware()).toBeNull();
-  expect(notices.list().map((n) => n.text)).toEqual(['Choosing firmware failed. no dialog']);
+  expect(session.draftError()).toBe('Choosing firmware failed. no dialog');
+  expect(notices.list()).toEqual([]);
 });
 
 test('the workspace wires the card owner: Replace asks, drops the checkpoint and restarts the running card on the new one', async () => {

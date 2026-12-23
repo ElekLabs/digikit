@@ -33,3 +33,24 @@ for (const name of ['Transfer', 'Files']) {
     ).toBe(true);
   });
 }
+
+test('the device keeps its size when the dock opens and closes', async () => {
+  const p = await preview.newPage([1440, 900]);
+  await p.openClean('page=emulator');
+  await p.workspaceOpen();
+  const width = () => p.eval<number>(`${byTestId('device-surface')}.getBoundingClientRect().width`);
+  const closed = await width();
+  await p.key('j', { shortcut: true });
+  await p.until(`!!${byTestId('instrument-dock')}`);
+  expect(await width()).toBe(closed);
+  // the page starts at the top of the device and scrolls to the rest
+  expect(await p.eval<number>(`${byTestId('device-stage')}.scrollTop`)).toBe(0);
+  expect(
+    await p.eval<boolean>(
+      `(() => { const s = ${byTestId('device-stage')}; return s.scrollHeight > s.clientHeight; })()`,
+    ),
+  ).toBe(true);
+  await p.key('j', { shortcut: true });
+  await p.until(`!${byTestId('instrument-dock')}`);
+  expect(await width()).toBe(closed);
+});

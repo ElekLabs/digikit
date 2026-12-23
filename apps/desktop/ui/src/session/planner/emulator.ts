@@ -31,27 +31,41 @@ function locate(read: LeaveRead): Outcome {
 const restart = (where: Where, edit: Step, why: string): Outcome =>
   makePlan('Restarting emulator', [edit, { kind: 'preserve' }, rebootStep(pinned(where), 'reload', why)]);
 
-const NOT_STARTED = 'The emulator has not started.';
 const NOT_RUNNING = 'The emulator is not running.';
+const STARTING = 'The emulator is starting.';
 const STOP = 'Stop the emulator? Card changes since the last checkpoint are lost.';
 const FIXED_BUILD = 'This workspace uses a fixed firmware build. Close it to rebuild modules.';
 
-// The run controls show while the emulator is the target, whatever the workspace holds. Reload needs a mounted card and a firmware file, Cold Boot and
-// Rebuild Modules an emulator that has started. A card's reboot is the session's: preserve, then the load again from the document.
+/** Why a command that needs a running emulator cannot run: it is still starting, or nothing runs. */
+const notRunning = ({ facts }: Where) => (facts.targets.emulator.lifecycle === 'starting' ? STARTING : NOT_RUNNING);
+
+// The run controls show while the emulator is the target, whatever the workspace holds. Reload and Cold Boot need a firmware file and no emulator that runs:
+// an emulator that does not run is started from the document (mount and boot, cold for a Cold Boot), one that runs loads again (preserve, then the
+// load from the document). Rebuild Modules needs an emulator that runs.
 const reload: RulesOf<'reload'>['reload'] = {
   admission: 'emulator',
   applies: onEmulator,
   plan(ctx) {
     const { facts, command } = ctx;
-    if (!facts.firmware.source) return wait('No firmware is loaded.');
-    // a Cold Boot restarts a workspace's card; an emulator no workspace owns (the launcher loaded it) only reloads its file
-    if (command.cold && !(mounted(ctx) && facts.firmware.started)) return wait(NOT_STARTED);
+    if (!facts.firmware.source) return wait('No firmware file is chosen.');
+    if (facts.targets.emulator.lifecycle === 'starting') return wait(STARTING);
     const how = command.cold ? 'cold' : 'reload';
     const why = command.why ?? (command.cold ? 'Cold boot at' : 'Reloaded at');
-    return makePlan('Reloading emulator', [
-      { kind: 'preserve' },
-      rebootStep(pinned(ctx) || fileName(facts.appFirmware ?? ''), how, why),
-    ]);
+    if (facts.emulatorLoaded) {
+      // a Cold Boot restarts a workspace's card; an emulator no workspace owns (the launcher loaded it) only reloads its file
+      if (command.cold && !mounted(ctx)) return wait('This emulator has no workspace card to cold boot.');
+      return makePlan('Reloading emulator', [
+        { kind: 'preserve' },
+        rebootStep(pinned(ctx) || fileName(facts.appFirmware ?? ''), how, why),
+      ]);
+    }
+    if (!hasEmulator(ctx)) return wait('This workspace has no emulator to start.');
+    // nothing runs: a card the target still holds is let go (its own state kept) and the document's card starts again
+    const start = startSteps(pinned(ctx), undefined, { why, cold: !!command.cold });
+    return makePlan(
+      command.cold ? 'Cold booting emulator' : 'Starting emulator',
+      mounted(ctx) ? [{ kind: 'preserve' }, { kind: 'stop' }, ...start] : start,
+    );
   },
 };
 
@@ -59,7 +73,7 @@ const rebuildModules: RulesOf<'rebuildModules'>['rebuildModules'] = {
   admission: 'emulator',
   applies: onEmulator,
   plan(ctx) {
-    if (!ctx.facts.firmware.started) return wait(NOT_STARTED);
+    if (!ctx.facts.emulatorLoaded) return wait(notRunning(ctx));
     // a saved workspace pins its build: a rebuild would run on an image the document does not name
     if (mounted(ctx) && !ctx.doc.slot) return wait(FIXED_BUILD);
     return makePlan('Reloading modules', [{ kind: 'rebuild', text: 'Reloading modules…' }]);

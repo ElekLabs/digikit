@@ -5,7 +5,7 @@ import type { ActionOwner } from '../commands/command-router';
 import type { EmulatorFirmware } from './firmware';
 
 export function createPauseControl(options: {
-  firmware: Pick<EmulatorFirmware, 'status' | 'paused'>;
+  firmware: Pick<EmulatorFirmware, 'emulatorLoaded' | 'paused'>;
   /** The selected target's operations: only an emulator has pause and resume. */
   run(): Pick<RunOps, 'pause' | 'resume'>;
   /** The target is switching. */
@@ -15,7 +15,7 @@ export function createPauseControl(options: {
 }): ActionOwner {
   const { firmware, run, switching, busy, report } = options;
   return {
-    state: () => ({ enabled: !!firmware.status() && !switching() && !busy('emulator') && !!run().pause }),
+    state: () => ({ enabled: firmware.emulatorLoaded() && !switching() && !busy('emulator') && !!run().pause }),
     run() {
       void (async () => {
         try {

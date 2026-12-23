@@ -72,7 +72,7 @@ export const facts = (
     document: documentFacts(),
     slotRoot: '/state/unsaved',
     card: 'off',
-    firmware: { source: true, started: false, watching: true },
+    firmware: { source: true, watching: true },
     emulatorLoaded: false,
     holds: [],
     appTarget: { kind: 'emulator' },
@@ -100,7 +100,7 @@ export const facts = (
 };
 
 /** Firmware reports a started workspace boot. */
-const started = { source: true, started: true, watching: true };
+const started = { source: true, watching: true };
 
 /** The named situations of the table. */
 export const situations = {

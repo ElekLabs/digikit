@@ -1,4 +1,5 @@
-use super::{excuses_equal_loads, resolve_word, OWNER_PTR_TAG};
+use super::fixture::{excuses_equal_loads, resolve_word};
+use super::OWNER_PTR_TAG;
 
 const ALL: &[(&str, &str)] = &[
     ("memory", "a"),
