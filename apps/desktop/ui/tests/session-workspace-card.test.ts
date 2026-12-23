@@ -66,7 +66,7 @@ describe('WorkspaceCard', () => {
     const { card } = setup();
     card.holdLauncher({ runtime: false, dsp: false });
     card.choose({ runtime: true, dsp: true });
-    expect(card.running()).toEqual({ card: undefined, runtime: false, dsp: false });
+    expect(card.bootedWith()).toEqual({ card: undefined, runtime: false, dsp: false });
     expect(card.active()).toBe(false);
   });
 
@@ -74,7 +74,7 @@ describe('WorkspaceCard', () => {
     const { card } = setup();
     await card.hold('c', { runtime: false, dsp: false });
     card.choose({ runtime: true, dsp: true });
-    expect(card.running()).toEqual({ card: 'c', runtime: true, dsp: true });
+    expect(card.bootedWith()).toEqual({ card: 'c', runtime: true, dsp: true });
     expect(card.choices()).toEqual({ card: 'c', runtime: true, dsp: true });
   });
 
@@ -83,6 +83,6 @@ describe('WorkspaceCard', () => {
     await card.hold('c', { runtime: false, dsp: false });
     card.forget();
     card.choose({ runtime: true, dsp: true });
-    expect(card.running()).toBeUndefined();
+    expect(card.bootedWith()).toBeUndefined();
   });
 });

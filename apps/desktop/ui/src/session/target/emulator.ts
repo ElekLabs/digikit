@@ -361,8 +361,9 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     adopt: takeover.adopt,
 
     async reboot(how, why, signal, run): Promise<StepResult> {
-      const current = cardState.running();
-      if (!current) throw new Error('No firmware is loaded.');
+      // the run state says whether an emulator is loaded; the card state only holds the choices it booted with (none after a detach that could not close it)
+      const current = cardState.bootedWith();
+      if (!firmware.emulatorLoaded() || !current) throw new Error('No firmware is loaded.');
       if (signal.aborted) return { kind: 'cancelled' };
       const fw = document.current()?.emulator?.firmware;
       // another runtime or DSP choice is another image: the pin of the old one is dropped

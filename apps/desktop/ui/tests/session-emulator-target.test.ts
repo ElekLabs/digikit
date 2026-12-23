@@ -502,6 +502,7 @@ describe('the running card loads again', () => {
     await expect(made.target.reboot('reload', 'Reloaded at', signal(), made.run)).rejects.toThrow(
       'No firmware is loaded.',
     );
+    made.emulator.running = true; // the launcher loaded it
     await made.target.adopt(signal(), made.run);
     expect(made.load, 'adopting boots nothing').not.toHaveBeenCalled();
     expect(made.target.mount(), 'it is no workspace card').toBeUndefined();
