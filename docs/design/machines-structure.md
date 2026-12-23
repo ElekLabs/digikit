@@ -1,0 +1,91 @@
+# The `machines` service by concept (plan step 3b)
+
+Status: design, for Em. Nothing is built. Facts read from PR #1220 (`feat/st-second-page`), which is the base: nothing starts before it is on main. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
+
+## Decisions for Em
+
+1. **One built file per device** (Digitakt II, Digitone II, Syntakt), as `sequencer` has. Today the first two share a file that chooses at run time. Recommended.
+2. **Calls into a module's page code go through the core** (plan decision 21), which checks that the module is still loaded. This adds one entry to the runtime interface. Recommended.
+3. **The builder and the native pages stay where they are.** The parameter table (rest of 3d) deletes the builder, and the parameter page work replaces the pages. Restructuring them first would be thrown away.
+
+## 1. Today
+
+`machines` already has one owner (`Machines`, `machines.rs`) with private parts. What is wrong is around it:
+
+- 27 public modules lie flat in `src/`; nothing shows which belong together.
+- Five import loops: owner with `records`/`apply`/`dsp`; `slots`-`records`-owner; `parking`-`unload`; `modules`-`rows`; `build`-`declared`.
+- Eleven test-only methods, one fixed `TRACKS = 16`, three safe methods that read a caller's pointer.
+- 16 firmware functions are skipped without a word when their address is missing (`call_if_bound`).
+- One file serves two devices, so every device difference is a run-time check.
+
+## 2. After
+
+```text
+services/machines/src/
+  machines.rs          the owner: holds the parts, decides nothing itself
+  type_numbers/        which number each machine has: assign, parking, unload, carry, declared, type_tables
+  machine_list/        the list the user picks from: list, selection_view, info
+  voices/              what the DSP or the peer CPU plays: dsp/, rows, peer_voices/
+  clicks/              presses and turns: slots, held_keys, key_capture, steps, click_ids, parameter access
+  report/              what the workbench reads: modules, guard, validate
+  native_page/         unchanged (decision 3), with source_pages
+  build/               unchanged (decision 3)
+services/machines/dks/src/
+  device/              the per-device part, one implementation picked once
+    dt2.rs  dn2.rs  st.rs
+```
+
+| Owner | Owns | Verbs |
+| --- | --- | --- |
+| `TypeNumbers` | the number of each machine, what is parked, the map carried over a reload | plan, park, take back, carry |
+| `MachineList` | the entries and their order | build, find, refresh |
+| `Voices` | the voice rows, claims, placeholders | claim, place, release |
+| `Clicks` | queued presses, held keys, step motion | press, turn, drain |
+
+Parts take what they need as arguments and never import the owner; that removes the loops. Tables that assembly or tools read by address (`DKRT_MF_TAB`, `DKRT_VROWS`, `DKRT_ASSIGN`) stay at fixed places behind their owner.
+
+## 3. What differs by device
+
+One trait per question, no default methods, so a device without an answer does not compile:
+
+```rust
+/// The machine type of the sound selected on the machine page: the browser's sound, or else the track's.
+pub trait MachineTypeFacet { fn machine_type(page: &MachinePage) -> MachineType; }
+
+/// The pages of a machine beyond the first, where the device has room for them.
+pub trait SourcePagesFacet { fn capacity(page: &MachinePage) -> u32; }
+
+/// Where a machine's sound is made: the DSP, or the peer CPU.
+pub trait VoiceHostFacet { type Host: VoiceHost; }
+```
+
+`dks/src/device/<device>.rs` implements them; `lib.rs` picks one by the build's device feature. Then `call_if_bound` goes: a function every device has is called directly, one that only some have lives in that device's file, and a missing address stops the build (3d PR B). The 19 firmware names that nothing uses leave the manifest.
+
+## 4. Pull requests
+
+Small, in this order. "Same bytes" means every built file is identical, so no device run.
+
+| PR | Content | Proof |
+| --- | --- | --- |
+| 1 | The hook list generated from `module.toml`; the stale README | same bytes, or layout only as in #1466 (then the machine tests run once) |
+| 2 | Loops cut, `_for_test` methods gone, fields private | same bytes; host tests |
+| 3 | Moves into the folders of section 2 | same bytes; moved-lines check |
+| 4 | The standard service suite replaces the old contract tests and part of `state` and `file` tests | tests only |
+| 5 | One file per device, the facets, `call_if_bound` gone, tracks from the device profile, the three methods `unsafe` | device run |
+| 6 | Page calls through the core | device run, shared with 5 |
+
+PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. PRs 5 and 6 are built one on the other and share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any PR: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
+
+## 5. Size
+
+Memory: no growth. Card: three files instead of two; each should be smaller than today's shared one, because it holds one device's code. Measured per PR; if a device's file grows by more than 1 KB, the PR says why.
+
+## 6. Risks
+
+- **Page calls through the core cost time** inside a drawing hook. PR 6 measures a full page redraw before and after; if it is visible, the exception is written down instead.
+- **#1220 changes until it merges.** Its merged version is read again before PR 1.
+- **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before PR 3, the one that moves files.
+
+## 7. Not in this step
+
+The builder, the pages, parameters as LFO destinations (all with the parameter table), new machine features, and any analog track on the Syntakt.
