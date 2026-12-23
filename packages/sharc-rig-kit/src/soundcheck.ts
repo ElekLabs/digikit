@@ -142,11 +142,20 @@ export interface CheckResult {
 /** A case names its devices as `device` or `devices` (the second is the key the device-literal check lets a file hold). */
 export function loadRigFile(file: string): RigFile {
   const rig = parse(readFileSync(file, 'utf8')) as unknown as RigFile;
+  const seen = new Set<string>();
+  for (const c of rig.case) {
+    if (seen.has(c.name)) throw new Error(`${file}: duplicate case name "${c.name}"`);
+    seen.add(c.name);
+  }
   for (const c of rig.case as (RigCase & { devices?: string[] })[]) {
     if (c.devices) c.device = c.devices;
   }
   return rig;
 }
+
+/** The cases to run: all of them, or only the one of that name. */
+export const selectCases = <C extends { name: string }>(cases: readonly C[], only?: string): C[] =>
+  only === undefined ? [...cases] : cases.filter((c) => c.name === only);
 
 const num = (c: Toml, key: string, fallback?: number): number => {
   const v = c[key];
@@ -811,8 +820,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
   const dir = path.dirname(file);
   const results: CheckResult[] = [];
   const isFx = fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
-  for (const c of loadRigFile(file).case) {
-    if (o.only !== undefined && c.name !== o.only) continue;
+  for (const c of selectCases(loadRigFile(file).case, o.only)) {
     const { name, check: checks, ...declared } = c;
     const tap = isFx ? (c.observe === 'master' ? 'fx-master' : 'fx-scratch') : c.right ? 'voice-stereo' : 'voice';
     const settings = {
