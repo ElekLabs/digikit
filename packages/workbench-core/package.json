@@ -22,12 +22,12 @@
     "@digi/error-text": "workspace:*",
     "@digi/module-ui": "workspace:*",
     "@digi/signal": "workspace:*",
-    "smol-toml": "1.9.0",
+    "smol-toml": "1.9.1",
     "solid-js": "1.9.15"
   },
   "devDependencies": {
     "@types/node": "22.15.0",
     "typescript": "5.9.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }
