@@ -11,10 +11,11 @@ use super::link::lk;
 use crate::package::resident::dlog;
 use crate::package::resident::links;
 use crate::package::resident::platform::PLATFORM;
-use core::ptr::addr_of_mut;
+use core::cell::{RefCell, RefMut};
 use dkrt_abi::dsp_kind::DspKind;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::playhead::{Error, Host, Playhead, Position};
+use dkrt_abi::ui_task::UiTask;
 
 // The other modules' playhead calls are rows of the resident table (`resident::links`): 0 when their module is not in the image.
 // `core/dsp-link`: `int dl_playhead(u32 *word)` stores header word 2 of the last reply record and returns 0, or returns -1 when the image has no record address.
@@ -161,12 +162,13 @@ pub unsafe extern "C" fn dk_playhead_select(track: i32) {
 #[cfg(test)]
 mod tests;
 
-static mut PLAYHEAD: Option<Playhead<DeviceHost>> = None;
+/// The one playhead of the device, made on the first call (the UI task is the only caller).
+static PLAYHEAD: UiTask<RefCell<Option<Playhead<DeviceHost>>>> = UiTask::new(RefCell::new(None));
 
-fn owner() -> &'static mut Playhead<DeviceHost> {
-    // the UI task is the only caller
-    let slot = unsafe { &mut *addr_of_mut!(PLAYHEAD) };
-    slot.get_or_insert_with(|| Playhead::new(DeviceHost::of(DspKind::of(PLATFORM.device_id()))))
+fn owner() -> RefMut<'static, Playhead<DeviceHost>> {
+    RefMut::map(PLAYHEAD.get().borrow_mut(), |slot| {
+        slot.get_or_insert_with(|| Playhead::new(DeviceHost::of(DspKind::of(PLATFORM.device_id()))))
+    })
 }
 
 /// Say a refusal once for its cause (the `PLAYHEAD_REFUSED` error event). One copy of the log call for every caller.

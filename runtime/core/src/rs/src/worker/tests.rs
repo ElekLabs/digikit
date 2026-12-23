@@ -53,9 +53,9 @@ unsafe fn reset() {
     FLIGHT_STATE = FLIGHT_NONE;
     FLIGHT_CANCEL = 0;
     TEST_WORKER = true;
-    TEST_STOCK_DECLARED = !MODE_IO;
-    EXECUTOR = Executor::Unset;
-    UNAVAILABLE_LOGGED = false;
+    TEST_STOCK_DECLARED.get().set(!MODE_IO);
+    EXECUTOR.get().set(Executor::Unset);
+    UNAVAILABLE_LOGGED.get().set(false);
     TEST_SUBMITS = 0;
     crate::io::test_reset();
     ORDER_N = 0;
@@ -375,7 +375,7 @@ fn a_refused_io_task_ends_the_job_with_its_own_status_and_logs_once() {
         assert_eq!((b.done_calls, b.status), (1, E_NO_EXECUTOR));
         assert_ne!(a.status, E_READ);
         assert_eq!(FLIGHT_STATE, FLIGHT_NONE);
-        assert!(UNAVAILABLE_LOGGED);
+        assert!(UNAVAILABLE_LOGGED.get().get());
         crate::io::TEST_REFUSE = false;
         MODE_IO = false;
     }

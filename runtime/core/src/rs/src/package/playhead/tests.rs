@@ -47,7 +47,7 @@ mod logging {
         let _g = LOCK.lock_with_package().unwrap();
         unsafe {
             dlog::test_reset_sinks();
-            *addr_of_mut!(PLAYHEAD) = None;
+            *PLAYHEAD.get().borrow_mut() = None;
             dlog::dk_debug_log_sink_set(
                 crate::test_lock::code_word(sink as *const ()) as *mut u8,
                 core::ptr::null_mut(),
@@ -64,7 +64,7 @@ mod logging {
             assert_eq!(position(4), Err(Error::NoSource));
             assert_eq!(SEEN_N, 2);
             assert_eq!(SEEN[1][..2], [Error::NoSource.cause(), 4]);
-            *addr_of_mut!(PLAYHEAD) = None;
+            *PLAYHEAD.get().borrow_mut() = None;
         }
     }
 }
@@ -78,7 +78,7 @@ mod c_face {
     fn a_read_without_a_source_is_a_negative_status_and_leaves_the_frame() {
         let _g = LOCK.lock_with_package().unwrap();
         unsafe {
-            *addr_of_mut!(PLAYHEAD) = None;
+            *PLAYHEAD.get().borrow_mut() = None;
             let mut frame = 77u32;
             dk_playhead_select(3);
             assert_eq!(
@@ -97,7 +97,7 @@ mod c_face {
             );
             dk_playhead_select(-1);
             dk_playhead_select(-1);
-            *addr_of_mut!(PLAYHEAD) = None;
+            *PLAYHEAD.get().borrow_mut() = None;
         }
     }
 }

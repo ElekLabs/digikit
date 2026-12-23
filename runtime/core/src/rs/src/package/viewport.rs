@@ -1,8 +1,9 @@
 //! The sample viewport's C calls as the runtime's imports (`dkcontrols::viewport_abi` is the one implementation): each call passes its status through and says a refusal once for its cause (the
 //! `VIEWPORT_REFUSED` error event), so a page that draws every pass logs a bad state once, as the playhead does (`playhead::refused`). The UI task is the only caller.
 use crate::package::resident::dlog;
-use core::ptr::addr_of_mut;
+use core::cell::Cell;
 use dkcontrols::{viewport_abi, ViewportFault, ViewportFaults};
+use dkrt_abi::ui_task::UiTask;
 
 /// The calls, the `call` argument of the event.
 const INIT: u32 = 1;
@@ -10,7 +11,8 @@ const ENTER: u32 = 2;
 const SYNC: u32 = 3;
 const ZOOM: u32 = 4;
 
-static mut SAID: ViewportFaults = ViewportFaults::new();
+/// The causes said so far (the UI task is the only caller).
+static SAID: UiTask<Cell<ViewportFaults>> = UiTask::new(Cell::new(ViewportFaults::new()));
 
 /// The fault a negative status stands for.
 fn fault_of(status: i32) -> Option<ViewportFault> {
@@ -21,8 +23,11 @@ fn fault_of(status: i32) -> Option<ViewportFault> {
 #[inline(never)]
 fn reported(status: i32, call: u32) -> i32 {
     if let Some(fault) = fault_of(status) {
+        let mut said = SAID.get().get();
+        let first = said.first(fault);
+        SAID.get().set(said);
         // SAFETY: the UI task is the only caller, as for every `dlog::ev` of the package
-        if unsafe { (*addr_of_mut!(SAID)).first(fault) } {
+        if first {
             unsafe {
                 dlog::ev(
                     dkrt_sdk::logk::VIEWPORT_REFUSED,

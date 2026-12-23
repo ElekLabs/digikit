@@ -19,7 +19,7 @@ fn a_page_that_draws_with_a_bad_state_every_pass_logs_each_cause_once() {
     let _g = LOCK.lock_with_package().unwrap();
     unsafe {
         dlog::test_reset_sinks();
-        *addr_of_mut!(SAID) = ViewportFaults::new();
+        SAID.get().set(ViewportFaults::new());
         dlog::dk_debug_log_sink_set(
             crate::test_lock::code_word(sink as *const ()) as *mut u8,
             core::ptr::null_mut(),
@@ -46,6 +46,6 @@ fn a_page_that_draws_with_a_bad_state_every_pass_logs_each_cause_once() {
         assert_eq!(SEEN[1][..2], [1, INIT]);
         assert_eq!(dk_sample_viewport_zoom(zero.as_ptr() as *mut u8, 1), -2);
         assert_eq!(SEEN_N, 2);
-        *addr_of_mut!(SAID) = ViewportFaults::new();
+        SAID.get().set(ViewportFaults::new());
     }
 }

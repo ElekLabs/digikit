@@ -19,12 +19,14 @@
 mod executor;
 use crate::module_call::ModuleCall;
 use crate::platform::PLATFORM;
+use core::cell::Cell;
 use core::ffi::c_void;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use core::sync::atomic::{compiler_fence, Ordering};
 use dkrt_abi::dev_addr::DevAddr;
 #[cfg(not(test))]
 use dkrt_abi::platform::SamplePool;
+use dkrt_abi::ui_task::UiTask;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_sdk::*;
 use executor::{Executor, Submit};
@@ -149,15 +151,15 @@ unsafe fn run_flight() {
 }
 
 /// The executor of this device, chosen on the first submit from the port declaration (`Executor::choose`).
-static mut EXECUTOR: Executor = Executor::Unset;
+static EXECUTOR: UiTask<Cell<Executor>> = UiTask::new(Cell::new(Executor::Unset));
 /// The unavailable-executor event was logged (once per boot).
-static mut UNAVAILABLE_LOGGED: bool = false;
+static UNAVAILABLE_LOGGED: UiTask<Cell<bool>> = UiTask::new(Cell::new(false));
 
 unsafe fn executor() -> Executor {
-    if EXECUTOR == Executor::Unset {
-        EXECUTOR = Executor::choose(stock_declared());
+    if EXECUTOR.get().get() == Executor::Unset {
+        EXECUTOR.get().set(Executor::choose(stock_declared()));
     }
-    EXECUTOR
+    EXECUTOR.get().get()
 }
 
 #[cfg(not(test))]
@@ -166,7 +168,7 @@ unsafe fn stock_declared() -> bool {
 }
 #[cfg(test)]
 unsafe fn stock_declared() -> bool {
-    TEST_STOCK_DECLARED
+    TEST_STOCK_DECLARED.get().get()
 }
 
 /// Queue the flight on the executor.
@@ -260,7 +262,7 @@ unsafe fn stock_submit() -> Submit {
 
 /// Host test variant: records the submission; the test runs `run_flight` itself.
 #[cfg(test)]
-pub static mut TEST_STOCK_DECLARED: bool = true;
+pub static TEST_STOCK_DECLARED: UiTask<Cell<bool>> = UiTask::new(Cell::new(true));
 #[cfg(test)]
 pub static mut TEST_WORKER: bool = true;
 #[cfg(test)]
@@ -285,12 +287,11 @@ unsafe fn stock_submit() -> Submit {
 
 /// The job could not be run: no executor. Its own status, and one log line per boot.
 unsafe fn unavailable(job: Job) {
-    if !UNAVAILABLE_LOGGED {
-        UNAVAILABLE_LOGGED = true;
+    if !UNAVAILABLE_LOGGED.get().replace(true) {
         crate::dlog::ev(
             logk::JOB_NO_EXECUTOR,
             logk::F_ERROR,
-            [EXECUTOR as u32, 0, 0, 0, 0],
+            [EXECUTOR.get().get() as u32, 0, 0, 0, 0],
         );
     }
     deliver(job, E_NO_EXECUTOR);
@@ -526,9 +527,9 @@ pub(crate) unsafe fn test_reset() {
     FLIGHT_STATE = FLIGHT_NONE;
     FLIGHT_CANCEL = 0;
     TEST_WORKER = true;
-    TEST_STOCK_DECLARED = true;
-    EXECUTOR = Executor::Unset;
-    UNAVAILABLE_LOGGED = false;
+    TEST_STOCK_DECLARED.get().set(true);
+    EXECUTOR.get().set(Executor::Unset);
+    UNAVAILABLE_LOGGED.get().set(false);
     TEST_SUBMITS = 0;
     crate::io::test_reset();
 }
@@ -537,7 +538,7 @@ pub(crate) unsafe fn test_reset() {
 #[cfg(test)]
 pub(crate) unsafe fn test_run_flight() {
     if FLIGHT_STATE == FLIGHT_RUN {
-        if EXECUTOR == Executor::Io {
+        if EXECUTOR.get().get() == Executor::Io {
             crate::io::test_round();
         } else {
             run_flight();

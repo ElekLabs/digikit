@@ -1,7 +1,7 @@
 //! The view pool for the C harness (tests/c/views.c): the real Rust owner (crate `dkrt-ui-views`), the one pool of the test binary, and the very file of seams that the device object compiles. Like the C statics
 //! of the harness it is shared, so tests take `session()`; `ui_views_init` starts it again for each case.
 
-use dkrt_input_keys::UiTask;
+use dkrt_abi::ui_task::UiTask;
 use dkrt_ui_views::{SlotCookie, SlotIndex, ViewHandle, ViewPool};
 
 // The C ABI of `view_pool.h`, as in the object of the image (the harness calls them by name).
