@@ -321,7 +321,7 @@ Gaps left:
 **Next steps (2026-12-19), planned.**
 
 - The `dk_focus` C glue (done: the `flags` word is #1336, the glue #1374).
-- Component code, option c: step 1 moves the parameter page into the system package (done, #1374, runtime 0.20.2); step 2 moves the rest.
+- Component code, option c: step 1 moves the parameter page into the system package (done, #1374, runtime 0.20.2); step 2 moves the rest. Step 2, first slice (with the list component, runtime 0.20.4): scrollbar, title bar, column row, side panel and search bar are package imports; the catalogue stories of these components draw through the same C files.
 - The core/ui half of safe-by-default belongs to the shortcuts session.
 
 **Dialog rule (Em, 2026-12-19).** Our dialog components will follow this rule (not implemented yet): a choice that cannot open because another dialog is open is logged (`UI_OPEN_REFUSED`), returns `DK_E_BUSY` and gives no `done` (as pressing NO on a stock choice); a busy confirm is answered "no" through `done` on the next UI pass, run as its owner; messages wait in the queue as before.

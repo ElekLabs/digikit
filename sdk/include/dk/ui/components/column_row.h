@@ -86,7 +86,7 @@ static inline dk_column_spec dk_column_mark_spec(const dk_canvas *c, int32_t gap
  * The caller splits it with `dk_layout_row_columns` and keeps it alive while the column boxes are used.
  * @param c the row's box; NULL gives a box with no pixels that must not be drawn on
  * @param view the row
- * @param style the measurements; NULL for the stock compact row style
+ * @param style the measurements, made by `dk_selection_row_style_stock_compact`; NULL for the stock compact row style
  * @return the room, borrowing `c`
  */
 static inline dk_sub_canvas dk_column_row_room(const dk_canvas *c, const dk_column_row_view *view,
@@ -111,23 +111,23 @@ static inline uint32_t dk_column_row_flex(const dk_column_row_view *view)
 }
 
 /**
- * Advances the scroll of the flex column's text of the selected row, in the column's box, by the block clock time since the last call. A row with no flex column does nothing.
+ * An import of the system package. Advances the scroll of the flex column's text of the selected row, in the column's box, by the block clock time since the last call. A row with no flex column does nothing.
  * @param c the row's box
  * @param view the row
  * @param scroll the state of the selected row's scroll; NULL does nothing
- * @param style the measurements; NULL for the stock compact row style
+ * @param style the measurements, made by `dk_selection_row_style_stock_compact`; NULL for the stock compact row style
  */
 void dk_column_row_advance(const dk_canvas *c, const dk_column_row_view *view,
                            dk_scroll_text *scroll, const dk_selection_row_style *style);
 
 /**
- * Draws one row in `c`, which is its box: the glyph at the left, the texts in their columns, the whole row inverted when selected. The bar is plain (not rounded), as the compact
+ * An import of the system package. Draws one row in `c`, which is its box: the glyph at the left, the texts in their columns, the whole row inverted when selected. The bar is plain (not rounded), as the compact
  * list's. A fixed column's text that is wider than its box is cut by whole characters.
  * @param c the box; NULL or a canvas without the calls draws nothing
  * @param view the row; at most 8 columns
  * @param scroll the scroll of the flex column's text, for the selected row; NULL shows the start of it
  * @param selected nonzero for the highlighted row
- * @param style the measurements; NULL for the stock compact row style
+ * @param style the measurements, made by `dk_selection_row_style_stock_compact`; NULL for the stock compact row style
  */
 void dk_column_row_draw(const dk_canvas *c, const dk_column_row_view *view,
                         const dk_scroll_text *scroll, int selected,

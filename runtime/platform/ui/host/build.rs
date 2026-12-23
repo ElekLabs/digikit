@@ -51,6 +51,7 @@ fn main() {
         .file(sdk_src.join("settings/field.c"))
         .include(&components_dir)
         .file(components_dir.join("browser_list.c"))
+        .file(components_dir.join("sub_canvas.c"))
         .file(components_dir.join("scrollbar.c"))
         .file(components_dir.join("title_bar.c"))
         .file(components_dir.join("column_row.c"))

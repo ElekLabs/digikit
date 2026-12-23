@@ -766,3 +766,25 @@ doc = "Advance the scrolling of the value of the bar by the block clock time sin
 params = { c = "the bar's box; NULL does nothing", value = "the filter value", scroll = "the scroll state the module owns; NULL does nothing", style = "the measurements; NULL for the stock search style" }
 returns = "nothing"
 kind = "helper"
+
+[[import]]
+name = "dk_canvas_sub_into"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (void *out, const void *parent, i32 x, i32 y, i32 w, i32 h)"
+doc = "Make the box of a canvas: the rectangle (`x`, `y`, `w`, `h`) of `parent`, itself a canvas whose calls move into the rectangle and cut to it. Inside a counted box the new box counts into the same record. The struct `dk_sub_canvas` has a frozen layout: the package writes it whole. Prototype and types in <dk/platform/sub_canvas.h>."
+params = { out = "the box to write (dk_sub_canvas)", parent = "the canvas the box lies in", x = "the box's left column in the parent", y = "the box's top row in the parent", w = "the box's width", h = "the box's height" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_canvas_sub_counted_into"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (void *out, const void *parent, i32 x, i32 y, i32 w, i32 h, void *cut)"
+doc = "Make the box of a canvas as `dk_canvas_sub_into` does, and count what it cuts into the record `cut` (NULL: not counting). Prototype and types in <dk/platform/sub_canvas.h>."
+params = { out = "the box to write (dk_sub_canvas)", parent = "the canvas the box lies in", x = "the box's left column in the parent", y = "the box's top row in the parent", w = "the box's width", h = "the box's height", cut = "the record to count into (dk_clip_count), or NULL" }
+returns = "nothing"
+kind = "helper"

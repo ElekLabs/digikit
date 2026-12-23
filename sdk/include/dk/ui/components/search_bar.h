@@ -91,10 +91,10 @@ static inline void dk_search_bar_hint(const dk_canvas *c, const dk_search_bar_st
 }
 
 /**
- * Draws the bar in `c`, which is its box. The value is cut at the style's `max_chars`.
+ * Draws the bar in `c`, which is its box. An import of the system package. The value is cut at the style's `max_chars`.
  * @param c the box; NULL or a canvas without the calls draws nothing
  * @param value the search text or the filter value; NULL for an empty one
- * @param style the measurements; NULL for the stock search style
+ * @param style the measurements, made by `dk_search_bar_style_stock`; NULL for the stock search style
  */
 void dk_search_bar_draw(const dk_canvas *c, const char *value, const dk_search_bar_style *style);
 
@@ -117,7 +117,7 @@ static inline int32_t dk_search_bar_value_x(const dk_canvas *c, const dk_search_
  * The box of the value of an unquoted bar: from the end of the label to the start of the hint (or the right edge), the rows of the text. The value of a bar that scrolls is drawn and
  * advanced in this box.
  * @param c the bar's box; NULL or a canvas without `text_width` gives an empty box and must not be drawn on
- * @param style the measurements; NULL for the stock search style
+ * @param style the measurements, made by `dk_search_bar_style_stock`; NULL for the stock search style
  * @return the value's box, borrowing `c`
  */
 static inline dk_sub_canvas dk_search_bar_value_box(const dk_canvas *c,
@@ -141,22 +141,22 @@ static inline dk_sub_canvas dk_search_bar_value_box(const dk_canvas *c,
 }
 
 /**
- * Draws the bar with the value as a scrolling text: the label, then the part of the value that starts at the scroll's offset and fits the room, then the hint. A quoted style, or a
+ * An import of the system package. Draws the bar with the value as a scrolling text: the label, then the part of the value that starts at the scroll's offset and fits the room, then the hint. A quoted style, or a
  * NULL `scroll`, draws as `dk_search_bar_draw` (the value cut at `max_chars`).
  * @param c the box; NULL or a canvas without the calls draws nothing
  * @param value the filter value; NULL for an empty one
  * @param scroll the state of the value's scroll, advanced with `dk_search_bar_advance`
- * @param style the measurements; NULL for the stock search style
+ * @param style the measurements, made by `dk_search_bar_style_stock`; NULL for the stock search style
  */
 void dk_search_bar_draw_scrolling(const dk_canvas *c, const char *value,
                                   const dk_scroll_text *scroll, const dk_search_bar_style *style);
 
 /**
- * Advances the scroll of the value, in the value's room, by the block clock time since the last call. A quoted style does not scroll, so nothing changes.
+ * An import of the system package. Advances the scroll of the value, in the value's room, by the block clock time since the last call. A quoted style does not scroll, so nothing changes.
  * @param c the bar's box
  * @param value the filter value
  * @param scroll the state; NULL does nothing
- * @param style the measurements; NULL for the stock search style
+ * @param style the measurements, made by `dk_search_bar_style_stock`; NULL for the stock search style
  */
 void dk_search_bar_advance(const dk_canvas *c, const char *value, dk_scroll_text *scroll,
                            const dk_search_bar_style *style);
