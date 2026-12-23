@@ -76,30 +76,33 @@ typedef struct dk_chooser_events {
 /** One level of the state (private). */
 typedef struct dk_chooser_level {
     union {
-        dk_focus focus;
-        uint8_t room[DK_CHOOSER_FOCUS_ROOM];
+        dk_focus focus;                      /**< private: the level's focus */
+        uint8_t room[DK_CHOOSER_FOCUS_ROOM]; /**< private: the room of the focus on every build */
     };
-    dk_component list, panel, info;
-    const dk_chooser_rows *rows;
-    const dk_chooser_events *events;
-    uint32_t pending;
-    int32_t has_pending;
+    dk_component list;               /**< private: the list component */
+    dk_component panel;              /**< private: the right side panel component */
+    dk_component info;               /**< private: the INFO text page component */
+    const dk_chooser_rows *rows;     /**< private: the level's rows */
+    const dk_chooser_events *events; /**< private: the level's events */
+    uint32_t pending;                /**< private: the row `dk_chooser_view_select` asked for */
+    int32_t has_pending;             /**< private: 1 while `pending` waits for the next draw */
 } dk_chooser_level;
 
 /** The state of the view. Caller-owned and opaque: make it with `dk_chooser_view_attach`, then use only the verbs. Private fields. */
 typedef struct dk_chooser_view {
     uint32_t
         size; /**< written by `dk_chooser_view_attach`: `sizeof (dk_chooser_view)` of the header the module was built with */
-    dk_ui_view *view;
-    int32_t shown;
-    char title[DK_CHOOSER_TITLE_TEXT];
-    char folder[DK_CHOOSER_FOLDER_TEXT];
-    dk_chooser_level lv[DK_CHOOSER_LEVELS];
-    dk_chooser_cell cell;
-    char panel_text[DK_CHOOSER_PANEL_ROWS][DK_CHOOSER_PANEL_TEXT];
-    const char *panel_ptr[DK_CHOOSER_PANEL_ROWS];
-    uint32_t panel_n;
-    char info_text[DK_CHOOSER_INFO_TEXT];
+    dk_ui_view *view;                       /**< private: the module's view */
+    int32_t shown;                          /**< private: the level on screen */
+    char title[DK_CHOOSER_TITLE_TEXT];      /**< private: the title of the slot list */
+    char folder[DK_CHOOSER_FOLDER_TEXT];    /**< private: the folder bar of the browser */
+    dk_chooser_level lv[DK_CHOOSER_LEVELS]; /**< private: the levels */
+    dk_chooser_cell cell; /**< private: the cell the row function builds an item from */
+    char panel_text[DK_CHOOSER_PANEL_ROWS][DK_CHOOSER_PANEL_TEXT]; /**< private: the panel rows */
+    const char
+        *panel_ptr[DK_CHOOSER_PANEL_ROWS]; /**< private: the panel rows as the draw reads them */
+    uint32_t panel_n;                      /**< private: the rows of the panel */
+    char info_text[DK_CHOOSER_INFO_TEXT];  /**< private: the lines of the INFO page */
 } dk_chooser_view;
 
 /** Makes `v` the state of the module's open view `view`: clears it, makes a focus for each level (a list, a right panel and a text page) and keeps `title` (the slot list's title bar, copied). The level SLOTS is shown.
