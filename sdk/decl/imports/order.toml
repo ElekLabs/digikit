@@ -195,4 +195,9 @@ order = [
     "dk_search_bar_advance",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
+    "dk_project_part_register",
+    "dk_project_part_unregister",
+    "dk_project_part_reserve",
+    "dk_project_part_bytes",
+    "dk_project_part_splice",
 ]

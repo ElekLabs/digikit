@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 193] = [
+pub const IMPORT_NAMES: [&str; 198] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -235,6 +235,11 @@ pub const IMPORT_NAMES: [&str; 193] = [
     "dk_search_bar_advance",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
+    "dk_project_part_register",
+    "dk_project_part_unregister",
+    "dk_project_part_reserve",
+    "dk_project_part_bytes",
+    "dk_project_part_splice",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
@@ -337,7 +342,7 @@ pub const BUILTIN_NAMES: [&str; 95] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 50] = [
+pub const PROVIDED: [(&str, &str); 55] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -388,4 +393,9 @@ pub const PROVIDED: [(&str, &str); 50] = [
     ("sequencer", "dk_sequencer_trigs"),
     ("sequencer", "dk_sequencer_edit_trigs"),
     ("sequencer", "dk_sequencer_freeze_rests"),
+    ("project", "dk_project_part_register"),
+    ("project", "dk_project_part_unregister"),
+    ("project", "dk_project_part_reserve"),
+    ("project", "dk_project_part_bytes"),
+    ("project", "dk_project_part_splice"),
 ];

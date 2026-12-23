@@ -45,6 +45,7 @@ typedef int32_t dk_job_step_fn(void *arg);
 typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_state *state);
 typedef void dk_page_input_fn(void *arg, const dk_input_event *event, const dk_page_state *state);
 typedef void dk_param_click_fn(void *arg, uint32_t track);
+typedef void dk_project_part_fn(void *arg, uint32_t event);
 typedef void dk_sequencer_pass_fn(void *arg, uint32_t event);
 typedef void dk_ui_action_fn(void *arg, int32_t value);
 typedef void dk_ui_choice_fn(void *arg, int32_t index);
