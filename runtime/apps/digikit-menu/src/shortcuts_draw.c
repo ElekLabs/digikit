@@ -4,8 +4,7 @@
 #include "shortcuts_draw.h"
 
 enum {
-    SHORTCUTS_WINDOW_MAX =
-        8, /* the rows of the window the draw holds (the body shows DKSP_LIST_ROWS) */
+    SHORTCUTS_WINDOW_MAX = 8, /* the most rows of the list's box the draw holds */
     SHORTCUTS_COLUMN_GAP = 2, /* pixels between the label and the mark */
     SHORTCUTS_MARK_GAP = 4    /* pixels between the mark and the keys */
 };
@@ -13,6 +12,13 @@ enum {
 void shortcuts_screen_init(shortcuts_screen *s)
 {
     s->scroll = dk_scroll_text_make();
+}
+
+/* The rows the box `list` holds at `pitch`, at most the ones the draw holds. */
+static uint32_t shortcuts_shown(const dk_canvas *list, int32_t pitch)
+{
+    uint32_t shown = dk_layout_list_visible(list, pitch);
+    return shown > SHORTCUTS_WINDOW_MAX ? SHORTCUTS_WINDOW_MAX : shown;
 }
 
 /* The rows of the window in `list`: label, mark and keys as columns, the cursor's row inverted and its label scrolling when it does not fit. */
@@ -27,9 +33,7 @@ static void shortcuts_draw_rows(const dk_canvas *list, shortcuts_screen *s, cons
     dk_column_row_view view;
     uint32_t count = dksp_page_count(page), top = dksp_page_top(page),
              cursor = dksp_page_cursor(page);
-    uint32_t visible = dk_layout_list_visible(list, style->pitch), n = 0;
-    if (visible > SHORTCUTS_WINDOW_MAX)
-        visible = SHORTCUTS_WINDOW_MAX;
+    uint32_t visible = shortcuts_shown(list, style->pitch), n = 0;
     while (n < visible && top + n < count) {
         dksp_page_row(page, top + n, &rows[n]);
         keys[n] = rows[n].keys;
@@ -61,17 +65,18 @@ static void shortcuts_draw_rows(const dk_canvas *list, shortcuts_screen *s, cons
     }
 }
 
-void shortcuts_draw(const dk_canvas *c, shortcuts_screen *s, const dksp_page *page)
+void shortcuts_draw(const dk_canvas *c, shortcuts_screen *s, dksp_page *page)
 {
     const dk_selection_row_style style = dk_selection_row_style_stock_compact();
     dk_sub_canvas title, body, hint, list, bar;
     dksp_line line;
     uint32_t count = dksp_page_count(page);
     dk_layout_strips(c, &title, &body, &hint);
+    dk_layout_list_area(&body.canvas, &list, &bar);
+    dksp_page_shown(page, shortcuts_shown(&list.canvas, style.pitch));
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     dksp_page_title(page, &line);
     dk_title_bar_draw(&title.canvas, line.text, 0);
-    dk_layout_list_area(&body.canvas, &list, &bar);
     if (count == 0) {
         const dk_canvas *b = &body.canvas;
         const char *empty = "NO ACTIONS";

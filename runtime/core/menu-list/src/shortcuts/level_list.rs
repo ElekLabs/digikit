@@ -83,6 +83,13 @@ impl LevelList {
         }
     }
 
+    /// The rows the box holds now ([`ListCursor::set_visible`]).
+    pub(super) fn set_shown(&mut self, rows: usize) {
+        if let Some(c) = self.cursor_mut() {
+            c.set_visible(rows);
+        }
+    }
+
     pub(super) fn select(&mut self, row: usize) {
         if let Some(c) = self.cursor_mut() {
             c.select(row);

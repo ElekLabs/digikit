@@ -178,6 +178,23 @@ fn the_actions_scroll_in_a_window_and_stop_at_the_ends() {
     assert_eq!(page.top(), 0);
 }
 
+#[test]
+fn the_cursor_stays_inside_the_rows_the_draw_reports() {
+    let mut page = sample();
+    page.set_shown(2);
+    // a level opened after the report has the same window
+    open(&mut page, "TRACK MANAGER");
+    for row in 1..3 {
+        assert_eq!(tap_down(&mut page), PageAction::Moved);
+        assert_eq!(page.cursor(), row);
+        assert!((page.top()..page.top() + 2).contains(&row), "row {row}");
+    }
+    assert_eq!(page.top(), 1);
+    // a smaller box brings the window to the cursor
+    page.set_shown(1);
+    assert_eq!(page.top(), 2);
+}
+
 fn marks<'a>(page: &'a Page, label: &str) -> (ActionRow<'a>, Marks) {
     (0..page.count())
         .find_map(|r| match page.row(r) {

@@ -226,6 +226,14 @@ macro_rules! export_shortcuts_c_api {
         ) -> u32 {
             (*p).top() as u32
         }
+        /// The rows the box of the list holds, reported by the draw.
+        #[no_mangle]
+        pub unsafe extern "C" fn dksp_page_shown(
+            p: *mut $crate::shortcuts::ShortcutsPage<$source>,
+            rows: u32,
+        ) {
+            (*p).set_shown(rows as usize)
+        }
         #[no_mangle]
         pub unsafe extern "C" fn dksp_page_input(
             p: *mut $crate::shortcuts::ShortcutsPage<$source>,

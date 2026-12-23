@@ -76,7 +76,7 @@ static void shortcuts_frame_in(const dk_canvas *c, uint32_t component, const dk_
     script.step_count = step_count;
     dk_story_script_play(&script, n, 0, 0, &state);
     shortcuts_screen_init(&screen);
-    shortcuts_draw(c, &screen, (const dksp_page *)dk_story_shortcuts_page());
+    shortcuts_draw(c, &screen, (dksp_page *)dk_story_shortcuts_page());
 }
 
 static void shortcuts_frame(const dk_canvas *c, const dk_story_step *steps, uint32_t step_count,

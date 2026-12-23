@@ -22,7 +22,7 @@ pub use key_text::KeyText;
 pub use level::Level;
 pub use marks::{Mark, Marks};
 pub use modules::{module_count, module_of, module_span};
-pub use page::{ShortcutsPage, LIST_ROWS};
+pub use page::ShortcutsPage;
 pub use page_action::PageAction;
 pub use resident_link::{LinkError, ResidentLink, MODULE_NAME_BYTES};
 pub use row_view::{Note, RowView};

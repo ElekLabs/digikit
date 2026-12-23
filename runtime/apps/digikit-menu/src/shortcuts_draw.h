@@ -15,6 +15,6 @@ typedef struct shortcuts_screen {
 void shortcuts_screen_init(shortcuts_screen *s);
 
 /* Draws `page` in `c`, the whole screen. `s` is the caller's, kept between draws. */
-void shortcuts_draw(const dk_canvas *c, shortcuts_screen *s, const dksp_page *page);
+void shortcuts_draw(const dk_canvas *c, shortcuts_screen *s, dksp_page *page);
 
 #endif

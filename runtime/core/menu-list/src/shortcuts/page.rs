@@ -11,14 +11,11 @@ use super::{
     Refused,
 };
 use core::ops::Range;
-use dkcontrols::ChordSink;
+use dkcontrols::{ChordSink, ListCursor};
 use dkrt_sdk::key_pair::KeyPair;
 
 #[cfg(test)]
 mod tests;
-
-/// The rows the list shows at a time: the body between the title and the bottom line, at the compact row pitch (the draw shows the same number).
-pub const LIST_ROWS: usize = 6;
 
 /// What the page is doing.
 #[derive(Clone, Copy, Debug)]
@@ -47,6 +44,8 @@ pub struct ShortcutsPage<S: BindingSource> {
     /// The action under the cursor of the second level as the page last saw it: the source may change before the page reads it again, and the cursor follows this action.
     anchor: Option<ActionId>,
     mode: Mode,
+    /// The rows the box of the list holds, as the last draw reported them ([`set_shown`](Self::set_shown)). A key can arrive before the first draw: until then it is the stock list's window.
+    shown: usize,
 }
 
 impl<S: BindingSource> ShortcutsPage<S> {
@@ -55,10 +54,11 @@ impl<S: BindingSource> ShortcutsPage<S> {
         let mut page = ShortcutsPage {
             source,
             level: Level::Modules,
-            modules: LevelList::new(0, LIST_ROWS),
-            actions: LevelList::new(0, LIST_ROWS),
+            modules: LevelList::new(0, ListCursor::STOCK_VISIBLE),
+            actions: LevelList::new(0, ListCursor::STOCK_VISIBLE),
             anchor: None,
             mode: Mode::Browsing,
+            shown: ListCursor::STOCK_VISIBLE,
         };
         page.refresh();
         page
@@ -75,10 +75,13 @@ impl<S: BindingSource> ShortcutsPage<S> {
     ) -> Result<(), E> {
         init_source(core::ptr::addr_of_mut!((*slot).source))?;
         core::ptr::addr_of_mut!((*slot).level).write(Level::Modules);
-        core::ptr::addr_of_mut!((*slot).modules).write(LevelList::new(0, LIST_ROWS));
-        core::ptr::addr_of_mut!((*slot).actions).write(LevelList::new(0, LIST_ROWS));
+        core::ptr::addr_of_mut!((*slot).modules)
+            .write(LevelList::new(0, ListCursor::STOCK_VISIBLE));
+        core::ptr::addr_of_mut!((*slot).actions)
+            .write(LevelList::new(0, ListCursor::STOCK_VISIBLE));
         core::ptr::addr_of_mut!((*slot).anchor).write(None);
         core::ptr::addr_of_mut!((*slot).mode).write(Mode::Browsing);
+        core::ptr::addr_of_mut!((*slot).shown).write(ListCursor::STOCK_VISIBLE);
         (*slot).refresh();
         Ok(())
     }
@@ -86,6 +89,13 @@ impl<S: BindingSource> ShortcutsPage<S> {
     /// The chords of the page's lists to `sink`, once its view is open: both levels are lists with the same chords, so a change of level pushes nothing.
     pub fn connect(&mut self, sink: &mut dyn ChordSink) {
         self.modules.connect(sink);
+    }
+
+    /// The rows the box of the list holds: the draw reports them on every frame, so the cursor stays in the window it shows and a FUNC move steps by it.
+    pub fn set_shown(&mut self, rows: usize) {
+        self.shown = rows;
+        self.modules.set_shown(rows);
+        self.actions.set_shown(rows);
     }
 
     /// The source, for a host that plays the other side of it (the chord the user pressed, in a test or a story).
@@ -134,7 +144,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
             return;
         };
         self.modules.select(module);
-        self.actions = LevelList::new(span.len(), LIST_ROWS);
+        self.actions = LevelList::new(span.len(), self.shown);
         self.level = Level::Actions;
         self.anchor = self.selected_action();
     }

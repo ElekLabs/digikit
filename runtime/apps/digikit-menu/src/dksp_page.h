@@ -27,12 +27,14 @@ typedef struct dksp_line {
 } dksp_line;
 
 /* The level (0 the list of modules, 1 the actions of one module); the rows of the level, the row the cursor is on and the first row of the window the list shows (the model scrolls by the stock rule over
-   DKSP_LIST_ROWS rows). */
-enum { DKSP_LEVEL_MODULES = 0, DKSP_LEVEL_ACTIONS = 1, DKSP_LIST_ROWS = 6 };
+   the rows the draw reports with dksp_page_shown). */
+enum { DKSP_LEVEL_MODULES = 0, DKSP_LEVEL_ACTIONS = 1 };
 uint32_t dksp_page_level(const dksp_page *p);
 uint32_t dksp_page_count(const dksp_page *p);
 uint32_t dksp_page_cursor(const dksp_page *p);
 uint32_t dksp_page_top(const dksp_page *p);
+/* The rows the box of the list holds: the draw reports them on every frame, before it reads the top. */
+void dksp_page_shown(dksp_page *p, uint32_t rows);
 /* Fills `out` with row `row` of the level; 0 past the last row. */
 uint32_t dksp_page_row(const dksp_page *p, uint32_t row, dksp_row *out);
 /* The title (SHORTCUTS, or SHORTCUTS > MODULE) and the bottom line (about the selected row, or what the page waits for; empty for nothing). */
