@@ -1,5 +1,6 @@
 import { createRoot } from 'solid-js';
 import { expect, test } from 'vitest';
+import { createCommandRouter } from '../src/commands/command-router';
 import { CONFIRMATION_MS, createStatusMessage, type StatusClock } from '../src/shell/status-message';
 
 function rig() {
@@ -54,5 +55,21 @@ test('a second confirmation lives its own full time', () => {
   advance(CONFIRMATION_MS - 1);
   expect(status.text()).toBe('Workspace saved.');
   advance(1);
+  expect(status.text()).toBe('');
+});
+
+test('a refused command shows its reason in the status bar and clears it after the time; it is no failure', () => {
+  const { status, advance } = rig();
+  const router = createCommandRouter({
+    session: {
+      submit: async () => ({ kind: 'done' }),
+      explain: () => ({ visible: true, enabled: false, reason: 'Wait for Saving workspace to finish' }),
+    },
+    owners: {},
+    say: status.confirm,
+  });
+  router.run('save');
+  expect(status.text()).toBe('Wait for Saving workspace to finish');
+  advance(CONFIRMATION_MS);
   expect(status.text()).toBe('');
 });

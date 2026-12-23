@@ -1,3 +1,4 @@
+import { jobReported } from '@digi/workbench-core/jobs/jobs.ts';
 import { firmwarePatchSetLabel } from '@digi/workbench-core/firmware/firmware-image.ts';
 import { DkError, fileHashHex, wallClock, type DkInfoFull, type Quick } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
@@ -613,4 +614,15 @@ test('a module reload that fails is a notice, not a status line; the next reload
   expect(callbacks.message.confirm).not.toHaveBeenCalled();
   await firmware.reloadModules();
   expect(callbacks.notices.clear).toHaveBeenCalledWith('module-reload');
+});
+
+test('a restart that fails is one Log line: the notice carries the cause, already reported', async () => {
+  const { firmware, runtime, callbacks, logWriter } = mountFirmware();
+  const failure = new Error('no restart');
+  runtime.restart.mockRejectedValueOnce(failure);
+  await firmware.restart();
+  expect(logWriter.logInput).toHaveBeenCalledWith(expect.objectContaining({ level: 'error', source: 'reset' }));
+  expect(logWriter.logInput.mock.calls.filter(([e]: [{ level: string }]) => e.level === 'error')).toHaveLength(1);
+  expect(callbacks.setError).toHaveBeenCalledWith('no restart', failure);
+  expect(jobReported(failure)).toBe(true);
 });

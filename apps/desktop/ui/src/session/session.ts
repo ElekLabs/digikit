@@ -61,10 +61,8 @@ export interface SessionDeps {
   notices: Notices;
   /** What the runtime of the selected target (emulator or device) reports about its boot when it is not a normal one (the boot monitor's reading); the setup notice shows it. */
   runtimeReport(): string | undefined;
-  /** A confirmation for the status bar. */
+  /** A message for the status bar: a confirmation, or why a command did not run. */
   announce(text: string): void;
-  /** Why a command did not run: a notice. */
-  refuse(text: string): void;
   firmware: {
     source(): { path: string } | undefined;
     emulatorLoaded(): boolean;
@@ -273,8 +271,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
 
   async function submit(command: Command): Promise<Result> {
     const result = await queue.submit(command);
-    // a command that cannot run now says why in a notice; the timer's and the device's events say nothing
-    if (result.kind === 'refused' && result.why === 'wait') deps.refuse(result.reason);
+    // a command that cannot run now says why in the status bar; the timer's and the device's events say nothing
+    if (result.kind === 'refused' && result.why === 'wait') deps.announce(result.reason);
     return result;
   }
   /** Submit a command and answer whether it ran to its end. */
@@ -307,7 +305,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     /** What a menu, a shortcut or a button shows of a command now. */
     explain,
     /** The guard of a handler that is not a session command (the Rename popover): it acts only where the planner enables it. */
-    act: guarded(explain, deps.refuse),
+    act: guarded(explain, deps.announce),
     /** The app is asked to close or quit: whether it may now. */
     quit: () => ran({ kind: 'quit' }),
     /** The workspace's emulator is starting: its card is mounted or booting and not yet running. */

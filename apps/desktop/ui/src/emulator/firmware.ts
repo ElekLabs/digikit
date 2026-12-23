@@ -63,7 +63,7 @@ type FirmwareOptions = {
   logWriter: Pick<LogWriter, 'logEvent' | 'logInput'>;
   showSnapshot: (snapshot: RuntimeSnapshot) => void;
   releaseHeldKeys: () => void;
-  setError: (error: string) => void;
+  setError: (error: string, cause?: unknown) => void;
   /** The status bar's message: progress and confirmations. */
   message: Pick<StatusMessage, 'progress' | 'confirm' | 'clear'>;
   /** What failed and must stay shown: the one place a failure is told to the user. */
@@ -306,8 +306,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       });
     } catch (e) {
       if (signal.aborted || e instanceof JobBusyError) return;
-      setError(errorText(e));
+      // the Log line is the reset's own; the notice does not write the cause again
       logInput(failureEntry('reset', 'reset', errorText(e)));
+      markReported(e);
+      setError(errorText(e), e);
     }
   };
 

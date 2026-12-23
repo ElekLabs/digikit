@@ -171,10 +171,8 @@ export default function WorkbenchShell(
   /** A failure to tell the user: a notice, which writes the Log line unless a job or the executor wrote it (`cause`). */
   const reportError = (cause: unknown) => notices.post({ tone: 'error', text: errorText(cause) }, cause);
   /** The emulator's own error line: it replaces the one before, and '' ends it. */
-  const setFirmwareError = (text: string) =>
-    text ? notices.post({ key: 'firmware', tone: 'error', text }) : notices.clear('firmware');
-  /** Why a command did not run: a notice, one at a time. */
-  const refuse = (text: string) => notices.post({ key: 'refusal', tone: 'warn', text });
+  const setFirmwareError = (text: string, cause?: unknown) =>
+    text ? notices.post({ key: 'firmware', tone: 'error', text }, cause) : notices.clear('firmware');
   const savedPerformance = createSavedPerformance();
   // the preview starts with a dock of this height
   if (props.initialDockHeight) layout.setHeight(props.initialDockHeight);
@@ -571,7 +569,6 @@ export default function WorkbenchShell(
       notices,
       runtimeReport: safeBootWarning,
       announce: statusMessage.confirm,
-      refuse,
       workspaces,
       hardware: {
         cancelPending: app.target.cancelPending,
@@ -696,7 +693,7 @@ export default function WorkbenchShell(
     }),
     openRename: () => workspaceMenu?.rename(),
     blocked: () => modalOpen() || aboutOpen(),
-    refuse,
+    say: statusMessage.confirm,
     report: reportError,
   });
   const onKey = (e: KeyboardEvent) => {
@@ -1218,7 +1215,7 @@ export default function WorkbenchShell(
         remoteHealth={remoteHealth()}
         currentJob={currentJob()}
         jobCount={jobs().list.length}
-        reloadNote={statusMessage.text()}
+        statusMessage={statusMessage.text()}
         unreadErrors={log.unread()}
         onShowPerformance={showPerformance}
         onShowLog={() => showInDock('Log')}

@@ -1,4 +1,4 @@
-// The status bar's one message: progress and confirmations only. Progress stays until the next message replaces it; a confirmation clears itself
+// The status bar's one message: progress, confirmations and the reason a command did not run (no failure). Progress stays until the next message replaces it; a confirmation clears itself
 // after a few seconds. A failure has no verb here: it is a notice (notices/notices.ts), because it must stay until the user acts or the cause
 // is gone. The clock is passed in, so a test runs the clearing on a fake one.
 import { createSignal } from 'solid-js';
@@ -32,7 +32,7 @@ export function createStatusMessage(clock: StatusClock) {
     text,
     /** Work in progress: shown until the next message. */
     progress: replace,
-    /** Something done: shown for a few seconds. */
+    /** Something done, or why a command did nothing: shown for a few seconds. */
     confirm(next: string): void {
       replace(next);
       if (next) cancelClear = clock.after(CONFIRMATION_MS, () => replace(''));
