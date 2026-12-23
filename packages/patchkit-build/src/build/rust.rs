@@ -7,6 +7,7 @@
 //! crate's own global symbols, so only what they reach stays (docs/findings/26-rust-on-coldfire.md).
 
 use super::canon::Canonical;
+use super::cargo_lock::{CargoLock, PathCrate};
 use super::elf;
 use super::test_source::TestSources;
 use super::toolchain::{self as tc, Env, TempDir};
@@ -23,6 +24,10 @@ const CF_HELPERS: &str = include_str!("cf_rust_helpers.s");
 /// Names the line-table target dir beside the shipped one (`<target>-lines<N>`); raise it when what a line-table unit is built with changes (the
 /// wrapper's metadata did, in 2: units from before keep symbol hashes that no shipped object has).
 const LINES_GENERATION: u32 = 2;
+
+/// The scheme of the key: raise it when what the key covers changes. 1: the slice of `Cargo.lock` (registry crate versions and checksums) joined
+/// the key; before, a build resolved registry crates afresh and one key could hold different bytes.
+const KEY_GENERATION: u32 = 1;
 
 const RUSTFLAGS_EXTRA: &str = "-Zlocation-detail=none -Zfmt-debug=none";
 const CARGO_ARGS: [&str; 3] = [
@@ -185,7 +190,39 @@ pub fn crate_files(manifest: &Path) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
-/// The crate's sources (relative names and bytes) and the toolchain pins: what a build depends on.
+/// The manifests of the crate and, one after the other, of its path dependencies (what [`crate_files`] reads).
+fn path_manifests(manifest: &Path) -> Result<Vec<PathBuf>> {
+    let mut out = vec![tc::canon(manifest)];
+    let mut i = 0;
+    while i < out.len() {
+        let text = tc::read_text(&out[i])?;
+        for dep in path_deps(&text, &out[i])? {
+            let sub = tc::canon(&out[i].parent().unwrap().join(dep).join("Cargo.toml"));
+            if !out.contains(&sub) {
+                out.push(sub);
+            }
+        }
+        i += 1;
+    }
+    Ok(out)
+}
+
+/// The `Cargo.lock` of the build of `manifest`: the entries of its dependency closure, from the lock beside the manifest (see [`CargoLock`]).
+/// It is the staged tree's lock and part of the key.
+fn crate_lock(manifest: &Path) -> Result<String> {
+    let lock = CargoLock::read(manifest.parent().unwrap_or(Path::new(".")))?;
+    let mut crates = vec![];
+    for m in path_manifests(manifest)? {
+        crates.push(PathCrate::of(
+            &without_dev_dependencies(&tc::read_text(&m)?),
+            &m,
+        )?);
+    }
+    let root = crates[0].name.clone();
+    lock.slice(&root, &crates)
+}
+
+/// The crate's sources (relative names and bytes), its lock slice and the toolchain pins: what a build depends on.
 pub fn source_sha256(manifest: &Path, cargo_flags: &[String]) -> Result<String> {
     source_sha256_at(manifest, cargo_flags, super::rustc_wrapper::GENERATION)
 }
@@ -193,6 +230,11 @@ pub fn source_sha256(manifest: &Path, cargo_flags: &[String]) -> Result<String> 
 /// [`source_sha256`] for a given build-recipe generation (the wrapper's): the store is append-only and keyed by this hash, so a change of
 /// the recipe that changes the bytes must change the key.
 fn source_sha256_at(manifest: &Path, cargo_flags: &[String], generation: u32) -> Result<String> {
+    key_of(manifest, cargo_flags, generation, &crate_lock(manifest)?)
+}
+
+/// The key of a build that uses `lock` (the one [`crate_lock`] gave, read once by the caller that also builds).
+fn key_of(manifest: &Path, cargo_flags: &[String], generation: u32, lock: &str) -> Result<String> {
     let manifest = tc::canon(manifest);
     let base = manifest.parent().unwrap_or(Path::new("."));
     let mut h = Sha256::new();
@@ -205,6 +247,9 @@ fn source_sha256_at(manifest: &Path, cargo_flags: &[String], generation: u32) ->
             h.update(tc::read(&p)?);
         }
     }
+    h.update(b"lock\0");
+    h.update(lock.as_bytes());
+    h.update(KEY_GENERATION.to_le_bytes());
     let pins = tc::pins();
     h.update(
         [
@@ -435,6 +480,7 @@ fn build_staticlib(
     env: &Env,
     manifest: &Path,
     cargo_flags: &[String],
+    cargo_lock: &str,
     out_dir: &Path,
     lines: Option<&mut Vec<(PathBuf, PathBuf)>>,
 ) -> Result<PathBuf> {
@@ -519,10 +565,13 @@ fn build_staticlib(
         &crate_dir.join(".deps"),
         &mut seen,
     )?;
+    // The lock of the build is the slice the key covers; `--locked` makes cargo fail on a crate it does not name instead of resolving one.
+    std::fs::write(crate_dir.join("Cargo.lock"), cargo_lock)
+        .map_err(|e| err!("Cargo.lock: {e}"))?;
     let mut cmd = std::process::Command::new("rustup");
     cmd.arg("run")
         .arg(&tc::pins().rust_nightly)
-        .args(["cargo", "rustc", "--release"])
+        .args(["cargo", "rustc", "--release", "--locked"])
         .args(CARGO_ARGS)
         .args(cargo_flags)
         .arg("--target")
@@ -663,6 +712,7 @@ fn build_object(
     env: &Env,
     manifest: &Path,
     cargo_flags: &[String],
+    lock: &str,
     out: &Path,
     lines: Option<Lines>,
 ) -> Result<Vec<String>> {
@@ -672,7 +722,7 @@ fn build_object(
         Some((keep, roots)) => (Some(keep), Some(roots)),
         None => (None, None),
     };
-    let lib = build_staticlib(env, manifest, cargo_flags, work.path(), roots)?;
+    let lib = build_staticlib(env, manifest, cargo_flags, lock, work.path(), roots)?;
     tc::run(
         &env.m68k("ar")?,
         &["x".to_string(), tc::canon(&lib).display().to_string()],
@@ -811,7 +861,8 @@ pub fn object_proto(
     let manifest = tc::canon(manifest);
     let tmp = TempDir::new("pk-rust-o-")?;
     let o = tmp.path().join("crate.o");
-    let exports = build_object(env, &manifest, cargo_flags, &o, None)?;
+    let lock = crate_lock(&manifest)?;
+    let exports = build_object(env, &manifest, cargo_flags, &lock, &o, None)?;
     let canonical = canonical_of(&tc::read(&o)?, &manifest)?;
     for r in &canonical.proto.relocs {
         if r.rtype != "32" {
@@ -824,7 +875,13 @@ pub fn object_proto(
     }
     let mut toolchain = toolchain_info(env);
     toolchain.insert("exports".into(), exports.join(" "));
-    Ok((canonical, source_sha256(&manifest, cargo_flags)?, toolchain))
+    let key = key_of(
+        &manifest,
+        cargo_flags,
+        super::rustc_wrapper::GENERATION,
+        &lock,
+    )?;
+    Ok((canonical, key, toolchain))
 }
 
 /// The prototype, line table and staged-to-source directory pairs of [`object_lines`].
@@ -838,7 +895,15 @@ pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Resul
     let tmp = TempDir::new("pk-rust-l-")?;
     let (o, kept) = (tmp.path().join("crate.o"), tmp.path().join("crate-lines.o"));
     let mut roots = vec![];
-    build_object(env, &manifest, cargo_flags, &o, Some((&kept, &mut roots)))?;
+    let lock = crate_lock(&manifest)?;
+    build_object(
+        env,
+        &manifest,
+        cargo_flags,
+        &lock,
+        &o,
+        Some((&kept, &mut roots)),
+    )?;
     let canonical = canonical_of(&tc::read(&o)?, &manifest)?;
     let table = super::lines::line_table(&tc::read(&kept)?)?;
     Ok((canonical, table, roots))
@@ -848,12 +913,28 @@ pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Resul
 mod tests {
     use super::*;
 
+    /// A `Cargo.lock` in `dir` with the given packages (name, dependencies) and no registry crates.
+    fn write_lock(dir: &Path, packages: &[(&str, &[&str])]) {
+        let mut text = String::from("version = 4\n");
+        for (name, deps) in packages {
+            text.push_str(&format!(
+                "\n[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"
+            ));
+            if !deps.is_empty() {
+                let list: Vec<String> = deps.iter().map(|d| format!("\"{d}\"")).collect();
+                text.push_str(&format!("dependencies = [{}]\n", list.join(", ")));
+            }
+        }
+        std::fs::write(dir.join("Cargo.lock"), text).unwrap();
+    }
+
     #[test]
     fn the_build_recipe_generation_is_part_of_the_source_hash() {
         let work = TempDir::new("pk-gen-").unwrap();
         std::fs::create_dir_all(work.path().join("src")).unwrap();
         std::fs::write(work.path().join("Cargo.toml"), "[package]\nname = \"c\"\n").unwrap();
         std::fs::write(work.path().join("src/lib.rs"), "// 1\n").unwrap();
+        write_lock(work.path(), &[("c", &[])]);
         let m = work.path().join("Cargo.toml");
         let a = source_sha256_at(&m, &[], 1).unwrap();
         assert_eq!(a, source_sha256_at(&m, &[], 1).unwrap());
@@ -879,6 +960,7 @@ mod tests {
         ] {
             std::fs::write(src.join(f), "// 1\n").unwrap();
         }
+        write_lock(work.path(), &[("c", &[])]);
         let manifest = work.path().join("Cargo.toml");
         let before = source_sha256(&manifest, &[]).unwrap();
         for f in [
@@ -914,6 +996,7 @@ mod tests {
         .unwrap();
         let dep_text = "[package]\nname = \"dep\"\n";
         std::fs::write(&dep_manifest, dep_text).unwrap();
+        write_lock(&src, &[("root", &["dep"]), ("dep", &[])]);
         assert_eq!(staged_dir_name(&dep_manifest).unwrap(), "moved");
         let before = source_sha256(&manifest, &[]).unwrap();
         std::fs::write(
@@ -949,6 +1032,7 @@ mod tests {
              [target.'cfg(unix)'.dev-dependencies]\nmore = { path = \"../missing2\" }\n",
         )
         .unwrap();
+        write_lock(&root, &[("c", &["dep"]), ("dep", &[])]);
         root.join("Cargo.toml")
     }
 
@@ -988,5 +1072,33 @@ mod tests {
         let kept = "[package]\nname = \"c\"\n\n[dependencies]\nx = \"1\"\n\n";
         assert_eq!(staged_manifest(text, true), kept);
         assert_eq!(staged_manifest(text, false), format!("{kept}[workspace]\n"));
+    }
+
+    #[test]
+    fn a_registry_crate_of_the_lock_is_part_of_the_key_one_outside_the_closure_is_not() {
+        let work = TempDir::new("pk-lock-key-").unwrap();
+        let manifest = crate_with_dev_dependency(work.path());
+        let lock = work.path().join("c/Cargo.lock");
+        std::fs::write(
+            work.path().join("dep/Cargo.toml"),
+            "[package]\nname = \"dep\"\n[dependencies]\nreg = \"1\"\n",
+        )
+        .unwrap();
+        let with = |extra: &str, dep: &str, dev: &str| {
+            let text = format!(
+                "version = 4\n\n[[package]]\nname = \"c\"\nversion = \"0.1.0\"\ndependencies = [\"dep\"{dev}]\n\n\
+                 [[package]]\nname = \"dep\"\nversion = \"0.1.0\"\n{dep}\n\
+                 [[package]]\nname = \"reg\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{extra}\"\n"
+            );
+            std::fs::write(&lock, text).unwrap();
+            source_sha256(&manifest, &[]).unwrap()
+        };
+        // `reg` is a dev-dependency of `c`: in the lock, not in the build
+        let base = with("aa", "", ", \"reg\"");
+        assert_eq!(with("bb", "", ", \"reg\""), base);
+        // `reg` a dependency of `dep`: the same crate files, another checksum, another key
+        let used = with("aa", "dependencies = [\"reg\"]\n", "");
+        assert_ne!(used, base);
+        assert_ne!(with("bb", "dependencies = [\"reg\"]\n", ""), used);
     }
 }
