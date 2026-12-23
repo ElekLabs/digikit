@@ -4,7 +4,8 @@ import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-sessi
 import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
+import { seedSettingsCard } from '@digi/regression/runtime/settings-record.ts';
 import { storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
