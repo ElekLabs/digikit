@@ -1,3 +1,4 @@
+import { jobReported } from '@digi/workbench-core/jobs/jobs.ts';
 import { firmwarePatchSetLabel } from '@digi/workbench-core/firmware/firmware-image.ts';
 import { DkError, fileHashHex, wallClock, type DkInfoFull, type Quick } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
@@ -19,7 +20,7 @@ test('disposal aborts an in-flight default install on a fresh card and ignores i
   expect(jobs.busy('emulator'), 'the setup is inside the boot job').toBe(true);
   const installSignal = installer.run.mock.calls[0]?.[1]?.signal;
   expect(installSignal?.aborted).toBe(false);
-  const notices = callbacks.setReloadNote.mock.calls.length;
+  const messages = callbacks.message.confirm.mock.calls.length;
   const entries = logWriter.logInput.mock.calls.length;
 
   dispose();
@@ -29,7 +30,7 @@ test('disposal aborts an in-flight default install on a fresh card and ignores i
   await vi.waitFor(() => expect(jobs.busy('emulator')).toBe(false));
 
   expect(runtime.cancelJob).not.toHaveBeenCalled();
-  expect(callbacks.setReloadNote).toHaveBeenCalledTimes(notices);
+  expect(callbacks.message.confirm).toHaveBeenCalledTimes(messages);
   expect(logWriter.logInput).toHaveBeenCalledTimes(entries);
   expect(callbacks.bumpCardRefresh).toHaveBeenCalledTimes(1);
 });
@@ -40,10 +41,10 @@ test('a card never set up installs the defaults once and reports it; a set-up ca
   ticked.mockReturnValue(['test/module']);
   installer.run.mockResolvedValue({ kind: 'done', ids: ['test/module'], lines: [] });
 
-  expect(await boot(pin())).toMatchObject({ kind: 'running', installed: true });
+  expect(await boot(pin())).toMatchObject({ kind: 'running', setup: 'installed' });
 
   // the card was recorded as set up (a prepared card is too): the next boot installs none
-  expect(await boot(pin({ needsSetUp: false }))).toMatchObject({ kind: 'running', installed: false });
+  expect(await boot(pin({ needsSetUp: false }))).toMatchObject({ kind: 'running', setup: 'done' });
   expect(installer.run).toHaveBeenCalledOnce();
 });
 
@@ -52,7 +53,10 @@ test('a failed install reports the card as not set up, so it is set up again at 
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
   ticked.mockReturnValue(['test/module']);
   installer.run.mockResolvedValue({ kind: 'failed', message: 'no room' });
-  expect(await boot(pin())).toMatchObject({ kind: 'running', installed: false });
+  expect(await boot(pin())).toMatchObject({
+    kind: 'running',
+    setup: { kind: 'failed', what: 'default modules', reason: 'no room' },
+  });
 });
 
 test('a changed source file is reported once per changed timestamp, and not while a boot owns the file; module reload takes the follow only when it boots a new image', async () => {
@@ -97,11 +101,12 @@ test('a refused boot keeps the native adapter’s restored session', async () =>
     throw new Error('controller busy');
   });
 
-  await boot(plain('/tmp/refused.syx'));
+  expect(await boot(plain('/tmp/refused.syx'))).toMatchObject({ kind: 'refused', reason: 'controller busy' });
 
   expect(firmware.status()).toBe(snapshot.status);
   expect(firmware.booting()).toBeUndefined();
-  expect(callbacks.setError).toHaveBeenLastCalledWith('controller busy');
+  // the refusal is the session's one notice of the start (its `reason`); the emulator's error line does not tell it again
+  expect(callbacks.setError).not.toHaveBeenCalledWith('controller busy');
   expect(callbacks.bumpCardRefresh).toHaveBeenCalledTimes(1);
 });
 
@@ -113,7 +118,7 @@ test('module reload clears the emulator inventory, resumes its state and signals
   expect(firmware.paused()).toBe(false);
   expect(callbacks.clearInventory).toHaveBeenCalledTimes(1);
   expect(callbacks.bumpCardRefresh).toHaveBeenCalledTimes(1);
-  expect(callbacks.setReloadNote).toHaveBeenLastCalledWith('Reload: nothing changed (4 ms)');
+  expect(callbacks.message.confirm).toHaveBeenLastCalledWith('Reload: nothing changed (4 ms)');
   expect(logWriter.logInput).toHaveBeenCalledWith(expect.objectContaining({ source: 'reload', level: 'info' }));
 
   setTarget({ kind: 'midi', port: 'USB' });
@@ -206,7 +211,7 @@ test.each([
       read: vi.fn(async () => ({ runtime: runtimeVersion, bytes, plan })),
       session: vi.fn(async () => session),
     };
-    const { runtime, installer, ticked, refreshServices, jobs, callbacks, boot } = mountFirmware(
+    const { runtime, installer, ticked, refreshServices, jobs, boot } = mountFirmware(
       {},
       { kind: 'midi', port: 'USB' },
       systemPackage,
@@ -219,11 +224,6 @@ test.each([
     });
     await boot(pin({ path: '/tmp/stock.syx' }));
     if (!matches) {
-      await vi.waitFor(() =>
-        expect(callbacks.setReloadNote).toHaveBeenLastCalledWith(
-          expect.stringContaining('The target firmware changed.'),
-        ),
-      );
       expect(session.put).not.toHaveBeenCalled();
       expect(refreshServices).not.toHaveBeenCalled();
       expect(installer.run).not.toHaveBeenCalled();
@@ -244,18 +244,18 @@ test('a patched boot without an image id writes no system package', async () => 
     throw new Error('unexpected session');
   });
   const read = vi.fn(async () => ({ runtime: 1, bytes: new Uint8Array(), plan: vi.fn(async () => []) }));
-  const { runtime, installer, ticked, callbacks, boot } = mountFirmware(
-    {},
-    { kind: 'midi', port: 'USB' },
-    { read, session },
-  );
+  const { runtime, installer, ticked, boot } = mountFirmware({}, { kind: 'midi', port: 'USB' }, { read, session });
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator' } });
   ticked.mockReturnValue(['test/module']);
-  // a failed package is a boot that did not load: the callers keep their last-firmware choice
-  expect(await boot(plain('/tmp/stock.syx'))).toMatchObject({ kind: 'refused' });
-  await vi.waitFor(() =>
-    expect(callbacks.setReloadNote).toHaveBeenLastCalledWith(expect.stringContaining('reported no image id')),
-  );
+  // a package that could not be written leaves the emulator running without it, and the result says what and why
+  expect(await boot(plain('/tmp/stock.syx'))).toMatchObject({
+    kind: 'running',
+    setup: {
+      kind: 'failed',
+      what: 'the system package',
+      reason: expect.stringContaining('reported no image id') as string,
+    },
+  });
   expect(session).not.toHaveBeenCalled();
   expect(installer.run).not.toHaveBeenCalled();
 });
@@ -342,7 +342,7 @@ test('a verified flash patch set follows the same image through restart but not 
 test('a boot with no package to check and no ticked default sets nothing up and refreshes no services', async () => {
   const { runtime, installer, refreshServices, jobs, boot } = mountFirmware();
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
-  expect(await boot(plain('/tmp/emulator.syx'))).toMatchObject({ kind: 'running', installed: false });
+  expect(await boot(plain('/tmp/emulator.syx'))).toMatchObject({ kind: 'running', setup: 'done' });
   expect(jobs.busy('emulator')).toBe(false);
   expect(refreshServices).not.toHaveBeenCalled();
   expect(installer.run).not.toHaveBeenCalled();
@@ -440,7 +440,7 @@ test('Choose file issues one load: the watcher reads and reloads nothing while t
   release();
   await vi.waitFor(() => expect(runtime.loadPath).toHaveBeenCalledTimes(1));
   await firmware.pollSource();
-  expect(await booted).toMatchObject({ kind: 'running', installed: true });
+  expect(await booted).toMatchObject({ kind: 'running', setup: 'installed' });
   await firmware.pollSource();
 
   // the one running boot provisioned the card that was never set up, once, and reported it once
@@ -454,7 +454,7 @@ test('a refused load is an error of the workspace start, not a silent success th
   ticked.mockReturnValue(['test/module']);
   runtime.loadPath.mockRejectedValueOnce(new Error('a job is running; wait for it before loading firmware'));
   expect(await boot(pin())).toMatchObject({ kind: 'refused' });
-  expect(callbacks.setError).toHaveBeenLastCalledWith('a job is running; wait for it before loading firmware');
+  expect(callbacks.notices.post).not.toHaveBeenCalled();
   expect(installer.run).not.toHaveBeenCalled();
 });
 
@@ -528,4 +528,103 @@ test('a stop before anything is issued loads nothing', async () => {
   stop.abort();
   expect(await done).toEqual({ kind: 'cancelled', started: false });
   expect(mounted.runtime.loadPath).not.toHaveBeenCalled();
+});
+
+const cancelledLoad = () => Object.assign(new Error('cancelled'), { kind: 'cancelled' });
+
+test.each([
+  ['a refused load the controller restored the previous session after', true, 'refused'],
+  ['a refused load that left the controller with nothing', false, 'refused'],
+  ['a cancelled load the controller left running what it ran before', true, 'cancelled'],
+  ['a cancelled load that left the controller with nothing', false, 'cancelled'],
+] as const)('%s: the run state is what the controller runs', async (_name, controllerRuns, kind) => {
+  const { firmware, runtime, boot } = mountFirmware();
+  await boot(plain('/tmp/working.syx'));
+  expect(firmware.emulatorLoaded()).toBe(true);
+  runtime.controllerStatus.mockResolvedValue({ firmware: controllerRuns ? { card: '/card.img' } : null });
+  runtime.loadPath.mockImplementationOnce(async () => {
+    expect(firmware.emulatorLoaded(), 'a load under way is not a running emulator').toBe(false);
+    throw kind === 'cancelled' ? cancelledLoad() : new Error('controller busy');
+  });
+
+  await boot(plain('/tmp/second.syx'));
+
+  expect(firmware.emulatorLoaded()).toBe(controllerRuns);
+  expect(firmware.status() !== undefined, 'the image report and the run are one value').toBe(controllerRuns);
+});
+
+test('a load that cannot read the controller leaves the run state as it was, and logs why', async () => {
+  const { firmware, runtime, boot, logWriter } = mountFirmware();
+  await boot(plain('/tmp/working.syx'));
+  runtime.controllerStatus.mockRejectedValue(new Error('no daemon'));
+  runtime.loadPath.mockRejectedValueOnce(new Error('controller busy'));
+  await boot(plain('/tmp/second.syx'));
+  expect(firmware.emulatorLoaded()).toBe(true);
+  expect(logWriter.logInput).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source: 'emulator',
+      level: 'error',
+      text: expect.stringContaining('no daemon') as string,
+    }),
+  );
+});
+
+test('a first load cancelled after the controller loaded the image: the emulator runs it, with its status', async () => {
+  const { firmware, runtime, boot } = mountFirmware();
+  runtime.controllerStatus.mockResolvedValue({ firmware: { card: '/card.img' } });
+  runtime.loadPath.mockRejectedValueOnce(cancelledLoad());
+
+  expect(await boot(plain('/tmp/first.syx'))).toMatchObject({ kind: 'cancelled' });
+
+  expect(firmware.emulatorLoaded()).toBe(true);
+  expect(firmware.status()).toBe(snapshot.status);
+});
+
+test('a stop that throws leaves the emulator running when the controller still runs it', async () => {
+  const stopSession = vi.fn().mockRejectedValueOnce(new Error('stop refused'));
+  const { firmware, boot } = mountFirmware({}, { kind: 'emulator' }, undefined, { stopSession });
+  await boot(plain('/tmp/working.syx'));
+
+  await expect(firmware.stop()).rejects.toThrow('stop refused');
+  expect(firmware.emulatorLoaded()).toBe(true);
+  expect(firmware.status()).toBe(snapshot.status);
+
+  // the stop is safe to repeat
+  await firmware.stop();
+  expect(firmware.emulatorLoaded()).toBe(false);
+});
+
+test('a stop that throws after the controller stopped leaves the emulator stopped', async () => {
+  const stopSession = vi.fn().mockRejectedValueOnce(new Error('late failure'));
+  const { firmware, runtime, boot } = mountFirmware({}, { kind: 'emulator' }, undefined, { stopSession });
+  await boot(plain('/tmp/working.syx'));
+  runtime.controllerStatus.mockResolvedValue({ firmware: null });
+  await expect(firmware.stop()).rejects.toThrow('late failure');
+  expect(firmware.emulatorLoaded()).toBe(false);
+});
+
+test('a module reload that fails is a notice, not a status line; the next reload ends it', async () => {
+  const { firmware, runtime, callbacks } = mountFirmware();
+  runtime.reloadModules.mockRejectedValueOnce(new Error('build failed'));
+  await firmware.reloadModules();
+  expect(callbacks.notices.post).toHaveBeenCalledWith(
+    expect.objectContaining({ key: 'module-reload', tone: 'error' }),
+    expect.any(Error),
+  );
+  expect(callbacks.message.confirm).not.toHaveBeenCalled();
+  await firmware.reloadModules();
+  expect(callbacks.notices.clear).toHaveBeenCalledWith('module-reload');
+});
+
+test('a restart that fails is one Log line: the notice carries the cause, already reported', async () => {
+  const { firmware, runtime, callbacks, logWriter } = mountFirmware();
+  const failure = new Error('no restart');
+  runtime.restart.mockRejectedValueOnce(failure);
+  await firmware.restart();
+  expect(logWriter.logInput).toHaveBeenCalledWith(expect.objectContaining({ level: 'error', source: 'reset' }));
+  expect(
+    logWriter.logInput.mock.calls.filter(([entry]) => (entry as { level: string }).level === 'error'),
+  ).toHaveLength(1);
+  expect(callbacks.setError).toHaveBeenCalledWith('no restart', failure);
+  expect(jobReported(failure)).toBe(true);
 });

@@ -10,7 +10,7 @@ static void browser_list_contract(const dk_canvas *c)
         {"A:003", "THREE", "HAT", 0, 0, 0}, {"A:004", "FOUR", "TOM", 0, 0, 0},
         {"A:005", "FIVE", "CLAP", 0, 0, 0}, {"A:006", "SIX", "RIDE", 0, 0, 0},
         {"A:007", "SEVEN", "BASS", 0, 0, 0}};
-    const dk_browser_view view = {items, 7, 0, 0, 0};
+    dk_browser_view view = dk_browser_view_make(items, 7);
     dk_browser_list_draw(c, &view, 0);
 }
 

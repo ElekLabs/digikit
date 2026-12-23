@@ -42,6 +42,7 @@ export default function DockPane(props: {
           class="dock-button"
           title={props.canSplit ? 'Close the dock' : 'Close this pane'}
           aria-label={props.canSplit ? 'Close the dock' : 'Close this pane'}
+          data-shortcut={props.canSplit ? 'instruments' : undefined}
           onClick={props.onClose}
         >
           ×

@@ -21,7 +21,6 @@
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .menu-row",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .menu-row #2",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .menu-row #3",
-    "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .notices",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .screen-enlarge",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .screen-enlarge #2",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .screen-enlarge #3",

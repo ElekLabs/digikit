@@ -2,6 +2,7 @@
 //! Run through `mise run stories:check` and `stories:update` (packages/dkstories/README.md), which supplies the glyph set and the font metrics.
 mod c_glyph;
 mod canvas_c;
+mod focus_host;
 mod font;
 mod glyph_set;
 mod image;

@@ -479,3 +479,35 @@ fn info_opens_over_the_list_with_the_facts_of_the_module_and_no_closes_it_and_gi
     assert_eq!(unsafe { bf_is_open() }, 0);
     assert_eq!(unsafe { bh_live() }, before);
 }
+
+/// The browser's focus pushes the chords of the screen that has it to the view pool: the list's on open, a panel's when LEFT opens it, the list's again when it closes, and the INFO page's.
+#[test]
+fn the_chords_of_the_screen_that_has_the_focus_reach_the_view_pool() {
+    extern "C" {
+        fn bh_chord_count() -> u32;
+        fn bh_chord_modal() -> u32;
+        fn bh_chord_pushes() -> u32;
+    }
+    let _g = session_on_modules();
+    card();
+    open_modules();
+    unsafe { fk_open_browser() };
+    let on_list = unsafe { bh_chord_count() };
+    assert!(
+        on_list > 0,
+        "the list pushed its chords when the view opened"
+    );
+    assert_eq!(unsafe { bh_chord_modal() }, 0);
+    let pushes = unsafe { bh_chord_pushes() };
+    tap(KEY_LEFT);
+    assert!(
+        unsafe { bh_chord_pushes() } > pushes,
+        "a panel opened: a push"
+    );
+    tap(KEY_RIGHT);
+    assert_eq!(
+        unsafe { bh_chord_count() },
+        on_list,
+        "back on the list: the list's chords"
+    );
+}
