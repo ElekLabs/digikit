@@ -69,6 +69,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
 
     /// `new` with `extra` applied to the core after the fixture's image, before the service's first `remove` and settle.
     pub fn with_image(f: &'f Fixture, extra: impl FnOnce(&mut FakeCore)) -> Self {
+        assert_locked("a Lifecycle started");
         // a core starts with the service's row tables as linked (zero), as it starts with a zero `DspState`
         (f.rows.reset)();
         let mut core = FakeCore::new();
