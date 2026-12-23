@@ -20,3 +20,7 @@ overrides:
   # solid-js 1.9 -> seroval ~1.5 (seroval < 1.6.10 is vulnerable)
   seroval: ^1.6.10
   seroval-plugins: ^1.6.10
+  # @astrojs/check -> astro2tsx runs @emnapi/core 1.x; its peer @emnapi/runtime must be 1.x too. pnpm otherwise takes the 2.0 beta of rolldown's
+  # wasm binding, @astrojs/check then fails to load, and `astro check` waits on an install prompt.
+  '@emnapi/core': ^1.11.3
+  '@emnapi/runtime': ^1.11.3
