@@ -11,7 +11,7 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { playBars } from '@digi/regression/runtime/sequencer-song.ts';
-import { guestByte, hasTrig, isMuted, patternFlags } from '@digi/regression/runtime/pattern-flags.ts';
+import { guestByte, hasTrig, isMuted, patternFlags, selectTrackFreeAt } from '@digi/regression/runtime/pattern-flags.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
@@ -101,6 +101,7 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     const key = (k: number) => ledValue(led(`TRIG ${k}`));
 
     // grid recording: trigs on steps 0 and 4 by the panel; the track they land in is the selected one
+    await selectTrackFreeAt(rt, h.device, [0, 4]);
     const before = Array.from({ length: 12 }, () => [] as number[]);
     for (let t = 0; t < 12; t++) before[t] = await flags(rt, t);
     await rt.ui.tap('RECORD', { until: { state: () => ledValue(led('RECORD')), done: (v) => v !== OFF, what: 'RECORD lit' } });

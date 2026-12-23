@@ -41,7 +41,6 @@ cardRigs('mantra: Freeze', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE
     // the grid: a trig on each of the 16 steps of track 1, in a pattern 16 steps long; each tap ends when the key's LED shows it
     const ledValue = async (name: string): Promise<number> => parseInt((await rt.session.leds()).leds.slice(2 * panelLedIndex(h.device, name), 2 * panelLedIndex(h.device, name) + 2), 16);
     const lit = (name: string, on: boolean) => ({ state: () => ledValue(name), done: (v: number) => (v !== OFF) === on, what: `${name} ${on ? 'lit' : 'dark'}` });
-    await setPatternLength(rt, h.device, STEPS);
     await rt.ui.tap('RECORD', { until: lit('RECORD', true) });
     // the panel's trig lands in the selected track, which is not track 1 on every device (the Syntakt's is another): the track is the one whose step 0 changed
     const first = async (): Promise<boolean[]> => {
@@ -52,6 +51,8 @@ cardRigs('mantra: Freeze', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE
     const before = await first();
     let track = -1;
     await rt.ui.tap('TRIG 1', { until: { state: async () => (await first()).findIndex((on, t) => on !== before[t]), done: (t) => (track = t) >= 0, what: 'a trig toggled by the panel on one track', ...WITHIN } });
+    // the track the panel's trig landed in plays 16 steps (a mode where each track has its own length, the Syntakt's, takes the word of that track: its default is 64 on track 1)
+    await setPatternLength(rt, h.device, STEPS, track);
     const flags = () => patternFlags(rt, h.device, track, undefined, STEPS);
     // a device's default pattern can hold trigs of its own (the Syntakt's), and a key press on one clears it: only the steps without a trig are pressed, each waiting on its flag word
     for (let s = 1; s <= PLACED; s++) {

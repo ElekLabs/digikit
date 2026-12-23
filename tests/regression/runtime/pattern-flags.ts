@@ -9,6 +9,11 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
  */
 const PATTERN_PTR = 'cf.sequencer.value.pattern_ptr';
 const RECORD_SIZE = 'cf.sequencer.value.track_record_size';
+const PROJECT_PTR = 'cf.project.value.project_ptr';
+/** The project's settings value record: the settings are at the project + 0x30, the record at settings + 0x10, the selected track (0 based) is the word at record + 8 (finding 212). */
+const SETTINGS = 0x30;
+const RECORD = 0x10;
+const SELECTED_TRACK = 8;
 
 /** The byte at `addr` of guest memory. */
 export const guestByte = async (rt: TestRuntime, addr: number): Promise<number> =>
@@ -34,3 +39,36 @@ export async function patternFlags(
 export const hasTrig = (w: number): boolean => (w & 1) === 1;
 /** The step carries a muted trig. */
 export const isMuted = (w: number): boolean => hasTrig(w) && (w & 0x780) === 0 && (w & 0x7800) === 0x7800;
+
+/** The selected track (0 based), read from the project's settings record in guest memory. */
+export async function selectedTrack(rt: TestRuntime, device: Device): Promise<number> {
+  const project = await word(rt.session, portAnchorAddress(device, FIRMWARE[device], PROJECT_PTR));
+  return word(rt.session, (await word(rt.session, project + SETTINGS + RECORD)) + SELECTED_TRACK);
+}
+
+/**
+ * Select the first of the first `tracks` tracks whose steps `steps` (0 based) hold no trig, with TRK + its trig key, and return it (0 based). A panel trig press toggles, and a device's default pattern holds
+ * trigs of its own (the Syntakt's track 1 has them on steps 0 and 3), so a test that places trigs on chosen steps selects the track it uses itself and does not rely on the track the boot starts on.
+ */
+export async function selectTrackFreeAt(
+  rt: TestRuntime,
+  device: Device,
+  steps: number[],
+  tracks = 12,
+): Promise<number> {
+  const last = Math.max(...steps) + 1;
+  for (let track = 0; track < tracks; track++) {
+    const words = await patternFlags(rt, device, track, undefined, last);
+    if (steps.some((s) => hasTrig(words[s]!))) continue;
+    await rt.ui.tap(`TRIG ${track + 1}`, {
+      until: {
+        state: () => selectedTrack(rt, device),
+        done: (now) => now === track,
+        what: `track ${track + 1} selected`,
+      },
+      held: 'TRK',
+    });
+    return track;
+  }
+  throw new Error(`no track of the first ${tracks} is free at steps ${steps.join(', ')}`);
+}
