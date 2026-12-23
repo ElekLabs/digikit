@@ -1,7 +1,7 @@
 /* core/ui-components: the sample view (<dk/sample/view.h>): the waveform of a sample region drawn from overview peaks or windowed columns, the viewport arithmetic and the play mark.
    Linked into the system package and compiled by the host tests; the header keeps the types and the declarations. */
 #include <stdint.h>
-#include <dk/page/page.h>
+#include <dk/platform/canvas.h>
 #include <dk/sample/pool.h>
 #include <dk/sample/view.h>
 

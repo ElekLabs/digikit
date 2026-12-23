@@ -6,7 +6,7 @@
    file. This header keeps the types, the constant and the declarations. */
 #ifndef DK_SAMPLE_VIEW_H
 #define DK_SAMPLE_VIEW_H
-#include <dk/page/page.h>
+#include <dk/platform/canvas.h>
 #include <dk/sample/pool.h>
 
 #define DK_SAMPLE_ZOOM_ONE 256u /* Q8 zoom: 256 = 1x, no upper limit */
