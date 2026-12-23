@@ -1638,8 +1638,8 @@ fn an_effect_loads_with_the_fx_service_file() {
 }
 
 /// No image point holds a table for the fx service (RC4-2): the patched image of every set has no `fxpages_info`, only the `rows_info` the service finds its parameter blocks in (the
-/// blocks themselves: `tests/rows.rs` of patchkit against the device files, `tests/table.rs` of the service), and the service file starts over it from its own device facts and loads an
-/// effect (the facts of each device: `tests/table.rs` of the service).
+/// blocks themselves: `tests/rows.rs` of patchkit against the device files, `tests/bound_table.rs` of the service), and the service file starts over it from its own device facts and loads an
+/// effect (the facts of each device: `tests/bound_table.rs` of the service).
 #[test]
 fn the_fx_service_file_loads_over_an_image_with_no_effect_pages_point() {
     let _g = clean();

@@ -1,14 +1,16 @@
 //! The builder calls of the effects and their commit over a `FakeCore`: the collection, its refusals, the lowering to the effect records of the `register` section (and the
 //! effects' lines of `tests/fixtures/records/lowered.golden`, recorded before the collect moved into the services) and the passes of `Records::commit`. Each test makes its own
 //! owner or builder: the collection is not shared.
+mod claimed;
+use claimed::claim_row;
 use core::mem::{align_of, size_of};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::Records;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
 use dkrt_sdk::*;
-use dkrt_svc_fx::builder::*;
+use dkrt_svc_fx::declared::*;
 use dkrt_svc_fx::fx::Fx;
-use dkrt_svc_fx::fxpage::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
+use dkrt_svc_fx::image::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{load_scratch, FakeCore};
 use std::boxed::Box;
@@ -271,12 +273,11 @@ const FIRST_ROW: u32 = 6;
 /// A core whose `dynfx_info` says the effect table starts at row `FIRST_ROW`, with effect row 1 claimed by module record `REC` (the row the effect of ordinal 0 declares to).
 fn core() -> (MutexGuard<'static, ()>, FakeCore, Fx) {
     let rows_lock = locked();
-    dkrt_svc_fx::rows::reset();
     let mut core = FakeCore::new();
     core.set_dynfx(FIRST_ROW, 4);
-    let d = dkrt_svc_fx::rows::frows();
-    d.fx_owner[1] = REC as u8 + 1;
-    (rows_lock, core, Fx::new())
+    let mut fx = Fx::new();
+    claim_row(&mut fx, &core, REC, 1);
+    (rows_lock, core, fx)
 }
 
 fn commit(
@@ -349,15 +350,14 @@ fn the_commit_measures_then_writes_and_declares_the_effects_row() {
         (SERVICE_EFFECT, KIND_EFFECT << 16 | LEN_EFFECT)
     );
     // nothing of the DSP row is declared before the declare pass (the walker's check comes in between)
-    assert_eq!(dkrt_svc_fx::rows::frows().fx_flags[1], 0);
+    assert_eq!(fx.dsp().flags(1), 0);
     assert_eq!(
         commit(&mut fx, &core, REC, commit_phase::DECLARE, &k, &mut out),
         Ok(())
     );
     // the effect's DSP row has the route flags and the knob default of the builder calls
-    let d = dkrt_svc_fx::rows::frows();
     assert_eq!(
-        (d.fx_flags[1], f32::from_bits(d.fx_par[1][0])),
+        (fx.dsp().flags(1), f32::from_bits(fx.dsp().par(1)[0])),
         (0b101, 0.5)
     );
 }

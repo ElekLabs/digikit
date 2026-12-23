@@ -24,7 +24,10 @@ impl StoryCells {
                 value: c.value,
                 curve: curve_of_feel(c.feel).unwrap_or_else(|| {
                     // a stock role needs the device files' feel tables, which a story does not carry: a script that names one is wrong, loudly
-                    panic!("a story cell has the feel {:#x}: only the digikit feels", c.feel)
+                    panic!(
+                        "a story cell has the feel {:#x}: only the digikit feels",
+                        c.feel
+                    )
                 }),
             })
             .collect();

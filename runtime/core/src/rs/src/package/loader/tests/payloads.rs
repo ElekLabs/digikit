@@ -13,7 +13,7 @@ const OWNER: &str = "payload-owner";
 const ABSOLUTE: u32 = 0x8000_0000;
 
 /// A module file whose header table has `needs` and the payload items `items` (`offset` relative to `blob`, which follows the table, unless it is `ABSOLUTE` or more).
-fn payload_file(needs: &[Need], items: &[Payload], blob: &[u8]) -> Vec<u8> {
+pub(super) fn payload_file(needs: &[Need], items: &[Payload], blob: &[u8]) -> Vec<u8> {
     let mut v = module_file();
     v.truncate(v.len() - 8);
     let at = v.len();
@@ -46,7 +46,7 @@ fn payload_file(needs: &[Need], items: &[Payload], blob: &[u8]) -> Vec<u8> {
     v
 }
 
-fn owner_need(hard: bool) -> Need {
+pub(super) fn owner_need(hard: bool) -> Need {
     Need {
         service: name_hash(OWNER),
         min_version: 0,
@@ -54,7 +54,7 @@ fn owner_need(hard: bool) -> Need {
     }
 }
 
-fn item(kind: u16, offset: u32, bytes: u32) -> Payload {
+pub(super) fn item(kind: u16, offset: u32, bytes: u32) -> Payload {
     Payload {
         service: name_hash(OWNER),
         kind,

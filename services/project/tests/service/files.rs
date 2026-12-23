@@ -1,6 +1,6 @@
 //! Files and paths of the fake store.
 use dkrt_svc_project::dkp::{self, Image};
-use dkrt_svc_project::name;
+use dkrt_svc_project::store_name;
 
 pub(crate) const DEV: u16 = 0x1234;
 pub(crate) const OWNER: &[u8] = b"test/owner";
@@ -31,5 +31,5 @@ pub(crate) fn file_bytes(
 }
 
 pub(crate) fn path(slot: u32, name: &[u8]) -> Vec<u8> {
-    name::file_path(slot, &n16(name)).as_bytes().to_vec()
+    store_name::file_path(slot, &n16(name)).as_bytes().to_vec()
 }

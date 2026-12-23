@@ -3,30 +3,30 @@
 //
 //   - the ast-grep rules of tools/lint/arch/rules (no static mut, no device cfg, no default method in a Facet, ...), and the two oxlint limits of
 //     tools/lint/arch/oxlintrc.json (6 arguments, 800 lines of code): each finding is a case `file: rule`;
-//   - the cases that are still in the code are counted per file and rule in config/arch-rules-baseline.json. The count only goes down:
-//     tools/lint/ratchet.mjs compares the baseline with its version at the merge-base, so neither `--write` nor an edit raises one, and a new case
-//     in a file cannot hide behind a fixed one of another file or rule. A file with more cases of a rule than the baseline allows fails and names
-//     the lines; a count that fell asks for the baseline to shrink (`node tools/lint/arch-rules.mjs --write`);
+//   - the cases that are still in the code are counted per file and rule in config/arch-rules-baseline.json (the files are for reporting). The
+//     total of each rule only goes down: the baseline is compared with its version at the merge-base, so neither `--write` nor an edit raises one, and
+//     a new case cannot hide behind a fixed one of another rule. Moving or splitting a file keeps its cases' total, so it passes. A rule with more
+//     cases than the baseline allows fails; a total that fell asks for the baseline to shrink (`node tools/lint/arch-rules.mjs --write`);
 //   - only git-tracked files count (as in CI), so a scratch file cannot fail or pass a check;
 //   - every member of the Cargo workspace opts in to `[workspace.lints]` with `[lints] workspace = true`;
 //   - each ast-grep rule has an example that fails and one that passes (`ast-grep test`, tools/lint/arch/rule-tests).
 //
 //   node tools/lint/arch-rules.mjs                 the whole check (what the `arch-rules` Nx target runs)
-//   node tools/lint/arch-rules.mjs --write         shrink the baseline to what the code has now (refuses a case the merge-base baseline lacks)
+//   node tools/lint/arch-rules.mjs --write         shrink the baseline to what the code has now (refuses a rule above its merge-base total)
 //   node tools/lint/arch-rules.mjs --files F...    the pre-commit form: the rules over the given files, judged against the baseline
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspaceMembers } from '../nx/cargo-members.mjs';
-import { fallen, growth, risen, shrunk, tally } from './ratchet.mjs';
+import { tally, textAtMergeBase } from './ratchet.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const REL = 'config/arch-rules-baseline.json';
 const SGCONFIG = 'tools/lint/arch/sgconfig.yml';
 const OXLINTRC = 'tools/lint/arch/oxlintrc.json';
 const COMMENT =
-  'Ratchet: cases of the architecture rules that are still in the code, counted per `file: rule` (tools/lint/arch-rules.mjs, docs/ENGINEERING.md "What checks each rule"). It only shrinks: a count falls when its cases are fixed, none rises and no entry joins; `node tools/lint/arch-rules.mjs --write` regenerates it.';
+  'Ratchet: cases of the architecture rules that are still in the code, counted per `file: rule` (tools/lint/arch-rules.mjs, docs/ENGINEERING.md "What checks each rule"). The total of each rule only shrinks: it falls when cases are fixed and none rises (a case may move between files); `node tools/lint/arch-rules.mjs --write` regenerates it.';
 // what the oxlint limits do not apply to: tests, and the kits whose job is to pin a device or a rig
 const OXLINT_IGNORES = [
   '**/node_modules/**',
@@ -99,22 +99,60 @@ export const crateProblems = (workspaceRoot = root) =>
         `${m}/Cargo.toml: add \`[lints]\` with \`workspace = true\`: the lints of the architecture rules are set once in the root manifest`,
     );
 
-/** The baseline as one entry per case (`file: rule #n`), the form the shared ratchet compares. */
-const pick = (json) =>
-  Object.entries(json.cases).flatMap(([key, n]) => Array.from({ length: n }, (_, i) => `${key} #${i + 1}`));
+/** The rule of a `file: rule` key. */
+const ruleOf = (key) => key.slice(key.lastIndexOf(': ') + 2);
+const fileOf = (key) => key.slice(0, key.lastIndexOf(': '));
 
-/** The problems of a set of cases against the baseline counts: a key above its count fails and names its lines. */
-export const caseProblems = (cases, allowed) => {
-  const lines = new Map();
-  for (const c of cases)
-    lines.set(
-      c.key,
-      [...(lines.get(c.key) ?? []), c.line].toSorted((a, b) => a - b),
-    );
-  const now = tally(cases.map((c) => c.key));
-  return risen(now, allowed).map(
-    (key) =>
-      `${key}: ${now[key]} cases, the baseline allows ${allowed[key] ?? 0} (lines ${lines.get(key).join(', ')}): ${cases.find((c) => c.key === key).message}`,
+/** Counts per `file: rule` summed per rule: the number the ratchet decides on (a split moves cases between files, not between rules). */
+export const ruleTotals = (counts, keep = () => true) => {
+  const out = {};
+  for (const [key, n] of Object.entries(counts)) if (keep(key)) out[ruleOf(key)] = (out[ruleOf(key)] ?? 0) + n;
+  return out;
+};
+
+/** The rules whose total in `now` is above the one in `allowed` (a rule `allowed` lacks allows 0). */
+const rulesAbove = (now, allowed) => Object.keys(now).filter((r) => now[r] > (allowed[r] ?? 0));
+
+/**
+ * The problems of the whole run, decided per rule: the code may not have more cases of a rule than the baseline allows, the baseline may not hold
+ * more than the merge-base one (`was`, undefined when it is new), and a rule whose total fell asks for the baseline to shrink. Which file holds a
+ * case does not matter: moving or splitting a file keeps the total.
+ */
+export const ratchetProblems = (found, allowed, was) => {
+  const now = ruleTotals(found);
+  const have = ruleTotals(allowed);
+  const before = was === undefined ? undefined : ruleTotals(was);
+  return [
+    ...(before === undefined
+      ? []
+      : rulesAbove(have, before).map(
+          (r) =>
+            `${r}: the baseline holds ${have[r]} cases, the merge-base ${before[r] ?? 0}; the baseline only shrinks`,
+        )),
+    ...rulesAbove(now, have).map((r) => `${r}: ${now[r]} cases, the baseline allows ${have[r] ?? 0}`),
+    ...Object.keys(have)
+      .filter((r) => (now[r] ?? 0) < have[r])
+      .map(
+        (r) =>
+          `${r}: ${now[r] ?? 0} cases, the baseline holds ${have[r]}: fixed, so shrink it (node tools/lint/arch-rules.mjs --write)`,
+      ),
+  ];
+};
+
+/** The rules `--write` may not record: more cases than the merge-base baseline has (`was` undefined: the baseline that introduces the ratchet). */
+export const writeRefusals = (found, was) => (was === undefined ? [] : rulesAbove(ruleTotals(found), ruleTotals(was)));
+
+/** The pre-commit form: per rule, the cases in the given files against what the baseline holds for those same files (a split keeps the sum). */
+export const caseProblems = (cases, allowed, files) => {
+  const inFiles = (key) => files.includes(fileOf(key));
+  const now = ruleTotals(tally(cases.map((c) => c.key)), inFiles);
+  const have = ruleTotals(allowed, inFiles);
+  return rulesAbove(now, have).map(
+    (r) =>
+      `${r}: ${now[r]} cases in these files, the baseline allows ${have[r] ?? 0} (${cases
+        .filter((c) => ruleOf(c.key) === r)
+        .map((c) => `${fileOf(c.key)}:${c.line}`)
+        .join(', ')})`,
   );
 };
 
@@ -127,40 +165,29 @@ const main = (argv) => {
     // oxlint given no file lints the whole repo: with no TS/JS staged it does not run
     const scripts = files.filter((f) => /\.(m?[jt]sx?)$/.test(f));
     const cases = [...astGrepCases(files), ...(scripts.length > 0 ? oxlintCases(scripts) : [])];
-    const problems = caseProblems(cases, baseline());
+    const problems = caseProblems(cases, baseline(), files);
     for (const p of problems) console.error(`  ${p}`);
     process.exit(problems.length > 0 ? 1 : 0);
   }
   const cases = [...astGrepCases(), ...oxlintCases()];
   const now = tally(cases.map((c) => c.key));
   if (argv.includes('--write')) {
-    const found = Object.entries(now).flatMap(([key, n]) => Array.from({ length: n }, (_, i) => `${key} #${i + 1}`));
-    const { keep, refused } = shrunk(root, REL, pick, found);
+    const text = textAtMergeBase(root, REL);
+    const refused = writeRefusals(now, text === undefined ? undefined : JSON.parse(text).cases);
     if (refused.length > 0) {
       process.stderr.write(
-        `not at the merge-base, so not recorded (fix the case):\n${refused.map((x) => `  ${x}`).join('\n')}\n`,
+        `more cases than at the merge-base, so not recorded (fix the case):\n${refused.map((x) => `  ${x}`).join('\n')}\n`,
       );
       process.exit(1);
     }
-    const counts = Object.fromEntries(
-      Object.entries(tally(keep.map((e) => e.slice(0, e.lastIndexOf(' #'))))).toSorted(([a], [b]) =>
-        a.localeCompare(b),
-      ),
-    );
+    const counts = Object.fromEntries(Object.entries(now).toSorted(([a], [b]) => a.localeCompare(b)));
     writeFileSync(join(root, REL), `${JSON.stringify({ _comment: COMMENT, cases: counts }, null, 1)}\n`);
     return;
   }
-  const allowed = baseline();
+  const text = textAtMergeBase(root, REL);
   const problems = [
     ...crateProblems(),
-    ...growth(root, REL, pick).map(
-      (x) => `${x}: in the architecture baseline but not at the merge-base; the baseline only shrinks`,
-    ),
-    ...caseProblems(cases, allowed),
-    ...fallen(now, allowed).map(
-      (key) =>
-        `${key}: ${now[key] ?? 0} cases, the baseline holds ${allowed[key]}: fixed, so shrink it (node tools/lint/arch-rules.mjs --write)`,
-    ),
+    ...ratchetProblems(now, baseline(), text === undefined ? undefined : JSON.parse(text).cases),
   ];
   const test = run('ast-grep', ['test', '-c', SGCONFIG]);
   if (test.status !== 0)
