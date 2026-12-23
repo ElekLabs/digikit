@@ -102,13 +102,6 @@ impl DeviceRecord for Record<'_> {
         self.entries.borrow_mut().insert(text(key), value.to_vec());
         0
     }
-    unsafe fn remove(&self, key: &[u8]) -> i32 {
-        self.calls
-            .borrow_mut()
-            .push(std::format!("record.remove {}", text(key)));
-        self.entries.borrow_mut().remove(&text(key));
-        0
-    }
     unsafe fn module_client(&self) -> i32 {
         3
     }
@@ -227,7 +220,7 @@ fn a_device_write_goes_to_the_record_alone_under_the_stored_key() {
 }
 
 #[test]
-fn a_service_has_no_project_scope_and_no_device_remove_here() {
+fn a_service_has_no_project_scope() {
     with(Project::Open, None, |s, calls| unsafe {
         let mut out = [0u8; 4];
         assert_eq!(s.put(Scope::Project, S, b"k", b"v"), Err(Refusal::Scope));
@@ -236,22 +229,18 @@ fn a_service_has_no_project_scope_and_no_device_remove_here() {
             s.get_from(Scope::Project, S, b"k", &mut out),
             Err(Refusal::Scope)
         );
-        assert_eq!(s.remove(Scope::Device, S, b"k"), Err(Refusal::Scope));
         assert!(calls.borrow().is_empty());
     });
 }
 
 #[test]
-fn a_device_remove_of_a_module_goes_to_the_record() {
+fn a_device_remove_is_refused_for_every_owner() {
     with(Project::Open, None, |s, calls| unsafe {
-        assert_eq!(s.remove(Scope::Device, M, b"k"), Ok(()));
-        assert_eq!(*calls.borrow(), ["record.remove test/m/k"]);
+        for owner in [M, S, Owner::bindings()] {
+            assert_eq!(s.remove(Scope::Device, owner, b"k"), Err(Refusal::Scope));
+        }
+        assert!(calls.borrow().is_empty());
     });
-    assert_eq!(
-        unsafe { ResidentRecord.remove(b"test/m/k") },
-        dkrt_sdk::proto::E_SET_SCOPE,
-        "the resident core has no such entry before the Phase 5 flash"
-    );
 }
 
 #[test]

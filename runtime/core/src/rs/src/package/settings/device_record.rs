@@ -2,7 +2,6 @@
 //! `package::settings`), so no other code can save to the card.
 use super::DeviceRecord;
 use crate::package::resident::table;
-use dkrt_sdk::proto::E_SET_SCOPE;
 
 /// The record the resident core keeps (8 KiB, written to the card two seconds after the last change).
 #[derive(Clone, Copy)]
@@ -25,12 +24,6 @@ impl DeviceRecord for ResidentRecord {
             value.as_ptr(),
             value.len() as u32,
         )
-    }
-
-    /// The resident table has no remove that leaves the project layer alone (`module_remove` also removes the project's key): the device-scope remove waits for the
-    /// Phase 5 flash.
-    unsafe fn remove(&self, _key: &[u8]) -> i32 {
-        E_SET_SCOPE
     }
 
     unsafe fn module_client(&self) -> i32 {

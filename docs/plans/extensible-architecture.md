@@ -730,7 +730,7 @@ Three more probes need the emulator. Each runs just before the phase that depend
 2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same. *2b-1 built:* the module calls (`dk_settings_get`, `put_with_card_copy`, `remove_with_card_copy`), the workbench edits, the `CoreApi` settings calls and the capacity read. Host tests recorded the record bytes, the layer calls and the save timing of each caller first and pass unchanged. *2b-2:* the services' own calls (`fx`, `machines`, `lfo`) name their `Owner` and scope.
 3. Remove the paths it replaces from `CoreApi`. *2b-2.*
 
-*Open in 2b-1:* the resident table has no remove that leaves the project layer alone (`module_remove` also removes the project's key), so `remove(Device)` answers `E_SET_SCOPE` until the Phase 5 flash. The bindings' keys are spelled like a module's with the id `~b` (no `/` in the key part): the shared binding list names its keys to fit that.
+*Open in 2b-1:* the resident table has no remove that leaves the project layer alone (`module_remove` also removes the project's key), so `Settings::remove` in the device scope answers `E_SET_SCOPE` for every owner until the Phase 5 flash, and the device port has no remove. The bindings' keys are spelled like a module's with the id `~b` (no `/` in the key part): the shared binding list names its keys to fit that.
 
 *Proof:* host tests that record where each caller saves today, then pass unchanged, and tests for each scope with and without a project. One device run that saves, switches project and reloads.
 

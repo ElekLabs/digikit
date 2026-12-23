@@ -41,8 +41,6 @@ pub(crate) trait ProjectLayer {
 pub(crate) trait DeviceRecord {
     unsafe fn get(&self, key: &[u8], out: &mut [u8]) -> i32;
     unsafe fn put(&self, key: &[u8], value: &[u8]) -> i32;
-    /// Remove the stored key and nothing else.
-    unsafe fn remove(&self, key: &[u8]) -> i32;
     /// The handle of the module that runs its `init` (`dk_settings_open`).
     unsafe fn module_client(&self) -> i32;
     /// The module's write as the resident core runs it: the record is asked, the project layer takes the value, the record takes it.
@@ -139,26 +137,20 @@ impl<P: ProjectLayer, D: DeviceRecord> Settings<P, D> {
         }
     }
 
-    /// Remove `key` from one scope; a key that is not there is no refusal. Device: only for a module or the bindings, and until the Phase 5 flash the resident core has no
-    /// entry for it (`Refusal::Scope`).
+    /// Remove `key` from the project; a key that is not there is no refusal. `Scope::Device` is `Refusal::Scope` for every owner: the resident table has no remove that
+    /// leaves the project layer alone, and a new resident entry needs the Phase 5 flash.
     pub(crate) unsafe fn remove(
         &self,
         scope: Scope,
         owner: Owner,
         key: &[u8],
     ) -> Result<(), Refusal> {
-        if !owner.allows(scope) || (scope == Scope::Device && !owner.has_project_scope()) {
+        let (Scope::Project, Some(id)) = (scope, owner.project_id()) else {
             return Err(Refusal::Scope);
-        }
-        let mut k = [0u8; KEY_MAX];
-        let n = stored(owner, key, &mut k)?;
-        match (scope, owner.project_id()) {
-            (Scope::Project, Some(id)) => {
-                self.project_loaded()?;
-                self.project_answer(self.project.remove(id, key))
-            }
-            _ => done(self.device.remove(&k[..n])),
-        }
+        };
+        stored(owner, key, &mut [0u8; KEY_MAX])?;
+        self.project_loaded()?;
+        self.project_answer(self.project.remove(id, key))
     }
 
     fn project_loaded(&self) -> Result<(), Refusal> {
