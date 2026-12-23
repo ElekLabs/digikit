@@ -35,7 +35,7 @@ export default function StatusBar(props: {
   remoteHealth?: Pick<DeviceHealth, 'cpu' | 'dsp'>;
   currentJob?: Job;
   jobCount: number;
-  reloadNote: string;
+  statusMessage: string;
   unreadErrors: number;
   /** The readings are buttons: they open the Performance instrument in the dock, on its Metrics view (the rate, the underruns) or on the utilization. */
   onShowPerformance(view: 'Utilization' | 'Metrics'): void;
@@ -145,9 +145,9 @@ export default function StatusBar(props: {
         <Show
           when={props.currentJob}
           fallback={
-            <Show when={props.isEmulator && props.reloadNote}>
-              <span class="muted" title={props.reloadNote}>
-                {props.reloadNote}
+            <Show when={props.statusMessage}>
+              <span class="muted" title={props.statusMessage}>
+                {props.statusMessage}
               </span>
             </Show>
           }

@@ -73,6 +73,8 @@ export const astGrepCases = (only = []) => {
 export const oxlintCases = (only = []) => {
   const args = ['-c', OXLINTRC, '-f', 'json', ...OXLINT_IGNORES.flatMap((p) => ['--ignore-pattern', p]), ...only];
   const done = run('oxlint', args);
+  // every given file matched an ignore pattern (a test file, a .d.ts): oxlint prints this line before its JSON and checks nothing
+  if (only.length > 0 && (done.stdout + done.stderr).includes('No files found to lint')) return [];
   let diagnostics;
   try {
     diagnostics = JSON.parse(done.stdout).diagnostics;

@@ -16,7 +16,10 @@
     "vite": "8.3.7",
     "vite-plugin-solid": "2.11.14",
     "vitest": "5.1.0",
-    "@types/node": "22.15.0"
+    "@types/node": "22.15.0",
+    "@types/pngjs": "6.0.5",
+    "pixelmatch": "7.1.0",
+    "pngjs": "7.0.0"
   },
   "dependencies": {
     "@digi/error-text": "workspace:*",

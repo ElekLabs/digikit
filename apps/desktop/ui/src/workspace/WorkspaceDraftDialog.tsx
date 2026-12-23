@@ -1,5 +1,5 @@
 // New Workspace: the choices of a draft workspace in a small modal dialog (the native <dialog>), not in the menu. The draft logic is the
-// workspace's; this only shows it, with the busy state and the error: the notice behind a modal dialog is inert.
+// workspace's; this only shows it, with the busy state and its own error line (a notice behind a modal dialog would be inert).
 import { For, Show, createEffect, createSignal, untrack } from 'solid-js';
 import { createPortList } from '@digi/workbench-core/ui/transfer/port-list.ts';
 import { targetLabel } from '@digi/workbench-core/transfer/target.ts';
@@ -107,6 +107,13 @@ export default function WorkspaceDraftDialog(props: { workspace: WorkspaceSessio
             Change…
           </button>
         </div>
+      </Show>
+      <Show when={s.draftError()}>
+        {(text) => (
+          <p class="workspace-error" role="alert">
+            {text()}
+          </p>
+        )}
       </Show>
       <Show when={s.busy()}>
         <div class="workspace-notice" role="status">
