@@ -10,7 +10,7 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
-import { playBars } from '@digi/regression/runtime/sequencer-song.ts';
+import { patternLength, playBars, setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
 import { guestByte, hasTrig, isMuted, patternFlags, selectTrackFreeAt } from '@digi/regression/runtime/pattern-flags.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
@@ -205,12 +205,9 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     expect((await bootInfo(rt.session, h.plan)).results.slice(0, 1), 'the fixture loads').toEqual([0]);
     const led = (name: string) => panelLedIndex(h.device, name);
     const ledValue = async (index: number): Promise<number> => parseInt((await rt.session.leds()).leds.slice(2 * index, 2 * index + 2), 16);
-    const pattern = await word(rt.session, at(PATTERN_PTR));
     // the length the track plays: the track's own word when the pattern mode byte is not 0 (the Syntakt's default), else the pattern's word
     const track = 1;
-    const own = (await byteAt(rt, pattern + at('cf.sequencer.value.pattern_mode_offset'))) !== 0;
-    const lengthAt = own ? pattern + track * at(RECORD_SIZE) + at('cf.sequencer.value.track_length_offset') : pattern + at('cf.sequencer.value.pattern_length_offset');
-    const lengthWas = (await byteAt(rt, lengthAt)) * 256 + (await byteAt(rt, lengthAt + 1));
+    const lengthWas = await patternLength(rt, h.device, track);
     const longest = MAX_STEPS[h.device] ?? 128;
     const all = Array.from({ length: longest }, (_, s) => s);
     await rt.ui.tap('PLAY', { until: { state: () => ledValue(led('PLAY')), done: (v) => v !== OFF, what: 'PLAY lit' } });
@@ -226,7 +223,7 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
           timings[`${name} ${n}`] = ms(r);
         }
       }
-      await rpc(rt.session, 'mem.cf.write', { addr: lengthAt, hex: longest.toString(16).padStart(4, '0') });
+      await setPatternLength(rt, h.device, longest, track);
       for (const [op, name] of [['set', 'set'], ['mute', 'mute']] as const) {
         const r = await serve(rt, 'e', track, { [op]: all });
         expect(r.edit, `${name} ${longest}`).toBe(0);
@@ -244,7 +241,7 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
       console.info(`trig-edit timings ms ${h.device} ${JSON.stringify(timings)}`);
       record(h.artifacts, 'sequencer-trig-edit-cost', { device: h.device, timings });
     } finally {
-      await rpc(rt.session, 'mem.cf.write', { addr: lengthAt, hex: lengthWas.toString(16).padStart(4, '0') });
+      await setPatternLength(rt, h.device, lengthWas, track);
     }
   });
 

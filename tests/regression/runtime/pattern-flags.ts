@@ -1,6 +1,6 @@
 import { word, type Device } from '@digi/test-support';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
+import { portAnchorAddress, soundTracks } from '@digi/regression/runtime/device-data.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
@@ -47,17 +47,12 @@ export async function selectedTrack(rt: TestRuntime, device: Device): Promise<nu
 }
 
 /**
- * Select the first of the first `tracks` tracks whose steps `steps` (0 based) hold no trig, with TRK + its trig key, and return it (0 based). A panel trig press toggles, and a device's default pattern holds
- * trigs of its own (the Syntakt's track 1 has them on steps 0 and 3), so a test that places trigs on chosen steps selects the track it uses itself and does not rely on the track the boot starts on.
+ * Select the first of the device's sound tracks (`[digikit] sound_tracks`: never a MIDI or analog track) whose steps `steps` (0 based) hold no trig, with TRK + its trig key, and return it (0 based). A panel trig press toggles, and a device's
+ * default pattern holds trigs of its own (the Syntakt's track 1 has them on steps 0 and 3), so a test that places trigs on chosen steps selects the track it uses itself and does not rely on the track the boot starts on.
  */
-export async function selectTrackFreeAt(
-  rt: TestRuntime,
-  device: Device,
-  steps: number[],
-  tracks = 12,
-): Promise<number> {
+export async function selectTrackFreeAt(rt: TestRuntime, device: Device, steps: number[]): Promise<number> {
   const last = Math.max(...steps) + 1;
-  for (let track = 0; track < tracks; track++) {
+  for (const track of soundTracks(device)) {
     const words = await patternFlags(rt, device, track, undefined, last);
     if (steps.some((s) => hasTrig(words[s]!))) continue;
     await rt.ui.tap(`TRIG ${track + 1}`, {
@@ -70,5 +65,5 @@ export async function selectTrackFreeAt(
     });
     return track;
   }
-  throw new Error(`no track of the first ${tracks} is free at steps ${steps.join(', ')}`);
+  throw new Error(`no sound track of ${device} is free at steps ${steps.join(', ')}`);
 }
