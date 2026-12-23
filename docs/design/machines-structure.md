@@ -78,7 +78,8 @@ Small, in this order. "Same bytes" means every built file is identical, so no de
 
 - `services/machines/src/apply.rs` sets the row's destination word itself, right after `lower_param_row`. Effect and send rows, `services/rows` and the flashed image do not change.
 - The value comes from the device profile: all LFOs of the device. No template decides it any more.
-- An LFO ignores a knob's declared range (the stock tick only clamps to 0..127). So the DSP code of each of our machines is read for knobs with a smaller range (sample slot, on/off, steps) and made to clamp where it does not; SHOT does already.
+- Values stay safe without new code: an LFO adds to the raw word and ignores the knob's range, but the voice adapter clamps every word to the machine's declared range before the machine reads it (`MODULE-AUTHORING.md`), and the Syntakt's voice host does too. Only ColdFire code that reads the live word itself (SHOT's drawing and sample picker) is checked.
+- Not scaled: the LFO's depth is in raw knob units, as for stock knobs. On a knob of 0 to 15 a full-depth LFO therefore sits at the ends most of the time. Scaling the depth to a knob's range would be ours to add, and is not part of this fix.
 - Tests: a host test that every knob kind on every device has the word; the SHOT case on the Digitakt II is enabled again; one Digitone II case with an on/off knob. Device run: the machine tests on both, listed first.
 
 PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. PRs 5 and 6 are built one on the other and share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any PR: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
