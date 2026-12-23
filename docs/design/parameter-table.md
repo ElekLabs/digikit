@@ -1,0 +1,77 @@
+# The parameter table (plan step 3d, second half)
+
+Status: design, for Em. Nothing is built. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
+
+## Decisions for Em
+
+1. **The tab of a made knob page shows the machine's short name.** On the Digitone II `pluck`'s tab changes from "PLUCK" to "PLK". Nothing else visible changes. Recommended.
+2. **Every module must be rebuilt.** The 18 builder calls go, so a module built with the old SDK is refused with a clear message. Both ways work side by side for two PRs, only so that our own modules move in between. Recommended while there are few modules.
+3. **We do not wait for the common module test suite.** The plan wanted its steps 0 to 4 first; they are not finished. The proof used instead: every module's rows are compared, old way against new way, before its builder calls are deleted. Recommended.
+4. **An LFO may move a parameter unless the module says no.** Recommended.
+
+## 1. Today
+
+A module describes its machine by calling functions in `init`: add a machine, add a page, add a parameter, set its glyph, set its range. 8 modules, 2 templates and about 31 test modules do this, `shot` with 21 calls beyond its parameters. Three things follow:
+
+- The order of the calls is the order of the DSP words, which only a comment says. Projects save by position, so swapping two calls silently gives saved values to the wrong knob.
+- Nothing outside the device can know a module's parameters without running it. The workbench, MIDI, snapshots and bindings all need that list.
+- `machines` and `fx` each carry a collection and a builder for it.
+
+## 2. After
+
+```c
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def), .id = "pluck", .label = "Pluck", .short_label = "PLK"},
+};
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def), .id = "decay", .unit = "pluck",
+     .label = "Decay", .short_label = "DECAY", .max = 127 << 8, .def = 64 << 8, .glyph = &dk_glyph_env_decay},
+};
+```
+
+`pluck` then needs no `init`. There is one table per kind of thing: machines, effects, parameters, custom pages. A module has only the ones it needs.
+
+**Fields of a parameter:** id, unit, two labels, glyph; min, max, default; knob feel, tune role, latched; for an effect the decimal range its DSP reads; "stays above" another parameter with a least gap (#1220); click handler; no-LFO flag; scope, only for a parameter without a unit.
+
+**Rules the packer enforces, before anything reaches a device:**
+
+- An id is never removed, renamed or reordered. Each module commits a list of its ids beside `module_ids.h`; a change that breaks saved projects fails the build. Adding at the end is allowed.
+- A field that makes no sense for its kind is refused (a route on a machine, a word range on an effect knob).
+- The rows a module needs (`[uses]`) are counted from the table; today they are measured by running `init` in the emulator.
+
+## 3. Who owns what
+
+| Piece | Owner |
+| --- | --- |
+| Layout and limits of the tables | `sdk/decl`, which generates the C asserts and the Rust constants |
+| Reading a table from a module, every access checked, no module code run | a new crate `packages/module-tables` (`no_std`), taken out of `services/shortcuts/src/tables`; the packer and the services use the same one |
+| Checking a whole declaration | one function in that crate, called by the packer |
+| Building rows | `machines` and `fx`, from the declaration; the row bytes as today |
+
+The builder collections of both services and the packer's second decoder of action tables go.
+
+## 4. Pull requests
+
+| PR | Content | Proof |
+| --- | --- | --- |
+| 1 | The shared reader crate; `shortcuts` and the packer move onto it | no behaviour change; host tests; a device run of the shortcuts tests if its bytes change |
+| 2 | Table layouts in `sdk/decl`, headers, packer checks, id lists | packs of existing modules identical |
+| 3 | `machines` and `fx` also read the tables | rows equal for the same module declared both ways, on all three devices; one device run |
+| 4 | Our modules, templates and fixtures move, each compared with its old rows | rows equal; device tests of the moved modules |
+| 5 | The builder calls, their imports, code, docs and skill text go | the last device run |
+
+PR 1 needs the shortcuts session's agreement: it is their code. PRs 3 to 5 share device runs where they can; the list comes to Em first.
+
+## 5. Size
+
+On the device the reader is estimated at a few KB in each service, against the builder code that goes; measured in PR 3 and PR 5. A module gets smaller: `init` code becomes constant data. If a service ends up more than 1 KB larger after PR 5, the PR says why.
+
+## 6. Risks
+
+- **`shot`** has everything unusual: click handlers, two drawn pages, knobs shared between them. The host probe covered it; it moves last, alone.
+- **A module that has both** a table and builder calls (between PR 3 and PR 5) is refused, so there is never a question which wins.
+- **A loader run with no `init`** is accepted by reading the code, not yet by running it: the first test of PR 3.
+
+## 7. Not in this step
+
+List, read and set by id (3e, which uses this table), bindings and MIDI, offsets, and new names for the other SDK calls.
