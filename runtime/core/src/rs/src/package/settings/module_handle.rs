@@ -8,7 +8,10 @@ pub(crate) unsafe fn owner_of<'a>(client: u32) -> Option<Owner<'a>> {
     if client == 0 || client as usize > REC_CEIL {
         return None;
     }
-    let m = crate::module_entries::ModuleEntries::loaded(client as usize - 1)?;
+    let m = crate::package::records::module(client as usize - 1);
+    if m.used == 0 {
+        return None;
+    }
     let name = core::slice::from_raw_parts(
         m.name.as_ptr(),
         dkrt_abi::mem::cstr_len(m.name.as_ptr(), 31),
