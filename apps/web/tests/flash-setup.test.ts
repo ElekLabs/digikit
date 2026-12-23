@@ -22,6 +22,7 @@ class Booting extends FakeDevice {
 
 async function rig(ids: string[]) {
   const dev = new Booting();
+  dev.bootReports = true; // a restart is judged from the INFO boot report
   dev.imageId = '1122334455667788';
   dev.svcAbi = 0;
   dev.fwId = FW;
