@@ -6,6 +6,7 @@
 //   live.html?page=emulator|transfer|remote[&idle=1][&log=1]   window.__live: { page(name), frames() }
 // `log=1` keeps the Log drawer visible and follows the running emulator's runtime log for the duration of the preview.
 // `idle=1` leaves the panels out (the status ticks stay): the baseline a measurement of the panels is compared with.
+import { stageFiles } from '../src/profile/stage-files';
 import { For, Show, createMemo, createSignal, onCleanup } from 'solid-js';
 import { render } from 'solid-js/web';
 import '@fontsource-variable/archivo/wdth.css';
@@ -111,7 +112,13 @@ function Shell() {
               </div>
             </main>
             <Show when={!idle}>
-              <SidePanels dock={apps.layout} host={host} visible={shown()} source={apps.app.target.bindSession()} />
+              <SidePanels
+                dock={apps.layout}
+                host={host}
+                stageFiles={stageFiles}
+                visible={shown()}
+                source={apps.app.target.bindSession()}
+              />
             </Show>
           </div>
           <Show when={page() === 'transfer'}>
