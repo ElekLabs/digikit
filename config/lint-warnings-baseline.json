@@ -791,7 +791,7 @@
   "tools/nx/test-ledger.mjs: typescript/prefer-nullish-coalescing": 1,
   "tools/nx/test-source.mjs: typescript/prefer-nullish-coalescing": 2,
   "tools/nx/test-subset.mjs: eslint/no-shadow": 3,
-  "tools/nx/test-subset.mjs: typescript/no-unnecessary-condition": 6,
+  "tools/nx/test-subset.mjs: typescript/no-unnecessary-condition": 5,
   "tools/nx/test-subset.mjs: typescript/prefer-nullish-coalescing": 9,
   "tools/nx/tests/emu-slot.test.mjs: eslint/no-shadow": 1,
   "tools/nx/tests/selection.test.mjs: eslint/no-shadow": 9,

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { groupImporters, harnessGroupOf, ownedConformance, ownershipSelection } from '../device-owners.mjs';
-import { changedObjectPaths, gateContext } from '../gate-context.mjs';
+import { changedObjectPaths, gateContext, GateStop } from '../gate-context.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
 import { checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
@@ -311,6 +311,71 @@ describe('gate context against the base', () => {
     });
     it('selects the users of the entry when a test fixture service joins it: no project to name', () => {
       expect(users(fn(), svc('"test/svc-test"'))).toEqual(['core/input']);
+    });
+  });
+
+  describe('when the use index cannot be built', () => {
+    const broken = (calls) => (ref) => {
+      calls.push(ref);
+      throw Object.assign(new Error('no index\nmore'), { remedy: 'REMEDY-A' });
+    };
+    const fail = (now, before, calls = []) =>
+      gateContext('/x', 'main', {
+        read: (f) => now[f],
+        show: (f) => before[f],
+        projects: owners,
+        usesSourceAt: broken(calls),
+        deviceGlobs: () => [],
+      });
+    const fn = (doc, users) => `[[fn]]\nname = "${KEY}"\naddr = 1\ndoc = "${doc}"\nusers = ${users}\n`;
+
+    const stopOf = (usesSourceAt) => {
+      const c = gateContext('/x', 'main', {
+        read: () => fn('a', '["core/ui"]').replace('addr = 1', 'addr = 2'),
+        show: () => fn('a', '["core/ui"]'),
+        projects: owners,
+        usesSourceAt,
+        deviceGlobs: () => [],
+      });
+      try {
+        c.portUsers(F);
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    };
+    it('stops when an entry changed, with the ref and the remedy of the failing reader', () => {
+      const stop = stopOf(broken([]));
+      expect(stop).toBeInstanceOf(GateStop);
+      expect(stop.ref).toBe('the working tree');
+      expect(stop.remedy).toBe('REMEDY-A');
+    });
+    it('names no remedy when the failing reader names none', () => {
+      const stop = stopOf(() => {
+        throw new Error('git grep failed');
+      });
+      expect(stop).toBeInstanceOf(GateStop);
+      expect(stop.remedy).toBeUndefined();
+    });
+    it('does not fail when only doc or users changed', () => {
+      const c = fail({ [F]: fn('b', '["core/ui", "core/x"]') }, { [F]: fn('a', '["core/ui"]') });
+      expect(c.portUsers(F)).toEqual([]);
+    });
+    it('does not build the index when no entry changed', () => {
+      const calls = [];
+      const c = fail({ [F]: fn('a', '["core/ui"]') }, { [F]: fn('a', '["core/ui"]') }, calls);
+      expect(c.portUsers(F)).toEqual([]);
+      expect(calls).toEqual([]);
+    });
+    it('leaves the generated-port route wide, not failing', () => {
+      const c = gateContext('/x', 'main', {
+        read: () => '[[fn]]\nname = "a"\naddr = 2\n',
+        show: () => '[[fn]]\nname = "a"\naddr = 1\n',
+        projects: owners,
+        usesSourceAt: broken([]),
+        deviceGlobs: () => [{ short: DEV, globs: [`ports/${DEV}-*.toml`] }],
+      });
+      expect(c.portEntries(`ports/${DEV}-1.0.toml`)).toEqual({ users: [], wide: true });
     });
   });
 
