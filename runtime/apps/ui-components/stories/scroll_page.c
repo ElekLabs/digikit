@@ -25,7 +25,28 @@ static const char *page_line(void *arg, uint32_t i)
 static const dk_page_lines page_lines = {page_count, page_line, 0};
 
 /* the page of a focus, as a module builds it: the keys through dk_focus_route, the draw reads the page's first row. `downs` DOWN presses (the first with FUNC held when `func`) */
+static const char *const short_text[] = {"SAMPLE 2", "KICK808", "STEREO 48000 HZ", "LENGTH 1.2s",
+                                         "STATE READY"};
+static uint32_t short_count(void *arg)
+{
+    (void)arg;
+    return (uint32_t)(sizeof short_text / sizeof short_text[0]);
+}
+static const char *short_line(void *arg, uint32_t i)
+{
+    (void)arg;
+    return short_text[i];
+}
+static const dk_page_lines short_lines = {short_count, short_line, 0};
+
+static void page_frame_of(const dk_canvas *c, const dk_page_lines *lines, uint32_t downs,
+                          uint32_t func);
 static void page_frame(const dk_canvas *c, uint32_t downs, uint32_t func)
+{
+    page_frame_of(c, &page_lines, downs, func);
+}
+static void page_frame_of(const dk_canvas *c, const dk_page_lines *lines, uint32_t downs,
+                          uint32_t func)
 {
     static union {
         dk_focus focus;
@@ -41,13 +62,19 @@ static void page_frame(const dk_canvas *c, uint32_t downs, uint32_t func)
     dk_component page;
     dk_focus_init_sized(focus, 0, sizeof slot);
     page = dk_focus_add_scroll(focus);
-    dk_focus_scroll_page_draw(&box.canvas, focus, page, &page_lines);
+    dk_focus_scroll_page_draw(&box.canvas, focus, page, lines);
     for (uint32_t i = 0; i < downs; i++) {
         down.flags = DK_INPUT_FLAG_DOWN | (i == 0 && func ? DK_INPUT_FLAG_FUNC : 0);
         dk_focus_route(focus, &down, &sources, &out);
     }
-    dk_focus_scroll_page_draw(&box.canvas, focus, page, &page_lines);
+    dk_focus_scroll_page_draw(&box.canvas, focus, page, lines);
     dk_title_bar_draw(&title.canvas, "INFO", 0);
+}
+
+/* a page whose lines all fit: no scroll bar, and DOWN moves nothing */
+static void scroll_page_short(const dk_canvas *c)
+{
+    page_frame_of(c, &short_lines, 3, 0);
 }
 
 static void scroll_page_showcase(const dk_canvas *c)
@@ -70,6 +97,9 @@ static void scroll_page_end(const dk_canvas *c)
 }
 
 static const dk_story scroll_page_stories[] = {
+    {"scroll-page-short", scroll_page_short, 0,
+     "five short lines that fit the box, three DOWN presses: no scroll bar and the page does not move",
+     DK_STORY_SCREEN},
     {"scroll-page-showcase", scroll_page_showcase, 0,
      "an INFO page taller than the screen: the lines wrapped by the box's width, the first rows, the scroll bar at the right edge",
      DK_STORY_SCREEN},

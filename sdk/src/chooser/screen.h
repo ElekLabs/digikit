@@ -16,8 +16,9 @@ extern dk_chooser_view dk_chooser_screen_state;
 
 /* Opens the view (a second call gives the view that is open) with the title of the slot list, level SLOTS. DK_OK, or a negative DK_E_* code (no view: DK_E_NOMEM). */
 int32_t dk_chooser_screen_open(dk_ui *ui, const char *title);
-/* Closes the view. Repeatable; does nothing when none is open. Calls no event. */
-void dk_chooser_screen_close(void);
+/* Closes the view. Repeatable. Calls no event of the flow. `then` (or 0) is called with `arg` once the view is gone, at once when none is open: the pool closes a view that a key press asked to close
+   when the key is released, so the view can outlive this call. The next `open` is safe before that. */
+void dk_chooser_screen_close(void (*then)(void *arg), void *arg);
 /* 1 while the view is open. */
 int32_t dk_chooser_screen_is_open(void);
 

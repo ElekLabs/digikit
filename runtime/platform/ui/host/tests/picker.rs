@@ -16,6 +16,8 @@ extern "C" {
     fn ps_press_right(row: u32);
     fn ps_choose_panel_row(item: u32);
     fn ps_press_no();
+    fn ps_defer_close(on: c_int);
+    fn ps_gone();
     fn pf_reset();
     fn pf_init(handle: u32) -> c_int;
     fn pf_open_pool(current: c_int, with_pick: c_int);
@@ -589,6 +591,33 @@ fn yes_on_a_file_loads_it_into_the_slot_picks_the_slot_and_closes_the_whole_flow
     unsafe { pf_open_pool(5, 1) };
     assert_eq!(entry(5), "05>KICK_01 QUEUED");
     assert_eq!(entry(0), "00 -");
+}
+
+// The pool closes a view that a key press asked to close when the key is released: the pick must wait for that, so the machine sets SMP with the page on top (the stock setter
+// records a p-lock instead of the base value while a step key is held and the page is on top; found on the device with a held TRIG).
+#[test]
+fn the_pick_waits_until_the_screen_is_gone() {
+    let _g = start_at(5);
+    unsafe { ps_defer_close(1) };
+    browse_slot(5, &[("DRUMS", true, 0)]);
+    press_yes(1);
+    add("KICK_01", false, 90 * 1024);
+    unsafe { pf_finish() };
+    press_yes(1);
+    assert_eq!(unsafe { pf_sets() }, 1, "the file is loaded at once");
+    assert_eq!(
+        unsafe { pf_picks() },
+        0,
+        "the view is closing, not gone: nothing is picked yet"
+    );
+    unsafe { ps_gone() };
+    assert_eq!(
+        (unsafe { pf_picks() }, unsafe { pf_last_pick() }),
+        (1, 5),
+        "gone: the slot goes to the machine, once"
+    );
+    unsafe { ps_gone() };
+    assert_eq!(unsafe { pf_picks() }, 1, "a second call changes nothing");
 }
 
 #[test]
