@@ -1,14 +1,14 @@
 use super::*;
 use crate::native_page::{View, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
 use core::cell::Cell;
+use dkrt_test_support::FakeCore;
 
 /// The type of the module below, and a type without one.
 const MODULE: i32 = 3;
 const STOCK: i32 = 1;
 
 /// One module declaration: an overlay page 0 (START on encoder 4) and a second page 1 (START on 4, a local control on 6, END on 7), as SHOT declares them.
-fn table() -> PageTable {
-    let mut t = PageTable::new(0);
+fn fill(t: &mut PageTable) {
     let mut first = [[0u32; 3]; 8];
     first[0] = [1, 40, 0];
     first[1] = [1, 41, 4];
@@ -20,9 +20,8 @@ fn table() -> PageTable {
         t.register(MODULE as u32, index, 2, flags, b"T", 1, 1, b, &[], 0, false)
             .unwrap()
     };
-    reg(&mut t, 0, FLAG_STOCK_OVERLAY, &first);
-    reg(&mut t, 1, FLAG_WIDE_CANVAS, &second);
-    t
+    reg(t, 0, FLAG_STOCK_OVERLAY, &first);
+    reg(t, 1, FLAG_WIDE_CANVAS, &second);
 }
 
 /// The page vector and index as a view that serves every track keeps them.
@@ -58,7 +57,10 @@ impl PageCursor for Cursor {
 
 #[test]
 fn a_module_type_shows_the_stock_page_and_its_second_page() {
-    let t = table();
+    let core = FakeCore::new();
+    let mut t = PageTable::new(0);
+    core.place(&mut t);
+    fill(&mut t);
     let pages = SourcePages::new(&t);
     assert_eq!(pages.count(MODULE), 2);
     assert_eq!(pages.count(STOCK), 1, "a stock type keeps one page");
@@ -68,7 +70,10 @@ fn a_module_type_shows_the_stock_page_and_its_second_page() {
 
 #[test]
 fn sync_sets_the_count_of_the_track_and_clamps_the_page() {
-    let t = table();
+    let core = FakeCore::new();
+    let mut t = PageTable::new(0);
+    core.place(&mut t);
+    fill(&mut t);
     let pages = SourcePages::new(&t);
     let view = Cursor::at(0, 1);
     pages.sync(MODULE, &view);
@@ -93,7 +98,10 @@ fn sync_sets_the_count_of_the_track_and_clamps_the_page() {
 
 #[test]
 fn the_codes_are_the_pages_own_and_a_stock_type_answers_none() {
-    let t = table();
+    let core = FakeCore::new();
+    let mut t = PageTable::new(0);
+    core.place(&mut t);
+    fill(&mut t);
     let pages = SourcePages::new(&t);
     assert_eq!(
         pages.code(MODULE, 0, 4),
@@ -152,7 +160,10 @@ impl View for TableView {
 
 #[test]
 fn one_declaration_gives_the_same_pages_and_codes_on_every_flow() {
-    let t = table();
+    let core = FakeCore::new();
+    let mut t = PageTable::new(0);
+    core.place(&mut t);
+    fill(&mut t);
     let pages = SourcePages::new(&t);
     // the flow of a device with page rows: the page the view shows, its count and its codes through the table
     let pair = t.page_count(MODULE as u32, 1);
@@ -185,7 +196,10 @@ fn one_declaration_gives_the_same_pages_and_codes_on_every_flow() {
 
 #[test]
 fn a_multi_track_edit_skips_a_track_without_the_page_and_never_takes_another_pages_code() {
-    let t = table();
+    let core = FakeCore::new();
+    let mut t = PageTable::new(0);
+    core.place(&mut t);
+    fill(&mut t);
     let pages = SourcePages::new(&t);
     assert_eq!(
         pages.multi_code(MODULE, 1, 4),

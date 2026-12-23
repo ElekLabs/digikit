@@ -797,6 +797,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
     let mut owner = Box::new(Machines::new());
+    core.place(&mut *owner);
     let reg = section(&[
         param(0, SLOT_BASE, 0, 127 * 256, 0, "START"),
         param(1, SLOT_BASE + 1, 0, 127 * 256, 127, "END"),
