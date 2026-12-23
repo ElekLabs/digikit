@@ -1,7 +1,7 @@
 # Module fx values kept outside the stock files: what the firmware does to the kit's effect array (DT2 1.17, DN2 1.12, static)
 
 Marks: **[V]** verified here, **[D]** measured or read once, **[O]** open, **[C]** corrects an earlier claim. Nothing here is **[V]**: no second check yet. Sections 1 to 6 are read from the images
-(`fw.py`, the saver and loader tables read from the image bytes); section 7 is one emulator run (checks G1, G2 and G5). Design that rests on it: [digikit-project](../design/digikit-project.md) section 9. Earlier facts: findings 61, 64, 65, 110, 200, 230, 235.
+(`fw.py`, the saver and loader tables read from the image bytes); section 7 is one emulator run (checks G1, G2 and G5), section 8 a second one (write watch, card trace) on the undo of a paste. Design that rests on it: [digikit-project](../design/digikit-project.md) section 9. Earlier facts: findings 61, 64, 65, 110, 200, 230, 235.
 
 Question: if the fx service keeps all its data in the project's `.dkp` (no digikit bytes in kit or project files, not even spare ones), does stock code ever write our halfwords of the RAM
 fx arrays to a file, and which stock paths rebuild a kit after our install?
@@ -92,8 +92,8 @@ results unless a line says so. A write is `mem.cf.write` of 2 bytes, so an odd D
 - **Paste**: kit 1 (the kit of pattern 2) became a whole copy of kit 0: its 24 halfwords are now kit 0's values (`0x8001 ..` on DT2, `0x8046 ..` on DN2) and its control is `0xc0de0000`. The source kit 0 is unchanged. So
   the destination holds the source's values and its own are gone.
 - **Undo** (`FUNC` + `NO`, the second of two tries; `FUNC` + `YES` right after changed nothing, so redo is not measured): stock indices of kit 1 changed back and its tail became `0xffff`, but **our 24 halfwords of
-  kit 1 stayed the copy's (kit 0's)**: they did not return to kit 1's own poked values. The control was reset to `0xffff` because stock wrote the tail back from its copy, which never held the poke. So undo is a write of stock
-  fields from stock's copy (the mirror form), **not a copy of the whole kit object**; our halfwords are neither restored nor cleared.
+  kit 1 stayed the copy's (kit 0's)**: they did not return to kit 1's own poked values. **[C]** This section first read it as "a write of stock fields from stock's copy, not a copy of the whole kit object"; section 8
+  traces it: undo runs the stock Fx loader in place on a record that stock reads from the card.
 - **Clear** (`FUNC` + `PLAY` on pattern 2): no kit changed (a pattern clear does not touch the kit). A kit clear (init, `0x4008d5c6`) and a copy through the kit menu were **not measured** (no route driven in two tries).
 
 **Project save and loads [D].** After the saves above the RAM values are still there (3048 of 3072 halfwords: the 24 of kit 1 are the copy's). After a New project and after LOAD of slot 1, **0 of 3072** poked values: all 128
@@ -136,3 +136,26 @@ records at `MmcFs + 0x10 + slot * 0x1c`, stamp `+0x18` (the live stamp read just
 
 The kit clear and a kit copy through the kit menu, redo, a restart or power-on with the pokes (the pokes are not in the save, so a restart brings the init defaults: static), the order of init, setter hook and install
 (no hook in this image), the write rate of the autosave job (G4), the first-boot order (G3). The timeout of two runs under heavy host load is not a result: both device runs finished.
+
+## 8. Undo of a paste and Reload kit: the stock loader in place, from the temporary slot file **[D]**
+
+One run on each device (DT2 1.17, DN2 1.12, DSP mode `link`, `digikit/debug` image, no fx service). Kits 0 and 1 got our words and the tail poke as in section 7; kit 1 also got a stock knob (Fx[26]) of `0x1357`, a value that
+stock did not see. Pattern 1 copied, pattern 2 pasted, `FUNC` + `NO`. Instruments: the write watch on the Fx array of kit 1 (it reports the PC of each store), the read watch (DT2 only) and the card trace (`DIGI_CARD_TRACE`,
+one event per card command with its sector and size). The two watches replace the rig's own watch environment (`env` of the rig options); the rig's end checks then fail, the log is what counts.
+
+- **Paste is a `memcpy` of the whole kit.** The only writer of kit 1's array at the paste is the copy routine (DT2 `0x401363a4`, in `FUN_40136388`; DN2 `0x4013478c`): 37 stores of 4 bytes (DT2) in one burst, our words and the tail included.
+  Nothing else wrote the array: stock did not run the saver or the loader on kit 1 at the paste.
+- **Undo is the stock Fx loader, in place.** The only writer at the undo is the loader (DT2 `0x400daf7c`, 46 stores of 2 bytes and one of 4 for the tail at `0x400daf86`; DN2 `0x400dcf18`, `0x400dcf22`): it writes
+  Fx[0], Fx[25..69] and the tail, exactly the set of section 1, and never our indices (that is why they keep the pasted values). **The record it reads is not made at the paste**: the stock knob `0x1357` and the poked tail
+  were not restored (`0x2000` and `0xffff` came back), so the record predates the pokes.
+- **The record comes from the card.** DT2: a read of 22528 bytes (`0x5800`, one kit record) at sector 349997 before the loader ran, and nothing else; 349997 = `0x50000` (the mirror slot `0x80` file, finding 40) + `(0xae0200 + 1 * 0x5800) >> 9`,
+  the address formula of the Reload kit routine `0x40044536`. DN2: reads of 65536 and 23552 bytes (pattern data) at sectors 327855 and 327983, then 10752 bytes (one DN2 kit record) at sector 349974, then the loader. No card
+  write (CMD25) between the paste and the undo. The DT2 read watch finds the loader's source at `0x40994e70..0x40994f08`, inside the scratch container `0x409908e4` that `0x40044536` fills (`FUN_4012f23a`) and hands to the kit
+  loader `FUN_400db898`. So **the undo of a pattern paste reloads the pattern and the kit from the temporary slot file**, the path of Reload pattern and Reload kit. The call chain from the key to `0x40044536` is not traced **[O]**
+  (the container, the sector formula and the loader match; the callers of `0x400db898` are listed in section 3).
+- **What that file holds.** Stock writes it at boot, at a project load and at New (section 6) and the trace shows no write at the paste: the undo returns the kit's stock fields to **the state of the last such save**, not to the state
+  before the paste. A stock edit made after that save and before the paste is lost by the undo **[O]**: not measured with a real edit (the pokes bypass stock's change tracking), but the poked `0x1357` shows that the live state
+  before the paste is not what comes back.
+- **Not measured:** the kit clear with its undo and redo, Reload kit through its menu (the same routine by the static match above), a real knob edit before the paste.
+- **Consequences.** Today's `fx_array.load` hook sits in the loader (`fxp_load`), so it runs at the undo and at Reload kit, with A0 = the record and A1 = the array: it can tell the kit (from A1, the kit base and the stride) and
+  does not need the record. The spare halfwords of that record hold what the saver wrote when the file was written, and the new design writes none: they are not a source.

@@ -37,7 +37,7 @@ impl Kits {
     fn row(&self, kit: usize, row: usize) -> [u16; WORDS] {
         self.0[kit][row]
     }
-    /// What the stock does to a kit: copy the object (RAM copy: pattern copy, kit copy, undo).
+    /// What the stock does to a kit: copy the object (a `memcpy` of the whole kit: pattern copy, kit copy, paste; measured).
     fn copy(&mut self, from: usize, to: usize) {
         self.0[to] = self.0[from];
     }
@@ -75,7 +75,8 @@ impl Subject {
     fn leave(&mut self, _kits: &mut Kits, _row: usize) {
         unimplemented!("{NO_INTERFACE}")
     }
-    /// The stock loads the Fx array in place into project kit `kit` (Reload kit, pattern reload): the hook `fx_array.load`.
+    /// The stock loads the Fx array in place into project kit `kit`: Reload kit, pattern reload and the undo of a paste (all three read the kit record from the temporary slot
+    /// file and run the stock loader on the kit, measured on DT2 and DN2, finding 236 section 8): the hook `fx_array.load` marks the kit, the next pass gives it the values of the saved image.
     fn loaded_in_place(&mut self, _kits: &mut Kits, _kit: usize) {
         unimplemented!("{NO_INTERFACE}")
     }
@@ -529,20 +530,54 @@ fn an_effect_that_does_not_fit_when_it_leaves_is_dropped_with_a_toast_that_names
 
 #[test]
 #[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
-fn undo_after_another_effect_took_the_row_gives_valid_raw_values_and_a_restart_gives_the_saved_ones(
-) {
+fn a_paste_then_undo_gives_the_kit_the_saved_values_and_the_next_save_stores_them() {
+    let (mut s, mut k) = boot(&saved_project(), &[GAIN]);
+    k.turn(77, 0, 7, 0x3333); // an edit since the load, not saved
+    k.copy(0, 77); // paste: the stock copies the whole kit, our words included
+    assert_eq!(k.row(77, 0)[0], 0x6400, "the kit follows the copy");
+    s.loaded_in_place(&mut k, 77); // undo: the stock loader reads the kit record and runs in place
+    assert_eq!(
+        k.row(77, 0)[7],
+        0x1200,
+        "the saved image's value; the edit since the load is lost, as the stock's own knobs are"
+    );
+    assert_eq!(
+        k.row(77, 0)[0],
+        GAIN.defaults[0],
+        "not the pasted kit's value"
+    );
+    let (_s2, k2) = boot(&save(&mut s, &k), &[GAIN]);
+    assert_eq!(
+        (k2.row(77, 0)[0], k2.row(77, 0)[7]),
+        (GAIN.defaults[0], 0x1200)
+    );
+    assert_eq!(k2.row(0, 0)[0], 0x6400, "the source kit is unchanged");
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_save_between_the_edit_and_the_undo_keeps_the_edit() {
+    let (mut s, mut k) = boot(&saved_project(), &[GAIN]);
+    k.turn(77, 0, 7, 0x3333);
+    save(&mut s, &k); // the saved image now holds the edit
+    k.copy(0, 77);
+    s.loaded_in_place(&mut k, 77);
+    assert_eq!(k.row(77, 0)[7], 0x3333);
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn undo_after_another_effect_took_the_row_gives_that_effects_values() {
     let (mut s, mut k) = boot(&[], &[GAIN]);
     k.turn(3, 0, 0, 0x5000);
-    let undo_copy = k.0[3];
     s.leave(&mut k, 0);
     s.arrive(&mut k, 0, WIDE);
-    k.0[3] = undo_copy; // stock restores its whole copy of the kit
-    assert!(
-        k.row(3, 0).iter().all(|v| *v <= 0x7f00),
-        "valid raw numbers in the new effect's row (accepted limit)"
+    s.loaded_in_place(&mut k, 3); // the stock loader ran on kit 3 (undo or Reload kit)
+    assert_eq!(
+        k.row(3, 0),
+        WIDE.defaults,
+        "the row's effect has no saved values in kit 3: its defaults, never GAIN's"
     );
-    let (_s2, k2) = boot(&save(&mut s, &k), &[WIDE]);
-    assert!(k2.row(3, 0).iter().all(|v| *v <= 0x7f00));
 }
 
 /// The project service's side of the design: the save hook, the tick, the stale-file rule and the working file. `Pending` is all the hook writes.
