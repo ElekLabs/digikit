@@ -28,9 +28,6 @@ fn text(b: &[u8]) -> String {
 }
 
 impl ProjectLayer for Layer<'_> {
-    fn loaded(&self) -> bool {
-        self.project != Project::Absent
-    }
     unsafe fn get(&self, id: &[u8], key: &[u8], out: &mut [u8]) -> Option<i32> {
         self.calls
             .borrow_mut()

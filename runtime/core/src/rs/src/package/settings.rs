@@ -27,11 +27,9 @@ pub(crate) use project_layer::ProjectOverlay;
 
 /// The project layer: the values of the current project, filed under the module's id.
 pub(crate) trait ProjectLayer {
-    /// Is a layer set?
-    fn loaded(&self) -> bool;
     /// The value the layer holds for `<id>/<key>`: its length (or `E_SET_VALUE` for a small `out`), `None` when it holds none.
     unsafe fn get(&self, id: &[u8], key: &[u8], out: &mut [u8]) -> Option<i32>;
-    /// The layer's own answer: 0, a refusal, or `E_SET_OFF` when it has nothing to hold now (no project).
+    /// The layer's own answer: 0, a refusal, or `E_SET_OFF` when it has nothing to hold now (no layer set, or no project).
     unsafe fn put(&self, id: &[u8], key: &[u8], value: &[u8]) -> i32;
     /// As `put`.
     unsafe fn remove(&self, id: &[u8], key: &[u8]) -> i32;
@@ -117,7 +115,7 @@ impl<P: ProjectLayer, D: DeviceRecord> Settings<P, D> {
         }
     }
 
-    /// Save `value` in one scope. Project: `NoProject` when no layer is set or it has nothing to hold now. Device: the record alone.
+    /// Save `value` in one scope. Project: `NoProject` when the layer answers that it has nothing to hold it. Device: the record alone.
     pub(crate) unsafe fn put(
         &self,
         scope: Scope,
@@ -131,10 +129,7 @@ impl<P: ProjectLayer, D: DeviceRecord> Settings<P, D> {
         let mut k = [0u8; KEY_MAX];
         let n = stored(owner, key, &mut k)?;
         match (scope, owner.project_id()) {
-            (Scope::Project, Some(id)) => {
-                self.project_loaded()?;
-                self.project_answer(self.project.put(id, key, value))
-            }
+            (Scope::Project, Some(id)) => self.project_answer(self.project.put(id, key, value)),
             _ => done(self.device.put(&k[..n], value)),
         }
     }
@@ -151,16 +146,7 @@ impl<P: ProjectLayer, D: DeviceRecord> Settings<P, D> {
             return Err(Refusal::Scope);
         };
         stored(owner, key, &mut [0u8; KEY_MAX])?;
-        self.project_loaded()?;
         self.project_answer(self.project.remove(id, key))
-    }
-
-    fn project_loaded(&self) -> Result<(), Refusal> {
-        if self.project.loaded() {
-            Ok(())
-        } else {
-            Err(Refusal::NoProject)
-        }
     }
 
     /// The layer's answer to a write: `E_SET_OFF` is no project, another negative is its refusal.

@@ -7,10 +7,6 @@ use crate::package::settings_overlay;
 pub(crate) struct ProjectOverlay;
 
 impl ProjectLayer for ProjectOverlay {
-    fn loaded(&self) -> bool {
-        unsafe { settings_overlay::loaded() }
-    }
-
     unsafe fn get(&self, id: &[u8], key: &[u8], out: &mut [u8]) -> Option<i32> {
         settings_overlay::get(id, key, out)
     }
