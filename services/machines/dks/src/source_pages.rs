@@ -68,6 +68,9 @@ impl PageCursor for FwCursor {
 }
 
 /// Makes the source view show the pages of the current track's machine type. A view that is not the source page, or a firmware without the live count, is left alone.
+///
+/// # Safety
+/// `view` is the firmware view the hook was called with, on the UI task.
 pub unsafe fn sync(view: *const u8) {
     if !live() || !is_source_page(view) {
         return;
@@ -78,6 +81,9 @@ pub unsafe fn sync(view: *const u8) {
 
 /// The code of knob `knob` of the source view (`mf_code_hook`): the page's own code after the first page, -1 (the stock mapper) on the first page, on a type without the page and on
 /// a view that is not the source page.
+///
+/// # Safety
+/// `view` is the firmware view the hook was called with, on the UI task.
 pub unsafe fn code(view: *const u8, knob: u32) -> i32 {
     if !is_source_page(view) {
         return -1;
@@ -93,6 +99,9 @@ pub unsafe fn code(view: *const u8, knob: u32) -> i32 {
 
 /// The code of knob `knob` for the multi-track edit of track `track` (`mf_multi_hook`): -1 resumes the stock lookup (a view that is not the source page, or a first page the track's type has no overlay for). On a
 /// later page the track gets that page's code of its own machine type; a track whose type has no such page gets `SourcePages::SKIP` (0): the firmware's multi-track loop (FUN_4003b016, `tst`/`beq` at 0x4003b0ee after its slot-28 call) skips a track whose code is 0.
+///
+/// # Safety
+/// `view` is the firmware view the hook was called with, on the UI task.
 #[no_mangle]
 pub unsafe extern "C" fn dks_multi_code(
     view: *const u8,

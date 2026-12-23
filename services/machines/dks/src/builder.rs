@@ -73,6 +73,10 @@ pub unsafe extern "C" fn dk_machine_param_set_role(prm: *mut u8, role: u32) {
     crate::DK_SVC_OWNER.with(|m| m.builder().param_role(&ImportCore, prm, role));
 }
 
+/// `dk_machine_param_set_bound`: parameter `lower` stays `gap` raw words below `upper`, declared in the open collection.
+///
+/// # Safety
+/// Called by a module in its `init` with the arguments of the export.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_machine_param_set_bound(
     lower: *mut u8,

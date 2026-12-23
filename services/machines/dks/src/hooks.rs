@@ -41,6 +41,7 @@ entries! {
     mf_key_hook,
     mf_turn_hook,
     // the peer-audio file: the multi-track edit's code lookup
+    #[cfg(feature = "peer-audio")]
     mf_multi_hook,
     // both devices: the machine list getter
     mf_list_getter,

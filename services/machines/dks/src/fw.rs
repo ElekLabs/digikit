@@ -3,7 +3,6 @@
 //! resolves), and the entries that use it: the page's key and turn (called by the hooks), and the exports `dk_machine_param_get` and `dk_machine_param_set`. A host build has no firmware, and a firmware function that is not bound (address 0, `guard.rs`):
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
-use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_machines::held_keys::HeldKeys;
 use dkrt_svc_machines::paramapi;
@@ -288,6 +287,9 @@ pub unsafe extern "C" fn dk_machine_param_set(track: u32, word: u32, raw: i32) -
 
 /// `dk_machine_page_set_turn_scale` (an `[[export]]` of the file): the page being drawn sets how many raw words one emitted step of the encoder `slot` is worth. Only the owner is
 /// asked (no firmware call); without an owner there is no service (`E_STATE`).
+///
+/// # Safety
+/// Called by a module on the UI task.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_machine_page_set_turn_scale(slot: u32, raw_per_step: u32) -> i32 {
     crate::DK_SVC_OWNER

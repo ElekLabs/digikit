@@ -448,6 +448,9 @@ pub fn asked_track(view: *const u8) -> Option<u32> {
 }
 
 /// Asks the firmware to draw `view` again.
+///
+/// # Safety
+/// `view` is a live firmware view, on the UI task.
 pub unsafe fn invalidate(view: *const u8) {
     fwcall::invalidate(view)
 }
