@@ -7,6 +7,7 @@
 mod applied;
 mod binding;
 mod bound_view;
+mod bridge;
 mod module_set;
 mod slot;
 mod source_file;
@@ -14,6 +15,8 @@ mod write_live;
 pub use applied::*;
 use binding::*;
 pub use bound_view::*;
+pub use bridge::BridgeFile;
+use bridge::BridgeState;
 pub use module_set::*;
 pub use slot::*;
 pub use source_file::*;
@@ -50,6 +53,7 @@ pub struct CurrentProject {
     /// The generation of the image that `freeze_into` froze last.
     frozen_generation: u32,
     start: StartBind,
+    bridge: BridgeState,
     /// Counts the installs of an image (a project became current, or none): the restore of the module list takes the new list when it sees another count.
     epoch: u32,
     /// The scratch of a value comparison in `install` (a value is at most 1024 bytes).
@@ -68,6 +72,7 @@ impl CurrentProject {
             ignored: false,
             frozen_generation: 0,
             start: StartBind::Unnamed,
+            bridge: BridgeState::Idle,
             epoch: 0,
             scratch: [0; 1024],
         }

@@ -7,6 +7,7 @@ use crate::project_work::job::StoreJob;
 use crate::project_work::outcome::Outcome;
 use crate::project_work::plan;
 use crate::project_work::queue::Work;
+use crate::project_work::task::Task;
 use crate::project_work::writer::JobPoll;
 
 impl ProjectWork {
@@ -73,25 +74,35 @@ impl ProjectWork {
         let Some(work) = self.queue.next(current, env) else {
             return;
         };
-        if let Some((scan_for, slot)) = work.scan() {
-            if let Work::Save { since, .. } = work {
-                self.save_since = since;
-            }
+        if let Work::Save(fact) = work {
+            self.scan.begin_save(fact);
+            self.stage = Stage::Listing;
+        } else if let Some((scan_for, slot)) = work.scan() {
             self.scan.begin(scan_for, slot);
             self.stage = Stage::Listing;
-        } else if let Work::Bridge(slot) = work {
+        } else if let Work::Bridge = work {
             self.run.begin();
-            plan::plan_bridge(
-                slot,
-                &current.view(),
-                (env.slot_record(slot), env.slot_record(LIVE_MIRROR)),
-                &mut self.run,
+            current.bridge_started();
+            let records = (
+                current
+                    .slot()
+                    .index()
+                    .and_then(|slot| env.slot_record(slot)),
+                env.slot_record(LIVE_MIRROR),
             );
+            plan::plan_bridge(&current.view(), records, &mut self.run);
             if !self.run.finished() {
                 self.stage = Stage::Running;
             }
         } else if let Work::Leave { setter_value } = work {
+            self.run.begin();
+            if let Some(path) = current.stale_bridge(env) {
+                self.run.push(Task::Delete { path });
+            }
             current.leave(env, job.lend(), setter_value);
+            if !self.run.finished() {
+                self.stage = Stage::Running;
+            }
         }
     }
 }

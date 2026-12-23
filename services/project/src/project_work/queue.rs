@@ -1,5 +1,7 @@
 //! The work the hooks asked for and the tick has not started yet. UI task only.
+use super::events::{Event, Events};
 use super::pending::HookRecords;
+use super::save_fact::SaveFact;
 use super::scan::{ScanFor, SlotScan};
 use crate::current_project::CurrentProject;
 use crate::dkp::Ignore;
@@ -46,16 +48,16 @@ impl SlotSet {
 }
 
 /// A piece of work to start, with the slot it is for.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy)]
 pub enum Work {
     /// The slot was cleared: its files go to the archive.
     Clear(u32),
     /// The slot was pasted over: its old files go to the archive and the source's file is copied to it.
     Paste(u32),
-    /// A stock save of the slot ended: write the image. `since` is the time of the pass that took the hook's record (the clock of `save_exit_to_file_ms`).
-    Save { slot: u32, since: u32 },
-    /// The project of the slot was loaded from a file: copy the file under the live stamp the load gave (the bridge, `ProjectWork::plan_bridge`).
-    Bridge(u32),
+    /// A stock save ended: write the image under the fact's slot, name and stamp.
+    Save(SaveFact),
+    /// The current project was loaded from a file: copy the file under the live stamp the load gave (the bridge, `plan_bridge`).
+    Bridge,
     /// The slot became current: read its file.
     Load(u32),
     /// The setter got a value that is no slot (-1 or the live mirror): the project is left and none is current.
@@ -73,8 +75,8 @@ impl Work {
             Some((ScanFor::Clear, slot))
         } else if let Work::Paste(slot) = *self {
             Some((ScanFor::Paste, slot))
-        } else if let Work::Save { slot, .. } = *self {
-            Some((ScanFor::Save, slot))
+        } else if let Work::Save(fact) = *self {
+            Some((ScanFor::Save, fact.slot()))
         } else if let Work::Load(slot) = *self {
             Some((ScanFor::Load, slot))
         } else if let Work::Peek(slot) = *self {
@@ -87,17 +89,13 @@ impl Work {
     }
 }
 
-/// What the hooks asked for and the tick has not started: the slot to load, the slot saved, the slots cleared and pasted over, and the bridge of the last load.
-/// `ProjectService::tick` (UI task) fills it from the hooks and takes the next [`Work`] when the stage is idle.
+/// What the hooks asked for and the tick has not started: the loads and saves in the order they happened ([`Events`]), the slots cleared and pasted over, and the reads of the Project
+/// Manager. `ProjectService::tick` (UI task) fills it from the hooks and takes the next [`Work`] when the stage is idle. The bridge of a load is no queued work: the current project
+/// says when one is wanted (`CurrentProject::bridge_wanted`), so a load that is dropped or replaced neither loses nor repeats it.
 pub struct WorkQueue {
-    load: Option<u32>,
-    save: Option<u32>,
-    /// When the pass took the record of the save that is queued (it stays through a busy store's retries).
-    save_since: u32,
+    events: Events,
     cleared: SlotSet,
     pasted: SlotSet,
-    /// The slot whose loaded file is to be copied under the new live stamp, once nothing else waits.
-    bridge: Option<u32>,
     /// The slot whose summary `dk_project_get` asked for: the latest request replaces an earlier one that was not started.
     peek: Option<u32>,
     /// The listing for the data bit: not started yet (zero: it starts when nothing else waits), started, or refused and waiting for its retry time.
@@ -120,12 +118,9 @@ pub const INDEX_RETRY_MS: u32 = 5000;
 impl WorkQueue {
     pub const fn new() -> WorkQueue {
         WorkQueue {
-            load: None,
-            save: None,
-            save_since: 0,
+            events: Events::new(),
             cleared: SlotSet::new(),
             pasted: SlotSet::new(),
-            bridge: None,
             peek: None,
             index: IndexAsk::NotStarted,
             index_retry_at: 0,
@@ -135,24 +130,25 @@ impl WorkQueue {
     /// Does nothing wait to start? A read for the Project Manager is no work a reload must wait for: it is not carried, and its `get`
     /// asks again.
     pub fn is_empty(&self) -> bool {
-        self.load.is_none()
-            && self.save.is_none()
-            && self.cleared.is_empty()
-            && self.pasted.is_empty()
-            && self.bridge.is_none()
+        self.events.is_empty() && self.cleared.is_empty() && self.pasted.is_empty()
     }
 
-    /// Queue what the hooks recorded at `now`. A later setter call or save replaces an earlier one that was not started.
-    pub fn add(&mut self, records: &HookRecords, now: u32) {
-        if let Some(slot) = records.slot_set {
-            self.load = Some(slot);
-            self.bridge = None;
+    /// Queue what the hooks recorded. A save goes before a load that came after it. Both in one record: the load is first only when it is of the saved slot (the setter's call and the
+    /// save of the same project: a New project, or a save-as, `next` tells them apart), else the save was first, because a project that was loaded saves into its own slot.
+    pub fn add(&mut self, records: &HookRecords) {
+        let load_first = records
+            .slot_set
+            .zip(records.saved)
+            .map(|(slot, fact)| fact.is_of(slot))
+            .unwrap_or(false);
+        if let (Some(slot), true) = (records.slot_set, load_first) {
+            self.events.push_back(Event::Load(slot));
         }
-        if let Some(slot) = records.saved_slot {
-            if self.save.is_none() {
-                self.save_since = now;
-            }
-            self.save = Some(slot);
+        if let Some(fact) = records.saved {
+            self.events.push_back(Event::Save(fact));
+        }
+        if let (Some(slot), false) = (records.slot_set, load_first) {
+            self.events.push_back(Event::Load(slot));
         }
         self.cleared.merge(&records.cleared);
         self.pasted.merge(&records.pasted);
@@ -166,25 +162,19 @@ impl WorkQueue {
         } else if scan_for == ScanFor::Paste {
             self.pasted.insert(slot);
         } else if scan_for == ScanFor::Save {
-            self.save.get_or_insert(slot);
+            self.events.push_front(Event::Save(scan.save_fact()));
         } else if scan_for == ScanFor::Peek {
             self.peek.get_or_insert(slot);
         } else if scan_for == ScanFor::Index {
             self.index = IndexAsk::NotStarted;
         } else {
-            self.load.get_or_insert(slot);
+            self.events.push_front(Event::Load(slot));
         }
     }
 
     /// Queue a load of `slot` (no hook asked for it).
     pub fn add_load(&mut self, slot: u32) {
-        self.load = Some(slot);
-        self.bridge = None;
-    }
-
-    /// The load of `slot` bound its file: the bridge follows when nothing else waits.
-    pub fn add_bridge(&mut self, slot: u32) {
-        self.bridge = Some(slot);
+        self.events.push_back(Event::Load(slot));
     }
 
     /// The store refused the listing for the data bit at `now`: it is asked again after `INDEX_RETRY_MS`.
@@ -200,10 +190,13 @@ impl WorkQueue {
 
     /// Queue the quiet retry of a failed load of `slot`, unless a load is queued already.
     pub fn add_retry(&mut self, slot: u32) {
-        self.load.get_or_insert(slot);
+        if !self.events.has_load() {
+            self.events.push_back(Event::Load(slot));
+        }
     }
 
-    /// The next piece of work, or `None` when there is none yet: first the files of cleared and pasted slots, then a save, then a load.
+    /// The next piece of work, or `None` when there is none yet: first the files of cleared and pasted slots, then the loads and saves in the order they happened, then the copy
+    /// of a loaded file that is wanted.
     pub fn next<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) -> Option<Work> {
         if let Some(slot) = self.cleared.take_first() {
             return Some(Work::Clear(slot));
@@ -211,56 +204,55 @@ impl WorkQueue {
         if let Some(slot) = self.pasted.take_first() {
             return Some(Work::Paste(slot));
         }
-        // the stock setter writes only on a change: a call with the slot that is current is no load
-        if self.load.map(|slot| slot as i32 == bound.slot().as_i32()) == Some(true) {
-            self.load = None;
-        }
-        // a save and a load of the same slot in one pass: a save-as keeps the data, a New project does not (`image_matches_live`)
-        if let (Some(load), Some(save)) = (self.load, self.save) {
-            if load == save && bound.is_bound() && bound.image_matches_live(&*env) {
-                self.load = None;
+        while let Some(event) = self.events.front() {
+            if let Event::Load(slot) = event {
+                // the stock setter writes only on a change: a call with the slot that is current is no load
+                if slot as i32 == bound.slot().as_i32() {
+                    self.events.pop_front();
+                    continue;
+                }
+                // a load and the save of the same slot: a save-as keeps the data, a New project does not (`image_matches_live`)
+                if let Some(Event::Save(fact)) = self.events.second() {
+                    if fact.is_of(slot) && bound.is_bound() && bound.image_matches_live(&*env) {
+                        self.events.pop_front();
+                        continue;
+                    }
+                }
+                if env.live_op() != 0 {
+                    return None;
+                }
+                self.events.pop_front();
+                if slot > 127 {
+                    return Some(Work::Leave { setter_value: slot });
+                }
+                return Some(Work::Load(slot));
             }
-        }
-        // a save into the slot whose load failed has no image to write and must not archive the slot's file: it is skipped (one IGNORED event) and the load goes again
-        if let (Some(save), Some(failed)) = (self.save, bound.failed_load()) {
-            if save == failed {
-                env.log(
-                    logk::PROJECT_IGNORED,
-                    [save, Ignore::SaveSkipped as u32, 0, 0, 0],
-                );
-                self.save = None;
-                self.load.get_or_insert(save);
+            if let Event::Save(fact) = event {
+                self.events.pop_front();
+                if fact.slot() > 127 {
+                    continue;
+                }
+                // a save into the slot whose load failed has no image to write and must not archive the slot's file: it is skipped (one IGNORED event) and the load goes again
+                if bound.failed_load() == Some(fact.slot()) {
+                    env.log(
+                        logk::PROJECT_IGNORED,
+                        [fact.slot(), Ignore::SaveSkipped as u32, 0, 0, 0],
+                    );
+                    if !self.events.has_load() {
+                        self.events.push_front(Event::Load(fact.slot()));
+                    }
+                    continue;
+                }
+                return Some(Work::Save(fact));
             }
-        }
-        if let Some(save) = self.save {
-            if save > 127 {
-                self.save = None;
-            } else if self.load.is_none() {
-                self.save = None;
-                return Some(Work::Save {
-                    slot: save,
-                    since: self.save_since,
-                });
-            }
-            // else: a load first, then the save
-        }
-        if let Some(load) = self.load {
-            if env.live_op() != 0 {
-                return None;
-            }
-            self.load = None;
-            if load > 127 {
-                return Some(Work::Leave { setter_value: load });
-            }
-            return Some(Work::Load(load));
+            self.events.pop_front();
         }
         // the copy under the live stamp of a load: right after the load, before the Project Manager's reads (it reads the store like a load)
-        if let Some(slot) = self.bridge {
+        if bound.bridge_wanted() {
             if env.live_op() != 0 {
                 return None;
             }
-            self.bridge = None;
-            return Some(Work::Bridge(slot));
+            return Some(Work::Bridge);
         }
         // the Project Manager's reads wait for the work of the project; the listing for the data bit comes when nothing else is queued
         if let Some(slot) = self.peek {

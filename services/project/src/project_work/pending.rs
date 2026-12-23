@@ -1,4 +1,5 @@
 //! The hooks' record: what the five hooks of the stock project paths wrote since the last tick, and how the tick takes it.
+use super::save_fact::SaveFact;
 use crate::env::Env;
 use core::cell::UnsafeCell;
 
@@ -38,8 +39,8 @@ impl Default for Pending {
 pub struct HookRecords {
     /// The slot the stock setter was called with.
     pub slot_set: Option<u32>,
-    /// The slot of a successful stock save.
-    pub saved_slot: Option<u32>,
+    /// A successful stock save, as it was at the exit (see [`SaveFact`]).
+    pub saved: Option<SaveFact>,
     /// One bit per cleared slot.
     pub cleared: [u8; 16],
     /// One bit per pasted slot.
@@ -94,12 +95,20 @@ impl HookRecord {
         record
     }
 
-    /// Read and zero the record (UI task, interrupts masked while it runs).
+    /// Read and zero the record (UI task, interrupts masked while it runs). A recorded save becomes a [`SaveFact`] here, after the record is given back.
     pub fn take<E: Env + ?Sized>(&self, env: &E) -> HookRecords {
         let sr = env.irq_mask();
         let hooks = self.0.get();
         // SAFETY: as in `put_back`; the flags and bitmaps are cleared in the same masked section as they are read.
-        let records = unsafe {
+        let (mut records, saved_slot) = unsafe {
+            let saved_slot =
+                if core::ptr::read_volatile(core::ptr::addr_of!((*hooks).save_flag)) != 0 {
+                    Some(core::ptr::read_volatile(core::ptr::addr_of!(
+                        (*hooks).save_slot
+                    )))
+                } else {
+                    None
+                };
             let records = HookRecords {
                 slot_set: if core::ptr::read_volatile(core::ptr::addr_of!((*hooks).slot_flag)) != 0
                 {
@@ -109,15 +118,7 @@ impl HookRecord {
                 } else {
                     None
                 },
-                saved_slot: if core::ptr::read_volatile(core::ptr::addr_of!((*hooks).save_flag))
-                    != 0
-                {
-                    Some(core::ptr::read_volatile(core::ptr::addr_of!(
-                        (*hooks).save_slot
-                    )))
-                } else {
-                    None
-                },
+                saved: None,
                 cleared: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).clear)),
                 pasted: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).paste)),
             };
@@ -125,9 +126,11 @@ impl HookRecord {
             core::ptr::write_volatile(core::ptr::addr_of_mut!((*hooks).save_flag), 0);
             core::ptr::write_volatile(core::ptr::addr_of_mut!((*hooks).clear), [0; 16]);
             core::ptr::write_volatile(core::ptr::addr_of_mut!((*hooks).paste), [0; 16]);
-            records
+            (records, saved_slot)
         };
         env.irq_restore(sr);
+        // the save's facts are read here, in the pass that takes the record, before anything else of this pass can change the live mirror
+        records.saved = saved_slot.map(|slot| SaveFact::taken(env, slot));
         records
     }
 }

@@ -1,5 +1,6 @@
 //! The `project` service over a fake store and a fake firmware list (docs/design/digikit-project.md section 7): load, save, rename, archive, paste, the busy store and the cut write.
 mod archive;
+mod bridge;
 mod browse;
 mod carry;
 mod changes;
@@ -21,10 +22,12 @@ mod repeat;
 mod rig;
 mod save;
 mod save_order;
+mod save_race;
 mod scope;
 mod settings;
 mod start;
 mod write;
+mod write_failed;
 
 pub(crate) use archive::*;
 pub(crate) use failed_load::*;

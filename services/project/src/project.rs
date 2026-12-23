@@ -113,7 +113,7 @@ impl<H: Host> ProjectService<H> {
 
     /// Is the service in a state that a copy can take over: no stage runs, no job is posted and no work waits in the queue?
     pub fn can_carry(&self) -> bool {
-        self.work.can_carry(self.host.job())
+        self.work.can_carry(self.host.job()) && !self.current.bridge_wanted()
     }
 
     /// Is there work in progress (a stage that is not idle, a job that was not taken, a module to restore, a call due to the record part)? For a host test that drives the service by hand.

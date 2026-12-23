@@ -41,5 +41,7 @@ impl CurrentProject {
         if self.generation == self.frozen_generation {
             self.dirty = false;
         }
+        // the file carries the live stamp now: the copy of the loaded file is no longer wanted, and the write's job removed the one that was made
+        self.bridge = BridgeState::Idle;
     }
 }

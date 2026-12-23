@@ -2,6 +2,7 @@
 //!
 //! - [`ProjectWork`] (here; `add.rs`, `listing.rs`, `run.rs`, `step.rs`): the owner of the rest; one step of the work in a pass, which says what happened ([`Outcome`]).
 //! - [`HookRecord`] (`pending.rs`): what the five hooks of the stock project paths recorded since the last tick.
+//! - [`SaveFact`] (`save_fact.rs`): a stock save as it was at its exit; [`Events`](events::Events) (`events.rs`): the loads and saves in the order they happened.
 //! - [`WorkQueue`] (`queue.rs`): the work the hooks asked for, in the order the tick starts it.
 //! - [`SlotScan`] (`scan.rs`): the listing of the store for the files of one slot; it ends in a [`ScanResult`].
 //! - `plan.rs`: pure planners from a scan result and a [`BoundView`](crate::current_project::BoundView) to tasks and an [`Effect`](crate::current_project::Effect).
@@ -14,6 +15,7 @@
 mod add;
 mod buffer;
 mod clock;
+mod events;
 mod job;
 mod listing;
 mod outcome;
@@ -21,6 +23,7 @@ mod pending;
 pub(crate) mod plan;
 mod queue;
 mod run;
+mod save_fact;
 mod scan;
 mod step;
 mod task;
@@ -59,8 +62,6 @@ pub struct ProjectWork {
     scan: SlotScan,
     run: TaskRun,
     clock: BusyClock,
-    /// The clock of the pass that took the hook record of the save being done (`save_exit_to_file_ms`).
-    save_since: u32,
 }
 
 impl ProjectWork {
@@ -71,7 +72,6 @@ impl ProjectWork {
             scan: SlotScan::new(),
             run: TaskRun::new(),
             clock: BusyClock::new(),
-            save_since: 0,
         }
     }
 

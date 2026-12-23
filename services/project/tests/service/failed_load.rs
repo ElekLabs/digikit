@@ -68,9 +68,10 @@ fn a_setter_call_to_another_slot_leaves_the_failed_load_until_that_load_ends() {
     r.rec(6, b"OTHER", 0x66);
     // the load of slot 6 waits for a live operation: slot 5 stays failed, and its save still loads instead of archiving
     r.f().live_op = 1;
+    r.hook_save(5);
+    r.pass();
     r.hook_slot(6);
     r.pass();
-    r.hook_save(5);
     r.f().live_op = 0;
     r.settle();
     assert_eq!(r.f().store[&path(5, b"PROJ")], file);

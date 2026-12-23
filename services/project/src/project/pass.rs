@@ -20,7 +20,7 @@ impl<H: Host> ProjectService<H> {
         let job = self.host.job();
         let asked = self.host.hook_record().take(&self.host);
         self.work.add(&asked, &mut self.current, &self.host);
-        if asked.saved_slot.is_some() && self.current.is_bound() {
+        if asked.saved.is_some() && self.current.is_bound() {
             self.part.save_recorded();
         }
         if self.part.holds_pass() {

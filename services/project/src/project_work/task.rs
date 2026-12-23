@@ -1,7 +1,7 @@
 //! The file operations of one piece of work: [`Task`] is one operation, [`TaskRun`] holds the list and the state of its run. UI task only (the tasks' jobs run in the I/O task).
 use super::is_busy;
 use super::writer::JobSpec;
-use crate::current_project::{CurrentProject, WriteLive};
+use crate::current_project::{BridgeFile, CurrentProject, WriteLive};
 use crate::dkp::{self, Image, AREA};
 use crate::env::{Env, SlotRecord};
 use crate::store_name::{self, Path};
@@ -25,12 +25,13 @@ pub enum Task {
     WriteLive(WriteLive),
     /// Remove a superseded copy.
     Delete { path: Path },
-    /// Copy the file at `from` to `to` for slot `slot` with the record `record` (counter 1).
+    /// Copy the file at `from` to `to` for slot `slot` with the record `record` and write counter `counter`.
     Copy {
         from: Path,
         to: Path,
         slot: u8,
         record: SlotRecord,
+        counter: u32,
     },
 }
 
@@ -156,6 +157,7 @@ impl Task {
             to,
             slot,
             record,
+            counter,
         } = *self
         {
             let size = env.read(from.as_bytes(), &mut buffer.0);
@@ -172,7 +174,7 @@ impl Task {
             head.name_len = store_name::trimmed_len_raw(&record.name) as u8;
             head.stamp = record.stamp;
             dkp::set_head(&mut buffer.0, &head);
-            dkp::seal(&mut buffer.0, 1);
+            dkp::seal(&mut buffer.0, counter);
             spec.write(to, head.used);
             return Prepared::Job(spec);
         }
@@ -188,7 +190,7 @@ pub struct SaveEnd {
     pub bytes: u32,
     /// Its write counter.
     pub counter: u32,
-    /// The clock of the pass that took the save's hook record: `log_end` reports the time from it (`save_exit_to_file_ms`).
+    /// The clock of the save's exit (its fact): `log_end` reports the time from it (`save_exit_to_file_ms`).
     pub since: u32,
 }
 
@@ -253,13 +255,6 @@ impl TaskRun {
     pub fn set_save_end(&mut self, end: SaveEnd) {
         self.save_end = Some(end);
     }
-    /// The save's hook record was taken at `since` (the start of `save_exit_to_file_ms`).
-    pub fn note_save_since(&mut self, since: u32) {
-        if let Some(end) = &mut self.save_end {
-            end.since = since;
-        }
-    }
-
     pub fn finished(&self) -> bool {
         self.at >= self.count
     }
@@ -289,6 +284,20 @@ impl TaskRun {
         if let Task::WriteLive(write) = *self.current() {
             bound.mark_written(&write);
             return true;
+        }
+        if let Task::Copy {
+            to, slot, record, ..
+        } = *self.current()
+        {
+            if store_name::is_bridge(to.as_bytes()) {
+                bound.bridge_written(
+                    slot as u32,
+                    BridgeFile {
+                        path: to,
+                        stamp: record.stamp,
+                    },
+                );
+            }
         }
         false
     }

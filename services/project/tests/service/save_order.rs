@@ -10,25 +10,25 @@ use dkrt_sdk::logk::{PROJECT_IGNORED, PROJECT_LOADED, PROJECT_SAVED};
 use dkrt_svc_project::dkp;
 use dkrt_svc_project::store_name;
 
-const SLOT: u32 = 12;
+pub(crate) const SLOT: u32 = 12;
 /// The stamp of the file on the card, and of the slot's record until the stock save.
-const T: u32 = 0x9;
+pub(crate) const T: u32 = 0x9;
 /// The live stamp the load gave.
-const L: u32 = 0x4d;
+pub(crate) const L: u32 = 0x4d;
 /// The live stamp after the power cycle.
-const L2: u32 = 0x99;
+pub(crate) const L2: u32 = 0x99;
 
-fn bpath(slot: u32, name: &[u8]) -> Vec<u8> {
+pub(crate) fn bpath(slot: u32, name: &[u8]) -> Vec<u8> {
     store_name::bridge_path(slot, &n16(name))
         .as_bytes()
         .to_vec()
 }
 
-fn data(v: &[u8]) -> Vec<(&'static [u8], Vec<u8>)> {
+pub(crate) fn data(v: &[u8]) -> Vec<(&'static [u8], Vec<u8>)> {
     vec![(&b"test/owner/k"[..], v.to_vec())]
 }
 
-fn file(stamp: u32, counter: u32, v: &[u8]) -> Vec<u8> {
+pub(crate) fn file(stamp: u32, counter: u32, v: &[u8]) -> Vec<u8> {
     let d = data(v);
     file_bytes(
         SLOT as u8,
@@ -39,12 +39,12 @@ fn file(stamp: u32, counter: u32, v: &[u8]) -> Vec<u8> {
     )
 }
 
-fn head(r: &Rig, p: &[u8]) -> dkp::Head {
+pub(crate) fn head(r: &Rig, p: &[u8]) -> dkp::Head {
     dkp::check(&r.fr().store[p], DEV).unwrap()
 }
 
 /// Slot 12 holds `SONG` with the file `T` / `C0` at counter 3; the user loads it (the stock load gave the live stamp `L`) and the service settles: the bridge is written.
-fn loaded() -> Rig {
+pub(crate) fn loaded() -> Rig {
     let mut r = Rig::new();
     r.rec(SLOT, b"SONG", T);
     r.f().store.insert(path(SLOT, b"SONG"), file(T, 3, b"c0"));
@@ -54,12 +54,12 @@ fn loaded() -> Rig {
 }
 
 /// What the stock save leaves in the firmware's list once it refreshed: the slot has the live stamp.
-fn stock_saved(r: &mut Rig, stamp: u32) {
+pub(crate) fn stock_saved(r: &mut Rig, stamp: u32) {
     r.rec(SLOT, b"SONG", stamp);
 }
 
 /// The power is cut and comes back; the firmware makes a new live stamp, and the user's slot is current again. The value of `k` is what the project then holds.
-fn restart(r: &mut Rig) -> Option<Vec<u8>> {
+pub(crate) fn restart(r: &mut Rig) -> Option<Vec<u8>> {
     r.live(b"SONG", L2);
     power_cut(r, Some(SLOT));
     let mut out = [0u8; 64];
@@ -67,7 +67,7 @@ fn restart(r: &mut Rig) -> Option<Vec<u8>> {
     (n >= 0).then(|| out[..n as usize].to_vec())
 }
 
-fn value_of(r: &Rig, p: &[u8]) -> Vec<u8> {
+pub(crate) fn value_of(r: &Rig, p: &[u8]) -> Vec<u8> {
     let mut image = vec![0u8; dkp::AREA];
     let bytes = &r.fr().store[p];
     image[..bytes.len()].copy_from_slice(bytes);
@@ -200,9 +200,9 @@ fn loaded_a_cut_after_the_stock_save_before_our_write_gives_the_previous_saved_v
     stock_saved(&mut r, L);
     // the hook's record is gone with the RAM; the copy matches the new record
     assert_eq!(restart(&mut r), Some(b"c0".to_vec()));
-    // the restart's own load wrote its copy over the file of the old stamp, under the new live stamp: one file of each name, both whole
-    assert_eq!(head(&r, &bpath(SLOT, b"SONG")).stamp, L);
-    assert_eq!(head(&r, &path(SLOT, b"SONG")).stamp, L2);
+    // the restart took the copy as the file (it was the one that matched) and wrote its own copy under the new live stamp: one file of each name, both whole
+    assert_eq!(head(&r, &path(SLOT, b"SONG")).stamp, L);
+    assert_eq!(head(&r, &bpath(SLOT, b"SONG")).stamp, L2);
 }
 
 #[test]
@@ -370,15 +370,15 @@ fn save_as_leaves_the_first_slots_file_and_has_none_for_the_second_until_our_wri
     let mut r = loaded();
     r.put(b"k", b"c1");
     let first = r.fr().store.clone();
+    let first_file = path(SLOT, b"SONG");
     // the user saves as slot 30: the stamp stays, the slot has it
     r.rec(30, b"SONG", L);
     r.hook_slot(30);
     r.hook_save(30);
     r.settle();
-    // the first slot's files are as they were; the new slot has its file
-    for (p, bytes) in &first {
-        assert_eq!(&r.fr().store[p], bytes);
-    }
+    // the first slot's file is as it was and its bridge is gone: the project left the slot; the new slot has its file
+    assert_eq!(r.fr().store[&first_file], first[&first_file]);
+    assert!(!r.fr().store.contains_key(&bpath(SLOT, b"SONG")));
     assert_eq!(head(&r, &path(30, b"SONG")).stamp, L);
     assert_eq!(value_of(&r, &path(30, b"SONG")), b"c1");
     // a cut before our write: slot 30 has no file
@@ -427,7 +427,7 @@ fn a_stock_rename_writes_the_new_name_and_removes_the_old_files_and_the_copy() {
     assert!(archived_files(&r).is_empty());
 }
 
-fn archived_files(r: &Rig) -> Vec<Vec<u8>> {
+pub(crate) fn archived_files(r: &Rig) -> Vec<Vec<u8>> {
     r.fr()
         .store
         .keys()
