@@ -20,23 +20,23 @@ current project's data first (`sdk/sdk.toml`, `surface.toml`).
 ### Save order
 
 A file of the card never holds an edit the user did not save (`docs/design/digikit-project.md` section 9, "Save order"). The hook at the save exit records only a successful save (D0.b nonzero). The first pass after it (`HookRecord::take`) reads the live mirror's record
-(slot `0x80`: name and the live stamp, which is the stamp the slot gets, finding 236 section 7) and the clock and the image mark into a `SaveFact`, the one owner of those facts until the file is written, so nothing waits for the firmware's list, which refreshes seconds later, and no later load, retry or wait changes them. Loads and saves
+(slot `0x80`: name and the live stamp, which is the stamp the slot gets, finding 236 section 7) and the clock into a `SaveFact`, the one owner of those facts until the file is written, so nothing waits for the firmware's list, which refreshes seconds later, and no later load, retry or wait changes them. Loads and saves
 queue in the order they happened (`Events`): a save goes before a load that came after it, so the image it freezes is the saved project's. The write replaces the slot's file under the live stamp and removes the others of the same project in one job. A load takes the file whose slot and stamp both equal the slot's record; between two
 files with that slot and stamp the higher write counter wins and the first the listing gave wins a tie. It never renames a file and never matches by name.
 
 A load writes nothing. After it the project has a new live stamp that no file carries, and the slot's file keeps the old one until our write follows the stock save. **A power cut between the end of the stock save and the end of our write** (the gap; `PROJECT_SAVED`
 carries `save_exit_to_file_ms` as its fifth argument, the time from the pass that took the fact to the end of the write job) **makes the next start ignore that project's digikit data**: the file stays on the card, stock's own data is whole, and the next save of the slot replaces the file. The same holds for the first save after New and after save-as.
-Before this the save waited up to 2 s for the firmware's list, so the gap was longer than that. The measured gap is in the design (section 9, "Save order").
+The measured gap is in the design (section 9, "Save order").
 
-What the queue does not guess: a queued save is replaced only by a newer save of the same slot; of two saves of two slots the earlier is written only if the image did not change between them (`ImageMark` in each `SaveFact`), else it writes nothing and logs `PROJECT_IGNORED` reason 11; a save and a load of two slots in one pass write nothing for the save (reason 9);
+What the queue does not guess: a queued save is replaced only by a newer save of the same slot; two saves of two slots both write, each with the live image as it is when its file is written (no load came between them, so it is one project); a save and a load of two slots in one pass write nothing for the save (reason 7, with the load's slot as status);
 a full queue logs the event it drops (reason 10). A save the store refused for good, or whose clean-up failed, shows a toast, because a load after it replaces the unsaved project.
 
-A write the store refuses leaves the files as they were, logs the status in `PROJECT_SAVED` and keeps the project dirty; nothing repeats until the next save (a busy store is asked every second for 30 s). What a power cut can still lose is in the design (section 9, "Save order").
+A write the store refuses leaves the files as they were, logs the status in `PROJECT_SAVED` and keeps the project dirty; nothing repeats until the next save (a busy store is asked after 100 ms, then every second, for 30 s). What a power cut can still lose is in the design (section 9, "Save order").
 
 ### Limits
 
 128 slots (`store_name::SLOTS`); one image of 16 KiB (`dkp::AREA`); 9 archive copies of one name and stamp; 6 queued loads and saves (a load after a load and a save after a save of the same slot are one); at most 9 file operations in one piece of work;
-a busy store is asked again every second for 30 s (`RETRY_MS`, `DEFER_MS`); the Project Manager keeps one summary, one page of 4 settings and a window of 4096 bytes of another
+a busy store is asked again after 100 ms and then every second for 30 s (`FIRST_RETRY_MS`, `RETRY_MS`, `DEFER_MS`); the Project Manager keeps one summary, one page of 4 settings and a window of 4096 bytes of another
 project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. A record part may reserve (in `register`) a minimum of the 16 KiB for itself (the module list and the settings may not grow the image into it; a write that does not grow the image is never refused, and an image that holds more than the reserve leaves free loads whole); one part at a time, 65535 bytes at most. A save always writes a new write counter; everything else is safe to repeat.
 
 ### Firmware
