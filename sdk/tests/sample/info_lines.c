@@ -125,6 +125,13 @@ static void test_the_size_of_the_struct(void)
     slot_text(&grown.info, text);
     assert(strcmp(text, "SAMPLE 1\nSTATE QUEUED\n") == 0);
     assert(dk_sample_slot_info_count(NULL) == 0);
+    /* a refused pool state leaves an empty cell, not the caller's old bytes */
+    {
+        dk_chooser_cell cell;
+        memset(&cell, 'x', sizeof cell);
+        dk_sample_pool_cell(&cell, 1, 0, NULL);
+        assert(!cell.left[0] && !cell.name[0] && !cell.right[0]);
+    }
 
     child = fork();
     assert(child >= 0);

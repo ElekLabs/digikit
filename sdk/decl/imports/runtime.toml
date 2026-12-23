@@ -1257,7 +1257,7 @@ service = "runtime"
 since = "0.20.7"
 context = "any"
 sig = "void (void *out, i32 index, i32 current, const void *state)"
-doc = "Write the cell of a pool entry: the number, the name and the tail. Prototype and types in <dk/chooser/logic.h>. A state that was not made by `dk_sample_pool_state_init` is refused: logged and nothing written."
+doc = "Write the cell of a pool entry: the number, the name and the tail. Prototype and types in <dk/chooser/logic.h>. A state that was not made by `dk_sample_pool_state_init` is refused: logged and the cell is written empty."
 params = { out = "the dk_chooser_cell", index = "the entry, 0 to 15", current = "1 when the SMP value points at the entry", state = "the dk_sample_pool_state" }
 returns = "nothing"
 kind = "helper"

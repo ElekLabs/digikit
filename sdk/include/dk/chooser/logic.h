@@ -97,7 +97,7 @@ int dk_sample_pool_replaceable(int status);
 
 /**
  * Writes the tail of a pool row for an error code.
- * @param out the buffer; it holds 20 bytes. The text is 14 characters at most
+ * @param out the buffer; it holds 20 bytes. The text is 16 characters at most
  * @param code an error code (DK_SAMPLE_E_*)
  * @since 0.20.7
  */
@@ -152,7 +152,7 @@ static inline dk_sample_pool_state dk_sample_pool_state_init(void)
  * @param out the cell
  * @param index the entry, as the SMP knob shows it (0 to 15)
  * @param current 1 when the SMP value points at the entry: it shows as '>' after the number. This is an input of the flow, not of the pool
- * @param state what the pool says of the entry, made by `dk_sample_pool_state_init`; a `size` below the first version is refused and nothing is written
+ * @param state what the pool says of the entry, made by `dk_sample_pool_state_init`; a `size` below the first version is refused and the cell is written empty
  * @since 0.20.7
  */
 void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,

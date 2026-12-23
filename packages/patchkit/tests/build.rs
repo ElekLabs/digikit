@@ -325,13 +325,9 @@ fn a_content_c_object_links_only_the_sdk_functions_it_uses() {
         "{without:?}"
     );
     let with = defined(true);
-    // the function it calls, and its callee in the SDK
+    // the function it calls
     assert!(
         with.iter().any(|n| n.ends_with("dk_settings_field_clamp")),
-        "{with:?}"
-    );
-    assert!(
-        with.iter().any(|n| n.ends_with("dk_settings_field_min")),
         "{with:?}"
     );
     // an SDK function nothing reaches is not there

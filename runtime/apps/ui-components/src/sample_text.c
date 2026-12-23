@@ -92,6 +92,7 @@ void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
     int32_t status;
     char secs[8];
     uint32_t tn = 0;
+    out->left[0] = out->name[0] = out->right[0] = 0;
     if (!in || !dk_ui_style_load(&state, sizeof state, in, DK_SAMPLE_POOL_STATE_SIZE_V1,
                                  "sample_pool_stat"))
         return;
@@ -100,8 +101,6 @@ void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
     out->left[1] = (char)('0' + index % 10);
     out->left[2] = current ? '>' : 0;
     out->left[3] = 0;
-    out->name[0] = 0;
-    out->right[0] = 0;
     if (status == DK_SAMPLE_UNUSED) {
         dk_text_copy(out->name, sizeof out->name, "-");
         return;
