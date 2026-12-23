@@ -134,7 +134,7 @@ static inline uint32_t dk_scroll_text_fit_in(const dk_canvas *c, dk_font font, c
                                              int32_t room)
 {
     char line[DK_SUB_TEXT_MAX + 1];
-    uint32_t n = dk_text_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
+    uint32_t n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
     return c ? dk_text_fit_in(c, font, line, n, room) : n;
 }
 
@@ -277,7 +277,7 @@ static inline void dk_scroll_text_draw_in(const dk_canvas *c, dk_font font, cons
         text++;
         skip--;
     }
-    n = dk_text_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
+    n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
     dk_text_fit_in(c, font, line, n, (int32_t)c->width);
     c->text_in(c, 0, 0, font, line);
 }
@@ -299,7 +299,7 @@ static inline void dk_scroll_text_draw(const dk_canvas *c, const char *text,
         text++;
         skip--;
     }
-    n = dk_text_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
+    n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
     dk_text_fit(c, line, n, (int32_t)c->width);
     c->text(c, 0, 0, line);
 }

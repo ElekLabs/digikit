@@ -103,6 +103,7 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | Public only if used outside (Rust) | not checked: `unreachable_pub` gives 844 cases, mostly in crates that export through `pub use`, so it stays off | none |
 | Every crate takes the lints | `tools/lint/arch-rules.mjs`: each workspace member has `[lints] workspace = true` | 0 |
 | No `static mut` | ast-grep `no-static-mut` | 226 |
+| Generic code lives once, in the system package: no `static inline` function of more than one statement in a UI or sample header (small layout arithmetic is named in the rule) | ast-grep `no-fat-inline` (`tools/lint/arch/rules`), run by the pre-commit hook on `.c` and `.h` too; the layer check `objects` fails a content module that defines a function the system package serves as an import | 30 |
 | Banned call `call_if_bound` | ast-grep `no-call-if-bound`, with the reason in its message (clippy's `disallowed-methods` cannot see `services/*/dks`, a crate outside the workspace) | 17 |
 | No device `cfg` outside `dks/src/device_*.rs` | ast-grep `no-device-cfg` | 0 |
 | A `...Facet` trait has no default method | ast-grep `facet-no-default-method` | 0 |

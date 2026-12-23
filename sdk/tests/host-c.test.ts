@@ -53,11 +53,11 @@ it('reads and writes big-endian 32-bit fields', () => {
 }, 40_000);
 
 it('bounds every text helper to its buffer and formats numbers', () => {
-  runHostC('sdk/tests/core/text.c', 'sdk/src/core/text.c');
+  runHostC('sdk/tests/core/text.c', 'runtime/apps/ui-components/src/text.c');
 }, 40_000);
 
 it('joins, splits and names paths within the public limit', () => {
-  runHostC('sdk/tests/core/path.c', 'sdk/src/core/path.c', 'sdk/src/core/text.c');
+  runHostC('sdk/tests/core/path.c', 'runtime/apps/ui-components/src/path.c', 'runtime/apps/ui-components/src/text.c');
 }, 40_000);
 
 it('the native page callback reports H and level independently and rejects short frames', () => {

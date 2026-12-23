@@ -612,3 +612,234 @@ doc = "The page of cells a cells component shows (0 for the first) for the `coun
 params = { focus = "the module's dk_focus", component = "the id dk_focus_add_cells returned", count = "the cells there are now" }
 returns = "the page (0 for a refused call)"
 kind = "helper"
+
+[[import]]
+name = "dk_text_len"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "u32 (const char *s)"
+doc = "The number of characters before the NUL. Prototype in <dk/core/text.h>; the code is the system package's (runtime/apps/ui-components/src/text.c)."
+params = { s = "the text, NUL-terminated" }
+returns = "the length"
+kind = "helper"
+
+[[import]]
+name = "dk_text_copy"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "void (char *out, u32 cap, const char *s)"
+doc = "Copy `s` into `out`, cut to `cap - 1` characters, and end it with a NUL. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", cap = "the size of the buffer in bytes; 0 writes nothing", s = "the text, NUL-terminated" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_text_equal"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "i32 (const char *a, const char *b)"
+doc = "Compare two texts. Prototype in <dk/core/text.h>."
+params = { a = "the first text", b = "the second text" }
+returns = "1 when they are the same text, else 0"
+kind = "helper"
+
+[[import]]
+name = "dk_text_append"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "u32 (char *out, u32 cap, u32 n, const char *s)"
+doc = "Append `s` to the `n` characters in `out`, cut to the buffer, and end it with a NUL. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", cap = "the size of the buffer in bytes; 0 writes nothing", n = "the characters already in the buffer", s = "the text to add" }
+returns = "the new length"
+kind = "helper"
+
+[[import]]
+name = "dk_text_cat"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "void (char *out, u32 cap, const char *a, const char *b)"
+doc = "Write `a` then `b` into `out`, cut to the buffer, and end it with a NUL; `out` may be `a`. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", cap = "the size of the buffer in bytes; 0 writes nothing", a = "the first text", b = "the second text" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_text_utoa"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "u32 (char *out, u32 v)"
+doc = "Write `v` as decimal digits and a NUL; the buffer needs 11 bytes. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", v = "the number" }
+returns = "the number of digits"
+kind = "helper"
+
+[[import]]
+name = "dk_text_itoa"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "u32 (char *out, i32 v)"
+doc = "Write `v` as decimal digits with a leading minus for a negative number, and a NUL; the buffer needs 12 bytes. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", v = "the number" }
+returns = "the number of characters"
+kind = "helper"
+
+[[import]]
+name = "dk_text_trunc"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "void (char *out, const char *name, u32 max)"
+doc = "Write `name` into `out` cut to `max` characters, with a `~` in the middle when it was cut. `out` needs `max + 1` bytes. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", name = "the text", max = "the longest result in characters" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_text_size"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "void (char *out, u32 bytes)"
+doc = "Write a size as text: whole K up to 999K, then M with one decimal. Prototype in <dk/core/text.h>."
+params = { out = "the buffer, at least 8 bytes", bytes = "the size in bytes" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_text_secs"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "void (char *out, u32 frames, u32 rate)"
+doc = "Write a length in seconds as text: one decimal below 100 s, then whole seconds, at most `9999s`. Prototype in <dk/core/text.h>."
+params = { out = "the buffer, at least 8 bytes", frames = "the number of frames", rate = "the frames in a second; 0 gives 0.0s" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_path_join"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "u32 (char *out, u32 cap, const char *dir, const char *leaf)"
+doc = "Write `dir`, a `/` and `leaf` into `out`. Prototype in <dk/core/path.h>."
+params = { out = "the buffer", cap = "the size of the buffer in bytes", dir = "the folder; empty is the root", leaf = "the name" }
+returns = "the length, or 0 when `leaf` is empty or the path does not fit in 255 bytes or in `cap` (`out` is then not written)"
+kind = "helper"
+
+[[import]]
+name = "dk_path_parent"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "i32 (char *dir)"
+doc = "Cut the last part of `dir`. Prototype in <dk/core/path.h>."
+params = { dir = "the path, changed in place" }
+returns = "1 when it cut a part, 0 at the root"
+kind = "helper"
+
+[[import]]
+name = "dk_path_leaf"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "const char *(const char *path)"
+doc = "The part of a path after its last `/`. Prototype in <dk/core/path.h>."
+params = { path = "the path" }
+returns = "a pointer into `path`"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_view_fraction"
+service = "runtime"
+since = "0.20.4"
+context = "any"
+sig = "u32 (u32 value, u32 n, u32 d)"
+doc = "Compute `value * n / d` without overflow of the 32-bit product. Prototype in <dk/sample/view.h>; the code is the system package's (runtime/apps/ui-components/src/sample_view.c)."
+params = { value = "the value", n = "the numerator", d = "the denominator, above 0" }
+returns = "the result"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_view_viewport"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (u32 frames, u32 focus, u32 zoom_q8, u32 width, u32 *first, u32 *span)"
+doc = "The viewport of a zoomed sample, centred on `focus` and inside the sample, with at least one frame per column. Prototype in <dk/sample/view.h>."
+params = { frames = "the frames of the sample", focus = "the frame at the centre", zoom_q8 = "the zoom in Q8; 256 is 1x", width = "the plot width in pixels", first = "receives the first frame", span = "receives the number of frames" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_view_zoom"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (u32 frames, u32 first_old, u32 span_old, u32 span_new, u32 anchor)"
+doc = "The first frame of a viewport after its span changed, keeping the anchor frame at its place on the screen. Prototype in <dk/sample/view.h>."
+params = { frames = "the frames of the sample", first_old = "the first frame before", span_old = "the span before", span_new = "the span after", anchor = "the frame that keeps its place" }
+returns = "the new first frame, inside the sample"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_view_follow"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (u32 frames, u32 first, u32 span, u32 frame)"
+doc = "The first frame of a viewport after a marker moved: it pans only when the marker left the view. Prototype in <dk/sample/view.h>."
+params = { frames = "the frames of the sample", first = "the first frame now", span = "the span", frame = "the frame of the marker" }
+returns = "the new first frame, inside the sample"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_view_draw_detail"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const void *plot, u32 frames, u32 first, u32 span, const void *overview, u32 bins, const void *columns, u32 ncols, const void *prev, u32 pfirst, u32 pspan, u32 pcols, u32 start_frame, u32 end_frame, u32 vmax_q8)"
+doc = "Draw the waveform of a viewport with the START and END markers, from exact columns, a previous detail window or the overview peaks, with an auto-scale up to `vmax_q8`. Prototype and types in <dk/sample/view.h>."
+params = { c = "the canvas", plot = "the plot rectangle, cut to the canvas on a copy", frames = "the frames of the sample", first = "the first frame of the viewport", span = "the frames of the viewport", overview = "the overview peaks; NULL for none", bins = "the number of overview peaks", columns = "exact columns, one per plot pixel; NULL for none", ncols = "the number of columns", prev = "the previous detail window; NULL for none", pfirst = "its first frame", pspan = "its frames", pcols = "its columns", start_frame = "the START marker", end_frame = "the END marker", vmax_q8 = "the largest auto-scale in Q8; 256 turns it off" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_view_draw"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const void *plot, u32 frames, u32 first, u32 span, const void *overview, u32 bins, const void *columns, u32 ncols, u32 start_frame, u32 end_frame)"
+doc = "Draw the waveform like `dk_sample_view_draw_detail` with no previous window and no auto-scale. Prototype and types in <dk/sample/view.h>."
+params = { c = "the canvas", plot = "the plot rectangle", frames = "the frames of the sample", first = "the first frame of the viewport", span = "the frames of the viewport", overview = "the overview peaks; NULL for none", bins = "the number of overview peaks", columns = "exact columns; NULL for none", ncols = "the number of columns", start_frame = "the START marker", end_frame = "the END marker" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_view_rect_q8"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const void *peaks, u32 bins, u32 frames, u32 start, u32 end, u32 zoom_q8, const void *plot)"
+doc = "Draw the overview with the viewport following START (0..127). Prototype and types in <dk/sample/view.h>."
+params = { c = "the canvas", peaks = "the overview peaks; NULL for none", bins = "the number of peaks", frames = "the frames of the sample", start = "START, 0 to 127", end = "END, 0 to 127", zoom_q8 = "the zoom in Q8; 256 is 1x", plot = "the plot rectangle" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_view_play_glyph"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, i32 x, i32 y, u32 mode)"
+doc = "Draw the direction and loop mark of a sample PLAY mode with canvas primitives. Prototype in <dk/sample/view.h>."
+params = { c = "the canvas", x = "the left edge", y = "the row of the middle line", mode = "0 REV, 1 REV.L, 2 FWD.L, 3 FWD" }
+returns = "nothing"
+kind = "helper"

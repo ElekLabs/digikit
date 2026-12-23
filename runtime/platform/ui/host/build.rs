@@ -13,9 +13,11 @@ fn main() {
     ];
     let menu_dir = root.join("../../../apps/digikit-menu/src");
     let src_dir = root.join("tests/c");
-    // The pure functions of the chooser and the sample picker (sdk/src/chooser/logic.c, core/text.c, core/path.c, settings/field.c) are linked; the settings page (sdk/src/settings/page.c) is included by tests/c/settings_page.c; its screens (sdk/src/sample/picker.c) are included by tests/c/picker_fake.c.
+    // The pure functions of the chooser and the sample picker (sdk/src/chooser/logic.c, settings/field.c, and the package's text.c and path.c of runtime/apps/ui-components) are linked; the settings page (sdk/src/settings/page.c) is included by tests/c/settings_page.c; its screens (sdk/src/sample/picker.c) are included by tests/c/picker_fake.c.
     let sdk_src = root.join("../../../../sdk/src");
+    let components_src = root.join("../../../apps/ui-components/src");
     println!("cargo:rerun-if-changed={}", sdk_src.display());
+    println!("cargo:rerun-if-changed={}", components_src.display());
     println!(
         "cargo:rerun-if-changed={}",
         root.join("../../../../sdk/tests/canvas").display()
@@ -41,8 +43,8 @@ fn main() {
         .includes(&includes)
         .files(&sources)
         .file(sdk_src.join("chooser/logic.c"))
-        .file(sdk_src.join("core/text.c"))
-        .file(sdk_src.join("core/path.c"))
+        .file(components_src.join("text.c"))
+        .file(components_src.join("path.c"))
         .file(sdk_src.join("settings/field.c"))
         // the canvas contract's driver: the calls of every case, with the boxes of dk_canvas_sub
         .file(root.join("../../../../sdk/tests/canvas/sub_driver.c"));

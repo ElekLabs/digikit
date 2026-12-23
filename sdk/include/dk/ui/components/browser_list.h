@@ -142,7 +142,7 @@ static inline void dk_browser_list_header_row(const dk_canvas *c, const dk_brows
 {
     char line[DK_SUB_TEXT_MAX + 1];
     int32_t room = (int32_t)c->width - 2 * style->row.text_x, w, from;
-    uint32_t n = dk_text_append(line, 0, DK_SUB_TEXT_MAX, it->name, DK_SUB_TEXT_MAX);
+    uint32_t n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, it->name, DK_SUB_TEXT_MAX);
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, style->row.height - 1, 0);
     dk_text_fit(c, line, n, room);
     c->text(c, style->row.text_x, style->row.text_y, line);
