@@ -260,7 +260,7 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     /* Exact window not ready: keep drawing the last ready one (rescaled) where it covers the viewport. */
     if (real && !window)
         prev = sample_view_last_window(&shot_samples, slot, info.token, &pfirst, &pspan, &pcols);
-    dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
+    dk_sample_view_draw_detail(c, &plot, frames, first, span, peaks, bins, window, count, prev,
                                pfirst, pspan, pcols, start_frame, end_frame, 2048);
     region_values(c, f, focus_end[f->track]);
     {

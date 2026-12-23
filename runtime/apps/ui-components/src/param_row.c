@@ -19,7 +19,7 @@ void dk_param_text(const dk_canvas *c, int32_t y, const char *text)
     int32_t w;
     if (!text || !c->text || !c->text_width)
         return;
-    n = dk_text_append(cut, 0, DK_PARAM_TEXT_MAX, text, DK_PARAM_TEXT_MAX);
+    n = dk_text_fit_append(cut, 0, DK_PARAM_TEXT_MAX, text, DK_PARAM_TEXT_MAX);
     n = dk_text_fit(c, cut, n, (int32_t)c->width);
     if (n == 0)
         return;

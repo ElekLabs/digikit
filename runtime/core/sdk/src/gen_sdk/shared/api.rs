@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 194] = [
+pub const IMPORT_NAMES: [&str; 215] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -236,10 +236,31 @@ pub const IMPORT_NAMES: [&str; 194] = [
     "dk_page_dots_draw",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
+    "dk_text_len",
+    "dk_text_copy",
+    "dk_text_equal",
+    "dk_text_append",
+    "dk_text_cat",
+    "dk_text_utoa",
+    "dk_text_itoa",
+    "dk_text_trunc",
+    "dk_text_size",
+    "dk_text_secs",
+    "dk_path_join",
+    "dk_path_parent",
+    "dk_path_leaf",
+    "dk_sample_view_fraction",
+    "dk_sample_view_viewport",
+    "dk_sample_view_zoom",
+    "dk_sample_view_follow",
+    "dk_sample_view_draw_detail",
+    "dk_sample_view_draw",
+    "dk_sample_view_rect_q8",
+    "dk_sample_view_play_glyph",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 96] = [
+pub const BUILTIN_NAMES: [&str; 117] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -336,6 +357,27 @@ pub const BUILTIN_NAMES: [&str; 96] = [
     "dk_page_dots_draw",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
+    "dk_text_len",
+    "dk_text_copy",
+    "dk_text_equal",
+    "dk_text_append",
+    "dk_text_cat",
+    "dk_text_utoa",
+    "dk_text_itoa",
+    "dk_text_trunc",
+    "dk_text_size",
+    "dk_text_secs",
+    "dk_path_join",
+    "dk_path_parent",
+    "dk_path_leaf",
+    "dk_sample_view_fraction",
+    "dk_sample_view_viewport",
+    "dk_sample_view_zoom",
+    "dk_sample_view_follow",
+    "dk_sample_view_draw_detail",
+    "dk_sample_view_draw",
+    "dk_sample_view_rect_q8",
+    "dk_sample_view_play_glyph",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.

@@ -12,3 +12,6 @@
 #include "src/side_panel.c"
 #include "src/search_bar.c"
 #include "src/page_dots.c"
+#include "src/text.c"
+#include "src/path.c"
+#include "src/sample_view.c"

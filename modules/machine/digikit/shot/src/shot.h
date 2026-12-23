@@ -3,6 +3,7 @@
 #define SHOT_H
 #include <dk/core/module.h>
 #include <dk/machines/gen/machine.h>
+#include <dk/page/page.h>
 #include <dk/platform/param.h>
 #include <dk/sample/pool.h>
 #include <dk/sample/view.h>
