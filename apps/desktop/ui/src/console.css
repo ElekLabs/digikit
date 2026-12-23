@@ -391,7 +391,6 @@ body {
   display: flex;
   flex-direction: column;
 }
-/* the dock: a drawer over the bottom of the work area, full width, above the status bar, with one or two panes of instruments; in normal stacking, so menus open above it */
 .sb .badge {
   font-weight: 600;
   font-size: 11px;
@@ -401,6 +400,7 @@ body {
   color: var(--danger-ink);
   background: var(--bad);
 }
+/* the dock: a drawer over the bottom of the work area, full width, above the status bar, with one or two panes of instruments; in normal stacking, so menus open above it */
 .workbench-dock,
 .log-drawer {
   position: relative;
