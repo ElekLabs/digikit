@@ -50,7 +50,7 @@ A clippy count must be the same in every build. A deny lint (an error) in a crat
 
 ## Open items
 
-- Six `#[allow(clippy::not_unsafe_ptr_arg_deref)]` in `services/fx/src/builder.rs` and `services/machines/src/build/collection.rs` give a wrong reason. Fix: make those methods `unsafe fn`. To be done after the fx branch merges (machines waits on another session).
+- Six `#[allow(clippy::not_unsafe_ptr_arg_deref)]` gave a wrong reason. The fx three are done: `add_fx`, `fx_add_page` and `page_add_fx_param` in `services/fx/src/declared/collection.rs` are `unsafe fn` with a `# Safety` doc. The three in `services/machines/src/build/collection.rs` follow with 3b (machines waits on another session).
 
 ## 5. What stays with people
 
