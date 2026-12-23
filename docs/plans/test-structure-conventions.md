@@ -106,6 +106,16 @@ Open items taken from the 18 December draft, folded in here:
   exists on main; that plan carries their steps and the contract gaps M1 to M7 ([one-to-one declarations](one-to-one-declarations.md)).
 - A content module's test of its own page may press panel keys (open question 3); a test that only needs a state uses setup.
 
+**Pattern (first module: `digikit/remote`).** A module keeps one device test per firmware seam it touches. `remote-input.device.test.ts`
+now holds only the keys test: KEY opens ABOUT and the firmware decoder takes signed TURN deltas (20, -20). Its second test checked the
+module's own command handler (STATE reply, KEY/RELEASE statuses, malformed bodies -50, core/input's refusal passed through, the install
+check -60). No firmware shows any of that, so each assertion moved to the lowest level that sees it, with the same values: STATE, KEY,
+RELEASE, -50 and the passed-through core/input error became a `commands` case in the module's C host test (`tests/remote-pacing.c`,
+run by `pacing.hostc.test.ts` over the same fakes as the pacing case); TURN pacing was already exact there, so the device's loose
+refill window was dropped; "a command nobody registered is E_PROTO (-60)" is the runtime core's own assembly test
+(`runtime/core/src/rs/src/package/module_cmds/tests.rs`). To follow it: list each assertion, name the harness that sees it, move it with
+the value unchanged, break the asserted behaviour once to see the new test fail, then run the one remaining device test.
+
 ### Step 4: delete the old configuration (end)
 
 Delete `runtime-areas.json`, `hostProven`, the `runtimeAcceptance` records and the `gate.json` groups. Delete the code that reads them.
