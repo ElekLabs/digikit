@@ -51,13 +51,13 @@ fn list(lfo: &Lfo, core: &FakeCore, kind: u16) -> Vec<(u32, u16, u8, [u8; 4])> {
 fn the_list_has_each_kept_shape_by_wave_number_with_the_module_that_keeps_it() {
     let _g = dkrt_test_support::contract::locked();
     let core = support::core_with_waves(8);
-    let mut lfo = *dkrt_test_support::start_boxed::<Lfo>(&core).unwrap();
+    let mut lfo = dkrt_test_support::start_boxed::<Lfo>(&core).unwrap();
     let mut backing = SettleBacking::new();
     let mut sel = backing.ctx();
     sel.count = 2;
     core.set_keys(0, SERVICE_LFO_SHAPE, KIND_LFO_SHAPE, &[KEY_A]);
     core.set_keys(1, SERVICE_LFO_SHAPE, KIND_LFO_SHAPE, &[KEY_B]);
-    Provider::settle(&mut lfo, &core, &sel);
+    Provider::settle(&mut *lfo, &core, &sel);
     // module 2 (record 1) loads first: the numbers are the sticky ones, not the order of loading
     load(&mut lfo, &core, 2, 1, KEY_B, b"UP  ");
     load(&mut lfo, &core, 1, 0, KEY_A, b"DOWN");
@@ -69,7 +69,7 @@ fn the_list_has_each_kept_shape_by_wave_number_with_the_module_that_keeps_it() {
         [(a, kind, 1, *b"DOWN"), (b, kind, 2, *b"UP  ")]
     );
     // a module that goes down leaves the list: its row is vacated by the lifecycle
-    Provider::detach(&mut lfo, &core, ConsumerId::new(1));
+    Provider::detach(&mut *lfo, &core, ConsumerId::new(1));
     core.tables().vacate(PackageId(0), false);
     assert_eq!(list(&lfo, &core, kind), [(b, kind, 2, *b"UP  ")]);
     assert_eq!(list(&lfo, &core, kind + 1), []);
@@ -79,10 +79,10 @@ fn the_list_has_each_kept_shape_by_wave_number_with_the_module_that_keeps_it() {
 fn an_operation_of_another_number_is_refused() {
     let _g = dkrt_test_support::contract::locked();
     let core = support::core_with_waves(8);
-    let lfo = *dkrt_test_support::start_boxed::<Lfo>(&core).unwrap();
+    let lfo = dkrt_test_support::start_boxed::<Lfo>(&core).unwrap();
     let mut reply = [0u8; 16];
     assert_eq!(
-        Query::query(&lfo, &core, 0x100, &[0; 4], &mut reply),
+        Query::query(&*lfo, &core, 0x100, &[0; 4], &mut reply),
         Err(E_NOT_FOUND)
     );
 }

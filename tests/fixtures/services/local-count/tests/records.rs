@@ -35,13 +35,13 @@ fn a_kind_of_another_service_is_not_judged() {
 fn a_consumer_that_goes_down_gives_its_item_back() {
     let _g = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
-    let mut owner = *dkrt_test_support::start_boxed::<LocalCount>(&core).unwrap();
+    let mut owner = dkrt_test_support::start_boxed::<LocalCount>(&core).unwrap();
     let who = Consumer::new(ConsumerId::new(3), &[]);
     owner
         .apply(&core, KIND_LOCAL_COUNT_ITEM, &[0, 0, 0, 9], &who)
         .unwrap();
     assert_eq!((owner.held(), owner.key_of(3)), (1, Some(9)));
-    Provider::detach(&mut owner, &core, ConsumerId::new(3));
+    Provider::detach(&mut *owner, &core, ConsumerId::new(3));
     assert_eq!((owner.held(), owner.key_of(3)), (0, None));
     assert_eq!(key_of(&[0, 0]), None);
 }
@@ -51,7 +51,7 @@ fn a_consumer_that_goes_down_gives_its_item_back() {
 fn the_poison_key_makes_the_owner_index_out_of_bounds() {
     let _g = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
-    let mut owner = *dkrt_test_support::start_boxed::<LocalCount>(&core).unwrap();
+    let mut owner = dkrt_test_support::start_boxed::<LocalCount>(&core).unwrap();
     let who = Consumer::new(ConsumerId::new(3), &[]);
     let _ = owner.apply(
         &core,

@@ -378,11 +378,16 @@ impl<R: Recipe> ProviderDriver<R> {
 }
 
 /// Start the owner object of `P` over `core` where it lives, in a box that keeps its address (`Provider::start_in`, as the file's `init` does): for a host test that has no row.
-pub fn start_boxed<P: Provider<FakeCore>>(core: &FakeCore) -> Result<Box<P>, Status> {
+pub fn start_boxed<P: Provider<FakeCore>>(core: &FakeCore) -> Result<OwnerBox<P>, Status> {
     let mut slot = Box::new(core::mem::MaybeUninit::<P>::uninit());
-    start_in_as_service(core, &mut slot)?;
+    if let Err(e) = start_in_as_service(core, &mut slot) {
+        // a refused start leaves nothing placed: the memory is freed with the box
+        core.addresses().release(slot.as_mut_ptr() as *mut u8);
+        return Err(e);
+    }
     // SAFETY: `start_in` wrote the whole value; `MaybeUninit<T>` and `T` have one layout
-    Ok(unsafe { Box::from_raw(Box::into_raw(slot) as *mut P) })
+    let boxed = unsafe { Box::from_raw(Box::into_raw(slot) as *mut P) };
+    Ok(OwnerBox::new(boxed, core))
 }
 
 impl<R: Recipe> Driver for ProviderDriver<R> {
@@ -511,6 +516,9 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
         core.within(|| self.handle().dsp_row_step(cptr(core), rec, want, write))
     }
 }
+
+mod owner_box;
+pub use owner_box::OwnerBox;
 
 #[cfg(test)]
 mod payload_tests;

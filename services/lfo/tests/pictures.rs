@@ -190,7 +190,7 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
     let map = AddressMap::new();
     let _space = map.install();
     let core = support::core_with_waves(8);
-    let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
+    let mut lfo = dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
     let (key_a, key_b) = (0x00a1_0100u32, 0x00b2_0200u32);
     let mut backing = SettleBacking::new();
     let mut sel = backing.ctx();
@@ -201,7 +201,7 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
         KIND_LFO_SHAPE,
         &[key_a, key_b],
     );
-    Provider::settle(&mut lfo, &core, &sel);
+    Provider::settle(&mut *lfo, &core, &sel);
     core.boot_index.set(0);
     // only the second key is applied: number 8 is kept and published, number 7 is a gap
     let mut body = key_b.to_be_bytes().to_vec();
@@ -215,7 +215,7 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
         &body[..],
     )];
     let r = Records::apply(
-        &mut lfo,
+        &mut *lfo,
         &core,
         KIND_LFO_SHAPE,
         &body,
@@ -240,7 +240,7 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
         unsafe { lookup(6, vt, &mut f) }.is_null(),
         "RAND stays the firmware's"
     );
-    Provider::detach(&mut lfo, &core, ConsumerId::new(1));
+    Provider::detach(&mut *lfo, &core, ConsumerId::new(1));
     assert_eq!(
         unsafe { lookup(7, vt, &mut f) },
         STOCK_SIN,
