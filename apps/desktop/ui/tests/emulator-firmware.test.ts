@@ -535,3 +535,35 @@ test('a stop before anything is issued loads nothing', async () => {
   expect(await done).toEqual({ kind: 'cancelled', started: false });
   expect(mounted.runtime.loadPath).not.toHaveBeenCalled();
 });
+
+const cancelledLoad = () => Object.assign(new Error('cancelled'), { kind: 'cancelled' });
+
+test.each([
+  ['a refused load the controller restored the previous session after', true, 'refused'],
+  ['a refused load that left the controller with nothing', false, 'refused'],
+  ['a cancelled load the controller left running what it ran before', true, 'cancelled'],
+  ['a cancelled load that left the controller with nothing', false, 'cancelled'],
+] as const)('%s: the run state is what the controller runs', async (_name, controllerRuns, kind) => {
+  const { firmware, runtime, boot } = mountFirmware();
+  await boot(plain('/tmp/working.syx'));
+  expect(firmware.emulatorLoaded()).toBe(true);
+  runtime.controllerStatus.mockResolvedValue({ firmware: controllerRuns ? { card: '/card.img' } : null });
+  runtime.loadPath.mockImplementationOnce(async () => {
+    expect(firmware.emulatorLoaded(), 'a load under way is not a running emulator').toBe(false);
+    throw kind === 'cancelled' ? cancelledLoad() : new Error('controller busy');
+  });
+
+  await boot(plain('/tmp/second.syx'));
+
+  expect(firmware.emulatorLoaded()).toBe(controllerRuns);
+  expect(firmware.status() !== undefined, 'the image report and the run are one value').toBe(controllerRuns);
+});
+
+test('a load that cannot read the controller leaves what ran before it, which a stop can still end', async () => {
+  const { firmware, runtime, boot } = mountFirmware();
+  await boot(plain('/tmp/working.syx'));
+  runtime.controllerStatus.mockRejectedValue(new Error('no daemon'));
+  runtime.loadPath.mockRejectedValueOnce(new Error('controller busy'));
+  await boot(plain('/tmp/second.syx'));
+  expect(firmware.emulatorLoaded()).toBe(true);
+});

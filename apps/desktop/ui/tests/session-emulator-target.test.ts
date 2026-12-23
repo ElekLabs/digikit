@@ -442,6 +442,33 @@ describe('the running card loads again', () => {
     expect(made.target.mount()).toBeUndefined();
     expect(made.host.release).toHaveBeenCalledExactlyOnceWith('/private/card.img');
     expect(made.target.facts().lifecycle).toBe('stopped');
+    expect(
+      made.firmware.stop,
+      'the controller restored the previous session, so it is stopped before the card is released',
+    ).toHaveBeenCalledOnce();
+  });
+
+  test('a refusal after which the controller runs nothing needs no stop, and still lets the card go', async () => {
+    const made = setup();
+    await made.started();
+    made.load.mockImplementationOnce(async () => {
+      made.emulator.running = false;
+      return { kind: 'refused', reason: 'bad' };
+    });
+    await expect(made.target.reboot('reload', 'Reloaded at', signal(), made.run)).rejects.toThrow('bad');
+    expect(made.firmware.stop).not.toHaveBeenCalled();
+    expect(made.host.release).toHaveBeenCalledExactlyOnceWith('/private/card.img');
+    expect(made.target.mount()).toBeUndefined();
+  });
+
+  test('a cancelled load that left the previous session running leaves the card and the emulator as they were', async () => {
+    const made = setup();
+    await made.started();
+    made.load.mockResolvedValueOnce({ kind: 'cancelled', started: false });
+    expect(await made.target.reboot('reload', 'Reloaded at', signal(), made.run)).toEqual({ kind: 'cancelled' });
+    expect(made.target.mount()).toBe('/private/card.img');
+    expect(made.target.facts().lifecycle).toBe('running');
+    expect(made.host.release).not.toHaveBeenCalled();
   });
 
   test('a changed runtime or DSP choice is another image: the pin of the old one is not offered, and the next load offers it again', async () => {
@@ -759,6 +786,19 @@ describe('a boot another page started', () => {
     expect(taken.workspace.needsSetUp, 'the same rule as a boot: a built card not yet set up').toBe(true);
     expect(made.booted).toHaveBeenCalledTimes(raised);
     expect(made.load).not.toHaveBeenCalled();
+  });
+
+  test('a stop of the run during the takeover lets the emulator and the card go together', async () => {
+    const made = setup();
+    made.host.cardOwner.mockResolvedValue(owner);
+    made.native.status.mockResolvedValue(ran);
+    made.takeOver.mockResolvedValue({ kind: 'cancelled', started: true });
+    await made.target.observe();
+    expect(await made.target.adopt(signal(), made.run)).toEqual({ kind: 'cancelled' });
+    expect(made.firmware.stop).toHaveBeenCalledOnce();
+    expect(made.host.release).toHaveBeenCalledExactlyOnceWith('/mount/card.img');
+    expect(made.target.mount()).toBeUndefined();
+    expect(made.target.facts().lifecycle).toBe('stopped');
   });
 
   test('a stop of the run cancels that boot', async () => {

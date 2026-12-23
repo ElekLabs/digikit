@@ -72,9 +72,9 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   const { logInput, logEvent } = options.logWriter;
   const stopped = () => signal.aborted;
 
-  const [status, setStatus] = createSignal<RuntimeSnapshot['status']>();
-  /** What the emulator is doing: the one owner of it (`run-state.ts`). `status` is only what the running image reports. */
+  /** What the emulator is doing, and what the running image reports: the one owner of both (`run-state.ts`). */
   const run = createRunState();
+  const status = run.status;
   const [paused, setPaused] = createSignal(false);
   const [lastDevice, setLastDevice] = createSignal<string>();
   const [emulatorGeneration, setEmulatorGeneration] = createSignal(1);
@@ -109,8 +109,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       return;
     }
     showSnapshot(event.snapshot);
-    setStatus(event.snapshot.status);
-    run.running();
+    run.running(event.snapshot.status);
     const running = event.snapshot.status.device;
     // the module browser follows the emulator's device when it is one modules are built for
     if (target().kind === 'emulator' && lastDevice() !== running && registry.runtimeIds.includes(running))
@@ -148,7 +147,6 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     setFailed,
     status,
     update,
-    clearStatus: () => setStatus(undefined),
     run,
     unpause: () => setPaused(false),
     generation: emulatorGeneration,
@@ -282,7 +280,6 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       run.stopped();
     }
     buildInfo.clear();
-    setStatus(undefined);
     source.clear();
     nextGeneration();
     clearInventory();

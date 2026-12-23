@@ -82,7 +82,11 @@ export function createTakeover(deps: TakeoverDeps) {
       await deps.abandon(card, error);
       throw error;
     }
-    if (result.kind === 'cancelled') return { kind: 'cancelled' };
+    // adopt ends holding the card and the emulator, or neither: a stop of the run lets both go, as a first boot's does
+    if (result.kind === 'cancelled') {
+      await deps.abandon(card);
+      return { kind: 'cancelled' };
+    }
     if (result.kind === 'refused') {
       const refused = new StartRefused(result.reason);
       await deps.abandon(card, refused);

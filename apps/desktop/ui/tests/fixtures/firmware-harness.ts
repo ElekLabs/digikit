@@ -5,7 +5,12 @@ import type { EmuLaunch, EmuSource } from '@digi/workbench-core/host/host.ts';
 import { at } from '@digi/workbench-core/testing';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
-import type { FirmwareInfo, LoadOptions, RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
+import type {
+  ControllerStatus,
+  FirmwareInfo,
+  LoadOptions,
+  RuntimeSnapshot,
+} from '@digi/workbench-core/runtime/runtime.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal, onCleanup } from 'solid-js';
@@ -80,6 +85,8 @@ export function mountFirmware(
     reloadModules: vi.fn(async (): Promise<ReloadReport> => ({ path: 'none', ms: 4 })),
     restart: vi.fn(async () => snapshot),
     cancelJob: vi.fn(async () => {}),
+    /** What the controller runs: it keeps the session of an earlier load unless a test says otherwise. */
+    controllerStatus: vi.fn(async (): Promise<ControllerStatus> => ({ firmware: { card: null } })),
     pause: vi.fn(),
     resume: vi.fn(),
   };

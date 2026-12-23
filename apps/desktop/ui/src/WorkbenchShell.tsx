@@ -1140,7 +1140,7 @@ export default function WorkbenchShell(
                   ? (path, sha256, entry) => openCatalog({ path, sha256, entry })
                   : undefined
               }
-              active={!isEmulator() || !!status()}
+              active={!isEmulator() || emulatorLoaded()}
               starting={emulatorStarting()}
               source={source}
             />
@@ -1161,7 +1161,7 @@ export default function WorkbenchShell(
                   follow={logFollow}
                   log={log}
                   close={() => layout.hide('Log')}
-                  emulatorRunning={props.logSources?.emulator.running ?? (() => !!status())}
+                  emulatorRunning={props.logSources?.emulator.running ?? (() => emulatorLoaded())}
                   devicePort={props.logSources?.device.port ?? lastMidiPort}
                   toggleKey={logKey}
                 />
@@ -1178,7 +1178,7 @@ export default function WorkbenchShell(
                   showProfile={showProfile}
                   recording={spanRecording()}
                   savedPerformance={savedPerformance}
-                  activeTarget={selected().target.kind !== 'none' && (!isEmulator() || !!status())}
+                  activeTarget={selected().target.kind !== 'none' && (!isEmulator() || emulatorLoaded())}
                   metrics={readings()}
                 />
               </Suspense>
@@ -1200,11 +1200,11 @@ export default function WorkbenchShell(
 
       <StatusBar
         isEmulator={isEmulator()}
-        inactive={isEmulator() ? paused() || !status() || !!booting() : connection().state !== 'connected'}
+        inactive={isEmulator() ? paused() || !emulatorLoaded() || !!booting() : connection().state !== 'connected'}
         label={statusLabel()}
         remoteAudio={<Show when={remoteAudio}>{(audio) => <RemoteAudio audio={audio()} source={selected} />}</Show>}
         outputDevice={audio()?.output_device}
-        dspOff={isEmulator() && !!status() && dspHere() && info()?.dsp?.enabled === false}
+        dspOff={isEmulator() && emulatorLoaded() && dspHere() && info()?.dsp?.enabled === false}
         rate={rate()}
         starting={starting()}
         buildInfo={buildInfo()}
