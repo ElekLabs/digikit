@@ -44,7 +44,7 @@ export function createProvisioning(deps: ProvisioningDeps) {
   const { logInput } = deps.logWriter;
 
   async function setup(wanted: Setup, run: AbortSignal, job: JobHandle): Promise<Provisioned> {
-    let failed: { what: string; reason: string } | undefined;
+    let failed: { what: string; reason: string; fix?: string } | undefined;
     const ended = () => deps.signal.aborted || run.aborted;
     let packageDone = !wanted.package;
     let installed = false;
@@ -122,7 +122,7 @@ export function createProvisioning(deps: ProvisioningDeps) {
         const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
         deps.setReloadNote(`System package install failed. ${detail}`);
         logInput(failureEntry('firmware', 'system package setup', detail));
-        failed = { what: 'the system package', reason: problem };
+        failed = { what: 'the system package', reason: problem, fix: 'Build it with nx run core/runtime:package.' };
       } else {
         deps.setReloadNote(`Default modules failed. ${problem}`);
         logInput(failureEntry('firmware', 'default modules', problem));

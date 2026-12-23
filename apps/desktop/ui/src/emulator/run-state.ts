@@ -10,7 +10,7 @@ import type { RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
  * (`failed`: `what` could not be installed, `reason` says why). A failed setup leaves the emulator running core-only: it is a degraded start,
  * not a start that did not happen.
  */
-export type SetupResult = 'done' | 'installed' | { kind: 'failed'; what: string; reason: string };
+export type SetupResult = 'done' | 'installed' | { kind: 'failed'; what: string; reason: string; fix?: string };
 
 /** What the running image reports (the device, the version, the instruction count). */
 export type ImageStatus = RuntimeSnapshot['status'];

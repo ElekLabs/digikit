@@ -564,6 +564,7 @@ export default function WorkbenchShell(
       jobs: app.jobs,
       logJob: app.env.logJob,
       notices,
+      runtimeReport: () => (isEmulator() ? safeBootWarning() : undefined),
       announce: setReloadNote,
       workspaces,
       hardware: {
@@ -849,11 +850,6 @@ export default function WorkbenchShell(
         tone: 'error',
         text: 'This page is the desktop app’s console; start it with mise run workbench.',
       });
-  });
-  createEffect(() => {
-    const warning = isEmulator() && safeBootWarning();
-    if (warning) notices.post({ key: 'safe-boot', tone: 'warn', text: warning });
-    else notices.clear('safe-boot');
   });
 
   return (

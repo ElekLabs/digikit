@@ -263,10 +263,11 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   /** The controller's own reset of the running session: no file is read again, no card changes. */
   const restart = async () => {
     if (signal.aborted || busy('emulator')) return;
+    const emulatorTarget = target().kind === 'emulator';
     try {
       await runJob('Resetting the emulator', { group: 'emulator' }, async () => {
         // The indicator asks again after reset.
-        if (target().kind === 'emulator') noteConnection({ type: 'target' });
+        if (emulatorTarget) noteConnection({ type: 'target' });
         resetHealth();
         const began = performance.now();
         const s = await runtime()?.restart();

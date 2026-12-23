@@ -59,6 +59,8 @@ export interface SessionDeps {
   logJob: JobLogger;
   /** The app's notices: a failed start or save, the recovery offer and why the start was cold are raised here. */
   notices: Notices;
+  /** What the runtime of the emulator reports about its boot when it is not a normal one (the boot monitor's reading); the setup notice shows it. */
+  runtimeReport(): string | undefined;
   /** The shell's last-event text in the status bar. */
   announce(text: string): void;
   firmware: {
@@ -282,7 +284,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     stale: () => emulator.facts().staleModules,
     action: act('updateCardModules', 'Update Card Modules'),
   });
-  createSetupNotice({ notices: deps.notices, setup: firmware.setup });
+  createSetupNotice({ notices: deps.notices, setup: firmware.setup, runtimeReport: deps.runtimeReport });
   createAutosaver({ submit, document });
   const { warning } = createWorkspaceTarget({
     target: deps.target,

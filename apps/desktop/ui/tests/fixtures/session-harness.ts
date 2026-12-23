@@ -282,6 +282,7 @@ export function setup(
       jobs,
       logJob: (line) => log.push(line),
       notices,
+      runtimeReport: () => undefined,
       announce: (text) => announced.push(text),
       selectTarget,
       runtime: {
