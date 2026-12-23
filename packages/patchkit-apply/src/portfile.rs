@@ -26,7 +26,7 @@ use crate::error::*;
 use crate::fwgen::{HookDecl, service_decls, service_decls_with};
 use crate::fwnames::{FwRef, eval_exit_with, parse_import};
 pub use crate::fwnames::{PORT_SERVICE, PORT_VERSION};
-use crate::port::{Hook, Port, Registry, TakeKind, anchors_of, takes_missing_on_ports};
+use crate::port::{Hook, Port, Registry, anchors_of};
 use crate::prim;
 use crate::relocator::Relocator;
 use crate::tail_text::recipe_of_text;
@@ -277,46 +277,24 @@ pub fn build_data(
     Ok(data)
 }
 
-/// The rule of the missing address for every service: its names (the `ports/fw` entries that list it in `users`, and its `[[firmware]]` declarations) and its `[[hook]]`
-/// entries against the committed ports of its `[targets]`, by `port::takes_missing_on_ports`, the rule `patchkit pack` shares. One error with a line for each fault.
+/// The rule of the missing address for every service (a module with `role = "service"`): its names (the `ports/fw` entries that list it in `users`, and its `[[firmware]]`
+/// declarations), its `[[hook]]` and `[[patch]]` entries against the committed ports of its `[targets]`, by `ServiceTakes::missing_on_ports`, the rule `patchkit pack` shares.
+/// The takes of a test fixture count only for the port file of the test image (`test_hooks`). One error with a line for each fault.
 pub fn check_takes(
     reg: &Registry,
     names: &[crate::fwgen::NameDecl],
     takes: &[ServiceTakes],
     test_hooks: bool,
 ) -> Result<()> {
-    let is_service = |u: &str| {
-        u.starts_with(crate::fwgen::SERVICE_USER_PREFIX)
-            || (test_hooks && crate::fwgen::TEST_SERVICE_USERS.contains(&u))
-    };
+    let counts = |id: &str| test_hooks || !crate::fwgen::TEST_SERVICE_USERS.contains(&id);
     let mut lines = vec![];
-    for t in takes.iter().filter(|t| is_service(&t.id)) {
-        let devices = crate::port::target_devices(t.target_ids.iter().map(String::as_str));
-        let mut used: Vec<(String, Vec<String>, bool)> = vec![];
+    for t in takes.iter().filter(|t| counts(&t.id)) {
         // a name declared only for devices without a committed port has nothing to check yet
-        for n in names
+        let used = names
             .iter()
             .filter(|n| n.users.contains(&t.id) && !unported_only(reg, &n.devices))
-        {
-            if !used.iter().any(|u| u.0 == n.name) {
-                let declared = t.firmware.iter().find(|f| f.0 == n.name);
-                used.push((
-                    n.name.clone(),
-                    declared.map(|f| f.1.clone()).unwrap_or_default(),
-                    false,
-                ));
-            }
-        }
-        for f in &t.firmware {
-            if !used.iter().any(|u| u.0 == f.0) {
-                used.push((f.0.clone(), f.1.clone(), false));
-            }
-        }
-        for (kind, list) in [(TakeKind::Name, used), (TakeKind::Hook, t.hooks.clone())] {
-            for l in takes_missing_on_ports(kind, &list, &devices, &t.target_ids, reg) {
-                lines.push(format!("{}: {l}", t.id));
-            }
-        }
+            .map(|n| n.name.as_str());
+        lines.extend(t.missing_on_ports(reg, used));
     }
     if lines.is_empty() {
         Ok(())
@@ -766,6 +744,7 @@ fn outside_imports(imports: &[String], data: &PortData) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::fwgen::image_hooks;
+    use crate::port::Take;
     use dkheader::TailStep;
 
     fn data() -> PortData {
@@ -908,11 +887,12 @@ mod tests {
             devices: vec![],
             users: vec!["core/services/s".into()],
         }];
-        let service = |firmware: Vec<(String, Vec<String>)>| ServiceTakes {
+        let service = |firmware: Vec<Take>| ServiceTakes {
             id: "core/services/s".into(),
             target_ids: vec!["a-1".into(), "b-1".into()],
             firmware,
             hooks: vec![],
+            patches: vec![],
         };
         let e = check_takes(&reg, &names, &[service(vec![])], false)
             .unwrap_err()
@@ -921,7 +901,7 @@ mod tests {
             e.contains("core/services/s") && e.contains("cf.x.fn.f") && e.contains("b-1"),
             "{e}"
         );
-        let declared = service(vec![("cf.x.fn.f".into(), vec!["a".into()])]);
+        let declared = service(vec![Take::new("cf.x.fn.f", vec!["a".into()], false)]);
         assert!(check_takes(&reg, &names, &[declared], false).is_ok());
     }
 

@@ -955,48 +955,24 @@ fn fill_problems(dir: &Path, root: &Path) -> Vec<String> {
     out
 }
 
-/// The shared rule (`port::hooks_missing_on_ports`) for the `[[hook]]` entries of `dks/module.toml` against the committed ports under `root/ports`. No ports folder is a problem when
-/// a hook needs the check (a service that is not in the repository is checked with a `ports/` folder of its own, as `patchkit pack` requires).
+/// The shared rule (`ServiceTakes::missing_on_ports`) for the `[[hook]]`, `[[patch]]` and `[[firmware]]` entries of `dks/module.toml` against the committed ports under
+/// `root/ports`. No ports folder is a problem when an entry needs the check (a service that is not in the repository is checked with a `ports/` folder of its own, as
+/// `patchkit pack` requires).
 fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
     let Some(m) = std::fs::read_to_string(dir.join("dks/module.toml"))
         .ok()
-        .and_then(|t| t.parse::<toml::Table>().ok())
+        .and_then(|t| toml::from_str::<patchkit::module::Manifest>(&t).ok())
     else {
         return vec![];
     };
-    // a refused filter is reported by `check_dks`
-    let mut ignored = vec![];
-    let hooks: Vec<(String, Vec<String>, bool)> = m
-        .get("hook")
-        .and_then(|h| h.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|h| h.as_table())
-        .map(|t| {
-            let name = t
-                .get("name")
-                .and_then(|n| n.as_str())
-                .unwrap_or("")
-                .to_string();
-            let optional = t.get("optional").and_then(|o| o.as_bool()) == Some(true);
-            (
-                name.clone(),
-                manifest_devices(&name, t, &mut ignored),
-                optional,
-            )
-        })
-        .collect();
-    if hooks.iter().all(|h| h.2) {
+    let takes = match patchkit::service_takes::ServiceTakes::of(&m) {
+        Ok(Some(t)) => t,
+        Ok(None) => return vec![],
+        Err(e) => return vec![format!("dks/module.toml: {e}")],
+    };
+    if !takes.needs_ports() {
         return vec![];
     }
-    // a hook with no `devices` is for the devices of the module's `[targets]`
-    let target_ids: Vec<String> = m
-        .get("targets")
-        .and_then(|t| t.as_table())
-        .into_iter()
-        .flat_map(|t| t.keys().cloned())
-        .collect();
-    let module_devices = patchkit::port::target_devices(target_ids.iter().map(String::as_str));
     let reg = match patchkit::port::Registry::from_dir(&root.join("ports")) {
         Ok(r) => r,
         Err(e) => {
@@ -1005,7 +981,8 @@ fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
             )];
         }
     };
-    patchkit::port::hooks_missing_on_ports(&hooks, &module_devices, &target_ids, &reg)
+    takes
+        .missing_on_ports(&reg, [])
         .into_iter()
         .map(|l| format!("dks/module.toml: {l}"))
         .collect()
@@ -1464,7 +1441,7 @@ mod tests {
             .collect();
         assert!(!lacking.is_empty() && !having.is_empty());
         let found = patchkit::port::hooks_missing_on_ports(
-            &[(name.clone(), vec![], false)],
+            &[patchkit::port::Take::new(name.clone(), vec![], false)],
             &runtime,
             &[],
             &reg,
@@ -1476,7 +1453,7 @@ mod tests {
         // optional: installs exactly where the port declares the site, so no port is an error
         assert!(
             patchkit::port::hooks_missing_on_ports(
-                &[(name.clone(), vec![], true)],
+                &[patchkit::port::Take::new(name.clone(), vec![], true)],
                 &runtime,
                 &[],
                 &reg
@@ -1486,8 +1463,13 @@ mod tests {
         // limited to the devices of the ports that declare it
         let devices: Vec<String> = having.iter().map(|p| p.port.device.clone()).collect();
         assert!(
-            patchkit::port::hooks_missing_on_ports(&[(name, devices, false)], &runtime, &[], &reg)
-                .is_empty()
+            patchkit::port::hooks_missing_on_ports(
+                &[patchkit::port::Take::new(name, devices, false)],
+                &runtime,
+                &[],
+                &reg
+            )
+            .is_empty()
         );
     }
 
@@ -1525,7 +1507,11 @@ mod tests {
         module(false);
         let found = hook_site_problems(&dir, &root);
         let shared = patchkit::port::hooks_missing_on_ports(
-            &[("cf.lfo.hook.wave_name3".into(), vec![], false)],
+            &[patchkit::port::Take::new(
+                "cf.lfo.hook.wave_name3",
+                vec![],
+                false,
+            )],
             &patchkit::port::target_devices([]),
             &[],
             &committed_ports(),
