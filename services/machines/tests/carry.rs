@@ -1,6 +1,5 @@
 //! The state a reload of the service carries (`State` of the owner) over a `FakeCore`: the sticky map keeps the numbers, a row that reads MISSING is held again at the start of the
 //! next copy and keeps its number away from a new machine, and bytes that do not parse leave the copy as a first start makes it.
-use core::mem::MaybeUninit;
 use dkrt_abi::provider::State;
 use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
@@ -9,7 +8,7 @@ use dkrt_svc_machines::assign::{map_used, resolve, SETTING};
 use dkrt_svc_machines::carry::BYTES;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w as r;
-use dkrt_test_support::{start_in_as_service, FakeCore, SettleBacking};
+use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, SettleBacking};
 
 const A: u32 = 0x00aa_00;
 const B: u32 = 0x00bb_00;
@@ -60,11 +59,8 @@ fn core() -> FakeCore {
     c
 }
 
-fn started(core: &FakeCore) -> Box<Machines> {
-    let mut slot = Box::new(MaybeUninit::<Machines>::uninit());
-    start_in_as_service::<Machines>(core, &mut slot).expect("starts");
-    // SAFETY: `start_in` wrote the whole value
-    unsafe { Box::from_raw(Box::into_raw(slot) as *mut Machines) }
+fn started(core: &FakeCore) -> OwnerBox<Machines> {
+    start_boxed::<Machines>(core).expect("starts")
 }
 
 fn selection(backing: &mut SettleBacking, keys: &[u32]) -> SettleCtx {
@@ -95,7 +91,7 @@ fn export(owner: &mut Machines, core: &FakeCore) -> Vec<u8> {
 }
 
 /// A copy that numbered A and B, with the settings key it saved gone (a store that refused the write, or was erased): the carry is the only record of the numbers.
-fn old_copy() -> (Box<Machines>, FakeCore) {
+fn old_copy() -> (OwnerBox<Machines>, FakeCore) {
     let core = core();
     let mut owner = started(&core);
     settle(&mut owner, &core, &[A, B]);

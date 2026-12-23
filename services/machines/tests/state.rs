@@ -5,7 +5,7 @@ use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::info::{self, w, DKRT_MF_TAB};
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w as r;
-use dkrt_test_support::{start_in_as_service, FakeCore, SERVICE_PACKAGE};
+use dkrt_test_support::{start_boxed, start_in_as_service, FakeCore, OwnerBox, SERVICE_PACKAGE};
 
 /// `rows_info` of an image with a registry of rows from type 7.
 fn table(device: u32) -> Vec<u32> {
@@ -66,11 +66,8 @@ fn a_new_owner_has_nothing_collected_queued_or_parked() {
 }
 
 /// Start in place, in a box that keeps its address (the rows point into the state): the way `init` and the test driver start it.
-fn started(core: &FakeCore) -> Result<Box<Machines>, dkrt_abi::provider::Status> {
-    let mut slot = Box::new(MaybeUninit::<Machines>::uninit());
-    start_in_as_service::<Machines>(core, &mut slot)?;
-    // SAFETY: `start_in` wrote the whole value; `MaybeUninit<T>` and `T` have one layout
-    Ok(unsafe { Box::from_raw(Box::into_raw(slot) as *mut Machines) })
+fn started(core: &FakeCore) -> Result<OwnerBox<Machines>, dkrt_abi::provider::Status> {
+    start_boxed::<Machines>(core)
 }
 
 #[test]
@@ -121,6 +118,8 @@ fn start_in_makes_the_state_where_it_lives_over_whatever_the_slot_held() {
     // SAFETY: `start_in` made the state in place
     let m = unsafe { slot.assume_init_mut() };
     assert_initial(m);
+    // the test owns the slot: it ends the placement itself, since the box is freed with no `stop`
+    core.addresses().release(slot.as_mut_ptr() as *mut u8);
 }
 
 /// `start` finds a stock order and a registry that fit the list, and the list the getter's hook builds from them is the order with the rows by position (a gap row is not listed), as

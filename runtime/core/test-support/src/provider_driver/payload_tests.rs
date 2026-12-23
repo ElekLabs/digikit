@@ -100,3 +100,38 @@ fn a_service_start_without_the_lock_is_refused() {
     let core = FakeCore::new();
     let _ = start_boxed::<Slow>(&core);
 }
+
+/// An owner whose `Drop` converts its own address, as a service that unregisters itself would.
+struct Asks(std::rc::Rc<std::cell::Cell<u32>>);
+
+impl Provider<FakeCore> for Asks {
+    fn start_in(_: &FakeCore, slot: &mut core::mem::MaybeUninit<Asks>) -> Result<(), Status> {
+        slot.write(Asks(Default::default()));
+        Ok(())
+    }
+}
+
+impl Drop for Asks {
+    fn drop(&mut self) {
+        self.0
+            .set(dkrt_abi::dev_addr::DevAddr::of_ptr(self as *const Asks).get());
+    }
+}
+
+#[test]
+fn an_owner_box_runs_the_drop_of_the_owner_before_it_ends_the_placement() {
+    let _lock = crate::contract::locked();
+    let core = FakeCore::new();
+    let owner = start_boxed::<Asks>(&core).unwrap();
+    let seen = owner.0.clone();
+    let range = core
+        .addresses()
+        .range_of(&*owner as *const Asks as *const u8)
+        .unwrap();
+    core.within(|| drop(owner));
+    assert_eq!(
+        seen.get(),
+        range.start,
+        "the owner's Drop still had its address"
+    );
+}
