@@ -400,11 +400,7 @@ fn the_provider_form_without_exports_declares_the_hooks_and_fills_with_their_fil
     let before = [0, 1, 2].map(|i| stubs::COUNTS[i].load(SeqCst));
     assert_eq!(exportless::init(0x1234 as *mut u8), 0);
     let after = [0, 1, 2].map(|i| stubs::COUNTS[i].load(SeqCst));
-    assert_eq!(
-        after[0] - before[0],
-        2,
-        "hooks as declared: a filter is the packer's (the device mask of the table), not the file's"
-    );
+    assert_eq!(after[0] - before[0], 2, "hooks as declared: a filter is the packer's (the device mask of the table), not the file's");
     assert_eq!(after[1] - before[1], 1, "fills as declared");
     assert_eq!(after[2] - before[2], 0, "no export table");
 }

@@ -737,10 +737,8 @@ fn check_dks(
                 .collect()
         };
         // (what the manifest calls it, the `service!` key, the manifest entries)
-        // `hooks = [..gen_hooks::hook_words]`: the table is written from the `[[hook]]` entries (`patchkit gen`), so there is nothing to compare
-        let hooks_generated = Regex::new(r"\bhooks\s*=\s*\[\s*\.\.")
-            .unwrap()
-            .is_match(lib);
+        // ``mod gen_hooks;`: the table is written from the `[[hook]]` entries (`patchkit gen`), so there is nothing to compare
+        let hooks_generated = patchkit::service_catalogue::declares_generated_hooks(lib);
         for (what, noun, key, entries) in [
             ("[[hook]]", "hook", "hooks", &hooks),
             ("[[fill]]", "fill", "fills", &fills),

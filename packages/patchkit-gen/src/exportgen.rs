@@ -109,3 +109,6 @@ pub fn render(s: &ServiceExports) -> Result<String> {
     let tree = syn::parse2::<syn::File>(file).map_err(|e| err!("gen_exports.rs: {e}"))?;
     Ok(format!("{HEADER}{}", prettyplease::unparse(&tree)))
 }
+
+#[cfg(test)]
+mod tests;
