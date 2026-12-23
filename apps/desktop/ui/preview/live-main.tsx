@@ -135,10 +135,8 @@ function Shell() {
             host={host}
             follow={follow!}
             log={apps.log}
-            close={() => {}}
             emulatorRunning={() => !!status()}
             devicePort={() => undefined}
-            toggleKey="⌘J"
           />
         </section>
       </Show>

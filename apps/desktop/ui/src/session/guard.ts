@@ -6,10 +6,10 @@ import type { Explained } from './planner';
 
 export type Act = (command: Command, act: () => unknown) => void;
 
-export function guarded(explain: (command: Command) => Explained, announce: (text: string) => void): Act {
+export function guarded(explain: (command: Command) => Explained, say: (text: string) => void): Act {
   return (command, act) => {
     const explained = explain(command);
     if (explained.enabled) void act();
-    else if (explained.visible && explained.reason) announce(explained.reason);
+    else if (explained.visible && explained.reason) say(explained.reason);
   };
 }

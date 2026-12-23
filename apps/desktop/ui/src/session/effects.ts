@@ -255,7 +255,9 @@ export function createEffects(deps: EffectsDeps) {
       case 'mount':
         return startFails(emulator.mountCard(step.replacement));
       case 'boot':
-        return startFails(emulator.boot(step.why, signal, { job, notice: (text) => note(job, text) }));
+        return startFails(
+          emulator.boot(step.why, signal, { job, notice: (text) => note(job, text) }, { cold: !!step.cold }),
+        );
       case 'reboot':
         // the controller refused it: the emulator keeps what it ran, and the failure is the run's (logged once)
         return emulator.reboot(step.how, step.why, signal, { job, notice: (text) => note(job, text) });
@@ -299,6 +301,8 @@ export function createEffects(deps: EffectsDeps) {
         return workingCopy.discard(step.id, !!step.whenClean);
       case 'note':
         return note(job, step.text);
+      case 'warn':
+        return view.warn(step.text);
       case 'offerRecovery':
         return view.offerRecovery(step.offer);
       case 'hostQuit':

@@ -34,4 +34,5 @@ impl dkrt_focus::Host for ResidentHost {
     }
 }
 
-dkrt_focus::c_api!(ResidentHost);
+// the menu and the list's draw (package C) call `dk_focus_list_shown` and the verbs by name, so the package build keeps their symbols
+dkrt_focus::c_api!(ResidentHost, cfg_attr(feature = "package-image", no_mangle));

@@ -2,7 +2,8 @@ extern crate std;
 use super::*;
 use crate::{
     CellPage, ComponentAction, Control, DialogAction, DialogResult, DialogStep, EventFlags,
-    ListAction, ListCursor, NoCells, SidePanel, TextAction, TurnCurve,
+    ListAction, ListCursor, NoCells, PanelAction, PanelSide, Rows, ScrollAction, ScrollView,
+    SidePanel, Sources, TextAction, TurnCurve,
 };
 use std::vec::Vec;
 
@@ -38,8 +39,21 @@ fn list() -> Component {
     Component::List(ListCursor::new(5, 3, 16, TurnCurve::placeholder()))
 }
 
+/// Five rows, all of them selectable: what a list component reads in these tests.
+struct Five;
+
+impl Rows for Five {
+    fn count(&self) -> usize {
+        5
+    }
+
+    fn selectable(&self, _row: usize) -> bool {
+        true
+    }
+}
+
 fn route(focus: &mut Focus, event: &ControlEvent) -> RouteResult {
-    focus.route(0, event, 0, &NoCells)
+    focus.route(0, event, 0, &Sources::none().with_rows(&Five))
 }
 
 fn single(component: Component) -> Focus {
@@ -113,7 +127,7 @@ fn the_first_added_has_the_focus_and_next_and_previous_wrap() {
     assert_eq!(focus.focused(), None);
     let a = focus.add(list(), &mut sink).unwrap();
     let b = focus
-        .add(Component::Panel(SidePanel::new(true, true)), &mut sink)
+        .add(Component::Panel(SidePanel::new(PanelSide::Left)), &mut sink)
         .unwrap();
     let c = focus.add(list(), &mut sink).unwrap();
     assert_eq!(focus.focused(), Some(a));
@@ -254,7 +268,7 @@ fn time_reaches_the_cell_page_even_when_it_has_no_focus() {
         1000,
         &ControlEvent::turn(Control::Data(0), 1, false, false),
         0,
-        &One,
+        &Sources::none().with_cells(&One),
     );
     assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked(2000, 1) == Some(0)));
     focus.focus_next(&mut sink).unwrap();
@@ -410,7 +424,7 @@ fn a_turn_goes_to_the_focused_component_with_no_press() {
             0,
             &ControlEvent::turn(Control::Level, 12, false, false),
             0,
-            &NoCells
+            &Sources::none().with_rows(&Five)
         ),
         RouteResult::HandledBy(id, _) if id == b
     ));
@@ -438,6 +452,81 @@ fn a_focus_of_254_places_is_the_most_the_held_byte_can_name() {
         focus.add(list(), &mut sink).unwrap();
     }
     focus.set(ComponentId(253), &mut sink).unwrap();
-    focus.route(0, &press(Control::Down), 0, &NoCells);
+    focus.route(
+        0,
+        &press(Control::Down),
+        0,
+        &Sources::none().with_rows(&Five),
+    );
     assert_eq!(focus.focused().map(|id| id.index()), Some(253));
+}
+
+/// Rows 0 and 3 are group headers.
+struct Grouped;
+
+impl Rows for Grouped {
+    fn count(&self) -> usize {
+        6
+    }
+
+    fn selectable(&self, row: usize) -> bool {
+        row != 0 && row != 3
+    }
+}
+
+#[test]
+fn a_list_reads_its_rows_on_every_event_and_never_rests_on_a_header() {
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    let id = focus.add(list(), &mut sink).unwrap();
+    let sources = Sources::none().with_rows(&Grouped);
+    // the cursor starts on the header 0: the first event settles it on row 1, then moves to 2
+    focus.route(0, &press(Control::Down), 0, &sources);
+    assert!(matches!(focus.get(id), Some(Component::List(l)) if l.selected() == 2));
+    // 3 is a header: the move lands on 4
+    focus.route(0, &press(Control::Down), 0, &sources);
+    assert!(matches!(focus.get(id), Some(Component::List(l)) if l.selected() == 4));
+    // the rows shrink to the one: the cursor follows the rows, with no call but the event
+    assert_eq!(
+        focus.route(
+            0,
+            &press(Control::Yes),
+            0,
+            &Sources::none().with_rows(&Five)
+        ),
+        RouteResult::HandledBy(id, ComponentAction::List(ListAction::Consumed))
+    );
+}
+
+#[test]
+fn a_scroll_view_and_a_panel_are_components_with_their_own_chords() {
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 0>::new(&mut sink);
+    let scroll = focus
+        .add(Component::Scroll(ScrollView::new()), &mut sink)
+        .unwrap();
+    assert_eq!(focus.focused_chords(), ScrollView::CHORDS);
+    if let Some(Component::Scroll(view)) = focus.get_mut(scroll) {
+        view.set_content(10, 4);
+    }
+    assert!(matches!(
+        route0(&mut focus, &press(Control::Down)),
+        RouteResult::HandledBy(_, ComponentAction::Scroll(ScrollAction::Moved))
+    ));
+    let panel = focus
+        .add(Component::Panel(SidePanel::new(PanelSide::Left)), &mut sink)
+        .unwrap();
+    focus.set(panel, &mut sink).unwrap();
+    assert_eq!(focus.focused_chords(), SidePanel::CHORDS);
+    assert!(matches!(
+        route0(&mut focus, &press(Control::Right)),
+        RouteResult::HandledBy(_, ComponentAction::Panel(PanelAction::Leave))
+    ));
+}
+
+fn route0<const N: usize, const T: usize>(
+    focus: &mut Focus<N, T>,
+    event: &ControlEvent,
+) -> RouteResult {
+    focus.route(0, event, 0, &Sources::none())
 }

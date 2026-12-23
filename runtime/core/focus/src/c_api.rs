@@ -23,10 +23,39 @@ macro_rules! c_api {
         pub unsafe extern "C" fn dk_focus_route(
             focus: *mut $crate::FocusState,
             event: *const $crate::CEvent,
-            sources: *const $crate::Sources,
+            sources: *const $crate::CSources,
             out: *mut $crate::CRoute,
         ) {
             $crate::route(&$host, focus, event, sources, out)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_add_list(focus: *mut $crate::FocusState) -> i32 {
+            $crate::add_list(&$host, focus)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_list_selected(
+            focus: *mut $crate::FocusState,
+            component: i32,
+            rows: *const $crate::CBrowserView,
+        ) -> u32 {
+            $crate::list_selected(&$host, focus, component, rows)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_list_select(
+            focus: *mut $crate::FocusState,
+            component: i32,
+            rows: *const $crate::CBrowserView,
+            row: u32,
+        ) {
+            $crate::list_select(&$host, focus, component, rows, row)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_list_shown(
+            focus: *mut $crate::FocusState,
+            component: i32,
+            rows: u32,
+        ) {
+            $crate::list_shown(&$host, focus, component, rows)
         }
         $(#[$attr])*
         pub unsafe extern "C" fn dk_focus_peeked_cell(
