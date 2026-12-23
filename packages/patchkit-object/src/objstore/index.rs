@@ -85,7 +85,7 @@ pub const NEVER_AFFECT: &[&str] = &[
     "packages/emulator/sharc-stats/",
     "packages/emulator/tests/",
     "packages/emulator/wasm-core/",
-    // the TypeScript packages (no Cargo.toml, so no path dependency of any crate)
+    // the TypeScript packages (no Cargo.toml, so no path dependency of any crate); not `packages/wire`: a module build runs its generator
     "packages/control-client/",
     "packages/dk-session/",
     "packages/error-text/",
@@ -96,7 +96,6 @@ pub const NEVER_AFFECT: &[&str] = &[
     "packages/signal/",
     "packages/target/",
     "packages/test-support/",
-    "packages/wire/",
     "packages/workbench-core/",
 ];
 

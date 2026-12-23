@@ -108,7 +108,15 @@ pub fn core_objects(root: &Path) -> Result<Vec<String>> {
                         c => parts.push(c.as_os_str().to_string_lossy().into_owned()),
                     }
                 }
-                out.push(parts.join("/"));
+                let path = parts.join("/");
+                // the inventory of `tools/nx/tracked-objects.mjs`: an object file in a `build/` folder
+                if path.ends_with(".dko.json")
+                    && Path::new(&path)
+                        .parent()
+                        .is_some_and(|d| d.ends_with("build"))
+                {
+                    out.push(path);
+                }
             }
         }
     }

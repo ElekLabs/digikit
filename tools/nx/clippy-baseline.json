@@ -137,8 +137,8 @@
     "clippy::single_element_loop": 1,
     "clippy::too_many_arguments": 1,
     "clippy::trim_split_whitespace": 2,
-    "clippy::type_complexity": 3,
-    "dead_code": 2
+    "clippy::type_complexity": 2,
+    "dead_code": 1
   },
   "patchkit-apply": {
     "clippy::chunks_exact_to_as_chunks": 1,

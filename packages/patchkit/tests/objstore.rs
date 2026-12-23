@@ -419,7 +419,7 @@ fn fetch_without_arguments_asks_for_the_objects_of_the_list_by_their_computed_ke
     let (s, obj) = core_scratch();
     let hash = patchkit::dko::Provenance::read(&obj).unwrap().source_sha256;
     let text = std::fs::read_to_string(&obj).unwrap();
-    s.store().publish(&[obj.clone()], true).unwrap();
+    s.store().publish(std::slice::from_ref(&obj), true).unwrap();
     // an object built here that no manifest lists: the list decides, so it is not asked for
     let stray = s.work.join("runtime/stray/build/other.dko.json");
     std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
