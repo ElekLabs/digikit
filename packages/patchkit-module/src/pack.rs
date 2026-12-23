@@ -45,25 +45,28 @@ impl PackOptions {
     }
 }
 
-/// Refuse a service with a take (a required hook, a patch site or a `[[firmware]]` name) that a port of a device it is for lacks, or whose ports cannot be read. The same rule as
-/// `patchkit-tools service-check` and the port builder (`ServiceTakes::missing_on_ports`), at the one place every service file passes.
+/// Refuse a service with a take (a required hook, a patch site, a `[[firmware]]` name, or a `cf.*` name its object uses: `used`) that a port of a device it is for lacks, or
+/// whose ports cannot be read. The same rule as `patchkit-tools service-check` and the port builder (`ServiceTakes::missing_on_ports`), at the one place every service file
+/// passes: `service-check` reads the manifest, the port builder the names `ports/fw` lists, and the packer the names the object really uses (so a service outside the
+/// repository is covered). Without ports to check against a service with a take or a used name is refused, never packed unchecked.
 fn check_takes(
     takes: &crate::service_takes::ServiceTakes,
+    used: &[String],
     ports: Option<&std::result::Result<crate::port::Registry, String>>,
 ) -> Result<()> {
     let id = &takes.id;
-    if !takes.needs_ports() {
+    if !takes.needs_ports() && used.is_empty() {
         return Ok(());
     }
     let Some(ports) = ports else {
         return Err(err!(
-            "{id}: the service has a hook, patch or firmware name that is not `optional`, and no ports/ folder was given to check that every firmware has it"
+            "{id}: the service has a hook, patch or firmware name that is not `optional`, or its object uses a `cf.*` name, and no ports/ folder was given to check that every firmware has it"
         ));
     };
     let reg = ports
         .as_ref()
         .map_err(|e| err!("{id}: the hook sites cannot be checked: {e}"))?;
-    let lines = takes.missing_on_ports(reg, []);
+    let lines = takes.missing_on_ports(reg, used.iter().map(String::as_str));
     if !lines.is_empty() {
         return Err(err!("{}", lines.join("; ")));
     }
@@ -180,6 +183,37 @@ pub fn pack_all(
             })
             .collect(),
     }
+}
+
+/// The firmware names (`cf.<name>`) an object uses: its undefined symbols that are named like one, or that an `externs` entry points at one. A `hook.*` target is a hook,
+/// which the manifest's `[[hook]]` checks. Sorted, each once.
+pub fn firmware_names(
+    obj: &crate::dko::Dko,
+    externs: &std::collections::BTreeMap<String, String>,
+) -> Vec<String> {
+    let defined: std::collections::BTreeSet<&str> = obj
+        .symbols
+        .iter()
+        .filter(|s| s.section.is_some())
+        .map(|s| s.name.as_str())
+        .collect();
+    let mut out = std::collections::BTreeSet::new();
+    let referenced = obj
+        .symbols
+        .iter()
+        .filter(|s| s.section.is_none())
+        .map(|s| s.name.as_str())
+        .chain(obj.relocs.iter().map(|r| r.symbol.as_str()));
+    for n in referenced {
+        if defined.contains(n) {
+            continue;
+        }
+        let name = externs.get(n).map_or(n, String::as_str);
+        if name.starts_with("cf.") {
+            out.insert(name.to_string());
+        }
+    }
+    out.into_iter().collect()
 }
 
 /// The object of a service with its firmware references renamed to the import names the port file resolves. An undefined symbol that has an entry in
@@ -336,9 +370,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
             None => service,
         }
     });
-    if let Some(takes) = crate::service_takes::ServiceTakes::of(&m.manifest)? {
-        check_takes(&takes, o.ports.as_ref())?;
-    }
+    let takes = crate::service_takes::ServiceTakes::of(&m.manifest)?;
 
     // a run-time module declares in `init`: `[[machine]]`/`[[fx]]` in module.toml; the table at 0x90 is the keys table
     let mut dsp: Vec<u8> = vec![];
@@ -445,6 +477,14 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         }
         _ => None,
     };
+    // the rule of the missing address, over the names the object really uses as well as the manifest's takes
+    if let Some(takes) = &takes {
+        let used = match cf.first() {
+            Some((dko, r)) => firmware_names(dko, &r.externs),
+            None => vec![],
+        };
+        check_takes(takes, &used, o.ports.as_ref())?;
+    }
     // a content module (not `core`: patched in, ours) never touches the protected windows of a device it is built for
     if m.manifest.module.category != "core"
         && let Some((dko, _)) = cf.first()
@@ -545,12 +585,12 @@ mod tests {
             .map(|p| p.id())
             .collect();
         assert!(!lacking.is_empty());
-        let e = check_takes(&service(&[(wave3, false)]), Some(&ports))
+        let e = check_takes(&service(&[(wave3, false)]), &[], Some(&ports))
             .unwrap_err()
             .0;
         assert!(e.contains("t/lfo") && e.contains(wave3), "{e}");
         assert!(lacking.iter().any(|id| e.contains(id.as_str())), "{e}");
-        assert!(check_takes(&service(&[(wave3, true)]), Some(&ports)).is_ok());
+        assert!(check_takes(&service(&[(wave3, true)]), &[], Some(&ports)).is_ok());
         // a hook that every runtime port has, and no hook at all
         let mut limited = service(&[("cf.lfo.hook.wave_name", false)]);
         let reg = ports.as_ref().unwrap();
@@ -566,15 +606,15 @@ mod tests {
             .filter(|p| have.contains(&p.port.device))
             .map(|p| p.id())
             .collect();
-        let r = check_takes(&limited, Some(&ports));
+        let r = check_takes(&limited, &[], Some(&ports));
         assert!(r.is_ok(), "limited to the devices that have it: {r:?}");
-        assert!(check_takes(&service(&[]), None).is_ok());
-        let e = check_takes(&service(&[(wave3, false)]), None)
+        assert!(check_takes(&service(&[]), &[], None).is_ok());
+        let e = check_takes(&service(&[(wave3, false)]), &[], None)
             .unwrap_err()
             .0;
         assert!(e.contains("t/lfo") && e.contains("ports/"), "{e}");
         let missing = crate::port::Registry::from_dir(&ports_dir.join("nowhere")).map_err(|e| e.0);
-        let e = check_takes(&service(&[(wave3, false)]), Some(&missing))
+        let e = check_takes(&service(&[(wave3, false)]), &[], Some(&missing))
             .unwrap_err()
             .0;
         assert!(
@@ -582,7 +622,7 @@ mod tests {
             "{e}"
         );
         // an optional hook needs no ports at all
-        assert!(check_takes(&service(&[(wave3, true)]), None).is_ok());
+        assert!(check_takes(&service(&[(wave3, true)]), &[], None).is_ok());
     }
     use super::*;
     use crate::dko::{Dko, FORMAT};
@@ -823,5 +863,92 @@ mod tests {
         );
         let e = refused(&build(&core), None);
         assert!(!e.contains("protected window"), "{e}");
+    }
+
+    fn object(undefined: &[&str], relocs: &[&str]) -> crate::dko::Dko {
+        use crate::dko::{Dko, DkoReloc, DkoSymbol, FORMAT};
+        let mut symbols = vec![DkoSymbol {
+            name: "entry".into(),
+            section: Some(".text".into()),
+            value: 0,
+            global: true,
+        }];
+        symbols.extend(undefined.iter().map(|n| DkoSymbol {
+            name: (*n).into(),
+            section: None,
+            value: 0,
+            global: true,
+        }));
+        Dko {
+            format: FORMAT,
+            arch: "cf".into(),
+            toolchain: Default::default(),
+            sections: vec![],
+            symbols,
+            relocs: relocs
+                .iter()
+                .map(|n| DkoReloc {
+                    section: ".text".into(),
+                    offset: 0,
+                    rtype: "abs32".into(),
+                    symbol: (*n).into(),
+                    addend: 0,
+                })
+                .collect(),
+        }
+    }
+
+    /// The names a service uses come from its object: an undefined `cf.*` symbol or relocation, or an extern that points at one; a runtime import, a `hook.*` target and a
+    /// defined symbol are not firmware names.
+    #[test]
+    fn the_names_an_object_uses_are_its_undefined_firmware_symbols() {
+        let o = object(
+            &["cf.a.fn.x", "dk_runtime_call", "cf.b.fn.y", "alias"],
+            &["cf.c.fn.z"],
+        );
+        let externs = [
+            ("alias".to_string(), "cf.d.fn.w".to_string()),
+            ("cf.b.fn.y".to_string(), "hook.h.tail".to_string()),
+        ]
+        .into();
+        assert_eq!(
+            firmware_names(&o, &externs),
+            ["cf.a.fn.x", "cf.c.fn.z", "cf.d.fn.w"]
+        );
+    }
+
+    /// A service packed alone (no `ports` of the repository, no `[[firmware]]`) is refused for a name its object uses that a target port lacks, with the name and port in
+    /// the line; a name every target has is packed; and with no ports to check against, a service that uses a name is refused, not packed unchecked.
+    #[test]
+    fn a_name_the_object_uses_and_a_port_lacks_is_refused_when_packing() {
+        let ports_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ports");
+        let ports = crate::port::Registry::from_dir(&ports_dir).map_err(|e| e.0);
+        let reg = ports.as_ref().unwrap();
+        let nowhere = firmware_names(&object(&["cf.nope.fn.gone"], &[]), &Default::default());
+        let mut svc = service(&[]);
+        svc.target_ids = reg.ports.iter().map(|p| p.id()).collect();
+        let e = check_takes(&svc, &nowhere, Some(&ports)).unwrap_err().0;
+        assert!(e.contains("t/lfo") && e.contains("cf.nope.fn.gone"), "{e}");
+        assert!(check_takes(&svc, &[], Some(&ports)).is_ok());
+        let e = check_takes(&svc, &nowhere, None).unwrap_err().0;
+        assert!(e.contains("t/lfo") && e.contains("ports/"), "{e}");
+    }
+
+    /// A patch-only and a `[[firmware]]`-only service have a take that needs ports: without ports data they are refused with the service and the reason.
+    #[test]
+    fn a_patch_only_and_a_firmware_only_service_need_ports_to_be_packed() {
+        let patch = ServiceTakes {
+            patches: vec![Take::new("cf.p.patch.q", vec![], false)],
+            ..service(&[])
+        };
+        let firmware = ServiceTakes {
+            firmware: vec![Take::new("cf.p.fn.q", vec!["dt2".into()], false)],
+            ..service(&[])
+        };
+        for s in [patch, firmware] {
+            assert!(s.needs_ports());
+            let e = check_takes(&s, &[], None).unwrap_err().0;
+            assert!(e.contains("t/lfo") && e.contains("no ports/ folder"), "{e}");
+        }
     }
 }

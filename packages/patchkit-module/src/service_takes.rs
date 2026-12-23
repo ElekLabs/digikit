@@ -27,20 +27,21 @@ impl ServiceTakes {
             return Ok(None);
         }
         let id = m.module.id.clone();
+        let target_ids = target_ids(m);
+        let targeted = target_devices(target_ids.iter().map(String::as_str));
         let mut hooks = vec![];
         for h in &m.hooks {
-            let devices =
-                entry_devices(&format!("{id}: [[hook]] {:?}", h.name), &h.devices, &h.when)?;
-            hooks.push(Take::new(h.name.clone(), devices, h.optional));
+            let what = format!("{id}: [[hook]] {:?}", h.name);
+            if let Some(devices) = take_devices(&what, &h.devices, &h.when, &targeted)? {
+                hooks.push(Take::new(h.name.clone(), devices, h.optional));
+            }
         }
         let mut patches = vec![];
         for p in &m.patches {
-            let devices = entry_devices(
-                &format!("{id}: [[patch]] {:?}", p.name),
-                &p.devices,
-                &p.when,
-            )?;
-            patches.push(Take::new(p.name.clone(), devices, false));
+            let what = format!("{id}: [[patch]] {:?}", p.name);
+            if let Some(devices) = take_devices(&what, &p.devices, &p.when, &targeted)? {
+                patches.push(Take::new(p.name.clone(), devices, false));
+            }
         }
         let mut firmware = vec![];
         for f in &m.firmware {
@@ -65,12 +66,7 @@ impl ServiceTakes {
         }
         Ok(Some(ServiceTakes {
             id,
-            // `[targets]` names the ports of a service; a fixture names them with `ports`
-            target_ids: if m.targets.is_empty() {
-                m.module.ports.clone()
-            } else {
-                m.targets.keys().cloned().collect()
-            },
+            target_ids,
             firmware,
             hooks,
             patches,
@@ -106,12 +102,43 @@ impl ServiceTakes {
             .collect()
     }
 
-    /// Does the service have a take that the rule must check against ports? An all-`optional` service has none.
+    /// Does the service have a take that the rule must check against ports? A required hook, any patch site and any `[[firmware]]` name is one, so a patch-only or a
+    /// `[[firmware]]`-only service needs ports too; a service whose hooks are all `optional` and that has neither has none (the names its object uses are checked besides, by
+    /// the packer).
     pub fn needs_ports(&self) -> bool {
         self.hooks.iter().any(|t| !t.optional())
             || !self.patches.is_empty()
             || !self.firmware.is_empty()
     }
+}
+
+/// The port ids a module is built for: its `[targets]` and its `ports` together, each once. The same set that picks the devices of the build (`devgen::targets_device`): a
+/// manifest that lists a port in either is built for that port's device, so the rule checks it there.
+fn target_ids(m: &Manifest) -> Vec<String> {
+    let mut ids: Vec<String> = vec![];
+    for id in m.targets.keys().chain(m.module.ports.iter()) {
+        if !ids.contains(id) {
+            ids.push(id.clone());
+        }
+    }
+    ids
+}
+
+/// The devices of one `[[hook]]` or `[[patch]]` entry (`entry_devices`), with a `when` limited to the devices the module is built for: a capability filter names the devices
+/// that have the capability, and only those the module targets are in play. A `devices` list is kept as written, so a device outside the targets stays a refusal of the rule.
+/// `None`: a `when` that no target device matches, an entry that applies nowhere (an empty list would mean every device).
+fn take_devices(
+    what: &str,
+    devices: &[String],
+    when: &Option<std::collections::BTreeMap<String, String>>,
+    targeted: &[String],
+) -> Result<Option<Vec<String>>> {
+    let all = entry_devices(what, devices, when)?;
+    if when.is_none() || targeted.is_empty() {
+        return Ok(Some(all));
+    }
+    let limited: Vec<String> = all.into_iter().filter(|d| targeted.contains(d)).collect();
+    Ok((!limited.is_empty()).then_some(limited))
 }
 
 /// The takes of every service module under the repository's module roots at `root`.

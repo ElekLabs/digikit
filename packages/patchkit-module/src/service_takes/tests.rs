@@ -66,3 +66,35 @@ fn a_duplicate_and_a_declaration_for_every_device_are_lines() {
         "{lines:?}"
     );
 }
+
+/// A `when` filter is limited to the devices the module is built for, so a capability that another device has does not put that device outside the targets; a `devices`
+/// list is kept as written.
+#[test]
+fn a_when_filter_is_limited_to_the_targets_and_an_explicit_device_is_not() {
+    let head = "[module]\nid = \"core/services/t\"\nversion = \"1\"\nname = \"t\"\ncategory = \"core\"\nrole = \"service\"\nservice = \"t\"\ntype = \"raw\"\nauthor = \"a\"\nstatus = \"experimental\"\nsummary = \"s\"\nports = [\"dt2-1.17\"]\n";
+    let hook = |filter: &str| {
+        let m: Manifest = toml::from_str(&format!(
+            "{head}[[hook]]\nname = \"cf.a\"\nentry = \"f\"\n{filter}\n"
+        ))
+        .unwrap();
+        ServiceTakes::of(&m).unwrap().unwrap()
+    };
+    // dn2 has the capability, dt2 (the one target) has not: the hook is for no target
+    assert!(hook("when = { sample_pool = \"ddr\" }").hooks.is_empty());
+    assert_eq!(
+        hook("when = { sample_pool = \"stock\" }").hooks[0].devices(),
+        ["dt2"]
+    );
+    assert_eq!(hook("devices = [\"dn2\"]").hooks[0].devices(), ["dn2"]);
+}
+
+/// The targets of a service are its `[targets]` and its `ports` together, as the build picks devices (`devgen::targets_device`): a port in either is a target.
+#[test]
+fn the_targets_are_the_union_of_targets_and_ports() {
+    let m = manifest("service", "[targets]\n\"dn2-1.11\" = \"x\"\n");
+    let takes = ServiceTakes::of(&m).unwrap().unwrap();
+    for id in ["dt2-1.17", "dn2-1.12", "dn2-1.11"] {
+        assert!(takes.target_ids.iter().any(|t| t == id), "{id}");
+    }
+    assert_eq!(takes.target_ids.len(), 3);
+}

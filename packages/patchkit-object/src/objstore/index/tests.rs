@@ -115,5 +115,7 @@ fn object_build_output_never_affects_objects() {
         assert!(!affects_objects(p), "{p}");
     }
     assert!(affects_objects("runtime/platform/input/key-release.c"));
-    assert!(affects_objects("runtime/platform/input/build/gen/input-dn2.inc"));
+    assert!(affects_objects(
+        "runtime/platform/input/build/gen/input-dn2.inc"
+    ));
 }

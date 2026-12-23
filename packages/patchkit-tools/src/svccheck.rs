@@ -1485,7 +1485,7 @@ mod tests {
             std::fs::write(
                 dir.join("dks/module.toml"),
                 format!(
-                    "[[hook]]\nname = \"cf.lfo.hook.wave_name3\"\nentry = \"f\"\noptional = {optional}\n"
+                    "[module]\nid = \"core/services/t\"\nversion = \"1\"\nname = \"t\"\ncategory = \"core\"\nrole = \"service\"\nservice = \"t\"\ntype = \"raw\"\nauthor = \"a\"\nstatus = \"experimental\"\nsummary = \"s\"\nports = [\"dt2-1.17\", \"dn2-1.12\"]\n\n[[hook]]\nname = \"cf.lfo.hook.wave_name3\"\nentry = \"f\"\noptional = {optional}\n"
                 ),
             )
             .unwrap();
@@ -1512,8 +1512,8 @@ mod tests {
                 vec![],
                 false,
             )],
-            &patchkit::port::target_devices([]),
-            &[],
+            &patchkit::port::target_devices(["dt2-1.17", "dn2-1.12"]),
+            &["dt2-1.17".to_string(), "dn2-1.12".to_string()],
             &committed_ports(),
         );
         assert!(!shared.is_empty());
@@ -1521,7 +1521,7 @@ mod tests {
             found,
             shared
                 .iter()
-                .map(|l| format!("dks/module.toml: {l}"))
+                .map(|l| format!("dks/module.toml: core/services/t: {l}"))
                 .collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&tmp);
