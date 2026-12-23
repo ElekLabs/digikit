@@ -73,6 +73,8 @@ export const astGrepCases = (only = []) => {
 export const oxlintCases = (only = []) => {
   const args = ['-c', OXLINTRC, '-f', 'json', ...OXLINT_IGNORES.flatMap((p) => ['--ignore-pattern', p]), ...only];
   const done = run('oxlint', args);
+  // every given file is one the limits do not apply to (a test, a kit): oxlint says so and exits 1; that is an empty result, not a failure
+  if (only.length > 0 && done.status === 1 && /No files found to lint/.test(done.stdout + done.stderr)) return [];
   let diagnostics;
   try {
     diagnostics = JSON.parse(done.stdout).diagnostics;
