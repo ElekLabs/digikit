@@ -11,6 +11,7 @@ const WORDS: usize = 8;
 
 /// The identity of an effect (the 16-bit `register::effect_id`) and the defaults of its 8 words.
 #[derive(Clone, Copy)]
+#[allow(dead_code)] // `identity` is read by the owner once it exists
 struct Effect {
     identity: u16,
     defaults: [u16; WORDS],
