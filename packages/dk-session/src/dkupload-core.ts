@@ -822,6 +822,8 @@ export interface DkSessionOptions {
    * fires after that much emulated time and a wall-time guard `ms` for a dead link. Unset (real hardware), `rpc` waits `timeoutMs` of wall time.
    */
   emulatedProbe?: EmulatedProbe;
+  /** The probes of the first stock request after a restart (default 30 tries of 1 s each): the stock service must answer one of them. */
+  rpcReady?: { tries: number; probeMs: number };
   /** Time source of `waitForBoot` and `waitForRestart` (default `wallClock`). A harness and `wb --emu` give `emulatedClock(status)`; a paused daemon gives a stepping clock. */
   clock?: Clock;
   /**
@@ -992,6 +994,7 @@ export class DkSession {
   private chunk: number;
   private depth: number;
   private emulatedProbe: EmulatedProbe | undefined;
+  private rpcReady: { tries: number; probeMs: number };
   private sessionClock: Clock;
   private fileHashOk = false;
   /** The `caps` word of the last INFO (undefined before the first one): MODULES decodes by it without asking again. */
@@ -1009,6 +1012,7 @@ export class DkSession {
     this.chunk = options.chunk ?? MAX_CHUNK;
     this.depth = Math.max(1, Math.floor(options.depth ?? transport.dataDepth ?? 1));
     this.emulatedProbe = options.emulatedProbe;
+    this.rpcReady = options.rpcReady ?? { tries: RPC_READY_TRIES, probeMs: RPC_READY_PROBE_MS };
     this.sessionClock = options.clock ?? wallClock;
     this.onLink = options.onLink;
   }
@@ -2067,8 +2071,27 @@ export class DkSession {
   rpc(type: number, payload: Uint8Array = new Uint8Array(), timeoutMs: number = this.timeoutMs): Promise<Uint8Array> {
     if (this.rawPortHeld) return Promise.reject(cancelledError());
     const next = this.turn.then(async () => {
-      if (!this.rpcProven) await this.waitRpcService();
+      if (!this.rpcProven) {
+        // a request that is not a readiness check goes out after the tries, as it would have: only `stockRpcReady` fails on a silent firmware
+        await this.waitRpcService().catch((e) => {
+          if (!(e instanceof DkError) || e.kind !== 'timeout') throw e;
+          this.rpcProven = true;
+        });
+      }
       return this.rpcOnce(type, payload, timeoutMs);
+    });
+    this.turn = next.catch(() => {});
+    return next;
+  }
+
+  /**
+   * Resolves once the stock MidiRpc service answers in this boot (at once when it already did), else fails with "the firmware did not answer after the
+   * restart". For a caller whose next step needs stock requests (the Samples tab after a restart).
+   */
+  stockRpcReady(): Promise<void> {
+    if (this.rawPortHeld) return Promise.reject(cancelledError());
+    const next = this.turn.then(async () => {
+      if (!this.rpcProven) await this.waitRpcService();
     });
     this.turn = next.catch(() => {});
     return next;
@@ -2077,19 +2100,20 @@ export class DkSession {
   /**
    * After `restart()` the digikit runtime answers while the firmware still shows its intro, and the stock MidiRpc service drops every request until the
    * intro ends (measured on the emulator: a first +Drive request after an install got no reply, the next one did). Before the first stock request of a
-   * boot, ask the read-only Screenshot until it answers, so a write is never the request that is lost. Gives up after `RPC_READY_TRIES` tries: the
-   * real request then goes out as it would have.
+   * boot, ask the read-only Screenshot until it answers, so a write is never the request that is lost. After `rpcReady.tries` unanswered tries it fails
+   * with "the firmware did not answer after the restart" and the session stays unproven: `rpc` then sends its request anyway, `stockRpcReady` reports it.
    */
   private async waitRpcService(): Promise<void> {
-    for (let i = 0; i < RPC_READY_TRIES; i++) {
+    for (let i = 0; i < this.rpcReady.tries; i++) {
       try {
-        await this.rpcOnce(RPC_SCREENSHOT, new Uint8Array(), RPC_READY_PROBE_MS);
-        break;
+        await this.rpcOnce(RPC_SCREENSHOT, new Uint8Array(), this.rpcReady.probeMs);
+        this.rpcProven = true;
+        return;
       } catch (e) {
         if (!(e instanceof DkError) || e.kind !== 'timeout') throw e;
       }
     }
-    this.rpcProven = true;
+    throw new DkError({ error: 'the firmware did not answer after the restart', kind: 'timeout' });
   }
 
   private async rpcOnce(type: number, payload: Uint8Array, timeoutMs: number): Promise<Uint8Array> {
