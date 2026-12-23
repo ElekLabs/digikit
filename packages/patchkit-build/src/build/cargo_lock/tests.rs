@@ -53,6 +53,7 @@ fn crates() -> Vec<PathCrate> {
     // `toml` is a dev-dependency of `app`: the lock lists it, the build does not use it
     let c = |name: &str, deps: &[&str]| PathCrate {
         name: name.into(),
+        version: "0.1.0".into(),
         dependencies: deps.iter().map(|d| d.to_string()).collect(),
     };
     vec![c("app", &["helper", "serde"]), c("helper", &["serde"])]
@@ -61,7 +62,7 @@ fn crates() -> Vec<PathCrate> {
 fn slice(lock: &str) -> String {
     CargoLock::parse(lock, Path::new("Cargo.lock"))
         .unwrap()
-        .slice("app", &crates())
+        .slice(&crates())
         .unwrap()
 }
 
@@ -112,21 +113,24 @@ fn two_versions_of_a_package_are_told_apart_by_version() {
     let both = [
         PathCrate {
             name: "app".into(),
+            version: "0.1.0".into(),
             dependencies: ["helper", "serde", "other"].map(String::from).into(),
         },
         PathCrate {
             name: "helper".into(),
+            version: "0.1.0".into(),
             dependencies: ["serde"].map(String::from).into(),
         },
         PathCrate {
             name: "other".into(),
+            version: "0.2.0".into(),
             dependencies: ["serde"].map(String::from).into(),
         },
     ];
     let lock = LOCK.replace(" \"helper\",\n", " \"helper\",\n \"other\",\n");
     let s = CargoLock::parse(&lock, Path::new("l"))
         .unwrap()
-        .slice("app", &both)
+        .slice(&both)
         .unwrap();
     assert!(
         s.contains(" \"serde 1.0.1\",\n") && s.contains(" \"serde 2.0.0\",\n"),
@@ -137,7 +141,9 @@ fn two_versions_of_a_package_are_told_apart_by_version() {
 #[test]
 fn a_crate_the_lock_lacks_is_an_error() {
     let lock = CargoLock::parse(LOCK, Path::new("l")).unwrap();
-    assert!(lock.slice("missing", &crates()).is_err());
+    let mut other = crates();
+    other[0].name = "missing".into();
+    assert!(lock.slice(&other).is_err());
 }
 
 #[test]
@@ -150,4 +156,43 @@ fn a_manifest_names_its_packages_by_their_real_names() {
     .unwrap();
     let want: BTreeSet<String> = ["serde", "y", "z", "b"].map(String::from).into();
     assert_eq!((c.name.as_str(), c.dependencies), ("a", want));
+}
+
+#[test]
+fn a_lock_version_or_table_the_slice_does_not_carry_is_refused_with_what_to_do() {
+    for (bad, what) in [
+        (LOCK.replace("version = 4", "version = 5"), "version"),
+        (LOCK.replace("version = 4\n", ""), "version"),
+        (
+            format!("{LOCK}\n[[patch.unused]]\nname = \"x\"\nversion = \"1.0.0\"\n"),
+            "patch",
+        ),
+    ] {
+        let e = CargoLock::parse(&bad, Path::new("l"))
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(e.contains(what) && e.contains("generate-lockfile"), "{e}");
+    }
+}
+
+#[test]
+fn two_staged_path_crates_with_one_name_and_version_are_refused() {
+    let lock = CargoLock::parse(LOCK, Path::new("l")).unwrap();
+    let mut twice = crates();
+    twice.push(PathCrate {
+        name: "helper".into(),
+        version: "0.1.0".into(),
+        dependencies: BTreeSet::new(),
+    });
+    let e = lock.slice(&twice).unwrap_err().to_string();
+    assert!(e.contains("helper") && e.contains("two path crates"), "{e}");
+}
+
+#[test]
+fn a_path_package_is_matched_by_version_too() {
+    let lock = CargoLock::parse(LOCK, Path::new("l")).unwrap();
+    let mut other = crates();
+    other[1].version = "0.9.0".into();
+    assert!(lock.slice(&other).is_err());
 }

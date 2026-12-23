@@ -218,8 +218,7 @@ fn crate_lock(manifest: &Path) -> Result<String> {
             &m,
         )?);
     }
-    let root = crates[0].name.clone();
-    lock.slice(&root, &crates)
+    lock.slice(&crates)
 }
 
 /// The crate's sources (relative names and bytes), its lock slice and the toolchain pins: what a build depends on.
@@ -371,13 +370,30 @@ fn staged_manifest(text: &str, is_dependency: bool) -> String {
             continue;
         }
         out.push_str(line);
-        if !is_dependency && t == "[workspace]" {
-            // The staged path dependencies sit under the crate, which would make each a workspace member, and cargo locks every optional
-            // dependency of a member. Outside the workspace they lock as they do in the source tree, so the slice of that lock is the build's.
-            out.push_str("exclude = [\".deps\"]\n");
-        }
     }
     out
+}
+
+/// The staged root manifest with `.deps` excluded from its workspace. The staged path dependencies sit under the crate, which would make
+/// each a workspace member, and cargo locks every optional dependency of a member (fx staged dkchain's `toml` and `serde`, unused). Outside
+/// the workspace they lock as in the source tree, so the slice of that lock is the build's. The edit goes through the parsed manifest, so
+/// comments and layout cannot make it miss.
+fn with_deps_outside_workspace(text: &str, what: &Path) -> Result<String> {
+    let mut doc: toml::Table = toml::from_str(text).map_err(|e| err!("{}: {e}", what.display()))?;
+    let workspace = doc
+        .entry("workspace")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+        .as_table_mut()
+        .ok_or_else(|| err!("{}: [workspace] is not a table", what.display()))?;
+    let exclude = workspace
+        .entry("exclude")
+        .or_insert_with(|| toml::Value::Array(vec![]))
+        .as_array_mut()
+        .ok_or_else(|| err!("{}: workspace.exclude is not a list", what.display()))?;
+    if !exclude.iter().any(|e| e.as_str() == Some(".deps")) {
+        exclude.push(toml::Value::String(".deps".into()));
+    }
+    toml::to_string(&doc).map_err(|e| err!("{}: {e}", what.display()))
 }
 
 /// Cargo includes the relative dependency path in its crate disambiguator. Keep the staged name stable when a source directory moves.
@@ -432,6 +448,9 @@ fn stage(
             }
         };
         text = replace_path(&text, &dep, &relpath(&sd, dest));
+    }
+    if !is_dependency {
+        text = with_deps_outside_workspace(&text, manifest)?;
     }
     std::fs::write(dest.join("Cargo.toml"), text).map_err(|e| err!("{e}"))?;
     Ok(dest.join("Cargo.toml"))
@@ -923,7 +942,7 @@ mod tests {
         let mut text = String::from("version = 4\n");
         for (name, deps) in packages {
             text.push_str(&format!(
-                "\n[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"
+                "\n[[package]]\nname = \"{name}\"\nversion = \"0.0.0\"\n"
             ));
             if !deps.is_empty() {
                 let list: Vec<String> = deps.iter().map(|d| format!("\"{d}\"")).collect();
@@ -1076,10 +1095,7 @@ mod tests {
         let text = "[package]\nname = \"c\"\n\n[lints]\nworkspace = true\n\n[dependencies]\nx = \"1\"\n\n[workspace]\n";
         let kept = "[package]\nname = \"c\"\n\n[dependencies]\nx = \"1\"\n\n";
         assert_eq!(staged_manifest(text, true), kept);
-        assert_eq!(
-            staged_manifest(text, false),
-            format!("{kept}[workspace]\nexclude = [\".deps\"]\n")
-        );
+        assert_eq!(staged_manifest(text, false), format!("{kept}[workspace]\n"));
     }
 
     #[test]
@@ -1094,8 +1110,8 @@ mod tests {
         .unwrap();
         let with = |extra: &str, dep: &str, dev: &str| {
             let text = format!(
-                "version = 4\n\n[[package]]\nname = \"c\"\nversion = \"0.1.0\"\ndependencies = [\"dep\"{dev}]\n\n\
-                 [[package]]\nname = \"dep\"\nversion = \"0.1.0\"\n{dep}\n\
+                "version = 4\n\n[[package]]\nname = \"c\"\nversion = \"0.0.0\"\ndependencies = [\"dep\"{dev}]\n\n\
+                 [[package]]\nname = \"dep\"\nversion = \"0.0.0\"\n{dep}\n\
                  [[package]]\nname = \"reg\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{extra}\"\n"
             );
             std::fs::write(&lock, text).unwrap();
@@ -1108,5 +1124,32 @@ mod tests {
         let used = with("aa", "dependencies = [\"reg\"]\n", "");
         assert_ne!(used, base);
         assert_ne!(with("bb", "dependencies = [\"reg\"]\n", ""), used);
+    }
+
+    #[test]
+    fn the_staged_root_excludes_deps_whatever_the_layout_of_its_workspace_table() {
+        let excluded = |text: &str| -> Vec<String> {
+            let out = with_deps_outside_workspace(text, Path::new("Cargo.toml")).unwrap();
+            let doc: toml::Table = toml::from_str(&out).unwrap();
+            doc["workspace"]["exclude"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e.as_str().unwrap().to_string())
+                .collect()
+        };
+        let package = "[package]\nname = \"c\"\n";
+        assert_eq!(
+            excluded(&format!("{package}[workspace] # own root\n")),
+            [".deps"]
+        );
+        assert_eq!(excluded(&format!("{package}[ workspace ]\n")), [".deps"]);
+        assert_eq!(excluded(package), [".deps"]);
+        assert_eq!(
+            excluded(&format!(
+                "{package}[workspace]\nexclude = [\"x\", \".deps\"]\n"
+            )),
+            ["x", ".deps"]
+        );
     }
 }

@@ -27,6 +27,8 @@ struct Package {
 /// its manifest, without dev-dependencies, depends on. The lock lists dev-dependencies of such crates too; the build does not use them.
 pub struct PathCrate {
     pub name: String,
+    /// `0.0.0` when the manifest has none, as Cargo locks it.
+    pub version: String,
     pub dependencies: BTreeSet<String>,
 }
 
@@ -41,6 +43,12 @@ impl PathCrate {
             .and_then(|p| p.get("name"))
             .and_then(|n| n.as_str())
             .ok_or_else(|| err!("{}: no package.name", what.display()))?
+            .to_string();
+        let version = doc
+            .get("package")
+            .and_then(|p| p.get("version"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("0.0.0")
             .to_string();
         let mut dependencies = BTreeSet::new();
         let mut tables = vec![];
@@ -63,7 +71,11 @@ impl PathCrate {
                 dependencies.insert(real.to_string());
             }
         }
-        Ok(PathCrate { name, dependencies })
+        Ok(PathCrate {
+            name,
+            version,
+            dependencies,
+        })
     }
 }
 
@@ -88,7 +100,24 @@ impl CargoLock {
 
     pub fn parse(text: &str, what: &Path) -> Result<CargoLock> {
         let doc: toml::Table = toml::from_str(text).map_err(|e| err!("{}: {e}", what.display()))?;
-        let version = doc.get("version").and_then(|v| v.as_integer()).unwrap_or(1);
+        // Versions 3 and 4 are the ones the pinned toolchain's cargo reads and writes the way `slice` does.
+        let version = match doc.get("version").and_then(|v| v.as_integer()) {
+            Some(v @ (3 | 4)) => v,
+            other => {
+                return Err(err!(
+                    "{}: Cargo.lock version {other:?} is not supported (3 or 4): regenerate it with the pinned toolchain's cargo (`cargo generate-lockfile` beside the manifest)",
+                    what.display()
+                ));
+            }
+        };
+        for key in ["patch", "metadata"] {
+            if doc.contains_key(key) {
+                return Err(err!(
+                    "{}: Cargo.lock has a [{key}] table, which the build's lock slice does not carry: remove it with `cargo generate-lockfile`",
+                    what.display()
+                ));
+            }
+        }
         let str_of = |t: &toml::Table, k: &str| t.get(k).and_then(|v| v.as_str()).map(String::from);
         let mut packages = vec![];
         for p in doc
@@ -120,6 +149,23 @@ impl CargoLock {
         Ok(CargoLock { version, packages })
     }
 
+    /// The one package from a path (no source) with this name and version.
+    fn path_package(&self, name: &str, version: &str) -> Result<usize> {
+        let hits: Vec<usize> = (0..self.packages.len())
+            .filter(|&i| {
+                let p = &self.packages[i];
+                p.source.is_none() && p.name == name && p.version == version
+            })
+            .collect();
+        match hits[..] {
+            [i] => Ok(i),
+            [] => Err(err!(
+                "Cargo.lock has no path package {name} {version}: run `cargo generate-lockfile` beside the manifest"
+            )),
+            _ => Err(err!("Cargo.lock has {name} {version} from a path twice")),
+        }
+    }
+
     /// The package a `dependencies` entry (`name`, `name version` or `name version (source)`) names.
     fn resolve(&self, entry: &str) -> Result<usize> {
         let (head, source) = match entry.split_once(" (") {
@@ -148,12 +194,11 @@ impl CargoLock {
     /// The lock of the build of crate `root`: the packages of its dependency closure, as Cargo writes a lock. `path_crates` are the crate
     /// and its path dependencies; the edges of those come from their manifests (the lock also has their dev-dependencies), the edges of
     /// registry packages from the lock. The same lock and crates always give the same text, whatever the order of the lock's entries.
-    pub fn slice(&self, root: &str, path_crates: &[PathCrate]) -> Result<String> {
-        let start = (0..self.packages.len())
-            .find(|&i| self.packages[i].name == root && self.packages[i].source.is_none())
-            .ok_or_else(|| {
-                err!("Cargo.lock has no package {root:?}: run `cargo generate-lockfile` beside the manifest")
-            })?;
+    pub fn slice(&self, path_crates: &[PathCrate]) -> Result<String> {
+        let root = path_crates
+            .first()
+            .ok_or_else(|| err!("a lock slice needs the crate it is for"))?;
+        let start = self.path_package(&root.name, &root.version)?;
         let mut edges: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         let mut todo = vec![start];
         while let Some(i) = todo.pop() {
@@ -161,18 +206,32 @@ impl CargoLock {
                 continue;
             }
             let p = &self.packages[i];
-            let own =
-                match &p.source {
-                    None => Some(path_crates.iter().find(|c| c.name == p.name).ok_or_else(
-                        || {
-                            err!(
-                                "Cargo.lock needs path crate {:?}, which the build does not stage",
-                                p.name
-                            )
-                        },
-                    )?),
-                    Some(_) => None,
-                };
+            let own = match &p.source {
+                None => {
+                    let hits: Vec<&PathCrate> = path_crates
+                        .iter()
+                        .filter(|c| c.name == p.name && c.version == p.version)
+                        .collect();
+                    match hits[..] {
+                        [c] => Some(c),
+                        [] => {
+                            return Err(err!(
+                                "Cargo.lock needs path crate {} {}, which the build does not stage",
+                                p.name,
+                                p.version
+                            ));
+                        }
+                        _ => {
+                            return Err(err!(
+                                "the build stages two path crates named {} {}: the lock cannot tell them apart",
+                                p.name,
+                                p.version
+                            ));
+                        }
+                    }
+                }
+                Some(_) => None,
+            };
             let mut deps = vec![];
             for entry in &p.dependencies {
                 let d = self.resolve(entry)?;
