@@ -10,7 +10,7 @@ import { inspectFxBoot, withPausedFxProtocol, selectSine, shot } from '@digi/reg
 import { stockPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { trackNote } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
-import { patchkit } from '@digi/regression/runtime/patchkit.ts';
+import { patchkitTools } from '@digi/regression/runtime/patchkit-tools.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
 import type { Device } from '@digi/test-support';
@@ -22,16 +22,25 @@ import { poolOf } from '@digi/dk-session';
 
 export const routeKey = (name: string) => `fx/route/${name}`;
 export const sendKey = `fx/send/${FX}`;
-const sineCard = { selection: ['modules/m0.dkm'] };
-const masterCard = { selection: ['modules/m0.dkm', 'modules/m1.dkm'] };
-const sendCard = { ...masterCard, settings: [[routeKey(FX), '01']] as [string, string][] };
-// two send effects: the second one takes the second send cell of the table
-const send2Card = {
-  selection: ['modules/m0.dkm', 'modules/m1.dkm', 'modules/m2.dkm'],
-  settings: [routeKey(FX), routeKey(`${FX}-2`)].map((key): [string, string] => [key, '01']),
+// The cards of a suite: the machine modules the test names come first (`modules/m0.dkm` on), then the effect modules. A card without a machine selects only effects.
+const cardsOf = (machines: readonly string[]) => {
+  const files = (count: number) => Array.from({ length: machines.length + count }, (_, i) => `modules/m${i}.dkm`);
+  const master = { selection: files(1) };
+  return {
+    inventory: [...machines, FX, `${FX}-2`, `${FX}-3`],
+    presets: {
+      machines: { selection: files(0) },
+      master,
+      send: { ...master, settings: [[routeKey(FX), '01']] as [string, string][] },
+      // two send effects: the second one takes the second send cell of the table
+      send2: {
+        selection: files(2),
+        settings: [routeKey(FX), routeKey(`${FX}-2`)].map((key): [string, string] => [key, '01']),
+      },
+    },
+  };
 };
-const CARDS = { sine: sineCard, master: masterCard, send: sendCard, send2: send2Card };
-type Preset = keyof typeof CARDS;
+type Preset = keyof ReturnType<typeof cardsOf>['presets'];
 
 interface StoreDump {
   settings: {
@@ -66,7 +75,7 @@ function makeTrackRoute(
       const settings = async (runtime: TestRuntime, tag: string) => {
         const overlay = path.join(context.artifacts, `${tag}.overlay.bin`);
         await rpc(runtime.session, 'card.overlay', { path: overlay });
-        const result = await patchkit(
+        const result = await patchkitTools(
           ['store', 'dump', context.baseline('send').cardImage, '--device', device, '--overlay', overlay, '--json'],
           { timeout: 30_000 },
         );
@@ -102,9 +111,18 @@ function makeTrackRoute(
 /** Describe the track FX send page of every device: the optional base capture, then `register`, which adds the file's test. */
 export function trackRouteSuite(
   scope: string,
-  opts: { initial: Preset; presets: Preset[]; base: boolean; dsp?: 'sharc' | 'link' },
+  opts: {
+    /** The machine modules on every card: `[SINE]` for a test that needs a track with a sound, `[]` for one that reads firmware state only. */
+    machines: readonly string[];
+    initial: Preset;
+    presets: Preset[];
+    base: boolean;
+    dsp?: 'sharc' | 'link';
+  },
   register: (t: TrackRoute) => void,
 ): void {
+  const { inventory, presets } = cardsOf(opts.machines);
+  if (opts.base && !opts.machines.includes(SINE)) throw new Error('the base capture selects the sine track: name test/sine in machines');
   for (const device of DEVICES) {
     describe(`${device.toUpperCase()} ${FIRMWARE[device]} track FX send page`, () => {
       const base = { hash: '', pages: [] as string[], pcm: '' };
@@ -113,8 +131,10 @@ export function trackRouteSuite(
         describe('image without the page hook', () => {
           const context = withRouteFxSession(device, `track FX base ${scope}`, {
             image: 'track-base',
-            initial: 'sine',
-            presets: { sine: sineCard },
+            modules: inventory,
+            initial: 'machines',
+            presets: { machines: presets.machines },
+            dsp: 'sharc', // captures the base PCM
             requireAudible: true,
           });
           test('captures the original FX pixels and PCM', async () => {
@@ -136,8 +156,9 @@ export function trackRouteSuite(
       describe('image with the page hook', () => {
         const context = withRouteFxSession(device, `track FX send pages ${scope}`, {
           image: 'track',
+          modules: inventory,
           initial: opts.initial,
-          presets: Object.fromEntries(opts.presets.map((name) => [name, CARDS[name]])),
+          presets: Object.fromEntries(opts.presets.map((name) => [name, presets[name]])),
           dsp: opts.dsp,
           // Page, kit and project legs are idle; PCM legs explicitly require an audible signal.
           requireAudible: false,

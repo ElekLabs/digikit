@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readAddrMap } from './addrmap-file.ts';
 import { DkProf, type AddrMapJson, type LoadTableJson } from '../../packages/dk-session/src/dkprof.ts';
 import {
   budget,
@@ -135,6 +136,10 @@ function startOwnDaemon(): OwnDaemon {
     profileFile ? `digikit/debug,digikit/remote,${moduleId}` : `digikit/debug,${moduleId}`,
     '--device',
     device,
+    '--dsp',
+    'sharc',
+    '--why',
+    'module:cost measures the SHARC cost of the module',
   ];
   note(`starting ${binary} with dk:dev (${moduleId} and the debug module on its card)`);
   const started = spawnSync('node', [...devArgs, '--json'], { cwd: repo, env, encoding: 'utf8', maxBuffer: 64 << 20 });
@@ -254,7 +259,7 @@ function emulator(dir: string, wanted?: string): Emu {
   // the module's address map: the same pack the case installed; dkprof credits a pc by this map and the load table of the window
   const map = path.join(out, 'module.addrmap.json');
   patchkit(['pack', moduleId, '-o', path.join(out, 'module.dkm'), '--device', device, '--addrmap', map]);
-  const moduleMap = readJson<AddrMapJson>(map);
+  const moduleMap = readAddrMap<AddrMapJson>(map);
   const notes: string[] = [];
   const credits = mine.map(({ window }) => {
     if (!window.loads) throw new Error(`no load table for the window: ${window.loads_unavailable ?? 'unknown reason'}`);

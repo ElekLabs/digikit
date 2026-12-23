@@ -132,6 +132,17 @@ mark = "D"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.value.project_ptr"
+cpu = "cf"
+kind = "value"
+addr = 0x44f370a0
+src = 0x40198b88
+len = 4
+sha256 = "7ced8ea8ddf25deb689c4a0aacb70d148526bc8c19e6f87499a2c61336fcd6c2"
+mark = "D"
+rule = "fw/project:cf_literal"
+
+[[anchor]]
 name = "cf.project.value.rec_base"
 cpu = "cf"
 kind = "value"

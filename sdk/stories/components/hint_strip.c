@@ -1,5 +1,5 @@
 /* Stories of the hint strip component (<dk/ui/components/hint_strip.h>). The hint strip is digikit's own (the stock UI has none): its style is a digikit choice. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the hint strip at the bottom of a screen: the dotted rule and one centred line */

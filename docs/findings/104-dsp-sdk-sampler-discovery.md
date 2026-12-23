@@ -92,7 +92,7 @@ while indices 29/30 fall back to the clone's mapping. The historical sample-pick
 ## 4. Machine ABI, lifecycle and stereo
 
 **[D]** Machine v1 has one 32-float output buffer and input fields pitch, velocity and block count
-(`sdk/include/dk/gen/machine.h:11`). There is no sample view, track identity, channel identity,
+(`sdk/include/dk/machines/gen/machine.h:11`). There is no sample view, track identity, channel identity,
 sample release callback, or note-off entry point in that contract. FX v1 separately has planar
 stereo buffers; its stereo layout does not extend to machines automatically.
 

@@ -78,14 +78,16 @@ static void sync_track(driven_track *t, uint32_t track)
         driven_track_stop(t, sequencer);
         return;
     }
-    if (!driven_track_is_driven(t)) {
-        (void)driven_track_claim(t, sequencer);
+    if (!driven_track_is_driven(t) && driven_track_claim(t, sequencer) != DK_OK)
         return;
-    }
-    if (!driven_track_needs_republish(t, &s))
-        return;
+    /* The first mask is the service's for pass 0 of every start, so it is kept current whether or not the
+     * transport runs: the length is asked here in each UI pass for each driven track. */
     const uint32_t length = length_of(track);
-    if (length)
+    if (!length)
+        return;
+    if (driven_track_needs_first(t, &s, length))
+        driven_track_publish_first(t, sequencer, &s, length);
+    if (driven_track_needs_republish(t, &s))
         driven_track_publish_next(t, sequencer, &s, length);
 }
 
@@ -127,6 +129,14 @@ uint32_t mantra_blocked(void)
     return bits;
 }
 
+/* 1 while the transport is stopped: the sequencer has no position then, and the next start plays the first pass. Any other answer (a position, or no pattern now) is not stopped. */
+/* DK_E_STATE is the sequencer's answer for a stopped transport (dk_sequencer_position); any other refusal is not "stopped". */
+static int stopped(uint32_t track)
+{
+    uint32_t step;
+    return dk_sequencer_position(sequencer, track, &step) == DK_E_STATE;
+}
+
 int mantra_now(uint32_t track, uint32_t *pass, uint8_t mask[GENERATOR_MASK_BYTES])
 {
     const driven_track *t = track_at(track);
@@ -134,19 +144,39 @@ int mantra_now(uint32_t track, uint32_t *pass, uint8_t mask[GENERATOR_MASK_BYTES
         generators_all_steps(mask);
         return 0;
     }
-    return driven_track_now(t, pass, mask);
+    return driven_track_now(t, stopped(track), pass, mask);
 }
 
-void mantra_mask(uint32_t track, uint8_t out[GENERATOR_MASK_BYTES])
+int32_t mantra_position(uint32_t track)
 {
-    uint32_t pass;
-    (void)mantra_now(track, &pass, out);
+    uint32_t step;
+    if (!track_at(track) || dk_sequencer_position(sequencer, track, &step) != DK_OK)
+        return -1;
+    return (int32_t)step;
+}
+
+int32_t mantra_pattern_page(void)
+{
+    return dk_sequencer_page(sequencer);
+}
+
+int32_t mantra_freeze(uint32_t track)
+{
+    const driven_track *t = track_at(track);
+    if (!t || !driven_track_is_driven(t))
+        return DK_E_NOT_FOUND;
+    return dk_sequencer_freeze_rests(sequencer, track);
 }
 
 uint32_t mantra_length(uint32_t track)
 {
     const driven_track *t = track_at(track);
     return t && driven_track_is_driven(t) ? length_of(track) : 0;
+}
+
+uint32_t mantra_track_length(uint32_t track)
+{
+    return track_at(track) ? length_of(track) : 0;
 }
 
 uint32_t mantra_track_count(void)
@@ -166,8 +196,9 @@ int32_t mantra_preview_masks(uint32_t track, uint32_t count, uint32_t *first, ui
         return DK_E_NOT_FOUND;
     if (!*length)
         return DK_E_BUSY;
-    *first = driven_track_first_pass(t);
+    const int idle = stopped(track);
+    *first = driven_track_first_pass(t, idle);
     for (uint32_t i = 0; i < count; ++i)
-        driven_track_preview_mask(t, &s, i, *length, masks + i * stride);
+        driven_track_preview_mask(t, &s, idle, i, *length, masks + i * stride);
     return DK_OK;
 }

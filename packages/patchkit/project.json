@@ -9,14 +9,14 @@
         "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
         "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
         {
-          "dependentTasksOutputFiles": "**/*",
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         }
       ],
-      "dependsOn": ["cli"],
+      "dependsOn": ["patchkit-tools:cli"],
       "outputs": [],
       "options": {
-        "command": "dist/patchkit/patchkit --root . catalog-check",
+        "command": "dist/patchkit-tools/patchkit-tools --root . catalog-check",
         "cwd": "."
       }
     },
@@ -61,11 +61,10 @@
     "objects-check": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Fails when a committed core object (under the runtime/ tree, platform modules included, or services/) is older than its sources. Content-module objects are not read.",
+      "description": "Fails when a core object (under the runtime/ tree, platform modules included, or services/) is older than its sources: the stored build is adopted by the hash of the sources, else it must be built. Content-module objects are not read.",
       "inputs": [
         "{workspaceRoot}/{runtime,services}/**/src/**/*",
         "{workspaceRoot}/{runtime,services}/**/module.toml",
-        "{workspaceRoot}/{runtime,services}/**/build/*.dko.prov.json",
         "{workspaceRoot}/runtime/core/sdk/**/*",
         "{workspaceRoot}/runtime/core/fit/**/*",
         "{workspaceRoot}/ports/bindings/rs/**/*",
@@ -73,19 +72,19 @@
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/config/test-source-patterns.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/dsp/contract/**/*",
         "{workspaceRoot}/sdk/dsp/**/*",
         "{workspaceRoot}/runtime/core/vectors/**/*",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
-        "{workspaceRoot}/Cargo.toml",
-        "{workspaceRoot}/Cargo.lock",
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/patchkit" },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
         { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
         {
-          "dependentTasksOutputFiles": "**/*",
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         },
         { "externalDependencies": [] }
@@ -93,7 +92,7 @@
       "dependsOn": ["cli"],
       "outputs": [],
       "options": {
-        "command": "for dir in runtime services; do dist/patchkit/patchkit --root . build --check --tree \"$dir\" || { echo \"A committed object under $dir is stale: run dist/patchkit/patchkit --root . build --tree $dir and commit the result.\" >&2; exit 1; }; done",
+        "command": "for dir in runtime services; do dist/patchkit/patchkit --root . build --check --tree \"$dir\" || { echo \"A core object under $dir is stale: run dist/patchkit/patchkit --root . build --tree $dir (nothing to commit; the objects and sidecars are ignored).\" >&2; exit 1; }; done",
         "cwd": "."
       }
     },
@@ -120,16 +119,16 @@
         "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
         "{workspaceRoot}/packages/sharc-rig-kit/src/gallery-gaps.mjs",
         {
-          "dependentTasksOutputFiles": "**/*",
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         }
       ],
-      "dependsOn": ["cli"],
+      "dependsOn": ["cli", "patchkit-tools:cli"],
       "outputs": [],
       "options": {
         "commands": [
           "dist/patchkit/patchkit --root . gen --check",
-          "dirs=; for m in services/*/dks/module.toml; do dirs=\"$dirs ${m%/dks/module.toml}\"; done; dist/patchkit/patchkit --root . service-check $dirs",
+          "dirs=; for m in services/*/dks/module.toml; do dirs=\"$dirs ${m%/dks/module.toml}\"; done; dist/patchkit-tools/patchkit-tools --root . service-check $dirs",
           "node tools/nx/check-gallery.mjs",
           "node tools/nx/check-stories.mjs",
           "out=$(mktemp -d) && dist/patchkit/patchkit --root . owners runtime/core/build/runtime.dko.json --owners runtime/core/owners.toml --out \"$out\" > /dev/null; status=$?; rm -rf \"$out\"; exit $status"
@@ -166,7 +165,7 @@
         "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*.toml",
         {
-          "dependentTasksOutputFiles": "**/*",
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         },
         { "externalDependencies": [] }
@@ -186,7 +185,7 @@
         "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*.toml",
         {
-          "dependentTasksOutputFiles": "**/*",
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         },
         { "externalDependencies": [] }
@@ -204,6 +203,7 @@
       "description": "Fails when an [[import]] of sdk/decl is linked by no packed module and is not in sdk/coverage-allow.toml. Runs after every pack target; not cached (the packs are).",
       "inputs": [
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/coverage-allow.toml",
         {
           "dependentTasksOutputFiles": "**/*.dkm",
@@ -216,7 +216,7 @@
         { "externalDependencies": [] }
       ],
       "dependsOn": [
-        "cli",
+        "patchkit-tools:cli",
         {
           "target": "pack",
           "projects": ["tag:module"]
@@ -224,7 +224,7 @@
       ],
       "outputs": [],
       "options": {
-        "command": "dist/patchkit/patchkit --root . coverage --sdk sdk/decl --allow sdk/coverage-allow.toml dist/modules/*/*.dkm dist/modules/*/*.dks",
+        "command": "dist/patchkit-tools/patchkit-tools --root . coverage --sdk sdk/decl --allow sdk/coverage-allow.toml dist/modules/*/*.dkm dist/modules/*/*.dks",
         "cwd": "."
       }
     },
@@ -241,11 +241,11 @@
         "jsToolchain",
         "{workspaceRoot}/tools/nx/wasm.mjs",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        "{workspaceRoot}/Cargo.toml",
-        "{workspaceRoot}/Cargo.lock",
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --whole" },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/runtime/core/vectors/**/*",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",

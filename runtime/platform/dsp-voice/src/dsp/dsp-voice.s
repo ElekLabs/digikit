@@ -176,12 +176,12 @@ _dv_exp2:
     RTS;
 #endif
 
-// R0 = the unsigned 16-bit word k of the DSP's frame copy (R0 = k, 0..511); _dv_frame_sw sign-extends.
+// R0 = the unsigned 16-bit word k of the DSP's frame copy (R0 = k, 0..1023; the knobs of track 15 end at 0x346); _dv_frame_sw sign-extends.
 // Clobbers R0-R2, I4.
 .GLOBAL _dv_frame_hw;
 .GLOBAL _dv_frame_sw;
 _dv_frame_hw:
-    R1 = 0x1fe;
+    R1 = 0x3fe;
     R1 = R0 AND R1;
     R1 = LSHIFT R1 BY 1;
     R2 = _fw_frame;
@@ -201,7 +201,7 @@ _dv_frame_hw:
     RTS;
 #endif
 _dv_frame_sw:
-    R1 = 0x1fe;
+    R1 = 0x3fe;
     R1 = R0 AND R1;
     R1 = LSHIFT R1 BY 1;
     R2 = _fw_frame;

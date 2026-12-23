@@ -6,7 +6,8 @@
 //! for the ColdFire, not from the m68k-elf libgcc (68020 code). The staticlib is combined with `ld -r --gc-sections`, keeping the
 //! crate's own global symbols, so only what they reach stays (docs/findings/26-rust-on-coldfire.md).
 
-use super::elf::{self, Proto};
+use super::canon::Canonical;
+use super::elf;
 use super::test_source::TestSources;
 use super::toolchain::{self as tc, Env, TempDir};
 use crate::error::*;
@@ -40,8 +41,6 @@ struct Cargo {
     lib: Option<Lib>,
     profile: Option<Profile>,
     dependencies: Option<BTreeMap<String, toml::Spanned<toml::Value>>>,
-    #[serde(rename = "dev-dependencies")]
-    dev_dependencies: Option<BTreeMap<String, toml::Spanned<toml::Value>>>,
 }
 
 #[derive(Deserialize)]
@@ -81,28 +80,46 @@ fn parse_cargo(text: &str, what: &Path) -> Result<Cargo> {
     toml::from_str(text).map_err(|e| err!("{}: {e}", what.display()))
 }
 
-/// The `path` of every path dependency of a manifest, in the order the file lists them. `dev`: the `[dev-dependencies]` too. A build needs
-/// their manifests (cargo reads them) but never their code, so the source hash leaves them out (`crate_files`).
-fn path_deps(text: &str, what: &Path, dev: bool) -> Result<Vec<String>> {
+/// The `path` of every path dependency of a manifest, in the order the file lists them. The `[dev-dependencies]` are not among them: an
+/// object does not depend on test code (see [`without_dev_dependencies`]).
+fn path_deps(text: &str, what: &Path) -> Result<Vec<String>> {
     let c = parse_cargo(text, what)?;
     let mut deps: Vec<(usize, String)> = vec![];
-    let dev_deps = if dev {
-        c.dev_dependencies.unwrap_or_default()
-    } else {
-        BTreeMap::new()
-    };
-    for (_, d) in c
-        .dependencies
-        .unwrap_or_default()
-        .into_iter()
-        .chain(dev_deps)
-    {
+    for (_, d) in c.dependencies.unwrap_or_default() {
         if let Some(p) = d.get_ref().get("path").and_then(|p| p.as_str()) {
             deps.push((d.span().start, p.to_string()));
         }
     }
     deps.sort();
     Ok(deps.into_iter().map(|d| d.1).collect())
+}
+
+/// `text` without its dev-dependency tables (`[dev-dependencies]`, `[dev-dependencies.x]`, `[target.<cfg>.dev-dependencies]`). A product
+/// object is built from normal dependencies only, so test code (and the manifests of the crates it names, which cargo would read) is no part
+/// of a build or of its source hash. A manifest without such a table comes back unchanged.
+fn without_dev_dependencies(text: &str) -> String {
+    let mut out = String::new();
+    let mut skipping = false;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim();
+        if t.starts_with('[') {
+            let name = t
+                .trim_start_matches('[')
+                .split(']')
+                .next()
+                .unwrap_or("")
+                .trim();
+            skipping = name == "dev-dependencies"
+                || name.starts_with("dev-dependencies.")
+                || (name.starts_with("target.")
+                    && (name.ends_with(".dev-dependencies")
+                        || name.contains(".dev-dependencies.")));
+        }
+        if !skipping {
+            out.push_str(line);
+        }
+    }
+    out
 }
 
 /// Every file under `dir` except unit-test directories and files: the `.rs` sources and the assembly,
@@ -157,7 +174,7 @@ pub fn crate_files(manifest: &Path) -> Result<Vec<PathBuf>> {
             out.push(d.join(extra));
         }
     }
-    for dep in path_deps(&tc::read_text(manifest)?, manifest, false)? {
+    for dep in path_deps(&tc::read_text(manifest)?, manifest)? {
         let sub = tc::canon(&d.join(&dep).join("Cargo.toml"));
         for p in crate_files(&sub)? {
             if !out.contains(&p) {
@@ -182,7 +199,11 @@ fn source_sha256_at(manifest: &Path, cargo_flags: &[String], generation: u32) ->
     for p in crate_files(&manifest)? {
         h.update(relpath(&p, base).as_bytes());
         h.update([0u8]);
-        h.update(tc::read(&p)?);
+        if p.file_name().is_some_and(|n| n == "Cargo.toml") {
+            h.update(without_dev_dependencies(&tc::read_text(&p)?).as_bytes());
+        } else {
+            h.update(tc::read(&p)?);
+        }
     }
     let pins = tc::pins();
     h.update(
@@ -198,6 +219,8 @@ fn source_sha256_at(manifest: &Path, cargo_flags: &[String], generation: u32) ->
     h.update(tc::RUST_TARGET_JSON);
     h.update(CF_HELPERS.as_bytes());
     h.update(generation.to_le_bytes());
+    // the form of the object (section order and names): a change of it re-keys every Rust object
+    h.update(super::canon::GENERATION.to_le_bytes());
     // The features of the build are part of what it makes (none: the hash of a build without flags is the same as before).
     for f in cargo_flags {
         h.update(f.as_bytes());
@@ -282,14 +305,27 @@ fn replace_path(text: &str, p: &str, rel: &str) -> String {
     out
 }
 
-/// `text` without the bare `[workspace]` line of a manifest: a path dependency that is a workspace root of its own (a service file crate, which is also built alone)
-/// would be a second root in the staged tree.
-fn without_workspace_root(text: &str) -> String {
+/// What a staged manifest keeps of `text`: no dev-dependency tables, and no `[lints]` table (it inherits `workspace.lints` of the repository, which the
+/// staged tree does not have; lints only produce diagnostics, so no object changes). A path dependency also loses its bare `[workspace]` line: a service
+/// file crate, which is also built alone, would be a second root in the staged tree.
+fn staged_manifest(text: &str, is_dependency: bool) -> String {
     let mut out = String::new();
-    for line in text.split_inclusive('\n') {
-        if line.trim() != "[workspace]" {
-            out.push_str(line);
+    let mut in_lints = false;
+    for line in without_dev_dependencies(text).split_inclusive('\n') {
+        let t = line.trim();
+        if t.starts_with('[') {
+            let name = t
+                .trim_start_matches('[')
+                .split(']')
+                .next()
+                .unwrap_or("")
+                .trim();
+            in_lints = name == "lints" || name.starts_with("lints.");
         }
+        if in_lints || (is_dependency && t == "[workspace]") {
+            continue;
+        }
+        out.push_str(line);
     }
     out
 }
@@ -322,17 +358,18 @@ fn staged_dir_name(manifest: &Path) -> Result<String> {
         .into_owned())
 }
 
-/// Copy a crate to `dest` and its path dependencies to `deps_dir/<n>-<name>`, rewriting the `path = ".."` of the copies. A dependency stages without its own
-/// `[workspace]` line.
+/// Copy a crate to `dest` and its path dependencies to `deps_dir/<n>-<name>`, rewriting the `path = ".."` of the copies. Each copy keeps what
+/// [`staged_manifest`] keeps.
 fn stage(
     manifest: &Path,
+    is_dependency: bool,
     dest: &Path,
     deps_dir: &Path,
     seen: &mut Vec<(PathBuf, PathBuf)>,
 ) -> Result<PathBuf> {
     copy_tree(manifest.parent().unwrap(), dest)?;
-    let mut text = tc::read_text(&dest.join("Cargo.toml"))?;
-    for dep in path_deps(&text.clone(), manifest, true)? {
+    let mut text = staged_manifest(&tc::read_text(&dest.join("Cargo.toml"))?, is_dependency);
+    for dep in path_deps(&text.clone(), manifest)? {
         let sub = tc::canon(&manifest.parent().unwrap().join(&dep).join("Cargo.toml"));
         let sd = match seen.iter().find(|(k, _)| *k == sub) {
             Some((_, sd)) => sd.clone(),
@@ -340,10 +377,7 @@ fn stage(
                 let name = staged_dir_name(&sub)?;
                 let sd = deps_dir.join(format!("{}-{name}", seen.len()));
                 seen.push((sub.clone(), sd.clone()));
-                stage(&sub, &sd, deps_dir, seen)?;
-                let dep_manifest = sd.join("Cargo.toml");
-                let t = without_workspace_root(&tc::read_text(&dep_manifest)?);
-                std::fs::write(&dep_manifest, t).map_err(|e| err!("{e}"))?;
+                stage(&sub, true, &sd, deps_dir, seen)?;
                 sd
             }
         };
@@ -478,7 +512,13 @@ fn build_staticlib(
     let src = TempDir::new("pk-rust-src-")?;
     let crate_dir = src.path().join("crate");
     let mut seen = vec![];
-    let staged = stage(manifest, &crate_dir, &crate_dir.join(".deps"), &mut seen)?;
+    let staged = stage(
+        manifest,
+        false,
+        &crate_dir,
+        &crate_dir.join(".deps"),
+        &mut seen,
+    )?;
     let mut cmd = std::process::Command::new("rustup");
     cmd.arg("run")
         .arg(&tc::pins().rust_nightly)
@@ -626,10 +666,7 @@ fn build_object(
     out: &Path,
     lines: Option<Lines>,
 ) -> Result<Vec<String>> {
-    let crate_name = parse_cargo(&tc::read_text(manifest)?, manifest)?
-        .package
-        .name
-        .replace('-', "_");
+    let crate_name = crate_name_of(manifest)?;
     let work = TempDir::new("pk-rust-")?;
     let (keep, roots) = match lines {
         Some((keep, roots)) => (Some(keep), Some(roots)),
@@ -749,18 +786,34 @@ fn build_object(
     Ok(exports)
 }
 
-/// The prototype, source hash and toolchain record of a crate.
+fn crate_name_of(manifest: &Path) -> Result<String> {
+    Ok(parse_cargo(&tc::read_text(manifest)?, manifest)?
+        .package
+        .name
+        .replace('-', "_"))
+}
+
+/// The canonical form of the object `elf` built from `manifest`; a tie that is not truly equal is a warning on stderr, never an error.
+fn canonical_of(elf: &[u8], manifest: &Path) -> Result<Canonical> {
+    let canonical = Canonical::of(elf::proto_from_elf(elf)?, &crate_name_of(manifest)?)?;
+    if let Some(w) = &canonical.warning {
+        eprintln!("patchkit: warning: {w}");
+    }
+    Ok(canonical)
+}
+
+/// The canonical prototype (with the compiler's names), source hash and toolchain record of a crate.
 pub fn object_proto(
     env: &Env,
     manifest: &Path,
     cargo_flags: &[String],
-) -> Result<(Proto, String, BTreeMap<String, String>)> {
+) -> Result<(Canonical, String, BTreeMap<String, String>)> {
     let manifest = tc::canon(manifest);
     let tmp = TempDir::new("pk-rust-o-")?;
     let o = tmp.path().join("crate.o");
     let exports = build_object(env, &manifest, cargo_flags, &o, None)?;
-    let proto = elf::proto_from_elf(&tc::read(&o)?)?;
-    for r in &proto.relocs {
+    let canonical = canonical_of(&tc::read(&o)?, &manifest)?;
+    for r in &canonical.proto.relocs {
         if r.rtype != "32" {
             return Err(err!(
                 "relocation type R_68K_{} in {} is not supported in Rust modules (only R_68K_32; a PC-relative reference came from a codegen change)",
@@ -771,11 +824,11 @@ pub fn object_proto(
     }
     let mut toolchain = toolchain_info(env);
     toolchain.insert("exports".into(), exports.join(" "));
-    Ok((proto, source_sha256(&manifest, cargo_flags)?, toolchain))
+    Ok((canonical, source_sha256(&manifest, cargo_flags)?, toolchain))
 }
 
 /// The prototype, line table and staged-to-source directory pairs of [`object_lines`].
-pub type LinesBuild = (Proto, super::lines::LineTable, Vec<(PathBuf, PathBuf)>);
+pub type LinesBuild = (Canonical, super::lines::LineTable, Vec<(PathBuf, PathBuf)>);
 
 /// The object of a Rust crate built with line tables: its prototype (the shipped one: the debug sections are stripped as always, so the
 /// caller can compare it with the object on disk), the line table of the merged object and the staged-to-source directory pairs that
@@ -786,9 +839,9 @@ pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Resul
     let (o, kept) = (tmp.path().join("crate.o"), tmp.path().join("crate-lines.o"));
     let mut roots = vec![];
     build_object(env, &manifest, cargo_flags, &o, Some((&kept, &mut roots)))?;
-    let proto = elf::proto_from_elf(&tc::read(&o)?)?;
+    let canonical = canonical_of(&tc::read(&o)?, &manifest)?;
     let table = super::lines::line_table(&tc::read(&kept)?)?;
-    Ok((proto, table, roots))
+    Ok((canonical, table, roots))
 }
 
 #[cfg(test)]
@@ -872,11 +925,68 @@ mod tests {
 
         let dest = work.path().join("staged");
         let deps_dir = dest.join(".deps");
-        let staged = stage(&manifest, &dest, &deps_dir, &mut vec![]).unwrap();
+        let staged = stage(&manifest, false, &dest, &deps_dir, &mut vec![]).unwrap();
         assert_eq!(
-            path_deps(&tc::read_text(&staged).unwrap(), &staged, false).unwrap(),
+            path_deps(&tc::read_text(&staged).unwrap(), &staged).unwrap(),
             [".deps/0-original"]
         );
         assert!(deps_dir.join("0-original/Cargo.toml").is_file());
+    }
+
+    /// A crate with a dev-dependency whose manifest does not exist, and a normal one that does.
+    fn crate_with_dev_dependency(work: &Path) -> PathBuf {
+        let root = work.join("c");
+        let dep = work.join("dep");
+        for d in [&root, &dep] {
+            std::fs::create_dir_all(d.join("src")).unwrap();
+            std::fs::write(d.join("src/lib.rs"), "// 1\n").unwrap();
+        }
+        std::fs::write(dep.join("Cargo.toml"), "[package]\nname = \"dep\"\n").unwrap();
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"c\"\n[dependencies]\ndep = { path = \"../dep\" }\n\
+             [dev-dependencies]\ntests = { path = \"../missing\" }\n\
+             [target.'cfg(unix)'.dev-dependencies]\nmore = { path = \"../missing2\" }\n",
+        )
+        .unwrap();
+        root.join("Cargo.toml")
+    }
+
+    #[test]
+    fn staging_leaves_out_the_dev_dependencies() {
+        let work = TempDir::new("pk-dev-").unwrap();
+        let manifest = crate_with_dev_dependency(work.path());
+        let dest = work.path().join("staged");
+        let staged = stage(&manifest, false, &dest, &dest.join(".deps"), &mut vec![]).unwrap();
+        let text = tc::read_text(&staged).unwrap();
+        assert!(!text.contains("dev-dependencies") && !text.contains("missing"));
+        assert_eq!(path_deps(&text, &staged).unwrap(), [".deps/0-dep"]);
+    }
+
+    #[test]
+    fn a_dev_dependency_is_no_part_of_the_source_hash_a_normal_one_is() {
+        let work = TempDir::new("pk-dev-hash-").unwrap();
+        let manifest = crate_with_dev_dependency(work.path());
+        let before = source_sha256(&manifest, &[]).unwrap();
+        let text = tc::read_text(&manifest).unwrap();
+        std::fs::write(&manifest, text.replace("../missing2", "../other")).unwrap();
+        std::fs::write(work.path().join("c/src/lib.rs"), "// 1\n").unwrap();
+        assert_eq!(source_sha256(&manifest, &[]).unwrap(), before);
+        std::fs::write(work.path().join("dep/src/lib.rs"), "// 2\n").unwrap();
+        assert_ne!(source_sha256(&manifest, &[]).unwrap(), before);
+    }
+
+    #[test]
+    fn a_manifest_without_dev_dependencies_is_hashed_as_it_is() {
+        let text = "[package]\nname = \"c\"\n[dependencies]\nx = \"1\"\n[profile.release]\npanic = \"abort\"\n";
+        assert_eq!(without_dev_dependencies(text), text);
+    }
+
+    #[test]
+    fn a_staged_manifest_drops_the_lints_table_and_keeps_the_rest() {
+        let text = "[package]\nname = \"c\"\n\n[lints]\nworkspace = true\n\n[dependencies]\nx = \"1\"\n\n[workspace]\n";
+        let kept = "[package]\nname = \"c\"\n\n[dependencies]\nx = \"1\"\n\n";
+        assert_eq!(staged_manifest(text, true), kept);
+        assert_eq!(staged_manifest(text, false), format!("{kept}[workspace]\n"));
     }
 }

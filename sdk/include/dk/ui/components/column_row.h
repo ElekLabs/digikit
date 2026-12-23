@@ -13,6 +13,7 @@
 #include <dk/ui/layout/align.h>
 #include <dk/ui/layout/inset.h>
 #include <dk/ui/layout/row_columns.h>
+#include <dk/ui/layout/text_fit.h>
 
 /** The text of one column and where it sits in the column's box (a left text starts at the box's left edge, a right one ends at its right edge). */
 typedef struct dk_column_cell {
@@ -37,7 +38,7 @@ typedef struct dk_column_row_view {
  * @param c the row's box; NULL gives a box with no pixels that must not be drawn on
  * @param view the row
  * @param style the measurements; NULL for the stock compact row style
- * @return the room, borrowing `c`
+ * @return the room, valid only while `c` lives
  */
 static inline dk_sub_canvas dk_column_row_room(const dk_canvas *c, const dk_column_row_view *view,
                                                const dk_selection_row_style *style)
@@ -61,15 +62,14 @@ static inline uint32_t dk_column_row_flex(const dk_column_row_view *view)
 }
 
 /**
- * Spends `elapsed_ms` on the scroll of the flex column's text of the selected row, in the column's box. A row with no flex column does nothing.
+ * Advances the scroll of the flex column's text of the selected row, in the column's box, by the block clock time since the last call. A row with no flex column does nothing.
  * @param c the row's box
  * @param view the row
  * @param scroll the state of the selected row's scroll; NULL does nothing
- * @param elapsed_ms the milliseconds since the last call
  * @param style the measurements; NULL for the stock compact row style
  */
 static inline void dk_column_row_advance(const dk_canvas *c, const dk_column_row_view *view,
-                                         dk_scroll_text *scroll, int32_t elapsed_ms,
+                                         dk_scroll_text *scroll,
                                          const dk_selection_row_style *style)
 {
     dk_sub_canvas room, box[8];
@@ -81,7 +81,7 @@ static inline void dk_column_row_advance(const dk_canvas *c, const dk_column_row
         return;
     room = dk_column_row_room(c, view, style);
     dk_layout_row_columns(&room.canvas, view->count, view->spec, box);
-    dk_scroll_text_advance(&box[flex].canvas, view->cell[flex].text, scroll, elapsed_ms, 0);
+    dk_scroll_text_advance(&box[flex].canvas, view->cell[flex].text, scroll, 0);
 }
 
 /**
@@ -99,7 +99,8 @@ static inline void dk_column_row_draw(const dk_canvas *c, const dk_column_row_vi
 {
     dk_selection_row_style stock;
     dk_sub_canvas room, box[8];
-    uint32_t flex;
+    char line[DK_SUB_TEXT_MAX + 1];
+    uint32_t flex, n;
     if (!c || !c->fill_rect || !c->invert_rect || !c->text || !c->text_width || c->width < 1 ||
         view->count > 8)
         return;
@@ -121,11 +122,16 @@ static inline void dk_column_row_draw(const dk_canvas *c, const dk_column_row_vi
             dk_scroll_text_draw(b, text, scroll);
             continue;
         }
+        n = dk_text_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
+        dk_text_fit(
+            b, line, n,
+            (int32_t)b
+                ->width); /* a fixed column's text that is wider than its box is cut by whole characters */
         if (view->cell[i].align == DK_ALIGN_RIGHT) {
-            x = (int32_t)b->width - b->text_width(b, text);
+            x = (int32_t)b->width - b->text_width(b, line);
             x = x < 0 ? 0 : x;
         }
-        b->text(b, x, 0, text);
+        b->text(b, x, 0, line);
     }
     if (selected)
         c->invert_rect(c, 0, 0, (int32_t)c->width - 1, style->height - 1);

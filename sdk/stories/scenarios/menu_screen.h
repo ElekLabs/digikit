@@ -3,7 +3,7 @@
    when the list is longer, side panels over the list. Fixture data only: nothing is read from a device. */
 #ifndef DK_STORIES_MENU_SCREEN_H
 #define DK_STORIES_MENU_SCREEN_H
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include <dk/ui/metrics/browser_list.h>
 #include "../story.h"
 
@@ -113,35 +113,6 @@ static inline uint32_t menu_page_rows(const dk_canvas *screen, const char *title
     shown = shown < count ? shown : count;
     dk_layout_list_rows(&body->canvas, DK_LIST_COMPACT_PITCH, shown, row);
     return shown;
-}
-
-/** Label and value rows in `area`: the labels in a column as wide as the widest, `values[i]` in the rest, cut when it does not fit. */
-static inline void menu_info_rows_draw(const dk_canvas *area, const char *const *labels,
-                                       const char *const *values, uint32_t count)
-{
-    dk_sub_canvas row[8];
-    uint32_t shown = dk_layout_list_visible(area, DK_LIST_COMPACT_PITCH);
-    const dk_column_spec spec[2] = {
-        {DK_COLUMN_FIXED, dk_layout_widest_text(area, labels, count), DK_BROWSER_TAG_GAP},
-        {DK_COLUMN_FLEX, 0, 0}};
-    shown = shown < count ? shown : count;
-    dk_layout_list_rows(area, DK_LIST_COMPACT_PITCH, shown, row);
-    for (uint32_t i = 0; i < shown; i++) {
-        const dk_column_cell cell[2] = {{labels[i], DK_ALIGN_LEFT}, {values[i], DK_ALIGN_LEFT}};
-        const dk_column_row_view view = {0, 2, spec, cell};
-        dk_column_row_draw(&row[i].canvas, &view, 0, 0, 0);
-    }
-}
-
-/** A page of label and value rows under a title bar (an info page). */
-static inline void menu_info_draw(const dk_canvas *screen, const char *title,
-                                  const char *const *labels, const char *const *values,
-                                  uint32_t count)
-{
-    dk_sub_canvas head, body;
-    menu_screen_split(screen, &head, &body);
-    dk_title_bar_draw(&head.canvas, title, 0);
-    menu_info_rows_draw(&body.canvas, labels, values, count);
 }
 
 /** One gauge row: the label, a bar of `level` in `max` when `max` is nonzero, and the value text. */

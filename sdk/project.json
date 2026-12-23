@@ -10,6 +10,7 @@
         "{projectRoot}/tests/**/*",
         "{projectRoot}/include/**/*",
         "{projectRoot}/src/core/**/*",
+        "{workspaceRoot}/runtime/apps/ui-components/src/**/*",
         "jsToolchain",
         "{workspaceRoot}/vitest.host.config.ts",
         "{workspaceRoot}/vitest.host/sdk-host.json",
@@ -85,12 +86,10 @@
       },
       "inputs": [
         "jsToolchain",
-        {
-          "input": "production",
-          "projects": ["patchkit"]
-        },
+        { "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key", "transitive": true },
         "{workspaceRoot}/sdk/project.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/gen/**/*",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/runtime/platform/*/module.toml",
@@ -99,7 +98,8 @@
         "{workspaceRoot}/sdk/dsp/contract/dk_sample_pool.inc",
         "{workspaceRoot}/sdk/dsp/REGISTERS.md",
         "{workspaceRoot}/packages/dksharc/src/rules_table.rs",
-        "{workspaceRoot}/sdk/include/dk/gen/**/*",
+        "{workspaceRoot}/sdk/include/dk/shared/**/*",
+        "{workspaceRoot}/sdk/include/dk/*/gen/**/*",
         "{workspaceRoot}/sdk/include/dk/core/status.h",
         "{workspaceRoot}/devices/**/*",
         "{workspaceRoot}/ports/*-*/**/*.toml",

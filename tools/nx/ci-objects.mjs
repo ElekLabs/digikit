@@ -9,9 +9,12 @@
 //                      repository's own out/tools and dist/cargo, as on a developer's machine.
 //      DIGI_CI_MANIFEST  default manifest path (default out/ci-objects/manifest.json)
 // Objects are built with `--force`, never taken from the store, so the manifest is the proof of what the sources produce.
-// The manifest lists `{ path: sha256 }` for every `build/*.dko.json` and every committed sidecar `build/*.dko.prov.json`.
-// --pack FILE writes a tar of the built objects (`build/*.dko.json`, repository-relative, no sidecars): the pull request's test job
-// unpacks it into its checkout, where the readers of the objects store find an unpublished object as "a local build".
+// The manifest lists `{ path: sha256 }` for every `build/*.dko.json`, every provenance sidecar `build/*.dko.prov.json` (ignored build output,
+// not committed), every names sidecar `build/*.dko.names.json` (the compiler's names of a canonical Rust object) and every origin note
+// `build/*.dko.origin.json`.
+// --pack FILE writes a tar of the built objects (`build/*.dko.json` with their provenance sidecars, names sidecars and origin notes,
+// repository-relative): the pull request's test job unpacks it into its checkout, where the readers of the objects store find an unpublished
+// object as "a local build".
 // Before the objects are built, the ColdFire V4e ISA check runs on the toolchain image's libgcc (`patchkit dko isa-check`): the image
 // build cannot run it (the patchkit binary does not exist there yet, PK_NO_ISACHECK in tools/ci/toolchain.Dockerfile).
 import { spawnSync } from 'node:child_process';
@@ -79,7 +82,7 @@ function* buildFiles(dir) {
     if (e.isDirectory()) {
       if (e.name === 'node_modules' || e.name === 'target') continue;
       yield* buildFiles(p);
-    } else if (/\/build\/[^/]+\.dko(\.prov)?\.json$/.test(p.split('\\').join('/'))) yield p;
+    } else if (/\/build\/[^/]+\.dko(\.prov|\.names|\.origin)?\.json$/.test(p.split('\\').join('/'))) yield p;
   }
 }
 
@@ -116,9 +119,6 @@ function main() {
     if (!libgcc) throw new Error('no libgcc-cf54418.a to ISA-check (pk_toolchains status)');
     run(pk, ['dko', 'isa-check', libgcc]);
   });
-  const before = timed('hash committed sidecars', () =>
-    Object.fromEntries(Object.entries(manifest()).filter(([p]) => p.endsWith('.prov.json'))),
-  );
   timed('objects', () => {
     for (const tree of TREES)
       run(pk, ['--root', '.', 'build', '--force', '--tree', tree], {
@@ -126,28 +126,36 @@ function main() {
       });
   });
   const files = manifest();
-  const moved = Object.entries(before)
-    .filter(([p, h]) => files[p] !== h)
-    .map(([p]) => p);
   mkdirSync(dirname(out), { recursive: true });
   const pack = opt('--pack');
   if (pack) {
-    const objects = Object.keys(files).filter((p) => p.endsWith('.dko.json'));
+    const objects = Object.keys(files).filter(
+      (p) =>
+        p.endsWith('.dko.json') ||
+        p.endsWith('.dko.prov.json') ||
+        p.endsWith('.dko.names.json') ||
+        p.endsWith('.dko.origin.json'),
+    );
     const list = join(dirname(out), 'objects.list');
     writeFileSync(list, `${objects.join('\n')}\n`);
     mkdirSync(dirname(resolve(ROOT, pack)), { recursive: true });
     run('tar', ['-cf', resolve(ROOT, pack), '-T', list]);
     log(`${objects.length} objects packed into ${pack}`);
   }
-  writeFileSync(out, `${JSON.stringify({ objects: files, sidecars_changed: moved }, null, 2)}\n`);
-  const n = Object.keys(files).filter((p) => !p.endsWith('.prov.json')).length;
-  log(
-    `${n} objects, ${moved.length} sidecars changed by the build, manifest ${out} (${((Date.now() - t0) / 1000).toFixed(0)} s)`,
+  // The attestation: the key (`source_sha256`) each core object was built under, in this image, from this very commit. A later job that
+  // cannot compute a ColdFire key (no toolchain) takes it when it checks out the same commit (patchkit-object `Store::key_of`).
+  const keys = Object.fromEntries(
+    Object.keys(files)
+      .filter((p) => p.endsWith('.dko.prov.json'))
+      .map((p) => [
+        p.replace(/\.dko\.prov\.json$/, '.dko.json'),
+        JSON.parse(readFileSync(join(ROOT, p), 'utf8')).source_sha256,
+      ]),
   );
-  if (moved.length) {
-    log(`the sources produce a different sidecar than the committed one:\n  ${moved.join('\n  ')}`);
-    process.exitCode = 1;
-  }
+  const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+  writeFileSync(out, `${JSON.stringify({ commit, keys, objects: files }, null, 2)}\n`);
+  const n = Object.keys(files).filter((p) => p.endsWith('.dko.json')).length;
+  log(`${n} objects, manifest ${out} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 }
 
 main();

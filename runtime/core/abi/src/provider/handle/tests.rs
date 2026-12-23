@@ -9,7 +9,10 @@ use std::vec::Vec;
 
 /// The lifecycle functions of a hand-built table: each adds a distinct bit to `CALLS` and the instance's first byte says which instance was used.
 static CALLS: AtomicU32 = AtomicU32::new(0);
+/// The `size` of the context the last `attach` was given.
+static SIZE_SEEN: AtomicU32 = AtomicU32::new(0);
 unsafe extern "C" fn attach(i: *mut c_void, _: *const c_void, c: *const ApplyCtx) -> i32 {
+    SIZE_SEEN.store((*c).size, Ordering::SeqCst);
     CALLS.fetch_or(
         1 | (*(i as *mut u8) as u32) << 8 | ((*c).owner as u32) << 16,
         Ordering::SeqCst,
@@ -140,6 +143,7 @@ fn no_records() -> ApplyCtx {
         owner: 1,
         reg: core::ptr::null(),
         base: 0,
+        size: 0,
     }
 }
 
@@ -195,12 +199,19 @@ fn the_lifecycle_functions_get_the_instance_and_the_consumer() {
         owner: 9,
         reg: core::ptr::null(),
         base: 0x4000,
+        size: 0x1234,
     };
     CALLS.store(0, Ordering::SeqCst);
+    SIZE_SEEN.store(0, Ordering::SeqCst);
     unsafe {
         assert_eq!(h.attach(core::ptr::null(), &ctx), 7);
         assert_eq!(h.can_stop(core::ptr::null()), -3);
     }
+    assert_eq!(
+        SIZE_SEEN.load(Ordering::SeqCst),
+        0x1234,
+        "the extent of the image reaches the attach function"
+    );
     assert_eq!(CALLS.load(Ordering::SeqCst), 1 | 5 << 8 | 9 << 16);
     unsafe { h.detach(core::ptr::null(), 4) };
     assert_eq!(CALLS.load(Ordering::SeqCst) & 2, 2);
@@ -220,6 +231,7 @@ fn a_record_of_a_kind_the_service_owns_gets_its_body_length_and_another_kind_is_
         owner: 1,
         reg: core::ptr::null(),
         base: 0,
+        size: 0,
     };
     unsafe {
         assert_eq!(h.kinds(), &KINDS[..]);
@@ -338,7 +350,7 @@ fn a_table_outside_the_package_a_null_instance_and_a_misaligned_table_are_refuse
     let r = row(std::vec![part(PART_LIFECYCLE, 1, lifecycle())]);
     assert_eq!(resolve(r, core::ptr::null_mut()).err(), Some(E_FORMAT));
     // an extent that holds the row and its part list but not the table
-    let at = r as *const ProviderRow as usize;
+    let at = (r as *const ProviderRow).addr();
     let extent = at..at + size_of::<ProviderRow>();
     let h = unsafe { ProviderHandle::resolve(r, extent, instance(0)) };
     assert_eq!(h.err(), Some(E_FORMAT));
@@ -395,7 +407,7 @@ fn a_kinds_array_that_leaves_the_package_or_overflows_is_refused() {
         ProviderHandle::resolve(&p.row, e, instance(0)).err()
     };
     let whole_pack = |p: &Pack| {
-        let a = p as *const Pack as usize;
+        let a = (p as *const Pack).addr();
         a..a + size_of::<Pack>()
     };
     let widen = whole_pack;
@@ -418,7 +430,7 @@ fn a_kinds_array_that_leaves_the_package_or_overflows_is_refused() {
     assert_eq!(resolve_in(big, widen(big)), Some(E_FORMAT));
     // a misaligned array
     let odd = pack(core::ptr::null(), 0);
-    odd.records.kinds = (odd.kinds.as_ptr() as usize + 1) as *const (u32, u32);
+    odd.records.kinds = (odd.kinds.as_ptr().addr() + 1) as *const (u32, u32);
     odd.records.nkinds = 1;
     assert_eq!(resolve_in(odd, widen(odd)), Some(E_FORMAT));
 }

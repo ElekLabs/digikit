@@ -13,3 +13,6 @@ name = "dksample"
 path = "src/lib.rs"
 crate-type = ["rlib", "cdylib"]
 
+
+[lints]
+workspace = true

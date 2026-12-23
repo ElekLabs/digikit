@@ -152,8 +152,18 @@ fn excuses_equal_loads(stateless: bool, salt_same: &[(&str, &str)]) -> bool {
             .all(|area| salt_same.iter().any(|(a, _)| a == area))
 }
 
-/// The tag of a memory word in a snapshot that held a pointer into the owner object: `OWNER_PTR_TAG | offset in the object` (`Driver::owner_range`).
+/// The tag of a memory word in a snapshot that held a pointer into the owner object: `OWNER_PTR_TAG | offset in the object` (`Driver::owner`).
 pub const OWNER_PTR_TAG: u32 = 0xc0de_0000;
+
+/// A word of the firmware's memory as a snapshot holds it: owner-relative (`OWNER_PTR_TAG | offset`) exactly when the map says it is an address inside the owner object (`owner`, the
+/// device addresses the map placed it at); every other word is a value, whatever its bits are. The addresses are the map's, never a truncated host pointer, so a value cannot pass for
+/// a pointer by the width of its bits.
+fn resolve_word(owner: Option<&core::ops::Range<u32>>, v: u32) -> u32 {
+    match owner {
+        Some(r) if r.contains(&v) => OWNER_PTR_TAG | (v - r.start),
+        _ => v,
+    }
+}
 
 impl Fixture {
     /// The `name_hash` of the service that owns `kinds` (the head of each of its records names it); 0 for a service with no kind.
@@ -442,6 +452,26 @@ impl Snapshot {
         out
     }
 
+    /// The memory words in which two snapshots differ, one line each (`address: this / other`, a missing word as `-`): at most 16 lines.
+    pub fn mem_diff(&self, other: &Snapshot) -> String {
+        let keys: std::collections::BTreeSet<u32> =
+            self.mem.keys().chain(other.mem.keys()).copied().collect();
+        let word = |m: &BTreeMap<u32, u32>, k: u32| {
+            m.get(&k).map_or("-".to_string(), |v| format!("{v:#010x}"))
+        };
+        keys.into_iter()
+            .filter(|k| self.mem.get(k) != other.mem.get(k))
+            .take(16)
+            .map(|k| {
+                format!(
+                    "  {k:#010x}: {} / {}\n",
+                    word(&self.mem, k),
+                    word(&other.mem, k)
+                )
+            })
+            .collect()
+    }
+
     /// The areas in which two snapshots differ: memory, DSP state, settings, the service's state, and what survives an unload on purpose.
     pub fn differing_areas(&self, other: &Snapshot) -> Vec<&'static str> {
         let mut v = Vec::new();
@@ -703,15 +733,9 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 self.f.name
             );
         }
-        // a word that holds a pointer into the owner object (the firmware's rows point at strings of it) is its offset with the tag: another driver's owner is at another address
-        let owner = self
-            .driver
-            .owner_range()
-            .map(|(lo, hi)| (lo as u32, hi as u32));
-        let relative = |v: u32| match owner {
-            Some((lo, hi)) if v >= lo && v < hi => OWNER_PTR_TAG | (v - lo),
-            _ => v,
-        };
+        // a word that holds an address inside the owner object (the firmware's rows point at strings of it) is its offset with the tag: another driver's owner is at another address
+        let owner = self.driver.owner(core);
+        let relative = |v: u32| resolve_word(owner.as_ref(), v);
         Snapshot {
             mem: core
                 .mem
@@ -733,8 +757,12 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             link,
             settings,
             pools,
-            state: (self.f.state)(core),
-            survives: Survivors(self.f.survives.map_or_else(Vec::new, |f| f(core))),
+            state: core.within(|| (self.f.state)(core)),
+            survives: Survivors(
+                self.f
+                    .survives
+                    .map_or_else(Vec::new, |f| core.within(|| f(core))),
+            ),
         }
     }
 
@@ -907,6 +935,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 owner,
                 reg: buf.as_ptr(),
                 base: BASE,
+                size: 0x4000,
             };
             self.at.set("apply");
             self.applied.set(0);
@@ -1181,6 +1210,11 @@ pub fn locked() -> MutexGuard<'static, ()> {
 /// The cases of the contract (docs/plans/extension-model.md 3.5) for the subject `S` on the profile of `f`.
 pub fn run<S: Subject>(f: &Fixture) {
     let _g = locked();
+    run_cases::<S>(f);
+}
+
+/// The cases of `run`, for a caller that holds the suite lock already (`provider_contract` runs more cases than these under one lock).
+pub(crate) fn run_cases<S: Subject>(f: &Fixture) {
     declares_its_kinds::<S>(f);
     validates_its_fixtures_records::<S>(f);
     check_writes_nothing::<S>(f);
@@ -1232,7 +1266,7 @@ fn bodies_of(sec: &[u8], kind: u32) -> Vec<&[u8]> {
 }
 
 /// Case 1b: `validate_records` accepts the records the fixture's modules produce. The section a module commits is split by record kind, and each kind the service
-/// owns goes through the validator as a set, as `patchkit records --check` does for a built module. A service that owns kinds must see records of at least one of them in
+/// owns goes through the validator as a set, as `patchkit-tools records --problems` does for a built module. A service that owns kinds must see records of at least one of them in
 /// each module (else the case proves nothing). A service with rules (`Fixture::rules`) refuses at least one kind when its first record's body is one byte short.
 fn validates_its_fixtures_records<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
@@ -1954,7 +1988,14 @@ fn leaves_no_residue<S: Subject>(f: &Fixture) {
     );
 
     let l = Lifecycle::<S>::new(f);
-    assert!(l.snapshot() == start, "{}: a fresh start differs", f.name);
+    let fresh = l.snapshot();
+    assert!(
+        fresh == start,
+        "{}: a fresh start differs in {:?}\n{}",
+        f.name,
+        fresh.differing_areas(&start),
+        fresh.mem_diff(&start)
+    );
     assert_eq!(l.load(0, &f.a2), OK, "{}: module a2 is refused", f.name);
     if let Some(live) = f.live {
         live(&l.core);

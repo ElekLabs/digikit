@@ -1,5 +1,5 @@
 /* The contract story of the side panel (<dk/ui/components/side_panel.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* a left panel of three check rows with the second selected, over nothing */

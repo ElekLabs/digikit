@@ -1,6 +1,6 @@
 /* The dk_ui handle of a module, and what happens to its state when it unloads (owner_unload.h). */
 #include <dk/core/status.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 #include "dk_ui_core.h"
 #include "defer_queue.h"
 #include "dkrt.h"
@@ -8,6 +8,7 @@
 #include "menu_unload.h"
 #include "module_views.h"
 #include "name_view.h"
+#include "open_refused.h"
 #include "owner_unload.h"
 #include "poll.h"
 #include "settings_list.h"
@@ -28,6 +29,7 @@ static void ui_owner_gone(uint32_t owner)
     ui_tick_drop_owner(key);
     ui_defer_queue_drop_owner(key);
     ui_name_view_drop_owner(key);
+    ui_open_refused_drop_owner(key);
 }
 
 /* Watch for unloads, once. */

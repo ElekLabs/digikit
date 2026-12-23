@@ -8,7 +8,7 @@ const boot = (file) => ({
   lines: "import { x } from '@digi/test-support/device';",
   message: 'boot import',
 });
-const was = { bootImports: ['a/old.test.ts'], helpersWithoutContract: [] };
+const was = { bootImports: ['a/old.test.ts'] };
 
 describe('ast-grep findings judged as CI does', () => {
   it('passes a boot import the baseline lists', () => {

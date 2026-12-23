@@ -39,12 +39,14 @@ pub trait PairStore: Send + Sync {
 
     /// Claim the right to boot `entry`: one process boots an entry at a time, another waits for it and restores it. `fresh` (an
     /// explicit cold start, a card overlay or kept RAM to apply) claims nothing; `ready` tells whether the entry is published; `cancel`
-    /// ends a wait early.
+    /// ends a wait early; `on_wait` is told how far the other process's boot has advanced (a count that grows while it does) on each
+    /// look of a wait.
     fn claim_boot(
         &self,
         fresh: bool,
         entry: &Path,
         ready: &dyn Fn() -> bool,
         cancel: &AtomicBool,
+        on_wait: &dyn Fn(u64),
     ) -> BootClaim;
 }

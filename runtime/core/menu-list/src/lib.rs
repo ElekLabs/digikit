@@ -1,0 +1,30 @@
+//! The model of the DIGIKIT MODULES list (docs: menu redesign, step 2). One owner, [`ModuleList`], holds the entries it was given, the category filter,
+//! the sort key and the visible index map; the menu draws from its queries and changes it through its verbs. It is the view model: it holds no cursor, its verbs take the cursor's row and return the same module's new row; [`Browser`] pairs it with the cursor for the view. Pure and allocation-free:
+//! the menu maps its scan entries to [`ModuleEntry`] and calls [`ModuleList::rebuild`].
+#![no_std]
+
+mod actions;
+mod browser;
+mod browser_action;
+pub mod capi;
+mod category;
+mod entry;
+pub mod info;
+mod info_page;
+mod module_list;
+mod panel;
+mod sort;
+mod status;
+mod text_page;
+mod text_slot;
+
+pub use browser::Browser;
+pub use browser_action::BrowserAction;
+pub use category::{Category, CategorySet, FilterLabel};
+pub use entry::{ModuleEntry, Pending};
+pub use info::{Fit, InfoFacts};
+pub use module_list::{ModuleList, MAX_ENTRIES};
+pub use sort::SortKey;
+pub use status::Status;
+pub use text_page::{TextPage, TextStep};
+pub use text_slot::TextSlot;

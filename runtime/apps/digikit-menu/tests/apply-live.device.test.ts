@@ -10,7 +10,7 @@ import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { logEvents, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import type { HostName } from '@digi/dk-session';
 import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import { packSynth } from '@digi/regression/runtime/synth.ts';
+import { packSynth } from '@digi/regression/runtime/packsynth.ts';
 
 /**
  * SETTINGS > DIGIKIT > MODULES applies a change without a restart (docs/plans/extension-model.md, E5c-2). Two code-only modules (`a`, `b`) are on the card;

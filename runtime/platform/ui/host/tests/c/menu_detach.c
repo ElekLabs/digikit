@@ -43,6 +43,10 @@
 #define dk_make_sp det_make_sp
 #define dk_ui_view_keys det_view_keys
 #define dkrt_blocks det_blocks
+#define ui_open_refused det_open_refused
+#define ui_open_refused_drop_owner det_open_refused_drop_owner
+#define ui_refusals_first det_refusals_first
+#define ui_refusals_drop_owner det_refusals_drop_owner
 #define dkrt_ctx_owner det_ctx_owner
 #define dkrt_phase det_phase
 #define dkrt_poll_add det_poll_add
@@ -60,6 +64,8 @@ uint32_t det_sp_use(const shared_ptr *sp);
 #include "../../../src/menu_unload.c"
 #include "../../../src/menu_rows.c"
 #include "../../../src/menu_list.c"
+#include "../../../src/refusals.c"
+#include "../../../src/open_refused.c"
 #include "../../../src/menu.c"
 
 /* The owner handle of the core modules (owner_unload.c is not included: its unload observer reaches every owner of state of core/ui). */
@@ -71,7 +77,8 @@ dk_ui *dk_ui_core_handle(void)
 
 static struct {
     int draw_boxes, clears, pushes, invalidates;
-    int stock_keys, stock_paints;
+    int stock_keys, stock_paints, stock_encs;
+    uint32_t paint_cursor; /* the cursor word the last stock paint saw */
     int actions, changes, backs, fills, closes;
     int sp_releases, frees, views_freed;
     uint32_t events[8][5];
@@ -79,6 +86,7 @@ static struct {
 } det;
 
 uint32_t det_stock_key(uint8_t *view, uint8_t *ev);
+uint32_t det_stock_enc(uint8_t *view, uint8_t *ev);
 void det_stock_paint(uint8_t *view, uint8_t *canvas);
 
 /* ---- the menus under test ---------------------------------------------------------------------------------------------- */
@@ -89,13 +97,18 @@ static uint8_t is_open[DET_MENUS];
 static int value_a = 1, value_b = 3;
 static uint32_t use[DET_MENUS]; /* the strong count of each menu's view */
 
+/* the runtime's running source (tests/c/owner_runtime.c), as each kind of callback saw it: 0 action, 1 changed, 2 fill, 3 back */
+uint32_t rt_source(void);
+static uint32_t seen[4];
 static void det_fill(dk_ui_menu *m, void *arg)
 {
     det.fills++;
+    seen[2] = rt_source();
 }
 static int det_back(void *arg)
 {
     det.backs++;
+    seen[3] = rt_source();
     return 1;
 }
 static const dk_ui_menu_desc det_desc = {
@@ -103,10 +116,12 @@ static const dk_ui_menu_desc det_desc = {
 static void det_action(void *ctx, int32_t arg)
 {
     det.actions++;
+    seen[0] = rt_source();
 }
 static void det_changed(void *ctx, int32_t arg)
 {
     det.changes++;
+    seen[1] = rt_source();
 }
 
 static int index_of(void *menu)
@@ -128,6 +143,13 @@ static void det_close(void *ctx, void *menu)
 static const ui_menu_ops det_ops = {
     0, det_close, menu_ops_cut, menu_ops_unlink, menu_ops_retire, menu_ops_idle, menu_ops_release};
 
+void dt_text_hook(int on);
+void dt_text_init_refused(int on);
+static int fail_alloc; /* the n-th next allocation of the firmware heap fails (0: none) */
+void dt_fail_alloc(int n)
+{
+    fail_alloc = n;
+}
 void dt_reset(void)
 {
     for (int i = 0; i < DET_MENUS; i++) {
@@ -135,6 +157,7 @@ void dt_reset(void)
             free(menus[i]->obj);
             free(menus[i]->rows);
             free(menus[i]->sp);
+            free(menus[i]->text);
             if (menus[i]->panel) {
                 free(menus[i]->panel->rows);
                 free(menus[i]->panel);
@@ -146,12 +169,18 @@ void dt_reset(void)
         is_open[i] = 0;
     }
     memset(&det, 0, sizeof det);
+    dt_text_hook(1);
+    dt_text_init_refused(0);
+    fail_alloc = 0;
     value_a = 1;
     value_b = 3;
     memset(&g_menu_owners, 0, sizeof g_menu_owners);
     ui_menu_owners_init(&g_menu_owners, &det_ops);
     g_list_stock_key = (uintptr_t)det_stock_key;
     g_list_stock_paint = (uintptr_t)det_stock_paint;
+    g_text_stock_key = (uintptr_t)det_stock_key;
+    g_text_stock_enc = (uintptr_t)det_stock_enc;
+    g_text_stock_paint = (uintptr_t)det_stock_paint;
 }
 
 /* Menu `i` of kind K_MENU with an action, a toggle, a value and (when `sub` is not -1) a submenu row to menu `sub`; recorded under `owner` unless that is 0 (a core menu). */
@@ -264,6 +293,73 @@ uint32_t dt_key(int i, int key_index, int release)
 void dt_paint(int i)
 {
     list_paint(menus[i]->obj + VIEW_AT, 0);
+}
+
+/* ---- a text page: the page's own scroll over the stock view's words --------------------------------------------------------- */
+/* Menu `i` of kind K_TEXT with `rows` rows (the items vector of the firmware view is two words per item here: only its length is read). */
+void dt_text_new(int i, int rows)
+{
+    dk_ui_menu *m = calloc(1, sizeof *m);
+    m->d = &det_desc;
+    m->obj = calloc(1, 0x600);
+    m->font = (uint8_t *)1;
+    m->kind = K_TEXT;
+    m->text = calloc(1, dkrt_ui_text_slot_bytes());
+    *(uint32_t *)m->text = dkrt_ui_text_slot_bytes();
+    dkrt_ui_text_init((uint8_t *)m->text);
+    m->sp = calloc(1, sizeof(shared_ptr));
+    uint32_t end = (uint32_t)rows * 8;
+    memcpy(m->obj + offsetof(CompactVerticalMenuView, items_end), &end, 4);
+    *(dk_ui_menu **)(m->obj + TEXT_EXT_AT) = m;
+    menus[i] = m;
+}
+/* A key of the text page `i`: `panel_code` of the key event (core/input's code of the logical key) and its flag word. */
+uint32_t dt_text_key(int i, uint32_t panel_code, uint32_t flags)
+{
+    uint8_t ev[0x20];
+    memset(ev, 0, sizeof ev);
+    memcpy(ev + 0xc, &panel_code, 4);
+    memcpy(ev + 0x10, &flags, 4);
+    return text_key(menus[i]->obj + VIEW_AT, ev);
+}
+/* A turn of the encoder with panel code `id` (9: the level encoder). */
+uint32_t dt_text_turn(int i, uint32_t id, int32_t delta, int coarse)
+{
+    uint8_t ev[0x20];
+    memset(ev, 0, sizeof ev);
+    memcpy(ev + 0xc, &id, 4);
+    memcpy(ev + 0x10, &delta, 4);
+    ev[0x14] = (uint8_t)coarse;
+    return text_enc(menus[i]->obj + ENC_AT, ev);
+}
+/* Paints and answers the first row that the stock paint was told to draw from. */
+uint32_t dt_text_paint(int i)
+{
+    text_paint(menus[i]->obj + VIEW_AT, 0);
+    return ((CompactVerticalMenuView *)menus[i]->obj)->scroll;
+}
+/* The cursor word of the view, now (after a paint: the stock one again). */
+uint32_t dt_text_cursor(int i)
+{
+    return ((CompactVerticalMenuView *)menus[i]->obj)->cursor;
+}
+/* The cursor word that the stock paint saw on its last call. */
+uint32_t dt_text_paint_cursor(void)
+{
+    return det.paint_cursor;
+}
+/* Sets the view's own cursor word, as the stock code leaves it. */
+void dt_text_set_cursor(int i, uint32_t row)
+{
+    ((CompactVerticalMenuView *)menus[i]->obj)->cursor = row;
+}
+int dt_stock_encs(void)
+{
+    return det.stock_encs;
+}
+int dt_invalidates(void)
+{
+    return det.invalidates;
 }
 
 int dt_rows(int i)
@@ -381,9 +477,15 @@ uint32_t det_stock_key(uint8_t *view, uint8_t *ev)
     det.stock_keys++;
     return 7;
 }
+uint32_t det_stock_enc(uint8_t *view, uint8_t *ev)
+{
+    det.stock_encs++;
+    return 9;
+}
 void det_stock_paint(uint8_t *view, uint8_t *canvas)
 {
     det.stock_paints++;
+    det.paint_cursor = ((CompactVerticalMenuView *)(view - VIEW_AT))->cursor;
 }
 
 void dk_fw_draw_fill_rect(uint8_t *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
@@ -401,6 +503,8 @@ void dk_fw_mem_free(uint8_t *p)
 }
 uint8_t *dk_fw_mem_new(uint32_t size)
 {
+    if (fail_alloc && --fail_alloc == 0)
+        return 0;
     return calloc(1, size);
 }
 const uint8_t dk_fw_menu_settings_vtable = 0;
@@ -538,3 +642,27 @@ uint8_t *dk_fw_window_ui_states(void)
 const uint8_t fw_confirm_cb_vt = 0;
 const uint8_t fw_choice_cb_vt = 0;
 const uint8_t fw_name_cb_vt = 0;
+
+/* The running source inside the last callback of `kind` (0 action, 1 changed, 2 fill, 3 back). */
+uint32_t dt_seen(int kind)
+{
+    return seen[kind];
+}
+
+/* ---- a text page with no scroll service ------------------------------------------------------------------------------------- */
+/* dk_ui_menu_new of a DK_UI_TEXT_PAGE as the core's own menu: the page is refused (0) before any firmware object is made, and the refusal is logged. */
+dk_ui_menu *dt_text_open(void)
+{
+    static dk_ui_menu_desc d = {"PAGE", "PAGE", DK_UI_TEXT_PAGE};
+    return dk_ui_menu_new(dk_ui_core_handle(), &d);
+}
+
+/* The real release of menu `i` (menu_ops_release); and whether it still holds a text slot. */
+void dt_release(int i)
+{
+    menu_ops_release(0, 1, menus[i]);
+}
+int dt_text_slot_set(int i)
+{
+    return menus[i]->text != 0;
+}

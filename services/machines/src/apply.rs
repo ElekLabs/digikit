@@ -11,6 +11,7 @@ use crate::slots::Slots;
 use crate::steps::Steps;
 use crate::validate::PARAM_ROLE_AT;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Consumer;
 use dkrt_sdk::records::{
@@ -111,8 +112,8 @@ impl Applied {
             copy_text(s.s.param_name[k].as_mut_ptr(), b.add(24), 32);
             copy_text(s.s.param_short[k].as_mut_ptr(), b.add(56), 16);
             let (name, short) = (
-                s.s.param_name[k].as_ptr() as u32,
-                s.s.param_short[k].as_ptr() as u32,
+                DevAddr::of_ptr(s.s.param_name[k].as_ptr()).get(),
+                DevAddr::of_ptr(s.s.param_short[k].as_ptr()).get(),
             );
             let (tpl, slot, min, max, def) = (
                 rd32(b.add(4)),
@@ -134,6 +135,14 @@ impl Applied {
                     }
                 }
             }
+            // the range the turn of the row steps by, and the curve of its role on this device: a device or role without feel data refuses the module (`patchkit gen` refuses it
+            // first), before a row is written
+            if steps
+                .set(k, min as i32, max as i32, core.device_id(), role)
+                .is_err()
+            {
+                return E_FORMAT;
+            }
             // the table row, with the registry row of core/rows as its second column (published last)
             let row =
                 dkrt_svc_rows::lower_param_row(core, inf, tpl, slot, min, max, def, name, short);
@@ -144,8 +153,6 @@ impl Applied {
             {
                 return e;
             }
-            // the range the turn of the row steps by
-            steps.set(k, min as i32, max as i32, core.device_id(), role);
             // the glyph the module gave the parameter (`dk_machine_param_set_glyph`), over the range of its row
             if let Some(a) = args {
                 if np < a.glyph.len() && a.glyph[np] != 0 {
@@ -260,8 +267,8 @@ impl Applied {
             // strings
             let (long, short) = machine_text(s, k, b.add(52), b.add(52 + MACH_TEXT), true);
             let (name, sname) = (
-                s.s.mach_name[k].as_ptr() as u32,
-                s.s.mach_short[k].as_ptr() as u32,
+                DevAddr::of_ptr(s.s.mach_name[k].as_ptr()).get(),
+                DevAddr::of_ptr(s.s.mach_short[k].as_ptr()).get(),
             );
             // the whole row of the machine-type table: the machine row (the name pointer in it marks the row as used) and the firmware's per-type tables (names, permission,
             // byte, page map, reverse maps): the clone's rows, our names and our knobs' parameters. The table writes the columns and publishes the machine row last.

@@ -2,7 +2,7 @@
 # The CI object build inside the toolchain image (tools/ci/toolchain.Dockerfile): the project's Rust and Node through mise, then
 # tools/nx/ci-objects.mjs, which finds the m68k GCC, the nightly and codegen-gcc in the image ($DIGI_CI_CACHE/tools) and builds every core
 # object with DIGI_OBJECT_STORE=off. Run from the checkout (CI) or from tools/ci/local-objects.sh (a local container). Extra arguments go to
-# ci-objects.mjs. The build fails when a sidecar the sources produce differs from the committed one.
+# ci-objects.mjs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export DIGI_CI_CACHE="${DIGI_CI_CACHE:-/opt/digikit/out}"

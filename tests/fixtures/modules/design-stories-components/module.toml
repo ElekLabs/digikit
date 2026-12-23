@@ -1,0 +1,47 @@
+[module]
+id = "test/design-stories-components"
+version = "0.1.0"
+name = "Design stories: components"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Tool fixture: a SETTINGS row STORIES opens a full-screen view that draws each contract story of the components section of sdk/stories on the real dk_canvas, at the place of the machine page canvas; UP/DOWN/LEFT/RIGHT step through the stories, NO closes. The device test compares the screen with the host goldens"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = ["core/ui"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# C, built by `patchkit build`. The sources are the contract story files of the section (`sdk/stories/components/<component>.contract.c`, the only stories the viewer shows), its `contracts.c` and the runner: one source, no copy; the viewer source is shared by all sections. tools/nx/check-stories.mjs keeps this list equal to those files.
+[[object]]
+path = "build/design-stories.dko.json"
+sources = [
+  "../design-stories/src/design_stories.c",
+  "section.c",
+  "../../../../sdk/stories/run.c",
+  "../../../../sdk/stories/gather.c",
+  "../../../../sdk/stories/components/contracts.c",
+  "../../../../sdk/stories/components/browser_list.contract.c",
+  "../../../../sdk/stories/components/check_list.contract.c",
+  "../../../../sdk/stories/components/column_row.contract.c",
+  "../../../../sdk/stories/components/hint_strip.contract.c",
+  "../../../../sdk/stories/components/page_dots.contract.c",
+  "../../../../sdk/stories/components/param_page.contract.c",
+  "../../../../sdk/stories/components/param_row.contract.c",
+  "../../../../sdk/stories/components/route.contract.c",
+  "../../../../sdk/stories/components/scroll_text.contract.c",
+  "../../../../sdk/stories/components/scrollbar.contract.c",
+  "../../../../sdk/stories/components/search_bar.contract.c",
+  "../../../../sdk/stories/components/selection_block.contract.c",
+  "../../../../sdk/stories/components/selection_row.contract.c",
+  "../../../../sdk/stories/components/settings_pane.contract.c",
+  "../../../../sdk/stories/components/side_panel.contract.c",
+  "../../../../sdk/stories/components/title_bar.contract.c",
+  "../../../../sdk/stories/components/track_grid.contract.c",
+  "../../../../sdk/stories/components/value_bar.contract.c",
+]
+place = "cf.expansion"

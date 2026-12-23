@@ -1,7 +1,13 @@
-/* <dk/ui/widgets/slot.h>: a sample slot readout (the SMP cell): the slot icon (`play/slot`, 9x9) and the slot number in the small font, centred in a 22x17 cell
-   (<dk/ui/metrics/slot.h>) that is placed in the box it is given by `place`. `state` shows what the slot holds: READY the number (0..99, larger values clamp), EMPTY "-",
-   LOADING "..." and MISSING the number with the icon inverted. Display conventions only, independent of the firmware's sample banks and parameter codes. Content wider than the cell
-   starts at its left edge. The background is not cleared: the caller clears the box. */
+/* <dk/ui/widgets/slot.h>: a sample slot readout (the SMP cell). It draws the slot icon (`play/slot`, 9x9) and the slot number in the small font.
+   Both are centred in a 22x17 cell (<dk/ui/metrics/slot.h>). `place` puts the cell in the box.
+   `state` shows what the slot holds:
+   - READY: the number (0..99; a larger value becomes 99).
+   - EMPTY: "-".
+   - LOADING: "...".
+   - MISSING: the number, with the icon inverted.
+   These are display rules only. They do not depend on the sample banks or the parameter codes of the firmware.
+   Content that is wider than the cell starts at the left edge of the cell.
+   The widget does not clear the background. The caller clears the box. */
 #ifndef DK_UI_WIDGETS_SLOT_H
 #define DK_UI_WIDGETS_SLOT_H
 #include <dk/platform/canvas.h>
@@ -10,10 +16,10 @@
 
 /** What a slot holds. */
 typedef enum dk_slot_state {
-    DK_SLOT_EMPTY = 0,
-    DK_SLOT_READY = 1,
-    DK_SLOT_LOADING = 2,
-    DK_SLOT_MISSING = 3
+    DK_SLOT_EMPTY = 0,   /**< no sample: shows "-" */
+    DK_SLOT_READY = 1,   /**< a sample: shows the slot number */
+    DK_SLOT_LOADING = 2, /**< a sample is loading: shows "..." */
+    DK_SLOT_MISSING = 3  /**< the sample is gone: shows the number with the icon inverted */
 } dk_slot_state;
 
 /** The measurements inside a slot cell. Plain data: copy the stock value, change a field, pass it. */
@@ -36,11 +42,11 @@ static inline dk_slot_style dk_slot_style_stock(void)
 }
 
 /**
- * Draws the slot cell placed in `box`.
+ * Draws the slot cell in `box`. Draws nothing when `box` lacks a needed call or `icon` is NULL.
  * @param box the box to draw in
  * @param place where the cell sits in the box
  * @param icon the slot icon (`&dk_glyph_play_slot`); NULL draws nothing
- * @param slot the slot number; READY and MISSING show it, larger than 99 clamps
+ * @param slot the slot number; READY and MISSING show it, larger than 99 shows as 99
  * @param state what the slot holds
  * @param style the measurements; NULL for the stock style
  */

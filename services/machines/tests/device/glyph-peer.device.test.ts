@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { trackSetup, withViewObserver } from '@digi/dk-session';
 import { landOnPage, viewWatch } from '@digi/regression/runtime/machine-list.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { buildCard } from '@digi/regression/runtime/card-store.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -35,7 +35,6 @@ describeOn('st', 'a parameter glyph is drawn in its cell on a peer-audio device'
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
     safety: { policy: 'off' },
     cards: {
       async cardImage() {

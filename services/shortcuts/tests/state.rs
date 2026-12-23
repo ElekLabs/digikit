@@ -7,7 +7,7 @@ use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{ConsumerId, Provider, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_svc_shortcuts::bindings::{Added, Binding, KeyBindings, MAX_BINDINGS};
-use dkrt_svc_shortcuts::chords::{KeyFlags, KeyState};
+use dkrt_svc_shortcuts::chords::{KeyFlags, KeyState, Precedence};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
 use dkrt_svc_shortcuts::shortcuts::Verdict;
@@ -52,13 +52,19 @@ fn device() -> DeviceProfile {
     p
 }
 
-/// A core with modules 1 to 8 loaded: a callback made over it is current for a call over another such core (both are at the first generation).
-fn loaded_core() -> FakeCore {
-    let core = FakeCore::new();
-    for owner in 1..=8 {
-        core.load_module(owner, b"test/module");
+/// The core of this test's thread, with modules 1 to 8 loaded: every callback of the test is made over it and fired over it, because the device address of a callback is the one its
+/// core's map gave it.
+fn loaded_core() -> &'static FakeCore {
+    std::thread_local! {
+        static CORE: &'static FakeCore = {
+            let core: &'static FakeCore = Box::leak(Box::new(FakeCore::new()));
+            for owner in 1..=8 {
+                core.load_module(owner, b"test/module");
+            }
+            core
+        };
     }
-    core
+    CORE.with(|core| *core)
 }
 
 fn binding(owner: u8, keys: [u8; 2], log: &mut Log) -> Binding {
@@ -68,32 +74,32 @@ fn binding(owner: u8, keys: [u8; 2], log: &mut Log) -> Binding {
     let arg = log as *mut Log as *mut u8;
     // SAFETY: the callbacks are test functions
     unsafe {
-        b.on = ModuleCallback::of(&loaded_core(), owner, on, arg);
-        b.off = ModuleCallback::of(&loaded_core(), owner, off, arg);
+        b.on = ModuleCallback::of(loaded_core(), owner, on, arg);
+        b.off = ModuleCallback::of(loaded_core(), owner, off, arg);
     }
     b
 }
 
 /// The UI pass of a phase: `Ticker::tick`.
 fn pass(s: &mut Shortcuts, phase: u32) {
-    Ticker::tick(s, &loaded_core(), phase);
+    Ticker::tick(s, loaded_core(), phase);
 }
 
 /// The module of `owner` unloads: `Provider::detach`.
 fn detach(s: &mut Shortcuts, owner: u8) {
-    Provider::detach(s, &loaded_core(), ConsumerId::new(owner));
+    Provider::detach(s, loaded_core(), ConsumerId::new(owner));
 }
 
 /// One key event and the UI pass after it; the verdict. (`event` below does not run the pass.)
 fn key(s: &mut Shortcuts, p: &DeviceProfile, code: u32, flags: u32) -> Verdict {
-    let v = s.on_key(p, code, flags);
+    let v = s.on_key(p, code, flags, || None, |_| Precedence::global_only());
     pass(s, tick_phase::EARLY);
     v
 }
 
 /// One key event only: the module's calls wait for the UI pass.
 fn event(s: &mut Shortcuts, p: &DeviceProfile, code: u32, flags: u32) -> Verdict {
-    s.on_key(p, code, flags)
+    s.on_key(p, code, flags, || None, |_| Precedence::global_only())
 }
 
 #[test]
@@ -118,16 +124,20 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
     assert_eq!(t.bind(binding(1, [TRK, YES], &mut log)), Added::Enabled);
     let mut second = binding(2, [TRK, YES], &mut log);
     // SAFETY: a test function
-    second.on = unsafe { ModuleCallback::of(&loaded_core(), 2, on_b, core::ptr::null_mut()) };
+    second.on = unsafe { ModuleCallback::of(loaded_core(), 2, on_b, core::ptr::null_mut()) };
     assert_eq!(t.bind(second), Added::Disabled { owner: 1 });
     // another pair is no clash
     assert_eq!(t.bind(binding(2, [TRK, OTHER], &mut log)), Added::Enabled);
     assert_eq!(t.count(), 3);
     let held = |k: u32| k == u32::from(TRK);
-    let (i, _) = t.completed(u32::from(YES), held).unwrap();
+    let (i, _) = t
+        .completed(u32::from(YES), held, &Precedence::global_only())
+        .unwrap();
     assert_eq!(t.get(i).unwrap().owner, 1);
     t.unbind(1);
-    let (i, _) = t.completed(u32::from(YES), held).unwrap();
+    let (i, _) = t
+        .completed(u32::from(YES), held, &Precedence::global_only())
+        .unwrap();
     assert_eq!(
         t.get(i).unwrap().owner,
         2,
@@ -137,10 +147,12 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
         .get(i)
         .unwrap()
         .on
-        .is_some_and(|f| f.address() == on_b as *const () as usize));
+        .is_some_and(|f| f.address() == dkrt_abi::dev_addr::DevAddr::of_code(on_b as *const ())));
     t.unbind(2);
     assert_eq!(t.count(), 0);
-    assert!(t.completed(u32::from(YES), held).is_none());
+    assert!(t
+        .completed(u32::from(YES), held, &Precedence::global_only())
+        .is_none());
 }
 
 #[test]
@@ -148,9 +160,15 @@ fn a_binding_needs_its_first_key_held_and_a_full_table_refuses() {
     let mut log = Log::new();
     let mut t = KeyBindings::new();
     t.bind(binding(1, [TRK, YES], &mut log));
-    assert!(t.completed(u32::from(YES), |_| false).is_none());
     assert!(t
-        .completed(u32::from(OTHER), |k| k == u32::from(TRK))
+        .completed(u32::from(YES), |_| false, &Precedence::global_only())
+        .is_none());
+    assert!(t
+        .completed(
+            u32::from(OTHER),
+            |k| k == u32::from(TRK),
+            &Precedence::global_only()
+        )
         .is_none());
     assert_eq!(t.count_of(1), 1);
     for i in 1..MAX_BINDINGS {
@@ -198,11 +216,11 @@ fn the_ui_pass_runs_each_callback_through_the_core_as_the_owner_of_its_binding()
     let mut s = Shortcuts::new();
     s.bindings_mut().bind(binding(7, [TRK, YES], &mut log));
     let core = loaded_core();
-    s.on_key(&p, C_TRK, 0);
-    s.on_key(&p, C_YES, 0);
-    s.on_key(&p, C_YES, RELEASE);
+    s.on_key(&p, C_TRK, 0, || None, |_| Precedence::global_only());
+    s.on_key(&p, C_YES, 0, || None, |_| Precedence::global_only());
+    s.on_key(&p, C_YES, RELEASE, || None, |_| Precedence::global_only());
     assert!(log.is_empty(), "the key hook runs no module code");
-    Ticker::tick(&mut s, &core, tick_phase::EARLY);
+    Ticker::tick(&mut s, core, tick_phase::EARLY);
     assert_eq!(*log, ["on0", "off0"]);
     assert_eq!(
         core.calls(),
@@ -216,9 +234,9 @@ fn the_ui_pass_runs_each_callback_through_the_core_as_the_owner_of_its_binding()
 
 /// The key pair of the binding of `owner`, pressed and released, and the UI pass over `core`.
 fn press_and_release(s: &mut Shortcuts, p: &DeviceProfile, core: &FakeCore) {
-    s.on_key(p, C_TRK, 0);
-    s.on_key(p, C_YES, 0);
-    s.on_key(p, C_YES, RELEASE);
+    s.on_key(p, C_TRK, 0, || None, |_| Precedence::global_only());
+    s.on_key(p, C_YES, 0, || None, |_| Precedence::global_only());
+    s.on_key(p, C_YES, RELEASE, || None, |_| Precedence::global_only());
     Ticker::tick(s, core, tick_phase::EARLY);
 }
 
@@ -230,7 +248,7 @@ fn a_callback_of_a_module_that_is_unloaded_is_not_run() {
     let core = loaded_core();
     s.bindings_mut().bind(binding(5, [TRK, YES], &mut log));
     core.unload_module(5);
-    press_and_release(&mut s, &p, &core);
+    press_and_release(&mut s, &p, core);
     assert!(log.is_empty(), "nothing ran in the freed code");
     assert!(core.calls().is_empty(), "the core refused both calls");
 }
@@ -245,7 +263,7 @@ fn a_callback_of_a_module_whose_slot_was_loaded_again_is_not_run() {
     // the module unloads and another one takes its record
     core.unload_module(5);
     core.load_module(5, b"test/other");
-    press_and_release(&mut s, &p, &core);
+    press_and_release(&mut s, &p, core);
     assert!(
         log.is_empty(),
         "the earlier module's code did not run as the new one"
@@ -708,7 +726,9 @@ fn a_group_and_a_single_key_of_it_clash_and_the_first_owner_keeps_the_keys() {
     // a group counts as one binding of its owner
     assert_eq!(t.count_of(1), 1);
     let held = |k: u32| k == u32::from(TRK);
-    let (i, index) = t.completed(u32::from(TRIG1 + 2), held).unwrap();
+    let (i, index) = t
+        .completed(u32::from(TRIG1 + 2), held, &Precedence::global_only())
+        .unwrap();
     assert_eq!((t.get(i).unwrap().owner, index), (1, 2));
 }
 

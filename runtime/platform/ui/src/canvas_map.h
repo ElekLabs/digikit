@@ -44,4 +44,7 @@ typedef struct ui_canvas {
    canvases can exist; a canvas is never copied. Nothing to release. */
 void ui_canvas_bind(ui_canvas *c, const ui_canvas_fw *fw);
 
+/* Paint the whole canvas with 0 (off): the start of a full-screen page (module_views.c), whose `draw` then adds what it shows. */
+void ui_canvas_clear(ui_canvas *c);
+
 #endif

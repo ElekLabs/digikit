@@ -1,5 +1,5 @@
 /* Stories of the selection row component (<dk/ui/components/selection_row.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { ROWS = 4 };

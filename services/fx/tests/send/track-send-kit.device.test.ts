@@ -1,11 +1,11 @@
 import path from 'node:path';
-import { stackChanged } from '@digi/regression/runtime/ui.ts';
+import { savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
-import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
+import { FX } from '@digi/regression/runtime/fixtures.ts';
+import { shot } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { lockCheck } from '@digi/regression/runtime/project-kit.ts';
@@ -13,17 +13,16 @@ import { sendKey, trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), kit and lock legs: kit loading keeps the amounts and the project save controls stay ordered. What the host proves is listed in track-send-pcm.device.test.ts.
 
-trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, dsp: 'link' }, (t) => {
+trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'], base: false, dsp: 'link' }, (t) => {
   const { device, context, locks, sym, chain, amounts, settings, pageTwo } = t;
   const boot = t.booter('send');
   test('kit loading never zeros amounts and another pattern receives the same settings', async () => {
     // kit loading never zeros amounts and another pattern receives the same settings
     console.info('track FX leg:', 'kit loading never zeros amounts and another pattern receives the same settings');
     {
-      const { runtime } = await boot('kit', [SINE, FX], 'send');
+      const { runtime } = await boot('kit', [FX], 'send');
       const { session } = runtime;
       const { profile, artifacts } = context;
-      await selectSine(runtime, profile);
       await pageTwo(runtime);
       await setAmount(runtime, profile, 'ENC A', 0, 40);
       await kitMenu(runtime, 1);
@@ -85,10 +84,9 @@ trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, 
       // Project save controls stay ordered: base, none, amount, send.
       console.info('track FX leg:', `project save control: ${turn}`);
       {
-        const { runtime } = await boot(`lock-${turn}`, [SINE, FX], 'send');
+        const { runtime } = await boot(`lock-${turn}`, [FX], 'send');
         const { session } = runtime;
         const { artifacts, profile } = context;
-        await selectSine(runtime, profile);
         await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
         if (turn === 'send' || turn === 'amount') await pageTwo(runtime);
         await shot(session, artifacts, `lock-${turn}-page`);
@@ -118,10 +116,7 @@ trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, 
           await runtime.ui.tap('RECORD', { until: { ms: 300, why: REDRAW } });
         }
         const shown = await amountShown(session, profile, 0);
-        await runtime.ui.tap('SETTINGS', { until: { stack: stackChanged, what: 'SETTINGS list' }, held: 'FUNC' });
-        await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'slot list or name editor' } });
-        await runtime.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
-        await runtime.ui.wait({ ms: 3500, why: SETTLE });
+        await savePanelProject(runtime);
         const overlay = path.join(artifacts, `lock-${turn}.overlay.bin`);
         await rpc(session, 'card.overlay', { path: overlay });
         locks.set(turn, { overlay, cc: cc!.hex, shown });

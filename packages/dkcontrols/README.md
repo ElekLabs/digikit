@@ -6,8 +6,7 @@ How a knob turns, and the interaction layer on the stock key events. Pure `no_st
 | --- | --- |
 | `src/turn_step.rs` | `TurnStep`: one part (normal or coarse) of a stock row config: the velocity gain `p0`, the counts per step, the step size and the x256 output flag |
 | `src/turn_curve.rs` | `TurnCurve`: the two parts, the lockout switch and the factors of the counts of a normal and a coarse event and the module words of one stock unit (`with_word_scale`: 256 for the sample slot, whose stock row holds whole slots); `TurnCurve::placeholder()` is a unit a count with no lockout, for a row the device files give no feel |
-| `src/knob_motion.rs` | `KnobMotion`: the stock encoder filter (finding 201) over the per-knob state (stamp, touch, velocity, residue, bucket): `turn` (counts to a saturated new value) and `settle` (the 100 ms tick: velocity decay, bucket refill, the turning-ended countdown) |
-| `src/settle_clock.rs` | `SettleClock`: elapsed milliseconds to the number of 100 ms settle steps due, the rest carrying |
+| `src/knob_motion.rs` | `KnobMotion`: the stock encoder filter (finding 201) over the per-knob state (stamp, touch, velocity, residue, bucket): `turn(now, ...)` (counts to a saturated new value, after the 100 ms settle periods since the last reading: velocity decay, bucket refill, the turning-ended countdown) and `turning(now)`. Time is an argument of every behaviour verb: nothing is ticked |
 | `src/control_event.rs`, `control.rs`, `event_flags.rs` | `ControlEvent` (a key with its flags, or an encoder turn with delta, coarse, pushed), `Control` (the role of a control, not a device id) and `EventFlags` (finding 202 section 1: down, FUNC, double, repeat, tap, hold, long hold). Mapping intended for the C `dk_input_event` (milestone A owns the header): a `flags` word with these bits, a `control` from the device's key-id table, the encoder `delta`, `coarse` and `pushed` |
 | `src/key_timing.rs` | The stock key tick constants (8.33 ms; first repeat 24 ticks = 200 ms). Time reaches the behaviours only as the flags the firmware stamps |
 | `src/list_cursor.rs` | `ListCursor` -> `ListAction` (Moved, Picked, Back, Adjusted, Consumed, Unhandled) |
@@ -15,15 +14,16 @@ How a knob turns, and the interaction layer on the stock key events. Pure `no_st
 | `src/page_peek.rs` | `PagePeek` -> `PeekAction` |
 | `src/text_field.rs`, `char_set.rs` | `TextField<N>` -> `TextAction`; the stock character set A |
 | `src/side_panel.rs` | `SidePanel` -> `PanelAction`, `PanelSide` |
+| `src/focus.rs`, `component.rs`, `cell_page.rs`, `cells.rs` | `Focus`: the focus chain of one view (fixed capacity, no allocation): `add`, `set`, `focus_next`, `focus_previous`, `route` (the behaviour of the focused component, or of the one that took the press of a key for its repeats and release: `RouteResult`), `tick` (block clock), the pushed `ChordSink` chords. `CellPage`: the parameter page of cells (design-system.md section 16) |
 | `src/track_toggle.rs` | `TrackToggle` -> `ToggleAction`: the TRIG keys and the page of a track toggle grid (finding 211) |
 
 Values are the knob's raw words (unit times 256), signed halfwords.
 
 ## Use
 
-The machines service (`services/machines`) keeps one `TurnCurve` and one `KnobMotion` per module parameter row. The curve is resolved once when a module's rows are applied (`Steps::set`): the parameter's role (`DK_ROW_*`, the tune slot is `DK_ROW_TUNE`) gives the class, the count factors and the word scale from the device files (`[modules.feel.roles]`, written to `services/machines/src/feel/tables.rs` by `patchkit gen`). `row_turn` in `services/machines/dks/src/fw.rs` calls `KnobMotion::turn` with the firmware event's raw counts and coarse byte, and the service file's `tick` reads the block clock (`dk_time_blocks`, converted by `dkrt_sdk::time::blocks_to_ms`), asks `SettleClock` how many 100 ms periods are due and calls `settle` that often.
+The machines service (`services/machines`) keeps one `TurnCurve` and one `KnobMotion` per module parameter row. The curve is resolved once when a module's rows are applied (`Steps::set`): the parameter's role (`DK_ROW_*`, the tune slot is `DK_ROW_TUNE`) gives the class, the count factors and the word scale from the device files (`[modules.feel.roles]`, written to `packages/dkcontrols/src/feel/tables.rs` by `patchkit gen`). `row_turn` in `services/machines/dks/src/fw.rs` calls `KnobMotion::turn` with the firmware event's raw counts and coarse byte, and the block clock reading (`dk_time_blocks`), from which the motion settles itself once per 100 ms (`SETTLE_BLOCKS` = 150 blocks): nothing ticks it.
 
-`settle` returns true when the turning-ended countdown (40 ticks after a turn) reaches 0.
+The turning-ended countdown (40 periods after a turn) is read with `turning(now)`.
 
 Not reproduced from the stock filter: the shared state slot of encoder ids of 10 and above (never refilled), and the FUNC-held touch word (`touch` stays 0). Every row has its own motion.
 

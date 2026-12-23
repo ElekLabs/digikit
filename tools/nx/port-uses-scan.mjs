@@ -6,6 +6,8 @@ import { basename, join } from 'node:path';
 import { fileAtRef } from './file-at-ref.mjs';
 import { ownerOf } from './device-owners.mjs';
 import { TOKEN_PATTERN, buildIndex, declarations } from './port-uses.mjs';
+import { objectKeys, objectsIndex } from './objects-index.mjs';
+import { trackedObjects } from './tracked-objects.mjs';
 
 // Prose (docs, markdown), the generated ports and bindings, build output and the selection tooling itself (tools/nx: its baseline and test
 // fixtures name entries without reading them) are not readers. Other tools, packages and test objects are.
@@ -22,9 +24,10 @@ const EXCLUDE = [
 const SIDECAR = /\/build\/[^/]+\.dko\.prov\.json$/;
 
 /**
- * The committed core objects are not in the tree (docs/LAYOUT.md "The objects store"): the committed sidecar at `ref` names the build of each,
- * and the store (the `objects` branch) holds its text. `{ spec, repoPath }` per object: the path in the store, and where the object belongs in the repository
- * (which names its owner project). The branch is fetched once per process when its remote-tracking ref is missing.
+ * The core objects are not in the tree (docs/LAYOUT.md "The objects store"): the key of each (patchkit's one rule in the working tree, the index
+ * of `ref` at a ref) names the build, and the store (the `objects` branch) holds its text. `{ spec, repoPath }` per object: the path in the
+ * store, and where the object belongs in the repository (which names its owner project). The fixtures' sidecars are tracked and read as such.
+ * The branch is fetched once per process when its remote-tracking ref is missing.
  */
 let fetched = false;
 const storeObjects = (git, root, ref) => {
@@ -39,22 +42,29 @@ const storeObjects = (git, root, ref) => {
       );
   };
   if (!fetched && git('rev-parse', '--verify', '-q', tracking).status !== 0) fetchStore();
-  const sidecars =
-    ref === undefined
-      ? git('ls-files', '-z', '--cached')
-          .stdout.split('\0')
-          .filter((f) => SIDECAR.test(`/${f}`))
-      : git('ls-tree', '-r', '--name-only', ref)
-          .stdout.split('\n')
-          .filter((f) => SIDECAR.test(`/${f}`));
-  const out = [];
-  for (const sidecar of sidecars) {
-    const text = ref === undefined ? readFileSync(join(root, sidecar), 'utf8') : fileAtRef(root, ref, sidecar);
-    const hash = JSON.parse(text ?? '{}').source_sha256;
-    if (typeof hash !== 'string') continue;
-    const repoPath = sidecar.replace(/\.dko\.prov\.json$/, '.dko.json');
-    out.push({ spec: `objects/${hash}/${basename(repoPath)}`, repoPath });
+  const hashes = new Map();
+  if (ref === undefined) {
+    // the working tree: every core object's key from patchkit's one rule (no index needed while the toolchain can hash)
+    for (const [path, key] of Object.entries(objectKeys(root, [...trackedObjects(root).keys()]))) hashes.set(path, key);
+  } else {
+    // a ref: the fixtures' sidecars at the ref, the other objects from the index of that ref. An unpublished index of `ref` (and no older
+    // one that stands) throws the reader's message: nothing reads the objects of a ref it cannot name.
+    for (const sidecar of git('ls-tree', '-r', '--name-only', ref)
+      .stdout.split('\n')
+      .filter((f) => SIDECAR.test(`/${f}`))) {
+      const hash = JSON.parse(fileAtRef(root, ref, sidecar) ?? '{}').source_sha256;
+      if (typeof hash === 'string') hashes.set(sidecar.replace(/\.dko\.prov\.json$/, '.dko.json'), hash);
+    }
+    const rest = [...trackedObjects(root).keys()].filter((p) => !hashes.has(p));
+    if (rest.length) {
+      const index = objectsIndex(root, ref);
+      for (const repoPath of rest) {
+        const entry = index.objects[repoPath];
+        if (entry) hashes.set(repoPath, entry.source_sha256);
+      }
+    }
   }
+  const out = [...hashes].map(([repoPath, hash]) => ({ spec: `objects/${hash}/${basename(repoPath)}`, repoPath }));
   return { tracking, objects: out, fetchStore: () => !fetched && (fetchStore(), true) };
 };
 

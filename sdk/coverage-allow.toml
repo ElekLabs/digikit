@@ -1,4 +1,4 @@
-# Imports of sdk/decl that no packed module links, on purpose. `patchkit coverage --sdk sdk/decl --allow sdk/coverage-allow.toml` fails
+# Imports of sdk/decl that no packed module links, on purpose. `patchkit-tools coverage --sdk sdk/decl --allow sdk/coverage-allow.toml` fails
 # for an `[[import]]` that is neither linked by a packed module nor listed here, and for an entry here that a module links or that is not in sdk/decl
 # (docs/TESTING.md, SDK-surface coverage). Every entry needs a reason.
 

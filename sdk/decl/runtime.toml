@@ -118,7 +118,7 @@ E_NO_REGISTRY = { code = -20, text = "register records, but the image has no reg
 E_REG_DEVICE = { code = -21, text = "the records are for another device" }
 E_TYPE_RANGE = { code = -22, text = "machine type outside the range, or bad clone_of" }
 E_TYPE_USED = { code = -23, text = "the type number is in use" }
-E_PARAM_FULL = { code = -24, text = "no free reserved parameter row" }
+E_PARAM_FULL = { code = -24, text = "no free reserved parameter row, or the machine has more words than the device has knob positions" }
 E_PAGE_FULL = { code = -25, text = "no free reserved page row (Digitone II)" }
 E_TYPE_IN_USE = { code = -26, text = "reserved (hot reload is archived); never returned" }
 E_DECL_ID = { code = -27, text = "a builder call names a machine or effect id that the keys table of the header lacks" }

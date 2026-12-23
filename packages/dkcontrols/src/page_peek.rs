@@ -1,4 +1,4 @@
-use crate::{Chord, Control, ControlEvent, EventFlags, PeekAction};
+use crate::{checked_chords, Chord, Control, ControlEvent, EventFlags, PeekAction};
 
 /// A page key's tap-cycles and hold-peeks behaviour (finding 202 section 5, **[V]** in outline). The page group test of the stock handler is **[O]**; the caller passes
 /// whether the event is the key of the page being shown (`own`).
@@ -18,10 +18,10 @@ pub struct PagePeek {
 impl PagePeek {
     /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
     /// The first repeat starts the peek and the tap of an armed key cycles; the release that ends a peek is the peek's own and is not listed. The owner feeds page keys only.
-    pub const CHORDS: &'static [Chord] = &[
-        Chord::new(Control::Page(0), EventFlags::DOWN | EventFlags::REPEAT, 0),
-        Chord::new(Control::Page(0), EventFlags::TAP, 0),
-    ];
+    pub const CHORDS: &'static [Chord] = checked_chords(&[
+        Chord::group(Control::Page(0), EventFlags::DOWN | EventFlags::REPEAT, 0),
+        Chord::group(Control::Page(0), EventFlags::TAP, 0),
+    ]);
 
     pub const fn new() -> PagePeek {
         PagePeek {

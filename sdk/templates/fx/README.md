@@ -6,7 +6,7 @@ GAIN knob. Replace the loop in `src/dsp/__NAME__.s` with your own processing.
 - `module.toml`: the module, its effect id and its objects.
 - `src/module.c`: the effect, its page and its knob, built in `init` with `dk_fx_add`, `dk_fx_add_page` and `dk_fx_page_add_param`.
 - `src/__NAME__.h`: the knob word and the knob count, for the assembly.
-- `src/dsp/__NAME__.s`: the process routine and the descriptor (`<dk/gen/fx.h>`).
+- `src/dsp/__NAME__.s`: the process routine and the descriptor (`<dk/fx/gen/fx.h>`).
 
 `init` also sets the routes the effect may run on (`dk_fx_set_routes`: master, send or both, and the default) and the default of the MIX knob (`dk_fx_set_mix`); a signed knob uses `DK_BIPOLAR`
 (a commented example is in `src/module.c`).

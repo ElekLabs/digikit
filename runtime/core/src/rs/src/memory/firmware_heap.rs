@@ -1,8 +1,9 @@
 //! `FirmwareHeap`: a `MemorySource` over the firmware's heap (operator new, the buddy allocator; finding 162 section 1). One call per block, never freed; it gives each block the same, whichever it is.
 //!
 //! The allocator executes an illegal instruction on a request for 0 bytes and on a free of a pointer it did not give, so this source never asks for 0 and never frees. It returns
-//! NULL when it has no block. The request is rounded up to 16 and 16 bytes longer, and the block is aligned up to 16: the claim does not depend on the allocator's alignment. The block
-//! is `bytes` rounded up to 16 long (the rest of the allocator's block is slack the runtime does not use).
+//! NULL when it has no block. The request is `bytes` rounded up to 16, no more: the allocator's blocks are `base + 16 * index` from a 16-byte aligned base (finding 218, DT2, DN2 and Syntakt: its free
+//! refuses a pointer that is not 16-aligned), so the block is aligned as it comes, and a block that is not is refused by `RuntimeMemory` (`UnfitBlock`), never used. No slack is asked for,
+//! so a claim of exactly a power of two takes a block of that size (the arena: 512 KiB). The block is `bytes` rounded up to 16 long and reads zero (the hook at operator new's exit zeroes it, `new_exit`) (the rest of the allocator's block is slack the runtime does not use).
 
 use super::source::{Block, MemorySource, Span};
 use dkrt_abi::dev_addr::DevAddr;
@@ -35,16 +36,21 @@ impl MemorySource for FirmwareHeap {
         if bytes == 0 {
             return None;
         }
-        // 16 more than asked, so that the block can start on a 16-byte boundary wherever the allocator put it
-        let want = bytes.checked_add(31)? & !15;
+        let want = bytes.checked_add(15)? & !15;
         let at = (self.alloc)(want);
         if at == 0 {
             return None;
         }
-        let base = (at + 15) & !15;
-        // the heap's memory is whatever its last owner left; the runtime's block must read as the zeroed bss it replaces
-        core::ptr::write_bytes(DevAddr::new(base).ptr::<u8>(), 0, (want - (base - at)) as usize);
-        Some(Span { base: DevAddr::new(base), len: (bytes + 15) & !15 })
+        // the block reads zero: the firmware's operator new zeroes every block it gives once `RuntimeMemory` has switched that on, before its first claim (`new_exit`)
+        Some(Span {
+            base: DevAddr::new(at),
+            len: want,
+        })
+    }
+
+    /// The heap's size from its allocator descriptor (`platform::fw_heap_bytes`), `None` when the anchor does not point at one.
+    fn heap_bytes(&self) -> Option<u32> {
+        crate::platform::fw_heap_bytes()
     }
 }
 

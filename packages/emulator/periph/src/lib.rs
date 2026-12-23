@@ -29,6 +29,7 @@ pub mod link_peer;
 pub mod link_receiver;
 pub mod machine;
 pub mod peer;
+pub mod peer_wire;
 pub mod pit;
 pub mod regfile;
 pub mod sample_pool_ack;

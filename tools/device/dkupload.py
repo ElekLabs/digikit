@@ -8,7 +8,7 @@
     uv run python -m tools.device.dkupload --emu put build/m.dkm modules/m.dkm
     uv run python -m tools.device.dkupload --emu rm modules/m.dkm
     uv run python -m tools.device.dkupload --emu clear
-    uv run python -m tools.device.dkupload --emu settings [-o FILE] [--json]   # the settings record (read only); FILE goes to `patchkit store dump --record FILE`
+    uv run python -m tools.device.dkupload --emu settings [-o FILE] [--json]   # the settings record (read only); FILE goes to `patchkit-tools store dump --record FILE`
     uv run python -m tools.device.dkupload --emu --run-dir out/runs/patchkit/run-dev-DEVICE put build/m.dkm   # the daemon of `mise run patch:dev` (pk_dev), not the desktop app's
     uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info    # a real device (not exercised in CI)
     uv run python -m tools.device.dkupload --winmm "Digitone II" info      # a real device on Windows, winmm (tools/device/winmidi.py, no package)
@@ -714,7 +714,7 @@ class Uploader:
     def settings_record(self) -> tuple[int, int, int, bytes]:
         """SETTINGS (runtime 0.5.1, capability SETTINGS), read only: the settings record as the runtime holds it (docs/design/digikit-store.md), read in pieces of 768 bytes:
         `(flags, copy, seq, bytes)`. `flags` bit 0: the runtime has changes the card does not hold yet (the runtime writes 2 s after the last change); `copy`: the card's
-        current copy (0 A, 1 B, 2 none); `seq`: the card's. The bytes are one record (`tools.device.dksettings.decode`, `patchkit store dump --record`). Raises
+        current copy (0 A, 1 B, 2 none); `seq`: the card's. The bytes are one record (`tools.device.dksettings.decode`, `patchkit-tools store dump --record`). Raises
         `UploadError`: E_SET_NOKEY when the card has no record and none was made."""
         out = b""
         total = None
@@ -1058,7 +1058,7 @@ def main(argv: list[str] | None = None) -> int:
         "-o",
         "--output",
         type=Path,
-        help="save the record's bytes here (for `patchkit store dump --record FILE`)",
+        help="save the record's bytes here (for `patchkit-tools store dump --record FILE`)",
     )
     p.add_argument("--json", action="store_true")
     p = sub.add_parser(

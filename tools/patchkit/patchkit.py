@@ -6,6 +6,7 @@
     uv run python -m tools.patchkit.patchkit patch --firmware X.syx [--set NAME]   no --modules: the device's patch set (default `device`)
     uv run python -m tools.patchkit.patchkit explain --firmware X.syx --modules a,b              site-by-site account
     uv run python -m tools.patchkit.patchkit list|inspect|check|verify|preflight|gen|desc ...                  passed through
+    uv run python -m tools.patchkit.patchkit flash ...                  runs patchkit-tools flash
     uv run python -m tools.patchkit.patchkit build [MODULE...] [--check] [--force] [--define NAME --out DIR] [--status]   module sources -> build/*.dko.json
     uv run python -m tools.patchkit.patchkit dko show FILE.dko.json [--relocs]   an object's arch, toolchain, sections, symbols, relocations
     uv run python -m tools.patchkit.patchkit needs [--json] FILE.dkm...   what a load of each file takes (arena, DSP area, rows), inferred from its contents
@@ -44,53 +45,82 @@ def target_dir() -> Path:
 
 
 _BUILT: Path | None = None
+_BUILT_TOOLS: Path | None = None
 
 
-def binary(build: bool = True) -> Path:
-    """The patchkit binary to run: an immutable copy (tools/devtools/stablebin.py), never cargo's own
-    `release/patchkit`, which every `cargo build` rewrites (a process that execs it meanwhile can hang).
-    `build=False` returns the dist/patchkit/patchkit of `patchkit:cli` without building."""
-    global _BUILT
+def _stable_build(package: str, name: str) -> Path:
+    """Build PACKAGE (cargo, offline) and return an immutable copy of its binary NAME (tools/devtools/stablebin.py), never cargo's own
+    `release/NAME`, which every `cargo build` rewrites (a process that execs it meanwhile can hang)."""
     from tools.devtools import stablebin
 
     target = target_dir()
-    exe = target / "release" / "patchkit"
-    if build and _BUILT is not None:
-        return _BUILT
+    with stablebin.build_lock(target):
+        r = subprocess.run(
+            [
+                "cargo",
+                "build",
+                "-p",
+                package,
+                "--release",
+                "--offline",
+                "--target-dir",
+                str(target),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        if r.returncode:
+            raise SystemExit(f"cannot build {package}:\n{r.stderr[-3000:]}")
+        return stablebin.stable_copy(target / "release" / name, target)
+
+
+def binary(build: bool = True) -> Path:
+    """The patchkit binary to run: an immutable copy of the build.
+    `build=False` returns the dist/patchkit/patchkit of `patchkit:cli` without building: the built CLI of the Nx target (or the one
+    PATCHKIT_BIN names), never a cargo side product, so a caller declares that target as its dependency."""
+    global _BUILT
     if not build:
-        # The built CLI of the Nx target patchkit:cli (or the one PATCHKIT_BIN names): never a
-        # cargo side product, so a caller declares that target as its dependency.
         return Path(
             os.environ.get("PATCHKIT_BIN") or ROOT / "dist" / "patchkit" / "patchkit"
         )
-    with stablebin.build_lock(target):
-        if build:
-            r = subprocess.run(
-                [
-                    "cargo",
-                    "build",
-                    "-p",
-                    "patchkit",
-                    "--release",
-                    "--offline",
-                    "--target-dir",
-                    str(target),
-                ],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-            )
-            if r.returncode:
-                raise SystemExit(f"cannot build patchkit:\n{r.stderr[-3000:]}")
-        stable = stablebin.stable_copy(exe, target)
-    if build:
-        _BUILT = stable
-    return stable
+    if _BUILT is None:
+        _BUILT = _stable_build("patchkit", "patchkit")
+    return _BUILT
+
+
+def tools_binary(build: bool = True) -> Path:
+    """The patchkit-tools binary (the host commands that shape no device byte: size, service-check, uses, records --problems, flash ...), as
+    `binary`: `build=False` is dist/patchkit-tools/patchkit-tools of `patchkit-tools:cli` (or the one PATCHKIT_TOOLS_BIN names)."""
+    global _BUILT_TOOLS
+    if not build:
+        return Path(
+            os.environ.get("PATCHKIT_TOOLS_BIN")
+            or ROOT / "dist" / "patchkit-tools" / "patchkit-tools"
+        )
+    if _BUILT_TOOLS is None:
+        _BUILT_TOOLS = _stable_build("patchkit-tools", "patchkit-tools")
+    return _BUILT_TOOLS
 
 
 def run(args: list[str], capture: bool = False) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(binary()), "--root", os.environ.get("DIGI_PK_ROOT") or str(ROOT), *args],
+        cwd=ROOT,
+        capture_output=capture,
+        text=True,
+    )
+
+
+def run_tools(args: list[str], capture: bool = False) -> subprocess.CompletedProcess:
+    """`run` for a command of patchkit-tools."""
+    return subprocess.run(
+        [
+            str(tools_binary()),
+            "--root",
+            os.environ.get("DIGI_PK_ROOT") or str(ROOT),
+            *args,
+        ],
         cwd=ROOT,
         capture_output=capture,
         text=True,
@@ -110,6 +140,20 @@ def _build_cmd(args: list[str]) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
     )
+
+
+def checked_object(path: Path) -> Path:
+    """PATH, an object file (`x.dko.json`), once the patchkit judge has said it is the object of the sources its committed sidecar names:
+    `patchkit objects fetch` takes the file as it is when its origin note says so, else makes it the store's build, else fails with the one
+    message (what is wanted, what is there, how to fetch or build it): SystemExit. A file without a sidecar (a fixture, a copied module) is
+    not a core object and stands as it is. Every Python reader of an object file goes through this."""
+    side = path.with_name(path.name.removesuffix(".dko.json") + ".dko.prov.json")
+    if not path.name.endswith(".dko.json") or not side.is_file():
+        return path
+    r = _build_cmd(["objects", "fetch", str(path)])
+    if r.returncode != 0:
+        raise SystemExit(r.stderr.strip() or f"{path}: not the object of its sidecar")
+    return path
 
 
 def build_module(
@@ -412,7 +456,6 @@ def main(argv: list[str]) -> int:
         "verify",
         "preflight",
         "apply",
-        "flash",
         "rebuild",
         "gen",
         "reference",
@@ -420,6 +463,8 @@ def main(argv: list[str]) -> int:
         "dkm-info",
     ):
         return run([cmd, *args]).returncode
+    if cmd == "flash":
+        return run_tools([cmd, *args]).returncode
     print(__doc__)
     return 2
 

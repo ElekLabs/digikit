@@ -11,6 +11,8 @@ export interface DeviceProfile {
   digikit: { id: number; name: string; peek: [number, number][]; dsp_area_bytes: number; sample_path_max: number };
   /** The kit object and its Sound objects (finding 02, 61): `kit_ptr` holds the pointer to the live kit; track t's Sound object is at kit + `sound_off` + `sound_stride` * t, its parameter array 0x14 into it, `sound_words` halfwords long. `lfo_live`: word 0 of track 1 in the array the LFO tick adds its output to (a row is `sound_words` halfwords); `lfo_phase`: the phase accumulator of LFO 1 of voice slot 0 (finding 149), slot s at `lfo_phase_stride` * s, `lfo_slots` slots; `lfo_frame`: Sound index 25 of voice slot 0 in the DSP transmit frame (the final value of each handler run), slot s at `lfo_frame_stride` * s, `lfo_frame_words` indices from 25. */
   fx: FxFacts;
+  /** `[input]`: `keys` maps a logical key name to the firmware key index; `swallowed_release` is the chord whose release a stock view swallows (finding 220): hold `held`, press and release `key`. */
+  input: { keys: Record<string, number>; swallowed_release?: { held: string; key: string } };
   /** `[ui]`: `brain_ptr`, the Brain pointer global (the port anchor `cf.view.value.brain`). The view stack and boot window facts are read by `@digi/test-support` `bootWindowFacts`. */
   ui: { brain_ptr: number };
   /** `[midi]`: `track_channels[n]` is the factory MIDI channel (1-16) of track n+1. */
@@ -102,6 +104,14 @@ const PROFILES: Record<Device, string> = { dt2: 'digitakt-ii', dn2: 'digitone-ii
 const readToml = <T>(...parts: string[]) => parse(fs.readFileSync(path.join(repoRoot(), ...parts), 'utf8')) as T;
 
 export const deviceProfile = (device: Device) => readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
+
+/** The LED index (the byte of `leds.get`) of the panel key `label` of `device`, from its key table `devices/<profile>-leds.toml`. Throws for a key with no LED. */
+export function panelLedIndex(device: Device, label: string): number {
+  const doc = readToml<{ key: { label: string; led?: number }[] }>('devices', `${PROFILES[device]}-leds.toml`);
+  const led = doc.key.find((row) => row.label === label)?.led;
+  if (led === undefined) throw new Error(`${device} has no LED for the key ${label}`);
+  return led;
+}
 
 const portId = (device: Device, firmware: string) => `${device}-${firmware}`;
 

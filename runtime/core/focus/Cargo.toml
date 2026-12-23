@@ -1,0 +1,19 @@
+[package]
+name = "dkrt-focus"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The C glue of dk_focus (sdk/include/dk/ui/controls/focus.h): the dkcontrols Focus behind the dk_focus_* imports the system package serves. Pure decisions over a Host (the clock, the device, the refusal log), so host tests run them over fakes"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+dkcontrols = { path = "../../../packages/dkcontrols" }
+dkrt-sdk = { path = "../sdk" }
+
+[build-dependencies]
+cc = "1"
+
+[lints]
+workspace = true

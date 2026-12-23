@@ -8,14 +8,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MODE_CORES } from '../resources.mjs';
 import {
   MAX_OVERTAKE,
+  PROTOCOL_VERSION,
   acquire,
   bumpOvertaken,
-  chargeCores,
-  coresKey,
   holderFile,
-  lastRunCores,
   orderedWaiters,
-  recordRunCores,
   release,
   selectAdmission,
   taskCores,
@@ -42,20 +39,19 @@ describe('emu-slot identity', () => {
   it('writes the holder identity and keeps the lock a bare pid', async () => {
     const dir = tmp();
     const task = { cores: 1, priority: 1, capacity: 8, ...fast };
-    const { lock, admit } = await acquire(dir, 2, true, quiet, task);
+    const { lock } = await acquire(dir, 2, true, quiet, task);
     expect(fs.readFileSync(lock, 'utf8')).toBe(String(process.pid));
     const holder = JSON.parse(fs.readFileSync(holderFile(dir), 'utf8'));
-    expect(holder).toMatchObject({ ...identity, cores: 1 });
+    expect(holder).toMatchObject({ ...identity, cores: 1, protocol: PROTOCOL_VERSION });
     release(lock);
-    release(admit);
   });
 
   it('records why a waiter is not admitted, then clears the ticket on admission', async () => {
     const dir = tmp();
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'slot-0'), String(process.pid)); // another emulator, as far as the slots know
-    let idle = 0.5;
-    const task = { cores: 3, priority: 1, capacity: 12, reserve: 4, idleCores: async () => idle, ...fast };
+    fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '10');
+    const task = { cores: 3, priority: 1, capacity: 12, ...fast };
     const taken = acquire(dir, 2, true, quiet, task);
     const ticketName = () => fs.readdirSync(dir).find((n) => n.startsWith('wait-') && !n.endsWith('.tmp'));
     let ticket;
@@ -68,20 +64,74 @@ describe('emu-slot identity', () => {
       }
     }
     expect(ticket).toMatchObject({ ...identity, cores: 3, overtaken: 0 });
-    expect(ticket.decision).toEqual({ idle: 0.5, needed: 7, reason: 'idle 0.5 < 7 (reserve 4 + 3)' });
-    idle = 20;
-    const { lock, admit } = await taken;
+    expect(ticket.decision).toEqual({ needed: 3, reason: 'cores 10 in use + 3 > budget 12' });
+    fs.rmSync(path.join(dir, 'slot-0'));
+    const { lock } = await taken;
     expect(ticketName()).toBeUndefined();
     expect(fs.existsSync(lock)).toBe(true);
     release(lock);
-    release(admit);
+  });
+
+  it('admits a waiter within the core budget however busy the machine is', async () => {
+    const dir = tmp();
+    fs.writeFileSync(path.join(dir, 'slot-0'), String(process.pid));
+    fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '8');
+    const { lock } = await acquire(dir, 2, true, quiet, { cores: 4, priority: 1, capacity: 12, ...fast });
+    expect(fs.existsSync(lock)).toBe(true);
+    release(lock);
+  });
+
+  it('never admits two waiters one after the other past the capacity', async () => {
+    const dir = tmp();
+    const task = { cores: 2, priority: 1, capacity: 3, ...fast };
+    const first = await acquire(dir, 4, true, quiet, task);
+    const second = acquire(dir, 4, true, quiet, task);
+    let ticket;
+    while (!ticket?.decision) {
+      await new Promise((r) => setTimeout(r, 5));
+      const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n));
+      try {
+        if (name) ticket = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      } catch {
+        /* torn */
+      }
+    }
+    expect(ticket.decision.reason).toBe('cores 2 in use + 2 > budget 3');
+    release(first.lock);
+    fs.rmSync(path.join(dir, `cores-${process.pid}`));
+    const { lock } = await second;
+    expect(fs.existsSync(lock)).toBe(true);
+    release(lock);
+  });
+
+  it('makes the ninth one-core task wait with 12 slots and 8 cores, though a slot is free', async () => {
+    const dir = tmp();
+    for (let i = 0; i < 8; i++) fs.writeFileSync(path.join(dir, `slot-${i}`), String(process.pid));
+    fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '1');
+    const taken = acquire(dir, 12, true, quiet, { cores: 1, priority: 1, capacity: 8, ...fast });
+    let ticket;
+    while (!ticket?.decision) {
+      await new Promise((r) => setTimeout(r, 5));
+      const name = fs.readdirSync(dir).find((n) => n.startsWith('wait-') && !n.endsWith('.tmp'));
+      try {
+        if (name) ticket = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      } catch {
+        /* torn */
+      }
+    }
+    expect(ticket.decision.reason).toBe('cores 8 in use + 1 > budget 8');
+    expect(fs.existsSync(path.join(dir, 'slot-8'))).toBe(false);
+    fs.rmSync(path.join(dir, 'slot-0'));
+    const { lock } = await taken;
+    expect(fs.existsSync(lock)).toBe(true);
+    release(lock);
   });
 
   it('says a waiter is behind the head waiter and keeps its overtaken count', async () => {
     const dir = tmp();
     fs.writeFileSync(
       path.join(dir, `wait-${process.pid}.900`),
-      JSON.stringify({ priority: 1000, at: 1, cores: 1, overtaken: 0, target: 'head:t' }),
+      JSON.stringify({ priority: 1000, at: 1, cores: 1, overtaken: 0, target: 'head:t', protocol: PROTOCOL_VERSION }),
     );
     const task = { cores: 1, priority: 1, capacity: 8, ...fast };
     const taken = acquire(dir, 2, true, quiet, task);
@@ -93,9 +143,8 @@ describe('emu-slot identity', () => {
     }
     expect(mine.decision).toEqual({ reason: 'behind a higher-priority waiter', head: 'head:t' });
     fs.rmSync(path.join(dir, `wait-${process.pid}.900`));
-    const { lock, admit } = await taken;
+    const { lock } = await taken;
     release(lock);
-    release(admit);
   });
 });
 
@@ -103,7 +152,7 @@ describe('emu-slot order and run guarantee', () => {
   const ticket = (dir, id, fields) =>
     fs.writeFileSync(
       path.join(dir, `wait-${process.pid}.${id}`),
-      JSON.stringify({ at: 1, cores: 1, overtaken: 0, ...fields }),
+      JSON.stringify({ at: 1, cores: 1, overtaken: 0, protocol: PROTOCOL_VERSION, ...fields }),
     );
   const headOf = async (parent, holderText) => {
     const dir = path.join(parent, 'emu-slots');
@@ -121,9 +170,8 @@ describe('emu-slot order and run guarantee', () => {
     }
     fs.rmSync(path.join(dir, `wait-${process.pid}.900`));
     fs.rmSync(path.join(dir, `wait-${process.pid}.901`));
-    const { lock, admit } = await taken;
+    const { lock } = await taken;
     release(lock);
-    release(admit);
     return mine.decision.head;
   };
 
@@ -146,52 +194,11 @@ describe('emu-slot order and run guarantee', () => {
     fs.writeFileSync(holderFile(dir), JSON.stringify({ run, cores: 3 }));
   };
 
-  it("admits a run's first emulator without the idle check", async () => {
-    const dir = tmp();
-    heldBy(dir, 'other');
-    fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '3');
-    const task = { cores: 3, priority: 1, capacity: 12, idleCores: async () => 0, run: 'mine', ...fast };
-    const { lock, admit } = await acquire(dir, 2, true, quiet, task);
-    expect(fs.existsSync(lock)).toBe(true);
-    release(lock);
-    release(admit);
-  });
-
-  it('waits on the idle check when the run already has an emulator', async () => {
-    const dir = tmp();
-    heldBy(dir, 'mine');
-    const task = {
-      cores: 3,
-      priority: 1,
-      capacity: 12,
-      reserve: 4,
-      idleCores: async () => 0,
-      run: 'mine',
-      ...fast,
-    };
-    const taken = acquire(dir, 2, true, quiet, task);
-    let ticket;
-    while (!ticket?.decision) {
-      await new Promise((r) => setTimeout(r, 5));
-      const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n));
-      try {
-        if (name) ticket = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
-      } catch {
-        /* torn */
-      }
-    }
-    expect(ticket.decision.reason).toBe('idle 0.0 < 7 (reserve 4 + 3)');
-    fs.rmSync(path.join(dir, 'slot-0'));
-    const { lock, admit } = await taken;
-    release(lock);
-    release(admit);
-  });
-
   it('keeps the core budget for the first emulator of a run', async () => {
     const dir = tmp();
     heldBy(dir, 'other');
     fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '10');
-    const task = { cores: 3, priority: 1, capacity: 12, idleCores: async () => 0, run: 'mine', ...fast };
+    const task = { cores: 3, priority: 1, capacity: 12, run: 'mine', ...fast };
     const taken = acquire(dir, 2, true, quiet, task);
     let ticket;
     while (!ticket?.decision) {
@@ -205,9 +212,8 @@ describe('emu-slot order and run guarantee', () => {
     }
     expect(ticket.decision.reason).toBe('cores 10 in use + 3 > budget 12');
     fs.rmSync(path.join(dir, 'slot-0'));
-    const { lock, admit } = await taken;
+    const { lock } = await taken;
     release(lock);
-    release(admit);
   });
 
   it('makes the waiter of a run with no emulator the head', async () => {
@@ -215,7 +221,7 @@ describe('emu-slot order and run guarantee', () => {
     heldBy(dir, 'r1');
     ticket(dir, 900, { priority: 1000, target: 'a:t', run: 'r1' });
     ticket(dir, 901, { priority: 1, target: 'b:t', run: 'r2' });
-    const task = { cores: 1, priority: 1, capacity: 8, idleCores: async () => 100, ...fast };
+    const task = { cores: 1, priority: 1, capacity: 8, ...fast };
     const taken = acquire(dir, 3, true, quiet, task);
     let mine;
     while (!mine?.decision) {
@@ -230,9 +236,8 @@ describe('emu-slot order and run guarantee', () => {
     expect(mine.decision.head).toBe('b:t');
     fs.rmSync(path.join(dir, `wait-${process.pid}.900`));
     fs.rmSync(path.join(dir, `wait-${process.pid}.901`));
-    const { lock, admit } = await taken;
+    const { lock } = await taken;
     release(lock);
-    release(admit);
   });
 });
 
@@ -266,18 +271,11 @@ describe('selectAdmission', () => {
     cores: 1,
     overtaken: 0,
     target: `${name}:t`,
-    ownRunEmpty: false,
+    protocol: PROTOCOL_VERSION,
     ...fields,
   });
   const round = (waiters, me, extra = {}) =>
-    selectAdmission({ waiters, me, used: 2, inUse: 2, capacity: 12, idle: 10, keep: 4, ...extra });
-
-  it('admits a waiter that fits behind a head that fails the idle check', () => {
-    const waiters = [w('head', { cores: 6 }), w('zero')];
-    const verdict = round(waiters, 'zero', { idle: 6 }); // head needs 4 + 6 idle, zero needs 4 + 1
-    expect(verdict).toMatchObject({ admit: true, overtaken: ['head'] });
-    expect(round(waiters, 'head', { idle: 6 }).decision.reason).toBe('idle 6.0 < 10 (reserve 4 + 6)');
-  });
+    selectAdmission({ waiters, me, used: 2, inUse: 2, capacity: 12, ...extra });
 
   it('keeps priority order among the waiters that fit', () => {
     const waiters = [w('a'), w('b'), w('c')];
@@ -286,10 +284,8 @@ describe('selectAdmission', () => {
     expect(round(waiters, 'c')).toMatchObject({ admit: false, decision: { head: 'a:t' } });
   });
 
-  it('asks for one sample only when a decision needs it', () => {
-    expect(round([w('a'), w('b')], 'b', { idle: undefined })).toEqual({ needIdle: true });
-    expect(round([w('a')], 'a', { used: 0, idle: undefined }).admit).toBe(true);
-    expect(round([w('a', { ownRunEmpty: true })], 'a', { idle: undefined }).admit).toBe(true);
+  it('always admits the first emulator, past the budget', () => {
+    expect(round([w('a', { cores: 20 })], 'a', { used: 0, inUse: 0 }).admit).toBe(true);
   });
 
   it('passes over a head that does not fit the budget, up to MAX_OVERTAKE times', () => {
@@ -301,67 +297,22 @@ describe('selectAdmission', () => {
     });
   });
 
-  it('stops overtaking a waiter that fails the idle check after MAX_OVERTAKE passes, whatever its rank', () => {
-    const big = (rank, overtaken) => w('big', { cores: 6, rank, overtaken });
-    const idle = { idle: 6 }; // big needs 4 + 6, small needs 4 + 1
-    for (const rank of [0, 1, 2]) {
-      expect(round([big(rank, 0), w('small')], 'small', idle)).toMatchObject({ admit: true, overtaken: ['big'] });
-      expect(round([big(rank, MAX_OVERTAKE), w('small')], 'small', idle)).toMatchObject({
-        admit: false,
-        decision: { head: 'big:t' },
-      });
-    }
-  });
-
   it('keeps the merge-slot and run order: the first in the given order that fits wins', () => {
     const waiters = [w('holder', { rank: 2 }), w('other', { priority: 1000 })];
     expect(round(waiters, 'other').decision.head).toBe('holder:t');
     const full = round(waiters, 'other', { inUse: 12 });
     expect(full.decision.reason).toBe('cores 12 in use + 1 > budget 12');
   });
-});
 
-describe('measured charge', () => {
-  it('charges the declared cores without a record, else the largest recorded p90 rounded up, within [device run the declared, declared]', () => {
-    expect(chargeCores(6, [])).toBe(6);
-    expect(chargeCores(6, [1])).toBe(3); // the floor: device run the declared charge
-    expect(chargeCores(6, [4.1, 1, 2])).toBe(5); // the max of the last runs, rounded up
-    expect(chargeCores(2, [5])).toBe(2); // never above the declared charge
-    expect(chargeCores(1, [0.2])).toBe(1);
+  it('admits a waiter within the budget whatever the load of the machine', () => {
+    expect(round([w('a', { cores: 6 })], 'a', { inUse: 6 })).toMatchObject({ admit: true });
+    expect(round([w('a', { cores: 7 })], 'a', { inUse: 6 }).decision.reason).toBe('cores 6 in use + 7 > budget 12');
   });
 
-  it('keeps the last five recorded runs per target, mode and run count', () => {
-    const dir = tmp();
-    const key = (mode, runs) => coresKey('gate:fx.t', mode, runs);
-    for (const p90 of [9, 1, 1, 1, 1, 1]) recordRunCores(dir, key('sharc', 3), p90);
-    expect(lastRunCores(dir, key('sharc', 3))).toEqual([1, 1, 1, 1, 1]); // the old burst has left the window
-    expect(lastRunCores(dir, key('zero', 3))).toEqual([]);
-    expect(lastRunCores(dir, key('sharc', 1))).toEqual([]);
-  });
-
-  it('taskOf charges by the record of its own mode and run count only', () => {
-    const dir = tmp();
-    recordRunCores(dir, coresKey('gate:fx.t', 'sharc', 3), 4);
-    const env = { DIGI_BUDGET: '12', DIGI_EMU_DSP: 'sharc', DIGI_EMU_RUNS: '3' };
-    expect(taskOf(env, dir, 'gate:fx.t', '/lane').cores).toBe(4);
-    expect(taskOf(env, dir, 'gate:other', '/lane').cores).toBe(6);
-    expect(taskOf({ ...env, DIGI_EMU_RUNS: '2' }, dir, 'gate:fx.t', '/lane').cores).toBe(4);
-    expect(taskOf({ ...env, DIGI_EMU_DSP: 'zero' }, dir, 'gate:fx.t', '/lane').cores).toBe(3);
-  });
-
-  const admitted = async (idle, used = 1) => {
-    const dir = tmp();
-    for (let i = 0; i < used; i++) fs.writeFileSync(path.join(dir, `slot-${i}`), String(process.pid));
-    const task = { cores: 2, priority: 1, capacity: 12, reserve: 4, idleCores: async () => idle, ...fast };
-    const got = await acquire(dir, 4, true, quiet, task);
-    release(got.lock);
-    release(got.admit);
-    return got.headroom;
-  };
-
-  it('samples only a run admitted with idle headroom', async () => {
-    expect(await admitted(20)).toBe(true);
-    expect(await admitted(20, 0)).toBe(false); // the first emulator is admitted with no idle check
+  it('does not stand behind a waiter of older rules, even one passed over MAX_OVERTAKE times', () => {
+    const old = (overtaken) => w('old', { cores: 8, overtaken, protocol: PROTOCOL_VERSION - 1 });
+    expect(round([old(MAX_OVERTAKE), w('new')], 'new', { inUse: 6 })).toEqual({ admit: true, overtaken: [] });
+    expect(round([w('old', { protocol: undefined }), w('new')], 'new').admit).toBe(true);
   });
 });
 
@@ -374,9 +325,9 @@ describe('overtaken count', () => {
     fs.writeFileSync(ticket, JSON.stringify(base));
     bumpOvertaken(dir, name);
     // the waiter records its decision from a ticket it read before the first pass
-    fs.writeFileSync(ticket, JSON.stringify({ ...base, decision: { reason: 'idle' } }));
+    fs.writeFileSync(ticket, JSON.stringify({ ...base, decision: { reason: 'cores' } }));
     bumpOvertaken(dir, name);
-    expect(orderedWaiters(dir, 1)[0]).toMatchObject({ name, overtaken: 2, decision: { reason: 'idle' } });
+    expect(orderedWaiters(dir, 1)[0]).toMatchObject({ name, overtaken: 2, decision: { reason: 'cores' } });
   });
 });
 

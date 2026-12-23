@@ -1,4 +1,4 @@
-use crate::{Chord, Control, ControlEvent, EventFlags, KnobMotion, ListAction, TurnCurve};
+use crate::{checked_chords, Chord, Control, ControlEvent, KnobMotion, ListAction, TurnCurve};
 
 /// The most rows the knob motion's halfword value can hold.
 const MAX_ROWS: usize = 5000;
@@ -18,19 +18,19 @@ pub struct ListCursor {
 }
 
 impl ListCursor {
-    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
-    /// YES and the level push act only on a list with rows.
-    pub const CHORDS: &'static [Chord] = &[
-        Chord::new(Control::Up, EventFlags::DOWN, 0),
-        Chord::new(Control::Down, EventFlags::DOWN, 0),
-        Chord::new(Control::Left, EventFlags::DOWN, 0),
-        Chord::new(Control::Right, EventFlags::DOWN, 0),
-        Chord::new(Control::Yes, EventFlags::TAP, 0),
-        Chord::new(Control::LevelPush, EventFlags::TAP, 0),
-        Chord::new(Control::No, EventFlags::TAP, 0),
-        Chord::new(Control::EncoderClick(0), 0, 0),
+    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it): every event of a key it takes, so the repeats and
+    /// the release of a press are its own. YES and the level push act only on a list with rows.
+    pub const CHORDS: &'static [Chord] = checked_chords(&[
+        Chord::new(Control::Up, 0, 0),
+        Chord::new(Control::Down, 0, 0),
+        Chord::new(Control::Left, 0, 0),
+        Chord::new(Control::Right, 0, 0),
+        Chord::new(Control::Yes, 0, 0),
+        Chord::new(Control::LevelPush, 0, 0),
+        Chord::new(Control::No, 0, 0),
+        Chord::group(Control::EncoderClick(0), 0, 0),
         Chord::new(Control::Level, 0, 0),
-    ];
+    ]);
 
     /// A cursor on row 0 of `count` rows with `visible` rows on screen. `sens` is the item sensitivity (16 in stock): FUNC + LEFT/RIGHT adjusts by half of it.
     pub fn new(count: usize, visible: usize, sens: i32, curve: TurnCurve) -> ListCursor {
@@ -69,7 +69,14 @@ impl ListCursor {
 
     /// Select `row` (clamped) and bring it into the window.
     pub fn select(&mut self, row: usize) {
-        self.selected = row.min(self.count.saturating_sub(1));
+        self.select_over(row, |_| true);
+    }
+
+    /// Select `row` (clamped) in a list where `selectable` says which rows can be selected (a header cannot): when `row` cannot be, the nearest row after it that can, else the nearest
+    /// before it, else (no row can be) `row` itself. Brings it into the window. `handle_over` does the same for the current selection on every call, so the rows may change without it.
+    pub fn select_over(&mut self, row: usize, selectable: impl Fn(usize) -> bool) {
+        let row = row.min(self.count.saturating_sub(1));
+        self.selected = skip::nearest(row, self.count, &selectable);
         self.scroll();
     }
 
@@ -83,64 +90,127 @@ impl ListCursor {
         }
     }
 
-    fn step(&mut self, down: bool, rows: usize) -> ListAction {
+    /// Re-resolve the selection against the rows as they are now: a selection past the end (the rows shrank) goes to the last row, one on a row that cannot be selected to the nearest
+    /// that can (an all-header or empty list leaves it where it is), and the window never rests past the end. The cursor never stays on a header whatever the caller did to the rows.
+    fn settle(&mut self, selectable: &impl Fn(usize) -> bool) {
+        self.top = self.top.min(self.count.saturating_sub(self.visible));
+        self.selected = skip::nearest(
+            self.selected.min(self.count.saturating_sub(1)),
+            self.count,
+            selectable,
+        );
+        self.scroll();
+    }
+
+    fn step(&mut self, down: bool, rows: usize, selectable: &impl Fn(usize) -> bool) -> ListAction {
         let last = self.count.saturating_sub(1);
-        let next = if down {
+        let target = if down {
             self.selected.saturating_add(rows).min(last)
         } else {
             self.selected.saturating_sub(rows)
         };
-        self.finish(next)
+        self.finish(target, down, selectable)
     }
 
-    fn finish(&mut self, next: usize) -> ListAction {
+    /// Move to `target`, or when it cannot be selected to the nearest row that can, looking on in the direction of the move first and then back towards the row it came from (never past
+    /// it, so a move never goes the other way); no such row leaves the selection where it was.
+    fn finish(
+        &mut self,
+        target: usize,
+        down: bool,
+        selectable: &impl Fn(usize) -> bool,
+    ) -> ListAction {
+        let next = skip::landing(self.selected, target, down, self.count, selectable);
         if next == self.selected {
             return ListAction::Consumed;
         }
-        self.select(next);
+        self.selected = next;
+        self.scroll();
         ListAction::Moved
     }
 
     /// The level encoder: `counts` through the knob motion, which turns the selected row within `0 ..= count - 1`.
-    fn turn(&mut self, counts: i32, coarse: bool) -> ListAction {
+    fn turn(
+        &mut self,
+        now: u32,
+        counts: i32,
+        coarse: bool,
+        selectable: &impl Fn(usize) -> bool,
+    ) -> ListAction {
         if self.count == 0 {
             return ListAction::Consumed;
         }
         let max = self.count as i32 - 1;
-        let row = self
-            .motion
-            .turn(&self.curve, counts, coarse, self.selected as i32, 0, max);
-        self.finish(row as usize)
+        let row = self.motion.turn(
+            now,
+            &self.curve,
+            counts,
+            coarse,
+            self.selected as i32,
+            0..=max,
+        );
+        self.finish(row as usize, row > self.selected as i32, selectable)
     }
 
-    /// Apply one event.
-    pub fn handle(&mut self, event: &ControlEvent) -> ListAction {
-        match event.control() {
-            Control::Up | Control::Down if event.down() => {
-                let rows = if event.func() { self.visible } else { 1 };
-                self.step(event.control() == Control::Down, rows)
+    /// Apply one event at the block clock reading `now` (`dk_time_blocks`): the level encoder's motion settles itself from it, so nothing ticks the cursor.
+    pub fn handle(&mut self, now: u32, event: &ControlEvent) -> ListAction {
+        self.handle_over(now, event, |_| true)
+    }
+
+    /// The same in a list where `selectable` says which rows can be selected (a header cannot): the arrows, the page move and the level encoder go to the nearest row that can be, in the
+    /// direction of the move; at an end with none beyond, the selection stays. Every call first re-resolves the selection against the rows as they are (one past the end, or on a row that cannot be selected, moves to the nearest that can), so no caller has to call `select_over` after the rows change; a pick never fires on a row that cannot be selected.
+    pub fn handle_over(
+        &mut self,
+        now: u32,
+        event: &ControlEvent,
+        selectable: impl Fn(usize) -> bool,
+    ) -> ListAction {
+        // Compares, not a `match` over the keys: a dense match compiles to a jump table in the code section, which the ColdFire image check refuses (the system package links this).
+        let control = event.control();
+        let is = |keys: &[Control]| keys.contains(&control);
+        self.settle(&selectable);
+        if is(&[Control::Up, Control::Down]) && event.down() {
+            let rows = if event.func() { self.visible } else { 1 };
+            self.step(control == Control::Down, rows, &selectable)
+        } else if is(&[Control::Left, Control::Right]) && event.down() {
+            let amount = if event.func() { self.sens / 2 } else { 1 };
+            ListAction::Adjusted(if control == Control::Left {
+                -amount
+            } else {
+                amount
+            })
+        } else if is(&[Control::Yes, Control::LevelPush]) && event.down() && self.count > 0 {
+            // the press of a key that acts on its release is taken too (the contract of `Chord`)
+            ListAction::Consumed
+        } else if is(&[Control::Yes, Control::LevelPush]) && event.tap() && self.count > 0 {
+            if !selectable(self.selected) {
+                return ListAction::Consumed;
             }
-            Control::Left | Control::Right if event.down() => {
-                let amount = if event.func() { self.sens / 2 } else { 1 };
-                ListAction::Adjusted(if event.control() == Control::Left {
-                    -amount
-                } else {
-                    amount
-                })
-            }
-            Control::Yes | Control::LevelPush if event.tap() && self.count > 0 => {
-                ListAction::Picked(self.selected)
-            }
-            Control::No if event.tap() => ListAction::Back,
-            Control::EncoderClick(_) => ListAction::Consumed,
-            Control::Level => {
-                // one state: a pushed event is the coarse event of the filter (the coarse step, the coarse multiplier and the velocity reset of finding 201 section 1)
-                self.turn(event.delta(), event.pushed())
-            }
-            _ => ListAction::Unhandled,
+            ListAction::Picked(self.selected)
+        } else if control == Control::No && event.tap() {
+            ListAction::Back
+        } else if is(&[
+            Control::Up,
+            Control::Down,
+            Control::Left,
+            Control::Right,
+            Control::No,
+        ]) {
+            // the repeats and the release of a key taken on its press are consumed with it
+            ListAction::Consumed
+        } else if (is(&[Control::Yes, Control::LevelPush]) && self.count > 0)
+            || matches!(control, Control::EncoderClick(_))
+        {
+            ListAction::Consumed
+        } else if control == Control::Level {
+            // one state: a pushed event is the coarse event of the filter (the coarse step, the coarse multiplier and the velocity reset of finding 201 section 1)
+            self.turn(now, event.delta(), event.pushed(), &selectable)
+        } else {
+            ListAction::Unhandled
         }
     }
 }
 
+mod skip;
 #[cfg(test)]
 mod tests;

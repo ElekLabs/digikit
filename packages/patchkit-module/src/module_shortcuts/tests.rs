@@ -1,5 +1,4 @@
 use super::*;
-use dkheader::action_kind;
 
 const TRK: u16 = 16;
 const PAGE: u16 = 22;
@@ -114,6 +113,21 @@ impl Fx {
             self.word(0);
         }
     }
+    /// A trigger of an entry of 44 bytes whose `scope` is the string `scope`.
+    fn scoped(&mut self, id: &str, label: &str, scope: &str) {
+        let (id, label, scope) = (self.string(id), self.string(label), self.string(scope));
+        self.word(44);
+        self.str_pointer(id);
+        self.str_pointer(label);
+        self.word(1);
+        self.word(0);
+        self.word(0);
+        self.pointer(ON_FN);
+        self.word(0);
+        self.word(0);
+        self.word(0); // arg
+        self.str_pointer(scope);
+    }
     fn trigger(&mut self, id: &str, label: &str) {
         self.action(id, label, 1, (0, 0), (ON_FN, u32::MAX, u32::MAX));
     }
@@ -205,6 +219,46 @@ fn a_module_with_no_tables_or_empty_ones_has_an_empty_result() {
     f.table("dk_module_actions");
     f.count("dk_module_actions_count", 0);
     assert!(f.extract().unwrap().is_empty());
+}
+
+#[test]
+fn the_exports_are_the_hash_and_offset_of_each_table_and_count_with_no_flags() {
+    let f = both();
+    let at = |n: &str| f.symbols.iter().find(|s| s.0 == n).unwrap().1;
+    let t = f.extract().unwrap();
+    let mut want: Vec<(u32, u32)> = [
+        "dk_module_actions",
+        "dk_module_actions_count",
+        "dk_module_key_bindings",
+        "dk_module_key_bindings_count",
+    ]
+    .iter()
+    .map(|n| (dkheader::name_hash(n), at(n)))
+    .collect();
+    let mut got = t.exports().to_vec();
+    want.sort();
+    got.sort();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn a_table_that_is_absent_or_empty_has_no_exports() {
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("mantra", "Mantra page");
+    f.count("dk_module_actions_count", 1);
+    f.table("dk_module_key_bindings");
+    f.count("dk_module_key_bindings_count", 0);
+    let t = f.extract().unwrap();
+    let names: Vec<u32> = t.exports().iter().map(|e| e.0).collect();
+    assert_eq!(
+        names,
+        [
+            dkheader::name_hash("dk_module_actions"),
+            dkheader::name_hash("dk_module_actions_count")
+        ]
+    );
+    assert!(Fx::new().extract().unwrap().exports().is_empty());
 }
 
 #[test]
@@ -356,7 +410,7 @@ fn the_kinds_check_their_own_fields() {
 }
 
 #[test]
-fn an_id_and_a_label_follow_the_rules_of_the_header() {
+fn an_id_and_a_label_that_break_the_rules_are_refused_and_an_id_is_declared_once() {
     for (id, label) in [
         ("Bad", "A"),
         ("", "A"),
@@ -474,19 +528,6 @@ fn only_key_bindings_put_a_hard_need_on_the_input_service() {
 }
 
 #[test]
-fn the_header_items_carry_the_hashes_labels_and_entry_offsets() {
-    let t = both().extract().unwrap();
-    let (actions, bindings) = t.items().unwrap();
-    assert_eq!(actions[0].id(), dkheader::name_hash("mantra"));
-    assert_eq!(
-        (actions[1].kind(), actions[1].min(), actions[1].max()),
-        (action_kind::VALUE, 0, 32)
-    );
-    assert_eq!(actions[0].at(), t.actions()[0].at());
-    assert_eq!(bindings[0].action(), dkheader::name_hash("mantra"));
-}
-
-#[test]
 fn an_entry_larger_than_this_version_is_read_by_its_size_and_the_later_fields_are_ignored() {
     // a newer struct appends two fields: `size` 48 is the stride, the fields this reader knows are where they were
     let mut f = Fx::new();
@@ -517,10 +558,6 @@ fn two_ids_with_one_hash_are_refused_as_two_equal_ids_are() {
 
 #[test]
 fn the_limits_are_the_declared_ones() {
-    assert_eq!(
-        (MAX_ACTIONS, MAX_KEY_BINDINGS),
-        (dkheader::MODULE_ACTIONS, dkheader::MODULE_KEY_BINDINGS)
-    );
     // 16 actions and 8 bindings are taken, one more of either is not
     let build = |actions: u32, bindings: u32| {
         let mut f = Fx::new();
@@ -546,20 +583,60 @@ fn the_limits_are_the_declared_ones() {
 }
 
 #[test]
-fn a_header_table_over_the_boot_planners_size_refuses_a_module_with_tables() {
-    let t = both().extract().unwrap();
-    let max = dkheader::table::BOOT_TABLE_MAX;
-    assert!(t.check_table_bytes(max).is_ok());
-    assert!(
-        t.check_table_bytes(max + 4)
-            .unwrap_err()
-            .0
-            .contains("boot planner")
+fn an_action_names_the_page_it_is_for_and_an_entry_of_version_1_is_global() {
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.scoped("clear", "Clear page", "mantra-page");
+    f.scoped("again", "Again", "other");
+    f.count("dk_module_actions_count", 2);
+    let t = f.extract().unwrap();
+    assert_eq!(t.actions()[0].scope(), Some("mantra-page"));
+    assert_eq!(t.actions()[1].scope(), Some("other"));
+    // an entry of version 1 has no scope field, and a null scope is global too
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("open", "Open page");
+    f.count("dk_module_actions_count", 1);
+    assert_eq!(f.extract().unwrap().actions()[0].scope(), None);
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.action_sized(
+        44,
+        "open",
+        "Open page",
+        1,
+        (0, 0),
+        (ON_FN, u32::MAX, u32::MAX),
     );
-    // a module with no tables is not this check's concern
-    assert!(
-        ModuleShortcuts::default()
-            .check_table_bytes(max + 4)
-            .is_ok()
-    );
+    f.count("dk_module_actions_count", 1);
+    assert_eq!(f.extract().unwrap().actions()[0].scope(), None);
+}
+
+#[test]
+fn a_scope_that_is_not_a_string_inside_the_image_is_refused() {
+    // a scope pointer past the end of the image
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.scoped("clear", "Clear page", "mantra-page");
+    f.count("dk_module_actions_count", 1);
+    let at = f.symbols[0].1 as usize + 40;
+    f.fixups.retain(|(w, _)| *w as usize != at);
+    f.bytes[at..at + 4].copy_from_slice(&0x0010_0000u32.to_be_bytes());
+    assert!(f.refused().contains("scope"), "{}", f.refused());
+    // a number with no relocation is not a pointer of the module
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.scoped("clear", "Clear page", "mantra-page");
+    f.count("dk_module_actions_count", 1);
+    let at = f.symbols[0].1 + 40;
+    f.relocs.retain(|(w, _)| *w != at);
+    f.fixups.retain(|(w, _)| *w != at);
+    f.bytes[at as usize..at as usize + 4].copy_from_slice(&0x40u32.to_be_bytes());
+    assert!(f.refused().contains("scope"), "{}", f.refused());
+    // an empty page id names nothing
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.scoped("clear", "Clear page", "");
+    f.count("dk_module_actions_count", 1);
+    assert!(f.refused().contains("scope is empty"), "{}", f.refused());
 }

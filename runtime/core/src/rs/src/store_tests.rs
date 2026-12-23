@@ -1271,13 +1271,13 @@ fn upload_op(tear: bool) {
     );
 }
 
-/// One SDK write of a new file: create, write, close.
-fn sdk_write_op(tear: bool) {
+/// One SDK write of a new file: create, write, close (after `prep` has set the card up).
+fn sdk_write_op(tear: bool, prep: &dyn Fn()) {
     let b = pattern(5000, 5);
     cut_sweep_of(
         tear,
         CutOp {
-            prep: &|| {},
+            prep,
             run: &|| sdk_put(STORE, "keep/b", &b, 0),
         },
     );
@@ -1295,8 +1295,8 @@ fn sdk_replace_op(tear: bool) {
     );
 }
 
-/// Three deferred files and one commit: all three files are in the table or none.
-fn sdk_batch_op(tear: bool) {
+/// Three deferred files and one commit: all three files are in the table or none (after `prep` has set the card up).
+fn sdk_batch_op(tear: bool, prep: &dyn Fn()) {
     let files = [
         ("keep/b1", pattern(1500, 7)),
         ("keep/b2", pattern(700, 3)),
@@ -1305,7 +1305,7 @@ fn sdk_batch_op(tear: bool) {
     cut_sweep_of(
         tear,
         CutOp {
-            prep: &|| {},
+            prep,
             run: &|| {
                 for (path, bytes) in &files {
                     let r = sdk_put(STORE, path, bytes, sf::FILE_DEFER);
@@ -1368,12 +1368,12 @@ fn a_sector_torn_at_any_card_write_leaves_the_old_table_or_the_new_one() {
 
 #[test]
 fn an_sdk_write_cut_at_any_card_write_leaves_the_old_table_or_the_new_one() {
-    sdk_write_op(false);
+    sdk_write_op(false, &|| {});
 }
 
 #[test]
 fn an_sdk_write_with_a_sector_torn_at_any_card_write_leaves_the_old_table_or_the_new_one() {
-    sdk_write_op(true);
+    sdk_write_op(true, &|| {});
 }
 
 #[test]
@@ -1388,12 +1388,111 @@ fn an_sdk_replace_with_a_sector_torn_at_any_card_write_leaves_the_old_file_or_th
 
 #[test]
 fn a_batch_commit_cut_at_any_card_write_leaves_all_of_its_files_or_none() {
-    sdk_batch_op(false);
+    sdk_batch_op(false, &|| {});
 }
 
 #[test]
 fn a_batch_commit_with_a_sector_torn_at_any_card_write_leaves_all_of_its_files_or_none() {
-    sdk_batch_op(true);
+    sdk_batch_op(true, &|| {});
+}
+
+/// The card as a computer leaves it after a copy of the store: header A holds the store and header B is blank. A write must still leave the old store or the new one.
+fn header_b_blank() {
+    card(|c| {
+        c.sectors.remove(&(L.first + L.header_b()));
+    });
+    crate::store::test_forget_checked();
+}
+
+#[test]
+fn a_torn_sdk_write_on_a_card_with_only_header_a_leaves_the_old_store_or_the_new_one() {
+    sdk_write_op(true, &header_b_blank);
+}
+
+#[test]
+fn a_torn_batch_commit_on_a_card_with_only_header_a_leaves_all_of_its_files_or_none() {
+    sdk_batch_op(true, &header_b_blank);
+}
+
+/// Where the older header B sat (`sectors - 3` from the end of the area) and where a header holds its `seq` (offset 24, 4 bytes): docs/design/digikit-store.md,
+/// "A store written before 2026-10-25" and the header table. The runtime has no constant for either.
+const OLD_HEADER_B_FROM_END: u32 = 3;
+const HEADER_SEQ: core::ops::Range<usize> = 24..28;
+
+/// A card an older runtime left: header A holds the store, the old header B (a copy of A) sits at `sectors - 3`, today's header B is blank. Header A wins and nothing is
+/// lost (the files and the selection read as before); the first write repairs header B at today's place with the sequence number of A.
+#[test]
+fn an_old_header_b_at_the_end_reads_through_header_a_and_the_next_write_repairs_it() {
+    let _f = Fixture::new();
+    assert_eq!(upload("keep/a", &pattern(3000, 3)), OK);
+    unsafe { card_gate::check() };
+    let mut r = dkrt_sdk::sel::Record::empty();
+    r.count = 1;
+    r.paths[0][..9].copy_from_slice(b"keep/a.dk");
+    assert_eq!(unsafe { crate::selection::update(r, 0, false) }, OK);
+    let old_header = card(|c| c.sectors[&L.first]);
+    let old_b = L.first + L.sectors - OLD_HEADER_B_FROM_END;
+    card(|c| {
+        c.sectors.remove(&(L.first + L.header_b()));
+        c.sectors.insert(old_b, old_header);
+    });
+    crate::store::test_forget_checked();
+    let before = held();
+    assert_eq!(
+        before.keys().collect::<Vec<_>>(),
+        ["keep/a"],
+        "the store of header A is read"
+    );
+    assert_eq!(verify_cmd("keep/a", None), (OK, before["keep/a"].1));
+    let [sel_a, _] = selection_copies();
+    assert_eq!(
+        &sel_a.expect("the selection copy is valid").paths[0][..9],
+        b"keep/a.dk",
+        "the selection is kept"
+    );
+    assert_eq!(
+        card(|c| c.sectors.get(&(L.first + L.header_b())).copied()),
+        None,
+        "reading wrote nothing to header B"
+    );
+    // the very first card write of an upload is that repair: cut right after it, header B is there already, before any data or table is written
+    unsafe {
+        write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_WRITES), 0);
+        write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), 1);
+    }
+    assert_ne!(
+        upload("t.bin", &pattern(768, 3)),
+        OK,
+        "the upload is refused its second write"
+    );
+    unsafe { rest() };
+    let (ha, hb) = card(|c| (c.sectors[&L.first], c.sectors[&(L.first + L.header_b())]));
+    assert_eq!(
+        (&hb[..4], &hb[HEADER_SEQ]),
+        (&dkrt_sdk::store::MAGIC.to_be_bytes()[..], &ha[HEADER_SEQ]),
+        "the first write repaired header B"
+    );
+    assert_eq!(
+        held().keys().collect::<Vec<_>>(),
+        ["keep/a"],
+        "nothing else changed"
+    );
+    assert_eq!(upload("t.bin", &pattern(768, 3)), OK);
+    let (ha, hb) = card(|c| (c.sectors[&L.first], c.sectors[&(L.first + L.header_b())]));
+    assert_eq!(
+        &hb[..4],
+        &dkrt_sdk::store::MAGIC.to_be_bytes(),
+        "header B is back at today's place"
+    );
+    assert_eq!(
+        &hb[HEADER_SEQ], &ha[HEADER_SEQ],
+        "a header of the same sequence number as A"
+    );
+    assert_eq!(
+        held().keys().collect::<Vec<_>>(),
+        ["keep/a", "t.bin"],
+        "both files are listed"
+    );
 }
 
 // ---- the Storage contract table against the real store -----------------------------------------------------------------------------------
@@ -1684,7 +1783,7 @@ fn every_lister_gives_the_same_entries_for_the_same_folder() {
     // 3: the loader's provider search lists through the same call
     let mut out2 = unsafe { core::mem::zeroed::<[DkrtStoreEntry; 8]>() };
     let n2 = unsafe {
-        crate::package::loader::discover::Cards::list(
+        crate::package::loader::cards::Cards::list(
             &mut crate::package::loader::RealImages,
             b"modules/\0".as_ptr(),
             out2.as_mut_ptr(),

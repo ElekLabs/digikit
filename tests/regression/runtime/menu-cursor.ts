@@ -1,4 +1,11 @@
-import { readTopMenuItems, readTopMenuSelected, viewClassOf, viewStackFacts } from '@digi/test-support';
+import {
+  readTopMenuItems,
+  readTopMenuPanelSelected,
+  readTopMenuScroll,
+  readTopMenuSelected,
+  viewClassOf,
+  viewStackFacts,
+} from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
@@ -21,6 +28,24 @@ export const guestCursor = (rt: CursorRt): MenuCursor => {
   if (!facts) throw new Error(`${device} has no [ui] facts in its device file`);
   const read = emulatorRead(rt.session);
   return { selected: () => readTopMenuSelected(read, facts), rows: () => readTopMenuItems(read, facts) };
+};
+
+/** The first row shown of the top view's menu in guest memory: a text page's own state (it moves the scroll word, never the selection). */
+export const guestScroll = (rt: CursorRt): (() => Promise<number>) => {
+  const device = rt.session.options.device;
+  const facts = viewStackFacts(device);
+  if (!facts) throw new Error(`${device} has no [ui] facts in its device file`);
+  const read = emulatorRead(rt.session);
+  return () => readTopMenuScroll(read, facts);
+};
+
+/** The cursor of the side panel of the top view's popout menu in guest memory. */
+export const guestPanelCursor = (rt: CursorRt): Pick<MenuCursor, 'selected'> => {
+  const device = rt.session.options.device;
+  const facts = viewStackFacts(device);
+  if (!facts) throw new Error(`${device} has no [ui] facts in its device file`);
+  const read = emulatorRead(rt.session);
+  return { selected: () => readTopMenuPanelSelected(read, facts) };
 };
 
 /**

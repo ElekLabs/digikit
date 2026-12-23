@@ -16,6 +16,7 @@
 
 use crate::module_call::ModuleCall;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::api::{IoDoneFn, IoStepFn};
 use dkrt_sdk::*;
 
@@ -86,7 +87,7 @@ static mut STEP_BUSY: bool = false;
 
 /// The TCB of the I/O task.
 fn io_tcb() -> u32 {
-    unsafe { addr_of!(DKRT_IO_TASK.tcb) as usize as u32 }
+    unsafe { DevAddr::of_static(addr_of!(DKRT_IO_TASK.tcb)).get() }
 }
 
 /// The kernel's current task (its TCB address).
@@ -150,7 +151,11 @@ pub struct IoTask {
     sem: [u32; 2],
 }
 #[no_mangle]
-pub static mut DKRT_IO_TASK: IoTask = IoTask { stack: [0; STACK_BYTES], tcb: [0; TCB_BYTES], sem: [0; 2] };
+pub static mut DKRT_IO_TASK: IoTask = IoTask {
+    stack: [0; STACK_BYTES],
+    tcb: [0; TCB_BYTES],
+    sem: [0; 2],
+};
 /// 0: no task, 1: being created, 2: it exists.
 static mut TASK_UP: u32 = 0;
 
@@ -163,8 +168,14 @@ mod kernel {
     /// Create and start the task. False: the kernel refused.
     pub unsafe fn create() -> bool {
         PLATFORM.sem_init(addr_of_mut!(DKRT_IO_TASK.sem) as *mut u32, 0);
-        let tcb = addr_of_mut!(DKRT_IO_TASK.tcb) as u32;
-        if !PLATFORM.task_create(tcb, entry as usize as u32, PRIORITY, addr_of_mut!(DKRT_IO_TASK.stack) as u32, STACK_BYTES as u32) {
+        let tcb = DevAddr::of_static(addr_of_mut!(DKRT_IO_TASK.tcb)).get();
+        if !PLATFORM.task_create(
+            tcb,
+            DevAddr::of_code(entry as *const ()).get(),
+            PRIORITY,
+            DevAddr::of_static(addr_of_mut!(DKRT_IO_TASK.stack)).get(),
+            STACK_BYTES as u32,
+        ) {
             return false;
         }
         PLATFORM.task_start(tcb);
@@ -209,7 +220,11 @@ mod kernel {
     use super::*;
 
     pub unsafe fn create() -> bool {
-        let _ = (entry as extern "C" fn() -> !, addr_of_mut!(DKRT_IO_TASK), PRIORITY);
+        let _ = (
+            entry as extern "C" fn() -> !,
+            addr_of_mut!(DKRT_IO_TASK),
+            PRIORITY,
+        );
         if TEST_REFUSE {
             return false;
         }
@@ -339,7 +354,11 @@ pub unsafe fn post(owner: u8, step: Option<IoStepFn>, done: Option<IoDoneFn>, ct
         return E_CONTRACT;
     }
     if !ensure_task() {
-        return if read_volatile(addr_of!(TASK_UP)) == 1 { E_BUSY } else { E_NOT_FOUND };
+        return if read_volatile(addr_of!(TASK_UP)) == 1 {
+            E_BUSY
+        } else {
+            E_NOT_FOUND
+        };
     }
     let id = locked(|| {
         let mut i = 0;
@@ -349,7 +368,19 @@ pub unsafe fn post(owner: u8, step: Option<IoStepFn>, done: Option<IoDoneFn>, ct
                 if NEXT_ID == 0 {
                     NEXT_ID = 1;
                 }
-                TABLE[i] = Job { id: NEXT_ID, owner, step, done, ctx, state: RUN, woken: false, cancelled: false, quiet: false, status: 0, seq: next_seq() };
+                TABLE[i] = Job {
+                    id: NEXT_ID,
+                    owner,
+                    step,
+                    done,
+                    ctx,
+                    state: RUN,
+                    woken: false,
+                    cancelled: false,
+                    quiet: false,
+                    status: 0,
+                    seq: next_seq(),
+                };
                 return NEXT_ID as i32;
             }
             i += 1;
@@ -493,7 +524,9 @@ unsafe fn deliver(job: Job) {
     }
     if let Some(done) = job.done {
         if job.owner != 0 {
-            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || done(job.ctx, job.status));
+            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || {
+                done(job.ctx, job.status)
+            });
         } else {
             done(job.ctx, job.status);
         }

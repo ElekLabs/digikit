@@ -1,5 +1,5 @@
 /* Stories of the parameter page component (<dk/ui/components/param_page.h>): the stock 4 x 2 grid of knob cells, placeholders for the cells with no parameter, other grids through the style. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the eight cells of a full page: knob, bipolar knob, fader and switch glyphs over two rows */
@@ -47,16 +47,24 @@ static void param_page_unavailable(const dk_canvas *c)
 static void param_page_one_row(const dk_canvas *c)
 {
     dk_param_cell cells[8];
-    dk_param_page_style one_row = {4, 1, 0, 0};
+    dk_param_page_style one_row = dk_param_page_style_stock();
     full_page(cells);
+    one_row.cols = 4;
+    one_row.rows = 1;
+    one_row.x = 0;
+    one_row.y = 0;
     dk_param_page_draw(c, cells, 3, dk_story_glyph("widget/knob"), &one_row, 0);
 }
 /* more cells than the grid holds: the cells past the grid are not drawn */
 static void param_page_overfull(const dk_canvas *c)
 {
     dk_param_cell cells[8];
-    dk_param_page_style small = {3, 1, 0, 0};
+    dk_param_page_style small = dk_param_page_style_stock();
     full_page(cells);
+    small.cols = 3;
+    small.rows = 1;
+    small.x = 0;
+    small.y = 0;
     dk_param_page_draw(c, cells, 8, dk_story_glyph("widget/knob"), &small, 0);
 }
 

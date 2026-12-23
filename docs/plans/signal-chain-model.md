@@ -2,8 +2,7 @@
 
 Status: agreed with Em 2026-12-11 (decisions in section 9). P1 in progress. Marks as in AGENTS.md ([read] seen in the tree or the inputs, [inferred], [open]).
 Today no product code uses `dkchain`: only `packages/patchkit-gen` links it (it generates `ports/bindings/chain`, `git grep dkchain`). The
-[extensible architecture plan](extensible-architecture.md) redesigns and renames this crate as the device model (Phase 3, PR 3b), which is its first real use. The boundary between this crate and the
-service registries is in [domain-model](../design/domain-model.md#registries-own-identity-the-chain-owns-placement) (decision 9 below).
+[extensible architecture plan](extensible-architecture.md) makes `fx` its first user (Phase 3, PR 3a: the route decision only). The model then grows one reader at a time: a picture of the signal path in the workbench, then filters (Em, 2026-12-21). The boundary between this crate and the service registries is decision 9 below.
 Inputs: `st-fx/design.md`, `st-fx/sites-and-headroom.md`, `st-preamp/design.md`, and a read of `services/fx/src/fxsend/route.rs`,
 `sdk/sdk.toml`, `devices/{digitakt-ii,syntakt}.toml`, `ports/fw/dsp/fx.toml`, `docs/plans/sdk-versioning-by-service.md`, `docs/design/device-data.md`.
 I did not read `docs/ARCHITECTURE.md` or the `check:layers` config: where the crate sits in the layer list is [open] (section 4).
@@ -39,7 +38,9 @@ thing that moves (0xabe -> 0xa36), so it is separate from `Stage`, which is stab
 pool shared by master and send sites (`fx_slots=3`, `send_slots=2`). `Placement` and `Planner` are split so "swap master -> track" is a value change
 (`with_route`) tested without any backend. No `Graph`, no `Edge`, no `Node` trait: the Chain is a vector in order.
 
-## 2. Data: a `[chain]` table in `devices/*.toml`
+## 2. Data: a `[chain]` table in `devices/<stem>-chain.toml`
+
+The table sits in a file of its own, `devices/<stem>-chain.toml` (the chain of device `<stem>`, as `-keys.toml` and `-leds.toml`); the file has no `[device]` table, so device scans skip it.
 
 Rule fit (device-data.md): facts in the device file, addresses stay in `ports/fw` (`ports/fw/peer.toml`, `dsp/fx.toml`); the table holds
 anchor *names*. Code branches on the table's content (what routes a chain offers), never on a device id. Counts `fx_slots`/`send_slots`/`send_rows`
@@ -112,7 +113,7 @@ writes = "return"
 attach = { route = "send", anchor = "dsp.fx.fn.send", context = "task" }
 ```
 
-Where each field of today's `[[chain.site]]` (`devices/*.toml`, `packages/chain/src/site.rs`, `load.rs`) goes:
+Where each field of today's `[[chain.site]]` (`devices/*-chain.toml`, `packages/chain/src/site.rs`, `load.rs`) goes:
 
 | Field | Goes to | Note |
 | --- | --- | --- |
@@ -159,7 +160,7 @@ no dependency except `core`. Two faces:
 1. **Model + Planner** (`Chain`, `Planner`, ...): used on device by `services/fx` (decide the route of each effect row at load and on setting
    change; replaces `routes_of`, `saved_route`'s mapping and the allowed/default masks) and at build time by `patchkit` pack and
    `module:check` (refuse a module whose `[fx]` routes the target offers none of) and by `devgen`.
-2. **Loader** (`std` only, `chain/load.rs`): reads the `[chain]` table of a device TOML into `Chain`; used by `patchkit gen` and by tests. The
+2. **Loader** (`std` only, `chain/load.rs`): reads a chain file (`from_chain_toml`; a file without `[chain]` is an error) into `Chain`; used by `patchkit gen` and by tests. The
    device-side crate never parses TOML: it links the generated const table (phase 1 picks fixed arrays, max 8 stages/8 sites/4 buses).
 
 TS side gets generated data only (JSON/TS from the loader), not a port of the Planner: a TS test that needs a placement calls the rig, which is
@@ -232,6 +233,6 @@ loader reject a Track site on the wrong bus, so cutting it loses that check].
 5. Anchors are declared only when used; a `[chain]` table lists only sites that work, so a missing site means "not here".
 6. `[chain.slots]` replaces `fx_slots`/`send_slots` in P4.
 7. SHARC asm keeps buses and addresses; only counts and route numbers are generated into it.
-8. A stage reads a short fixed-size list of buses, checked in `Chain::build` (each bus read was written by an earlier stage), so the DT2 and DN2 `master` can read the track buses and the return; it lands with the device model ([extensible architecture](extensible-architecture.md), PR 3b). Whether the Syntakt `main` reads anything besides `mix` is [open]. (Em, 2026-12-16)
-9. Registries own identity, the chain owns placement. A service registry (`MachineRegistry`, `ShapeRegistry`) says what a member is and which firmware number it has, loaded or not; the chain says where in the audio it can go on this device and is fixed after `Chain::build`; the runtime says whether it is loaded and is the one registration path (the `Records` trait). Nothing registers through the chain. A module kind that processes audio may later name its stage and ask the chain whether the device has it, only when a second kind needs a placement choice (today only fx does; likely triggers: filter machines, a per-track insert). The one statement is in [domain-model](../design/domain-model.md#registries-own-identity-the-chain-owns-placement), decision 27. (Em, 2026-12-16)
+8. A stage reads a short fixed-size list of buses, checked in `Chain::build` (each bus read was written by an earlier stage), so the DT2 and DN2 `master` can read the track buses and the return; it lands when something reads it. Whether the Syntakt `main` reads anything besides `mix` is [open]. (Em, 2026-12-16)
+9. Registries own identity, the chain owns placement. A service registry (`MachineRegistry`, `ShapeRegistry`) says what a member is and which firmware number it has, loaded or not; the chain says where in the audio it can go on this device and is fixed after `Chain::build`; the runtime says whether it is loaded and is the one registration path (the `Records` trait). Nothing registers through the chain. A module kind that processes audio may later name its stage and ask the chain whether the device has it, only when a second kind needs a placement choice (today only fx does; likely triggers: filter machines, a per-track insert). (Em, 2026-12-16)
 10. The smaller F5 data change. Beside decision 8, attach points move inside their stage (`attach = { route, anchor, ... }`, section 2b); the bus of an attach point defaults to the bus its stage writes. Out of scope until a per-track insert is built: finer modelling of the signal path, a generated diagram, any graph type. The format stays TOML and addresses stay in `ports/`. (Em, 2026-12-16)

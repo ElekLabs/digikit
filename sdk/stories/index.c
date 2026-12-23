@@ -1,14 +1,16 @@
-/* The stories of the host runner in one list (story.h): the contract stories (contracts.c), then every other story file's list, which is added here. */
+/* The stories of the host runner in one list (story.h): the contract stories of each section (<tier>/contracts.c), then every other story file's list, which is added here. */
 #include "stories.h"
 
-enum { DK_STORY_MAX = 256 };
+enum { DK_STORY_MAX = 512 };
 
 const dk_story *dk_story_list(unsigned *count)
 {
     static dk_story all[DK_STORY_MAX];
     static unsigned n;
     if (!n) {
-        const dk_story *(*const lists[])(unsigned *) = {
+        static const dk_stories_list lists[] = {
+            dk_stories_components_contracts,
+            dk_stories_widgets_contracts,
             dk_stories_text,
             dk_stories_widgets_encoder,
             dk_stories_widgets_level,
@@ -50,19 +52,18 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_layout_text_fit,
             dk_stories_layout_row_columns,
             dk_stories_layout_browser_window,
+            dk_stories_scenarios_demo_machine,
+            dk_stories_scenarios_demo_fx,
             dk_stories_scenarios_menu_current,
             dk_stories_scenarios_menu_proposed,
+            dk_stories_scenarios_browser,
+            dk_stories_scenarios_cells_peek,
+            dk_stories_scenarios_cells_pages,
+            dk_stories_scenarios_panel,
+            dk_stories_scenarios_track_toggle,
+            dk_stories_scenarios_info_page,
         };
-        unsigned c;
-        const dk_story *contracts = dk_story_contracts(&c);
-        for (unsigned j = 0; j < c && n < DK_STORY_MAX; j++)
-            all[n++] = contracts[j];
-        for (unsigned i = 0; i < sizeof lists / sizeof lists[0]; i++) {
-            unsigned k;
-            const dk_story *s = lists[i](&k);
-            for (unsigned j = 0; j < k && n < DK_STORY_MAX; j++)
-                all[n++] = s[j];
-        }
+        n = dk_stories_gather(lists, sizeof lists / sizeof lists[0], all, DK_STORY_MAX);
     }
     *count = n;
     return all;

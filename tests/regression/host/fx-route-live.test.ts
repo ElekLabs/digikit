@@ -127,8 +127,15 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
     // The card is built in a work directory that is gone afterwards: read what the build is given when it runs.
     const seeds: { modules: string[]; contents: string[]; selection: string }[] = [];
     const settings: unknown[] = [];
+    let built: string | undefined;
     fake.exec.mockImplementation(async (_binary: string, args: string[]) => {
+      // the verification of the built card: `store ls IMAGE --cat PATH` answers the file of the seed the build was given
+      if (args[0] === 'store') {
+        const stored = args[args.indexOf('--cat') + 1]!;
+        return { stdout: fs.readFileSync(path.join(built!, 'digikit', stored)), stderr: '' };
+      }
       const seed = args[1]!;
+      built = seed;
       seeds.push({
         modules: fs.readdirSync(path.join(seed, 'digikit/modules')),
         contents: fs
@@ -158,7 +165,13 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
           presets,
           requireAudible: false,
         })
-      : withRouteFxSession('dt2', 'host route', { image, initial: 'dry', presets, requireAudible: false });
+      : withRouteFxSession('dt2', 'host route', {
+          image,
+          modules: ids.map((id) => `test/${id}`),
+          initial: 'dry',
+          presets,
+          requireAudible: false,
+        });
     const [opts, lifecycle] = fake.fixture.mock.calls[0]!;
     try {
       await opts.env();

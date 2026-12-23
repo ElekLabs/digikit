@@ -549,6 +549,10 @@ pub struct Emulator {
     dsp_wire_extra: usize,
     /// Where those windows sit in the DSP's memory (`set_dsp_window_bases`); `None` until then.
     dsp_window_bases: Option<periph::dsp_shadow::WindowBases>,
+    /// `[adapter.peer_audio]`: the mailbox geometry the link model answers from (`use_peer_link_model`).
+    peer_wire: Option<device_profile::PeerWireProfile>,
+    /// `DIGI_PEER_WIRE_LOG`: the exchanges of a running peer CPU's mailbox (`record_peer_wire`).
+    peer_wire_log: Option<crate::peer_wire_log::PeerWireLog>,
     peer_started: bool,
     peer_clock: u64,
     peer_pin_edges: u64,
@@ -1088,6 +1092,8 @@ impl Emulator {
             dsp_window_bases: None,
             peer_cpu: (device.peer == Some(device_profile::PeerModel::Coldfire))
                 .then(|| Box::new(machine::peer_cpu::PeerCpu::new())),
+            peer_wire: device.peer_wire,
+            peer_wire_log: None,
             peer_started: false,
             peer_clock: 0,
             peer_pin_edges: 0,
@@ -1122,6 +1128,8 @@ impl Emulator {
         while iterations < budget && self.error.is_none() {
             if self.peer_cpu.is_some() {
                 self.run_peer();
+            } else {
+                self.run_frame_clock();
             }
             if ACCELERATE_RAM_CLEAR
                 && self
@@ -1366,6 +1374,53 @@ impl Emulator {
         self.bus.board.use_peer_responder();
     }
 
+    /// The responder with the audio frame clock (`dsp: 'zero'` on a peer-CPU device): MAIN's frame interrupt, the vector 191 tick and the
+    /// block counter run; no peer program, no peer audio, and the mailbox stays unanswered (the runtime's peer link stays offline). Call on a
+    /// fresh runtime, before it runs or restores a state.
+    pub fn use_peer_responder_with_frames(&mut self) {
+        self.use_peer_responder();
+        self.bus.board.use_peer_responder_with_frames();
+        if let Some(time) = self.bus.board.time_mut() {
+            time.set_forced_191(true);
+        }
+    }
+
+    /// The responder with frames that also answers the mailbox as the peer's receiver does (`dsp: 'link'` on a peer-CPU device;
+    /// `periph::peer_wire`). Call on a fresh runtime, before it runs or restores a state.
+    pub fn use_peer_link_model(&mut self) -> Result<(), String> {
+        let wire = self
+            .peer_wire
+            .ok_or("this device's file has no [adapter.peer_audio]: no peer link model")?;
+        self.use_peer_responder_with_frames();
+        self.bus.board.use_peer_wire_model(
+            periph::peer_wire::PeerWireModel::new(periph::peer_wire::Geometry {
+                tracks: wire.digital_tracks,
+                voice_types: wire.voice_types,
+                voice_stride: wire.voice_stride,
+                voice_code_bytes: wire.voice_code_bytes,
+                pool_entries: wire.pool_entries,
+                heap_bytes: wire.heap_bytes,
+            }),
+            wire.peer_mailbox,
+        );
+        Ok(())
+    }
+
+    /// Write the exchanges of the running peer CPU's mailbox to `path` (`DIGI_PEER_WIRE_LOG`), for the link model's replay test.
+    pub fn record_peer_wire(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let wire = self
+            .peer_wire
+            .ok_or("this device's file has no [adapter.peer_audio]")?;
+        if self.peer_cpu.is_none() {
+            return Err("recording the peer's mailbox needs the peer program (no stand-in)".into());
+        }
+        self.peer_wire_log = Some(crate::peer_wire_log::PeerWireLog::create(
+            path,
+            wire.peer_mailbox,
+        )?);
+        Ok(())
+    }
+
     /// Whether this device's audio comes from its peer CPU (`[emulator.peer_audio]` with a running peer core).
     pub fn has_peer_audio(&self) -> bool {
         self.peer_audio.is_some() && self.peer_cpu.is_some()
@@ -1432,6 +1487,20 @@ impl Emulator {
             .unwrap_or(0)
     }
 
+    /// The responder with frames: the frame source alone (no peer program to run).
+    fn run_frame_clock(&mut self) {
+        if !self.bus.board.peer().is_some_and(|m| m.frame_clock()) {
+            return;
+        }
+        if let Some(now) = self.cpu.icount.checked_add(self.softfloat.counts.calls())
+            && let Some(m) = self.bus.board.peer_mut()
+            && m.frame_source(now)
+            && let Err(error) = self.bus.board.run_peer_wire_model()
+        {
+            self.set_error(error);
+        }
+    }
+
     /// Runs the peer CPU up to MAIN's current tick: first the doorbell edges MAIN made (the first one after the program arrived is what the
     /// stage-1 loader waits for; later ones are DTIM0 capture events, the frame tick), then the instructions MAIN ran since the last slice.
     /// The peer's output pin changes become IRQ4 for MAIN.
@@ -1489,7 +1558,13 @@ impl Emulator {
         self.peer_clock = now;
         #[cfg(not(target_arch = "wasm32"))]
         let started = std::time::Instant::now();
+        if let Some(log) = self.peer_wire_log.as_mut() {
+            log.before(board);
+        }
         let ran = if n != 0 { peer.run(board, n) } else { Ok(()) };
+        if let Some(log) = self.peer_wire_log.as_mut() {
+            log.after(board);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.peer_wall_ns += started.elapsed().as_nanos() as u64;
@@ -2461,11 +2536,7 @@ impl Emulator {
             (a, b) => a.or(b),
         };
         // A running peer CPU has its own events: the audio frame and the replies. Idle time never skips past one.
-        let peer_deadline = self
-            .peer_cpu
-            .is_some()
-            .then(|| self.bus.board.peer().and_then(|m| m.next_deadline(now)))
-            .flatten();
+        let peer_deadline = self.bus.board.peer().and_then(|m| m.next_deadline(now));
         let deadline = earliest(deadline, peer_deadline);
         // Instructions to skip. The counting loop has no yield pass (it never
         // had one while interpreted) and skips whole passes of two.
@@ -3093,8 +3164,8 @@ impl Emulator {
                 return;
             }
         }
-        if watched && self.midi.usb.enabled {
-            self.observe_usb_tx(pc);
+        if watched {
+            self.observe_executing(pc);
         }
         self.bus.clear();
         self.bus.current_pc = pc;
@@ -3209,9 +3280,14 @@ impl Emulator {
         }
     }
 
-    fn observe_marks(&mut self, pc: u32) {
+    /// The guest is about to execute the instruction at `pc`: the one place for what counts an execution, run after the step's
+    /// interrupt deliveries. The top of the step (`observe_marks`) cannot count it: an interrupt that takes the step over makes the task
+    /// resume at the same PC, and the arrival would be seen twice (finding 139). A host hook that replaces the instruction (the flash
+    /// and soft-float calls, below this) is counted here as before; a host call injected at the PC (`host_observers`) returns earlier
+    /// and is counted when the instruction runs.
+    fn observe_executing(&mut self, pc: u32) {
         if self.midi.usb.enabled {
-            self.observe_usb(pc);
+            self.observe_usb_tx(pc);
         }
         if !self.spans.is_empty() {
             self.spans.observe(pc, self.cpu.icount);
@@ -3237,6 +3313,12 @@ impl Emulator {
             let entry = self.probe_rets.entry((pc, ret, arg)).or_insert((0, 0));
             entry.0 += 1;
             entry.1 = self.cpu.icount;
+        }
+    }
+
+    fn observe_marks(&mut self, pc: u32) {
+        if self.midi.usb.enabled {
+            self.observe_usb(pc);
         }
         if pc == self.task_create {
             self.task_create_hits += 1;
@@ -6856,14 +6938,10 @@ mod tests {
         assert!(plain.accesses.is_empty());
     }
 
-    /// A send is recorded when its first instruction executes, not when the PC arrives: an interrupt that takes the step over (the peer's
-    /// frame, the USB hand-over) makes the task resume at the same PC later, and the arrival used to be seen twice (finding 139).
-    #[test]
-    fn a_transmit_call_that_an_interrupt_preempts_is_recorded_once() {
+    /// A guest function at `base` (`bra.s *`) and a queued USB hand-over whose interrupt takes the step at `base` over. `None` without firmware.
+    fn usb_preempt_rig() -> Option<(Emulator, u32)> {
         // a device with a peer CPU: its constructor sets the clock rate the other tests of that device read
-        let Some(syx) = peer_cpu_firmware() else {
-            return;
-        };
+        let syx = peer_cpu_firmware()?;
         let mut emu = Emulator::new(&syx, None).unwrap();
         let base = 0x47e8_b000u32;
         emu.bus.board.map_zeroed_ram_page(base & !0xf_ffff).unwrap();
@@ -6883,13 +6961,25 @@ mod tests {
             .usb
             .queue
             .push_back(crate::midi::UsbItem::Midi(vec![0xf0, 0xf7]));
-        emu.rebuild_watch();
-        let arrive = |emu: &mut Emulator| {
-            emu.cpu.pc = base;
-            emu.cpu.sr = 0x2000;
-            emu.cpu.a[7] = base + 0x800;
+        Some((emu, base))
+    }
+
+    /// The task arrives at `base` (or resumes there) with the call frame on its stack.
+    fn arrive_at(emu: &mut Emulator, base: u32) {
+        emu.cpu.pc = base;
+        emu.cpu.sr = 0x2000;
+        emu.cpu.a[7] = base + 0x800;
+    }
+
+    /// A send is recorded when its first instruction executes, not when the PC arrives: an interrupt that takes the step over (the peer's
+    /// frame, the USB hand-over) makes the task resume at the same PC later, and the arrival used to be seen twice (finding 139).
+    #[test]
+    fn a_transmit_call_that_an_interrupt_preempts_is_recorded_once() {
+        let Some((mut emu, base)) = usb_preempt_rig() else {
+            return;
         };
-        arrive(&mut emu);
+        emu.rebuild_watch();
+        arrive_at(&mut emu, base);
         emu.step_once();
         assert!(
             emu.midi.usb.active.is_some(),
@@ -6898,10 +6988,52 @@ mod tests {
         assert!(emu.take_usb_out().is_empty(), "nothing executed yet");
         // the task resumes at the same PC
         emu.midi.usb.active = None;
-        arrive(&mut emu);
+        arrive_at(&mut emu, base);
         emu.step_once();
         assert_eq!(emu.error, None);
         assert_eq!(emu.take_usb_out(), [0xf0, 0x7d, 0xf7]);
+    }
+
+    /// The PC probe, the hit counters (with their return records) and the spans count an arrival when its instruction executes, like the
+    /// transmit capture: the step that an interrupt takes over counts nothing, the resumed one counts once (finding 139).
+    #[test]
+    fn a_probed_instruction_that_an_interrupt_preempts_is_counted_once() {
+        let Some((mut emu, base)) = usb_preempt_rig() else {
+            return;
+        };
+        emu.probe_pcs(&[base]);
+        emu.add_span("preempted", base, base + 2);
+        emu.set_pc_probe(&crate::pcprobe::PcProbeSpec {
+            task_ptr: None,
+            keep: 8,
+            probes: vec![crate::pcprobe::ProbeSpec {
+                pc: base,
+                label: "entry".into(),
+                words: Vec::new(),
+                stack: 0,
+                frame: false,
+            }],
+        });
+        let counts = |emu: &Emulator| {
+            let probe = emu.pc_probe_report()["probes"][0]["count"].as_u64();
+            let rets: u64 = emu.probe_rets().iter().map(|(_, v)| v.0).sum();
+            (
+                emu.probe_hits(),
+                rets,
+                probe,
+                emu.spans_report(1, 1.0)[0]["nested"].as_u64(),
+            )
+        };
+        arrive_at(&mut emu, base);
+        emu.step_once();
+        assert!(emu.midi.usb.active.is_some(), "the interrupt took the step");
+        assert_eq!(counts(&emu), (vec![(base, 0)], 0, Some(0), Some(0)));
+        // the task resumes at the same PC and the instruction runs
+        emu.midi.usb.active = None;
+        arrive_at(&mut emu, base);
+        emu.step_once();
+        assert_eq!(emu.error, None);
+        assert_eq!(counts(&emu), (vec![(base, 1)], 1, Some(1), Some(0)));
     }
 
     #[test]

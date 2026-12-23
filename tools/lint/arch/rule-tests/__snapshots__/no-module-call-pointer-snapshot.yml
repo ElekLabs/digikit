@@ -1,0 +1,22 @@
+id: no-module-call-pointer
+snapshots:
+  "let f: LoadFn = core::mem::transmute::<usize, LoadFn>(word as usize);\n":
+    labels:
+      - source: core::mem::transmute::<usize, LoadFn>(word as usize)
+        style: primary
+        start: 16
+        end: 68
+      - source: core::mem::transmute::<usize, LoadFn>
+        style: secondary
+        start: 16
+        end: 53
+  "let f: fn() = transmute(addr);\n":
+    labels:
+      - source: transmute(addr)
+        style: primary
+        start: 14
+        end: 29
+      - source: transmute
+        style: secondary
+        start: 14
+        end: 23

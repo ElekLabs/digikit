@@ -1,0 +1,11 @@
+id: no-static-mut
+valid:
+  - |
+    static LIMIT: u32 = 7;
+  - |
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+invalid:
+  - |
+    static mut STATE: u32 = 0;
+  - |
+    pub static mut TABLE: [u8; 4] = [0; 4];

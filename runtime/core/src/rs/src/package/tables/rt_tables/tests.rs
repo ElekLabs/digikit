@@ -1,13 +1,13 @@
 //! The tables of the run over the real writer and `RealCore`'s verbs, in RAM mapped into the host's device address space: the handle only inside a start, a row in memory,
 //! the vacate of a module and of a service, and the sweep.
 use super::*;
-use crate::fake_platform::address_map::AddressMap;
 use crate::package::core_api::REAL_CORE;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::package::PackageId;
 use dkrt_sdk::{E_CONTEXT, E_MISSING};
 use dkrt_tables::{Quiet, Readers};
+use dkrt_test_support::address_map::AddressMap;
 use std::boxed::Box;
 
 pub(crate) const NAME: u32 = 0x7069_6e67;

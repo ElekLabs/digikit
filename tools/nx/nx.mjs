@@ -1,21 +1,26 @@
 // The one launcher for Nx (`pnpm nx:pilot`): one CPU budget, one priority. The build lock is taken per task (tools/nx/bench-lock.mjs), not here.
 // Nx has no per-kind limits, so the per-target counts (Vitest workers, emulators, cargo jobs)
 // come from this budget and reach the targets through environment variables.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  LAUNCHER_NICE,
   MODE_CORES,
   NARROW_RUN,
   benchHolders,
   budget,
+  emulatorBudget,
+  heavyJobShare,
   idleCores,
   jobShare,
   nextestThreads,
+  niceCommand,
   reserve,
   workCores,
 } from './resources.mjs';
 import { benchlockCommand, isHeavyRun } from './bench-lock.mjs';
+import { hasUnboundedHeavyTask, parseGraph } from './heavy-tasks.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
 
@@ -100,6 +105,32 @@ function targetsOf(args) {
   return [];
 }
 
+// The arguments of the graph query: `--graph=stdout` goes before the first `--`, as what follows it is forwarded to the tasks.
+export function graphArgs(args) {
+  const split = args.indexOf('--');
+  const at = split < 0 ? args.length : split;
+  return [...args.slice(0, at), '--graph=stdout', ...args.slice(at)];
+}
+
+// Whether a run (whose targets are heavy by name) takes the heavy slot: the task graph of the run's own arguments holds a heavy task
+// that no emulator slot bounds (tools/nx/heavy-tasks.mjs). A run with no task takes none. A failed call or unreadable output
+// takes the slot, with one line on `warn`.
+export function needsHeavySlot(args, run, warn = () => {}) {
+  try {
+    return hasUnboundedHeavyTask(parseGraph(run(graphArgs(args))));
+  } catch (error) {
+    warn(`nx: heavy-run graph unavailable, taking the slot: ${String(error.message).trim().split('\n')[0]}`);
+    return true;
+  }
+}
+
+const queryNx = (env) => (query) => {
+  const [file, ...argv] = niceCommand(LAUNCHER_NICE, ['pnpm', 'exec', 'nx', ...query]);
+  const done = spawnSync(file, argv, { env, encoding: 'utf8', maxBuffer: 1 << 30 });
+  if (done.status !== 0) throw new Error(done.stderr);
+  return done.stdout;
+};
+
 // Plain launcher runs read and write the shared remote cache when its server already answers; they
 // never start it. `remote-cache.mjs exec` (the gate) sets the Nx variables first and wins.
 export function usesRemote(args, env) {
@@ -156,8 +187,10 @@ async function main() {
     process.exit(2);
   }
   let b;
+  let emulators;
   try {
     b = budget(workCores(), process.env.DIGI_BUDGET);
+    emulators = emulatorBudget(workCores(), process.env.DIGI_BUDGET);
   } catch (error) {
     console.error(`nx: ${error.message}`);
     process.exit(2);
@@ -175,9 +208,21 @@ async function main() {
   env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || String(b.nxTasks);
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
-  // One heavy run's share of the cores, from the holders of the shared benchlock now (resources.mjs jobShare).
+  // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
+  // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before. The command prefix
+  // that takes the slot, or undefined when the run takes none (also with BENCHLOCK=0).
+  // A nested launcher (DIGI_HEAVY_HOLDER set) runs under a slot already held: no graph call.
+  const heavyByName = runsTasks(args) && isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args));
+  const heavyPrefix =
+    heavyByName && !process.env.DIGI_HEAVY_HOLDER && needsHeavySlot(args, queryNx(env), console.error)
+      ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), [], process.env)
+      : undefined;
+  // One run's share of the cores: a run heavy by its target names divides by the heavy-run slots (resources.mjs heavyJobShare),
+  // whether or not it takes the slot; any other run by the holders of the shared benchlock now (jobShare).
   const lockPath = process.env.BENCHLOCK_PATH || `${cwd}/out/.benchlock`;
-  const share = jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
+  const share = heavyByName
+    ? heavyJobShare(b.budget)
+    : jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
   env.CARGO_BUILD_JOBS ??= String(share);
   try {
     if (env.NEXTEST_TEST_THREADS === undefined) {
@@ -200,7 +245,7 @@ async function main() {
 
   let command = ['pnpm', 'exec', 'nx', ...args];
   if (runsTasks(args)) {
-    command = [...(process.platform === 'win32' ? [] : ['nice', '-n', '10']), ...command];
+    command = niceCommand(LAUNCHER_NICE, command);
     const remote = usesRemote(args, env);
     if (remote)
       command = [
@@ -213,14 +258,9 @@ async function main() {
         '--',
         ...command,
       ];
-    // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
-    // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before.
-    const heavy = isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args))
-      ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), command, process.env)
-      : undefined;
-    if (heavy) command = heavy;
+    if (heavyPrefix) command = [...heavyPrefix, ...command];
     console.error(
-      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
+      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${emulators.tasks} emulators on ${emulators.budget} cores (at most ${Math.floor(emulators.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );
   }
   const compact = compactArgs(args, process.env);

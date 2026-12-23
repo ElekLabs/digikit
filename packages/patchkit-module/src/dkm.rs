@@ -289,6 +289,7 @@ fn table_with_needs(
     labels: &[dkheader::Label],
     uses: &[dkheader::Claim],
     shortcuts: &ModuleShortcuts,
+    identity: Option<dkheader::Identity>,
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
@@ -410,11 +411,9 @@ fn table_with_needs(
             bytes: p.body.len() as u32,
         })
         .collect();
-    let (actions, key_bindings) = shortcuts.items()?;
     let t = Table {
-        actions: &actions,
-        key_bindings: &key_bindings,
         payloads: &places,
+        identity,
         provides: &provided,
         needs: &needs,
         platform_needs: &platform_needs,
@@ -463,6 +462,8 @@ pub struct Options {
     pub service: Option<Provided>,
     /// The bodies the file carries for services (`[[object]] payload = ...`): behind the image, with a `PAYLOADS` item each and a hard need on the owner.
     pub payloads: Vec<crate::module::PayloadBody>,
+    /// What a content module is (`[module]` of its `module.toml`): the `IDENTITY` entry. `None` for a service file and for a module the manifest gives none (a framework).
+    pub identity: Option<dkheader::Identity>,
 }
 
 /// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
@@ -888,7 +889,7 @@ fn pack_inner(
             return Err(err!("relocation at {off:#x} is past the image"));
         }
         if let Some(i) = imports.iter().position(|n| *n == r.symbol) {
-            relocs.push((off as u32, 1 << 24 | i as u32));
+            relocs.push((off as u32, reloc_kind(Some(i))));
         } else if r.rtype == "cf.32" {
             relocs.push((off as u32, 0));
         }
@@ -956,7 +957,7 @@ fn pack_inner(
     }
 
     // the header table: the packer's uses and keys (none: a module that keeps nothing) and the needs of the imports the module links
-    let (provides, svc_exports, svc_hooks, svc_slots, svc_kinds) = match &o.service {
+    let (provides, mut exports, svc_hooks, svc_slots, svc_kinds) = match &o.service {
         None => (vec![], vec![], vec![], vec![], vec![]),
         Some(s) => {
             let mut hk: Vec<dkheader::Pair> = vec![];
@@ -1096,6 +1097,14 @@ fn pack_inner(
             )
         }
     };
+    // the shortcut tables of a content module are ordinary exports (a service declares none), found by hash like any other
+    exports.extend(
+        shortcuts
+            .exports()
+            .iter()
+            .map(|&(a, b)| dkheader::Pair { a, b }),
+    );
+    exports.sort_by_key(|p| p.a);
     let callback_order = o.service.as_ref().and_then(|s| {
         s.callback_order.map(|b| dkheader::Pair {
             a: dkheader::name_hash(&s.service),
@@ -1103,25 +1112,23 @@ fn pack_inner(
         })
     });
     let registration_floor = RegistrationFloor {
-        query_export: svc_exports
-            .iter()
-            .any(|e| e.b & dkheader::EXPORT_QUERY != 0),
+        query_export: exports.iter().any(|e| e.b & dkheader::EXPORT_QUERY != 0),
         registers_service: !local.owners.is_empty()
             || callback_order.is_some()
-            || svc_exports
-                .iter()
-                .any(|e| e.b & dkheader::EXPORT_BOUND != 0),
+            || exports.iter().any(|e| e.b & dkheader::EXPORT_BOUND != 0),
         processor_part: obj
             .sections
             .iter()
             .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
+        module_exports: o.service.is_none() && !exports.is_empty(),
+        module_identity: o.identity.is_some(),
     }
     .runtime();
     let table = table_with_needs(
         reg,
         &imports,
         &provides,
-        &svc_exports,
+        &exports,
         &svc_hooks,
         &svc_slots,
         &svc_kinds,
@@ -1133,16 +1140,16 @@ fn pack_inner(
         o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
         o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
         &shortcuts,
+        o.identity,
     )?;
-    if registration_floor != 0 && table.len() > dkheader::table::BOOT_TABLE_MAX {
+    // the boot planner captures the table of every package up to that size: a module with a larger table would not load
+    if table.len() > dkheader::table::BOOT_TABLE_MAX {
         return Err(err!(
-            "service registration needs a {}-byte header table, over the boot planner's {}-byte limit",
+            "the header table is {} bytes, over the boot planner's {}-byte limit: declare fewer exports, needs or claims",
             table.len(),
             dkheader::table::BOOT_TABLE_MAX
         ));
     }
-    // the boot planner captures the table of every package up to that size: a module whose actions and key bindings grow it past it would not load
-    shortcuts.check_table_bytes(table.len())?;
     emit(&EmitParts {
         name: &o.name,
         version: o.version,
@@ -1196,6 +1203,11 @@ pub struct EmitParts<'a> {
     /// The payload bodies, in the order of the table's `PAYLOADS` items: each is placed behind the image, at a multiple of 4, and its offset is written in the table.
     pub payloads: &'a [crate::module::PayloadBody],
     pub max_file: usize,
+}
+
+/// The kind word of a relocation: 0 is base-relative, `1 << 24 | n` the import `n`.
+fn reloc_kind(import: Option<usize>) -> u32 {
+    import.map_or(0, |i| 1 << 24 | i as u32)
 }
 
 /// The file layout: header, imports, relocations, header table, DSP section, image, the payload bodies (each aligned to 4), with the file hash. 0x3c..0x40 stay zero.
@@ -1307,6 +1319,14 @@ pub struct Dkm {
 }
 
 impl Dkm {
+    /// The relocations as `(image offset, kind word)`, the form `ImageReader` and the file take.
+    pub fn reloc_words(&self) -> Vec<(u32, u32)> {
+        self.relocs
+            .iter()
+            .map(|(at, import)| (*at, reloc_kind(*import)))
+            .collect()
+    }
+
     /// The size breakdown of a file of `total` bytes: `<total> bytes (image <n>, bss <n>, reloc <n>, import <n>, registry <n>, dsp <n>)`.
     /// The file is the 0xa0-byte header, the import and reloc tables, the registry, the DSP section and the image, in
     /// that order, with padding to 16 before the DSP section and the image. So `total` = header + padding (under 32) + image + reloc
@@ -1504,6 +1524,7 @@ pub(crate) mod tests {
     fn opts() -> Options {
         Options {
             payloads: vec![],
+            identity: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,
@@ -1678,6 +1699,27 @@ pub(crate) mod tests {
                 .payload_count(),
             0
         );
+    }
+
+    #[test]
+    fn a_packed_module_carries_its_identity_in_the_header_and_its_version_in_the_header_word() {
+        use dkheader::{Identity, PackageHeader, category, module_type};
+        let id = Identity::new(module_type::FX, category::FX, "fadedlimes").unwrap();
+        let o = Options {
+            identity: Some(id),
+            version: 0x0001_0203,
+            ..opts()
+        };
+        let f = pack(&object(), &o).unwrap();
+        let d = Dkm::parse(&f).unwrap();
+        let k = PackageHeader::parse(&d.register).unwrap();
+        assert_eq!(k.identity(), Some(id));
+        assert_eq!(get(&f, H_VERSION), 0x0001_0203);
+        // a module packed with none (a service file, a framework) has no entry
+        let plain = pack(&object(), &opts()).unwrap();
+        let d = Dkm::parse(&plain).unwrap();
+        let k = PackageHeader::parse(&d.register).unwrap();
+        assert_eq!(k.identity(), None);
     }
 
     #[test]

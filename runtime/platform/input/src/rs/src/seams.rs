@@ -1,8 +1,11 @@
 //! The C seams over the one KeyCapture of the image: `key_walk` for `key-walk.s`, the rest through the info table (`keys_info.rs`) for core/ui and the services.
 
-use crate::image::{key_capture_state, key_slots};
+use crate::image::{key_capture_state, key_dropped, key_slots};
 use core::ffi::c_void;
-use dkrt_input_keys::{KeyWalk, PanelCode, RouteFn, SubscribeError, Subscriber, ViewCookie};
+use dkrt_sdk::logk;
+use dkrt_input_keys::{
+    KeyFlags, KeyWalk, PanelCode, RouteFn, SubscribeError, Subscriber, ViewCookie,
+};
 
 /// `key_subscribe` result codes: the slot, or one of these.
 const KEYS_FULL: i32 = -1;
@@ -68,4 +71,35 @@ pub extern "C" fn key_unwind(cookie: u32, call: u32) {
     key_capture_state
         .get()
         .unwind(ViewCookie::from_raw(cookie), call != 0);
+}
+
+extern "C" {
+    /// The runtime's log call, which the image link resolves by name (the same symbol core/ui's C code calls).
+    fn dk_log_event(kind: u32, flags: u32, args: *const u32);
+}
+
+/// The decoder dropped the release of key `code` (`key-release.s`, in the panel interrupt): the record to push on the UI queue, or null when every slot is in use (counted lost).
+#[no_mangle]
+pub extern "C" fn key_dropped_post(code: u32, flags: u32, time: u32) -> *const c_void {
+    key_dropped
+        .post(code, flags, time)
+        .unwrap_or(core::ptr::null())
+}
+
+/// The consumer that the platform's UI loop calls for every record of the type 0x80 it pops (the registry `ui_record_consumers` of core/platform, filled by this module): the release
+/// the record holds is delivered to the subscribers and the capture. A record that is not one of ours is ignored.
+///
+/// # Safety
+/// `record` is the item the UI loop popped.
+#[no_mangle]
+pub unsafe extern "C" fn key_dropped_take(record: *const c_void) {
+    if let Some(lost) = key_dropped.first_loss() {
+        // the store was full at least once: logged here, in the UI task, once (the interrupt that lost the release cannot log)
+        let args = [lost, 0, 0, 0, 0];
+        dk_log_event(logk::DROPPED_RELEASE_LOST as u32, u32::from(logk::F_KEEP), args.as_ptr());
+    }
+    if let Some(dropped) = key_dropped.take(record) {
+        KeyWalk::new(key_capture_state.get(), key_slots.get())
+            .deliver_dropped(PanelCode::new(dropped.code), KeyFlags::new(dropped.flags));
+    }
 }

@@ -8,6 +8,7 @@
 //!
 //! Only in the `package-image` build: the resident object has its own `dkrt_*` symbols, and the host tests link no C.
 
+use crate::package::resident::arena;
 use crate::package::resident::exports as table;
 use crate::package::{capacity, imports, reload, scan};
 use dkrt_abi::dev_addr::DevAddr;
@@ -84,7 +85,7 @@ macro_rules! ui_import {
         #[no_mangle]
         pub unsafe extern "C" fn $name($($a: $t),*) $(-> $r)? {
             let addr = imports::import_addr(concat!(stringify!($name), "\0").as_ptr());
-            let f: unsafe extern "C" fn($($t),*) $(-> $r)? = core::mem::transmute(DevAddr::new(addr).ptr::<()>());
+            let f: unsafe extern "C" fn($($t),*) $(-> $r)? = dkrt_abi::dev_fn!(addr);
             f($($a),*)
         }
     )*};
@@ -104,4 +105,23 @@ ui_import! {
     dk_ui_menu_add_action: fn(m: *mut u8, text: *const u8, run: Option<UiActionFn>, arg: *mut u8, value: i32);
     dk_ui_menu_add_submenu: fn(m: *mut u8, text: *const u8, sub: *mut u8);
     dk_ui_menu_check: fn(list: *mut u8, row: i32, on: i32);
+    dk_ui_view_open: fn(ui: *mut u8, desc: *const u8) -> *mut u8;
+    dk_ui_view_close: fn(view: *mut u8);
 }
+
+/// `dk_time_blocks` for the SDK's components (the scrolling text reads the block clock): the resident core's counter, 0 without one.
+#[no_mangle]
+pub unsafe extern "C" fn dk_time_blocks() -> u32 {
+    table::blocks()
+}
+
+/// The memory of the browser view and its model (`dkm_*`, `runtime/apps/digikit-menu/src/dkm_browser.h`): blocks of the module arena.
+unsafe fn arena_alloc(n: u32) -> *mut u8 {
+    arena::alloc(n).ptr::<u8>()
+}
+
+unsafe fn arena_free(p: *mut u8) {
+    arena::free(DevAddr::of_ptr(p));
+}
+
+dkrt_menu_list::export_c_api!(alloc: arena_alloc, free: arena_free);

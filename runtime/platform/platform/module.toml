@@ -7,7 +7,7 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The firmware hooks of the digikit runtime (UI loop, main-OS task entry, MIDI receive) and the exception hook install: the L1 adapter under the runtime's Platform interface"
+summary = "The firmware hooks of the digikit runtime (UI loop, main-OS task entry, MIDI receive, operator new's exit) and the exception hook install: the L1 adapter under the runtime's Platform interface"
 requires = ["core/expansion"]
 conflicts = []
 ports = ["dt2-1.17", "dn2-1.11", "dn2-1.12", "st-1.42"]
@@ -37,11 +37,14 @@ fw_queue_pop = "cf.rtos.fn.queue_pop"
 dkrt_boot_next = "hook.cf.rtos.site.main_os_task.tail"
 dkrt_midi_next = "hook.cf.midi.site.rx.tail"
 dkrt_midi_ret = "hook.cf.midi.site.rx.return"
+dkrt_new_next = "hook.cf.mem.site.new.exit.tail"
 exc_hook_lit = "cf.rtos.site.exc_hook_lit"
+ui_consumer_rows = "ui_record_consumers.rows"
+ui_consumer_count = "ui_record_consumers.count"
 
 # The call at the top of the UI task's event loop that pops the next event from the UI queue
-# (`pea queue; jsr pop; addq.l #4,sp; moveq #0x29,d1; ...`) goes to the trampoline, which runs the runtime's tick and
-# continues in the stock pop.
+# (`pea queue; jsr pop; addq.l #4,sp; moveq #0x29,d1; ...`) goes to the trampoline, which runs the runtime's tick, pops, and hands
+# every event of the type 0x80 (which the firmware skips) to the consumer of the registry below before it returns the next one.
 [[op]]
 op = "hook"
 hook = "cf.view.hook.ui_loop"
@@ -49,6 +52,19 @@ to = "dkrt_loop_hook"
 
 [[claim]]
 resource = "cf.view.site.ui_loop"
+
+# The consumer seam of the UI loop (docs/plans/shortcuts.md 8.5b): the registry has at most one row, the function `void f(const void *record)` of the module that owns the records of the
+# type 0x80 on the UI queue (core/input fills it with its dropped key releases). The loop calls it for each such record, in the UI task, between two pops. This module names no filler: a
+# device whose image has no row (an image without core/input) returns the record to the firmware, which skips it.
+[[registry]]
+name = "ui_record_consumers"
+first = "0"
+max = 1
+region = "cf.expansion"
+
+[[registry.field]]
+name = "consumer"
+kind = "u32"
 
 # Boot-time loading (finding 37): the entry of the main-OS task jumps to the boot hook, which reads the selection record and loads
 # the selected modules (src/cf/platform.s dkrt_boot_hook), then runs the displaced prologue and continues in the task. That is before the
@@ -74,3 +90,14 @@ to = "dkrt_midi_hook"
 
 [[claim]]
 resource = "cf.midi.site.rx"
+
+# Zeroed allocations (finding 218): the common exit of the firmware's operator new goes to the trampoline, which runs the runtime's `dkrt_new_exit` (it zeroes the block the
+# caller asked for once the runtime's memory has switched that on, and leaves a refused request alone) and continues in the displaced return. The stock boot clears the heap once
+# and its allocator never zeroes, which stock objects rely on; our claims and modules change which block each allocation gets, so every block is cleared as it is given.
+[[op]]
+op = "hook"
+hook = "cf.mem.hook.new.exit"
+to = "dkrt_new_hook"
+
+[[claim]]
+resource = "cf.mem.site.new.exit"

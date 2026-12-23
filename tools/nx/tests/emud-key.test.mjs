@@ -1,6 +1,5 @@
 // The cache key of the daemon and of the core library: the hashes of a fixed input set are the store keys of built binaries, so a change of the record
 // format is a rekey of every cached daemon and core (key stability), and the audit must still catch a file or a crate the key leaves out.
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +17,10 @@ import {
   SOURCE_GLOBS,
 } from '../emud-key.mjs';
 
+// the recipe files come from a lister, never from git
+const listed = (_root, globs) =>
+  ['tools/emulator/digi_env.py', 'tools/devtools/pgo/train.mjs'].filter((n) => globs.includes(n));
+const buildKey = (inputs, root) => buildKeyOf(inputs, root, '', listed);
 const write = (path, text) => {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, text);
@@ -31,7 +34,6 @@ const fixture = () => {
     ['p.profdata', 'prof'],
   ])
     write(join(dir, name), text);
-  execFileSync('git', ['init', '-q'], { cwd: dir }); // the recipe files are read through git
   const inputs = {
     files: { 'a.rs': join(dir, 'src/a.rs'), 'b.rs': join(dir, 'src/b.rs') },
     gen: { gen: join(dir, 'gen') },
@@ -72,7 +74,12 @@ describe('guest key', () => {
     write(join(dir, 'devices', `${stem}.toml`), `[device]\nshort = "${short}"\n${extra}`);
   const cell = (ready) => `[acceptance]\nfirmware = "1.0"\nready_dir = "${ready}"\n`;
   const key = (dir, names, keep) =>
-    guestKeyOf({ gen: {}, profdata: null, rustc: 'r', flags: {} }, names, 'c 1.0', { root: dir, keep, versions });
+    guestKeyOf({ gen: {}, profdata: null, rustc: 'r', flags: {} }, names, 'c 1.0', {
+      root: dir,
+      keep,
+      versions,
+      list: listed,
+    });
 
   it('keeps the hash of a fixed input set', () => {
     const { dir } = fixture();
@@ -92,7 +99,7 @@ describe('guest key', () => {
       rustc: 'r',
       flags: flags('-Cprofile-use=/x/p.profdata -Ctarget-feature=+a'),
     };
-    const guest = (i) => guestKeyOf(i, ['a.rs'], 'c 1.0', { root: dir, keep: null, versions });
+    const guest = (i) => guestKeyOf(i, ['a.rs'], 'c 1.0', { root: dir, keep: null, versions, list: listed });
     const base = guest(inputs);
     write(join(dir, 'p.profdata'), 'other profile');
     expect(guest({ ...inputs, flags: flags('-Cprofile-use=<profdata sha256 q q> -Ctarget-feature=+a') })).toBe(base);
@@ -106,9 +113,11 @@ describe('guest key', () => {
     expect(guest(inputs)).toBe(base);
     write(join(dir, 'tools/emulator/digi_env.py'), 'env 2');
     expect(guest(inputs)).not.toBe(base);
-    const build = buildKeyOf(inputs);
-    expect(buildKeyOf({ ...inputs, flags: flags('-Cprofile-use=/y/q.profdata -Ctarget-feature=+a') })).not.toBe(build);
-    expect(buildKeyOf({ ...inputs, profdata: null })).not.toBe(build);
+    const build = buildKey(inputs, dir);
+    expect(buildKey({ ...inputs, flags: flags('-Cprofile-use=/y/q.profdata -Ctarget-feature=+a') }, dir)).not.toBe(
+      build,
+    );
+    expect(buildKey({ ...inputs, profdata: null }, dir)).not.toBe(build);
   });
 
   it('ignores the files of every other device, and of a device without a cell', () => {
@@ -222,16 +231,10 @@ describe('file filter', () => {
       expect(isNotBuildInput(n), n).toBe(false);
   });
 
-  it('lists the tracked and the untracked files that match, but no ignored file, directory or filtered file', () => {
+  it('keeps the files of the lister that exist, sorted and unique, and drops directories and filtered files', () => {
     const dir = mkdtempSync(join(realpathSync(tmpdir()), 'emud-repo-'));
-    const git = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: dir });
-    git('init', '-q');
-    write(join(dir, '.gitignore'), 'ignored.rs\n');
-    for (const n of ['b.rs', 'a.rs', 'README.md', 'packages/x/tests/t.rs', 'ignored.rs', 'other.txt'])
-      write(join(dir, n), '1');
-    git('add', 'b.rs', 'README.md', 'packages/x/tests/t.rs');
-    git('commit', '-qm', 'x');
-    write(join(dir, 'c.rs'), '1');
-    expect(repoFiles(dir, ['*.rs', '*.md', 'packages/**'])).toEqual(['a.rs', 'b.rs', 'c.rs']);
+    for (const n of ['b.rs', 'a.rs', 'README.md', 'packages/x/tests/t.rs']) write(join(dir, n), '1');
+    const list = () => ['b.rs', 'a.rs', 'a.rs', 'gone.rs', 'packages', 'README.md', 'packages/x/tests/t.rs', ''];
+    expect(repoFiles(dir, ['*'], list)).toEqual(['a.rs', 'b.rs']);
   });
 });

@@ -203,7 +203,7 @@ span_clock_hz = 132000000
 [limits]
 modules = 64
 machine_rows = 8
-arena_bytes = 524288
+arena_bytes = 524256
 stage_bytes = 131072
 fx_slots = 3   # effects in the chain; core/dynfx reserves this many free effect rows for run-time effects (at most DK_FX_MAX = 4)
 send_slots = 2 # of them effects that run on a send bus (core/fx send route, the send page of the FX key: one knob each; at most the entries of [fx] send_indices)
@@ -344,6 +344,10 @@ multi_choice = 0x4021d428
 # MachineSelectionView, the machine chooser that SRC with FUNC opens (the View sub-object, vtable offset 0; `fw.py class MachineListView` is another view: its class was the earlier value here). Seen as the top of the DT2 stack after FUNC + SRC with `dk:dev --keys`, and as the VIEW_CHANGED class that ended a `{ view: 'machine_list' }` wait in a trial of the fault-trace test **[D]**.
 machine_list = 0x401f71fc
 
+# The cursor of the machine chooser (MachineSelectionView, `machine_list` above): the row under it is the longword at view + `cursor_off`, a row index that DOWN and UP move at once (a row that is no choice, such as a separator, is skipped: one press may move it by two). Read from a dump of the view object after DOWN and UP in a test session **[D]** (DT2 with the dyn-dsp-hang fixture installed, DN2 on a plain card).
+[ui.machine_chooser]
+cursor_off = 0x1a4
+
 # The window that ends this device's boot: after the filesystem check the firmware opens a ConfirmWindow with this title (FILE SYSTEM OK, PRESS Y/N TO CLOSE) that takes every panel key until NO or YES
 # answers it. MainScreenView::vfunc_5 (0x40064644) ends in 0x400110de, which pushes the progress view and queues the "Check filesystem" job only when 0x4001058c is true: the filesystem is mounted
 # (`fs_mounted_ptr` nonzero) and `fs_state_ptr` holds `fs_state_check` or `fs_checked_ptr` holds 0. The job's completion callback 0x40011670 pushes the window and then sets the state to 4 and the
@@ -411,7 +415,7 @@ backend = "panel-uart"
 # Logical key names: name = the key's id in the firmware's key events (the id at +0xc of the event): the firmware's key index. It equals the panel code on this
 # device (the decoder tables are the identity, finding 58) and differs on the Syntakt (finding 153); it is not the wire code (channel, bit) that `dk_input_key` injects.
 # The names are the keys of the panel as the firmware labels them (tools/patchkit/pk_harness.py BUTTONS; the groups below arrange the same codes). `patchkit gen` writes the
-# C names (`dk_key`, sdk/include/dk/gen/keys.h) and, for each device, the logical name to id map of the profile and of `dkrt_dev`. A name a device lacks maps to 0.
+# C names (`dk_key`, sdk/include/dk/shared/keys.h) and, for each device, the logical name to id map of the profile and of `dkrt_dev`. A name a device lacks maps to 0.
 # Names come from `[keys] order` of sdk/sdk.toml. core/ui needs YES, NO, RIGHT and LEVEL_PUSH (the second YES key, id 49 here) by name.
 [input.keys]
 PAGE_TRIG = 1
@@ -463,6 +467,12 @@ ENC6 = 46
 ENC7 = 47
 ENC8 = 48
 LEVEL_PUSH = 49
+
+# The FUNC chord whose key release a stock view swallows, so that the button decoder drops it (finding 220, measured on this device): hold `held`, press and release `key`.
+# core/input recovers that release; its device test presses this chord. Names of `[input.keys]`.
+[input.swallowed_release]
+held = "FUNC"
+key = "FLTR"
 
 # The bits of the flags word (+0x10) of a key event, by meaning: set on a press (clear on a release), set while FUNC is held, set on the repeat of a held key, set on a
 # release. Read from the compact menu view's key handler (finding 71: bit 0 moves, bit 4 acts) and the key walker (finding 155) **[D]**.
@@ -769,65 +779,3 @@ reserved_slots  = [3]                     # knob 3 is the sample slot of a SAMPL
 slot_floor = 0x3f0
 ddr_base   = 0
 ddr_bytes  = 0
-
-# The signal chain (packages/chain, docs/plans/signal-chain-model.md): the stages of the stock path, the buses between them, and the sites where digikit takes
-# over. A site names its firmware anchor (ports/fw/dsp/fx.toml), never an address; only sites that work today are listed, so a missing route means "not here"
-# (no track insert on this device). The slot counts repeat [limits] fx_slots and send_slots until they move here.
-[chain]
-frames = 32 # a block: the buses hold 64 floats, 32 left and 32 right [D: finding 62]
-
-[[chain.bus]]
-id = "tracks" # 16 track buses of 64 floats, 0x100 bytes apart [D: finding 62]; the stereo planar pairs count as 32 channels
-format = "f32"
-layout = "planar"
-channels = 32
-
-[[chain.bus]]
-id = "return" # the FX return bus the sends driver writes and the master function mixes [D: finding 62]
-format = "f32"
-layout = "planar"
-channels = 2
-
-[[chain.bus]]
-id = "master"
-format = "f32"
-layout = "planar"
-channels = 2
-
-[[chain.stage]]
-id = "tracks"
-cpu = "sharc"
-writes = "tracks"
-
-[[chain.stage]]
-id = "sends" # the sends driver: sums the track buses by their amounts into the return bus
-cpu = "sharc"
-reads = "tracks"
-writes = "return"
-
-[[chain.stage]]
-id = "master" # the master function mixes the track buses and the return
-cpu = "sharc"
-reads = "return"
-writes = "master"
-
-[[chain.site]]
-id = "send"
-stage = "sends"
-anchor = "dsp.fx.fn.send"
-serves = "send"
-context = "task"
-bus = "return"
-
-[[chain.site]]
-id = "master"
-stage = "master"
-anchor = "dsp.fx.fn.entry"
-serves = "master"
-context = "task"
-bus = "master"
-# [open] no `budget`: the SHARC cost of an effect is not measured per site. [open] the boundary of the "sends" and "master" stages inside the master function.
-
-[chain.slots]
-total = 3
-send = 2

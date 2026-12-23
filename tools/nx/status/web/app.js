@@ -487,7 +487,7 @@ const rightLabels = (g, items, lo, hi) => {
 };
 
 const drawStrip = (g, samples) => {
-  const order4 = ['budget', 'machine', 'other', 'queue'];
+  const order4 = ['budget', 'other', 'queue'];
   const series = samples.map((s) => ({ at: s.at, ...reasonCounts(s.waiting) }));
   const max = Math.max(1, ...series.map((p) => order4.reduce((a, k) => a + p[k], 0)));
   const H = 64;

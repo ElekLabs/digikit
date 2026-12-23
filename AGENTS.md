@@ -15,7 +15,16 @@ apps/
 packages/
   emulator/         ColdFire/SHARC engines and control daemon
   patchkit/         Firmware patching and module packaging
+  chain/            Signal path of a device and the pure decision of where an effect goes (crate dkchain)
   control-client/   TypeScript daemon socket client
+  devices/          TypeScript registry of devices/*.toml
+  dkcontrols/       How a knob turns: curves and per-knob motion state
+  dkglyph/          Glyph authoring, checks and preview
+  dkprof/           Profiles: the dk.profile artifact and its aggregates
+  dkstories/        Renders the SDK component stories on the host
+  runtime-abi/      Compares the runtime's interface between two commits
+  target/           The layer between a test or the workbench and one connected target
+  patchkit-*/       The parts of patchkit: firmware, object, contract, build, module, apply, gen, wasm
   workbench-core/   Code shared by the site and the desktop app (src, ui) and the NodeHost
   dk-session/       TypeScript SysEx session layer
   test-support/     Shared test fixtures and helpers
@@ -28,6 +37,7 @@ packages/
   sharc-rig/        SHARC-only call harness on the generated native core (Rust)
   sharc-rig-kit/    TypeScript kit on the rig: machine and effect rigs, conformance cases and report
   signal/           Pure audio analysis on sample arrays (level, onset, tone, pitch, FFT, WAV); see its README
+  (others)          Not listed here; look in the folder
 runtime/            Runtime core, platform modules and digikit menu
 services/           Service crates and their loadable .dks modules
 modules/            Content modules by kind and module ID (kind/author/name)
@@ -85,8 +95,14 @@ Four steps, no judging which tests to run:
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
    approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
    `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main
-   moved since the gate, `node tools/nx/overlap.mjs --gated <gate sha>` names what to re-prove ([testing](docs/TESTING.md) "Re-proving
-   after main moves"); after merging main into the branch, rerun `mise run test:integration`. Before merging a change to a shared interface
+   moved since the gate, merge `origin/main` into the branch and, in the lane that ran the gate, run `node tools/nx/gate.mjs --tier merge --explain --reprove-from`
+   (the gate records its exit status in `outcome.json` beside `selection.json`; the option takes the newest passed device gate that is an ancestor of HEAD,
+   or `--reprove-from <commit>` for one named commit that has a passed gate record, never the PR's merge base): its `cache rerun` lines are the device tasks to re-prove, the `cache hit` and `reproved by the gate` lines need nothing ([testing](docs/TESTING.md) "Merge queue"
+   step 4). What decides is the task's Nx key as the gate computes it: the task's own inputs, the production inputs of the projects it
+   depends on, and the bytes of the outputs of the tasks it depends on (images, objects, daemons, patchkit). So a source change in a crate
+   that every image build reads (patchkit, dkcontrols) re-keys every device task. A lane with a cold cache, or without the builds, lists
+   every task as rerun;
+   after merging main into the branch, rerun `mise run test:integration`. Before merging a change to a shared interface
    (runtime ABI or version, SDK headers or `sdk/decl`, ports or device data, `packages/dk-session`, `packages/test-support`, the emulator),
    tell the other sessions. Design: [merge workflow](docs/plans/merge-workflow.md).
 
@@ -110,7 +126,7 @@ The full rules (selection, keys, device test records, helpers, fixtures, fakes) 
 
 ## Development and analysis
 
-Iterate with `dk:dev` ([testing](docs/TESTING.md) "Fast iteration"), and debug one device test with `dk:dev --test FILE` (kept daemon), not with harness runs or fresh boots; run the harness once for the proof. Respect the layers in docs/ARCHITECTURE.md; `mise run check:layers`. Prefer existing tooling and shared helpers over custom runners or wrappers. Use fast unit tests for logic and integration tests for real boundaries. New host/device scenarios use TypeScript/Vitest; analysis, decompilation and devtools use Python. Avoid unrelated refactors.
+Iterate with `dk:dev` ([testing](docs/TESTING.md) "Fast iteration"; it runs DSP mode `link`, no DSP code: `--dsp sharc --why TEXT` only for audio, a word the DSP writes, or DSP crash or timing), and debug one device test with `dk:dev --test FILE` (kept daemon), not with harness runs or fresh boots; run the harness once for the proof. Respect the layers in docs/ARCHITECTURE.md; `mise run check:layers`. Prefer existing tooling and shared helpers over custom runners or wrappers. Use fast unit tests for logic and integration tests for real boundaries. New host/device scenarios use TypeScript/Vitest; analysis, decompilation and devtools use Python. Avoid unrelated refactors.
 
 Code layout: one file per concept, named after the noun it owns (`queue.rs` holds `Queue`; its methods are the verbs). `lib.rs` and `mod.rs` hold only the module doc, `mod` lines and `pub use` exports. When one type's behaviour grows, split it by behaviour into a folder of `impl` blocks (`queue/push.rs`, `queue/drain.rs`). A type two owners share gets its own file named after it; no `types.rs`, `utils.rs`, `common.rs`, `helpers.rs` or `misc.rs`. State is private: no `pub` fields; other code changes state through the owner's methods (`pub(crate)` inside a crate). Unit tests sit beside the code (`#[cfg(test)] mod tests;` with `<file>/tests.rs`); crate-wide tests go in `tests/`. A file over about 400 lines usually holds two concepts. Split a type into a folder of verb files only past about 400 lines, and name each file after the methods it holds. C follows the same rule: one `.c` and `.h` pair per concept.
 

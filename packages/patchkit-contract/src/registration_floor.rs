@@ -1,7 +1,11 @@
-//! The least runtime a service file declares for the header-table features it uses: [`RegistrationFloor`] holds the facts the packer found in the file and
-//! [`RegistrationFloor::runtime`] picks the version. An older runtime refuses the tags and words a newer one wrote, so the file names the runtime that knows them.
+//! The least runtime a file declares for the header-table features it uses: [`RegistrationFloor`] holds the facts the packer found in the file (a service file's registration, its
+//! processor part, a content module's exports) and [`RegistrationFloor::runtime`] picks the version. An older runtime refuses the tags, words and exports a newer one wrote, so the
+//! file names the runtime that knows them.
 
-use crate::sdkgen::{processor_part_runtime, resident_query_runtime, service_registration_runtime};
+use crate::sdkgen::{
+    module_exports_runtime, processor_part_runtime, resident_query_runtime,
+    service_registration_runtime,
+};
 
 /// What the file uses of the header table beyond the base format.
 #[derive(Clone, Copy, Debug, Default)]
@@ -12,11 +16,15 @@ pub struct RegistrationFloor {
     pub registers_service: bool,
     /// The file carries the processor part, a tag an older header parser refuses.
     pub processor_part: bool,
+    /// The file is a content module and has at least one export (its shortcut tables): an older runtime refuses it.
+    pub module_exports: bool,
+    /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
+    pub module_identity: bool,
 }
 
 impl RegistrationFloor {
-    /// The runtime version the file declares for these facts (0: none beyond the table's own): the resident query facet over service registration, and the processor
-    /// part over both, because each later feature is a newer runtime.
+    /// The runtime version the file declares for these facts (0: none beyond the table's own): the highest of the floors of the facts that hold. The resident query facet
+    /// is above service registration, because each later feature is a newer runtime.
     pub fn runtime(&self) -> u32 {
         let registration = if self.query_export {
             resident_query_runtime()
@@ -25,11 +33,17 @@ impl RegistrationFloor {
         } else {
             0
         };
-        if self.processor_part {
-            registration.max(processor_part_runtime())
+        let processor = if self.processor_part {
+            processor_part_runtime()
         } else {
-            registration
-        }
+            0
+        };
+        let exports = if self.module_exports || self.module_identity {
+            module_exports_runtime()
+        } else {
+            0
+        };
+        registration.max(processor).max(exports)
     }
 }
 

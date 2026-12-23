@@ -18,10 +18,11 @@ use dkrt_sdk::proto::{
     CORE_POOL_SELECTION, CORE_POOL_STAGE,
 };
 use dkrt_sdk::{
-    DkrtClaim, DkrtFitOut, DkrtPool, DkrtScan, SCAN_CLAIMS, SCAN_COMPAT, SCAN_MAX, SCAN_NEEDS,
+    DkrtClaim, DkrtFitOut, DkrtPool, DkrtScan, SCAN_AUTHOR, SCAN_CLAIMS, SCAN_COMPAT, SCAN_MAX,
+    SCAN_NEEDS,
 };
 
-pub use dkheader::{Needs, ARENA_HDR};
+pub use dkheader::{Listing, Needs, ARENA_HDR};
 
 /// The owner hash of the core pools.
 const CORE: u32 = dkheader::name_hash("core");
@@ -418,6 +419,18 @@ pub fn set_scan_needs(e: &mut DkrtScan, n: &Needs) {
     }
     e.claims_n = k as u32;
     e.flags |= SCAN_NEEDS;
+}
+
+// The scan entry's author field is the header's (`dkheader::AUTHOR_BYTES`); its `kind` and `category` are the header's own numbers, declared once in `sdk/decl`.
+const _: () = assert!(SCAN_AUTHOR == dkheader::AUTHOR_BYTES);
+
+/// Put what the menu lists of a file into `e`: its needs ([`set_scan_needs`]) and its version, type, category and author.
+pub fn set_scan_listing(e: &mut DkrtScan, l: &Listing) {
+    set_scan_needs(e, &l.needs);
+    e.version = l.version;
+    e.kind = l.identity.kind();
+    e.category = l.identity.category();
+    e.author = *l.identity.author_field();
 }
 
 /// A text written into a zero-filled buffer; it keeps the last byte 0 and drops what does not fit.
