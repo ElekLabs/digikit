@@ -36,7 +36,7 @@
     "@digi/test-support": "workspace:*",
     "happy-dom": "21.0.4",
     "pagefind": "1.6.0",
-    "typescript": "5.9.3"
+    "typescript": "7.1.2"
   },
   "nx": {
     "targets": {
