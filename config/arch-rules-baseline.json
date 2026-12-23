@@ -98,7 +98,6 @@
   "runtime/core/svc-rt/src/declare.rs: no-allow-too-many-arguments": 1,
   "runtime/core/svc-rt/src/declare.rs: no-static-mut": 1,
   "sdk/include/dk/sample/pcm_render.h: no-fat-inline": 1,
-  "sdk/include/dk/sample/view.h: no-fat-inline": 11,
   "sdk/include/dk/ui/components/browser_list.h: no-fat-inline": 8,
   "sdk/include/dk/ui/components/check_list.h: no-fat-inline": 4,
   "sdk/include/dk/ui/components/column_row.h: no-fat-inline": 4,
