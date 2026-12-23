@@ -260,11 +260,18 @@ jobs:
 
   # Runs also when an object job failed, to say so: a skipped required check would pass. It is green only when every object the sidecars name
   # is in the store (push: after objects-publish; weekly and dispatch: already there) or in the artifact of objects-build (pull request).
-  test:
+  # Four shards (tools/nx/shard.mjs: whole projects, split by the hash of the project name; docs/TESTING.md "CI shards"). Shard 1 also runs the
+  # repo-wide checks (workspace:lint, the `workspace` project) and the host C tests.
+  test-shard:
+    name: test-shard (${{ matrix.shard }}/4)
     needs: [objects, objects-build, objects-publish, objects-index]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       # no shared cache server and no other build on a runner: the gate neither asks the cache server nor takes the bench lock
       DIGI_NX_REMOTE: '0'
@@ -335,8 +342,9 @@ jobs:
             dist/cargo
             dist/cargo-tests
             out/native/target
-          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-${{ github.sha }}
+          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-shard${{ matrix.shard }}-${{ github.sha }}
           restore-keys: |
+            rust-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-shard${{ matrix.shard }}-
             rust-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-
             rust-${{ runner.os }}-
       - name: Restore Nx cache
@@ -344,8 +352,10 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: .nx/cache
-          key: nx-${{ runner.os }}-${{ github.sha }}
-          restore-keys: nx-${{ runner.os }}-
+          key: nx-${{ runner.os }}-shard${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: |
+            nx-${{ runner.os }}-shard${{ matrix.shard }}-
+            nx-${{ runner.os }}-
       - name: Fetch Rust crates
         run: cargo fetch --locked
       - run: pnpm install --frozen-lockfile
@@ -366,8 +376,9 @@ jobs:
         env:
           DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
           NX_SKIP_NX_CACHE: ${{ steps.base.outputs.skip_cache }}
-        run: mise run test
+        run: mise run test -- --shard ${{ matrix.shard }}/4
       - name: Host C tests
+        if: matrix.shard == 1
         # Integration level (they compile C, so a unit limit doesn't fit), but they need only cc,
         # which CI has: run the affected ones here so CI keeps covering them.
         env:
@@ -400,9 +411,20 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4.6.2
         with:
-          name: gate-timings
+          name: gate-timings-${{ matrix.shard }}
           path: |
             out/runs/nx/*.log
             out/runs/gate/
           if-no-files-found: ignore
           retention-days: 14
+
+  # The required check `test`: green only when every shard is. Runs also when a shard failed or was skipped, to say so (a skipped required check passes).
+  test:
+    needs: [test-shard]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULT: ${{ needs.test-shard.result }}
+        run: |
+          [ "$RESULT" = success ] || { echo "::error::the test shards: $RESULT"; exit 1; }
