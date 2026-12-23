@@ -5,9 +5,9 @@ description = "Digitakt II / Digitone II firmware tooling: container, ColdFire a
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "capstone==5.0.7",
-    "pypcode==4.0.0",
-    "networkx==3.4.2",
+    "capstone==5.0.9",
+    "pypcode==4.1.0",
+    "networkx==3.7",
 ]
 
 # Pinned to 3.12 deliberately: on 3.14 binary wheels are still thin.
@@ -16,10 +16,10 @@ dependencies = [
 dev = [
     "grimp>=3.17",
     "matplotlib>=3.11.2",
-    "mypy==2.3.1",
+    "mypy==2.5.0",
     "numpy>=2.5.3",
     "pytest>=8",
-    "ruff==0.16.9",
+    "ruff==0.17.8",
 ]
 
 [tool.uv]
