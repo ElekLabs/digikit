@@ -106,10 +106,13 @@ const readToml = <T>(...parts: string[]) => parse(fs.readFileSync(path.join(repo
 
 export const deviceProfile = (device: Device) => readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
 
-/** The 0 based tracks of `device` that play its own sound, from `[digikit] sound_tracks` (the audio, synth or digital tracks; a test never touches the others). Throws when the device file has none. */
+/** The 0 based tracks of `device` that play its own sound, from `[digikit] sound_tracks`, or `[adapter.peer_audio] digital_tracks` on a device that has that instead (the audio, synth or digital tracks; a test never touches the others). Throws when the device file has none. */
 export function soundTracks(device: Device): readonly number[] {
   const tracks = registry().get(device).soundTracks;
-  if (tracks === undefined) throw new Error(`devices/${PROFILES[device]}.toml has no [digikit] sound_tracks`);
+  if (tracks === undefined)
+    throw new Error(
+      `devices/${PROFILES[device]}.toml has no [digikit] sound_tracks and no [adapter.peer_audio] digital_tracks`,
+    );
   return tracks;
 }
 
