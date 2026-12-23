@@ -69,6 +69,7 @@ export class FakeDevice implements DkTransport {
   jobResult = 0; // the result the next live job ends with (0 ok; else the job fails and the module stays as it was)
   bootReports = false; // INFO carries the resident core's boot report (counter of the boots so far, stable only on the first), as a runtime does; a restart is judged from it
   boots = 1;
+  bootResults: number[] = []; // the report's results per selected module (1: LOADING); a test changes them between INFO reads
   pending = 0; // after a RESTART: requests that are still answered by the old boot before the reset
   reply(cmd: number, seq: number, status: number, body: Uint8Array = new Uint8Array()): Uint8Array {
     const packed = encode8in7(concat(Uint8Array.of(status & 255), body));
@@ -123,8 +124,9 @@ export class FakeDevice implements DkTransport {
       be32(0),
       be32(0),
       be32(this.boots === 1 ? 1 : 0),
-      be32(0),
-      be32(0),
+      be32(this.bootResults.length),
+      be32(this.bootResults.filter((r) => r !== 1).length),
+      ...this.bootResults.map((r) => be32(r >>> 0)),
     );
   }
   boot(): void {

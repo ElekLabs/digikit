@@ -192,6 +192,36 @@ test('session: a timeout sends the request again; upload in chunks with progress
   assert.ok(dev2.seen.includes('ABORT')); // after an error the upload is dropped
 });
 
+test('restart: a changed boot report ends the wait only once no module of the new boot is still loading', async () => {
+  const dev = new FakeDevice();
+  dev.bootReports = true;
+  dev.bootResults = [0, 0];
+  const boot = dev.boot.bind(dev);
+  dev.boot = () => {
+    boot();
+    dev.bootResults = [0, 1]; // the new boot: its second module answers LOADING first
+  };
+  let now = 0;
+  let loadingDone = false;
+  let pausesAfterBoot = 0;
+  const clock = {
+    now: async () => now,
+    pause: async (ms: number) => {
+      now += ms;
+      if (dev.boots > 1 && ++pausesAfterBoot === 3) {
+        dev.bootResults = [0, 0]; // the final result replaces LOADING
+        loadingDone = true;
+      }
+    },
+    pollMs: 500,
+  };
+  const s = session(dev, { timeoutMs: 5, retries: 0, clock });
+  const before = (await s.info()).boot;
+  await s.restart();
+  await s.waitForBoot(60_000, { requireBootEvidence: true, bootBefore: before, until: 'ready' });
+  assert.ok(loadingDone, 'the wait did not end while a module was loading');
+});
+
 test('buildView reads the device: INFO, LIST, MODULES, CAPACITY and the headers of the card-only files by READ', async () => {
   const dev = new FakeDevice();
   const mach = dkm('someone/machine', { machine: 1, dsp: 64, size: 900 });

@@ -7,7 +7,7 @@
 // RESTART, LOG), with the numbers generated from sdk/sdk.toml (`gen_proto.ts`). The desktop app uses it (no wasm, no Python).
 import { be32, concat, hexOf, u32 } from './bytes.ts';
 import { DkError, deviceError, statusName } from './dk-error.ts';
-import { parseBootReport, type DkBootReport } from './boot-report.ts';
+import { bootLoading, parseBootReport, type DkBootReport } from './boot-report.ts';
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
 import { decodePoolPage, poolOf, type PoolEntry } from './pools.ts';
@@ -2188,7 +2188,7 @@ export class DkSession {
   }
 
   /**
-   * After `restart()`: wait until the device has booted again and its UI loop runs. With `opts.requireBootEvidence` (a restart or a flash: the runtime core alone decides, the debug module is developer-only and its log is never read) the INFO boot report must change, see below. Otherwise, with the debug module loaded a reboot is seen in the log: the old
+   * After `restart()`: wait until the device has booted again and its UI loop runs. With `opts.requireBootEvidence` (a restart or a flash: the runtime core alone decides, the debug module is developer-only and its log is never read) the INFO boot report must change and no module of the selection may still be loading, see below. Otherwise, with the debug module loaded a reboot is seen in the log: the old
    * boot's log holds the RESTART request (an UPLOAD event whose first argument is the command), the new boot's log starts with BOOT_START and never saw
    * it; then FW_READY (first UI-loop pass, the stock MidiRpc service answers). A runtime older than FW_READY logs only UI_FIRST: FW_READY_GRACE_MS of
    * clock time after UI_FIRST without FW_READY ends the wait. `opts.until: 'boot'` ends the wait at BOOT_START instead (a test of a crash, a fault or the boot itself). Without the
@@ -2294,8 +2294,11 @@ export class DkSession {
           else if (before === undefined && !silent) {
             before = now;
             last = 'the old boot still runs';
-          } else if (before === undefined ? !now.stable : bootChanged(before, now)) return;
-          else last = 'the boot report did not change';
+          } else if (before === undefined ? !now.stable : bootChanged(before, now)) {
+            // the new boot is seen; its modules are in place once none of them still loads (a module with DSP code answers LOADING first)
+            if (!bootLoading(now)) return;
+            last = 'the modules of the new boot are still loading';
+          } else last = 'the boot report did not change';
         } else if (silent) return;
         else last = 'the old boot still runs';
       } catch (e) {

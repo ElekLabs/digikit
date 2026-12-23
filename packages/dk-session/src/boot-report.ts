@@ -18,6 +18,14 @@ export interface DkBootReport {
   results: number[];
 }
 
+/** A selected module's boot result while its DSP part is still loading (`LOADING` in runtime/core/abi.toml; the final result replaces it). */
+export const BOOT_RESULT_LOADING = 1;
+
+/** Does a module of the boot selection still load its DSP part? Its final result is not in the report yet. */
+export function bootLoading(boot: DkBootReport): boolean {
+  return boot.results.some((r) => r === BOOT_RESULT_LOADING);
+}
+
 const DKB1 = 0x444b4231;
 const HEADER_BYTES = 32;
 
