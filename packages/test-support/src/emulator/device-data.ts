@@ -3,6 +3,7 @@ import path from 'node:path';
 import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { parse } from 'smol-toml';
 import { usbPortAddresses } from '@digi/dk-session';
+import { registry } from '@digi/devices/node';
 import { concernOf, portConcern as ownerConcern, portText as ownerText } from '@digi/devices/ports';
 
 /** The one reader of devices/<profile>.toml and the port folders ports/<device>-<firmware>/. Only the keys read by the tests are typed. */
@@ -104,6 +105,13 @@ const PROFILES: Record<Device, string> = { dt2: 'digitakt-ii', dn2: 'digitone-ii
 const readToml = <T>(...parts: string[]) => parse(fs.readFileSync(path.join(repoRoot(), ...parts), 'utf8')) as T;
 
 export const deviceProfile = (device: Device) => readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
+
+/** The 0 based tracks of `device` that play its own sound, from `[digikit] sound_tracks` (the audio, synth or digital tracks; a test never touches the others). Throws when the device file has none. */
+export function soundTracks(device: Device): readonly number[] {
+  const tracks = registry().get(device).soundTracks;
+  if (tracks === undefined) throw new Error(`devices/${PROFILES[device]}.toml has no [digikit] sound_tracks`);
+  return tracks;
+}
 
 /** The LED index (the byte of `leds.get`) of the panel key `label` of `device`, from its key table `devices/<profile>-leds.toml`. Throws for a key with no LED. */
 export function panelLedIndex(device: Device, label: string): number {

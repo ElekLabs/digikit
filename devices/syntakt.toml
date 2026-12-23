@@ -244,6 +244,8 @@ id = 3
 name = "st"
 # The tracks of the device: 12 (finding 175: the commit wrapper clamps a track to 0..11). The debug SETUP command takes a track below this.
 tracks = 12
+# The 0 based tracks that play the device's own sound: the eight digital tracks (finding 143: tracks 1-8 are digital, 9-11 Analog Drum, 12 Analog Cymbal; finding 175: the track class table gives tracks 0..7 the digital classes). Tests never touch the analog tracks or the FPGA.
+sound_tracks = [0, 1, 2, 3, 4, 5, 6, 7]
 # The key held at power-on for safe mode. The runtime asks the firmware's `key_down(k)` with a FIRMWARE key index, not a panel code. On the
 # Syntakt the two differ (finding 138 "Safe key"): trig 16 (panel code 16) is key index 39 (trigs 1..16 are 24..39). Unproven at power-on **[O]**.
 safe_key = 39
