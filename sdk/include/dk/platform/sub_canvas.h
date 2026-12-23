@@ -88,8 +88,8 @@ static inline int32_t dk_sub_coord(int32_t v)
 /**
  * Makes the box of `parent` at (x, y), w wide and h high in `out`, counting what it cuts into `cut` (NULL: not counting). An import of the system package. The layout of `dk_sub_canvas` is frozen: the
  * package writes it whole, so a change of it would need another function.
- * @param out the box to write
- * @param parent the canvas the box lies in
+ * @param out the box to write; NULL writes nothing (the call is refused and logged)
+ * @param parent the canvas the box lies in; NULL makes an empty box of no width and no height, over a canvas with no pixels (the call is refused and logged)
  * @param x the box's left column in the parent
  * @param y the box's top row in the parent
  * @param w the box's width
@@ -101,8 +101,8 @@ void dk_canvas_sub_counted_into(dk_sub_canvas *out, const dk_canvas *parent, int
 
 /**
  * Makes the box of `parent` at (x, y), w wide and h high in `out`; inside a counted box it counts into the same record. An import of the system package.
- * @param out the box to write
- * @param parent the canvas the box lies in
+ * @param out the box to write; NULL writes nothing (the call is refused and logged)
+ * @param parent the canvas the box lies in; NULL makes an empty box of no width and no height, over a canvas with no pixels (the call is refused and logged)
  * @param x the box's left column in the parent
  * @param y the box's top row in the parent
  * @param w the box's width
@@ -114,7 +114,7 @@ void dk_canvas_sub_into(dk_sub_canvas *out, const dk_canvas *parent, int32_t x, 
 /**
  * Makes a box of `parent` at (x, y), `w` wide and `h` high, that counts what it cuts into `cut`.
  * A negative size counts as 0. Coordinates are limited by `dk_sub_coord`.
- * @param parent the canvas to draw on; the box does not own it
+ * @param parent the canvas to draw on; the box does not own it. NULL makes an empty box of no width and no height (the call is refused and logged)
  * @param x the left edge of the box in the parent
  * @param y the top row of the box in the parent
  * @param w the width
@@ -132,7 +132,7 @@ static inline dk_sub_canvas dk_canvas_sub_counted(const dk_canvas *parent, int32
 
 /**
  * Makes a box of `parent` at (x, y), `w` wide and `h` high. When `parent` is a counted box, the new box counts into the same record.
- * @param parent the canvas to draw on; the box does not own it
+ * @param parent the canvas to draw on; the box does not own it. NULL makes an empty box of no width and no height (the call is refused and logged)
  * @param x the left edge of the box in the parent
  * @param y the top row of the box in the parent
  * @param w the width
