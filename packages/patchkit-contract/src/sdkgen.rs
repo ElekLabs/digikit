@@ -482,7 +482,6 @@ struct ShortcutLimits {
     binding_def_number: u32,
     module_actions: u32,
     module_bindings: u32,
-    binding_rows: u32,
     action_label_bytes: u32,
     action_kind_trigger: u32,
     binding_source_key: u32,
@@ -727,7 +726,6 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("BINDING_DEF_NUMBER", s.binding_def_number),
         ("MODULE_ACTIONS", s.module_actions),
         ("MODULE_BINDINGS", s.module_bindings),
-        ("BINDING_ROWS", s.binding_rows),
         ("ACTION_LABEL_BYTES", s.action_label_bytes),
         ("ACTION_KIND_TRIGGER", s.action_kind_trigger),
         ("BINDING_SOURCE_KEY", s.binding_source_key),
@@ -3335,9 +3333,11 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
 
 /// The files of `dkrt-abi` that a service file and the runtime share across the boundary (interfaces B and C), relative to the repository root. `gen_svc_abi.rs`
 /// itself and the other files of the crate are not in the list.
-pub const SVC_ABI_FILES: [&str; 9] = [
+pub const SVC_ABI_FILES: [&str; 10] = [
     "runtime/core/abi/src/service.rs",
     "runtime/core/abi/src/core_api.rs",
+    // the rows `CoreApi` copies out to a service
+    "runtime/core/abi/src/binding.rs",
     "runtime/core/abi/src/link.rs",
     "runtime/core/abi/src/dsp.rs",
     "runtime/core/abi/src/registry.rs",

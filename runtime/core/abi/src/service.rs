@@ -8,7 +8,7 @@ use dkrt_sdk::*;
 
 /// The ABI fingerprint of interfaces B and C between the runtime and a service file (`dk_svc_abi`, header word 0x3c of a `.dks`).
 ///
-/// It is the hash of the bytes of the boundary files of this crate (`FILES_HASH`: `service.rs`, `core_api.rs`, `link.rs`, `dsp.rs`, `registry.rs` and
+/// It is the hash of the bytes of the boundary files of this crate (`FILES_HASH`: `service.rs`, `core_api.rs`, `binding.rs`, `link.rs`, `dsp.rs`, `registry.rs` and
 /// `core_imports.rs`, written by `patchkit gen`) with the `size_of` of every `repr(C)` struct that crosses the boundary mixed in at compile time. The
 /// sizes make the value depend on the target: the runtime and a service file built for the same device have the same value, a host build another one
 /// (64-bit pointers). The runtime reports its value in INFO bytes 41 to 44 and the loader compares it with the word of a service file; 0 in the
@@ -45,6 +45,9 @@ const fn svc_abi() -> u32 {
         size_of::<crate::table_info::TableInfo>(),
         // `Describe::table_check` takes the module records in use as a `RecordMask` (a pointer, no longer a `u32`): a file built before it is refused.
         size_of::<crate::record_mask::RecordMask>(),
+        size_of::<crate::binding::TargetId>(),
+        size_of::<crate::binding::BindingRow>(),
+        size_of::<crate::binding::ActionInfo>(),
     ];
     let mut h = crate::gen_svc_abi::FILES_HASH;
     let mut i = 0;

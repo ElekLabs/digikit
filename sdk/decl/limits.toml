@@ -85,7 +85,6 @@ binding_def_number = 12      # `offsetof(dk_binding_def, code.midi.number)`: the
 # Per-module limits of those tables, refused at PACK (`patchkit pack`).
 module_actions = 16       # actions of one module: what a Transfer list and the manager can show for one module (the mantra page, its toggle and its generator values fit well within it)
 module_bindings = 8       # default bindings of one module, whatever their source: mantra needs page, toggle and bake (3), so 8 leaves room for a module of several pages; all modules together hold `shortcut_bindings` for keys
-binding_rows = 64         # bindings of all loaded modules together in the binding list of the system package (module defaults and the user's changes, once resolved); a list that is full refuses a rebind and fails its reads loudly
 action_label_bytes = 24   # bytes of an action's label field: 1 to 23 characters and the NUL
 action_kind_trigger = 1   # an action that fires (`on`, `off`): DK_ACTION_TRIGGER
 binding_source_key = 1    # a binding whose source is a key chord: DK_SOURCE_KEY

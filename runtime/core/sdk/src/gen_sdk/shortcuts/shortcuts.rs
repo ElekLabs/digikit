@@ -22,7 +22,6 @@ pub const BINDING_DEF_KEY_PRESS: u32 = 14;
 pub const BINDING_DEF_NUMBER: u32 = 12;
 pub const MODULE_ACTIONS: u32 = 16;
 pub const MODULE_BINDINGS: u32 = 8;
-pub const BINDING_ROWS: u32 = 64;
 /// Bytes of an action's label field: 1 to 23 characters and the NUL.
 pub const ACTION_LABEL_BYTES: usize = 24;
 /// What an action does: it fires (`on`, `off`). A value goes through a parameter (docs/plans/extensible-architecture.md 4.4).
