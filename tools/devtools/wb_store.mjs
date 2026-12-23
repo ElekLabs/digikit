@@ -88,7 +88,7 @@ export function modulesLines({ modules, services, total, space }) {
     lines.push(
       `${m.index}  ${m.name}  v${fmtVersion(m.version)}  needs ${fmtVersion(m.needs)}  ` +
         `cf ${hex(m.cf_base)}+${hex(m.cf_size)}  dsp ${hex(m.dsp_off)}+${hex(m.dsp_len)}  rows ${hex(m.rows)}  ` +
-        `types ${m.types.join(',') || '-'}  faults ${m.faults}${m.guard_off ? '  GUARD OFF' : ''}`,
+        `types ${m.types.length ? m.types.join(',') : '-'}  faults ${m.faults}${m.guard_off ? '  GUARD OFF' : ''}`,
     );
   for (const s of services ?? [])
     lines.push(
@@ -110,7 +110,7 @@ const RUN = {
     for (const line of infoLines(info, pools)) log(line);
   },
   async ls(session, [prefix], log) {
-    for (const e of await session.list(prefix || undefined)) log(`${e.path}\t${e.size}\t${e.hash}`);
+    for (const e of await session.list(prefix)) log(`${e.path}\t${e.size}\t${e.hash}`);
   },
   async modules(session, _rest, log) {
     for (const line of modulesLines(await session.loaded())) log(line);
