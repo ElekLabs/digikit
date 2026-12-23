@@ -25,6 +25,11 @@ fn fixture(name: &str) -> (PathBuf, PathBuf) {
         "[package]\nname = \"fixture\"\nversion = \"0.0.0\"\n",
     )
     .unwrap();
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"fixture\"\nversion = \"0.0.0\"\n",
+    )
+    .unwrap();
     std::fs::write(dir.join("src/lib.rs"), "// one\n").unwrap();
     std::fs::write(
         dir.join("module.toml"),
