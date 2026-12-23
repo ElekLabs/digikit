@@ -47,3 +47,6 @@ dkrt-svc-rows = { path = "../../services/rows" }
 # tests/lfo_graph.rs builds the LFO shape tiles the service draws.
 dkrt-svc-lfo = { path = "../../services/lfo" }
 machine = { path = "../emulator/machine" }
+
+[lints]
+workspace = true

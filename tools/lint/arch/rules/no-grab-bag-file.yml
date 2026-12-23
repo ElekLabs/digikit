@@ -1,0 +1,22 @@
+# One file per concept, named after the noun it owns (docs/ENGINEERING.md): `utils`, `types`, `common`, `helpers` and `misc` name no noun.
+id: no-grab-bag-file
+language: Rust
+severity: error
+message: A file named utils, types, common, helpers or misc holds no one concept; name it after the noun it owns.
+files:
+  - '**/utils.rs'
+  - '**/types.rs'
+  - '**/common.rs'
+  - '**/helpers.rs'
+  - '**/misc.rs'
+  - '**/utils/mod.rs'
+  - '**/types/mod.rs'
+  - '**/common/mod.rs'
+  - '**/helpers/mod.rs'
+  - '**/misc/mod.rs'
+ignores:
+  - 'services/**'
+  - '**/tests/**'
+  - '**/examples/**'
+rule:
+  kind: source_file

@@ -12,3 +12,6 @@ path = "src/lib.rs"
 dkheader = { path = "../../../packages/dkheader" }
 dkcontrols = { path = "../../../packages/dkcontrols" }
 dkrt-sdk = { path = "../sdk" }
+
+[lints]
+workspace = true
