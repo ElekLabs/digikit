@@ -273,7 +273,7 @@ fn press(d: &Driven, key: u32) {
             &panel,
             panel.key_code(key),
             0,
-            || None,
+            || TOP.get(),
             |_| dkrt_svc_shortcuts::chords::Precedence::global_only(),
         )
     });
@@ -309,6 +309,14 @@ fn the_page_lists_the_actions_of_the_service_by_module_and_takes_the_chord_the_s
     assert_eq!(page.open_module_name(), None);
     assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
     assert_eq!(page.open_module_name(), Some("track"));
+    // a module page is on top: a capture belongs to the page that started it
+    TOP.set(Some(TopPage::new(
+        dkrt_sdk::module_owner::ModuleOwner::from_id(1).unwrap(),
+        name_hash("page"),
+        0,
+        0,
+        false,
+    )));
     // YES on the action starts the capture in the service
     assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
     assert!(matches!(page.note(), Note::Capturing { .. }));

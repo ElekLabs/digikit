@@ -383,7 +383,7 @@ mod menu_part {
             needed.iter().any(|n| n.starts_with("dkrt_")),
             "the menu calls the runtime: {needed:?}"
         );
-        // a runtime call of the menu is an export of abi.toml; the rest are core/ui calls, the package's own model (`dkm_*`, `src/dkm_browser.h`: package-internal, not an ABI export)
+        // a runtime call of the menu is an export of abi.toml; the rest are core/ui calls, the package's own model (`dkm_*`, `src/dkm_browser.h`, and `dksp_*`, the SHORTCUTS page in `package/shortcuts_link.rs`: package-internal, not an ABI export)
         // the block clock that the SDK's drawing components read, and the compiler's memcpy and memset that their struct copies call (the package's Rust runtime defines both), and the compiler helpers (the shared object defines them)
         let exported = exports();
         let shared = shared();
@@ -398,6 +398,7 @@ mod menu_part {
             assert!(
                 n.starts_with("dk_ui_")
                     || n.starts_with("dkm_")
+                    || n.starts_with("dksp_")
                     || n == "dk_time_blocks"
                     || ((n == "memcpy" || n == "memset") && package_defines(n))
                     || shared
