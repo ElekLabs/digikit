@@ -601,8 +601,8 @@ test('detach stops an emulator that runs although no card is held: the run state
 
 test('a boot that an earlier page left, and that cannot be taken over, is stopped and its card let go', async () => {
   const made = setup();
-  made.native.status.mockResolvedValue({ firmware: { card: '/private/card.img' } } as ControllerStatus);
-  made.host.cardOwner.mockResolvedValue({ workspace: 'w' } as never);
+  made.native.status.mockResolvedValue({ firmware: { card: '/private/card.img' } });
+  made.host.cardOwner.mockResolvedValue({ workspace: 'w' });
   made.takeOver.mockRejectedValue(new Error('cannot take over'));
   await made.target.observe();
   await expect(made.target.adopt(signal(), made.run)).rejects.toThrow('cannot take over');
