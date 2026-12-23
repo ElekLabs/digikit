@@ -9,23 +9,24 @@ test('a saved height is used when it is a positive number', () => {
     assert.equal(parseDock(bad), undefined, String(bad));
 });
 
-test('the dock keeps its minimum and leaves room for the page', () => {
-  assert.equal(clampDock(10, 900), DOCK_MIN_PX);
-  assert.equal(clampDock(5000, 900), dockMax(900));
-  assert.equal(clampDock(300, 900), 300);
-  // a window too short for both: the minimum wins
-  assert.equal(dockMax(300), DOCK_MIN_PX);
+test('the dock keeps its minimum and may fill the whole work area, no more', () => {
+  assert.equal(clampDock(10, 600), DOCK_MIN_PX);
+  assert.equal(clampDock(5000, 600), 600);
+  assert.equal(dockMax(600), 600);
+  assert.equal(clampDock(300, 600), 300);
+  // a work area shorter than the minimum: the minimum wins
+  assert.equal(dockMax(60), DOCK_MIN_PX);
 });
 
-test('the default is 30% of the window, kept in range', () => {
-  assert.equal(startDock(undefined, 900), 270);
-  assert.equal(startDock(undefined, 300), DOCK_MIN_PX);
-  assert.equal(startDock(2000, 900), dockMax(900));
-  assert.equal(startDock(200, 900), 200);
+test('the default is 30% of the work area, kept in range', () => {
+  assert.equal(startDock(undefined, 600), 180);
+  assert.equal(startDock(undefined, 200), DOCK_MIN_PX);
+  assert.equal(startDock(2000, 600), 600);
+  assert.equal(startDock(200, 600), 200);
 });
 
 test('the pointer sets the height from the bottom edge', () => {
-  assert.equal(dockAt(600, 860, 900), 260);
-  assert.equal(dockAt(850, 860, 900), DOCK_MIN_PX);
-  assert.equal(dockAt(0, 860, 900), dockMax(900));
+  assert.equal(dockAt(400, 860, 800), 460);
+  assert.equal(dockAt(850, 860, 800), DOCK_MIN_PX);
+  assert.equal(dockAt(0, 860, 800), 800);
 });

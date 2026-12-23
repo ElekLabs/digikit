@@ -40,17 +40,6 @@
 .notice .dismiss:hover {
   opacity: 1;
 }
-/* the strip is a popover (top layer, above a modal dialog); the slot holds its place in the flow */
-.notices-slot {
-  flex-shrink: 0;
-}
 .notices {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  overflow: visible;
+  flex-shrink: 0;
 }

@@ -328,6 +328,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
     },
     /** The New Workspace dialog is open: the inquiry of a New is pending. */
     draft: draftDialog.open,
+    /** The draft dialog's own error line (a failed firmware picker). */
+    draftError: draftDialog.error,
     /** The document has changes the folder does not have (a changed card is asked separately). What a device showed is not one. */
     edited: () => document.changed(),
     /** The New Workspace dialog's Create answers the question the New command asked, its dismissal answers Cancel. */
@@ -358,12 +360,13 @@ export function createWorkspaceSession(deps: SessionDeps) {
     restoreCheckpoint: () => saved()?.document.emulator?.restoreCheckpoint,
     /** The firmware file a new workspace would use: the app's current one. */
     firmwarePath: () => firmware.source()?.path,
-    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is a notice. */
+    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is the dialog's error line (the dialog is modal, a notice would be behind it). */
     chooseFirmware: async () => {
+      draftDialog.setError(undefined);
       try {
         return await deps.pickFirmware(firmware.source()?.path ?? null);
       } catch (e) {
-        deps.notices.post({ tone: 'error', text: `Choosing firmware failed. ${errorText(e)}` }, e);
+        draftDialog.setError(`Choosing firmware failed. ${errorText(e)}`);
         return null;
       }
     },

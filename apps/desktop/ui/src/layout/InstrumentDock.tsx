@@ -1,6 +1,6 @@
-// The bottom dock (InstrumentDock.tsx): one or two panes of instruments above the status bar, shown under every page. The height and the split between the
+// The bottom dock (InstrumentDock.tsx): one or two panes of instruments, a drawer over the bottom of the work area (it never resizes the page), shown over every page. The height and the split between the
 // panes are the dock owner's (dock.ts); a drag sets them as it goes and saves at the end. The instruments are drawn by the shell (`render`).
-import { Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import { Show, createEffect, createSignal, onCleanup, type JSX } from 'solid-js';
 import { DOCK_KEY_STEP, DOCK_MIN_PX, clampDock, dockAt, dockMax, startDock } from './dock-core';
 import type { LayoutOwner as DockOwner } from './layout';
 import DockPane from './DockPane';
@@ -15,7 +15,8 @@ export default function Dock(props: {
   onDragging(dragging: boolean): void;
 }) {
   const { dock } = props;
-  const [windowPx, setWindowPx] = createSignal(window.innerHeight);
+  // the height of the work area the drawer floats over: its limit
+  const [areaPx, setAreaPx] = createSignal(window.innerHeight);
   // a drag shows at once; the owner (and so the saved layout) takes the value when the drag ends
   const [dragHeight, setDragHeight] = createSignal<number>();
   const [dragSplit, setDragSplit] = createSignal<number>();
@@ -23,17 +24,23 @@ export default function Dock(props: {
   let section: HTMLElement | undefined;
   let panes: HTMLDivElement | undefined;
 
-  const height = () => dragHeight() ?? startDock(dock.height(), windowPx());
+  const height = () => dragHeight() ?? startDock(dock.height(), areaPx());
   const split = () => dragSplit() ?? dock.splitRatio();
   const drag = (on: boolean) => {
     setDragging(on);
     props.onDragging(on);
   };
-  const nudge = (delta: number) => dock.setHeight(clampDock(height() + delta, windowPx()));
+  const nudge = (delta: number) => dock.setHeight(clampDock(height() + delta, areaPx()));
   const nudgeSplit = (delta: number) => dock.setSplit(split() + delta);
-  const onResize = () => setWindowPx(window.innerHeight);
-  onMount(() => window.addEventListener('resize', onResize));
-  onCleanup(() => window.removeEventListener('resize', onResize));
+  const observer = new ResizeObserver(() => {
+    const area = section?.parentElement?.clientHeight;
+    if (area) setAreaPx(area);
+  });
+  onCleanup(() => observer.disconnect());
+  createEffect(() => {
+    observer.disconnect();
+    if (dock.open() && section?.parentElement) observer.observe(section.parentElement);
+  });
 
   const slot = (index: 0 | 1) => (
     <Show when={dock.panes()[index]} keyed>
@@ -68,7 +75,7 @@ export default function Dock(props: {
           aria-orientation="horizontal"
           aria-label="Resize the dock"
           aria-valuemin={DOCK_MIN_PX}
-          aria-valuemax={dockMax(windowPx())}
+          aria-valuemax={dockMax(areaPx())}
           aria-valuenow={height()}
           tabIndex={0}
           onPointerDown={(e) => {
@@ -78,7 +85,7 @@ export default function Dock(props: {
           }}
           onPointerMove={(e) => {
             if (dragging() && section)
-              setDragHeight(dockAt(e.clientY, section.getBoundingClientRect().bottom, windowPx()));
+              setDragHeight(dockAt(e.clientY, section.getBoundingClientRect().bottom, areaPx()));
           }}
           onPointerUp={() => {
             const px = dragHeight();

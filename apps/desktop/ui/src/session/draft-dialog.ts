@@ -6,16 +6,23 @@ import type { Draft } from './command';
 export function createDraftDialog() {
   /** The pending question's way to answer. */
   const [pending, setPending] = createSignal<(draft: Draft | null) => void>();
+  /** What went wrong in the dialog (the firmware picker failed): shown inside it, since the page behind a modal dialog is inert. */
+  const [error, setError] = createSignal<string>();
 
   return {
     /** The dialog is open: the question is pending. */
     open: () => pending() !== undefined,
+    /** The dialog's own error line; none when nothing failed. */
+    error,
+    /** Show `text` in the dialog (or clear it with `undefined`). */
+    setError,
     /** The inquiry: resolves with the dialog's result, or `null` when `signal` aborts first. */
     ask(signal: AbortSignal): Promise<Draft | null> {
       return new Promise<Draft | null>((resolve) => {
         const answer = (draft: Draft | null) => {
           signal.removeEventListener('abort', cancel);
           setPending(undefined);
+          setError(undefined);
           resolve(draft);
         };
         const cancel = () => answer(null);

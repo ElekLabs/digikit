@@ -158,7 +158,6 @@
   "apps/desktop/ui/tests/preview/log-dock.test.ts: typescript/no-unnecessary-condition": 1,
   "apps/desktop/ui/tests/preview/log-source.test.ts: typescript/no-unnecessary-condition": 1,
   "apps/desktop/ui/tests/preview/no-boot-screen.test.ts: typescript/no-unnecessary-condition": 1,
-  "apps/desktop/ui/tests/preview/notice-over-dialog.test.ts: typescript/no-unnecessary-condition": 1,
   "apps/desktop/ui/tests/preview/restore-checkpoint-menu.test.ts: typescript/no-unnecessary-condition": 1,
   "apps/desktop/ui/tests/preview/titlebar-clicks.test.ts: typescript/no-unnecessary-condition": 1,
   "apps/desktop/ui/tests/preview/workbench-layout.test.ts: typescript/no-unnecessary-condition": 1,
