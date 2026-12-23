@@ -362,13 +362,15 @@ test('New Workspace without saving is the unsaved workspace with a new card', as
 });
 
 test('Select Target identifies the device inside the command: on a port with no answer the app target changes, the document does not, and the line says so', async () => {
-  const { workspace, hardware, selectTarget, announced } = setup();
+  const { workspace, hardware, selectTarget, notices } = setup();
   await workspace.open();
   hardware.read.mockRejectedValue(new Error('no answer'));
   expect(await workspace.pickTarget({ kind: 'midi', port: 'USB' })).toBe(true);
   expect(selectTarget).toHaveBeenCalledWith({ kind: 'midi', port: 'USB' });
   expect(workspace.saved()?.document.target).toBe('emulator');
-  expect(announced).toContain('No device answered on USB. The workspace keeps its target.');
+  expect(notices.list()).toMatchObject([
+    { tone: 'warn', text: 'No device answered on USB. The workspace keeps its target.' },
+  ]);
 });
 
 test('a device that connects is recorded as last seen without an edit; another model, an emulator workspace and a disconnect record nothing', async () => {

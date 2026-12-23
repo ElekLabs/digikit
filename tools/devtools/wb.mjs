@@ -167,6 +167,7 @@ for (let i = 0; i < args.length; i++) {
       '--analyse',
       '--cpu',
       '--peer-frames',
+      '--stages',
       '--top',
       '--seconds',
       '--run-dir',

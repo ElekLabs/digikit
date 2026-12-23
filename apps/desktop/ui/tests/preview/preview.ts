@@ -50,6 +50,12 @@ export class PreviewPage {
     return this.tab.cdp;
   }
 
+  /** A PNG of the page, as bytes. */
+  async screenshot(): Promise<Buffer> {
+    const shot = await this.tab.cdp.send<{ data: string }>('Page.captureScreenshot', { format: 'png' });
+    return Buffer.from(shot.data, 'base64');
+  }
+
   eval<T = unknown>(js: string): Promise<T> {
     return evaluate(this.tab.cdp, js);
   }

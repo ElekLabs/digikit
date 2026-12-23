@@ -24,12 +24,14 @@ mod wish;
 
 #[cfg(feature = "std")]
 mod load;
+mod part;
 #[cfg(feature = "std")]
 mod render;
 
 pub use build_error::BuildError;
 pub use bus::{Bus, Format, Layout};
 pub use chain::{Chain, MAX_BUSES, MAX_SITES, MAX_STAGES};
+pub use part::{Part, PartError, check_parts};
 pub use placement::Placement;
 pub use planner::Planner;
 pub use reach::Reach;
