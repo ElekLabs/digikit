@@ -1,6 +1,7 @@
 //! The service contract suite (`dkrt_test_support::contract`) for the shortcuts service on every profile. The modules stand for the shared fixture `tests/fixtures/modules/shortcut-demo`:
 //! each declares one action and its default keys in the const tables of its image (the suite's `init` puts the exports of the module's selection index in the fake core, and the
 //! tables, their strings and the entry of the action sit in the fake image). The service owns no record kind: the suite drives `attach` and `detach`.
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
 
@@ -113,6 +114,8 @@ impl Declared {
 /// tables, counts and strings of the three modules. All of it is there before the suite takes its first snapshot; `init` only sets the exports.
 fn image(core: &mut FakeCore) {
     core.set_tables(&[support::table()], 0);
+    // the entries name code of a 32-bit machine, which the contract never runs
+    core.fake_module_code(0x7000..0x8000);
     {
         let mut mem = core.mem.borrow_mut();
         for (at, on, arg) in [
@@ -173,9 +176,9 @@ fn table(_core: &FakeCore) -> Vec<u32> {
                     u32::from(b.disabled),
                     b.action,
                     u32::from_be_bytes([b.label[0], b.label[1], b.label[2], b.label[3]]),
-                    b.on.map_or(0, |c| c.arg() as usize as u32),
-                    b.on.map_or(0, |c| c.address() as u32),
-                    b.off.map_or(0, |c| c.address() as u32),
+                    b.on.map_or(0, |c| DevAddr::of_abi_addr(c.arg()).get()),
+                    b.on.map_or(0, |c| c.address().get()),
+                    b.off.map_or(0, |c| c.address().get()),
                 ]);
             }
         }

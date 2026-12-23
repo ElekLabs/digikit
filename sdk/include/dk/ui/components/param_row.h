@@ -60,8 +60,12 @@ typedef enum dk_param_cell_state {
     DK_CELL_EMPTY        /**< the placeholder of a cell with no parameter; nothing else is drawn */
 } dk_param_cell_state;
 
-/** One cell of a row: what the caller shows for one encoder. */
+/** One cell of a row; see `struct dk_param_cell`. */
 typedef struct dk_param_cell dk_param_cell;
+/**
+ * One cell of a row: what the caller shows for one encoder. The caller owns the strings and the glyph; the cell only points to them.
+ * Make a cell with `dk_param_cell_make` so that no member holds stack garbage.
+ */
 struct dk_param_cell {
     const char *label; /* shown under the knob; NULL for none */
     const char *

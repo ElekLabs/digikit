@@ -27,7 +27,7 @@ impl DiagLink for FirmwareDiagLink {
         // SAFETY: only called when `is_present`; the function takes a buffer of `DIAG_WORDS` words.
         unsafe {
             let f: unsafe extern "C" fn(*mut u32, u32) -> i32 =
-                core::mem::transmute(dl_diag as unsafe extern "C" fn());
+                dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_code(dl_diag as *const ()).get());
             let r = f(buf.as_mut_ptr(), DIAG_WORDS as u32);
             if r <= 0 {
                 return 0;

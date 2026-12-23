@@ -59,7 +59,7 @@ A binding's press is a range of logical keys: the first key and a count (`KeyRan
 
 ## 4a. Layers [V] for the first layer, [P] for the rest
 
-The service resolves a binding through an ordered list of layers (`BindingLayers::resolve(action, default) -> KeyPair`; the module default itself is chosen for the device by `module_default(device_id, entries)`, `services/shortcuts/src/binding_layers.rs`); the first layer with an answer wins. Milestone a has one layer, the module default. Device overrides (section 5) and an exported layer are further layers in the same list; resolution stays in that one owner.
+The service resolves a binding through an ordered list of layers (`BindingLayers::resolve(action, default) -> KeyPair`; the module default itself is chosen for the device by `module_default(device_id, entries)`, `services/shortcuts/src/bindings/binding_layers.rs`); the first layer with an answer wins. Milestone a has one layer, the module default. Device overrides (section 5) and an exported layer are further layers in the same list; resolution stays in that one owner.
 
 **Later, design only:**
 
@@ -68,8 +68,8 @@ The service resolves a binding through an ordered list of layers (`BindingLayers
 
 ## 5. Overrides as settings [P]
 
-- The user's choice is a setting owned by the shortcuts service, one key per binding: `shortcuts/<module id>/<action id>`.
-- Services write settings through the core. That is device scope (`runtime/core/src/rs/src/settings.rs:391` and `:811`; see [architecture](../ARCHITECTURE.md), settings owner and scope). A binding is therefore the same in every project.
+- **[C] (Em, 2026-12-21):** the bullets below are replaced by section 9: the shared binding list in the system package owns every user change and saves it through `Settings` with an explicit Project or Device scope. Kept as history: ~~The user's choice is a setting owned by the shortcuts service, one key per binding: `shortcuts/<module id>/<action id>`.~~
+- Services write settings through the core. That is device scope (`runtime/core/src/rs/src/settings.rs:391` and `:811`; see [architecture](../ARCHITECTURE.md), settings owner and scope). A binding is therefore the same in every project. **[C]** Per project through `Settings`, section 9.
 - Active bindings = the declared actions of the loaded modules, with the saved overrides applied.
 - A module that is not loaded has no active binding. If no loaded module needs the service, the service is not loaded and the keys behave as stock.
 - The overrides of a removed module stay dormant. They apply again when the module is reinstalled.
@@ -80,7 +80,7 @@ The service resolves a binding through an ordered list of layers (`BindingLayers
 
 - Until the user resolves one, the first owner wins (deterministic, selection order). The other action is inactive and marked.
 - Plan time: declared actions let the transfer panel warn before install.
-- Device: a SHORTCUTS row owned by the service in the stock SETTINGS list, as the fx service owns FX ROUTING (`docs/ARCHITECTURE.md:103`). It lists modules, actions, current keys and clash marks. The user picks new keys there.
+- Device: **[C] (Em, 2026-12-21)** the page is DIGIKIT > SHORTCUTS in the system package (section 9.2), not a stock SETTINGS row. ~~A SHORTCUTS row owned by the service in the stock SETTINGS list, as the fx service owns FX ROUTING.~~ The shape of the page is 9.2, b.3 (2026-12-22).
 - Workbench: the same list through `Q_LIST`.
 - Stock firmware combinations: each device has a sibling data file `devices/<device>-keys.toml` (next to `<device>.toml` and `<device>-leds.toml`; its own file so a change to it invalidates only the Nx tasks that read it) with one `[[combo]]` per combination the firmware uses: `hold`, `press` (a key label from the LED file, a group such as `TRIG 1-16`, or an encoder turn), `action`, `context` (`global`, `page:<PAGE>` or `mode:<MODE>`), `source` (`fw` with evidence, or `manual`) and a mark. The list comes from the firmware first (the UI key handlers, through the firmware query tools) and from the public user manuals where the firmware does not settle it cheaply, in our own words.
 - Using it: the planner and the transfer panel warn when a module's declared default takes a stock combination; the SHORTCUTS list marks such actions; the service does not bind a `global` stock combination unless the user picks it. A `page:` or `mode:` combination gives a softer warning, because shortcuts have no page context yet.
@@ -89,9 +89,9 @@ The service resolves a binding through an ordered list of layers (`BindingLayers
 
 | Step | Content |
 | --- | --- |
-| a | **Built** with sequencer milestone 1: `devices/<device>-keys.toml` for DT2, DN2 and Syntakt, key groups (`track` on every device), `[[shortcut]]` declarations (section 3), `dk_shortcuts_open` and `dk_shortcuts_bind`, `BindingLayers` with the module default. At pack time patchkit reads the keys files (`StockKeys`, `packages/patchkit/src/stock_keys.rs`) and warns for each declared default that takes a stock combination: hard for a `global` one, soft for a `page:` or `mode:` one (a warning, never an error). The track-solo module's default (hold NO, press `group:track`) takes none. |
-| b | Overrides as settings, and the device SHORTCUTS list with clash and stock marks and rebinding. |
-| c | The workbench list and the plan-time clash and stock warnings. |
+| a | **Built** with sequencer milestone 1: `devices/<device>-keys.toml` for DT2, DN2 and Syntakt, key groups (`track` on every device), `[[shortcut]]` declarations (section 3), `dk_shortcuts_open` and `dk_shortcuts_bind`, `BindingLayers` with the module default. At pack time patchkit reads the keys files (`StockKeys`, `packages/patchkit-contract/src/stock_keys.rs`) and warns for each declared default that takes a stock combination: hard for a `global` one, soft for a `page:` or `mode:` one (a warning, never an error). The track-solo module's default (hold NO, press `group:track`) takes none. |
+| b | The shortcuts manager on the device: the shared binding list, the service reading it, and the DIGIKIT > SHORTCUTS page with clash and stock marks and rebinding. Section 9.1 to 9.3. |
+| c | The workbench panel (read-only first) and the plan-time clash and stock warnings. Section 9.4. |
 | d | The page and mode combinations completed and checked on the firmware. |
 
 Open items:
@@ -312,7 +312,7 @@ const uint32_t dk_module_key_bindings_count = 1;
 2. Read the count word (plain data) and the first entry's `size` word, which gives the stride; refuse a stride below the fields this version knows, a count over the declared limits (`[limits.module_shortcuts] module_actions` 16, `module_key_bindings` 8), and a table that runs past the image.
 3. For each entry: `action` and `label` are base-relative relocations, so the word is an image offset, and the NUL-terminated string is read from the image (a `.rodata` string: its word carries an ordinary base-relative relocation, kind 0 of `cf.32`, whose target is a data section and not a function, `dkm.rs:892-907`; the word is the string's image offset; bounds checked; the label 1 to 23 printable characters, the action lower-case letters, digits, `-` and `_`, unique in the table, the rules of the old `shortcut_decl.rs` moved here); `hold` and `press` are plain 16-bit values, checked against the key list and the group list of `sdk/sdk.toml` and, per device in the module's `ports`, against that device's keys file (a group with no key on a ported device is an error, as `patchkit gen` does for the press now); `on` and `off` follow the `module_record` rule (a base-relative relocation to a function of the image, or zero for `off`); `arg` is a relocation or zero.
 4. **[C] 2026-12-16: no shortcut data goes into the header.** The header holds only what the core or tools need to identify, check, load and connect a file; a service finds its data in a module through a named export. Patchkit writes the four symbols (`dk_module_actions`, `dk_module_actions_count`, `dk_module_key_bindings`, `dk_module_key_bindings_count`) as `EXPORTS` items of the content module: name hash and image offset, no flag bits, inside image plus bss, at most 64, never published or linked. The shortcuts service reads them from the loaded module at attach, through `CoreApi::header_items`. Host tools (the Transfer page, the manager, the planner) read the packed file's image through the same exports. A module with exports declares runtime 0.19.0 as its least. Tags 19 and 20 are retired and must not be reused. Protobuf is not used in the header either; it stays the plan for saved user bindings and workbench queries (8.17).
-5. **Stock check.** With the declarations at hand, patchkit runs the existing `StockKeys` check (`packages/patchkit/src/stock_keys.rs`) over the module's ports: a default that takes a stock combination is a **warning** at pack time, hard wording for a global one. It is not an error, as in section 7a.
+5. **Stock check.** With the declarations at hand, patchkit runs the existing `StockKeys` check (`packages/patchkit-contract/src/stock_keys.rs`) over the module's ports: a default that takes a stock combination is a **warning** at pack time, hard wording for a global one. It is not an error, as in section 7a.
 
 What the exports give, before load: the Transfer page and the shortcuts manager list a module's actions and default keys without loading it (reading the packed file's image through the exports), and the planner shows clashes between modules to be installed together.
 
@@ -372,6 +372,7 @@ const uint32_t dk_module_key_bindings_count = 1;
 - **One registry of actions, one per input of bindings:** the shortcuts service keeps the actions of every loaded module (`ActionRegistry`) and its key bindings (`KeyBindings`). A later MIDI service would keep its own bindings over the same `ActionRegistry`, read through an export of the shortcuts service, so no module is read twice. The manager (milestone c) lists actions with every binding of every input.
 - **Patchkit reads both tables** at pack. **[C] 2026-12-16:** it writes no header tag for them; the four symbols are exports of the module (8.8). A binding that names an unknown action is a pack error.
 - **Scoped (8.8a):** **[C] 2026-12-16:** a view passes no tables. An action names its scope in the appended field `scope`.
+- **[C] (Em, 2026-12-21):** value actions go; a parameter is set through the ParameterStore path (extensible architecture 4.4). The text below is kept as history.
 - **Parameters are actions automatically (Em, 2026-12-14; deferred to milestone c: step 2b registers no setting).** Every declared parameter is also a value action, with no second declaration: a typed setting in `workbench.toml`, or a generator parameter of sequencer-change.md 12.9. Its id is the parameter's name, its range is the declaration's, and setting it goes through the parameter's own path (the setting write, or the generator parameter's store). A parameter may carry an optional `action` field: a different id, or `false` to opt out. Trigger actions (open a page, next generator) are code, so they stay explicit in `dk_module_actions`.
 - **Actions create no service need; key bindings give a HARD need (Em, 2026-12-15).** A module whose header carries only actions needs no input service: the tables are const data of the module, at no runtime cost. A non-empty `dk_module_key_bindings` gives a HARD need on `shortcuts`, written by patchkit, so the provider loads for the module and the defaults apply (this replaces the hand-written `extra_services = ["shortcuts"]`, and the soft need of step 2a, which never loads a provider). Soft needs keep today's meaning (never refuse the consumer, used when loaded); load-if-available is deferred until a genuinely optional case such as a MIDI service.
 - **Input services discover actions.** When the shortcuts service, or a later MIDI service, loads, it reads the actions of every module already loaded. It also reads each module loaded afterwards, through the loader seam of step 2b. A user can then bind keys (or MIDI) to any action through the manager after the fact, stored as override settings, per project through the overlay. A module's own default bindings apply first; the user's overrides win.
@@ -568,7 +569,7 @@ Forms of the model:
 - **Pack:** **[C] 2026-12-16:** nothing is serialized into the header. The header holds no shortcut data (8.8): the tables are exports of the module.
 - **Workbench and manager** read the tables from the packed file's image through the same exports and convert them into the typed model.
 - **Live:** the shortcuts service converts the live C struct into the same model at attach, with no serialization on the live path.
-- **User bindings** in settings use the same typed serialized model.
+- **User bindings** in settings: **[C] (Em, 2026-12-21)** saved by the binding list through `Settings`, one entry per rebind (section 9.2); the model serves the workbench link and export.
 - **On the device:** bounded, no-alloc collections with the declared limits.
 
 **Encoding: protobuf through the existing wire pipeline (Em, 2026-12-15).** It replaces the postcard proposal; postcard is recorded as considered and rejected, since it is a second wire format with weaker evolution rules.
@@ -582,7 +583,7 @@ Forms of the model:
 - **The gap:** a RUST codec backend for the wire generator (bounded, `no_std`, no allocation, from the same checked schema) for the Rust device services. prost stays host-side, since it needs allocation.
 - **Used for:**
   - **[C] 2026-12-16:** not the header items. The header holds no shortcut data (8.8); protobuf stays the plan for the two uses below;
-  - user bindings in settings, decoded on the device by the binder services;
+  - **[C] (Em, 2026-12-21):** ~~user bindings in settings, decoded on the device by the binder services;~~ user changes are saved by the binding list through `Settings` (section 9.2); protobuf is used only for the workbench link and for export;
   - later, a generic workbench actions query (list, get, set).
 - **Module authoring is unchanged:** modules write the C structs and never protobuf.
 - **Deciding check, [O]:** the code size of the Rust backend's codec in the shortcuts service.
@@ -615,3 +616,102 @@ Costs, **[O]:**
 - **[O]** Actions are control rate (the UI task), not audio rate.
 - **[O]** Exposing the firmware's own stock parameters as actions is a separate large item: a provider over port values, after firmware reading.
 
+## 9. Milestones b and c: the shortcuts manager
+
+Status (2026-12-22): parts A to D of the sequence are merged (#1303, #1336, #1354) and dropped key releases are merged (#1391, 8.5b). Milestone b's service part and the device page are built together and ship as one PR: the SHORTCUTS page under DIGIKIT is a two-level menu (`runtime/core/menu-list/src/shortcuts/`) over `ServiceBindings` on the resident link (`dkrt_service_query` and `dkrt_service_command` on the provider `shortcuts`), which lists the actions and captures a chord. The wire is `dkrt_abi::provider::shortcuts_wire`, the one owner of the layouts the service writes and the page reads. The shared binding list (b.2) is built next, against a stand-in for `Settings` (PR 2d is not merged); until it exists rebind and reset are refused (the page shows NOTHING CHANGED) and the stock answer is "not stock" until the generated table (b.3). Milestone c is not started. This section replaces the short rows b and c of section 7. Decisions of Em are dated and marked. The design of the shared binding list is [extensible architecture](extensible-architecture.md) 4.4 and the one `Settings` interface is its 4.9 (PR 2d); this section says only what `shortcuts` does with them (decision 14 there). Code facts were read on main on 2026-12-21 **[V]**.
+
+### 9.1 Decisions (Em, 2026-12-21)
+
+1. **[C] (Em, 2026-12-21):** ~~The shortcuts service owns every user override of every module's action.~~ User changes of bindings are owned by one shared binding list in the system package, not by the service (4.4, decision 14 there). Modules own their defaults; the service owns everything about keys (chord matching, capture, stock keys, clashes, the scope of an action) and stores nothing. This settles the contradiction between section 5 and 8.6 in a third way; both texts are marked **[C]** above.
+2. **[C] (Em, 2026-12-21):** ~~Overrides are plain settings of the service, per project through the settings overlay.~~ The binding list saves its changes through the one `Settings` interface with an explicit scope on every write: Project, or Device for "use for all projects" (4.4, 4.9). Protobuf (8.17) is used only for the workbench link and for export. The storage line of 8.17 is marked **[C]**.
+3. **The device page is DIGIKIT > SHORTCUTS in the system package** (`track-manager.md` follow-up, "or a module" settled), built from the design system's list and focus components, listing from the service through the resident `dkrt_service_query` link (`runtime/core/src/rs/src/package/menu_link.rs`), changing bindings through the binding list and capturing through the service command. No new SDK import (Em, 2026-12-21).
+4. **The workbench panel is read-only first:** the list and the plan-time warnings, reading defaults and user changes through the same binding list. Editing from the workbench is a follow-up (Em, 2026-12-21).
+5. **Bindings table (Em, 2026-12-21):** modules declare `dk_module_bindings` (source kind: key, CC, NRPN, note; target: an action or a parameter), which replaces `dk_module_key_bindings` (users: mantra, track-manager, track-solo, two fixtures). The rename lands in milestone b, after part D merges; milestone b is its first user (4.4). **[C] (Em, 2026-12-21):** the one table is named `dk_module_bindings` (settled in milestone b); a module has no other bindings table.
+
+6. **Commands (Em, 2026-12-21):** a `Command` part beside `Query` with a resident `dkrt_service_command`; a query never changes a service (b.1). A rebind may take a stock combination, `global` included, after the stock confirm (`dk_ui_confirm`) that names what the combination does on stock.
+7. **The device page (Em, 2026-12-22):** a two-level menu. Level one lists modules, each with its action count and a `!` when one of its actions clashes. Level two lists one module's actions, one line each, label left and keys right, with a one-character mark: `!` clash, `*` stock combination, `P` page-only, `+` changed. There are no notes under the rows (dropped for now). Only the capture prompt uses the bottom line. It is built host-first, with key-script stories. The mark column moves into `column_row` in the design system's PR B, and the page will use one `dk_focus` per level (PR B).
+8. **Capture (Em, 2026-12-22):** capture belongs to the page that started it and ends at the next key press when that page is no longer on top. Starting a capture with no page on top is refused (E_CONTEXT). An unknown `Q_LIST` kind is refused loudly (E_CONTRACT), not answered with an empty list. The command part needs a `command_part` runtime floor.
+
+### 9.2 Milestone b: the binding list, the service, the device page
+
+**b.1 The service (`services/shortcuts`).** Owners are nouns; each has private state and verb methods.
+
+- `Q_LIST` (`services/shortcuts/src/query.rs:20`; the wire is `runtime/core/abi/src/provider/query_list.rs`) lists the bindings in the table today, one item kind (`LIST_KIND_BINDING`) with a body of the action hash, the label, and four flag bytes. It becomes a list of every action, an unbound one included, with: the scope (part D: global or the view id), the keeper and the clash (which owner holds the keys), the full hold key and press (a group as first key and count, `KeyRange`), and the layer that decided the keys (module default, all projects, project; the service reads it from the list). The body grows by appending fields; the reply keeps its item `size`.
+- `Binding.disabled` (`bindings/key_bindings.rs:24`) means two things today: another owner keeps the keys (a clash), and a key has no panel code on the device (inactive, `lacks_key`). It is split into `clashed` and `inactive`, so the page marks them differently and a rebind of a clashed binding can free it. A clash and a missing key stay in the service: it knows keys, the list does not.
+- `BindingLayers` (`bindings/binding_layers.rs`) is replaced by `KeyBindings`, a table derived from the binding list and stored nowhere. The service keeps keys only and pulls everything else through the `CoreApi` reads of extensible architecture 4.4, the one home of their names: `bindings_revision()`, `bindings(kind, from, out)` (rows of `BindingRow { source, target: TargetId, owner: ModuleOwner, layer }`, layers resolved, in module load order), `action(target, out: ActionInfo { scope, kind, label })` and `fire(target, index, down)`. Settled 2026-12-21:
+  - The key source is 4 bytes: hold u16 BE, press u16 BE, logical keys as in `dk_key_binding_def`; a group is a press value (`DK_KEYGROUP_*`). Hold 0 means no hold in the format and is inactive: the service marks such a row inactive until single-key bindings have a user (`KeyPair::is_valid`). Value actions are gone (the binding target is an action or a parameter through the ParameterStore path).
+  - **[C] (Em, 2026-12-21):** the directory is the one reader of `dk_module_actions`: the service's `ActionRegistry` and its module table reader (`tables/module_tables.rs`) go. The service caches `action()` results and the derived `KeyBindings` under `bindings_revision`, which moves when the list, a module's actions or the project change. It checks the revision on each key event (one word), so a change applies at the next press and a stale table is never matched.
+  - Clash rule: the first owner in load order wins, as today. The service stores no callbacks: the owner context for callbacks moves into the core's `fire`, which runs `on` or `off` through `call_module` in task context only.
+  - `bindings` and `action` copy out and never hand out a pointer into a module; `fire` on a target that is gone returns E_NOT_FOUND and does nothing.
+  - A binding has no scope: the scope is on the action (part D).
+- Verbs of the service: `list`, `capture_next()` and `cancel_capture()`, the operations of the `Command` part below. `capture_next` reports the chord with its checks (a key the device lacks, a stock combination, a clash), so the page can confirm before it writes to the binding list; each operation is safe to repeat and a refusal leaves the matcher as it was. A rebind that clashes is kept and marked, as a module default is (section 4). Rebind and reset are the list's verbs, not the service's.
+- **Capture mode** is a state of the chord matcher (`chords/chord_matcher.rs`): while it is on, the next completed chord (hold and press, or a single key) is reported to the page and not fired, and the keys are swallowed. NO cancels. It is needed because the service is the first key subscriber and sees keys before any page (section 8.5); a page cannot capture a key the service has already matched.
+- **Leftovers go:** `BindingLayers::module_default` and `DefaultKeys` (kept from the `[[shortcut]]` era, with their tests in `services/shortcuts/tests/key_bindings.rs`), and the `[[shortcut]]` text of section 3, which was replaced in 8.8 and has no user.
+- **The mutation path.** What exists: the provider contract has the `Query` part, a synchronous request from a resident app in the UI task with `&self` (`runtime/core/abi/src/provider/parts.rs:147`); operation numbers 1 to 0xff are the contract's (`Q_LIST`) and a service owns `Q_OWN` upward. A query cannot change the service. What is new (decided, Em 2026-12-21): a `Command` part beside `Query` (`fn command(&mut self, core, op, req, reply)`, run on the owner), with its entry for a resident app next to `dkrt_service_query` (a `dkrt_service_command` in `runtime/core/abi.toml`, `resident/exports.rs` and `menu_link.rs`). The resident ABI is not the SDK: modules get no new import. Capture is its operation from `Q_OWN`.
+
+**b.2 The binding list and the settings interface (system package).** Built in this milestone, with the directory, by the shortcuts manager as their first user (extensible architecture 4.4 and Phase 6 step 3), not in the extensible-architecture phases. The list holds the module defaults and the user's changes, resolves the layers (project, all projects, module default), saves through `Settings` with the scope named on every write, keeps entries of missing modules and owns `rebind` and `reset`; the design, the saved form and the room are 4.4 and not repeated here. It treats a key as a kind and a few bytes. The old b.2, an overlay change that let a service's settings join the project, is removed: `Settings` (4.9, PR 2d, merged before the list) replaces it and fixes the trap that a write through the overlay also updated the card's record, which would have carried one project's rebinds into the others. A module of the list that is not loaded stays dormant; an action that no longer exists is kept and marked missing. Reopening a project changes the list's project layer, so the count moves and the service reads again; this order is a check of the device test.
+
+**b.3 The device page (system package).** `runtime/apps/digikit-menu/src/menu.c` and `menu_link.rs` get the SHORTCUTS page under DIGIKIT, built from the design system's list and focus components (`docs/design/design-system.md` sections 15 and 16). It is the two-level menu of decision 7: modules with their action counts, then one module's actions, one row each, label left and keys right, with the one-character mark (`!`, `*`, `P`, `+`). The mark column is the design system's `column_row` (PR B), and each level has its own `dk_focus`. The bottom line shows the capture prompt only. YES starts a capture for the focused row and records the chord; NO cancels; FUNC + NO resets the row to its default. The confirm offers "this project" or "all projects" (the scope of the write).
+
+- It depends on the design system's `dk_focus` C glue (lane `dk-focus-glue`) and on its PR B for `column_row` marks and one `dk_focus` per level: the focus order and the one rule for which key goes where are not rewritten here. Until PR B the page draws its own rows. Tests are host-first: key-script stories over a fake data source.
+- Stock marks: a small per-device table, generated from `devices/*-keys.toml` (`StockKeys`, `packages/patchkit-contract/src/stock_keys.rs:80`, the one reader) into the system package at build. One source, generated; the page never reads a keys file at run time. The page asks the service for the list and marks a row from the table.
+- The page reads the list through `dkrt_service_query`, captures through the new command entry, and rebinds and resets through the binding list. It holds no binding state: it shows the reply and re-reads after each change.
+
+**Owners of milestone b.**
+
+| Owner | Verbs |
+| --- | --- |
+| Binding list (system package, 4.4) | `bindings_of(kind)`, `rebind`, `reset`, `revision` |
+| `Settings` (system package, 4.9) | `get`, `get_from`, `put`, `remove`, each with a scope |
+| `Shortcuts` (the service) | `list`, `capture_next`, `cancel_capture` |
+| Directory (core, 4.4) | `bindings_revision`, `bindings`, `action`, `fire` |
+| `KeyBindings` (derived, in the service) | `refresh(revision)`, `lookup` |
+| `ChordMatcher` | `capture`, `release_capture` (a mode of the matcher; the one place that sees keys first) |
+| `ShortcutsPage` (system package) | `open`, `key`, `draw` |
+
+**Tests by level.**
+
+- Unit, over fakes (a fake `Settings`, a fake `CoreApi` that serves bindings, actions and a revision): the list's layer order, `rebind` and its repeat, `reset`, a missing module or action kept, a full pool named; in the service, the revision moves and `KeyBindings` is read again so a rebind takes effect at the next press, a hold-0 row is inactive, a clash goes to the first owner in load order, `fire` on a gone target returns E_NOT_FOUND and is ignored, capture reports the next chord with its checks and does not fire it, and NO cancels.
+- Integration, one per real seam: the assembly test that loads the service with a module and drives `Q_LIST` and the commands through the resident link; the project test that a stored change follows the project and a device-scope change follows the card (one project, then another).
+- Device, one test per device (primary DT2 and DN2): rebind an action, the new keys fire it and the old keys do not; reset restores the default; reopen the project and the override is still applied. The Syntakt hardware check joins the one session at the end of the milestone (memory: Syntakt check at the end).
+
+### 9.3 Milestone b: dependencies, size, risks
+
+- Part D (page scopes, and the `set_chords` seam) is merged first; `Q_LIST` carries its scope, and the `dk_module_bindings` rename lands after it.
+- PR 2d, the `Settings` interface, is merged before the binding list (extensible architecture, Phase 2).
+- `dk-focus-glue` merged for the page.
+- Size: about 3 days of agent time [estimate]: binding list, directory and rename 1 day, service 1 day, page and tests 1 day. PR 2d is counted in the extensible-architecture work.
+- Risk: the room for saved bindings and the pool limit are 4.4 ("Room"); the device record is 8 KiB (section 5). The list is a shared interface (`CoreApi` and the binding count), so the other sessions are told before it is built.
+
+### 9.4 Milestone c: the workbench panel
+
+Read-only first (Em, 2026-12-21). Two sources, one list; the link reads defaults and user changes through the same binding list.
+
+**c.1 Packed data (patchkit-wasm).** `packages/patchkit-wasm/src/wasm.rs` gets an export for a packed `.dkm` or `.dks`: the actions, the default bindings, the scope and the stock clashes. It calls the code that exists: `ModuleShortcuts::extract` (`packages/patchkit-module/src/module_shortcuts.rs:60`), `BindingKeys::of_file` (`packages/patchkit-module/src/key_binding_stock.rs:34`) and `StockKeys`. No new reader of the format. The result is JSON, as `workbench_files` is.
+
+**c.2 Live data (dk-session).** A dk-session query of the service's list, and of the binding list's layers, over the existing SysEx link. None exists today (no `Q_LIST` or service query in `packages/dk-session/src` or `packages/workbench-core/src`); what is new: a command in the session protocol that forwards a provider query by service id and operation to `dkrt_service_query` in the UI task, a typed `listShortcuts()` in `packages/dk-session`, and the decode of the reply (the `Action` message of 8.17, the one place protobuf is used for the link). Read-only: no command operation is forwarded and no rebind.
+
+**c.3 The merge (workbench-core).** A new owner `ShortcutsView` in `packages/workbench-core/src/modules/` merges the packed data of the selected modules (what would be installed) with the live list (what the card holds), by module id and action hash. Verbs: `fromPacked(files)`, `fromLive(list)`, `merged()`, `warnings()`. It marks a clash between two modules' defaults, a stock combination, and a live override that differs from the default. It has no I/O: the host and the session are passed in.
+
+**c.4 The panel and the planner (apps/desktop).** The dock panel (`apps/desktop/ui/src/layout/dock-layout.ts`, `DockPane.tsx`, `SidePanels.tsx`) lists modules and their actions with the marks of the device page. The Transfer page and the planner (`apps/desktop/ui/src/session/plan.ts`) show a warning before install for a clash or a stock combination, from `ShortcutsView.warnings()`. The desktop app builds the view in its app object and takes the session and wasm as arguments (no module-level state).
+
+**Owners of milestone c.**
+
+| Owner | Verbs |
+| --- | --- |
+| `patchkit-wasm` export | `module_shortcuts(file)` |
+| `dk-session` | `listShortcuts()` |
+| `ShortcutsView` (workbench-core) | `fromPacked`, `fromLive`, `merged`, `warnings` |
+| Dock panel and planner (apps/desktop) | `render`, `plan` |
+
+**Tests by level.** Unit: `ShortcutsView` merge and warnings over fixture lists; the wasm export on the fixture module `shortcut-demo` (a unit test over a packed file, no firmware). Integration: the session query against the built service in the assembly (one). Device: one test per primary device that the live list equals the card's after a rebind from the device page.
+
+**Size:** about 1 to 1.5 days of agent time. **Dependency:** milestone b merged (the live list needs the new `Q_LIST` body); c.1, c.3 and the planner warnings need only part D, so they can start earlier.
+
+### 9.5 Open items
+
+- **Decided (Em, 2026-12-21):** the command entry (9.2, b.1): a `Command` part beside `Query` and a resident `dkrt_service_command`; a query never changes a service. It is a shared interface: the other sessions are told before it is built.
+- **Decided (Em, 2026-12-21):** a rebind may take a stock combination, `global` included, after a confirm on the device that names what the combination does on stock. **[O]** The confirm dialog's text and layout.
+- Settled 2026-12-21 (see above, b.1): the binding list's interface to `CoreApi` and the key code bytes.
+- **[O]** Export of overrides from the workbench: the format is the `Action` and `Binding` messages of 8.17; when it is built is open.
+- **[O]** The Syntakt row of `ui_scope_info` (8.6a) decides whether view scopes show on that device.

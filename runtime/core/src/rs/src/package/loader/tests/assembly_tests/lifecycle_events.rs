@@ -37,7 +37,7 @@ fn a_boot_logs_a_begin_and_an_end_for_each_step_of_a_module_and_its_service() {
                 &packed(dev, LOCAL_PING_USER.leaf, "dkm", LOCAL_PING_USER.nx),
             );
             dlog::dk_debug_log_sink_set(
-                keep as *const () as usize as *mut u8,
+                crate::test_lock::code_word(keep as *const ()) as *mut u8,
                 core::ptr::null_mut(),
             );
             let run = boot_run(&mut l, &plan, &[&LOCAL_PING_USER], false);

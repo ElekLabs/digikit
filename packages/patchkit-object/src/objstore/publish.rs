@@ -216,6 +216,8 @@ pub(super) fn hash_object(top: &Path, bytes: &[u8], write: bool) -> Result<Strin
 /// `patchkit objects fetch [OBJECT...]`: makes each object file equal to the store's build of its key (the sidecar a local build wrote, else the
 /// index of the merge base with the remote's main; without arguments every object of that index), for a reader that opens the files itself.
 /// `patchkit objects index [REV]`: prints the index that stands for REV (default: the merge base with the remote's main), as published.
+/// `patchkit objects keys OBJECT...`: prints `{path: key}` through the one key rule (the hash of the sources now, else the attested key,
+/// else the merge base's index), nothing adopted; fails on the first object with no key.
 /// `patchkit objects plan`: `build` when no published index stands for HEAD (a file that can change an object differs since the nearest one),
 /// else `copy <commit>`: the index of that commit stands, and `objects index-copy` publishes it for HEAD.
 /// `patchkit objects index-copy [--push] COMMIT`: publish the index that stands for COMMIT as the index of COMMIT (it built no object).
@@ -228,10 +230,10 @@ pub fn run(root: &Path, args: &[String], keys: &dyn crate::keys::Keys) -> Result
     let verb = it.next().map(String::as_str);
     if !matches!(
         verb,
-        Some("publish" | "fetch" | "index" | "plan" | "index-copy")
+        Some("publish" | "fetch" | "index" | "plan" | "index-copy" | "keys")
     ) {
         return Err(err!(
-            "usage: patchkit objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT.dko.json...] | fetch [OBJECT.dko.json...] | index [REV] | plan | index-copy [--push] COMMIT"
+            "usage: patchkit objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT.dko.json...] | fetch [OBJECT.dko.json...] | index [REV] | keys OBJECT.dko.json... | plan | index-copy [--push] COMMIT"
         ));
     }
     while let Some(a) = it.next() {
@@ -286,6 +288,17 @@ pub fn run(root: &Path, args: &[String], keys: &dyn crate::keys::Keys) -> Result
                 if push { "published" } else { "would publish" },
                 index.objects.len()
             );
+            return Ok(());
+        }
+        Some("keys") => {
+            let mut m = serde_json::Map::new();
+            for f in &files {
+                let rel = store
+                    .rel_path(f)
+                    .ok_or_else(|| err!("{}: not in the repository", f.display()))?;
+                m.insert(rel, store.peek_key(f, keys)?.into());
+            }
+            println!("{}", serde_json::Value::Object(m));
             return Ok(());
         }
         Some("index") => {
