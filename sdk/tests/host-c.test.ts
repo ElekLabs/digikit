@@ -3,6 +3,8 @@ import { it } from 'vitest';
 
 // the C of the components that the system package serves to modules (runtime/apps/ui-components): the host tests compile the same files as the device
 const paramComponents = ['runtime/apps/ui-components/src/param_row.c', 'runtime/apps/ui-components/src/param_page.c'];
+// the list, bar and panel components of the same package (the draws a test of a page or of a component's contract calls)
+const listComponents = ['scrollbar', 'title_bar', 'column_row', 'side_panel', 'search_bar'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 
 function runHostC(source: string, ...extra: string[]) {
   buildCHarness({ sources: [source, ...extra], includes: ['sdk/include'] }).run({ timeoutMs: 10_000 });
@@ -29,7 +31,7 @@ it('draws the parameter row cell by cell, with the selection and the range of ea
 }, 40_000);
 
 it('decides what the drawn components show at their limits', () => {
-  runHostC('sdk/tests/page/components.c');
+  runHostC('sdk/tests/page/components.c', ...listComponents);
 }, 40_000);
 
 it('lays out boxes by splitting, insetting, anchoring and the stock layouts, and draws inside them', () => {
@@ -37,11 +39,11 @@ it('lays out boxes by splitting, insetting, anchoring and the stock layouts, and
 }, 40_000);
 
 it('scrolls a long text one character a step, pauses and turns at each end, and draws from its offset', () => {
-  runHostC('sdk/tests/ui/scroll_text.c');
+  runHostC('sdk/tests/ui/scroll_text.c', ...listComponents);
 }, 40_000);
 
 it('splits a row into fixed and flex columns and draws their texts aligned, the flex one cut', () => {
-  runHostC('sdk/tests/ui/column_row.c');
+  runHostC('sdk/tests/ui/column_row.c', ...listComponents);
 }, 40_000);
 
 it('draws and clips the sample view', () => {

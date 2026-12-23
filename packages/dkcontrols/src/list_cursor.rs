@@ -36,7 +36,8 @@ impl ListCursor {
     pub const STOCK_VISIBLE: usize = 5;
 
     /// An empty list with the stock feel (the stock list encoder, [`TurnCurve::stock_list`]) and the stock window: what a list component starts as. The owner gives it its rows
-    /// through `Rows` on each event and the draw gives it the rows its box holds.
+    /// through `Rows` on each event and the draw gives it the rows its box holds. Until the first draw the window is the stock one ([`STOCK_VISIBLE`](Self::STOCK_VISIBLE) rows): the first draw sets the real
+    /// number, so a screen draws before it takes input, or a key before the first frame pages by the stock rows.
     pub fn stock() -> ListCursor {
         ListCursor::new(
             0,

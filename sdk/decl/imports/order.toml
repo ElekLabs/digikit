@@ -185,4 +185,12 @@ order = [
     "dk_focus_list_selected",
     "dk_focus_list_select",
     "dk_focus_list_draw",
+    "dk_scrollbar_draw",
+    "dk_title_bar_draw",
+    "dk_column_row_draw",
+    "dk_column_row_advance",
+    "dk_side_panel_draw",
+    "dk_search_bar_draw",
+    "dk_search_bar_draw_scrolling",
+    "dk_search_bar_advance",
 ]

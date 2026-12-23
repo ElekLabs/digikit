@@ -6,8 +6,12 @@
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/list.h>
 
-/** The measurements of a selection row, with the two stock styles as functions below. Plain data: copy the stock value, change a field, pass it. */
+/** The size of the first version of `dk_selection_row_style`: the least `size` a style may have. Never changes. */
+enum { DK_SELECTION_ROW_STYLE_SIZE_V1 = 40 };
+
+/** The measurements of a selection row, with the two stock styles as functions below. Plain data: copy the stock value, change a field, pass it. It crosses into the system package (`dk_column_row_draw`, `dk_side_panel_draw`), so `size` comes first (the growth rule is on `dk_param_row_style`). */
 typedef struct dk_selection_row_style {
+    uint32_t size; /**< bytes of this struct, written by the stock constructors */
     int32_t
         pitch; /**< rows from one row of a list to the next; the layout cuts the boxes (`dk_layout_list_rows`) */
     int32_t height;      /**< rows of the row and of its highlight */
@@ -28,10 +32,16 @@ typedef struct dk_selection_row_style {
  */
 static inline dk_selection_row_style dk_selection_row_style_stock(void)
 {
-    dk_selection_row_style s = {
-        DK_LIST_SETTINGS_PITCH,   DK_LIST_SETTINGS_BAR_H,  DK_LIST_SETTINGS_TEXT_X,
-        DK_SELECTION_TEXT_X_ICON, DK_LIST_SETTINGS_TEXT_Y, DK_SELECTION_ICON_X,
-        DK_SELECTION_ICON_Y,      DK_LIST_SETTINGS_ROUND,  DK_LIST_SETTINGS_VALUE_X};
+    dk_selection_row_style s = {(uint32_t)sizeof(dk_selection_row_style),
+                                DK_LIST_SETTINGS_PITCH,
+                                DK_LIST_SETTINGS_BAR_H,
+                                DK_LIST_SETTINGS_TEXT_X,
+                                DK_SELECTION_TEXT_X_ICON,
+                                DK_LIST_SETTINGS_TEXT_Y,
+                                DK_SELECTION_ICON_X,
+                                DK_SELECTION_ICON_Y,
+                                DK_LIST_SETTINGS_ROUND,
+                                DK_LIST_SETTINGS_VALUE_X};
     return s;
 }
 

@@ -152,7 +152,7 @@ typedef struct dk_browser_list_style {
 } dk_browser_list_style;
 
 /** The size of the first version of `dk_browser_list_style`: the least `size` a style may have. The nested styles are frozen while this is the only version (a build check in the package's C). */
-enum { DK_BROWSER_LIST_STYLE_SIZE_V1 = 100 };
+enum { DK_BROWSER_LIST_STYLE_SIZE_V1 = 108 };
 
 /**
  * The stock style (finding 210, <dk/ui/metrics/browser_list.h>).

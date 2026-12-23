@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 183] = [
+pub const IMPORT_NAMES: [&str; 191] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -225,10 +225,18 @@ pub const IMPORT_NAMES: [&str; 183] = [
     "dk_focus_list_selected",
     "dk_focus_list_select",
     "dk_focus_list_draw",
+    "dk_scrollbar_draw",
+    "dk_title_bar_draw",
+    "dk_column_row_draw",
+    "dk_column_row_advance",
+    "dk_side_panel_draw",
+    "dk_search_bar_draw",
+    "dk_search_bar_draw_scrolling",
+    "dk_search_bar_advance",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 85] = [
+pub const BUILTIN_NAMES: [&str; 93] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -314,6 +322,14 @@ pub const BUILTIN_NAMES: [&str; 85] = [
     "dk_focus_list_selected",
     "dk_focus_list_select",
     "dk_focus_list_draw",
+    "dk_scrollbar_draw",
+    "dk_title_bar_draw",
+    "dk_column_row_draw",
+    "dk_column_row_advance",
+    "dk_side_panel_draw",
+    "dk_search_bar_draw",
+    "dk_search_bar_draw_scrolling",
+    "dk_search_bar_advance",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.

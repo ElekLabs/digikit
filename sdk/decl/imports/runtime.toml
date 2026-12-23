@@ -678,3 +678,91 @@ doc = "Draw the list of a focus in its box `c`. The cursor is the focus's. The d
 params = { c = "the list's box; NULL draws nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view); its cursor is ignored", style = "the measurements; NULL for the stock style" }
 returns = "the rows the box holds, or 0 when nothing was drawn"
 kind = "helper"
+
+[[import]]
+name = "dk_scrollbar_draw"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, u32 offset, u32 visible, u32 count, const void *style)"
+doc = "Draw a vertical scroll bar in its box `c`: a dithered track and a thumb of `visible / count` of the strip at `offset`. Nothing is drawn when `count` is not above `visible` (unless the style says so) or when the box is lower than the style allows. A `style` that was not made by `dk_scrollbar_style_stock` is refused: logged and nothing drawn. A struct from an older header draws with the stock value of the fields it lacks. Prototype and types in <dk/ui/components/scrollbar.h>."
+params = { c = "the bar's box; NULL draws nothing", offset = "the first visible row", visible = "the rows that fit", count = "the rows in all", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_title_bar_draw"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const char *text, const void *style)"
+doc = "Draw a title bar in its box `c`: a lit bar with the text in it, centred, shortened with \"..\" when it is too wide. A `style` that was not made by `dk_title_bar_style_stock` is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/title_bar.h>."
+params = { c = "the title strip; NULL draws nothing", text = "the title; NULL for a bar without text", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_column_row_draw"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const void *view, const void *scroll, i32 selected, const void *style)"
+doc = "Draw one row of aligned columns in its box `c`: the glyph at the left and the texts in their columns, the whole row inverted when selected. A `style` that was not made by a `dk_selection_row_style` constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/column_row.h>."
+params = { c = "the row's box; NULL draws nothing", view = "the row (dk_column_row_view), at most 8 columns", scroll = "the scroll state of the flex column's text for the selected row; NULL shows the start of it", selected = "nonzero for the highlighted row", style = "the measurements; NULL for the stock compact row style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_column_row_advance"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const void *view, void *scroll, const void *style)"
+doc = "Advance the scrolling of the flex column's text of the selected row by the block clock time since the last call. A row with no flex column does nothing. Prototype and types in <dk/ui/components/column_row.h>."
+params = { c = "the row's box; NULL does nothing", view = "the row (dk_column_row_view)", scroll = "the scroll state the module owns; NULL does nothing", style = "the measurements; NULL for the stock compact row style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_side_panel_draw"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (const void *c, const void *view, const void *style)"
+doc = "Draw a side panel over its list box `c`: the panel with its items when open, its edge tab when closed. A `style` that was not made by `dk_side_panel_style_stock` is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/side_panel.h>."
+params = { c = "the list box the panel covers; NULL draws nothing", view = "what the panel shows (dk_side_panel_view); NULL draws nothing", style = "the measurements; NULL for the stock style" }
+returns = "the item rows an open panel holds, or 0 for a closed panel or when nothing was drawn"
+kind = "helper"
+
+[[import]]
+name = "dk_search_bar_draw"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const char *value, const void *style)"
+doc = "Draw the bar at the foot of a list in its box `c`: the label, the value cut at the style's length and the hint. A `style` that was not made by a `dk_search_bar_style` constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/search_bar.h>."
+params = { c = "the bar's box; NULL draws nothing", value = "the search text or filter value; NULL for an empty one", style = "the measurements; NULL for the stock search style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_search_bar_draw_scrolling"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const char *value, const void *scroll, const void *style)"
+doc = "Draw the bar with the value as a scrolling text in the room between the label and the hint. A quoted style, or a NULL `scroll`, draws like `dk_search_bar_draw`. Prototype and types in <dk/ui/components/search_bar.h>."
+params = { c = "the bar's box; NULL draws nothing", value = "the filter value; NULL for an empty one", scroll = "the scroll state advanced with dk_search_bar_advance", style = "the measurements; NULL for the stock search style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_search_bar_advance"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const char *value, void *scroll, const void *style)"
+doc = "Advance the scrolling of the value of the bar by the block clock time since the last call. A quoted style does not scroll. Prototype and types in <dk/ui/components/search_bar.h>."
+params = { c = "the bar's box; NULL does nothing", value = "the filter value", scroll = "the scroll state the module owns; NULL does nothing", style = "the measurements; NULL for the stock search style" }
+returns = "nothing"
+kind = "helper"

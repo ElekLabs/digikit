@@ -192,6 +192,14 @@ import_table! {
     ("dk_focus_list_selected", own super::focus::dk_focus_list_selected),
     ("dk_focus_list_select", own super::focus::dk_focus_list_select),
     ("dk_focus_list_draw", own super::ui_components::dk_focus_list_draw),
+    ("dk_scrollbar_draw", own super::ui_components::dk_scrollbar_draw),
+    ("dk_title_bar_draw", own super::ui_components::dk_title_bar_draw),
+    ("dk_column_row_draw", own super::ui_components::dk_column_row_draw),
+    ("dk_column_row_advance", own super::ui_components::dk_column_row_advance),
+    ("dk_side_panel_draw", own super::ui_components::dk_side_panel_draw),
+    ("dk_search_bar_draw", own super::ui_components::dk_search_bar_draw),
+    ("dk_search_bar_draw_scrolling", own super::ui_components::dk_search_bar_draw_scrolling),
+    ("dk_search_bar_advance", own super::ui_components::dk_search_bar_advance),
 }
 
 const _: () = assert!(

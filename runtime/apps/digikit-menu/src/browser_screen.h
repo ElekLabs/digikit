@@ -1,5 +1,5 @@
 /* browser_screen.h: the MODULES browser's screen as a pure drawing of a state: the title bar, the browser list, the filter bar at the foot and the side panels, on the design system's components. The view
-   (browser_view.h) fills a `browser_screen` from the model and calls `browser_screen_draw`; the menu stories call the same function with fixture state, so the screen is
+   (browser_view.h) fills a `browser_screen` from the model and calls `browser_screen_draw`; the menu stories include browser_screen.c and call the same function with fixture state, so the screen is
    composed once. Hand-written. */
 #ifndef BROWSER_SCREEN_H
 #define BROWSER_SCREEN_H

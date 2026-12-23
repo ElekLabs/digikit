@@ -5,11 +5,11 @@
 
 /* The nested styles are part of `dk_browser_list_style_stock`'s size (`DK_BROWSER_LIST_STYLE_SIZE_V1`). A change to one of them changes that size: raise the version of the style and the `since` of
    the imports that read it, then these numbers, together. */
-_Static_assert(sizeof(dk_selection_row_style) == 36,
+_Static_assert(sizeof(dk_selection_row_style) == DK_SELECTION_ROW_STYLE_SIZE_V1,
                "dk_selection_row_style is part of dk_browser_list_style");
 _Static_assert(sizeof(dk_selection_block_style) == 16,
                "dk_selection_block_style is part of dk_browser_list_style");
-_Static_assert(sizeof(dk_scrollbar_style) == 12,
+_Static_assert(sizeof(dk_scrollbar_style) == DK_SCROLLBAR_STYLE_SIZE_V1,
                "dk_scrollbar_style is part of dk_browser_list_style");
 _Static_assert(sizeof(dk_browser_list_style) == DK_BROWSER_LIST_STYLE_SIZE_V1,
                "dk_browser_list_style has one version");

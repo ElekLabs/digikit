@@ -1,5 +1,5 @@
 /* The MODULES browser's screen (browser_screen.h). */
-#include <dk/ui/screens/browser_screen.h>
+#include "browser_screen.h"
 
 browser_screen_rows browser_screen_draw(const dk_canvas *c, const browser_screen *s)
 {

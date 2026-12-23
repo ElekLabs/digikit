@@ -2,7 +2,8 @@ use crate::{Chord, Control, ControlEvent, ListAction, ListCursor, PanelAction, P
 
 /// One side panel of a list (finding 204, **[V]**): the rows beside the main list and the cursor on them. It is a component of its own: the owner of the screen gives it the focus when the main
 /// list reports LEFT or RIGHT (the list's `Adjusted`), and takes it back when the panel reports [`Leave`](PanelAction::Leave). Which panel is open is which component has the focus, so there is no
-/// second state for it. The panel's rows are the owner's text: it says how many there are ([`show`](Self::show)) and the draw says how many fit ([`set_visible`](Self::set_visible)).
+/// second state for it. The panel's rows are the owner's text: it says how many there are ([`show`](Self::show)) and the draw says how many fit ([`set_visible`](Self::set_visible)). Until the first draw
+/// the window is the stock one (the list cursor's [`STOCK_VISIBLE`](crate::ListCursor::STOCK_VISIBLE) rows): a screen draws before it takes input.
 ///
 /// - The arrow that points back to the main list (RIGHT in a left panel, LEFT in a right one) and NO on a tap leave; the other arrow does nothing.
 /// - UP, DOWN, the level encoder, YES and the level push are the list's: the cursor of the rows.

@@ -117,21 +117,8 @@ static inline uint32_t dk_column_row_flex(const dk_column_row_view *view)
  * @param scroll the state of the selected row's scroll; NULL does nothing
  * @param style the measurements; NULL for the stock compact row style
  */
-static inline void dk_column_row_advance(const dk_canvas *c, const dk_column_row_view *view,
-                                         dk_scroll_text *scroll,
-                                         const dk_selection_row_style *style)
-{
-    dk_sub_canvas room, box[8];
-    uint32_t flex;
-    if (!c || !scroll || view->count > 8)
-        return;
-    flex = dk_column_row_flex(view);
-    if (flex == view->count)
-        return;
-    room = dk_column_row_room(c, view, style);
-    dk_layout_row_columns(&room.canvas, view->count, view->spec, box);
-    dk_scroll_text_advance(&box[flex].canvas, view->cell[flex].text, scroll, 0);
-}
+void dk_column_row_advance(const dk_canvas *c, const dk_column_row_view *view,
+                           dk_scroll_text *scroll, const dk_selection_row_style *style);
 
 /**
  * Draws one row in `c`, which is its box: the glyph at the left, the texts in their columns, the whole row inverted when selected. The bar is plain (not rounded), as the compact
@@ -142,47 +129,7 @@ static inline void dk_column_row_advance(const dk_canvas *c, const dk_column_row
  * @param selected nonzero for the highlighted row
  * @param style the measurements; NULL for the stock compact row style
  */
-static inline void dk_column_row_draw(const dk_canvas *c, const dk_column_row_view *view,
-                                      const dk_scroll_text *scroll, int selected,
-                                      const dk_selection_row_style *style)
-{
-    dk_selection_row_style stock;
-    dk_sub_canvas room, box[8];
-    char line[DK_SUB_TEXT_MAX + 1];
-    uint32_t flex, n;
-    if (!c || !c->fill_rect || !c->invert_rect || !c->text || !c->text_width || c->width < 1 ||
-        view->count > 8)
-        return;
-    if (!style) {
-        stock = dk_selection_row_style_stock_compact();
-        style = &stock;
-    }
-    dk_selection_row_draw(c, view->glyph, 0, 0, style);
-    room = dk_column_row_room(c, view, style);
-    dk_layout_row_columns(&room.canvas, view->count, view->spec, box);
-    flex = dk_column_row_flex(view);
-    for (uint32_t i = 0; i < view->count; i++) {
-        const dk_canvas *b = &box[i].canvas;
-        const char *text = view->cell[i].text;
-        int32_t x = 0;
-        if (!text)
-            continue;
-        if (i == flex) {
-            dk_scroll_text_draw(b, text, scroll);
-            continue;
-        }
-        n = dk_text_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
-        dk_text_fit(
-            b, line, n,
-            (int32_t)b
-                ->width); /* a fixed column's text that is wider than its box is cut by whole characters */
-        if (view->cell[i].align == DK_ALIGN_RIGHT) {
-            x = (int32_t)b->width - b->text_width(b, line);
-            x = x < 0 ? 0 : x;
-        }
-        b->text(b, x, 0, line);
-    }
-    if (selected)
-        c->invert_rect(c, 0, 0, (int32_t)c->width - 1, style->height - 1);
-}
+void dk_column_row_draw(const dk_canvas *c, const dk_column_row_view *view,
+                        const dk_scroll_text *scroll, int selected,
+                        const dk_selection_row_style *style);
 #endif

@@ -30,6 +30,14 @@ components! {
     dk_browser_list_draw: fn(c: *const u8, view: *const u8, style: *const u8) -> u32;
     dk_browser_list_advance: fn(c: *const u8, view: *const u8, state: *mut u8, style: *const u8);
     dk_focus_list_draw: fn(c: *const u8, focus: *mut u8, component: i32, rows: *const u8, style: *const u8) -> u32;
+    dk_scrollbar_draw: fn(c: *const u8, offset: u32, visible: u32, count: u32, style: *const u8);
+    dk_title_bar_draw: fn(c: *const u8, text: *const u8, style: *const u8);
+    dk_column_row_draw: fn(c: *const u8, view: *const u8, scroll: *const u8, selected: i32, style: *const u8);
+    dk_column_row_advance: fn(c: *const u8, view: *const u8, scroll: *mut u8, style: *const u8);
+    dk_side_panel_draw: fn(c: *const u8, view: *const u8, style: *const u8) -> u32;
+    dk_search_bar_draw: fn(c: *const u8, value: *const u8, style: *const u8);
+    dk_search_bar_draw_scrolling: fn(c: *const u8, value: *const u8, scroll: *const u8, style: *const u8);
+    dk_search_bar_advance: fn(c: *const u8, value: *const u8, scroll: *mut u8, style: *const u8);
 }
 
 /// The one symbol the C of the components needs from the package: a style struct that is smaller than the first version of its struct is logged (a warning event, `what` cut to 16 bytes) and the call draws
