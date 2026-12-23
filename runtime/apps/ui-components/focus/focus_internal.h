@@ -1,5 +1,5 @@
 /* core/ui-components: what the focus connectors of the package read of a focus (package-internal: none of these is an import of a module). The files that include this header are the focus layer
-   of the package (focus_list.c, plain_list.c, focus_panel.c, scroll_page.c, chooser_view.c): they read the cursor, the window and the scroll position of the module's focus and call the drawing
+   of the package (focus_list.c, plain_list.c, focus_panel.c, focus_scroll_page.c, chooser_view.c): they read the cursor, the window and the scroll position of the module's focus and call the drawing
    components with them. They are listed in tools/nx/layercheck/ui-layers.mjs. */
 #ifndef DK_UI_COMPONENTS_FOCUS_INTERNAL_H
 #define DK_UI_COMPONENTS_FOCUS_INTERNAL_H
@@ -31,7 +31,7 @@ dk_component dk_focus_add_panel(dk_focus *focus, uint32_t side);
 void dk_focus_panel_show(dk_focus *focus, dk_component panel, uint32_t count, uint32_t row);
 
 /** Declare a read-only page that is taller than the screen (INFO text). UP and DOWN move it a row, with FUNC a page, the level knob by the list's feel; NO on a tap reports
-    `DK_FOCUS_SCROLL_BACK`. The text and the rows are drawn by `dk_focus_scroll_page_draw` (<dk/ui/components/scroll_page.h>). It has no focus until the module gives it one (`dk_focus_set`).
+    `DK_FOCUS_SCROLL_BACK`. The text and the rows are drawn by `dk_focus_scroll_page_draw` (../src/scroll_page.h). It has no focus until the module gives it one (`dk_focus_set`).
     @return the component, or `DK_FOCUS_NONE` when refused (a full focus) */
 dk_component dk_focus_add_scroll(dk_focus *focus);
 
@@ -77,14 +77,14 @@ uint32_t dk_focus_panel_draw(const dk_canvas *c, dk_focus *focus, dk_component p
 
 /**
  * Draws a text page in `c`, which is its box, below the screen's title bar, from the first row of the scroll component of a focus (`dk_focus_add_scroll`). Tells the focus how many rows the text has when
- * wrapped and how many the box holds, so the page rests with its last row at the bottom. An import of the system package (<dk/ui/components/scroll_page.h> has the drawing without a focus).
+ * wrapped and how many the box holds, so the page rests with its last row at the bottom. (../src/scroll_page.h has the drawing without a focus).
  * @param c the box; NULL draws nothing
  * @param focus the view's focus
  * @param scroll the component `dk_focus_add_scroll` returned
- * @param text the lines, each ended by a newline ('\n'); NULL draws nothing
+ * @param lines the lines (../src/scroll_page.h), pulled on every call; NULL draws nothing
  * @return the rows the box holds, or 0 when nothing was drawn
  */
 uint32_t dk_focus_scroll_page_draw(const dk_canvas *c, dk_focus *focus, dk_component scroll,
-                                   const char *text);
+                                   const struct dk_page_lines *lines);
 
 #endif

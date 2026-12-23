@@ -153,7 +153,7 @@ fn render() -> Vec<String> {
     let n = unsafe { ps_count() };
     if n == 0 {
         // no rows: the text the list shows centred, if the flow gave one
-        let mut buf = [0 as c_char; 160];
+        let mut buf = [0 as c_char; 400];
         unsafe { ps_row(0, buf.as_mut_ptr(), buf.len() as u32) };
         let text = unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy();
         return if text.is_empty() {
@@ -164,7 +164,7 @@ fn render() -> Vec<String> {
     }
     (0..n)
         .map(|i| {
-            let mut buf = [0 as c_char; 160];
+            let mut buf = [0 as c_char; 400];
             unsafe { ps_row(i, buf.as_mut_ptr(), buf.len() as u32) };
             unsafe { CStr::from_ptr(buf.as_ptr()) }
                 .to_string_lossy()
@@ -1268,6 +1268,26 @@ fn without_a_settings_handle_init_changes_nothing_in_the_pool() {
         assert_eq!(pf_init(1), 0);
         assert_eq!((pf_sets(), pf_clears()), (0, 0));
     }
+}
+
+/// The INFO page pulls its lines: the longest legal path (255 bytes) and a name of 47 characters show whole, and the page always opens.
+#[test]
+fn the_info_page_always_opens_even_for_the_longest_path() {
+    let _g = session();
+    let long = format!("{}/{}", "D".repeat(200), "N".repeat(47));
+    unsafe {
+        pf_reset();
+        track(2, READY, &long, 100, 48000, 1);
+        pf_init(1);
+        pf_open_pool(0, 1);
+    }
+    press_right(2);
+    choose_panel_row(2);
+    assert_eq!(title(), "INFO");
+    let page = render();
+    assert_eq!(page[1], "N".repeat(47), "the name");
+    assert_eq!(page[2], long, "the whole path, no cut");
+    assert_eq!(page.last().unwrap(), "STATE READY");
 }
 
 #[test]

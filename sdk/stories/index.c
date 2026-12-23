@@ -27,6 +27,7 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_components_selection_row,
             dk_stories_components_side_panel,
             dk_stories_components_scroll_page,
+            dk_stories_components_plain_list,
             dk_stories_components_browser_list,
             dk_stories_components_selection_block,
             dk_stories_components_settings_pane,

@@ -21,8 +21,7 @@ static struct {
     char panel[DK_CHOOSER_PANEL_ROWS][DK_CHOOSER_PANEL_TEXT];
     uint32_t panel_n;
     int panel_open;
-    char info[8][96];
-    uint32_t info_n;
+    const dk_chooser_lines *info;
     int info_open;
     int pulls, cell_calls;
 } F;
@@ -118,16 +117,11 @@ void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uin
         F.panel_n++;
     }
 }
-int32_t dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n)
+void dk_chooser_view_set_info(dk_chooser_view *v, const dk_chooser_lines *lines)
 {
     (void)v;
-    F.info_n = 0;
-    for (uint32_t i = 0; i < n && i < 8; i++) {
-        strncpy(F.info[i], lines[i], sizeof F.info[i] - 1);
-        F.info_n++;
-    }
+    F.info = lines;
     F.info_open = 1;
-    return DK_OK;
 }
 
 /* ---- the driver: the keys the tests press ---- */
@@ -148,7 +142,7 @@ const char *ps_title(void)
 uint32_t ps_count(void)
 {
     if (F.info_open)
-        return F.info_n;
+        return F.info->count(F.info->arg);
     if (F.panel_open)
         return F.panel_n;
     return pull(F.shown);
@@ -159,7 +153,7 @@ void ps_row(uint32_t i, char *out, uint32_t cap)
     dk_chooser_cell cell;
     out[0] = 0;
     if (F.info_open) {
-        strncpy(out, F.info[i], cap - 1);
+        strncpy(out, F.info->line(F.info->arg, i), cap - 1);
         return;
     }
     if (F.panel_open) {

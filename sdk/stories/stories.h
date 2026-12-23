@@ -42,6 +42,7 @@ const dk_story *dk_stories_components_scroll_text(unsigned *count);
 const dk_story *dk_stories_components_column_row(unsigned *count);
 const dk_story *dk_stories_components_side_panel(unsigned *count);
 const dk_story *dk_stories_components_scroll_page(unsigned *count);
+const dk_story *dk_stories_components_plain_list(unsigned *count);
 const dk_story *dk_stories_components_browser_list(unsigned *count);
 const dk_story *dk_stories_components_selection_block(unsigned *count);
 const dk_story *dk_stories_components_settings_pane(unsigned *count);

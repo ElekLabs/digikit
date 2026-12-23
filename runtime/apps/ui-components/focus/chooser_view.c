@@ -1,6 +1,7 @@
 /* core/ui-components: the sample chooser's view (<dk/ui/controls/chooser_view.h>), a composite of the focus and the drawing components of the package. The module owns the state and the flow; this reads
    both on every call (immediate mode) and keeps nothing. Linked into the system package and compiled by the host stories. */
 #include "focus_internal.h"
+#include "../src/scroll_page.h"
 #include <dk/core/module.h>
 #include <dk/core/status.h>
 #include <dk/platform/input_event.h>
@@ -173,32 +174,19 @@ void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uin
     }
 }
 
-int32_t dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n)
+void dk_chooser_view_set_info(dk_chooser_view *v, const dk_chooser_lines *lines)
 {
-    uint32_t used = 0, need = 0;
     dk_chooser_level *lv;
     if (!view_ok(v) || !lines)
-        return DK_E_MISSING;
-    for (uint32_t i = 0; i < n; i++) {
-        uint32_t len = 0;
-        while (lines[i] && lines[i][len])
-            len++;
-        need += len + 1; /* the line and its newline */
-    }
-    if (need + 1 > sizeof v->info_text) {
-        refuse("chooser_view info", need);
-        return DK_E_NOMEM; /* refused whole: the page stays as it was */
+        return;
+    if (lines->size < (uint32_t)sizeof *lines) {
+        refuse("chooser_view lines", lines->size);
+        return;
     }
     lv = &v->lv[v->shown];
-    for (uint32_t i = 0; i < n; i++) {
-        for (const char *s = lines[i]; s && *s; s++)
-            v->info_text[used++] = *s;
-        v->info_text[used++] = '\n';
-    }
-    v->info_text[used] = 0;
+    v->info = lines;
     dk_focus_scroll_to_top(&lv->focus, lv->info);
     dk_focus_set(&lv->focus, lv->info);
-    return DK_OK;
 }
 
 void dk_chooser_view_draw(dk_chooser_view *v, const dk_canvas *c)
@@ -221,7 +209,10 @@ void dk_chooser_view_draw(dk_chooser_view *v, const dk_canvas *c)
     list = dk_layout_inset(c, 0, TITLE_ROWS, 0, 0);
     if (focused == lv->info) {
         dk_title_bar_draw(&title.canvas, "INFO", 0);
-        dk_focus_scroll_page_draw(&list.canvas, &lv->focus, lv->info, v->info_text);
+        if (v->info) {
+            dk_page_lines page = {v->info->count, v->info->line, v->info->arg};
+            dk_focus_scroll_page_draw(&list.canvas, &lv->focus, lv->info, &page);
+        }
         return;
     }
     rows = rows_of(v, lv, &src);

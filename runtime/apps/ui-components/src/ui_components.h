@@ -19,7 +19,8 @@ void dk_ui_style_refused(const char *what, uint32_t value);
 void dk_browser_list_item(const dk_browser_view *view, uint32_t i, dk_browser_item *out);
 
 /** The rows of `text` wrapped for the box `c` (package-internal: the focus's page draw sets them in its scroll component). */
-uint32_t dk_scroll_page_rows(const dk_canvas *c, const char *text);
+struct dk_page_lines;
+uint32_t dk_scroll_page_rows(const dk_canvas *c, const struct dk_page_lines *lines);
 
 /** The view and the style of a browser list call, resolved once (`view` and `style` over the stock ones, as `dk_ui_style_load` does). `style` NULL is the stock style.
  *  @return 1 when `v` and `s` hold what to draw with; 0 after the loud refusal (draw nothing). */

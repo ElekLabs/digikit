@@ -34,6 +34,7 @@ static int32_t pool_fill(void *arg, int32_t slot, const char *path, uint32_t siz
 static void pool_error(void *arg, int32_t code, char *text);
 static void pool_panel(void *arg, int32_t t, dk_chooser_panel *p);
 static void pool_done(void *arg, int32_t slot);
+static void info_cb(void *arg, int32_t t);
 static int32_t pool_selectable(void *arg, int32_t slot);
 static const char *pool_start(void *arg, int32_t slot);
 
@@ -268,14 +269,6 @@ static void clear_cb(void *arg, int32_t t)
     }
 }
 
-static void fill_info(int32_t t);
-
-static void info_cb(void *arg, int32_t t)
-{
-    (void)arg;
-    fill_info(t);
-}
-
 static void replace_cb(void *arg, int32_t t)
 {
     (void)arg;
@@ -294,50 +287,75 @@ static void pool_panel(void *arg, int32_t t, dk_chooser_panel *p)
 
 /* ---- the INFO page ---- */
 
-/* The INFO page of entry t, a snapshot of the pool now: its number, name, path, format and state, one line each (the page wraps long ones by width). */
-static void fill_info(int32_t t)
+/* The INFO lines of pool entry g_pool_info_at, pulled at every draw of the page: its number, name, path, format and state, one line each (the page wraps long ones by width). `line` builds
+   the lines of the moment into statics when it is asked for line 0, as `count` is. */
+static int32_t g_pool_info_at;
+static char l_head[16], l_fmt[32], l_frames[32], l_len[24], l_state[16], l_err[32];
+static const char *l_lines[9];
+static uint32_t l_n;
+
+static void info_build(void)
 {
-    char head[16], num[12], text[32], fmt[32], frames[32], len[24], state[16];
-    const char *lines[9];
-    uint32_t n = 0;
-    int32_t st = dk_sample_pool_status(g_pool, (uint32_t)t);
+    char num[12], text[32];
+    int32_t t = g_pool_info_at, st = dk_sample_pool_status(g_pool, (uint32_t)t);
     dk_sample_info info = {0, 0, 0, 0};
+    l_n = 0;
     dk_text_utoa(num, (uint32_t)t);
-    dk_text_cat(head, sizeof head, "SAMPLE ", num);
-    lines[n++] = head;
+    dk_text_cat(l_head, sizeof l_head, "SAMPLE ", num);
+    l_lines[l_n++] = l_head;
     if (st == DK_SAMPLE_UNUSED) {
-        lines[n++] = "EMPTY";
-        dk_chooser_info(lines, n);
+        l_lines[l_n++] = "EMPTY";
         return;
     }
     if (entry_path(t)[0]) {
-        lines[n++] = dk_path_leaf(g_path);
-        lines[n++] = g_path;
+        l_lines[l_n++] = dk_path_leaf(g_path);
+        l_lines[l_n++] = g_path;
     }
     if (st == DK_SAMPLE_READY && dk_sample_pool_info(g_pool, (uint32_t)t, &info) >= 0) {
         dk_text_utoa(num, info.rate);
-        dk_text_cat(fmt, sizeof fmt, info.channels == 2 ? "STEREO " : "MONO ", num);
-        dk_text_cat(fmt, sizeof fmt, fmt, " HZ");
-        lines[n++] = fmt;
+        dk_text_cat(l_fmt, sizeof l_fmt, info.channels == 2 ? "STEREO " : "MONO ", num);
+        dk_text_cat(l_fmt, sizeof l_fmt, l_fmt, " HZ");
+        l_lines[l_n++] = l_fmt;
         dk_text_utoa(num, info.frames);
-        dk_text_cat(frames, sizeof frames, num, " FRAMES");
-        lines[n++] = frames;
+        dk_text_cat(l_frames, sizeof l_frames, num, " FRAMES");
+        l_lines[l_n++] = l_frames;
         dk_text_secs(text, info.frames, info.rate);
-        dk_text_cat(len, sizeof len, "LENGTH ", text);
-        lines[n++] = len;
+        dk_text_cat(l_len, sizeof l_len, "LENGTH ", text);
+        l_lines[l_n++] = l_len;
     }
     if (st < 0) {
-        dk_sample_pool_err_info(text, st);
-        lines[n++] = "STATE";
-        lines[n++] = text; /* the page wraps it by width */
+        dk_sample_pool_err_info(l_err, st);
+        l_lines[l_n++] = "STATE";
+        l_lines[l_n++] = l_err; /* the page wraps it by width */
     } else {
-        dk_text_cat(state, sizeof state, "STATE ",
+        dk_text_cat(l_state, sizeof l_state, "STATE ",
                     st == DK_SAMPLE_QUEUED    ? "QUEUED"
                     : st == DK_SAMPLE_LOADING ? "LOADING"
                                               : "READY");
-        lines[n++] = state;
+        l_lines[l_n++] = l_state;
     }
-    dk_chooser_info(lines, n);
+}
+
+static uint32_t info_count(void *arg)
+{
+    (void)arg;
+    info_build();
+    return l_n;
+}
+
+static const char *info_line(void *arg, uint32_t i)
+{
+    (void)arg;
+    return i < l_n ? l_lines[i] : "";
+}
+
+static const dk_chooser_lines g_info = {sizeof(dk_chooser_lines), info_count, info_line, 0};
+
+static void info_cb(void *arg, int32_t t)
+{
+    (void)arg;
+    g_pool_info_at = t;
+    dk_chooser_info(&g_info);
 }
 
 /* ---- the module's calls ---- */

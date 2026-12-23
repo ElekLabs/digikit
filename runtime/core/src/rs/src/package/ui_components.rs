@@ -37,7 +37,7 @@ components! {
     dk_chooser_view_select: fn(v: *mut u8, level: i32, row: u32);
     dk_chooser_view_selected: fn(v: *mut u8, level: i32) -> u32;
     dk_chooser_view_set_panel: fn(v: *mut u8, texts: *const u8, n: u32);
-    dk_chooser_view_set_info: fn(v: *mut u8, lines: *const u8, n: u32) -> i32;
+    dk_chooser_view_set_info: fn(v: *mut u8, lines: *const u8);
     dk_chooser_view_draw: fn(v: *mut u8, canvas: *const u8);
     dk_chooser_view_input: fn(v: *mut u8, event: *const u8) -> i32;
     dk_scrollbar_draw: fn(c: *const u8, offset: u32, visible: u32, count: u32, style: *const u8);

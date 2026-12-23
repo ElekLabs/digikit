@@ -37,6 +37,10 @@ fn main() {
     let focus = root.join("../runtime/apps/ui-components/focus");
     println!("cargo:rerun-if-changed={}", focus.display());
     collect(&focus, &mut sources);
+    // the stories of the package's own components (no module calls them: their sources sit beside them)
+    let own = root.join("../runtime/apps/ui-components/stories");
+    println!("cargo:rerun-if-changed={}", own.display());
+    collect(&own, &mut sources);
     sources.sort();
     // one translation unit: a box finds the count of its parent by the address of the box functions, which every unit would otherwise have a copy of
     build.include(&components);

@@ -10,7 +10,7 @@
      slot list       the rows as a list with a tall cursor block (`dk_focus_list_draw`), the title bar over them;
      file browser    the stock sample browser's look and keys (finding 234): a folder bar, plain rows at pitch 8, the window follows the cursor, FUNC pages by 7, the level knob does nothing,
                      FUNC with LEFT or RIGHT walks the folders (`walk`), NO goes back.
-   RIGHT on a row asks the flow for a side panel (`panel_open`); YES on a panel row reports it (`action`) and closes the panel. The INFO page is a snapshot taken when `dk_chooser_view_set_info` runs.
+   RIGHT on a row asks the flow for a side panel (`panel_open`); YES on a panel row reports it (`action`) and closes the panel. The INFO page pulls its lines like the rows.
    Hand-written; no allocation. Flashed code never includes it. */
 #ifndef DK_UI_CONTROLS_CHOOSER_VIEW_H
 #define DK_UI_CONTROLS_CHOOSER_VIEW_H
@@ -73,6 +73,16 @@ typedef struct dk_chooser_events {
     void *arg; /**< passed to every call */
 } dk_chooser_events;
 
+/** The lines of the INFO page, pulled on every draw: no copy, no size limit. The flow fills it and keeps it (static); the text of `line` stays valid until the next call of `line`. */
+typedef struct dk_chooser_lines {
+    uint32_t size;                /**< `sizeof (dk_chooser_lines)` */
+    uint32_t (*count)(void *arg); /**< the lines now */
+    const char *(*line)(
+        void *arg,
+        uint32_t i); /**< line `i`, below `count`, without a newline; the page wraps it by width */
+    void *arg;       /**< passed to both calls */
+} dk_chooser_lines;
+
 /** One level of the state (private). */
 typedef struct dk_chooser_level {
     union {
@@ -102,7 +112,7 @@ typedef struct dk_chooser_view {
     const char
         *panel_ptr[DK_CHOOSER_PANEL_ROWS]; /**< private: the panel rows as the draw reads them */
     uint32_t panel_n;                      /**< private: the rows of the panel */
-    char info_text[DK_CHOOSER_INFO_TEXT];  /**< private: the lines of the INFO page */
+    const dk_chooser_lines *info;          /**< private: the lines of the INFO page now shown */
 } dk_chooser_view;
 
 /** The import behind `dk_chooser_view_attach`: `size` is the bytes of the caller's `dk_chooser_view` (what its header was built with). Makes `v` the state of the module's open view `view`: clears the first `size`
@@ -134,10 +144,9 @@ uint32_t dk_chooser_view_selected(dk_chooser_view *v, int32_t level);
 /** The rows of the side panel for the row of the cursor: `n` texts (at most `DK_CHOOSER_PANEL_ROWS`, each cut to `DK_CHOOSER_PANEL_TEXT` - 1), copied. Call it from the `panel_open` event: the panel
  *  opens with the cursor on the first row. `n` 0 opens nothing. */
 void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uint32_t n);
-/** Opens the INFO page with `n` lines (copied). The page component wraps them by width; NO closes the page. Lines that do not fit `DK_CHOOSER_INFO_TEXT` - 1 characters in all are refused whole:
- *  the page stays as it was.
- *  @return 0, or DK_E_NOMEM when the text does not fit */
-int32_t dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n);
+/** Opens the INFO page over `lines` (kept by pointer: static memory; pulled at every draw, so the page shows the flow's state as it is then). The page component wraps the lines by width; NO closes the page.
+ *  A `lines` below the first version of the struct is refused and logged. */
+void dk_chooser_view_set_info(dk_chooser_view *v, const dk_chooser_lines *lines);
 /** The view's `draw` callback: draws the shown level, the panel or the INFO page into `canvas`. */
 void dk_chooser_view_draw(dk_chooser_view *v, const dk_canvas *canvas);
 /** The view's `input` callback: routes `event` through the focus of the shown level and calls the flow's events.

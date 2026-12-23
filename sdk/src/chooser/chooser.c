@@ -413,26 +413,39 @@ static void browser_walk(void *arg, int32_t direction)
         enter_folder((int)row - 1);
 }
 
+/* The INFO lines of a file: its name, its path and its size, pulled at every draw of the page. */
+static int g_info_at;
+
+static uint32_t file_info_count(void *arg)
+{
+    (void)arg;
+    return g_info_at >= 0 && g_info_at < g_n ? (g_rows[g_idx[g_info_at]].size ? 3u : 2u) : 0u;
+}
+
+static const char *file_info_line(void *arg, uint32_t i)
+{
+    static char size[DK_CHOOSER_TEXT + 12];
+    const dk_chooser_row *r = &g_rows[g_idx[g_info_at]];
+    char num[12];
+    (void)arg;
+    if (i == 0)
+        return r->name;
+    if (i == 1)
+        return dk_path_join(g_path, sizeof g_path, g_dir, r->name) ? g_path : "";
+    dk_text_utoa(num, r->size);
+    dk_text_cat(size, sizeof size, "SIZE ", num);
+    dk_text_cat(size, sizeof size, size, " BYTES");
+    return size;
+}
+
+static const dk_chooser_lines g_file_info = {sizeof(dk_chooser_lines), file_info_count,
+                                             file_info_line, 0};
+
 static void file_info(void *arg, int32_t at)
 {
-    char name[DK_CHOOSER_NAME + 2], size[DK_CHOOSER_TEXT + 1], num[12];
-    const char *lines[3];
-    const dk_chooser_row *r;
-    uint32_t n = 0;
     (void)arg;
-    if (at < 0 || at >= g_n)
-        return;
-    r = &g_rows[g_idx[at]];
-    lines[n++] = r->name;
-    if (dk_path_join(g_path, sizeof g_path, g_dir, r->name) != 0)
-        lines[n++] = g_path;
-    if (r->size) {
-        dk_text_utoa(num, r->size);
-        dk_text_cat(name, sizeof name, "SIZE ", num);
-        dk_text_cat(size, sizeof size, name, " BYTES");
-        lines[n++] = size;
-    }
-    dk_chooser_screen_set_info(lines, n);
+    g_info_at = at;
+    dk_chooser_screen_set_info(&g_file_info);
 }
 
 static void file_select(void *arg, int32_t at)
@@ -524,9 +537,9 @@ void dk_chooser_browse(int32_t slot)
         browse(slot);
 }
 
-void dk_chooser_info(const char *const *lines, uint32_t n)
+void dk_chooser_info(const dk_chooser_lines *lines)
 {
-    dk_chooser_screen_set_info(lines, n);
+    dk_chooser_screen_set_info(lines);
 }
 
 void dk_chooser_fini(void)

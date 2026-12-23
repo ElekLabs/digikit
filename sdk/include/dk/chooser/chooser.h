@@ -77,8 +77,8 @@ void dk_chooser_browse(int32_t slot);
 /* Adds a row to a side panel: `label` (at most 15 characters, copied), and `fn(arg, slot)` that runs on YES on it (the panel is closed then). Fewer than five rows; more are dropped. */
 void dk_chooser_panel_add(dk_chooser_panel *panel, const char *label,
                           void (*fn)(void *arg, int32_t slot), void *arg, int32_t slot);
-/* Opens the INFO page with `n` lines of text (copied). The page wraps them by width, scrolls them, and NO closes it. A snapshot: it does not change while it is open. */
-void dk_chooser_info(const char *const *lines, uint32_t n);
+/* Opens the INFO page over `lines` (<dk/ui/controls/chooser_view.h>; kept by pointer, static memory). The page pulls the lines at every draw, wraps them by width, scrolls them, and NO closes it. */
+void dk_chooser_info(const dk_chooser_lines *lines);
 /* Stops the listing, closes the screen and lets go of the handles; call in `fini`. */
 void dk_chooser_fini(void);
 #endif

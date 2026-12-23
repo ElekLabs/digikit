@@ -6,12 +6,12 @@
 enum { FOCUS_PAGE_PITCH = 8 };
 
 uint32_t dk_focus_scroll_page_draw(const dk_canvas *c, dk_focus *focus, dk_component scroll,
-                                   const char *text)
+                                   const dk_page_lines *lines)
 {
     uint32_t fit;
-    if (!c || !text || !c->fill_rect || !c->text || !c->text_width || c->width < 1)
+    if (!c || !lines || !c->fill_rect || !c->text || !c->text_width || c->width < 1)
         return 0;
     fit = c->height / FOCUS_PAGE_PITCH;
-    dk_focus_scroll_set(focus, scroll, dk_scroll_page_rows(c, text), fit);
-    return dk_scroll_page_draw(c, text, dk_focus_scroll_top(focus, scroll));
+    dk_focus_scroll_set(focus, scroll, dk_scroll_page_rows(c, lines), fit);
+    return dk_scroll_page_draw(c, lines, dk_focus_scroll_top(focus, scroll));
 }

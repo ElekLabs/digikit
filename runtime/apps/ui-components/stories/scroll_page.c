@@ -1,12 +1,28 @@
-/* Stories of the text page (scroll_page.h): a read-only page that the scroll component of a focus moves, the text wrapped by the width of its box. */
+/* Stories of the text page (src/scroll_page.h, package-internal): a read-only page that the scroll component of a focus moves, the text wrapped by the width of its box. */
 #include <dk/ui/ui.h>
-#include "../stories.h"
+#include "../../../../sdk/stories/stories.h"
 #include "scroll_page.h"
 #include "focus_internal.h"
 
-static const char page_text[] =
-    "SAMPLE 2\nKICK808\nDRUMS/KICKS/KICK808.WAV\nSTEREO 48000 HZ\n57600 FRAMES\n"
-    "LENGTH 1.2s\nSTATE READY\nA LONG LINE OF TEXT THAT HAS TO BREAK AT A SPACE\n";
+static const char *const page_text[] = {"SAMPLE 2",
+                                        "KICK808",
+                                        "DRUMS/KICKS/KICK808.WAV",
+                                        "STEREO 48000 HZ",
+                                        "57600 FRAMES",
+                                        "LENGTH 1.2s",
+                                        "STATE READY",
+                                        "A LONG LINE OF TEXT THAT HAS TO BREAK AT A SPACE"};
+static uint32_t page_count(void *arg)
+{
+    (void)arg;
+    return (uint32_t)(sizeof page_text / sizeof page_text[0]);
+}
+static const char *page_line(void *arg, uint32_t i)
+{
+    (void)arg;
+    return page_text[i];
+}
+static const dk_page_lines page_lines = {page_count, page_line, 0};
 
 /* the page of a focus, as a module builds it: the keys through dk_focus_route, the draw reads the page's first row. `downs` DOWN presses (the first with FUNC held when `func`) */
 static void page_frame(const dk_canvas *c, uint32_t downs, uint32_t func)
@@ -25,12 +41,12 @@ static void page_frame(const dk_canvas *c, uint32_t downs, uint32_t func)
     dk_component page;
     dk_focus_init_sized(focus, 0, sizeof slot);
     page = dk_focus_add_scroll(focus);
-    dk_focus_scroll_page_draw(&box.canvas, focus, page, page_text);
+    dk_focus_scroll_page_draw(&box.canvas, focus, page, &page_lines);
     for (uint32_t i = 0; i < downs; i++) {
         down.flags = DK_INPUT_FLAG_DOWN | (i == 0 && func ? DK_INPUT_FLAG_FUNC : 0);
         dk_focus_route(focus, &down, &sources, &out);
     }
-    dk_focus_scroll_page_draw(&box.canvas, focus, page, page_text);
+    dk_focus_scroll_page_draw(&box.canvas, focus, page, &page_lines);
     dk_title_bar_draw(&title.canvas, "INFO", 0);
 }
 

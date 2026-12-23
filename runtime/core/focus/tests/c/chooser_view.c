@@ -40,12 +40,12 @@ uint32_t dk_focus_panel_draw(const dk_canvas *c, dk_focus *focus, dk_component p
     return 0;
 }
 uint32_t dk_focus_scroll_page_draw(const dk_canvas *c, dk_focus *focus, dk_component scroll,
-                                   const char *text)
+                                   const struct dk_page_lines *lines)
 {
     (void)c;
     (void)focus;
     (void)scroll;
-    (void)text;
+    (void)lines;
     return 0;
 }
 
@@ -93,6 +93,22 @@ static void on_action(void *arg, uint32_t row, uint32_t item)
     seen.action_item = (int)item;
 }
 
+static uint32_t info_count(void *arg)
+{
+    (void)arg;
+    return 1;
+}
+static const char *info_line(void *arg, uint32_t i)
+{
+    static char path[300];
+    (void)arg;
+    (void)i;
+    memset(path, 'X', sizeof path - 1); /* longer than any budget a buffer could have had */
+    return path;
+}
+static const dk_chooser_lines info = {sizeof(dk_chooser_lines), info_count, info_line, 0};
+static const dk_chooser_lines small_info = {4, info_count, info_line, 0};
+
 static dk_input_event key(uint32_t control, uint32_t flags)
 {
     dk_input_event e = {.kind = DK_INPUT_KEY, .control = control, .flags = flags};
@@ -123,8 +139,6 @@ int chooser_view_c_run(void)
     dk_chooser_rows small_rows = {4, rows_count, rows_cells, 0, 0};
     dk_chooser_events ev = {
         sizeof(dk_chooser_events), on_picked, on_back, on_panel_open, on_action, 0, 0, v};
-    char long_line[600];
-    const char *lines[1];
     memset(&slot, 0, sizeof slot);
     /* a header smaller than the runtime's state is refused before anything is written, and every verb then does nothing */
     memset(slot.block, 0xA5, sizeof slot.block);
@@ -157,15 +171,12 @@ int chooser_view_c_run(void)
     CHECK(13, tap(v, DK_KEY_DOWN) == 1 && tap(v, DK_KEY_YES) == 1);
     CHECK(14, seen.action_row == 1 && seen.action_item == 1);
     CHECK(15, dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
-    /* the INFO text: a text that fits opens the page; one that does not is refused whole */
-    lines[0] = "SAMPLE 1";
-    CHECK(16, dk_chooser_view_set_info(v, lines, 1) == DK_OK);
-    CHECK(17, dk_focus_focused(&v->lv[0].focus) == v->lv[0].info);
-    CHECK(18, tap(v, DK_KEY_NO) == 1 && dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
-    memset(long_line, 'X', sizeof long_line - 1);
-    long_line[sizeof long_line - 1] = 0;
-    lines[0] = long_line;
-    CHECK(19, dk_chooser_view_set_info(v, lines, 1) == DK_E_NOMEM);
-    CHECK(20, dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
+    /* the INFO page: its lines are the flow's and pulled, whatever their size; NO closes it */
+    dk_chooser_view_set_info(v, &info);
+    CHECK(16, dk_focus_focused(&v->lv[0].focus) == v->lv[0].info);
+    CHECK(17, tap(v, DK_KEY_NO) == 1 && dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
+    /* lines that are smaller than the first version are refused: the page stays shut */
+    dk_chooser_view_set_info(v, &small_info);
+    CHECK(18, dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
     return 0;
 }

@@ -63,10 +63,12 @@ static void slots_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *
         chooser_put(out[k].right, sizeof out[k].right, i < 5 ? slot_tails[i] : "");
     }
 }
+/* the rows of the browser the story's flow has now: the listing's count (0 while it reads) */
+static uint32_t ch_files_now = 1 + CH_FILES;
 static uint32_t files_count(void *arg)
 {
     (void)arg;
-    return 1 + CH_FILES;
+    return ch_files_now;
 }
 static void files_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *out)
 {
@@ -95,13 +97,24 @@ static void story_panel(void *arg, uint32_t row)
     (void)row;
     dk_chooser_screen_set_panel(panel_items, 2);
 }
-static void story_action(void *arg, uint32_t row, uint32_t item)
+static uint32_t info_count(void *arg)
+{
+    (void)arg;
+    return 3;
+}
+static const char *info_line(void *arg, uint32_t i)
 {
     static const char *const lines[3] = {"KICK 808.WAV", "KITS/KICK 808.WAV", "SIZE 317440 BYTES"};
     (void)arg;
+    return lines[i];
+}
+static const dk_chooser_lines info_lines = {sizeof(dk_chooser_lines), info_count, info_line, 0};
+static void story_action(void *arg, uint32_t row, uint32_t item)
+{
+    (void)arg;
     (void)row;
     if (item == 1)
-        dk_chooser_screen_set_info(lines, 3);
+        dk_chooser_screen_set_info(&info_lines);
 }
 static const dk_chooser_rows slots_rows = {sizeof(dk_chooser_rows), slots_count, slots_cells, 0, 0};
 static const dk_chooser_rows files_rows = {sizeof(dk_chooser_rows), files_count, files_cells, 0, 0};
@@ -135,6 +148,7 @@ static void chooser_tap(uint32_t control)
 static void chooser_frame(const dk_canvas *c, int32_t level, const chooser_key *keys, unsigned n,
                           const char *text)
 {
+    ch_files_now = 1 + CH_FILES;
     dk_chooser_screen_close();
     dk_chooser_screen_open((dk_ui *)&story_view, "SAMPLES");
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_SLOTS, &slots_rows, &slots_events);
@@ -192,7 +206,66 @@ static void chooser_browser_info(const dk_canvas *c)
     chooser_frame(c, DK_CHOOSER_LEVEL_BROWSER, keys, 8, "/KITS");
 }
 
+/* The browser while its listing reads (no rows), then the rows arrive and the flow selects the file it was looking for (the late listing of `settle`): the next draw applies the select. */
+static void chooser_browser_late_select(const dk_canvas *c)
+{
+    ch_files_now = 0;
+    dk_chooser_screen_close();
+    dk_chooser_screen_open((dk_ui *)&story_view, "SAMPLES");
+    dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_SLOTS, &slots_rows, &slots_events);
+    dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_BROWSER, &files_rows, &files_events);
+    dk_chooser_screen_set_folder("/KITS");
+    dk_chooser_screen_show(DK_CHOOSER_LEVEL_BROWSER);
+    story_view.draw(story_view.arg, c);
+    ch_files_now = 1 + CH_FILES; /* the listing ends ... */
+    dk_chooser_screen_select(DK_CHOOSER_LEVEL_BROWSER,
+                             10);       /* ... the flow selects the file it was looking for ... */
+    story_view.draw(story_view.arg, c); /* ... and the next draw applies it */
+    story_view.draw(story_view.arg, c);
+}
+/* the rows shrink under the cursor (a relist with fewer rows): the cursor goes to the last row and the window follows */
+static void chooser_browser_shrink(const dk_canvas *c)
+{
+    static const chooser_key keys[] = {
+        {DK_KEY_DOWN, CH_TAP}, {DK_KEY_DOWN, CH_TAP}, {DK_KEY_DOWN, CH_TAP}, {DK_KEY_DOWN, CH_TAP},
+        {DK_KEY_DOWN, CH_TAP}, {DK_KEY_DOWN, CH_TAP}, {DK_KEY_DOWN, CH_TAP}, {DK_KEY_DOWN, CH_TAP},
+        {DK_KEY_DOWN, CH_TAP}, {DK_KEY_DOWN, CH_TAP}};
+    chooser_frame(c, DK_CHOOSER_LEVEL_BROWSER, keys, 10, "/KITS");
+    ch_files_now = 4;
+    story_view.draw(story_view.arg, c);
+    story_view.draw(story_view.arg, c);
+}
+/* DOWN past the last row and UP past the first: the ends hold (no wrap) */
+static void chooser_browser_end(const dk_canvas *c)
+{
+    static const chooser_key keys[] = {{DK_KEY_DOWN, CH_FUNC_PRESS}, {DK_KEY_DOWN, CH_FUNC_PRESS},
+                                       {DK_KEY_DOWN, CH_FUNC_PRESS}, {DK_KEY_DOWN, CH_FUNC_PRESS},
+                                       {DK_KEY_DOWN, CH_TAP},        {DK_KEY_DOWN, CH_TAP}};
+    chooser_frame(c, DK_CHOOSER_LEVEL_BROWSER, keys, 6, "/KITS");
+}
+/* FUNC and UP from the last row: a page up (7 rows) */
+static void chooser_browser_page_up(const dk_canvas *c)
+{
+    static const chooser_key keys[] = {{DK_KEY_DOWN, CH_FUNC_PRESS},
+                                       {DK_KEY_DOWN, CH_FUNC_PRESS},
+                                       {DK_KEY_DOWN, CH_FUNC_PRESS},
+                                       {DK_KEY_DOWN, CH_FUNC_PRESS},
+                                       {DK_KEY_UP, CH_FUNC_PRESS}};
+    chooser_frame(c, DK_CHOOSER_LEVEL_BROWSER, keys, 5, "/KITS");
+}
+
 static const dk_story chooser_stories[] = {
+    {"chooser-browser-late-select", chooser_browser_late_select, 0,
+     "the listing ends after a first draw with no rows, then the flow selects row 10: the cursor is on it and the window shows it",
+     DK_STORY_SCREEN},
+    {"chooser-browser-shrink", chooser_browser_shrink, 0,
+     "ten DOWN, then the rows shrink to four: the cursor is on the last row and the window is back at the top",
+     DK_STORY_SCREEN},
+    {"chooser-browser-end", chooser_browser_end, 0,
+     "FUNC and DOWN pages to the end and more DOWN: the cursor holds on the last row, the window at its last position",
+     DK_STORY_SCREEN},
+    {"chooser-browser-page-up", chooser_browser_page_up, 0,
+     "from the last row FUNC and UP: a page up of seven rows", DK_STORY_SCREEN},
     {"chooser-slots-start", chooser_slots_start, 0,
      "the slot list of the sample chooser on the real screen: the title bar, the cursor block on the first slot, the current slot with '>', the tails of the states",
      DK_STORY_SCREEN},

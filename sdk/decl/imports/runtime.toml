@@ -889,9 +889,9 @@ name = "dk_chooser_view_set_info"
 service = "runtime"
 since = "0.20.5"
 context = "ui"
-sig = "i32 (void *v, const void *lines, u32 n)"
-doc = "Open the INFO page of the chooser view with n lines (copied). The page wraps them by width."
-params = { v = "the module's dk_chooser_view", lines = "n texts", n = "the lines" }
+sig = "void (void *v, const void *lines)"
+doc = "Open the INFO page of the chooser view over a dk_chooser_lines source (kept by pointer, pulled at every draw). The page wraps the lines by width."
+params = { v = "the module's dk_chooser_view", lines = "the dk_chooser_lines" }
 returns = "nothing"
 kind = "helper"
 
