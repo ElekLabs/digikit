@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn a_device_without_a_sharc_has_no_playhead_source_and_says_so_to_both_calls() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap();
     for kind in [DspKind::Peer, DspKind::None] {
         let mut host = DeviceHost::of(kind);
         assert_eq!(host.publish(1), Err(Error::NoSource), "{kind:?}");
