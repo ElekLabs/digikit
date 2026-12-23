@@ -79,8 +79,6 @@ export const oxlintCases = (only = []) => {
   try {
     diagnostics = JSON.parse(done.stdout).diagnostics;
   } catch {
-    // every given file is ignored (staged test files only): nothing to lint
-    if (only.length > 0 && `${done.stderr}${done.stdout}`.includes('No files found to lint')) return [];
     throw new Error(`oxlint failed (${done.status}): ${done.stderr.slice(0, 500)}${done.stdout.slice(0, 500)}`);
   }
   return inTracked(
