@@ -12,7 +12,12 @@ use dkrt_svc_machines::source_pages::{PageCursor, SourcePages};
 /// Does this firmware have the live count? The port binds the capacity anchor (`cf.page.site.source_pages.capacity`) only where the view's page vector is built once for every track.
 #[cfg(target_arch = "m68k")]
 pub fn live() -> bool {
-    core::hint::black_box(core::ptr::addr_of!(dkfw::page::SOURCE_PAGES_CAPACITY) as usize) != 0
+    core::hint::black_box(
+        dkrt_abi::dev_addr::DevAddr::of_static(core::ptr::addr_of!(
+            dkfw::page::SOURCE_PAGES_CAPACITY
+        ))
+        .get(),
+    ) != 0
 }
 #[cfg(not(target_arch = "m68k"))]
 pub fn live() -> bool {
