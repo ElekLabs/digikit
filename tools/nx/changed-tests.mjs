@@ -2,12 +2,18 @@
 // 1. The affected unit, host, lint, type and format tasks (`gate.mjs --level changed`: the `test` level plus the affected `test-host-c`) against DIGI_GATE_BASE (default origin/main).
 // 2. The device runs the merge gate would pick for the same change (the primary device, as test-subset.mjs), planned and
 //    preflighted, not run: the primary-device runs print as one `pnpm nx:pilot run-many` command; what only the merge gate adds (device-specific device runs of other devices, the basic device check) prints as one information line.
-import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { execFile, spawnSync } from 'node:child_process';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { deviceOfLeaf, primaryDevice } from './primary-device.mjs';
+import { stopOnGateError } from './gate-context.mjs';
+import { LEVELS } from './gate.mjs';
+import { readExplain } from './explain.mjs';
+import { diffArgs } from './lock-touched.mjs';
+import { levelNameOf } from './test-levels.mjs';
 import { baseSelection, DEVICE_CHECK_BASIC, invocations, loadProjects, selectedPairs } from './test-subset.mjs';
 
 const idOf = (p) => `${p.project}:${p.target}`;
@@ -19,11 +25,67 @@ export const commandOf = (pairs, projects) =>
     .join(' && ');
 
 /**
+ * The affected tasks of level integration that `test:changed` does not run, as `{ project, target }` pairs. `affected`: the task ids
+ * (`project:target`) of plain `nx affected` for the integration targets (`affectedIntegration`, no cut: the device selection's cut of host-proven files is right for device tests and wrong here); `ran`: the targets this command runs (the `changed` level).
+ * A hermetic crate's `rust-tests` is level test and runs here, so the level is read per project with its tags.
+ */
+export const unrunIntegration = ({ affected, projects, ran = LEVELS.changed.targets }) => {
+  const tags = new Map(projects.map((p) => [p.name, p.tags ?? []]));
+  return [...affected]
+    .map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) }))
+    .filter(({ project, target }) => tags.has(project) && !ran.includes(target))
+    .filter(({ project, target }) => levelNameOf(project, target, tags.get(project)) === 'integration');
+};
+
+/**
+ * The task ids of the integration targets that plain `nx affected` reaches against `base` (one query, no cut), or null when the query fails:
+ * the caller says so and never reads that as "none". `run`: the spawn, replaceable by a fake.
+ */
+export const affectedIntegration = async (root, base, head, run = execFileStatus) => {
+  const dir = mkdtempSync(join(tmpdir(), 'unrun-'));
+  const file = join(dir, 'affected.json');
+  try {
+    const done = await run(
+      'node',
+      [
+        'tools/nx/nx.mjs',
+        'affected',
+        ...diffArgs(base, head, root),
+        '-t',
+        LEVELS.integration.targets.join(','),
+        `--explain=${file}`,
+      ],
+      { cwd: root, maxBuffer: 1 << 28 },
+    );
+    if (done.status !== 0) return null;
+    return new Set(Object.keys(readExplain(file).affected ?? {}));
+  } catch {
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+// The exit status of a child process, without blocking: the query runs beside the gate's tasks.
+const execFileStatus = (command, args, options) =>
+  new Promise((done) => {
+    execFile(command, args, options, (error) =>
+      done({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0 }),
+    );
+  });
+
+/**
  * The device plan from the gate's pairs for this change. `now`: the device runs of the primary device (and the conformance tasks), the proof an
  * iteration needs. `merge`: what only the merge gate adds (device-specific device runs of other devices, the basic device check), as information.
  * The rig preflight covers all of them. Returns `{ now, merge, deviceRuns, problems }`; `merge` is `{ deviceRuns: string[], basicCheck: boolean }`.
  */
-export const devicePlan = ({ pairs, primary, projects, facts }) => {
+export const devicePlan = ({
+  pairs,
+  primary,
+  projects,
+  facts,
+  integration = /** @type {{ project: string, target: string }[] | null} */ ([]),
+}) => {
   const other = (p) =>
     p.project === DEVICE_CHECK_BASIC.project || (deviceOfLeaf(p.target) && deviceOfLeaf(p.target) !== primary);
   const now = pairs.filter((p) => !other(p));
@@ -37,6 +99,11 @@ export const devicePlan = ({ pairs, primary, projects, facts }) => {
     },
     deviceRuns,
     problems,
+    // `integration`: the pairs, or null when the query failed.
+    integration:
+      integration === null
+        ? null
+        : { ids: integration.map(idOf), command: integration.length ? commandOf(integration, projects) : '' },
   };
 };
 
@@ -58,6 +125,16 @@ export const planLines = (plan) => {
       ? ['test:changed: device proof now (primary device):', `  ${plan.now}`]
       : ['test:changed: no primary-device test selected']),
     ...(extra.length ? [`test:changed: at merge, the gate also runs: ${extra.join(' and ')}`] : []),
+    ...(plan.integration === null
+      ? [
+          'test:changed: the affected integration tests could not be computed (nx affected failed); `mise run test:integration` runs them',
+        ]
+      : plan.integration?.ids.length
+        ? [
+            `test:changed: ${plan.integration.ids.length} affected integration tests not run here (information, not a failure): ${plan.integration.ids.slice(0, 6).join(' ')}${plan.integration.ids.length > 6 ? ' ...' : ''}`,
+            `  to run exactly those: ${plan.integration.command}`,
+          ]
+        : ['test:changed: no affected integration test left unrun']),
   ];
 };
 
@@ -101,6 +178,8 @@ const quiet = (fn) => {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const base = (process.env.DIGI_GATE_BASE ||= 'origin/main');
+  // The integration query starts first and runs beside the gate's tasks; it is awaited only where its line prints.
+  const pendingIntegration = affectedIntegration(root, base, process.env.DIGI_GATE_HEAD);
   const gate = spawnSync('node', ['tools/nx/gate.mjs', '--level', 'changed'], {
     cwd: root,
     encoding: 'utf8',
@@ -120,7 +199,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   for (const line of commitReport(ahead, lint.status ?? 1, `${lint.stdout}\n${lint.stderr}`)) console.log(line);
   const projects = loadProjects(root);
   const plans = quiet(() => {
-    const { selection } = baseSelection(root, projects, { base });
+    const { selection } = stopOnGateError(() => baseSelection(root, projects, { base }));
     return selectedPairs(projects, selection, { base }).pairs;
   });
   const plan = devicePlan({
@@ -128,6 +207,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     primary: primaryDevice(root),
     projects,
     facts: workspaceFacts(root, projects),
+    integration: await pendingIntegration.then((affected) =>
+      affected ? unrunIntegration({ affected, projects }) : null,
+    ),
   });
   for (const line of planLines(plan)) console.log(line);
   process.exit(gate.status || (lint.status ?? 1) || (plan.problems.length ? 1 : 0));

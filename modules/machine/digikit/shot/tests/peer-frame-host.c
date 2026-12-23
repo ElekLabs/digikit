@@ -271,8 +271,8 @@ static void a_takeover_by_another_owner_empties_the_pool(void)
  * generation of MAIN's selection (wire.h); no active word once the voice has ended. One block of the note at the neutral pitch is DK_BLOCK frames of the 48 kHz sample. A track that is not selected is
  * not answered. */
 enum { ENTRY = 3 };
-#define SELECT(track, generation) ((track) + 1u | (uint32_t)(generation) << 29)
-#define ANSWER(generation, word) ((word) | (uint32_t)(generation) << 29)
+#define SELECT(track, generation) (((track) + 1u) | ((uint32_t)(generation) << 29))
+#define ANSWER(generation, word) ((word) | ((uint32_t)(generation) << 29))
 static void the_playhead_follows_the_cursor_and_ends_with_the_voice(void)
 {
     reset();
