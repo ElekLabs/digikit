@@ -44,6 +44,30 @@ services/machines/dks/src/
 
 Parts take what they need as arguments and never import the owner; that removes the loops. Tables that assembly or tools read by address (`DKRT_MF_TAB`, `DKRT_VROWS`, `DKRT_ASSIGN`) stay at fixed places behind their owner.
 
+### Folder and file names, corrected (proposed 2026-12-24, waits for Em; applies to step 3)
+
+Read from `services/machines/src` on main after #1220. The table above missed one concept and put three files in the wrong place.
+
+- **New folder `module_records/`:** what a loading module declares, checked and then filled into the reserved rows. `records`, `check`, `validate`, `apply` and `registry` had no home in the layout above.
+- **No `report/` folder.** `guard` keeps the faults the DSP reports per voice, so it goes to `voices/`. `validate` is a load rule, so it goes to `module_records/`. Only `modules` is a report; it stays one file.
+- **`declared` goes to `voices/`,** not `type_numbers/`: it keeps the ranges a voice reads its words in.
+
+| Today | After |
+| --- | --- |
+| `assign.rs` | `type_numbers/type_numbers.rs` |
+| `declared.rs` (`Declared`) | `voices/voice_ranges.rs` (`VoiceRanges`) |
+| `rows.rs` (`VoiceRows`) | `voices/voice_rows.rs` |
+| `guard.rs` (`Guard`) | `voices/voice_faults.rs` (`VoiceFaults`) |
+| `slots.rs` (`Slots`) | `controls/click_queue.rs` (`ClickQueue`) |
+| `steps.rs` (`Steps`) | `controls/knob_turns.rs` (`KnobTurns`) |
+| `paramapi.rs` | `controls/parameter_access.rs` |
+| `list.rs` | `machine_list/machine_list.rs` (`MachineList`) |
+| `info.rs` | `machine_list/image_table.rs` |
+| `validate.rs` | `module_records/record_rules.rs` |
+| `modules.rs` | `module_report.rs` |
+
+Names that assembly or tools read (`DKRT_*`) do not change. A renamed type is a commit of its own, after the pure moves.
+
 ## 3. What differs by device
 
 One trait per question, no default methods, so a device without an answer does not compile:
