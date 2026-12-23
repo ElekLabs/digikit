@@ -1,5 +1,6 @@
 /* The C side of dk_focus over the host glue: the header's own types and prototypes, called as a module calls them. `focus_c_run` returns 0, or the number of the first check that failed.
    The host (tests/c_seam.rs) provides the clock and counts the refusals. On a 64-bit host the Rust `Focus` is larger than DK_FOCUS_WORDS words, so the state sits in a bigger block. */
+#include <dk/ui/components/browser_list.h>
 #include <dk/ui/controls/focus.h>
 #include <stdint.h>
 #include <string.h>
@@ -53,7 +54,7 @@ int focus_c_run(void)
     for (uint32_t i = 0; i < 6; i++)
         p.cell[i] = (dk_cell){.min = 0, .max = 15, .value = (int32_t)i, .feel = DK_FEEL_DETENT};
     dk_cells cells = {&p, page_count, page_cell};
-    dk_focus_sources src = dk_focus_sources_make(&cells);
+    dk_focus_sources src = dk_focus_sources_make(&cells, 0);
     test_set_now(0);
 
     /* a state nobody initialised is refused, loudly */
@@ -104,7 +105,7 @@ int focus_c_run(void)
     dk_focus_route(focus, &turn_a, &small, &out);
     CHECK(21, out.handled == 0 && test_refused() == before + 2);
     /* a cells component with no cells in the bundle is refused */
-    dk_focus_sources none = dk_focus_sources_make(0);
+    dk_focus_sources none = dk_focus_sources_make(0, 0);
     dk_focus_route(focus, &turn_a, &none, &out);
     CHECK(22, out.handled == 0 && test_refused() == before + 3);
 
@@ -141,4 +142,62 @@ void focus_chord_sample(dk_chord *out)
                       .group = 1,
                       .set = DK_INPUT_FLAG_DOWN,
                       .clear = DK_INPUT_FLAG_TAP};
+}
+
+/* The list through the header: the rows a module builds with its constructors (a group header among them), the cursor and the pick kept by the focus. `focus_c_list_run` returns 0, or the number of the
+   first check that failed. */
+int focus_c_list_run(void)
+{
+    static union {
+        dk_focus focus;
+        uint8_t block[1024];
+    } slot;
+    dk_focus *focus = &slot.focus;
+    dk_browser_item items[5];
+    dk_route out;
+    uint32_t before;
+    items[0] = dk_browser_item_header("GROUP");
+    items[1] = dk_browser_item_make("A", "ONE", 0, 0, 0);
+    items[2] = dk_browser_item_make("B", "TWO", 0, 0, 0);
+    items[3] = dk_browser_item_header("NEXT GROUP");
+    items[4] = dk_browser_item_make("C", "THREE", 0, 0, 0);
+    dk_browser_view rows = dk_browser_view_make(items, 5);
+    dk_focus_sources src = dk_focus_sources_make(0, &rows);
+    const dk_input_event down = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_DOWN, .flags = DK_INPUT_FLAG_DOWN};
+    const dk_input_event yes = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_YES, .flags = DK_INPUT_FLAG_DOWN};
+    const dk_input_event yes_tap = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_YES, .flags = DK_INPUT_FLAG_TAP};
+    memset(&slot, 0, sizeof slot);
+    dk_focus_init_sized(focus, 0, sizeof slot);
+    dk_component list = dk_focus_add_list(focus);
+    CHECK(1, list == 0);
+    /* a view has one list */
+    before = test_refused();
+    CHECK(2, dk_focus_add_list(focus) == DK_FOCUS_NONE && test_refused() == before + 1);
+    /* the cursor starts on a header: it settles on the first row, and DOWN lands on the second */
+    CHECK(3, dk_focus_list_selected(focus, list, &rows) == 1);
+    dk_focus_route(focus, &down, &src, &out);
+    CHECK(4,
+          out.handled == 1 && out.kind == DK_COMPONENT_LIST && out.action == DK_FOCUS_LIST_MOVED);
+    CHECK(5, dk_focus_list_selected(focus, list, &rows) == 2);
+    /* YES on a tap picks the row; the press is taken too */
+    dk_focus_route(focus, &yes, &src, &out);
+    CHECK(6, out.handled == 1 && out.action == DK_FOCUS_LIST_CONSUMED);
+    dk_focus_route(focus, &yes_tap, &src, &out);
+    CHECK(7, out.action == DK_FOCUS_LIST_PICKED && out.arg0 == 2);
+    /* the module moves the cursor after a sort; a header goes to the row after it */
+    dk_focus_list_select(focus, list, &rows, 3);
+    CHECK(8, dk_focus_list_selected(focus, list, &rows) == 4);
+    /* rows that are not the list's own: a list without rows in the bundle is refused */
+    before = test_refused();
+    dk_focus_sources none = dk_focus_sources_make(0, 0);
+    dk_focus_route(focus, &down, &none, &out);
+    CHECK(9, out.handled == 0 && test_refused() == before + 1);
+    /* a view smaller than the first version is refused before it is read */
+    dk_browser_view small = rows;
+    small.size = 4;
+    CHECK(10, dk_focus_list_selected(focus, list, &small) == 0 && test_refused() == before + 2);
+    return 0;
 }
