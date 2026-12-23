@@ -122,7 +122,7 @@
   "apps/desktop/ui/tests/dsp-page.test.tsx: typescript/no-unsafe-assignment": 1,
   "apps/desktop/ui/tests/dsp-page.test.tsx: typescript/no-unsafe-call": 1,
   "apps/desktop/ui/tests/dsp-page.test.tsx: typescript/no-unsafe-return": 13,
-  "apps/desktop/ui/tests/emulator-firmware.test.ts: vitest/no-conditional-expect": 5,
+  "apps/desktop/ui/tests/emulator-firmware.test.ts: vitest/no-conditional-expect": 3,
   "apps/desktop/ui/tests/emulator.integration.test.ts: eslint/no-shadow": 1,
   "apps/desktop/ui/tests/emulator.integration.test.ts: typescript/no-unsafe-assignment": 1,
   "apps/desktop/ui/tests/emulator/pgo-warning.test.ts: typescript/no-unnecessary-condition": 1,

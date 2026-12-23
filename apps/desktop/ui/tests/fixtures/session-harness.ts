@@ -265,7 +265,6 @@ export function setup(
   const selectTarget = vi.fn(async (next: Target) => void setTarget(next));
   const log: JobLogLine[] = [];
   const announced: string[] = [];
-  const refused: string[] = [];
   const jobs = createJobs((line) => log.push(line));
   const notices = createNotices({
     log: (level, text, detail) => log.push({ group: 'library', level, text, ...(detail && { detail }) }),
@@ -285,7 +284,6 @@ export function setup(
       notices,
       runtimeReport: () => undefined,
       announce: (text) => announced.push(text),
-      refuse: (text) => refused.push(text),
       selectTarget,
       runtime: {
         modulesLoaded: () => new Promise(() => {}),
@@ -330,7 +328,6 @@ export function setup(
     setRunning,
     log,
     announced,
-    refused,
     jobs,
     confirm,
     decide,
