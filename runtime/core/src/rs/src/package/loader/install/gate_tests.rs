@@ -430,7 +430,7 @@ mod quiet {
         unsafe {
             SEEN.with(|s| s.borrow_mut().clear());
             dlog::dk_debug_log_sink_set(
-                keep as *const () as usize as *mut u8,
+                crate::test_lock::code_word(keep as *const ()) as *mut u8,
                 core::ptr::null_mut(),
             );
             assert_eq!(

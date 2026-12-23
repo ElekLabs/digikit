@@ -7,65 +7,106 @@ of the effect pages. The design is in `docs/design/digikit-registry.md` ("Effect
 Layout (the template is `services/shortcuts`, see its README for the pattern):
 
 ```text
-src/fx.rs         the owner `Fx`: the builder collection and the guard memory (private), `Provider` (start, detach), `Ticker` and `Describe` (cap, table_check, describe) in one block each
-src/records.rs    the `Records` part of the owner (begin, commit, check, apply) and the free `validate`, the entry that `patchkit records --check` calls
-src/builder.rs    the builder calls (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_set_routes`, `dk_fx_set_mix`): `Builder` holds the collection of one module's
-                  `init` and the gate, lowers it to the effect records and declares the route flags and defaults at the commit; the owner gives it out with `Fx::builder()`
-src/rule.rs       the rule for the effect records (`effects`), shared by `Records::check` and `validate`
-src/dsp/          the effect rows of the DSP loader (`mod.rs`) and the `DspPart` of the owner (`part.rs`: check_sections, check_rows, claim, release, clear, row_step, attribute, diag)
-src/routing.rs    FX ROUTING: the SETTINGS list of the effects, the routes offered and what a pick does, over `CoreApi` and the `Ui` trait (`routing/tests.rs`: FakeCore and a fake UI)
-src/fxpage/       the effect pages: page rows, parameter rows, the kit's values, the page list and the tick that sends changed values (`DKRT_FXP`, `DKRT_FXP_*`)
-src/fxsend/       the send route and send amounts: cells, settings, the tick over the 16 Sound objects (`DKRT_FXS`), and `describe`: the MODULES words of an effect module
-src/rows.rs       the effect rows of the chain (`DKRT_FROWS`)
-src/slots.rs      docs only: the file fills no pointer slot (`patchkit service-check` wants the file because the manifest has DSP `[[fill]]`s)
-src/lib.rs        docs, `mod` only
-dks/              the service file: `lib.rs` (the `service!` call), `hooks.rs` (the nine hooks, assembler), `builder.rs` (the builder exports, which reach the owner), `ui.rs` (the FX ROUTING row; its three callbacks hand an `Event` to the owner's `Reentry` queue, so a pick that arrives while the service is busy runs after it, and a full queue shows `BUSY: TRY AGAIN`). A pick saves the route, queues the reload and shows its toast when the job ends (`Routing::poll_job` from the tick): `NAME: ROUTE`, or `NAME: ROUTE ON STOP` when the transport plays (the runtime then reloads the module at stop: `dkc_reload_when_possible`; no toast follows that reload), or `NAME: RESTART TO APPLY`; the job is matched by its serial (`DkrtLive::serial`), and a wait ends when the effect is torn down by anything but that job (`Routing::effect_gone` from `detach`). Picking the saved route while its reload is queued shows `NAME: ROUTE PENDING`. A pick while the reload is deferred to the stop saves a changed route, calls `dkc_reload_when_possible` again (the runtime ignores it while the module is queued and marks it again when its queue gave up, so no second reload job starts) and shows `NAME: ROUTE ON STOP`. `gen_exports.rs` (generated: never edit); `dsp/*.s` is the effect dispatch of the DSP
-tests/            host tests over `FakeCore`: `contract.rs` (the shared suite through `provider_contract`, and the cases of reload and park), `records.rs` (apply, tick, detach, check,
-                  DSP steps), `builder.rs` (the collection, the lowering and the commit), `table.rs` and `fxpage_checks.rs` (the image table, the record
-                  rule), `guard.rs` (diagnostics, table check, attribute, section check), `file.rs` (the file's code over the owner cell); `stubs/` (the `dkc_*` imports as host functions)
-```
+src/fx.rs         the owner `Fx`: the parts `Effects`, `DspRows`, `Sends`, `Knobs`, `Pages` and `RouteChange`, the builder collection and the guard memory (all private); made in place from zero bytes (`Fx::make_in`)
+src/fx/load.rs      the one load and the one unload of an effect: `Fx` orders the parts, and a refused load gives back what it took through the verbs an unload uses
+src/fx/provider.rs the parts of the contract over the owner: `Provider` (start, detach), `Ticker`, `Reentry`, `Describe`, `Records` (begin, commit, check, apply) and `DspPart`
+src/effects.rs    `Effects`: who holds each effect row (`Row`: free, claimed by a module, or loaded with its `Effect`: module id, allowed routes, route it runs on). The one owner of "who owns row k"
+src/dsp_rows.rs   `DspRows`: the words published to the DSP for each effect row; claim, release, clear. `dsp_rows/publish.rs` the steps of a row's words, `dsp_rows/check.rs` the section and table checks
+src/dsp_guard.rs  the effect guard: the fault sites and the diagnostics (`FxGuard`)
+src/knobs.rs      `Knobs`: the parameter rows (`knobs/lease.rs`), the kit's values (`seed.rs`, `park`, `release`), the tick that sends changed values (`tick.rs`), `kit_values.rs`, and the glyph table that `dks_knob` reads (`knob_glyphs.rs`)
+src/pages.rs      `Pages`: the page rows and the list of the FX view (`publish`, `retract`); `pages/effect_list.rs` builds the list
+src/sends.rs      `Sends`: the send cells and amounts (`sends/send_cell.rs`: `lease`, `release`; `amounts.rs`), settings, the tick over the 16 Sound objects
+src/route.rs      the route of a record: `Route` (`dkchain`'s) and `routes_of`, what the record's flags allow and default to
+src/placement.rs  the question to the planner (`dkchain::Planner::route`): the route an effect gets from its record, the saved route and the send cells in use; the one rule of the route
+src/route_choice.rs  `Choice`: what the FX ROUTING list asks of one effect row (its module, saved route, the routes it may be given now)
+src/route_change.rs  `RouteChange`: the rows listed, the effect chosen, the routes offered and the reload a pick waits for (`request`, `poll`, `effect_gone`)
+src/route_view.rs the describe words of the effect rows (the MODULES reply): what another task may read of the routes
+src/route_menu.rs `RouteMenu`: the popups of FX ROUTING (the SETTINGS list of the effects, the routes offered and the toasts), no state of its own, over `CoreApi` and the `Ui` trait;
+                  `route_menu/menu_text.rs` the lines it shows, `route_menu/ui_bridge.rs` its calls into the service file's UI (ColdFire only), `route_menu/tests.rs` FakeCore and a fake UI
+src/text_copy.rs  `copy_text` and `copy_cstr`: the two copies of the names and tab strings (loops, so the file needs no `memcpy` import)
+src/records.rs    the free `validate`, the entry that `patchkit-tools records --problems` calls
+src/declared/     the builder calls (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_set_routes`, `dk_fx_set_mix`): `collection` (what one module's `init` declared), `builder` (the collection and
+                  the gate, given out by `Fx::builder()`), `lowering` (to the effect records), `commit` (the commit, which declares the route flags and defaults), `row_wants` (`RowWants`: the rows a module's
+                  effects take), `effect_rule` and `effect_record` (the rule for the effect records, shared by `Records::check` and `validate`)
+src/image/        what the hooks and the owners read of the image, one file for each: `device_facts` (`DeviceFacts` and its lookup), `gen_device_facts` (generated from the device files by `patchkit gen`; do not edit),
+                  `page_sizes` (sizes, record offsets, table versions), `bound_table` (the bound table of the effect pages: `bind_table`, `info`, `PageTable`, `RowTables`), `bound_table_words` (the word map `w`),
+                  `effect_table` (`dynfx_info`, `dyndsp_info` through the core), `live_kit` (the live kit object), `send_layout` and `send_table` (the send cells: limits, routes, how many this image has),
+                  `counts` (`DKRT_FX_COUNTS`), `hook_statics` (the `DKRT_FXP_*` statics and `Aligned16`)
+src/slots.rs      docs only: the file fills no pointer slot (`patchkit-tools service-check` wants the file because the manifest has DSP `[[fill]]`s)
+src/lib.rs        docs, `mod` and `pub use` only
+dks/              the service file: `lib.rs` (the `service!` call), `hooks.rs` (the nine hooks, assembler), `exports.rs` (the builder exports, which reach the owner), `ui.rs` (the FX ROUTING row; its three callbacks hand an `Event` to the owner's `Reentry` queue, so a pick that arrives while the service is busy runs after it, and a full queue shows `BUSY: TRY AGAIN`). A pick saves the route, queues the reload and shows its toast when the job ends (`RouteChange::poll` from the tick): `NAME: ROUTE`, or `NAME: ROUTE ON STOP` when the transport plays (the runtime then reloads the module at stop: `dkc_reload_when_possible`; no toast follows that reload), or `NAME: RESTART TO APPLY`; the job is matched by its serial (`DkrtLive::serial`), and a wait ends when the effect is torn down by anything but that job (`RouteChange::effect_gone` from `detach`). Picking the saved route while its reload is queued shows `NAME: ROUTE PENDING`. A pick while the reload is deferred to the stop saves a changed route, calls `dkc_reload_when_possible` again (the runtime ignores it while the module is queued and marks it again when its queue gave up, so no second reload job starts) and shows `NAME: ROUTE ON STOP`. `gen_exports.rs` (generated: never edit); `dsp/*.s` is the effect dispatch of the DSP
+tests/            host tests over `FakeCore`. `contract.rs` is the shared suite (`service_contract!`) and nothing else; `fixture/` is what fx gives it (`mod.rs`: the four example effects and what the service
+                  holds; `modules.rs`: their builder calls; `device_image.rs`: the image and the words compared; `probe.rs`: what a test asks the owner). The own tests are named after what they check:
+                  `page_rows.rs` (page row, codes, signed knob), `kit_defaults.rs` (the defaults and IDs the kit hooks read), `send_cells.rs` (route and amount words, the cell that comes back),
+                  `refusals.rs` (a refused load leaves nothing), `parked_values.rs`, `glyphs.rs`, `send_amounts.rs`, `load_order.rs` (the order of the writes) and `route_answers.rs` (the planner's answer);
+                  `records.rs` (apply, tick, detach, check, DSP steps), `builder.rs` (the collection, the lowering and the commit), `bound_table.rs` and `effect_record_checks.rs` (the image table, the record
+                  rule), `row_wants.rs` (`RowWants`), `guard.rs` (diagnostics, table check, attribute, section check), `file.rs` (the file's code over the owner cell)
 
-State: the owner holds what is private to it (the builder's collection and gate, what the guard has logged). Four tables stay named statics in the concept file that owns them, written only
-through that concept's functions, because something outside the service reads them by symbol:
+## Owns
 
-| Static | File | Reader |
-| --- | --- | --- |
-| `DKRT_FROWS` | `src/rows.rs` | `core/dsp-link` (`_dl_win2_base = "window2.rows"` in its module.toml), the contract suite (`rows.kept`), the runtime's host tests of cleanup and invariants |
-| `DKRT_FXP` | `src/fxpage/state.rs` | the device tests `fx-kit-persist` and the shot module's link test (`sent`, `errors`, `seeds`) |
-| `DKRT_FXS` | `src/fxsend/state.rs` | the device test `fx-track-route` (`allow`, `dflt`) |
-| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_LIST_BUF`, `DKRT_FXP_COUNT`, `DKRT_FXP_IDS`, `DKRT_FXP_DEFS`, `DKRT_FXP_*` counters and cells | `src/fxpage/symbols.rs` | the assembler of the nine hooks (`dks/src/hooks.rs`) |
+The effect rows (who holds each, with its module id, allowed routes and running route), the words published to the DSP row, the knobs' parameter rows and kit values, the page rows and the list of the FX view,
+the send cells and amounts, the route change in progress, and the builder's collection. The settings `fx/route/<id>` and `fx/send/<id>`.
 
-`DKRT_FXP` and `DKRT_FXS` hold more than the counters the device tests read: the strings (`tab`, `title`, `name`, `short`, the `rep_*` placeholders) that the page and parameter rows
-of the firmware's tables point at, and the values the tick and the nine assembler hooks reach by symbol with no owner object in hand. The firmware, the DSP and the hooks read them by
-address, so the address must be one fixed, named object (not an instance block that `start` could place elsewhere). `DKRT_FROWS` is read by the DSP code through `core/dsp-link`.
-Only the owner's private data (the builder's collection and gate, the guard's log) is in the owner object.
+## Offers
+
+The effect record kind (`Records`), the builder exports a module's `init` calls (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_param_set_glyph`, `dk_fx_set_routes`, `dk_fx_set_mix`), the FX ROUTING row,
+and the describe words of the effect rows (`Describe`).
+
+## Limits
+
+`MAX_FX` effect rows, the page rows and send cells of the device (`[fx]` of its device file: `slots`, `send_cells`), 16 send amounts for each effect (the DSP row's four words), the pool `send_slots` of the ledger.
+
+## Firmware
+
+The nine hooks of the effect pages and the kit hooks (assembler in `dks/src/hooks.rs`; the sites come from the port files), the kit object's layout and the page numbers of the device facts (`image/gen_device_facts.rs`).
+
+## Needs
+
+`core/rows` (`rows_info` and the two blocks of parameter rows), the DSP loader's effect rows, the settings and the ledger pool of the runtime, and `dkchain` for the one rule of the route (`placement.rs`).
+
+State: the owner holds what is private to it, in parts that import neither each other nor `Fx` (they share the types of `effects.rs` and `image/`, and `Fx` calls them in order): the rows
+(`Effects`: who holds each, its module id, route and allowed routes; `DspRows`: the words published to the DSP), the knobs, the send cells, the page strings, the route change in progress, the
+builder's collection and gate, and what the guard has logged. Only what something outside the owner reads by symbol is a named static, written only by the part that owns it:
+
+| Static | File | Writer | Reader |
+| --- | --- | --- | --- |
+| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_LIST_BUF`, `DKRT_FXP_COUNT`, `DKRT_FXP_EMPTY` | `src/image/hook_statics.rs` | `Pages`, and `PageTable` for the table (`bind`, `unbind`) | the assembler of the nine hooks (`dks/src/hooks.rs`) |
+| `DKRT_FXP_IDS`, `DKRT_FXP_DEFS` | `src/image/hook_statics.rs` | `Knobs` | the kit hooks |
+| `DKRT_FXP_SEND_COUNT`, `DKRT_FXP_SEND_ROW`, `DKRT_FXP_KEY_LIST`, `DKRT_FXP_NSOUND` | `src/image/hook_statics.rs` | `Sends` and the hook | the track FX key's hooks |
+| the other `DKRT_FXP_*` counters and cells | `src/image/hook_statics.rs` | the hooks | `Knobs` (the kit load and init counts) and the device tests |
+| the glyph table | `src/knobs/knob_glyphs.rs` | `Knobs` | `dks_knob` (`glyph_entry`) |
+| `VIEW` | `src/route_view.rs` | `RouteView::publish` | `Describe` (the MODULES handler's task) |
+| `DKRT_FX_COUNTS` | `src/image/counts.rs` | `Knobs`, `Sends`, `Pages` (one field each) | the device tests `fx-pages-ui`, the shot module's link test and `fx-track-route`: the link counters, the restores of the send amounts, the owner of each page and the values of row 0 |
+
+The firmware, the DSP and the hooks read the page rows and the lists by address, so they are fixed, named objects (not an instance block that `start` could place elsewhere). The strings the
+page and parameter rows point at (`Pages`, `Knobs`, `Sends`) are fields of the owner: they live in the file's cell, which does not move while the service runs.
 
 `DKRT_FXP_FW` is the other way: two words of the hooks' assembler (the stock page list of the FX view and the `moveq` of its builder, resolved by the port file) that `Fx::start` copies into
-`DKRT_FXP_TAB` (`fxpage::firmware`). A host build has none.
+`DKRT_FXP_TAB` (`image::firmware`). A host build has none.
 
 How it works:
 
-- `Fx::start` is the file's `init` step before the hooks are installed: it binds the table of the effect pages (`fxpage::bind`: the generated device facts of the core's device, `facts.rs` and `tables.rs` written by `patchkit gen` from the device files' `[fx]`, and the two blocks of `rows_info` that `core/rows` reserved) or refuses the file with `E_NO_REGISTRY` (no `rows_info`, no block, a block with too few rows, a device without facts). A file that
-  starts has a table, so the resident query reads it without a core (`fxsend::bound_slots`).
+- `Fx::start` is the file's `init` step before the hooks are installed: it binds the table of the effect pages (`PageTable::bind`: the generated device facts of the core's device, `facts.rs` and `tables.rs` written by `patchkit gen` from the device files' `[fx]`, and the two blocks of `rows_info` that `core/rows` reserved) or refuses the file with `E_NO_REGISTRY` (no `rows_info`, no block, a block with too few rows, a device without facts). A file that
+  starts has a table.
 - A module's `init` calls the builder exports; they reach the owner through `DK_SVC_OWNER.with` and fill its `Builder`. With no owner (before `init` or after `fini`) an export that
   opens a handle returns null and a setter does nothing. `Records::commit` checks and lowers the collection to `EFFECT` records and declares the route flags and defaults of the effect's
-  DSP row; `check` runs the rule (`rule::effects`) over the block; `apply` writes the page, parameter rows and list entry of one record.
+  DSP row; `check` runs the rule (`declared::effects`) over the block; `apply` loads the effect of one record (`Fx::load_effect`: the parameter rows, the send cell, then the page and the list entry).
 - `Provider::detach` is the teardown of an effect module, whatever route it runs on: page, list entry, send cell and defaults go back (the `DspPart::clear` before it frees the DSP row).
   `can_stop` keeps its default: the service never holds up a reload. The route and the send amounts are settings keyed by the module id, so the next load of the module gets them back; the
   knob values stay in the kit's array.
-- The service has no Query part and no `dk_service_query_v1` export: the menu no longer asks which routes fit, because the service shows the choices itself (`routing.rs`).
+- The service has no Query part and no `dk_service_query_v1` export: the menu no longer asks which routes fit, because the service shows the choices itself (`route_menu/`).
 
-Describe (the MODULES reply): `Describe::describe` (`fxsend::describe`) gives one word for each effect row of module record `who` - 1 that has a page, in row order: the row (bits 0 to 7), then four bits
+Describe (the MODULES reply): `Describe::describe` (`route_view::describe`) gives one word for each effect row of module record `who` - 1 that has a page, in row order: the row (bits 0 to 7), then four bits
 each of the route it runs on, the route the settings give it now, the routes its record allows and its default (1 master, 2 send). It has no object and runs on the MODULES command handler's task outside
-the owner: it reads the tables of the service by name (`DKRT_FXP` page owner, `DKRT_FXS` route, allowed and default: one byte each, so a task switch cannot tear a word) and one settings value (`fx/route/<id>`, a
+the owner: it reads the published table `VIEW` (the row's owner, route, allowed and default: copied in one masked section, so a task switch cannot tear a word) and one settings value (`fx/route/<id>`, a
 byte of the settings record, which the UI task writes on a pick); the longest read is the four rows and four settings reads of the table. A module with no effect row gives no word, so no section. This replaces the
 `dkrt_fx` bridge (`fx_entry`; the export `dk_fx_routes_entry` is gone, and `dkrt_fx` answers `E_NOT_FOUND`).
 
 Parameter rows (Phase 2 lane B): the service opens the platform tables `fx_param_rows` (the effects' knob rows) and `send_param_rows` (the send knobs' rows) in `bind`
-(`fxpage::bind_rows`, inside `start_in`) and writes a row only through the table (`lower_fx_param_row`, `lower_send_param_row`, `RowTable::add_at` with the effect's module as consumer); the
+(`image::open_rows`, inside `start_in`; each part keeps its table) and writes a row only through the table (`lower_fx_param_row`, `lower_send_param_row`, `RowTable::add_at` with the effect's module as consumer); the
 registry row of core/rows is the table's second column, so it is written and vacated with the table row. The pools `param_rows` and `send_rows` take their limit from the capacity of those tables
 (`table:fx_param_rows`, `table:send_param_rows`). The page, list and kit-tail data are not tables (decision K).
 
-Measured claims: `wants::RowWants::of` counts from the builder calls the rows a module's effects take (the knobs of each page and one MIX row; one send row for each effect with a page that may run
+Measured claims: `declared::RowWants::of` counts from the builder calls the rows a module's effects take (the knobs of each page and one MIX row; one send row for each effect with a page that may run
 on a send bus). The `DECLARE` pass of the commit logs them as `MODULE_FX_ROWS`; `module:check` writes them as `"fx.param_rows"` and `"fx.send_rows"` in `[uses]`, the packer claims them in the
 header, and the ledger refuses a shortage before the load. The lease at apply time stays as the backstop.

@@ -37,6 +37,10 @@
    "owner": "python:tools/devtools",
    "purpose": "Marker a heavy-run holder exports to its children (lock path, pid, start) so a nested heavy run takes no second slot; set by benchlock, never by hand"
   },
+  "DIGI_NX_LAUNCHER": {
+   "owner": "js:tools/nx",
+   "purpose": "Marker an outermost Nx launcher run exports to its children (its pid) so a nested launcher is not counted in the share of Nx tasks; set by tools/nx/nx.mjs, never by hand"
+  },
   "DIGI_HEAVY_SLOTS": {
    "owner": "python:tools/devtools",
    "purpose": "Number of heavy-run slots, the cap on whole device and integration runs started at once machine-wide; the rest queue (default 3)"
@@ -51,7 +55,7 @@
   },
   "DIGI_BUDGET": {
    "owner": "python:tools/devtools",
-   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer)"
+   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer); also the emulator core budget, lifting the limit of 8"
   },
   "DIGI_CARD_CACHE": {
    "owner": "ts:packages/test-support",
@@ -307,7 +311,7 @@
   },
   "DIGI_EMU_RESERVE": {
    "owner": "ts:tools/nx",
-   "purpose": "Cores that stay idle for the rest of the machine when emu-slot admits an emulator (default: the efficiency cores, else a quarter of the cores, at least 2)."
+   "purpose": "Cores that stay idle for the rest of the machine when a narrow Rust test run takes the machine (nextest threads; default: the efficiency cores, else a quarter of the cores, at least 2). Emulator admission does not use it."
   },
   "DIGI_EMU_SECOND_CORE": {
    "owner": "python:tests/emulator",
@@ -480,6 +484,10 @@
   "DIGI_PATCHKIT_BIN": {
    "owner": "ts:tools/nx",
    "purpose": "Path to the patchkit binary used by the patched DSP startup and stereo proof device tests."
+  },
+  "DIGI_PATCHKIT_TOOLS": {
+   "owner": "ts:tests/regression",
+   "purpose": "Path to the patchkit-tools binary for device tests that run `store dump` (default dist/patchkit-tools/patchkit-tools)."
   },
   "DIGI_PEER_PROFILE": {
    "owner": "rust:packages/emulator",

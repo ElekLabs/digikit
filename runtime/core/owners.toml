@@ -14,6 +14,7 @@ shared = [
   "dkrt_abi",          # the platform, storage and service contracts
   "dkrt_sdk",          # SDK types and the store, settings and sample logic that the core and the SDK share
   "dkfw",
+  "dkrt_view_stack",   # the walk of the firmware view stack and its bounded word reader, used by the debug read and by core/ui
   "dkheader",
   "dkrt::lib",
   "dkrt::state",
@@ -54,7 +55,7 @@ shared = [
 "S:lfo" = ["dkrt_svc_lfo"]
 
 "C:state" = ["dkrt::package::module_ui", "dkrt::settings", "dkrt::package::settings_overlay", "dkrt::selection"]
-"C:boot" = ["dkrt::boot", "dkrt::package::boot_steps", "dkrt::intro", "dkrt::safe_mode", "dkrt::safe_screen"]
+"C:boot" = ["dkrt::boot", "dkrt::restart", "dkrt::restart_note", "dkrt::package::boot_steps", "dkrt::intro", "dkrt::safe_mode", "dkrt::level", "dkrt::safe_screen"]
 "C:loading" = [
   "dkrt::package::loader",
   "dkrt::image",     # the parse and checks of a `.dkm` image (stage 1 reads it too)

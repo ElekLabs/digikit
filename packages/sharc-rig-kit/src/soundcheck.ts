@@ -90,8 +90,12 @@ export interface RigCase {
   poison?: boolean;
   poison_reason?: string;
   track?: number;
+  /** a machine that publishes its playhead: the track the rig selects (as the ColdFire does through window 3); `playhead` checks read the published word after each block */
+  playhead_track?: number;
   /** DT2: also render the odd voice of the pair after each block (a stereo machine's right channel) */
   right?: boolean;
+  /** the case gives `pitch` as the stock tune word of the DT2 (a semitone for each 256 around 0x4000); the peer voice reads PITCH in the module's own units (3/2048 of a semitone for each unit) */
+  pitch_on_tune?: boolean;
   pool?: Pool[];
   /** the data symbol of the pool's control sets: after every block the count word of the first entry must be 0 */
   pool_ctl?: string;
@@ -126,6 +130,8 @@ export interface Trace {
   right?: number[][];
   /** a machine with a sample pool: the six cursor words of the voice's state block after each block */
   cursor?: (number | null)[][];
+  /** a machine that publishes its playhead: the word `_dk_playhead` after each block (the rig clears it afterwards, as the block tail of core/dsp-link does) */
+  playhead?: number[];
   /** an effect: the words of its `dk_fx_desc` and the first 1024 words of its state block after the last block */
   desc?: number[];
   state?: (number | null)[];
@@ -142,11 +148,20 @@ export interface CheckResult {
 /** A case names its devices as `device` or `devices` (the second is the key the device-literal check lets a file hold). */
 export function loadRigFile(file: string): RigFile {
   const rig = parse(readFileSync(file, 'utf8')) as unknown as RigFile;
+  const seen = new Set<string>();
+  for (const c of rig.case) {
+    if (seen.has(c.name)) throw new Error(`${file}: duplicate case name "${c.name}"`);
+    seen.add(c.name);
+  }
   for (const c of rig.case as (RigCase & { devices?: string[] })[]) {
     if (c.devices) c.device = c.devices;
   }
   return rig;
 }
+
+/** The cases to run: all of them, or only the one of that name. */
+export const selectCases = <C extends { name: string }>(cases: readonly C[], only?: string): C[] =>
+  only === undefined ? [...cases] : cases.filter((c) => c.name === only);
 
 const num = (c: Toml, key: string, fallback?: number): number => {
   const v = c[key];
@@ -167,6 +182,8 @@ function slice(blocks: readonly number[][], range?: [number, number]): number[] 
 export interface RunOptions {
   open?: RigOpener;
   onCase?: (evidence: RigCaseEvidence) => void;
+  /** Run only the case of this name (a suite test runs its own case, so a test timeout bounds one case, not the whole file). */
+  only?: string;
 }
 
 const FX_INPUT: Toml = { kind: 'silence' };
@@ -196,6 +213,7 @@ async function runMachine(
     out: [],
     right: [],
     cursor: [],
+    playhead: [],
     input: [],
     master: [],
     instructions: [],
@@ -236,6 +254,13 @@ async function runMachine(
     }
     const extra: [number, number][] = [[rig.built.state, 6]];
     if (c.pool_ctl) extra.push([rig.built.data[c.pool_ctl]! + 4 * 4 * (c.pool?.[0]?.index ?? 0) + 4, 1]);
+    const phWord = c.playhead_track === undefined ? undefined : rig.built.data._dk_playhead;
+    if (c.playhead_track !== undefined) {
+      if (phWord === undefined)
+        throw new Error(`${c.name}: playhead_track on a module that does not use dk_playhead.inc`);
+      rig.poke(nw(rig.built.data._dk_playhead_sel!), c.playhead_track + 1);
+      extra.push([phWord, 1]);
+    }
     let first = true;
     for (const [si, step] of steps.entries()) {
       for (const [target, off, value] of step.pokes ?? []) rig.poke(poolAt(target, off), value);
@@ -250,6 +275,11 @@ async function runMachine(
         const b = await rig.block(c.context === 'friendly' ? 'friendly' : undefined, extra);
         trace.out.push(b.samples);
         trace.cursor!.push(b.extra[0] ?? []);
+        if (phWord !== undefined) {
+          trace.playhead!.push(b.extra.at(-1)?.[0] ?? 0);
+          rig.poke(nw(phWord), 0); // the block tail copies the word into the record and clears it
+          rig.poke(nw(rig.built.data._dk_playhead_age!), 0);
+        }
         if (c.right) trace.right!.push(await rig.oddBlock());
         if (c.pool_ctl && (b.extra[1]?.[0] ?? 0) !== 0 && trace.failure === null)
           trace.failure = `${c.name} block ${trace.out.length - 1}: the pool's count word is ${b.extra[1]![0]}, not 0`;
@@ -648,6 +678,35 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
         ? null
         : `cursor word ${num(c, 'index')} is ${v}, wanted ${num(c, 'equals')} (tolerance ${num(c, 'tol', 0)})`;
     }
+    case 'playhead': {
+      // the word the voice published in `block` (or in each block of `blocks = [first, end)`) unpacked as dkrt_abi::playhead does: `active` (default true) and, when active, the
+      // frame: `frame`, or the voice's own cursor word `cursor_index` of that block (the state block word the kernel advances), and the slot `slot` (default 0): the pool entry that
+      // sounds. Bits 29 and 30 are the block tail's, which the rig stands in for without them.
+      const [first, end] = c.blocks ? [c.blocks[0], c.blocks[1]] : [num(c, 'block'), num(c, 'block') + 1];
+      const want = c.active !== false;
+      for (let k = first; k < end; k++) {
+        const word = t.playhead?.[k];
+        if (word === undefined) return `no playhead word after block ${k}`;
+        const active = word >>> 31 === 1;
+        const frame = word & 0x1ffffff;
+        const slot = (word >>> 25) & 15;
+        observed({ word, active, frame, slot });
+        expected({ active: want });
+        if (active !== want)
+          return `the playhead is ${active ? 'active' : 'not active'} after block ${k}, wanted ${want ? 'active' : 'not active'}`;
+        if (!active) {
+          if (word !== 0) return `an inactive playhead word is ${word}, not 0`;
+          continue;
+        }
+        if (slot !== num(c, 'slot', 0)) return `the playhead word names slot ${slot}, wanted ${num(c, 'slot', 0)}`;
+        if ((word >>> 29) & 3) return `the voice set the generation bits of the playhead word`;
+        const cursor = c.cursor_index === undefined ? undefined : t.cursor?.[k]?.[num(c, 'cursor_index')];
+        const wanted = cursor ?? num(c, 'frame');
+        expected({ active: want, frame: wanted });
+        if (frame !== wanted) return `the playhead frame is ${frame} after block ${k}, wanted ${wanted}`;
+      }
+      return null;
+    }
     case 'voice-active': {
       const a = t.active[num(c, 'block')];
       const active = a !== undefined && (a & 0xff) !== 0;
@@ -809,7 +868,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
   const dir = path.dirname(file);
   const results: CheckResult[] = [];
   const isFx = fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
-  for (const c of loadRigFile(file).case) {
+  for (const c of selectCases(loadRigFile(file).case, o.only)) {
     const { name, check: checks, ...declared } = c;
     const tap = isFx ? (c.observe === 'master' ? 'fx-master' : 'fx-scratch') : c.right ? 'voice-stereo' : 'voice';
     const settings = {

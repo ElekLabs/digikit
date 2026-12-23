@@ -1,0 +1,25 @@
+[module]
+id = "core/package-shared"
+version = "0.1.0"
+name = "Package shared code"
+category = "core"
+role = "app"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "Part of the system package: the compiler helpers (__muldi3, __udivdi3, ...) that the other parts use, each defined once"
+requires = ["core/runtime", "core/digikit-menu", "core/ui-components"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# The parts of the system package (`[package_part]` of the DIGIKIT menu and of the UI components) leave every compiler helper undefined. This object is
+# the ColdFire libgcc members those parts leave undefined, as global symbols: `patchkit build` takes the union of their undefined names (`build/shared.rs`), so
+# a part that needs another helper needs no edit here. Its sources are the part objects; its hash covers their sidecars. `patchkit syspkg build --part` links it
+# like the others, with no toolchain. It patches no firmware.
+[package_shared]
+path = "build/package-shared.dko.json"
+sources = ["../digikit-menu/build/digikit-menu.dko.json", "../ui-components/build/ui-components.dko.json"]

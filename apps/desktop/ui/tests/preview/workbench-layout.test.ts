@@ -153,10 +153,10 @@ describe('shortcuts', () => {
 
   test('a shortcut works while a notice shows: the notice is not a menu', async () => {
     const p = await preview.newPage();
-    // boot=failed: the start of the emulator fails and posts an error notice, which stays in the top layer
+    // boot=failed: the start of the emulator fails and posts an error notice, which stays on the page
     await p.openClean('page=emulator&boot=failed');
     await p.workspaceOpen();
-    await p.until(`document.querySelector('.notices')?.matches(':popover-open')`, 'the notice strip to show');
+    await p.until(`!!document.querySelector('[data-testid="notices"]')`, 'the notice strip to show');
     const before = await dockShown(p);
     await p.key('j', { shortcut: true });
     await p.until(`!!document.querySelector('.workbench-dock') === ${!before}`);

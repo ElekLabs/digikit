@@ -1,12 +1,13 @@
 {
-  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test beyond the basic device check). A file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'. An area may add 'dependents' (the behaviour tests of the services and modules it reaches): they run only when the runtime-abi class of the change is breaking or cannot be read (docs/TESTING.md 'The runtime-abi class'); 'contractOnly' globs name the files of the area that never add them (the service ABI table); '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
+  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test, not even the basic device check; the image build and the assembly tests in the merge tier prove linking). 'hostProven' applies to a file anywhere in the repo, not only under 'scope': such a file selects no device test through area, owner or build (producer) selection; a test target that lists the file in its own inputs (a host test whose inputs include runtime/core/vectors/**) still runs, as intended. A file under 'scope' in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'. An area may add 'dependents' (the behaviour tests of the services and modules it reaches): they run only when the runtime-abi class of the change is breaking or cannot be read (docs/TESTING.md 'The runtime-abi class'); 'contractOnly' globs name the files of the area that never add them (the service ABI table); '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
   "scope": [
     "runtime/core/**",
     "runtime/platform/**"
   ],
   "exclude": [
     "runtime/core/tests/**",
-    "runtime/core/target/**"
+    "runtime/core/target/**",
+    "**/*.dko.prov.json"
   ],
   "testSources": [
     "**/tests.rs",
@@ -14,18 +15,29 @@
     "**/*_tests.rs"
   ],
   "hostProven": [
-    "**/*.md",
-    "**/project.json",
-    "**/*.dko.prov.json",
+    "{runtime/core,runtime/platform}/**/*.md",
+    "{runtime/core,runtime/platform}/**/project.json",
     "runtime/core/owners.toml",
-    "runtime/core/{test-support,table-fakes,scenarios,vectors,menu-list}/**",
+    "runtime/core/{test-support,service-suite,table-fakes,scenarios,vectors,menu-list}/**",
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",
     "runtime/core/src/rs/src/fake_platform/**",
-    "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
+    "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256}.rs",
+    "runtime/core/abi/src/playhead.rs",
+    "runtime/core/abi/src/playhead/selection.rs",
+    "runtime/core/abi/src/playhead/refusals.rs",
+    "runtime/core/src/rs/src/package/playhead.rs",
+    "runtime/core/src/rs/src/package/viewport.rs",
+    "runtime/core/src/rs/src/package/viewport/tests.rs",
     "runtime/core/sdk/Cargo.toml",
-    "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky,time}.rs",
+    "runtime/core/sdk/src/{command,key_pair,key_range,module_owner,result_text,sel,sel_tail,sticky,time}.rs",
     "runtime/core/sdk/src/time/**",
-    "runtime/platform/ui/host/**"
+    "runtime/platform/ui/host/**",
+    "packages/dkcontrols/src/**",
+    "sdk/include/dk/ui/components/**",
+    "sdk/include/dk/ui/metrics/**",
+    "sdk/stories/**",
+    "runtime/apps/ui-components/src/**",
+    "runtime/apps/digikit-menu/src/*_screen.c"
   ],
   "areas": {
     "live-reload": {
@@ -99,7 +111,7 @@
         "runtime/core/svc-rt/**",
         "runtime/core/abi/src/provider.rs",
         "runtime/core/abi/src/provider/**",
-        "runtime/core/abi/src/{service,service_table,record_mask,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir}.rs",
+        "runtime/core/abi/src/{service,service_table,record_mask,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir,ui_task}.rs",
         "runtime/core/abi/src/site_frame/**",
         "runtime/core/abi/src/host_dir/**",
         "runtime/core/abi/src/service_table/**",
@@ -142,6 +154,26 @@
         "core/runtime-reload-tests:reload-menus.device.test.ts"
       ]
     },
+    "focus": {
+      "globs": [
+        "runtime/core/focus/**",
+        "runtime/core/src/rs/src/package/focus.rs"
+      ],
+      "tests": [
+        "focus-page-tests:*"
+      ],
+      "note": "the dk_focus_* imports of the system package: the glue's decisions are host tests (runtime/core/focus); only the firmware shows the real block clock and the view pool's defaults for what the page leaves, which the focus-page fixture's device test reads"
+    },
+    "ui-components": {
+      "globs": [
+        "runtime/core/src/rs/src/package/ui_components.rs"
+      ],
+      "tests": [
+        "design-stories-components-tests:*",
+        "digikit/mantra-key-capture-tests:*"
+      ],
+      "note": "the package's import table hands out the C drawing of the UI components (runtime/apps/ui-components): the design-stories viewer draws the contract stories through the imports on each device; the mantra key-capture test opens the page that draws the parameter row"
+    },
     "runtime-memory": {
       "globs": [
         "runtime/core/memory.toml",
@@ -156,10 +188,10 @@
     },
     "boot": {
       "globs": [
-        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,peer_events,dlog,module_call,fault,tick,report,selection,module_entries}.rs",
+        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,peer_events,dlog,module_call,fault,tick,report,selection,module_entries,restart,restart_note}.rs",
         "runtime/core/src/rs/src/{boot,module_entries}/**",
         "runtime/core/src/rs/src/selection/**",
-        "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health}/**",
+        "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health,restart,restart_note}/**",
         "runtime/core/src/rs/src/package/{boot_idx,boot_steps}.rs",
         "runtime/core/lifecycle/**",
         "runtime/core/tables/**",
@@ -203,7 +235,7 @@
     },
     "usb": {
       "globs": [
-        "runtime/core/src/rs/src/{transport,worker,admin_cmds}.rs",
+        "runtime/core/src/rs/src/{transport,worker,worker/executor,admin_cmds}.rs",
         "runtime/core/src/rs/src/resident/{transport,worker}.rs",
         "runtime/core/src/rs/src/package/resident/{transport,worker}.rs",
         "runtime/core/include/dkrt_sdhc.h"
@@ -240,6 +272,7 @@
         "runtime/core/src/rs/src/package/{mod,resident}.rs",
         "runtime/core/src/rs/src/package/resident/**",
         "runtime/core/abi/src/{lib,handoff,hooks,state,runtime_state}.rs",
+        "runtime/core/abi/src/version.rs",
         "runtime/core/abi/src/handoff/**",
         "runtime/core/abi/src/resident.rs",
         "runtime/core/abi/src/resident/**",
@@ -439,7 +472,7 @@
     },
     "platform-ui-menus": {
       "globs": [
-        "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners}.{c,h}"
+        "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners,text_page}.{c,h}"
       ],
       "tests": [
         "core/runtime-reload-tests:reload-menus.device.test.ts",
@@ -478,6 +511,7 @@
         "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,key_input}.{c,h}",
         "runtime/platform/ui/src/{panel_keys.c,screen_event.h,view_route.c,view_slot.h,view_unwind.c,view_cookie.h}",
         "runtime/platform/ui/views/**",
+        "runtime/core/view-stack/**",
         "runtime/platform/ui/src/rs/**"
       ],
       "tests": [

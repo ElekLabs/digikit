@@ -24,6 +24,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "cc"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
+dependencies = [
+ "find-msvc-tools",
+ "shlex",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -33,15 +43,19 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 name = "dk-service-declarations"
 version = "0.1.0"
 dependencies = [
- "dkrt-fixture-local-count-dks",
  "dkrt-svc-fx-dks",
  "dkrt-svc-lfo-dks",
+ "dkrt-svc-local-count-dks",
  "dkrt-svc-machines-dks",
  "dkrt-svc-project-dks",
  "dkrt-svc-samples-dks",
  "dkrt-svc-sequencer-dks",
  "dkrt-svc-shortcuts-dks",
 ]
+
+[[package]]
+name = "dkchain"
+version = "0.1.0"
 
 [[package]]
 name = "dkcontrols"
@@ -73,6 +87,7 @@ name = "dkrt"
 version = "0.1.0"
 dependencies = [
  "dk-service-declarations",
+ "dkcontrols",
  "dkdecl",
  "dkfw",
  "dkheader",
@@ -81,6 +96,7 @@ dependencies = [
  "dkrt-fixture-local-payload",
  "dkrt-fixture-local-ping",
  "dkrt-fixture-local-step",
+ "dkrt-focus",
  "dkrt-lifecycle",
  "dkrt-link",
  "dkrt-menu-list",
@@ -95,6 +111,7 @@ dependencies = [
  "dkrt-svc-rt",
  "dkrt-tables",
  "dkrt-test-support",
+ "dkrt-view-stack",
  "serde_json",
  "toml",
 ]
@@ -116,23 +133,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-fixture-local-count"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-sdk",
-]
-
-[[package]]
-name = "dkrt-fixture-local-count-dks"
-version = "0.1.0"
-dependencies = [
- "dkrt-fixture-local-count",
- "dkrt-sdk",
- "dkrt-svc-rt",
-]
-
-[[package]]
 name = "dkrt-fixture-local-payload"
 version = "0.1.0"
 dependencies = [
@@ -151,6 +151,15 @@ name = "dkrt-fixture-local-step"
 version = "0.1.0"
 dependencies = [
  "dkrt-svc-rt",
+]
+
+[[package]]
+name = "dkrt-focus"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkcontrols",
+ "dkrt-sdk",
 ]
 
 [[package]]
@@ -193,6 +202,7 @@ version = "0.1.0"
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
+ "dkchain",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -230,6 +240,23 @@ dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-lfo",
+ "dkrt-svc-rt",
+]
+
+[[package]]
+name = "dkrt-svc-local-count"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-svc-local-count-dks"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+ "dkrt-svc-local-count",
  "dkrt-svc-rt",
 ]
 
@@ -342,6 +369,8 @@ dependencies = [
 name = "dkrt-svc-shortcuts-dks"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
+ "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rt",
  "dkrt-svc-shortcuts",
@@ -376,6 +405,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-view-stack"
+version = "0.1.0"
+dependencies = [
+ "dkfw",
+]
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -386,6 +422,12 @@ name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
+
+[[package]]
+name = "find-msvc-tools"
+version = "0.1.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "fnv"
@@ -641,6 +683,12 @@ checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
 ]
+
+[[package]]
+name = "shlex"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "syn"

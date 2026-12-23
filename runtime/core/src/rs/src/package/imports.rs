@@ -4,7 +4,7 @@
 //! A name is either the package's own function (`own`) or a row of the resident table (`row`: the resident core serves it, `dkrt_abi::resident::ImportRows`).
 
 use crate::package::resident::table;
-use crate::package::{collect, entry};
+use crate::package::{collect, entry, playhead, viewport};
 use core::mem::offset_of;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::cstr_eq;
@@ -176,6 +176,39 @@ import_table! {
     ("dk_selected_track", row dk_selected_track),
     ("dk_debug_log_sink_set", row dk_debug_log_sink_set),
     ("dk_debug_speed_flags", row dk_debug_speed_flags),
+    ("dk_param_text", own super::ui_components::dk_param_text),
+    ("dk_param_cell_draw_picture", own super::ui_components::dk_param_cell_draw_picture),
+    ("dk_param_cell_draw", own super::ui_components::dk_param_cell_draw),
+    ("dk_param_row_draw", own super::ui_components::dk_param_row_draw),
+    ("dk_param_page_draw", own super::ui_components::dk_param_page_draw),
+    ("dk_focus_init_sized", own super::focus::dk_focus_init_sized),
+    ("dk_focus_add_cells", own super::focus::dk_focus_add_cells),
+    ("dk_focus_route", own super::focus::dk_focus_route),
+    ("dk_focus_peeked_cell", own super::focus::dk_focus_peeked_cell),
+    ("dk_focus_cells_page", own super::focus::dk_focus_cells_page),
+    ("dk_browser_list_draw", own super::ui_components::dk_browser_list_draw),
+    ("dk_browser_list_advance", own super::ui_components::dk_browser_list_advance),
+    ("dk_focus_add_list", own super::focus::dk_focus_add_list),
+    ("dk_focus_list_selected", own super::focus::dk_focus_list_selected),
+    ("dk_focus_list_select", own super::focus::dk_focus_list_select),
+    ("dk_focus_list_draw", own super::ui_components::dk_focus_list_draw),
+    ("dk_scrollbar_draw", own super::ui_components::dk_scrollbar_draw),
+    ("dk_title_bar_draw", own super::ui_components::dk_title_bar_draw),
+    ("dk_column_row_draw", own super::ui_components::dk_column_row_draw),
+    ("dk_column_row_advance", own super::ui_components::dk_column_row_advance),
+    ("dk_side_panel_draw", own super::ui_components::dk_side_panel_draw),
+    ("dk_search_bar_draw", own super::ui_components::dk_search_bar_draw),
+    ("dk_search_bar_draw_scrolling", own super::ui_components::dk_search_bar_draw_scrolling),
+    ("dk_search_bar_advance", own super::ui_components::dk_search_bar_advance),
+    ("dk_canvas_sub_into", own super::ui_components::dk_canvas_sub_into),
+    ("dk_canvas_sub_counted_into", own super::ui_components::dk_canvas_sub_counted_into),
+    ("dk_sample_viewport_init", own viewport::dk_sample_viewport_init),
+    ("dk_sample_viewport_enter", own viewport::dk_sample_viewport_enter),
+    ("dk_sample_viewport_sync", own viewport::dk_sample_viewport_sync),
+    ("dk_sample_viewport_zoom", own viewport::dk_sample_viewport_zoom),
+    ("dk_frame_window_frame_of_word", own viewport::dk_frame_window_frame_of_word),
+    ("dk_playhead_position", own playhead::dk_playhead_position),
+    ("dk_playhead_select", own playhead::dk_playhead_select),
 }
 
 const _: () = assert!(
@@ -207,6 +240,13 @@ const _: dkrt_sdk::api::DkFilesAbortFn = entry::dk_files_abort;
 const _: dkrt_sdk::api::DkFilesDeleteFn = entry::dk_files_delete;
 const _: dkrt_sdk::api::DkFilesCommitFn = entry::dk_files_commit;
 const _: dkrt_sdk::api::DkFilesPendingFn = entry::dk_files_pending;
+const _: dkrt_sdk::api::DkSampleViewportInitFn = viewport::dk_sample_viewport_init;
+const _: dkrt_sdk::api::DkSampleViewportEnterFn = viewport::dk_sample_viewport_enter;
+const _: dkrt_sdk::api::DkSampleViewportSyncFn = viewport::dk_sample_viewport_sync;
+const _: dkrt_sdk::api::DkSampleViewportZoomFn = viewport::dk_sample_viewport_zoom;
+const _: dkrt_sdk::api::DkFrameWindowFrameOfWordFn = viewport::dk_frame_window_frame_of_word;
+const _: dkrt_sdk::api::DkPlayheadPositionFn = playhead::dk_playhead_position;
+const _: dkrt_sdk::api::DkPlayheadSelectFn = playhead::dk_playhead_select;
 const _: dkrt_sdk::api::DkRecordAddFn = collect::dk_record_add;
 const _: dkrt_sdk::api::DkServiceDeclareKindFn = collect::dk_service_declare_kind;
 const _: dkrt_sdk::api::DkServiceDeclareSlotFn = collect::dk_service_declare_slot;
@@ -239,6 +279,27 @@ pub unsafe fn import_addr(name: *const u8) -> u32 {
         i += 1;
     }
     0
+}
+
+/// `dk_ui_view_set_chords` of core/ui (<dk/platform/ui.h>), for the focus glue: its function, or the stub of the import when core/ui is not in the image (the stub returns -1, which the glue logs).
+pub(crate) unsafe fn ui_view_set_chords(
+    view: *mut u8,
+    chords: *const u8,
+    count: u32,
+    modal: u32,
+) -> i32 {
+    let t = optional::table(crate::package::resident::links::optional());
+    let mut i = 0;
+    while i < t.len() {
+        if t[i].0 == "dk_ui_view_set_chords" {
+            let at = if t[i].1 != 0 { t[i].1 } else { t[i].2 };
+            let call: unsafe extern "C" fn(*mut u8, *const u8, u32, u32) -> i32 =
+                dkrt_abi::dev_fn!(at);
+            return call(view, chords, count, modal);
+        }
+        i += 1;
+    }
+    -1
 }
 
 /// The module whose absence leaves the import `name` (NUL-terminated) without an address, without the `core/` prefix ("usb-bulk" for an import of core/usb-bulk

@@ -269,3 +269,280 @@ fn a_knob_left_alone_for_a_second_is_not_at_rest_yet() {
     assert_eq!(c.handle(blocks(1000), &level(6, false)), ListAction::Moved);
     assert_eq!(c.selected(), 1);
 }
+
+/// A list of two modules: header, 3 actions, header, 2 actions, header (empty module), header, 1 action. Rows 0, 4, 7 and 8 are headers.
+const HEADERS: [usize; 4] = [0, 4, 7, 8];
+fn is_action(row: usize) -> bool {
+    !HEADERS.contains(&row)
+}
+
+fn grouped() -> ListCursor {
+    let mut c = cursor(10, 4, 16);
+    c.select_over(0, is_action);
+    c
+}
+
+fn walk(c: &mut ListCursor, control: Control, steps: usize) -> alloc_free::Trail {
+    let mut trail = alloc_free::Trail::default();
+    for _ in 0..steps {
+        c.handle_over(0, &press(control), is_action);
+        trail.push(c.selected());
+    }
+    trail
+}
+
+/// A fixed buffer, as the crate has no allocator.
+mod alloc_free {
+    #[derive(Default)]
+    pub struct Trail {
+        rows: [usize; 16],
+        len: usize,
+    }
+    impl Trail {
+        pub fn push(&mut self, row: usize) {
+            self.rows[self.len] = row;
+            self.len += 1;
+        }
+        pub fn rows(&self) -> &[usize] {
+            &self.rows[..self.len]
+        }
+    }
+}
+
+#[test]
+fn a_selection_on_a_header_moves_to_the_next_row_that_can_be_selected() {
+    let c = grouped();
+    assert_eq!(c.selected(), 1);
+    let mut c = cursor(10, 4, 16);
+    c.select_over(4, is_action);
+    assert_eq!(c.selected(), 5);
+    // the end of the list: the last row that can be selected, not a header
+    c.select_over(8, is_action);
+    assert_eq!(c.selected(), 9);
+    let mut tail = cursor(9, 4, 16);
+    tail.select_over(8, is_action);
+    assert_eq!(tail.selected(), 6);
+}
+
+#[test]
+fn a_list_of_headers_only_keeps_the_row_it_was_given() {
+    let mut c = cursor(3, 3, 16);
+    c.select_over(1, |_| false);
+    assert_eq!(c.selected(), 1);
+    assert_eq!(
+        c.handle_over(0, &press(Control::Down), |_| false),
+        ListAction::Consumed
+    );
+    assert_eq!(c.selected(), 1);
+}
+
+#[test]
+fn the_arrows_step_over_headers() {
+    let mut c = grouped();
+    assert_eq!(walk(&mut c, Control::Down, 7).rows(), [2, 3, 5, 6, 9, 9, 9]);
+    assert_eq!(walk(&mut c, Control::Up, 7).rows(), [6, 5, 3, 2, 1, 1, 1]);
+}
+
+#[test]
+fn an_arrow_at_the_first_or_last_row_that_can_be_selected_stays() {
+    let mut c = grouped();
+    assert_eq!(
+        c.handle_over(0, &press(Control::Up), is_action),
+        ListAction::Consumed
+    );
+    assert_eq!(c.selected(), 1);
+    c.select_over(9, is_action);
+    assert_eq!(
+        c.handle_over(0, &press(Control::Down), is_action),
+        ListAction::Consumed
+    );
+    assert_eq!(c.selected(), 9);
+}
+
+#[test]
+fn func_pages_land_on_a_row_that_can_be_selected() {
+    let mut c = grouped();
+    // from 1 a page of 4 rows is row 5, an action
+    c.handle_over(0, &func_press(Control::Down), is_action);
+    assert_eq!(c.selected(), 5);
+    // from 5 the page is row 9 (the end), an action
+    c.handle_over(0, &func_press(Control::Down), is_action);
+    assert_eq!(c.selected(), 9);
+    // up from 9 the page is row 5; up again row 1
+    c.handle_over(0, &func_press(Control::Up), is_action);
+    c.handle_over(0, &func_press(Control::Up), is_action);
+    assert_eq!(c.selected(), 1);
+    // a page that ends on a header goes on past it: from 3 a page down is row 7, a header, then 8, then 9
+    c.select_over(3, is_action);
+    c.handle_over(0, &func_press(Control::Down), is_action);
+    assert_eq!(c.selected(), 9);
+    // a page up from 6 is row 2, an action
+    c.select_over(6, is_action);
+    c.handle_over(0, &func_press(Control::Up), is_action);
+    assert_eq!(c.selected(), 2);
+}
+
+#[test]
+fn a_page_whose_end_has_only_headers_beyond_it_stops_on_the_last_row_that_can_be_selected() {
+    let mut c = cursor(10, 4, 16);
+    c.select_over(3, is_action);
+    // rows 7 and 8 are headers and the list ends at 9: the target 7 goes on to 9
+    c.handle_over(0, &func_press(Control::Down), is_action);
+    assert_eq!(c.selected(), 9);
+    // with the last rows all headers the page stops on the last action
+    let tail_headers = |r: usize| r < 6;
+    let mut d = cursor(10, 4, 16);
+    d.select_over(3, tail_headers);
+    d.handle_over(0, &func_press(Control::Down), tail_headers);
+    assert_eq!(d.selected(), 5);
+}
+
+#[test]
+fn the_level_encoder_skips_headers_both_ways() {
+    let mut c = grouped();
+    // a large swallowed event drains the bucket, then 6 counts are one row (finding 201)
+    let turn = |c: &mut ListCursor, counts: i32| {
+        c.handle_over(0, &level(counts * 100, false), is_action);
+        c.handle_over(0, &level(counts, false), is_action);
+        c.selected()
+    };
+    assert_eq!(
+        [
+            turn(&mut c, 6),
+            turn(&mut c, 6),
+            turn(&mut c, 6),
+            turn(&mut c, 6),
+            turn(&mut c, 6)
+        ],
+        [2, 3, 5, 6, 9]
+    );
+    assert_eq!(
+        [
+            turn(&mut c, -6),
+            turn(&mut c, -6),
+            turn(&mut c, -6),
+            turn(&mut c, -6),
+            turn(&mut c, -6)
+        ],
+        [6, 5, 3, 2, 1]
+    );
+}
+
+#[test]
+fn a_pick_never_fires_on_a_row_that_cannot_be_selected() {
+    // the selection is on a header (select, which takes every row): the call moves it to a row that can be picked first
+    let mut c = cursor(10, 4, 16);
+    c.select(4);
+    assert_eq!(
+        c.handle_over(0, &tap(Control::Yes), is_action),
+        ListAction::Picked(5)
+    );
+    // no row can be: nothing is picked
+    let mut c = cursor(3, 3, 16);
+    assert_eq!(
+        c.handle_over(0, &tap(Control::Yes), |_| false),
+        ListAction::Consumed
+    );
+    assert_eq!(
+        c.handle_over(0, &tap(Control::LevelPush), |_| false),
+        ListAction::Consumed
+    );
+}
+
+#[test]
+fn an_empty_list_keeps_row_zero_and_picks_nothing() {
+    let mut c = cursor(0, 4, 16);
+    assert_eq!(
+        c.handle_over(0, &press(Control::Down), is_action),
+        ListAction::Consumed
+    );
+    assert_eq!(
+        c.handle_over(0, &tap(Control::Yes), is_action),
+        ListAction::Unhandled
+    );
+    assert_eq!(c.selected(), 0);
+}
+
+#[test]
+fn rows_that_shrink_under_the_cursor_leave_it_on_a_row_that_can_be_selected() {
+    let mut c = cursor(10, 4, 16);
+    c.select_over(9, is_action);
+    // the rows shrink to 6 without set_count: 9 is past the end; the last row (5) is an action
+    c.count = 6;
+    assert_eq!(
+        c.handle_over(0, &tap(Control::Yes), is_action),
+        ListAction::Picked(5)
+    );
+    assert!(c.top() + 4 > c.selected() && c.top() <= c.selected());
+    // shrunk so that the last row is a header: the nearest before it
+    let mut c = cursor(10, 4, 16);
+    c.select_over(9, is_action);
+    c.count = 5;
+    assert_eq!(
+        c.handle_over(0, &tap(Control::Yes), is_action),
+        ListAction::Picked(3)
+    );
+}
+
+#[test]
+fn a_list_of_headers_only_picks_nothing_and_does_not_move() {
+    let mut c = cursor(3, 3, 16);
+    c.select_over(1, |_| false);
+    assert_eq!(
+        c.handle_over(0, &press(Control::Down), |_| false),
+        ListAction::Consumed
+    );
+    assert_eq!(c.selected(), 1);
+    assert_eq!(
+        c.handle_over(0, &level(40, false), |_| false),
+        ListAction::Consumed
+    );
+    assert_eq!(c.selected(), 1);
+}
+
+#[test]
+fn a_stale_header_selection_at_the_end_settles_before_the_move() {
+    // the last rows became headers under a cursor that stood on one of them: the cursor settles on the last action, and Down stays
+    let mut c = cursor(10, 4, 16);
+    c.select(9);
+    let tail = |row: usize| row <= 5;
+    assert_eq!(
+        c.handle_over(0, &press(Control::Down), tail),
+        ListAction::Consumed
+    );
+    assert_eq!(c.selected(), 5);
+    // Up from a stale header at the end lands on the action above the settled one
+    let mut c = cursor(10, 4, 16);
+    c.select(9);
+    assert_eq!(
+        c.handle_over(0, &press(Control::Up), tail),
+        ListAction::Moved
+    );
+    assert_eq!(c.selected(), 4);
+}
+
+#[test]
+fn a_selection_that_follows_the_window_keeps_it_over_the_row() {
+    let mut c = grouped();
+    walk(&mut c, Control::Down, 5);
+    assert_eq!(c.selected(), 9);
+    assert!(c.top() <= 9 && 9 < c.top() + 4);
+}
+
+/// No cap on the rows: a list past 5000 rows scrolls and selects to its last row.
+#[test]
+fn a_list_of_many_rows_selects_to_its_last_row() {
+    let mut c = cursor(6000, 5, 16);
+    c.select(5999);
+    assert_eq!(c.selected(), 5999);
+    assert_eq!(c.count(), 6000);
+    assert_eq!(c.handle(0, &func_press(Control::Up)), ListAction::Moved);
+    assert_eq!(c.selected(), 5994);
+    for _ in 0..5 {
+        c.handle(0, &press(Control::Down));
+    }
+    assert_eq!(c.selected(), 5999);
+    let mut wide = cursor(usize::MAX, 5, 16);
+    wide.select(usize::MAX);
+    assert_eq!(wide.count(), usize::MAX);
+}

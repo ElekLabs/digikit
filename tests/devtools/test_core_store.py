@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -86,8 +87,7 @@ class Stand:
         return core_store.gen_image(self.plan.gen).partition("-")[0]
 
     def resolve(self) -> tuple[core_store.Plan, core_store.Keyed]:
-        """The key of a stand-in recipe (core-key.mjs owns the real one): the sharc-rt source and the gen files, not Cargo.lock.
-        The legacy key is the one that still names Cargo.lock."""
+        """The key of a stand-in recipe (core-key.mjs owns the real one): the sharc-rt source and the gen files, not Cargo.lock."""
         digest = hashlib.sha256()
         rt = self.repo / "packages/emulator/sharc-rt/src/lib.rs"
         for part in (
@@ -96,9 +96,7 @@ class Stand:
         ):
             digest.update(part)
         key = digest.hexdigest()
-        lock = (self.repo / "Cargo.lock").read_bytes()
-        legacy = hashlib.sha256(key.encode() + lock).hexdigest()
-        return self.plan, core_store.Keyed(key, legacy, {}, {})
+        return self.plan, core_store.Keyed(key, {}, {})
 
     def key(self) -> str:
         return self.resolve()[1].key
@@ -136,23 +134,11 @@ def test_miss_hit_and_header(tmp_path: Path) -> None:
     assert stand.builds == 1
 
 
-def test_exact_legacy_hit_seeds_a_hit_for_another_worktree(tmp_path: Path) -> None:
+def test_key_without_lockfile_is_shared_by_worktrees(tmp_path: Path) -> None:
     stand = Stand(tmp_path / "base")
     root = tmp_path / "store"
-    # A cache entry written before the lockfile projection.
-    old_key = stand.resolve()[1].legacy
-    group = root / stand.device
-    make_entry(group, old_key, time.time())
-    assert stand.ensure(root).read_bytes() == b"x"
-    assert stand.builds == 0
-
+    stand.ensure(root)
     lane = Stand(tmp_path / "lane")
-    (lane.repo / "Cargo.lock").write_text(
-        LOCKFILE.replace(
-            'name = "patchkit"\nversion = "1.0.0"',
-            'name = "patchkit"\nversion = "2.0.0"',
-        )
-    )
     assert lane.ensure(root) == stand.ensure(root)
     assert lane.builds == 0
     (lane.repo / "packages/emulator/sharc-rt/src/lib.rs").write_text("fn changed() {}")
@@ -174,6 +160,33 @@ def test_partial_entry_is_a_miss(tmp_path: Path) -> None:
     (entry / "key.txt").unlink()
     stand.ensure(root)
     assert stand.builds == 2
+
+
+def test_threads_of_one_process_insert_at_the_same_time(tmp_path: Path) -> None:
+    group = tmp_path / "store" / "dn2"
+    names = ["a", "b", "c", "d"]
+    meet = threading.Barrier(len(names), timeout=10)
+    errors: list[BaseException] = []
+
+    def insert(name: str) -> None:
+        def fill(tmp: Path) -> None:
+            (tmp / "lib").write_text(name)
+            meet.wait()  # every thread has its directory filled before any one publishes
+
+        try:
+            assert store.insert(group, f"key-{name}", "lib", fill)
+        except BaseException as exc:  # noqa: BLE001 - reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=insert, args=(name,)) for name in names]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors
+    for name in names:
+        assert (group / f"key-{name}" / "lib").read_text() == name
+    assert not list(group.glob(".tmp-*"))
 
 
 def test_concurrent_insert_of_the_same_key_uses_the_winner(tmp_path: Path) -> None:

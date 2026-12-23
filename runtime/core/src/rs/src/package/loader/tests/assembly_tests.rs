@@ -553,7 +553,7 @@ pub(super) struct Card {
     /// The provider fixture's state part accepts no layout the old copy has (`state_beyond_ping_row`).
     pub(super) state_beyond: bool,
     /// The device addresses of the runtime's functions that the imports of a service file name (`svc_import_addr`).
-    imports: crate::fake_platform::address_map::AddressMap,
+    imports: dkrt_test_support::address_map::AddressMap,
 }
 
 /// A call replayed during module `init`. Machines and effects use a key index, and Workbench uses descriptor bytes from the staged file.
@@ -618,7 +618,7 @@ impl Card {
             newer_parts: false,
             wrong_name: false,
             state_beyond: false,
-            imports: crate::fake_platform::address_map::AddressMap::new(),
+            imports: dkrt_test_support::address_map::AddressMap::new(),
         }
     }
 }
@@ -1044,6 +1044,18 @@ pub(super) const SHORTCUT_DEMO: Fixture = Fixture {
 const TRACK_SELECT: Fixture = Fixture {
     leaf: "track-select",
     nx: "test/track-select",
+};
+
+/// A module that draws the parameter page through the package's UI components (`dk_param_*`), which the system package serves as imports: the module needs the runtime that serves them.
+const COMPONENT_USER: Fixture = Fixture {
+    leaf: "design-stories-components",
+    nx: "test/design-stories-components",
+};
+
+/// A module that drives a parameter page with the focus chain (`dk_focus_*`), which the system package serves as imports: the module needs the runtime that serves them.
+const FOCUS_USER: Fixture = Fixture {
+    leaf: "focus-page",
+    nx: "test/focus-page",
 };
 
 /// A module that keeps one setting and calls `dk_project_status`: a user of the project service file, no DSP section; it knows nothing of projects.
@@ -1626,8 +1638,8 @@ fn an_effect_loads_with_the_fx_service_file() {
 }
 
 /// No image point holds a table for the fx service (RC4-2): the patched image of every set has no `fxpages_info`, only the `rows_info` the service finds its parameter blocks in (the
-/// blocks themselves: `tests/rows.rs` of patchkit against the device files, `tests/table.rs` of the service), and the service file starts over it from its own device facts and loads an
-/// effect (the facts of each device: `tests/table.rs` of the service).
+/// blocks themselves: `tests/rows.rs` of patchkit against the device files, `tests/bound_table.rs` of the service), and the service file starts over it from its own device facts and loads an
+/// effect (the facts of each device: `tests/bound_table.rs` of the service).
 #[test]
 fn the_fx_service_file_loads_over_an_image_with_no_effect_pages_point() {
     let _g = clean();
@@ -2866,16 +2878,19 @@ fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_f
             .needs()
             .map(|n| (n.service, n.hard))
             .collect();
-        // a hard need on the input service; the other need is the runtime (the module calls `dk_selected_track`, an import of the runtime that the fixture logs)
+        // a hard need on the shortcuts service; the others are the runtime (the module calls `dk_selected_track`, an import of the runtime that the fixture logs) and core/ui (its page: a soft need)
         assert!(
             needs.contains(&(name_hash("shortcuts"), true)),
             "{}: the module's needs {needs:?}",
             dev.name
         );
         assert!(
-            needs
-                .iter()
-                .all(|n| n.0 == name_hash("shortcuts") || n.0 == name_hash("runtime")),
+            needs.iter().all(|n| [
+                name_hash("shortcuts"),
+                name_hash("runtime"),
+                name_hash("ui")
+            ]
+            .contains(&n.0)),
             "{}: the module's needs {needs:?}",
             dev.name
         );
@@ -3450,7 +3465,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
     }
     let _g = clean();
     // the entries a service declares are host functions here: the map gives them device addresses
-    let map = crate::fake_platform::address_map::AddressMap::new();
+    let map = dkrt_test_support::address_map::AddressMap::new();
     let _space = map.install();
     let services: Vec<(Fixture, dk_service_declarations::DeclareFn)> =
         dk_service_declarations::declarations()
@@ -3867,6 +3882,8 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
             &SHORTCUT_DEMO,
             &PROJECT_USER,
             &TRACK_SELECT,
+            &COMPONENT_USER,
+            &FOCUS_USER,
         ] {
             let file = packed(*dev, m.leaf, "dkm", m.nx);
             assert_eq!(
@@ -3932,6 +3949,180 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
             dev.name
         );
     }
+}
+
+/// The seam of the package's own imports (the UI components `dk_param_*` and the focus chain `dk_focus_*`): a module that calls them names their imports, the package's table hands out an address for each (the drawing is the package's own function, not
+/// a stub of another module), and the module's runtime word is at least the `since` of those imports, so a runtime that does not serve them refuses the module at load
+/// (E_CONTRACT) and never runs it against an import it lacks.
+#[test]
+fn a_module_that_calls_the_package_needs_the_runtime_that_serves_it_and_the_table_serves_it() {
+    let (since, _, _) = sdk_versions();
+    for (user, prefix) in [(&COMPONENT_USER, "dk_param_"), (&FOCUS_USER, "dk_focus_")] {
+        for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+            let file = packed(*dev, user.leaf, "dkm", user.nx);
+            let drawn: Vec<String> = import_names(&file)
+                .into_iter()
+                .filter(|n| n.starts_with(prefix))
+                .collect();
+            assert!(
+                !drawn.is_empty(),
+                "{} {}: the fixture calls no {prefix}* import",
+                dev.name,
+                user.leaf
+            );
+            let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+            for n in &drawn {
+                assert!(
+                    word >= since[n],
+                    "{} {n}: the word is below its since",
+                    dev.name
+                );
+                let entry = crate::package::imports::IMPORTS
+                    .0
+                    .iter()
+                    .find(|i| i.name.starts_with(n.as_bytes()) && i.name[n.len()] == 0)
+                    .unwrap_or_else(|| panic!("{} {n}: the table has no entry", dev.name));
+                assert!(
+                    !entry.address().is_null(),
+                    "{} {n}: the table has no address",
+                    dev.name
+                );
+            }
+            // this runtime meets the need (an older one refuses a need above its own patch: `a_packed_module_needs_the_newest_since...` drifts the word upward to show it)
+            assert!(crate::state::runtime_accepts(word), "{}", dev.name);
+        }
+    }
+}
+
+/// The growth rule of a style struct that crosses into the package (`dk_param_row_style`, `dk_param_page_style`; the rule is on the struct in the SDK header): a style that grows raises the `since` of
+/// every import that reads it, so a newer module on an older runtime is refused at load and never draws against fields the runtime ignores. The readers of the row style are the cell, the
+/// row and the page draws; the page style's is the page draw. The floor of a style is the newest `since` of its readers: the readers that read only that style have all of it, and a reader that
+/// also reads another style may be newer, never older.
+#[test]
+fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
+    let (since, _, _) = sdk_versions();
+    let at = |n: &str| since[n];
+    let row_only = [
+        "dk_param_cell_draw_picture",
+        "dk_param_cell_draw",
+        "dk_param_row_draw",
+    ];
+    let row_floor = row_only.iter().map(|n| at(n)).max().unwrap();
+    for n in row_only {
+        assert_eq!(
+            at(n),
+            row_floor,
+            "{n} reads dk_param_row_style: its since is the style's floor"
+        );
+    }
+    assert!(
+        at("dk_param_page_draw") >= row_floor,
+        "dk_param_page_draw reads dk_param_row_style: its since is not below the style's floor"
+    );
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let file = packed(*dev, COMPONENT_USER.leaf, "dkm", COMPONENT_USER.nx);
+        let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+        let newest = import_names(&file)
+            .iter()
+            .filter(|n| n.starts_with("dk_param_"))
+            .map(|n| at(n))
+            .max()
+            .unwrap();
+        assert!(
+            word >= newest.max(row_floor),
+            "{}: a module that draws is below the style's floor",
+            dev.name
+        );
+    }
+}
+
+/// The growth rule of the browser list's structs (`dk_browser_view` and `dk_browser_list_style`; the rule is on the structs in the SDK header): a view or a style that grows raises the `since` of every
+/// import that reads it, so a newer module on an older runtime is refused at load. The three draws read both structs and all were added together: they share the floor, and a module that calls one
+/// carries it. The item array's stride is the view's `item_size`, so an item that grows is the view's growth.
+#[test]
+fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
+    let (since, _, _) = sdk_versions();
+    let readers = [
+        "dk_browser_list_draw",
+        "dk_browser_list_advance",
+        "dk_focus_list_draw",
+    ];
+    let floor = readers.iter().map(|n| since[*n]).max().unwrap();
+    for n in readers {
+        assert_eq!(
+            since[n], floor,
+            "{n} reads dk_browser_view and dk_browser_list_style: its since is their floor"
+        );
+    }
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let file = packed(*dev, FOCUS_USER.leaf, "dkm", FOCUS_USER.nx);
+        let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+        assert!(
+            import_names(&file)
+                .iter()
+                .any(|n| n == "dk_focus_list_draw"),
+            "{}: the fixture draws no list",
+            dev.name
+        );
+        assert!(
+            word >= floor,
+            "{}: a module that draws a browser list is below the structs' floor",
+            dev.name
+        );
+    }
+}
+
+/// The growth rule of `dk_focus` (the rule is in focus.h): the state is sized by `DK_FOCUS_WORDS`, so a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus_*` import that exists then (every
+/// verb reads the struct, and `dk_focus_init_sized` is refused by a runtime whose state is larger than the module's struct). A module built against an older, smaller struct is then refused at load by
+/// the newer runtime's floor, and the init check is only the net under that. The floor of the struct is the `since` of `dk_focus_init_sized`, the verb that carries the size: no verb is older, a
+/// verb added later (a new kind of component) is newer, and a module that drives a focus carries the newest of those it names.
+#[test]
+fn a_focus_that_grows_raises_the_since_of_every_dk_focus_import() {
+    let (since, _, _) = sdk_versions();
+    let focus: Vec<(&String, &u32)> = since
+        .iter()
+        .filter(|(n, _)| n.starts_with("dk_focus_"))
+        .collect();
+    assert!(
+        focus.len() >= 5,
+        "the dk_focus imports are not all declared"
+    );
+    let floor = since["dk_focus_init_sized"];
+    for (n, s) in &focus {
+        assert!(
+            **s >= floor,
+            "{n}: a dk_focus import is below the floor of the struct they share"
+        );
+    }
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let file = packed(*dev, FOCUS_USER.leaf, "dkm", FOCUS_USER.nx);
+        let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+        let newest = import_names(&file)
+            .iter()
+            .filter(|n| n.starts_with("dk_focus_"))
+            .map(|n| since[n])
+            .max()
+            .unwrap();
+        assert!(
+            word >= newest.max(floor),
+            "{}: a module that drives a focus is below the struct's floor",
+            dev.name
+        );
+    }
+}
+
+/// The chord push of `dk_focus` calls `dk_ui_view_set_chords` through the package's table of imports of other modules, by name. The row must be there, provided by core/ui, and have the stub that answers
+/// -1 (which the glue logs) when core/ui is not in the image: a renamed or dropped import would otherwise make every push a silent miss.
+#[test]
+fn the_focus_chord_push_binds_to_the_import_core_ui_provides() {
+    let none = [core::ptr::null(); dkrt_sdk::OPTIONAL_COUNT];
+    let rows = crate::package::imports::optional::table(&none);
+    let row = rows
+        .iter()
+        .find(|r| r.0 == "dk_ui_view_set_chords")
+        .expect("the table has no dk_ui_view_set_chords");
+    assert_eq!(row.3, "core/ui", "the module that provides it");
+    assert_ne!(row.2, 0, "the stub of an absent core/ui");
 }
 
 /// The patched copy of `leaf`, with its DSP section dropped (the host does not load one, so the load reaches `init` and the commit).

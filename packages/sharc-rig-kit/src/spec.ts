@@ -24,6 +24,8 @@ export type Device = (typeof DEVICES)[number];
 const STOCK_KNOBS: Record<number, [string, number, number, number]> = {
   0xca: ['tune', 0, 0x7f00, 0x4000],
 };
+/** The row template of the stock TUNE knob (`DK_ROW_TUNE`): a parameter of the gallery with it sits on the device's tune slot. */
+const TUNE_ROW = 202;
 /** Level bound of a block: full scale is +-1.0; a bound 18 dB above it flags a runaway, not a loud but valid sound. */
 export const LEVEL_BOUND = 8.0;
 
@@ -50,6 +52,12 @@ export interface Param {
   /** a stock knob of the base machine (the tune knob), not a `[[param]]` of the module */
   stock: boolean;
   latchedWord: number | null;
+  /**
+   * A parameter on the device's stock tune slot (`tune_slot` of `[adapter.machine]`; the page knob is the stock TUNE, whose word is folded into the pitch): the knob the VOICE reads its
+   * word from (`param_slots[word]`). The machines service declares that knob's range as the default alone (`voice_range` in `services/machines/src/build/voices.rs`), so the voice reads the
+   * neutral word and the stock tune is the only offset. Absent for every other parameter, which the voice reads on its own `knob`.
+   */
+  voiceKnob?: number;
 }
 
 /** A value on the UI grid (words are UI * 256). */
@@ -93,8 +101,9 @@ export function checkMachineGallery(spec: MachineSpec): void {
     throw new Error(`${spec.module}: ${gaps.join('; ')}; run \`mise run module:check ${spec.module}\` to write it`);
 }
 
-/** What decides the behaviour of the routine: two modules built from the same sources and parameters run once. */
-export const machineKey = (s: MachineSpec): string => JSON.stringify([s.device, s.sources, s.params]);
+/** What decides the behaviour of the routine and the cases run on it: two modules built from the same sources, parameters, fixtures and sample records run once. */
+export const machineKey = (s: MachineSpec): string =>
+  JSON.stringify([s.device, s.sources, s.params, s.fixtures, s.sampleRecords]);
 
 export interface FxSpec {
   module: string;
@@ -219,6 +228,10 @@ function machineParams(moddir: string, man: Toml, device: string, n = 0): Param[
   if (!dev) return [];
   const decl = new Map<string, Toml>((gallery.params?.[device] ?? []).map((p: Toml) => [p.id, p]));
   const out: Param[] = [];
+  const adapter = (deviceFile(device) as { adapter?: { machine?: { tune_slot?: number; param_slots: number[] } } })
+    .adapter?.machine;
+  const declared = (gallery.params as Record<string, { id: string; template?: number }[]> | undefined)?.[device] ?? [];
+  const ids = declared.map((p) => p.id);
   (dev.knobs ?? []).forEach((k: unknown, j: number) => {
     if (typeof k !== 'object' || k === null) return;
     const knob = k as Toml;
@@ -232,6 +245,10 @@ function machineParams(moddir: string, man: Toml, device: string, n = 0): Param[
         default: Number(p.default),
         stock: false,
         latchedWord: p.latched_word !== undefined && p.latched_word !== null ? Number(p.latched_word) : null,
+        voiceKnob:
+          j === adapter?.tune_slot && p.template === TUNE_ROW
+            ? adapter.param_slots[ids.indexOf(String(knob.param))]
+            : undefined,
       });
     } else if (knob.stock in STOCK_KNOBS) {
       const [name, lo, hi, dflt] = STOCK_KNOBS[knob.stock]!;

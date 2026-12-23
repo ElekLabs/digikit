@@ -24,7 +24,7 @@ from typing import Any
 
 from tools.firmware import config
 from tools.firmware import device as device_files
-from tools.patchkit import pk_device
+from tools.patchkit import patchkit, pk_device
 from tools.patchkit.port_files import load_head
 
 HERE = Path(__file__).resolve().parent
@@ -106,7 +106,8 @@ def table(report: dict[str, Any]) -> str:
 
 def runtime_bytes(device: str, root: Path = ROOT) -> dict[str, int] | None:
     """Bytes of core/runtime for DEVICE from its built objects: code and data (bss is not counted) of the ColdFire objects
-    (`cf`) and of the DSP objects (`dsp`). The objects are the ones its module.toml lists for the device. None: not built."""
+    (`cf`) and of the DSP objects (`dsp`). The objects are the ones its module.toml lists for the device; each is read through the patchkit
+    judge (`patchkit.checked_object`), so a file of other sources is the store's build or an error. None: not built."""
     base = root / "runtime" / "core"
     man = tomllib.loads((base / "module.toml").read_text())
     out = {"cf": 0, "dsp": 0}
@@ -116,7 +117,7 @@ def runtime_bytes(device: str, root: Path = ROOT) -> dict[str, int] | None:
         p = base / o["path"]
         if not p.is_file():
             return None
-        dko = json.loads(p.read_text())
+        dko = json.loads(patchkit.checked_object(p).read_text())
         n = sum(s["size"] for s in dko["sections"] if s["kind"] != "bss")
         out["dsp" if dko["arch"] == "sharc" else "cf"] += n
     return out
@@ -129,7 +130,6 @@ def runtime_line(rt: dict[str, int]) -> str:
 def apply_plan(device: str, firmware: str, modules: list[str]) -> dict[str, Any]:
     """Apply MODULES to the stock image and return the plan; SystemExit(1) with the placement's message when refused."""
     from tools.control import emu_session as h
-    from tools.patchkit import patchkit
 
     syx = config.stock(h.FIRMWARE[(device, firmware)]["syx"])
     if not syx.is_file():

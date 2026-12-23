@@ -50,7 +50,7 @@ import { checkMachineGallery, frameHw, machineLabel, type MachineSpec } from './
 import { SW_ALIAS_BASE } from './toolchain.ts';
 
 const NAN = 0xffffffff;
-const OUT_DN2 = OUT + 0x1000; // DN2 voice buffers (low 7 bits of the address are 0x10: the wrapper checks)
+const OUT_DN2 = OUT + 0x1000; // DN2 voice buffers, 16 of 0x100 bytes up to TABLE (low 7 bits of the address are 0x10: the wrapper checks)
 const ROW_WORDS = 24; // words of a registry row of core/dsp-voice
 /** The module stack grows below I7 at entry, exclusive. DT2 lowers I7 by 40 words before entering the module; DN2 saves its context in static memory and does not. */
 const ADAPTER_FRAME_WORDS: Record<string, number> = { dt2: 40, dn2: 0 };
@@ -182,7 +182,11 @@ export class MachineRig {
     if (this.device === 'dt2') q.poke(nw(SLOTS) + 1, b.symbols._dv_unpack_run!);
     for (const p of spec.params)
       // words 2 to 9: the declared range of knob j (min | max << 16; none for a stock knob)
-      if (!p.stock && 0 <= p.lo && p.lo <= p.hi && p.hi <= 0xffff) q.poke(nw(TABLE) + 2 + p.knob, p.lo | (p.hi << 16));
+      if (p.voiceKnob !== undefined)
+        // on the stock tune slot: the voice reads the word on its own knob, clamped to the default alone (as the machines service declares it)
+        q.poke(nw(TABLE) + 2 + p.voiceKnob, p.default | (p.default << 16));
+      else if (!p.stock && 0 <= p.lo && p.lo <= p.hi && p.hi <= 0xffff)
+        q.poke(nw(TABLE) + 2 + p.knob, p.lo | (p.hi << 16));
     if (spec.noteOn !== null) {
       // words 16 to 19: note_on pc, state base, stride, clear bytes; word 22: the latched words
       q.poke(nw(TABLE) + 16, b.symbols[spec.noteOn]!);
@@ -323,7 +327,7 @@ export class MachineRig {
       out = OUT + v * 0x80;
       regs = { R4: RECORDS + v * REC, R8: out, R12: 32, R14: 32 - v };
     } else {
-      out = OUT_DN2 + (v + 1) * 0x100 + 0x10;
+      out = OUT_DN2 + v * 0x100 + 0x10;
       regs = { R8: out, R12: out, R4: 0, R15: 16 - v };
     }
     return { regs: { ...saved, ...regs, ...ctx, I6: STACK, I7: STACK }, out };

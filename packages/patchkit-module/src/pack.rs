@@ -46,7 +46,7 @@ impl PackOptions {
 }
 
 /// Refuse a service with a required (not `optional`) hook that has no site on a committed port of a device it is for, or whose ports cannot be read. The same rule as
-/// `patchkit service-check` (`port::hooks_missing_on_ports`), at the one place every service file passes.
+/// `patchkit-tools service-check` (`port::hooks_missing_on_ports`), at the one place every service file passes.
 fn check_hook_sites(
     id: &str,
     s: &crate::dkm::Provided,
@@ -91,6 +91,8 @@ pub struct Packed {
     pub dkm: crate::dkm::Dkm,
     name: String,
     cf: Option<crate::dko::Dko>,
+    /// The compiler's names of `cf` when it is a canonical (Rust) object.
+    cf_names: Option<crate::dko::Names>,
     /// The hash of the sources of the ColdFire object (its provenance sidecar); None for a module with no sidecar (built from parts, in a browser).
     cf_source_sha256: Option<String>,
     dsp: Option<crate::dko::Dko>,
@@ -101,11 +103,43 @@ impl Packed {
     pub fn addrmap(&self) -> Result<dkaddrmap::AddrMap> {
         crate::addrmap::module_map(
             self.cf.as_ref(),
-            self.cf_source_sha256.as_deref(),
             self.dsp.as_ref(),
             &self.name,
             &self.dkm.sha256,
         )
+    }
+
+    /// The compiler's names for the entries of [`Packed::addrmap`] (None: it has no entry the compiler named). They are written beside the
+    /// map, not into it: the map holds what a move leaves alone and may be an input of a key, the names are for people.
+    pub fn addrmap_names(&self) -> Result<Option<dkaddrmap::AddrNames>> {
+        let map = self.addrmap()?;
+        let names = match (&self.cf, &self.cf_names) {
+            (Some(_), Some(n)) => crate::addrmap::module_names(&map, n),
+            _ => None,
+        };
+        Ok(match (names, &self.cf_source_sha256) {
+            (Some(n), source) => Some(n.with_source(source.clone())),
+            (None, Some(source)) => Some(dkaddrmap::AddrNames::source_only(&map, source.clone())),
+            (None, None) => None,
+        })
+    }
+
+    /// Write the map to `file` and its names beside it (`x.addrmap.names.json`); a names file left by another build is removed when this one
+    /// has none.
+    pub fn write_addrmap(&self, file: &std::path::Path) -> Result<()> {
+        let write = |p: &std::path::Path, text: &str| {
+            std::fs::write(p, text).map_err(|e| err!("{}: {e}", p.display()))
+        };
+        write(file, &self.addrmap()?.to_json())?;
+        if let Some(side) = dkaddrmap::names_path(file) {
+            match self.addrmap_names()? {
+                Some(n) => write(&side, &n.to_json())?,
+                None => {
+                    let _ = std::fs::remove_file(&side);
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -487,6 +521,8 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         dkm,
         name: opts.name,
         cf: service_obj.or(cf.first().map(|c| c.0.clone())),
+        // the compiler's names of the canonical object: the map's sidecar holds them (never the map itself, never the pack)
+        cf_names: cf.first().and_then(|(_, r)| m.names.get(&r.path)).cloned(),
         cf_source_sha256: cf
             .first()
             .and_then(|(_, r)| m.provenance.get(&r.path))

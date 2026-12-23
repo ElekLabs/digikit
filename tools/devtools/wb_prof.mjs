@@ -5,6 +5,7 @@
 //     wb [--format json|text] module analyse MODULE.dkm DSP.dko.json
 //     wb [--format json|text] profile report FILE [--run-id ID] [--top N] [--map F]... [--image X.syx] [--loads F] [--analyse ID=MODULE.dkm:DSP.dko.json]...
 //     wb [--format json|text] profile report FILE --peer-frames devices/D.toml   (a `record --cpu peer` file: instructions per frame in the frame handler and outside it)
+//     wb [--format json|text] profile report FILE --stages PORT   (a SHARC profile: the counts per part of each stage of the chain file, PORT = dt2-1.17, dn2-1.12: docs/design/stage-profile.md)
 //     wb profile calibrate fit --device D.json... --model E.json... --out cal.json [--block-cycles N] [--model-id ID]   (device and model captures of the same cases: docs/INSTRUMENTATION.md "Calibration")
 //     wb [--format json|text] profile calibrate report cal.json [--model-profile FILE]    (--calibration FILE on `profile report` adds the estimate to a model profile's DSP rows)
 //     wb profile calibrate run --profile NAME|FILE [--out DIR]   (the capture runner: tools/devtools/wb_calibrate.mjs, docs/INSTRUMENTATION.md "Calibration runs")
@@ -22,8 +23,12 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parse as parseToml } from 'smol-toml';
+import { registry } from '../../packages/devices/src/node.ts';
+import { portText } from '../../packages/devices/src/ports-node.ts';
 import { analyseSpec, hexPair, parseAddr } from './wb_specs.mjs';
+import { readAddrMap } from './addrmap-file.ts';
 import { spanRows } from './wb_spans.mjs';
 import { DkProf } from '../../packages/dk-session/src/dkprof.ts';
 import {
@@ -73,7 +78,7 @@ function mapsOf(opts) {
   const files = [...(opts.map ?? [])];
   if (opts.image) files.push(opts.image.replace(/\.syx$/, '') + '.addrmap.json');
   return files.map((f) => {
-    const map = readJson(f);
+    const map = readAddrMap(f);
     const review = map.review;
     delete map.review;
     if (
@@ -152,6 +157,22 @@ export async function profCommand({ cmd, sub, rest, opts, root, fail }) {
   );
 }
 
+/** `--stages PORT`: the texts of the device's chain file and of the port of the image; dkprof reads both and says in the report why it has no table. */
+function stagesOf(port) {
+  const device = registry().devices.find((d) => port.startsWith(`${d.id}-`));
+  if (!device) return { device: port, unavailable: `no device for the port id ${port}` };
+  const chain = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../devices', `${device.stem}-chain.toml`);
+  try {
+    return {
+      device: port,
+      ...(existsSync(chain) ? { chain: readFileSync(chain, 'utf8') } : {}),
+      port: portText(port),
+    };
+  } catch (e) {
+    return { device: port, unavailable: `the port ${port} did not read: ${e.message}` };
+  }
+}
+
 function reportProfile(prof, opts, format, profile, fail) {
   const top = opts.top === undefined ? undefined : Number(opts.top);
   const evidence = readProfileHotspots(profile, top);
@@ -165,6 +186,9 @@ function reportProfile(prof, opts, format, profile, fail) {
   const req = { profile, maps: reportMaps, format, analyses: evidence.rig?.analyses };
   if (top !== undefined) req.top = top;
   if (opts.loads) req.loads = readJson(opts.loads);
+  if (opts.stages) req.stages = stagesOf(opts.stages);
+  const cal = opts.calibration ? readJson(opts.calibration) : undefined;
+  if (cal) req.calibration = cal;
   if (opts.analyse?.length) req.analyses = { ...req.analyses };
   for (const spec of opts.analyse ?? []) {
     const [id, dkm, dko] = analyseSpec(spec, fail);
@@ -214,7 +238,6 @@ function reportProfile(prof, opts, format, profile, fail) {
     else rep.text += formatPeerFrames(frames);
   }
   if (opts.calibration) {
-    const cal = readJson(opts.calibration);
     const est = prof.calibrateReport({ calibration: cal, profile: req.profile, estimate_only: true, format });
     if (format === 'json') rep.estimate = est.estimate;
     else rep.text += est.text;

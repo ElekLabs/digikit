@@ -6,11 +6,13 @@
 //! step of every track in the early phase of the UI pass). It owns no record kind of the `register` section.
 use crate::backing::Backing;
 use crate::dsp;
+use crate::entry::Entry;
 use crate::peakwin::{PeakJob, PeakJobs, PeakWindows};
 use crate::pool::Pool;
 use crate::store_pool::Overviews;
 use crate::table::{PoolCell, PoolTable, POOL_TABLE};
 use crate::tracks::Tracks;
+use crate::window_ask::WindowAsk;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
@@ -18,6 +20,7 @@ use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::provider::{DspPart, Provider, Status, Ticker};
 use dkrt_abi::service::{tick_phase, Claim};
 use dkrt_sdk::api::JobDoneFn;
+use dkrt_sdk::E_CHANGED;
 
 pub struct Samples {
     tracks: Tracks,
@@ -42,6 +45,17 @@ impl Samples {
             peaks: PeakWindows::new(),
             table,
         }
+    }
+
+    /// Test support: a service over a SampleStore backing.
+    #[cfg(test)]
+    pub(crate) fn with_store(
+        pool: crate::store_pool::StorePool,
+        table: &'static PoolCell,
+    ) -> Samples {
+        let mut samples = Samples::new(Pool::none(), table);
+        samples.backing = Backing::Store(pool);
+        samples
     }
 
     /// Does module record `rec` hold a track table?
@@ -70,20 +84,23 @@ impl Samples {
             .free(core, self.table, &self.tracks, &self.pool, handle)
     }
 
-    /// `dk_sample_pool_peaks`.
+    /// `dk_sample_pool_peaks`. A store backing whose overview is another entry's starts the job that counts it (the answer is `E_CHANGED`, "not ready": the view asks again).
     ///
     /// # Safety
     /// `out` is null or writable for `capacity` bytes.
+    #[allow(clippy::too_many_arguments)]
     pub unsafe fn peaks<C: CoreApi>(
-        &self,
+        &mut self,
         core: &C,
+        jobs: &PeakJobs,
+        done: JobDoneFn,
         handle: u32,
         index: u32,
         token: u32,
         out: *mut u8,
         capacity: u32,
     ) -> i32 {
-        self.backing.peaks(
+        let r = self.backing.peaks(
             core,
             self.table,
             &self.tracks,
@@ -94,40 +111,49 @@ impl Samples {
             token,
             out,
             capacity,
-        )
+        );
+        if r == E_CHANGED && self.backing.is_store() {
+            // an entry that is not READY with the token has no target: nothing to count
+            if let Ok(target) = self.backing.window_target(
+                core,
+                self.table,
+                &self.tracks,
+                &self.pool,
+                Entry::new(handle, index, token),
+            ) {
+                self.peaks.overview(core, jobs, done, target, index, token);
+            }
+        }
+        r
     }
 
     /// `dk_sample_pool_peaks_window`. `jobs` is the cells of the peak-window jobs and `done` the job-end entry that posts the end to the owner (both the file's).
     ///
     /// # Safety
     /// `out` is null or writable for `capacity` bytes.
-    #[allow(clippy::too_many_arguments)]
     pub unsafe fn peaks_window<C: CoreApi>(
         &mut self,
         core: &C,
         jobs: &PeakJobs,
         done: JobDoneFn,
-        handle: u32,
-        index: u32,
-        token: u32,
-        first: u32,
-        frames: u32,
-        columns: u32,
+        ask: WindowAsk,
         out: *mut u8,
         capacity: u32,
     ) -> i32 {
+        let entry = ask.entry();
+        let target = self
+            .backing
+            .window_target(core, self.table, &self.tracks, &self.pool, entry);
         self.peaks.window(
             core,
             jobs,
             done,
-            &self.tracks,
-            &self.pool,
-            handle,
-            index,
-            token,
-            first,
-            frames,
-            columns,
+            target,
+            entry.index(),
+            entry.token(),
+            ask.first(),
+            ask.frames(),
+            ask.columns(),
             out,
             capacity,
         )
@@ -140,8 +166,17 @@ impl Samples {
 
     /// The pool event `PeakDone` (applied by `Reentry::apply`): a peak-window job ended; its window takes the result or starts the newer request.
     pub(crate) fn peak_done<C: CoreApi>(&mut self, core: &C, job: &PeakJob) {
-        self.peaks
-            .finish(core, self.tracks.core(), job, self.pool.window_step());
+        let source = self.backing.window_source(&self.pool);
+        self.peaks.finish(
+            core,
+            |client, index, token| {
+                self.backing
+                    .window_alive(core, self.table, &self.tracks, client, index, token)
+            },
+            |counted| self.backing.take_overview(&mut self.overviews, counted),
+            job,
+            source,
+        );
     }
 
     /// The pool event `pool_lost` (applied by `Reentry::apply`): the backing was lost, all handles are invalid.
@@ -171,7 +206,8 @@ impl<C: CoreApi> Provider<C> for Samples {
         Ok(())
     }
     fn detach(&mut self, core: &C, consumer: dkrt_abi::provider::ConsumerId) {
-        self.backing.detach(core, self.table, consumer.get());
+        self.backing
+            .detach(core, self.table, &mut self.peaks, consumer.get());
     }
 }
 

@@ -41,7 +41,7 @@ fn kinds(kind: u32, n: usize) -> Vec<Rec> {
         .collect()
 }
 
-/// Whether `Machines::validate` reports a problem for `recs` of `kind` (as `patchkit records --check` does) and whether the load check `ck_counts` refuses them: the same rule.
+/// Whether `Machines::validate` reports a problem for `recs` of `kind` (as `patchkit-tools records --problems` does) and whether the load check `ck_counts` refuses them: the same rule.
 fn refused_by_both(recs: &[Rec]) -> (bool, bool) {
     let mut problems = 0;
     for kind in [KIND_PARAM, KIND_MACHINE, KIND_PAGE, KIND_ACTION] {
@@ -183,6 +183,35 @@ fn pages_need_a_device_that_has_page_rows() {
     assert_eq!(check(ck_device, &page, false), E_FORMAT);
     assert_eq!(check(ck_device, &page, true), OK);
     assert_eq!(check(ck_device, &[], false), OK);
+}
+
+/// A native page record of machine key `key` that binds parameter 0 of the file to position 0 (version 1, callbacks at 2 and 4, title "X").
+fn native_page(key: u32) -> Rec {
+    let mut b = std::vec![0u8; LEN_NATIVE_PAGE as usize - 8];
+    put(&mut b, 0, 1);
+    put(&mut b, 4, key);
+    put(&mut b, 8, 2);
+    put(&mut b, 12, 4);
+    text(&mut b, 16, 24, b"X");
+    put(&mut b, 40, 1);
+    put(&mut b, 44, 0);
+    put(&mut b, 48, 0);
+    (KIND_NATIVE_PAGE, b)
+}
+
+#[test]
+fn a_native_page_claims_no_page_row_where_the_knobs_are_in_the_machine_row() {
+    // the machine row holds parameter 0 as a knob (the knob words start at byte 20 of the record)
+    let mut mach = machine(0x10, 0, 255, 0, 0);
+    put(&mut mach.1, 20, KNOB_PARAM);
+    let overlay = [good_param(0), mach.clone(), native_page(0x10)];
+    assert_eq!(check_core(ck_native, &overlay, false), OK);
+    // a device with page rows asks for the machine's one ordinary page as well
+    assert_eq!(check_core(ck_native, &overlay, true), E_FORMAT);
+    let with_page = [overlay.to_vec(), kinds(KIND_PAGE, 1)].concat();
+    assert_eq!(check_core(ck_native, &with_page, true), OK);
+    // an ordinary page is still refused where the device has no page rows
+    assert_eq!(check(ck_device, &with_page, false), E_FORMAT);
 }
 
 fn param(

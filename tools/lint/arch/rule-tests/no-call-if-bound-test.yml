@@ -1,0 +1,11 @@
+id: no-call-if-bound
+valid:
+  - |
+    let x = bound_call(addr, 0, || 1);
+  - |
+    fn call_if_bound_later() {}
+invalid:
+  - |
+    let x = call_if_bound(dkfw::mem::new as usize, 0, || 1);
+  - |
+    let x = crate::guard::call_if_bound(addr, (), || {});

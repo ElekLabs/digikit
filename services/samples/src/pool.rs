@@ -3,7 +3,7 @@
 //! the adapter, and `Provider::start_in` of the owner (or a host test, with `Pool::new`) installs it.
 //!
 //! `sample_pool_info` (big-endian words, ColdFire): magic `DKSP`, version, a reserved word, then the addresses of `dkpool_load`, `dkpool_release`, `dkpool_check`,
-//! `dkpool_free_frames`, `dkpool_tick` and the optional `dkpool_cancel`, `dkpool_peaks`, `dkpool_window_step` (0: the adapter has no such hook).
+//! `dkpool_free_frames`, `dkpool_tick`, `dkpool_window_step` and the optional `dkpool_cancel` and `dkpool_peaks`. A table without `dkpool_window_step` is no backing: every backing has a window step.
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{FileId, Handle};
 use dkrt_sdk::E_CONTRACT;
@@ -28,7 +28,7 @@ pub struct PoolFns {
     pub tick: TickFn,
     pub cancel: Option<CancelFn>,
     pub peaks: Option<PeaksFn>,
-    pub window_step: Option<WindowStepFn>,
+    pub window_step: WindowStepFn,
 }
 
 /// The magic word of `sample_pool_info` (`DKSP`) and the plug-in point version the service speaks.
@@ -124,9 +124,9 @@ impl Pool {
         }
     }
 
-    /// The optional `dkpool_window_step` hook of the adapter.
+    /// The adapter's `dkpool_window_step`. `None` without an adapter.
     pub(crate) fn window_step(&self) -> Option<WindowStepFn> {
-        self.fns.and_then(|f| f.window_step)
+        self.fns.map(|f| f.window_step)
     }
 }
 
@@ -140,6 +140,7 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
     }
     #[cfg(target_pointer_width = "32")]
     {
+        use dkrt_abi::dev_addr::DevAddr;
         let t = core.info(dkheader::name_hash_bytes(INFO_NAME));
         if t.is_null() {
             return None;
@@ -148,19 +149,19 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
         if w(0) != INFO_MAGIC || w(1) != VERSION {
             return None;
         }
-        let opt = |v: u32| if v == 0 { None } else { Some(v as usize) };
-        if w(3) == 0 || w(4) == 0 || w(5) == 0 || w(6) == 0 || w(7) == 0 {
+        let opt = |v: u32| if v == 0 { None } else { Some(DevAddr::new(v)) };
+        if w(3) == 0 || w(4) == 0 || w(5) == 0 || w(6) == 0 || w(7) == 0 || w(10) == 0 {
             return None;
         }
         Some(PoolFns {
-            load: core::mem::transmute::<usize, LoadFn>(w(3) as usize),
-            release: core::mem::transmute::<usize, ReleaseFn>(w(4) as usize),
-            check: core::mem::transmute::<usize, CheckFn>(w(5) as usize),
-            free_frames: core::mem::transmute::<usize, FreeFramesFn>(w(6) as usize),
-            tick: core::mem::transmute::<usize, TickFn>(w(7) as usize),
-            cancel: opt(w(8)).map(|a| core::mem::transmute::<usize, CancelFn>(a)),
-            peaks: opt(w(9)).map(|a| core::mem::transmute::<usize, PeaksFn>(a)),
-            window_step: opt(w(10)).map(|a| core::mem::transmute::<usize, WindowStepFn>(a)),
+            load: dkrt_abi::dev_fn!(w(3)),
+            release: dkrt_abi::dev_fn!(w(4)),
+            check: dkrt_abi::dev_fn!(w(5)),
+            free_frames: dkrt_abi::dev_fn!(w(6)),
+            tick: dkrt_abi::dev_fn!(w(7)),
+            cancel: opt(w(8)).map(|a| dkrt_abi::dev_fn!(a.get())),
+            peaks: opt(w(9)).map(|a| dkrt_abi::dev_fn!(a.get())),
+            window_step: dkrt_abi::dev_fn!(w(10)),
         })
     }
 }
@@ -178,6 +179,17 @@ unsafe extern "C" fn no_free_frames() -> u32 {
     0
 }
 unsafe extern "C" fn nothing_to_tick() {}
+unsafe extern "C" fn refuse_window(
+    _: *const Handle,
+    _: *const u8,
+    _: u32,
+    _: u32,
+    _: u32,
+    _: *mut i16,
+    _: *mut u32,
+) -> i32 {
+    E_CONTRACT
+}
 
 /// A backing that refuses every load and has nothing pending, for the host tests of the service and of the service file's assembly (`Pool::new(Some(refusing()))`).
 pub fn refusing() -> PoolFns {
@@ -189,6 +201,6 @@ pub fn refusing() -> PoolFns {
         tick: nothing_to_tick,
         cancel: None,
         peaks: None,
-        window_step: None,
+        window_step: refuse_window,
     }
 }

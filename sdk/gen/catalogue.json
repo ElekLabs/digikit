@@ -185,7 +185,7 @@
     "dn2": {
       "id": 2,
       "limits": {
-        "arena_bytes": 524288,
+        "arena_bytes": 524256,
         "dsp_area_bytes": 327680,
         "dsp_tail_off": 2688,
         "dsp_tail_words": 15,
@@ -215,7 +215,7 @@
     "dt2": {
       "id": 1,
       "limits": {
-        "arena_bytes": 524288,
+        "arena_bytes": 524256,
         "dsp_area_bytes": 524288,
         "dsp_tail_off": 2052,
         "dsp_tail_words": 174,
@@ -245,7 +245,7 @@
     "st": {
       "id": 3,
       "limits": {
-        "arena_bytes": 524288,
+        "arena_bytes": 524256,
         "dsp_voices": 0,
         "fx_slots": 0,
         "id": 3,
@@ -528,7 +528,7 @@
         }
       ],
       "service": "machines",
-      "version": "0.13.2"
+      "version": "0.13.3"
     },
     {
       "hash": "0xf4bd82be",
@@ -552,7 +552,7 @@
       "pools": [],
       "records": [],
       "service": "sequencer",
-      "version": "0.16.4"
+      "version": "0.16.5"
     },
     {
       "hash": "0xcc015000",

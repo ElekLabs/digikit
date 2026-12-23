@@ -39,14 +39,21 @@ impl Controller {
                 PHASE_DSP if self.engine.dsp_enabled() => ("starting the DSP", Value::Null),
                 PHASE_DSP => ("booting", Value::Null),
                 PHASE_COLDFIRE => ("booting", json!(j.fraction)),
+                PHASE_WAITING => ("waiting for another process's boot", Value::Null),
                 _ => ("booting", Value::Null),
             };
-            Some(json!({
+            let mut job = json!({
                 "kind": "boot", "phase": phase, "card": j.card,
                 "icount": j.icount,
                 "progress": progress,
                 "wall_seconds": j.elapsed,
-            }))
+            });
+            // Only while waiting: how far the other process's boot has advanced, a count that grows while it does. It is not
+            // `icount`, which stays the instruction count of this process's own boot.
+            if j.phase == PHASE_WAITING {
+                job["holder_advance"] = json!(j.holder_advance);
+            }
+            Some(job)
         } else if let Some(j) = &self.card_job {
             let status = j.build.status();
             Some(json!({

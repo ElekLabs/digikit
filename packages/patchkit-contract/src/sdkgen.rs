@@ -463,6 +463,7 @@ struct LimitsSection {
 #[serde(deny_unknown_fields)]
 struct ShortcutLimits {
     action_def_bytes: u32,
+    action_def_bytes_v1: u32,
     action_def_id: u32,
     action_def_label: u32,
     action_def_kind: u32,
@@ -472,6 +473,7 @@ struct ShortcutLimits {
     action_def_off: u32,
     action_def_set: u32,
     action_def_arg: u32,
+    action_def_scope: u32,
     key_binding_def_bytes: u32,
     key_binding_def_action: u32,
     key_binding_def_hold: u32,
@@ -543,17 +545,27 @@ const IDENTITY_TAG_MAX: usize = 4;
 /// Checks the words of both `IDENTITY` enums (printable, tags short, no value or name twice).
 fn check_identity(sdk: &Sdk) -> Result<()> {
     let f = &sdk.limits.format;
-    for (what, list) in [("module_type", &f.module_type), ("module_category", &f.module_category)] {
+    for (what, list) in [
+        ("module_type", &f.module_type),
+        ("module_category", &f.module_category),
+    ] {
         for (i, v) in list.iter().enumerate() {
-            let printable = |t: &str| !t.is_empty() && t.bytes().all(|c| (0x20..=0x7e).contains(&c));
+            let printable =
+                |t: &str| !t.is_empty() && t.bytes().all(|c| (0x20..=0x7e).contains(&c));
             if !printable(&v.word) || !printable(&v.tag) || v.tag.len() > IDENTITY_TAG_MAX {
                 return Err(err!(
                     "{SOURCE}: {what} {}: word and tag are printable text and the tag has at most {IDENTITY_TAG_MAX} characters",
                     v.name
                 ));
             }
-            if list[..i].iter().any(|o| o.name == v.name || o.value == v.value) {
-                return Err(err!("{SOURCE}: {what} {} repeats a name or a value", v.name));
+            if list[..i]
+                .iter()
+                .any(|o| o.name == v.name || o.value == v.value)
+            {
+                return Err(err!(
+                    "{SOURCE}: {what} {} repeats a name or a value",
+                    v.name
+                ));
             }
         }
     }
@@ -581,9 +593,17 @@ fn identity_mods(sdk: &Sdk) -> String {
         let _ = writeln!(s, "/// {doc}\npub mod {m} {{");
         for v in list {
             let _ = writeln!(s, "    /// {}.", v.doc);
-            let _ = writeln!(s, "    pub const {}: u8 = {};", identity_const(&v.name), v.value);
+            let _ = writeln!(
+                s,
+                "    pub const {}: u8 = {};",
+                identity_const(&v.name),
+                v.value
+            );
         }
-        let _ = writeln!(s, "    /// The manifest string and the value of every one, in file order.");
+        let _ = writeln!(
+            s,
+            "    /// The manifest string and the value of every one, in file order."
+        );
         let _ = writeln!(s, "    pub const NAMES: [(&str, u8); {}] = [", list.len());
         for v in list {
             let _ = writeln!(s, "        (\"{}\", {}),", v.name, identity_const(&v.name));
@@ -682,6 +702,7 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
     let s = &sdk.limits.module_shortcuts;
     vec![
         ("ACTION_DEF_BYTES", s.action_def_bytes),
+        ("ACTION_DEF_BYTES_V1", s.action_def_bytes_v1),
         ("ACTION_DEF_ID", s.action_def_id),
         ("ACTION_DEF_LABEL", s.action_def_label),
         ("ACTION_DEF_KIND", s.action_def_kind),
@@ -691,6 +712,7 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("ACTION_DEF_OFF", s.action_def_off),
         ("ACTION_DEF_SET", s.action_def_set),
         ("ACTION_DEF_ARG", s.action_def_arg),
+        ("ACTION_DEF_SCOPE", s.action_def_scope),
         ("KEY_BINDING_DEF_BYTES", s.key_binding_def_bytes),
         ("KEY_BINDING_DEF_ACTION", s.key_binding_def_action),
         ("KEY_BINDING_DEF_HOLD", s.key_binding_def_hold),
@@ -1927,7 +1949,10 @@ fn module_words_h(sdk: &Sdk) -> String {
 fn ts_module_words(sdk: &Sdk) -> String {
     let mut s = format!("// {HEADER}\n\n");
     let f = &sdk.limits.format;
-    for (m, list) in [("MODULE_TYPES", &f.module_type), ("MODULE_CATEGORIES", &f.module_category)] {
+    for (m, list) in [
+        ("MODULE_TYPES", &f.module_type),
+        ("MODULE_CATEGORIES", &f.module_category),
+    ] {
         let _ = writeln!(
             s,
             "/** The declared values, in display and sort order. */\nexport const {m} = ["
@@ -2668,89 +2693,77 @@ fn build_fn(name: &str) -> &str {
     n.strip_prefix("module_ctx_").unwrap_or(n)
 }
 
-/// `services/<service>/dks/src/gen_exports.rs`: for each `provided` import of the service, in `sdk/decl` order, the pure `extern "C"` wrapper
-/// (or a reference to the hand-written function of `wrapper`), a type check against `api`, and `exports()` for `service!`.
-fn gen_exports_rs(service: &str, imps: &[(&Import, Option<Sig>)]) -> String {
-    let mine: Vec<_> = imps
-        .iter()
-        .filter(|(im, _)| im.provided && im.service.as_deref() == Some(service))
-        .collect();
-    let pure = mine.iter().any(|(im, _)| im.wrapper.is_none());
-    let mut s = format!(
-        "// {HEADER}\n\n//! The exports of the `{service}` service file: the builder calls that are thin wrappers over `dkrt_svc_{service}::build` and the list `service!` declares\n//! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.\n\nuse dkrt_sdk::api;\n"
-    );
-    if pure {
-        let _ = writeln!(
-            s,
-            "use dkrt_svc_{service}::build;\nuse dkrt_svc_rt::ImportCore;"
-        );
-    }
-    for (im, sig) in &mine {
-        let Some(sig) = sig else { continue };
-        if im.wrapper.is_some() {
-            continue;
-        }
-        let args: Vec<String> = sig
-            .args
-            .iter()
-            .map(|(t, n)| format!("{}: {}", rust_name(n), rust_ty(t)))
-            .collect();
-        let call: Vec<String> = sig.args.iter().map(|(_, n)| rust_name(n)).collect();
-        let ret = if sig.ret.base == "void" && sig.ret.ptr == 0 {
-            String::new()
-        } else {
-            format!(" -> {}", rust_ty(&sig.ret))
-        };
-        let _ = write!(
-            s,
-            "\n#[cfg_attr(target_arch = \"m68k\", no_mangle)]\npub unsafe extern \"C\" fn {}({}){ret} {{\n    build::{}(&ImportCore, {})\n}}\n",
-            im.name,
-            args.join(", "),
-            build_fn(&im.name),
-            call.join(", ")
-        );
-    }
-    let path = |im: &Import| match &im.wrapper {
-        Some(w) => format!("crate::{w}::{}", im.name),
-        None => im.name.clone(),
-    };
-    s.push_str("\n// the entries have the types sdk/sdk.toml gives the imports\n");
-    for (im, _) in mine.iter().filter(|(im, _)| !im.internal) {
-        let _ = writeln!(s, "const _: api::{}Fn = {};", camel(&im.name), path(im));
-    }
-    let _ = writeln!(
-        s,
-        "\n/// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.\npub fn exports() -> [(u32, *const u8); {}] {{\n    [",
-        mine.len()
-    );
-    for (im, _) in &mine {
-        let _ = writeln!(
-            s,
-            "        (dkrt_svc_rt::name_hash({:?}), {} as *const u8),",
-            im.name,
-            path(im)
-        );
-    }
-    s.push_str("    ]\n}\n");
-    s
+/// One `provided` import of a service as the data its `gen_exports.rs` is written from (`patchkit-gen` renders it).
+#[derive(Clone, Debug)]
+pub struct ExportRow {
+    /// The import's name: the export's symbol.
+    pub name: String,
+    /// `Some(module)`: a hand-written function `crate::<module>::<name>`; `None`: a pure wrapper over `build::<build_fn>`.
+    pub wrapper: Option<String>,
+    /// A test-only import: in the export list, not type-checked against `api`.
+    pub internal: bool,
+    /// The parameters as Rust text: (name, type).
+    pub args: Vec<(String, String)>,
+    /// The result type as Rust text; `None` for `void`.
+    pub ret: Option<String>,
+    /// The crate function a pure wrapper calls.
+    pub build_fn: String,
+    /// The name of the `api::<Camel>Fn` type of the import.
+    pub fn_type: String,
 }
 
-/// The `gen_exports.rs` of every service with a `dks/` folder under `root` and `provided` imports, by path. A service file with provided imports and no `dks/` folder is no file yet: it has none.
-/// Its list is `provided_exports`, test-only imports included: the header EXPORTS and `exports()` of a file are equal.
-fn gen_exports(sdk: &Sdk, root: &std::path::Path) -> Result<Vec<(String, String)>> {
-    let imps = imports_checked(sdk, true)?;
+/// The exports of one service file with a `dks/` folder under `root`.
+#[derive(Clone, Debug)]
+pub struct ServiceExports {
+    pub service: String,
+    /// `services/<service>/dks`, relative to the repository root.
+    pub dks: String,
+    /// The rows, in the order of `sdk/decl`.
+    pub rows: Vec<ExportRow>,
+}
+
+/// For every service with a `dks/` folder under `root` and `provided` imports, its exports. A service file with provided imports and no `dks/` folder is no file yet: it has none.
+/// The list is `provided_exports`, test-only imports included: the header EXPORTS and `exports()` of a file are equal.
+pub fn service_exports(root: &std::path::Path) -> Result<Vec<ServiceExports>> {
+    let decl = decl::Decl::read(root)?;
+    let services = crate::service_catalogue::read(root)?;
+    let text = with_generated_service_rows(&decl.text()?, &services)?;
+    let sdk = parse(&text)?;
+    let imps = imports_checked(&sdk, true)?;
     let mut out = vec![];
     for d in sdk.service.iter() {
-        let has = imps
-            .iter()
-            .any(|(im, _)| im.provided && im.service.as_deref() == Some(d.name.as_str()));
         let dks = format!("services/{}/dks", d.name);
-        if has && root.join(&dks).is_dir() {
-            out.push((
-                format!("{dks}/src/gen_exports.rs"),
-                gen_exports_rs(&d.name, &imps),
-            ));
+        let mine: Vec<_> = imps
+            .iter()
+            .filter(|(im, _)| im.provided && im.service.as_deref() == Some(d.name.as_str()))
+            .collect();
+        if mine.is_empty() || !root.join(&dks).is_dir() {
+            continue;
         }
+        let rows = mine
+            .iter()
+            .map(|(im, sig)| ExportRow {
+                name: im.name.clone(),
+                wrapper: im.wrapper.clone(),
+                internal: im.internal,
+                args: sig
+                    .iter()
+                    .flat_map(|s| s.args.iter())
+                    .map(|(t, n)| (rust_name(n), rust_ty(t)))
+                    .collect(),
+                ret: sig
+                    .as_ref()
+                    .filter(|s| !(s.ret.base == "void" && s.ret.ptr == 0))
+                    .map(|s| rust_ty(&s.ret)),
+                build_fn: build_fn(&im.name).to_string(),
+                fn_type: format!("{}Fn", camel(&im.name)),
+            })
+            .collect();
+        out.push(ServiceExports {
+            service: d.name.clone(),
+            dks,
+            rows,
+        });
     }
     Ok(out)
 }
@@ -3456,7 +3469,6 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
         svc_abi_rs(root, &[(CORE_TABLES_OUT, &core_tables)])?,
     ));
     files.push((CORE_TABLES_OUT.to_string(), core_tables));
-    files.extend(gen_exports(&parse(&text)?, root)?);
     files.extend(catalogue_files(
         &with_services(parse(&text)?, &services)?,
         &services,

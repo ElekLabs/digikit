@@ -17,8 +17,12 @@
 /** Exact target names (any project). */
 export const TARGET_LEVELS = {
   // test: no device, no firmware
+  'check-wasm': {
+    level: 'test',
+    note: 'cargo check of the crates the browser builds (tools/nx/wasm-crates.mjs, one call per group) for wasm32: a native-only use fails here, not in the integration build',
+  },
   'test-host': { level: 'test', note: 'Vitest host projects (vitest.host/*.json)' },
-  'test:host': { level: 'test', note: 'workspace script: the host Vitest projects' },
+  'test:host': { level: 'test', gate: 'script', note: 'workspace script: the host Vitest projects' },
   'python-tests': {
     level: 'test',
     note: 'pytest files selected by tools.devtools.py_select, `-m "not integration"`: no firmware, out/ data or dist/ artifact',
@@ -35,11 +39,6 @@ export const TARGET_LEVELS = {
   'objects-check': { level: 'integration', note: 'committed objects against their sources: needs the patchkit build' },
   'catalog-check': { level: 'integration', note: 'catalog against the module sources: needs the patchkit build' },
   'repo-check': { level: 'integration', note: 'repository checks that run patchkit' },
-  // the stock images are linked with the patch code: an unresolved symbol (a compiler-made memcpy) fails here, before hardware; a device without its firmware is skipped
-  'device-images': {
-    level: 'integration',
-    note: 'patchkit apply of every acceptance image: links the patched-in objects (needs the stock firmware, skipped without)',
-  },
   // integration: real built artifacts or the rig, no firmware boot
   'workbench-ts-check': {
     level: 'integration',
@@ -51,25 +50,34 @@ export const TARGET_LEVELS = {
     note: 'host Vitest projects that read the stock image, the built plusdrive or the system package',
   },
   'test-host-c': {
-    level: 'integration',
-    note: 'host Vitest tests that compile a module or runtime C file with cc (vitest.host/module-host-c.json): no pack, no toolchain',
+    level: 'test',
+    note: 'host Vitest tests that compile a module or runtime C file with cc (vitest.host/module-host-c.json): cc builds the code under test; no pack, no firmware, no built artifact',
   },
   'test-wasm': { level: 'integration', note: 'loads the real public/*.wasm' },
-  'test-compile': { level: 'integration', note: 'web-compile project: compiles real module sources' },
+  // Nothing runs test-compile automatically (not the merge gate, not test:full): run it by hand with `pnpm nx:pilot run @digi/web:test-compile`.
+  'test-compile': {
+    level: 'integration',
+    gate: 'toolchain',
+    note: 'web-compile project: compiles real module sources on the WebAssembly toolchain (dist/gcc-wasm, tens of minutes cold, needs the native m68k toolchain)',
+  },
   'test-dsp': { level: 'integration', note: 'module DSP checks on the SHARC-only rig' },
   'test-dsp-conformance': { level: 'integration', note: 'machine and effect contract checks on the SHARC-only rig' },
-  'test-dsp-conformance-all-modules': { level: 'integration', note: 'all-modules variant of test-dsp-conformance' },
+  'test-dsp-conformance-all-modules': {
+    level: 'integration',
+    gate: 'full',
+    note: 'all-modules variant of test-dsp-conformance',
+  },
   'rust-tests-integration': {
     level: 'integration',
     note: 'patchkit bins and tests/*.rs (read firmware only when run, not listed)',
   },
   // e2e: firmware in the emulator
   'test-device': { level: 'e2e', note: 'parent of the per-file device runs' },
-  'test-device-full': { level: 'e2e', note: 'tier:full device tests' },
+  'test-device-full': { level: 'e2e', gate: 'full', note: 'tier:full device tests' },
   'test-conformance': { level: 'e2e', note: 'module load and registration on both devices' },
-  'test-conformance-all-modules': { level: 'e2e', note: 'all-modules variant of test-conformance' },
+  'test-conformance-all-modules': { level: 'e2e', gate: 'full', note: 'all-modules variant of test-conformance' },
   stock: { level: 'e2e', note: 'stock-firmware oracles (tests/regression/dt2)' },
-  'stock-all-modules': { level: 'e2e', note: 'all-modules variant of stock' },
+  'stock-all-modules': { level: 'e2e', gate: 'full', note: 'all-modules variant of stock' },
   fx: { level: 'e2e', note: 'gate-fx-dn2 scenarios' },
   'fx-no-aot': { level: 'e2e', note: 'gate-fx-dn2 scenarios without AOT' },
   'fx-dt2': { level: 'e2e', note: 'gate-fx-dt2 scenarios' },
@@ -78,19 +86,46 @@ export const TARGET_LEVELS = {
   card: { level: 'e2e', note: 'card checks' },
   'fast-roots': { level: 'e2e', note: 'fast-roots check on both devices' },
   'dt2-tone': { level: 'e2e', note: 'DT2 sample tone check' },
-  'test:fx': { level: 'e2e', note: 'regression script: fx-dn2 project' },
-  'test:fx:dt2': { level: 'e2e', note: 'regression script: fx-dt2 project' },
-  'test:stock': { level: 'e2e', note: 'regression script: stock project' },
-  'test:runtime': { level: 'e2e', note: 'regression script: runtime project' },
-  'test:conformance': { level: 'e2e', note: 'regression script: conformance project' },
-  // test-like targets that are no test
+  'test:fx': { level: 'e2e', gate: 'script', note: 'regression script: fx-dn2 project' },
+  'test:fx:dt2': { level: 'e2e', gate: 'script', note: 'regression script: fx-dt2 project' },
+  'test:stock': { level: 'e2e', gate: 'script', note: 'regression script: stock project' },
+  'test:runtime': { level: 'e2e', gate: 'script', note: 'regression script: runtime project' },
+  'test:conformance': { level: 'e2e', gate: 'script', note: 'regression script: conformance project' },
+  // fx tier sweeps: the quick tiers are in the merge gate, the sweeps run only in the full tier
+  'tier-quick': { level: 'e2e', note: 'fx tier sweep, quick tier (DN2)' },
+  'dt2-tier-quick': { level: 'e2e', note: 'fx tier sweep, quick tier (DT2)' },
+  'tier-sweep': { level: 'e2e', gate: 'full', note: 'fx tier sweep, full tier (DN2)' },
+  'dt2-tier-sweep': { level: 'e2e', gate: 'full', note: 'fx tier sweep, full tier (DT2)' },
+  // test-like targets that are no test (`gate` says why the merge gate does not run them as a test target)
   'test:update': {
     level: 'unknown',
+    gate: 'script',
     reason: 'regression script that rewrites the stock goldens (UPDATE_GOLDENS), not a test run',
   },
-  'test-source': { level: 'unknown', reason: 'gate check of the test-source pattern file, not a test' },
-  'vitest-host': { level: 'unknown', reason: 'gate check that vitest.host/*.json and the targets agree, not a test' },
-  'ports-test': { level: 'unknown', reason: 'builds the port files with test hooks for device tests, not a test' },
+  'test-source': {
+    level: 'unknown',
+    gate: 'check',
+    reason: 'check of the test-source pattern file (a static check run through lint), not a test',
+  },
+  'vitest-host': {
+    level: 'unknown',
+    gate: 'check',
+    reason: 'check that vitest.host/*.json and the targets agree (a dependency of lint), not a test',
+  },
+  'ports-test': {
+    level: 'unknown',
+    gate: 'build',
+    reason: 'builds the port files with test hooks for device tests (a dependency of them), not a test',
+  },
+};
+
+/** The closed set of `gate` reasons: each keeps an entry out of the merge gate. An entry has a level of test/integration/e2e or one of these. */
+export const GATE_REASONS = {
+  full: 'a full-tier variant, run by test:full',
+  script: 'a workspace or regression script, no gate target',
+  toolchain: 'needs a toolchain built from source; nothing runs it automatically',
+  check: 'a static check reached through lint',
+  build: 'a build another target depends on',
 };
 
 /** Target families by pattern, first match wins (after TARGET_LEVELS). */
@@ -194,6 +229,24 @@ export const EXTRA_LEVELS = {
 
 export const LEVEL_NAMES = ['test', 'integration', 'e2e'];
 
+/**
+ * The test targets of the merge gate: every table entry with a level and no `gate` reason, in table order.
+ * An entry with neither a level nor a `gate` reason, or a `gate` outside GATE_REASONS, throws: a target is never left out silently.
+ */
+export const gateTestTargets = (table = TARGET_LEVELS) => {
+  for (const [target, entry] of Object.entries(table)) {
+    if (entry.gate !== undefined && !(entry.gate in GATE_REASONS))
+      throw new Error(
+        `test-levels: ${target} has gate '${entry.gate}', not one of ${Object.keys(GATE_REASONS).join(', ')}`,
+      );
+    if (!LEVEL_NAMES.includes(entry.level) && entry.gate === undefined)
+      throw new Error(`test-levels: ${target} has no level (test, integration, e2e) and no gate reason`);
+  }
+  return Object.entries(table)
+    .filter(([, entry]) => LEVEL_NAMES.includes(entry.level) && !entry.gate)
+    .map(([target]) => target);
+};
+
 // All-modules variants and device runs are reached through their parent target; regression scripts (`test:fx`) are no Nx test of the project.
 const REACHED_THROUGH_PARENT = /-all-modules$|-full$|--|^test:/;
 
@@ -229,3 +282,42 @@ const GATE_CHECK = /^(objects|catalog|repo)-check$/;
 /** Whether a run of `target` is heavy: a device (e2e) target or an integration-level test suite, not a `*-check` gate target. */
 export const isHeavyTarget = (target, tags = [], projects = ['']) =>
   !GATE_CHECK.test(target) && HEAVY_LEVELS.includes(levelOfRun(target, tags, projects));
+
+// The shell commands of an Nx target: its `command`, its `commands` and the script a package.json target runs.
+const commandsOf = (config) =>
+  [
+    config.options?.command,
+    ...(config.options?.commands ?? []).map((c) => (typeof c === 'string' ? c : c.command)),
+    config.metadata?.scriptContent,
+  ].filter((c) => typeof c === 'string');
+
+/**
+ * Whether a shell command runs a test runner: a segment (split at `&&`, `||`, `;`, `|`) holds the program `vitest`, `pytest` or `nextest` as a word of its own
+ * (`pnpm exec vitest`, `python -m pytest`), or `cargo` followed by `test` or `nextest` (toolchain and flags skipped). Words inside a path or a file name
+ * (`check-vitest-host.mjs`, `--target-dir x/test`) do not match. A wrapper script that spawns a runner is not seen.
+ */
+export const runsTests = (command) =>
+  command.split(/&&|\|\||;|\|/).some((segment) => {
+    const words = segment.trim().split(/\s+/);
+    return words.some(
+      (w, i) =>
+        ['vitest', 'pytest', 'nextest', 'cargo-nextest'].includes(w) ||
+        (w === 'cargo' && ['test', 'nextest'].includes(words.slice(i + 1).find((x) => !/^[+-]/.test(x)))),
+    );
+  });
+
+/**
+ * The targets that run tests and have no place in the levels: no level of `levelOfTarget` (or a level `unknown` that names no `gate` reason).
+ * Such a target is in no level run, so a merged change can break it unseen. `projects`: `{ name, tags, config }` of the Nx graph (`config`: target -> its configuration).
+ * Returns `project:target` ids.
+ */
+export const unplacedTestTargets = (projects) =>
+  projects.flatMap((p) =>
+    Object.entries(p.config ?? {})
+      .filter(([target, config]) => {
+        if (!commandsOf(config).some(runsTests)) return false;
+        const placed = levelOfTarget(p.name, target, p.tags ?? []);
+        return !placed || (placed.level === 'unknown' && !placed.gate);
+      })
+      .map(([target]) => `${p.name}:${target}`),
+  );

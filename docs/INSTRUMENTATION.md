@@ -211,7 +211,7 @@ path, and the probe adds only its own PCs to the observed set (`boot/src/pcprobe
 guest state. A probe made for a task switch or a hook site settles questions that static reach cannot, such as whether an
 interrupt can enter the code of a patched site (R12 design, `docs/plans/runtime-and-services.md` section 13.2).
 
-For each hit of a probed PC, before its instruction runs, the probe counts the hit per (task, IPL) and, for the first `keep`
+For each hit of a probed PC, a hit is counted when its instruction is about to execute, after the step's interrupt deliveries: a step that an interrupt takes over counts nothing, and the task's later resume at the same PC counts once (finding 139). The probe counts the hit per (task, IPL) and, for the first `keep`
 hits (default 8), records: the instruction count (`icount`), SR and its IPL, SP, the task word, `words` (guest longs at given
 addresses; null when unmapped) and `stack` (longs from SP: at a function's first instruction, the return address and the
 arguments). "Task" is the long at the address `task_ptr`, the current-task pointer, which the caller gives (DT2 1.17
@@ -298,7 +298,7 @@ still fire from the page, and the report shows which probes had no hit.
 
 `coupled-run --span NAME=ENTRY:EXIT` (repeatable) counts the ColdFire instructions from the PC ENTRY to the PC EXIT on each pass.
 It also counts the instructions from one entry to the next. The count starts with the sample phase. The exit instruction is not
-counted. An exit with no open entry is ignored, and a second entry before the exit counts as `nested`. The instrument
+counted. An exit with no open entry is ignored, and a second entry before the exit counts as `nested`. A pass starts and ends at the instruction that executes: an entry or exit that an interrupt preempts is taken at the resume, not at the arrival, so it is neither counted twice nor `nested`. The instrument
 (`boot/src/spans.rs`, `Emulator::add_span`) reads no guest state.
 
 The report has `spans`: one object per span, with `length` and `gap` (`count`, `min`, `mean`, `p50`, `p99`, `max`,
@@ -604,6 +604,15 @@ The peer CPU of a two-CPU device (the Syntakt) runs its own audio program, and i
 - **Gating.** As the other opt-in streams: the drain reads the window only while a log sink listens (`dlog::log_on`); with none it is called with `listening` 0 and costs one test, plus the one write that clears `enable` when a sink goes away. The peer writes ring records only while `enable` is set (set by the drain when a sink listens, cleared when it goes), tested when a record would be written, so with it clear the receiver pays one load there and nothing else; there are no per-frame counters in it. The **boot steps are not gated**: they are a few words written once for each boot, nothing reads or logs them unless the sink is on, and a boot that fails does so before debug can be enabled, so a later sink still finds where the last boot stopped. The guard's own counters (`PeerAudioStats`) are health data and always on; only their report is gated.
 - **Reading them.** `mise run dk:log -- --emu follow` or `dklog` shows `PEER_STAGE` and `PEER_EVENT` with their fields; `events.until('PEER_STAGE')` waits for one in a test.
 
+## `RESTART_SETTLED`: a restart that never came back (kind 79)
+
+A software restart (`dkrt_restart`: the menu's APPLY & RESTART, a module, the host's RESTART command, the mailbox) marks the boot selection record's flags before it resets (`restart_note.rs`; docs/design/digikit-store.md "The restart note"). The next boot settles the note, so a restart that never came back is reported by the first boot that works: the log and the crash record live in RAM and are gone after a power-off.
+
+- **Arguments.** `outcome, reason, seq, version, rsr`. `outcome`: 1 the restart came back (info level; this boot began with a software reset), 2 it never came back (warn level; this boot began with a power-on reset), 3 unknown (info level: the register was unreadable or its bits do not tell the two apart). `reason`: 1 `dkrt_restart` called by a module or the menu, 2 the host's RESTART command, 3 the mailbox; plus 0x100 (`NOT_CLEARED`) when the card refused the write that clears the mark (the next boot settles it again). The event is logged after the clear is on the card. `seq`: the seq of the marked record (the one the restart wrote). `version`: the runtime version of the boot that settles it. `rsr`: `RCM.RSR` (0xEC090001) as this boot read it, `0xffffffff` when it could not be read.
+- **Where it shows.** Both levels carry `f_keep`, so the event is in the runtime's small ring with no debug module (`readSmallRing`, `ringEvents(session, plan, 'RESTART_SETTLED')`) and in `dklog`. It is not in `DkrtBootInfo` or INFO: that needs an ABI change. A boot whose record has no mark (a cold start, a restart under a runtime from before the mark) logs nothing.
+- **Crash resets** are not noted: the crash handler writes the fault record (`dk/fault`) before it resets, and the next boot reports it as `FAULT_FOUND`.
+- **Register values.** The runtime treats RSR bit 5 (software reset) alone as "came back" and bit 3 (power-on reset) alone as "never came back"; anything else is unknown. The emulator sets 0x08 for a cold start and 0x20 for a boot after a guest reset (`machine::board::RSR_*`) **[O]**: what the chip leaves in RSR when the runtime runs, and whether the bits are sticky, is for a device to show (the `rsr` argument is logged for that).
+
 ## `MACHINE_TYPE_EVICTED` of the machines service (E5d)
 
 Error event, arguments hash, type, why. The sticky map's own eviction logs it with why 0. The machines service logs it, once for each number until the number is parked again,
@@ -672,7 +681,7 @@ A profile is one JSON file, schema `dk.profile/1` (design: [profiling.md](plans/
 - `emu.sharc.tier.decline`, one row per entry requirement failure class of a root, `addr` = the root pc: `reason` (string), `count`.
 - `emu.sharc.tier.exit`, one row per (exit pc, kind), `addr` = the exit pc: `root` (the root pc), `kind` (`stop`, `guard`, `exit`, a guard name or an instruction mnemonic), `count`, `insns` (retired by the kernel before these exits), `gap_insns` (until the next tier call, capped per exit).
 
-`wb profile report FILE` names the raw counters through address maps and adds up self counts per function and per owner (a module id, `runtime`, `firmware`, `unnamed`) for each series and CPU.
+`wb profile report FILE` names the raw counters through address maps and adds up self counts per function and per owner (a module id, `runtime`, `firmware`, `unnamed`) for each series and CPU. `--stages PORT` (`dt2-1.17`, `dn2-1.12`) adds the SHARC counts per part of each stage of the device's chain file (`[[chain.stage.part]]`, the functions in `ports/fw/dsp/stage.toml`): one row per part, then `unassigned` and the total, which the rows add up to ([stage-profile](design/stage-profile.md)); `--format json` adds `stages` to the SHARC series.
 Callers are not credited with their callees. `--map F` (several times) and `--image X.syx` give the maps, `--loads F` a load table (the one in `run.loads` is used too), `--top N` the
 length of the function lists (default 30), `--format json` prints the report as JSON. From a synthetic file (the pluck module, loaded at `0x47e10000`, DSP image at `0xb81000`):
 

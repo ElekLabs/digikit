@@ -9,6 +9,8 @@ export interface ControllerJob {
   phase?: string | null;
   progress?: number | null;
   icount?: number;
+  /** A boot that waits for another process's boot: how far that boot has advanced. */
+  holder_advance?: number;
   /** A boot: the card it loads (a path), or none. */
   card?: string | null;
 }

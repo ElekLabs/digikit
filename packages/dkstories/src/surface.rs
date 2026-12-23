@@ -52,8 +52,9 @@ impl<'a> HostSurface<'a> {
             &self.fonts.small
         }
     }
-    /// `y` is the bottom row of the glyph box; the glyph pixels are ORed in.
+    /// `y` is the bottom row of the glyph box; the glyph pixels are ORed in, `bearing` rows lower as the firmware's text call draws them.
     fn draw(&mut self, font: &Font, x: i32, y: i32, text: &[u8]) {
+        let y = y - font.bearing();
         for (left, columns) in font.place(x, text) {
             for (i, &column) in columns.iter().enumerate() {
                 for r in 0..font.height() {

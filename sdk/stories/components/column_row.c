@@ -68,7 +68,74 @@ static void column_row_edge(const dk_canvas *c)
     column_draw(&row[2].canvas, "", "9K", "FX", size_w, kind_w, 0, 0);
 }
 
+/* a wide right column: the right-aligned value keeps its width and the label is cut to the room left (unselected), or scrolls (selected: at its start, part-way and at its end) */
+static void column_row_wide_right(const dk_canvas *c)
+{
+    static const char *const name = "NEXT TRACK WITH A LONG LABEL";
+    static const char *const values[1] = {"TAKEN BY MANTRA"};
+    static const int32_t steps[4] = {0, 0, 16, 40};
+    const int32_t value_w = dk_layout_widest_text(c, values, 1);
+    dk_sub_canvas area = column_area(c), row[4];
+    dk_layout_list_rows(&area.canvas, DK_LIST_COMPACT_PITCH, 4, row);
+    for (int i = 0; i < 4; i++) {
+        const dk_column_spec spec[2] = {{DK_COLUMN_FLEX, 0, COLUMN_GAP},
+                                        {DK_COLUMN_FIXED, value_w, 0}};
+        const dk_column_cell cell[2] = {{name, DK_ALIGN_LEFT}, {values[0], DK_ALIGN_RIGHT}};
+        const dk_column_row_view view = {0, 2, spec, cell};
+        dk_scroll_text s = dk_scroll_text_make();
+        dk_scroll_text_wind(&s, steps[i] * DK_SCROLL_TEXT_STEP_MS);
+        dk_column_row_advance(&row[i].canvas, &view, &s, 0);
+        dk_column_row_draw(&row[i].canvas, &view, i > 0 ? &s : 0, i > 0, 0);
+    }
+}
+/* a fixed column's text wider than the whole row: cut by whole characters at its box, right-aligned text included */
+static void column_row_fixed_cut(const dk_canvas *c)
+{
+    dk_sub_canvas area = column_area(c), row[2];
+    dk_layout_list_rows(&area.canvas, DK_LIST_COMPACT_PITCH, 2, row);
+    for (int i = 0; i < 2; i++) {
+        const dk_column_spec spec[2] = {{DK_COLUMN_FLEX, 0, COLUMN_GAP}, {DK_COLUMN_FIXED, 40, 0}};
+        const dk_column_cell cell[2] = {
+            {"LABEL", DK_ALIGN_LEFT},
+            {"A VALUE WIDER THAN ITS COLUMN", i ? DK_ALIGN_RIGHT : DK_ALIGN_LEFT}};
+        const dk_column_row_view view = {0, 2, spec, cell};
+        dk_column_row_draw(&row[i].canvas, &view, 0, 0, 0);
+    }
+}
+
+/* the shortcuts list: action, mark and keys; the mark column is as wide as the widest mark, so the keys line up whatever the marks, and a row with no mark leaves its box empty */
+static void column_row_marks(const dk_canvas *c)
+{
+    static const char *const names[COLUMN_ROWS] = {"NEXT TRACK", "RANDOM MANTRA", "PAGE JUMP",
+                                                   "RECORD"};
+    static const char *const keys[COLUMN_ROWS] = {"FUNC+UP", "FLTR", "TRIG+3", "YES"};
+    static const dk_column_mark marks[COLUMN_ROWS] = {DK_COLUMN_MARK_CLASH, DK_COLUMN_MARK_STOCK,
+                                                      DK_COLUMN_MARK_PAGE, DK_COLUMN_MARK_NONE};
+    const dk_column_spec spec[3] = {
+        {DK_COLUMN_FLEX, 0, COLUMN_GAP},
+        dk_column_mark_spec(c, COLUMN_GAP),
+        {DK_COLUMN_FIXED, dk_layout_widest_text(c, keys, COLUMN_ROWS), 0}};
+    dk_sub_canvas area = column_area(c), row[COLUMN_ROWS];
+    dk_layout_list_rows(&area.canvas, DK_LIST_COMPACT_PITCH, COLUMN_ROWS, row);
+    for (int i = 0; i < COLUMN_ROWS; i++) {
+        const dk_column_cell cell[3] = {{names[i], DK_ALIGN_LEFT},
+                                        {dk_column_mark_text(marks[i]), DK_ALIGN_LEFT},
+                                        {keys[i], DK_ALIGN_RIGHT}};
+        const dk_column_row_view view = {0, 3, spec, cell};
+        dk_column_row_draw(&row[i].canvas, &view, 0, i == 1, 0);
+    }
+}
+
 static const dk_story column_row_stories[] = {
+    {"column-row-marks", column_row_marks, 0,
+     "a list of shortcuts: label, a one character mark (clash, stock, page-only, changed) and the keys; the mark column has one width for every row, the row with no mark leaves it empty",
+     DK_STORY_PAGE},
+    {"column-row-wide-right", column_row_wide_right, 0,
+     "a wide right column keeps its width: the first row's label is cut to the room left and the selected rows scroll it (at its start, part-way and at its end), the value never moving",
+     DK_STORY_PAGE},
+    {"column-row-fixed-cut", column_row_fixed_cut, 0,
+     "a fixed column's text wider than its box is cut by whole characters, left- or right-aligned, not drawn into the next column",
+     DK_STORY_PAGE},
     {"column-row-showcase", column_row_showcase, 0,
      "four rows of name, size and kind columns: size and kind aligned over the rows, the name takes the rest, one row selected",
      DK_STORY_PAGE},

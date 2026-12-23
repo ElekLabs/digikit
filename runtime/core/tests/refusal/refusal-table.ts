@@ -103,7 +103,7 @@ export const ROWS: Record<string, Row> = {
   },
   E_SEL_WRITE: { kind: 'open', reason: 'the block write of the selection record fails: needs a card that refuses writes' },
   E_CARD_BUSY: { kind: 'open', reason: 'a card transfer in flight while the selection is saved' },
-  E_SAFE_MODE: { fail: { file: SAFE, test: 'the safe-once flag gives safe mode' }, pass: { file: CAPACITY, test: 'files: a file of the staging buffer size' } },
+  E_SAFE_MODE: { fail: { file: SAFE, test: 'a module that resets the machine in its init' }, pass: { file: CAPACITY, test: 'files: a file of the staging buffer size' } },
   E_BOOT_ONLY: { kind: 'open', reason: 'a load call after the boot hook, or a live load of a service that must start at boot (menu text RESTART TO LOAD): no module or host command makes the first; the second is the live-load case of loader/tests/assembly_tests.rs' },
   E_RANGE: { kind: 'not-a-load', reason: 'a card write outside the store', covered: [{ file: 'runtime/core/tests/storage/card-images.device.test.ts', test: 'E_RANGE' }] },
   E_CARD_RO: { kind: 'not-a-load', reason: 'the card area is not ours', covered: [{ file: 'runtime/core/tests/storage/card-images.device.test.ts', test: 'E_CARD_RO' }] },
@@ -119,5 +119,6 @@ export const ROWS: Record<string, Row> = {
   E_RELOAD_KEYS: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it', covered: [{ file: 'packages/dkheader/src/keys/tests.rs', test: 'a_reload_may_add_keys_but_not_drop_one' }] },
   E_PTR_RANGE: { kind: 'host', reason: 'a service fill, not a module file, causes it (host and debug builds only)', covered: [{ file: 'runtime/core/src/rs/src/package/tables/masked_rows/tests.rs', test: 't5_a_word_that_points_into_a_module_is_refused_and_nothing_is_written' }] },
   E_CLAIMED: { kind: 'not-a-load', reason: 'a dk_sequencer_shape_claim result', covered: [{ file: 'services/sequencer/src/track_owners/tests.rs', test: 'a_second_module_cannot_take_a_track' }] },
+  E_NO_EXECUTOR: { kind: 'host', reason: 'a background job (dk_job_post) met no task to run the queue; the runtime, not a module file, causes it', covered: [{ file: 'runtime/core/src/rs/src/worker/tests.rs', test: 'a_refused_io_task_ends_the_job_with_its_own_status_and_logs_once' }] },
   E_PEER_NOT_READY: { kind: 'host', reason: 'a wait of a voice install or sample call for the audio peer ran out (PeerLink, core/peer-audio), not a module file', covered: [{ file: 'runtime/platform/peer-audio/tests/peer-link-host.hostc.test.ts', test: 'PeerLink moves through offline' }] },
 };

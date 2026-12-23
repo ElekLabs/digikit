@@ -11,6 +11,7 @@ use crate::slots::Slots;
 use crate::steps::Steps;
 use crate::validate::PARAM_ROLE_AT;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Consumer;
 use dkrt_sdk::records::{
@@ -111,8 +112,8 @@ impl Applied {
             copy_text(s.s.param_name[k].as_mut_ptr(), b.add(24), 32);
             copy_text(s.s.param_short[k].as_mut_ptr(), b.add(56), 16);
             let (name, short) = (
-                s.s.param_name[k].as_ptr() as u32,
-                s.s.param_short[k].as_ptr() as u32,
+                DevAddr::of_ptr(s.s.param_name[k].as_ptr()).get(),
+                DevAddr::of_ptr(s.s.param_short[k].as_ptr()).get(),
             );
             let (tpl, slot, min, max, def) = (
                 rd32(b.add(4)),
@@ -166,6 +167,17 @@ impl Applied {
             codes[np] = code;
             rows[np] = k;
             np += 1;
+        }
+        // the bounds between the module's rows (`dk_machine_param_set_bound`): the lower row of each pair carries it
+        if let Some(a) = args {
+            let mut i = 0;
+            while i < np {
+                let (upper, gap) = a.bound[i];
+                if upper != 0 {
+                    steps.set_bound(rows[i], rows[upper as usize - 1], gap);
+                }
+                i += 1;
+            }
         }
         // click actions: the callback's address is the module's load address plus its image offset
         let mut ai = 0usize;
@@ -266,8 +278,8 @@ impl Applied {
             // strings
             let (long, short) = machine_text(s, k, b.add(52), b.add(52 + MACH_TEXT), true);
             let (name, sname) = (
-                s.s.mach_name[k].as_ptr() as u32,
-                s.s.mach_short[k].as_ptr() as u32,
+                DevAddr::of_ptr(s.s.mach_name[k].as_ptr()).get(),
+                DevAddr::of_ptr(s.s.mach_short[k].as_ptr()).get(),
             );
             // the whole row of the machine-type table: the machine row (the name pointer in it marks the row as used) and the firmware's per-type tables (names, permission,
             // byte, page map, reverse maps): the clone's rows, our names and our knobs' parameters. The table writes the columns and publishes the machine row last.

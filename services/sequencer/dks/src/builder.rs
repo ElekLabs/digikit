@@ -313,7 +313,7 @@ const _: api::DkSequencerPageFn = dk_sequencer_page;
 const _: api::DkSequencerPositionFn = dk_sequencer_position;
 
 mod trigs;
-pub use trigs::{dk_sequencer_edit_trigs, dk_sequencer_trigs};
+pub use trigs::{dk_sequencer_edit_trigs, dk_sequencer_freeze_rests, dk_sequencer_trigs};
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "as-service-file")))]
 pub(crate) mod tests;

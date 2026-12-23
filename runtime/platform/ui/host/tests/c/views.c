@@ -40,6 +40,8 @@ static int close_n;
 static int reopen_tag = -1;
 static uintptr_t reopened;
 static uint32_t last_canvas_w;
+/* the view on top of the fake firmware's stack (a word `f_push` gave, or any other for a stock view); 0: the stack is empty */
+static uint32_t fw_top;
 /* the log events the pool asked for: (kind, owner, a, b) in order */
 static uint32_t ev[16][5];
 static int ev_n;
@@ -186,6 +188,12 @@ static void f_emit(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, uin
         ev[ev_n][4] = flags;
         ev_n++;
     }
+}
+
+static uint32_t f_top_view(void *fw)
+{
+    (void)fw;
+    return fw_top;
 }
 
 static int32_t f_new_down(void *fw, uint32_t code, uint32_t flags)
@@ -368,6 +376,8 @@ void vw_reset(void)
     fake.key_down = f_key_down;
     fake.enter = f_enter;
     fake.leave = f_leave;
+    fake.top_view = f_top_view;
+    fw_top = 0;
     hk_reset(f_route);
     ev_n = 0;
     trace_n = 0;
@@ -761,4 +771,62 @@ int vw_ho_state(int what)
 uint32_t vw_seen(int kind, int tag)
 {
     return seen[kind][tag];
+}
+
+/* ---- the module page on top, and the chords of a view ---- */
+
+/* The view the fake firmware has on top of its stack: what `push` gave for `slot` (0x1000 + slot), or another word for a stock view, or 0 for an empty stack. */
+void vw_set_fw_top(uint32_t view)
+{
+    fw_top = view;
+}
+
+/* Two lists of chords the harness hands to views (static, as a module's are): list 1 has two chords, list 2 has one. */
+static const dk_chord list1[2] = {{DK_INPUT_KEY, DK_KEY_YES, 0, 1, 0},
+                                  {DK_INPUT_KEY, DK_KEY_TRIG1, 1, 1, 2}};
+static const dk_chord list2[1] = {{DK_INPUT_KEY, DK_KEY_NO, 0, 1, 0}};
+/* A list of 65 chords (one more than a view may have): zero entries, never read. */
+static dk_chord too_long[65];
+static const uint8_t odd_bytes[24] = {0};
+
+/* Gives view `h` the list `which` (1 or 2; 0 an empty list; 3 NULL; 4 an odd pointer; 5 a list that is too long) with `count` entries (ignored for 1, 2 and 0), and `modal`: the status. */
+int32_t vw_set_chords(uintptr_t h, int which, uint32_t count, uint32_t modal)
+{
+    switch (which) {
+    case 1:
+        return ui_views_set_chords(pool, h, list1, 2, modal);
+    case 2:
+        return ui_views_set_chords(pool, h, list2, 1, modal);
+    case 3:
+        return ui_views_set_chords(pool, h, 0, count, modal);
+    case 4:
+        return ui_views_set_chords(pool, h, odd_bytes + 1, count, modal);
+    case 5:
+        return ui_views_set_chords(pool, h, too_long, 65, modal);
+    default:
+        return ui_views_set_chords(pool, h, 0, 0, modal);
+    }
+}
+
+static ui_top_page page;
+/* 1 when a module page is on top (the answer is then read with vw_page). */
+int vw_top_page(void)
+{
+    return ui_views_top_page(pool, &page);
+}
+/* The answer: 0 the owner, 1 the hash of the id, 2 the count of chords, 3 the modal flag, 4 which list (0 none, 1 or 2 the harness's, 3 another). */
+uint32_t vw_page(int field)
+{
+    switch (field) {
+    case 0:
+        return (uint32_t)page.owner;
+    case 1:
+        return page.id;
+    case 2:
+        return page.chord_count;
+    case 3:
+        return page.modal;
+    default:
+        return page.chords == 0 ? 0 : page.chords == list1 ? 1 : page.chords == list2 ? 2 : 3;
+    }
 }

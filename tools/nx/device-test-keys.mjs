@@ -186,7 +186,10 @@ const SHARED_BUILT = [
   '**/build/*.dko.json',
   'dist/modules/*/*.dkm',
   'dist/modules/*/*.dks',
-  // the sidecars of a pack (`<leaf>.services.json`, `<leaf>.addrmap.json`): tests read them besides the pack
+  // the sidecars of a pack: tests read the services file and the address map besides the pack. The map (`<leaf>.addrmap.json`) holds the kept names
+  // (exports, `no_mangle`, C and assembly) with address and size, and canonical names for what the compiler named, so a move leaves it as it
+  // was and a rename of a kept name, which a test looks up (`serviceSymbol`), changes it. The compiler's readable names are in
+  // `<leaf>.addrmap.names.json`, which is no input of a key (the globs below do not match it).
   'dist/modules/*/*.services.json',
   'dist/modules/*/*.addrmap.json',
   // per device: `forDevice` takes a device run's own ports and every device's in a full key. Only the production port file: the full key is the conformance
@@ -208,7 +211,10 @@ const DAEMON_NODSP_HASH = 'dist/bytes/daemon-nodsp.sha256';
 const PATCHKIT_LIVE_BYTES = ['dist/bytes/images-{device}.sha256', DAEMON_TEST_KEY];
 // A full key holds no per-device file: the aggregate image hashes of all devices (`patchkit:device-images`) stand for the patched images a test reads
 // through dist/bytes/images/ (the plan and address map files and `images.sha256` itself).
-const IMAGE_HASHES = 'dist/bytes/images.sha256';
+// A device run depends on the images of its own device (`device-images--<device>`), never on the merge that writes this file: `forDevice` swaps it
+// for the device's own digest (`IMAGE_HASHES_OF`), so that every full key holds the digest of at least its own image.
+export const IMAGE_HASHES = 'dist/bytes/images.sha256';
+export const IMAGE_HASHES_OF = 'dist/bytes/images-{device}.sha256';
 export const BUILT_OUTPUTS = outputFiles([...SHARED_BUILT, ...PATCHKIT_BINARIES, IMAGE_HASHES]);
 // A narrow key of a test that runs patchkit live (PATCHKIT_LIVE) follows the patchkit key of its device (tools/nx/patchkit-key.mjs, written
 // by `patchkit:cli`): the sources patchkit was built from, without the other devices' files. `{device}` is replaced for each device run by `forDevice`.
@@ -228,6 +234,12 @@ export const OTHER_DEVICE_PORTS = '!{workspaceRoot}/{other-device-ports}';
 // `apply --set`, and its image, plan and address map are hashed in dist/bytes/images-<device>.sha256. (An explicit module list goes
 // through runtime-plan-modules.ts, which imports patchkit.ts.)
 export const PATCHKIT_LIVE = ['tests/regression/runtime/patchkit.ts'].map((file) => `{workspaceRoot}/${file}`);
+// A test whose import closure holds this file runs patchkit-tools (the host commands that only read, `store dump`): its key holds the tools binary
+// (the output of `patchkit-tools:cli`, which a source comment edit leaves as it is), not the patchkit key. The tools shape no device byte.
+export const PATCHKIT_TOOLS_LIVE = ['tests/regression/runtime/patchkit-tools.ts'].map(
+  (file) => `{workspaceRoot}/${file}`,
+);
+export const PATCHKIT_TOOLS_BINARY = 'dist/patchkit-tools/patchkit-tools';
 export const DEVICE_INPUTS = [...READ_BY_TESTS, ...BUILT_OUTPUTS, ...DEVICE_COMMON];
 // A test whose import closure holds one of these loads apps/web/public/patchkit.wasm whatever its record declares: `wb transfer`, or the module
 // installer (`nodeHeaderReader`). The target depends on `patchkit:wasm` and the key holds the wasm.
@@ -272,6 +284,10 @@ export const forDevice = (inputs, device, runs) => {
     const pattern = input?.dependentTasksOutputFiles;
     // the full key holds dist/daemons.json, which has no entry for a device without a DSP: its device run holds the no-DSP daemon hash
     if (pattern === DAEMONS_FILE && withoutDsp) return [{ ...input, dependentTasksOutputFiles: DAEMON_NODSP_HASH }];
+    if (pattern === IMAGE_HASHES && (device || runs?.length)) {
+      const own = (device ? [device] : runs).filter((d) => cells.has(d));
+      return own.map((d) => ({ ...input, dependentTasksOutputFiles: IMAGE_HASHES_OF.replaceAll('{device}', d) }));
+    }
     if (typeof pattern === 'string' && pattern.includes('{device}')) {
       // a device without a SHARC DSP has no daemon-test-<device>.key (`verify_build daemons` builds the DSP devices): its daemon is the
       // build of `digi-control:daemon-nodsp`, and the device run follows the hash of that binary
@@ -285,7 +301,8 @@ export const forDevice = (inputs, device, runs) => {
 // they keep the SDK and the toolchain as inputs (record flag `compiles`, `patchModules`, or any Python tool the test names: the Python devtools may build or pack).
 export const COMPILE_INPUTS = [...SHARED_SDK_INPUTS, '{workspaceRoot}/tools/patchkit/toolchain/**/*'];
 // The pack outputs of module ids (`.dks` for a service leaf, else `.dkm`; `services`: the set of `serviceLeaves`). `sidecars`: the files besides the
-// pack; a pack alias (`pack-aliases`) writes the pack and `services.json` only, no address map.
+// pack; a pack alias (`pack-aliases`) writes the pack and `services.json` only, no address map. The names file of the map
+// (`addrmap.names.json`) is no part of a key (see SHARED_BUILT).
 export const PACK_SIDECARS = ['services.json', 'addrmap.json'];
 export const packOutputs = (ids, services, sidecars = PACK_SIDECARS) =>
   [...new Set(ids.map((id) => id.split('/').at(-1)))].flatMap((leaf) =>
@@ -486,6 +503,7 @@ export const deviceInputs = (
   // the image bytes: its key follows patchkit.
   const patchkitCompiles = recs.some((rec) => rec.patchModules?.length);
   const patchkitLive = opts.patchkitLive || imports.some((file) => PATCHKIT_LIVE.includes(file)) || patchkitCompiles;
+  const patchkitToolsLive = imports.some((file) => PATCHKIT_TOOLS_LIVE.includes(file));
   // a record with `patchkitWasm` packs modules the test synthesises (`packSynth`) and decodes their headers with the wasm, though it declares no pack of dist/
   const placesPacks =
     !opts.narrow ||
@@ -526,6 +544,7 @@ export const deviceInputs = (
         ]
       : []),
     ...(patchkitWasm ? [{ dependentTasksOutputFiles: 'apps/web/public/patchkit.wasm', transitive: true }] : []),
+    ...(patchkitToolsLive ? outputFiles([PATCHKIT_TOOLS_BINARY]) : []),
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
     ...(imports.includes(PACK_NEEDS) ? outputFiles(['dist/bytes/pack-verdicts.json']) : []),
     ...(imports.includes(SYSTEM_PACKAGE_USER) ? outputFiles([SYSTEM_PACKAGE_FILE]) : []),
@@ -616,5 +635,5 @@ export const deviceInputs = (
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),
   ].filter((input) => typeof input !== 'string' || !opts.foundations?.has(input));
-  return { inputs, patchkitLive, patchkitWasm, needsPlusdrive, stripped };
+  return { inputs, patchkitLive, patchkitToolsLive, patchkitWasm, needsPlusdrive, stripped };
 };

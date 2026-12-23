@@ -8,7 +8,12 @@ import type { WorkspaceFailure } from '../workspace/workspace-failure';
 const CHECKPOINT_DROPPED = 'Checkpoint not found. The next start is a cold boot.';
 
 /** The keys of the session's notices: each is one at a time. */
-export const NOTICE = { failure: 'workspace.failure', recovery: 'workspace.recovery', cold: 'workspace.cold' } as const;
+export const NOTICE = {
+  failure: 'workspace.failure',
+  recovery: 'workspace.recovery',
+  warning: 'workspace.warning',
+  cold: 'workspace.cold',
+} as const;
 
 export function createSessionView(options: {
   notices: Notices;
@@ -33,6 +38,10 @@ export function createSessionView(options: {
         cause,
       );
     },
+    /** Something did not happen as asked: shown until another workspace opens. */
+    warn(text: string) {
+      notices.post({ key: NOTICE.warning, tone: 'warn', text });
+    },
     /** The work found in the working folder is offered, or the offer is taken or dropped. */
     offerRecovery(offer: WorkspaceRecoveryOffer | undefined) {
       if (!offer) return notices.clear(NOTICE.recovery);
@@ -50,6 +59,7 @@ export function createSessionView(options: {
       batch(() => {
         setDspWorkspace(workspace);
         notices.clear(NOTICE.recovery);
+        notices.clear(NOTICE.warning);
         droppedNote = workspace.checkpointDropped ? CHECKPOINT_DROPPED : undefined;
         say(NOTICE.cold, droppedNote);
       });

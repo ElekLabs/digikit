@@ -4,16 +4,18 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewChanged, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { emulatorClock, encoder, scheduledTurns, waitClock } from '@digi/test-support';
+import { ENCODER, enc, overlayAt } from './overlay-screen.ts';
+import { onScreen } from './second-page-rig.ts';
 import { afterAll, expect, test } from 'vitest';
 
-// A click on SHOT's SMP encoder (B on the Syntakt) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
+// A click on SHOT's SMP encoder (D on every device: the overlay page's binding) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
 // service's: the peer-audio file takes the key hook of SourcePageView and the turn hook of its handler, and the click detector (services/machines/src/slots) ends the flow on a
 // turn, a mode key or a release. Only the firmware shows that the hooks reach the page: which view is on top comes from the view observer (VIEW_CHANGED), never from a screen hash,
 // and SMP is the sound object's stored word. The pool is empty on this card: the list opens with 16 unused slots, and a pick fills slot 1 from a file of the store.
@@ -68,9 +70,9 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
     const smpPosition = profile.modules!.knobs!.param_slots![0]!;
     const smpOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, smpPosition)) >> 8;
     expect(await smpOf(), 'SHOT starts with its default SMP').toBe(0);
-    // The SMP encoder: the knob position is the SYN knob number, A is position 0.
-    const smpPush = `PUSH ${'ABCDEFGH'[smpPosition]}`;
-    const smpEnc = `ENC ${'ABCDEFGH'[smpPosition]}`;
+    // The SMP encoder is the one the overlay page binds; smpPosition is only where the word is stored.
+    const smpPush = `PUSH ${'ABCDEFGH'[ENCODER.smp]}`;
+    const smpEnc = enc(ENCODER.smp);
 
     await withViewObserver(dk, events, async (base, generation) => {
       const watch: ViewWatch = viewWatch(dk, generation);
@@ -80,8 +82,8 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       const closed = viewChanged(watch, (c) => c.view === base.object);
 
       // SHOT's own SRC page, with the encoder click: the pool list opens above the main screen.
-      await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
+      // TRIG shows the SRC page, whose first page is the SYN page with SHOT's overlay; the SYN key would page on a SHOT track
+      await ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, (screen) => overlayAt(screen) !== undefined, 'TRIG shows the SRC page of SHOT, whose first page is the overlay page'));
       await ui.tap(smpPush, { holdMs: 40, until: opened });
       expect(await top(), 'the click opened a view above the main screen').not.toBe(base.object);
       await ui.tap('NO', { holdMs: 40, until: closed });
@@ -106,8 +108,8 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       expect(await top(), 'the click on a stock SRC page opened no list').toBe(base.object);
 
       // A pick: the list, slot 1 (the cursor to the top, one down), the file browser of the store, the file. SMP follows the slot.
-      await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
+      // TRIG shows the SRC page, whose first page is the SYN page with SHOT's overlay; the SYN key would page on a SHOT track
+      await ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, (screen) => overlayAt(screen) !== undefined, 'TRIG shows the SRC page of SHOT, whose first page is the overlay page'));
       await ui.tap(smpPush, { holdMs: 40, until: opened });
       for (let i = 0; i < 20; i++) await ui.tap('UP', tap);
       await ui.tap('DOWN', tap);

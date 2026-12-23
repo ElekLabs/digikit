@@ -1,4 +1,6 @@
-use super::page::{NativePage, PageSpec, ENCODERS, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
+use super::page::{
+    NativePage, PageSpec, ENCODERS, FLAG_PLAYHEAD, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS,
+};
 use super::view::View;
 
 /// The machine types a module can have pages for: the run-time types the image reserves (`[limits] machine_rows` of the device data), numbered from `first`.
@@ -85,7 +87,7 @@ impl PageTable {
         let Some(at) = self.slot(ty) else {
             return Err(());
         };
-        if flags & !(FLAG_STOCK_OVERLAY | FLAG_WIDE_CANVAS) != 0
+        if flags & !(FLAG_STOCK_OVERLAY | FLAG_WIDE_CANVAS | FLAG_PLAYHEAD) != 0
             || (flags != 0 && mode != 2)
             || (flags & FLAG_STOCK_OVERLAY != 0 && index != 0)
             || (flags & FLAG_WIDE_CANVAS != 0 && index != 1)

@@ -33,8 +33,8 @@
 #define DKRT_POOL_MAX 64
 /* Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin. */
 #define DKRT_CLAIM_MAX 256
-/* The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
-#define DKRT_ARENA_BYTES 524288
+/* The module arena: 512 KiB less the two 16-byte guards, so that the arena with its guards is exactly one 512 KiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
+#define DKRT_ARENA_BYTES 524256
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). */
 #define DKRT_STAGE_BYTES 131072
 /* Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start). */
@@ -161,6 +161,12 @@
 #define DKRT_FIT_BRIEF 32
 /* Bytes of DkrtFitRow.mem, with the NUL. */
 #define DKRT_FIT_MEM 8
+/* dkrt_ui_text_key / dkrt_ui_text_turn answer: the event is not the page's, the firmware's handler gets it. */
+#define DKRT_UI_TEXT_UNHANDLED 0
+/* dkrt_ui_text_key / dkrt_ui_text_turn answer: the page moved, draw it again. */
+#define DKRT_UI_TEXT_MOVED 1
+/* dkrt_ui_text_key / dkrt_ui_text_turn answer: the page took the event and nothing moved (an end of the page). */
+#define DKRT_UI_TEXT_CONSUMED 2
 /* DkrtScan.kind: a machine: sound-generating voices with a page */
 #define DKRT_SCAN_KIND_MACHINE 1
 /* DkrtScan.kind: an effect with its own FX page */
@@ -312,6 +318,7 @@
 #define DKRT_E_PTR_RANGE (-93)           /* a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
 #define DKRT_E_CLAIMED (-94)             /* the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */
 #define DKRT_E_PEER_NOT_READY (-95)      /* peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
+#define DKRT_E_NO_EXECUTOR (-96)         /* a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
 
 /* Module states (DkrtBootInfo.states), from [load.state] of sdk/sdk.toml. */
 #define DKRT_STATE_SELECTED 0            /* in the selection, not planned yet */
@@ -965,6 +972,27 @@ int32_t dkrt_aux_wait(void);
 
 /* Called by core/ui at the end of the SETTINGS rebuild (the `ui.settings_rows` hook of the system package): the package adds its rows to the stock menu `settings_menu` (the menu object the rebuild's hook gets) with dk_ui_stock_row. With no package, a package built before the hook, or a null hook entry, it does nothing: the stock menu stays as it is. */
 void dkrt_ui_settings_rows(uint8_t *settings_menu);
+
+/* Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE), before dkrt_ui_text_init: the bytes the package's page state needs, as the package's own build sizes it (so a device and a host each get their own size, and no number is kept in step by hand). core/ui gives each text page that many bytes, only for text pages, and writes the number into the slot's first word. 0 when there is no `ui.text_page` hook (no package: host and dev images only); core/ui then refuses the page. */
+uint32_t dkrt_ui_text_slot_bytes(void);
+
+/* Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE): the package's scroll view is made in `slot`, the text page slot of the menu, whose first word is its size in bytes (what dkrt_ui_text_slot_bytes answered). 0, or E_CONTRACT when the slot is null or smaller than the package's state (nothing is written then), or E_NOT_FOUND when there is no `ui.text_page` hook (no package: host and dev images only; a package on a device always has it, the boot refuses one without). core/ui refuses to make the page and logs it. Safe to call again. */
+int32_t dkrt_ui_text_init(uint8_t *slot);
+
+/* The page of `slot` is `count` rows and the screen holds `fit`: the top stays, kept valid. Safe on every draw. Does nothing for a slot the package refuses (size word) or with no hook. */
+void dkrt_ui_text_rows(uint8_t *slot, uint32_t count, uint32_t fit);
+
+/* The page of `slot` goes back to its first row. */
+void dkrt_ui_text_to_top(uint8_t *slot);
+
+/* The first row shown by the page of `slot` (0 for a slot the package refuses or with no hook). */
+uint32_t dkrt_ui_text_top(const uint8_t *slot);
+
+/* A firmware key for the page of `slot`: `key` the logical key of its panel code, `flags` the event's flag word, `now` the block clock. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED. */
+uint32_t dkrt_ui_text_key(uint8_t *slot, uint32_t now, uint32_t key, uint32_t flags);
+
+/* A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED. */
+uint32_t dkrt_ui_text_turn(uint8_t *slot, uint32_t now, int32_t delta, uint32_t coarse);
 
 /* Called by core/ui: the name of the loaded record `owner` (the number `dkrt_ctx_owner` gave: a content module or a service file) into `out`, 32 bytes, NUL padded, as the file's header has it. core/ui keys the SETTINGS rows of an owner by it. OK, or E_NOT_FOUND for a record that is not loaded, with no package, or with a package built before the entry. */
 int32_t dkrt_record_name(uint32_t owner, uint8_t *out);

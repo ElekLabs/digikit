@@ -139,7 +139,7 @@ impl Images for RealImages {
         crate::package::imports::import_needs(name)
     }
     unsafe fn enter_init(&mut self, rec: usize, init: u32, ctx: *const Ctx) -> i32 {
-        let call: unsafe extern "C" fn(*const Ctx) -> i32 = core::mem::transmute(init as usize);
+        let call: unsafe extern "C" fn(*const Ctx) -> i32 = dkrt_abi::dev_fn!(init);
         crate::package::resident::dlog::call_init(rec, call, ctx)
     }
     unsafe fn enter_fini(&mut self, rec: usize, fini: u32, ctx: *const Ctx) {
@@ -150,7 +150,7 @@ impl Images for RealImages {
         }
         #[cfg(not(test))]
         {
-            let call: unsafe extern "C" fn(*const Ctx) = core::mem::transmute(fini as usize);
+            let call: unsafe extern "C" fn(*const Ctx) = dkrt_abi::dev_fn!(fini);
             crate::package::resident::dlog::call_fini(rec, call, ctx);
         }
     }

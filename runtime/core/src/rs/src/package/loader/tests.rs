@@ -32,6 +32,7 @@ mod payloads;
 mod plan;
 mod port;
 mod provider_reload;
+mod refusal_walk;
 mod seam_tests;
 mod service_versions;
 mod settle;
@@ -328,7 +329,10 @@ impl Images for FakeImages {
                         core::ptr::null_mut()
                     ) > 0
                 );
-                assert_eq!(crate::api::dkrt_poll_add(init as usize), OK);
+                assert_eq!(
+                    crate::api::dkrt_poll_add(crate::test_lock::code_word(init as *const ())),
+                    OK
+                );
                 OK
             }
             Init::PostsRunningJob => {

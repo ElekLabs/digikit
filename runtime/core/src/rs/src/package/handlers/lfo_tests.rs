@@ -2,7 +2,6 @@
 //! (R7): a fixture's record goes through `dk_record_add`'s collector, the `register` section, the registry walkers and the planner.
 use super::test_seams::{shape, used, SAMPLES};
 use super::tests::LOCK;
-use crate::fake_platform::address_map::AddressMap;
 use crate::package::admission::Admission;
 use crate::package::collect::Collect;
 use crate::package::core_api::RealCore;
@@ -20,6 +19,7 @@ use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, LEN_LFO_SHAPE, SERVICE_LFO_SH
 use dkrt_sdk::*;
 use dkrt_svc_lfo_dks::{dk_svc_row, dk_svc_start, dk_svc_stop, Owner, DK_SVC_OWNER};
 use dkrt_tables::{Readers, Row, TableDesc};
+use dkrt_test_support::address_map::AddressMap;
 use dkrt_test_support::SettleBacking;
 use std::vec;
 use std::vec::Vec;

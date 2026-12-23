@@ -1,87 +1,80 @@
-use super::*;
-use crate::chord_walk::{
-    assert_a_release_without_tap_is_no_tap, assert_chords, assert_releases_have_their_press, ROLES,
-};
-use crate::EventFlags;
+use crate::{Control, ControlEvent, EventFlags, PanelAction, PanelSide, SidePanel};
+
+fn key(control: Control, flags: u8) -> ControlEvent {
+    ControlEvent::key(control, EventFlags::from_bits(flags))
+}
 
 fn press(control: Control) -> ControlEvent {
-    ControlEvent::key(control, EventFlags::from_bits(EventFlags::DOWN))
+    key(control, EventFlags::DOWN)
 }
 
-fn tap(control: Control) -> ControlEvent {
-    ControlEvent::key(control, EventFlags::from_bits(EventFlags::TAP))
+fn release(control: Control) -> ControlEvent {
+    key(control, EventFlags::TAP)
+}
+
+fn panel(side: PanelSide) -> SidePanel {
+    let mut panel = SidePanel::new(side);
+    panel.show(5, 0);
+    panel
 }
 
 #[test]
-fn left_and_right_open_the_panels_a_view_has() {
-    let mut p = SidePanel::new(true, true);
+fn the_arrow_back_to_the_list_leaves_and_the_other_does_nothing() {
+    let mut left = panel(PanelSide::Left);
+    assert_eq!(left.handle(0, &press(Control::Right)), PanelAction::Leave);
+    assert_eq!(left.handle(0, &press(Control::Left)), PanelAction::Consumed);
+    let mut right = panel(PanelSide::Right);
+    assert_eq!(right.handle(0, &press(Control::Left)), PanelAction::Leave);
     assert_eq!(
-        p.handle(&press(Control::Left)),
-        PanelAction::Open(PanelSide::Left)
+        right.handle(0, &press(Control::Right)),
+        PanelAction::Consumed
     );
-    assert_eq!(p.open(), Some(PanelSide::Left));
-    let mut p = SidePanel::new(true, true);
+}
+
+#[test]
+fn no_leaves_on_a_tap_only() {
+    let mut p = panel(PanelSide::Left);
+    assert_eq!(p.handle(0, &press(Control::No)), PanelAction::Consumed);
+    assert_eq!(p.handle(0, &release(Control::No)), PanelAction::Leave);
+}
+
+#[test]
+fn the_repeat_and_release_of_the_leaving_arrow_are_consumed() {
+    let mut p = panel(PanelSide::Left);
+    assert_eq!(p.handle(0, &press(Control::Right)), PanelAction::Leave);
+    assert_eq!(p.handle(0, &release(Control::Right)), PanelAction::Consumed);
+}
+
+#[test]
+fn up_down_and_yes_are_the_rows_cursor() {
+    let mut p = panel(PanelSide::Right);
+    assert_eq!(p.handle(0, &press(Control::Down)), PanelAction::Moved);
+    assert_eq!(p.selected(), 1);
+    assert_eq!(p.handle(0, &press(Control::Yes)), PanelAction::Consumed);
+    assert_eq!(p.handle(0, &release(Control::Yes)), PanelAction::Picked(1));
+    assert_eq!(p.handle(0, &press(Control::Up)), PanelAction::Moved);
+    assert_eq!(p.handle(0, &press(Control::Up)), PanelAction::Consumed);
+}
+
+#[test]
+fn a_key_that_is_not_the_panels_is_unhandled() {
+    let mut p = panel(PanelSide::Left);
     assert_eq!(
-        p.handle(&press(Control::Right)),
-        PanelAction::Open(PanelSide::Right)
+        p.handle(0, &press(Control::Trig(2))),
+        PanelAction::Unhandled
     );
 }
 
 #[test]
-fn a_panel_the_view_lacks_never_opens() {
-    // a sound browser: left only; RIGHT never opens the inherited right builder
-    let mut p = SidePanel::new(true, false);
-    assert_eq!(p.handle(&press(Control::Right)), PanelAction::Ignored);
-    assert_eq!(p.open(), None);
-    let mut p = SidePanel::new(false, true);
-    assert_eq!(p.handle(&press(Control::Left)), PanelAction::Ignored);
-}
-
-#[test]
-fn the_opposite_arrow_returns_and_the_same_arrow_does_nothing() {
-    let mut p = SidePanel::new(true, true);
-    p.handle(&press(Control::Left));
-    assert_eq!(p.handle(&press(Control::Left)), PanelAction::Ignored);
-    assert_eq!(p.open(), Some(PanelSide::Left));
-    assert_eq!(p.handle(&press(Control::Right)), PanelAction::BackToMain);
-    assert_eq!(p.open(), None);
-    p.handle(&press(Control::Right));
-    assert_eq!(p.handle(&press(Control::Left)), PanelAction::BackToMain);
-}
-
-#[test]
-fn no_steps_back_panel_then_main_then_close() {
-    let mut p = SidePanel::new(true, true);
-    p.handle(&press(Control::Right));
-    assert_eq!(p.handle(&press(Control::No)), PanelAction::Ignored);
-    assert_eq!(p.handle(&tap(Control::No)), PanelAction::BackToMain);
-    assert_eq!(p.handle(&tap(Control::No)), PanelAction::Close);
-}
-
-#[test]
-fn other_keys_go_to_the_active_list() {
-    let mut p = SidePanel::new(true, true);
-    assert_eq!(p.handle(&press(Control::Up)), PanelAction::Unhandled);
-    assert_eq!(p.handle(&tap(Control::Yes)), PanelAction::Unhandled);
-}
-
-/// A view with both panels, main list active, so every chord applies.
-#[test]
-fn the_chords_are_the_events_it_acts_on() {
-    assert_chords(SidePanel::CHORDS, ROLES, |e| {
-        SidePanel::new(true, true).handle(e) != PanelAction::Unhandled
-    });
-}
-
-#[test]
-fn every_release_in_the_chords_has_its_press_taken_and_a_release_without_tap_is_no_tap() {
-    assert_releases_have_their_press(SidePanel::CHORDS, ROLES, |e| {
-        SidePanel::new(true, true).handle(e) != PanelAction::Unhandled
-    });
-    assert_a_release_without_tap_is_no_tap(ROLES, |e| {
-        !matches!(
-            SidePanel::new(true, true).handle(e),
-            PanelAction::Unhandled | PanelAction::Ignored
-        )
-    });
+fn show_clamps_the_row_and_the_visible_rows_set_the_page() {
+    let mut p = SidePanel::new(PanelSide::Left);
+    p.show(3, 9);
+    assert_eq!((p.count(), p.selected()), (3, 2));
+    p.show(20, 0);
+    p.set_visible(4);
+    assert_eq!(
+        p.handle(0, &key(Control::Down, EventFlags::DOWN | EventFlags::FUNC)),
+        PanelAction::Moved
+    );
+    assert_eq!(p.selected(), 4);
 }

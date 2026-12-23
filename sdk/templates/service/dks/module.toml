@@ -20,28 +20,35 @@ conflicts = []
 # `patchkit gen` writes the kind tables of the SDK and the catalogue (sdk/gen/catalogue.json) from these lines; the packer writes the pools into the header table of the file and derives the
 # claims of a module from its records (`claims`: units of a pool of this service that one record takes).
 #
-# [[service.record]]
-# name = "thing"          # the kind is named by it in a module's `[[record]]` (`generic = true`) and in the generated tables
-# kind = 1                # a number of this service: each service numbers its kinds from 1
-# len = 24                # the whole record, the 8-byte head included
-# claims = { things = 1 }
-# dsp = "voice"          # optional: the DSP code of a module binds to this kind ("voice": its voices name a key of it; "fx": it has one effect record per key)
-#
-# [[service.resource]]
-# name = "things"
-# limit = "profile:thing_slots"   # a number, `profile:<key>` (a key of `[limits]` in devices/*.toml), `table:<name>` (a platform table) or `init` (the service reports it from `declare`)
-# limit_kind = "budget"           # why the limit is what it is: format, physical, budget or slots
-# label = "THNG"                  # at most 4 characters, for the device menu
-# unit = "things"                 # what one unit is, for the catalogue
-#
+# Other kinds: `dsp = "voice"` (the DSP code of a module binds to this kind: "voice": its voices name a key of it; "fx": it has one effect record per key).
+# A pool's `limit` is a number, `profile:<key>` (a key of `[limits]` in devices/*.toml), `table:<name>` (a platform table) or `init` (the service reports it from `declare`);
 # `aggregate = "max"` with `scale` and `draws_from = "core.dsp_cost"` make a pool counted by the largest claim and charged to the core's DSP time (see services/machines).
+
+[[service.record]]
+name = "__NAME___item"   # one big-endian key word (not 0); a module emits it with `dk_record_add`
+kind = 1                 # a number of this service: each service numbers its kinds from 1
+len = 12                 # the whole record, the 8-byte head included
+generic = true
+claims = { items = 1 }
+
+[[service.resource]]
+name = "items"           # items the consumers hold together
+title = "items the consumers hold together"
+limit = 4
+limit_kind = "budget"    # why the limit is what it is: format, physical, budget or slots
+label = "ITEM"           # at most 4 characters, for the device menu
+unit = "items"
+
+# The resident query entry, which the loader binds so a resident app can ask the service for its items (the `Query` part of `service!`).
+[[export]]
+name = "dk_service_query_v1"
 
 # The functions the file exports to other modules are not listed here: they are the `provided = true` imports of the service in sdk/sdk.toml (`patchkit gen` writes
 # `dks/src/gen_exports.rs`, and `service!` takes `exports = gen_exports::exports()`).
 #
 # A hook (ports/fw/*.toml) for each device that has it: `entry` is the routine of `dks/src/hooks.rs`; without `devices` the hook is for every device; `when = { sample_pool = "ddr" }` limits it to the devices whose `[capabilities]` key has the word, and
 # `optional = true` marks a hook only some firmwares have (it installs where the port declares its site). Each [[hook]]
-# is also an entry of the `hooks = [...]` list of `service!`, with the same filter (`patchkit service-check` compares both per device).
+# is also an entry of the `hooks = [...]` list of `service!`, with the same filter (`patchkit-tools service-check` compares both per device).
 #
 # [[hook]]
 # name = "cf.x.hook.y"

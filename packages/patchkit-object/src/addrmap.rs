@@ -9,7 +9,7 @@ use crate::dko::Dko;
 use crate::error::*;
 use crate::link::Linked;
 use crate::port::{Port, Space};
-use dkaddrmap::{AddrMap, Cpu, Entry, Key, Layer, LoadTable, Resolver};
+use dkaddrmap::{AddrMap, AddrNames, Cpu, Entry, Key, Layer, LoadTable, Resolver};
 use std::collections::BTreeMap;
 
 /// A readable name: Rust symbols (legacy and v0 mangling) are demangled without their hash, other names stay as the linker has them.
@@ -212,14 +212,12 @@ pub fn peer_entries(stock: Option<(u64, u64)>, regions: &[(&'static str, u64, u6
 /// `sharc` entries relative to the start of the DSP image. A data-only module has neither.
 pub fn module_map(
     cf: Option<&Dko>,
-    cf_source_sha256: Option<&str>,
     dsp: Option<&Dko>,
     id: &str,
     dkm_sha256: &str,
 ) -> Result<AddrMap> {
     let key = Key {
         module: Some(id.to_string()),
-        source_sha256: cf_source_sha256.map(str::to_string),
         dkm_sha256: Some(dkm_sha256.to_string()),
         ..Key::default()
     };
@@ -233,6 +231,22 @@ pub fn module_map(
         entries.extend(dsp_entries(o, id)?);
     }
     Ok(AddrMap::new("module", key, entries))
+}
+
+/// The names the compiler gave to the entries of the module map `map` of a canonical object (`names`: its sidecar): what the sidecar of the
+/// map holds. An entry of a code section is named after its section (`readable` of the linker's `.sec.` symbol), in the object and in the map.
+pub fn module_names(map: &AddrMap, names: &crate::dko::Names) -> Option<AddrNames> {
+    let readable_of: BTreeMap<String, String> = names
+        .sections
+        .iter()
+        .map(|(canonical, compiled)| {
+            (
+                readable(&format!(".sec.{canonical}")),
+                readable(&format!(".sec.{compiled}")),
+            )
+        })
+        .collect();
+    AddrNames::of(map, &readable_of)
 }
 
 const USAGE: &str = "usage: patchkit addr --map FILE... [--loads FILE] [--load ID=BASE]... [--dsp-base ID=PC]... [--snapshot SYMBOL=HEX]... [--cpu cf|sharc] [--ret] [--format json|text|reads|loads] (ADDR... | --stdin)
@@ -272,8 +286,8 @@ pub fn run(rest: &[String]) -> Result<()> {
         match a.as_str() {
             "--map" => {
                 let p = value("--map")?;
-                let t = std::fs::read_to_string(p).map_err(|e| Error(format!("{p}: {e}")))?;
-                maps.push(AddrMap::parse(&t).map_err(|e| Error(format!("{p}: {e}")))?);
+                // the one reader of a map file: with the names of its sidecar
+                maps.push(AddrMap::read(std::path::Path::new(p)).map_err(Error)?);
             }
             "--loads" => {
                 let p = value("--loads")?;
@@ -515,7 +529,7 @@ mod tests {
     #[test]
     fn a_module_map_is_link_relative_and_resolves_after_rebasing() {
         let o = object();
-        let map = module_map(Some(&o), None, None, "test/demo", "cd").unwrap();
+        let map = module_map(Some(&o), None, "test/demo", "cd").unwrap();
         assert_eq!(map.key.module.as_deref(), Some("test/demo"));
         assert!(
             map.entries
@@ -558,7 +572,7 @@ mod tests {
 
     #[test]
     fn a_module_map_names_the_global_data_symbols_of_the_colfire_object() {
-        let map = module_map(Some(&object()), None, None, "test/demo", "cd").unwrap();
+        let map = module_map(Some(&object()), None, "test/demo", "cd").unwrap();
         let table = map.entries.iter().find(|e| e.name == "table").unwrap();
         assert_eq!((table.cpu, table.size), (Cpu::Cf, 8));
         assert!(
@@ -569,14 +583,7 @@ mod tests {
 
     #[test]
     fn dsp_symbols_are_short_word_offsets_from_the_image_start() {
-        let map = module_map(
-            Some(&object()),
-            None,
-            Some(&dsp_object()),
-            "test/demo",
-            "cd",
-        )
-        .unwrap();
+        let map = module_map(Some(&object()), Some(&dsp_object()), "test/demo", "cd").unwrap();
         let dsp: Vec<_> = map.entries.iter().filter(|e| e.cpu == Cpu::Sharc).collect();
         let at = |n: &str| dsp.iter().find(|e| e.name == n).map(|e| (e.addr, e.size));
         // 40 bytes of text are 20 parcels: init runs 6 parcels, render to the end
@@ -597,5 +604,69 @@ mod tests {
         let r = Resolver::new(&[map], &loads).unwrap();
         let hit = r.lookup(Cpu::Sharc, 0xb8_1000 + 6 + 3).unwrap();
         assert_eq!((hit.name.as_str(), hit.offset), ("_pk_render", 3));
+    }
+
+    /// A canonical object (`.sec..text.@aa` for what the compiler named) and the sidecar that names it.
+    fn canonical() -> (Dko, crate::dko::Names) {
+        let o = Dko {
+            format: crate::dko::FORMAT,
+            arch: "cf".into(),
+            toolchain: Default::default(),
+            sections: vec![
+                section(".text.@aa", "text", 16),
+                section(".text.dk_entry", "text", 8),
+            ],
+            symbols: vec![
+                symbol(".sec..text.@aa", ".text.@aa", 0),
+                symbol(".sec..text.dk_entry", ".text.dk_entry", 0),
+                symbol("dk_entry", ".text.dk_entry", 0),
+            ],
+            relocs: vec![],
+        };
+        let names = crate::dko::Names::new(BTreeMap::from([(
+            ".text.@aa".to_string(),
+            ".text._RNvNtCsdWzhuXZnywa_4dkrt4card4gate".to_string(),
+        )]));
+        (o, names)
+    }
+
+    #[test]
+    fn the_map_holds_canonical_names_and_the_names_file_the_readable_ones() {
+        let (o, names) = canonical();
+        let map = module_map(Some(&o), None, "m", "00").unwrap();
+        let has = |m: &AddrMap, n: &str| m.entries.iter().any(|e| e.name == n);
+        assert!(has(&map, "@aa") && has(&map, "dk_entry"));
+        assert!(!map.to_json().contains("gate"));
+        let side = module_names(&map, &names).unwrap();
+        assert_eq!(side.names["@aa"], "dkrt::card::gate");
+        assert_eq!(side.names.len(), 1);
+        let named = map.clone().named(&side);
+        assert!(has(&named, "dkrt::card::gate") && has(&named, "dk_entry"));
+        // a map with nothing the compiler named has no names
+        let (mut plain, _) = canonical();
+        plain.sections.remove(0);
+        plain.symbols.remove(0);
+        let plain_map = module_map(Some(&plain), None, "m", "00").unwrap();
+        assert!(module_names(&plain_map, &names).is_none());
+    }
+
+    #[test]
+    fn a_map_file_is_read_with_its_names_only_when_they_belong_to_it() {
+        let (o, names) = canonical();
+        let map = module_map(Some(&o), None, "m", "00").unwrap();
+        let dir = std::env::temp_dir().join(format!("addrmap-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("x.addrmap.json");
+        std::fs::write(&file, map.to_json()).unwrap();
+        let side = dkaddrmap::names_path(&file).unwrap();
+        let has = |m: &AddrMap| m.entries.iter().any(|e| e.name == "dkrt::card::gate");
+        // no names file: the canonical names
+        assert!(!has(&AddrMap::read(&file).unwrap()));
+        std::fs::write(&side, module_names(&map, &names).unwrap().to_json()).unwrap();
+        assert!(has(&AddrMap::read(&file).unwrap()));
+        // the map was made again (another module hash): its old names do not belong to it
+        let other = module_map(Some(&o), None, "m", "11").unwrap();
+        std::fs::write(&file, other.to_json()).unwrap();
+        assert!(!has(&AddrMap::read(&file).unwrap()));
     }
 }

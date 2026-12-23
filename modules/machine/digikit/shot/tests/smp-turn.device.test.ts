@@ -9,14 +9,15 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
+import { seedSettingsCard } from '@digi/regression/runtime/settings-record.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { pollUntil, repoRoot, scheduledTurns } from '@digi/test-support';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { area, found, glyphById, glyphSet, grid } from '@digi/regression/runtime/glyph-screen.ts';
+import { area, grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
 
 // A turn of SHOT's SMP encoder steps the sample slot on the devices that draw SHOT's own controls over the stock page (the devices of the default run), as it does on the
@@ -49,16 +50,6 @@ function shotTuneDot(): { x: number; y: number } {
   return dot;
 }
 
-/** The one place of the glyph `id` (its first frame, the slot icon, or any frame of the tune glyph) on the screen. */
-function placeOf(screen: boolean[][], id: string, firstFrameOnly: boolean): { x: number; y: number; w: number; h: number } | undefined {
-  const glyph = glyphById(glyphSet(), id);
-  const places = new Set(found(screen, glyph).filter((h) => !firstFrameOnly || h.frame === 0).map((h) => `${h.x},${h.y}`));
-  if (places.size === 0) return undefined;
-  expect(places.size, `one ${id} on the page`).toBe(1);
-  const [x, y] = [...places][0]!.split(',').map(Number);
-  return { x: x!, y: y!, w: glyph.w, h: glyph.h };
-}
-
 for (const device of DEVICES)
   describe(`SHOT SMP turn on the ${device} overlay`, () => {
     const profile = deviceProfile(device);
@@ -76,8 +67,8 @@ for (const device of DEVICES)
       lifecycle: 'fresh',
       image: { kind: 'daemon' },
       fresh: true,
-      // the slot box shows a number only for a pool entry the DSP took: without the SHARC a store entry stays missing (a cross for every slot)
-      dsp: 'sharc',
+      // link: the slot box shows a number for a pool entry the pool pages were acknowledged for, and link acknowledges them (finding 190); no DSP code, PCM or DSP-written word is read
+      dsp: 'link',
       safety: { policy: 'off' },
       cards: { async cardImage() {
         const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack, extra: stockPool ? [pack('test/track-select'), pack('test/stock-pool')] : [] });

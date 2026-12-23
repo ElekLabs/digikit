@@ -1,7 +1,6 @@
 // The classification of tools/nx/status: slot holders, waiters, over-by, stale pids, leftovers and WHY IDLE, over a fake
 // process table and fake files (no real process or build artifact is read).
 import { describe, expect, it } from 'vitest';
-import { MODE_CORES } from '../resources.mjs';
 import { busyShare } from '../status/machine.mjs';
 import { etimeSeconds, laneOfPath, parseLsofCwd, parsePs } from '../status/processes.mjs';
 import { resolveCwds } from '../status/system.mjs';
@@ -38,7 +37,6 @@ const deps = (over = {}) => ({
   load: 3,
   busy: { overall: 20 },
   capacity: 12,
-  reserve: 4,
   ...over,
 });
 
@@ -98,7 +96,6 @@ describe('snapshot', () => {
     });
     expect(b).toMatchObject({ mode: 'sharc', cores: 3, cpu: 250, over: false, overByS: undefined });
     expect(s.machine.emulatorCores).toEqual({ used: 4, budget: 12 });
-    expect(s.machine.admit).toEqual({ zero: 4 + MODE_CORES.zero, sharc: 4 + MODE_CORES.sharc });
   });
 
   it('ignores holders and waiters with dead pids, and holders without identity still show', () => {
@@ -123,15 +120,15 @@ describe('snapshot', () => {
         target: 'x:t',
         lane: LANE,
         mode: 'sharc',
-        decision: { idle: 5.2, needed: 7, reason: 'idle 5.2 < 7 (reserve 4 + 3)' },
+        decision: { needed: 3, reason: 'cores 11 in use + 3 > budget 12' },
       }),
       [`${SLOTS}/wait-2.1`]: JSON.stringify({ at: NOW - 60_000, cores: 1, target: 'y:t', lane: LANE }),
       [`${SLOTS}/wait-2.1.tmp`]: '{',
     };
     const s = takeSnapshot(deps({ io: fakeIo(files, [1, 2]) }));
     expect(s.waiting.map((w) => w.target)).toEqual(['y:t', 'x:t']);
-    expect(s.waiting[1]).toMatchObject({ mode: 'sharc', idle: 5.2, needed: 7, waitedS: 10 });
-    expect(s.why).toContain('idle 5.2 < 7');
+    expect(s.waiting[1]).toMatchObject({ mode: 'sharc', reason: 'cores 11 in use + 3 > budget 12', waitedS: 10 });
+    expect(s.why).toContain('budget full');
   });
 
   it('matches a launcher to its log by pid and counts tasks', () => {
@@ -214,14 +211,6 @@ describe('why idle', () => {
   const base = { emulators: [], waiting: [], runs: [], other: { build: [], busy: [] } };
   it('names the tail when nothing waits and emulators still run', () => {
     expect(whyIdle({ ...base, emulators: [{ target: 'p:t--a' }, { pid: 9 }] })).toBe('tail: p:t--a, pid 9');
-  });
-  it('gives the idle numbers and the biggest other load for waiters blocked on the idle check', () => {
-    const line = whyIdle({
-      ...base,
-      waiting: [{ idle: 3.2, needed: 7 }],
-      other: { build: [{ cpu: 400, command: 'rustc x', lane: '/l/a' }], busy: [] },
-    });
-    expect(line).toBe('1 waiting on the idle check: idle 3.2 < 7; biggest other load: rustc x 400% in /l/a');
   });
   it('gives the other reasons and the empty cases', () => {
     expect(whyIdle({ ...base, waiting: [{ reason: 'behind a higher-priority waiter' }] })).toContain(

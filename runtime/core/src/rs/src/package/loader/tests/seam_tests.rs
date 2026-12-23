@@ -550,7 +550,7 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
 /// A section of records as the commit leaves it: the header (magic, version 2, device, count) and each record as the head of version 2 (the service that owns the kind: `odd` for
 /// an odd kind, `even` for an even one; the local kind and the whole length) and a body word.
 /// Give module record `rec` the block of records that `attach` applies: its `ModuleRecord` sits in a host block when no load placed one.
-unsafe fn set_reg(rec: usize, ptr: *const u8, len: u32) {
+pub(super) unsafe fn set_reg(rec: usize, ptr: *const u8, len: u32) {
     if records::index().get(rec).is_none() {
         records::enroll_host_block(rec, 16, None);
     }
@@ -901,11 +901,11 @@ fn start_dsp_hands_a_package_with_a_dsp_part_to_the_dsp_loader_once_and_a_packag
 /// `quiet` says when, a stuck answer retains the block, and `retain` keeps it placed.
 #[test]
 fn vacate_and_quiet_drive_the_platform_tables_and_retain_keeps_the_block_placed() {
-    use crate::fake_platform::address_map::AddressMap;
     use crate::package::core_api::REAL_CORE;
     use crate::package::tables::{self, testing::*};
     use dkrt_abi::core_api::CoreApi;
     use dkrt_tables::{Quiet, Readers};
+    use dkrt_test_support::address_map::AddressMap;
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let map = AddressMap::new();
     map.with_addresses(|| unsafe {

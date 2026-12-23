@@ -33,7 +33,7 @@
 //   and restores the saved values before the stock epilogue runs. So a routine may use M5/M6/M7 as the constants above and
 //   JUMP (M13, I13) as written, and it must leave them pinned. The wrapper's own code before the pin (the type read and the
 //   registry scan) uses immediate offsets and no modify register; I4's L register is zeroed for it and put back on the stock path.
-//   The routine may read the frame copy at _fw_frame (512 short words: pitch word 0x02 + 2t = note << 8; velocity
+//   The routine may read the frame copy at _fw_frame (1024 short words: pitch word 0x02 + 2t = note << 8; velocity
 //   0x34 + 2t = velocity << 8; machine parameters from 0xda + 0x60 t + 2 (mirror index - 25)).
 //
 // Note-on: the firmware's arm routine stores the short 1 at record +0x1b8, which clears byte +0x1b9. A routine marks
@@ -1214,7 +1214,7 @@ _dv_gloc:
     R9 = R9 + R10;
     R10 = FEXT R9 BY 0:1;
     R10 = LSHIFT R10 BY 4;
-    R11 = 0x1fe;
+    R11 = 0x3fe;                          // track 15 ends at halfword 0x346
     R9 = R9 AND R11;
     R9 = LSHIFT R9 BY 1;
     R11 = _fw_frame;

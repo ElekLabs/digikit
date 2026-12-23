@@ -32,7 +32,7 @@ snapshot restores and reset reconstruction; it executes no SHARC engine. Its pat
 Startup flags are shared by both servers (`packages/emulator/control/src/cli.rs`): `--control`, `--no-control`, `--paused`,
 `--run-dir DIR`, `--card-image FILE` (with `--card-folder DIR`: the +Drive folder the image was built from; the firmware's changes are exported to it on exit; `--no-card-sync` turns the export off), `--device-folders` (one card folder per device, below), `--mirror-dir DIR` (the folder of the first loaded device), `--scenario NAME_OR_FILE`, `--report PATH`, `--no-audio` and the sharc,play
 flags. `--scenario` needs a sharc build.
-`digi-emud` alone takes two lifecycle flags (`packages/emulator/control/src/lifecycle.rs`): `--idle-exit SECS` quits after that long with no request (`dk:dev` passes 1200, so a kept daemon does not outlive its use), and `--exit-with-stdin` quits when stdin reaches end of file, so a daemon dies with the process that holds its stdin pipe (`spawnDaemon` passes both the pipe and the flag unless `exitWithParent: false`; a SIGKILLed test worker takes its daemon with it).
+`digi-emud` alone takes two lifecycle flags (`packages/emulator/control/src/lifecycle.rs`): `--idle-exit SECS|never` quits after that long with no request (a running job counts as a request; `dk:dev` passes 1200, so a kept daemon does not outlive its use), and `--exit-with-stdin` quits when stdin reaches end of file, so a daemon dies with the process that holds its stdin pipe (`spawnDaemon` passes both the pipe and the flag unless `exitWithParent: false`; a SIGKILLed test worker takes its daemon with it). A daemon started with neither flag (by hand, `mise run emu:serve`, `Emu.spawn`) idles out after 30 minutes and says so on stderr; `--idle-exit never` keeps it for good (`mise run emu:serve -- --idle-exit never`). Free running alone is not activity: to keep a free-running daemon with no client (for example to listen to its audio), pass `--idle-exit never` or a number of seconds.
 
 ## Command line
 
@@ -87,7 +87,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `midi.in`, `midi.out` | `midi_in`, `midi_out` | `call` |
 | `midi.usb.in`, `midi.usb.out` | `usb_in`, `usb_out` | `call` |
 | `usb.bulk.in {bytes \| file, period?, connect?, zlp?}`, `usb.bulk.out {file?}`, `usb.ctrl {setup, setup_addr, call, send}`, `usb.phy {vbus?, run?}` | | `call` |
-| `flash.status`, `flash.read {offset, length}` | | `call`; `patchkit flash --emulator` |
+| `flash.status`, `flash.read {offset, length}` | | `call`; `patchkit-tools flash --emulator` |
 | `watchdog.config` | `watchdog` | `call` |
 | `cpu.exceptions` | `cpu_exceptions` | `call` |
 | `diagnostics` | | `call` |
@@ -114,8 +114,8 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 `job.cancel`: cancel the long job that runs: a cold boot (`firmware.load`, `restart`, a soft-reset boot), a card load, or `step`/`run_until`.
 Answers `{cancelled: kind|null}`; the cancelled call answers error 10 `cancelled`. After a cancelled `firmware.load {replace: true}` no firmware is loaded.
 
-`status.job` is `null` or `{kind: "boot"|"card"|"step"|"run_until"|"firmware.load", wall_seconds, phase?, progress?, icount?, card?}`; a boot names the `card` it loads (null: none).
-`progress` (0..1) is an estimate. A cold boot has `phase` "starting the DSP" with `progress: null` (a changed DSP section runs its cold start first), then "booting" with an estimated `progress`. `icount` restarts at 0 when a soft reset reboots the job. `status.boot` is gone.
+`status.job` is `null` or `{kind: "boot"|"card"|"step"|"run_until"|"firmware.load", wall_seconds, phase?, progress?, icount?, holder_advance?, card?}`; a boot names the `card` it loads (null: none).
+`progress` (0..1) is an estimate. A cold boot has `phase` "starting the DSP" with `progress: null` (a changed DSP section runs its cold start first), then "booting" with an estimated `progress`. A boot whose snapshot entry another live process is booting has `phase` "waiting for another process's boot", `progress: null`, `icount` 0 and `holder_advance`, a count of how far that process's boot has advanced (the lock file's mtime in ms; it grows while that boot advances and stands still when it stalls; the waiter takes the boot over after 60 s without it and then `icount` moves). `holder_advance` is present only while waiting; it is not an instruction count, and a client that judges progress counts a change of it as movement. `icount` restarts at 0 when a soft reset reboots the job. `status.boot` is gone.
 
 `firmware.load {replace: true, dsp?}` chooses the DSP of the session it starts (the workbench's "DSP" tick): `dsp: false` boots ColdFire
 only (no DSP audio session; a device with a second CPU that runs a program gets the mailbox responder instead, so there is no peer audio and
@@ -283,7 +283,7 @@ The DIN input (`midi.in`) still keeps the one-instruction loop while bytes are q
 for the container area `0x80000..0x380000` (any other flash write runs the firmware's own code, as before) and keeps the result in a 16 MiB flash model that
 `hle_flash_read` also serves. `flash.status` is `{erases, programs, bytes}` since the boot; `flash.read` returns bytes of the model as hex (at most 4 MiB). At the
 soft reset after such a write the controller boots the container the guest wrote (`flash.booted` event, or `flash.invalid` when it does not read back as a
-firmware) instead of the image it had loaded. `patchkit flash STOCK.syx --emulator SOCKET` drives it (finding 75).
+firmware) instead of the image it had loaded. `patchkit-tools flash STOCK.syx --emulator SOCKET` drives it (finding 75).
 
 `status.flash_boot` records the guest flash that installed the current image. It contains `from_epoch` (the epoch
 before the flash reboot), `container_sha256` (the sealed flash container) and `syx_sha256` (the reconstructed

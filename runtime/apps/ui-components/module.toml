@@ -1,0 +1,26 @@
+[module]
+id = "core/ui-components"
+version = "0.1.0"
+name = "UI components"
+category = "core"
+role = "app"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "Part of the system package: the drawing of the UI components that modules call as imports (the parameter page, row and cell: dk_param_*; the browser list: dk_browser_list_*)"
+requires = ["core/runtime"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# The components are written in C on <dk/platform/canvas.h> and the SDK's `dk/ui` headers, which keep the style, the metrics and the declaration (docs/design/design-system.md, "Where component
+# code lives"). The drawing lives here once: `patchkit syspkg build --part` links this object into core/runtime's package object, and the package's import table (`package/imports.rs`) serves
+# each function to the modules that name it. The host stories and the host tests compile the same C files, so the goldens are what the device draws. It patches no firmware. Flashed code
+# (the runtime core, safe mode, a core-only boot) never includes a component header (`flashed-components` of tools/nx/layercheck). The one symbol it needs from the package is
+# `dk_ui_style_refused` (`package/ui_components.rs`).
+[package_part]
+path = "build/ui-components.dko.json"
+sources = ["part.c"]

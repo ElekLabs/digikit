@@ -131,7 +131,7 @@ A header sector with our magic and a version other than 4 (a version 3 store, wh
 card check still calls the card ours, and the first upload writes version 4 headers into both header sectors and reuses the old table and file sectors as free space (the old bytes are overwritten; files of the old store
 are uploaded again). What stays on the card: the **selection record** and the **settings record** are not part of the store structure, so they are kept as they are, and the next boot loads the modules the kept selection names once their files are uploaded again.
 Foreign bytes in a header sector are still refused (`E_NOSTORE` for the upload commands, the area is somebody's data), and a version 4 header that fails its checks is a damaged store, refused as before (`E_NOSTORE`, CLEAR works).
-`patchkit store dump` and `plusdrive store ls` refuse a version 3 store. Test: `runtime/core/tests/storage/store-format.device.test.ts` (both devices), `dkrt_sdk::store` unit test `a_store_of_another_version_is_no_store_a_damaged_current_one_is_refused`.
+`patchkit-tools store dump` and `plusdrive store ls` refuse a version 3 store. Test: `runtime/core/tests/storage/store-format.device.test.ts` (both devices), `dkrt_sdk::store` unit test `a_store_of_another_version_is_no_store_a_damaged_current_one_is_refused`.
 
 ## Who writes and who reads
 
@@ -169,7 +169,7 @@ zero (no record) on a card the builder made.
   4   4   u32 version = 1
   8   4   u32 seq             sequence number of this write
   12  4   u32 boot_counter    boots begun that did not stay up for the stable period (safe mode: 2 or more; below)
-  16  4   u32 flags           bit 0: start in safe mode once (set by the menu, cleared by the boot that honours it)
+  16  4   u32 flags           bit 0: start in safe mode once (set by the menu, cleared by the boot that honours it); bits 4 and 5: the restart under way (0 none, else its reason; below)
   20  4   u32 count           selected modules, 0 to 8
   24  4   u32 stable_blocks    the stable period of this card in DSP blocks; 0 = the runtime's default, 45,000 (30 s)
   28  4   sticky type map, entry 0 (see below)
@@ -242,11 +242,13 @@ The runtime reads the placement from the layout (`store::Layout::set_a`, `set_b`
 
 The bytes after `used` are not part of the record (a shorter record written over a longer one leaves old bytes there; the crc32 ignores them). A copy is **valid** when its magic, version, `used` (18 to 8192),
 crc32 and entries hold (every entry inside `used`, every key legal, no key twice). A reader takes the valid copy with the higher `seq` (equal: A); no valid copy is an empty record. The shared vectors
-`runtime/core/vectors/settings-vectors.json` (valid records with their decoded entries and a refused record for each rule, with the first rule it breaks) are checked by the Rust SDK tests, by `patchkit store dump` and by the Python reader.
+`runtime/core/vectors/settings-vectors.json` (valid records with their decoded entries and a refused record for each rule, with the first rule it breaks) are checked by the Rust SDK tests, by `patchkit-tools store dump` and by the Python reader.
 
 **Keys by owner.** A key is `<owner prefix><module id>` or, later, `<module id>/...`. Now: `<module id>/pool.0` to `<module id>/pool.15` (the pool list of a sampler module that uses the sample picker: the path of the entry, no NUL, removed at CLEAR; per project through the overlay) and `fx/route/<module id>` (1 byte: 0 master, 1 send; absent, or a route the effect's manifest does not allow: the manifest's default `route`; written by DIGIKIT > FX ROUTES) and `fx/send/<module id>` (16 bytes: the amount 0 to 127 of each track). The
 prefixes and how a reader prints their values are `[[settings.key]]` of `sdk/decl` (generated). A key of another shape is stored and printed as text or hex. A run-time module (a `.dkm`) reaches only the keys that start with its own module id and a `/`, through `dk_settings_*`; the runtime-internal functions below and the exported C functions for `core/*` modules are the only other way in.
 Unloaded modules keep their entries: nothing removes a key but `remove`.
+
+**The restart note** (`runtime/core/src/rs/src/restart_note.rs`, `restart.rs`). Before every software restart the runtime marks the selection record it writes anyway: bits 4 and 5 of `flags` (`sel::FLAG_RESTART_MASK`) hold the reason (1 `dkrt_restart` from a module or the menu, 2 the host's RESTART command, 3 the mailbox; 0 none). The restart's own write is the one record write (the copy that is not current, `seq + 1`); the settings record is not touched, unless it holds a change the card does not (the same flush as before). The record's version stays 1: a runtime that does not know the bits ignores them and keeps them when it writes the record back (the boot counter), so a restart under it stays marked until a newer runtime boots and settles it with the old reason; its own selection and tail writes drop them. The order is the card-busy check, the settings flush, the log, the working state, the note, the card settle, the interrupt mask, the busy check again and the reset (`restart::run`). A refusal at the second busy check withdraws the mark (one more write of the same record: the flags are as they were, `seq` is two higher); the first refusal comes before any write. The card settle (`settle_card`) is a bounded wait with tasks running, up to 500 ms in 1 ms polls, that ends at once when the eSDHC shows no transfer in flight and DAT0 (the card's busy line) high: the working state and the note are card writes right before `RCR`, and a restart right after card writes froze a Syntakt once (cause open). It sends no command to the card (a CMD13 would race the firmware's own driver state); the stock firmware waits a fixed 3 s after an OS upgrade and sends CMD0 0xF0F0F0F0 on power loss (finding 138). The next boot, once it holds its record, settles the mark (`restart_note::settle`): it reads `RCM.RSR`, clears the bits in its copy of the record, puts the clear on the card (its counter write, the one-shot flag's write, or one write of its own when it makes neither and the card is writable) and then logs `RESTART_SETTLED` (docs/INSTRUMENTATION.md), so a crash between the two cannot give a false `NeverCameBack`. Every writer of the record keeps the mark (`sel::next_record`) except the settle and the withdraw. It touches neither the boot counter nor safe mode. A card with no record gets one holding the mark; no mark is made on a card the runtime may not write.
 
 **Budget.** The record is 8 KiB for all modules and the runtime together. The sample picker keeps one path per pool entry (`dk_settings_put`, up to 255 bytes, `DK_CHOOSER_PATH`, under `pool.0` to `pool.15`): a full pool is about 16 x (255 + key) = 4.3 KB at worst and about 0.5 KB with typical paths. A full record refuses the puts of every module and of the runtime (`fx/route`, ...) with `E_SET_FULL`; the picker then removes the key of the entry and shows the toast "SETTINGS FULL".
 
@@ -276,14 +278,14 @@ Unloaded modules keep their entries: nothing removes a key but `remove`.
 
 ## Reading our data locally
 
-`patchkit store dump IMAGE [--device dt2|dn2] [--overlay FILE] [--base-sector N] [--json]` prints, from a card image, everything of ours: the store header (the copy in use, `seq`, sectors used), the file table (path, size, first sector, file hash), the selection record (both
+`patchkit-tools store dump IMAGE [--device dt2|dn2] [--overlay FILE] [--base-sector N] [--json]` prints, from a card image, everything of ours: the store header (the copy in use, `seq`, sectors used), the file table (path, size, first sector, file hash), the selection record (both
 copies, the one in use, boot counter, flags, the paths), and the settings record (both copies with their state, `seq` and size, the copy in use, every entry; `fx/route/...` as `master` or `send`, `fx/send/...` as 16 numbers; other keys as text or hex). `--json` prints the same as one object.
 `IMAGE` is a card image of the emulator (a sparse file of 512-byte sectors: the DT2 +Drive card, the DN2 card, `out/cache/digikit/cards/*.img`, the card a desktop run keeps), optionally with a `card.overlay` file of the guest's writes laid over it (as `plusdrive export --overlay`), or a raw dump
-of part of a real card whose first byte is the sector `--base-sector` (a dump of the area from `first_sector` to the end: `--base-sector 0x2df1000` on a DT2). `patchkit store dump --record FILE` decodes one settings record (the file `dkupload settings -o FILE` saves from a device) and needs no card.
+of part of a real card whose first byte is the sector `--base-sector` (a dump of the area from `first_sector` to the end: `--base-sector 0x2df1000` on a DT2). `patchkit-tools store dump --record FILE` decodes one settings record (the file `dkupload settings -o FILE` saves from a device) and needs no card.
 The decoder is the runtime's own (`dkrt_sdk::settings`), so what the command prints is what the runtime reads. The Python reader `tools/device/dksettings.py` (`python -m tools.device.dksettings FILE`, also what `dkupload settings` prints) follows the same vectors.
 
 ```text
-$ patchkit store dump out/cache/digikit/cards/dt2-<key>.img
+$ patchkit-tools store dump out/cache/digikit/cards/dt2-<key>.img
 card dt2: store sectors 0x2df1000..0x2e1a000, header B 0x2e19fdd, settings 0x2e19fde and 0x2e19fee, selection 0x2e19ffe and 0x2e19fff
 store: header A in use, version 4, seq 1, 3 of 167901 sectors used, 1 entries
   modules/a.dkm  6 bytes  first sector 0x2  hash <8 hex digits, 56 zeros>

@@ -1,8 +1,9 @@
-//! The two calls of the trig edit as exports of the service file (`dk_sequencer_trigs`, `dk_sequencer_edit_trigs`): the C ABI (raw pointers, the two plain structs of <dk/platform/trig_edit.h>, `i32` codes) over the owner's verbs
-//! `Sequencer::trigs` and `edit_trigs`. The rules (owner, length, the pattern that plays, the steps that change) are the owner's.
+//! The three calls of the trig edit as exports of the service file (`dk_sequencer_trigs`, `dk_sequencer_edit_trigs`, `dk_sequencer_freeze_rests`): the C ABI (raw pointers, the two plain structs of <dk/platform/trig_edit.h>, `i32` codes) over the owner's verbs
+//! `Sequencer::trigs`, `edit_trigs` and `freeze_rests`. The rules (owner, length, the pattern that plays, the steps that change) are the owner's.
 use super::*;
 use crate::pattern::FirmwareTrigs;
-use dkrt_svc_sequencer::{PatternFields, PatternTrigs, TrigEdit};
+use crate::transport::FirmwareTransport;
+use dkrt_svc_sequencer::{PatternFields, PatternTrigs, Transport, TrigEdit};
 
 /// The bytes of `dk_trig_state` and of `dk_trig_edit`: two and three masks of 16 bytes.
 const STATE_BYTES: usize = 2 * MASK_BYTES;
@@ -59,6 +60,18 @@ unsafe fn edit_trigs_call<C: CoreApi, F: PatternFields, G: PatternTrigs>(
     })
 }
 
+/// `dk_sequencer_freeze_rests(seq, track)`: see `Sequencer::freeze_rests`.
+fn freeze_rests_call<C: CoreApi, F: PatternFields, G: PatternTrigs, X: Transport>(
+    owner: &mut Sequencer,
+    core: &C,
+    handle: *const u8,
+    track: u32,
+) -> i32 {
+    for_module(core, handle, |consumer| {
+        owner.freeze_rests::<C, F, G, X>(core, consumer, track)
+    })
+}
+
 /// # Safety
 /// `seq` is a handle `dk_sequencer_open` gave out, or any value (the call checks it); `out` is null or 32 writable bytes.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
@@ -79,9 +92,26 @@ pub unsafe extern "C" fn dk_sequencer_edit_trigs(seq: *mut u8, track: u32, edit:
         .unwrap_or(E_BUSY)
 }
 
+/// # Safety
+/// `seq` is a handle `dk_sequencer_open` gave out, or any value (the call checks it).
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_sequencer_freeze_rests(seq: *mut u8, track: u32) -> i32 {
+    crate::DK_SVC_OWNER
+        .with(|s| {
+            freeze_rests_call::<_, FirmwarePattern, FirmwareTrigs, FirmwareTransport>(
+                s,
+                &ImportCore,
+                seq,
+                track,
+            )
+        })
+        .unwrap_or(E_BUSY)
+}
+
 // the entries have the types sdk/sdk.toml gives the imports
 const _: api::DkSequencerTrigsFn = dk_sequencer_trigs;
 const _: api::DkSequencerEditTrigsFn = dk_sequencer_edit_trigs;
+const _: api::DkSequencerFreezeRestsFn = dk_sequencer_freeze_rests;
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "as-service-file")))]
 mod tests;

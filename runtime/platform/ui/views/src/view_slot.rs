@@ -1,5 +1,6 @@
 //! One slot of the pool: the state of one module view.
 
+use crate::chord_list::ChordList;
 use crate::view_desc::ViewDesc;
 use core::cell::Cell;
 
@@ -25,6 +26,8 @@ pub(crate) struct ViewSlot {
     desc: Cell<ViewDesc>,
     /// The clock reading of the last run of the page's `tick`, or of the first poll after the view opened; none before that.
     tick_last: Cell<Option<u32>>,
+    /// The chords the view's focused component acts on; a closed slot forgets them.
+    chords: Cell<ChordList>,
 }
 
 impl ViewSlot {
@@ -36,6 +39,7 @@ impl ViewSlot {
             fw_view: Cell::new(0),
             desc: Cell::new(ViewDesc::EMPTY),
             tick_last: Cell::new(None),
+            chords: Cell::new(ChordList::EMPTY),
         }
     }
 
@@ -86,6 +90,14 @@ impl ViewSlot {
         self.desc.get().has_input()
     }
 
+    pub(crate) fn chords(&self) -> ChordList {
+        self.chords.get()
+    }
+
+    pub(crate) fn set_chords(&self, chords: ChordList) {
+        self.chords.set(chords);
+    }
+
     pub(crate) fn tick_last(&self) -> Option<u32> {
         self.tick_last.get()
     }
@@ -102,6 +114,7 @@ impl ViewSlot {
         self.owner.set(owner);
         self.desc.set(desc);
         self.tick_last.set(None);
+        self.chords.set(ChordList::EMPTY);
     }
 
     pub(crate) fn set_state(&self, state: SlotState) {
@@ -115,6 +128,7 @@ impl ViewSlot {
     /// Nothing of the desc is called any more; the flags stay.
     pub(crate) fn drop_callbacks(&self) {
         self.desc.set(self.desc.get().without_callbacks());
+        self.chords.set(ChordList::EMPTY);
     }
 
     /// The slot is free again after a push that did not happen or did not succeed: the owner stays as it was.
@@ -141,6 +155,7 @@ impl ViewSlot {
     fn clear_desc(&self) {
         self.desc.set(ViewDesc::EMPTY);
         self.tick_last.set(None);
+        self.chords.set(ChordList::EMPTY);
     }
 }
 

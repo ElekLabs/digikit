@@ -596,7 +596,8 @@ impl Register {
             if owner_pages.iter().filter(|p| p.page == page.page).count() > 1 {
                 return Err(err!("unique native page indexes required"));
             }
-            if page.flags & !3 != 0
+            // 1 overlay, 2 wide canvas, 4 playhead (services/machines native_page/page.rs)
+            if page.flags & !7 != 0
                 || (page.flags != 0 && page.version != 2)
                 || (page.flags & 1 != 0 && page.page != 0)
                 || (page.flags & 2 != 0 && page.page != 1)
@@ -979,7 +980,7 @@ impl Register {
                         knobs,
                     })
                 }
-                // a record of a generic kind (an LFO shape): another service owns it and `patchkit records --check` judges it; no field of the register is read from it
+                // a record of a generic kind (an LFO shape): another service owns it and `patchkit-tools records --problems` judges it; no field of the register is read from it
                 _ if dkheader::KINDS.iter().any(|k| {
                     dkheader::name_hash(k.2) == service && k.0 == kind && k.1 as usize == len
                 }) => {}
@@ -1161,9 +1162,14 @@ mod tests {
         r.native_pages[1].flags = 2;
         r.check().unwrap();
         assert_eq!(Register::parse(&r.encode()).unwrap(), r);
-        for flags in [3, 4] {
+        for flags in [3, 8] {
             r.native_pages[1].flags = flags;
             assert!(r.check().is_err());
+        }
+        // the playhead flag is free of the page index
+        for flags in [4, 6] {
+            r.native_pages[1].flags = flags;
+            r.check().unwrap();
         }
         r.native_pages[1].flags = 0;
         r.native_pages[0].flags = 2;

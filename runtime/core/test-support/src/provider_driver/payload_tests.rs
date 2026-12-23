@@ -51,6 +51,7 @@ impl Payloads<FakeCore> for Slow {
 
 #[test]
 fn a_payload_goes_through_the_part_table_with_its_body_on_the_first_call_only() {
+    let _lock = crate::contract::locked();
     let core = FakeCore::new();
     let started = RowBuilder::<Slow>::new("slow")
         .payloads()
@@ -71,4 +72,66 @@ fn a_payload_goes_through_the_part_table_with_its_body_on_the_first_call_only() 
         assert_eq!(slow.later_bodies, 2);
         assert_eq!(slow.retired, [4]);
     }
+}
+
+#[test]
+fn a_fresh_start_places_its_owner_at_the_same_device_addresses() {
+    let _lock = crate::contract::locked();
+    let range = || {
+        let core = FakeCore::new();
+        // another object placed first would move the owner; the same order gives the same range
+        let started = RowBuilder::<Slow>::new("slow").start(&core).unwrap();
+        let range = started.owner_range(&core);
+        started.stop(&core);
+        range
+    };
+    let (one, two) = (range(), range());
+    assert_eq!(one, two);
+    assert_eq!(
+        (one.end - one.start) as usize,
+        core::mem::size_of::<Slow>(),
+        "the owner object is the range"
+    );
+}
+
+#[test]
+#[should_panic(expected = "without the lock of the service statics")]
+fn a_service_start_without_the_lock_is_refused() {
+    let core = FakeCore::new();
+    let _ = start_boxed::<Slow>(&core);
+}
+
+/// An owner whose `Drop` converts its own address, as a service that unregisters itself would.
+struct Asks(std::rc::Rc<std::cell::Cell<u32>>);
+
+impl Provider<FakeCore> for Asks {
+    fn start_in(_: &FakeCore, slot: &mut core::mem::MaybeUninit<Asks>) -> Result<(), Status> {
+        slot.write(Asks(Default::default()));
+        Ok(())
+    }
+}
+
+impl Drop for Asks {
+    fn drop(&mut self) {
+        self.0
+            .set(dkrt_abi::dev_addr::DevAddr::of_ptr(self as *const Asks).get());
+    }
+}
+
+#[test]
+fn an_owner_box_runs_the_drop_of_the_owner_before_it_ends_the_placement() {
+    let _lock = crate::contract::locked();
+    let core = FakeCore::new();
+    let owner = start_boxed::<Asks>(&core).unwrap();
+    let seen = owner.0.clone();
+    let range = core
+        .addresses()
+        .range_of(&*owner as *const Asks as *const u8)
+        .unwrap();
+    core.within(|| drop(owner));
+    assert_eq!(
+        seen.get(),
+        range.start,
+        "the owner's Drop still had its address"
+    );
 }
