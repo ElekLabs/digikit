@@ -8,6 +8,7 @@
       "@digi/test-support": ["../../packages/test-support/src/index.ts"],
       "@digi/test-support/device": ["../../packages/test-support/src/device/index.ts"],
       "@digi/test-support/device/*": ["../../packages/test-support/src/device/*.ts"],
+      "@digi/test-support/device-needs": ["../../packages/test-support/src/device-needs.ts"],
       "@digi/test-support/commit-records": ["../../packages/test-support/src/commit-records.ts"],
       "@digi/control-client": ["../../packages/control-client/src/index.ts"],
       "@digi/control-client/daemon": ["../../packages/control-client/src/daemon/index.ts"],

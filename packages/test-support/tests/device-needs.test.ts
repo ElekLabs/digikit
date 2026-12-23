@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { deviceNeeds, parseNeeds } from '../src/device-needs.ts';
+
+const docs = [
+  { device: { short: 'dt2' }, capabilities: { dsp: 'sharc' } },
+  { device: { short: 'dn2' }, capabilities: { dsp: 'sharc' } },
+  { device: { short: 'st' }, capabilities: { dsp: 'none' } },
+];
+
+describe('parseNeeds', () => {
+  it('takes the smallest block and leaves defaults to the resolver', () => {
+    expect(parseNeeds({}, 'a.ts')).toEqual({});
+    expect(parseNeeds({ firmware: 'boot order' }, 'a.ts')).toEqual({ firmware: 'boot order' });
+  });
+
+  it.each([
+    [{ firmware: '  ' }, /deviceNeeds\.firmware/],
+    [{ firmware: 'x', extra: 1 }, /deviceNeeds\.extra is an unknown field/],
+    [{ firmware: 'x', dsp: 'full' }, /deviceNeeds\.dsp/],
+    [{ firmware: 'x', modules: [] }, /deviceNeeds\.modules must not be empty/],
+    [{ firmware: 'x', sources: 'a' }, /deviceNeeds\.sources must be a list/],
+    [{ firmware: 'x', patchSets: ['a', 'a'] }, /deviceNeeds\.patchSets must not repeat/],
+    [{ firmware: 'x', aliases: { a: 1 } }, /deviceNeeds\.aliases/],
+    [{ firmware: 'x', aliases: {} }, /deviceNeeds\.aliases must not be empty/],
+    [{ firmware: 'x', compiles: false }, /deviceNeeds\.compiles/],
+    [{ firmware: 'x', everyDevice: 'yes' }, /deviceNeeds\.everyDevice/],
+    [{ firmware: 'x', plusdrive: false }, /deviceNeeds\.plusdrive/],
+    [{ firmware: 'x', incidental: [{ module: 'a' }] }, /deviceNeeds\.incidental/],
+    [{ firmware: 'x', incidental: [] }, /deviceNeeds\.incidental/],
+    [{ firmware: 'x', devices: [] }, /deviceNeeds\.devices must not be empty/],
+    [{ firmware: 'x', devices: ['dt9'] }, /deviceNeeds\.devices must name only/],
+    [{ firmware: 'x', devices: { where: 'a' } }, /deviceNeeds\.devices selector/],
+    [{ firmware: 'x', devices: { where: 'a', is: 'b', contains: 'c' } }, /deviceNeeds\.devices selector/],
+    ['text', /argument/],
+  ])('refuses %j', (raw, message) => {
+    expect(() => parseNeeds(raw, 'a.ts')).toThrow(message);
+  });
+});
+
+describe('deviceNeeds devices', () => {
+  const env = {};
+  it('defaults to dt2 and dn2', () => {
+    expect(deviceNeeds({ firmware: 'x' }, { env }).resolvedDevices).toEqual(['dt2', 'dn2']);
+  });
+  it('takes a list as given', () => {
+    expect(deviceNeeds({ firmware: 'x', devices: ['st'] }, { env }).resolvedDevices).toEqual(['st']);
+  });
+  it("takes every known device for 'all'", () => {
+    expect(deviceNeeds({ firmware: 'x', devices: 'all' }, { env }).resolvedDevices).toEqual(['dt2', 'dn2', 'st']);
+  });
+  it('resolves a selector over the device files', () => {
+    const needs = deviceNeeds({ firmware: 'x', devices: { where: 'capabilities.dsp', is: 'sharc' } }, { env, docs });
+    expect(needs.resolvedDevices).toEqual(['dt2', 'dn2']);
+  });
+  it('reads the repository device files for a selector when it gets no documents', () => {
+    expect(() => deviceNeeds({ firmware: 'x', devices: { where: 'no.such.path', is: 'b' } }, { env })).toThrow(
+      /no devices\/\*\.toml has/,
+    );
+  });
+  it('narrows to DIGI_DEVICE, also to nothing', () => {
+    expect(deviceNeeds({ firmware: 'x' }, { env: { DIGI_DEVICE: 'dn2' } }).resolvedDevices).toEqual(['dn2']);
+    expect(deviceNeeds({ firmware: 'x', devices: ['dt2'] }, { env: { DIGI_DEVICE: 'dn2' } }).resolvedDevices).toEqual(
+      [],
+    );
+  });
+  it('refuses an unknown DIGI_DEVICE', () => {
+    expect(() => deviceNeeds({ firmware: 'x' }, { env: { DIGI_DEVICE: 'zz' } })).toThrow(/DIGI_DEVICE/);
+  });
+  it('freezes the result', () => {
+    const needs = deviceNeeds({ firmware: 'x', modules: ['a'] }, { env });
+    expect(Object.isFrozen(needs)).toBe(true);
+    expect(Object.isFrozen(needs.modules)).toBe(true);
+    expect(Object.isFrozen(needs.resolvedDevices)).toBe(true);
+  });
+});

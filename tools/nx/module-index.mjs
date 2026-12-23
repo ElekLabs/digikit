@@ -4,6 +4,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob } from 'node:path';
 import { read, isUploadable } from './module-manifests.mjs';
+import { records } from './device-records.mjs';
 
 /** The files of `matched` (a createNodesV2 file list) that are module manifests. Plugin fixtures under sdk/templates are no modules. */
 export const manifestFiles = (matched) =>
@@ -75,11 +76,10 @@ export const imageModulesOf = (workspaceRoot, byId) => {
  * The ids of the modules that get a `pack` target: the modules the gate packs (not patched-in core modules or static fixtures with several
  * ColdFire objects and no dkm_ symbols), the modules and alias sources of the records, and the modules a project's target depends on as `<id>:pack`.
  */
-export const packableModules = (byId, projectFiles) => {
+export const packableModules = (workspaceRoot, byId, projectFiles) => {
   const packable = new Set([...byId].filter(([, { manifest }]) => isUploadable(manifest)).map(([id]) => id));
-  for (const [, project] of projectFiles) {
-    const recs = project.metadata?.runtimeAcceptance ?? [];
-    for (const rec of recs) {
+  for (const [file, project] of projectFiles) {
+    for (const rec of records(join(workspaceRoot, dirname(file)))) {
       for (const id of rec.modules ?? []) packable.add(id);
       for (const source of Object.values(rec.aliases ?? {})) packable.add(source);
     }

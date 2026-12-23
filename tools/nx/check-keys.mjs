@@ -28,6 +28,8 @@ import { DEVICES, groupImporters, HARNESS_GROUPS, harnessGroupOf as harnessGroup
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
 import { moduleManifests, packDevices } from './module-manifests.mjs';
+import { hasNeeds, withoutNeeds } from './device-needs.mjs';
+import { records } from './device-records.mjs';
 import { notBuildFiles } from './not-build-inputs.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
@@ -97,9 +99,8 @@ same(
   new Set(testSourceGlobs('{projectRoot}')),
 );
 for (const [name, node] of Object.entries(nodes)) {
-  const records = node.data.metadata?.runtimeAcceptance ?? [];
   const project = node.data.root;
-  for (const record of records) {
+  for (const record of node.data.metadata?.runtimeAcceptance ?? []) {
     for (const file of record.files ?? []) {
       const test = join(project, file);
       const stem = file.replace(/^.*\//, '').replace(/\.device\.test\.ts$/, '');
@@ -145,20 +146,16 @@ const testFiles = execFileSync('git', ['ls-files', '*.device.test.ts'], { cwd: r
   .filter((f) => f && !f.endsWith('.manual.device.test.ts'));
 for (const file of testFiles) {
   let dir = file;
-  let project;
   for (;;) {
     dir = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '';
-    try {
-      project = JSON.parse(readFileSync(join(root, dir, 'project.json'), 'utf8'));
-      break;
-    } catch {
-      if (!dir) break;
-    }
+    if (existsSync(join(root, dir, 'project.json')) || !dir) break;
   }
   const rel = file.slice(dir.length + 1);
-  const declared = (project?.metadata?.runtimeAcceptance ?? []).find((rec) => rec.files?.includes(rel))?.devices;
+  const declared = records(join(root, dir)).find((rec) => rec.files?.includes(rel))?.devices;
   const declaredList = recordDevices(declared, root, file);
-  const source = readFileSync(join(root, file), 'utf8');
+  const text = readFileSync(join(root, file), 'utf8');
+  // the needs block names the devices too: what the source pins is what the test itself says
+  const source = hasNeeds(text) ? withoutNeeds(file, text) : text;
   const { pins, partial } = pinned(source, DEVICES);
   // a file whose source pins a device in only some tests, or several devices, is left on both (or lists several devices)
   const expected = pins.size === 1 && !partial ? [...pins] : undefined;

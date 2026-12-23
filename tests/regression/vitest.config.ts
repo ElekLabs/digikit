@@ -20,6 +20,7 @@ const alias = [
     find: /^@digi\/test-support\/commit-records$/,
     replacement: at('../../packages/test-support/src/commit-records.ts'),
   },
+  { find: /^@digi\/test-support\/device-needs$/, replacement: at('../../packages/test-support/src/device-needs.ts') },
   { find: /^@digi\/test-support\/device$/, replacement: at('../../packages/test-support/src/device/index.ts') },
   { find: /^@digi\/test-support\/device\/(.*)$/, replacement: `${at('../../packages/test-support/src/device')}/$1.ts` },
   { find: /^@digi\/test-support$/, replacement: at('../../packages/test-support/src/index.ts') },

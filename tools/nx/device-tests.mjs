@@ -9,7 +9,8 @@ import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/s
 import { buildKeyInputs, guardRuns } from './build-guard.mjs';
 import { packAliasesTarget } from './module-build.mjs';
 import { isProverFile, proverRuns } from './foundations.mjs';
-import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
+import { isUploadable, manifestClosure, packDevices, read } from './module-manifests.mjs';
+import { records } from './device-records.mjs';
 import {
   declaredArtifacts,
   serviceIds,
@@ -121,7 +122,7 @@ export const deviceParts = (
         // the patch sets the key holds (`*`: all of them): booting or reading another throws (declared-patch-sets.ts)
         DIGI_DECLARED_PATCH_SETS: declaredPatchSets(recs, opts, patchkitLive),
         DIGI_RECORD_PATCH_SETS: recordPatchSets(recs),
-        DIGI_DECLARED_RECORD: `the runtimeAcceptance record of ${root}/project.json for ${tests.join(', ')}`,
+        DIGI_DECLARED_RECORD: `the device tests ${tests.map((t) => `${root}/${t}`).join(', ')}`,
       },
     },
   };
@@ -638,6 +639,19 @@ export const testOnlyNodes = (
     }
     const aliasesTarget = packAliasesTarget(workspaceRoot, byId, recs);
     if (aliasesTarget) targets['pack-aliases'] = aliasesTarget;
-    nodes.push([file, { projects: { [root]: { name: config.name, root, tags: config.tags, targets } } }]);
+    nodes.push([
+      file,
+      {
+        projects: {
+          [root]: {
+            name: config.name,
+            root,
+            tags: config.tags,
+            targets,
+            ...(recs.length ? { metadata: { runtimeAcceptance: recs } } : {}),
+          },
+        },
+      },
+    ]);
   }
 };

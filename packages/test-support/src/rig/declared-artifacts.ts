@@ -1,6 +1,6 @@
 /**
  * The undeclared-artifact guard. A device test loads packs, service files and port files from dist/, and its Nx cache key holds only the ones its
- * `runtimeAcceptance` record names (tools/nx/device-test-keys.mjs: `packOutputs`, the port outputs). A test that loads another one would replay a cached
+ * needs block names (tools/nx/device-test-keys.mjs: `packOutputs`, the port outputs). A test that loads another one would replay a cached
  * result when that file changes. tools/nx/device-tests.mjs puts the declared list in `DIGI_DECLARED_ARTIFACTS` for the task (comma separated):
  *  - `pack:<leaf>`: the pack of a module (`dist/modules/<device>/<leaf>.*`, the leaf is the last part of the module id);
  *  - `port`, `port-test`: the port files of `dist/ports` and `dist/ports-test`;
@@ -27,10 +27,10 @@ export function requireDeclared(kind: ArtifactKind, name = '', env: NodeJS.Proce
   const where = env.DIGI_DECLARED_RECORD ?? 'the test project';
   const fix =
     kind === 'pack'
-      ? `add the module id ending in "${name}" to \`modules\` of the runtimeAcceptance record (or \`aliases\`) in ${where}`
+      ? `add the module id ending in "${name}" to \`modules\` of the needs block (or \`aliases\`) in ${where}`
       : kind === 'wasm'
-        ? `declare a pack in \`modules\` or \`aliases\` of the runtimeAcceptance record in ${where}, or use the module installer (the key then holds patchkit.wasm)`
-        : `add a service module to \`modules\` of the runtimeAcceptance record in ${where} (a port file is declared with a service)`;
+        ? `declare a pack in \`modules\` or \`aliases\` of the needs block in ${where}, or use the module installer (the key then holds patchkit.wasm)`
+        : `add a service module to \`modules\` of the needs block in ${where} (a port file is declared with a service)`;
   throw new Error(
     `undeclared artifact ${token}: this device test loads it, but its cache key does not hold it, so a stale result would replay when it changes. Fix: ${fix}.`,
   );
