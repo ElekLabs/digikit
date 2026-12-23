@@ -115,6 +115,24 @@ fn digits3(number: u32, out: &mut [u8; 3]) {
 
 /// `projects/<number>-<name>.dkp` for the firmware `slot` 0 to 127 (number 001 to 128).
 pub fn file_path(slot: u32, name: &[u8]) -> Path {
+    numbered_path(slot, name, b"")
+}
+
+/// The second file name of a slot, `projects/<number>-<name>.b.dkp`: the copy of a loaded file under the live stamp the load gave (the bridge). `.` is not in the stock name
+/// table, so no project name makes it.
+pub fn bridge_path(slot: u32, name: &[u8]) -> Path {
+    numbered_path(slot, name, BRIDGE)
+}
+
+/// Is `path` the second name of a slot (`.b.dkp`)?
+pub fn is_bridge(path: &[u8]) -> bool {
+    path.ends_with(b".b.dkp")
+}
+
+/// The infix of the second name, before the extension.
+const BRIDGE: &[u8] = b".b";
+
+fn numbered_path(slot: u32, name: &[u8], infix: &[u8]) -> Path {
     let mut p = Path::EMPTY;
     p.push(DIR);
     p.push(b"/");
@@ -125,6 +143,7 @@ pub fn file_path(slot: u32, name: &[u8]) -> Path {
     let mut c = [0u8; NAME_MAX];
     let n = clean(name, &mut c);
     p.push(&c[..n]);
+    p.push(infix);
     p.push(EXT);
     p
 }

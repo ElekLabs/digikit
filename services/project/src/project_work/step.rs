@@ -1,10 +1,11 @@
 //! `ProjectWork::step`: one step of the work in a pass.
 use super::{ProjectWork, Stage};
-use crate::current_project::CurrentProject;
+use crate::current_project::{CurrentProject, LIVE_MIRROR};
 use crate::dkp::Room;
 use crate::env::Env;
 use crate::project_work::job::StoreJob;
 use crate::project_work::outcome::Outcome;
+use crate::project_work::plan;
 use crate::project_work::queue::Work;
 use crate::project_work::writer::JobPoll;
 
@@ -73,8 +74,22 @@ impl ProjectWork {
             return;
         };
         if let Some((scan_for, slot)) = work.scan() {
+            if let Work::Save { since, .. } = work {
+                self.save_since = since;
+            }
             self.scan.begin(scan_for, slot);
             self.stage = Stage::Listing;
+        } else if let Work::Bridge(slot) = work {
+            self.run.begin();
+            plan::plan_bridge(
+                slot,
+                &current.view(),
+                (env.slot_record(slot), env.slot_record(LIVE_MIRROR)),
+                &mut self.run,
+            );
+            if !self.run.finished() {
+                self.stage = Stage::Running;
+            }
         } else if let Work::Leave { setter_value } = work {
             current.leave(env, job.lend(), setter_value);
         }

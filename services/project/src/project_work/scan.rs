@@ -1,6 +1,7 @@
 //! The scan of the store's `projects/` folder for the files of one slot, and the check of what it found. UI task only.
 use super::is_busy;
 use crate::bytes_equal::bytes_equal;
+use crate::current_project::LIVE_MIRROR;
 use crate::dkp::{self, Head, Ignore, Image, AREA};
 use crate::env::{Env, ListPoll, ListRow, SlotRecord};
 use crate::store_name::{self, Path, SLOTS};
@@ -76,7 +77,7 @@ enum ScanPhase {
 pub struct SlotScan {
     scan_for: ScanFor,
     slot: u32,
-    /// The firmware's record of `slot` when the scan began.
+    /// The firmware's record of `slot` when the scan began (a save: the live mirror's record).
     record: Option<SlotRecord>,
     phase: ScanPhase,
     /// Rows of the slot's own files.
@@ -184,7 +185,13 @@ impl SlotScan {
             {
                 return ScanStep::Waiting;
             }
-            self.record = env.slot_record(self.slot);
+            // a save is planned from the live project's record: the live stamp is the stamp the slot gets (finding 236 section 7) and the firmware's record of the slot still
+            // holds the stamp of before the save until the listing is refreshed, seconds later
+            self.record = if self.scan_for == ScanFor::Save {
+                env.slot_record(LIVE_MIRROR)
+            } else {
+                env.slot_record(self.slot)
+            };
             if self.scan_for == ScanFor::Paste {
                 // the project that was pasted over this slot: its name is what the other slots' files must share
                 match self.record {

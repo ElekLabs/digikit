@@ -30,7 +30,7 @@ pub use clock::{is_busy, RETRY_MS};
 pub use job::StoreJob;
 pub use outcome::Outcome;
 pub use pending::{HookRecord, Pending};
-pub use queue::{INDEX_RETRY_MS, REC_WAIT_MS};
+pub use queue::INDEX_RETRY_MS;
 pub use scan::ScanResult;
 pub use writer::{JobPoll, JobSpec, BUSY_RERUNS, IO_MORE};
 
@@ -59,6 +59,8 @@ pub struct ProjectWork {
     scan: SlotScan,
     run: TaskRun,
     clock: BusyClock,
+    /// The clock of the pass that took the hook record of the save being done (`save_exit_to_file_ms`).
+    save_since: u32,
 }
 
 impl ProjectWork {
@@ -69,6 +71,7 @@ impl ProjectWork {
             scan: SlotScan::new(),
             run: TaskRun::new(),
             clock: BusyClock::new(),
+            save_since: 0,
         }
     }
 

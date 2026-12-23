@@ -40,7 +40,6 @@ pub use project_browser::{
     PEEK_RETRY_MS, RAW_MAX,
 };
 pub use project_work::{
-    HookRecord, JobPoll, JobSpec, Pending, StoreJob, BUSY_RERUNS, INDEX_RETRY_MS, IO_MORE,
-    REC_WAIT_MS, RETRY_MS,
+    HookRecord, JobPoll, JobSpec, Pending, StoreJob, BUSY_RERUNS, INDEX_RETRY_MS, IO_MORE, RETRY_MS,
 };
 pub use record_part::{PartCall, PART_BEFORE_FREEZE, PART_INSTALLED};

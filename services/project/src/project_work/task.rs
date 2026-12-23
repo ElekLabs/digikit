@@ -159,6 +159,9 @@ impl Task {
         } = *self
         {
             let size = env.read(from.as_bytes(), &mut buffer.0);
+            if is_busy(size) {
+                return Prepared::Busy(size);
+            }
             if size < 0 || dkp::check(&buffer.0[..(size as usize).min(AREA)], env.device()).is_err()
             {
                 return Prepared::Skip;
@@ -185,6 +188,8 @@ pub struct SaveEnd {
     pub bytes: u32,
     /// Its write counter.
     pub counter: u32,
+    /// The clock of the pass that took the save's hook record: `log_end` reports the time from it (`save_exit_to_file_ms`).
+    pub since: u32,
 }
 
 /// Owns the tasks of one piece of work and where their run is: the planner fills it in place (`begin`, `push`), the tick prepares and posts the task at `at`. Reused for each piece
@@ -248,6 +253,12 @@ impl TaskRun {
     pub fn set_save_end(&mut self, end: SaveEnd) {
         self.save_end = Some(end);
     }
+    /// The save's hook record was taken at `since` (the start of `save_exit_to_file_ms`).
+    pub fn note_save_since(&mut self, since: u32) {
+        if let Some(end) = &mut self.save_end {
+            end.since = since;
+        }
+    }
 
     pub fn finished(&self) -> bool {
         self.at >= self.count
@@ -285,9 +296,10 @@ impl TaskRun {
     /// The run ended (all its tasks ran, or it was aborted): a save logs SAVED.
     pub fn log_end<E: Env + ?Sized>(&self, env: &mut E) {
         if let Some(end) = self.save_end {
+            let ms = env.now_ms().wrapping_sub(end.since);
             env.log(
                 logk::PROJECT_SAVED,
-                [end.slot, end.bytes, end.counter, self.result as u32, 0],
+                [end.slot, end.bytes, end.counter, self.result as u32, ms],
             );
         }
     }

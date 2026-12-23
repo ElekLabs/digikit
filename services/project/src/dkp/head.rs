@@ -29,7 +29,7 @@ pub enum Ignore {
     Store = 5,
     /// Not a file's reason: a stock save into the slot whose load failed was skipped (it has no image to write, and its files stay as they are).
     SaveSkipped = 6,
-    /// Not a file's reason: a stock save was dropped because the firmware's listing had no record of the slot within `REC_WAIT_MS`.
+    /// Not a file's reason: a stock save was dropped because the firmware's list had no record of the live project (slot 0x80); nothing is written and the slot's file stays the one that matches.
     SaveNoRecord = 7,
     /// Not a file's reason: the state of the old copy did not survive a reload of the service file (the bytes did not parse or hold a value the file checks refuse), so the project is unbound.
     CarryDropped = 8,

@@ -89,6 +89,42 @@ pub(crate) fn cases() -> Vec<Case> {
             act: |r| r.hook_save(12),
         },
         Case {
+            name: "save after a load, with the copy under the live stamp",
+            converges: false,
+            current: Some(12),
+            setup: || {
+                let mut r = Rig::new();
+                r.rec(12, b"SONG", 9);
+                put_file(&mut r, 12, b"SONG", 9, 3, b"old");
+                r.live(b"SONG", 0x4d);
+                r.load(12);
+                r.put(b"k", b"new");
+                // the stock save ended: the slot has the live stamp
+                r.rec(12, b"SONG", 0x4d);
+                r
+            },
+            act: |r| r.hook_save(12),
+        },
+        Case {
+            name: "save-as into another slot after a load",
+            converges: false,
+            current: Some(30),
+            setup: || {
+                let mut r = Rig::new();
+                r.rec(12, b"SONG", 9);
+                put_file(&mut r, 12, b"SONG", 9, 3, b"old");
+                r.live(b"SONG", 0x4d);
+                r.load(12);
+                r.put(b"k", b"new");
+                r.rec(30, b"SONG", 0x4d);
+                r
+            },
+            act: |r| {
+                r.hook_slot(30);
+                r.hook_save(30);
+            },
+        },
+        Case {
             name: "save-as into a reused slot",
             converges: false,
             current: Some(20),
@@ -108,7 +144,7 @@ pub(crate) fn cases() -> Vec<Case> {
         },
         Case {
             name: "rename of the current project",
-            converges: true,
+            converges: false,
             current: Some(12),
             setup: || {
                 let mut r = Rig::new();

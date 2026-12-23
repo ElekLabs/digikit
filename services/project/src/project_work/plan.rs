@@ -72,7 +72,7 @@ fn plan_load(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
         let Ok(head) = files[win].head else {
             return None;
         };
-        // the other usable files of the slot are superseded copies; a stock rename moves the file to the new name
+        // the other usable files of the slot with the record's stamp are superseded copies (the file keeps the name it has: a load matches the slot and the stamp, never the name)
         let mut at = 0;
         while at < files.len() {
             if at != win
@@ -88,19 +88,6 @@ fn plan_load(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
             at += 1;
         }
         run.set_data_after(slot, true);
-        let to = store_name::file_path(slot, &record.name);
-        if !bytes_equal(to.as_bytes(), files[win].path.as_bytes()) {
-            let mut superseded = [Path::EMPTY; 3];
-            superseded[0] = files[win].path;
-            run.push(Task::WriteLive(WriteLive {
-                to,
-                slot: slot as u8,
-                record,
-                counter: head.counter.wrapping_add(1),
-                superseded,
-                superseded_count: 1,
-            }));
-        }
         return Some(Plan {
             effect: Some(Effect::BindFile {
                 slot,
@@ -200,10 +187,7 @@ fn plan_save(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Optio
                 }
             } else {
                 // another stamp (the slot was cleared, deleted, formatted or overwritten and a new project saved), or no data left: the old file leaves the slot
-                run.push(Task::Archive {
-                    from: files[at].path,
-                    to: None,
-                });
+                run.push(retire(files[at].path));
             }
         }
         at += 1;
@@ -245,6 +229,7 @@ fn plan_save(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Optio
         slot,
         bytes,
         counter,
+        since: 0,
     });
     Some(Plan {
         effect: Some(Effect::AdoptForSave { slot }),
@@ -256,16 +241,63 @@ fn refused_left(files: &[SlotFile]) -> bool {
     files.iter().any(|file| file.head.is_err())
 }
 
+/// A file that leaves its slot: to the archive, except the second name of a slot (`.b.dkp`), which is only a copy of a file that is still there (or of one that goes to the archive
+/// with it) and is removed.
+fn retire(path: Path) -> Task {
+    if store_name::is_bridge(path.as_bytes()) {
+        Task::Delete { path }
+    } else {
+        Task::Archive {
+            from: path,
+            to: None,
+        }
+    }
+}
+
 /// Every usable file of the slot goes to the archive.
 fn archive_usable(files: &[SlotFile], run: &mut TaskRun) {
     let mut at = 0;
     while at < files.len() {
         if files[at].head.is_ok() {
-            run.push(Task::Archive {
-                from: files[at].path,
-                to: None,
-            });
+            run.push(retire(files[at].path));
         }
         at += 1;
     }
+}
+
+/// The bridge of a load (docs/design/digikit-project.md section 9, "Save order"): the project was loaded from `bound.file`, which still matches the slot's record (`slot_record`), and
+/// the load gave the project the live stamp in `live`, which no file carries. A copy of the file under that stamp, at the other of the slot's two names, matches the record as soon as
+/// the stock save of the slot ends, so a power cut between that save and our write finds the saved values and not none. The copy is read from the card: the image may hold puts since the
+/// load, which are not saved. Nothing is planned when the file is not the project's, the project has changed since, or the file carries the live stamp already (a repeat, or a save
+/// that wrote it).
+pub(crate) fn plan_bridge(
+    slot: u32,
+    bound: &BoundView,
+    (slot_record, live): (Option<SlotRecord>, Option<SlotRecord>),
+    run: &mut TaskRun,
+) {
+    let (Some(file), Some(slot_record), Some(live)) = (bound.file, slot_record, live) else {
+        return;
+    };
+    if bound.slot.as_i32() != slot as i32
+        || file.head.slot as u32 != slot
+        || file.head.stamp != slot_record.stamp
+        || file.head.stamp == live.stamp
+    {
+        return;
+    }
+    let record = SlotRecord {
+        name: slot_record.name,
+        stamp: live.stamp,
+    };
+    let mut to = store_name::file_path(slot, &record.name);
+    if bytes_equal(to.as_bytes(), file.path.as_bytes()) {
+        to = store_name::bridge_path(slot, &record.name);
+    }
+    run.push(Task::Copy {
+        from: file.path,
+        to,
+        slot: slot as u8,
+        record,
+    });
 }

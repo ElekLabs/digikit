@@ -189,6 +189,32 @@ fn the_part_is_asked_before_anything_waits_and_a_repeat_changes_nothing() {
 }
 
 #[test]
+fn the_snapshot_is_the_part_of_the_first_pass_after_the_save_hook_and_a_later_change_waits_for_the_next_save(
+) {
+    let mut r = Rig::new();
+    r.rec_live(12, b"SONG", 7);
+    let mut part = Part {
+        freeze: Some(b"\x01one".to_vec()),
+        ..Part::default()
+    };
+    r.p.part_register(TAG, 0, callback());
+    r.load_with(&mut part, 12);
+    r.hook_save(12);
+    // the pass that takes the hook's record makes the call due; the next tick fires it, with no wait for the firmware's list
+    r.tick(&mut part);
+    r.tick(&mut part);
+    assert_eq!(part.events, vec![PART_INSTALLED, PART_BEFORE_FREEZE]);
+    // the part changes after that pass: the file holds the snapshot
+    part.freeze = Some(b"\x01two".to_vec());
+    r.settle_with(&mut part);
+    assert_eq!(dkp::part(&r.stored(12, b"SONG"), TAG), b"\x01one");
+    // the next stock save takes the next snapshot
+    r.hook_save(12);
+    r.settle_with(&mut part);
+    assert_eq!(dkp::part(&r.stored(12, b"SONG"), TAG), b"\x01two");
+}
+
+#[test]
 fn a_file_with_no_change_by_the_part_is_written_as_it_was_before_parts_existed() {
     let mut r = Rig::new();
     r.rec(12, b"SONG", 7);

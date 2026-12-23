@@ -20,6 +20,7 @@ mod rename;
 mod repeat;
 mod rig;
 mod save;
+mod save_order;
 mod scope;
 mod settings;
 mod start;

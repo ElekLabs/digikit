@@ -17,6 +17,17 @@ project, and the table of the runtime's settings overlay. It owns no record kind
 `dk_project_settings` and `dk_project_read` (what the Project Manager shows), the record part calls `dk_project_part_register` (with the reserve), `bytes` and `splice` (one other service keeps opaque bytes of its own in the project: tag 3 and up, its version byte inside; `docs/design/digikit-project.md` section 9), and the settings overlay: the runtime's `dk_settings_get`, `put` and `remove` read and write the
 current project's data first (`sdk/sdk.toml`, `surface.toml`).
 
+### Save order
+
+A file of the card never holds an edit the user did not save (`docs/design/digikit-project.md` section 9, "Save order"). The hook at the save exit records only a successful save (D0.b nonzero). The first pass after it takes the part's snapshot
+and plans the write from the **live mirror's record** (slot `0x80`: name and the live stamp, which is the stamp the slot gets, finding 236 section 7), so nothing waits for the firmware's list, which refreshes seconds later. The write replaces the slot's file under the live stamp and removes the others
+of the same project in one job. A load takes the file whose slot and stamp both equal the slot's record; it never renames a file and never matches by name.
+
+After a load the project has a new live stamp that no file carries. The **bridge** (`plan_bridge`, work `Bridge`) copies the file the load read, read back from the card and not taken from the image, which may hold edits already, under that stamp to the other of the slot's two names
+(`<number>-<name>.dkp` and `<number>-<name>.b.dkp`). It runs once, in an idle pass after the load, never inside it, and only when a file was loaded. It matches the record as soon as the stock save of the slot ends, so a power cut between that save and our write finds the previous saved values. A second name
+that matches nothing is removed, never archived (`retire` in `plan.rs`). `PROJECT_SAVED` carries `save_exit_to_file_ms` as its fifth argument: the time from the pass that took the hook's record to the end of the write job (one tick later than the exit itself, listing and busy waits included).
+Extra card writes: one per load of a project with a file (the file's size), none per save.
+
 ### Limits
 
 128 slots (`store_name::SLOTS`); one image of 16 KiB (`dkp::AREA`); 9 archive copies of one name and stamp; at most 9 file operations in one piece of work;

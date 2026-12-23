@@ -6,9 +6,6 @@ use crate::dkp::Ignore;
 use crate::env::Env;
 use dkrt_sdk::logk;
 
-/// A save whose slot the firmware's list does not know yet waits this long (the list is refreshed after the save).
-pub const REC_WAIT_MS: u32 = 2000;
-
 /// One bit per slot 0 to 127 (byte `slot / 8`, bit `slot % 8`), the layout of the hooks' bitmaps.
 #[derive(Clone, Copy)]
 pub struct SlotSet([u8; 16]);
@@ -55,8 +52,10 @@ pub enum Work {
     Clear(u32),
     /// The slot was pasted over: its old files go to the archive and the source's file is copied to it.
     Paste(u32),
-    /// A stock save of the slot ended: write the image.
-    Save(u32),
+    /// A stock save of the slot ended: write the image. `since` is the time of the pass that took the hook's record (the clock of `save_exit_to_file_ms`).
+    Save { slot: u32, since: u32 },
+    /// The project of the slot was loaded from a file: copy the file under the live stamp the load gave (the bridge, `ProjectWork::plan_bridge`).
+    Bridge(u32),
     /// The slot became current: read its file.
     Load(u32),
     /// The setter got a value that is no slot (-1 or the live mirror): the project is left and none is current.
@@ -74,7 +73,7 @@ impl Work {
             Some((ScanFor::Clear, slot))
         } else if let Work::Paste(slot) = *self {
             Some((ScanFor::Paste, slot))
-        } else if let Work::Save(slot) = *self {
+        } else if let Work::Save { slot, .. } = *self {
             Some((ScanFor::Save, slot))
         } else if let Work::Load(slot) = *self {
             Some((ScanFor::Load, slot))
@@ -88,15 +87,17 @@ impl Work {
     }
 }
 
-/// What the hooks asked for and the tick has not started: the slot to load, the slot saved, the slots cleared and pasted over, and the clock of a save that waits for the firmware's record of its slot.
+/// What the hooks asked for and the tick has not started: the slot to load, the slot saved, the slots cleared and pasted over, and the bridge of the last load.
 /// `ProjectService::tick` (UI task) fills it from the hooks and takes the next [`Work`] when the stage is idle.
 pub struct WorkQueue {
     load: Option<u32>,
     save: Option<u32>,
+    /// When the pass took the record of the save that is queued (it stays through a busy store's retries).
+    save_since: u32,
     cleared: SlotSet,
     pasted: SlotSet,
-    /// A save that waits for the firmware's record of its slot: since when.
-    save_wait: Option<u32>,
+    /// The slot whose loaded file is to be copied under the new live stamp, once nothing else waits.
+    bridge: Option<u32>,
     /// The slot whose summary `dk_project_get` asked for: the latest request replaces an earlier one that was not started.
     peek: Option<u32>,
     /// The listing for the data bit: not started yet (zero: it starts when nothing else waits), started, or refused and waiting for its retry time.
@@ -121,31 +122,36 @@ impl WorkQueue {
         WorkQueue {
             load: None,
             save: None,
+            save_since: 0,
             cleared: SlotSet::new(),
             pasted: SlotSet::new(),
-            save_wait: None,
+            bridge: None,
             peek: None,
             index: IndexAsk::NotStarted,
             index_retry_at: 0,
         }
     }
 
-    /// Does nothing wait to start (and no save waits for the firmware's record)? A read for the Project Manager is no work a reload must wait for: it is not carried, and its `get`
+    /// Does nothing wait to start? A read for the Project Manager is no work a reload must wait for: it is not carried, and its `get`
     /// asks again.
     pub fn is_empty(&self) -> bool {
         self.load.is_none()
             && self.save.is_none()
             && self.cleared.is_empty()
             && self.pasted.is_empty()
-            && self.save_wait.is_none()
+            && self.bridge.is_none()
     }
 
-    /// Queue what the hooks recorded. A later setter call or save replaces an earlier one that was not started.
-    pub fn add(&mut self, records: &HookRecords) {
+    /// Queue what the hooks recorded at `now`. A later setter call or save replaces an earlier one that was not started.
+    pub fn add(&mut self, records: &HookRecords, now: u32) {
         if let Some(slot) = records.slot_set {
             self.load = Some(slot);
+            self.bridge = None;
         }
         if let Some(slot) = records.saved_slot {
+            if self.save.is_none() {
+                self.save_since = now;
+            }
             self.save = Some(slot);
         }
         self.cleared.merge(&records.cleared);
@@ -173,6 +179,12 @@ impl WorkQueue {
     /// Queue a load of `slot` (no hook asked for it).
     pub fn add_load(&mut self, slot: u32) {
         self.load = Some(slot);
+        self.bridge = None;
+    }
+
+    /// The load of `slot` bound its file: the bridge follows when nothing else waits.
+    pub fn add_bridge(&mut self, slot: u32) {
+        self.bridge = Some(slot);
     }
 
     /// The store refused the listing for the data bit at `now`: it is asked again after `INDEX_RETRY_MS`.
@@ -224,7 +236,11 @@ impl WorkQueue {
             if save > 127 {
                 self.save = None;
             } else if self.load.is_none() {
-                return self.next_save(env, save);
+                self.save = None;
+                return Some(Work::Save {
+                    slot: save,
+                    since: self.save_since,
+                });
             }
             // else: a load first, then the save
         }
@@ -237,6 +253,14 @@ impl WorkQueue {
                 return Some(Work::Leave { setter_value: load });
             }
             return Some(Work::Load(load));
+        }
+        // the copy under the live stamp of a load: right after the load, before the Project Manager's reads (it reads the store like a load)
+        if let Some(slot) = self.bridge {
+            if env.live_op() != 0 {
+                return None;
+            }
+            self.bridge = None;
+            return Some(Work::Bridge(slot));
         }
         // the Project Manager's reads wait for the work of the project; the listing for the data bit comes when nothing else is queued
         if let Some(slot) = self.peek {
@@ -259,26 +283,5 @@ impl WorkQueue {
             return Some(Work::Index);
         }
         None
-    }
-
-    /// The save of `slot`: the firmware's list is refreshed after the save, so wait for the record of the slot a little; after `REC_WAIT_MS` the save is dropped.
-    fn next_save<E: Env + ?Sized>(&mut self, env: &mut E, slot: u32) -> Option<Work> {
-        if env.slot_record(slot).is_none() {
-            let now = env.now_ms();
-            let since = *self.save_wait.get_or_insert(now);
-            if now.wrapping_sub(since) < REC_WAIT_MS {
-                return None;
-            }
-            self.save_wait = None;
-            self.save = None;
-            env.log(
-                logk::PROJECT_IGNORED,
-                [slot, Ignore::SaveNoRecord as u32, 0, 0, 0],
-            );
-            return None;
-        }
-        self.save_wait = None;
-        self.save = None;
-        Some(Work::Save(slot))
     }
 }
