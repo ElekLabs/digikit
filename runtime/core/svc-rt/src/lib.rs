@@ -18,7 +18,6 @@
 extern crate std;
 
 mod declare;
-mod hook_row;
 mod import_core;
 mod module_def;
 mod owner;
@@ -32,7 +31,6 @@ pub use dkrt_abi;
 pub use dkrt_abi::provider::Reentry;
 pub use dkrt_abi::site_frame::{Action, SiteFrame};
 pub use dkrt_sdk;
-pub use hook_row::{hook_words, HookRow, Need};
 pub use import_core::{sys, ImportCore};
 pub use module_def::{ModuleDef, TickFn};
 pub use owner::{Events, NoEvent, NoEvents, Outside, Owner, Post};

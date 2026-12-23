@@ -58,16 +58,14 @@ macro_rules! service {
     ($svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),* $(,)?], hooks = [$($hook:tt)*], fills = [$($fill:tt)*], patches = [$($patch:tt)*], exports = $exports:expr, tick = $tick:path $(,)?) => {
         $crate::service!(@provider $svc, $name, $kinds, parts = [$($part),*], hooks = [$($hook)*], fills = [$($fill)*], patches = [$($patch)*], exports = $exports, tick = Some($tick as $crate::TickFn));
     };
-    // the hooks as rows: `hooks = [..gen_hooks::HOOKS]` (`HOOKS: &[HookRow]`, written by `patchkit gen`)
+    // the hooks as a generated function: `hooks = [..gen_hooks::hook_words]` (`fn() -> [(u32, *const u8); N]`, written by `patchkit gen` from the `[[hook]]` entries of module.toml)
     (@provider $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
-     hooks = [.. $rows:path],
+     hooks = [.. $words:path],
      fills = [$(($slot:literal, $fill:path $(, $flk:ident $(= $flv:literal)?)?)),* $(,)?],
      patches = [$(($pname:literal, $plen:literal, $pfn:path $(, $pk:ident $(= $pv:literal)?)?)),* $(,)?],
      exports = $exports:expr, tick = $tick:expr) => {
-        // a const, so that the words are made at compile time like a literal list
-        const DK_SVC_HOOK_WORDS: [(u32, *const u8); $rows.len()] = $crate::hook_words::<{ $rows.len() }>($rows);
         $crate::service!(@provider_rows $svc, $name, $kinds, parts = [$($part),*],
-            hooks = (DK_SVC_HOOK_WORDS),
+            hooks = ($words()),
             fills = [$(($slot, $fill $(, $flk $(= $flv)?)?)),*],
             patches = [$(($pname, $plen, $pfn $(, $pk $(= $pv)?)?)),*],
             exports = $exports, tick = $tick);

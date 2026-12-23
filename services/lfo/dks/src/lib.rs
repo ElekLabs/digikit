@@ -17,6 +17,6 @@ dkrt_svc_rt::service!(
     "lfo",
     &KINDS_LFO,
     parts = [Records, Query],
-    hooks = [..gen_hooks::HOOKS],
+    hooks = [..gen_hooks::hook_words],
     fills = []
 );

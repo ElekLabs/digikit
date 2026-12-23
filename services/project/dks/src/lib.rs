@@ -17,7 +17,7 @@ dkrt_svc_rt::service!(
     "project",
     &[],
     parts = [Tick, State],
-    hooks = [..gen_hooks::HOOKS],
+    hooks = [..gen_hooks::hook_words],
     fills = [],
     exports = gen_exports::exports()
 );

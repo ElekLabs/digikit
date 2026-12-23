@@ -667,9 +667,8 @@ fn the_state_part_exports_and_imports_through_the_owner() {
     assert_eq!(out, [0]);
 }
 
-/// A file whose hooks are rows (`hooks = [..ROWS]`): every row is declared, whatever its need; `patchkit` resolves the need at pack time.
-mod rows {
-    use crate::{HookRow, Need};
+/// A file whose hooks come from a generated function (`hooks = [..words]`): every word is declared; `patchkit` resolves the filters at pack time.
+mod generated {
     use dkrt_abi::provider::{Provider, Status};
 
     pub struct S;
@@ -682,27 +681,28 @@ mod rows {
             Ok(())
         }
     }
-    pub extern "C" fn always() {}
-    pub extern "C" fn dn2_only() {}
-    pub extern "C" fn maybe() {}
-    pub const ROWS: &[HookRow] = &[
-        HookRow {
-            name: "cf.t.hook.always",
-            entry: always,
-            need: Need::Always,
-        },
-        HookRow {
-            name: "cf.t.hook.dn2_only",
-            entry: dn2_only,
-            need: Need::Devices(&["dn2"]),
-        },
-        HookRow {
-            name: "cf.t.hook.maybe",
-            entry: maybe,
-            need: Need::Optional,
-        },
-    ];
-    crate::service!(S, "rows", &[], parts = [], hooks = [..ROWS], fills = []);
+    pub extern "C" fn first() {}
+    pub extern "C" fn second() {}
+    pub fn words() -> [(u32, *const u8); 2] {
+        [
+            (
+                crate::name_hash("cf.t.hook.first"),
+                first as *const () as *const u8,
+            ),
+            (
+                crate::name_hash("cf.t.hook.second"),
+                second as *const () as *const u8,
+            ),
+        ]
+    }
+    crate::service!(
+        S,
+        "generated",
+        &[],
+        parts = [],
+        hooks = [..words],
+        fills = []
+    );
     pub unsafe fn declare() -> i32 {
         dkrt_test_support::address_map::AddressMap::new()
             .with_addresses(|| dk_svc_declare(core::ptr::null_mut()))
@@ -710,15 +710,10 @@ mod rows {
 }
 
 #[test]
-fn rows_declare_every_hook_with_the_hash_of_its_name() {
+fn a_generated_word_list_is_declared_like_a_literal_one() {
     use core::sync::atomic::Ordering::SeqCst;
     let _serial = serial();
     let before = stubs::COUNTS[0].load(SeqCst);
-    assert_eq!(unsafe { rows::declare() }, 0);
-    assert_eq!(stubs::COUNTS[0].load(SeqCst) - before, 3);
-    let words = hook_words::<3>(rows::ROWS);
-    assert_eq!(words[0].0, name_hash("cf.t.hook.always"));
-    assert_eq!(words[2].0, name_hash("cf.t.hook.maybe"));
-    assert_eq!(rows::ROWS[1].need, Need::Devices(&["dn2"]));
-    assert_eq!(rows::ROWS[2].need, Need::Optional);
+    assert_eq!(unsafe { generated::declare() }, 0);
+    assert_eq!(stubs::COUNTS[0].load(SeqCst) - before, 2);
 }

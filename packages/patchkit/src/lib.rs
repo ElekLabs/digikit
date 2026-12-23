@@ -38,6 +38,7 @@ pub use patchkit_firmware::{Error, Result};
 pub use patchkit_gen::budget_cli;
 pub use patchkit_gen::chaingen;
 pub use patchkit_gen::devgen;
+pub use patchkit_gen::exportgen;
 pub use patchkit_gen::hookgen;
 pub use patchkit_gen::modgen;
 pub use patchkit_module::dkm;
