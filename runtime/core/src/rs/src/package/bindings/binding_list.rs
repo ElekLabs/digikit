@@ -14,31 +14,38 @@ impl<'a> BindingList<'a> {
     }
 
     /// Copy the bindings whose source is of `kind` into `out`, starting at the `from`th of that kind: how many were copied (fewer than `out.len()` at the end). Each row says the module
-    /// that owns it and the layer that decided it.
+    /// that owns it and the layer that decided it. The work: each default binding up to the last one copied is read (at most one per module record times `MODULE_BINDINGS`), and only the
+    /// names of the rows copied are hashed.
     pub(crate) fn rows(&self, kind: SourceKind, from: usize, out: &mut [BindingRow]) -> usize {
-        let (mut seen, mut copied) = (0usize, 0usize);
-        self.directory.each(|owner, module| {
-            for b in module.defaults() {
-                if b.source.kind() != kind {
+        if out.is_empty() {
+            return 0;
+        }
+        let (mut skip, mut copied) = (from, 0);
+        for (owner, module) in self.directory.live() {
+            for entry in module.defaults() {
+                let source = entry.source();
+                if source.kind() != kind {
                     continue;
                 }
-                if seen >= from {
-                    if let Some(slot) = out.get_mut(copied) {
-                        *slot = BindingRow {
-                            source: b.source.code(),
-                            target: TargetId {
-                                module: module.module(),
-                                item: b.target,
-                            },
-                            owner,
-                            layer: layer::MODULE_DEFAULT,
-                        };
-                        copied += 1;
-                    }
+                if skip > 0 {
+                    skip -= 1;
+                    continue;
                 }
-                seen += 1;
+                out[copied] = BindingRow {
+                    source: source.code(),
+                    target: TargetId {
+                        module: module.module(),
+                        item: entry.target(),
+                    },
+                    owner,
+                    layer: layer::MODULE_DEFAULT,
+                };
+                copied += 1;
+                if copied == out.len() {
+                    return copied;
+                }
             }
-        });
+        }
         copied
     }
 }

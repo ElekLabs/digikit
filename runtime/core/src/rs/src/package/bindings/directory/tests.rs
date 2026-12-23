@@ -1,10 +1,16 @@
 use super::*;
 use crate::package::bindings::fixture::*;
 use crate::package::bindings::reason::{Reason, Refusal, Table};
-use dkrt_abi::binding::ActionInfo;
+use core::cell::RefCell;
+use dkrt_abi::binding::{ActionInfo, TargetId};
 use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::shortcuts::{MODULE_ACTIONS, MODULE_BINDINGS};
 use dkrt_test_support::FakeCore;
+
+/// `Directory::fire` over a cell that holds `d` for the call.
+fn fire(d: &RefCell<Directory>, core: &FakeCore, t: TargetId, index: u32, down: bool) -> i32 {
+    Directory::fire(d, core, t, index, down)
+}
 
 /// A module `id` loaded in record `rec` at its own base, with these actions and bindings, parsed as the loader parses it.
 fn module(
@@ -86,7 +92,7 @@ fn each_goes_over_the_live_modules_in_load_order_whatever_the_order_they_were_he
         d.publish(rec);
     }
     let mut seen = vec![];
-    d.each(|owner, _| seen.push(owner.id()));
+    seen.extend(d.live().map(|(owner, _)| owner.id()));
     assert_eq!(seen, [1, 3]);
 }
 
@@ -119,12 +125,16 @@ fn an_emptied_record_answers_nothing() {
     d.publish(0);
     let mut info = ActionInfo::EMPTY;
     assert_eq!(d.action(target(b"m", "a"), &mut info), E_NOT_FOUND);
-    assert_eq!(d.fire(&core, target(b"m", "a"), 0, true), E_NOT_FOUND);
-    d.each(|_, module| assert_eq!(module.defaults().count(), 0));
+    let d = RefCell::new(d);
+    assert_eq!(fire(&d, &core, target(b"m", "a"), 0, true), E_NOT_FOUND);
+    assert!(d
+        .borrow()
+        .live()
+        .all(|(_, module)| module.defaults().count() == 0));
     // it came once and went once; the module with no table changes nothing a reader sees
-    assert_eq!(d.revision(), 2);
-    d.withdraw(0);
-    assert_eq!(d.revision(), 2);
+    assert_eq!(d.borrow().revision(), 2);
+    d.borrow_mut().withdraw(0);
+    assert_eq!(d.borrow().revision(), 2);
 }
 
 #[test]
@@ -167,8 +177,7 @@ fn every_module_record_can_hold_a_module_with_full_tables() {
         d.hold(rec, view).unwrap();
         d.publish(rec);
     }
-    let mut rows = 0;
-    d.each(|_, module| rows += module.defaults().count());
+    let rows: usize = d.live().map(|(_, module)| module.defaults().count()).sum();
     assert_eq!(rows, PROVIDER_BASE * MODULE_BINDINGS as usize);
     let mut info = ActionInfo::EMPTY;
     let last = target(&[b'm', PROVIDER_BASE as u8 - 1], "a15");
@@ -180,8 +189,9 @@ fn fire_runs_on_for_a_press_and_off_for_a_release_as_the_module_that_owns_it() {
     let (core, mut d) = two();
     d.publish(0);
     let t = target(b"mod/one", "open");
-    assert_eq!(d.fire(&core, t, 3, true), OK);
-    assert_eq!(d.fire(&core, t, 3, false), OK);
+    let d = RefCell::new(d);
+    assert_eq!(fire(&d, &core, t, 3, true), OK);
+    assert_eq!(fire(&d, &core, t, 3, false), OK);
     // (owner, function, argument, index) of each call the core was asked to make
     assert_eq!(
         *core.module_calls.borrow(),
@@ -198,12 +208,13 @@ fn fire_on_a_target_that_is_gone_or_unknown_runs_nothing() {
     d.publish(0);
     d.publish(1);
     d.withdraw(1);
+    let d = RefCell::new(d);
     assert_eq!(
-        d.fire(&core, target(b"mod/two", "solo"), 0, true),
+        fire(&d, &core, target(b"mod/two", "solo"), 0, true),
         E_NOT_FOUND
     );
     assert_eq!(
-        d.fire(&core, target(b"mod/one", "ghost"), 0, true),
+        fire(&d, &core, target(b"mod/one", "ghost"), 0, true),
         E_NOT_FOUND
     );
     assert!(core.module_calls.borrow().is_empty());
@@ -219,6 +230,19 @@ fn an_action_with_no_off_does_nothing_on_a_release_and_is_not_an_error() {
     };
     d.hold(0, module(&core, 0, b"m", &[one], &[])).unwrap();
     d.publish(0);
-    assert_eq!(d.fire(&core, target(b"m", "go"), 0, false), OK);
+    let d = RefCell::new(d);
+    assert_eq!(fire(&d, &core, target(b"m", "go"), 0, false), OK);
+    assert!(core.module_calls.borrow().is_empty());
+}
+
+#[test]
+fn a_call_resolved_before_its_module_was_reloaded_runs_nothing() {
+    let (core, mut d) = two();
+    d.publish(0);
+    let t = target(b"mod/one", "open");
+    let call = d.resolve(&core, t, true).unwrap().unwrap();
+    // another file goes into the record before the call runs
+    core.load_module(1, b"mod/next");
+    assert_eq!(call.call(&core, 0), E_NOT_FOUND);
     assert!(core.module_calls.borrow().is_empty());
 }

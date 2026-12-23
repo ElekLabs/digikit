@@ -66,7 +66,7 @@ impl ModuleBindings {
             BINDING_DEF_BYTES,
         )?;
         for i in 0..u32::from(view.bindings.count) {
-            let target = view.binding_at(i)?.target;
+            let target = view.binding_at(i)?.target();
             if view.action(target).is_none() {
                 return Err(Refusal::of(Table::Bindings, Some(i), Reason::BadId));
             }

@@ -262,7 +262,7 @@ impl CoreApi for RealCore {
         from: u32,
         out: &mut [dkrt_abi::binding::BindingRow],
     ) -> Result<usize, i32> {
-        Ok(crate::package::bindings::rows(kind, from, out))
+        crate::package::bindings::rows(kind, from, out)
     }
     fn action(
         &self,

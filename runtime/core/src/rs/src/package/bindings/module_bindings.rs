@@ -8,6 +8,7 @@ mod parse;
 
 use super::module_memory::ModuleMemory;
 use super::source::Source;
+use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, ModuleId};
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 
@@ -22,11 +23,21 @@ pub(crate) struct Action {
     pub(crate) arg: u32,
 }
 
-/// One default binding: the action of the same module it controls, and what controls it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct DefaultBinding {
-    pub(crate) target: ItemId,
-    pub(crate) source: Source,
+/// One default binding as read from the image: what controls, and the id of the action of the same module it controls, hashed only when asked for.
+pub(crate) struct BindingEntry {
+    name: [u8; entries::NAME_MAX],
+    len: usize,
+    source: Source,
+}
+
+impl BindingEntry {
+    pub(crate) fn source(&self) -> Source {
+        self.source
+    }
+
+    pub(crate) fn target(&self) -> ItemId {
+        ItemId(name_hash_bytes(&self.name[..self.len]))
+    }
 }
 
 /// Where a table is: the address of its first entry, the stride (the `size` of the first entry) and the count. A count of 0 is no table.
@@ -65,7 +76,7 @@ impl ModuleBindings {
     }
 
     /// The default bindings, in table order, each read from the image.
-    pub(crate) fn defaults(&self) -> impl Iterator<Item = DefaultBinding> + '_ {
+    pub(crate) fn defaults(&self) -> impl Iterator<Item = BindingEntry> + '_ {
         (0..u32::from(self.bindings.count)).filter_map(|i| self.binding_at(i).ok())
     }
 

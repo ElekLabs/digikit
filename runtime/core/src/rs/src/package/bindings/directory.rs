@@ -8,11 +8,12 @@
 //! reader sees changes.
 //!
 //! A view reads the module's image, so nothing may read it after `withdraw`. Two owners keep that: the loader withdraws a module's record before it frees the record's block
-//! (`fail` and `release_record`), and the directory is reached only in the masked section of `bindings::with`, so a read that started ends before `withdraw` runs.
-//! `fire` copies the callback out of the view in that section and runs it after.
+//! (`fail` and `release_record`), and the directory is the UI task's alone (`bindings`), so no read is under way when `withdraw` runs.
+//! `fire` copies the callback out of the view, with the load generation of its module, lets the directory go and runs it.
 
 use super::module_bindings::{Action, ModuleBindings};
 use super::reason::{Reason, Refusal, Table};
+use core::cell::RefCell;
 use dkrt_abi::binding::{ActionInfo, TargetId};
 use dkrt_abi::core_api::{CoreApi, ModuleFn};
 use dkrt_abi::module_callback::ModuleCallback;
@@ -25,28 +26,6 @@ pub(crate) struct Directory {
     held: [Option<ModuleBindings>; PROVIDER_BASE],
     live: [bool; PROVIDER_BASE],
     revision: u32,
-}
-
-/// What `fire` runs: the callback of an action, copied out so that nothing of the directory is borrowed while module code runs.
-#[derive(Clone, Copy)]
-pub(crate) struct Call {
-    owner: ModuleOwner,
-    function: u32,
-    arg: u32,
-}
-
-impl Call {
-    /// Run the callback as its module, with `index`. Task context only: the core enters module code.
-    pub(crate) fn run<C: CoreApi>(&self, core: &C, index: u32) -> i32 {
-        // SAFETY: `function` is an even address inside the image of the module `owner`, which `parse` checked and which the directory published while the module is loaded: `resolve` found it live.
-        let f: ModuleFn = unsafe { dkrt_abi::dev_fn!(self.function) };
-        // SAFETY: `f` is code of the module `owner`, loaded when `resolve` copied it, and `arg` is what the module gave.
-        match unsafe { ModuleCallback::of(core, self.owner.id(), f, self.arg as usize as *mut u8) }
-        {
-            Some(callback) => callback.call(core, index),
-            None => E_FORMAT,
-        }
-    }
 }
 
 impl Directory {
@@ -101,19 +80,12 @@ impl Directory {
     }
 
     /// The live records with their views, in load order (the order of the records).
-    fn live(&self) -> impl Iterator<Item = (ModuleOwner, &ModuleBindings)> {
+    pub(super) fn live(&self) -> impl Iterator<Item = (ModuleOwner, &ModuleBindings)> {
         self.held
             .iter()
             .enumerate()
             .filter(|(rec, _)| self.live[*rec])
             .filter_map(|(rec, held)| Some((ModuleOwner::of_record(rec)?, held.as_ref()?)))
-    }
-
-    /// Each live module's view, in load order.
-    pub(crate) fn each(&self, mut f: impl FnMut(ModuleOwner, &ModuleBindings)) {
-        for (owner, held) in self.live() {
-            f(owner, held);
-        }
     }
 
     /// The live action `target` names, read from its module's image, with the record the module is loaded in.
@@ -136,28 +108,40 @@ impl Directory {
         }
     }
 
-    /// The callback a press (`down`) or a release of `target` runs: `Ok(None)` when the action has nothing for that edge, `E_NOT_FOUND` when the module is gone or does not declare it.
-    pub(crate) fn resolve(&self, target: TargetId, down: bool) -> Result<Option<Call>, i32> {
+    /// The callback a press (`down`) or a release of `target` runs, holding the load generation its module has now, so that another file in the record never runs it.
+    /// `Ok(None)` when the action has nothing for that edge, `E_NOT_FOUND` when the module is gone or does not declare it.
+    pub(crate) fn resolve<C: CoreApi>(
+        &self,
+        core: &C,
+        target: TargetId,
+        down: bool,
+    ) -> Result<Option<ModuleCallback>, i32> {
         let (owner, a) = self.find(target).ok_or(E_NOT_FOUND)?;
         let function = if down { a.on } else { a.off };
-        Ok((function != 0).then_some(Call {
-            owner,
-            function,
-            arg: a.arg,
-        }))
+        if function == 0 {
+            return Ok(None);
+        }
+        // SAFETY: `function` is an even address inside the image of the module `owner`, which `parse` checked and which the directory published while the module is loaded.
+        let f: ModuleFn = unsafe { dkrt_abi::dev_fn!(function) };
+        // SAFETY: `f` is code of the module `owner`, which is loaded, and `arg` is what the module gave.
+        unsafe { ModuleCallback::of(core, owner.id(), f, a.arg as usize as *mut u8) }
+            .map(Some)
+            .ok_or(E_FORMAT)
     }
 
     /// Run the action `target` names as its module: a press (`down`) runs its `on`, a release its `off`, each with `index` (for a key group, the place of the key). `OK` also when the
-    /// action has nothing for this edge. `E_NOT_FOUND` runs nothing. The directory is released before the module runs. Task context only.
+    /// action has nothing for this edge. `E_NOT_FOUND` runs nothing. The directory is let go before the module runs, so the module may ask it. UI task only.
     pub(crate) fn fire<C: CoreApi>(
-        &self,
+        directory: &RefCell<Directory>,
         core: &C,
         target: TargetId,
         index: u32,
         down: bool,
     ) -> i32 {
-        match self.resolve(target, down) {
-            Ok(Some(call)) => call.run(core, index),
+        // its own statement: the borrow ends here
+        let call = directory.borrow().resolve(core, target, down);
+        match call {
+            Ok(Some(callback)) => callback.call(core, index),
             Ok(None) => OK,
             Err(status) => status,
         }

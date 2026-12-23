@@ -18,7 +18,7 @@ fn target(module: usize, id: &str) -> TargetId {
 
 fn rows(kind: u8) -> Vec<BindingRow> {
     let mut out = [BindingRow::EMPTY; 16];
-    let n = bindings::rows(kind, 0, &mut out);
+    let n = bindings::rows(kind, 0, &mut out).unwrap();
     out[..n].to_vec()
 }
 

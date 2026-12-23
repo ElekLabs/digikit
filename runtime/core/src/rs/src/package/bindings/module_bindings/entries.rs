@@ -1,7 +1,7 @@
 //! The checked read of one entry of a module's tables: `parse` reads every entry with it, and the accessors of `ModuleBindings` read the same way again. An entry that does not pass is
 //! a `Refusal` to the parse and no entry to an accessor.
 
-use super::{Action, DefaultBinding, ModuleBindings, TableAt};
+use super::{Action, BindingEntry, ModuleBindings, TableAt};
 use crate::package::bindings::reason::{Reason, Refusal, Table};
 use crate::package::bindings::source::Source;
 use dkheader::name_hash_bytes;
@@ -14,7 +14,7 @@ use dkrt_sdk::shortcuts::{
 };
 
 /// The most characters of an action's id or of the action a binding names (patchkit refuses a longer one).
-const NAME_MAX: usize = 64;
+pub(super) const NAME_MAX: usize = 64;
 
 impl TableAt {
     /// The address of entry `i` (under `count`: the parse checked that the entries lie inside the image).
@@ -76,11 +76,11 @@ impl ModuleBindings {
         })
     }
 
-    pub(super) fn binding_at(&self, i: u32) -> Result<DefaultBinding, Refusal> {
+    pub(super) fn binding_at(&self, i: u32) -> Result<BindingEntry, Refusal> {
         let (at, size) = (self.bindings.entry(i), self.bindings.stride);
         let bad = |reason| Refusal::of(Table::Bindings, Some(i), reason);
         let outside = bad(Reason::OutsideImage);
-        let target = ItemId(self.name(at, size, BINDING_DEF_TARGET, outside)?);
+        let (name, len) = self.string(at, size, BINDING_DEF_TARGET, outside)?;
         // the kind is the first byte of its word, and the four bytes of the code follow it at the key's offsets
         let kind = (self.field(at, size, BINDING_DEF_SOURCE, outside)? >> 24) as u8;
         let half = |field: u32| self.memory.half(at + field).ok_or(outside);
@@ -100,8 +100,9 @@ impl ModuleBindings {
             }
             _ => return Err(bad(Reason::UnknownSource)),
         };
-        Ok(DefaultBinding {
-            target,
+        Ok(BindingEntry {
+            name,
+            len,
             source: Source::new(SourceKind(kind), code),
         })
     }
@@ -115,11 +116,23 @@ impl ModuleBindings {
         }
     }
 
-    /// The hash of the NUL terminated name that the pointer at `field` points to; a null pointer, an unended or outside string are refused.
-    fn name(&self, at: u32, size: u32, field: u32, bad: Refusal) -> Result<u32, Refusal> {
+    /// The NUL terminated name that the pointer at `field` points to, and its length; a null pointer, an unended or outside string are refused.
+    fn string(
+        &self,
+        at: u32,
+        size: u32,
+        field: u32,
+        bad: Refusal,
+    ) -> Result<([u8; NAME_MAX], usize), Refusal> {
         let ptr = self.field(at, size, field, bad)?;
         let mut name = [0u8; NAME_MAX];
         let n = self.memory.text(ptr, &mut name).ok_or(bad)?;
+        Ok((name, n))
+    }
+
+    /// The hash of that name.
+    fn name(&self, at: u32, size: u32, field: u32, bad: Refusal) -> Result<u32, Refusal> {
+        let (name, n) = self.string(at, size, field, bad)?;
         Ok(name_hash_bytes(&name[..n]))
     }
 

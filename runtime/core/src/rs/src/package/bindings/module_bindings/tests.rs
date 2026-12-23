@@ -39,13 +39,13 @@ fn a_good_table_is_read_whole_with_its_ids_labels_scopes_callbacks_and_sources()
     assert_eq!(a[1].scope, 0);
     let d: Vec<_> = m.defaults().collect();
     assert_eq!(d.len(), 2);
-    assert_eq!(d[0].target, ItemId(name_hash("show")));
+    assert_eq!(d[0].target(), ItemId(name_hash("show")));
     assert_eq!(
-        (d[0].source.kind(), d[0].source.code()),
+        (d[0].source().kind(), d[0].source().code()),
         (SourceKind::KEY, [0, 16, 0, 22])
     );
     assert_eq!(
-        (d[1].source.kind(), d[1].source.code()),
+        (d[1].source().kind(), d[1].source().code()),
         (SourceKind::CC, [0, 20, 0, 0])
     );
 }

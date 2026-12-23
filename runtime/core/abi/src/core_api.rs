@@ -186,6 +186,7 @@ pub trait CoreApi: crate::mem::FwMem {
     // ---- the directory and the binding list of the system package (docs/plans/extensible-architecture.md 4.4) ---------------------------
     // What the loaded modules offer and what controls it by default, read by an input service. The core holds the published values and never calls a service: a service asks, keeps what it
     // derives under the revision and asks again when the revision has moved. Nothing here hands out a pointer into a module.
+    // All four are UI task only: the directory belongs to that task and masks no interrupt. A call from another task is refused (`E_CONTEXT`; the revision reads 0) and nothing runs.
     /// A number that moves whenever a module's actions and bindings were published or withdrawn: a counter read, no work.
     fn bindings_revision(&self) -> u32;
     /// Copy the bindings whose source is of `kind` (`dkrt_sdk::shortcuts::binding_source`) into `out`, starting at the `from`th of that kind, in module load order, each with the layer that
@@ -200,7 +201,7 @@ pub trait CoreApi: crate::mem::FwMem {
     fn action(&self, target: crate::binding::TargetId, out: &mut crate::binding::ActionInfo)
         -> i32;
     /// Run the action of `target` as its module: its `on` when `down`, else its `off`, with `index`. `OK`, also when it has nothing to run for that edge; `E_NOT_FOUND` (nothing runs) when
-    /// the module is gone or no longer declares it. Task context only.
+    /// the module is gone, no longer declares it or was loaded anew. UI task only.
     fn fire(&self, target: crate::binding::TargetId, index: u32, down: bool) -> i32;
 
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
