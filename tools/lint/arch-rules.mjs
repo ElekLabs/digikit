@@ -52,7 +52,7 @@ const inTracked = (cases) => {
   return cases.filter((c) => files.has(c.key.slice(0, c.key.lastIndexOf(': '))));
 };
 
-/** The cases of the ast-grep rules, `only` limiting the files. Each is `{ key: 'file: rule', line, message }`. */
+/** The cases of the ast-grep rules, `only` limiting the files. Each is `{ key: 'file: rule', line, message, note }` (message and note are the rule's own). */
 export const astGrepCases = (only = []) => {
   const done = run('ast-grep', ['scan', '-c', SGCONFIG, '--json=stream', ...only]);
   // ast-grep exits 1 when a rule matches; a run that wrote nothing and failed is a broken rule
@@ -65,7 +65,7 @@ export const astGrepCases = (only = []) => {
       .map((l) => JSON.parse(l))
       // an `ast-grep-ignore` of a rule of another config (tools/lint/rules) is no rule of this one: its owner reports it when unused
       .filter((m) => m.ruleId !== 'unused-suppression')
-      .map((m) => ({ key: `${m.file}: ${m.ruleId}`, line: m.range.start.line + 1, message: m.message })),
+      .map((m) => ({ key: `${m.file}: ${m.ruleId}`, line: m.range.start.line + 1, message: m.message, note: m.note })),
   );
 };
 
@@ -151,18 +151,35 @@ export const writeRefusals = (found, was, introduced = new Set()) => {
   return rulesAbove(Object.fromEntries(knownIn(now, introduced).map((r) => [r, now[r]])), before);
 };
 
-/** The pre-commit form: per rule, the cases in the given files against what the baseline holds for those same files (a split keeps the sum). */
+/** What to tell about the cases of one rule: `file:line` of each, then the rule's own message and note (once), so a rejected commit says what is wrong and what to do. */
+export const explainCases = (cases) => {
+  const lines = cases.map((c) => `    ${fileOf(c.key)}:${c.line}`);
+  const first = cases.find((c) => c.message);
+  if (first?.message) lines.push(`  ${first.message}`);
+  if (first?.note) lines.push(`  ${first.note.trim().split('\n').join('\n  ')}`);
+  return lines;
+};
+
+/** The pre-commit form: per rule, the cases in the given files against what the baseline holds for those same files (a split keeps the sum). Each problem names the new cases and the rule's message. */
 export const caseProblems = (cases, allowed, files) => {
   const inFiles = (key) => files.includes(fileOf(key));
   const now = ruleTotals(tally(cases.map((c) => c.key)), inFiles);
   const have = ruleTotals(allowed, inFiles);
-  return rulesAbove(now, have).map(
-    (r) =>
-      `${r}: ${now[r]} cases in these files, the baseline allows ${have[r] ?? 0} (${cases
-        .filter((c) => ruleOf(c.key) === r)
-        .map((c) => `${fileOf(c.key)}:${c.line}`)
-        .join(', ')})`,
+  return rulesAbove(now, have).map((r) =>
+    [
+      `${r}: ${now[r]} cases in these files, the baseline allows ${have[r] ?? 0}:`,
+      ...explainCases(cases.filter((c) => ruleOf(c.key) === r)),
+    ].join('\n'),
   );
+};
+
+/** The whole-run form: for each rule above its baseline, the cases in the files that hold more of it than the baseline allows that file, with the rule's message. */
+export const overCases = (cases, allowed) => {
+  const now = tally(cases.map((c) => c.key));
+  const over = new Set(rulesAbove(ruleTotals(now), ruleTotals(allowed)));
+  return [...over]
+    .map((r) => explainCases(cases.filter((c) => ruleOf(c.key) === r && now[c.key] > (allowed[c.key] ?? 0))).join('\n'))
+    .filter(Boolean);
 };
 
 /** The ids of the ast-grep rules whose file is not at the merge-base: this change introduces them. */
@@ -206,6 +223,7 @@ const main = (argv) => {
     ...crateProblems(),
     ...ratchetProblems(now, baseline(), text === undefined ? undefined : JSON.parse(text).cases, introducedRules()),
   ];
+  problems.push(...overCases(cases, baseline()));
   const test = run('ast-grep', ['test', '-c', SGCONFIG]);
   if (test.status !== 0)
     problems.push(

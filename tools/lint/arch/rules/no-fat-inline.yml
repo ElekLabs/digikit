@@ -6,7 +6,7 @@
 id: no-fat-inline
 language: C
 severity: error
-message: 'Generic code lives once in the system package: move this function body into the ui-components part (runtime/apps/ui-components) and call it through the import (docs/design/design-system.md, UI layers). Only a one-statement constructor or accessor stays inline.'
+message: 'Generic code lives once in the system package: move this function body into the ui-components part (runtime/apps/ui-components) and call it through the import (docs/design/design-system.md, UI layers). Only a one-statement constructor or accessor (a return or an expression) stays in the header.'
 files:
   - 'sdk/include/dk/ui/**/*.h'
   - 'sdk/include/dk/sample/**/*.h'

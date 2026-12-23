@@ -40,4 +40,12 @@ describe('the architecture ratchet decides per rule', () => {
     ];
     expect(caseProblems(cases, was, ['a/big.rs', 'a/big/one.rs'])).toEqual([]);
   });
+
+  it("names each new case and the rule's own message and note", () => {
+    const cases = [{ key: 'a/new.h: rule-x', line: 3, message: 'Move it to the package.', note: 'See the design.' }];
+    const [problem] = caseProblems(cases, {}, ['a/new.h']);
+    expect(problem).toContain('a/new.h:3');
+    expect(problem).toContain('Move it to the package.');
+    expect(problem).toContain('See the design.');
+  });
 });
