@@ -113,6 +113,15 @@ export function budget(work, override) {
   return { budget: b, tasks, nxTasks, workers, threads, jobs };
 }
 
+// Nx tasks of one launcher run when `runs` outermost launcher runs are alive on the machine (this one included): the budget's
+// nxTasks divided by them, at least NX_TASK_FLOOR. Every run used to start the whole budget (24) whatever else ran; ten gates
+// at once put 240 tasks on 12 cores. The floor is two per device run the gate starts at once: device tasks hold an Nx task
+// slot while they wait for an emulator slot, so with fewer than DEVICE_RUNS_AT_ONCE waiting ones would fill every slot and
+// block the lint, unit and build tasks behind them; the other half of the floor is for those. Never above the total.
+export const NX_TASK_FLOOR = 2 * DEVICE_RUNS_AT_ONCE;
+export const nxTaskShare = (total, runs, floor = NX_TASK_FLOOR) =>
+  Math.min(total, Math.max(floor, Math.floor(total / Math.max(1, runs))));
+
 // Cores that all emulators together may use at most. With 12 performance cores and three heavy runs the machine had no idle time
 // and unit tests hit their 5 s limit in about 5% of runs (1-2% before), so emulators keep to 8 and the rest of the work (cargo jobs,
 // Nx tasks, script jobs) keeps the full budget.
@@ -156,20 +165,20 @@ export function startAtOnce({ sharc = 0, zero = 0 }, cores, slots) {
   return { sharc: coupled, zero: lean };
 }
 
+// Whether a process lives (EPERM: it lives, owned by another user). The one liveness test of the sidecar counts.
+export function pidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
 // Heavy runs of other sessions hold benchlock slots (tools/devtools/benchlock.py: sidecars `<lock>.d/<pid>.<n>.json`). Counts the
 // holders whose process lives; `alive` is a test seam. Read once at a launcher's start, never reserved: a count that is a
 // moment old only makes the share a little large or small.
-export function benchHolders(
-  dir,
-  alive = (pid) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (error) {
-      return error.code === 'EPERM';
-    }
-  },
-) {
+export function benchHolders(dir, alive = pidAlive) {
   let names;
   try {
     names = readdirSync(dir).filter((name) => name.endsWith('.json'));
