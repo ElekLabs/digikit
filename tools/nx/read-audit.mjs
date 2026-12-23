@@ -83,19 +83,20 @@ const PROXIES = [
     category: 'proxy:images',
     kinds: ['reads'],
     // The patched images. `patchkit:device-images` (tools/nx/device-images.mjs) runs `patchkit apply` per image job and writes one line per job with the
-    // sha256 of the image, the plan and the address map, to dist/bytes/images.sha256 (all devices) and to dist/bytes/images-<device>.sha256 (the lines of
-    // that device, from the same `lines`). dist/bytes/images/<device>/ holds the files those hashes are of (`<id>.syx`, `.plan.json`, `.addrmap.json`,
+    // sha256 of the image, the plan and the address map, to dist/bytes/images-<device>.sha256 (the lines of
+    // that device; `device-images--<device>` per device, and `device-images` merges them into dist/bytes/images.sha256). dist/bytes/images/<device>/ holds the files those hashes are of (`<id>.syx`, `.plan.json`, `.addrmap.json`,
     // the `.roots.json` the job was given, and the `.info` text of a patch set's plan). The key holds images-<device>.sha256, so a changed image,
     // plan, address map or roots list of the device changes the key.
     // A narrow key holds the digests split by set (`images-<device>-set-<set>.sha256` of the sets its record declares in `patchSets`, `images-<device>-roots.sha256`
     // for the static `--modules` sets): a read of `images/<device>/set-<set>.*` is covered by that set's digest, a read of `images/<device>/<id>.*` by the roots
-    // digest, and `images.sha256` (runtime-plan.ts assertCovered) by any held set digest. A key that holds no split digest follows the per-device file.
+    // digest, and `images-<device>.sha256` (runtime-plan.ts assertCovered) by any held set digest. A key that holds no split digest follows the per-device file.
     match: (path, inputs) => {
-      if (!(path === 'dist/bytes/images.sha256' || path.startsWith('dist/bytes/images/'))) return false;
+      const lines = /^dist\/bytes\/images(-[^/.-]+)?\.sha256$/.test(path);
+      if (!(lines || path.startsWith('dist/bytes/images/'))) return false;
       const sets = holds(inputs, 'dist/bytes/images-*-set-*.sha256');
       if (!sets && !holds(inputs, 'dist/bytes/images-*-roots.sha256'))
         return holds(inputs, 'dist/bytes/images-*.sha256');
-      if (path === 'dist/bytes/images.sha256') return sets;
+      if (lines) return sets;
       const [, device, isSet, name] = /^dist\/bytes\/images\/([^/]+)\/(set-)?([^/.]+)\./.exec(path) ?? [];
       if (!device) return false;
       return holdsFile(inputs, `dist/bytes/images-${device}-${isSet ? `set-${name}` : 'roots'}.sha256`);
