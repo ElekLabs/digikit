@@ -580,40 +580,45 @@ fn undo_after_another_effect_took_the_row_gives_that_effects_values() {
     );
 }
 
-/// The project service's side of the design: the save hook, the tick, the stale-file rule and the working file. `Pending` is all the hook writes.
+/// The project service's side of the design (section 9 "Save order"): the save hook, the tick, the files on the card and the stock's record of each slot. A file is named by its
+/// slot and the stamp in its header; `files` lists `(stamp, kit 0's first GAIN word)` of every `.dkp` the card holds for a slot, so a test sees which saved content a file carries.
 struct ProjectSide;
 impl ProjectSide {
     fn new() -> Self {
         unimplemented!("{NO_INTERFACE}")
     }
-    fn save_hook(&mut self) {
+    /// The stock's listing record of `slot`: its stamp, as the last successful stock save of that slot left it.
+    fn record(&self, _slot: u8) -> u32 {
         unimplemented!("{NO_INTERFACE}")
     }
-    /// One UI pass; the snapshot of the part is taken in the first pass after the hook, before the wait for the listing record.
+    /// A load of `slot` (the live stamp becomes `live_stamp`): the stamp of the file the service used, or `None`. A file is used only when its slot and its stamp both equal the record's.
+    fn load(&mut self, _slot: u8, _live_stamp: u32, _kits: &mut Kits) -> Option<u32> {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// The entry of the stock save of `slot`: the hook writes `Pending` and nothing else.
+    fn stock_save_enters(&mut self, _slot: u8) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// The exit of the stock save: `true` when it succeeded (the record of the slot now holds the live stamp).
+    fn stock_save_exits(&mut self, _succeeded: bool) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// One UI pass. After a successful exit the first pass freezes the kits and starts the write of the file; after a load the first idle pass writes the bridge file.
     fn tick(&mut self, _kits: &Kits) {
         unimplemented!("{NO_INTERFACE}")
     }
-    fn written_file(&self) -> Option<Vec<u8>> {
-        unimplemented!("{NO_INTERFACE}")
-    }
-    /// A load of `slot` whose record holds `record_stamp`: the stamp of the file the service used (`None`: no file used). A file is used only when its slot and its stamp both equal the record's.
-    fn load(&mut self, _slot: u8, _record_stamp: u32) -> Option<u32> {
-        unimplemented!("{NO_INTERFACE}")
-    }
-    /// The entry of the stock save of `slot` (or an earlier tick for the bound slot): the new file is written under the live stamp and the old one is kept.
-    fn before_stock_save(&mut self, _slot: u8, _live_stamp: u32) {
-        unimplemented!("{NO_INTERFACE}")
-    }
-    /// The exit of the stock save: `true` when it succeeded (the record now holds the live stamp).
-    fn after_stock_save(&mut self, _succeeded: bool) {
-        unimplemented!("{NO_INTERFACE}")
-    }
-    /// A power cut: RAM state gone, the card kept.
+    /// A power cut: RAM state gone; the card keeps what a finished write or commit left (a replace leaves the old file or the new one, never a mix).
     fn cut(&mut self) {
         unimplemented!("{NO_INTERFACE}")
     }
-    /// The stamps of the `.dkp` files the card holds for `slot`.
-    fn files(&self, _slot: u8) -> Vec<u32> {
+    /// A power cut in the middle of the running write (before its commit).
+    fn cut_during_the_write(&mut self) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    fn files(&self, _slot: u8) -> Vec<(u32, u16)> {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    fn file_writes(&self) -> usize {
         unimplemented!("{NO_INTERFACE}")
     }
     fn edit_idle_seconds(&mut self, _seconds: u32) {
@@ -624,81 +629,171 @@ impl ProjectSide {
     }
 }
 
-#[test]
-#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
-fn the_snapshot_is_taken_in_the_first_pass_after_the_save_hook() {
+const OLD: u32 = 0x5665_0daa; // the stamp the slot holds after the last save
+const NEW: u32 = 0x4d1d_2f5a; // a load gives the project a new live stamp
+
+/// Slot 1 holds a saved project (stamp `OLD`, kit 0's word 0x6400), loaded: the live stamp is `NEW`, the kits hold the file's values, the first idle pass has run.
+fn loaded() -> (ProjectSide, Kits) {
     let mut p = ProjectSide::new();
     let mut k = Kits::new();
-    k.turn(0, 0, 0, 0x1111);
-    p.save_hook();
+    assert_eq!(p.load(1, NEW, &mut k), Some(OLD));
     p.tick(&k);
-    k.turn(0, 0, 0, 0x2222); // an edit after that pass, while the listing wait runs
+    (p, k)
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_file_never_holds_unsaved_edits_not_in_any_pass_and_not_at_the_entry_of_a_stock_save() {
+    let (mut p, mut k) = loaded();
+    k.turn(0, 0, 0, 0x1111); // an edit, not saved
+    for _ in 0..20 {
+        p.tick(&k);
+    }
+    p.stock_save_enters(1);
     p.tick(&k);
-    let file = p.written_file().expect("written");
+    let before = p.file_writes();
+    p.cut();
     assert!(
-        file.windows(2).any(|w| w == [0x11, 0x11]) && !file.windows(2).any(|w| w == [0x22, 0x22])
+        p.files(1).iter().all(|(_, v)| *v == 0x6400),
+        "every file still holds the saved value; the edit is in RAM only"
     );
+    assert_eq!(p.file_writes(), before);
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_failed_or_refused_stock_save_writes_nothing_and_needs_no_clean_up() {
+    let (mut p, mut k) = loaded();
+    k.turn(0, 0, 0, 0x1111);
+    let (files, writes) = (p.files(1), p.file_writes());
+    p.stock_save_enters(1);
+    p.stock_save_exits(false);
+    p.tick(&k);
+    assert_eq!((p.files(1), p.file_writes()), (files, writes));
+    assert_eq!(p.record(1), OLD);
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn the_first_pass_after_a_successful_exit_freezes_and_writes_with_no_wait_for_the_listing() {
+    let (mut p, mut k) = loaded();
+    k.turn(0, 0, 0, 0x1111);
+    p.stock_save_enters(1);
+    p.stock_save_exits(true);
+    p.tick(&k); // the first pass: the freeze and the write
+    k.turn(0, 0, 0, 0x2222); // an edit after that pass is not in the file
+    p.tick(&k);
+    assert_eq!(
+        p.files(1),
+        [(NEW, 0x1111)],
+        "one file: the new stamp, the frozen value; the superseded one is removed"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn after_a_load_the_saved_content_is_written_once_more_under_the_new_stamp_in_the_first_idle_pass()
+{
+    let mut p = ProjectSide::new();
+    let mut k = Kits::new();
+    p.load(1, NEW, &mut k);
+    assert_eq!(
+        p.files(1),
+        [(OLD, 0x6400)],
+        "the load itself writes nothing"
+    );
+    p.tick(&k);
+    assert_eq!(
+        p.files(1),
+        [(OLD, 0x6400), (NEW, 0x6400)],
+        "the saved content again, next to the current file"
+    );
+    p.tick(&k);
+    assert_eq!(p.file_writes(), 1, "once: a second pass writes nothing");
+    assert_eq!(
+        p.load(1, 0x1111_2222, &mut k),
+        Some(OLD),
+        "the new stamp matches nothing until the stock saves the slot"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_cut_after_the_stock_save_and_before_our_write_leaves_the_previous_saved_values_not_none() {
+    let (mut p, mut k) = loaded();
+    k.turn(0, 0, 0, 0x1111);
+    p.stock_save_enters(1);
+    p.stock_save_exits(true); // the record now holds NEW
+    p.cut(); // before the first pass: nothing of ours was written
+    let mut k2 = Kits::new();
+    assert_eq!(
+        p.load(1, 0x3333_4444, &mut k2),
+        Some(NEW),
+        "the file written after the load matches the new record"
+    );
+    assert_eq!(
+        k2.row(0, 0)[0],
+        0x6400,
+        "the previous saved values, not the defaults"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_second_save_keeps_the_stamp_so_the_existing_file_matches_until_it_is_replaced_whole() {
+    let (mut p, mut k) = loaded();
+    for (n, edit) in [(1, 0x1111u16), (2, 0x2222)] {
+        k.turn(0, 0, 0, edit);
+        p.stock_save_enters(1);
+        p.stock_save_exits(true);
+        if n == 2 {
+            p.tick(&k);
+            p.cut_during_the_write();
+            let files = p.files(1);
+            assert_eq!(
+                files,
+                [(NEW, 0x1111)],
+                "the old content whole: a replace is the old file or the new one"
+            );
+        }
+        p.tick(&k);
+    }
+    assert_eq!(p.files(1), [(NEW, 0x2222)]);
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn the_first_save_after_new_and_a_save_as_have_no_earlier_file_so_only_the_time_after_the_save_is_open(
+) {
+    let mut p = ProjectSide::new();
+    let k = Kits::new();
+    p.stock_save_enters(7);
+    p.stock_save_exits(true);
+    p.cut();
+    assert_eq!(
+        p.files(7),
+        [],
+        "a cut before our write: the slot has no file of its own and loads the device values"
+    );
+    p.stock_save_enters(7);
+    p.stock_save_exits(true);
+    p.tick(&k);
+    assert_eq!(p.files(7).len(), 1);
 }
 
 #[test]
 #[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
 fn a_file_is_used_only_when_slot_and_stamp_both_equal_the_record_with_no_toast_and_no_exception_for_a_name(
 ) {
-    let mut p = ProjectSide::new();
-    // slot 0 and slot 1 hold the same stamp after a save-as (measured): the stamp alone names no project
-    assert_eq!(p.load(0, 0x56650daa), Some(0x56650daa));
+    let (mut p, _k) = loaded();
+    let mut k = Kits::new();
+    // slot 1 and slot 2 hold the same stamp after a save-as (measured): the stamp alone names no project
+    assert_eq!(p.load(1, 0x1, &mut k), Some(OLD));
     assert_eq!(
-        p.load(0, 0x4d1d2f5a),
-        None,
-        "another stamp, same slot and same name: ignored"
-    );
-    assert_eq!(
-        p.load(5, 0x56650daa),
+        p.load(5, 0x2, &mut k),
         None,
         "the stamp of another slot's file does not make it this slot's"
     );
-}
-
-#[test]
-#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
-fn a_cut_after_the_new_file_and_before_the_stock_write_leaves_the_old_file_in_use() {
-    let mut p = ProjectSide::new();
-    let (old, live) = (0x56650daa, 0x4d1d2f5a);
-    p.before_stock_save(1, live);
-    assert_eq!(
-        p.files(1),
-        [old, live],
-        "the old file is kept until the stock save is through"
-    );
-    p.cut();
-    assert_eq!(
-        p.load(1, old),
-        Some(old),
-        "the record still holds the old stamp"
-    );
-    p.before_stock_save(1, live);
-    p.after_stock_save(true);
-    assert_eq!(
-        p.files(1),
-        [live],
-        "the superseded file is removed after the stock save succeeded"
-    );
-    assert_eq!(p.load(1, live), Some(live));
-}
-
-#[test]
-#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
-fn a_failed_stock_save_leaves_the_files_as_they_were() {
-    let mut p = ProjectSide::new();
-    let (old, live) = (0x56650daa, 0x4d1d2f5a);
-    p.before_stock_save(1, live);
-    p.after_stock_save(false);
-    assert_eq!(
-        p.files(1),
-        [old],
-        "the new file is removed at the exit of a failed save"
-    );
-    assert_eq!(p.load(1, old), Some(old));
 }
 
 #[test]

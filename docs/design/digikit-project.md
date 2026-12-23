@@ -191,7 +191,7 @@ Device tests wait on LOADED and SAVED, not on fixed times.
 2. RAM, measured: packed `project.dks` 55264 bytes (DT2 and DN2 alike), bss 38052 bytes in the committed object `services/project/dks/build/project.dko.json` (two 16 KiB images and the state). Fallback 8 KiB files if that is too much.
 3. Done: `dk_files_read` has `context = "ui"` (it already ignored the context; the tick reads).
 4. Gone: modules get no event (decision: modules stay unaware of projects).
-5. Confirm the listing record holds the new name and stamp at the first tick after a save. The service waits up to 2 s for the record of a saved slot and drops the save after that.
+5. Confirm the listing record holds the new name and stamp at the first tick after a save. The service waits up to 2 s for the record of a saved slot and drops the save after that. Section 9 B (rule 1) replaces the wait by the exit's result once fx data lives in the file.
 6. Firmware rows are in finding 110 section 5 (New, unload, delete, clear, format, load, paste, save-as). Still open: the DN2 paste and clear record reset (traced on DT2), stock move (no callers found), what triggers `loadProjectFromMemory` (`0x40043f74`), and whether format's later erase loops stay below the write guard `0x457FFF` (finding 59).
 7. The paste exit (`cf_call` with `offset` 0x11c, section 3) is [V] with the clear exits: checked against image bytes on DT2 1.17, DN2 1.12 and DN2 1.11 (paste function `0x400f548e`, `0x400f6e6a`, `0x400f6c9e`); the displaced bytes are equal, and each image has one caller of the function. D0.b nonzero at the paste exit means the copy reached the card write; the write's own result is not returned. The hook routine is the same on all.
 8. The reload of a module whose settings changed is proven on the host only (the rule, the queue). A device test drives it later (step 7).
@@ -251,7 +251,7 @@ trait RecordPart {
 - **RAM rows hold the values of the effect in the row, placed or parked** (Em's rule: values of an absent effect stay in the RAM row of its last place). fx keeps one identity for each row (6 bytes). The part holds every other effect and, at a freeze, the rows too.
   1. *Install*: for each row with a placed effect, its stored values (else defaults) into all 128 kits and the scratch kit 128 (never saved). A row without an effect keeps what it holds.
   2. *Arrival in a row*: same identity as the row's: keep the RAM values. Another identity: first fold the row's values into the part under the old identity, then the stored values of the arriving identity (else defaults) into all kits. Fold fails with `Full` (absent allowance below): the values are dropped from RAM with the toast `FX DATA NOT KEPT: <NAME>`, which names the effect, at that moment, never at a save. **The last saved `.dkp` still holds that effect's entry until the next save replaces the part**, so loading the project again (or a restart before the next save) brings the saved values back; only the edits made since that save are lost.
-  3. *Before freeze*: every row's values (placed or parked) are written into the part by identity (splice of that entry), snapshot at the first tick pass after the save hook, before the listing wait (see B).
+  3. *Before freeze*: every row's values (placed or parked) are written into the part by identity (splice of that entry), snapshot at the first tick pass after a successful save exit, with no wait for the listing (see B).
 - **Clear, copy, paste with the effect absent** follow the RAM row: a cleared kit stays cleared (init hook), a copied kit carries the parked values (a kit copy is a `memcpy` of the whole kit, finding 121 section 5). Only effects that are not in any row (second and later absent ones) are by kit index in the part: for them clear and copy while absent do not follow (accepted limit: rare, the effect is not on the card, and the part cannot see kit operations).
 - **Stock loads a kit in place: Reload kit, Reload pattern and the undo of a paste** (finding 236 section 8, measured on both devices). A paste copies the whole kit (`memcpy`), our values included, as a kit copy does: the destination follows the copy, and the next save stores that. **Undo is not a copy back**: stock reads the kit's record from the temporary slot file on the card (the routine of Reload kit, `0x40044536`; the same card read and the stock loader, DT2 `0x400daf54`, DN2 `0x400dcef0`) and runs the loader in place. The loader writes stock's own fields and never ours, so ours keep the pasted values unless the hook gives them back. The record is not made at the paste and it holds none of our values (nothing writes them any more): the spare halfwords are not a source.
   - **Rule (owner: fx, one hook, no device name).** When the stock loader runs in place on project kit `k`, the module values of `k` return to the **saved image**: the live part's entry for each row's identity (kit `k`'s bits, else the entry's defaults). `k` comes from the array address (kit base and stride, open point 4); an array outside the project (a fresh kit of Load Kit, a local kit, kit 128) is left to the init hook. One rule serves Reload kit, Reload pattern and the undo of a paste, because stock uses one routine for all three.
@@ -269,44 +269,52 @@ Facts (finding 236 section 6): stock keeps unsaved edits across power-off: `Proj
 
 Evaluate (A): a **separate working file** `projects/live.dkp` (never a slot's file, so a 0x80 save never touches a slot's `.dkp`; New saves only 0x80). Header: the mirror's stamp and the source slot. Written by the service itself, debounced, because stock gives no write moment: at most one write 5 s after the last change and at most one per 30 s, only while the image or the fx values changed (fx raises a change counter in its tick). Read only at the start when the power-on project is the mirror (the slot byte names a slot whose stamp equals the live file's stamp and the working file's source slot and stamp match); a real save of a slot deletes it; never copied into a slot except by a real save. Covers module settings too. Cost: at most 2 writes per minute of 1 to 16 KiB while editing, none idle (card writes: one `dk_files_create` job each, the existing writer; no UI stall, jobs run on the I/O task); the rules that change: "write only after a successful save, never slot 0x80" gains the one exception `live.dkp` (it is not a slot file), the load rule gains "the working file wins when it matches the power-on state", the invariants in section 7 gain "a working file never replaces a slot file". The values are up to 30 s older than the stock arena (stock serialises at once). **Decision: `live.dkp` is a second step, built after the record part. Until it exists, unsaved fx edits are lost at power-off (the manual says so: module fx values and module settings are saved with Save only), and the stock knobs of the same edits survive through the arena.** [O] the arena's job rate and duration are not measured.
 
-### Power off soon after a save (B)
+### Save order: a file never holds unsaved edits (B)
 
-Withdrawn: the rule "use an older `.dkp` when slot and name match, with a toast". Finding 229 shows it can hand one project another project's data, and finding 236 section 7 shows two slots can hold the same stamp
-(save-as keeps it). **A `.dkp` is used only when its slot and its stamp both equal the slot's record exactly.** No other file is used, with or without a toast; a file that does not match stays on the card as section 5 says.
+Withdrawn: "write the new file first". Under a stamp the slot already has (a repeated save keeps the stamp, finding 236 section 7), a file written before the stock save matches the record exactly, and holds edits the user has not saved: a refused or
+failed save, a power-off or a reload of the project would bring them back. Withdrawn earlier: "use an older `.dkp` when slot and name match" (finding 229: it can hand one project another project's data). **A `.dkp` is used only when its slot and its
+stamp both equal the slot's record exactly** (two slots can hold one stamp after a save-as, finding 236 section 7).
 
-Fact (finding 236 section 7, G5 **holds** on both devices): the live stamp (`*(*(project_ptr + 0x10) + 8)`) already equals the stamp the slot gets, before the stock save starts: the container writer copies it into the header
-(`0x400df66c`), and it changes only at New and at a load (the record of slot `0x80` takes it at once). A repeated save, an edit and a save-as keep it. So the service knows the stamp it will see in the slot **before** stock writes the slot; the
-slot is known at the entry of the stock save (`0x40043a30` DT2, `0x40040190` DN2, second argument) and, for a save into the bound slot, at any earlier tick.
+**Rules** (checked against the measured facts: the live stamp equals the stamp the slot gets, G5; the stamp changes only at New and at a load).
 
-The write, with the order that follows (and what each cut leaves):
-1. **New file first, under the live stamp.** At the earliest point (below) the service writes the project's `.dkp` with the header `slot` and the live stamp, to a name that cannot replace the old file (the write counter in the
-   name, or a temporary name made final at step 3; the naming is **[O]**), and keeps the old file.
-2. Stock saves the slot.
-3. After the stock save returned and the listing record shows the slot's stamp: the service keeps the file whose stamp equals the record's (the new one), and removes the other file of the slot that it bound (the superseded copy of
-   the same project, as section 5 says: removed, not archived).
+1. **A slot's file holds saved content only.** It is written after a successful stock save and never before, never at a tick, never at the entry of the save. The hook at the exit records `Pending`; the first UI pass after it freezes the part (section C) and starts
+   the write, **with no wait for the listing**: the slot (the entry hook) and the live stamp are known. Success is the exit's result **[O]**: the card write `0x400f4d8c` returns D0.b 1 or 0 (finding 110), but whether the save exit hook can read it is not checked. If it cannot,
+   success is "the record of the slot holds the live stamp", which does not tell a failed repeated save from a good one (the stamp is unchanged); then the first pass compares the record's write time or the listing refresh before it writes. A failed or refused save writes nothing, so there is nothing to undo.
+2. **A write replaces; it does not append.** `dk_files_create(.., DK_FILE_REPLACE)` writes the data to a new extent and names it with one commit (header B, then header A, `docs/design/digikit-store.md` "Commits and power cuts"): a cut at any point leaves the old file
+   whole or the new one whole, never a mix, and a cut before the commit leaves an unnamed gap that the next boot frees. This holds when the writer does not use `DK_FILE_DEFER` (a deferred file is named up to 1 s later, from RAM only) **[O: check the project writer]**.
+3. **The bridge.** A load gives the project a new live stamp `L'`; the record of the slot still holds the old stamp `T` until stock saves the slot. In the first pass after the install in which the store is idle (never in the load pass; a load reads one file and writes none)
+   the service writes the **saved content it just loaded** once more, under `L'` and the same slot, to the other of the slot's two names (`<number>-<name>.dkp` and `<number>-<name>.b.dkp`; `.` is not in the stock name table, so no project name makes the second one).
+   It matches nothing until stock saves the slot: then the record holds `L'`, and a power-off before our write finds the previous saved values, not none. No bridge when the load used no file.
+4. **A second save keeps the stamp.** The existing file still matches until the replace (rule 2) names the new one. No bridge is needed.
+5. **First save after New and save-as** (and a save into a slot that held another project): the slot has no file for the stamp, so only the time between the stock save and our commit is open (the last row of the table).
+6. **Clean-up.** After a successful write the service removes the slot's other file of the same bound project (the superseded `T` file, or the older name), as section 5 says: removed, not archived. Files of other stamps that are not the bound project's keep the archive rule of section 5.
+7. **A load takes the file whose slot and stamp both equal the record.** When a cut left two matching files (same stamp, the clean-up not done), the higher write counter wins and the other is removed.
+8. **The working file `live.dkp`** (section "Unsaved edits at power-off") is the only file that holds unsaved edits. It is never a slot's file and never matches a record.
 
-Which file a load takes: the one whose slot and stamp equal the record's. Both match only when the stamp did not change (a repeated save into the same slot): then the higher write counter wins.
+**What the user gets after the restart** (stock slot content and module values; `C0` the content of the file loaded, `C1` and `C2` the contents of the next saves, `S0`, `S1`, `S2` the stock content of the slot). A cut inside the stock write is stock's own risk (a torn slot); the row says
+what we add. "Unsaved" edits of stock's knobs come back from stock's own arena (section "Unsaved edits at power-off"); module values do not.
 
-| Power cut | What the card holds | What a start does |
-| --- | --- | --- |
-| during step 1 (new file incomplete) | old stock slot, old `.dkp`, a bad or missing new file | the old `.dkp` matches the old slot (stamp equal); the new file fails its CRC and is removed |
-| between step 1 and the end of the stock write | old slot (or a torn slot: stock's own risk), old `.dkp` and complete new file | stamp changed (after New or a load): the record has the old stamp, the old file is used, the new one is left for the next save. Stamp unchanged (a repeated save): both match, the new one wins by counter: newer fx values with older stock knobs |
-| after the stock write, before step 3 | new slot, both files | the new file matches; the old one is removed at the start (superseded, the same slot) |
-| a failed or refused stock save (a card error, the user answers no) | old slot, old `.dkp`, the new file | the record keeps its stamp: with a changed stamp the old file is used and the new one is removed when the save exit sees the failure; with an unchanged stamp the service removes the new file at the exit too, so the state is as before the save |
+| State | Cut before the stock save has ended | Cut after the stock save, before our write | Cut after our write (clean-up not done) | Failed or refused stock save | Reload project |
+| --- | --- | --- | --- | --- | --- |
+| Loaded, edits unsaved. Card: `S0`, file `T`/`C0`, bridge `L'`/`C0` | `S0` + `C0`; module edits lost | after the first save: `S1` + `C0` (the bridge matches the new record: previous saved values) | after the first save: `S1` + `C1`; `T` file removed at the next start | `S0` + `C0` on the card; RAM keeps the edits | `S0` + `C0` (the file whose stamp equals the record), then a new bridge |
+| Saved once after the load. Card: `S1`, bridge `L'`/`C1` (the `T` file removed) | as the next row | as the next row | as the next row | as the next row | `S1` + `C1` |
+| Saved again (the stamp is unchanged). Card: `S1`, file `L'`/`C1` | `S1` + `C1` | `S2` + `C1`: stock newer than the module values by one save | `S2` + `C2` | `S1` + `C1` (nothing written) | `S1` + `C1` |
+| New, first save. Card: no file for the slot | slot as stock left it, no file | **`S1` + no file: the device values** (the only state that loses saved values; the window is the measurement below) | `S1` + `C1` | no file, no slot | not a load |
+| Save-as to another slot `S'` (the stamp stays). Card: `S`, file `L'`/`C1`; `S'` has no file for `L'` | `S` + `C1`; `S'` as stock left it | `S` + `C1` untouched; **`S'` + no file** (as New) | `S'` + `C2`; `S` + `C1` | nothing written; `S` untouched | `S` + `C1` |
 
-Save-as and New leave one case open: the slot of the first save of a New project, or of a save-as into another slot, is known only at the entry of the stock save, and the stock save runs on the main loop for about 3.2 s with no
-UI pass (measured in the test helper `withSaveStall`). A tick therefore cannot write between that entry and the exit **[O]**. Two ways, to decide: the hook itself writes (it would call the store from the stock save's thread:
-not proposed today), or the first pass after the stock save writes the new file (as today): then a cut between the stock write and our write leaves the new slot with no `.dkp` of its own and no data, **by the exact-match rule**; the
-data is still in the source slot's file (save-as) and the old project's file, so nothing is lost for good. For a save into the bound slot (the common case) step 1 can run at any tick before the user presses SAVE, as soon as the
-live stamp differs from the bound file's, and the window disappears.
+A cut during our write is the "before" or the "after" column (rule 2). A cut between the write and the clean-up leaves two files: rule 7.
 
-The earliest point where the service could start writing the `.dkp`: **the first tick at which the live stamp differs from the bound file's stamp, for the bound slot**; and **the entry of the stock save** (`0x40043a30` /
-`0x40040190`), when the slot is a different one. The hook at that entry only records the slot and the live stamp (`Pending`); it calls nothing.
+**Cost.** Extra card writes: one per load of a project with a file (the bridge, 1 to 16 KiB, in an idle pass; typical size about 100 bytes of part plus the module list). A save writes what it wrote before (one file) and one delete, as before; there is no second write per save.
+Memory: none (the bridge is the file the loader just read, re-sent from the live image).
 
+**Measurement once it is built: `save_exit_to_file_ms`.** The time from the save-exit hook's `Pending` to the end of our commit, shown as the elapsed milliseconds in the last field of `PROJECT_SAVED` (now unused). It is the length of the open window (last New and save-as rows). Read on
+a Digitone II and a Digitakt II with a part of 0, about 100 bytes and 11 KiB, ten saves each: median and largest. The emulator's card has no real timing; its number says only that no wait is left in the path. Also read: the time from `PROJECT_LOADED` to the bridge's `PROJECT_SAVED`, which must not be inside the load.
 
 ### Snapshot moment (C)
 
-The hook only writes `Pending` (section 3), so the snapshot is taken at the first tick pass after the save exit (a UI pass, milliseconds), not after the 2 s wait. Edits made while stock wrote the card (seconds) are in the `.dkp` and not in the stock file; fx values changed in that gap differ by those edits only. Running fx code inside the hook (BgWorker thread) is not proposed.
+The hook only writes `Pending` (section 3), so the snapshot is taken at the first tick pass after a **successful** save exit (a UI pass, milliseconds), without the 2 s wait for the listing that section 3 queues today (the stamp is the live one, rule 1; the wait stays only
+if the exit's result cannot be read). Edits made while stock wrote the card (seconds) are not in the file (they were not saved); the freeze is of the kits as they stand in that pass, so a module value changed in the gap is in the file and not in the stock file: those values differ by
+those edits only. Running fx code inside the hook (BgWorker thread) is not proposed.
 
 ### Room (D)
 
@@ -348,6 +356,7 @@ G1, G2 and G5 ran in `link` mode on DT2 1.17 and DN2 1.12 on an image with no fx
 
 1. The working file `live.dkp`: decided as a second step (until then unsaved fx edits are lost at power-off). Withdrawn: the stale-but-same-name rule (B).
 2. The room reservation and the 16-entry limit.
-3. Checks G3 and G4; the G2 order of init, setter hook and install; a kit clear and a kit-menu copy; whether a UI pass can run during the stock save (B).
+3. Checks G3 and G4; the G2 order of init, setter hook and install; a kit clear and a kit-menu copy; a real knob edit before a paste and an undo (finding 236 section 8).
+6. Whether the save exit hook can read the stock save's result (B rule 1), and whether the project writer uses `DK_FILE_DEFER` (B rule 2); the length of the open window (`save_exit_to_file_ms`).
 4. Port anchors for kit 0 and the stride (`cf.project.value.kit0_off`, `cf.project.value.kit_stride`): DT2 `data + 0xedc61c`, stride `0x5574`; DN2 `data + 0xef371c` (the reload's immediate `0xef3750` less `0x34`), stride `0x5d71`; `data` is `*(*project_ptr + 0x10)`. Checked against the live kit pointer on both devices.
 5. Whether a service may save at project scope (2b-2) for part 2.
