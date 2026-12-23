@@ -27,7 +27,6 @@ dkrt_svc_rt::service!(
         ("cf.page.hook.filter_graph_test", hooks::fxp_graph),
         ("cf.page.hook.fx_view_list.load", hooks::fxp_list),
         ("cf.page.hook.fx_array.load", hooks::fxp_load),
-        ("cf.page.hook.fx_array.save", hooks::fxp_save),
         ("cf.page.hook.fx_array.init_exit", hooks::fxp_init),
         ("cf.page.hook.fx_key_list.load", hooks::fxp_keylist),
         ("cf.page.hook.sound_load_exit", hooks::fxp_sound),

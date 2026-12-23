@@ -27,14 +27,10 @@ pub(crate) mod w {
     pub const INDICES: usize = 80; // bytes
     pub const IDS: usize = 28; // byte 112: address of the effect IDs of the rows (halfwords)
     pub const DEFS: usize = 29; // the default raw values (halfwords, one for each value index)
-    pub const MARK_INDEX: usize = 37; // byte 148: the array index of the mark, and its value (word 38)
-    pub const MARK_VALUE: usize = 38;
+    pub const KIT_ARRAY0: usize = 37; // the offset of the Fx array of kit 0 from the project's data block: kit_base - kit_skew + array_off
+    pub const KIT_STRIDE: usize = 38; // the distance between two kit objects (0: the port has none)
     pub const LAST_LOAD: usize = 30;
     pub const NLOAD: usize = 31;
-    pub const NSAVE: usize = 32;
-    pub const LAST_SAVE: usize = 33;
-    pub const LOAD_SRC: usize = 34;
-    pub const SAVE_DST: usize = 35;
     pub const NINIT: usize = 36;
     pub const SEND_CELLS: usize = 39;
     pub const SEND_ROW: usize = 40;
@@ -48,9 +44,7 @@ pub(crate) mod w {
     // words 49 to 60 were the return addresses and the stock key list (version 3); 61 to 63 are three device numbers
     pub const TRACK_PAGE: usize = 61;
     pub const TAIL: usize = 62;
-    pub const STORE_OFF: usize = 63;
-    // computed by `bind_table`
+    pub const PROJECT_PTR: usize = 63; // the address of the firmware's pointer to the Project object (the kit's data block is at +0x10 of it)
+                                       // computed by `bind_table`
     pub const ROWS_N: usize = 64; // effect rows with values in the kit (VALUES_N / 8)
-    pub const ID_OFF: usize = 65; // byte offset of the first effect ID in the storage record (STORE_OFF + 2 * VALUES_N)
-    pub const MARK_OFF: usize = 66; // byte offset of the mark in the array (2 * MARK_INDEX)
 }

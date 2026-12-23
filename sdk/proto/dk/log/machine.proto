@@ -78,3 +78,22 @@ message FxDisabled {
   uint32 row = 1;
   uint32 faults = 2;
 }
+
+// The values of an effect (its knobs in each kit) could not be kept in the project's part when the effect left its row or before a save (docs/design/digikit-project.md section 9): `key` is the effect's
+// identity in the part, `why` 1 the part has no room, 2 the part is not one this code reads (it is kept as it is). The toast `FX DATA NOT KEPT: <NAME>` is shown with it.
+message FxValuesNotKept {
+  option (dk.log_id) = 79;
+  uint32 key = 1;
+  uint32 why = 2;
+}
+
+// The part of the project that holds the module values of fx is malformed or newer than this code: it is kept as it is, and the kits get the defaults of the effects (`PROJECT DATA IGNORED`).
+message FxPartIgnored {
+  option (dk.log_id) = 80;
+}
+
+// The project service refused the registration of the fx part (`status`: a DK_E_* code, not busy): fx keeps no values in any project until it is registered; it asks again at each pass.
+message FxPartRefused {
+  option (dk.log_id) = 81;
+  uint32 status = 1;
+}

@@ -1,4 +1,4 @@
-//! The nine hooks of the effect pages, in assembler (ColdFire, GNU syntax). They were in the image (the point `core/fxpages`, RC4-2 moved them here); the code for the two devices was the same
+//! The eight hooks of the effect pages, in assembler (ColdFire, GNU syntax). They were in the image (the point `core/fxpages`, RC4-2 moved them here); the code for the two devices was the same
 //! with other numbers. Here the numbers are read when the hook runs, from `DKRT_FXP_TAB` (the service binds it from the generated device facts and `rows_info`, `image::bind`), so one
 //! file serves both devices. Design: docs/design/digikit-registry.md ("Effect pages"), docs/findings/61-fx-pages.md.
 //!
@@ -17,9 +17,9 @@
 //! - `fxp_label`: the tab label of the FX view's page: an effect page pushes the name of its row and runs the tail of the label code.
 //! - `fxp_graph`: the FX view skips the filter graph over the knobs 5 and 6 on page 15; the effect pages skip it too.
 //! - `fxp_sound`: the end of the sound loader counts the loads (`DKRT_FXP_NSOUND`).
-//! - `fxp_load`, `fxp_save`, `fxp_init`: the kit's effect values (finding 61): the loader gives each row with an effect the stored values (or the defaults when the stored
-//!   effect ID differs, or a value is out of range), the saver writes the values and the IDs into the spare halfwords of the storage record, the initialiser gives
-//!   the defaults. The loader and the initialiser put the mark (`MARKVAL` at `MARK_OFF` in the array) when a row has an effect.
+//! - `fxp_load`, `fxp_init`: the kit's effect values (design section 9 of digikit-project.md). The values are not in any stock file: the loader (which runs on a kit in place: a project
+//!   decode, Reload kit, the undo of a paste) only marks the kit it ran on (`DKRT_FXP_KITS`, bit `k`), and the next pass of fx gives the kit its saved values. The initialiser gives a
+//!   new or cleared kit the defaults of the placed effects.
 //!
 //! Table offsets (bytes): the words `image::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The stock lists and the return of each hook are
 //! the file's firmware words (`dk_fw_`, `dk_exit_`): `bind` puts the two list words into the table.
@@ -66,13 +66,12 @@ global_asm!(
     .equ T_FIRST, 20            | the page number of effect row 0
     .equ T_SLOTS, 24            | effect rows
     .equ T_VIDX, 80             | the array index of each value (bytes)
-    .equ T_MARKVAL, 152         | the mark's value
+    .equ T_KIT_ARRAY0, 148      | the offset of the Fx array of kit 0 from the project's data block
+    .equ T_KIT_STRIDE, 152      | the distance between two kit objects (0: the port has none)
+    .equ T_PROJECT_PTR, 252     | the address of the firmware's pointer to the Project object
     .equ T_TRACKPAGE, 244       | the track FX page number
     .equ T_TAIL, 248            | byte offset of the last word of the array that stock moves with the storage record
-    .equ T_STORE_OFF, 252       | byte offset of the spare halfwords in the storage record
     .equ T_ROWS_N, 256          | effect rows with values in the kit (8 values each)
-    .equ T_ID_OFF, 260          | byte offset of the first effect ID in the storage record
-    .equ T_MARK_OFF, 264        | byte offset of the mark in the array
 
     .text
     .balignw 4, 0x4e71
@@ -165,86 +164,27 @@ fxp_load:
     move.l  0x98(%a0),%d0               | the displaced instruction (A0 = storage record, A1 = the array)
     move.l  DKRT_FXP_TAB+T_TAIL,%d1
     move.l  %d0,(0,%a1,%d1.l)
-    lea     -20(%sp),%sp                | ColdFire movem has no predecrement form
-    movem.l %d2-%d4/%a4-%a5,(%sp)
     move.l  %a1,DKRT_FXP_LAST_LOAD
-    move.l  %a0,DKRT_FXP_LOAD_SRC
     addq.l  #1,DKRT_FXP_NLOAD
-    move.l  DKRT_FXP_TAB+T_ID_OFF,%d2
-    lea     (0,%a0,%d2.l),%a3           | the IDs the kit stored
-    move.l  DKRT_FXP_TAB+T_STORE_OFF,%d2
-    lea     (0,%a0,%d2.l),%a0           | the values it stored
-    lea     DKRT_FXP_IDS,%a2
-    lea     DKRT_FXP_DEFS,%a4
-    lea     DKRT_FXP_TAB+T_VIDX,%a5
-    move.l  DKRT_FXP_TAB+T_ROWS_N,%d0
-1:  mvz.w   (%a2)+,%d1                  | the effect in this row now (0: none)
-    mvz.w   (%a3)+,%d2                  | the effect the kit has stored here
-    tst.l   %d1
-    bne.s   2f
-    lea     16(%a0),%a0                 | no effect: leave the row (the stock loader zeroed it)
-    lea     16(%a4),%a4
-    lea     8(%a5),%a5
-    bra.s   7f
-2:  move.l  DKRT_FXP_TAB+T_MARK_OFF,%d3      | an effect is here: the array holds its row (stored values or defaults) from now on
-    move.l  DKRT_FXP_TAB+T_MARKVAL,%d4
-    move.w  %d4,(0,%a1,%d3.l)
-    moveq   #0,%d3                      | d3 = 1: the stored values are this effect's
-    cmp.l   %d1,%d2
-    bne.s   3f
-    moveq   #1,%d3
-3:  moveq   #8,%d4
-4:  mvz.w   (%a0)+,%d1                  | the stored value
-    mvz.w   (%a4)+,%d2                  | the default
-    tst.l   %d3
-    bne.s   5f
-    move.l  %d2,%d1                     | another effect (or none) was here: the default
-5:  cmpi.l  #0x7f00,%d1                 | a raw value is 0 .. 0x7f00
-    bls.s   6f
-    move.l  %d2,%d1
-6:  mvz.b   (%a5)+,%d2                  | the array index of this value
-    move.w  %d1,(0,%a1,%d2.l*2)
-    subq.l  #1,%d4
-    bne.s   4b
-7:  subq.l  #1,%d0
-    bne.s   1b
-    movem.l (%sp),%d2-%d4/%a4-%a5
-    lea     20(%sp),%sp
-    jmp     fx_x_load
-
-    .globl fxp_save
-fxp_save:
-    move.l  DKRT_FXP_TAB+T_TAIL,%d0          | the displaced instruction (A2 = storage record, A3 = the array)
-    move.l  (0,%a3,%d0.l),%d1
-    move.l  %d1,0x98(%a2)
-    lea     -20(%sp),%sp
-    movem.l %d2-%d4/%a4-%a5,(%sp)
-    move.l  %a3,DKRT_FXP_LAST_SAVE
-    move.l  %a2,DKRT_FXP_SAVE_DST
-    addq.l  #1,DKRT_FXP_NSAVE
-    move.l  DKRT_FXP_TAB+T_ID_OFF,%d2
-    lea     (0,%a2,%d2.l),%a1           | where the IDs go
-    move.l  DKRT_FXP_TAB+T_STORE_OFF,%d2
-    lea     (0,%a2,%d2.l),%a0           | where the values go
-    lea     DKRT_FXP_IDS,%a4
-    lea     DKRT_FXP_TAB+T_VIDX,%a5
-    move.l  DKRT_FXP_TAB+T_ROWS_N,%d0
-1:  mvz.w   (%a4)+,%d1                  | the effect in this row (0: none)
-    move.w  %d1,(%a1)+
-    moveq   #8,%d2
-2:  mvz.b   (%a5)+,%d3                  | the array index of this value
-    moveq   #0,%d4
-    tst.l   %d1
-    beq.s   3f
-    move.w  (0,%a3,%d3.l*2),%d4
-3:  move.w  %d4,(%a0)+
-    subq.l  #1,%d2
-    bne.s   2b
-    subq.l  #1,%d0
-    bne.s   1b
-    movem.l (%sp),%d2-%d4/%a4-%a5
-    lea     20(%sp),%sp
-    jmp     fx_x_save
+    | the kit this array belongs to: k = (array - data - T_KIT_ARRAY0) / stride, and its bit goes into DKRT_FXP_KITS; the fx pass gives the kit its saved values
+    move.l  DKRT_FXP_TAB+T_KIT_STRIDE,%d1
+    beq.s   9f                          | the port has no kit geometry: nothing to mark
+    move.l  DKRT_FXP_TAB+T_PROJECT_PTR,%a0
+    move.l  (%a0),%a0                   | the Project object
+    move.l  %a1,%d0
+    sub.l   0x10(%a0),%d0               | less the data block
+    sub.l   DKRT_FXP_TAB+T_KIT_ARRAY0,%d0
+    bcs.s   9f                          | an array below the first kit
+    divu.l  %d1,%d0                     | d0 = the kit number
+    cmpi.l  #129,%d0
+    bcc.s   9f                          | not one of the 129 kits
+    move.l  %d0,%d1
+    lsr.l   #3,%d1
+    andi.l  #7,%d0
+    lea     DKRT_FXP_KITS,%a0
+    adda.l  %d1,%a0
+    bset.b  %d0,(%a0)
+9:  jmp     fx_x_load
 
     .globl fxp_init
 fxp_init:
@@ -262,10 +202,7 @@ fxp_init:
     lea     16(%a1),%a1                 | no effect: the row stays 0
     lea     8(%a3),%a3
     bra.s   4f
-2:  move.l  DKRT_FXP_TAB+T_MARK_OFF,%d3
-    move.l  DKRT_FXP_TAB+T_MARKVAL,%d4
-    move.w  %d4,(0,%a2,%d3.l)
-    moveq   #8,%d4
+2:  moveq   #8,%d4
 3:  mvz.w   (%a1)+,%d2                  | the default
     mvz.b   (%a3)+,%d3                  | the array index of this value
     move.w  %d2,(0,%a2,%d3.l*2)

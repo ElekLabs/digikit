@@ -7,7 +7,6 @@ use dkrt_abi::mem::FwMem;
 use dkrt_svc_fx::effects::Row;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self, DeviceFacts};
-use dkrt_test_support::contract::ParkedKnobs;
 use dkrt_test_support::{subject, FakeCore};
 /// The pc word of each of the four effect rows of the image (`image` gives `dynfx_info` first row 6): the word that skips a row.
 pub const ENABLE: [(u32, u32, u32); 4] = [
@@ -56,12 +55,10 @@ pub fn facts(kit: u32, cells: u32, track_page: u32) -> DeviceFacts {
         array_off: 0x14,
         values_n: 32,
         kit_ptr: kit,
-        mark_index: 70,
         send_cells: cells,
         knob_block: 2,
         send_block: 3,
         track_page,
-        store_off: 0x80,
         value_indices,
         ..Default::default()
     }
@@ -165,24 +162,7 @@ pub fn image_with_kit(core: &mut FakeCore) {
     with_kit(core);
 }
 
-/// A live kit: the first effect word's index, the kit array, and the mark the pages put in it.
+/// The array of a live kit object.
 pub fn kit_array(kit: u32) -> u32 {
     kit + 0x14
-}
-
-/// The hooks of the contract's case 13: the knob of effect row 0 in the live kit (`KIT_CELL` holds kit `KIT_A` or `KIT_B`), and the firmware's kit-load count.
-pub fn parked_knobs() -> ParkedKnobs {
-    ParkedKnobs {
-        image: with_kit,
-        kit: |core, n| unsafe { core.wr(KIT_CELL, if n == 0 { KIT_A } else { KIT_B }) },
-        get: |core| unsafe { core.rd16(kit_array(core.rd(KIT_CELL))) },
-        set: |core, v| unsafe { core.wr16(kit_array(core.rd(KIT_CELL)), v) },
-        kit_loaded: |_| unsafe {
-            let n = core::ptr::addr_of_mut!(image::DKRT_FXP_NLOAD);
-            core::ptr::write_volatile(n, core::ptr::read_volatile(n) + 1);
-        },
-        kit_reset: || unsafe {
-            core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NLOAD), 0)
-        },
-    }
 }

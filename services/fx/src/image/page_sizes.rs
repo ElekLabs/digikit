@@ -2,8 +2,6 @@
 
 /// The magic of the bound table (word 0, set last).
 pub(crate) const INFO_MAGIC: u32 = 0x4658_5047; // "FXPG"
-/// The value of the mark in the kit's array: the rows hold values (any other value: the array was not given its defaults).
-pub(crate) const FXP_MARK: u32 = 0x46a7;
 pub(crate) const KNOBS: usize = 7;
 pub(crate) const WORDS: usize = 8; // the knobs and MIX
 pub(crate) const TEXT: usize = 24;

@@ -12,14 +12,59 @@ pub const ASM_OFFSETS: &[(&str, usize)] = &[
     ("T_FIRST", w::FIRST),
     ("T_SLOTS", w::PAGES),
     ("T_VIDX", w::INDICES / 4),
-    ("T_MARKVAL", w::MARK_VALUE),
+    ("T_KIT_ARRAY0", w::KIT_ARRAY0),
+    ("T_KIT_STRIDE", w::KIT_STRIDE),
+    ("T_PROJECT_PTR", w::PROJECT_PTR),
     ("T_TRACKPAGE", w::TRACK_PAGE),
     ("T_TAIL", w::TAIL),
-    ("T_STORE_OFF", w::STORE_OFF),
     ("T_ROWS_N", w::ROWS_N),
-    ("T_ID_OFF", w::ID_OFF),
-    ("T_MARK_OFF", w::MARK_OFF),
 ];
+
+/// Where the kit objects are in the project, as the port anchors `cf.project.value.kit_base`, `kit_stride` and `project_ptr` give them: the numbers the firmware's kit reload uses and the
+/// address of its pointer to the project. A host build has none (all 0), and so does a port that lacks the names.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KitAnchors {
+    pub base: u32,
+    pub stride: u32,
+    pub project_ptr: u32,
+}
+
+impl KitAnchors {
+    /// The offset of the Fx array of kit 0 from the project's data block on a device with these facts.
+    pub fn first_array(&self, kit_skew: u32, array_off: u32) -> u32 {
+        self.base.wrapping_sub(kit_skew).wrapping_add(array_off)
+    }
+
+    /// The anchors of the port the file runs on.
+    pub fn of_port() -> KitAnchors {
+        #[cfg(target_arch = "m68k")]
+        {
+            extern "C" {
+                static project_kit_base: u8;
+                static project_kit_stride: u8;
+                static project_project_ptr: u8;
+            }
+            // SAFETY: only the addresses are used, as the numbers the port file resolves them to (0 when the port lacks the name)
+            unsafe {
+                KitAnchors {
+                    base: core::hint::black_box(
+                        DevAddr::of_static(core::ptr::addr_of!(project_kit_base)).get(),
+                    ),
+                    stride: core::hint::black_box(
+                        DevAddr::of_static(core::ptr::addr_of!(project_kit_stride)).get(),
+                    ),
+                    project_ptr: core::hint::black_box(
+                        DevAddr::of_static(core::ptr::addr_of!(project_project_ptr)).get(),
+                    ),
+                }
+            }
+        }
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            KitAnchors::default()
+        }
+    }
+}
 
 /// The two firmware words of the hooks' file: the stock list of the FX view and the `moveq N,D1` of its builder (the byte at +1 is the stock count). They are the
 /// `dk_fw_` words (`DKRT_FXP_FW`) of the file's assembler, which the port file resolves; a host build has no firmware and no words.
@@ -107,6 +152,7 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
         write_volatile(tab.add(i), 0);
         i += 1;
     }
+    let anchors = KitAnchors::of_port();
     let consts = [
         (w::DEVICE, f.device),
         (w::ROW_SIZE, ROW_BYTES as u32),
@@ -121,8 +167,9 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
         (w::TPL_BIPOLAR, f.template_bipolar),
         (w::TPL_MIX, f.template_mix),
         (w::KIT_PTR, f.kit_ptr),
-        (w::MARK_INDEX, f.mark_index),
-        (w::MARK_VALUE, FXP_MARK),
+        (w::KIT_ARRAY0, anchors.first_array(f.kit_skew, f.array_off)),
+        (w::KIT_STRIDE, anchors.stride),
+        (w::PROJECT_PTR, anchors.project_ptr),
         (w::SEND_CELLS, f.send_cells),
         (w::P_SEND, send.first),
         (w::SEND_IDX, f.send_index[0]),
@@ -132,7 +179,6 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
         (w::SOUND_STRIDE, f.sound_stride),
         (w::TRACK_PAGE, f.track_page),
         (w::TAIL, f.tail_off),
-        (w::STORE_OFF, f.store_off),
         (w::STOCK, fw[0]),
         (w::STOCK_N, fw[1]),
     ];
@@ -155,19 +201,6 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
             DevAddr::of_static(addr_of_mut!(DKRT_FXP_LAST_LOAD)),
         ),
         (w::NLOAD, DevAddr::of_static(addr_of_mut!(DKRT_FXP_NLOAD))),
-        (w::NSAVE, DevAddr::of_static(addr_of_mut!(DKRT_FXP_NSAVE))),
-        (
-            w::LAST_SAVE,
-            DevAddr::of_static(addr_of_mut!(DKRT_FXP_LAST_SAVE)),
-        ),
-        (
-            w::LOAD_SRC,
-            DevAddr::of_static(addr_of_mut!(DKRT_FXP_LOAD_SRC)),
-        ),
-        (
-            w::SAVE_DST,
-            DevAddr::of_static(addr_of_mut!(DKRT_FXP_SAVE_DST)),
-        ),
         (w::NINIT, DevAddr::of_static(addr_of_mut!(DKRT_FXP_NINIT))),
         (
             w::SEND_ROW,
@@ -188,8 +221,6 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
         let _ = DevAddr::of_static(core::ptr::addr_of!(DKRT_FXP_EMPTY));
     }
     write_volatile(tab.add(w::ROWS_N), f.values_n / 8);
-    write_volatile(tab.add(w::ID_OFF), f.store_off + 2 * f.values_n);
-    write_volatile(tab.add(w::MARK_OFF), 2 * f.mark_index);
     // the track FX key's list: the track FX page, then the send page (after the effect rows)
     write_volatile(addr_of_mut!(DKRT_FXP_KEY_LIST) as *mut u32, f.track_page);
     write_volatile(

@@ -10640,7 +10640,7 @@
         "dt2",
         "dn2"
       ],
-      "doc": "Loader of the kit's effect value array after its table loop, `move.l (0x98,A0),(FX_TAIL_OFF,A1)` (6 bytes; a0 = the storage record, a1 = the array); the hook restores the effect values.",
+      "doc": "Loader of the kit's effect value array after its table loop, `move.l (0x98,A0),(FX_TAIL_OFF,A1)` (6 bytes; a0 = the storage record, a1 = the array); the hook marks the kit the loader ran on (the fx pass gives it its saved values).",
       "file": "devices/fw/page.toml",
       "kind": "hook",
       "mark": "D",
@@ -10661,55 +10661,6 @@
         ]
       },
       "site": "cf.page.site.fx_array.load",
-      "subsystem": "page",
-      "users": [
-        "core/services/fx"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x400dce10"
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x400dcf74"
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x400dafd8"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "Saver of the kit's effect value array after its table loop, `move.l (FX_TAIL_OFF,A3),(0x98,A2)` (6 bytes; a2 = the storage record, a3 = the array); the hook writes the effect values and IDs.",
-      "file": "devices/fw/page.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.page.hook.fx_array.save",
-      "regs": {
-        "clobbers": [
-          "d0",
-          "d1",
-          "a0",
-          "a1",
-          "ccr"
-        ],
-        "in": [
-          "a2",
-          "a3"
-        ]
-      },
-      "site": "cf.page.site.fx_array.save",
       "subsystem": "page",
       "users": [
         "core/services/fx"
@@ -11353,54 +11304,6 @@
       "was": [
         "cf.fxpages.load",
         "cf.page.site.load"
-      ]
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x400dce10",
-            "len": 6
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x400dcf74",
-            "len": 6
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x400dafd8",
-            "len": 6
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "The saver (FUN_400daf98(storage, array), called by the kit saver FUN_400dbdca): after its table loop and the clear of the 4 bytes at +0x9c, `move.l (0x8e,A3),(0x98,A2)` (6 bytes; A2 = the storage record, A3 = the array).",
-      "file": "devices/fw/page.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.page.site.fx_array.save",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 64
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 64
-        }
-      },
-      "subsystem": "page",
-      "users": [
-        "core/services/fx"
-      ],
-      "was": [
-        "cf.fxpages.save",
-        "cf.page.site.save"
       ]
     },
     {
@@ -31230,7 +31133,7 @@
       "name": "midi"
     },
     {
-      "count": 40,
+      "count": 38,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",

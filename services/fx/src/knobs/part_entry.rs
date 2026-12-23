@@ -3,7 +3,6 @@ use super::identity::Identity;
 use super::kit_words::{KitWords, Words, PROJECT_KITS};
 use super::part_bytes::{Entry, PartBytes, HEAD, VERSION};
 use super::part_window::{Full, PartWindow, Window};
-use crate::image::WORDS;
 
 /// Why the part was not changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

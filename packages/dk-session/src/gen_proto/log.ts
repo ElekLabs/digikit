@@ -78,6 +78,9 @@ export const LOG_KIND = {
   UI_OPEN_REFUSED: 76,
   DROPPED_RELEASE_LOST: 77,
   PROJECT_PART_FULL: 78,
+  FX_VALUES_NOT_KEPT: 79,
+  FX_PART_IGNORED: 80,
+  FX_PART_REFUSED: 81,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -158,6 +161,9 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   76: ['UI_OPEN_REFUSED', ['owner', 'what', 'reason', '-', '-']],
   77: ['DROPPED_RELEASE_LOST', ['lost', '-', '-', '-', '-']],
   78: ['PROJECT_PART_FULL', ['slot', 'tag', 'wanted', 'free', '-']],
+  79: ['FX_VALUES_NOT_KEPT', ['key', 'why', '-', '-', '-']],
+  80: ['FX_PART_IGNORED', ['-', '-', '-', '-', '-']],
+  81: ['FX_PART_REFUSED', ['status', '-', '-', '-', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

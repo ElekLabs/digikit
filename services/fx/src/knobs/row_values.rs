@@ -61,6 +61,11 @@ impl RowValues {
         }
     }
 
+    /// How many effects are placed.
+    pub(crate) fn placed(&self) -> usize {
+        self.rows.iter().flatten().filter(|r| r.placed).count()
+    }
+
     /// The key of the effect whose values row `row` holds (placed or parked).
     pub(crate) fn key(&self, row: usize) -> Option<u32> {
         self.rows.get(row).copied().flatten().map(|r| r.id.key)

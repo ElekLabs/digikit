@@ -43,3 +43,41 @@ impl Identity {
         d
     }
 }
+
+/// The key of an effect in the part: the full 32-bit FNV-1a of `<module id>:<effect id>`, the effect id in decimal. Two effects of one module have two keys, and the same effect of the same
+/// module has one key in every project and every row.
+pub(crate) fn key_of(module: &[u8], effect: u32) -> u32 {
+    let mut h: u32 = 0x811c_9dc5;
+    let mut feed = |b: u8| h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    module.iter().for_each(|b| feed(*b));
+    feed(b':');
+    let mut digits = [0u8; 10];
+    let (mut n, mut at) = (effect, digits.len());
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    digits[at..].iter().for_each(|b| feed(*b));
+    h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::key_of;
+
+    #[test]
+    fn the_key_is_the_fnv_1a_of_the_module_id_a_colon_and_the_effect_id_in_decimal() {
+        // FNV-1a 32 of "a/b:12", computed by hand over the bytes
+        let mut h: u32 = 0x811c_9dc5;
+        for b in b"a/b:12" {
+            h = (h ^ u32::from(*b)).wrapping_mul(0x0100_0193);
+        }
+        assert_eq!(key_of(b"a/b", 12), h);
+        assert_ne!(key_of(b"a/b", 12), key_of(b"a/b", 13));
+        assert_ne!(key_of(b"a/b", 0), key_of(b"a/c", 0));
+    }
+}

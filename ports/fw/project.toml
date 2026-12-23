@@ -125,6 +125,26 @@ mark = "D"
 users = ["core/services/project"]
 doc = "The offset of the first slot record in the `MmcFs` object (0x10 on DT2 1.17 and DN2 1.12, 0xc on Syntakt 1.42): the displacement byte of `move.b (rec_base,A0,D2*1),D2b` in the firmware's \"slot exists\" accessor (`MmcFs *, slot`: takes the listing lock, answers 0 for a slot above 0x80, else byte 0 of the record). It is a number, not an address (`cf_imm`): the record of slot s is at `MmcFs + rec_base + s * 0x1c`. The project service reads it as the address of an extern (`project_rec_base`, like `cf.project.value.slot_byte`), so the size and the field offsets inside a record stay constants of the service."
 
+[[value]]
+name = "cf.project.value.kit_base"
+cpu = "cf"
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "c3c1ccc681247f95773cc1acaa48880d", offset = 0xd4, len = 4 }
+rule.dn2 = { kind = "cf_imm", hash = "55d5f54ff2040fa5d3fb312a55fe013b", offset = 0x1da, len = 4 }
+mark = "D"
+users = ["core/services/fx"]
+doc = "The offset of the kit objects from the project's data block (`*(*project_ptr + 0x10)`), the immediate of the `adda.l #imm,A0` of the kit reload (DT2 1.17 0x40044608, DN2 1.12 0x4004489a; the reload `0x40044536` / `0x400446c2`). Kit `k` is at `data + kit_base + kit_skew + k * kit_stride`, where `kit_skew` is the device fact `[fx] kit_skew`: 0 on DT2 (0xedc61c, the kit itself), 0x34 on DN2 (0xef3750 is the start of the 16 Sound objects, which lie 0x34 into the kit object; the kit itself is `data + 0xef371c`, finding 236 sections 2 and 7). It is a number, read as the address of an extern (`project_kit_base`), like `rec_base`."
+
+[[value]]
+name = "cf.project.value.kit_stride"
+cpu = "cf"
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "c3c1ccc681247f95773cc1acaa48880d", offset = 0xc8, len = 4 }
+rule.dn2 = { kind = "cf_imm", hash = "55d5f54ff2040fa5d3fb312a55fe013b", offset = 0x144, len = 4 }
+mark = "D"
+users = ["core/services/fx"]
+doc = "The distance between two kit objects in the project: the immediate of the `move.l #imm,D1` before the multiplication in the kit reload (DT2 1.17 0x5574 at 0x400445fc, DN2 1.12 0x5d71 at 0x40044804). On DN2 it is odd: the kit objects are not aligned, so a halfword of a kit array is read and written a byte at a time. A number, read as the address of an extern (`project_kit_stride`)."
+
 [[site]]
 name = "cf.project.site.slot_set"
 cpu = "cf"

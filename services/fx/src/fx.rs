@@ -9,7 +9,7 @@ use crate::dsp_guard::FxGuard;
 use crate::dsp_rows::DspRows;
 use crate::effects::Effects;
 use crate::image::RowTables;
-use crate::knobs::Knobs;
+use crate::knobs::{Absent, Knobs, Notice, Notices, ProjectLink};
 use crate::pages::Pages;
 use crate::route_change::RouteChange;
 use crate::route_view::RouteView;
@@ -29,6 +29,8 @@ pub struct Fx {
     guard: FxGuard,
     route_change: RouteChange,
     route_view: RouteView,
+    /// The project service and the layout of the kits: what the values of the effects are kept in (`Real` on the card; a host build starts with none).
+    project: &'static dyn ProjectLink,
     /// The UI handle the FX ROUTING row was added with (0: the image has no UI, or the row was refused).
     ui: usize,
 }
@@ -47,6 +49,10 @@ impl Fx {
             (*at).sends.bind(tables.sends);
             (*at).knobs.bind(tables.knobs);
             addr_of_mut!((*at).ui).write(ui);
+            #[cfg(target_arch = "m68k")]
+            addr_of_mut!((*at).project).write(&crate::knobs::Real);
+            #[cfg(not(target_arch = "m68k"))]
+            addr_of_mut!((*at).project).write(&Absent);
         }
     }
 
@@ -74,11 +80,29 @@ impl Fx {
         &self.effects
     }
 
+    /// Use `project` for the values of the effects (a host test gives a fake of the project service and the kit layout).
+    pub fn use_project(&mut self, project: &'static dyn ProjectLink) {
+        self.project = project;
+    }
+
+    /// Show what the user is to be told about the values of the effects.
+    pub(crate) fn show(&self, notices: Notices) {
+        for notice in notices.iter() {
+            let line = match notice {
+                Notice::NotKept(name) => crate::route_menu::not_kept_line(&name),
+                Notice::Ignored => crate::route_menu::part_ignored_line(),
+            };
+            crate::route_menu::toast(self.ui, &line);
+        }
+    }
+
     /// The UI-loop pass over the values of the knobs and the send amounts: the DSP rows that are free to take a value are asked once, and both owners work from that set.
     ///
     /// # Safety
     /// The UI task runs it.
     pub(crate) unsafe fn tick_values<C: CoreApi>(&mut self, core: &C) {
+        let notices = self.knobs.project_pass(core, self.project, &self.effects);
+        self.show(notices);
         let live = self.dsp.live_rows(core);
         self.knobs.tick(core, &self.effects, live);
         self.sends.tick(core, &self.effects, live);

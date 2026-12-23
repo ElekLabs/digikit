@@ -9,7 +9,7 @@ use dkrt_service_suite::{
     ServiceFixture, ServiceRun, Wiring,
 };
 use dkrt_svc_fx::fx::Fx;
-use dkrt_test_support::contract::{Fixture, Late, ParkedKnobs, Rows};
+use dkrt_test_support::contract::{Fixture, Late, Rows};
 
 pub mod device_image;
 pub mod modules;
@@ -24,13 +24,12 @@ dkrt_service_suite::service_file!();
 pub struct FxFixture;
 
 /// The hooks are assembler (`dks/src/hooks.rs`): the host runs no m68k.
-const HOOKS: [&str; 9] = [
+const HOOKS: [&str; 8] = [
     "cf.page.hook.page_desc",
     "cf.page.hook.tab_label_test",
     "cf.page.hook.filter_graph_test",
     "cf.page.hook.fx_view_list.load",
     "cf.page.hook.fx_array.load",
-    "cf.page.hook.fx_array.save",
     "cf.page.hook.fx_array.init_exit",
     "cf.page.hook.fx_key_list.load",
     "cf.page.hook.sound_load_exit",
@@ -119,10 +118,6 @@ impl ServiceFixture for FxFixture {
 
     fn rules() -> bool {
         true
-    }
-
-    fn parked_knobs() -> Option<ParkedKnobs> {
-        Some(parked_knobs())
     }
 
     /// The row's unload vacates its knob rows through the loader.

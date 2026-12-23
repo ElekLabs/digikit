@@ -92,6 +92,9 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     76: ("UI_OPEN_REFUSED", ("owner", "what", "reason", "-", "-")),
     77: ("DROPPED_RELEASE_LOST", ("lost", "-", "-", "-", "-")),
     78: ("PROJECT_PART_FULL", ("slot", "tag", "wanted", "free", "-")),
+    79: ("FX_VALUES_NOT_KEPT", ("key", "why", "-", "-", "-")),
+    80: ("FX_PART_IGNORED", ("-", "-", "-", "-", "-")),
+    81: ("FX_PART_REFUSED", ("status", "-", "-", "-", "-")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
 F_ERROR = 1

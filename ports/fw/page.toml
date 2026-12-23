@@ -110,19 +110,6 @@ mark = "D"
 users = ["core/services/fx"]
 doc = "The loader of the kit's effect value array (FUN_400daf54(array, storage), called by the kit loader FUN_400db898 for Load Kit, a pattern's kit and a project load): after its table loop, `move.l (0x98,A0),(0x8e,A1)` (6 bytes; A0 = the storage record, A1 = the array)."
 
-# The saver (FUN_400daf98(storage, array), called by the kit saver FUN_400dbdca): after its table loop and the clear of the 4 bytes at +0x9c,
-# `move.l (0x8e,A3),(0x98,A2)` (6 bytes; A2 = the storage record, A3 = the array). The hook writes the effect values and IDs into the spare halfwords.
-# The saver (FUN_400dcf34): `move.l (0xca,A3),(0x98,A2)` after the clear of the 4 bytes at +0x9c.
-[[site]]
-name = "cf.page.site.fx_array.save"
-was = ["cf.fxpages.save", "cf.page.site.save"]
-cpu = "cf"
-rule.dt2 = { kind = "cf_func", hash = "075bbe00a9e7ec3e8e70a78898611ee3", offset = 0x40, len = 6 }
-rule.dn2 = { kind = "cf_func", hash = "72cfca259b20ad2a989d78e670ada50a", offset = 0x40, len = 6 }
-mark = "D"
-users = ["core/services/fx"]
-doc = "The saver (FUN_400daf98(storage, array), called by the kit saver FUN_400dbdca): after its table loop and the clear of the 4 bytes at +0x9c, `move.l (0x8e,A3),(0x98,A2)` (6 bytes; A2 = the storage record, A3 = the array)."
-
 # The track FX key's page list (FX routing, finding 64): the same builder FUN_40066584 builds the main screen view and, for the FX key, a one-page view from the rodata list {12}
 # (page 12: BR, OVER, SRR, SR.RT, DEL, REV, CHR, OD.RT): `move.l #list,D0` (6 bytes) with the count `moveq 1,D1` pushed before it; the stock list's address is the operand (+2).
 # The send page and the sound loader on the Digitone II (finding 67): the same sites as the Digitakt II's, found by their own hashes.
@@ -248,19 +235,7 @@ devices = ["dt2", "dn2"]
 mark = "D"
 context = "task"
 users = ["core/services/fx"]
-doc = "Loader of the kit's effect value array after its table loop, `move.l (0x98,A0),(FX_TAIL_OFF,A1)` (6 bytes; a0 = the storage record, a1 = the array); the hook restores the effect values."
-
-[[hook]]
-name = "cf.page.hook.fx_array.save"
-site = "cf.page.site.fx_array.save"
-cpu = "cf"
-mode = "replace"
-regs = { in = ["a2", "a3"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
-devices = ["dt2", "dn2"]
-mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
-users = ["core/services/fx"]
-doc = "Saver of the kit's effect value array after its table loop, `move.l (FX_TAIL_OFF,A3),(0x98,A2)` (6 bytes; a2 = the storage record, a3 = the array); the hook writes the effect values and IDs."
+doc = "Loader of the kit's effect value array after its table loop, `move.l (0x98,A0),(FX_TAIL_OFF,A1)` (6 bytes; a0 = the storage record, a1 = the array); the hook marks the kit the loader ran on (the fx pass gives it its saved values)."
 
 [[hook]]
 name = "cf.page.hook.fx_array.init_exit"
