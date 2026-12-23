@@ -1,5 +1,5 @@
 {
- "_comment": "Ratchet: cases of the architecture rules that are still in the code, counted per `file: rule` (tools/lint/arch-rules.mjs, docs/ENGINEERING.md \"What checks each rule\"). It only shrinks: a count falls when its cases are fixed, none rises and no entry joins; `node tools/lint/arch-rules.mjs --write` regenerates it.",
+ "_comment": "Ratchet: cases of the architecture rules that are still in the code, counted per `file: rule` (tools/lint/arch-rules.mjs, docs/ENGINEERING.md \"What checks each rule\"). The total of each rule only shrinks: it falls when cases are fixed and none rises (a case may move between files); `node tools/lint/arch-rules.mjs --write` regenerates it.",
  "cases": {
   "apps/desktop/src-tauri/src/workspace/save.rs: no-allow-too-many-arguments": 1,
   "apps/desktop/src-tauri/src/workspace/save/tests.rs: no-allow-too-many-arguments": 1,
