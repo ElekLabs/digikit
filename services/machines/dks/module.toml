@@ -19,6 +19,115 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
+# Firmware names that a device does not have (docs/design/firmware-wiring.md section 3): each resolves to 0 on the devices not listed, as the port file lists it absent. A name that a target
+# lacks and that is not here stops the build, and so does an entry that every target has.
+# Only the Digitakt II and Digitone II have them: ports/fw has no rule for the Syntakt (st-1.42) yet. An entry goes when a Syntakt rule is declared (the build then says so).
+[[firmware]]
+name = "cf.filter.fn.accessor"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.filter.fn.get"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.filter.fn.list_vector"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.filter.fn.name"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.filter.fn.set"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.filter.site.graph_switch"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.filter.site.list_begin"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.filter.site.list_end"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.filter.site.list_size"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.filter.site.loader_bound"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.machine.fn.list.entry"
+devices = ["dt2", "dn2"]
+
+[[firmware]]
+name = "cf.page.data.native_font_operand"
+devices = ["dt2", "dn2"]
+
+# Only the Digitakt II has them.
+[[firmware]]
+name = "cf.machine.fn.current_track_type"
+devices = ["dt2"]
+
+[[firmware]]
+name = "cf.machine.site.clone.5.alt"
+devices = ["dt2"]
+
+# Only the Digitone II has them.
+[[firmware]]
+name = "cf.machine.site.group.alt"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.0"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.1"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.2"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.3"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.4"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.5"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.6"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.7"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.8"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.page.fn.native_library_sound"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.page.fn.native_sound_index"
+devices = ["dn2"]
+
 # What the service owns (docs/plans/extensibility.md section 6): its record kinds and its pools. `patchkit gen` writes the kind tables of the SDK and the catalogue
 # from these lines; the packer writes the pools into the file's header table and derives the claims of a module from its records.
 [[service.record]]

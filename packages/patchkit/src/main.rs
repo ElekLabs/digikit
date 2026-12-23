@@ -1270,6 +1270,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
     let sub = rest.first().map(String::as_str).unwrap_or("");
     let texts = patchkit::fwgen::fw_texts(root)?;
     let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let takes = patchkit::service_takes::read(root)?;
     // `--with-test-hooks`: the port file of the test image, which also lists the hooks of the test fixture service
     let with_test = rest.iter().any(|x| x == "--with-test-hooks");
     match sub {
@@ -1333,7 +1334,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                 all || (Some(&p.port.device) == dev.as_ref()
                     && Some(&p.port.version) == ver.as_ref())
             }) {
-                let data = portfile::build_data(&reg, p, &decls, with_test)?;
+                let data = portfile::build_data(&reg, p, &decls, &takes, with_test)?;
                 let bytes = portfile::pack(&data)?;
                 let file = out.join(portfile::file_name(p));
                 std::fs::write(&file, &bytes)
@@ -1400,7 +1401,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                 .iter()
                 .filter(|p| portfile::targeted(p, &decls).unwrap_or(false))
             {
-                let data = portfile::build_data(&reg, p, &decls, with_test)?;
+                let data = portfile::build_data(&reg, p, &decls, &takes, with_test)?;
                 for f in &files {
                     let bytes = read(f)?;
                     let d = patchkit::dkm::Dkm::parse(&bytes)?;

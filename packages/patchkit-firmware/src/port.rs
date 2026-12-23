@@ -27,20 +27,80 @@ pub fn target_devices<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<String>
     out
 }
 
+/// The anchors of `port` that a declared name stands for: the name itself or, for a multi-site rule, `name.<n>`.
+pub fn anchors_of<'a>(port: &'a Port, decl: &str) -> Vec<&'a str> {
+    port.anchor
+        .iter()
+        .map(|a| a.name.as_str())
+        .filter(|n| {
+            *n == decl
+                || n.strip_prefix(decl)
+                    .and_then(|r| r.strip_prefix('.'))
+                    .is_some_and(|r| !r.is_empty() && r.bytes().all(|c| c.is_ascii_digit()))
+        })
+        .collect()
+}
+
+/// What a service takes from the firmware by name: a hook site or a firmware function, data object or value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TakeKind {
+    Hook,
+    Name,
+}
+
+impl TakeKind {
+    fn on(self, p: &Port, name: &str) -> bool {
+        match self {
+            TakeKind::Hook => p.hook(name).is_some(),
+            TakeKind::Name => !anchors_of(p, name).is_empty(),
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            TakeKind::Hook => "hook",
+            TakeKind::Name => "firmware name",
+        }
+    }
+}
+
 /// The hooks of a service (name, devices it is for; empty: `module_devices`, `optional`) that are not `optional` and have no site on a committed port of a device they are for:
-/// a hook that a firmware lacks is declared `optional`, which installs it exactly where the port has its site. One line for each hook and port. A device the hook is for that
-/// has no committed port at all is a line too (its sites cannot be checked). `patchkit pack` refuses a service with any line, and `patchkit-tools service-check` reports the same lines:
-/// this is the one place of the rule, and the loader drops a hook with no site only when it carries the optional bit the packer wrote. `target_ids` are the port ids of the
-/// module's `[targets]` (`<device>-<version>`): only those ports are checked, so a hook missing from a reference port the module does not target (a patchkit-only reference port)
-/// does not block it; none: every committed port of the devices.
+/// [`takes_missing_on_ports`] over hooks. A hook that a firmware lacks is declared `optional` (a difference between versions of one device) or limited with `devices` (a
+/// difference between devices).
 pub fn hooks_missing_on_ports(
     hooks: &[(String, Vec<String>, bool)],
     module_devices: &[String],
     target_ids: &[String],
     reg: &Registry,
 ) -> Vec<String> {
+    takes_missing_on_ports(TakeKind::Hook, hooks, module_devices, target_ids, reg)
+}
+
+/// The rule of a missing address, for the takes of one service (name, devices it is for, `optional`). A take with no `devices` is for `module_devices`; it is a line for each
+/// committed port of those devices (only the ports in `target_ids`, none: every port) that lacks it, and for each device with no committed port at all (its sites cannot be
+/// checked). A take with `devices` ("only these devices have it") is a line when a port of those devices lacks it, and a stale one when every checked port of the module has it
+/// all the same, so the list of declarations cannot rot. An `optional` take is no line: it installs where the port has its site. This is the one place of the rule:
+/// `patchkit pack`, `patchkit-tools service-check` and the port builder (`patchkit port build`) all call it. `patchkit pack` refuses a service with any line, and the loader drops
+/// a hook with no site only when it carries the optional bit the packer wrote. `target_ids` are the port ids of the module's `[targets]` (`<device>-<version>`): a name missing
+/// from a reference port the module does not target (a patchkit-only reference port) does not block it.
+pub fn takes_missing_on_ports(
+    kind: TakeKind,
+    takes: &[(String, Vec<String>, bool)],
+    module_devices: &[String],
+    target_ids: &[String],
+    reg: &Registry,
+) -> Vec<String> {
+    let w = kind.word();
+    let checked = |d: &str| {
+        reg.ports
+            .iter()
+            .filter(|p| {
+                p.port.device == d && (target_ids.is_empty() || target_ids.contains(&p.id()))
+            })
+            .collect::<Vec<_>>()
+    };
     let mut out = vec![];
-    for (name, devices, optional) in hooks {
+    for (name, devices, optional) in takes {
         if *optional {
             continue;
         }
@@ -52,17 +112,30 @@ pub fn hooks_missing_on_ports(
         for d in on {
             if !reg.ports.iter().any(|p| p.port.device == *d) {
                 out.push(format!(
-                    "[[hook]] `{name}` is for {d}, which has no committed port in ports/: its hook site cannot be checked"
+                    "{w} `{name}` is for {d}, which has no committed port in ports/: it cannot be checked"
                 ));
             }
         }
         for p in reg.ports.iter().filter(|p| {
             on.contains(&p.port.device) && (target_ids.is_empty() || target_ids.contains(&p.id()))
         }) {
-            if p.hook(name).is_none() {
+            if !kind.on(p, name) {
                 out.push(format!(
-                    "[[hook]] `{name}` has no site on the port {}: declare the hook `optional` when that firmware lacks it, or limit it to the devices that have it",
+                    "{w} `{name}` has no address on the port {}: put the call in the facet of the devices that have it, or declare it with `devices` (`optional` is for a difference between firmware versions of one device)",
                     p.id()
+                ));
+            }
+        }
+        if !devices.is_empty() {
+            let others: Vec<&Port> = module_devices
+                .iter()
+                .filter(|d| !devices.contains(d))
+                .flat_map(|d| checked(d))
+                .collect();
+            if !others.is_empty() && others.iter().all(|p| kind.on(p, name)) {
+                out.push(format!(
+                    "{w} `{name}` is declared for {} only, but every other port of the module has it: drop `devices`",
+                    devices.join(", ")
                 ));
             }
         }
@@ -177,5 +250,111 @@ mod tests {
         assert_eq!(target_devices(ids.iter().map(String::as_str)), runtime);
         let first = format!("{}-1.17", runtime[0]);
         assert_eq!(target_devices([first.as_str()]), [runtime[0].clone()]);
+    }
+
+    /// A made-up port of `device` with the firmware name `cf.x.fn.f` and the hook `cf.x.hook.h` when the device has them.
+    fn made_up(device: &str, name: bool, hook: bool) -> Port {
+        let hex = "a".repeat(64);
+        let anchor = |n: &str| {
+            format!(
+                "[[anchor]]\nname=\"{n}\"\ncpu=\"cf\"\naddr=0x4000_0200\nlen=6\nsha256=\"{hex}\"\nmark=\"D\"\nrule=\"r\"\n"
+            )
+        };
+        let mut text = format!(
+            "[port]\ndevice=\"{device}\"\nversion=\"1\"\nsyx_sha256=\"{hex}\"\nmain_sha256=\"{hex}\"\nresolved_by=\"t\"\n[limits]\ncontainer_max=1\nmain_staged_max=1\n"
+        );
+        text += &anchor("cf.x.site.y");
+        if name {
+            text += &anchor("cf.x.fn.f");
+        }
+        if hook {
+            text += "[[hook]]\nname=\"cf.x.hook.h\"\nsite=\"cf.x.site.y\"\nmode=\"replace\"\nlen=6\nkind=\"raw\"\ncheck=\"0000000000000000\"\n";
+        }
+        Port::parse(&text).unwrap()
+    }
+
+    fn take(devices: &[&str], optional: bool) -> Vec<(String, Vec<String>, bool)> {
+        vec![(
+            "cf.x.fn.f".into(),
+            devices.iter().map(|d| d.to_string()).collect(),
+            optional,
+        )]
+    }
+
+    fn pair(a_has: bool, b_has: bool) -> (Registry, Vec<String>) {
+        let reg = Registry {
+            ports: vec![made_up("a", a_has, a_has), made_up("b", b_has, b_has)],
+        };
+        (reg, vec!["a".into(), "b".into()])
+    }
+
+    /// A name that a device the service targets lacks is a line naming the name and the port; `devices` says that the others have it; `optional` is for versions.
+    #[test]
+    fn a_name_one_target_lacks_must_be_declared_for_the_devices_that_have_it() {
+        let (reg, devices) = pair(true, false);
+        let undeclared =
+            takes_missing_on_ports(TakeKind::Name, &take(&[], false), &devices, &[], &reg);
+        assert!(
+            undeclared.len() == 1
+                && undeclared[0].contains("cf.x.fn.f")
+                && undeclared[0].contains("b-1"),
+            "{undeclared:?}"
+        );
+        // declared: the name resolves to 0 on b
+        let declared =
+            takes_missing_on_ports(TakeKind::Name, &take(&["a"], false), &devices, &[], &reg);
+        assert!(declared.is_empty(), "{declared:?}");
+        // declared for a device that lacks it
+        let wrong = takes_missing_on_ports(
+            TakeKind::Name,
+            &take(&["a", "b"], false),
+            &devices,
+            &[],
+            &reg,
+        );
+        assert!(wrong.iter().any(|l| l.contains("b-1")), "{wrong:?}");
+    }
+
+    /// A declaration that no target needs (every port has the name, or none) is a line, so the list cannot rot.
+    #[test]
+    fn a_declaration_that_is_no_longer_needed_is_a_line() {
+        let (reg, devices) = pair(true, true);
+        let stale =
+            takes_missing_on_ports(TakeKind::Name, &take(&["a"], false), &devices, &[], &reg);
+        assert!(
+            stale.len() == 1 && stale[0].contains("cf.x.fn.f"),
+            "{stale:?}"
+        );
+        let (reg, devices) = pair(false, false);
+        let none =
+            takes_missing_on_ports(TakeKind::Name, &take(&["a"], false), &devices, &[], &reg);
+        assert!(!none.is_empty(), "{none:?}");
+        let undeclared =
+            takes_missing_on_ports(TakeKind::Name, &take(&[], false), &devices, &[], &reg);
+        assert_eq!(undeclared.len(), 2, "{undeclared:?}");
+    }
+
+    /// A hook for one device, and an `optional` hook between firmware versions, are no lines; a hook that the devices disagree on and no declaration explains is.
+    #[test]
+    fn a_hook_is_limited_with_devices_or_optional_between_versions() {
+        let (reg, devices) = pair(true, false);
+        let hook = |devices: &[&str], optional: bool| {
+            vec![(
+                "cf.x.hook.h".to_string(),
+                devices.iter().map(|d| d.to_string()).collect::<Vec<_>>(),
+                optional,
+            )]
+        };
+        assert!(hooks_missing_on_ports(&hook(&["a"], false), &devices, &[], &reg).is_empty());
+        assert!(hooks_missing_on_ports(&hook(&[], true), &devices, &[], &reg).is_empty());
+        assert_eq!(
+            hooks_missing_on_ports(&hook(&[], false), &devices, &[], &reg).len(),
+            1
+        );
+        let (reg, devices) = pair(true, true);
+        assert_eq!(
+            hooks_missing_on_ports(&hook(&["a"], false), &devices, &[], &reg).len(),
+            1
+        );
     }
 }

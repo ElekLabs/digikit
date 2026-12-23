@@ -56,6 +56,7 @@ pub use patchkit_module::module_summary;
 pub use patchkit_module::pack;
 pub use patchkit_module::peer_voice;
 pub use patchkit_module::prim;
+pub use patchkit_module::service_takes;
 pub use patchkit_object::addrmap;
 pub use patchkit_object::dko;
 pub use patchkit_object::keys;

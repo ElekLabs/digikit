@@ -1,6 +1,6 @@
 # How a service is wired to the firmware
 
-Status: **agreed with Em, 2026-12-21. Not built yet.** Step 3d of the [extensible architecture plan](../plans/extensible-architecture.md) (4.7, 6.1). Counts were taken from the code on that day.
+Status: **agreed with Em, 2026-12-21. The generated lists and the missing-address rule (sections 2 and 3) are built; the facet (section 4) and `call_if_bound` are not.** Step 3d of the [extensible architecture plan](../plans/extensible-architecture.md) (4.7, 6.1). Counts were taken from the code on that day.
 
 **Goal.** Each hook is written once. A firmware function, hook site or behaviour that a device lacks stops the build, unless the service says that it is meant to be missing.
 
@@ -64,7 +64,9 @@ core/services/machines uses cf.page.fn.native_library_sound, which dt2-1.17 does
 Put the call in the facet of the devices that have it, or name it in [[firmware]] with devices = ["dn2"].
 ```
 
-`[[firmware]]` is for a file that serves two devices and has a call that only one may make. It starts with the four names of `machines`, and each goes when its facet is built. The packed file is as before: no change to its format, the loader or the flashed image.
+`[[firmware]]` is for a file that serves several devices and has a call that only some may make. It does not change the packed file, the loader or the flashed image: the name still resolves to 0 on the other devices.
+
+**Built (PR B).** The rule is `port::takes_missing_on_ports` in `patchkit-firmware`, the one place for hooks and for names: `patchkit pack`, `service-check` and `patchkit port build` call it. `build_data` reads the `module.toml` of every service (`patchkit_module::service_takes`) and checks, for each service, the `ports/fw` names that list it in `users`, its `[[firmware]]` entries and its `[[hook]]` entries against the ports of its `[targets]`. A name or hook that a target lacks is an error naming service, name and port, unless it is declared (`devices` here and on a `[[hook]]`) or the hook is `optional`. An entry whose name every other target has too, or that no target has, is an error as well. The check found these existing cases and declares them (`machines`: 26 names, the four of the plan plus the filter, type-reader and machine sites; `lfo`: the site `cf.lfo.site.wave_name3`). `lfo`'s hook `wave_name3` stays `optional`: `devices` packs a device mask where `optional` packs the optional bit, so its `.dks` would change.
 
 `call_if_bound` is then deleted: the 13 guards that never act go at once, the other three with the facet.
 
@@ -126,7 +128,7 @@ If a step grows a service all the same, it stops and the reason is shown first.
 ## 8. Order
 
 1. The generated lists, one service at a time: `lfo`, `fx` and `project` first, then `samples`, `sequencer` (agreed with its session first) and `machines` (after #1220).
-2. The packer rule, with the four names of `machines` declared.
+2. The rule of the missing address (done, PR B): the port builder, `pack` and `service-check` share it; the names `machines` and `lfo` lack on a device are declared in their `module.toml`.
 3. The 13 guards go, with the restructure of `machines` (3b), and the facet after them.
 
 Status: `lfo`, `fx` and `project` take `hooks = [..gen_hooks::hook_words]` (written by `patchkit gen` from `module.toml`). The `lfo` object is byte-identical to the one with the hand-written list; `fx` and `project` differ in the layout of read-only data and the order of stack temporaries (same bytes of data and same code otherwise); the cause is not found yet (not the function boundary: a generated macro gave the same objects, not the line numbers of `lib.rs`, not the formatting of `gen_exports.rs`). The four others keep their tuple lists, so `svccheck` still compares `service!` with `module.toml` for them; that comparison goes when the last service moves.
