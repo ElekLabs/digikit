@@ -100,7 +100,7 @@ export function checkUiLayers(root) {
   const manifest = join(root, BEHAVIOUR_CRATE.dir, 'Cargo.toml');
   const text = readFileSync(manifest, 'utf8');
   // Only [dependencies]: any entry (path, workspace, version-only or a table) counts under its real package name.
-  for (const [key, spec] of Object.entries(parse(text).dependencies ?? {})) {
+  for (const [key, spec] of Object.entries({ ...parse(text).dependencies })) {
     const name = typeof spec === 'object' && typeof spec.package === 'string' ? spec.package : key;
     if (BEHAVIOUR_CRATE.allowed.has(name)) continue;
     out.push(
