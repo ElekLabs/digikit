@@ -282,6 +282,38 @@ describe('gate context against the base', () => {
     expect(ctx({ now: { [F]: now }, before: { [F]: before }, sources }).portUsers(F)).toEqual(['core/x']);
   });
 
+  describe('what of an entry can change a build', () => {
+    const fn = (extra = '', users = '["core/ui"]') => `[[fn]]\nname = "${KEY}"\naddr = 1\nusers = ${users}\n${extra}`;
+    const hook = (users) => `[[hook]]\nname = "${KEY}"\nusers = ${users}\n`;
+    const users = (before, now) => ctx({ now: { [F]: now }, before: { [F]: before } }).portUsers(F);
+    const svc = (name) => `[[fn]]\nname = "${KEY}"\naddr = 1\nusers = ["core/ui", ${name}]\n`;
+
+    it('ignores a change of the users of a function', () => {
+      expect(users(fn(), fn('', '["core/ui", "core/runtime"]'))).toEqual([]);
+    });
+    it('ignores a change of doc', () => {
+      expect(users(fn('doc = "a"\n'), fn('doc = "b"\n'))).toEqual([]);
+    });
+    it('selects the users of an entry whose address or bind changed', () => {
+      expect(users(fn(), fn().replace('addr = 1', 'addr = 2'))).toEqual(['core/input']);
+      expect(users(fn('bind = 1\n'), fn('bind = 2\n'))).toEqual(['core/input']);
+    });
+    it('selects the users of an entry added or removed', () => {
+      expect(users('', fn())).toEqual(['core/input']);
+      expect(users(fn(), '')).toEqual(['core/input']);
+    });
+    it('selects the users of a hook whose users changed: they decide an image hook from a service hook', () => {
+      expect(users(hook('["core/runtime"]'), hook('["core/runtime", "core/services/x"]'))).toEqual(['core/input']);
+    });
+    it('selects only the service that joined or left the entry', () => {
+      expect(users(fn(), svc('"core/services/x"'))).toEqual(['core/services/x']);
+      expect(users(svc('"core/services/x"'), fn())).toEqual(['core/services/x']);
+    });
+    it('selects the users of the entry when a test fixture service joins it: no project to name', () => {
+      expect(users(fn(), svc('"test/svc-test"'))).toEqual(['core/input']);
+    });
+  });
+
   it('names the users of a declaration removed since the base: the file is gone, so none', () => {
     expect(ctx({ before: { [F]: decl(KEY) } }).portUsers(F)).toEqual([]);
   });
