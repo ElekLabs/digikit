@@ -25,3 +25,6 @@ name = "sharc_rig"
 name = "sharc-rig"
 path = "src/main.rs"
 required-features = ["bundled-core"]
+
+[lints]
+workspace = true

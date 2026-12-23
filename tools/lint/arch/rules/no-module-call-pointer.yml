@@ -1,0 +1,18 @@
+# A service reaches module code through the core. A pointer turned into a function (`transmute` of an address) calls module code around the core,
+# past its checks and its record of who runs. The loader and the core do this on purpose and are outside `services/`. The service files
+# (`services/*/dks`) call firmware through its vtables with the same cast: that is firmware, not module code, and stays out.
+id: no-module-call-pointer
+language: Rust
+severity: error
+message: A service turns an address into a function; call module code through the core.
+files:
+  - 'services/**/*.rs'
+ignores:
+  - 'services/*/dks/**'
+  - '**/tests/**'
+  - '**/tests.rs'
+rule:
+  kind: call_expression
+  has: { field: function, regex: '(^|::)transmute(::<.*>)?$' }
+  # a symbol of a host library (`dlsym`) is test support for the emulated peer, not module code
+  not: { has: { regex: '^dlsym$', kind: identifier, stopBy: end } }
