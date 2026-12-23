@@ -167,38 +167,49 @@ void dk_sample_pool_fail_text(char *out, int code, uint32_t need_bytes, int32_t 
     dk_text_append(out, 32, n, size);
 }
 
-void dk_sample_pool_row_text(char *out, int index, int current, int status, const char *name,
-                             uint32_t frames, uint32_t rate, uint32_t channels)
+static void cell_copy(char *to, uint32_t cap, const char *from)
 {
-    char tail[20], nm[DK_CHOOSER_TEXT + 1], secs[8];
-    uint32_t n = 0, tn = 0;
-    int room, code = status < 0 ? status : 0;
-    tail[0] = 0;
-    if (code)
-        dk_sample_pool_err_tail(tail, code);
-    else if (status == DK_SAMPLE_QUEUED)
-        dk_text_append(tail, 20, 0, "QUEUED");
-    else if (status == DK_SAMPLE_LOADING)
-        dk_text_append(tail, 20, 0, "LOADING...");
-    else if (status == DK_SAMPLE_READY) {
-        dk_text_secs(secs, frames, rate);
-        tn = dk_text_append(tail, 20, tn, channels == 2 ? "S " : "M ");
-        dk_text_append(tail, 20, tn, secs);
+    uint32_t i = 0;
+    while (from && from[i] && i + 1 < cap) {
+        to[i] = from[i];
+        i++;
     }
-    out[0] = (char)('0' + index / 10 % 10);
-    out[1] = (char)('0' + index % 10);
-    out[2] = current ? '>' : ' ';
-    out[3] = 0;
-    n = 3;
+    to[i] = 0;
+}
+
+void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
+                         const dk_sample_pool_state *state)
+{
+    int32_t status = state->status;
+    char secs[8];
+    uint32_t tn = 0;
+    out->left[0] = (char)('0' + index / 10 % 10);
+    out->left[1] = (char)('0' + index % 10);
+    out->left[2] = current ? '>' : 0;
+    out->left[3] = 0;
+    out->name[0] = 0;
+    out->right[0] = 0;
+    out->mark = DK_CHOOSER_MARK_NONE;
+    out->current = current ? 1 : 0;
     if (status == DK_SAMPLE_UNUSED) {
-        dk_text_append(out, DK_CHOOSER_TEXT + 1, n, "-");
+        cell_copy(out->name, sizeof out->name, "-");
         return;
     }
-    room = DK_CHOOSER_TEXT - 3 - (int)dk_text_len(tail) - 1;
-    if (name[0] && room >= 3) {
-        dk_text_trunc(nm, name, (uint32_t)room);
-        n = dk_text_append(out, DK_CHOOSER_TEXT + 1, n, nm);
-        n = dk_text_append(out, DK_CHOOSER_TEXT + 1, n, " ");
+    cell_copy(out->name, sizeof out->name, state->name);
+    if (status < 0) {
+        char tail[20];
+        dk_sample_pool_err_tail(tail, status);
+        cell_copy(out->right, sizeof out->right, tail);
+        out->mark = DK_CHOOSER_MARK_ERROR;
+    } else if (status == DK_SAMPLE_QUEUED) {
+        cell_copy(out->right, sizeof out->right, "QUEUED");
+        out->mark = DK_CHOOSER_MARK_LOADING;
+    } else if (status == DK_SAMPLE_LOADING) {
+        cell_copy(out->right, sizeof out->right, "LOADING...");
+        out->mark = DK_CHOOSER_MARK_LOADING;
+    } else if (status == DK_SAMPLE_READY) {
+        dk_text_secs(secs, state->frames, state->rate);
+        tn = dk_text_append(out->right, sizeof out->right, tn, state->channels == 2 ? "S " : "M ");
+        dk_text_append(out->right, sizeof out->right, tn, secs);
     }
-    dk_text_append(out, DK_CHOOSER_TEXT + 1, n, tail);
 }

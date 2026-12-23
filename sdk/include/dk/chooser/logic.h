@@ -46,9 +46,34 @@ void dk_sample_pool_err_info(char *out, int code);
    only "NEED 3.1M"). Another error, or a TOO BIG with no size, gives the INFO text of dk_sample_pool_err_info. */
 void dk_sample_pool_fail_text(char *out, int code, uint32_t need_bytes, int32_t free_frames);
 
-/* A pool row of at most 23 characters: "03 KICK808 S 1.2s". `index` is the pool index as the SMP knob shows it (0 to 15, two digits);
-   `current` puts '>' after the number (the entry the SMP value points at). status is sample_pool_status (0 unused, 1 queued, 2 loading,
-   3 ready, below 0 an error). name may be "". An unused entry is "03 -". */
-void dk_sample_pool_row_text(char *out, int index, int current, int status, const char *name,
-                             uint32_t frames, uint32_t rate, uint32_t channels);
+/* What a row of the chooser is doing. The flow sets it; the screen shows it (sdk/src/chooser/screen.h). */
+enum {
+    DK_CHOOSER_MARK_NONE = 0,
+    DK_CHOOSER_MARK_LOADING = 1, /* a sample is queued or loading for the row */
+    DK_CHOOSER_MARK_ERROR = 2,   /* the row's load failed */
+    DK_CHOOSER_MARK_FOLDER = 3   /* the row is a folder */
+};
+
+/* One row as the screen shows it: plain data, a copy (the screen asks for the rows of its window each frame; nothing points into the flow's storage after the call that filled it). */
+typedef struct dk_chooser_cell {
+    char left
+        [4]; /* "03" or "03>" (the pool index, and '>' when the SMP value points here); "" for folders and files */
+    char name[DK_CHOOSER_NAME]; /* the name; a pool entry that is empty shows "-" */
+    char right[16];             /* the tail: "S 1.2s", "LOADING...", "!TOO BIG", the size "92K" */
+    uint8_t mark;               /* a DK_CHOOSER_MARK_*: what the row is doing */
+    uint8_t current; /* 1 when the SMP value points at the row (also shown as '>' in `left`) */
+} dk_chooser_cell;
+
+/* What the pool says of one entry. Pure input of `dk_sample_pool_cell`; later states (a sample held while another waits) join here as fields. */
+typedef struct dk_sample_pool_state {
+    int32_t
+        status; /* sample_pool_status: 0 unused, 1 queued, 2 loading, 3 ready, below 0 an error */
+    const char *name;                /* the file name of the entry; may be "" or NULL */
+    uint32_t frames, rate, channels; /* the format of a ready entry */
+} dk_sample_pool_state;
+
+/* The cell of pool entry `index` (the number the SMP knob shows, 0 to 15) in the state `state`: every column and the mark in one place. `current` is a flow input (the SMP value points at the entry), not pool state.
+   An unused entry is "03 -". The tails are `QUEUED`, `LOADING...`, `S 1.2s` or `M 1.2s`, and for an error the tail of its code (`dk_sample_pool_err_tail` reads the same table as the INFO text). A pure function. */
+void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
+                         const dk_sample_pool_state *state);
 #endif

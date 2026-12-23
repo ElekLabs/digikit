@@ -1,10 +1,22 @@
 //! The sample picker (sdk/src/sample/picker.c) on the fake <dk/platform/ui.h> and fakes of the listing and pool imports: the SMP pool list, the browser, the INFO page, keys
 //! and texts. The pure functions (sdk/src/chooser/logic.c, core/text.c, core/path.c) have their own tests at the end.
-use dkui_host::driver::*;
+use dkui_host::driver::{advance_ms, dialog, dismiss_message, tick_periods};
 use dkui_host::*;
 use std::ffi::{c_char, c_int, CStr, CString};
 
 extern "C" {
+    fn ps_depth() -> c_int;
+    fn ps_refuse_open(refuse: c_int);
+    fn ps_cursor() -> u32;
+    fn ps_title() -> *const c_char;
+    fn ps_count() -> u32;
+    fn ps_row(i: u32, out: *mut c_char, cap: u32);
+    fn ps_cells_pulled() -> c_int;
+    fn ps_press_yes(row: u32);
+    fn ps_press_right(row: u32);
+    fn ps_choose_panel_row(item: u32);
+    fn ps_press_no();
+    fn ps_press_walk(direction: c_int);
     fn pf_reset();
     fn pf_init(handle: u32) -> c_int;
     fn pf_open_pool(current: c_int, with_pick: c_int);
@@ -59,16 +71,69 @@ extern "C" {
     ) -> c_int;
     fn dk_sample_pool_err_tail(out: *mut c_char, code: c_int);
     fn dk_sample_pool_err_info(out: *mut c_char, code: c_int);
-    fn dk_sample_pool_row_text(
-        out: *mut c_char,
-        index: c_int,
-        current: c_int,
-        status: c_int,
-        name: *const c_char,
-        frames: u32,
-        rate: u32,
-        channels: u32,
-    );
+    fn dk_sample_pool_cell(out: *mut Cell, index: i32, current: i32, state: *const PoolState);
+}
+
+/// `dk_chooser_cell` and `dk_sample_pool_state` of <dk/chooser/logic.h>.
+#[repr(C)]
+struct Cell {
+    left: [c_char; 4],
+    name: [c_char; 48],
+    right: [c_char; 16],
+    mark: u8,
+    current: u8,
+}
+#[repr(C)]
+struct PoolState {
+    status: i32,
+    name: *const c_char,
+    frames: u32,
+    rate: u32,
+    channels: u32,
+}
+const MARK_NONE: u8 = 0;
+const MARK_LOADING: u8 = 1;
+const MARK_ERROR: u8 = 2;
+
+/// The cell of pool entry `index` in a state, as (left, name, right, mark, current).
+fn cell_of(
+    index: i32,
+    current: bool,
+    status: i32,
+    name: &str,
+    frames: u32,
+    rate: u32,
+    channels: u32,
+) -> (String, String, String, u8, u8) {
+    let name = c(name);
+    let state = PoolState {
+        status,
+        name: name.as_ptr(),
+        frames,
+        rate,
+        channels,
+    };
+    let mut out = Cell {
+        left: [0; 4],
+        name: [0; 48],
+        right: [0; 16],
+        mark: 9,
+        current: 9,
+    };
+    unsafe { dk_sample_pool_cell(&mut out, index, current as i32, &state) };
+    let text = |p: &[c_char]| {
+        unsafe { CStr::from_ptr(p.as_ptr()) }
+            .to_str()
+            .unwrap()
+            .to_string()
+    };
+    (
+        text(&out.left),
+        text(&out.name),
+        text(&out.right),
+        out.mark,
+        out.current,
+    )
 }
 
 const E_NOT_FOUND: i32 = -1;
@@ -84,6 +149,55 @@ const E_PEER_NOT_READY: i32 = -95;
 const QUEUED: i32 = 1;
 const LOADING: i32 = 2;
 const READY: i32 = 3;
+
+// The screen the picker draws on is a fake (tests/c/screen_fake.c): it pulls the rows by index as the real one does. These are the old driver's names over it.
+fn depth() -> usize {
+    unsafe { ps_depth() as usize }
+}
+fn cursor() -> usize {
+    unsafe { ps_cursor() as usize }
+}
+fn title() -> String {
+    unsafe { CStr::from_ptr(ps_title()) }
+        .to_string_lossy()
+        .into_owned()
+}
+/// What is on screen: the INFO lines, the open panel's rows, or the rows of the list as "left name right".
+fn render() -> Vec<String> {
+    let n = unsafe { ps_count() };
+    if n == 0 {
+        // no rows: the text the list shows centred, if the flow gave one
+        let mut buf = [0 as c_char; 160];
+        unsafe { ps_row(0, buf.as_mut_ptr(), buf.len() as u32) };
+        let text = unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy();
+        return if text.is_empty() {
+            vec![]
+        } else {
+            vec![text.into_owned()]
+        };
+    }
+    (0..n)
+        .map(|i| {
+            let mut buf = [0 as c_char; 160];
+            unsafe { ps_row(i, buf.as_mut_ptr(), buf.len() as u32) };
+            unsafe { CStr::from_ptr(buf.as_ptr()) }
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect()
+}
+fn press_yes(row: usize) {
+    unsafe { ps_press_yes(row as u32) }
+}
+fn press_right(row: usize) {
+    unsafe { ps_press_right(row as u32) }
+}
+fn choose_panel_row(item: usize) {
+    unsafe { ps_choose_panel_row(item as u32) }
+}
+fn press_no() {
+    unsafe { ps_press_no() }
+}
 
 fn c(s: &str) -> CString {
     CString::new(s).unwrap()
@@ -104,9 +218,9 @@ fn list_dir() -> String {
         .to_string_lossy()
         .into_owned()
 }
-/// A row of a list as render() shows it, without the two-character check column.
+/// The rows of the list as render() shows them.
 fn rows() -> Vec<String> {
-    render().iter().map(|r| r[2..].to_string()).collect()
+    render()
 }
 /// The row of pool slot `i` in the list.
 fn entry(i: usize) -> String {
@@ -173,10 +287,10 @@ fn nothing_opens_without_a_handle_a_client_or_lists() {
     unsafe {
         pf_reset();
         assert_eq!(pf_init(1), 0);
-        set_cap(CAP_LIST, false);
+        ps_refuse_open(1);
         pf_open_pool(0, 1);
     }
-    assert_eq!(depth(), 0, "no list capability");
+    assert_eq!(depth(), 0, "the view pool refuses the view");
 }
 
 #[test]
@@ -220,7 +334,7 @@ fn the_pool_list_is_sixteen_slots_numbered_like_the_knob() {
 }
 
 #[test]
-fn row_text_per_state_and_error_code() {
+fn the_error_tails_and_info_texts_of_every_code() {
     let cases = [
         (E_NOT_FOUND, "!MISSING", "FILE NOT FOUND"),
         (E_READ, "!READ ERROR", "CARD READ FAILED"),
@@ -247,45 +361,59 @@ fn row_text_per_state_and_error_code() {
             info
         );
         assert!(tail.len() <= 14);
-        let mut row = [0 as c_char; 24];
-        unsafe {
-            dk_sample_pool_row_text(row.as_mut_ptr(), 4, 0, code, c("LOOP").as_ptr(), 0, 0, 0)
-        };
-        let s = unsafe { CStr::from_ptr(row.as_ptr()) }.to_str().unwrap();
-        assert!(s.ends_with(tail) && s.len() <= 23, "{s}");
+        // the cell reads the same table: the error tail in the right column, the mark ERROR, the name kept
+        let (_, name, right, mark, _) = cell_of(4, false, code, "LOOP", 0, 0, 0);
+        assert_eq!(
+            (name.as_str(), right.as_str(), mark),
+            ("LOOP", tail, MARK_ERROR)
+        );
+    }
+}
+
+/// One case per state: the pool index, the SMP value, the state, and the cell the screen gets (left, name, right, mark, current).
+#[test]
+fn the_cell_of_a_pool_entry_per_state() {
+    #[rustfmt::skip]
+    let cases = [
+        // (index, current, status, name, frames, rate, ch) -> (left, name, right, mark, current)
+        ((0, false, 0, "", 0, 0, 0), ("00", "-", "", MARK_NONE, 0)),
+        ((15, true, 0, "", 0, 0, 0), ("15>", "-", "", MARK_NONE, 1)),
+        ((1, false, QUEUED, "X", 0, 0, 0), ("01", "X", "QUEUED", MARK_LOADING, 0)),
+        ((2, false, LOADING, "LOOP", 0, 0, 0), ("02", "LOOP", "LOADING...", MARK_LOADING, 0)),
+        ((3, true, LOADING, "LOOP", 0, 0, 0), ("03>", "LOOP", "LOADING...", MARK_LOADING, 1)),
+        ((0, false, READY, "KICK808", 57600, 48000, 2), ("00", "KICK808", "S 1.2s", MARK_NONE, 0)),
+        ((1, true, READY, "SNARE_A", 19200, 48000, 1), ("01>", "SNARE_A", "M 0.4s", MARK_NONE, 1)),
+        ((4, false, E_POOL, "BIGONE", 0, 0, 0), ("04", "BIGONE", "!POOL FULL", MARK_ERROR, 0)),
+        ((5, true, E_TOO_BIG, "HUGE", 0, 0, 0), ("05>", "HUGE", "!TOO BIG", MARK_ERROR, 1)),
+        ((9, false, E_CONTRACT, "", 0, 0, 0), ("09", "", "NO SAMPLE POOL", MARK_ERROR, 0)),
+    ];
+    for ((index, current, status, name, frames, rate, ch), (left, nm, right, mark, cur)) in cases {
+        let got = cell_of(index, current, status, name, frames, rate, ch);
+        assert_eq!(
+            got,
+            (left.into(), nm.into(), right.into(), mark, cur),
+            "entry {index} in status {status}"
+        );
     }
 }
 
 #[test]
-fn a_long_name_gives_way_to_the_error_text_and_holes_show_a_dash() {
-    let mut row = [0 as c_char; 24];
-    unsafe {
-        dk_sample_pool_row_text(
-            row.as_mut_ptr(),
-            0,
-            0,
-            E_POOL,
-            c("KICK_LONG_NAME_FINAL").as_ptr(),
-            100,
-            48000,
-            2,
-        )
-    };
-    let s = unsafe { CStr::from_ptr(row.as_ptr()) }.to_str().unwrap();
-    assert_eq!(s, "00 KICK_~NAL !POOL FULL");
-    unsafe { dk_sample_pool_row_text(row.as_mut_ptr(), 9, 0, E_CONTRACT, c("").as_ptr(), 0, 0, 0) };
-    let s = unsafe { CStr::from_ptr(row.as_ptr()) }.to_str().unwrap();
-    assert_eq!(s, "09 NO SAMPLE POOL");
-    unsafe { dk_sample_pool_row_text(row.as_mut_ptr(), 15, 1, 0, c("").as_ptr(), 0, 0, 0) };
-    let s = unsafe { CStr::from_ptr(row.as_ptr()) }.to_str().unwrap();
-    assert_eq!(s, "15>-");
+fn a_name_is_cut_to_the_cell_and_never_to_the_screen() {
+    let long = "N".repeat(60);
+    let (_, name, _, _, _) = cell_of(0, false, READY, &long, 100, 48000, 1);
+    assert_eq!(name.len(), 47, "the cell holds 47 characters and a NUL");
+    let (_, name, _, _, _) = cell_of(0, false, READY, "KICK_LONG_NAME_FINAL", 100, 48000, 2);
+    assert_eq!(
+        name, "KICK_LONG_NAME_FINAL",
+        "the column layout cuts it, not the cell"
+    );
 }
 
 #[test]
 fn browser_lists_folders_first_sorted_without_case() {
     let _g = start();
     press_yes(0);
-    assert_eq!(rows(), vec!["..  /", "READING..."]);
+    assert_eq!(rows(), vec!["READING..."]);
     assert_eq!(list_dir(), "");
     add("zeta", false, 2048);
     add("Bass", true, 0);
@@ -296,12 +424,12 @@ fn browser_lists_folders_first_sorted_without_case() {
     assert_eq!(
         rows(),
         vec![
-            "..  /",
+            ".. /",
             "> alpha",
             "> Bass",
-            "  apple 100K",
-            "  Beta 1.5M",
-            "  zeta 2K"
+            "apple 100K",
+            "Beta 1.5M",
+            "zeta 2K"
         ]
     );
 }
@@ -312,10 +440,30 @@ fn rows_stay_hidden_until_the_listing_ends() {
     press_yes(0);
     add("a", false, 1);
     unsafe { pf_partial() };
-    assert_eq!(rows(), vec!["..  /", "READING..."]);
+    assert_eq!(rows(), vec!["READING..."]);
     unsafe { pf_finish() };
     assert_eq!(rows().len(), 2);
-    assert_eq!(rows()[1], "  a 1K");
+    assert_eq!(rows()[1], "a 1K");
+}
+
+/// The flow's rows are stable only when read: while a listing runs the screen is told there are none, and asks for none (a relist never shows the names of the folder before).
+#[test]
+fn no_row_is_asked_for_while_a_listing_runs_and_no_old_name_shows_after_a_relist() {
+    let _g = start();
+    browse(&[("DRUMS", true, 0), ("A.WAV", false, 1)]);
+    assert_eq!(rows().len(), 3);
+    press_yes(1); // into DRUMS: the listing runs
+    let asked = unsafe { ps_cells_pulled() };
+    assert_eq!(unsafe { ps_count() }, 0, "no row while it reads");
+    assert_eq!(rows(), vec!["READING..."]);
+    assert_eq!(unsafe { ps_cells_pulled() }, asked, "no cell was asked for");
+    add("B.WAV", false, 2048);
+    unsafe { pf_finish() };
+    assert_eq!(
+        rows(),
+        vec![".. /DRUMS", "B.WAV 2K"],
+        "only the new folder's rows"
+    );
 }
 
 #[test]
@@ -326,9 +474,9 @@ fn a_long_name_keeps_its_start_and_end() {
         ("FOLDER_WITH_A_VERY_LONG_NAME_HERE", true, 0),
     ]);
     let r = rows();
-    assert_eq!(r[1], "> FOLDER_WITH~NAME_HERE");
-    assert_eq!(r[2], "  KICK_LONG~NAL_MIX 90K");
-    assert!(r.iter().all(|x| x.len() <= 23));
+    // the cell keeps the whole name: the screen cuts it by the width of its column (the stories show it)
+    assert_eq!(r[1], "> FOLDER_WITH_A_VERY_LONG_NAME_HERE");
+    assert_eq!(r[2], "KICK_LONG_NAME_THAT_ENDS_FINAL_MIX 90K");
 }
 
 #[test]
@@ -345,8 +493,8 @@ fn the_cap_keeps_the_first_128_in_sort_order_and_counts_the_rest() {
     let r = rows();
     assert_eq!(r.len(), 1 + 128 + 1);
     assert_eq!(r[1], "> DIR");
-    assert_eq!(r[2], "  F000 1K");
-    assert_eq!(r[128], "  F126 1K");
+    assert_eq!(r[2], "F000 1K");
+    assert_eq!(r[128], "F126 1K");
     assert_eq!(r[129], "+73 MORE");
 }
 
@@ -354,24 +502,24 @@ fn the_cap_keeps_the_first_128_in_sort_order_and_counts_the_rest() {
 fn a_name_over_47_bytes_is_not_shown_and_counts_as_hidden() {
     let _g = start();
     browse(&[(&"N".repeat(48), false, 1024), ("ok", false, 1024)]);
-    assert_eq!(rows(), vec!["..  /", "  ok 1K", "+1 MORE"]);
+    assert_eq!(rows(), vec![".. /", "ok 1K", "+1 MORE"]);
 }
 
 #[test]
 fn an_empty_folder_and_a_failed_listing() {
     let _g = start();
     browse(&[]);
-    assert_eq!(rows(), vec!["..  /", "NO SAMPLES HERE"]);
+    assert_eq!(rows(), vec![".. /", "NO SAMPLES HERE"]);
     press_no();
     assert_eq!(depth(), 1);
     press_yes(0);
     add("a", false, 1);
     unsafe { pf_fail(-3) };
-    assert_eq!(rows(), vec!["..  /", "LIST ERROR -3"]);
+    assert_eq!(rows(), vec![".. /", "LIST ERROR -3"]);
     press_no();
     unsafe { pf_list_result(-13) };
     press_yes(0);
-    assert_eq!(rows(), vec!["..  /", "LIST ERROR -13"]);
+    assert_eq!(rows(), vec![".. /", "LIST ERROR -13"]);
 }
 
 #[test]
@@ -382,18 +530,19 @@ fn folders_open_and_no_goes_up_then_out_at_the_root() {
     press_yes(1);
     assert_eq!(list_dir(), "DRUMS");
     assert_eq!(unsafe { pf_list_calls() }, calls + 1);
-    assert_eq!(rows(), vec!["..  /DRUMS", "READING..."]);
+    assert_eq!(rows(), vec!["READING..."]);
     add("KICKS", true, 0);
     unsafe { pf_finish() };
     press_yes(1);
     assert_eq!(list_dir(), "DRUMS/KICKS");
     add("K1", false, 2048);
     unsafe { pf_finish() };
-    assert_eq!(rows(), vec!["..  /DRUMS/KICKS", "  K1 2K"]);
+    assert_eq!(rows(), vec![".. /DRUMS/KICKS", "K1 2K"]);
     // NO goes up one folder at a time and stays in the browser
     press_no();
     assert_eq!((list_dir().as_str(), depth()), ("DRUMS", 2));
-    // the ".." row does the same
+    // the ".." row does the same (it is there once the listing is complete)
+    unsafe { pf_finish() };
     press_yes(0);
     assert_eq!((list_dir().as_str(), depth()), ("", 2));
     // at the root NO and ".." leave the browser for the pool list
@@ -401,6 +550,7 @@ fn folders_open_and_no_goes_up_then_out_at_the_root() {
     assert_eq!(depth(), 1);
     assert_eq!(title(), "SAMPLES");
     press_yes(0);
+    unsafe { pf_finish() };
     press_yes(0);
     assert_eq!(depth(), 1);
 }
@@ -423,7 +573,7 @@ fn a_new_folder_cancels_the_listing_that_still_runs() {
     );
     // a notification of the old ticket changes nothing
     unsafe { pf_stale_notify() };
-    assert_eq!(rows()[1], "READING...");
+    assert_eq!(rows(), vec!["READING..."]);
 }
 
 #[test]
@@ -456,10 +606,6 @@ fn yes_on_a_file_loads_it_into_the_slot_picks_the_slot_and_closes_the_whole_flow
     unsafe { pf_open_pool(5, 1) };
     assert_eq!(entry(5), "05>KICK_01 QUEUED");
     assert_eq!(entry(0), "00 -");
-    assert!(
-        render().iter().all(|r| r.starts_with("  ")),
-        "no row keeps the check mark"
-    );
 }
 
 #[test]
@@ -598,9 +744,10 @@ fn yes_on_an_empty_slot_opens_the_browser_and_picks_nothing_yet() {
     press_yes(7);
     assert_eq!(
         (unsafe { pf_picks() }, depth(), title().as_str()),
-        (0, 2, "SAMPLES")
+        (0, 2, "/")
     );
-    assert_eq!(rows()[0], "..  /");
+    unsafe { pf_finish() };
+    assert_eq!(rows()[0], ".. /");
     press_no(); // back to the slot list
     assert_eq!(depth(), 1);
     assert_eq!(unsafe { pf_sets() }, 0);
@@ -733,7 +880,7 @@ fn right_on_a_slot_in_use_gives_replace_clear_info_and_on_an_empty_slot_clear_in
 fn replace_opens_the_browser_for_that_slot_and_a_file_replaces_it() {
     let _g = pool_of_states();
     replace_slot(1, &[("K2.WAV", false, 2048)]);
-    assert_eq!(title(), "SAMPLES");
+    assert_eq!(title(), "/DRUMS/KICKS", "the folder bar of the browser");
     press_yes(1);
     assert_eq!(
         (unsafe { pf_last_index() }, last_path().as_str()),
@@ -748,8 +895,8 @@ fn the_browser_of_a_slot_with_a_file_opens_in_its_folder_on_that_file() {
     press_right(1);
     choose_panel_row(0);
     assert_eq!(list_dir(), "DRUMS/KICKS");
-    // nothing but the first row to move to until the listing ends
-    assert_eq!(rows(), vec!["..  /DRUMS/KICKS"]);
+    // nothing to move to until the listing ends: the screen has no row (count is 0), and no status text while the file is searched for
+    assert_eq!(rows(), Vec::<String>::new());
     add("A.WAV", false, 10);
     add("SUB", true, 0);
     add("K1.WAV", false, 2048);
@@ -809,7 +956,7 @@ fn a_folder_that_is_gone_goes_up_to_the_nearest_one_that_lists() {
     add("X.WAV", false, 10);
     unsafe { pf_finish() };
     assert_eq!((depth(), cursor()), (2, 0));
-    assert_eq!(rows()[0], "..  /");
+    assert_eq!(rows()[0], ".. /");
 }
 
 #[test]
@@ -819,7 +966,7 @@ fn a_folder_that_exists_and_lists_empty_is_not_left() {
     choose_panel_row(0);
     unsafe { pf_finish() }; // DRUMS/KICKS exists and holds nothing
     assert_eq!(list_dir(), "DRUMS/KICKS");
-    assert_eq!(rows(), vec!["..  /DRUMS/KICKS", "NO SAMPLES HERE"]);
+    assert_eq!(rows(), vec![".. /DRUMS/KICKS", "NO SAMPLES HERE"]);
 }
 
 #[test]
@@ -827,7 +974,7 @@ fn the_dotdot_row_while_the_start_listing_runs_ends_the_search_for_the_file() {
     let _g = pool_of_states();
     press_right(1);
     choose_panel_row(0);
-    press_yes(0); // ".." while the first listing runs: up to DRUMS
+    press_no(); // NO while the first listing runs: up to DRUMS (the ".." row shows once a listing is complete)
     assert_eq!(list_dir(), "DRUMS");
     add("K1.WAV", false, 10); // a file of the same name in the parent folder
     unsafe { pf_finish() };
@@ -847,7 +994,7 @@ fn at_the_root_a_gone_folder_shows_the_list_error() {
     unsafe { pf_fail(E_NOT_FOUND) };
     unsafe { pf_fail(E_NOT_FOUND) };
     assert_eq!(list_dir(), "");
-    assert_eq!(rows(), vec!["..  /", "LIST ERROR -1"]);
+    assert_eq!(rows(), vec![".. /", "LIST ERROR -1"]);
 }
 
 #[test]
@@ -857,7 +1004,7 @@ fn another_listing_error_is_shown_and_does_not_go_up() {
     choose_panel_row(0);
     unsafe { pf_fail(E_READ) };
     assert_eq!(list_dir(), "DRUMS/KICKS");
-    assert_eq!(rows(), vec!["..  /DRUMS/KICKS", "LIST ERROR -3"]);
+    assert_eq!(rows(), vec![".. /DRUMS/KICKS", "LIST ERROR -3"]);
 }
 
 #[test]
@@ -867,7 +1014,7 @@ fn a_listing_that_fails_to_start_goes_up_to_the_root() {
     press_right(1);
     choose_panel_row(0);
     assert_eq!(list_dir(), "");
-    assert_eq!(rows(), vec!["..  /", "LIST ERROR -1"]);
+    assert_eq!(rows(), vec![".. /", "LIST ERROR -1"]);
 }
 
 #[test]
@@ -952,8 +1099,9 @@ fn a_click_without_a_pick_callback_still_lists_and_loads() {
     assert_eq!(entry(0), "00>A QUEUED");
 }
 
+/// The old list refreshed on a 250 ms timer while a load ran. The screen pulls its rows every frame, so a load that moves on shows at the next pull with no refresh and no timer.
 #[test]
-fn the_timer_runs_while_a_load_runs_and_stops_when_it_ends() {
+fn a_load_that_moves_on_shows_at_the_next_pull_with_no_timer() {
     let _g = session();
     unsafe {
         pf_reset();
@@ -961,54 +1109,37 @@ fn the_timer_runs_while_a_load_runs_and_stops_when_it_ends() {
         pf_init(1);
         pf_open_pool(0, 1);
     }
-    assert_eq!(tick_periods(), vec![250]);
+    assert!(tick_periods().is_empty(), "the list runs no timer");
     assert_eq!(entry(0), "00>A QUEUED");
-    // the runtime moves on without a key press; the tick shows it
     unsafe { pf_status(0, LOADING) };
-    advance_ms(249);
-    assert_eq!(entry(0), "00>A QUEUED");
-    advance_ms(1);
     assert_eq!(entry(0), "00>A LOADING...");
     unsafe { pf_track(0, READY, c("A").as_ptr(), 24000, 48000, 1) };
-    advance_ms(250);
     assert_eq!(entry(0), "00>A M 0.5s");
-    assert!(
-        tick_periods().is_empty(),
-        "the timer stops with the last load"
-    );
-    // one timer for several loads
-    unsafe {
-        pf_status(1, LOADING);
-        pf_status(2, LOADING);
-    }
-    press_no(); // out of the pool list
-    unsafe { pf_open_pool(0, 1) };
-    assert_eq!(tick_periods(), vec![250]);
-    unsafe { pf_status(1, READY) };
-    advance_ms(250);
-    assert_eq!(tick_periods(), vec![250]);
-    unsafe { pf_status(2, READY) };
-    advance_ms(250);
+    unsafe { pf_status(0, E_POOL) };
+    assert_eq!(entry(0), "00>A !POOL FULL", "an error shows the same way");
     assert!(tick_periods().is_empty());
 }
 
 #[test]
-fn finishing_the_flow_stops_the_timer() {
+fn only_the_watch_of_a_pick_runs_a_timer_and_it_ends_with_the_load() {
     let _g = start();
     unsafe { pf_status(0, LOADING) };
     unsafe { pf_open_pool(0, 1) };
-    assert_eq!(tick_periods(), vec![250]);
+    assert!(
+        tick_periods().is_empty(),
+        "no timer for a list that shows a load"
+    );
     replace_slot(0, &[("A", false, 1024)]);
     press_yes(1);
     assert_eq!(depth(), 0);
-    // the list's timer is gone; the one that watches the pick (below) runs until its load ends
+    assert_eq!(tick_periods(), vec![250], "the watch of the pick");
     unsafe { pf_status(0, READY) };
     advance_ms(250);
     assert!(tick_periods().is_empty());
 }
 
 #[test]
-fn leaving_the_pool_list_stops_the_timer() {
+fn leaving_the_pool_list_leaves_no_timer_behind() {
     let _g = start();
     unsafe { pf_status(0, LOADING) };
     browse_slot(1, &[]);
@@ -1175,8 +1306,7 @@ fn entry_info_page_shows_index_name_path_format_and_state() {
         vec![
             "SAMPLE 2",
             "KICK808",
-            "DRUMS/KICKS/",
-            "KICK808",
+            "DRUMS/KICKS/KICK808",
             "STEREO 48000 HZ",
             "57600 FRAMES",
             "LENGTH 1.2s",
@@ -1188,14 +1318,7 @@ fn entry_info_page_shows_index_name_path_format_and_state() {
     choose_panel_row(2);
     assert_eq!(
         render(),
-        vec![
-            "SAMPLE 3",
-            "BAD",
-            "X/BAD",
-            "STATE",
-            "NEEDS PCM16 48K",
-            "WAV"
-        ]
+        vec!["SAMPLE 3", "BAD", "X/BAD", "STATE NEEDS PCM16 48K WAV"]
     );
     press_no();
     press_right(4);
@@ -1244,7 +1367,8 @@ fn yes_on_a_slot_opens_the_browser_and_calls_nothing() {
     let _g = toy(1, false);
     press_yes(4);
     assert_eq!(depth(), 2, "the browser is over the list");
-    assert_eq!(rows()[0], "..  /");
+    unsafe { pf_finish() };
+    assert_eq!(rows()[0], ".. /");
     assert_eq!(
         (unsafe { cf_done_calls() }, unsafe { cf_fill_calls() }),
         (0, 0)
@@ -1324,7 +1448,11 @@ fn the_side_panel_opens_on_every_slot() {
     let _g = toy(0, false);
     let d = depth();
     press_right(3);
-    assert_eq!((depth(), unsafe { cf_panel_entry() }), (d + 1, 3));
+    assert_eq!(
+        (depth(), unsafe { cf_panel_entry() }),
+        (d, 3),
+        "the panel is not a view"
+    );
     assert_eq!(render(), vec!["ONE"]);
 }
 
@@ -1342,8 +1470,8 @@ fn a_chooser_that_cannot_run_does_not_open() {
     }
     assert_eq!(depth(), 0);
     unsafe {
-        set_cap(CAP_LIST, false);
-        assert_eq!(cf_open(0, 0), -8, "no lists");
+        ps_refuse_open(1);
+        assert_eq!(cf_open(0, 0), -8, "no view");
     }
     assert_eq!(depth(), 0);
 }

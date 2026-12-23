@@ -1,23 +1,18 @@
-/* The chooser component (sdk/include/dk/chooser/chooser.h, docs/design/ui-rules.md): a list of slots, a folder browser and a file INFO page on
-   <dk/platform/ui.h>. The logic that needs no API (sort, text, paths) is in logic.c. Everything here runs in the UI task: the fill, action,
-   panel, back and listing-notify callbacks and the timer, so the statics need no lock. Menus are built once and kept. */
+/* The chooser flow (sdk/include/dk/chooser/chooser.h, docs/design/ui-rules.md): a list of slots, a folder browser and a file INFO page. The flow owns the rows and what each key means; the screen (screen.h)
+   shows them and owns the cursors, the windows, the side panel and the INFO page. The logic that needs no API (sort, text, paths) is in logic.c. Everything here runs in the UI task: the screen's events and
+   the listing-notify callback, so the statics need no lock. The screen pulls `count` and `cells` each frame; nothing is pushed. */
 #include <dk/chooser/chooser.h>
 #include <dk/platform/files.h>
 #include <dk/chooser/logic.h>
+#include "screen.h"
 #include <dk/core/path.h>
 #include <dk/core/text.h>
-
-#define TICK_MS 250
-/* A text page shows about 16 characters next to its title column (seen on the DN2 screen). */
-#define WRAP 16
 
 enum { ST_IDLE, ST_READING, ST_DONE, ST_ERROR };
 
 static dk_files *g_files;
 static dk_ui *g_ui;
 static const dk_chooser_desc *g_d;
-static dk_ui_menu *g_list, *g_browser, *g_finfo;
-static dk_ui_menu_desc g_list_desc, g_browser_desc, g_finfo_desc;
 
 static int g_cur;  /* the slot marked in the list; -1 none */
 static int g_slot; /* the slot the browser loads into */
@@ -32,42 +27,21 @@ static uint8_t g_idx[DK_CHOOSER_ROWS]; /* g_rows in sort order */
 static int g_n, g_more, g_state, g_err;
 static int32_t g_ticket;
 static dk_file_entry g_entry;
-static int g_ticking;
-static int g_info_at; /* the file INFO page shows the file at this sorted index */
 
-static void fill_list(dk_ui_menu *m, void *arg);
-static void fill_browser(dk_ui_menu *m, void *arg);
-static void fill_finfo(dk_ui_menu *m, void *arg);
-static void panel_list(dk_ui_menu *p, int32_t row, void *arg);
-static void panel_browser(dk_ui_menu *p, int32_t row, void *arg);
-static int32_t back_browser(void *arg);
-static void check_list(void *arg, int32_t row, int32_t on);
-static void check_browser(void *arg, int32_t row, int32_t on);
+/* The side panel of the open list row: the actions the module added (a slot) or the browser's own two (SELECT, INFO). */
+enum { PANEL_MAX = DK_CHOOSER_PANEL_ROWS };
+struct dk_chooser_panel {
+    uint32_t n;
+    const char *label[PANEL_MAX];
+    void (*fn[PANEL_MAX])(void *arg, int32_t slot);
+    void *arg[PANEL_MAX];
+    int32_t slot[PANEL_MAX];
+};
+static struct dk_chooser_panel g_panel;
+
+static void relist(void);
+static void settle(void);
 static void on_notify(uint32_t client, uint32_t request, int32_t state, void *arg);
-static void tick(void *arg);
-
-void dk_chooser_wrap(dk_ui_menu *m, const char *s)
-{
-    char row[DK_UI_ROW];
-    while (*s) {
-        int n = (int)dk_text_len(s), cut = n, i;
-        if (n > WRAP) {
-            cut = WRAP;
-            for (i = WRAP; i > 0; i--)
-                if (s[i] == ' ' || s[i - 1] == '/') {
-                    cut = i;
-                    break;
-                }
-        }
-        for (i = 0; i < cut; i++)
-            row[i] = s[i];
-        row[cut] = 0;
-        dk_ui_menu_add_text(m, row);
-        s += cut;
-        while (*s == ' ')
-            s++;
-    }
-}
 
 /* ---- leaving ---- */
 
@@ -78,20 +52,11 @@ static void stop_listing(void)
     g_state = ST_IDLE;
 }
 
-static void stop_timer(void)
-{
-    if (g_ticking)
-        dk_ui_tick(g_ui, tick, 0, 0);
-    g_ticking = 0;
-}
-
-/* The whole flow ends: every level closes in one step, back on the page the flow started from. */
+/* The whole flow ends: the screen closes, back on the page the flow started from. */
 static void close_all(void)
 {
     stop_listing();
-    dk_ui_menu_close(g_browser);
-    dk_ui_menu_close(g_list);
-    stop_timer();
+    dk_chooser_screen_close();
 }
 
 /* The file was loaded: the flow ends with `result` (the slot). */
@@ -119,105 +84,115 @@ static void fail(int code)
     dk_ui_message(g_ui, d ? d->title : "", text);
 }
 
-/* NO in the browser at the root: back to the list. The browser is closed here and the list is opened again: a list that opened another
-   view is not on the stack any more when that view closes (seen on the device screen), and dk_ui_open only refreshes a list that is. */
+/* NO in the browser at the root: back to the slot list, on the slot it came from (the screen keeps that cursor). */
 static void leave_browser(void)
 {
     stop_listing();
-    dk_ui_menu_close(g_browser);
-    dk_ui_menu_open(g_list);
+    dk_chooser_screen_show(DK_CHOOSER_LEVEL_SLOTS);
 }
 
-/* ---- the list ---- */
-
-static void tick(void *arg)
+/* The system closed the view (a page key): nothing is listed any more. */
+static void on_closed(void *arg)
 {
     (void)arg;
-    if (g_list && dk_ui_menu_is_open(g_list))
-        dk_ui_menu_refresh(g_list); /* fill_list stops the timer when no row is busy any more */
-    else {
-        dk_ui_tick(g_ui, tick, 0, 0);
-        g_ticking = 0;
-    }
+    stop_listing();
 }
 
-static void fill_list(dk_ui_menu *m, void *arg)
+/* ---- the panel ---- */
+
+void dk_chooser_panel_add(dk_chooser_panel *p, const char *label,
+                          void (*fn)(void *arg, int32_t slot), void *arg, int32_t slot)
 {
-    char row[DK_UI_ROW];
-    int i, busy;
-    (void)arg;
-    if (!g_d)
+    if (!p || p->n >= PANEL_MAX)
         return;
-    for (i = 0; i < g_d->count; i++) {
-        row[0] = 0;
-        g_d->row(g_d->arg, i, i == g_cur, row);
-        row[DK_UI_ROW - 1] = 0;
-        dk_ui_menu_add_text(m, row);
-    }
-    busy = g_d->busy && g_d->busy(g_d->arg);
-    if (busy && !g_ticking && dk_ui_tick(g_ui, tick, 0, TICK_MS) == 0)
-        g_ticking = 1;
-    else if (!busy)
-        stop_timer();
+    p->label[p->n] = label;
+    p->fn[p->n] = fn;
+    p->arg[p->n] = arg;
+    p->slot[p->n] = slot;
+    p->n++;
 }
 
-static void relist(void);
-static void settle(void);
-
-/* The start of a browser is over: the user left the folder, or the cursor was put. Every way out of the folder (NO, the ".." row) ends it here. */
-static void seek_end(void)
+/* The screen shows the panel the flow made. */
+static void show_panel(void)
 {
-    g_seek = 0;
-    g_focus[0] = 0;
+    dk_chooser_screen_set_panel(g_panel.label, g_panel.n);
 }
 
-/* The browser for `slot`. A slot with a stored file (desc.start) opens in the file's folder, the cursor on the file once the listing is complete; any other slot opens
-   in the folder the browser was last in (the root at first). */
-static void browse(int32_t slot)
-{
-    const char *p = g_d->start ? g_d->start(g_d->arg, slot) : 0;
-    g_slot = slot;
-    seek_end();
-    if (p && p[0] && dk_chooser_split(p, g_dir, sizeof g_dir, g_focus, sizeof g_focus))
-        g_seek = 1;
-    relist();
-    if (g_state != ST_READING)
-        settle();
-    dk_ui_menu_open(g_browser);
-}
-
-/* YES on a slot: a slot that desc.selectable names is selected (the flow ends with it, nothing is loaded); another opens the browser for it. The row has a check callback, so
-   this is the only thing that happens: the stock handler of a list without one closes the list after the row's action. The mark core/ui sets is taken off at once, so a row
-   never shows a check. */
-static void check_list(void *arg, int32_t row, int32_t on)
+static void panel_action(void *arg, uint32_t row, uint32_t item)
 {
     (void)arg;
-    (void)on;
-    dk_ui_menu_check(g_list, row, 0);
-    if (!g_d || row < 0 || row >= g_d->count)
+    (void)row;
+    if (item < g_panel.n && g_panel.fn[item])
+        g_panel.fn[item](g_panel.arg[item], g_panel.slot[item]);
+}
+
+/* ---- the slot list ---- */
+
+static uint32_t list_count(void *arg)
+{
+    (void)arg;
+    return g_d ? (uint32_t)g_d->count : 0;
+}
+
+static void list_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *out)
+{
+    (void)arg;
+    for (uint32_t k = 0; k < n && g_d; k++)
+        g_d->cell(g_d->arg, (int32_t)(first + k), (int32_t)(first + k) == g_cur, &out[k]);
+}
+
+static void browse(int32_t slot);
+
+/* YES on a slot: a slot that desc.selectable names is selected (the flow ends with it, nothing is loaded); another opens the browser for it. */
+static void list_picked(void *arg, uint32_t row)
+{
+    (void)arg;
+    if (!g_d || row >= (uint32_t)g_d->count)
         return;
-    if (g_d->selectable && g_d->selectable(g_d->arg, row))
-        finish(row);
+    if (g_d->selectable && g_d->selectable(g_d->arg, (int32_t)row))
+        finish((int)row);
     else
-        browse(row);
+        browse((int32_t)row);
+}
+
+/* NO on the slot list ends the flow: nothing is picked. */
+static void list_back(void *arg)
+{
+    (void)arg;
+    close_all();
 }
 
 /* RIGHT on a slot row. */
-static void panel_list(dk_ui_menu *p, int32_t row, void *arg)
+static void list_panel(void *arg, uint32_t row)
 {
     (void)arg;
-    if (!g_d || !g_d->panel || row < 0 || row >= g_d->count)
+    if (!g_d || !g_d->panel || row >= (uint32_t)g_d->count)
         return;
-    g_d->panel(g_d->arg, p, row);
+    g_panel.n = 0;
+    g_d->panel(g_d->arg, (int32_t)row, &g_panel);
+    show_panel();
 }
 
+static const dk_chooser_rows g_list_rows = {sizeof(dk_chooser_rows), list_count, list_cells, 0, 0};
+static const dk_chooser_events g_list_events = {
+    sizeof(dk_chooser_events), list_picked, list_back, list_panel, panel_action, 0, on_closed, 0};
+
 /* ---- the folder browser ---- */
+
+/* The folder bar: "/" and the folder. */
+static void folder_text(void)
+{
+    char text[DK_CHOOSER_TEXT + 1];
+    dk_text_cat(text, sizeof text, "/", g_dir);
+    dk_chooser_screen_set_folder(text);
+}
 
 static void relist(void)
 {
     stop_listing();
     g_n = g_more = 0;
     g_state = ST_READING;
+    folder_text();
     g_ticket = dk_files_list(g_files, g_d->root, g_dir, on_notify, 0);
     if (g_ticket <= 0) {
         g_state = ST_ERROR;
@@ -248,10 +223,16 @@ static void add_entry(void)
         g_more++; /* one row is left out, this one or the last of the order */
 }
 
+/* The start of a browser is over: the user left the folder, or the cursor was put. Every way out of the folder (NO, the ".." row) ends it here. */
+static void seek_end(void)
+{
+    g_seek = 0;
+    g_focus[0] = 0;
+}
+
 /* The start of a browser is settled once its listing is complete (or failed). A folder that is gone (dk_chooser_dir_gone: the listing ended in not found) moves the browser up to its parent, again and
-   again, until a folder lists or the root is reached; then the cursor goes to the file by name, when it is in the listing (otherwise it stays on the first row). The browser
-   shows nothing to move to but its first row while g_seek is set, so the cursor is still there when the listing ends. g_state is DONE when the row is set: the real menu stores the
-   row and fills again at once if it is open (or at its open), clamping the row to that fill, so the file's row exists then. */
+   again, until a folder lists or the root is reached; then the cursor goes to the file by name, when it is in the listing (otherwise it stays on the first row). The screen applies the row at its next draw,
+   when `count` is the count of the finished listing, and keeps it in range. */
 static void settle(void)
 {
     while (g_seek && g_state != ST_READING) {
@@ -263,13 +244,13 @@ static void settle(void)
         if (g_state == ST_DONE) {
             int at = dk_chooser_row_find(g_rows, g_idx, g_n, g_focus);
             if (at >= 0)
-                dk_ui_menu_select(g_browser, at + 1);
+                dk_chooser_screen_select(DK_CHOOSER_LEVEL_BROWSER, (uint32_t)at + 1);
         }
         seek_end();
     }
 }
 
-/* The listing is ready: poll until pending. Rows are kept in sort order as they come; the screen shows them at the end. */
+/* The listing is ready: poll until pending. Rows are kept in sort order as they come; the screen shows them once the listing ends. */
 static void on_notify(uint32_t client, uint32_t request, int32_t state, void *arg)
 {
     (void)client;
@@ -294,71 +275,90 @@ static void on_notify(uint32_t client, uint32_t request, int32_t state, void *ar
     if (g_state == ST_READING)
         return;
     settle();
-    dk_ui_menu_refresh(g_browser);
 }
 
-static void fill_browser(dk_ui_menu *m, void *arg)
+/* The rows of the browser, the flow's: row 0 is "..", then what the state gives (the files, or one status row), then "+N MORE". Nothing shows until the listing ends: the count is 0 while it reads. */
+static uint32_t browser_count(void *arg)
 {
-    char row[DK_UI_ROW], nm[DK_CHOOSER_TEXT + 1], sz[8], tmp[DK_CHOOSER_TEXT + 1];
-    int i;
     (void)arg;
-    dk_text_cat(tmp, DK_CHOOSER_TEXT + 1, "..  /", g_dir);
-    dk_text_trunc(row, tmp, DK_CHOOSER_TEXT);
-    dk_ui_menu_add_text(m, row);
-    if (g_state == ST_READING) {
-        if (!g_seek)
-            dk_ui_menu_add_text(m, "READING...");
-        return;
-    }
-    if (g_state == ST_ERROR) {
-        char num[12];
-        dk_text_utoa(num, (uint32_t)(g_err < 0 ? -g_err : g_err));
-        dk_text_cat(row, DK_CHOOSER_TEXT + 1, "LIST ERROR -", num);
-        dk_ui_menu_add_text(m, row);
-        return;
-    }
-    for (i = 0; i < g_n; i++) {
-        const dk_chooser_row *r = &g_rows[g_idx[i]];
-        if (r->dir) {
-            dk_text_trunc(nm, r->name, DK_CHOOSER_TEXT - 2);
-            dk_text_cat(row, DK_CHOOSER_TEXT + 1, "> ", nm);
-        } else if (r->size) {
-            dk_text_size(sz, r->size);
-            dk_text_trunc(nm, r->name, DK_CHOOSER_TEXT - 3 - dk_text_len(sz));
-            dk_text_cat(tmp, DK_CHOOSER_TEXT + 1, "  ", nm);
-            dk_text_cat(row, DK_CHOOSER_TEXT + 1, tmp, " ");
-            dk_text_cat(row, DK_CHOOSER_TEXT + 1, row, sz);
+    if (g_state == ST_DONE)
+        return 1u + (g_n ? (uint32_t)g_n : 1u) + (g_more ? 1u : 0u);
+    if (g_state == ST_ERROR)
+        return 2;
+    return 0;
+}
+
+static void text_cell(dk_chooser_cell *out, const char *name)
+{
+    out->left[0] = out->right[0] = 0;
+    out->mark = out->current = 0;
+    dk_text_trunc(out->name, name, DK_CHOOSER_NAME - 1);
+}
+
+static void browser_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *out)
+{
+    (void)arg;
+    for (uint32_t k = 0; k < n; k++) {
+        uint32_t i = first + k;
+        dk_chooser_cell *c = &out[k];
+        if (i == 0) {
+            char dir[DK_CHOOSER_TEXT + 1];
+            text_cell(c, "..");
+            dk_text_cat(dir, sizeof dir, "/", g_dir);
+            dk_text_trunc(c->right, dir, sizeof c->right - 1);
+        } else if (g_state == ST_ERROR) {
+            char num[12], text[DK_CHOOSER_TEXT + 1];
+            dk_text_utoa(num, (uint32_t)(g_err < 0 ? -g_err : g_err));
+            dk_text_cat(text, sizeof text, "LIST ERROR -", num);
+            text_cell(c, text);
+            c->mark = DK_CHOOSER_MARK_ERROR;
+        } else if (g_n == 0 && i == 1) {
+            text_cell(c, "NO SAMPLES HERE");
+        } else if (i <= (uint32_t)g_n) {
+            const dk_chooser_row *r = &g_rows[g_idx[i - 1]];
+            if (r->dir) {
+                char text[DK_CHOOSER_NAME + 2];
+                dk_text_cat(text, sizeof text, "> ", r->name);
+                text_cell(c, text);
+                c->mark = DK_CHOOSER_MARK_FOLDER;
+            } else {
+                text_cell(c, r->name);
+                if (r->size)
+                    dk_text_size(c->right, r->size);
+            }
         } else {
-            dk_text_trunc(nm, r->name, DK_CHOOSER_TEXT - 2);
-            dk_text_cat(row, DK_CHOOSER_TEXT + 1, "  ", nm);
+            char num[12], text[DK_CHOOSER_TEXT + 1], tmp[DK_CHOOSER_TEXT + 1];
+            dk_text_utoa(num, (uint32_t)g_more);
+            dk_text_cat(tmp, sizeof tmp, "+", num);
+            dk_text_cat(text, sizeof text, tmp, " MORE");
+            text_cell(c, text);
         }
-        dk_ui_menu_add_text(m, row);
-    }
-    if (g_n == 0)
-        dk_ui_menu_add_text(m, "NO SAMPLES HERE");
-    if (g_more) {
-        char num[12];
-        dk_text_utoa(num, (uint32_t)g_more);
-        dk_text_cat(tmp, DK_CHOOSER_TEXT + 1, "+", num);
-        dk_text_cat(row, DK_CHOOSER_TEXT + 1, tmp, " MORE");
-        dk_ui_menu_add_text(m, row);
     }
 }
 
-/* NO and the ".." row: up one folder, or out of the browser at the root. Always consumes the key. */
-static int32_t back_browser(void *arg)
+static dk_chooser_rows g_browser_rows = {sizeof(dk_chooser_rows), browser_count, browser_cells, 0,
+                                         0};
+
+/* The text shown while the browser has no rows: the listing is still running. */
+static void browser_status(void)
+{
+    g_browser_rows.empty = g_state == ST_READING && !g_seek ? "READING..." : 0;
+}
+
+/* NO and the ".." row: up one folder, or out of the browser at the root. */
+static void back_browser(void *arg)
 {
     (void)arg;
     seek_end();
     if (dk_path_parent(g_dir)) {
         relist();
-        dk_ui_menu_refresh(g_browser);
+        browser_status();
+        dk_chooser_screen_select(DK_CHOOSER_LEVEL_BROWSER, 0);
     } else
         leave_browser();
-    return 1;
 }
 
-/* YES on a file: the module loads it into the slot. A result finishes the flow (every level closes, done gets the slot); an error closes the flow and
+/* YES on a file: the module loads it into the slot. A result finishes the flow (the screen closes, done gets the slot); an error closes the flow and
    shows its text on the page. */
 static void select_file(int at)
 {
@@ -385,15 +385,14 @@ static void enter_folder(int at)
         g_dir[i] = 0;
         relist();
     }
-    dk_ui_menu_refresh(g_browser);
+    browser_status();
+    dk_chooser_screen_select(DK_CHOOSER_LEVEL_BROWSER, 0);
 }
 
-static void check_browser(void *arg, int32_t row, int32_t on)
+static void browser_picked(void *arg, uint32_t row)
 {
-    int at = row - 1;
+    int at = (int)row - 1;
     (void)arg;
-    (void)on;
-    dk_ui_menu_check(g_browser, row, 0);
     if (row == 0) {
         back_browser(0);
         return;
@@ -406,47 +405,81 @@ static void check_browser(void *arg, int32_t row, int32_t on)
         select_file(at);
 }
 
-static void select_cb(void *arg, int32_t at)
+/* FUNC with RIGHT enters the folder under the cursor, FUNC with LEFT goes up (the stock sample browser). */
+static void browser_walk(void *arg, int32_t direction)
+{
+    uint32_t row = dk_chooser_screen_selected(DK_CHOOSER_LEVEL_BROWSER);
+    (void)arg;
+    if (direction < 0)
+        back_browser(0);
+    else if (g_state == ST_DONE && row >= 1 && row <= (uint32_t)g_n && g_rows[g_idx[row - 1]].dir)
+        enter_folder((int)row - 1);
+}
+
+static void file_info(void *arg, int32_t at)
+{
+    char name[DK_CHOOSER_NAME + 2], size[DK_CHOOSER_TEXT + 1], num[12];
+    const char *lines[3];
+    const dk_chooser_row *r;
+    uint32_t n = 0;
+    (void)arg;
+    if (at < 0 || at >= g_n)
+        return;
+    r = &g_rows[g_idx[at]];
+    lines[n++] = r->name;
+    if (dk_path_join(g_path, sizeof g_path, g_dir, r->name) != 0)
+        lines[n++] = g_path;
+    if (r->size) {
+        dk_text_utoa(num, r->size);
+        dk_text_cat(name, sizeof name, "SIZE ", num);
+        dk_text_cat(size, sizeof size, name, " BYTES");
+        lines[n++] = size;
+    }
+    dk_chooser_screen_set_info(lines, n);
+}
+
+static void file_select(void *arg, int32_t at)
 {
     (void)arg;
     select_file(at);
 }
 
-static void file_info_cb(void *arg, int32_t at)
-{
-    (void)arg;
-    g_info_at = at;
-    dk_ui_menu_open(g_finfo);
-}
-
 /* RIGHT on a listed file: row 0 is "..", the files are rows 1 to g_n. */
-static void panel_browser(dk_ui_menu *p, int32_t row, void *arg)
+static void browser_panel(void *arg, uint32_t row)
 {
     (void)arg;
-    if (g_state != ST_DONE || row < 1 || row > g_n || g_rows[g_idx[row - 1]].dir)
+    if (g_state != ST_DONE || row < 1 || row > (uint32_t)g_n || g_rows[g_idx[row - 1]].dir)
         return;
-    dk_ui_menu_add_action(p, "SELECT", select_cb, 0, row - 1);
-    dk_ui_menu_add_action(p, "INFO", file_info_cb, 0, row - 1);
+    g_panel.n = 0;
+    dk_chooser_panel_add(&g_panel, "SELECT", file_select, 0, (int32_t)row - 1);
+    dk_chooser_panel_add(&g_panel, "INFO", file_info, 0, (int32_t)row - 1);
+    show_panel();
 }
 
-static void fill_finfo(dk_ui_menu *m, void *arg)
+static const dk_chooser_events g_browser_events = {sizeof(dk_chooser_events),
+                                                   browser_picked,
+                                                   back_browser,
+                                                   browser_panel,
+                                                   panel_action,
+                                                   browser_walk,
+                                                   on_closed,
+                                                   0};
+
+/* The browser for `slot`. A slot with a stored file (desc.start) opens in the file's folder, the cursor on the file once the listing is complete; any other slot opens
+   in the folder the browser was last in (the root at first). */
+static void browse(int32_t slot)
 {
-    char nm[DK_CHOOSER_TEXT + 1], row[DK_UI_ROW], num[12];
-    const dk_chooser_row *r;
-    (void)arg;
-    if (g_info_at < 0 || g_info_at >= g_n)
-        return;
-    r = &g_rows[g_idx[g_info_at]];
-    dk_text_trunc(nm, r->name, WRAP);
-    dk_ui_menu_add_text(m, nm);
-    if (dk_path_join(g_path, sizeof g_path, g_dir, r->name) != 0)
-        dk_chooser_wrap(m, g_path);
-    if (r->size) {
-        dk_text_utoa(num, r->size);
-        dk_text_cat(nm, DK_CHOOSER_TEXT + 1, "SIZE ", num);
-        dk_text_cat(row, DK_CHOOSER_TEXT + 1, nm, " BYTES");
-        dk_ui_menu_add_text(m, row);
-    }
+    const char *p = g_d->start ? g_d->start(g_d->arg, slot) : 0;
+    g_slot = slot;
+    seek_end();
+    if (p && p[0] && dk_chooser_split(p, g_dir, sizeof g_dir, g_focus, sizeof g_focus))
+        g_seek = 1;
+    dk_chooser_screen_select(DK_CHOOSER_LEVEL_BROWSER, 0);
+    relist();
+    if (g_state != ST_READING)
+        settle();
+    browser_status();
+    dk_chooser_screen_show(DK_CHOOSER_LEVEL_BROWSER);
 }
 
 /* ---- the module's calls ---- */
@@ -465,57 +498,46 @@ int32_t dk_chooser_init(dk_files *files, dk_ui *ui)
 
 int32_t dk_chooser_open(const dk_chooser_desc *d, int32_t current)
 {
+    int32_t rc;
     if (!g_files || !g_ui)
         return DK_E_STATE;
-    if (!d || !d->row || !d->fill)
+    if (!d || !d->cell || !d->fill)
         return DK_E_CONTRACT;
     g_d = d;
     g_cur = current;
-    if (!g_list) {
-        g_list_desc = (dk_ui_menu_desc){.name = "Chooser",
-                                        .title = d->title,
-                                        .flags = DK_UI_LIST,
-                                        .fill = fill_list,
-                                        .panel = panel_list,
-                                        .check = check_list};
-        g_browser_desc = (dk_ui_menu_desc){.name = "ChooserBrowse",
-                                           .title = d->title,
-                                           .flags = DK_UI_LIST,
-                                           .fill = fill_browser,
-                                           .panel = panel_browser,
-                                           .check = check_browser,
-                                           .back = back_browser};
-        g_finfo_desc = (dk_ui_menu_desc){
-            .name = "ChooserFile", .title = "INFO", .flags = DK_UI_TEXT_PAGE, .fill = fill_finfo};
-        g_list = dk_ui_menu_new(g_ui, &g_list_desc);
-        g_browser = dk_ui_menu_new(g_ui, &g_browser_desc);
-        g_finfo = dk_ui_menu_new(g_ui, &g_finfo_desc);
-    }
-    if (!g_list || !g_browser || !g_finfo)
-        return DK_E_NOMEM;
+    stop_listing();
+    g_n = g_more = 0;
     g_state = ST_IDLE;
     seek_end();
-    dk_ui_menu_select(g_list, current >= 0 && current < d->count ? current : 0);
-    return dk_ui_menu_open(g_list);
+    rc = dk_chooser_screen_open(g_ui, d->title);
+    if (rc != DK_OK)
+        return rc;
+    dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_SLOTS, &g_list_rows, &g_list_events);
+    dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_BROWSER, &g_browser_rows, &g_browser_events);
+    browser_status();
+    dk_chooser_screen_show(DK_CHOOSER_LEVEL_SLOTS);
+    dk_chooser_screen_select(DK_CHOOSER_LEVEL_SLOTS,
+                             current >= 0 && current < d->count ? (uint32_t)current : 0);
+    return DK_OK;
 }
 
 void dk_chooser_browse(int32_t slot)
 {
-    if (g_d && g_list && g_browser && dk_ui_menu_is_open(g_list) && slot >= 0 && slot < g_d->count)
+    if (g_d && dk_chooser_screen_is_open() && slot >= 0 && slot < g_d->count)
         browse(slot);
 }
 
-void dk_chooser_refresh(void)
+void dk_chooser_info(const char *const *lines, uint32_t n)
 {
-    if (g_list && dk_ui_menu_is_open(g_list))
-        dk_ui_menu_refresh(g_list);
+    dk_chooser_screen_set_info(lines, n);
 }
 
 void dk_chooser_fini(void)
 {
-    stop_timer();
     if (g_files)
         stop_listing();
+    dk_chooser_screen_close();
+    g_n = g_more = 0;
     g_state = ST_IDLE;
     seek_end();
     g_files = 0;
