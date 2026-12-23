@@ -1,4 +1,4 @@
-//! [`ServiceBindings`]: the [`BindingSource`] of the resident page, over the shortcuts service. It lists the actions (`Q_LIST`, paged), starts and ends the capture (`dkrt_service_command`) and reads the
+//! [`ServiceBindings`]: the [`BindingSource`] of the resident page, over the shortcuts service. It lists the actions (`Q_LIST`, paged), reads the list again when its revision (`Q_REVISION`) moved, starts and ends the capture (`dkrt_service_command`) and reads the
 //! chord it took (`Q_CAPTURE`) through a [`ResidentLink`]. The page decides everything; this adapter only translates: the byte layouts are `dkrt_abi::provider::shortcuts_wire` and the paging
 //! is `dkrt_abi::provider::query_list`, neither is parsed here.
 //!
@@ -15,12 +15,13 @@ use super::{
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, CURSOR_END, Q_LIST};
 use dkrt_abi::provider::shortcuts_wire::{
     phase, CaptureReport, ListedAction, CAPTURE_NEXT_REQUEST_BYTES, CAPTURE_REPLY_BYTES,
-    C_CANCEL_CAPTURE, C_CAPTURE_NEXT, LIST_KIND_ACTION, Q_CAPTURE,
+    C_CANCEL_CAPTURE, C_CAPTURE_NEXT, LIST_KIND_ACTION, Q_CAPTURE, Q_REVISION,
+    REVISION_REPLY_BYTES,
 };
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
-use dkrt_sdk::E_TOO_BIG;
+use dkrt_sdk::{E_CONTRACT, E_TOO_BIG};
 
 #[cfg(test)]
 mod tests;
@@ -65,8 +66,12 @@ fn text(bytes: &[u8]) -> &str {
 /// The binding source of the SHORTCUTS page over the shortcuts service behind `L`.
 pub struct ServiceBindings<L: ResidentLink> {
     link: L,
-    rows: [Row; MAX_ROWS],
+    /// The list and the buffer the next one is read into: a failed read leaves the list as it was, and no list goes through the UI task's stack.
+    rows: [[Row; MAX_ROWS]; 2],
+    front: usize,
     len: usize,
+    /// The service's revision of the list in `rows[front]`.
+    revision: u32,
 }
 
 impl<L: ResidentLink> ServiceBindings<L> {
@@ -74,44 +79,60 @@ impl<L: ResidentLink> ServiceBindings<L> {
     pub fn open(link: L) -> Result<ServiceBindings<L>, LinkError> {
         let mut source = ServiceBindings {
             link,
-            rows: [Row::EMPTY; MAX_ROWS],
+            rows: [[Row::EMPTY; MAX_ROWS]; 2],
+            front: 0,
             len: 0,
+            revision: 0,
         };
-        source.reload()?;
+        source.first_load()?;
         Ok(source)
     }
 
-    /// [`open`](Self::open) straight into `slot`, so no value of this size is built on the stack (the rows are read into the slot itself). On an error `slot` holds nothing and `link` is dropped.
+    /// [`open`](Self::open) straight into `slot`, so no value of this size is built on the stack. On an error `slot` holds nothing and `link` is dropped.
     ///
     /// # Safety
     /// `slot` is valid for writes and aligned; on `Ok` it holds a source the caller drops in place.
     pub unsafe fn init(slot: *mut ServiceBindings<L>, link: L) -> Result<(), LinkError> {
         core::ptr::addr_of_mut!((*slot).link).write(link);
+        core::ptr::addr_of_mut!((*slot).front).write(0);
         core::ptr::addr_of_mut!((*slot).len).write(0);
+        core::ptr::addr_of_mut!((*slot).revision).write(0);
         let rows = core::ptr::addr_of_mut!((*slot).rows).cast::<Row>();
-        for i in 0..MAX_ROWS {
+        for i in 0..2 * MAX_ROWS {
             rows.add(i).write(Row::EMPTY);
         }
-        let source = &mut *slot;
-        match Self::read_list(&mut source.link, &mut source.rows) {
-            Ok(len) => {
-                source.len = len;
-                Ok(())
-            }
-            Err(e) => {
-                core::ptr::drop_in_place(core::ptr::addr_of_mut!((*slot).link));
-                Err(e)
-            }
+        let loaded = (*slot).first_load();
+        if loaded.is_err() {
+            core::ptr::drop_in_place(core::ptr::addr_of_mut!((*slot).link));
         }
+        loaded
     }
 
-    /// Reads the list again (a module came or went). A failure leaves the list as it was.
-    pub fn reload(&mut self) -> Result<(), LinkError> {
-        let mut rows = [Row::EMPTY; MAX_ROWS];
-        let len = Self::read_list(&mut self.link, &mut rows)?;
-        self.rows = rows;
-        self.len = len;
+    fn first_load(&mut self) -> Result<(), LinkError> {
+        let revision = Self::read_revision(&mut self.link)?;
+        self.load(revision)
+    }
+
+    /// Reads the list that has `revision`. A failure leaves the list as it was.
+    fn load(&mut self, revision: u32) -> Result<(), LinkError> {
+        let back = 1 - self.front;
+        self.len = Self::read_list(&mut self.link, &mut self.rows[back])?;
+        self.front = back;
+        self.revision = revision;
         Ok(())
+    }
+
+    fn rows(&self) -> &[Row] {
+        &self.rows[self.front][..self.len]
+    }
+
+    fn read_revision(link: &mut L) -> Result<u32, LinkError> {
+        let mut reply = [0u8; REVISION_REPLY_BYTES];
+        let n = link.query(Q_REVISION, &[], &mut reply)?;
+        if n != REVISION_REPLY_BYTES {
+            return Err(E_CONTRACT);
+        }
+        Ok(u32::from_be_bytes(reply))
     }
 
     /// Reads the whole list from the service into `rows`; the number of rows.
@@ -171,19 +192,26 @@ impl<L: ResidentLink> ServiceBindings<L> {
 }
 
 impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
+    fn sync(&mut self) -> bool {
+        match Self::read_revision(&mut self.link) {
+            Ok(revision) if revision != self.revision => self.load(revision).is_ok(),
+            _ => false,
+        }
+    }
+
     fn len(&self) -> usize {
         self.len
     }
 
     fn action(&self, index: usize) -> ActionRow<'_> {
-        let row = &self.rows[index];
+        let row = &self.rows()[index];
         ActionRow {
             id: row.id,
             module: text(&row.module),
             label: text(&row.label),
             keys: row.keys,
             clashed_by: row.keeper.and_then(|owner| {
-                self.rows[..self.len]
+                self.rows()
                     .iter()
                     .find(|r| r.owner == owner)
                     .map(|r| text(&r.module))
@@ -194,10 +222,7 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
     }
 
     fn capture_next(&mut self, id: ActionId) -> Result<(), Refused> {
-        let row = self.rows[..self.len]
-            .iter()
-            .find(|r| r.id == id)
-            .ok_or(Refused)?;
+        let row = self.rows().iter().find(|r| r.id == id).ok_or(Refused)?;
         let mut request = [0u8; CAPTURE_NEXT_REQUEST_BYTES];
         request[0] = row.owner;
         request[4..].copy_from_slice(&(id.0 as u32).to_be_bytes());

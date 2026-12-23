@@ -32,8 +32,8 @@ enum Mode {
     },
 }
 
-/// The page over a source of bindings. Verbs: [`input`](Self::input) for a key or the encoder, [`poll`](Self::poll) for the captured chord, [`refresh`](Self::refresh) after the source
-/// changed on its own; the queries (`level`, `count`, `cursor`, `row`, `note`) are what the screen draws.
+/// The page over a source of bindings. Verbs: [`input`](Self::input) for a key or the encoder and [`poll`](Self::poll) for what happened outside the page (a module that came or went, the captured
+/// chord); the queries (`level`, `count`, `cursor`, `row`, `note`) are what the screen draws.
 pub struct ShortcutsPage<S: BindingSource> {
     source: S,
     level: Level,
@@ -116,8 +116,8 @@ impl<S: BindingSource> ShortcutsPage<S> {
         module_span(self.source.len(), self.module_name(), k)
     }
 
-    /// The source changed on its own (a module came or went, keys changed elsewhere): on the second level the cursor stays on the same action, and when that action is gone the page goes back to the modules.
-    pub fn refresh(&mut self) {
+    /// The source's list changed: on the second level the cursor stays on the same action, and when that action is gone the page goes back to the modules.
+    fn refresh(&mut self) {
         self.modules
             .set_count(module_count(self.source.len(), self.module_name()));
         if self.level == Level::Actions {
@@ -155,8 +155,17 @@ impl<S: BindingSource> ShortcutsPage<S> {
         self.anchor = None;
     }
 
-    /// The captured chord, when the source has one: a stock combination asks the source to confirm (the answer comes through [`answer`](Self::answer)), any other becomes the action's keys. Returns whether the page changed.
+    /// Takes in the source's changed list and the captured chord. Returns whether the page changed.
     pub fn poll(&mut self) -> bool {
+        let moved = self.source.sync();
+        if moved {
+            self.refresh();
+        }
+        self.take_chord() || moved
+    }
+
+    /// The captured chord, when the source has one: a stock combination asks the source to confirm (the answer comes through [`answer`](Self::answer)), any other becomes the action's keys.
+    fn take_chord(&mut self) -> bool {
         let Mode::Capturing(action) = self.mode else {
             return false;
         };

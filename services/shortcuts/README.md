@@ -27,7 +27,7 @@ the device profile (`DeviceProfile::key_group`, from `devices/*-keys.toml`). The
 This crate is the template for the other services: one owner object, its parts beside it, no statics. A new service copies the layout and replaces the concept files.
 
 ```text
-src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in, attach, detach), `Ticker` and (`query.rs`) `Query` and (`command.rs`) `Command` (`query.rs`: `Q_LIST` every action with its keys, scope, clash and module, and `Q_CAPTURE`; `command.rs`: `C_CAPTURE_NEXT` and `C_CANCEL_CAPTURE`); `attach` registers
+src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in, attach, detach), `Ticker` and (`query.rs`) `Query` and (`command.rs`) `Command` (`query.rs`: `Q_LIST` every action with its keys, scope, clash and module, `Q_REVISION` the revision of that list, and `Q_CAPTURE`; `command.rs`: `C_CAPTURE_NEXT` and `C_CANCEL_CAPTURE`); `attach` registers
                   a module's actions and binds its default keys, `detach` drops both; `subscription.rs` takes the service's row of the shared table `key_subscribers`
 src/tables/       `ModuleTables`: a view over the tables of the module that attaches (found through `ModuleExports`, the exports of its header table; entries, strings and callbacks read from
                   the loaded image with the SDK's layout); `ModuleKeyBinding`; no state

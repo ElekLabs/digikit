@@ -39,6 +39,10 @@ pub struct ActionRow<'a> {
 
 /// The data and effects of the page. A fake serves the tests and the stories; the real one asks the shortcuts service and the binding list. Every verb is safe to repeat.
 pub trait BindingSource {
+    /// Takes in what changed outside the page (a module came or went): true when the list is a new one. The page asks on every draw; with nothing changed the answer is false and nothing is
+    /// read. A list that cannot be read is left as it was.
+    fn sync(&mut self) -> bool;
+
     /// The number of actions.
     fn len(&self) -> usize;
 

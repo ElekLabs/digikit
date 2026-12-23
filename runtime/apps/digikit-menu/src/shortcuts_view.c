@@ -19,7 +19,7 @@ typedef struct shortcuts_state {
 
 static shortcuts_state *g_view;
 
-/* The chord the service captured is taken on a redraw: the page is told only then, and draws what it now says. */
+/* What happened outside the page (a module that came or went, the chord the service captured) is taken on a redraw, then drawn. */
 static void view_draw(void *arg, const dk_canvas *c)
 {
     shortcuts_state *s = arg;

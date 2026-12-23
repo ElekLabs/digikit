@@ -6,6 +6,8 @@
 //! declares it. Its body is big-endian: the action id hash, the label (NUL padded), the hash of the page the action is for (0: global), the binding's hold key, first press key and press count
 //! (all 0 for an unbound action), the flags, the action kind, and the binding that keeps the keys when this one is clashed (its owner and action; 0 when none).
 //!
+//! The revision (`Q_REVISION`) is a u32, big-endian: it moves when the list `Q_LIST` gives may have changed, so a page reads the list again only then.
+//!
 //! The capture report (`Q_CAPTURE`) is 20 bytes, big-endian: the phase, the module and the action id hash the capture is for, the chord's hold key, first press key and press count (all 0 unless
 //! the phase is `Captured`), the flags, and the binding that has the chord's keys already (its owner and action; 0 when none).
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
@@ -14,6 +16,10 @@ use super::query_list::{ListItem, Q_OWN};
 
 /// The operation that reports the capture: where it stands and the chord it took.
 pub const Q_CAPTURE: u32 = Q_OWN;
+/// The operation that reports the revision of the list (no request, reply [`REVISION_REPLY_BYTES`]).
+pub const Q_REVISION: u32 = Q_OWN + 1;
+/// Bytes of the reply of `Q_REVISION`.
+pub const REVISION_REPLY_BYTES: usize = 4;
 /// Command: take the next chord for an action (request [`CAPTURE_NEXT_REQUEST_BYTES`]).
 pub const C_CAPTURE_NEXT: u32 = Q_OWN;
 /// Command: end the capture (no request).

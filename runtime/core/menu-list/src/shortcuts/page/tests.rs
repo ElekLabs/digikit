@@ -401,7 +401,7 @@ fn the_cursor_stays_on_its_action_when_a_module_goes() {
     on(&mut page, "RETRIGGER LFO");
     assert_eq!(page.cursor(), 0);
     page.source_mut().remove_module("MANTRA");
-    page.refresh();
+    assert!(page.poll());
     assert_eq!(page.level(), Level::Actions);
     assert_eq!(page.open_module_name(), Some("LFO"));
     let Some(RowView::Action { row, .. }) = page.row(page.cursor()) else {
@@ -419,7 +419,7 @@ fn the_page_goes_back_to_the_modules_when_the_open_action_is_gone() {
     let mut page = sample();
     on(&mut page, "NEXT MANTRA");
     page.source_mut().remove_module("MANTRA");
-    page.refresh();
+    assert!(page.poll());
     assert_eq!(page.level(), Level::Modules);
     assert_eq!(page.count(), 2);
     assert!(page.cursor() < 2);

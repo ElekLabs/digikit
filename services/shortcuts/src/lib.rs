@@ -13,7 +13,7 @@
 //! - [`subscription`]: the service's one row of the platform's shared table `key_subscribers` (`core/input`), taken with `table_hold_free` when the service starts. The file gives
 //!   the routine's address through [`subscription::KeyRoutine`]; the table clears the row when the service stops.
 //! - [`shortcuts::Shortcuts`]: the owner of the service, one instance in the file's cell, over a `KeyRoutine`. It holds the parts above, binds the tables of a module when it attaches, takes the key events (`on_key`: [`shortcuts::Verdict`]),
-//!   and implements `Provider` (lifecycle), `Ticker` (the UI pass) and `Query` ([`query`]: `Q_LIST` lists the actions, `Q_CAPTURE` reports the capture) and `Command` ([`command`]: the capture of the next chord).
+//!   and implements `Provider` (lifecycle), `Ticker` (the UI pass) and `Query` ([`query`]: `Q_LIST` lists the actions, `Q_REVISION` says when to list again, `Q_CAPTURE` reports the capture) and `Command` ([`command`]: the capture of the next chord).
 //!
 #![no_std]
 #[cfg(test)]

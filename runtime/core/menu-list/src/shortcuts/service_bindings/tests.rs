@@ -1,6 +1,6 @@
 extern crate std;
 
-use super::ServiceBindings;
+use super::{ServiceBindings, MAX_ROWS};
 use crate::shortcuts::{
     ActionId, BindingSource, Captured, LinkError, Note, PageAction, Refused, ResidentLink,
     ShortcutsPage, MODULE_NAME_BYTES,
@@ -55,6 +55,7 @@ struct FakeLink {
     down: bool,
     commands: Vec<(u32, Vec<u8>)>,
     list_calls: usize,
+    revision: u32,
 }
 
 impl FakeLink {
@@ -67,6 +68,7 @@ impl FakeLink {
             down: false,
             commands: Vec::new(),
             list_calls: 0,
+            revision: 0,
         }
     }
 
@@ -98,6 +100,10 @@ impl ResidentLink for FakeLink {
                 });
                 let req = ListRequest::parse(request).unwrap();
                 ListReply::new(reply).unwrap().fill(&req, items)
+            }
+            Q_REVISION => {
+                reply[..REVISION_REPLY_BYTES].copy_from_slice(&self.revision.to_be_bytes());
+                Ok(REVISION_REPLY_BYTES)
             }
             Q_CAPTURE => {
                 let r = self.report.ok_or(E_NOT_FOUND)?;
@@ -214,14 +220,41 @@ fn a_list_of_several_pages_is_decoded_into_rows() {
 }
 
 #[test]
-fn an_unloaded_service_is_no_source_and_a_failed_reload_keeps_the_list() {
+fn an_unloaded_service_is_no_source() {
     let mut link = FakeLink::new(many());
     link.down = true;
     assert_eq!(ServiceBindings::open(link).err(), Some(E_MISSING));
+}
+
+#[test]
+fn the_list_is_read_again_only_when_its_revision_moved() {
+    let mut page = ShortcutsPage::new(open(many()));
+    let calls = page.source().link.list_calls;
+    assert!(!page.poll());
+    assert_eq!(page.source().link.list_calls, calls, "nothing moved");
+    assert_eq!(page.count(), 3);
+
+    let link = page.source_mut().link_mut();
+    link.actions.retain(|a| a.consumer != 3);
+    link.revision += 1;
+    assert!(page.poll());
+    assert_eq!(page.count(), 2);
+    assert_eq!(page.source().len(), 4);
+}
+
+#[test]
+fn a_list_that_cannot_be_read_again_stays_as_it_was() {
     let mut s = open(many());
     s.link_mut().down = true;
-    assert_eq!(s.reload(), Err(E_MISSING));
+    assert!(!s.sync());
     assert_eq!(s.len(), 20);
+    // a list that outgrew the page: the old one stays, whole
+    s.link_mut().down = false;
+    s.link.actions = many().into_iter().cycle().take(MAX_ROWS + 1).collect();
+    s.link.revision += 1;
+    assert!(!s.sync());
+    assert_eq!(s.len(), 20);
+    assert_eq!(s.action(19).module, "lfo");
 }
 
 #[test]

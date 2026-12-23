@@ -3,12 +3,15 @@
 //! profile with the keys has them.
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
+use dkrt_abi::provider::shortcuts_wire::REVISION_REPLY_BYTES;
+use dkrt_abi::provider::Query;
 use dkrt_sdk::keys::{PAGE, TRIG1, TRK};
 use dkrt_sdk::shortcuts::{
     ACTION_DEF_ID, ACTION_DEF_LABEL, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION,
 };
 use dkrt_sdk::{logk, E_FORMAT, E_TABLE_FULL};
 use dkrt_svc_shortcuts::chords::KeyFlags;
+use dkrt_svc_shortcuts::query::Q_REVISION;
 use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 
@@ -526,4 +529,31 @@ fn a_table_exported_without_its_count_refuses_the_module_and_a_count_without_its
         (Ok(()), 1, 0),
         "no key binding table"
     );
+}
+
+#[test]
+fn the_revision_moves_when_a_module_comes_or_goes_and_not_otherwise() {
+    let p = profiles().next().unwrap();
+    let core = core(&p);
+    let mut s = Shortcuts::new();
+    header(
+        &core,
+        0,
+        &[trigger("mantra", 0x100)],
+        &[binding("mantra", 0x200, TRK as u8, PAGE as u16)],
+    );
+    entry(&core, 0x100, 40, 0x7000, 0x7010, 0x55);
+    let revision = |s: &Shortcuts| {
+        let mut reply = [0u8; REVISION_REPLY_BYTES];
+        let n = Query::query(s, &core, Q_REVISION, &[], &mut reply).unwrap();
+        assert_eq!(n, REVISION_REPLY_BYTES);
+        u32::from_be_bytes(reply)
+    };
+    let first = revision(&s);
+    attach(&mut s, &core, 0, 1).unwrap();
+    let attached = revision(&s);
+    assert_ne!(attached, first);
+    assert_eq!(revision(&s), attached);
+    detach(&mut s, &core, 1);
+    assert_ne!(revision(&s), attached);
 }

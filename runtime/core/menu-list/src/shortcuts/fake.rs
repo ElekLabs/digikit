@@ -33,6 +33,8 @@ pub struct FakeSource {
     actions: Vec<Action>,
     stock: Vec<(KeyPair, &'static str)>,
     armed: bool,
+    /// The list changed since the page last asked.
+    moved: bool,
     captured: Option<KeyPair>,
     calls: Vec<Call>,
     refuse_capture: bool,
@@ -52,6 +54,7 @@ impl FakeSource {
             actions: Vec::new(),
             stock: Vec::new(),
             armed: false,
+            moved: false,
             captured: None,
             calls: Vec::new(),
             refuse_capture: false,
@@ -168,7 +171,9 @@ impl FakeSource {
 
     /// The module is gone (unloaded): its actions leave the list.
     pub fn remove_module(&mut self, module: &str) {
+        let before = self.actions.len();
         self.actions.retain(|a| a.module != module);
+        self.moved |= self.actions.len() != before;
     }
 
     /// Whether the source waits for a chord.
@@ -203,6 +208,10 @@ impl FakeSource {
 }
 
 impl BindingSource for FakeSource {
+    fn sync(&mut self) -> bool {
+        core::mem::take(&mut self.moved)
+    }
+
     fn len(&self) -> usize {
         self.actions.len()
     }

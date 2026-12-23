@@ -58,6 +58,8 @@ pub struct Shortcuts<R: KeyRoutine> {
     /// The actions of every loaded module.
     actions: ActionRegistry,
     bindings: KeyBindings,
+    /// Moves when a module comes or goes, the only times the actions and their bindings change.
+    revision: u32,
     /// The routine of the key walk: the service's row of `key_subscribers` is made in `start_in` and cleared by the table when the service stops (`subscription.rs`).
     _routine: PhantomData<R>,
 }
@@ -74,6 +76,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
             chords: ChordMatcher::new(),
             actions: ActionRegistry::new(),
             bindings: KeyBindings::new(),
+            revision: 0,
             _routine: PhantomData,
         }
     }
@@ -100,6 +103,15 @@ impl<R: KeyRoutine> Shortcuts<R> {
                 call.call(core, p.index);
             }
         }
+    }
+
+    /// The revision of the list of actions: a reader that saw this one has nothing new to read.
+    pub fn revision(&self) -> u32 {
+        self.revision
+    }
+
+    fn list_changed(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
     }
 
     /// Calls waiting for `run_pending`.
@@ -348,6 +360,7 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
         if result.is_err() {
             self.drop_owner(owner);
         }
+        self.list_changed();
         result
     }
 
@@ -355,6 +368,7 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
     /// code, `off` of an active binding included.
     fn detach(&mut self, _core: &C, consumer: ConsumerId) {
         self.drop_owner(consumer.get());
+        self.list_changed();
     }
 }
 

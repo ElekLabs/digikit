@@ -1,6 +1,7 @@
 //! `shortcuts` service, the `Query` part (docs/plans/extensibility.md, section 7). Reads only; the changes are the `Command` part (`command`).
 //!
 //! - `Q_LIST` ([`list`]): every action of every loaded module, bound or not, with the keys it has and what is wrong with them.
+//! - `Q_REVISION`: the revision of that list ([`Shortcuts::revision`]).
 //! - `Q_CAPTURE` ([`capture`]): where the capture stands and the chord it took, with the checks the service can make on it.
 mod capture;
 mod list;
@@ -21,14 +22,20 @@ use crate::subscription::KeyRoutine;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::query_list::Q_LIST;
 use dkrt_abi::provider::{Query, Status};
-use dkrt_sdk::E_NOT_FOUND;
+use dkrt_sdk::{E_NOT_FOUND, E_TOO_BIG};
 
-pub use dkrt_abi::provider::shortcuts_wire::Q_CAPTURE;
+use dkrt_abi::provider::shortcuts_wire::REVISION_REPLY_BYTES;
+pub use dkrt_abi::provider::shortcuts_wire::{Q_CAPTURE, Q_REVISION};
 
 impl<C: CoreApi, R: KeyRoutine> Query<C> for Shortcuts<R> {
     fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
         match op {
             Q_LIST => list::list(self, req, reply),
+            Q_REVISION => {
+                let out = reply.get_mut(..REVISION_REPLY_BYTES).ok_or(E_TOO_BIG)?;
+                out.copy_from_slice(&self.revision().to_be_bytes());
+                Ok(REVISION_REPLY_BYTES)
+            }
             Q_CAPTURE => capture::report(self, core, reply),
             _ => Err(E_NOT_FOUND),
         }
