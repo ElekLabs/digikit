@@ -16,3 +16,6 @@ description = "Runtime under the generated native SHARC+ core: machine state, me
 [lib]
 name = "sharc_rt"
 crate-type = ["rlib"]
+
+[lints]
+workspace = true

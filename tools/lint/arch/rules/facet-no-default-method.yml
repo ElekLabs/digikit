@@ -1,0 +1,21 @@
+# A trait named `...Facet` is what a device implements. A default method lets a device without its own answer compile; with none, the missing
+# part is a build error.
+id: facet-no-default-method
+language: Rust
+severity: error
+message: A `...Facet` trait has no default method, so a device that lacks the part fails the build.
+files:
+  - 'apps/**/*.rs'
+  - 'packages/**/*.rs'
+  - 'runtime/**/*.rs'
+  - 'services/**/*.rs'
+  - 'sdk/**/*.rs'
+  - 'modules/**/*.rs'
+rule:
+  kind: function_item
+  inside:
+    kind: declaration_list
+    stopBy: neighbor
+    inside:
+      kind: trait_item
+      has: { field: name, regex: 'Facet$' }

@@ -661,13 +661,8 @@ const rustInputs = (workspaceRoot, dirs, upstream = true) => {
 };
 
 // HERMETIC crates whose clippy build stops on a deny-by-default lint, so nothing proves their reads: `rust-clippy` stays uncached until it is fixed.
-export const CLIPPY_INCOMPLETE = {
-  'dkrt-sdk': 'clippy::absurd_extreme_comparisons (deny) in the lib test build',
-  'dkrt-svc-project': 'clippy::overly_complex_bool_expr (deny) in the lib test build',
-  'dkrt-svc-machines': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib build',
-  'dkrt-svc-fx': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
-  'dkrt-svc-rt': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
-};
+// None today: a deny is fixed or allowed with its reason at the site, never left to stop the build (it hides the targets built on the crate).
+export const CLIPPY_INCOMPLETE = {};
 /** Whether `rust-clippy` of the crate is cached: a hermetic crate whose clippy build completes. */
 export const clippyCached = (name) => name in HERMETIC && !(name in CLIPPY_INCOMPLETE);
 
@@ -812,6 +807,8 @@ export const createNodesV2 = [
               ...reads(name),
               '{workspaceRoot}/tools/nx/clippy.mjs',
               '{workspaceRoot}/tools/nx/rust-env.mjs',
+              // the lint levels and limits every crate opts in to: [workspace.lints] of the root manifest
+              '{workspaceRoot}/Cargo.toml',
               { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
             ]
           : [...inputsOf(name), '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
