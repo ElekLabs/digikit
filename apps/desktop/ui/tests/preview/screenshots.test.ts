@@ -11,12 +11,15 @@ beforeAll(async () => {
 });
 afterAll(() => preview?.stop());
 
-const SIZE: [number, number] = [1280, 800];
+const SIZE: [number, number] = [1440, 900];
 
 async function page(query: string) {
   const p = await preview.newPage(SIZE);
   await p.openClean(query);
   await p.workspaceOpen();
+  // the module pages of the sidebar arrive after the start; a failed start has none
+  if (!query.includes('boot=failed'))
+    await p.until(`document.body.innerText.includes('Project manager')`, 'the module pages');
   await freeze(p);
   return p;
 }
