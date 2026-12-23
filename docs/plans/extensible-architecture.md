@@ -496,7 +496,7 @@ settings.remove(scope, owner, key)
 - It decides where a value goes. The project layer and the device record are behind it, and nothing else writes them.
 - A project write with no project service returns a named refusal. The caller chooses what to do, so a scope never changes in silence.
 - A module's `dk_settings_put` stays as it is for authors: it saves to the project and remembers the value on the card, so that a new project starts with the last used values. That is a named choice inside the interface, not a side effect.
-- An effect's route and send amounts, and the number maps, stay in device scope. Saving routes per project would change existing projects and is a decision of its own.
+- The number maps stay in device scope. An effect's route and send amounts are saved per project (Em, 2026-12-23), with `Scope::Project` writes under the owner `~fx` (keys `~fx/send/<module id>`, `~fx/route/<module id>`; planned in 2b-2, which lifts the service limit and the `/` rule for `~` owners). The device keys `fx/send/<id>` and `fx/route/<id>` stay as the starting point: a project with no value of its own reads the device value, and the first change in a project writes that project only (the device value is no longer written). Design: [digikit-project](design/digikit-project.md) section 9.
 - `CoreApi` changes, so every service is rebuilt. The flashed runtime keeps storing the device record, so there is no flash.
 
 ### 4.10 The module contract
@@ -1089,7 +1089,7 @@ These can run at any time unless noted. No device runs except where noted.
 
 **When someone wants it**
 
-26. Effect routes and send amounts per project (S6).
+26. ~~Effect routes and send amounts per project (S6).~~ Decided 2026-12-23: part 2 of [digikit-project](design/digikit-project.md) section 9, after 2b-2.
 
 ## 11. Documents to delete
 
