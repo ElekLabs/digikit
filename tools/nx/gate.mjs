@@ -14,7 +14,8 @@ import { passedGates, runMeta, wholeRecord, writeOutcome, writeSelection } from 
 import { gatedHead } from './reprove.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { parseShard } from './shard.mjs';
-import { planShard, readDurations, shardArgs } from './shard-plan.mjs';
+import { renderCommand, shardCommand } from './gate-command.mjs';
+import { planShard, readDurations } from './shard-plan.mjs';
 
 // The merge gate: builds and checks that have no level, then every test target of the table in test-levels.mjs that has a
 // level and no `gate` reason. (`rust-tests` has no table entry: its level depends on the crate.)
@@ -303,6 +304,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const tierIndex = args.findIndex((arg) => arg === '--tier' || arg.startsWith('--tier='));
   let tier;
   let tierName;
+  let tierCommand;
   if (tierIndex >= 0 || levelName) {
     let name = levelName;
     if (tierIndex >= 0) {
@@ -330,7 +332,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const targets = deviceByOwnership(tier, allAffected)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
       : tier.targets.join(',');
-    args = tier.runMany ? ['-t', targets, ...args] : [...baseArgs(), '-t', targets, ...args];
+    tierCommand = {
+      verb: tier.runMany ? 'run-many' : 'affected',
+      diff: tier.runMany ? [] : baseArgs(),
+      targets: targets.split(','),
+      flags: args,
+    };
   }
   const explain = args.includes('--explain');
   // `--reprove-from [commit]` (only with --explain): the head a passed device gate ran on (outcome.json, selection-record.mjs); without a commit
@@ -390,16 +397,23 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     tier && !explain && !noRemote
       ? ['node', ['tools/nx/remote-cache.mjs', 'exec', '--access', tier.access, '--', 'pnpm', 'nx:pilot', ...command]]
       : ['pnpm', ['nx:pilot', ...command]];
-  const commands = [tier?.runMany ? ['run-many', ...args] : ['affected', ...args]];
-  if (tier?.skipCache) commands[0].push(...fullTierFlags(tier).flags);
+  const specs = [
+    tierCommand ? { ...tierCommand, flags: [...tierCommand.flags] } : { verb: 'affected', flags: [...args] },
+  ];
+  if (tier?.skipCache) specs[0].flags.push(...fullTierFlags(tier).flags);
   // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` (tools/nx/cargo.mjs) are not linted there.
-  if (process.env.CI && tier?.targets?.includes('rust-clippy')) commands[0].push('--exclude', 'tag:rust-local');
+  if (process.env.CI && tier?.targets?.includes('rust-clippy')) specs[0].flags.push('--exclude', 'tag:rust-local');
   if (tier?.env) Object.assign(process.env, tier.env);
   // The full gate (`test:all`) records guest coverage in every device test it runs: the per-test map below (docs/TESTING.md "Coverage map").
   if (tierName === 'all' && !explain) process.env.DIGI_GATE_COVERAGE ??= '1';
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
-    commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);
+    specs.push({
+      verb: 'affected',
+      diff: baseArgs(),
+      targets: ['rust-tests'],
+      flags: ['--exclude', '!tag:rust-cached'],
+    });
   }
   if (shard && (!tier || tier.runMany || tier.ownedDevice)) {
     console.error('gate: --shard goes with a level that has no device selection (test, changed, integration)');
@@ -408,17 +422,19 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (shard) {
     // The durations to balance by: only the file asked for. Every shard must read the same inputs or the shards would not partition the
     // tasks, so nothing is picked up by itself (a gate run that ends between two shards would change the split); without one it hashes.
-    const file = durationsFile;
     let seconds;
-    try {
-      seconds = file ? readDurations(file) : undefined;
-    } catch (error) {
-      console.error(`gate: durations ${file} not read (${error.message}); splitting by the hash of the project name`);
+    if (durationsFile) {
+      try {
+        seconds = readDurations(durationsFile);
+      } catch (error) {
+        // Every shard must split the same way: a file that one shard cannot read must not make that shard split alone.
+        console.error(`gate: durations ${durationsFile} not read (${error.message})`);
+        process.exit(2);
+      }
     }
     const sharded = [];
-    for (const command of commands) {
-      const targets = command[command.indexOf('-t') + 1].split(',');
-      const graphArgs = command.filter((arg) => arg !== '--explain');
+    for (const spec of specs) {
+      const graphArgs = renderCommand(spec).filter((arg) => arg !== '--explain');
       const graph = spawnSync('node', ['tools/nx/nx.mjs', ...graphArgs, '--graph=stdout'], {
         encoding: 'utf8',
         maxBuffer: 1 << 28,
@@ -427,18 +443,18 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         console.error(`gate: the task graph for the shard failed:\n${(graph.stderr || graph.stdout).slice(-2000)}`);
         process.exit(graph.status ?? 1);
       }
-      const plan = planShard(parseGraph(graph.stdout), targets, shard.index, shard.count, seconds);
+      const plan = planShard(parseGraph(graph.stdout), spec.targets, shard.index, shard.count, seconds);
       console.log(
-        `gate: shard ${shard.index}/${shard.count} (${plan.how}): ${plan.tasks.length} of ${plan.selected} tasks of \`${command[0]} -t ${targets.length} targets\``,
+        `gate: shard ${shard.index}/${shard.count} (${plan.how}): ${plan.tasks.length} of ${plan.selected} tasks of \`${spec.verb} -t ${spec.targets.length} targets\``,
       );
       if (explain) for (const task of plan.tasks) console.log(`gate: shard task ${task}`);
-      if (!plan.projects.length) continue;
-      // The same tasks as a run-many of the shard's projects: `affected` selects by project, so the projects name exactly the shard's tasks.
-      sharded.push(['run-many', ...shardArgs(command), '--projects', plan.projects.join(',')]);
+      const part = shardCommand(spec, plan.projects);
+      if (part) sharded.push(part);
     }
     if (!sharded.length) console.log(`gate: shard ${shard.index}/${shard.count} has no tasks`);
-    commands.splice(0, commands.length, ...(explain ? [] : sharded));
+    specs.splice(0, specs.length, ...(explain ? [] : sharded));
   }
+  const commands = specs.map(renderCommand);
   console.log(`gate: ${commands[0]?.[0] ?? 'nothing'} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
   // The repo-wide checks (test-names, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
   // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.

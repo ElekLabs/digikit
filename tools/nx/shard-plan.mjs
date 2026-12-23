@@ -9,7 +9,12 @@ export const PINNED = { workspace: 1 };
 /** Seconds per `project:target` from a file: an `nx-profile.json` (Nx's trace events) or a JSON object of seconds. */
 export function readDurations(file) {
   const data = JSON.parse(readFileSync(file, 'utf8'));
-  if (!Array.isArray(data)) return data;
+  if (!Array.isArray(data)) {
+    const plain = data && typeof data === 'object';
+    if (!plain || !Object.values(data).every((v) => typeof v === 'number' && Number.isFinite(v)))
+      throw new Error('not an nx-profile.json or an object of seconds per `project:target`');
+    return data;
+  }
   const seconds = {};
   for (const row of taskRows(data, [])) seconds[row.key] = (seconds[row.key] ?? 0) + row.total;
   return seconds;
@@ -54,16 +59,4 @@ export function planShard(graph, targets, index, count, seconds) {
     selected: selected.length,
     how: weights && Object.keys(weights).length ? 'recorded durations' : 'hash of the project name',
   };
-}
-
-/** The arguments of an `affected` command for the `run-many` of a shard: its targets and flags, without the diff that selected the projects. */
-export function shardArgs(command) {
-  const out = [];
-  for (let i = 1; i < command.length; i++) {
-    const arg = command[i];
-    if (arg === '--base' || arg === '--head') i++;
-    else if (arg === '--files') while (command[i + 1] && !command[i + 1].startsWith('-')) i++;
-    else out.push(arg);
-  }
-  return out;
 }
