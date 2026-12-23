@@ -2,10 +2,7 @@
 
 //! The exports of the `sequencer` service file: the builder calls that are thin wrappers over `dkrt_svc_sequencer::build` and the list `service!` declares
 //! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.
-
 use dkrt_sdk::api;
-
-// the entries have the types sdk/sdk.toml gives the imports
 const _: api::DkSequencerOpenFn = crate::builder::dk_sequencer_open;
 const _: api::DkSequencerSkipTracksFn = crate::builder::dk_sequencer_skip_tracks;
 const _: api::DkSequencerOnPassFn = crate::builder::dk_sequencer_on_pass;
@@ -19,22 +16,60 @@ const _: api::DkSequencerPositionFn = crate::builder::dk_sequencer_position;
 const _: api::DkSequencerTrigsFn = crate::builder::dk_sequencer_trigs;
 const _: api::DkSequencerEditTrigsFn = crate::builder::dk_sequencer_edit_trigs;
 const _: api::DkSequencerFreezeRestsFn = crate::builder::dk_sequencer_freeze_rests;
-
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
 pub fn exports() -> [(u32, *const u8); 13] {
     [
-        (dkrt_svc_rt::name_hash("dk_sequencer_open"), crate::builder::dk_sequencer_open as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_skip_tracks"), crate::builder::dk_sequencer_skip_tracks as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_on_pass"), crate::builder::dk_sequencer_on_pass as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_shape_claim"), crate::builder::dk_sequencer_shape_claim as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_shape_mask"), crate::builder::dk_sequencer_shape_mask as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_shape_release"), crate::builder::dk_sequencer_shape_release as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_track_owner"), crate::builder::dk_sequencer_track_owner as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_track_length"), crate::builder::dk_sequencer_track_length as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_page"), crate::builder::dk_sequencer_page as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_position"), crate::builder::dk_sequencer_position as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_trigs"), crate::builder::dk_sequencer_trigs as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_edit_trigs"), crate::builder::dk_sequencer_edit_trigs as *const u8),
-        (dkrt_svc_rt::name_hash("dk_sequencer_freeze_rests"), crate::builder::dk_sequencer_freeze_rests as *const u8),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_open"),
+            crate::builder::dk_sequencer_open as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_skip_tracks"),
+            crate::builder::dk_sequencer_skip_tracks as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_on_pass"),
+            crate::builder::dk_sequencer_on_pass as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_shape_claim"),
+            crate::builder::dk_sequencer_shape_claim as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_shape_mask"),
+            crate::builder::dk_sequencer_shape_mask as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_shape_release"),
+            crate::builder::dk_sequencer_shape_release as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_track_owner"),
+            crate::builder::dk_sequencer_track_owner as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_track_length"),
+            crate::builder::dk_sequencer_track_length as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_page"),
+            crate::builder::dk_sequencer_page as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_position"),
+            crate::builder::dk_sequencer_position as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_trigs"),
+            crate::builder::dk_sequencer_trigs as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_edit_trigs"),
+            crate::builder::dk_sequencer_edit_trigs as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_sequencer_freeze_rests"),
+            crate::builder::dk_sequencer_freeze_rests as *const u8,
+        ),
     ]
 }
