@@ -29,7 +29,7 @@ dkrt-view-stack = { path = "../../view-stack" }
 dkrt-test-support = { path = "../../test-support" }
 dkrt-lifecycle = { path = "../../lifecycle", features = ["fake"] }
 dkrt-svc-rt = { path = "../../svc-rt" }
-toml = "0.9.12"
+toml = "1.2.3"
 # the one loader of sdk/decl/ (std only; no patchkit)
 dkdecl = { path = "../../../../packages/dkdecl" }
 serde_json = "1"
