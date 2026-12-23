@@ -67,8 +67,8 @@ static inline dk_browser_item dk_browser_item_header(const char *name)
 typedef struct dk_browser_view {
     const dk_browser_item *items; /**< the items; unused when `count` is 0 */
     uint32_t count;               /**< the items in all */
-    uint32_t cursor;              /**< the item in the block; past the last item it clamps to it */
-    const char *empty;            /**< the text of an empty list, centred; NULL for none */
+    uint32_t cursor;   /**< the item in the block; past the last item it uses the last one */
+    const char *empty; /**< the text of an empty list, centred; NULL for none */
     const dk_scroll_text *
         scroll; /**< the scroll state of the block's name (the caller's; see `dk_browser_list_advance`); NULL draws it from its start */
 } dk_browser_view;
