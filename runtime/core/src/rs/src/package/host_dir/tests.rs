@@ -1,10 +1,10 @@
 //! The package's entries of the host directory, through the real entry (`attach` over the real resident table).
 use super::*;
-use crate::fake_platform::address_map::AddressMap;
 use crate::test_lock::LOCK;
 use core::ptr::addr_of_mut;
 use dkrt_abi::host_dir::HostDir;
 use dkrt_sdk::{HOST_CORE_OWNED, HOST_COUNT, HOST_PACKAGE_OWNED};
+use dkrt_test_support::address_map::AddressMap;
 
 fn directory() -> HostDir {
     unsafe { *addr_of!(crate::host_dir::DKRT_HOST_DIR) }

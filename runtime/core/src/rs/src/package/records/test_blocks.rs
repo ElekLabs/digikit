@@ -26,7 +26,7 @@ pub(crate) unsafe fn enroll_host_block(
         addr: DevAddr::NULL,
     };
     let laid = layout.lay(blk);
-    ModuleRecord::init_at(laid.record, rec, blk.ptr as usize as u32, layout, None);
+    ModuleRecord::init_at(laid.record, rec, blk.ptr.addr() as u32, layout, None);
     index().enroll(rec, laid.record);
     blk
 }

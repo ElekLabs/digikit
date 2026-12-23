@@ -1,8 +1,13 @@
 //! [`Browser`]: the one owner of the state behind the MODULES browser view: the list model and the cursor on it.
 
+use crate::actions::{Action, ActionsPanel, Step};
+use crate::info::InfoFacts;
+use crate::info_page::{InfoPage, InfoStep};
 use crate::panel::{Choice, LeftPanel, PanelInput};
 use crate::{BrowserAction, ModuleEntry, ModuleList};
-use dkcontrols::{ControlEvent, ListAction, ListCursor, TurnCurve};
+use dkcontrols::{
+    ControlEvent, ListAction, ListCursor, PanelAction, PanelSide, SidePanel, TurnCurve,
+};
 
 #[cfg(test)]
 mod tests;
@@ -14,11 +19,15 @@ const SENSITIVITY: i32 = 16;
 
 /// The list of modules and the stock list behaviour on it. The view draws from the browser's queries and changes it only through these verbs; the cursor
 /// is a dkcontrols [`ListCursor`] (the stock feel of keys, repeats and the level encoder), and it stays on the same module when the entries or the sort and filter change. The left panel
-/// ([`LeftPanel`]) offers the sort and the filter; its choices are applied here, to the one list.
+/// ([`LeftPanel`]) offers the sort and the filter; its choices are applied here, to the one list. The right panel ([`ActionsPanel`]) offers LOAD or UNLOAD and INFO for the module under the cursor; the INFO
+/// page ([`InfoPage`]) takes the keys while it is open. One [`SidePanel`] decides which side is open.
 pub struct Browser {
     list: ModuleList<'static>,
     cursor: ListCursor,
+    side: SidePanel,
     panel: LeftPanel,
+    actions: ActionsPanel,
+    info: InfoPage,
 }
 
 impl Browser {
@@ -34,7 +43,10 @@ impl Browser {
             SENSITIVITY,
             TurnCurve::stock_list(),
         ));
+        core::ptr::addr_of_mut!((*slot).side).write(SidePanel::new(true, true));
         core::ptr::addr_of_mut!((*slot).panel).write(LeftPanel::new());
+        core::ptr::addr_of_mut!((*slot).actions).write(ActionsPanel::new());
+        core::ptr::addr_of_mut!((*slot).info).write(InfoPage::new());
     }
 
     /// Replaces the entries; the cursor follows the module it was on.
@@ -59,18 +71,82 @@ impl Browser {
         self.cursor.selected()
     }
 
-    /// One input event at the block clock reading `now`: the panel's when it is open (or the key that opens it), else the list's (`Picked` is YES released on a row, `Back` NO released).
+    /// One input event at the block clock reading `now`: the INFO page's when it is open, else a panel's when one is open (or the key that opens one), else the list's (`Picked` is YES released on a row, `Back` NO released).
     pub fn input(&mut self, now: u32, event: &ControlEvent) -> BrowserAction {
-        let step = self.panel.input(now, event, &self.list);
-        if step == PanelInput::Pass {
-            return self.list_input(now, event);
+        if self.info.is_open() {
+            return self.info_input(now, event);
         }
+        let open = self.side.open();
+        if open == Some(PanelSide::Left) {
+            self.left_input(now, event)
+        } else if open == Some(PanelSide::Right) {
+            self.right_input(now, event)
+        } else {
+            self.main_input(now, event)
+        }
+    }
+
+    // compares, not a `match`: see `list_input`
+    fn main_input(&mut self, now: u32, event: &ControlEvent) -> BrowserAction {
+        let has_row = self.list.visible(self.cursor.selected()).is_some();
+        let action = self.side.handle_with(event, has_row);
+        if action == PanelAction::Open(PanelSide::Left) {
+            self.panel.reset(&self.list);
+            BrowserAction::Consumed
+        } else if action == PanelAction::Open(PanelSide::Right) {
+            self.open_actions();
+            BrowserAction::Consumed
+        } else if action == PanelAction::Close {
+            BrowserAction::Back
+        } else if action == PanelAction::Ignored {
+            BrowserAction::Consumed
+        } else {
+            self.list_input(now, event)
+        }
+    }
+
+    /// RIGHT opened the panel, so a row is under the cursor: its actions.
+    fn open_actions(&mut self) {
+        if let Some(e) = self.list.visible(self.cursor.selected()) {
+            self.actions.show(e.ticked());
+        }
+    }
+
+    fn left_input(&mut self, now: u32, event: &ControlEvent) -> BrowserAction {
+        let step = self.panel.input(&mut self.side, now, event, &self.list);
         if let PanelInput::Choose(choice) = step {
             self.apply(choice);
             BrowserAction::Changed
-        } else if step == PanelInput::Close {
-            BrowserAction::Back
         } else if step == PanelInput::Unhandled {
+            BrowserAction::Unhandled
+        } else {
+            BrowserAction::Consumed
+        }
+    }
+
+    fn right_input(&mut self, now: u32, event: &ControlEvent) -> BrowserAction {
+        if self.side.handle(event) != PanelAction::Unhandled {
+            return BrowserAction::Consumed;
+        }
+        let step = self.actions.input(now, event);
+        if step == Step::Unhandled {
+            return BrowserAction::Unhandled;
+        }
+        let Step::Do(action) = step else {
+            return BrowserAction::Consumed;
+        };
+        // a chosen action leaves the panel, as a stock action does
+        self.side.close();
+        let row = self.cursor.selected();
+        if action == Action::Toggle {
+            BrowserAction::Picked(row)
+        } else {
+            BrowserAction::InfoWanted(row)
+        }
+    }
+
+    fn info_input(&mut self, now: u32, event: &ControlEvent) -> BrowserAction {
+        if self.info.input(now, event) == InfoStep::Unhandled {
             BrowserAction::Unhandled
         } else {
             BrowserAction::Consumed
@@ -107,36 +183,104 @@ impl Browser {
         self.cursor.select(row);
     }
 
-    /// Whether the left panel is open.
-    pub fn panel_open(&self) -> bool {
-        self.panel.is_open()
+    /// The side of the open panel, if one is.
+    pub fn panel_side(&self) -> Option<PanelSide> {
+        self.side.open()
     }
 
-    /// Whether the panel's rows have check marks.
+    /// Whether a side panel is open.
+    pub fn panel_open(&self) -> bool {
+        self.side.open().is_some()
+    }
+
+    fn left_open(&self) -> bool {
+        self.side.open() == Some(PanelSide::Left)
+    }
+
+    /// Whether the open panel's rows have check marks (the right panel's never do).
     pub fn panel_checks(&self) -> bool {
-        self.panel.has_checks()
+        self.left_open() && self.panel.has_checks()
     }
 
     pub fn panel_count(&self) -> usize {
-        self.panel.count()
+        if self.left_open() {
+            self.panel.count()
+        } else if self.panel_open() {
+            self.actions.count()
+        } else {
+            0
+        }
     }
 
     pub fn panel_selected(&self) -> usize {
-        self.panel.selected()
+        if self.left_open() {
+            self.panel.selected()
+        } else {
+            self.actions.selected()
+        }
     }
 
     /// The first panel row in the window.
     pub fn panel_top(&self) -> usize {
-        self.panel.top()
+        if self.left_open() {
+            self.panel.top()
+        } else {
+            0
+        }
     }
 
     /// The text of panel row `i` into `out`; returns its length.
     pub fn panel_item(&self, i: usize, out: &mut [u8]) -> usize {
-        self.panel.item(&self.list, i, out)
+        if self.left_open() {
+            return self.panel.item(&self.list, i, out);
+        }
+        let word = self.actions.word(i).as_bytes();
+        let n = word.len().min(out.len());
+        out[..n].copy_from_slice(&word[..n]);
+        n
     }
 
     pub fn panel_checked(&self, i: usize) -> bool {
-        self.panel.checked(&self.list, i)
+        self.left_open() && self.panel.checked(&self.list, i)
+    }
+
+    /// Opens the INFO page of `entry` over the list from `facts` (the view gathers them after [`BrowserAction::InfoWanted`]). Nothing else changes: the list, the cursor and the panels stay as they were.
+    pub fn open_info(&mut self, entry: &ModuleEntry, facts: &InfoFacts) {
+        self.info.open(entry, facts);
+    }
+
+    pub fn info_open(&self) -> bool {
+        self.info.is_open()
+    }
+
+    pub fn info_count(&self) -> usize {
+        self.info.count()
+    }
+
+    /// The first row of the page in the window.
+    pub fn info_top(&self) -> usize {
+        self.info.top()
+    }
+
+    /// The screen holds `fit` rows of the INFO page: the view says so on every draw, from its layout.
+    pub fn set_info_fit(&mut self, fit: usize) {
+        self.info.set_fit(fit);
+    }
+
+    /// The label and the value of INFO row `i`, each into its buffer; returns the lengths, or none past the last row.
+    pub fn info_row(&self, i: usize, label: &mut [u8], value: &mut [u8]) -> Option<(usize, usize)> {
+        let row = self.info.row(i)?;
+        let copy = |from: &str, to: &mut [u8]| {
+            let n = from.len().min(to.len());
+            to[..n].copy_from_slice(&from.as_bytes()[..n]);
+            n
+        };
+        Some((copy(row.label, label), copy(row.value(), value)))
+    }
+
+    /// The module on `row` (the cursor's, for the view that opens its INFO).
+    pub fn entry(&self, row: usize) -> Option<&ModuleEntry<'static>> {
+        self.list.visible(row)
     }
 
     /// The filter bar's text into `out` (0 bytes when no filter is on and the bar is not shown).

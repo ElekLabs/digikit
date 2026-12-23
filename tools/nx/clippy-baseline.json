@@ -1,10 +1,9 @@
 {
   "dkrt-abi": 175,
   "dkrt-fit": 5,
-  "dkrt-lifecycle": 1,
   "dkrt-link": 6,
-  "dkrt-sdk": 64,
-  "dkrt-svc-fx": 63,
+  "dkrt-sdk": 63,
+  "dkrt-svc-fx": 49,
   "dkrt-svc-lfo": 18,
   "dkrt-svc-machines": 54,
   "dkrt-svc-project": 22,

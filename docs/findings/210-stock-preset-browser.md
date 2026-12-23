@@ -49,3 +49,20 @@ Method: the stock browser of section 1b (five saved presets, `dk:dev` on DT2, DS
 Screenshots and the diff scripts stay outside the repository (scratchpad `browser-stock/`: stock 4x and 1x per cursor, ours host 1x, ours device 4x/1x).
 
 **Host against stock after the bearing fix (2026-12-22, DT2 1.17) [D]:** the same five-item story on the host canvas against the stock 1x captures, cursor on items 1 to 5. Ink rows of the compact rows and of the block's top line and name equal the stock's at every cursor; the block's dark rows, the left tab (apart from column 4 of the first glyph of each row, the letter shape), the scroll track and the thumb, bottom edge included, are pixel-equal (0 differing pixels in columns 123..127 at every cursor); the remaining differences are glyph shapes (host font), 215, 231, 229, 283 and 282 pixels of 8192 per cursor, of which 106 are the title text. The thumb of a list that fits draws its left, top and right edges only, as the stock's box spans one row past the strip. Not yet checked by a second agent.
+
+## 4. The same comparison on DN2 1.12 (2026-12-23) **[D]**
+
+Method as in section 3, on the DN2 emulator (`dk:dev -- emulator --device dn2`, DSP `link`): five presets saved on the run's own card (PRESET, SAVE, slot, name `PRESET 1` with the first letter stepped by UP to `PRESET`, `QRESET`, `SRESET`, `VRESET`, `ZRESET`, tags: `KICK` on the second and fourth), then PRESET, LOAD and the cursor on items 1 to 5 (the frames are 4x replicas, taken at every fourth pixel as in section 3). Ours: the same five items (`A:001 PRESET 1` ... `A:005 ZRESET 1`, `KICK` on 2 and 4) in a throw-away story on the host reference canvas, DN2 profile, one story per cursor (not committed). The screens compared are the browser only, the one section 3 compared on DT2; the DN2 PRESET menu (`LOAD`, `SAVE`, `MANAGE`, `POOL`, a KIT column beside it), the slot list, the name editor with its help block and the tag grid were captured and not compared.
+
+Rows are read with the bearing rule (ink rows of the compact rows lit, of the block's top line and name dark inside the inverted block):
+
+| Region | Cursor 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| compact rows above (ink rows) | none, equal | 14..18, equal | 8..12 and 14..18, equal | equal | equal |
+| block top line (ink rows 23..27, x 5..119) | equal | equal | equal | equal | equal |
+| block name (ink rows 30..38, x 5..58) | equal | equal | equal | equal | equal |
+| compact rows below (ink rows) | 43..47, 49..53, 55..59 and the cut 61..63, equal | equal | equal | equal | none, equal |
+| block edges, left tab (columns 0..3), scroll strip with the thumb (columns 122..127) | 0 differing pixels | 0 | 0 | 0 | 0 |
+| title bar | rows equal; ink columns stock 25..102, ours 25..103 | same | same | same | same |
+
+**Rows: 20 of 20 band checks equal (4 bands x 5 cursors), and the block, tab and strip pixel-equal at every cursor.** Differing pixels of the whole 128 x 64 screen: 181, 176, 166, 166 and 150; the title bar is 108 of each (the glyph shapes of our host font and one column more on the right of the text), the rest are glyph shapes in the text (per cursor 3: row above 13, top line 6, name 20, row below 9 pixels), all inside equal ink rows and equal ink columns. This is the DT2 result of section 3 on DN2: the stock browser is the same paint on both devices (the DN2 image carries it with the same constants, 203), and the bearing rule gives the same rows. One column of the title text (stock 25..102, ours 25..103) is a glyph width of the host font, not a centring difference (the left edge is equal); on the device the firmware font draws it, as section 3 item 6. **Still [D]**: one comparison by one agent; a [V] needs a second agent to check these rows against the image bytes (frames and story pngs in the scratchpad `stock-checks/dn2/`).

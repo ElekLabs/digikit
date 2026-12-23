@@ -4,6 +4,7 @@ use super::*;
 use crate::dsp as fxdsp;
 use crate::fxsend;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
 use dkrt_sdk::OK;
@@ -111,7 +112,10 @@ pub(super) unsafe fn write_knob_row<C: CoreApi>(
     let inf = dkrt_svc_rows::rows_info(c);
     // an image with no registry has no row to write (a host test of the values only)
     if !inf.is_null() {
-        let (name, short) = (s.name[wi].as_ptr() as u32, s.short[wi].as_ptr() as u32);
+        let (name, short) = (
+            DevAddr::of_static(&s.name[wi]).get(),
+            DevAddr::of_static(&s.short[wi]).get(),
+        );
         let (min, max, def) = (0, RAW_MAX as u32, def_n as u32);
         // the table row (with the registry row of core/rows as its second column, published last); the row is the effect's and is leased to its module
         let row = dkrt_svc_rows::lower_fx_param_row(c, inf, tpl, idx, min, max, def, name, short);

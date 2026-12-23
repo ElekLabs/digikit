@@ -58,6 +58,7 @@ fn tables() -> (VoiceHost, SampleStore) {
         let handle = dlopen(path.as_ptr(), 2);
         assert!(!handle.is_null(), "the host library loads");
         let table: extern "C" fn() -> *const u8 =
+            // ast-grep-ignore: no-raw-device-address -- a symbol of a host library from dlsym, a host function and no device address
             std::mem::transmute(dlsym(handle, c"shim_dsp_host_table".as_ptr()));
         let dsp = DspHost::from_info(table()).expect("a DspHost 1.0 table");
         let host = dsp.voices().expect("a VoiceHost 1.0 part");

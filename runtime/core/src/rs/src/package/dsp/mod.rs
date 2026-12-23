@@ -114,7 +114,7 @@ pub(crate) unsafe fn call_send(dst: u32, buf: *const u8, len: u32) -> i32 {
     #[cfg(not(test))]
     {
         let f: unsafe extern "C" fn(u32, *const u8, u32) -> i32 =
-            core::mem::transmute(links::dl_send());
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(links::dl_send()).get());
         f(dst, buf, len)
     }
 }
@@ -127,7 +127,7 @@ pub(crate) unsafe fn call_send_win(win: u32, dst: u32, buf: *const u32, len: u32
     #[cfg(not(test))]
     {
         let f: unsafe extern "C" fn(u32, u32, *const u32, u32) -> i32 =
-            core::mem::transmute(links::dl_send_win());
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(links::dl_send_win()).get());
         f(win, dst, buf, len)
     }
 }
@@ -142,7 +142,8 @@ pub(crate) unsafe fn call_poll(s: *mut DlStatus) -> i32 {
     }
     #[cfg(not(test))]
     {
-        let f: unsafe extern "C" fn(*mut DlStatus) -> i32 = core::mem::transmute(links::dl_poll());
+        let f: unsafe extern "C" fn(*mut DlStatus) -> i32 =
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(links::dl_poll()).get());
         f(s)
     }
 }

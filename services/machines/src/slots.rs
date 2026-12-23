@@ -52,12 +52,11 @@ impl Click {
     pub unsafe fn run(self) {
         match self.arg {
             Some(arg) => {
-                let call: unsafe extern "C" fn(u32, u32) =
-                    core::mem::transmute(self.callback as usize);
+                let call: unsafe extern "C" fn(u32, u32) = dkrt_abi::dev_fn!(self.callback);
                 call(arg, self.track);
             }
             None => {
-                let call: unsafe extern "C" fn(u32) = core::mem::transmute(self.callback as usize);
+                let call: unsafe extern "C" fn(u32) = dkrt_abi::dev_fn!(self.callback);
                 call(self.track);
             }
         }
