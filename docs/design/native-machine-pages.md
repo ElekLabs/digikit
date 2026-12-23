@@ -78,8 +78,8 @@ portable direction/loop mark is drawn with our own canvas primitives.
 
 The waveform page binds START E, local ZOOM G and END H, with labels and values
 along the bottom and no filename footer; START/END numbers are centered under
-E/H, with ZOOM centered near G. `<dk/sample/view.h>` renders at most
-512 zero-inclusive stereo min/max bins, a permanent center line and contrasting
+E/H, with ZOOM centered near G. The waveform component (`<dk/ui/components/waveform.h>`) renders at most
+512 zero-inclusive stereo min/max bins, a zero line while there is no waveform and contrasting
 opposite trim flags. Zoom is a Q8 ratio 256..1024 (1x..4x), 1/64x per detent,
 following START; off-viewport handles are pinned to its edge. The original
 three-step renderer helper remains available for existing callers.

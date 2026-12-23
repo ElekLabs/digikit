@@ -735,6 +735,16 @@ impl Emulator {
     /// panel) applies; neither the whole-file digest nor the MAIN digest is
     /// checked, so any MAIN bytes boot if every signature lookup still
     /// resolves (each one fails loudly otherwise).
+    /// Tell the guest which reset began this boot (`RCM.RSR`): a software reset when `after_soft_reset` (the host booted again after the guest wrote RCM.RCR), else a power-on reset.
+    pub fn set_reset_status(&mut self, after_soft_reset: bool) {
+        use machine::board::{RSR_POWER_ON, RSR_SOFT};
+        self.bus.board.set_reset_status(if after_soft_reset {
+            RSR_SOFT
+        } else {
+            RSR_POWER_ON
+        });
+    }
+
     /// Ready when the main panel is up, without the filesystem check the firmware runs on a fresh card (a card that an earlier
     /// boot already used can skip it, as after a soft reset).
     pub fn relax_fs_check(&mut self) {

@@ -91,11 +91,8 @@ export const LEVELS = {
     ...TIERS.changed,
     targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
   },
-  // `test:changed`: the `test` level plus the affected host C tests (level integration, but unit-sized: `cc` builds the code under test)
-  changed: {
-    ...TIERS.changed,
-    targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests'), 'test-host-c'],
-  },
+  // `test:changed` runs the same targets as `test`: the affected ones.
+  changed: { ...TIERS.changed, targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')] },
   integration: { targets: OF_LEVEL('integration'), access: 'rw', narrow: false },
   e2e: { targets: E2E_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
 };

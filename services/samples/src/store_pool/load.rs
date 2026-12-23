@@ -1,7 +1,7 @@
 //! One load of a card file into a SampleStore entry: the calls the store takes in order (`clear` of what the entry holds, `reserve`, `write` in chunks, `publish`), one call for each
 //! `step`. A call that answers LOADING is repeated by the next step with the same arguments, so the chunk being written stays staged until the store has taken it.
 
-use super::overview::Overview;
+use super::overview::Overviews;
 use core::ffi::CStr;
 use dkrt_abi::store_reader::{Lease, Sector, StoreReader};
 use dkrt_sdk::sample::{native_header, HEADER_BYTES, RATE};
@@ -81,6 +81,11 @@ impl Load {
         })
     }
 
+    /// The content hash of the file the entry is loaded from.
+    pub(super) fn stamp(&self) -> u32 {
+        self.file.hash()
+    }
+
     pub(super) fn token(&self) -> u32 {
         self.token
     }
@@ -96,9 +101,10 @@ impl Load {
         &mut self,
         store: &SampleStore,
         buffer: &mut Sector,
-        overview: &mut Overview,
+        overviews: &mut Overviews,
+        client: usize,
     ) -> Result<Option<Info>, i32> {
-        match self.step_call(store, buffer, overview) {
+        match self.step_call(store, buffer, overviews, client) {
             Err(E_NOT_FOUND) if matches!(self.phase, Phase::Clear | Phase::Reserve) => Ok(None),
             result => result,
         }
@@ -108,7 +114,8 @@ impl Load {
         &mut self,
         store: &SampleStore,
         buffer: &mut Sector,
-        overview: &mut Overview,
+        overviews: &mut Overviews,
+        client: usize,
     ) -> Result<Option<Info>, i32> {
         match self.phase {
             Phase::Clear => {
@@ -121,14 +128,14 @@ impl Load {
                     store.reserve(self.owner, self.index, self.frames, RATE, self.channels)?;
                 if let Step::Done(token) = step {
                     self.token = token;
-                    overview.begin(self.index, token, self.frames);
+                    overviews.begin(client, self.index, token, self.frames);
                     self.phase = Phase::Write;
                 }
             }
-            Phase::Write => self.write(store, buffer, overview)?,
+            Phase::Write => self.write(store, buffer, overviews, client)?,
             Phase::Publish => {
                 if let Step::Done(()) = store.publish(self.owner, self.index, self.token)? {
-                    overview.finish();
+                    overviews.finish(client, self.index, self.token);
                     return Ok(Some(Info {
                         frames: self.frames,
                         rate: RATE,
@@ -145,7 +152,8 @@ impl Load {
         &mut self,
         store: &SampleStore,
         buffer: &mut Sector,
-        overview: &mut Overview,
+        overviews: &mut Overviews,
+        client: usize,
     ) -> Result<(), i32> {
         for _ in 0..CHUNKS_PER_STEP {
             if self.staged == 0 {
@@ -164,7 +172,14 @@ impl Load {
             let Step::Done(()) = step else {
                 break;
             };
-            overview.feed(self.cursor, chunk, self.channels as usize);
+            overviews.feed(
+                client,
+                self.index,
+                self.token,
+                self.cursor,
+                chunk,
+                self.channels as usize,
+            );
             self.cursor += self.staged;
             self.staged = 0;
             if self.cursor == self.frames {
