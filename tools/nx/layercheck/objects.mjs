@@ -99,6 +99,11 @@ export function checkObjects(root, mods) {
   const serviceImports = new Set(
     existsSync(serviceAbi) ? [...readFileSync(serviceAbi, 'utf8').matchAll(/^\s*fn (\w+)\(/gm)].map((m) => m[1]) : [],
   );
+  // the core tables a service module may call (sdk/decl/services.toml `[[core_table]]`), which core_imports.rs does not list
+  const declared = join(root, 'sdk/decl/services.toml');
+  const coreTables = existsSync(declared)
+    ? [...readFileSync(declared, 'utf8').matchAll(/^\[\[core_table\]\]\nname = "(\w+)"/gm)].map((m) => m[1])
+    : [];
   const stored = storedObjects(root, mods);
   for (const m of mods) {
     const kind = classify(root, m);
@@ -110,7 +115,7 @@ export function checkObjects(root, mods) {
         .flatMap((binding) => binding.names ?? [])
         .filter((name) => !serviceImports.has(name) && !name.startsWith('dkc_') && !name.startsWith('dk_service_')),
     );
-    if (m.mod.role === 'service') for (const n of serviceImports) explicitImports.add(n);
+    if (m.mod.role === 'service') for (const n of [...serviceImports, ...coreTables]) explicitImports.add(n);
     for (const obj of m.manifest.object ?? []) {
       for (const [sym, anchor] of Object.entries(obj.externs ?? {})) {
         out.push(
