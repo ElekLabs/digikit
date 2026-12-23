@@ -226,13 +226,9 @@ import_table! {
     ("dk_sample_view_play_glyph", own super::ui_components::dk_sample_view_play_glyph),
     ("dk_frame_window_column", own super::ui_components::dk_frame_window_column),
     ("dk_frame_window_frame", own super::ui_components::dk_frame_window_frame),
-    ("dk_playhead_style_stock", own super::ui_components::dk_playhead_style_stock),
     ("dk_playhead_draw", own super::ui_components::dk_playhead_draw),
-    ("dk_range_markers_style_stock", own super::ui_components::dk_range_markers_style_stock),
     ("dk_range_markers_draw", own super::ui_components::dk_range_markers_draw),
-    ("dk_peaks_style_stock", own super::ui_components::dk_peaks_style_stock),
     ("dk_peaks_draw", own super::ui_components::dk_peaks_draw),
-    ("dk_waveform_style_stock", own super::ui_components::dk_waveform_style_stock),
     ("dk_waveform_draw", own super::ui_components::dk_waveform_draw),
 }
 

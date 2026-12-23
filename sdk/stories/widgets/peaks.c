@@ -87,8 +87,7 @@ static void peaks_style(const dk_canvas *c)
     static dk_sample_peak overview[DK_STORY_WAVE_BINS];
     dk_sub_canvas box = dk_story_waveform_box(c);
     dk_peaks_view v = peaks_whole(overview);
-    dk_peaks_style style;
-    dk_peaks_style_stock(&style);
+    dk_peaks_style style = dk_peaks_style_stock();
     dk_story_waveform_peaks(overview, 0);
     style.gain_max_q8 = 256;
     style.margin = 6;

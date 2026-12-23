@@ -1,7 +1,7 @@
 /* <dk/ui/widgets/playhead.h>: one line at a frame of a frame window, over the full height of the box it is given. The pixels are inverted (`invert_rect`), so the line is dark over the waveform
    and light over empty space, and nothing is cleared round it. It draws nothing for a frame outside the window or on a canvas with no `invert_rect`. Call it once for each voice: it keeps
    no state, takes the window and the frame, and knows no sample. The look is <dk/ui/metrics/playhead.h>.
-   The drawing is the system package's (runtime/apps/ui-components/src/playhead.c): `dk_playhead_draw` and `dk_playhead_style_stock` are imports. */
+   The drawing is the system package's (runtime/apps/ui-components/src/playhead.c): `dk_playhead_draw` is an import. */
 #ifndef DK_UI_WIDGETS_PLAYHEAD_H
 #define DK_UI_WIDGETS_PLAYHEAD_H
 #include <dk/platform/canvas.h>
@@ -18,10 +18,13 @@ typedef struct dk_playhead_style {
 } dk_playhead_style;
 
 /**
- * Writes the stock style (<dk/ui/metrics/playhead.h>), with its `size`. An import of the system package.
- * @param out the style to write
+ * The stock style (<dk/ui/metrics/playhead.h>), with the `size` of this module's struct.
+ * @return the stock measurement
  */
-void dk_playhead_style_stock(dk_playhead_style *out);
+static inline dk_playhead_style dk_playhead_style_stock(void)
+{
+    return (dk_playhead_style){(uint32_t)sizeof(dk_playhead_style), DK_PLAYHEAD_WIDTH};
+}
 
 /**
  * Inverts the line of `frame` over the full height of the box. An import of the system package.

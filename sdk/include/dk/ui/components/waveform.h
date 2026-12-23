@@ -7,7 +7,7 @@
    on a band of its own cleared whole over the full height (the text's columns and a pad each side, so no sliver of a peak stays round the text), so that it cannot meet a label outside the box. A transient answer of a fetch is never data: the caller passes
    exact columns only when it holds them, and `held` is a window it kept from before. The playhead, when the caller gives a frame inside the view, is drawn last, inverting its column.
    Labels, values and the zoom readout are the page's business.
-   The drawing is the system package's (runtime/apps/ui-components/src/waveform.c): `dk_waveform_draw` and `dk_waveform_style_stock` are imports. */
+   The drawing is the system package's (runtime/apps/ui-components/src/waveform.c): `dk_waveform_draw` is an import. */
 #ifndef DK_UI_COMPONENTS_WAVEFORM_H
 #define DK_UI_COMPONENTS_WAVEFORM_H
 #include <stddef.h>
@@ -38,13 +38,15 @@ typedef struct dk_waveform_view {
     uint32_t end_frame;             /**< the END marker */
     int32_t active;                 /**< the marker the knob turns, a `dk_range_mark` */
     const dk_sample_peak *overview; /**< the overview peaks, `bins` of them, or NULL */
-    uint32_t bins;
+    uint32_t bins;                  /**< the peaks in `overview` */
     const dk_sample_peak *
         exact; /**< one peak for each column of the window, or NULL (used when `exact_cols` is the window's columns) */
-    uint32_t exact_cols;
+    uint32_t exact_cols; /**< the columns `exact` holds */
     const dk_sample_peak *
         held; /**< an older window kept while the new one is pending, over frames [held_first, held_first + held_span), or NULL */
-    uint32_t held_first, held_span, held_cols;
+    uint32_t held_first; /**< the first frame the held window covers */
+    uint32_t held_span;  /**< the frames the held window covers */
+    uint32_t held_cols;  /**< the columns the held window had */
     const uint32_t *
         playhead; /**< NULL: no playhead; else the frame, drawn only when it is inside the window */
 } dk_waveform_view;
@@ -61,23 +63,27 @@ static inline dk_waveform_view dk_waveform_view_make(void)
     return (dk_waveform_view){.size = (uint32_t)sizeof(dk_waveform_view)};
 }
 
-/** The measurements: those of the parts, and the pad of the status box. Plain data: copy the stock value, change a field, pass it. It crosses into the system package, so `size` comes first (the growth rule is on `dk_param_row_style`). */
+/** The measurements: the pad of the status box and the styles of the parts. Plain data: copy the stock value, change a field, pass it. It crosses into the system package, so `size` comes first (the growth rule is on `dk_param_row_style`). The part styles are pointers, so that a part's struct can grow without moving a later field; the caller owns them for the call only. */
 typedef struct dk_waveform_style {
-    uint32_t size; /**< bytes of this struct, written by `dk_waveform_style_stock` */
-    dk_peaks_style peaks;
-    dk_range_markers_style markers;
-    dk_playhead_style playhead;
-    int32_t status_pad; /**< clear pixels round the status text */
+    uint32_t size;               /**< bytes of this struct, written by `dk_waveform_style_stock` */
+    const dk_peaks_style *peaks; /**< the peaks' style, or NULL for the stock one */
+    const dk_range_markers_style *markers; /**< the markers' style, or NULL for the stock one */
+    const dk_playhead_style *playhead;     /**< the playhead's style, or NULL for the stock one */
+    int32_t status_pad;                    /**< clear pixels round the status text */
 } dk_waveform_style;
 
 /** The size of the first version of `dk_waveform_style`. Never changes. */
 enum { DK_WAVEFORM_STYLE_SIZE_V1 = offsetof(dk_waveform_style, status_pad) + sizeof(int32_t) };
 
 /**
- * Writes the stock style (<dk/ui/metrics/waveform.h> and the metrics of the parts), with the sizes of the style and of its parts. An import of the system package.
- * @param out the style to write
+ * The stock style (<dk/ui/metrics/waveform.h>), with the `size` of this module's struct and every part style NULL (stock).
+ * @return the stock measurements
  */
-void dk_waveform_style_stock(dk_waveform_style *out);
+static inline dk_waveform_style dk_waveform_style_stock(void)
+{
+    return (dk_waveform_style){(uint32_t)sizeof(dk_waveform_style), NULL, NULL, NULL,
+                               DK_WAVEFORM_STATUS_PAD};
+}
 
 /**
  * Draws the waveform over the whole canvas box `c`. An import of the system package.

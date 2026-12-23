@@ -1046,17 +1046,6 @@ returns = "the frame"
 kind = "helper"
 
 [[import]]
-name = "dk_playhead_style_stock"
-service = "runtime"
-since = "0.20.6"
-context = "ui"
-sig = "void (void *out)"
-doc = "Write the stock measurement of the playhead line into `out` (a `dk_playhead_style`), with its `size`. Prototype and types in <dk/ui/widgets/playhead.h>."
-params = { out = "the style to write" }
-returns = "nothing"
-kind = "helper"
-
-[[import]]
 name = "dk_playhead_draw"
 service = "runtime"
 since = "0.20.6"
@@ -1064,17 +1053,6 @@ context = "ui"
 sig = "void (const void *c, const void *window, u32 frame, const void *style)"
 doc = "Invert the line of `frame` over the full height of the box `c`. Nothing is drawn for a frame outside the window or on a canvas with no `invert_rect`. A `style` that was not made by `dk_playhead_style_stock` is refused: logged and nothing drawn. Prototype and types in <dk/ui/widgets/playhead.h>."
 params = { c = "the box; NULL draws nothing", window = "the visible frames and the box's columns (dk_frame_window); NULL draws nothing", frame = "the frame to mark", style = "the measurement; NULL for the stock style" }
-returns = "nothing"
-kind = "helper"
-
-[[import]]
-name = "dk_range_markers_style_stock"
-service = "runtime"
-since = "0.20.6"
-context = "ui"
-sig = "void (void *out)"
-doc = "Write the stock measurements of the range markers into `out` (a `dk_range_markers_style`), with its `size`. Prototype and types in <dk/ui/widgets/range_markers.h>."
-params = { out = "the style to write" }
 returns = "nothing"
 kind = "helper"
 
@@ -1090,17 +1068,6 @@ returns = "nothing"
 kind = "helper"
 
 [[import]]
-name = "dk_peaks_style_stock"
-service = "runtime"
-since = "0.20.6"
-context = "ui"
-sig = "void (void *out)"
-doc = "Write the stock measurements of the peaks into `out` (a `dk_peaks_style`), with its `size`. Prototype and types in <dk/ui/widgets/peaks.h>."
-params = { out = "the style to write" }
-returns = "nothing"
-kind = "helper"
-
-[[import]]
 name = "dk_peaks_draw"
 service = "runtime"
 since = "0.20.6"
@@ -1108,17 +1075,6 @@ context = "ui"
 sig = "void (const void *c, const void *view, const void *style)"
 doc = "Draw the min and max of a sample, one vertical line for each column of the box `c`, or the zero line when no source is given. A `view` or `style` that was not made by its constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/widgets/peaks.h>."
 params = { c = "the box; NULL draws nothing", view = "what to show (dk_peaks_view, made by `dk_peaks_view_make`); NULL draws nothing", style = "the measurements; NULL for the stock style" }
-returns = "nothing"
-kind = "helper"
-
-[[import]]
-name = "dk_waveform_style_stock"
-service = "runtime"
-since = "0.20.6"
-context = "ui"
-sig = "void (void *out)"
-doc = "Write the stock measurements of the waveform and of its parts into `out` (a `dk_waveform_style`), with their sizes. Prototype and types in <dk/ui/components/waveform.h>."
-params = { out = "the style to write" }
 returns = "nothing"
 kind = "helper"
 

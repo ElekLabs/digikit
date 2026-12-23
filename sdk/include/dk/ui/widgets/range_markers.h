@@ -3,7 +3,7 @@
    A marker is a line over the full height, solid when it is the active one and dotted (the stock slice line) when not, with a flag (START's at the top, hanging left of its line; END's at the
    bottom, hanging right; each flips at the box edge). A marker outside the window is an arrow at that side, pointing outwards, at its flag row. The rail along the bottom joins the markers when END is not before START.
    The caller owns every number; there is no state and no service call. The look is <dk/ui/metrics/range_markers.h>.
-   The drawing is the system package's (runtime/apps/ui-components/src/range_markers.c): `dk_range_markers_draw` and `dk_range_markers_style_stock` are imports. */
+   The drawing is the system package's (runtime/apps/ui-components/src/range_markers.c): `dk_range_markers_draw` is an import. */
 #ifndef DK_UI_WIDGETS_RANGE_MARKERS_H
 #define DK_UI_WIDGETS_RANGE_MARKERS_H
 #include <stddef.h>
@@ -12,7 +12,10 @@
 #include <dk/ui/metrics/range_markers.h>
 
 /** The two markers. */
-typedef enum dk_range_mark { DK_RANGE_START = 0, DK_RANGE_END = 1 } dk_range_mark;
+typedef enum dk_range_mark {
+    DK_RANGE_START = 0, /**< the START marker */
+    DK_RANGE_END = 1    /**< the END marker */
+} dk_range_mark;
 
 /** What the markers show. */
 typedef struct dk_range_markers_view {
@@ -49,10 +52,21 @@ typedef struct dk_range_markers_style {
 } dk_range_markers_style;
 
 /**
- * Writes the stock style (<dk/ui/metrics/range_markers.h>), with its `size`. An import of the system package.
- * @param out the style to write
+ * The stock style (<dk/ui/metrics/range_markers.h>), with the `size` of this module's struct.
+ * @return the stock measurements
  */
-void dk_range_markers_style_stock(dk_range_markers_style *out);
+static inline dk_range_markers_style dk_range_markers_style_stock(void)
+{
+    return (dk_range_markers_style){(uint32_t)sizeof(dk_range_markers_style),
+                                    DK_RANGE_FLAG_W,
+                                    DK_RANGE_FLAG_H,
+                                    DK_RANGE_WINDOW_W,
+                                    DK_RANGE_WINDOW_H,
+                                    DK_RANGE_DOT_PITCH,
+                                    DK_RANGE_HALO,
+                                    DK_RANGE_ARROW_W,
+                                    DK_RANGE_ARROW_H};
+}
 
 /**
  * Draws the markers over the canvas box `c`. An import of the system package.

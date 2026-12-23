@@ -187,8 +187,7 @@ static void check_playhead(void)
     memset(bm, 0, sizeof bm);
     dk_playhead_draw(&bare, &v.window, 24000, 0);
     assert(bm[10][47] == 0);
-    dk_playhead_style wide;
-    dk_playhead_style_stock(&wide);
+    dk_playhead_style wide = dk_playhead_style_stock();
     wide.width = 3;
     memset(bm, 0, sizeof bm);
     dk_playhead_draw(&canvas, &v.window, 24000, &wide);
@@ -357,9 +356,10 @@ static void check_gain(void)
     v.exact = cols;
     v.exact_cols = W;
     /* gain limit 256 (off): 2000 is under a pixel of the 13 row radius, a flat line */
-    dk_waveform_style off;
-    dk_waveform_style_stock(&off);
-    off.peaks.gain_max_q8 = 256;
+    dk_peaks_style flat = dk_peaks_style_stock();
+    dk_waveform_style off = dk_waveform_style_stock();
+    flat.gain_max_q8 = 256;
+    off.peaks = &flat;
     draw(&v, &off);
     assert(bm[MID - 1][50] == 0 && bm[MID][50] == 1 && bm[MID + 1][50] == 0);
     /* stock: 8x at most, so 2000 is 16000, 6 rows each side */
@@ -379,6 +379,26 @@ static void check_gain(void)
     assert(bm[MID][50] == 1 && bm[MID - 1][50] == 0 && bm[MID + 1][50] == 0);
 }
 
+static void check_part_styles(void)
+{
+    uint32_t at = 24000;
+    dk_waveform_view v = view(zero, 48000, 0, 48000, 0, 48000);
+    dk_playhead_style wide = dk_playhead_style_stock();
+    dk_waveform_style style = dk_waveform_style_stock();
+    v.status = DK_WAVEFORM_EMPTY;
+    v.playhead = &at;
+    /* the stock style holds no part style: every part is stock */
+    assert(!style.peaks && !style.markers && !style.playhead);
+    draw(&v, &style);
+    assert(bm[3][47] == 1 && bm[3][46] == 0 && bm[3][48] == 0);
+    /* one part style set and the others NULL: that part changes, the others stay stock */
+    wide.width = 3;
+    style.playhead = &wide;
+    draw(&v, &style);
+    assert(bm[3][46] == 0 && bm[3][47] == 1 && bm[3][48] == 1 && bm[3][49] == 1 && bm[3][50] == 0);
+    assert(bm[MID][10] == 1); /* the zero line of the stock peaks */
+}
+
 int main(void)
 {
     init_peaks();
@@ -389,5 +409,6 @@ int main(void)
     check_status();
     check_sources();
     check_gain();
+    check_part_styles();
     return 0;
 }

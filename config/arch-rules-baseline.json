@@ -102,7 +102,6 @@
   "sdk/include/dk/ui/components/check_list.h: no-fat-inline": 4,
   "sdk/include/dk/ui/components/column_row.h: no-fat-inline": 5,
   "sdk/include/dk/ui/components/hint_strip.h: no-fat-inline": 2,
-  "sdk/include/dk/ui/components/page_dots.h: no-fat-inline": 1,
   "sdk/include/dk/ui/components/param_page.h: no-fat-inline": 1,
   "sdk/include/dk/ui/components/param_row.h: no-fat-inline": 2,
   "sdk/include/dk/ui/components/route.h: no-fat-inline": 3,

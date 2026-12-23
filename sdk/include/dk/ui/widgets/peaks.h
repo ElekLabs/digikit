@@ -3,7 +3,7 @@
    are is `dk_frame_window` (<dk/sample/frame_window.h>); the stock look is the Digitakt II slice editor's (<dk/ui/metrics/peaks.h>).
    Sources, in order: the exact columns of the window when `exact_cols` is the window's column count; else for each column the held window where it covers the column's frames; else the
    overview (the sample cut in `DK_SAMPLE_PEAK_BINS` bins). No source at all draws the zero line. A column of a short sample repeats a bin, with no holes.
-   The drawing is the system package's (runtime/apps/ui-components/src/peaks.c): `dk_peaks_draw` and `dk_peaks_style_stock` are imports. */
+   The drawing is the system package's (runtime/apps/ui-components/src/peaks.c): `dk_peaks_draw` is an import. */
 #ifndef DK_UI_WIDGETS_PEAKS_H
 #define DK_UI_WIDGETS_PEAKS_H
 #include <dk/platform/canvas.h>
@@ -19,13 +19,15 @@ typedef struct dk_peaks_view {
         frames; /**< frames of the sample, which sets the width of an overview bin; 0 draws as 127 */
     dk_frame_window window;         /**< the visible frames and the columns */
     const dk_sample_peak *overview; /**< the overview peaks, `bins` of them, or NULL */
-    uint32_t bins;
+    uint32_t bins;                  /**< the peaks in `overview` */
     const dk_sample_peak *
         exact; /**< one peak for each column of the window, or NULL; used when `exact_cols` equals `window.columns` */
-    uint32_t exact_cols;
+    uint32_t exact_cols; /**< the columns `exact` holds */
     const dk_sample_peak *
         held; /**< an older window kept while the new one is pending, over frames [held_first, held_first + held_span), or NULL */
-    uint32_t held_first, held_span, held_cols;
+    uint32_t held_first; /**< the first frame the held window covers */
+    uint32_t held_span;  /**< the frames the held window covers */
+    uint32_t held_cols;  /**< the columns the held window had */
 } dk_peaks_view;
 
 /** The size of the first version of `dk_peaks_view` and of `dk_peaks_style`: the least `size` each may have. Never changes. */
@@ -51,10 +53,14 @@ typedef struct dk_peaks_style {
 } dk_peaks_style;
 
 /**
- * Writes the stock style (<dk/ui/metrics/peaks.h>), with its `size`. An import of the system package.
- * @param out the style to write
+ * The stock style (<dk/ui/metrics/peaks.h>), with the `size` of this module's struct.
+ * @return the stock measurements
  */
-void dk_peaks_style_stock(dk_peaks_style *out);
+static inline dk_peaks_style dk_peaks_style_stock(void)
+{
+    return (dk_peaks_style){(uint32_t)sizeof(dk_peaks_style), DK_PEAKS_MARGIN,
+                            DK_PEAKS_GAIN_MAX_Q8};
+}
 
 /**
  * Draws the peaks over the canvas box `c`, one line for each column of the window, or the zero line when no source is given. An import of the system package.

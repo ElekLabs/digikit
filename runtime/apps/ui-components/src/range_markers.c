@@ -2,19 +2,6 @@
 #include "ui_components.h"
 #include <dk/ui/widgets/range_markers.h>
 
-void dk_range_markers_style_stock(dk_range_markers_style *out)
-{
-    *out = (dk_range_markers_style){(uint32_t)sizeof(dk_range_markers_style),
-                                    DK_RANGE_FLAG_W,
-                                    DK_RANGE_FLAG_H,
-                                    DK_RANGE_WINDOW_W,
-                                    DK_RANGE_WINDOW_H,
-                                    DK_RANGE_DOT_PITCH,
-                                    DK_RANGE_HALO,
-                                    DK_RANGE_ARROW_W,
-                                    DK_RANGE_ARROW_H};
-}
-
 /* Private: a fill clipped to the box [0, w) x [0, h). */
 static void fill(const dk_canvas *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
 {
@@ -73,7 +60,7 @@ void dk_range_markers_draw(const dk_canvas *c, const dk_range_markers_view *give
     if (!dk_ui_style_load(&own, sizeof own, given, DK_RANGE_MARKERS_VIEW_SIZE_V1,
                           "range_markers_view"))
         return;
-    dk_range_markers_style_stock(&stock);
+    stock = dk_range_markers_style_stock();
     if (style && !dk_ui_style_load(&stock, sizeof stock, style, DK_RANGE_MARKERS_STYLE_SIZE_V1,
                                    "range_markers_style"))
         return;

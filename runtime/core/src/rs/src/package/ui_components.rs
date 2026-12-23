@@ -55,13 +55,9 @@ components! {
     dk_sample_view_play_glyph: fn(c: *const u8, x: i32, y: i32, mode: u32);
     dk_frame_window_column: fn(w: *const u8, frame: u32) -> i32 = 0;
     dk_frame_window_frame: fn(w: *const u8, column: u32) -> u32 = 0;
-    dk_playhead_style_stock: fn(out: *mut u8);
     dk_playhead_draw: fn(c: *const u8, window: *const u8, frame: u32, style: *const u8);
-    dk_range_markers_style_stock: fn(out: *mut u8);
     dk_range_markers_draw: fn(c: *const u8, view: *const u8, style: *const u8);
-    dk_peaks_style_stock: fn(out: *mut u8);
     dk_peaks_draw: fn(c: *const u8, view: *const u8, style: *const u8);
-    dk_waveform_style_stock: fn(out: *mut u8);
     dk_waveform_draw: fn(c: *const u8, view: *const u8, style: *const u8);
 }
 

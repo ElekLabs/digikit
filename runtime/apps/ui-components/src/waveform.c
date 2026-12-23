@@ -2,15 +2,6 @@
 #include "ui_components.h"
 #include <dk/ui/components/waveform.h>
 
-void dk_waveform_style_stock(dk_waveform_style *out)
-{
-    out->size = (uint32_t)sizeof(dk_waveform_style);
-    dk_peaks_style_stock(&out->peaks);
-    dk_range_markers_style_stock(&out->markers);
-    dk_playhead_style_stock(&out->playhead);
-    out->status_pad = DK_WAVEFORM_STATUS_PAD;
-}
-
 void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,
                       const dk_waveform_style *style)
 {
@@ -23,7 +14,7 @@ void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,
         return;
     if (!dk_ui_style_load(&own, sizeof own, given, DK_WAVEFORM_VIEW_SIZE_V1, "waveform_view"))
         return;
-    dk_waveform_style_stock(&stock);
+    stock = dk_waveform_style_stock();
     if (style &&
         !dk_ui_style_load(&stock, sizeof stock, style, DK_WAVEFORM_STYLE_SIZE_V1, "waveform_style"))
         return;
@@ -43,7 +34,7 @@ void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,
         peaks.held_span = view->held_span;
         peaks.held_cols = view->held_cols;
     }
-    dk_peaks_draw(c, &peaks, &style->peaks);
+    dk_peaks_draw(c, &peaks, style->peaks);
     if (view->status == DK_WAVEFORM_NO_DETAIL && c->text && c->text_width) {
         /* the status band: the columns of the text and its pad, cleared over the full height, so no sliver of a peak is left above, below or beside the text */
         int32_t pad = style->status_pad, tw = c->text_width(c, "NO DETAIL");
@@ -54,9 +45,9 @@ void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,
     markers.start_frame = view->start_frame;
     markers.end_frame = view->end_frame;
     markers.active = view->active;
-    dk_range_markers_draw(c, &markers, &style->markers);
+    dk_range_markers_draw(c, &markers, style->markers);
     if (view->playhead)
-        dk_playhead_draw(c, &view->window, *view->playhead, &style->playhead);
+        dk_playhead_draw(c, &view->window, *view->playhead, style->playhead);
     if (view->status == DK_WAVEFORM_NO_DETAIL && c->text && c->text_width) {
         static const char word[] = "NO DETAIL";
         int32_t tw = c->text_width(c, word), pad = style->status_pad;

@@ -2,12 +2,6 @@
 #include "ui_components.h"
 #include <dk/ui/widgets/playhead.h>
 
-void dk_playhead_style_stock(dk_playhead_style *out)
-{
-    out->size = (uint32_t)sizeof(dk_playhead_style);
-    out->width = DK_PLAYHEAD_WIDTH;
-}
-
 void dk_playhead_draw(const dk_canvas *c, const dk_frame_window *window, uint32_t frame,
                       const dk_playhead_style *style)
 {
@@ -16,7 +10,7 @@ void dk_playhead_draw(const dk_canvas *c, const dk_frame_window *window, uint32_
     if (!c || !window || !c->invert_rect || window->columns < 2 || !c->height ||
         !dk_frame_window_contains(window, frame))
         return;
-    dk_playhead_style_stock(&stock);
+    stock = dk_playhead_style_stock();
     if (style &&
         !dk_ui_style_load(&stock, sizeof stock, style, DK_PLAYHEAD_STYLE_SIZE_V1, "playhead_style"))
         return;

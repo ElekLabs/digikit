@@ -2,13 +2,6 @@
 #include "ui_components.h"
 #include <dk/ui/widgets/peaks.h>
 
-void dk_peaks_style_stock(dk_peaks_style *out)
-{
-    out->size = (uint32_t)sizeof(dk_peaks_style);
-    out->margin = DK_PEAKS_MARGIN;
-    out->gain_max_q8 = DK_PEAKS_GAIN_MAX_Q8;
-}
-
 /* The peak of column x from the exact columns, the held window or the overview; 0 when no source covers it. */
 static int column_peak(const dk_peaks_view *v, int use_exact, uint32_t bin_width, uint32_t x,
                        int32_t *omin, int32_t *omax)
@@ -71,7 +64,7 @@ void dk_peaks_draw(const dk_canvas *c, const dk_peaks_view *given, const dk_peak
         return;
     if (!dk_ui_style_load(&own, sizeof own, given, DK_PEAKS_VIEW_SIZE_V1, "peaks_view"))
         return;
-    dk_peaks_style_stock(&stock);
+    stock = dk_peaks_style_stock();
     if (style &&
         !dk_ui_style_load(&stock, sizeof stock, style, DK_PEAKS_STYLE_SIZE_V1, "peaks_style"))
         return;
