@@ -13,3 +13,6 @@ path = "src/lib.rs"
 
 # No dependencies: it builds for ColdFire (the runtime and the menu, through dkrt-sdk), the host and wasm32.
 [dependencies]
+
+[lints]
+workspace = true

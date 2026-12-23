@@ -46,3 +46,6 @@ required-features = ["server"]
 
 [dev-dependencies]
 digi-engine = { path = "../engine", features = ["test-support"] }
+
+[lints]
+workspace = true
