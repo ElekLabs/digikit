@@ -1231,9 +1231,9 @@ name = "dk-service-rules"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
- "dkrt-fixture-local-count",
  "dkrt-svc-fx",
  "dkrt-svc-lfo",
+ "dkrt-svc-local-count",
  "dkrt-svc-machines",
 ]
 
@@ -1339,15 +1339,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-fixture-local-count"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-sdk",
- "dkrt-test-support",
-]
-
-[[package]]
 name = "dkrt-focus"
 version = "0.1.0"
 dependencies = [
@@ -1399,6 +1390,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-service-suite"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-fit",
+ "dkrt-sdk",
+ "dkrt-tables",
+ "dkrt-test-support",
+ "patchkit-contract",
+ "patchkit-firmware",
+ "patchkit-module",
+]
+
+[[package]]
 name = "dkrt-svc-bitmap"
 version = "0.1.0"
 dependencies = [
@@ -1410,9 +1416,11 @@ dependencies = [
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
+ "dkchain",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-bitmap",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
@@ -1426,8 +1434,20 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-bitmap",
  "dkrt-svc-rows",
+ "dkrt-svc-rt",
+ "dkrt-test-support",
+]
+
+[[package]]
+name = "dkrt-svc-local-count"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -1453,6 +1473,7 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -3945,6 +3966,7 @@ dependencies = [
  "rustc-demangle",
  "serde_json",
  "sha2",
+ "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
 

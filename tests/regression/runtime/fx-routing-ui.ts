@@ -18,7 +18,7 @@ export const SEND_ROUTE = 1;
 /** The text of the FX ROUTING list line for the module `id` on `route`: the part after the last `/`, upper case, cut in the middle over 19 characters, then `: SEND` or `: MASTER`. The popup pads the names to a column (`plainItem`). */
 export const listLine = (id: string, route: number): string =>
   `${fitName(id.split('/').at(-1)!.toUpperCase(), LIST_NAME_MAX)}: ${route === SEND_ROUTE ? 'SEND' : 'MASTER'}`;
-/** `LIST_NAME_MAX` of services/fx/src/routing.rs. */
+/** `LIST_NAME_MAX` of services/fx/src/route_menu/menu_text.rs. */
 const LIST_NAME_MAX = 19;
 /** `Line::put_fit` of that file: a name over `room` keeps its start and end around `..`. */
 const fitName = (name: string, room: number): string => {
@@ -26,7 +26,7 @@ const fitName = (name: string, room: number): string => {
   const keep = room - 2;
   return `${name.slice(0, keep - Math.floor(keep / 2))}..${name.slice(name.length - Math.floor(keep / 2))}`;
 };
-/** Is `title` the title of the route popup of `id`? The popup cuts a long name in the middle (`put_fit` of services/fx/src/routing.rs), so this checks the start and the end. */
+/** Is `title` the title of the route popup of `id`? The popup cuts a long name in the middle (`put_fit` of services/fx/src/route_menu/menu_text.rs), so this checks the start and the end. */
 export const isRouteTitle = (title: string, id: string): boolean =>
   title.endsWith(' ROUTE') && title.startsWith(id.split('/').at(-1)!.toUpperCase().slice(0, 4));
 

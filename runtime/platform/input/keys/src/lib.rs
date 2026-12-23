@@ -30,7 +30,9 @@ mod view_cookie;
 
 pub use counters::Counters;
 pub use disposition::Disposition;
-pub use dropped_releases::{Dropped, DroppedCounters, DroppedReleases, DROPPED_SLOTS, DROPPED_TYPE};
+pub use dropped_releases::{
+    Dropped, DroppedCounters, DroppedReleases, DROPPED_SLOTS, DROPPED_TYPE,
+};
 pub use firmware_key::{FirmwareKey, KEYS};
 pub use key_capture::KeyCapture;
 pub use key_event::KeyEvent;

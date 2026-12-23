@@ -71,8 +71,8 @@ fn a_placeholder_voice_row_has_no_record_and_is_consistent_and_another_owner_of_
     }
 }
 
-/// The core runs the table checks of the loaded services with the mask of the used records (`Describe::table_check`): an effect row of a record that is not used, and a
-/// `mod_fx` bit of such a record, are invariant 3 with the numbers the fx service reports; with no service file loaded the effect rows are not the core's to check.
+/// The core runs the table checks of the loaded services with the mask of the used records (`Describe::table_check`): an effect row held by a record that is not used is
+/// invariant 3 with the numbers the fx service reports; with no service file loaded the effect rows are not the core's to check.
 #[test]
 fn the_core_runs_the_table_checks_of_the_services_and_logs_what_they_report() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
@@ -85,19 +85,17 @@ fn the_core_runs_the_table_checks_of_the_services_and_logs_what_they_report() {
     };
     unsafe {
         reset();
-        crate::package::handlers::fx_fixture::frows().fx_owner[1] = 3; // a record that is not used
         assert_eq!(
             check(),
             0,
             "without the fx service file nothing checks the effect rows"
         );
         let _fx = crate::package::handlers::fx_fixture::LoadedFx::new();
+        crate::package::handlers::fx_fixture::claim_rows(2, 1); // a record that is not used
         assert_eq!(check(), 3);
         assert!(bad());
         reset();
-        crate::package::handlers::fx_fixture::frows().mod_fx[2] = 1; // a row bit of a record that is not used
-        assert_eq!(check(), 3);
-        reset();
+        crate::package::handlers::fx_fixture::release_rows(2);
         assert_eq!(check(), 0);
     }
 }
