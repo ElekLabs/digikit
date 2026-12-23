@@ -98,7 +98,7 @@ turn SMP           -> chooses between the loaded slots (p-lockable), as before
   - Only the module's own parameter words.
   - Track 0..15.
   - The page view must still be the one clicked.
-  - While a trig key is held, set refuses, so a click never records a p-lock.
+  - While TRK, FUNC or PAGE is held, set refuses. A held step key is not refused: the picker is a full-screen view that stops the TRIG press, so the sequencer never sees it.
 
 ## Open questions
 
