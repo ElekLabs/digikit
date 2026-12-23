@@ -44,7 +44,7 @@ services/machines/dks/src/
 
 Parts take what they need as arguments and never import the owner; that removes the loops. Tables that assembly or tools read by address (`DKRT_MF_TAB`, `DKRT_VROWS`, `DKRT_ASSIGN`) stay at fixed places behind their owner.
 
-### Folder and file names, corrected (proposed 2026-12-24, waits for Em; applies to step 3)
+### Folder and file names, corrected (agreed with Em, 2026-12-24; applies to step 3)
 
 Read from `services/machines/src` on main after #1220. The table above missed one concept and put three files in the wrong place.
 
