@@ -7,16 +7,14 @@
 //! and `sdk/tests`.
 
 macro_rules! components {
-    ($($name:ident: fn($($a:ident: $t:ty),*) $(-> $r:ty)?;)*) => {
+    ($($name:ident: fn($($a:ident: $t:ty),*) $(-> $r:ty = $zero:expr)?;)*) => {
         #[cfg(feature = "package-image")]
         extern "C" {
             $(pub fn $name($($a: $t),*) $(-> $r)?;)*
         }
         $(
             #[cfg(not(feature = "package-image"))]
-            pub unsafe extern "C" fn $name($(_: $t),*) $(-> $r)? {
-                $(<$r>::default())?
-            }
+            pub unsafe extern "C" fn $name($(_: $t),*) $(-> $r)? { $($zero)? }
         )*
     };
 }
@@ -57,36 +55,36 @@ components! {
     dk_param_cell_draw: fn(c: *const u8, cell: *const u8, knob: *const u8, style: *const u8);
     dk_param_row_draw: fn(c: *const u8, cells: *const u8, n: u32, knob: *const u8, style: *const u8);
     dk_param_page_draw: fn(c: *const u8, cells: *const u8, n: u32, knob: *const u8, page: *const u8, style: *const u8);
-    dk_browser_list_draw: fn(c: *const u8, view: *const u8, style: *const u8) -> u32;
+    dk_browser_list_draw: fn(c: *const u8, view: *const u8, style: *const u8) -> u32 = 0;
     dk_browser_list_advance: fn(c: *const u8, view: *const u8, state: *mut u8, style: *const u8);
-    dk_focus_list_draw: fn(c: *const u8, focus: *mut u8, component: i32, rows: *const u8, style: *const u8) -> u32;
+    dk_focus_list_draw: fn(c: *const u8, focus: *mut u8, component: i32, rows: *const u8, style: *const u8) -> u32 = 0;
     dk_scrollbar_draw: fn(c: *const u8, offset: u32, visible: u32, count: u32, style: *const u8);
     dk_title_bar_draw: fn(c: *const u8, text: *const u8, style: *const u8);
     dk_column_row_draw: fn(c: *const u8, view: *const u8, scroll: *const u8, selected: i32, style: *const u8);
     dk_column_row_advance: fn(c: *const u8, view: *const u8, scroll: *mut u8, style: *const u8);
-    dk_side_panel_draw: fn(c: *const u8, view: *const u8, style: *const u8) -> u32;
+    dk_side_panel_draw: fn(c: *const u8, view: *const u8, style: *const u8) -> u32 = 0;
     dk_search_bar_draw: fn(c: *const u8, value: *const u8, style: *const u8);
     dk_search_bar_draw_scrolling: fn(c: *const u8, value: *const u8, scroll: *const u8, style: *const u8);
     dk_search_bar_advance: fn(c: *const u8, value: *const u8, scroll: *mut u8, style: *const u8);
     dk_page_dots_draw: fn(c: *const u8, current: u32, count: u32, style: *const u8);
     dk_canvas_sub_into: fn(out: *mut u8, parent: *const u8, x: i32, y: i32, w: i32, h: i32);
     dk_canvas_sub_counted_into: fn(out: *mut u8, parent: *const u8, x: i32, y: i32, w: i32, h: i32, cut: *mut u8);
-    dk_text_len: fn(s: *const u8) -> u32;
+    dk_text_len: fn(s: *const u8) -> u32 = 0;
     dk_text_copy: fn(out: *mut u8, cap: u32, s: *const u8);
-    dk_text_equal: fn(a: *const u8, b: *const u8) -> i32;
-    dk_text_append: fn(out: *mut u8, cap: u32, n: u32, s: *const u8) -> u32;
+    dk_text_equal: fn(a: *const u8, b: *const u8) -> i32 = 0;
+    dk_text_append: fn(out: *mut u8, cap: u32, n: u32, s: *const u8) -> u32 = 0;
     dk_text_cat: fn(out: *mut u8, cap: u32, a: *const u8, b: *const u8);
-    dk_text_utoa: fn(out: *mut u8, v: u32) -> u32;
-    dk_text_itoa: fn(out: *mut u8, v: i32) -> u32;
+    dk_text_utoa: fn(out: *mut u8, v: u32) -> u32 = 0;
+    dk_text_itoa: fn(out: *mut u8, v: i32) -> u32 = 0;
     dk_text_trunc: fn(out: *mut u8, name: *const u8, max: u32);
     dk_text_size: fn(out: *mut u8, bytes: u32);
     dk_text_secs: fn(out: *mut u8, frames: u32, rate: u32);
-    dk_path_join: fn(out: *mut u8, cap: u32, dir: *const u8, leaf: *const u8) -> u32;
-    dk_path_parent: fn(dir: *mut u8) -> i32;
+    dk_path_join: fn(out: *mut u8, cap: u32, dir: *const u8, leaf: *const u8) -> u32 = 0;
+    dk_path_parent: fn(dir: *mut u8) -> i32 = 0;
     dk_path_leaf: fn(path: *const u8) -> *const u8 = core::ptr::null();
-    dk_sample_view_fraction: fn(value: u32, n: u32, d: u32) -> u32;
-    dk_sample_view_zoom: fn(frames: u32, first_old: u32, span_old: u32, span_new: u32, anchor: u32) -> u32;
-    dk_sample_view_follow: fn(frames: u32, first: u32, span: u32, frame: u32) -> u32;
+    dk_sample_view_fraction: fn(value: u32, n: u32, d: u32) -> u32 = 0;
+    dk_sample_view_zoom: fn(frames: u32, first_old: u32, span_old: u32, span_new: u32, anchor: u32) -> u32 = 0;
+    dk_sample_view_follow: fn(frames: u32, first: u32, span: u32, frame: u32) -> u32 = 0;
     dk_sample_view_draw_detail: fn(c: *const u8, plot: *const u8, frames: u32, first: u32, span: u32, overview: *const u8, bins: u32, columns: *const u8, ncols: u32, prev: *const u8, pfirst: u32, pspan: u32, pcols: u32, start_frame: u32, end_frame: u32, vmax_q8: u32);
     dk_sample_view_draw: fn(c: *const u8, plot: *const u8, frames: u32, first: u32, span: u32, overview: *const u8, bins: u32, columns: *const u8, ncols: u32, start_frame: u32, end_frame: u32);
     dk_sample_view_rect_q8: fn(c: *const u8, peaks: *const u8, bins: u32, frames: u32, start: u32, end: u32, zoom_q8: u32, plot: *const u8);
