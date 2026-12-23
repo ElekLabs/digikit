@@ -21,7 +21,7 @@
   "devDependencies": {
     "@ast-grep/cli": "0.51.4",
     "@commitlint/cli": "^19.8.1",
-    "@commitlint/config-conventional": "^19.8.1",
+    "@commitlint/config-conventional": "^21.3.0",
     "@nx/devkit": "24.0.3",
     "@vitest/coverage-v8": "5.1.0",
     "eslint-plugin-solid": "0.18.1",
