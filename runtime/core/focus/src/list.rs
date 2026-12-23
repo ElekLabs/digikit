@@ -23,15 +23,15 @@ pub(crate) type ItemFn =
 /// is set, the module's row function: the list asks it for a row only when the cursor needs to know whether it can rest there.
 #[repr(C)]
 pub struct CBrowserView {
-    size: u32,
-    item_size: u32,
-    items: *const u8,
+    pub(crate) size: u32,
+    pub(crate) item_size: u32,
+    pub(crate) items: *const u8,
     count: u32,
     cursor: u32,
     empty: *const u8,
     scroll: *const u8,
-    arg: *mut u8,
-    item: ItemFn,
+    pub(crate) arg: *mut u8,
+    pub(crate) item: ItemFn,
 }
 
 /// The rows of a list in one call: the module's view, after it was checked ([`CRows::read`]). Its count and its headers are what the cursor reads; nothing is copied.
@@ -64,23 +64,6 @@ impl CBrowserView {
             arg: core::ptr::null_mut(),
             item: None,
         }
-    }
-
-    pub(crate) fn set_size_for_test(&mut self, size: u32) {
-        self.size = size;
-    }
-
-    pub(crate) fn set_item_size_for_test(&mut self, size: u32) {
-        self.item_size = size;
-    }
-
-    pub(crate) fn set_row_fn_for_test(&mut self, arg: *mut u8, item: ItemFn) {
-        self.arg = arg;
-        self.item = item;
-    }
-
-    pub(crate) fn set_items_for_test(&mut self, items: *const u8) {
-        self.items = items;
     }
 }
 
