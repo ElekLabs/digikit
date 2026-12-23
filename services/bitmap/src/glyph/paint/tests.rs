@@ -76,8 +76,17 @@ fn a_thirty_two_row_glyph_writes_every_row() {
 #[test]
 fn a_glyph_is_centred_in_the_stock_knob_box_whatever_its_width() {
     // (width, column from the cell origin x'): the box is x' + 1 .. x' + 17, its centre x' + 9; an odd space rounds toward the left, a glyph wider than the box
-    // (the stock picture is 19 columns) starts left of it
-    for (width, column) in [(1, 9), (8, 5), (9, 5), (16, 1), (17, 1), (18, 0), (19, 0)] {
+    // (the stock picture is 19 columns) starts left of it, as far left as it reaches right (25 columns: 3 left of x')
+    for (width, column) in [
+        (1, 9),
+        (8, 5),
+        (9, 5),
+        (16, 1),
+        (17, 1),
+        (18, 0),
+        (19, 0),
+        (25, -3),
+    ] {
         assert_eq!(
             glyph_origin(24, 7, width, 17),
             (24 + column, 7),
