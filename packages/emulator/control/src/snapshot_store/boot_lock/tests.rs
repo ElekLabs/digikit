@@ -65,17 +65,24 @@ fn a_claim_behind_a_live_boot_waits_and_restores() {
     let BootClaim::Boot(lock) = claim(&entry, quick(5000), ready_of(&entry), &cancel) else {
         panic!();
     };
+    let (looked, first_look) = std::sync::mpsc::channel::<()>();
+    let looked = Mutex::new(looked);
     let second = std::thread::scope(|s| {
-        let waiter = s.spawn(|| claim(&entry, quick(5000), ready_of(&entry), &cancel));
-        std::thread::sleep(Duration::from_millis(100));
+        let waiter = s.spawn(|| {
+            claim_boot(&entry, quick(5000), ready_of(&entry), &cancel, |_| {
+                let _ = looked.lock().unwrap().send(());
+            })
+        });
+        // Publish only once the waiter has seen the lock held.
+        first_look.recv().unwrap();
         publish(&entry);
         drop(lock);
         waiter.join().unwrap()
     });
-    match second {
-        BootClaim::Ready { waited } => assert!(waited >= Duration::from_millis(50)),
-        _ => panic!("expected a restore"),
-    }
+    assert!(
+        matches!(second, BootClaim::Ready { .. }),
+        "expected a restore"
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -215,20 +222,31 @@ fn racing_claims_boot_once() {
     let entry = dir.join("k");
     let boots = AtomicUsize::new(0);
     let cancel = AtomicBool::new(false);
+    // The winner publishes only once the five others have each seen the lock held.
+    let (looked, looks) = std::sync::mpsc::channel::<std::thread::ThreadId>();
+    let looked = Mutex::new(looked);
+    let looks = Mutex::new(looks);
     std::thread::scope(|s| {
         for _ in 0..6 {
-            s.spawn(
-                || match claim(&entry, quick(5000), ready_of(&entry), &cancel) {
+            s.spawn(|| {
+                let got = claim_boot(&entry, quick(5000), ready_of(&entry), &cancel, |_| {
+                    let _ = looked.lock().unwrap().send(std::thread::current().id());
+                });
+                match got {
                     BootClaim::Boot(lock) => {
                         boots.fetch_add(1, Ordering::SeqCst);
-                        std::thread::sleep(Duration::from_millis(150));
+                        let mut waiting = std::collections::HashSet::new();
+                        let looks = looks.lock().unwrap();
+                        while waiting.len() < 5 {
+                            waiting.insert(looks.recv().unwrap());
+                        }
                         publish(&entry);
                         drop(lock);
                     }
                     BootClaim::Ready { .. } => {}
                     BootClaim::Unlocked { .. } => panic!("no one should time out"),
-                },
-            );
+                }
+            });
         }
     });
     assert_eq!(boots.load(Ordering::SeqCst), 1);
@@ -296,25 +314,55 @@ fn a_waiter_sees_the_advance_of_a_live_holder_and_takes_over_a_stalled_one() {
     let BootClaim::Boot(lock) = claim(&entry, quick(5000), ready_of(&entry), &cancel) else {
         panic!("expected to boot");
     };
-    let seen = Mutex::new(Vec::new());
+    let (tx, rx) = std::sync::mpsc::channel::<u64>();
+    let tx = Mutex::new(tx);
+    let mtime_ms = |entry: &Path| {
+        fs::metadata(lock_path(entry).unwrap())
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64
+    };
+    let mut seen = Vec::new();
     let second = std::thread::scope(|s| {
         let waiter = s.spawn(|| {
             claim_boot(&entry, quick(5000), ready_of(&entry), &cancel, |advance| {
-                seen.lock().unwrap().push(advance)
+                let _ = tx.lock().unwrap().send(advance);
             })
         });
-        // The holder's boot advances: each touch moves the lock file's mtime, which the waiter reports.
+        // The waiter has seen the lock held before anything advances.
+        seen.push(rx.recv().unwrap());
+        // The holder's boot advances: each touch moves the lock file's mtime, and the next touch waits until the waiter reports it.
         for _ in 0..5 {
-            std::thread::sleep(Duration::from_millis(30));
+            let before = mtime_ms(&entry);
             *lock.last_touch.lock().unwrap() = Instant::now() - TOUCH_EVERY;
             lock.progress();
+            if mtime_ms(&entry) <= before {
+                // The file system's mtime tick is coarser than the gap between touches: step the time explicitly.
+                let file = fs::OpenOptions::new()
+                    .write(true)
+                    .open(lock_path(&entry).unwrap())
+                    .unwrap();
+                file.set_modified(UNIX_EPOCH + Duration::from_millis(before + 1000))
+                    .unwrap();
+            }
+            let target = mtime_ms(&entry);
+            loop {
+                let v = rx.recv().unwrap();
+                seen.push(v);
+                if v >= target {
+                    break;
+                }
+            }
         }
         publish(&entry);
         drop(lock);
         waiter.join().unwrap()
     });
     assert!(matches!(second, BootClaim::Ready { .. }));
-    let seen = seen.into_inner().unwrap();
+    seen.extend(rx.try_iter());
     assert!(seen.windows(2).all(|w| w[0] <= w[1]), "{seen:?}");
     assert!(
         seen.first() < seen.last() && seen[0] > 0,
@@ -322,16 +370,22 @@ fn a_waiter_sees_the_advance_of_a_live_holder_and_takes_over_a_stalled_one() {
     );
 
     // A holder that stops advancing: the count stands still, and the waiter takes the boot over once the lock is stale.
+    // The stale window is far off; after two equal looks the test ages the lock file past it.
     let stalled = dir.join("s");
     write_lock(&stalled, std::process::id() as i32, now_secs());
+    let stale = Duration::from_secs(3600);
     let wait = BootWait {
         poll: Duration::from_millis(10),
-        deadline: Duration::from_secs(10),
-        stale: Duration::from_millis(300),
+        deadline: Duration::from_secs(60),
+        stale,
     };
     let seen = Mutex::new(Vec::new());
     let got = claim_boot(&stalled, wait, ready_of(&stalled), &cancel, |advance| {
-        seen.lock().unwrap().push(advance)
+        let mut seen = seen.lock().unwrap();
+        seen.push(advance);
+        if seen.len() == 2 {
+            age_lock(&stalled, stale * 2);
+        }
     });
     assert!(matches!(got, BootClaim::Boot(_)));
     let seen = seen.into_inner().unwrap();
