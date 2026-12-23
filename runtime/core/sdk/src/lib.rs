@@ -37,6 +37,7 @@ pub mod time;
 pub use gen_sdk::api::HostCmdFn;
 pub use gen_sdk::input;
 pub use gen_sdk::keys;
+pub use gen_sdk::knob_box;
 pub use gen_sdk::records;
 pub use gen_sdk::sample_pool;
 pub use gen_sdk::shortcuts;
