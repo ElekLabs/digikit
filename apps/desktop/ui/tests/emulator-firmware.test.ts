@@ -622,7 +622,9 @@ test('a restart that fails is one Log line: the notice carries the cause, alread
   runtime.restart.mockRejectedValueOnce(failure);
   await firmware.restart();
   expect(logWriter.logInput).toHaveBeenCalledWith(expect.objectContaining({ level: 'error', source: 'reset' }));
-  expect(logWriter.logInput.mock.calls.filter(([e]: [{ level: string }]) => e.level === 'error')).toHaveLength(1);
+  expect(
+    logWriter.logInput.mock.calls.filter(([entry]) => (entry as { level: string }).level === 'error'),
+  ).toHaveLength(1);
   expect(callbacks.setError).toHaveBeenCalledWith('no restart', failure);
   expect(jobReported(failure)).toBe(true);
 });

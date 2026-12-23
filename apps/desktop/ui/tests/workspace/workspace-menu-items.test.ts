@@ -23,7 +23,7 @@ const menu = (session: SessionFacts, patch: Partial<WorkspaceMenuState> = {}): W
     command: createCommandRouter({
       session: planner,
       owners: { rename: renameAction(planner, () => {}) },
-      refuse: () => {},
+      say: () => {},
     }).state,
     name: 'Demo',
     empty: false,
