@@ -511,6 +511,13 @@ const ARTIFACT_PACKS = {
   'dkrt-svc-machines': { project: 'test/sine', file: 'dist/modules/st/sine.dkm' },
 };
 
+// The core objects a crate's unit tests read (the system package tests link the real runtime and package parts). They are not committed
+// (docs/LAYOUT.md "The objects store"), so the tests run after `fetch-objects` of these modules, which takes them from the store; the
+// task key then holds their bytes.
+const LIB_TEST_OBJECTS = {
+  'patchkit-tools': ['core/runtime', 'core/digikit-menu', 'core/ui-components', 'core/package-shared'],
+};
+
 // Cargo features a crate's `rust-tests` builds with, for test code that is gated on them (`#[cfg(all(test, feature = ...))]`, a `tests/*.rs` file
 // with `#![cfg(feature = ...)]`). Without the feature that code is never compiled, so it can break unseen. `tools/nx/feature-gated-tests.mjs`
 // (the `feature-gated-tests` lint check) fails for a gate no target builds. A feature of a crate in `HERMETIC` keeps the target cached; one of
@@ -654,13 +661,8 @@ const rustInputs = (workspaceRoot, dirs, upstream = true) => {
 };
 
 // HERMETIC crates whose clippy build stops on a deny-by-default lint, so nothing proves their reads: `rust-clippy` stays uncached until it is fixed.
-export const CLIPPY_INCOMPLETE = {
-  'dkrt-sdk': 'clippy::absurd_extreme_comparisons (deny) in the lib test build',
-  'dkrt-svc-project': 'clippy::overly_complex_bool_expr (deny) in the lib test build',
-  'dkrt-svc-machines': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib build',
-  'dkrt-svc-fx': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
-  'dkrt-svc-rt': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
-};
+// None today: a deny is fixed or allowed with its reason at the site, never left to stop the build (it hides the targets built on the crate).
+export const CLIPPY_INCOMPLETE = {};
 /** Whether `rust-clippy` of the crate is cached: a hermetic crate whose clippy build completes. */
 export const clippyCached = (name) => name in HERMETIC && !(name in CLIPPY_INCOMPLETE);
 
@@ -715,6 +717,9 @@ export const createNodesV2 = [
       const cachedTests = (name, command, extra = [], env) => ({
         executor: 'nx:run-commands',
         cache: true,
+        ...(LIB_TEST_OBJECTS[name] && {
+          dependsOn: [{ projects: LIB_TEST_OBJECTS[name], target: 'fetch-objects' }],
+        }),
         inputs: [...hermeticInputs(name), { env: 'RUST_TEST_THREADS' }, ...extra],
         outputs: [],
         options: { command, cwd: '.', ...(env && { env }) },
@@ -802,6 +807,8 @@ export const createNodesV2 = [
               ...reads(name),
               '{workspaceRoot}/tools/nx/clippy.mjs',
               '{workspaceRoot}/tools/nx/rust-env.mjs',
+              // the lint levels and limits every crate opts in to: [workspace.lints] of the root manifest
+              '{workspaceRoot}/Cargo.toml',
               { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
             ]
           : [...inputsOf(name), '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],

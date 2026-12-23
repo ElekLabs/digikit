@@ -22,11 +22,7 @@ impl BuildKeys {
 
 /// The module directory and the repository root that hold `object`.
 fn locate(object: &Path) -> Option<(PathBuf, PathBuf)> {
-    let file = object
-        .parent()?
-        .canonicalize()
-        .ok()?
-        .join(object.file_name()?);
+    let file = patchkit_object::keys::resolve(object)?;
     let moddir = file
         .ancestors()
         .skip(1)
@@ -46,11 +42,7 @@ impl Keys for BuildKeys {
         }
         let key = (|| {
             let (root, moddir) = locate(object)?;
-            let file = object
-                .parent()?
-                .canonicalize()
-                .ok()?
-                .join(object.file_name()?);
+            let file = patchkit_object::keys::resolve(object)?;
             let rel = file
                 .strip_prefix(&moddir)
                 .ok()?

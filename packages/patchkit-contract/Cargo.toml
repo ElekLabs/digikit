@@ -24,3 +24,6 @@ patchkit-firmware = { path = "../patchkit-firmware" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dkrt-abi = { path = "../../runtime/core/abi" }
+
+[lints]
+workspace = true

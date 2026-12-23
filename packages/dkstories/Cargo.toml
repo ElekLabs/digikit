@@ -26,3 +26,6 @@ dkrt-sdk = { path = "../../runtime/core/sdk" }
 
 [build-dependencies]
 cc = "1"
+
+[lints]
+workspace = true

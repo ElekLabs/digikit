@@ -24,3 +24,6 @@ dkheader = { path = "../../../../packages/dkheader" }
 
 [build-dependencies]
 cc = "1"
+
+[lints]
+workspace = true

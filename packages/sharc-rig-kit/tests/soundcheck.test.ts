@@ -6,7 +6,14 @@ import { FS } from '@digi/signal';
 import { wordsHash } from '../src/analysis.ts';
 import { fingerprintFile } from '../src/fingerprint.ts';
 import { measure, writePin } from '../src/pcmpin.ts';
-import { evaluate, loadRigFile, type Check, type CheckMeasurements, type Trace } from '../src/soundcheck.ts';
+import {
+  evaluate,
+  loadRigFile,
+  selectCases,
+  type Check,
+  type CheckMeasurements,
+  type Trace,
+} from '../src/soundcheck.ts';
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -364,5 +371,22 @@ min = 0.1
     expect(f.case).toHaveLength(1);
     expect(f.case[0]!.step![0]).toMatchObject({ note: 60, params: { cutoff: 4096 }, blocks: 3 });
     expect(f.case[0]!.check[0]).toMatchObject({ kind: 'rms', min: 0.1 });
+  });
+});
+
+describe('selecting cases', () => {
+  const cases = [{ name: 'a' }, { name: 'b' }, { name: 'c' }];
+  it('runs every case, or exactly the one named', () => {
+    expect(selectCases(cases)).toEqual(cases);
+    expect(selectCases(cases, 'b')).toEqual([{ name: 'b' }]);
+    expect(selectCases(cases, 'none')).toEqual([]);
+  });
+
+  it('refuses a rig file with two cases of one name', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'rig-dup-'));
+    dirs.push(dir);
+    const file = path.join(dir, 'dup.toml');
+    writeFileSync(file, '[[case]]\nname = "a"\n[[case]]\nname = "a"\n');
+    expect(() => loadRigFile(file)).toThrow(/duplicate case name "a"/);
   });
 });
