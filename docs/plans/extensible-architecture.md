@@ -366,7 +366,7 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 - The owner passes parts to each other. Parts never import the owner, which removes the loops in 3.3.
 - Anything a module can be refused for is a declared pool (4.5).
 - Six or more arguments means a missing type.
-- A service may use another service, but only through its declared, versioned calls and as a hard need. Never its state, hooks or statics. None does today. What several services need goes through the core.
+- A service may use another service, but only through its declared, versioned calls and as a hard need. Never its state, hooks or statics. One does since the module fx values moved into the `.dkp`: `fx` calls the record part of `project` (`dk_project_part_register`, `_bytes`, `_splice`), so `fx.dks` hard-needs `project.dks`, which loads before it, and a reload of `project` reloads `fx`, which registers again. Card preparation follows the needs of services (module, then `fx`, then `project`). What several services need goes through the core.
 
 ### 4.7 Device differences
 

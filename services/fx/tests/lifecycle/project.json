@@ -6,6 +6,7 @@
   ],
   "implicitDependencies": [
     "core/services/fx",
+    "core/services/project",
     "dkrt-svc-fx",
     "test/dyn-fx-gain"
   ],
@@ -20,7 +21,8 @@
         "modules": [
           "digikit/debug",
           "test/dyn-fx-gain",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "incidental": [
           {

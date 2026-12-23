@@ -6,6 +6,7 @@
   ],
   "implicitDependencies": [
     "core/services/fx",
+    "core/services/project",
     "core/fx",
     "core/dynfx",
     "core/runtime-package",
@@ -21,7 +22,8 @@
         "dsp": "link",
         "modules": [
           "test/dyn-fx-gain-bipolar",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "plusdrive": true
       },
@@ -33,7 +35,8 @@
         "modules": [
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-b",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "sources": [
           "tools/patchkit/hook_ab.py"
@@ -47,7 +50,8 @@
         ],
         "modules": [
           "test/dyn-fx-gain",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "plusdrive": true
       },
@@ -64,6 +68,7 @@
           "test/dyn-fx-gain",
           "test/sine",
           "core/services/fx",
+          "core/services/project",
           "core/services/machines"
         ],
         "plusdrive": true,
@@ -87,6 +92,7 @@
           "test/dyn-fx-gain",
           "test/sine",
           "core/services/fx",
+          "core/services/project",
           "core/services/machines"
         ],
         "plusdrive": true,

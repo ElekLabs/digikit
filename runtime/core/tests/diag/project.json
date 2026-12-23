@@ -21,7 +21,8 @@
           "test/dyn-fx-nan",
           "test/dyn-dsp-hang",
           "core/services/machines",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "incidental": [
           {

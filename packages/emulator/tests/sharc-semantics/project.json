@@ -9,6 +9,7 @@
         "files": ["sharc-semantics.device.test.ts"],
         "modules": [
           "core/services/fx",
+          "core/services/project",
           "core/services/machines",
           "digikit/probe",
           "digikit/remote",

@@ -1,13 +1,13 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/dynfx",
-  "implicitDependencies": ["core/services/fx", "core/fx", "dkrt-svc-fx"],
+  "implicitDependencies": ["core/services/fx", "core/services/project", "core/fx", "dkrt-svc-fx"],
   "metadata": {
     "runtimeAcceptance": [
       {
         "files": ["tests/loaded-fx-chain.device.test.ts"],
         "dsp": "sharc",
-        "modules": ["test/dyn-fx-gain", "test/sine", "core/services/machines", "core/services/fx"],
+        "modules": ["test/dyn-fx-gain", "test/sine", "core/services/machines", "core/services/fx", "core/services/project"],
         "incidental": [
           {
             "module": "core/services/machines",

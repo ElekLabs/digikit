@@ -25,6 +25,7 @@
         "modules": [
           "test/dyn-fx-gain",
           "core/services/fx",
+          "core/services/project",
           "digikit/debug",
           "digikit/probe",
           "digikit/remote",
@@ -61,7 +62,8 @@
         "modules": [
           "test/commit-demo",
           "core/services/machines",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "plusdrive": true
       }

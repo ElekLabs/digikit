@@ -30,6 +30,7 @@
           "test/dyn-dn2",
           "test/sine",
           "core/services/fx",
+          "core/services/project",
           "core/services/machines"
         ],
         "incidental": [
