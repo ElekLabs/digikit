@@ -226,7 +226,7 @@ test('a stage table that could not be made leaves the functions and shows its re
     stages: { device: 'dx-1.0', chain: '', port: '' },
   });
   assert.equal(evidence.sharc?.functions.length, 1);
-  assert.deepEqual(stageSection(evidence.sharc!), { unavailable: 'anchor f.voice does not resolve on dx-1.0' });
+  assert.deepEqual(stageSection(evidence.sharc), { unavailable: 'anchor f.voice does not resolve on dx-1.0' });
 });
 
 test('a calibration without a stage table still reaches the report, which says why it is not applied', async () => {
