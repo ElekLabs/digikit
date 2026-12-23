@@ -152,7 +152,9 @@ fn the_table_covers_the_reserved_types_from_the_first_one() {
 
 #[test]
 fn a_page_may_ask_for_the_playhead_on_either_page_in_mode_two_only() {
+    let core = FakeCore::new();
     let mut t = PageTable::new(0);
+    core.place(&mut t);
     let b = [[0u32; 3]; 8];
     let mut reg = |t: &mut PageTable, idx: u32, mode: u8, flags: u32| {
         t.register(0, idx, mode, flags, b"T", 1, 1, &b, &[], 0, false)
