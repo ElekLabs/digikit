@@ -129,6 +129,10 @@ If a step grows a service all the same, it stops and the reason is shown first.
 2. The packer rule, with the four names of `machines` declared.
 3. The 13 guards go, with the restructure of `machines` (3b), and the facet after them.
 
+Status: `lfo`, `fx` and `project` take `hooks = [..gen_hooks::hook_words]` (written by `patchkit gen` from `module.toml`). The `lfo` object is byte-identical to the one with the hand-written list; `fx` and `project` differ in the layout of read-only data and the order of stack temporaries (same bytes of data and same code otherwise); the cause is not found yet (not the function boundary: a generated macro gave the same objects, not the line numbers of `lib.rs`, not the formatting of `gen_exports.rs`). The four others keep their tuple lists, so `svccheck` still compares `service!` with `module.toml` for them; that comparison goes when the last service moves.
+
+Follow-up for PR 2b-2, which rebuilds every service anyway: evaluate the name hashes at build time (a const table of `(hash, entry)`). A first try made the objects smaller (`.text` -340 bytes `fx`, -118 `lfo`, -188 `project`; `.rodata` -173, -40, -88) but not byte-identical, so it was left out of the generator step.
+
 It starts after the canonical objects and the three restructured services are merged.
 
 ## 9. Not in this step

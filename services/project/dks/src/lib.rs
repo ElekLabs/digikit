@@ -8,6 +8,8 @@ use glue::Owner;
 #[rustfmt::skip]
 mod gen_exports;
 pub mod glue;
+#[rustfmt::skip]
+mod gen_hooks;
 pub mod hooks;
 
 dkrt_svc_rt::service!(
@@ -15,19 +17,7 @@ dkrt_svc_rt::service!(
     "project",
     &[],
     parts = [Tick, State],
-    hooks = [
-        ("cf.project.hook.slot_set", hooks::project_hook_slot),
-        ("cf.project.hook.save_exit", hooks::project_hook_save),
-        (
-            "cf.project.hook.clear_one_exit",
-            hooks::project_hook_clear_one
-        ),
-        (
-            "cf.project.hook.clear_many_exit",
-            hooks::project_hook_clear_many
-        ),
-        ("cf.project.hook.paste_exit", hooks::project_hook_paste),
-    ],
+    hooks = [..gen_hooks::hook_words],
     fills = [],
     exports = gen_exports::exports(),
     tick = glue::tick
