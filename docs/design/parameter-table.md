@@ -48,6 +48,8 @@ const dk_parameter_def dk_module_parameters[] = {
 | Checking a whole declaration | one function in that crate, called by the packer |
 | Building rows | `machines` and `fx`, from the declaration; the row bytes as today |
 
+**No row word is copied from a stock template without a reason.** Issue #1464 came from such a copy: a knob's look brought another knob's LFO permission with it. PR 3 lists all 15 words of a row with what sets each: the declaration, the device profile, or the template on purpose, with the reason. Known copies to settle: the value class (which gates p-locks), +0x18 and +0x1c (CC and NRPN) and +0x20 (meaning not traced).
+
 The builder collections of both services and the packer's second decoder of action tables go.
 
 ## 4. Pull requests

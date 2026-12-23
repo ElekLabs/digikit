@@ -74,7 +74,12 @@ Small, in this order. "Same bytes" means every built file is identical, so no de
 | 5 | One file per device, the facets, `call_if_bound` gone, tracks from the device profile, the three methods `unsafe` | device run |
 | 6 | Page calls through the core | device run, shared with 5 |
 
-PR 5 also closes the LFO gap of issue #1464 ([finding 237](../findings/237-lfo-destination-list.md)): module knobs with the default glyph (Digitakt II) and on/off knobs (Digitone II) are not offered as LFO destinations, because our row copies one word from its stock template. `services/rows` writes that word itself. The parameter table later lets a module opt out.
+**Before PR 1, a small PR of its own: module knobs are LFO destinations again** (Em, 2026-12-24: by default, machine knobs only; [finding 237](../findings/237-lfo-destination-list.md), issue #1464).
+
+- `services/machines/src/apply.rs` sets the row's destination word itself, right after `lower_param_row`. Effect and send rows, `services/rows` and the flashed image do not change.
+- The value comes from the device profile: all LFOs of the device. No template decides it any more.
+- An LFO ignores a knob's declared range (the stock tick only clamps to 0..127). So the DSP code of each of our machines is read for knobs with a smaller range (sample slot, on/off, steps) and made to clamp where it does not; SHOT does already.
+- Tests: a host test that every knob kind on every device has the word; the SHOT case on the Digitakt II is enabled again; one Digitone II case with an on/off knob. Device run: the machine tests on both, listed first.
 
 PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. PRs 5 and 6 are built one on the other and share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any PR: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
 
