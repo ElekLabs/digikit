@@ -1,6 +1,7 @@
-# Dependabot: monthly version updates, grouped per ecosystem (minor and patch
-# together, majors one by one), and one grouped pull request for security
-# updates. Titles read `build(deps): ...` and pass commitlint.
+# Dependabot: one pull request a month per ecosystem for version updates, and one
+# for security updates. Routine major updates are off: we do those on purpose, one
+# at a time. `ignore` with update-types does not apply to security updates.
+# Titles read `build(deps): ...` and pass commitlint.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -12,10 +13,13 @@ updates:
       prefix: build
       prefix-development: build
       include: scope
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-updates:
         applies-to: version-updates
-        update-types: [minor, patch]
+        patterns: ["*"]
       npm-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -41,10 +45,13 @@ updates:
       prefix: build
       prefix-development: build
       include: scope
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       cargo-updates:
         applies-to: version-updates
-        update-types: [minor, patch]
+        patterns: ["*"]
       cargo-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -57,10 +64,13 @@ updates:
       prefix: build
       prefix-development: build
       include: scope
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       uv-updates:
         applies-to: version-updates
-        update-types: [minor, patch]
+        patterns: ["*"]
       uv-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -72,10 +82,13 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       github-actions-updates:
         applies-to: version-updates
-        update-types: [minor, patch]
+        patterns: ["*"]
       github-actions-security:
         applies-to: security-updates
         patterns: ["*"]

@@ -5,7 +5,7 @@
 Two users: the daemon store (`emud-cache`, group = device, tools/devtools/verify_build.py) and the core
 library store (`sharc-core-cache`, group = image, tools/devtools/core_store.py). The rules are the same:
 
-- An entry is built in `<group>/.tmp-<pid>` and inserted with one rename, so a reader sees a whole entry or none.
+- An entry is built in `<group>/.tmp-<pid>-<thread>-<random>` and inserted with one rename, so a reader sees a whole entry or none.
   When two processes insert the same key, one rename wins and the other uses the winner's entry.
 - The use time of an entry is the mtime of its `key.txt`: set on insert, refreshed on every restore.
 - Eviction keeps the KEEP most recently used keys of a group, the key just used, every entry used less than an hour ago,
@@ -152,19 +152,24 @@ def insert(
 
     True when this call inserted the entry; False when another process inserted the same key first
     (MARKER is the file whose presence says the winner's entry is complete; this call's files are removed).
+    A failure also removes this call's files.
     """
     final = group_dir / key
     group_dir.mkdir(parents=True, exist_ok=True)
-    tmp = group_dir / f".tmp-{os.getpid()}"
-    shutil.rmtree(tmp, ignore_errors=True)
+    # Unique per call: the threads of one process share the pid, and one must not reuse another's directory.
+    tmp = group_dir / f".tmp-{os.getpid()}-{secrets.token_hex(4)}"
     tmp.mkdir()
-    fill(tmp)
-    (tmp / "key.txt").write_text(key + "\n")
     try:
-        os.rename(tmp, final)
-        return True
-    except OSError:
-        if not (final / marker).is_file():
-            raise
+        fill(tmp)
+        (tmp / "key.txt").write_text(key + "\n")
+        try:
+            os.rename(tmp, final)
+            return True
+        except OSError:
+            if not (final / marker).is_file():
+                raise
+            shutil.rmtree(tmp, ignore_errors=True)
+            return False
+    except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
-        return False
+        raise
