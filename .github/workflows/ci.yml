@@ -154,7 +154,7 @@ jobs:
             git config --global --add safe.directory /work
             bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json --pack out/ci-objects/objects.tar'
       # the test job unpacks the objects and their sidecars into its checkout
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: ci-objects
           path: |
@@ -410,7 +410,7 @@ jobs:
       # the gate's run log and task timings (nx-profile.json, trace.json) of this run
       - name: Upload gate timings
         if: always()
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: gate-timings-${{ matrix.shard }}
           path: |
