@@ -1,21 +1,21 @@
-# Dependabot: monthly version updates, grouped per ecosystem (minor and patch
-# together, majors one by one), and one grouped pull request for security
-# updates. Titles read `build(deps): ...` and pass commitlint.
+# Dependabot: security updates only, one grouped pull request per ecosystem.
+# `open-pull-requests-limit: 0` turns version updates off and does not limit security
+# updates. We do version updates by hand, on purpose. `schedule` is a required key.
+# Titles read `build(deps): ...` and pass commitlint.
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: "/"
+    directories:
+      - "/"
+      - "/tools/nx/cache-server"
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       prefix-development: build
       include: scope
     groups:
-      npm-updates:
-        applies-to: version-updates
-        update-types: [minor, patch]
       npm-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -36,15 +36,12 @@ updates:
       - "/services/shortcuts/dks"
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       prefix-development: build
       include: scope
     groups:
-      cargo-updates:
-        applies-to: version-updates
-        update-types: [minor, patch]
       cargo-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -52,15 +49,12 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       prefix-development: build
       include: scope
     groups:
-      uv-updates:
-        applies-to: version-updates
-        update-types: [minor, patch]
       uv-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -68,14 +62,11 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: ci
       include: scope
     groups:
-      github-actions-updates:
-        applies-to: version-updates
-        update-types: [minor, patch]
       github-actions-security:
         applies-to: security-updates
         patterns: ["*"]

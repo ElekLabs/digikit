@@ -2,10 +2,7 @@
 
 //! The exports of the `machines` service file: the builder calls that are thin wrappers over `dkrt_svc_machines::build` and the list `service!` declares
 //! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.
-
 use dkrt_sdk::api;
-
-// the entries have the types sdk/sdk.toml gives the imports
 const _: api::DkMachineParamGetFn = crate::fw::dk_machine_param_get;
 const _: api::DkMachineParamSetFn = crate::fw::dk_machine_param_set;
 const _: api::DkMachineAddFn = crate::builder::dk_machine_add;
@@ -22,25 +19,72 @@ const _: api::DkMachinePageBindFn = crate::builder::dk_machine_page_bind;
 const _: api::DkMachinePageBindLocalFn = crate::builder::dk_machine_page_bind_local;
 const _: api::DkMachineParamSetBoundFn = crate::builder::dk_machine_param_set_bound;
 const _: api::DkMachinePageSetTurnScaleFn = crate::fw::dk_machine_page_set_turn_scale;
-
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
 pub fn exports() -> [(u32, *const u8); 16] {
     [
-        (dkrt_svc_rt::name_hash("dk_machine_param_get"), crate::fw::dk_machine_param_get as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_param_set"), crate::fw::dk_machine_param_set as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_add"), crate::builder::dk_machine_add as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_add_page"), crate::builder::dk_machine_add_page as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_page_add_param"), crate::builder::dk_machine_page_add_param as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_param_set_range"), crate::builder::dk_machine_param_set_range as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_param_set_row"), crate::builder::dk_machine_param_set_row as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_param_set_glyph"), crate::builder::dk_machine_param_set_glyph as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_param_set_latched"), crate::builder::dk_machine_param_set_latched as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_param_set_role"), crate::builder::dk_machine_param_set_role as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_param_on_click"), crate::builder::dk_machine_param_on_click as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_page_set_canvas"), crate::builder::dk_machine_page_set_canvas as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_page_bind"), crate::builder::dk_machine_page_bind as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_page_bind_local"), crate::builder::dk_machine_page_bind_local as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_param_set_bound"), crate::builder::dk_machine_param_set_bound as *const u8),
-        (dkrt_svc_rt::name_hash("dk_machine_page_set_turn_scale"), crate::fw::dk_machine_page_set_turn_scale as *const u8),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_param_get"),
+            crate::fw::dk_machine_param_get as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_param_set"),
+            crate::fw::dk_machine_param_set as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_add"),
+            crate::builder::dk_machine_add as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_add_page"),
+            crate::builder::dk_machine_add_page as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_page_add_param"),
+            crate::builder::dk_machine_page_add_param as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_param_set_range"),
+            crate::builder::dk_machine_param_set_range as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_param_set_row"),
+            crate::builder::dk_machine_param_set_row as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_param_set_glyph"),
+            crate::builder::dk_machine_param_set_glyph as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_param_set_latched"),
+            crate::builder::dk_machine_param_set_latched as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_param_set_role"),
+            crate::builder::dk_machine_param_set_role as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_param_on_click"),
+            crate::builder::dk_machine_param_on_click as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_page_set_canvas"),
+            crate::builder::dk_machine_page_set_canvas as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_page_bind"),
+            crate::builder::dk_machine_page_bind as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_page_bind_local"),
+            crate::builder::dk_machine_page_bind_local as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_param_set_bound"),
+            crate::builder::dk_machine_param_set_bound as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_machine_page_set_turn_scale"),
+            crate::fw::dk_machine_page_set_turn_scale as *const u8,
+        ),
     ]
 }

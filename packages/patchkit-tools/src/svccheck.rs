@@ -11,7 +11,7 @@
 //! - **The service file.** `dks/` holds `module.toml` (id `core/services/NAME`, `role = "service"`, `service = "NAME"`), `Cargo.toml`, `src/lib.rs` (the
 //!   `service!(...)` call and nothing else) and, when needed, `src/hooks.rs` (every hook as assembler; required when the module has `[[hook]]` entries) and
 //!   `src/fw.rs` (firmware calls). It is required when the service has a `[[service]]` row (the service is a file), and checked whenever it exists.
-//!   The `[[hook]]` entries of `dks/module.toml` equal the hooks of the `service!` call, per device (an entry with `devices` or a capability filter `when = { sample_pool = "ddr" }`, and a call entry `(name, entry, sample_pool = "ddr")`); so do the `[[patch]]`
+//!   The `[[hook]]` entries of `dks/module.toml` equal the hooks of the `service!` call, per device (none to compare with `hooks = [..gen_hooks::hook_words]`, which `patchkit gen` writes from them) (an entry with `devices` or a capability filter `when = { sample_pool = "ddr" }`, and a call entry `(name, entry, sample_pool = "ddr")`); so do the `[[patch]]`
 //!   entries and its `patches` list (`(name, length, function)` with the same optional filter). A hook that is not `optional` has a site on every committed port of the devices it is for
 //!   (`hook_site_problems`); an `optional` hook (`(name, entry, optional)` in the call) installs exactly where the port declares its site.
 //!   The exports of the file are the `provided = true` imports of the service in `sdk/decl`: `service!` takes `exports = gen_exports::exports()` (the file `patchkit gen`
@@ -737,11 +737,16 @@ fn check_dks(
                 .collect()
         };
         // (what the manifest calls it, the `service!` key, the manifest entries)
+        // ``mod gen_hooks;`: the table is written from the `[[hook]]` entries (`patchkit gen`), so there is nothing to compare
+        let hooks_generated = patchkit::service_catalogue::declares_generated_hooks(lib);
         for (what, noun, key, entries) in [
             ("[[hook]]", "hook", "hooks", &hooks),
             ("[[fill]]", "fill", "fills", &fills),
             ("[[patch]]", "patch", "patches", &patches),
         ] {
+            if hooks_generated && key == "hooks" {
+                continue;
+            }
             let c = called(key);
             // a hook with no device named is declared plain: the loader drops it on a device whose manifest entry is for another, so it needs an entry on some device
             let plain = |n: &String| {
@@ -775,7 +780,7 @@ fn check_dks(
                 }
             }
         }
-        if called_optional != optional_hooks {
+        if !hooks_generated && called_optional != optional_hooks {
             out.push(format!(
                 "dks/src/lib.rs and dks/module.toml disagree on the `optional` hooks (service!: {called_optional:?}, module.toml: {optional_hooks:?})"
             ));

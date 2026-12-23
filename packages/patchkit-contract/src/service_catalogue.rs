@@ -69,6 +69,20 @@ pub fn parse(path: &str, text: &str) -> Result<Option<ServiceFile>> {
 /// The folders that hold one folder for each service (`<root>/<name>/dks/module.toml`): the services of the runtime and the fixture services of the tests.
 pub const ROOTS: [&str; 2] = ["services", "tests/fixtures/services"];
 
+/// Whether the `lib.rs` of a service file takes its hook table from `gen_hooks.rs`: it has the declaration `mod gen_hooks;` (a mention in a comment or a string does not count).
+/// `patchkit gen` writes the table for these services, and `service-check` has nothing to compare for them.
+pub fn declares_generated_hooks(lib_text: &str) -> bool {
+    lib_text.lines().any(|line| {
+        let code = line.split("//").next().unwrap_or("").trim();
+        let rest = match code.strip_prefix("pub") {
+            Some(r) if r.starts_with('(') => r.split_once(')').map_or("", |x| x.1),
+            Some(r) => r,
+            None => code,
+        };
+        rest.trim() == "mod gen_hooks;"
+    })
+}
+
 /// Every service manifest under `root/<ROOTS>/*/dks/`, in folder order. A folder of `ROOTS` that does not exist holds none.
 pub fn read(root: &Path) -> Result<Vec<ServiceFile>> {
     let mut folders: Vec<std::path::PathBuf> = vec![];
