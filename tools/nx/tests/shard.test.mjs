@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { readDurations } from '../shard-plan.mjs';
 import { assignProjects, parseShard, projectOf, shardTasks } from '../shard.mjs';
 
 const tasks = [];
@@ -42,5 +46,27 @@ describe('shard', () => {
   it('parses N/M', () => {
     expect(parseShard('2/4')).toEqual({ index: 2, count: 4 });
     expect(() => parseShard('5/4')).toThrow();
+  });
+
+  describe('readDurations', () => {
+    const write = (text) => {
+      const file = join(mkdtempSync(join(tmpdir(), 'durations-')), 'd.json');
+      writeFileSync(file, text);
+      return file;
+    };
+
+    it('reads an object of seconds', () => {
+      expect(readDurations(write('{"a:lint": 2.5}'))).toEqual({ 'a:lint': 2.5 });
+    });
+
+    it('refuses a malformed file', () => {
+      expect(() => readDurations(write('{not json'))).toThrow();
+      expect(() => readDurations(write('{"a:lint": "slow"}'))).toThrow(/seconds/);
+      expect(() => readDurations(write('null'))).toThrow(/seconds/);
+    });
+
+    it('refuses an unreadable file', () => {
+      expect(() => readDurations(join(tmpdir(), 'durations-missing', 'd.json'))).toThrow(/ENOENT/);
+    });
   });
 });

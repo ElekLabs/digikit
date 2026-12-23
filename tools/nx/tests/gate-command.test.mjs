@@ -37,6 +37,40 @@ describe('gate command shards', () => {
     ]);
   });
 
+  it('renders without a shard as the gate did before: the diff, -t targets, then the flags', () => {
+    // `affected` for the test level: the gate's base, `-t` the joined targets, the given flags.
+    const diff = ['--base', 'abc', '--head', 'def'];
+    const flags = ['--parallel=3', '--verbose'];
+    const targets = ['lint', 'test-host'];
+    expect(renderCommand({ verb: 'affected', diff, targets, flags })).toEqual([
+      'affected',
+      ...diff,
+      '-t',
+      targets.join(','),
+      ...flags,
+    ]);
+    // `run-many` for a merge tier: no diff.
+    expect(renderCommand({ verb: 'run-many', diff: [], targets, flags })).toEqual([
+      'run-many',
+      '-t',
+      targets.join(','),
+      ...flags,
+    ]);
+    // A raw command (no level): the flags as given.
+    expect(renderCommand({ verb: 'affected', flags: ['-t', 'lint', '--base=x'] })).toEqual([
+      'affected',
+      '-t',
+      'lint',
+      '--base=x',
+    ]);
+  });
+
+  it('drops the diff flags from a shard command, whatever form they take', () => {
+    const flags = ['--base', 'a', '--x', '--files', 'f1', 'f2', '--head=h', '--y', '--files=g', '--head', 'h2'];
+    const part = shardCommand({ ...mainCommand, flags }, ['p']);
+    expect(part.flags).toEqual(['--x', '--y']);
+  });
+
   it('pins the workspace project to its shard', () => {
     for (const n of [1, 2, 3, 4]) {
       const has = shardOf(mainCommand, main, n).plan.projects.includes('workspace');

@@ -19,5 +19,18 @@ export function renderCommand({ verb, diff = [], targets, flags = [], projects }
 /** The same tasks as a `run-many` of `projects` (`affected` selects by project, so they name exactly the shard's tasks); none: no command. */
 export function shardCommand(command, projects) {
   if (!projects.length) return undefined;
-  return { verb: 'run-many', targets: command.targets, flags: command.flags, projects };
+  return { verb: 'run-many', targets: command.targets, flags: withoutDiff(command.flags), projects };
+}
+
+/** `flags` without `--base`, `--head` and `--files` and their values: a `run-many` of projects takes no diff. */
+function withoutDiff(flags) {
+  const out = [];
+  for (let i = 0; i < flags.length; i++) {
+    const arg = flags[i];
+    if (/^--(base|head|files)=/.test(arg)) continue;
+    if (arg === '--base' || arg === '--head') i++;
+    else if (arg === '--files') while (flags[i + 1] && !flags[i + 1].startsWith('-')) i++;
+    else out.push(arg);
+  }
+  return out;
 }
