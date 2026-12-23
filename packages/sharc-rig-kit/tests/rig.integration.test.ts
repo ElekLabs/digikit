@@ -1,3 +1,4 @@
+// Spawns a stand-in rig process: the integration level (the Vitest project sharc-rig-kit-integration).
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
