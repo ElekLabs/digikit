@@ -657,6 +657,8 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 **Follow-up (Em, 2026-12-22): the chain in a file of its own. Done (2026-12-23):** `ChainData::from_chain_toml` refuses a chain file without `[chain]`; the generated bindings kept their code. The `[chain]` tables move out of `devices/<stem>.toml` into `devices/<stem>-chain.toml`, as the keys and LEDs already have theirs (`-keys.toml`, `-leds.toml`). Readers: `ChainData::from_device_toml` in `packages/chain/src/load.rs` (then `from_chain_toml`), `packages/patchkit-gen/src/chaingen.rs` and the generated `ports/bindings/chain/*.rs`, and `modules/fx/digikit/freqshift/tests/freqshift_ref.py`. A pure move: the generated bindings stay byte-identical. It goes before the stage profile, which adds parts to these tables.
 
+**Stage profile. Built (2026-12-23):** `[[chain.stage.part]]` rows in the two chain files, anchors in `ports/fw/dsp/stage.toml`, `dkprof::stage` and `wb profile report --stages PORT` ([stage-profile](../design/stage-profile.md)).
+
 ### Tests: fewer device runs, the same confidence (Em, 2026-12-21)
 
 Device tests are selected by the built files they load, not by what they prove. PR 2a showed the waste: it moved one function, all 637 functions of `machines` stayed identical, and its device tests ran again.
@@ -805,6 +807,8 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 - Record whether it limits the value on each device. On the Syntakt this decides the analog rule in 4.8.
 - If it fails, parameters can be listed and read. MIDI and snapshots need a new design.
 
+**Gap for 3b (found 2026-12-23):** no current device test proves that a machine of ours sounds on the Digitone II through the `dsp.voice.hook.render_entry` hook (which sits after the FM synthesis there, by design: finding 06). Only two older emulator proofs in Python exist ([D]). The `machines` restructure adds one TypeScript device test on DN2 that asserts the machine's sound in the PCM.
+
 **PR 3e, list, get and set**
 
 1. Add the `ParameterStore` part and the directory of parameters in the system package (4.4), without offsets.
@@ -812,6 +816,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 3. Remove value actions. A parameter replaces them.
 4. Move `shot`'s sample picker and the `native-page` fixture to `get` and `set`, then retire `dk_machine_param_get` and `_set`.
 5. Show parameters in the workbench.
+6. Callbacks the firmware makes without an object (`Describe::describe`, the route names of `fx`) get the service's owner from the runtime, so no service keeps state in a static cell that an explicit `clear()` empties (today's pattern in `fx`, `sequencer` and `machines`). An interface change for every service (Em, 2026-12-22).
 
 *Proof:* the contract suite, an assembly test with real files, one device run setting a value with its page closed.
 

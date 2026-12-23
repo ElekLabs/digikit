@@ -96,12 +96,16 @@ Reading the table:
 
 ### T1d Device-test audit
 
+The tagging of device tests by layer or service is superseded (2026-12-23) by [test-structure-conventions](test-structure-conventions.md); the moves to host and `--dsp zero` rigs stay.
+
 - Scope: test-speed item 7. Move logic checks to host tests. Tag each device test by the layer or service it exercises.
 - Move checks that need only the ColdFire (menu, registry, upload, round trip, safe mode, cut) to a ColdFire-only rig without the DSP. Measure `--dsp zero` first: its cost, and whether the ColdFire side needs DSP replies. Only PCM comparisons stay coupled.
 - Proof: deletions go through an independent review (rule: review test deletions).
 - Depends on: T1c.
 
 ### T1e Service-scoped selection
+
+Superseded (2026-12-23) by [test-structure-conventions](test-structure-conventions.md): a change selects the device tests of its folder and above; the tags and `owners.toml` below are not extended.
 
 - Scope: a change selects the device tests of the service or layer that owns the changed bytes, plus a fixed smoke set.
 - Tags: a `tags` field on each `metadata.runtimeAcceptance` record (next to files, modules, sources), read by `records()` (module-manifests.mjs) and passed to `deviceInputs` (device-test-keys.mjs). The vocabulary is closed: `S:<service>` (machines, fx, samples, lfo); `C:<area>` (state, boot, loading, dsp, storage, transport, diagnostics, tick); `A:<core module id>` (the module must exist); `C:layout` for address-dependent tests (addrmap, log-names, memaudit, crash and fault tests); `M:<module id>` for the tool modules debug, remote and probe. A record may have several tags. The Nx plugin throws for an untagged device test file or an unknown tag, as `checkMergeTests` does. Step 1 commits the T1d audit tags.

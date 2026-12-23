@@ -672,7 +672,7 @@ A profile is one JSON file, schema `dk.profile/1` (design: [profiling.md](plans/
 - `emu.sharc.tier.decline`, one row per entry requirement failure class of a root, `addr` = the root pc: `reason` (string), `count`.
 - `emu.sharc.tier.exit`, one row per (exit pc, kind), `addr` = the exit pc: `root` (the root pc), `kind` (`stop`, `guard`, `exit`, a guard name or an instruction mnemonic), `count`, `insns` (retired by the kernel before these exits), `gap_insns` (until the next tier call, capped per exit).
 
-`wb profile report FILE` names the raw counters through address maps and adds up self counts per function and per owner (a module id, `runtime`, `firmware`, `unnamed`) for each series and CPU.
+`wb profile report FILE` names the raw counters through address maps and adds up self counts per function and per owner (a module id, `runtime`, `firmware`, `unnamed`) for each series and CPU. `--stages PORT` (`dt2-1.17`, `dn2-1.12`) adds the SHARC counts per part of each stage of the device's chain file (`[[chain.stage.part]]`, the functions in `ports/fw/dsp/stage.toml`): one row per part, then `unassigned` and the total, which the rows add up to ([stage-profile](design/stage-profile.md)); `--format json` adds `stages` to the SHARC series.
 Callers are not credited with their callees. `--map F` (several times) and `--image X.syx` give the maps, `--loads F` a load table (the one in `run.loads` is used too), `--top N` the
 length of the function lists (default 30), `--format json` prints the report as JSON. From a synthetic file (the pluck module, loaded at `0x47e10000`, DSP image at `0xb81000`):
 

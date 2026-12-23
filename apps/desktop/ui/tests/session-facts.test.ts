@@ -39,7 +39,6 @@ function deps(patch: Partial<FactsDeps> = {}) {
     target: () => ({ kind: 'emulator' }),
     firmware: {
       source: () => '/fw/os.syx',
-      status: () => undefined,
       watching: () => true,
       emulatorLoaded: () => false,
       defaultRuntime: () => true,
@@ -82,7 +81,6 @@ test('the firmware, target and defaults are read as plain values', () => {
       target: () => ({ kind: 'midi', port: 'USB' }),
       firmware: {
         source: () => undefined,
-        status: () => ({}),
         watching: () => false,
         emulatorLoaded: () => true,
         defaultRuntime: () => false,
@@ -92,7 +90,7 @@ test('the firmware, target and defaults are read as plain values', () => {
     }).made,
   );
   expect(read).toMatchObject({
-    firmware: { source: false, started: true, watching: false },
+    firmware: { source: false, watching: false },
     emulatorLoaded: true,
     holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }],
     appTarget: { kind: 'midi', port: 'USB' },

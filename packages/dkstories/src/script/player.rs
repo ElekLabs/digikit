@@ -7,8 +7,7 @@ use super::shortcuts_page::{StoryPage, StoryShortcuts};
 use super::story_cells::StoryCells;
 use dkcontrols::{
     control_event, CellAction, CellPage, Chord, ChordSink, Component, ComponentAction, ComponentId,
-    Focus, PanelSide, PeekAction, RouteResult, ScrollAction, ScrollView, SidePanel, ToggleAction,
-    TrackToggle, CELLS_PER_PAGE,
+    Focus, PeekAction, RouteResult, ScrollView, Sources, ToggleAction, TrackToggle, CELLS_PER_PAGE,
 };
 
 const _: () = assert!(
@@ -28,8 +27,6 @@ enum Behaviour {
     Focus(Box<Focus>, ComponentId),
     /// The MODULES browser.
     List(ListBrowser),
-    /// A scroll view over the script's rows.
-    Scroll(ScrollView),
     /// The SHORTCUTS page over its sample source.
     Shortcuts(StoryShortcuts),
 }
@@ -62,10 +59,6 @@ impl Player {
         let cells = StoryCells::new(declared);
         let behaviour = if script.component == SCRIPT_LIST {
             Behaviour::List(ListBrowser::new(script))
-        } else if script.component == SCRIPT_SCROLL {
-            let mut view = ScrollView::new();
-            view.set_content(script.scroll_rows as usize, script.scroll_fit as usize);
-            Behaviour::Scroll(view)
         } else if script.component == SCRIPT_SHORTCUTS {
             Behaviour::Shortcuts(StoryShortcuts::new())
         } else if script.component == SCRIPT_SHORTCUTS_READ_ONLY {
@@ -73,9 +66,10 @@ impl Player {
         } else {
             let mut sink = NoSink;
             let mut focus = Box::new(Focus::new(&mut sink));
-            let id = if script.component == SCRIPT_PANEL {
-                let panel = SidePanel::new(script.has_left != 0, script.has_right != 0);
-                focus.add(Component::Panel(panel), &mut sink)
+            let id = if script.component == SCRIPT_SCROLL {
+                let mut view = ScrollView::new();
+                view.set_content(script.scroll_rows as usize, script.scroll_fit as usize);
+                focus.add(Component::Scroll(view), &mut sink)
             } else if script.component == SCRIPT_TOGGLE {
                 focus.add(
                     Component::Toggle(TrackToggle::new(script.pages as usize)),
@@ -162,12 +156,6 @@ impl Player {
                 self.handled = list.input(self.now, e);
                 return;
             }
-            Behaviour::Scroll(view) => {
-                let event = control_event(e.kind, e.control, e.flags, e.delta, e.coarse != 0)
-                    .expect("the event of a story step is a key or an encoder turn");
-                self.handled = view.handle(self.now, &event) != ScrollAction::Unhandled;
-                return;
-            }
             Behaviour::Shortcuts(page) => {
                 self.handled = page.input(self.now, e);
                 return;
@@ -175,7 +163,12 @@ impl Player {
             Behaviour::Focus(focus, _) => {
                 let event = control_event(e.kind, e.control, e.flags, e.delta, e.coarse != 0)
                     .expect("the event of a story step is a key or an encoder turn");
-                focus.route(self.now, &event, 0, &self.cells)
+                focus.route(
+                    self.now,
+                    &event,
+                    0,
+                    &Sources::none().with_cells(&self.cells),
+                )
             }
         };
         self.handled = matches!(result, RouteResult::HandledBy(..));
@@ -225,12 +218,12 @@ impl Player {
         match &self.behaviour {
             Behaviour::List(list) => {
                 state.selected = list.cursor();
+                state.panel = list.panel();
                 // `value[row]`: the script's entry on each row, the order the browser shows them in
                 for (row, slot) in state.value.iter_mut().enumerate() {
                     *slot = list.entry_of_row(row as u32);
                 }
             }
-            Behaviour::Scroll(view) => state.top = view.top() as u32,
             Behaviour::Shortcuts(page) => state.selected = page.cursor(),
             Behaviour::Focus(focus, id) => match focus.get(*id) {
                 Some(Component::Cells(page)) => {
@@ -249,12 +242,7 @@ impl Player {
                         *slot = i32::from(self.lit[toggle.page() * CELLS_PER_PAGE + k]);
                     }
                 }
-                Some(Component::Panel(panel)) => {
-                    state.panel =
-                        panel
-                            .open()
-                            .map_or(-1, |side| if side == PanelSide::Left { 0 } else { 1 });
-                }
+                Some(Component::Scroll(view)) => state.top = view.top() as u32,
                 _ => {}
             },
         }

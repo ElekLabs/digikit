@@ -12,3 +12,6 @@ path = "src/lib.rs"
 dkrt-input-keys = { path = "../../input/keys" }
 dkrt-sdk = { path = "../../../core/sdk" }
 dkheader = { path = "../../../../packages/dkheader" }
+
+[lints]
+workspace = true

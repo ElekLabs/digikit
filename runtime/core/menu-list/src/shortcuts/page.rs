@@ -9,7 +9,6 @@ use super::{
     module_count, module_of, module_span, ActionId, BindingSource, Captured, Level, PageAction,
     Refused,
 };
-use crate::browser::SENSITIVITY;
 use core::ops::Range;
 use dkcontrols::{ListCursor, TurnCurve};
 use dkrt_sdk::key_pair::KeyPair;
@@ -36,7 +35,12 @@ enum Mode {
 }
 
 fn cursor_over(count: usize) -> ListCursor {
-    ListCursor::new(count, LIST_ROWS, SENSITIVITY, TurnCurve::stock_list())
+    ListCursor::new(
+        count,
+        LIST_ROWS,
+        ListCursor::STOCK_SENSITIVITY,
+        TurnCurve::stock_list(),
+    )
 }
 
 /// The page over a source of bindings. Verbs: [`input`](Self::input) for a key or the encoder, [`poll`](Self::poll) for the captured chord, [`refresh`](Self::refresh) after the source

@@ -17,5 +17,9 @@ dkheader = { path = "../../packages/dkheader" }
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../runtime/core/test-support" }
-# the service file's own source is compiled into a test by path (tests/contract.rs): it has its own cargo workspace, so it cannot be a dependency
+dkrt-service-suite = { path = "../../runtime/core/service-suite" }
+# the service file's own source is compiled into a test by path (tests/fixture/mod.rs, tests/file.rs): it has its own cargo workspace, so it cannot be a dependency
 dkrt-svc-rt = { path = "../../runtime/core/svc-rt" }
+
+[lints]
+workspace = true

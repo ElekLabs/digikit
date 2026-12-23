@@ -10,3 +10,6 @@ path = "src/lib.rs"
 
 [dependencies]
 dkfw = { path = "../../../ports/bindings/rs" }
+
+[lints]
+workspace = true

@@ -7,7 +7,7 @@ import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/run
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 // The effect pages' reaction in the firmware's kit path for the signed knob of test/dyn-fx-gain-bipolar: the row words after a turn, the MIX endpoints, kit save and load, all on the link responder. The DSP's PCM and its per-block fault count are the rig's (the conformance suite, packages/sharc-rig-kit/src/checks.ts).
-// The host proves the rest: the page row, the strings and the parameter records, the signed knob's raw range with its default in the middle (services/fx/tests/contract.rs), the send amounts (fx-track-route and fxsend/tests.rs), and the gain law of the bias and of MIX (the rig of
+// The host proves the rest: the page row, the strings and the parameter records, the signed knob's raw range with its default in the middle (services/fx/tests/contract.rs), the send amounts (fx-track-route and sends/tests.rs), and the gain law of the bias and of MIX (the rig of
 // tests/fixtures/modules/dyn-fx-gain-bipolar). The kit and project persistence of test/dyn-fx-gain is in kit-persistence.device.test.ts.
 
 const BIPOLAR = 'test/dyn-fx-gain-bipolar';

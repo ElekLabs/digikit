@@ -33,7 +33,10 @@ pub unsafe extern "C" fn dk_story_script_play(
     out: *mut CState,
 ) {
     let script = &*script;
-    assert!(steps <= script.step_count, "a story frame past the end of its script");
+    assert!(
+        steps <= script.step_count,
+        "a story frame past the end of its script"
+    );
     let all = std::slice::from_raw_parts(script.steps, script.step_count as usize);
     let mut player = Player::new(script);
     story_clock::set(player.now());

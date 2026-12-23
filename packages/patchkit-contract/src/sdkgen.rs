@@ -548,17 +548,27 @@ const IDENTITY_TAG_MAX: usize = 4;
 /// Checks the words of both `IDENTITY` enums (printable, tags short, no value or name twice).
 fn check_identity(sdk: &Sdk) -> Result<()> {
     let f = &sdk.limits.format;
-    for (what, list) in [("module_type", &f.module_type), ("module_category", &f.module_category)] {
+    for (what, list) in [
+        ("module_type", &f.module_type),
+        ("module_category", &f.module_category),
+    ] {
         for (i, v) in list.iter().enumerate() {
-            let printable = |t: &str| !t.is_empty() && t.bytes().all(|c| (0x20..=0x7e).contains(&c));
+            let printable =
+                |t: &str| !t.is_empty() && t.bytes().all(|c| (0x20..=0x7e).contains(&c));
             if !printable(&v.word) || !printable(&v.tag) || v.tag.len() > IDENTITY_TAG_MAX {
                 return Err(err!(
                     "{SOURCE}: {what} {}: word and tag are printable text and the tag has at most {IDENTITY_TAG_MAX} characters",
                     v.name
                 ));
             }
-            if list[..i].iter().any(|o| o.name == v.name || o.value == v.value) {
-                return Err(err!("{SOURCE}: {what} {} repeats a name or a value", v.name));
+            if list[..i]
+                .iter()
+                .any(|o| o.name == v.name || o.value == v.value)
+            {
+                return Err(err!(
+                    "{SOURCE}: {what} {} repeats a name or a value",
+                    v.name
+                ));
             }
         }
     }
@@ -1963,7 +1973,10 @@ fn module_words_h(sdk: &Sdk) -> String {
 fn ts_module_words(sdk: &Sdk) -> String {
     let mut s = format!("// {HEADER}\n\n");
     let f = &sdk.limits.format;
-    for (m, list) in [("MODULE_TYPES", &f.module_type), ("MODULE_CATEGORIES", &f.module_category)] {
+    for (m, list) in [
+        ("MODULE_TYPES", &f.module_type),
+        ("MODULE_CATEGORIES", &f.module_category),
+    ] {
         let _ = writeln!(
             s,
             "/** The declared values, in display and sort order. */\nexport const {m} = ["

@@ -13,14 +13,19 @@ path = "src/main.rs"
 dkrt-svc-machines = { path = "../../services/machines" }
 dkrt-svc-bitmap = { path = "../../services/bitmap" }
 dkcontrols = { path = "../dkcontrols" }
-dkrt-menu-list = { path = "../../runtime/core/menu-list", features = ["fake"] }
+dkrt-focus = { path = "../../runtime/core/focus" }
 dkrt-sdk = { path = "../../runtime/core/sdk" }
+dkrt-menu-list = { path = "../../runtime/core/menu-list", features = ["fake"] }
 png = "0.18"
 dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
 serde_json = "1"
 
 [dev-dependencies]
+dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
 dkrt-sdk = { path = "../../runtime/core/sdk" }
 
 [build-dependencies]
 cc = "1"
+
+[lints]
+workspace = true

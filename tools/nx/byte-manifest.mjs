@@ -384,13 +384,20 @@ const main = () => {
     }
   }
   const tracked = trackedObjects(root);
-  // Use raw hashes within this checkout so even a source_sha256 refresh fails preparation.
-  const objectHashes = trackedObjectHashes(root, tracked.keys());
+  // Only the objects git tracks (the fixtures') are judged: a core object is build output (docs/LAYOUT.md "The objects store"), absent
+  // before preparation and built or fetched by it. Use raw hashes within this checkout so even a source_sha256 refresh fails preparation.
+  const committed = new Set(
+    execFileSync('git', ['ls-files', '-z', '--cached'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
+      .split('\0')
+      .filter(Boolean),
+  );
+  const judged = [...tracked.keys()].filter((path) => committed.has(path));
+  const objectHashes = trackedObjectHashes(root, judged);
   // Service packs can read tracked core objects. Finish their producers before starting any pack or image task.
   // Nx owns both preparation locks. The scratch build takes its own lock after preparation exits.
   for (const targets of ['build-objects', 'pack,pack-aliases,device-images,pack-verdicts']) {
     execFileSync(process.execPath, ['tools/nx/nx.mjs', 'run-many', '-t', targets], { cwd: root, stdio: 'inherit' });
-    assertTrackedObjectsUnchanged(objectHashes, trackedObjectHashes(root, tracked.keys()));
+    assertTrackedObjectsUnchanged(objectHashes, trackedObjectHashes(root, judged));
   }
   const scratch = mkdtempSync(join(tmpdir(), 'digi-byte-manifest-'));
   try {

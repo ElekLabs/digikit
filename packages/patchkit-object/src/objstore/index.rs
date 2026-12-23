@@ -52,7 +52,12 @@ pub fn index_path(commit: &str) -> String {
 
 /// Whether a change to `path` can change a core object. The list of what cannot is short and conservative: documents, the apps, the tests, CI
 /// files and the Nx tooling never reach a compiler; everything else (the sources, the SDK, patchkit, the pins, the lockfiles) may.
+/// A file named `*.dko.*` is object build output (the object, its sidecar, origin note, names, and the temporary file of an atomic write
+/// of any of them), never a source.
 pub fn affects_objects(path: &str) -> bool {
+    if path.rsplit('/').next().is_some_and(|f| f.contains(".dko.")) {
+        return false;
+    }
     const NEVER: [&str; 10] = [
         ".gitignore",
         ".gitattributes",
@@ -108,12 +113,8 @@ pub fn pick(
 impl Store {
     /// The repository-relative path of `object` with `/`, when it lies in the repository.
     pub(super) fn rel_path(&self, object: &Path) -> Option<String> {
-        let abs = std::path::absolute(object).ok()?;
+        let abs = crate::keys::resolve(object)?;
         let canon = |p: &Path| p.canonicalize().ok();
-        let abs = match (abs.parent().and_then(canon), abs.file_name()) {
-            (Some(d), Some(n)) => d.join(n),
-            _ => abs,
-        };
         let top = canon(&self.top).unwrap_or_else(|| self.top.clone());
         let rel = abs.strip_prefix(&top).ok()?;
         Some(rel.to_string_lossy().replace('\\', "/"))
@@ -307,8 +308,18 @@ impl Store {
             }
             return Ok(h);
         }
+        let (key, sidecar) = self.fallback_key(object)?;
+        if let Some((side, text)) = sidecar {
+            super::write_atomic(&side, &text)?;
+        }
+        Ok(key)
+    }
+
+    /// The key of a core object whose sources cannot be hashed here (no toolchain): the one CI attested for this very commit, else the
+    /// index of the merge base, only while no file that can change an object differs from it. The store's sidecar comes back with the key, for `key_of` to write.
+    fn fallback_key(&self, object: &Path) -> Result<(String, Option<(PathBuf, String)>)> {
         if let Some(h) = self.attested_key(object) {
-            return Ok(h);
+            return Ok((h, None));
         }
         let side = crate::dko::provenance_path(object)
             .ok_or_else(|| err!("{}: not an object file", object.display()))?;
@@ -339,10 +350,22 @@ impl Store {
                 ));
             }
         }
-        if std::fs::read_to_string(&side).ok().as_deref() != Some(text.as_str()) {
-            super::write_atomic(&side, &text)?;
+        let write = (std::fs::read_to_string(&side).ok().as_deref() != Some(text.as_str()))
+            .then_some((side, text));
+        Ok((entry.source_sha256, write))
+    }
+
+    /// The key of `object` for a reader that only needs to name it (it writes and adopts nothing): the same order as
+    /// [`Store::key_of`] but the hash computed from the sources now is not checked against the store, so a source edit with no build yet
+    /// names a key the store may not hold: the reader looks it up and treats a miss as a local build. Else the attested key, else the merge base's index, else a loud error.
+    pub fn peek_key(&self, object: &Path, keys: &dyn Keys) -> Result<String> {
+        if !self.is_core_object(object) {
+            return self.key_of(object, keys);
         }
-        Ok(entry.source_sha256)
+        match keys.computed(object) {
+            Some(h) => Ok(h),
+            None => self.fallback_key(object).map(|(key, _)| key),
+        }
     }
 
     /// The index of `commit` made from the built objects (object files with their sidecars beside them).

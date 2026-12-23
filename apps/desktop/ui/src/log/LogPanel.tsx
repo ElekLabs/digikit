@@ -18,12 +18,9 @@ export interface LogPanelProps {
   host: Host;
   follow: LogFollow;
   log: LogReader;
-  close(): void;
   /** Something is there to follow: the emulator runs, the MIDI port was chosen. */
   emulatorRunning(): boolean;
   devicePort(): string | undefined;
-  /** The key that toggles the dock, as the status bar shows it (⌘J, Ctrl+J). */
-  toggleKey: string;
 }
 
 const NO_RUNTIME = 'The target has no digikit runtime.';
@@ -287,15 +284,6 @@ export default function LogPanel(props: LogPanelProps) {
           }}
         >
           Clear
-        </button>
-        <button
-          type="button"
-          class="tb small"
-          title={`Close the Log (${props.toggleKey})`}
-          data-shortcut="instruments"
-          onClick={() => props.close()}
-        >
-          Close
         </button>
       </header>
       <ol

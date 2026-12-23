@@ -394,12 +394,21 @@ mod menu_part {
                 .iter()
                 .any(|s| s.name == name && s.section.is_some())
         };
+        // the UI components part draws what the menu's screen shows (the browser list): its functions are the menu's own calls into a sibling part
+        let components = read("runtime/apps/ui-components/build/ui-components.dko.json");
+        let in_components = |name: &str| {
+            components
+                .symbols
+                .iter()
+                .any(|s| s.name == name && s.section.is_some())
+        };
         for n in &needed {
             assert!(
                 n.starts_with("dk_ui_")
                     || n.starts_with("dkm_")
                     || n.starts_with("dksp_")
                     || n == "dk_time_blocks"
+                    || in_components(n)
                     || ((n == "memcpy" || n == "memset") && package_defines(n))
                     || shared
                         .symbols

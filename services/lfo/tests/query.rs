@@ -5,7 +5,7 @@ use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Query, Records};
 use dkrt_sdk::records::{KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::{E_NOT_FOUND, OK};
 use dkrt_svc_lfo::lfo::Lfo;
-use dkrt_svc_lfo::records::SAMPLES;
+use dkrt_svc_lfo::shape::SAMPLES;
 use dkrt_test_support::{FakeCore, SettleBacking};
 
 mod support;

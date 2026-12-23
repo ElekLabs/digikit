@@ -24,7 +24,7 @@ dkrt-svc-shortcuts = { path = "../../../services/shortcuts" }
 dkrt-svc-lfo = { path = "../../../services/lfo" }
 dkrt-menu-list = { path = "../menu-list" }
 dkcontrols = { path = "../../../packages/dkcontrols" }
-dkrt-fixture-local-count = { path = "../../../tests/fixtures/services/local-count" }
+dkrt-svc-local-count = { path = "../../../tests/fixtures/services/local-count" }
 dkheader = { path = "../../../packages/dkheader" }
 
 # Like the runtime crate, it depends on a fixture that is a workspace of its own: it is built on its own.

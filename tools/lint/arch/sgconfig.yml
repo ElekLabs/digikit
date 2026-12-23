@@ -1,0 +1,7 @@
+# The architecture rules (docs/design/architecture-rules.md, docs/ENGINEERING.md "What checks each rule"): ast-grep rules for the faults of
+# finding 208 that clippy cannot see. Run by tools/lint/arch-rules.mjs, which compares the findings with config/arch-rules-baseline.json (a list
+# that only shrinks); `ast-grep test -c tools/lint/arch/sgconfig.yml` runs the example that fails and the example that passes of every rule.
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: rule-tests
