@@ -11,8 +11,10 @@
     "dkrt-sdk",
     "core/services/machines",
     "core/services/fx",
+    "core/services/project",
     "dkrt-svc-machines",
-    "dkrt-svc-fx"
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
   ],
   "metadata": {
     "runtimeAcceptance": [

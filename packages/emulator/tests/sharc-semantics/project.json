@@ -33,6 +33,10 @@
           {
             "module": "core/services/fx",
             "reason": "service pack the DSP probe modules require (dsp-facts.services.json); the fx service is not exercised"
+          },
+          {
+            "module": "core/services/project",
+            "reason": "service pack the fx service needs (it keeps the module fx values in the project); the project service is not exercised"
           }
         ],
         "sources": [

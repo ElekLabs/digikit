@@ -10,7 +10,8 @@
     "core/fx",
     "core/dynfx",
     "core/runtime-package",
-    "dkrt-svc-fx"
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
   ],
   "metadata": {
     "runtimeAcceptance": [

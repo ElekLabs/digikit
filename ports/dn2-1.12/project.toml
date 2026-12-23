@@ -122,6 +122,28 @@ mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.value.kit_base"
+cpu = "cf"
+kind = "value"
+addr = 0xef3750
+src = 0x4004489c
+len = 4
+sha256 = "fa091aa0a56eb8c68e6456bd1892c604675276ec1d1985b11a7ae75662b3ee27"
+mark = "D"
+rule = "fw/project:cf_imm"
+
+[[anchor]]
+name = "cf.project.value.kit_stride"
+cpu = "cf"
+kind = "value"
+addr = 0x5d71
+src = 0x40044806
+len = 4
+sha256 = "ee4d7b6dc0fe0e9da76887c2e21100700691d95c13351ee7583a2714d7d4b526"
+mark = "D"
+rule = "fw/project:cf_imm"
+
+[[anchor]]
 name = "cf.project.value.project_ptr"
 cpu = "cf"
 kind = "value"

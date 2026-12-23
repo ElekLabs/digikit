@@ -8,6 +8,7 @@
     "core/services/fx",
     "core/services/project",
     "dkrt-svc-fx",
+    "dkrt-svc-project",
     "test/dyn-fx-gain"
   ],
   "metadata": {
