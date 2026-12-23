@@ -25,13 +25,20 @@ export class RpcError extends Error {
   data: unknown;
   /** The request this answers, so a failure names its call. */
   method?: string;
-  params?: unknown;
   constructor(code: number, message: string, data?: unknown) {
     super(`${message} (code ${code})`);
     this.name = 'RpcError';
     this.code = code;
     this.data = data;
   }
+}
+
+const PARAMS_SHOWN = 200;
+
+/** A call as one line for an error: uploads and memory writes carry up to 64 KB, so the params are cut. */
+export function callText(method: string, params: object): string {
+  const text = JSON.stringify(params);
+  return `${method}(${text.length > PARAMS_SHOWN ? `${text.slice(0, PARAMS_SHOWN)}...` : text})`;
 }
 
 interface Pending {
@@ -120,10 +127,9 @@ export class Client {
     if (msg.error) {
       const err = new RpcError(msg.error.code, msg.error.message, msg.error.data);
       err.method = pending.method;
-      err.params = pending.params;
       // the message stays as callers match it; the stack names the call and the caller
       const caller = (pending.site.stack ?? '').split('\n').slice(2).join('\n');
-      err.stack = `${err.name}: ${err.message} in ${pending.method}(${JSON.stringify(pending.params)})\n${caller}`;
+      err.stack = `${err.name}: ${err.message} in ${callText(pending.method, pending.params)}\n${caller}`;
       pending.reject(err);
     } else pending.resolve(msg.result);
   }
