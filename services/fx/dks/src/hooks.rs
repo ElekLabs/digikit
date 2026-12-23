@@ -19,7 +19,7 @@
 //! - `fxp_sound`: the end of the sound loader counts the loads (`DKRT_FXP_NSOUND`).
 //! - `fxp_load`, `fxp_init`: the kit's effect values (design section 9 of digikit-project.md). The values are not in any stock file: the loader (which runs on a kit in place: a project
 //!   decode, Reload kit, the undo of a paste) only marks the kit it ran on (`DKRT_FXP_KITS`, bit `k`), and the next pass of fx gives the kit its saved values. The initialiser gives a
-//!   new or cleared kit the defaults of the placed effects.
+//!   new or cleared kit the defaults of the placed effects. The loader gives the same defaults to an array that is not one of the project's kits (Load Kit makes one and copies it in).
 //!
 //! Table offsets (bytes): the words `image::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The stock lists and the return of each hook are
 //! the file's firmware words (`dk_fw_`, `dk_exit_`): `bind` puts the two list words into the table.
@@ -168,22 +168,25 @@ fxp_load:
     addq.l  #1,DKRT_FXP_NLOAD
     | the kit this array belongs to: k = (array - data - T_KIT_ARRAY0) / stride, and its bit goes into DKRT_FXP_KITS; the fx pass gives the kit its saved values
     move.l  DKRT_FXP_TAB+T_KIT_STRIDE,%d1
-    beq.s   9f                          | the port has no kit geometry: nothing to mark
+    beq.s   7f                          | the port has no kit geometry
     move.l  DKRT_FXP_TAB+T_PROJECT_PTR,%a0
     move.l  (%a0),%a0                   | the Project object
     move.l  %a1,%d0
     sub.l   0x10(%a0),%d0               | less the data block
     sub.l   DKRT_FXP_TAB+T_KIT_ARRAY0,%d0
-    bcs.s   9f                          | an array below the first kit
+    bcs.s   7f                          | an array below the first kit
     divu.l  %d1,%d0                     | d0 = the kit number
     cmpi.l  #129,%d0
-    bcc.s   9f                          | not one of the 129 kits
+    bcc.s   7f                          | not one of the 129 kits
     move.l  %d0,%d1
     lsr.l   #3,%d1
     andi.l  #7,%d0
     lea     DKRT_FXP_KITS,%a0
     adda.l  %d1,%a0
     bset.b  %d0,(%a0)
+    bra.s   9f
+7:  move.l  %a1,%a2                     | a kit that is not in the project (Load Kit makes one and copies it in): it gets the defaults of the placed effects
+    bsr.w   fxp_fill
 9:  jmp     fx_x_load
 
     .globl fxp_init
@@ -191,20 +194,27 @@ fxp_init:
     tst.l   %a2                         | the function was given no array: nothing to do
     beq.s   9f
     addq.l  #1,DKRT_FXP_NINIT
+    bsr.w   fxp_fill
+9:  movem.l (%sp),%d2/%a2-%a5          | the displaced instructions
+    lea     0x20(%sp),%sp
+    jmp     fx_x_init
+
+    | The defaults of the placed effects into the array in A2. Clobbers D0, D1 and A0.
+fxp_fill:
     lea     -20(%sp),%sp
     movem.l %d2-%d4/%a3-%a4,(%sp)
     lea     DKRT_FXP_IDS,%a0
-    lea     DKRT_FXP_DEFS,%a1
-    lea     DKRT_FXP_TAB+T_VIDX,%a3
+    lea     DKRT_FXP_DEFS,%a3
+    lea     DKRT_FXP_TAB+T_VIDX,%a4
     move.l  DKRT_FXP_TAB+T_ROWS_N,%d0
 1:  mvz.w   (%a0)+,%d1                  | the effect in this row (0: none)
     bne.s   2f
-    lea     16(%a1),%a1                 | no effect: the row stays 0
-    lea     8(%a3),%a3
+    lea     16(%a3),%a3                 | no effect: the row stays 0
+    lea     8(%a4),%a4
     bra.s   4f
 2:  moveq   #8,%d4
-3:  mvz.w   (%a1)+,%d2                  | the default
-    mvz.b   (%a3)+,%d3                  | the array index of this value
+3:  mvz.w   (%a3)+,%d2                  | the default
+    mvz.b   (%a4)+,%d3                  | the array index of this value
     move.w  %d2,(0,%a2,%d3.l*2)
     subq.l  #1,%d4
     bne.s   3b
@@ -212,9 +222,7 @@ fxp_init:
     bne.s   1b
     movem.l (%sp),%d2-%d4/%a3-%a4
     lea     20(%sp),%sp
-9:  movem.l (%sp),%d2/%a2-%a5          | the displaced instructions
-    lea     0x20(%sp),%sp
-    jmp     fx_x_init
+    rts
 
     .data
     .balign 4
