@@ -16,7 +16,6 @@ extern "C" {
     fn ps_press_right(row: u32);
     fn ps_choose_panel_row(item: u32);
     fn ps_press_no();
-    fn ps_press_walk(direction: c_int);
     fn pf_reset();
     fn pf_init(handle: u32) -> c_int;
     fn pf_open_pool(current: c_int, with_pick: c_int);

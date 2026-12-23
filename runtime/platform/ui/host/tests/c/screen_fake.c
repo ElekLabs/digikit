@@ -238,9 +238,3 @@ void ps_press_no(void)
     if (ev && ev->back)
         ev->back(ev->arg);
 }
-void ps_press_walk(int direction)
-{
-    const dk_chooser_events *ev = F.ev[F.shown];
-    if (F.shown == DK_CHOOSER_LEVEL_BROWSER && ev && ev->walk)
-        ev->walk(ev->arg, direction);
-}
