@@ -9,7 +9,7 @@ use crate::project_work::queue::Work;
 use crate::project_work::writer::JobPoll;
 
 impl ProjectWork {
-    /// Finish a job that ended, then advance the stage: ask the queue, poll the listing or post the next task. Never blocks: a listing is polled, a write is a job. When a piece of work
+    /// Finish a job that ended, then advance the stage: ask the queue and poll the listing it started, poll the listing, or post the next task. Never blocks: a listing is polled, a write is a job. When a piece of work
     /// ended that changes what the Project Manager shows, the outcome says what. `room` is what a module list recorded by a save may fill.
     pub fn step<'a, E: Env + ?Sized>(
         &'a mut self,
@@ -24,7 +24,11 @@ impl ProjectWork {
         if self.stage == Stage::Idle {
             self.retry_failed_load(env, current);
             self.start_next_work(env, current, job);
-            None
+            if self.stage != Stage::Listing {
+                return None;
+            }
+            // the listing starts in the pass that started the work
+            self.advance_scan(env, current, job, room)
         } else if self.stage == Stage::Listing {
             self.advance_scan(env, current, job, room)
         } else {

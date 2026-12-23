@@ -4,7 +4,7 @@ use super::pending::HookRecords;
 use super::save_fact::SaveFact;
 use super::scan::{ScanFor, SlotScan};
 use crate::current_project::CurrentProject;
-use crate::dkp::Ignore;
+use crate::dkp::{Ignore, TOAST_SAVE_FAILED};
 use crate::env::Env;
 use dkrt_sdk::logk;
 
@@ -141,9 +141,9 @@ impl WorkQueue {
             if !fact.is_of(slot) {
                 env.log(
                     logk::PROJECT_IGNORED,
-                    [fact.slot(), Ignore::SaveUnsure as u32, slot, 0, 0],
+                    [fact.slot(), Ignore::SaveNoRecord as u32, slot, 0, 0],
                 );
-                env.toast(Ignore::SaveFailed as u32);
+                env.toast(TOAST_SAVE_FAILED);
                 saved = None;
             }
         }
@@ -252,15 +252,6 @@ impl WorkQueue {
             if let Event::Save(fact) = event {
                 self.events.pop_front();
                 if fact.slot() > 127 {
-                    continue;
-                }
-                // a later save of another slot saw another image: the live image is that one's, and this save's moment is gone, so it writes nothing
-                if self.events.image_moved_after(&fact) {
-                    env.log(
-                        logk::PROJECT_IGNORED,
-                        [fact.slot(), Ignore::SaveImageMoved as u32, 0, 0, 0],
-                    );
-                    env.toast(Ignore::SaveFailed as u32);
                     continue;
                 }
                 // a save into the slot whose load failed has no image to write and must not archive the slot's file: it is skipped (one IGNORED event) and the load goes again

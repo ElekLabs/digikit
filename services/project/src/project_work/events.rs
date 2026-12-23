@@ -105,18 +105,4 @@ impl Events {
         self.len += 1;
         dropped
     }
-    /// Did a save that waits (`fact` was taken off the front already), with no load before it, see another image? Then the image is not that of `fact`'s moment any more: it holds the later one.
-    pub fn image_moved_after(&self, fact: &SaveFact) -> bool {
-        for event in &self.items[..self.len] {
-            if let Event::Load(_) = event {
-                return false;
-            }
-            if let Event::Save(later) = event {
-                if !later.same_image_as(fact) {
-                    return true;
-                }
-            }
-        }
-        false
-    }
 }

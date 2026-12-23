@@ -7,7 +7,7 @@ use super::sdk_imports::{FILE_KIND, POLL_END, POLL_ROW, STORE};
 use super::toast::{show, show_name};
 use core::ptr::{addr_of, read_volatile};
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
-use dkrt_svc_project::dkp::Ignore;
+use dkrt_svc_project::dkp::{Ignore, TOAST_SAVE_FAILED};
 use dkrt_svc_project::{
     Env, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath, ModuleWarning, SlotRecord,
 };
@@ -152,7 +152,7 @@ impl Env for DkHost {
             self.ui,
             &[if reason == Ignore::Store as u32 {
                 b"PROJECT DATA NOT READ"
-            } else if reason == Ignore::SaveFailed as u32 {
+            } else if reason == TOAST_SAVE_FAILED {
                 b"PROJECT DATA NOT SAVED"
             } else {
                 b"PROJECT DATA IGNORED"

@@ -1,7 +1,7 @@
 //! `ProjectWork` while a listing runs: the scan, the plan of what it found, and a refused listing.
 use super::{ProjectWork, Stage};
 use crate::current_project::{Applied, CurrentProject};
-use crate::dkp::{Ignore, Room};
+use crate::dkp::{Ignore, Room, TOAST_SAVE_FAILED};
 use crate::env::Env;
 use crate::project_work::clock::{is_busy, BusyVerdict};
 use crate::project_work::job::StoreJob;
@@ -75,8 +75,9 @@ impl ProjectWork {
                 });
             }
         }
+        // the plan is made: its first task is posted in this pass
         self.stage = Stage::Running;
-        None
+        self.advance_run(env, current, job)
     }
 
     /// The scan for a read of another project ended: no plan, no task; the result goes to the Project Manager.
@@ -143,7 +144,7 @@ impl ProjectWork {
         self.clock.answered();
         if self.scan.scan_for() == ScanFor::Save {
             // the save is given up: the project stays unsaved, and a load after this may replace it
-            env.toast(Ignore::SaveFailed as u32);
+            env.toast(TOAST_SAVE_FAILED);
         }
         if load {
             let now = env.now_ms();

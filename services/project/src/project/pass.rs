@@ -18,10 +18,7 @@ impl<H: Host> ProjectService<H> {
     pub fn pass(&mut self) {
         self.host.begin_pass();
         let job = self.host.job();
-        let asked = self
-            .host
-            .hook_record()
-            .take(&self.host, self.current.image_mark());
+        let asked = self.host.hook_record().take(&self.host);
         self.work.add(&asked, &mut self.current, &mut self.host);
         if asked.saved.is_some() && self.current.is_bound() {
             self.part.save_recorded();

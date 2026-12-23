@@ -29,7 +29,7 @@ mod step;
 mod task;
 mod writer;
 pub use buffer::FileBuffer;
-pub use clock::{is_busy, RETRY_MS};
+pub use clock::{is_busy, FIRST_RETRY_MS, RETRY_MS};
 pub use job::StoreJob;
 pub use outcome::Outcome;
 pub use pending::{HookRecord, Pending};

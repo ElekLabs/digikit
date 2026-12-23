@@ -2,7 +2,7 @@
 //! exit, and the image written is the one of the project that was current then, whatever the user loaded since and whatever held the queue.
 use crate::*;
 use dkrt_sdk::logk::{PROJECT_IGNORED, PROJECT_LOADED, PROJECT_SAVED};
-use dkrt_svc_project::dkp::{self, Ignore};
+use dkrt_svc_project::dkp::{self, Ignore, TOAST_SAVE_FAILED};
 
 const SONG: u32 = 12;
 const OTHER: u32 = 5;
@@ -60,6 +60,15 @@ fn song_edited_with_the_queue_held() -> Rig {
     r
 }
 
+/// The store is free again after it answered busy to the write: the service has taken that answer by then, and its retry time has passed.
+fn free_the_store(r: &mut Rig) {
+    r.pass();
+    r.pass();
+    r.f().busy = false;
+    r.f().now += 5000;
+    r.settle();
+}
+
 /// The user saves `SONG` and loads `OTHER` before the service wrote: the store is free again after that.
 fn save_then_load_other(r: &mut Rig) {
     r.hook_save(SONG);
@@ -67,9 +76,7 @@ fn save_then_load_other(r: &mut Rig) {
     r.live(b"OTHER", L_OTHER);
     r.hook_slot(OTHER);
     r.pass();
-    r.f().busy = false;
-    r.f().now += 5000;
-    r.settle();
+    free_the_store(r);
 }
 
 #[test]
@@ -95,9 +102,7 @@ fn the_time_of_a_save_runs_from_its_own_exit_and_a_newer_save_replaces_an_older_
     r.hook_save(SONG);
     r.pass();
     let exit = r.f().now;
-    r.f().busy = false;
-    r.f().now += 5000;
-    r.settle();
+    free_the_store(&mut r);
     let saved = r.f().last(PROJECT_SAVED);
     assert_eq!(saved[4], r.f().now - exit);
     assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c2");
@@ -119,30 +124,28 @@ fn a_save_of_another_slot_does_not_replace_a_queued_save_and_both_write() {
     r.pass();
     r.hook_save(30);
     r.pass();
-    r.f().busy = false;
-    r.f().now += 5000;
-    r.settle();
+    free_the_store(&mut r);
     // no put between the two saves: one image serves both
     assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c1");
     assert_eq!(value_of(&r, &path(30, b"SONG")), b"c1");
-    assert!(ignored(&mut r, Ignore::SaveImageMoved).is_empty());
 }
 
 #[test]
-fn a_save_whose_image_moved_before_a_later_save_of_another_slot_writes_nothing_and_is_logged() {
+fn two_saves_with_an_edit_between_them_both_write_the_live_project_as_it_is_then() {
     let mut r = song_edited_with_the_queue_held();
     r.hook_save(SONG);
     r.pass();
     r.put(b"k", b"c2");
     r.hook_save(30);
     r.pass();
-    r.f().busy = false;
-    r.f().now += 5000;
-    r.settle();
-    // the image of the first save's moment is gone: its file keeps the old content, the second save has the image it saw
-    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c0");
+    free_the_store(&mut r);
+    // no load came between the saves: both are saves of the one live project, and both files hold what it is when they are written
+    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c2");
     assert_eq!(value_of(&r, &path(30, b"SONG")), b"c2");
-    assert_eq!(ignored(&mut r, Ignore::SaveImageMoved)[0][0], SONG);
+    for slot in [SONG, 30] {
+        let h = dkp::check(&r.fr().store[&path(slot, b"SONG")], DEV).unwrap();
+        assert_eq!((h.slot, h.stamp), (slot as u8, L), "slot {slot}");
+    }
 }
 
 #[test]
@@ -170,13 +173,9 @@ fn a_save_and_a_load_of_another_slot_in_one_pass_write_nothing_for_the_save_and_
     r.settle();
     assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c0");
     assert_eq!(
-        ignored(&mut r, Ignore::SaveUnsure),
-        [[SONG, 9, OTHER, 0, 0]]
+        ignored(&mut r, Ignore::SaveNoRecord),
+        [[SONG, 7, OTHER, 0, 0]]
     );
-    assert_eq!(
-        r.f().toasts,
-        [Ignore::SaveFailed as u32],
-        "the user is told"
-    );
+    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "the user is told");
     assert_eq!(r.get(b"k"), b"other");
 }

@@ -6,7 +6,7 @@
 //! with the firmware's record of the slot as the stock save left it; the value of `k` after the restart is what the user gets (`None`: the data is ignored).
 use crate::repeat::power_cut;
 use crate::*;
-use dkrt_sdk::logk::{PROJECT_IGNORED, PROJECT_LOADED, PROJECT_SAVED};
+use dkrt_sdk::logk::{PROJECT_IGNORED, PROJECT_SAVED};
 use dkrt_svc_project::dkp;
 
 pub(crate) const SLOT: u32 = 12;

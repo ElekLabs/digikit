@@ -2,7 +2,7 @@
 use super::is_busy;
 use super::writer::JobSpec;
 use crate::current_project::{CurrentProject, WriteLive};
-use crate::dkp::{self, Ignore, Image, AREA};
+use crate::dkp::{self, Image, AREA, TOAST_SAVE_FAILED};
 use crate::env::{Env, SlotRecord};
 use crate::store_name::{self, Path};
 use dkrt_sdk::logk;
@@ -294,7 +294,7 @@ impl TaskRun {
             );
             if self.result != OK {
                 // the file was not written, or not cleaned up: the project stays unsaved, and a load after this may replace it
-                env.toast(Ignore::SaveFailed as u32);
+                env.toast(TOAST_SAVE_FAILED);
             }
         }
     }

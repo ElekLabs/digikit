@@ -113,6 +113,8 @@ fn the_retry_of_a_failed_load_counts_from_the_new_copys_clock() {
         r.f().toasts.len() == 1 && r.f().count(PROJECT_IGNORED) == 1,
         "only the refused load"
     );
+    // the new copy lists the folder once for the data bit: that is done before the retry is looked at
+    r.settle();
     // the old deadline (31000) is far past the new clock (5): the retry waits for the 30 s that were left
     r.f().refuse_list = 1;
     r.f().now = 5 + 29_000;

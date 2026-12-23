@@ -7,7 +7,6 @@
 mod applied;
 mod binding;
 mod bound_view;
-mod image_mark;
 mod module_set;
 mod slot;
 mod source_file;
@@ -15,7 +14,6 @@ mod write_live;
 pub use applied::*;
 use binding::*;
 pub use bound_view::*;
-pub use image_mark::ImageMark;
 pub use module_set::*;
 pub use slot::*;
 pub use source_file::*;
@@ -114,10 +112,6 @@ impl CurrentProject {
     /// The number of images installed so far.
     pub fn epoch(&self) -> u32 {
         self.epoch
-    }
-    /// The image as it is now, for a fact that must know later whether it changed.
-    pub fn image_mark(&self) -> ImageMark {
-        ImageMark::new(self.epoch, self.generation)
     }
     /// The live image's bytes: its module list and its data.
     pub fn image_bytes(&self) -> &[u8] {

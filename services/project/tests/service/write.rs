@@ -92,14 +92,54 @@ fn a_busy_store_that_frees_within_a_second_writes_without_an_event() {
     r.put(b"k", b"v");
     r.f().busy = true;
     r.hook_save(12);
+    // the write is tried in the pass of the hook; the pass after it takes the store's answer
+    r.pass();
     r.pass();
     assert!(r.f().store.is_empty());
     r.f().busy = false;
-    r.f().now += 1000;
+    r.f().now += FIRST_RETRY_MS;
     r.settle();
     assert!(r.f().store.contains_key(&path(12, b"MY SONG")));
     assert_eq!(r.f().count(PROJECT_DEFERRED), 0);
     assert_eq!(r.f().last(PROJECT_SAVED)[3], 0);
+}
+
+#[test]
+fn a_save_is_listed_planned_and_posted_in_the_pass_that_takes_its_record() {
+    let mut r = Rig::new();
+    r.rec(12, b"MY SONG", 5);
+    r.load(12);
+    r.put(b"k", b"v");
+    r.hook_save(12);
+    r.p.pass();
+    assert!(r.f().posted, "the write job was posted in the first pass");
+}
+
+#[test]
+fn a_busy_store_is_asked_again_after_a_tenth_of_a_second_and_then_every_second() {
+    let mut r = Rig::new();
+    r.rec(12, b"MY SONG", 5);
+    r.load(12);
+    r.put(b"k", b"v");
+    r.f().busy = true;
+    r.hook_save(12);
+    r.pass();
+    r.pass();
+    let asked = |r: &mut Rig| r.f().creates;
+    let mut last = asked(&mut r);
+    // (time since the answer, whether the store is asked again at that time)
+    for (wait, again) in [
+        (FIRST_RETRY_MS - 1, false),
+        (1, true),
+        (RETRY_MS - 1, false),
+        (1, true),
+    ] {
+        r.f().now += wait;
+        r.pass();
+        r.pass();
+        assert_eq!(asked(&mut r) > last, again, "after {wait} ms more");
+        last = asked(&mut r);
+    }
 }
 
 #[test]
