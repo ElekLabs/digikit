@@ -2,7 +2,8 @@
 //!
 //! A setting lives in a **scope**: the current project (`ProjectLayer`: the file the project service holds) or the device (`DeviceRecord`: the record on the card, for every
 //! project). The owner of a setting (`Owner`: a module, a service or the bindings) spells its key. `Settings` holds no state: the two ports are the only places a setting is
-//! written, and `DeviceRecord`'s adapter is private to this module, so nothing else can save to the card.
+//! written, and `DeviceRecord`'s adapter can be made here alone, so in the package nothing else reaches the record's settings slots. The resident core is below the
+//! package and writes its own entries of the record directly (the boot selection, the panic record `dk/fault` of `fault.rs`): they do not pass through here.
 //!
 //! - `get` answers with the value that applies: the project's, else the device's. `get_from` reads one scope.
 //! - `put` and `remove` name the scope. A project write with no project to hold it is `Refusal::NoProject`: it never falls back to the device, so a scope does not change
@@ -59,7 +60,7 @@ pub(crate) struct Settings<P, D> {
 
 /// The settings of this device: the project service's layer over the resident record.
 pub(crate) const fn settings() -> Settings<ProjectOverlay, ResidentRecord> {
-    Settings::new(ProjectOverlay, ResidentRecord)
+    Settings::new(ProjectOverlay, ResidentRecord::new())
 }
 
 fn stored(owner: Owner, key: &[u8], out: &mut [u8; KEY_MAX]) -> Result<usize, Refusal> {

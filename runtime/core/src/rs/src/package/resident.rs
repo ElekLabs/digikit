@@ -16,12 +16,14 @@ pub(crate) mod exports;
 pub(crate) mod fault;
 pub(crate) mod health;
 pub(crate) mod host_dir;
+pub(crate) mod imports;
 pub(crate) mod intro;
 pub(crate) mod io;
 pub(crate) mod links;
 pub(crate) mod platform;
 pub(crate) mod sdk_files;
 pub(crate) mod selection;
+pub(crate) mod settings;
 pub(crate) mod state;
 pub(crate) mod store;
 pub(crate) mod store_writer;
@@ -29,4 +31,6 @@ mod table;
 pub(crate) mod transport;
 pub(crate) mod worker;
 
-pub(crate) use table::{install, table};
+// The whole table is for the facades above alone: package code outside this folder gets a group through its facade.
+pub(crate) use table::install;
+use table::table;

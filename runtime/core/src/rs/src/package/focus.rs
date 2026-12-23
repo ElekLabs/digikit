@@ -2,7 +2,7 @@
 //! the `dkrt-focus` crate; this file is the resident host it runs over (the block clock, the device, the log) and the one place the functions are defined.
 
 use crate::package::imports;
-use crate::package::resident::{dlog, platform, table};
+use crate::package::resident::{dlog, imports as resident_imports, platform};
 use dkrt_sdk::api::DkTimeBlocksFn;
 
 /// The world of the glue on the device: the resident table's clock, the device id and the warning event of a refusal.
@@ -11,7 +11,8 @@ struct ResidentHost;
 impl dkrt_focus::Host for ResidentHost {
     fn now(&self) -> u32 {
         // SAFETY: the row of the resident table is `dk_time_blocks`, the function the modules call
-        let blocks: DkTimeBlocksFn = unsafe { dkrt_abi::dev_fn!(table().imports.dk_time_blocks) };
+        let blocks: DkTimeBlocksFn =
+            unsafe { dkrt_abi::dev_fn!(resident_imports::rows().dk_time_blocks) };
         unsafe { blocks() }
     }
 
