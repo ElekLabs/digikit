@@ -103,6 +103,7 @@ fn counters(core: &FakeCore, d: &ProviderDriver<PingRecipe>) -> (u32, u32, u32) 
 #[test]
 fn every_consumer_that_comes_up_is_counted_with_or_without_records_and_each_one_that_goes_is_counted_apart(
 ) {
+    let _lock = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     assert_eq!(
@@ -134,6 +135,7 @@ fn every_consumer_that_comes_up_is_counted_with_or_without_records_and_each_one_
 
 #[test]
 fn the_tick_counts_in_every_phase_and_the_query_answers_what_the_instance_holds() {
+    let _lock = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     unsafe {
@@ -176,6 +178,7 @@ fn a_command_runs_on_the_owner_and_a_refusal_leaves_it_as_it_was() {
 
 #[test]
 fn the_service_may_stop_and_its_instance_is_taken_by_stop() {
+    let _lock = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     assert_eq!(
@@ -191,6 +194,7 @@ fn the_service_may_stop_and_its_instance_is_taken_by_stop() {
 #[test]
 fn the_count_of_consumers_survives_through_the_state_part_and_a_start_without_bytes_counts_from_zero(
 ) {
+    let _lock = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let old = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     unsafe {
@@ -297,6 +301,7 @@ mod table {
 
     #[test]
     fn each_attached_consumer_leases_one_row_under_its_id_and_the_service_vacates_none() {
+        let _lock = dkrt_test_support::contract::locked();
         let (core, d) = started(4);
         unsafe {
             d.attach_without_records(&core, 1);
@@ -337,6 +342,7 @@ mod table {
 
     #[test]
     fn t3_t4_the_services_stop_vacates_what_it_wrote_and_its_memory_waits_the_grace() {
+        let _lock = dkrt_test_support::contract::locked();
         let (core, d) = started(4);
         unsafe { d.attach_without_records(&core, 1) };
         {
@@ -361,6 +367,7 @@ mod table {
 
     #[test]
     fn a_full_table_refuses_the_attach_with_its_status_and_a_core_with_no_table_runs_as_before() {
+        let _lock = dkrt_test_support::contract::locked();
         let (core, d) = started(1);
         unsafe { assert_eq!(attach(&core, &d, 1), OK) };
         unsafe { assert_eq!(attach(&core, &d, 2), E_TABLE_FULL) };

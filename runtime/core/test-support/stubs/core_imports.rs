@@ -36,6 +36,7 @@ macro_rules! stub {
     (fn $name:ident($($arg:ident: $ty:ty),* $(,)?) -> !; $($rest:tt)*) => {
         #[no_mangle]
         extern "C" fn $name($(_: $ty),*) -> ! {
+            dkrt_test_support::contract::assert_locked(stringify!($name));
             panic!("the test reached {}", stringify!($name))
         }
         stub!($($rest)*);
@@ -43,6 +44,7 @@ macro_rules! stub {
     (fn $name:ident($($arg:ident: $ty:ty),* $(,)?) -> $ret:ty; $($rest:tt)*) => {
         #[no_mangle]
         extern "C" fn $name($(_: $ty),*) -> $ret {
+            dkrt_test_support::contract::assert_locked(stringify!($name));
             // SAFETY: the imports return integers and pointers, zero is valid
             answer::<$ret>(stringify!($name), unsafe { core::mem::zeroed() })
         }
@@ -50,7 +52,9 @@ macro_rules! stub {
     };
     (fn $name:ident($($arg:ident: $ty:ty),* $(,)?); $($rest:tt)*) => {
         #[no_mangle]
-        extern "C" fn $name($(_: $ty),*) {}
+        extern "C" fn $name($(_: $ty),*) {
+            dkrt_test_support::contract::assert_locked(stringify!($name));
+        }
         stub!($($rest)*);
     };
 }

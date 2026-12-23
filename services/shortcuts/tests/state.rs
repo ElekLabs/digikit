@@ -396,6 +396,7 @@ fn only_one_binding_is_active_and_the_first_owner_of_a_pair_is_the_one_called() 
 
 #[test]
 fn start_makes_an_owner_with_nothing_bound_held_or_queued_and_a_closed_builder() {
+    let _g = dkrt_test_support::contract::locked();
     let core = support::core_with_table();
     let mut s = dkrt_test_support::start_boxed::<Shortcuts>(&core).unwrap();
     assert!(s.active().is_none() && s.bindings().count() == 0 && s.pending() == 0);
@@ -603,6 +604,7 @@ fn start_in_gives_the_initial_state_over_whatever_the_slot_held() {
 /// down meanwhile (its `off` was dropped by `detach`, as for an unload).
 #[test]
 fn a_service_started_again_passes_the_release_of_a_key_it_never_saw_pressed_and_calls_nothing() {
+    let _g = dkrt_test_support::contract::locked();
     let p = device();
     let core = support::core_with_table();
     let mut s = dkrt_test_support::start_boxed::<Shortcuts>(&core).unwrap();

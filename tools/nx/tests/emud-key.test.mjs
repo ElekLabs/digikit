@@ -171,6 +171,10 @@ describe('audit', () => {
     ]);
   });
 
+  it('drops the Windows verbatim prefix of a dependency', () => {
+    expect(parseDepfile('t: \\\\?\\C:\\r\\a.rs /r/b.rs\n')).toEqual(['C:\\r\\a.rs', '/r/b.rs']);
+  });
+
   it('flags a file the key does not cover, accepts build output, and checks a directory dependency', () => {
     const { dir, inputs } = fixture();
     const target = join(dir, 'target');

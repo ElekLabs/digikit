@@ -17,7 +17,7 @@ import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflig
 import { deviceParallel, emulatorBudget, startAtOnce, workCores } from './resources.mjs';
 import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
-import { gateContext } from './gate-context.mjs';
+import { gateContext, stopOnGateError } from './gate-context.mjs';
 import {
   closureInputs,
   fileFeeds,
@@ -752,7 +752,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let selection;
   let primary;
   if (base) {
-    ({ selection, primary } = baseSelection(root, projects, { base, names, gate, allDevices }));
+    ({ selection, primary } = stopOnGateError(() => baseSelection(root, projects, { base, names, gate, allDevices })));
   } else
     selection = {
       ...namedSelection(names, projects),
@@ -961,7 +961,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         return answers.has(h) || remoteDown ? false : undefined;
       });
       if (reproveFrom) {
-        const since = baseSelection(root, projects, { base: reproveFrom, gate: true });
+        const since = stopOnGateError(() => baseSelection(root, projects, { base: reproveFrom, gate: true }));
         const sincePicked = selectedPairs(projects, since.selection, { base: reproveFrom, gate: true });
         const split = splitReprove({
           tasks: ids,

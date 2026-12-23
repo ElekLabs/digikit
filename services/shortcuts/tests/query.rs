@@ -106,6 +106,7 @@ fn rows(s: &Owner) -> Vec<Row> {
 
 #[test]
 fn every_action_is_listed_with_its_module_scope_and_full_keys_the_unbound_ones_too() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     declare(&mut s, 3, "single", 0);
@@ -154,6 +155,7 @@ fn every_action_is_listed_with_its_module_scope_and_full_keys_the_unbound_ones_t
 
 #[test]
 fn a_clash_names_the_binding_that_keeps_the_keys_and_is_not_inactive() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     declare(&mut s, 3, "first", 0);
@@ -173,6 +175,7 @@ fn a_clash_names_the_binding_that_keeps_the_keys_and_is_not_inactive() {
 
 #[test]
 fn a_key_the_device_lacks_is_inactive_and_not_clashed() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     declare(&mut s, 3, "first", 0);
@@ -190,6 +193,7 @@ fn a_key_the_device_lacks_is_inactive_and_not_clashed() {
 
 #[test]
 fn a_page_binding_that_takes_a_global_binding_s_keys_is_marked() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     declare(&mut s, 3, "global", 0);
@@ -204,6 +208,7 @@ fn a_page_binding_that_takes_a_global_binding_s_keys_is_marked() {
 
 #[test]
 fn a_module_that_unloads_leaves_the_list() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     declare(&mut s, 3, "a", 0);
@@ -215,6 +220,7 @@ fn a_module_that_unloads_leaves_the_list() {
 
 #[test]
 fn a_kind_that_is_unknown_or_was_removed_is_refused_loudly_not_listed_empty() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     declare(&mut s, 3, "a", 0);
@@ -230,6 +236,7 @@ fn a_kind_that_is_unknown_or_was_removed_is_refused_loudly_not_listed_empty() {
 
 #[test]
 fn an_operation_of_another_number_is_refused() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let s = start_boxed::<Owner>(&core).unwrap();
     let mut reply = [0u8; 16];
