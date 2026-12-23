@@ -112,3 +112,26 @@ fn a_row_that_is_not_stock_and_a_missing_table_are_refused_without_a_write() {
         assert!(core.mem.borrow().is_empty(), "nothing was written");
     }
 }
+
+/// The destination word of the LFO list (+0x24) stays the template's in an effect row and a send row: only the machines service sets it, for its own rows.
+#[test]
+fn an_effect_row_and_a_send_row_keep_the_destination_word_of_their_template() {
+    use dkrt_test_support::FakeCore;
+    let mut core = FakeCore::new();
+    let mut t = std::vec![0u32; w::WORDS];
+    t[w::P_TABLE] = 0x8000;
+    t[w::PF_SIZE] = 0x3c;
+    t[w::SPEC + 9] = 0x24;
+    core.set_rows_info(t);
+    let inf = unsafe { rows_info(&core) };
+    unsafe {
+        core.wr(0x8000 + 3 * 0x3c + 0x24, 0x1e00);
+        core.wr(0x8000 + 4 * 0x3c + 0x24, 0);
+        let fx = lower_fx_param_row(&core, inf, 3, 5, 0, 0x7f00, 0, 0x9100, 0x9120);
+        assert_eq!(fx.word(9), 0x1e00);
+        let fx = lower_fx_param_row(&core, inf, 4, 5, 0, 0x7f00, 0, 0x9100, 0x9120);
+        assert_eq!(fx.word(9), 0);
+        let send = lower_send_param_row(&core, inf, 4, 3, 5, 0x9100, 0x9120);
+        assert_eq!(send.word(9), 0);
+    }
+}
