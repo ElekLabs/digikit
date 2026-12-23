@@ -7,6 +7,8 @@ import { JobBusyError, type JobHandle, type JobsApp } from '@digi/workbench-core
 import type { activateSystemPackage, SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
 import type { LogWriter } from '../../log/log';
 import { failureEntry } from '../../log/log-core';
+import type { SetupResult } from '../run-state';
+import type { StatusMessage } from '../../shell/status-message';
 import { errorText } from '@digi/error-text';
 
 /** What a boot asks the Provisioner for. */
@@ -20,8 +22,8 @@ export interface Setup {
   defaults: boolean;
 }
 
-/** How the setup ended: done (`installed`: the defaults went on the card, which the caller reports to the card's owner), stopped by an abort of the run, or a package that could not be written (the callers keep their last-firmware choice). */
-export type Provisioned = 'done' | 'installed' | 'cancelled' | 'failed';
+/** How the setup ended: as a `SetupResult` (`installed`: the defaults went on the card, which the caller reports to the card's owner; `failed`: what could not be installed and why), or stopped by an abort of the run. */
+export type Provisioned = SetupResult | 'cancelled';
 
 export interface ProvisioningDeps {
   /** The app's lifetime. */
@@ -35,7 +37,7 @@ export interface ProvisioningDeps {
   controllerStatus(): Promise<object>;
   cancelControllerJob(): void;
   logWriter: Pick<LogWriter, 'logInput'>;
-  setReloadNote(note: string): void;
+  message: Pick<StatusMessage, 'confirm'>;
   bumpCardRefresh(): void;
 }
 
@@ -43,6 +45,7 @@ export function createProvisioning(deps: ProvisioningDeps) {
   const { logInput } = deps.logWriter;
 
   async function setup(wanted: Setup, run: AbortSignal, job: JobHandle): Promise<Provisioned> {
+    let failed: { what: string; reason: string; fix?: string } | undefined;
     const ended = () => deps.signal.aborted || run.aborted;
     let packageDone = !wanted.package;
     let installed = false;
@@ -101,10 +104,12 @@ export function createProvisioning(deps: ProvisioningDeps) {
       if (ended()) return 'cancelled';
       const { defaults } = result;
       if (defaults.kind === 'done') {
-        deps.setReloadNote(`Default modules ready. ${defaults.ids.join(', ')}`);
+        deps.message.confirm(`Default modules ready. ${defaults.ids.join(', ')}`);
         installed = true;
-      } else if (defaults.kind === 'failed')
-        deps.setReloadNote(`${defaults.moduleId ? `default module ${defaults.moduleId}` : 'default modules'} failed`);
+      } else if (defaults.kind === 'failed') {
+        const what = defaults.moduleId ? `default module ${defaults.moduleId}` : 'default modules';
+        failed = { what, reason: defaults.message };
+      }
     } catch (e) {
       if (ended()) return 'cancelled';
       if (e instanceof JobBusyError && !wanted.package) return 'done';
@@ -115,17 +120,17 @@ export function createProvisioning(deps: ProvisioningDeps) {
           : errorText(e);
       if (!packageDone) {
         const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
-        deps.setReloadNote(`System package install failed. ${detail}`);
         logInput(failureEntry('firmware', 'system package setup', detail));
+        failed = { what: 'the system package', reason: problem, fix: 'Build it with nx run core/runtime:package.' };
       } else {
-        deps.setReloadNote(`Default modules failed. ${problem}`);
         logInput(failureEntry('firmware', 'default modules', problem));
+        failed = { what: 'the default modules', reason: problem };
       }
     } finally {
       // The private card is already mounted. Keep it tracked so the user can save, close, or install the package manually.
       if (!deps.signal.aborted) deps.bumpCardRefresh();
     }
-    return !packageDone ? 'failed' : installed ? 'installed' : 'done';
+    return failed ? { kind: 'failed', ...failed } : installed ? 'installed' : 'done';
   }
 
   return { setup };
