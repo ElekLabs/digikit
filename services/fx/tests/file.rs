@@ -43,7 +43,7 @@ impl Drop for Started {
     }
 }
 
-const NAME: *const u8 = b"A\0".as_ptr();
+const NAME: *const u8 = c"A".as_ptr().cast();
 
 #[test]
 fn without_an_owner_a_builder_call_has_no_handle() {
@@ -98,7 +98,7 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
 
 #[test]
 fn a_pick_that_arrives_while_the_owner_is_busy_is_queued_and_a_full_queue_says_busy() {
-    use dkrt_svc_fx::routing::Event;
+    use dkrt_svc_fx::route_menu::Event;
     use dkrt_svc_rt::Post;
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let _started = Started::new();

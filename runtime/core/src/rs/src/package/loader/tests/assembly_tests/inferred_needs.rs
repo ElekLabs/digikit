@@ -31,6 +31,17 @@ const POOLS: [(&str, &str); 5] = [
     ("fx", "slots"),
 ];
 
+/// Why module 0 was refused, with the module or provider an `E_IMPORT` refusal found absent (the loader's `missing`), so a refusal names its cause.
+fn refused(run: &Run) -> String {
+    let missing = crate::package::loader::missing();
+    let name = String::from_utf8_lossy(&missing);
+    format!(
+        "{:?}, missing {:?}",
+        run.refusal(0),
+        name.trim_end_matches('\0')
+    )
+}
+
 /// What `patchkit needs --json` reports for the packed file of `m`: `ARENA` and the claims `(owner, pool, units)`.
 fn needs_of(dev: Dev, m: &Fixture) -> (u32, Vec<(u32, u32, u32)>) {
     let file = format!("dist/modules/{}/{}.dkm", dev.name, m.leaf);
@@ -69,10 +80,10 @@ fn the_arena_blocks_of_a_module_without_dsp_are_the_arena_of_its_needs() {
                 let run = boot_run(&mut l, &plan, &[m], true);
                 assert!(
                     run.is_up(PackageId(0)),
-                    "{} {}: {:?}",
+                    "{} {}: {}",
                     dev.name,
                     m.leaf,
-                    run.refusal(0)
+                    refused(&run)
                 );
                 let taken: u32 =
                     l.m.live
@@ -105,10 +116,10 @@ fn the_units_a_module_claims_in_the_ledger_are_the_claims_of_its_needs() {
                 let run = boot_run(&mut l, &plan, &[m], true);
                 assert!(
                     run.is_up(PackageId(0)),
-                    "{} {}: {:?}",
+                    "{} {}: {}",
                     dev.name,
                     m.leaf,
-                    run.refusal(0)
+                    refused(&run)
                 );
                 for (service, pool) in POOLS {
                     let want: u32 = claims

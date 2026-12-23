@@ -29,7 +29,9 @@ impl DdrWords {
     /// Whether the word at `address` is inside the window and aligned.
     pub fn contains(&self, address: u32) -> bool {
         match address.checked_sub(self.base) {
-            Some(offset) => address & 3 == 0 && offset.checked_add(4).is_some_and(|end| end <= self.bytes),
+            Some(offset) => {
+                address & 3 == 0 && offset.checked_add(4).is_some_and(|end| end <= self.bytes)
+            }
             None => false,
         }
     }

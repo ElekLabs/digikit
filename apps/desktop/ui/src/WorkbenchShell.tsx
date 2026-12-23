@@ -100,6 +100,7 @@ import FirmwareCatalog, { type CatalogSelection } from './firmware/FirmwareCatal
 import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
+import { stageFiles } from './profile/stage-files';
 import TitleBar from './TitleBar';
 import RemotePage from './remote/RemotePage';
 import RemoteAudio from './remote/RemoteAudio';
@@ -1129,6 +1130,7 @@ export default function WorkbenchShell(
                 <SidePanels
                   dock={layout}
                   host={props.host}
+                  stageFiles={stageFiles}
                   visible={workspacePage()}
                   liveDsp={performanceOpen() && performanceView() === 'DSP blocks' && !savedPerformance.current()}
                   savedCapture={savedPerformance.current()}

@@ -550,7 +550,7 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
 /// A section of records as the commit leaves it: the header (magic, version 2, device, count) and each record as the head of version 2 (the service that owns the kind: `odd` for
 /// an odd kind, `even` for an even one; the local kind and the whole length) and a body word.
 /// Give module record `rec` the block of records that `attach` applies: its `ModuleRecord` sits in a host block when no load placed one.
-unsafe fn set_reg(rec: usize, ptr: *const u8, len: u32) {
+pub(super) unsafe fn set_reg(rec: usize, ptr: *const u8, len: u32) {
     if records::index().get(rec).is_none() {
         records::enroll_host_block(rec, 16, None);
     }

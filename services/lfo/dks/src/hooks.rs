@@ -33,7 +33,7 @@ entries! {
 /// `buf` is valid for `width + 1` bytes.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_lfo_name(value: i32, buf: *mut u8, width: u32) -> u32 {
-    dkrt_svc_lfo::shapes::name_into(value, buf, width as usize) as u32
+    dkrt_svc_lfo::shape_table::name_into(value, buf, width as usize) as u32
 }
 
 /// The vector of tiles the MOD page draws for the LFO wave `wave` (the unclamped wave argument of its cell), 0 when no loaded shape has that number; stores the unipolar byte at `flag`.
@@ -43,5 +43,5 @@ pub unsafe extern "C" fn dk_lfo_name(value: i32, buf: *mut u8, width: u32) -> u3
 /// `flag` is valid for one byte.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_lfo_graph(wave: u32, vtable: u32, flag: *mut u8) -> *const u8 {
-    dkrt_svc_lfo::graph::lookup(wave, vtable, flag)
+    dkrt_svc_lfo::shape_pictures::lookup(wave, vtable, flag)
 }

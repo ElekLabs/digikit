@@ -2,9 +2,9 @@
 #![no_std]
 
 use dkrt_sdk::records::KINDS___UPPER__;
-use dkrt_svc___NAME__::records::__CAMEL__;
+use dkrt_svc___NAME__::__CAMEL__;
 
-dkrt_svc_rt::service!(__CAMEL__, "__NAME__", &KINDS___UPPER__, parts = [Records]);
+dkrt_svc_rt::service!(__CAMEL__, "__NAME__", &KINDS___UPPER__, parts = [Records, Query]);
 
 // The long form takes the lists after `parts` in this order; `hooks`, `fills` and `exports` are each optional from the right (give `fills = []` when there are exports but no fills).
 // What the image half needs (binding the adapter's tables) is done in `Provider::start_in`. An entry with `dt2` or `dn2` is for that device. The
@@ -19,7 +19,7 @@ dkrt_svc_rt::service!(__CAMEL__, "__NAME__", &KINDS___UPPER__, parts = [Records]
 //     __CAMEL__,
 //     "__NAME__",
 //     &KINDS___UPPER__,
-//     parts = [Records],
+//     parts = [Records, Query],
 //     hooks = [("cf.x.hook.y", hooks::x_hook_y, optional)],
 //     fills = [("x_slot", hooks::x_fill, sample_pool = "ddr")],
 //     exports = gen_exports::exports()
