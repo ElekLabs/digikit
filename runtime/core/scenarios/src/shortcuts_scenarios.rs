@@ -15,7 +15,6 @@ use dkrt_svc_shortcuts::query::{CaptureReply, LIST_KIND_ACTION, Q_CAPTURE};
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
-use dkrt_test_support::contract::locked;
 use dkrt_test_support::{Driver, FakeCore, ProviderDriver, Recipe, RowBuilder, SERVICE_PACKAGE};
 
 const ROUTINE: u32 = 0x4012_3450;
@@ -119,7 +118,6 @@ fn module_down(d: &Driven, core: &FakeCore, rec: u8) {
 
 #[test]
 fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
-    let _lock = locked();
     let core = core_with_the_table();
     let d = <Driven as Driver>::start(&core);
     d.with_instance(|s| {
@@ -149,7 +147,6 @@ fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
 #[test]
 fn the_service_holds_one_row_of_the_shared_table_from_start_to_stop_and_the_other_services_row_stays(
 ) {
-    let _lock = locked();
     let core = core_with_the_table();
     let routine = ROUTINE.to_be_bytes().to_vec();
     let theirs = vec![0, 0, 0, 9];
@@ -182,7 +179,6 @@ fn capture_state(d: &Driven, core: &FakeCore) -> CaptureReply {
 
 #[test]
 fn the_commands_of_the_row_start_and_end_a_capture_that_the_query_reports() {
-    let _lock = locked();
     let core = core_with_the_table();
     let d = <Driven as Driver>::start(&core);
     d.with_instance(|s| declare(s, 1, [1, 2], "hint"));
@@ -285,7 +281,6 @@ fn press(d: &Driven, key: u32) {
 
 #[test]
 fn the_page_lists_the_actions_of_the_service_by_module_and_its_source_takes_the_captured_chord() {
-    let _lock = locked();
     use dkcontrols::{Control, ControlEvent, EventFlags};
     use dkrt_menu_list::shortcuts::{
         BindingSource, Captured, Note, PageAction, ServiceBindings, ShortcutsPage,
