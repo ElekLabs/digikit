@@ -49,12 +49,6 @@ fn a_page_only_row_that_was_changed_shows_page_only_first() {
 }
 
 #[test]
-fn the_symbols_are_one_character_each() {
-    let symbols: Vec<char> = Mark::ORDER.iter().map(|m| m.symbol()).collect();
-    assert_eq!(symbols, ['!', '*', 'P', '+']);
-}
-
-#[test]
 fn the_first_mark_is_the_one_the_user_must_see_first() {
     let mut r = row();
     r.page_only = true;

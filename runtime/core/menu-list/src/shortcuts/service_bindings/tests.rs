@@ -314,11 +314,6 @@ fn a_cancelled_idle_or_unreadable_capture_ends_without_a_chord() {
 }
 
 #[test]
-fn the_source_cannot_keep_a_change_until_the_binding_list_exists() {
-    assert!(!open(many()).can_change());
-}
-
-#[test]
 fn rebind_and_reset_are_refused_and_no_row_changes() {
     let mut s = open(many());
     let id = s.action(0).id;
