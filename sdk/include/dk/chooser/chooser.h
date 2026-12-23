@@ -37,6 +37,7 @@
 #include <dk/platform/files.h>
 #include <dk/platform/ui.h>
 #include <dk/chooser/logic.h>
+#include <dk/ui/controls/chooser_view.h>
 
 #define DK_CHOOSER_E_PATH                                                                          \
     DK_E_SEL_PATH /* the browser's path does not fit 255 bytes: fill is not called, the flow fails with this code */
