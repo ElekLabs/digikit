@@ -3,6 +3,7 @@
 #define SHOT_H
 #include <dk/core/module.h>
 #include <dk/machines/gen/machine.h>
+#include <dk/page/page.h>
 #include <dk/platform/param.h>
 #include <dk/sample/pool.h>
 #include <dk/sample/view.h>
@@ -13,7 +14,7 @@
 #include "shot_params.h"
 #include "sample_view.h"
 
-/* The fraction dot of the controls page's tune cell (pages.c), a lit pixel from the top left of the tune knob box (17 x 17, DK_PARAM_KNOB_W/H): the one place the page draws it
+/* The fraction dot of the controls page's tune cell (pages.c), a lit pixel from the top left of the tune knob box (17 x 17, DK_KNOB_BOX_W/H): the one place the page draws it
    and the tests read it. */
 enum { SHOT_TUNE_DOT_X = 1, SHOT_TUNE_DOT_Y = 15 };
 

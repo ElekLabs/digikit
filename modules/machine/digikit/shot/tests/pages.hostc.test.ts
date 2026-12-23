@@ -26,6 +26,8 @@ test('pages draw the region, cache failed peak fetches per token and show the zo
         path.join(module, 'src/pages.c'),
         path.join(module, 'src/sample_view.c'),
         path.join(module, '../../../../runtime/apps/ui-components/src/sub_canvas.c'),
+        // the sample view's drawing and viewport arithmetic are the system package's (dk_sample_view_*): the test compiles the same C
+        path.join(module, '../../../../runtime/apps/ui-components/src/sample_view.c'),
         '-o',
         binary,
       ],

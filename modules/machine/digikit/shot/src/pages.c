@@ -102,7 +102,7 @@ enum {
     CELL_PLAY =
         1, /* the cells whose stock glyphs are replaced: the first (A), PLAY (B) and SLOT (D) */
     CELL_SLOT = 3,
-    TUNE_X = DK_PARAM_KNOB_X, /* the tune knob: the stock knob box of its cell */
+    TUNE_X = DK_KNOB_BOX_X, /* the tune knob: the stock knob box of its cell */
     TUNE_CLEAR_X =
         1, /* the columns each replaced glyph clears, from its cell's box (cell widths less the columns kept) */
     TUNE_CLEAR_W = DK_PARAM_CELL_W - 2,
@@ -149,7 +149,7 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     clear_cell(&grid.canvas, &cell[0], TUNE_CLEAR_X, TUNE_CLEAR_W);
     {
         dk_sub_canvas tune_box =
-            dk_canvas_sub(&cell[0].canvas, TUNE_X, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H);
+            dk_canvas_sub(&cell[0].canvas, TUNE_X, 0, DK_KNOB_BOX_W, DK_KNOB_BOX_H);
         /* the service reports the step of the word (eighths of a semitone for each unit): the module has no device check */
         int eighths = ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * f->word_steps[SHOT_P_PITCH];
         dk_tune_draw(&tune_box.canvas, DK_PLACE_CENTER, &dk_glyph_widget_tune, eighths);
@@ -260,7 +260,7 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     /* Exact window not ready: keep drawing the last ready one (rescaled) where it covers the viewport. */
     if (real && !window)
         prev = sample_view_last_window(&shot_samples, slot, info.token, &pfirst, &pspan, &pcols);
-    dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
+    dk_sample_view_draw_detail(c, &plot, frames, first, span, peaks, bins, window, count, prev,
                                pfirst, pspan, pcols, start_frame, end_frame, 2048);
     region_values(c, f, focus_end[f->track]);
     {

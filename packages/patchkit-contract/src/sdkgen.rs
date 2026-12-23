@@ -61,6 +61,8 @@ pub const C_FX_VIEW_OUT: &str = "sdk/include/dk/fx/gen/fx.h";
 pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
 /// The constants of `[input] consts`: the public header.
 pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
+/// The constants of `[knob_box] consts`: the public header.
+pub const C_KNOB_BOX_OUT: &str = "sdk/include/dk/ui/gen/knob_box.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
@@ -136,6 +138,7 @@ struct Sdk {
     handle: Handle,
     import: Vec<Import>,
     page: PageToml,
+    knob_box: KnobBoxToml,
     dsp: DspToml,
     core_table: Vec<CoreTableVerb>,
 }
@@ -222,6 +225,13 @@ struct PageToml {
     /// `DK_PAGE_KNOBS`: the encoders on a page.
     knobs: usize,
     /// Glyphs, display kinds and routes that builders use: written to the public header.
+    consts: Vec<MachineConst>,
+}
+/// The stock knob box: `[knob_box]` of `sdk/decl`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KnobBoxToml {
+    /// Where the stock knob lights its pixels in a parameter cell (`DK_KNOB_BOX_*`, `DK_KNOB_PICTURE_W`).
     consts: Vec<MachineConst>,
 }
 /// A name a module may import: `[[import]]`, in the order of the runtime's table.
@@ -3113,6 +3123,23 @@ fn page_consts_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/ui/gen/knob_box.h`: the constants of `[knob_box] consts`, as an enum (no macro; a value is a name, not an address).
+fn knob_box_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/* {HEADER} */\n/* sdk/include/dk/ui/gen/knob_box.h -- the stock knob box in a parameter cell (finding 203 section 7), the one source of its numbers. */\n#ifndef DK_GEN_KNOB_BOX_H\n#define DK_GEN_KNOB_BOX_H\n\nenum {{\n"
+    );
+    let last = sdk.knob_box.consts.len().saturating_sub(1);
+    for (i, c) in sdk.knob_box.consts.iter().enumerate() {
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "    /** {d} */");
+        }
+        let comma = if i == last { "" } else { "," };
+        let _ = writeln!(s, "    {} = {}{comma}", c.name, c.value);
+    }
+    s.push_str("};\n\n#endif /* DK_GEN_KNOB_BOX_H */\n");
+    s
+}
+
 /// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
 fn input_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
@@ -3207,6 +3234,7 @@ pub fn render(
         (SERVICES_RS_OUT.to_string(), rust_services(&sdk)),
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
+        (C_KNOB_BOX_OUT.to_string(), knob_box_h(&sdk)),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
         (C_INPUT_CONSTS_OUT.to_string(), input_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),

@@ -53,7 +53,7 @@ void dk_column_row_draw(const dk_canvas *c, const dk_column_row_view *view,
             dk_scroll_text_draw(b, text, scroll);
             continue;
         }
-        n = dk_text_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
+        n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
         dk_text_fit(
             b, line, n,
             (int32_t)b
