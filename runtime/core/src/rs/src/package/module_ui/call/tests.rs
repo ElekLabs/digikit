@@ -389,7 +389,7 @@ fn a_table_on_a_two_byte_boundary_is_read() {
     let size = core::mem::size_of::<Query>();
     let mut bytes = std::vec![0u8; 3 * size + 4];
     let start = (0..4)
-        .find(|at| (bytes.as_ptr() as usize + at) % 4 == 2)
+        .find(|at| (bytes.as_ptr().addr() + at) % 4 == 2)
         .unwrap();
     for (i, q) in [
         Query::new(1, echo),

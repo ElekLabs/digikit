@@ -13,7 +13,7 @@
  * @param top pixels cut off the top edge
  * @param right pixels cut off the right edge
  * @param bottom pixels cut off the bottom edge
- * @return the inset box, borrowing `box`
+ * @return the inset box, valid only while `box` lives
  */
 static inline dk_sub_canvas dk_layout_inset(const dk_canvas *box, int32_t left, int32_t top,
                                             int32_t right, int32_t bottom)

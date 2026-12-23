@@ -165,6 +165,8 @@ fn relay(track: u32) -> (u32, u32) {
 fn a_claimed_track_is_consumed_at_the_builder_call_and_the_others_continue() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     stubs::DEVICE.store(with_tracks(), std::sync::atomic::Ordering::SeqCst);
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     file::dk_svc_start().expect("start");
     let open = |module: u32| {
         stubs::RUNNING.store(module, std::sync::atomic::Ordering::SeqCst);

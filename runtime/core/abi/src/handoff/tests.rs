@@ -5,6 +5,7 @@ fn a_new_cell_is_phase_zero_and_all_zero_bytes() {
     let h = Handoff::new();
     assert_eq!(h.phase(), 0);
     // SAFETY: the cell is one word; its bytes are read back as they are
+    // ast-grep-ignore: no-raw-device-address -- the bytes of a struct, read back: no address
     let bytes: [u8; 4] = unsafe { core::mem::transmute_copy(&h) };
     assert_eq!(bytes, [0; 4], "the cell is .bss");
 }

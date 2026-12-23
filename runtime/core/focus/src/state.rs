@@ -30,6 +30,7 @@ impl FocusState {
     /// `at` is null (refused) or valid for writes of `room` bytes.
     pub(crate) unsafe fn init<H: Host>(host: &H, at: *mut FocusState, view: *mut u8, room: u32) {
         if at.is_null() || !(at as usize).is_multiple_of(align_of::<FocusState>()) {
+            // ast-grep-ignore: no-raw-device-address -- the low word of a refused pointer, logged as a detail: no address is used
             host.refused("dk_focus bad ptr", at as usize as u32);
             return;
         }
@@ -54,6 +55,7 @@ impl FocusState {
         at: *mut FocusState,
     ) -> Option<(&'a mut Focus, *mut u8)> {
         if at.is_null() || !(at as usize).is_multiple_of(align_of::<FocusState>()) {
+            // ast-grep-ignore: no-raw-device-address -- the low word of a refused pointer, logged as a detail: no address is used
             host.refused("dk_focus bad ptr", at as usize as u32);
             return None;
         }
