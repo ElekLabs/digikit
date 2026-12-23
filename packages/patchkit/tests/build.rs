@@ -402,6 +402,7 @@ fn coldfire_rust_endian_conversions_return_without_recursive_helpers() {
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-endian-test-").unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let manifest = dir.path().join("Cargo.toml");
+    write_solo_lock(dir.path(), "cf-endian-proof");
     std::fs::write(
         &manifest,
         r#"
@@ -562,6 +563,10 @@ fn the_source_hash_of_a_crate_covers_the_sources_of_its_path_dependencies() {
     );
     write("svc/src/lib.rs", "pub fn f() {}\n");
     write(
+        "svc/Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"abi\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"svc\"\nversion = \"0.1.0\"\ndependencies = [\"abi\"]\n",
+    );
+    write(
         "abi/Cargo.toml",
         "[package]\nname = \"abi\"\nversion = \"0.1.0\"\n",
     );
@@ -613,6 +618,7 @@ fn rust_object_and_map_of(env: &Env, lib: &str) -> (String, Vec<u8>, String) {
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-canon-test-").unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let manifest = dir.path().join("Cargo.toml");
+    write_solo_lock(dir.path(), "cf-canon-proof");
     std::fs::write(
         &manifest,
         r#"
@@ -650,6 +656,7 @@ fn coldfire_rust_object_that_takes_the_address_of_an_empty_static_is_refused_wit
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-empty-test-").unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let manifest = dir.path().join("Cargo.toml");
+    write_solo_lock(dir.path(), "cf-empty-proof");
     std::fs::write(
         &manifest,
         "[package]\nname = \"cf-empty-proof\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[lib]\ncrate-type = [\"staticlib\"]\n[workspace]\n[profile.release]\npanic = \"abort\"\nopt-level = \"s\"\n",
@@ -770,4 +777,13 @@ pub extern "C" fn entry(x: u32) -> u32 {{
         map,
         map_of(crate_with("a", "bump", "SLOT_A", "SLOT_B", "SLOT_B"))
     );
+}
+
+/// The `Cargo.lock` of a crate with no dependencies, as a Rust object builds from it.
+fn write_solo_lock(dir: &std::path::Path, name: &str) {
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        format!("version = 4\n\n[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"),
+    )
+    .unwrap();
 }
