@@ -35,6 +35,10 @@ impl DeviceRecord for ResidentRecord {
         (slots(self).module_client)()
     }
 
+    unsafe fn module_get(&self, client: u32, key: *const u8, out: *mut u8, cap: u32) -> i32 {
+        (slots(self).module_get)(client, key, out, cap)
+    }
+
     unsafe fn module_put(&self, client: u32, key: *const u8, value: *const u8, len: u32) -> i32 {
         (slots(self).module_put)(client, key, value, len)
     }

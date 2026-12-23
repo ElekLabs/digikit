@@ -11,7 +11,7 @@ use crate::package::files;
 use crate::package::module_scope::ModuleScope;
 use crate::package::resident::platform::PLATFORM;
 use crate::package::resident::{dlog, store, store_writer};
-use crate::package::settings::{owner_of, settings};
+use crate::package::settings::settings;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::module::{Ctx, CTX_MAGIC};
@@ -19,8 +19,6 @@ use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::REC_CEIL;
 use dkrt_abi::REC_MAX;
-use dkrt_sdk::proto::E_SET_KEY;
-use dkrt_sdk::settings::KEY_MAX;
 use dkrt_sdk::*;
 
 const NO_CTX: Ctx = Ctx { magic: 0, rec: 0 };
@@ -212,23 +210,9 @@ pub unsafe extern "C" fn dk_settings_remove(s: *mut u8, key: *const u8) -> i32 {
     module_remove(client(s), key)
 }
 
-/// The value of a module's own key, as `dk_settings_get` gives it: the project's when it holds one, else the record's. The length (0 is valid), or `E_SET_NOKEY`,
-/// `E_SET_VALUE` (`cap` too small: nothing is written), `E_SET_KEY` (a handle of no loaded module, a bad key, or `out` null with `cap` above 0) or `E_SET_OFF`.
+/// The value of a module's own key, as `dk_settings_get` gives it: the length (0 is valid) or the store's refusal.
 pub(super) unsafe fn module_get(client: u32, key: *const u8, out: *mut u8, cap: u32) -> i32 {
-    let Some(owner) = owner_of(client) else {
-        return E_SET_KEY;
-    };
-    if key.is_null() || (out.is_null() && cap != 0) {
-        return E_SET_KEY;
-    }
-    let key = core::slice::from_raw_parts(key, dkrt_abi::mem::cstr_len(key, KEY_MAX + 1));
-    let mut none = [0u8; 0];
-    let out: &mut [u8] = if cap == 0 {
-        &mut none
-    } else {
-        core::slice::from_raw_parts_mut(out, cap as usize)
-    };
-    Refusal::status_of(settings().get(owner, key, out))
+    Refusal::status_of(settings().module_get(client, key, out, cap))
 }
 
 pub(super) unsafe fn module_put(client: u32, key: *const u8, value: *const u8, len: u32) -> i32 {

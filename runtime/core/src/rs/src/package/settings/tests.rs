@@ -105,6 +105,13 @@ impl DeviceRecord for Record<'_> {
     unsafe fn module_client(&self) -> i32 {
         3
     }
+    unsafe fn module_get(&self, client: u32, key: *const u8, _out: *mut u8, cap: u32) -> i32 {
+        self.calls.borrow_mut().push(std::format!(
+            "record.module_get {client} {} {cap}",
+            text(core::slice::from_raw_parts(key, 1))
+        ));
+        2
+    }
     unsafe fn module_put(&self, client: u32, key: *const u8, _value: *const u8, len: u32) -> i32 {
         self.calls.borrow_mut().push(std::format!(
             "record.module_put {client} {} {len}",
@@ -307,6 +314,8 @@ fn a_key_the_rules_refuse_is_refused_before_any_port_is_called() {
 #[test]
 fn the_modules_rule_is_the_resident_sequence_and_its_answer() {
     with(Project::Open, None, |s, calls| unsafe {
+        let mut out = [0u8; 4];
+        assert_eq!(s.module_get(1, b"k\0".as_ptr(), out.as_mut_ptr(), 4), Ok(2));
         assert_eq!(
             s.put_with_card_copy(1, b"k\0".as_ptr(), b"v".as_ptr(), 1),
             Err(Refusal::Store(E_SET_FULL))
@@ -314,7 +323,11 @@ fn the_modules_rule_is_the_resident_sequence_and_its_answer() {
         assert_eq!(s.remove_with_card_copy(1, b"k\0".as_ptr()), Ok(()));
         assert_eq!(
             *calls.borrow(),
-            ["record.module_put 1 k 1", "record.module_remove 1 k"]
+            [
+                "record.module_get 1 k 4",
+                "record.module_put 1 k 1",
+                "record.module_remove 1 k"
+            ]
         );
         assert_eq!(s.module_client(), 3);
         assert_eq!(s.capacity(), (8192, 40));

@@ -8,13 +8,13 @@
 //! - `get` answers with the value that applies: the project's, else the device's. `get_from` reads one scope.
 //! - `put` and `remove` name the scope. A project write with no project to hold it is `Refusal::NoProject`: it never falls back to the device, so a scope does not change
 //!   in silence. A service has no project scope (`Refusal::Scope`), and so does scope 0 (`Scope::from_code`).
+//! - A module's `dk_settings_get` is `module_get`: the resident core reads the handle's key, the project's value first, as `get` does for an owner.
 //! - A module's `dk_settings_put` and `dk_settings_remove` are a rule of their own: `put_with_card_copy` and `remove_with_card_copy` save to the project and remember the value
 //!   on the card, so that a new project starts with the last used values. The resident core runs that sequence (the record's room is asked first, then the project layer
 //!   takes the value, then the record), and this module calls it as it is.
 //!
 //! All calls run in the UI task.
 mod device_record;
-mod module_handle;
 mod project_layer;
 
 pub(crate) use device_record::ResidentRecord;
@@ -23,7 +23,6 @@ use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::proto::{E_SET_KEY, E_SET_NOKEY, E_SET_OFF};
 use dkrt_sdk::settings::KEY_MAX;
-pub(crate) use module_handle::owner_of;
 pub(crate) use project_layer::ProjectOverlay;
 
 /// The project layer: the values of the current project, filed under the module's id.
@@ -44,6 +43,8 @@ pub(crate) trait DeviceRecord {
     unsafe fn put(&self, key: &[u8], value: &[u8]) -> i32;
     /// The handle of the module that runs its `init` (`dk_settings_open`).
     unsafe fn module_client(&self) -> i32;
+    /// The module's read as the resident core runs it: the project layer's value, else the record's.
+    unsafe fn module_get(&self, client: u32, key: *const u8, out: *mut u8, cap: u32) -> i32;
     /// The module's write as the resident core runs it: the record is asked, the project layer takes the value, the record takes it.
     unsafe fn module_put(&self, client: u32, key: *const u8, value: *const u8, len: u32) -> i32;
     /// The module's remove, in the same order.
@@ -168,6 +169,17 @@ impl<P: ProjectLayer, D: DeviceRecord> Settings<P, D> {
             return Err(Refusal::NoProject);
         }
         done(status)
+    }
+
+    /// A module's `dk_settings_get`: the length, or the store's refusal. `key` is NUL-terminated, `out` has `cap` bytes.
+    pub(crate) unsafe fn module_get(
+        &self,
+        client: u32,
+        key: *const u8,
+        out: *mut u8,
+        cap: u32,
+    ) -> Result<u32, Refusal> {
+        Refusal::of_status(self.device.module_get(client, key, out, cap))
     }
 
     /// A module's `dk_settings_put`: the record is asked, then the project takes the value (when there is a project), then the record keeps it as the last used value. The
