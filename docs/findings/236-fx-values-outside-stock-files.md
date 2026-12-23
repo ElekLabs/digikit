@@ -54,3 +54,13 @@ Result per path is in the design section 9 table. Which of these the user reache
 Module machine knobs take Sound-array mirror indices 25 to 34 on DT2 (DN2: 40 saved slots) and are stock fields: the Sound saver `FUN_400db930` (table `0x40213640`) writes 77 `s16` at kit record `+0x1c`, raw, no range
 check; p-locks are stock lanes in the pattern record (80 lanes by index, at most `0x46` DT2 / `0x64` DN2; finding 200). We add no bytes there. The send amounts are the one exception: they live at Sound indices that stock does not save
 (finding 64) and are kept in the settings today, so they are not in any stock file either.
+
+## 6. Autosave and power-off **[D] static (second round)**
+
+- `Project::updateMirror` (`0x400435a0`, `Project` vtable slot 17, no direct caller) posts a BgWorker job (`FUN_40041b1c`, name string `Project::updateMirror`) with the container and a parts mask from the `ProjectDataChangeInfo`; the job calls `0x400df66c` over the changed parts into the arena container `0x4099d698`. Callers of `0x400df66c`: `0x40030c9c` (job "Write project MRAM", posted by the Brain constructor only when a new project was made at boot), `0x40041b1c` (the mirror update), `0x40043a30` (slot saves, including slot `0x80`) and the boot decode `0x400c0d90`. The kit saver therefore runs on every kit-data change, which is how today's `fx_array.save` hook keeps module values with stock edits.
+- The arena (`[0x4099d588, 0x41776c9c)`) reaches the card only through the power-fail writer `0x400efe74` (boot record `0x40000` / `0x48000`); the boot decodes it (`0x400c0d90` -> `0x400e1140`). The mirror slot `0x80` file (sector `0x50000`) is written at boot and at project reload (finding 40 section 2), not per edit. So stock keeps unsaved edits; rate and duration of the job **[O]** (check G4).
+- Both devices: the arena job and decode are the same shape on DN2 (`0x4002c694`, finding 40) **[O]** not read here.
+- Save timing for the power-cut window: the stock save serialises 129 kits (`0x400df66c`) into a cached slot image and then writes the card; the service's hook runs after it returns (design section 9, B). Duration of the card write **[O]**.
+- Reload kit loads from the mirror area (`0xae0200 + kit * 0x5800`, `0x40044536`; sole caller `0x400482f4`), in place; the loader writes only Fx[0] and 25..69.
+- Kit copy is a `memcpy` of the whole kit (finding 121 section 5), so row values follow copies.
+

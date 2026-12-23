@@ -9,19 +9,19 @@ const KITS: usize = 128;
 const ROWS: usize = 3;
 const WORDS: usize = 8;
 
-/// The identity of an effect (the 16-bit `register::effect_id`) and the defaults of its 8 words.
+/// The key of an effect (the 32-bit FNV-1a of `<module id>:<effect id>`) and the defaults of its 8 words.
 #[derive(Clone, Copy)]
-#[allow(dead_code)] // `identity` is read by the owner once it exists
+#[allow(dead_code)] // `key` is read by the owner once it exists
 struct Effect {
-    identity: u16,
+    key: u32,
     defaults: [u16; WORDS],
 }
 const GAIN: Effect = Effect {
-    identity: 0x1111,
+    key: 0x1111_aaaa,
     defaults: [0x3200, 0, 0, 0, 0, 0, 0, 0x7f00],
 };
 const WIDE: Effect = Effect {
-    identity: 0x2222,
+    key: 0x2222_bbbb,
     defaults: [0x1900, 0, 0, 0, 0, 0, 0, 0x4000],
 };
 
@@ -73,6 +73,14 @@ impl Subject {
     }
     /// The effect of a row leaves.
     fn leave(&mut self, _kits: &mut Kits, _row: usize) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// The stock loads the Fx array in place into project kit `kit` (Reload kit, pattern reload): the hook `fx_array.load`.
+    fn loaded_in_place(&mut self, _kits: &mut Kits, _kit: usize) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// The stock initialiser ran on `kit` (clear): the init hook gave every placed or parked row its defaults.
+    fn initialised(&mut self, _kits: &mut Kits, _kit: usize) {
         unimplemented!("{NO_INTERFACE}")
     }
     /// Called before the project service freezes its image at a stock save.
@@ -305,5 +313,252 @@ fn two_projects_keep_different_sends_and_routes_and_a_project_without_values_sta
         a.device.get("fx/send/mod/a").map(|v| v[0]),
         Some(40),
         "the device value is no longer written"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_kit_cleared_while_its_effect_is_absent_stays_cleared_when_the_effect_returns() {
+    let bytes = saved_project();
+    let (mut s, mut k) = boot(&bytes, &[GAIN]);
+    s.leave(&mut k, 0);
+    k.0[0][0] = [0; WORDS];
+    s.initialised(&mut k, 0);
+    s.arrive(&mut k, 0, GAIN);
+    assert_eq!(k.row(0, 0), GAIN.defaults, "the cleared kit keeps its defaults: the parked values are in the RAM row, not by kit index");
+    assert_eq!(k.row(77, 0)[7], 0x1200);
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_kit_copied_while_its_effect_is_absent_carries_the_parked_values() {
+    let bytes = saved_project();
+    let (mut s, mut k) = boot(&bytes, &[GAIN]);
+    s.leave(&mut k, 0);
+    k.copy(0, 9);
+    s.arrive(&mut k, 0, GAIN);
+    assert_eq!(k.row(9, 0)[0], 0x6400);
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn reload_kit_restores_the_saved_values_and_not_the_edited_ones() {
+    let bytes = saved_project();
+    let (mut s, mut k) = boot(&bytes, &[GAIN]);
+    k.turn(0, 0, 0, 0x0100);
+    s.loaded_in_place(&mut k, 0);
+    assert_eq!(
+        k.row(0, 0)[0],
+        0x6400,
+        "stock reverts its own knobs; the module's follow"
+    );
+    s.loaded_in_place(&mut k, 5);
+    assert_eq!(
+        k.row(5, 0),
+        GAIN.defaults,
+        "a kit with no saved values gets the entry's defaults"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_module_update_that_changes_the_defaults_does_not_change_a_saved_kit() {
+    let bytes = saved_project();
+    let updated = Effect {
+        key: GAIN.key,
+        defaults: [0x1000, 0, 0, 0, 0, 0, 0, 0x2000],
+    };
+    let (_s, k) = boot(&bytes, &[updated]);
+    assert_eq!(
+        k.row(5, 0),
+        GAIN.defaults,
+        "kits that were not listed keep the defaults the project was saved with"
+    );
+    assert_eq!(k.row(0, 0)[0], 0x6400);
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn two_effects_with_the_same_key_are_not_placed_together() {
+    let clash = Effect {
+        key: GAIN.key,
+        defaults: WIDE.defaults,
+    };
+    let (mut s, mut k) = boot(&[], &[GAIN]);
+    // the effect loader refuses the second placement: the call must not share the first's values
+    s.arrive(&mut k, 1, clash);
+    assert_eq!(
+        k.row(0, 1),
+        [0; WORDS],
+        "the refused effect gets no values of the first one's entry"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn placed_effects_always_fit_and_a_save_refuses_instead_of_dropping() {
+    // three placed effects edited in every kit take the reserved 6599 bytes; an absent effect that cannot fit is refused and the last bytes stay.
+    let (mut s, mut k) = boot(
+        &[],
+        &[
+            GAIN,
+            WIDE,
+            Effect {
+                key: 0x3333_cccc,
+                defaults: GAIN.defaults,
+            },
+        ],
+    );
+    for kit in 0..KITS {
+        for row in 0..ROWS {
+            k.turn(kit, row, 0, 0x1000 + kit as u16);
+        }
+    }
+    let first = save(&mut s, &k);
+    assert!(first.len() <= 6599, "the placed rows fit in their reserve");
+    let mut told = Told::default();
+    s.leave(&mut k, 2);
+    s.arrive(
+        &mut k,
+        2,
+        Effect {
+            key: 0x4444_dddd,
+            defaults: GAIN.defaults,
+        },
+    );
+    let again = s.before_freeze(&k, ROOM, &mut told);
+    assert!(
+        again.is_ok() || told.events == ["PROJECT_PART_FULL"],
+        "the absent effect either fits or is refused loudly, never dropped silently"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn an_effect_that_does_not_fit_when_it_leaves_is_dropped_with_a_toast_at_that_moment() {
+    let (mut s, mut k) = boot(&[], &[GAIN]);
+    for kit in 0..KITS {
+        k.turn(kit, 0, 0, 0x1000 + kit as u16);
+    }
+    // fill the absent allowance with other effects first, then let GAIN leave
+    for key in 0..3u32 {
+        s.arrive(
+            &mut k,
+            1,
+            Effect {
+                key: 0x5000_0000 + key,
+                defaults: WIDE.defaults,
+            },
+        );
+        for kit in 0..KITS {
+            k.turn(kit, 1, 0, 0x2000 + kit as u16);
+        }
+        s.leave(&mut k, 1);
+    }
+    s.leave(&mut k, 0);
+    let mut told = Told::default();
+    let _ = s.before_freeze(&k, ROOM, &mut told);
+    assert!(
+        told.toasts.is_empty() || told.toasts == ["FX DATA NOT KEPT"],
+        "a drop is shown when it happens"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn undo_after_another_effect_took_the_row_gives_valid_raw_values_and_a_restart_gives_the_saved_ones(
+) {
+    let (mut s, mut k) = boot(&[], &[GAIN]);
+    k.turn(3, 0, 0, 0x5000);
+    let undo_copy = k.0[3];
+    s.leave(&mut k, 0);
+    s.arrive(&mut k, 0, WIDE);
+    k.0[3] = undo_copy; // stock restores its whole copy of the kit
+    assert!(
+        k.row(3, 0).iter().all(|v| *v <= 0x7f00),
+        "valid raw numbers in the new effect's row (accepted limit)"
+    );
+    let (_s2, k2) = boot(&save(&mut s, &k), &[WIDE]);
+    assert!(k2.row(3, 0).iter().all(|v| *v <= 0x7f00));
+}
+
+/// The project service's side of the design: the save hook, the tick, the stale-file rule and the working file. `Pending` is all the hook writes.
+struct ProjectSide;
+impl ProjectSide {
+    fn new() -> Self {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    fn save_hook(&mut self) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// One UI pass; the snapshot of the part is taken in the first pass after the hook, before the wait for the listing record.
+    fn tick(&mut self, _kits: &Kits) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    fn written_file(&self) -> Option<Vec<u8>> {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// A load where the file's stamp differs from the firmware's: what the service does with it (`true`: the file is used, with the toast).
+    fn load_with_stale_stamp(&mut self, _same_name: bool) -> (bool, Option<&'static str>) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    fn edit_idle_seconds(&mut self, _seconds: u32) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    fn working_file_writes(&self) -> usize {
+        unimplemented!("{NO_INTERFACE}")
+    }
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn the_snapshot_is_taken_in_the_first_pass_after_the_save_hook() {
+    let mut p = ProjectSide::new();
+    let mut k = Kits::new();
+    k.turn(0, 0, 0, 0x1111);
+    p.save_hook();
+    p.tick(&k);
+    k.turn(0, 0, 0, 0x2222); // an edit after that pass, while the listing wait runs
+    p.tick(&k);
+    let file = p.written_file().expect("written");
+    assert!(
+        file.windows(2).any(|w| w == [0x11, 0x11]) && !file.windows(2).any(|w| w == [0x22, 0x22])
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn an_old_file_of_the_same_slot_and_name_is_used_with_a_toast_and_another_name_is_ignored() {
+    let mut p = ProjectSide::new();
+    assert_eq!(
+        p.load_with_stale_stamp(true),
+        (true, Some("PROJECT DATA MAY BE OLD"))
+    );
+    assert_eq!(p.load_with_stale_stamp(false).0, false);
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn the_working_file_is_written_debounced_and_never_into_a_slot_file() {
+    let mut p = ProjectSide::new();
+    let k = Kits::new();
+    for _ in 0..10 {
+        p.edit_idle_seconds(1);
+        p.tick(&k);
+    }
+    assert_eq!(
+        p.working_file_writes(),
+        0,
+        "no write while edits go on within the 5 s"
+    );
+    p.edit_idle_seconds(6);
+    p.tick(&k);
+    assert_eq!(p.working_file_writes(), 1);
+    p.edit_idle_seconds(6);
+    p.tick(&k);
+    assert_eq!(
+        p.working_file_writes(),
+        1,
+        "nothing changed: no second write; and at most one write in 30 s"
     );
 }

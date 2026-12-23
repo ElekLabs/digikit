@@ -198,98 +198,113 @@ Device tests wait on LOADED and SAVED, not on fixed times.
 
 ## 9. Module fx data in the `.dkp` (design, nothing built)
 
-Status: design for review. Facts: [finding 236](../findings/236-fx-values-outside-stock-files.md) (marks there). Decision (Em): no digikit data in Elektron's project or kit files, not even in spare bytes. All
-module fx data goes to the project's `.dkp`: knob values for each kit, the effect identity, send amounts (16 for each effect) and routes. Owners: **fx owns which values**; **the project service owns when and where and treats the bytes as opaque.**
+Status: design for review, second round. Facts: [finding 236](../findings/236-fx-values-outside-stock-files.md) (marks there). Decision (Em): no digikit data in Elektron's project or kit files, not even in spare bytes. All module fx data goes to the project's `.dkp`: knob values for each kit, the effect identity, send amounts (16 for each effect) and routes. Owners: **fx owns which values**; **the project service owns when and where and treats the bytes as opaque.**
 
 ### What a save writes, before and after
 
 | | Before | After |
 | --- | --- | --- |
-| Kit (and project) file | 28 spare halfwords at `+0x60` of each kit's Fx record: 24 values and 3 effect IDs (hook `fx_array.save`) | The stock bytes only. The spare halfwords are not written; old ones stay as they are (no reader, never cleared by us). |
-| `.dkp` | Module list and module settings | Plus one record part of fx: the values of each kit that differs from the defaults, by effect identity; plus the sends and routes (part 2) |
-| Device record | `fx/send/<id>`, `fx/route/<id>`, shared by all projects | Starting point only for a project that holds no value |
+| Kit (and project) file | 28 spare halfwords at `+0x60` of each kit's Fx record: 24 values and 3 effect IDs (hook `fx_array.save`) | The stock bytes only. The spare halfwords are not written; old ones stay (no reader, never cleared by us). |
+| `.dkp` | Module list and module settings | Plus one record part of fx: for each effect identity its defaults and the kits that differ from them; plus sends and routes (part 2) |
+| Device record | `fx/send/<id>`, `fx/route/<id>`, shared by all projects | Starting point only for a project that holds no value of its own |
 
-User gains: a stock project or kit file is never touched by us; values follow the effect (swap an effect out and in, the values return); they come back after a restart and at power-on without the race of finding 235; sends and routes
-differ between projects. User loses: a kit saved with Save Kit or sent by SysEx no longer carries module values (only the project does); a kit loaded from the library or another project gets defaults for the module effects; values in the stock spare
-bytes of old kit files are not imported (clean break); the `.dkp` has a room limit (below).
+User gains: a stock project or kit file is never touched by us; values follow the effect (swap it out and in, the values return); they survive a restart and power-on; sends and routes differ between projects. User loses: Save Kit and SysEx no longer carry module values (only the project does); a kit loaded from the library or another project gets defaults for the module effects; values in stock spare bytes of old files are not imported (clean break); the `.dkp` has a room limit.
 
 ### Two parts
 
-**Part 1 (ours, from main, independent of plan 2b): the record-part interface and the knob values.** Hooks `fx_array.load` and `fx_array.save`, their assembler, port entries (`cf.page.site.fx_array.load`/`.save`, `cf.page.hook.*`) and the device facts `store_off`,
-`store_halfwords` and the ID offsets go. The init hook stays (a new, cleared or copied kit gets the defaults). The mark (`0x46a7`) goes: install writes all kits, so no kit is unknown. DT2 moves the 24th value from Fx[24] to Fx[70] (finding 236 section 1:
-`value_indices` 1 to 23 and 70); DN2 stays at 70 to 93.
+**Part 1 (ours, from main, independent of plan 2b): the record part and the knob values.** Hooks `fx_array.save` and its assembler, port entry and device facts (`store_off`, `store_halfwords`, ID offsets) go. The init hook stays. The mark (`0x46a7`) goes. DT2 moves the 24th value from Fx[24] to Fx[70] (finding 236 section 1: `value_indices` 1 to 23 and 70); DN2 stays at 70 to 93. The loader hook `fx_array.load` is **kept with a new job** (Reload kit, below), not deleted.
 
-**Part 2 (later, after plan 2b-2): sends and routes in project scope.** Small keyed values through `settings.put(Scope::Project, owner, key, value)` (plan 4.9). The owner is `~fx`, the keys `~fx/send/<module id>` and `~fx/route/<module id>`:
-**planned, not existing** (today `module_key` in `runtime/core/sdk/src/settings.rs` refuses a `/` in a key part; 2b-2 changes that for `~` owners only and refuses module ids that start with `~`). A module never owns these keys. The device keys keep
-their names; fx only names the owner. Whether a service may save at project scope waits for Em's answer **[O]**. Part 1 does not edit `route_change.rs` or `sends/amounts.rs`.
+**Part 2 (later, after plan 2b-2): sends and routes in project scope.** Small keyed values through `settings.put(Scope::Project, owner, key, value)`. Owner `~fx`, keys `~fx/send/<module id>` and `~fx/route/<module id>`: **planned, not existing** (today `module_key` in `runtime/core/sdk/src/settings.rs` refuses a `/` in a key part; 2b-2 changes that for `~` owners and refuses module ids that start with `~`). A module never owns these keys. The device keys keep their names. Letting a service save at project scope waits for Em's answer **[O]**. A project that holds no value reads the device value; the first change in a project writes that project only and the device value is no longer written (it stays as it was at that moment). `installed` handles a route that differs between projects itself (fx knows which effects it touches and requests the route change); the module reload rule of section 1 stays. Part 1 does not edit `route_change.rs` or `sends/amounts.rs`.
 
 ### The record-part interface (the project service owns it)
 
+The project service already holds the image in RAM (live and frozen, 16 KiB each, bss 38052 bytes, section 8 item 2). **fx keeps no second copy of the data of absent effects: it reads and replaces its part in the live image.** Services are `no_std` without a heap, so there is no `Vec`: the interface hands out windows.
+
 ```rust
-/// One part of the .dkp that a service fills. The bytes are opaque to the project service.
+/// fx's part (tag 3) of the live image, as the project service lends it. The bytes are opaque to the service.
+trait PartEdit {
+    fn bytes(&self) -> &[u8];
+    /// Replace `remove` bytes at `at` by a window of `insert` bytes (memmove inside the live image); fx fills the window in place.
+    /// `Err(Full)` when the image cannot take it; nothing changes.
+    fn splice(&mut self, at: usize, remove: usize, insert: usize) -> Result<&mut [u8], Full>;
+}
 trait RecordPart {
-    /// Called before the image is frozen for a stock save, outside the project owner, so the part may call back in.
-    /// Returns the part's bytes, or `Full` when the part cannot say what it holds in the room it was given.
-    fn before_freeze(&mut self, room: usize, out: &mut Vec<u8>) -> Result<(), Full>;
-    /// A project image was installed (load, restart, power-on once the service attaches, clear, new project): the part's bytes, empty when the image has none.
-    fn installed(&mut self, bytes: &[u8]);
+    /// At the first pass after a stock save, before anything waits, outside the project owner (fx may call back in): bring the part up to date with the kits.
+    fn before_freeze(&mut self, part: &mut dyn PartEdit) -> Result<(), Full>;
+    /// A project image was installed (load, restart, power-on once the service attaches, clear, new project). Idempotent.
+    fn installed(&mut self, part: &dyn PartEdit);
 }
 ```
 
-- The part has a tag (3) and a version byte inside its bytes; an unknown tag or version is kept as it is and handed back unchanged (a newer `.dkp` is not damaged by an older build).
-- One room limit and one refusal: the `.dkp` is 16 KiB with the module list and the module settings, and later the `~b` key rebinds (no size figure yet; leave room). When the parts do not fit, `before_freeze` returns `Full`, the save writes nothing
-  new for that part and keeps the part's last bytes, logs one `PROJECT_PART_FULL` event (slot, part tag, bytes wanted, bytes free) and shows one toast (`FX DATA FULL`). Settings passes the refusal through unchanged (the same code for a keyed value and for a part). Never silent.
-- `installed` is idempotent: the same bytes twice give the same state. `before_freeze` repeated gives the same bytes when nothing changed. A failure leaves the state as it was.
-- Part 2: `installed` is also where fx handles a route that differs between projects (it knows which effects it affects and requests the route change itself); the module reload rule of section 1 stays as it is.
+- Memory: no bss for fx (the table of the first design is gone), no heap; stack of `before_freeze` is the entry being written (a few dozen bytes: the merge walks the part and the three placed rows, writes through the window). Cost in time: one memmove of at most the part (11 KiB) for each placed effect at a freeze.
+- Unknown tag or version in the part is kept as it is and not touched.
+- One room limit and one refusal (`Full`), passed through Settings unchanged. A refusal logs one `PROJECT_PART_FULL` (slot, tag, bytes wanted, bytes free) and shows one toast; the part keeps its last bytes. Never silent, and no dropping at a save.
+- Repeating `installed`, `before_freeze` or an arrival changes nothing.
 
-### What fx keeps
+### Identity and entries
 
-- **Effect identity** is the 16-bit `register::effect_id` (finding 61). Values are kept by identity, not by row. The identity is inside the record part with its values, so part 1 does not depend on 2b.
-- **The table** (fx memory, parsed from the bytes at `installed`): for each identity, the kits that differ from the defaults and 8 halfwords for each (7 knobs and MIX, raw 0 to 0x7f00). Format of the part: `u8 version | u8 count | count x (u16 identity | u16 last_placed | u8 n | n x (u8 kit | 8 x u16))` big-endian. Kit index 0 to 127.
-- **RAM rows hold the values of the effects that are placed; the table holds the others.** One rule, one owner (`Knobs`/a new `KitValues`):
-  1. *Install* (`installed`, and again when the service attaches after the project is current): parse the table; for each row with an effect, write its stored values (else its defaults) into all 128 kits (and the scratch kit 128, never saved). A row with no effect is not written.
-  2. *An effect arrives in a row* (load, reload, or install): the stored values of its identity, else the defaults, into all 128 kits. Idempotent: the same arrival twice writes the same bytes.
-  3. *An effect leaves a row*: its values (kits that differ from the defaults) fold into the table under its identity before the row is reused. The next effect in the row arrives by rule 2. So swap A for B, save, swap back: A's values return.
-  4. *Before freeze*: the bytes are the table plus the placed rows' values (kits that differ from the defaults), by identity. An effect that is absent is saved again unchanged; the project can be opened, saved, and the effect put back without loss.
-  5. Never an address in the bytes: kits are named by index.
-- Defaults come from the effect record (`fxp_defs`). A kit equal to the defaults is not stored.
+- **Key:** the full 32-bit FNV-1a of `<module id>:<effect id>` (finding 61 used 16 bits). A project holds at most 16 entries: the chance of a clash is below 4 in 10^8 for the whole project, against about 0.2% with 16 bits. The packer refuses two effects of one module with the same key; the effect loader refuses placing an effect whose key equals a placed row's (a visible load error, never shared values). One effect cannot sit in two rows: the runtime loads a module file once (`E_LOADED`), and two effects of one module have two keys.
+- **Entry:** `u32 key | u16 last_placed | u8 n | 8 x u16 defaults | n x (u8 kit | 8 x u16)`, big-endian; part = `u8 version | u8 count | entries` sorted by key. The entry holds the effect's **defaults at save time**: a kit that is not listed has them, so a module update that changes its defaults does not change the sound of a saved project. A kit is listed only when it differs from the stored defaults. A fresh entry takes the module's current defaults. Arrival with other defaults than the stored ones: the stored ones stay for the saved kits; "default" in the UI is the module's current one.
 
-### Worst case against the 16 KiB
+### What holds the values
 
-Header 42 bytes. One effect, all 128 kits changed: 128 x (1 + 16) + 5 = 2181 bytes. Fx has three rows, so three placed effects take 6.4 KiB; each absent effect kept adds up to 2.2 KiB. The module list takes 7 + id + 4 per module (about 40) and
-the module data of other services whatever they hold. Sends and routes (part 2): about 50 bytes for each effect (key about 30, 16 amounts, route). Honest worst case: the space left after the module list and settings (assume 4 KiB) is about 11.5 KiB,
-that is five effects changed in every kit; the typical project (a few kits turned) uses under 200 bytes for an effect. Proposal, for Em to decide: keep at most 12 identities, and a budget of 6 KiB for the part (three fully edited effects, or about 30
-effects with ten turned kits each). When the budget or the room runs out, fx drops by one rule: first the entries that equal the defaults (free), then the effect that was placed longest ago (`last_placed`, a counter that grows at each save); the drop shows one toast
-(`FX DATA DROPPED: <NAME>`) and a `PROJECT_PART_FULL` event naming the identity. fx memory for the table is the budget (6 KiB of bss) **[O]**: the device-memory cost is for Em's size rule.
+- **RAM rows hold the values of the effect in the row, placed or parked** (Em's rule: values of an absent effect stay in the RAM row of its last place). fx keeps one identity for each row (6 bytes). The part holds every other effect and, at a freeze, the rows too.
+  1. *Install*: for each row with a placed effect, its stored values (else defaults) into all 128 kits and the scratch kit 128 (never saved). A row without an effect keeps what it holds.
+  2. *Arrival in a row*: same identity as the row's: keep the RAM values. Another identity: first fold the row's values into the part under the old identity, then the stored values of the arriving identity (else defaults) into all kits. Fold fails with `Full` (absent allowance below): the values are dropped with the toast `FX DATA NOT KEPT: <NAME>` at that moment, never at a save.
+  3. *Before freeze*: every row's values (placed or parked) are written into the part by identity (splice of that entry), snapshot at the first tick pass after the save hook, before the listing wait (see B).
+- **Clear, copy, paste with the effect absent** follow the RAM row: a cleared kit stays cleared (init hook), a copied kit carries the parked values (a kit copy is a `memcpy` of the whole kit, finding 121 section 5). Only effects that are not in any row (second and later absent ones) are by kit index in the part: for them clear and copy while absent do not follow (accepted limit: rare, the effect is not on the card, and the part cannot see kit operations).
+- **Undo** restores the whole kit object from stock's copy: after another effect took the row, the restored words are the previous effect's values in the new effect's row. Accepted limit: the values are valid raw numbers (stock range 0 to 0x7f00, clamped at arrival) and the next arrival or a restart gives the saved ones; a hook cannot tell whose values an undo copy holds.
+- **Reload kit** (stock reverts a kit to the state of the temporary save, `0x40044536` loads in place from sector `0xae0200 + kit * 0x5800`): the loader hook `fx_array.load` stays with a new rule: when stock loads the Fx array in place into project kit `k` (index from the array address, the kit base and stride), the kit gets the saved values of `k` from the live part (else the entry's defaults). No image or an array outside the project (a fresh kit made by Load Kit, a local kit): nothing, the init hook has given defaults. During a project decode (load, reload project, power-on) the hook writes values of the image that is current (the old project's, or none) and the install that follows at `LOADED` writes all 128 kits again, so the decode is harmless; an import of a kit into a project kit (`0x400e1528`) restores that kit's values, not defaults: accepted limit. Pattern reload goes through the same function (sole caller `0x400482f4`) and so through the same rule **[O: caller not read]**.
 
-### Stock paths that rebuild a kit (DT2 1.17 / DN2 1.12, read statically; none run)
+### Unsaved edits at power-off
 
-"Init" means the stock initialiser runs first (our init hook gives defaults); "in place" means the loader writes the existing object and does not touch our halfwords (finding 236 section 1).
+Facts (finding 236 section 6): stock keeps unsaved edits across power-off: `Project::updateMirror` (`0x400435a0`, vtable slot 17) posts a BgWorker job `FUN_40041b1c` on each project data change that serialises the changed parts (mask from `ProjectDataChangeInfo`) with `0x400df66c` into the arena container `0x4099d698`; the arena is written to the boot record sectors `0x40000`/`0x48000` only by the power-fail path (`0x400efe74`); boot decodes it (`0x400c0d90`). Edits are in RAM only until power-fail: no card write per edit, no UI stall (BgWorker). The mirror slot `0x80` file on the card (sector `0x50000`) is written by `saveProjectToMmc(tempProject)` at boot and at project reload, not per edit. Today's `fx_array.save` hook rides these serialisations, so module fx values survive power-off with the stock edits. With the values only in the `.dkp`, after a power cycle with unsaved edits stock knobs come back but module fx values and module settings go back to the last real save (and a module setting written since then survives only as the device's "last used" record value for keys the project does not hold). Stamp: edits do not change the stock stamp, so the `.dkp` still loads (no mismatch).
+
+Evaluate (A): a **separate working file** `projects/live.dkp` (never a slot's file, so a 0x80 save never touches a slot's `.dkp`; New saves only 0x80). Header: the mirror's stamp and the source slot. Written by the service itself, debounced, because stock gives no write moment: at most one write 5 s after the last change and at most one per 30 s, only while the image or the fx values changed (fx raises a change counter in its tick). Read only at the start when the power-on project is the mirror (the slot byte names a slot whose stamp equals the live file's stamp and the working file's source slot and stamp match); a real save of a slot deletes it; never copied into a slot except by a real save. Covers module settings too. Cost: at most 2 writes per minute of 1 to 16 KiB while editing, none idle (card writes: one `dk_files_create` job each, the existing writer; no UI stall, jobs run on the I/O task); the rules that change: "write only after a successful save, never slot 0x80" gains the one exception `live.dkp` (it is not a slot file), the load rule gains "the working file wins when it matches the power-on state", the invariants in section 7 gain "a working file never replaces a slot file". The values are up to 30 s older than the stock arena (stock serialises at once). **Recommendation: build it with the record part (the part is already one call); if Em prefers not to, say plainly in the manual that module fx values and module settings are saved with Save only.** [O] the arena's job rate and duration are not measured.
+
+### Power off soon after a save (B)
+
+From the code: the stock save (`0x40043a30`) serialises the 129 kits into a cached slot image and writes the card (seconds; not measured); the stamp is written into the header before the write. The save exit hook then runs, the next tick sees it, and waits up to 2 s for the listing record of the slot (section 3), then lists the store, reads, writes the `.dkp`: typically some 100 ms to 2 s, a store busy for up to 30 s. A power cut in that window leaves the old `.dkp` whose stamp no longer matches: today ALL digikit data of the project is ignored (the `.dkp` rule), and the module fx values, which were in the stock file, survived. Options: (1) write the `.dkp` before the stock file with both stamps: the new stamp does not exist before the save (stock makes it), and a hook before the write would have to predict it: no. (2) Keep the previous `.dkp` usable: **recommended**: at a stamp mismatch where the file's slot and name equal the firmware's record, use the file and toast `PROJECT DATA MAY BE OLD` once; ignore it for another name (a deleted or overwritten slot). The wrong case is a project deleted and recreated under the same name in the same slot by stock, which gets the old digikit data back with the toast; stock has no delete hook (section 3). (3) Write a short "intent" file before the save: needs a hook before the stock write; not worth it. Recommend (2), plus shrinking the window: the freeze (the values snapshot) is taken at the first tick pass after the save hook, before the 2 s wait, and the write follows.
+
+### Snapshot moment (C)
+
+The hook only writes `Pending` (section 3), so the snapshot is taken at the first tick pass after the save exit (a UI pass, milliseconds), not after the 2 s wait. Edits made while stock wrote the card (seconds) are in the `.dkp` and not in the stock file; fx values changed in that gap differ by those edits only. Running fx code inside the hook (BgWorker thread) is not proposed.
+
+### Room (D)
+
+What sets 16 KiB: `format::AREA = 16384`, the `used` field and the one `FileBuffer`; each KiB more costs 3 KiB of bss (live image, frozen image, buffer) and one more KiB written at every save; the sector size of the store limits the write time (not measured **[O]**). Placed effects must always fit: reserve `2 + 3 x 2199 = 6599` bytes for the three rows inside the image (accounting: the other sections may use at most `16384 - 42 - 6599 = 9743` bytes, a limit that refuses a settings `put` or a module list with the existing codes); the part's absent entries use only what is left of the 11 KiB budget for the part (`11264 - 6599` = about 4.6 KiB: two absent effects edited in every kit, or about 25 absent effects with ten edited kits each). An effect that leaves when its fold does not fit loses its values with a toast (above); a save never drops, it refuses and keeps the last bytes.
+
+Worst case numbers: one effect with all 128 kits edited is `4 + 2 + 1 + 16 + 128 x 17 = 2199` bytes (23 bytes of key, stamp, count and defaults plus 128 x 17). Three rows: 6599 with the part header (the 6 KiB proposed first was wrong: 3 x 2181 = 6543 already exceeds it). A typical project (a few kits turned) uses under 300 bytes for an effect. Limits proposed, for Em: 16 entries, 11 KiB for the part, reserve for the rows as above.
+
+### Stock paths that rebuild a kit
+
+"Init" = the stock initialiser runs first (our init hook gives defaults); "in place" = the loader writes the existing object and does not touch our halfwords.
 
 | Path | Stock does | Our values | What we do |
 | --- | --- | --- | --- |
-| Pattern or kit copy, paste, undo (RAM copy of the kit object) | copies the object (`KitCopy` ctor: init, then copy) | follow the copy | nothing (needs the emulator check of the mirror, finding 236 section 2) |
-| Clear kit / clear pattern kit (`0x4008d5c6`, "CLEAR INIT") | init | defaults | nothing |
-| New project (`0x400e6052`) | init of kit 0 only; the other kits are the project object's own bytes | kit 0 defaults; **kits 1 to 127 unknown** | install runs at the slot change and writes all 128 kits (rule 1); check the order against the setter **[O]** |
-| Load project, restart, power-on | project decode `0x400df95a` inits and loads each kit | defaults after decode, then our install writes the stored values | install on `LOADED`; at power-on the decode ran before the service attached, so `installed` writes when the service attaches **[O]** (finding 235) |
-| Reload kit from the mirror area (`0x40044536`) | loads in place | **the edited values stay** (stock restores the saved kit); wrong against stock semantics | restore the kit from the table image of the last install/save: needs a kit-reload exit hook, or accept; **open, Em decides** |
-| Reload pattern / reload project | via the above, or a project decode | as the rows above | as above |
-| Temporary save and its reload (mirror slot `0x80`, autosave `0x40030c9c`) | saves with the stock saver; the reload decodes the project | defaults after decode, then install (the `.dkp` is the source) | none; values newer than the last stock save are lost as the stock values are |
-| Load Kit from the library or +Drive (`KitLibrary::vfunc_7`, `0x400dfdaa`) | init, then load into the fresh kit | defaults (the kit file holds no digikit data) | none (the loss named above) |
-| Import a pattern or kit from another project (`0x400e1528`, `0x400488c8`, `0x400484dc`) | load into a fresh or local kit | defaults for a fresh kit; a local kit copied in place carries the values of its source | none |
-| SysEx receive | the kit container loader | as Load Kit | none |
-| The two cached slot images (finding 230) | reused without clearing | none of ours is in them | nothing to clear |
+| Pattern or kit copy, paste (`memcpy` of the kit) | RAM copy | follow the copy (row values, placed or parked) | nothing |
+| Undo | restores stock's copy of the kit | the copy's row words (limit above) | nothing |
+| Clear kit (`0x4008d5c6`, init) | init | defaults | nothing |
+| New project (`0x400e6052`) | init of kit 0 only | kit 0 defaults; kits 1 to 127: unknown | install writes all 128 kits at the slot change; order against the setter: check G2 |
+| Load project, restart, power-on | decode: init and load of each kit | defaults, then our install writes the stored values | install at `LOADED`; at power-on the decode ran before the service attached, so `installed` writes on attach: check G3 |
+| Reload kit, reload pattern | in place from the mirror area | the saved values of that kit (loader hook rule) | hook `fx_array.load` |
+| Temporary save and its reload (mirror `0x80`) | stock saver; reload decodes the project | defaults, then install | none |
+| Load Kit from library or +Drive, SysEx receive | init, then load into the fresh kit | defaults | none |
+| Import a pattern or kit from another project | load into a fresh or local kit; in place into a project kit (`0x400e1528`) | defaults for a fresh kit; the old kit's saved values for an in-place import | accepted limit |
+| The two cached slot images (finding 230) | reused without clearing | nothing of ours is in them | nothing to clear |
 
-### Power cut and the two files
+### Checks that must run before any code (named, not run)
 
-The stock project is saved from RAM when the save runs (`0x400df66c` over the 129 kits); the service's save hook runs after it returns and the freeze comes at its next tick (up to 2 s later), so an edit between the two reaches the `.dkp` and not the stock file: both are
-consistent for the stock data, and the `.dkp` holds the later digikit values. A power cut between the stock write and the `.dkp` write leaves a new stock file and the old `.dkp`; its stamp differs, so the whole `.dkp` is ignored at the next load (section 5, "Stamp different") and module
-fx data returns as defaults, with the toast `PROJECT DATA IGNORED`. That is the existing rule for all digikit data and gains no new case. **[O]** the 2 s window and the cut are not measured.
+All in `dk:dev` link mode (`--dsp link`), DT2 1.17 and DN2 1.12:
+- **G1 Kit mirror and undo.** Poke Fx[1] (DT2) / Fx[70] (DN2) of kit 5 and of the live kit, then do Reload kit, a pattern copy and Undo with `--keys`; read both halfwords and the SRAM mirror (`0x80003c42` DT2) after each step. Settles: does a write bypassing `ArrayValueWithMirror` get reverted, copied, or flagged.
+- **G2 New project.** Poke a marker into Fx[1] of kits 0 to 127, make a New project, read all 128 kits' halfwords and watch the writes (write watch on kit 5's array) to see init against the setter call: settles kits 1 to 127.
+- **G3 Power-on order.** Boot a card with a saved project and a `.dkp` that holds a marker value and log the first install and the first tick of `Knobs`: whether decode, attach and arrival come in the order assumed. Needs a booted saved project (the emulator rig boots the stock project, finding 235): device or a boot-from-arena run.
+- **G4 Autosave.** Edit a kit, read the arena container (`0x4099d698`) after one second with no save: settles that `updateMirror` keeps it current and how long the job takes (log the job's start and end).
 
 ### Open points
 
-1. The kit-reload row above (keep edited values or restore the saved ones with an exit hook on `0x40044536` / `0x400446c2`).
-2. The budget and the identity limit (numbers above).
-3. The emulator check of the kit mirror and of the order of install against the stock initialiser at New project and power-on.
+1. The working file `live.dkp` (build or not), and the stale-but-same-name rule (B).
+2. The room reservation and the 16-entry limit.
+3. Checks G1 to G4.
 4. Port anchors for kit 0 and the stride (`cf.project.value.kit0_off`, `cf.project.value.kit_stride`); DN2 kit 0 `0xef3750` is read, not checked.
 5. Whether a service may save at project scope (2b-2) for part 2.
