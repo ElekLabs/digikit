@@ -182,6 +182,7 @@ fn capture_state(d: &Driven, core: &FakeCore) -> CaptureReply {
 
 #[test]
 fn the_commands_of_the_row_start_and_end_a_capture_that_the_query_reports() {
+    let _lock = locked();
     let core = core_with_the_table();
     let d = <Driven as Driver>::start(&core);
     d.with_instance(|s| declare(s, 1, [1, 2], "hint"));
@@ -284,6 +285,7 @@ fn press(d: &Driven, key: u32) {
 
 #[test]
 fn the_page_lists_the_actions_of_the_service_by_module_and_its_source_takes_the_captured_chord() {
+    let _lock = locked();
     use dkcontrols::{Control, ControlEvent, EventFlags};
     use dkrt_menu_list::shortcuts::{
         BindingSource, Captured, Note, PageAction, ServiceBindings, ShortcutsPage,

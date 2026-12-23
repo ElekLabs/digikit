@@ -159,6 +159,7 @@ fn the_tick_counts_in_every_phase_and_the_query_answers_what_the_instance_holds(
 
 #[test]
 fn a_command_runs_on_the_owner_and_a_refusal_leaves_it_as_it_was() {
+    let _lock = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     let mut reply = [0u8; 4];
