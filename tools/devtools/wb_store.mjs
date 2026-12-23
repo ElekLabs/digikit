@@ -133,7 +133,8 @@ const RUN = {
 
 /**
  * One `wb store` command. `portGiven` says that `--port` was on the command line; `withSession` opens the target and runs its argument
- * on the session. A command without a target, or with wrong words, fails before anything is opened. Returns the exit status.
+ * on the session. A command without a target, or with wrong words, fails before anything is opened. `setStatus(1)` reports a
+ * failure. Success reports nothing, so it cannot hide an error that the log check of wb found when the link closed.
  */
 export async function storeCommand({
   sub,
@@ -142,6 +143,7 @@ export async function storeCommand({
   portGiven,
   withSession,
   fail,
+  setStatus,
   log = console.log,
   error = console.error,
 }) {
@@ -151,20 +153,20 @@ export async function storeCommand({
     fail('store commands need a target: --port SUB (a part of the MIDI port name) or --emu [--run-dir DIR]');
   const report = (e) => {
     error(`error: ${errorText(e)}`);
-    return 1;
+    setStatus(1);
   };
   let file;
   try {
     if (sub === 'put') file = localFile(...rest);
   } catch (e) {
-    return report(e);
+    report(e);
+    return;
   }
-  return withSession(async (session) => {
+  await withSession(async (session) => {
     try {
       await RUN[sub](session, rest, log, file);
-      return 0;
     } catch (e) {
-      return report(e);
+      report(e);
     }
   });
 }

@@ -72,6 +72,8 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 1. runs `node tools/nx/gate.mjs --level changed`: the `test` level (the affected lint, format, type, Python-check, host and cached Rust unit tasks) plus the affected `test-host-c` tasks;
 2. plans the device runs the merge gate's ownership selection picks (`test-subset.mjs`: primary device, the basic device check, owned conformance), runs the rig preflight on them and prints the primary-device runs as ONE `pnpm nx:pilot run-many -t ... -p ...` command (`device proof now`), without running it. What only the merge gate adds (device-specific device runs of other devices, the basic device check) is one `at merge, the gate also runs:` line, information and not part of the iteration command.
 
+It also names the affected `integration` targets it did not run (`core/scenarios:rust-tests`, `test-assembly`, `test-wasm`, ...) with the one `run-many` command that runs exactly those, as information like the `at merge` line and not a failure (one plain `nx affected` query without the device selection's cut: it may name too many, never too few; a failed query says so); `workspace:test-levels` (in `lint`) fails a target that runs cargo test, nextest, Vitest or pytest and has no level in `tools/nx/test-levels.mjs`.
+
 It also runs `pnpm exec commitlint --from BASE --to HEAD` over the branch's commits (skipped when none are ahead), the check of CI's commits job: agent commits skip the commit-msg hook, so a non-conventional type such as `style(...)` otherwise reaches the PR. A failure prints the rejected modules under test on one line and fails the command.
 
 Run the printed command at a milestone. The unit and static tasks print one line on a pass and only the failure blocks on a failure (`mise run test` keeps the full run summary). The preflight line (`rig preflight: N device runs, 0 problems`) must show 0 problems; a problem names the file, the device run and the fix. `mise run test:plan` narrates the same selection. The exit status is the unit tasks' status, or 1 when the preflight finds a problem.
@@ -526,6 +528,31 @@ C object about 0.3 to 1 s. The first run of a module set starts the daemon and b
 The harness stays the final proof: a swap shows what a change looks like and is not a substitute for `module:check`, the runtime suites or a
 boot of the real image. `tools/emulator/boot_phases.py` measures where a boot of the workbench's patched image spends its time (cold and
 warm `firmware.load`, `state.load`, first run of our runtime).
+
+### The log check of a command
+
+Every `dk:dev` call and every `wb` command that talks to a runtime reads the runtime's log, so an error is never missed. The one rule is `packages/dk-session/src/log-check.ts` (host
+tests: `packages/dk-session/tests/log-check.test.ts`); the tools only call it, over the `LogCursor` of `runtime-events.ts` (anchor, new boot, lost events).
+
+- At the start the command takes the position of the log and, from the position the last command left, reads what happened since. At the end it reads on, prints one line for each
+  warning, error, crash record, refused or failed module load (`MOD_LOAD`, `MOD_DSP` below 0) and safe or core-only boot, and keeps the position for the next command.
+  Lines are `error   #12 3.402s MOD_LOAD  debug  result=-48 (debug not loaded: ...)`; a quiet log prints nothing.
+- Events since the last command are marked `[since the last command]`. A restart in between and events the ring dropped before they were read have their own line (`warning since the last command: the runtime restarted`).
+  They are reported and never fail the command that did not cause them.
+- Errors are: an event with the error flag or level, a crash or fault record, a refused or failed module load, a safe or core-only boot (INFO says it when there is no log), and a debug module that was loaded when the command started and is gone at its end
+  (`DEBUG_MODULE`; a restart that refuses the old debug module). Warnings are events at the warn level. The command exits 1 when its own log has an error it did not expect.
+  `--expect-log KIND[,KIND]` names an expected kind (`MOD_LOAD`, `SAFE`, `UPLOAD`, ... or `DEBUG_MODULE`); the line is shown with `(expected)`. A name that is no log kind is refused.
+- Without the debug module there is no log: the command prints one line with the reason INFO knows (a core-only boot, a module refused at boot with its load status). `wb` does not fail for that alone.
+  `dk:dev` put the module on the card, so there its absence is an error (`DEBUG_MODULE`, expectable like any kind): a card that refuses `digikit/debug` exits 1.
+- A start that could not take the position (INFO failed, no log yet) cannot tell the command's events from older ones: the log is then read at the end, reported as "since the last command" with one note line,
+  and never fails the command. When `dk:dev` stops a kept daemon for a boot, the log of the old daemon is read and printed first (the crash that made the reload fall back), and its errors count for the exit code.
+- One rule for reading: a failure to read the log (INFO or a page that fails, a position that cannot be saved) is a note line (`log: could not read the log: ...`) and never a failed command, in `dk:dev` and `wb` alike.
+- The events of the command are saved: `dk:dev` writes `<out>/<device>/log.txt` (`out/runs/devreload/<device>/log.txt`), `wb` writes `out/runs/device-log/<port>/<time>-<command>.log`. The position is kept per daemon
+  (`<run directory>/log-position.json`, shared by `dk:dev` and `wb --emu`, not locked: two overlapping commands report the same span twice, a harmless duplicate) and per device port (`out/runs/device-log/<port>/position.json`).
+- `dk:dev --json` carries the report in the field `log` (`debugModule`, `since`, `during`, `failing`); `wb --format json` prints it as one line `{"event":"log", ...}` on stdout (the text lines go to stderr).
+- `dk:dev --test FILE` prints the same lines for the kept test daemon at its end (the log of the run, or of the whole boot when the run started the daemon); the test's own result is the exit code.
+- Every `dk:dev` card has `digikit/debug` (the log, PEEK and this check need it) unless the target or `--store` names it. It adds one module file of the card and its arena; see the measured cost in the PR.
+- The check adds INFO and about three log pages at the start of a command and the same at its end (a few milliseconds on the emulator).
 
 ### Debugging a device test: `dk:dev --test`
 

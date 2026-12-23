@@ -10,12 +10,22 @@ const fail = (message) => {
   throw new Error(message);
 };
 
-/** `store SUB ...rest` over a fake session: the lines it printed, and whether the target was opened. */
+/** `store SUB ...rest` over a fake session: the lines it printed and the statuses it reported. */
 async function run(sub, rest, session, target = { opts: { emu: true }, portGiven: false }) {
   const lines = [];
   const withSession = vi.fn((body) => body(session));
-  const status = await storeCommand({ sub, rest, ...target, withSession, fail, log: (l) => lines.push(l) });
-  return { status, lines, withSession };
+  const setStatus = vi.fn();
+  await storeCommand({
+    sub,
+    rest,
+    ...target,
+    withSession,
+    fail,
+    setStatus,
+    log: (l) => lines.push(l),
+    error: () => {},
+  });
+  return { setStatus, lines };
 }
 
 const recorded = (name) =>
@@ -117,12 +127,19 @@ describe('wb store', () => {
       const file = path.join(dir, 'pluck.dkm');
       writeFileSync(file, 'abc');
       const session = { put: vi.fn(async () => {}), verifyFile: vi.fn(async () => true) };
-      const { status, lines } = await run('put', [file], session);
-      expect(status).toBe(0);
+      const { lines } = await run('put', [file], session);
       expect(session.put).toHaveBeenCalledWith('modules/pluck.dkm', Uint8Array.from(Buffer.from('abc')));
       expect(lines[0]).toMatch(/^modules\/pluck\.dkm: 3 bytes in /);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  // wb's log check sets the exit status when the link closes, before the command returns: a success must leave it alone
+  it('reports a status only when the command fails', async () => {
+    const ok = await run('rm', ['modules/a.dkm'], { delete: async () => {} });
+    expect(ok.setStatus).not.toHaveBeenCalled();
+    const refused = await run('rm', ['modules/a.dkm'], { delete: () => Promise.reject(new Error('refused')) });
+    expect(refused.setStatus).toHaveBeenCalledWith(1);
   });
 });

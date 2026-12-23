@@ -31,6 +31,8 @@
 //
 // Samples paths follow the Samples pane: a device with two or more sample locations (for example stock-slots and digikit) lists them for `samples ls` and starts every
 // path at one (`samples ls digikit/test`, `samples put F --folder digikit/test`, `samples put F --folder stock-slots --slot 3`, `samples rm digikit/test`); a device with one takes paths as they are.
+// Every command that talks to a runtime reads the runtime's log (tools/devtools/wb_log.mjs, docs/TESTING.md "The log check of a command"): one line on stderr for each warning, error, crash record, refused module load and safe or core-only boot,
+// what happened since the last command, the events saved under out/runs/device-log/<port>/, exit 1 on an error that `--expect-log KIND[,KIND]` does not name; `--format json` adds one `{"event":"log"}` line on stdout.
 // `log card` prints the card log state of the debug module (the log written to data/digikit/debug on the card, kept across restarts); `on` / `off` switch it;
 // `get` reads the card log files and writes each raw (.bin) and decoded (.txt) to DIR (default out/runs/cardlog/<YYYYmmdd-HHMMSS>/), the older boot first.
 // `store` works on the card's store by path (for example data/tools/bootscreen/x.dkbs) and needs --port or --emu; `store put` verifies the file after the upload.
@@ -88,6 +90,7 @@ import { heavyLoadCommand, heavyOptions } from './wb_heavy.mjs';
 import { speedLine } from './wb_speed.mjs';
 import { transferCommand } from './wb_transfer.mjs';
 import { storeCommand } from './wb_store.mjs';
+import { checkLog } from './wb_log.mjs';
 import { errorText } from '../../packages/error-text/src/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -96,7 +99,7 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | (--port SUB | --emu) store info|ls [PREFIX]|modules|put FILE [PATH]|rm PATH|clear|mkdir PATH|mv SRC DST | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | (--port SUB | --emu) store info|ls [PREFIX]|modules|put FILE [PATH]|rm PATH|clear|mkdir PATH|mv SRC DST | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | (any device command) [--expect-log KIND[,KIND]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
@@ -146,6 +149,7 @@ for (let i = 0; i < args.length; i++) {
     a === '--profile' ||
     a === '--case' ||
     a === '--library' ||
+    a === '--expect-log' ||
     [
       '--format',
       '--model',
@@ -468,7 +472,11 @@ async function connectEmu(timeoutMs = 60000) {
  */
 async function connectReady(waitMs = 8000) {
   // a device named by --device skips the identification, so no probe
-  if (opts.device && !opts.emu) return connect();
+  if (opts.device && !opts.emu) {
+    const named = connect();
+    await checkLog({ link: named, root, opts, words, setStatus: (code) => (status ||= code) });
+    return named;
+  }
   let link;
   // true: the device answered (or failed with something that is no re-enumeration: the first real request reports it); false: no answer yet
   const answered = async () => {
@@ -500,6 +508,7 @@ async function connectReady(waitMs = 8000) {
     if (!link || e?.kind === 'cancelled') throw e;
     // after the time the last link is returned anyway and the first real request reports the error
   }
+  await checkLog({ link, root, opts, words, setStatus: (code) => (status ||= code) });
   return link;
 }
 
@@ -1014,6 +1023,7 @@ if (SPANS) {
     status = await transferCommand({ host, root, session, sub, rest, opts, fail });
   });
 } else if (cmd === 'store') {
-  status = await storeCommand({ sub, rest, opts, portGiven: explicitMidiPort, withSession, fail });
+  const setStatus = (code) => (status ||= code);
+  await storeCommand({ sub, rest, opts, portGiven: explicitMidiPort, withSession, fail, setStatus });
 } else fail(usage);
 process.exit(status);
