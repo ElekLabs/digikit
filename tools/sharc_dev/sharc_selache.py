@@ -16,6 +16,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from tools.patchkit import pk_toolchains
 from tools.sharc_dev.sharc_isa import DecodeResult, InstructionSet, load_instruction_set
 
 PINNED_REVISION = "967c1d1e4d02e41f483181964f0ba333558a1fa7"
@@ -262,8 +263,8 @@ class SelacheOracle:
             raise SelacheError(
                 "Selache checkout has local changes; oracle must be clean"
             )
-        selas = root / "target" / "release" / "selas"
-        seldump = root / "target" / "release" / "seldump"
+        selas = pk_toolchains.selache_bin("selas", root)
+        seldump = pk_toolchains.selache_bin("seldump", root)
         missing = [str(path) for path in (selas, seldump) if not path.is_file()]
         if missing:
             raise SelacheError(
@@ -272,7 +273,7 @@ class SelacheOracle:
         try:
             fingerprints = tuple(
                 ToolFingerprint(
-                    path.name,
+                    path.stem,  # "selas", also for selas.exe on Windows
                     hashlib.sha256(path.read_bytes()).hexdigest(),
                     path.stat().st_size,
                 )
