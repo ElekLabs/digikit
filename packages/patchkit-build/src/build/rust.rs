@@ -371,6 +371,11 @@ fn staged_manifest(text: &str, is_dependency: bool) -> String {
             continue;
         }
         out.push_str(line);
+        if !is_dependency && t == "[workspace]" {
+            // The staged path dependencies sit under the crate, which would make each a workspace member, and cargo locks every optional
+            // dependency of a member. Outside the workspace they lock as they do in the source tree, so the slice of that lock is the build's.
+            out.push_str("exclude = [\".deps\"]\n");
+        }
     }
     out
 }
@@ -1071,7 +1076,10 @@ mod tests {
         let text = "[package]\nname = \"c\"\n\n[lints]\nworkspace = true\n\n[dependencies]\nx = \"1\"\n\n[workspace]\n";
         let kept = "[package]\nname = \"c\"\n\n[dependencies]\nx = \"1\"\n\n";
         assert_eq!(staged_manifest(text, true), kept);
-        assert_eq!(staged_manifest(text, false), format!("{kept}[workspace]\n"));
+        assert_eq!(
+            staged_manifest(text, false),
+            format!("{kept}[workspace]\nexclude = [\".deps\"]\n")
+        );
     }
 
     #[test]
