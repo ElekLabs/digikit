@@ -804,6 +804,8 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 **Probe 3, on the emulator: can we set a value with no page open?** Before 3e.
 
+**Result (2026-12-24, [finding 238](../findings/238-set-value-without-page.md), [D]): yes**, on DT2, DN2 and the Syntakt's digital tracks: no page needed, also for a track that is not shown and with the sequencer running; the setter limits a value to the row's range on every device. What 3e must do itself: refuse while a trig is held (the setter does not), and ask for a redraw when the page is open. Still open: kit save and reload, the value in the DSP frame, a trig held on the Syntakt, and a race with the page's own drawing.
+
 - Call the stock setter without its p-lock step, with the page closed, another track selected, a trig held and the sequencer running.
 - Run `shot`'s sample picker on it, including its refusal while a key is held.
 - Record whether it limits the value on each device. On the Syntakt this decides the analog rule in 4.8.
