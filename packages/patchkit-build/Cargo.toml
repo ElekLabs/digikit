@@ -18,7 +18,7 @@ dksharc = { path = "../dksharc" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-toml = "0.9.12"
+toml = "1.1.6"
 object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }
 gimli = { version = "0.33", default-features = false, features = ["read"] }
 selas = { git = "https://github.com/ElekLabs/selache", rev = "967c1d1e4d02e41f483181964f0ba333558a1fa7" }

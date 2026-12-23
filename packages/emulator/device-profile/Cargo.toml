@@ -16,7 +16,7 @@ crate-type = ["rlib"]
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
-toml = "0.9.12"
+toml = "1.1.6"
 
 [lints]
 workspace = true

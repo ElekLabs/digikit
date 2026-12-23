@@ -16,7 +16,7 @@ path = "src/lib.rs"
 # `[chain]` table of a device file and the renderer of the constant table.
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
-toml = { version = "0.9.12", optional = true }
+toml = { version = "1.1.6", optional = true }
 
 [features]
 default = ["std"]

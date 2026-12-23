@@ -17,7 +17,7 @@ dkchain = { path = "../chain" }
 dkheader = { path = "../dkheader" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-toml = "0.9.12"
+toml = "1.1.6"
 patchkit-firmware = { path = "../patchkit-firmware" }
 patchkit-contract = { path = "../patchkit-contract" }
 patchkit-module = { path = "../patchkit-module" }

@@ -25,7 +25,7 @@ play = ["digi-coupled/play", "digi-control/play"]
 
 [build-dependencies]
 tauri-build = { version = "2.5.1", features = [] }
-toml = "0.9"
+toml = "1.1"
 dkports = { path = "../../../packages/dkports" }
 
 [dependencies]
