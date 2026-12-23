@@ -4,9 +4,7 @@ use super::Action;
 use dkrt_abi::provider::Status;
 use dkrt_sdk::E_TABLE_FULL;
 
-/// Actions the registry holds, all modules together: two modules that declare the most (`[limits.module_shortcuts] module_actions` of sdk/decl), as the binding table holds two modules' most
-/// (`shortcut_bindings` is twice `module_key_bindings`).
-pub const MAX_ACTIONS: usize = 2 * dkrt_sdk::shortcuts::MODULE_ACTIONS as usize;
+pub use dkrt_abi::provider::shortcuts_wire::MAX_ACTIONS;
 
 /// The actions in the order they were registered. All-zero bytes are the empty registry.
 pub struct ActionRegistry {

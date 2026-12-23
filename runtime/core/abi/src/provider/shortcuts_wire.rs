@@ -10,9 +10,13 @@
 //!
 //! The capture report (`Q_CAPTURE`) is 20 bytes, big-endian: the phase, the module and the action id hash the capture is for, the chord's hold key, first press key and press count (all 0 unless
 //! the phase is `Captured`), the flags, and the binding that has the chord's keys already (its owner and action; 0 when none).
-use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
+use dkrt_sdk::shortcuts::{ACTION_LABEL_BYTES, MODULE_ACTIONS};
 
 use super::query_list::{ListItem, Q_OWN};
+
+/// The actions the service holds and lists, all modules together: two modules that declare the most (`[limits.module_shortcuts] module_actions` of sdk/decl), as the binding table holds two
+/// modules' most. A page holds this many.
+pub const MAX_ACTIONS: usize = 2 * MODULE_ACTIONS as usize;
 
 /// The operation that reports the capture: where it stands and the chord it took.
 pub const Q_CAPTURE: u32 = Q_OWN;

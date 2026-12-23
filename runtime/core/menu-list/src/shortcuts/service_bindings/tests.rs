@@ -1,6 +1,6 @@
 extern crate std;
 
-use super::{ServiceBindings, MAX_ROWS};
+use super::ServiceBindings;
 use crate::shortcuts::{
     ActionId, BindingSource, Captured, LinkError, Note, PageAction, Refused, ResidentLink,
     ShortcutsPage, MODULE_NAME_BYTES,
@@ -250,7 +250,7 @@ fn a_list_that_cannot_be_read_again_stays_as_it_was() {
     assert_eq!(s.len(), 20);
     // a list that outgrew the page: the old one stays, whole
     s.link_mut().down = false;
-    s.link.actions = many().into_iter().cycle().take(MAX_ROWS + 1).collect();
+    s.link.actions = many().into_iter().cycle().take(MAX_ACTIONS + 1).collect();
     s.link.revision += 1;
     assert!(!s.sync());
     assert_eq!(s.len(), 20);

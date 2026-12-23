@@ -64,7 +64,7 @@ int shortcuts_view_open(dk_ui *ui)
         dkm_mem_free(s);
         if (why == DK_E_CONTRACT)
             return SHORTCUTS_TOO_OLD;
-        return why == 0 ? SHORTCUTS_NO_ROOM : SHORTCUTS_NO_SERVICE;
+        return why == DK_E_MISSING ? SHORTCUTS_NO_SERVICE : SHORTCUTS_NO_ROOM;
     }
     s->handle = 0;
     shortcuts_screen_init(&s->screen);

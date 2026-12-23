@@ -15,7 +15,7 @@ use super::{
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, CURSOR_END, Q_LIST};
 use dkrt_abi::provider::shortcuts_wire::{
     phase, CaptureReport, ListedAction, CAPTURE_NEXT_REQUEST_BYTES, CAPTURE_REPLY_BYTES,
-    C_CANCEL_CAPTURE, C_CAPTURE_NEXT, LIST_KIND_ACTION, Q_CAPTURE, Q_REVISION,
+    C_CANCEL_CAPTURE, C_CAPTURE_NEXT, LIST_KIND_ACTION, MAX_ACTIONS, Q_CAPTURE, Q_REVISION,
     REVISION_REPLY_BYTES,
 };
 use dkrt_sdk::key_pair::KeyPair;
@@ -26,8 +26,6 @@ use dkrt_sdk::{E_CONTRACT, E_TOO_BIG};
 #[cfg(test)]
 mod tests;
 
-/// The actions the adapter holds: the service's registry holds at most this many.
-pub const MAX_ROWS: usize = 32;
 /// The bytes of one page of the list (the service fills a reply with as many items as fit).
 const PAGE_BYTES: usize = 512;
 
@@ -67,7 +65,7 @@ fn text(bytes: &[u8]) -> &str {
 pub struct ServiceBindings<L: ResidentLink> {
     link: L,
     /// The list and the buffer the next one is read into: a failed read leaves the list as it was, and no list goes through the UI task's stack.
-    rows: [[Row; MAX_ROWS]; 2],
+    rows: [[Row; MAX_ACTIONS]; 2],
     front: usize,
     len: usize,
     /// The service's revision of the list in `rows[front]`.
@@ -79,7 +77,7 @@ impl<L: ResidentLink> ServiceBindings<L> {
     pub fn open(link: L) -> Result<ServiceBindings<L>, LinkError> {
         let mut source = ServiceBindings {
             link,
-            rows: [[Row::EMPTY; MAX_ROWS]; 2],
+            rows: [[Row::EMPTY; MAX_ACTIONS]; 2],
             front: 0,
             len: 0,
             revision: 0,
@@ -98,7 +96,7 @@ impl<L: ResidentLink> ServiceBindings<L> {
         core::ptr::addr_of_mut!((*slot).len).write(0);
         core::ptr::addr_of_mut!((*slot).revision).write(0);
         let rows = core::ptr::addr_of_mut!((*slot).rows).cast::<Row>();
-        for i in 0..2 * MAX_ROWS {
+        for i in 0..2 * MAX_ACTIONS {
             rows.add(i).write(Row::EMPTY);
         }
         let loaded = (*slot).first_load();
@@ -136,7 +134,7 @@ impl<L: ResidentLink> ServiceBindings<L> {
     }
 
     /// Reads the whole list from the service into `rows`; the number of rows.
-    fn read_list(link: &mut L, rows: &mut [Row; MAX_ROWS]) -> Result<usize, LinkError> {
+    fn read_list(link: &mut L, rows: &mut [Row; MAX_ACTIONS]) -> Result<usize, LinkError> {
         let mut len = 0;
         let mut cursor = 0;
         let mut reply = [0u8; PAGE_BYTES];
