@@ -171,11 +171,21 @@ jobs:
     if: github.event_name == 'push' && needs.objects.outputs.plan == 'build' && needs.objects.outputs.present != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 340
+    # without packages: read the registry refuses the image even when it is there
+    permissions:
+      contents: read
+      packages: read
     steps:
       - run: |
           image="${{ needs.objects.outputs.image }}"
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          until docker manifest inspect "$image" > /dev/null 2>&1; do echo "waiting for $image"; sleep 300; done
+          until reason=$(docker manifest inspect "$image" 2>&1 > /dev/null); do
+            case "$reason" in
+              *denied* | *unauthorized*) echo "::error::the registry refused $image: $reason"; exit 1 ;;
+            esac
+            echo "waiting for $image: $reason"
+            sleep 300
+          done
 
   objects-publish:
     needs: [objects, toolchain-image-wait]
