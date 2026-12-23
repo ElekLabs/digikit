@@ -25,3 +25,6 @@ patchkit-module = { path = "../patchkit-module" }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dkprof = { path = "../dkprof" }
 dkrt-abi = { path = "../../runtime/core/abi" }
+
+[lints]
+workspace = true

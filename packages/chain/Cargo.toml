@@ -21,3 +21,6 @@ toml = { version = "0.9.12", optional = true }
 [features]
 default = ["std"]
 std = ["dep:serde", "dep:toml"]
+
+[lints]
+workspace = true

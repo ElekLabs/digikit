@@ -31,3 +31,6 @@ sharc-peer = { path = "../sharc-peer", optional = true }
 sharc-native = { path = "../sharc", optional = true }
 sharc-gen = { path = "../sharc-gen", optional = true }
 sharc-fast-wasm = { path = "../sharc-fast-wasm", optional = true }
+
+[lints]
+workspace = true

@@ -10,5 +10,8 @@ description = "The record rule of every service that owns record kinds"
 dkrt-abi = { path = "../../runtime/core/abi" }
 dkrt-svc-fx = { path = "../../services/fx" }
 dkrt-svc-lfo = { path = "../../services/lfo" }
-dkrt-fixture-local-count = { path = "../../tests/fixtures/services/local-count" }
+dkrt-svc-local-count = { path = "../../tests/fixtures/services/local-count" }
 dkrt-svc-machines = { path = "../../services/machines" }
+
+[lints]
+workspace = true

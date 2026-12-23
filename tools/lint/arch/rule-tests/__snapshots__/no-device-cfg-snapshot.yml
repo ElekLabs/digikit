@@ -1,0 +1,24 @@
+id: no-device-cfg
+snapshots:
+  "#[cfg(all(test, feature = \"dt2\"))]\nfn a() {}\n":
+    labels:
+      - source: '#[cfg(all(test, feature = "dt2"))]'
+        style: primary
+        start: 0
+        end: 34
+  "#[cfg(feature = \"dn2\")]\nfn a() {}\n":
+    labels:
+      - source: '#[cfg(feature = "dn2")]'
+        style: primary
+        start: 0
+        end: 23
+  'let n = if cfg!(feature = "st") { 1 } else { 2 };':
+    labels:
+      - source: cfg!(feature = "st")
+        style: primary
+        start: 11
+        end: 31
+      - source: cfg
+        style: secondary
+        start: 11
+        end: 14
