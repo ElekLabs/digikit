@@ -73,4 +73,28 @@ describe('LauncherRuns', () => {
     expect(nxTaskShare(24, runs.count())).toBe(NX_TASK_FLOOR);
     expect(runs.count()).toBe(10);
   });
+  it('joins: counts this run with the others and releases', () => {
+    const runs = new LauncherRuns(join(dir, 'runs'), alive);
+    live.add(1).add(2);
+    runs.register(1);
+    const joined = runs.join(2);
+    expect(joined.runs).toBe(2);
+    joined.release();
+    expect(runs.count()).toBe(1);
+  });
+  it('counts this run alone when the sidecar cannot be written, and never throws', () => {
+    writeFileSync(join(dir, 'blocked'), 'a file where the folder should be');
+    const runs = new LauncherRuns(join(dir, 'blocked', 'runs'), alive);
+    const joined = runs.join(2);
+    expect(joined.runs).toBe(1);
+    expect(() => joined.release()).not.toThrow();
+    expect(nxTaskShare(24, joined.runs)).toBe(24);
+  });
+  it('counts this run alone when the folder cannot be read', () => {
+    const runs = new LauncherRuns(join(dir, 'runs'), alive);
+    const joined = runs.join(2);
+    rmSync(join(dir, 'runs'), { recursive: true });
+    expect(runs.count()).toBe(0);
+    expect(() => joined.release()).not.toThrow();
+  });
 });

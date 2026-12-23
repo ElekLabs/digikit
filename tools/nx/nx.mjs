@@ -215,10 +215,10 @@ async function main() {
   const runs = new LauncherRuns(`${lockPath}.runs`);
   let nxTasks = String(b.nxTasks);
   if (runsTasks(args) && !runs.nested(process.env)) {
-    const release = runs.register(process.pid);
-    process.on('exit', release);
+    const joined = runs.join(process.pid);
+    process.on('exit', joined.release);
     env[LAUNCHER_ENV] = String(process.pid);
-    nxTasks = String(nxTaskShare(b.nxTasks, runs.count()));
+    nxTasks = String(nxTaskShare(b.nxTasks, joined.runs));
   }
   env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || nxTasks;
   env.REGRESSION_JOBS ??= String(b.workers);

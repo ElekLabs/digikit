@@ -30,6 +30,25 @@ export class LauncherRuns {
     return () => rmSync(file, { force: true });
   }
 
+  // The one decision of the share: registers this run and counts the runs alive, both advisory. Any failure to write, read or remove a
+  // sidecar leaves this run counted alone (never stops the run); `release` never throws.
+  join(pid) {
+    let release = () => {};
+    try {
+      const remove = this.register(pid);
+      release = () => {
+        try {
+          remove();
+        } catch {
+          // a sidecar left behind is removed by the next count, once this process is gone
+        }
+      };
+      return { runs: Math.max(1, this.count()), release };
+    } catch {
+      return { runs: 1, release };
+    }
+  }
+
   // The runs alive now. A sidecar whose process died is removed.
   count() {
     let names;
