@@ -274,6 +274,7 @@ fn run(a: Args) -> Result<()> {
             &a.root,
             rest,
             &patchkit::build::object_keys::BuildKeys::new(),
+            &|| patchkit::build::object_keys::core_objects(&a.root),
         )?,
         #[cfg(not(target_arch = "wasm32"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "envelope") => {

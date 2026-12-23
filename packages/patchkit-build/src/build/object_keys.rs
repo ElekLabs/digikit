@@ -84,3 +84,37 @@ pub fn module_keys(root: &Path, moddir: &Path) -> Result<Vec<(String, Option<Str
         })
         .collect())
 }
+
+/// Every core object of the repository at `root`: the repository-relative path of each built object with sources of each module under
+/// `runtime/` and `services/` that is not a content module (the `[[object]]` list and the system package, package part and shared package
+/// objects). The module manifests own this list; it does not depend on what is built or published.
+pub fn core_objects(root: &Path) -> Result<Vec<String>> {
+    let mut out = vec![];
+    for tree in ["runtime", "services"] {
+        for moddir in all_modules(root, Some(&root.join(tree))) {
+            let m = manifest(&moddir)?;
+            if m.is_content() {
+                continue;
+            }
+            let rel = moddir.strip_prefix(root).unwrap_or(&moddir);
+            for o in m.built().filter(|o| !o.sources.is_empty()) {
+                let mut parts: Vec<String> = vec![];
+                for c in rel.join(&o.path).components() {
+                    match c {
+                        std::path::Component::ParentDir => {
+                            parts.pop();
+                        }
+                        std::path::Component::CurDir => {}
+                        c => parts.push(c.as_os_str().to_string_lossy().into_owned()),
+                    }
+                }
+                out.push(parts.join("/"));
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests;

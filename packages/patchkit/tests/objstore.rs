@@ -398,3 +398,55 @@ fn no_computable_hash_and_no_index_refuses_instead_of_trusting_the_sidecar() {
         "{e}"
     );
 }
+
+/// A fake builder: the sources of the fixture object hash to `fixture`, those of any other object to a hash the store does not hold.
+struct ByPath {
+    fixture: String,
+}
+
+impl patchkit::keys::Keys for ByPath {
+    fn computed(&self, object: &Path) -> Option<String> {
+        Some(if object.to_string_lossy().contains("/fixture/") {
+            self.fixture.clone()
+        } else {
+            "e".repeat(64)
+        })
+    }
+}
+
+#[test]
+fn fetch_without_arguments_asks_for_the_objects_of_the_list_by_their_computed_keys() {
+    let (s, obj) = core_scratch();
+    let hash = patchkit::dko::Provenance::read(&obj).unwrap().source_sha256;
+    let text = std::fs::read_to_string(&obj).unwrap();
+    s.store().publish(&[obj.clone()], true).unwrap();
+    // an object built here that no manifest lists: the list decides, so it is not asked for
+    let stray = s.work.join("runtime/stray/build/other.dko.json");
+    std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
+    for name in ["other.dko.json", "other.dko.prov.json"] {
+        let from = obj.with_file_name(name.replace("other", "storage-fault"));
+        std::fs::copy(from, stray.with_file_name(name)).unwrap();
+    }
+    // an empty tree for the listed object: no file, no sidecar, no note, and the remote has no index of any commit
+    for name in [
+        "storage-fault.dko.json",
+        "storage-fault.dko.prov.json",
+        "storage-fault.dko.origin.json",
+    ] {
+        let _ = std::fs::remove_file(obj.with_file_name(name));
+    }
+    let list = || {
+        Ok(vec![
+            "runtime/fixture/build/storage-fault.dko.json".to_string(),
+        ])
+    };
+    let keys = ByPath { fixture: hash };
+    patchkit::objstore::publish::run(&s.work, &["fetch".to_string()], &keys, &list).unwrap();
+    assert_eq!(std::fs::read_to_string(&obj).unwrap(), text);
+    // a listed object the store does not hold fails loudly
+    let list = || Ok(vec!["runtime/stray/build/other.dko.json".to_string()]);
+    let e = patchkit::objstore::publish::run(&s.work, &["fetch".to_string()], &keys, &list)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("build this module with the toolchain"), "{e}");
+}
