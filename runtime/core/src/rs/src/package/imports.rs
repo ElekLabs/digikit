@@ -181,6 +181,11 @@ import_table! {
     ("dk_param_cell_draw", own super::ui_components::dk_param_cell_draw),
     ("dk_param_row_draw", own super::ui_components::dk_param_row_draw),
     ("dk_param_page_draw", own super::ui_components::dk_param_page_draw),
+    ("dk_focus_init_sized", own super::focus::dk_focus_init_sized),
+    ("dk_focus_add_cells", own super::focus::dk_focus_add_cells),
+    ("dk_focus_route", own super::focus::dk_focus_route),
+    ("dk_focus_peeked_cell", own super::focus::dk_focus_peeked_cell),
+    ("dk_focus_cells_page", own super::focus::dk_focus_cells_page),
     ("dk_text_len", own super::ui_components::dk_text_len),
     ("dk_text_copy", own super::ui_components::dk_text_copy),
     ("dk_text_equal", own super::ui_components::dk_text_equal),
@@ -202,11 +207,6 @@ import_table! {
     ("dk_sample_view_draw", own super::ui_components::dk_sample_view_draw),
     ("dk_sample_view_rect_q8", own super::ui_components::dk_sample_view_rect_q8),
     ("dk_sample_view_play_glyph", own super::ui_components::dk_sample_view_play_glyph),
-    ("dk_focus_init_sized", own super::focus::dk_focus_init_sized),
-    ("dk_focus_add_cells", own super::focus::dk_focus_add_cells),
-    ("dk_focus_route", own super::focus::dk_focus_route),
-    ("dk_focus_peeked_cell", own super::focus::dk_focus_peeked_cell),
-    ("dk_focus_cells_page", own super::focus::dk_focus_cells_page),
 }
 
 const _: () = assert!(
