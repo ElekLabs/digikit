@@ -44,7 +44,7 @@ const dk_parameter_def dk_module_parameters[] = {
 | Piece | Owner |
 | --- | --- |
 | Layout and limits of the tables | `sdk/decl`, which generates the C asserts and the Rust constants |
-| Reading a table from a module, every access checked, no module code run | a new crate `packages/module-tables` (`no_std`), taken out of `services/shortcuts/src/tables`; the packer and the services use the same one |
+| Reading a table from a module, every access checked, no module code run | a new crate `packages/module-tables` (`no_std`), taken from the reader the runtime's loader gets with the shared binding list (`feat/binding-model`); the loader, the packer, `machines` and `fx` use the same one |
 | Checking a whole declaration | one function in that crate, called by the packer |
 | Building rows | `machines` and `fx`, from the declaration; the row bytes as today |
 
@@ -54,13 +54,13 @@ The builder collections of both services and the packer's second decoder of acti
 
 | PR | Content | Proof |
 | --- | --- | --- |
-| 1 | The shared reader crate; `shortcuts` and the packer move onto it | no behaviour change; host tests; a device run of the shortcuts tests if its bytes change |
+| 1 | The shared reader crate, after `feat/binding-model` is on main; the loader and the packer move onto it | no behaviour change; host tests; bytes compared |
 | 2 | Table layouts in `sdk/decl`, headers, packer checks, id lists | packs of existing modules identical |
 | 3 | `machines` and `fx` also read the tables | rows equal for the same module declared both ways, on all three devices; one device run |
 | 4 | Our modules, templates and fixtures move, each compared with its old rows | rows equal on all three devices; no device run |
 | 5 | The builder calls, their imports, code, docs and skill text go | the last device run |
 
-PR 1 needs the shortcuts session's agreement: it is their code. PRs 3 to 5 share device runs where they can; the list comes to Em first.
+The shortcuts session agreed (2026-12-24): PR 1 waits for its binding branch, whose loader reader is the crate's core. PRs 3 to 5 share device runs where they can; the list comes to Em first.
 
 ## 5. Tests
 
