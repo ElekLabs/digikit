@@ -1,7 +1,7 @@
 # shortcuts service
 
 A service of the digikit runtime that owns the key bindings of modules' actions. A module declares what it offers in two const tables, `dk_module_actions` (an action: id, label, kind,
-callbacks; `sdk/include/dk/platform/actions.h`) and `dk_module_key_bindings` (the default keys of an action; `sdk/include/dk/platform/key_bindings.h`), and calls nothing:
+callbacks; `sdk/include/dk/platform/actions.h`) and `dk_module_bindings` (what controls an action by default, such as a key chord; `sdk/include/dk/platform/bindings.h`), and calls nothing:
 
 ```c
 static void open_page(void *arg, uint32_t index);
@@ -128,8 +128,8 @@ Steps for a new service:
 
 How it works:
 
-- A module that attaches has its actions registered (`ActionRegistry`) and each default key binding bound (`KeyBindings`) from its tables. A value action (`DK_ACTION_VALUE`) is registered and has no
-  key binding yet. The first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log (`SHORTCUT_CLASH`) and its binding is
+- A module that attaches has its actions registered (`ActionRegistry`) and each default key binding bound (`KeyBindings`) from its tables. A binding of another source (CC, NRPN, note) is not
+  read by this service. The first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log (`SHORTCUT_CLASH`) and its binding is
   not active. A binding counts toward the table's size (`[limits.max] shortcut_bindings`), a group included; a table that is full refuses the module (`E_TABLE_FULL`). A binding that names an
   action the module does not declare, or an action that fires nothing, is no binding.
 - A binding whose key the device has no panel code for, or a key group the device lacks, is kept but inactive (`SHORTCUT_INACTIVE` is logged); it works on a device that has the key.
