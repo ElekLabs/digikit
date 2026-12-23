@@ -1,7 +1,7 @@
 //! The C boundary of the browser (`runtime/apps/digikit-menu/src/dkm_browser.h` declares it): plain functions over a [`Browser`] that C holds as an opaque pointer, and [`export_c_api!`],
 //! which defines the `dkm_*` symbols over the allocator of the one place that links it (the system package: the module arena; the host test: the C heap).
 
-use crate::{Browser, BrowserAction, Category, ModuleEntry, Pending};
+use crate::{Browser, BrowserAction, Category, Fit, InfoFacts, ModuleEntry, Pending};
 use core::mem::size_of;
 
 #[cfg(test)]
@@ -50,6 +50,101 @@ impl CEntry {
     }
 }
 
+/// The status word of `entry` (NUL ended, static), or null when it has none.
+///
+/// # Safety
+/// `entry` is valid, its texts as for [`rebuild`].
+pub unsafe fn entry_status(entry: *const CEntry) -> *const u8 {
+    (*entry)
+        .entry()
+        .status()
+        .map_or(core::ptr::null(), |s| s.c_word())
+}
+
+/// What the menu knows of one module for its INFO page (`dkm_info` of the header). Every text is NUL ended, or null for a fact the menu does not have.
+#[repr(C)]
+pub struct CInfo {
+    pub author: *const u8,
+    pub size: *const u8,
+    pub dsp: *const u8,
+    pub cpu: *const u8,
+    pub needs: *const u8,
+    /// The first short pool, for `fit` 1.
+    pub reason: *const u8,
+    /// The header's version word (`major << 16 | minor << 8 | patch`); read when `has_version` is set.
+    pub version: u32,
+    pub has_version: u8,
+    /// 0 fits, 1 does not fit (`reason`), 2 not compatible.
+    pub fit: u8,
+}
+
+/// The NUL ended text at `p` (at most 64 bytes read), or empty for null or text that is not UTF-8.
+unsafe fn cstr<'a>(p: *const u8) -> &'a str {
+    if p.is_null() {
+        return "";
+    }
+    let mut n = 0;
+    while n < 64 && *p.add(n) != 0 {
+        n += 1;
+    }
+    text(p, n as u32)
+}
+
+impl CInfo {
+    unsafe fn facts(&self) -> InfoFacts<'_> {
+        InfoFacts {
+            author: cstr(self.author),
+            version: (self.has_version != 0).then_some(self.version),
+            size: cstr(self.size),
+            dsp: cstr(self.dsp),
+            cpu: cstr(self.cpu),
+            needs: cstr(self.needs),
+            fit: if self.fit == 1 {
+                Fit::Wont(cstr(self.reason))
+            } else if self.fit == 2 {
+                Fit::NotCompatible
+            } else {
+                Fit::Fits
+            },
+        }
+    }
+}
+
+/// Opens the INFO page of `entry` from `info`.
+///
+/// # Safety
+/// `b` is a live browser; `entry` and `info` are valid and their texts stay valid for the call.
+pub unsafe fn open_info(b: *mut Browser, entry: *const CEntry, info: *const CInfo) {
+    (*b).open_info(&(*entry).entry(), &(*info).facts());
+}
+
+/// INFO row `i`: its label and its value, each into its buffer (see `dkm_browser_info_row`); returns 0 when there is no such row.
+///
+/// # Safety
+/// `b` is a live browser; each buffer is valid for its `cap` writes.
+pub unsafe fn info_row(
+    b: *const Browser,
+    i: u32,
+    label: *mut u8,
+    label_cap: u32,
+    value: *mut u8,
+    value_cap: u32,
+) -> u32 {
+    if label.is_null() || value.is_null() || label_cap == 0 || value_cap == 0 {
+        return 0;
+    }
+    let l = core::slice::from_raw_parts_mut(label, label_cap as usize - 1);
+    let v = core::slice::from_raw_parts_mut(value, value_cap as usize - 1);
+    match (*b).info_row(i as usize, l, v) {
+        Some((nl, nv)) => {
+            *label.add(nl) = 0;
+            *value.add(nv) = 0;
+            1
+        }
+        None => 0,
+    }
+}
+
 /// A new browser in memory from `alloc` (`NULL` when it gives none).
 ///
 /// # Safety
@@ -88,6 +183,7 @@ pub mod input_result {
     pub const PICKED: u32 = 3;
     pub const BACK: u32 = 4;
     pub const CHANGED: u32 = 5;
+    pub const INFO: u32 = 6;
 }
 
 /// One `dk_input_event` (`kind` 1 a key, 2 an encoder turn; the fields as the SDK's header has them) at the block clock reading `now`. A key carries the firmware's own flag bits (DOWN for a press, TAP for a release that ends a tap); an
@@ -117,6 +213,8 @@ pub unsafe fn input(
         input_result::BACK
     } else if action == BrowserAction::Changed {
         input_result::CHANGED
+    } else if matches!(action, BrowserAction::InfoWanted(_)) {
+        input_result::INFO
     } else if matches!(action, BrowserAction::Picked(_)) {
         input_result::PICKED
     } else {
@@ -136,6 +234,21 @@ unsafe fn write_text(out: *mut u8, cap: u32, write: impl FnOnce(&mut [u8]) -> us
     let n = write(&mut buf[..cap as usize - 1]);
     buf[n] = 0;
     n as u32
+}
+
+/// The open panel's side (see `dkm_browser_panel_side`).
+///
+/// # Safety
+/// `b` is a live browser.
+pub unsafe fn panel_side(b: *const Browser) -> u32 {
+    let side = (*b).panel_side();
+    if side == Some(dkcontrols::PanelSide::Left) {
+        1
+    } else if side.is_some() {
+        2
+    } else {
+        0
+    }
 }
 
 /// The text of left panel row `i` (see `dkm_browser_panel_item`).
@@ -202,6 +315,51 @@ macro_rules! export_c_api {
             coarse: u32,
         ) -> u32 {
             $crate::capi::input(b, now, kind, control, flags, delta, coarse)
+        }
+        /// 0 no panel open, 1 the left panel, 2 the right panel.
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_panel_side(b: *const $crate::Browser) -> u32 {
+            $crate::capi::panel_side(b)
+        }
+        /// The status word of an entry (NUL ended, static text), or null.
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_entry_status(entry: *const $crate::capi::CEntry) -> *const u8 {
+            $crate::capi::entry_status(entry)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_info_open(
+            b: *mut $crate::Browser,
+            entry: *const $crate::capi::CEntry,
+            info: *const $crate::capi::CInfo,
+        ) {
+            $crate::capi::open_info(b, entry, info)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_info_is_open(b: *const $crate::Browser) -> u32 {
+            (*b).info_open() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_info_count(b: *const $crate::Browser) -> u32 {
+            (*b).info_count() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_info_top(b: *const $crate::Browser) -> u32 {
+            (*b).info_top() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_info_set_fit(b: *mut $crate::Browser, fit: u32) {
+            (*b).set_info_fit(fit as usize)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_info_row(
+            b: *const $crate::Browser,
+            i: u32,
+            label: *mut u8,
+            label_cap: u32,
+            value: *mut u8,
+            value_cap: u32,
+        ) -> u32 {
+            $crate::capi::info_row(b, i, label, label_cap, value, value_cap)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_browser_panel_open(b: *const $crate::Browser) -> u32 {

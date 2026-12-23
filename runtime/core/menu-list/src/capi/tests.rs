@@ -11,13 +11,14 @@ fn the_input_answers_are_the_ones_of_the_header() {
         ("DKM_INPUT_PICKED", input_result::PICKED),
         ("DKM_INPUT_BACK", input_result::BACK),
         ("DKM_INPUT_CHANGED", input_result::CHANGED),
+        ("DKM_INPUT_INFO", input_result::INFO),
     ] {
         let rest = header
             .split(name)
             .nth(1)
             .unwrap_or_else(|| panic!("{name} is not in dkm_browser.h"));
         let number: u32 = rest
-            .trim_start_matches([' ', '='])
+            .trim_start_matches(|c: char| c == '=' || c.is_whitespace())
             .split(|c: char| !c.is_ascii_digit())
             .next()
             .unwrap()
@@ -41,4 +42,25 @@ fn the_input_mapping_is_the_shared_one() {
     )
     .is_some());
     assert!(dkcontrols::control_event(99, 0, 0, 0, false).is_none());
+}
+
+/// The sizes of the INFO buffers are written once, in the header; the page's limits must be the same numbers.
+#[test]
+fn the_info_buffers_are_the_size_of_the_page() {
+    let header = include_str!("../../../../apps/digikit-menu/src/dkm_browser.h");
+    let number = |name: &str| -> usize {
+        header
+            .split(name)
+            .nth(1)
+            .unwrap()
+            .trim_start_matches(|c: char| c == '=' || c.is_whitespace())
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    assert_eq!(number("DKM_INFO_ROWS"), crate::info::MAX_ROWS);
+    assert_eq!(number("DKM_INFO_VALUE"), crate::info::VALUE_MAX);
+    assert!(crate::info::LABEL_MAX <= number("DKM_INFO_LABEL"));
 }

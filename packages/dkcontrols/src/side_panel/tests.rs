@@ -59,6 +59,43 @@ fn no_steps_back_panel_then_main_then_close() {
 }
 
 #[test]
+fn close_returns_to_the_main_list_from_either_panel_and_is_safe_to_repeat() {
+    let mut p = SidePanel::new(true, true);
+    p.handle(&press(Control::Left));
+    p.close();
+    assert_eq!(p.open(), None);
+    p.handle(&press(Control::Right));
+    assert_eq!(p.open(), Some(PanelSide::Right));
+    p.close();
+    p.close();
+    assert_eq!(p.open(), None);
+    // the flags stay: the panel opens again
+    assert_eq!(
+        p.handle(&press(Control::Left)),
+        PanelAction::Open(PanelSide::Left)
+    );
+}
+
+#[test]
+fn the_right_panel_does_not_open_when_the_owner_has_nothing_to_show() {
+    let mut p = SidePanel::new(true, true);
+    assert_eq!(
+        p.handle_with(&press(Control::Right), false),
+        PanelAction::Ignored
+    );
+    assert_eq!(p.open(), None);
+    assert_eq!(
+        p.handle_with(&press(Control::Left), false),
+        PanelAction::Open(PanelSide::Left)
+    );
+    p.close();
+    assert_eq!(
+        p.handle_with(&press(Control::Right), true),
+        PanelAction::Open(PanelSide::Right)
+    );
+}
+
+#[test]
 fn other_keys_go_to_the_active_list() {
     let mut p = SidePanel::new(true, true);
     assert_eq!(p.handle(&press(Control::Up)), PanelAction::Unhandled);
