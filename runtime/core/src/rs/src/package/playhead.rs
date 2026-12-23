@@ -34,7 +34,8 @@ impl Host for DspLinkHost {
         if at == 0 {
             return Err(Error::NoSource);
         }
-        let f: unsafe extern "C" fn(*mut u32) -> i32 = unsafe { dkrt_abi::dev_fn!(at) };
+        let f: unsafe extern "C" fn(*mut u32) -> i32 =
+            unsafe { dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(at).get()) };
         let mut word = 0u32;
         if unsafe { f(&mut word) } < 0 {
             return Err(Error::NoSource);
@@ -52,7 +53,8 @@ impl Host for PeerHost {
         if at == 0 {
             return Err(Error::NoSource);
         }
-        let f: unsafe extern "C" fn(u32) -> i32 = unsafe { dkrt_abi::dev_fn!(at) };
+        let f: unsafe extern "C" fn(u32) -> i32 =
+            unsafe { dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(at).get()) };
         if unsafe { f(wire) } < 0 {
             return Err(Error::NoSource);
         }
@@ -64,7 +66,8 @@ impl Host for PeerHost {
         if at == 0 {
             return Err(Error::NoSource);
         }
-        let f: unsafe extern "C" fn(*mut u32) -> i32 = unsafe { dkrt_abi::dev_fn!(at) };
+        let f: unsafe extern "C" fn(*mut u32) -> i32 =
+            unsafe { dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(at).get()) };
         let mut word = 0u32;
         let status = unsafe { f(&mut word) };
         if status < 0 {
