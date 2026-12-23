@@ -194,7 +194,7 @@ static void watch_tick(void *arg)
 /* One entry as the screen shows it each frame: the number, the name and the tail for the state the pool is in now. */
 static void pool_cell(void *arg, int32_t t, int32_t is_current, dk_chooser_cell *out)
 {
-    dk_sample_pool_state state;
+    dk_sample_pool_state state = dk_sample_pool_state_init();
     dk_sample_info info = {0, 0, 0, 0};
     (void)arg;
     state.status = dk_sample_pool_status(g_pool, (uint32_t)t);
@@ -287,66 +287,34 @@ static void pool_panel(void *arg, int32_t t, dk_chooser_panel *p)
 
 /* ---- the INFO page ---- */
 
-/* The INFO lines of pool entry g_pool_info_at, pulled at every draw of the page: its number, name, path, format and state, one line each (the page wraps long ones by width). `line` builds
-   the lines of the moment into statics when it is asked for line 0, as `count` is. */
+/* The INFO lines of pool entry g_pool_info_at, pulled at every draw of the page. `count` reads the pool into `l_slot` (every draw calls it first: a slot goes from LOADING to READY while INFO
+   is open) and the system package makes the lines of it (<dk/chooser/logic.h>); the page wraps long ones by width. */
 static int32_t g_pool_info_at;
-static char l_head[16], l_fmt[32], l_frames[32], l_len[24], l_state[16], l_err[32];
-static const char *l_lines[9];
-static uint32_t l_n;
-
-static void info_build(void)
-{
-    char num[12], text[32];
-    int32_t t = g_pool_info_at, st = dk_sample_pool_status(g_pool, (uint32_t)t);
-    dk_sample_info info = {0, 0, 0, 0};
-    l_n = 0;
-    dk_text_utoa(num, (uint32_t)t);
-    dk_text_cat(l_head, sizeof l_head, "SAMPLE ", num);
-    l_lines[l_n++] = l_head;
-    if (st == DK_SAMPLE_UNUSED) {
-        l_lines[l_n++] = "EMPTY";
-        return;
-    }
-    if (entry_path(t)[0]) {
-        l_lines[l_n++] = dk_path_leaf(g_path);
-        l_lines[l_n++] = g_path;
-    }
-    if (st == DK_SAMPLE_READY && dk_sample_pool_info(g_pool, (uint32_t)t, &info) >= 0) {
-        dk_text_utoa(num, info.rate);
-        dk_text_cat(l_fmt, sizeof l_fmt, info.channels == 2 ? "STEREO " : "MONO ", num);
-        dk_text_cat(l_fmt, sizeof l_fmt, l_fmt, " HZ");
-        l_lines[l_n++] = l_fmt;
-        dk_text_utoa(num, info.frames);
-        dk_text_cat(l_frames, sizeof l_frames, num, " FRAMES");
-        l_lines[l_n++] = l_frames;
-        dk_text_secs(text, info.frames, info.rate);
-        dk_text_cat(l_len, sizeof l_len, "LENGTH ", text);
-        l_lines[l_n++] = l_len;
-    }
-    if (st < 0) {
-        dk_sample_pool_err_info(l_err, st);
-        l_lines[l_n++] = "STATE";
-        l_lines[l_n++] = l_err; /* the page wraps it by width */
-    } else {
-        dk_text_cat(l_state, sizeof l_state, "STATE ",
-                    st == DK_SAMPLE_QUEUED    ? "QUEUED"
-                    : st == DK_SAMPLE_LOADING ? "LOADING"
-                                              : "READY");
-        l_lines[l_n++] = l_state;
-    }
-}
+static dk_sample_slot_info l_slot;
 
 static uint32_t info_count(void *arg)
 {
+    int32_t t = g_pool_info_at;
+    dk_sample_info info = {0, 0, 0, 0};
     (void)arg;
-    info_build();
-    return l_n;
+    l_slot = dk_sample_slot_info_init();
+    l_slot.index = t;
+    l_slot.status = dk_sample_pool_status(g_pool, (uint32_t)t);
+    l_slot.path = entry_path(t);
+    if (l_slot.status == DK_SAMPLE_READY && dk_sample_pool_info(g_pool, (uint32_t)t, &info) >= 0) {
+        l_slot.frames = info.frames;
+        l_slot.rate = info.rate;
+        l_slot.channels = info.channels;
+    }
+    return dk_sample_slot_info_count(&l_slot);
 }
 
 static const char *info_line(void *arg, uint32_t i)
 {
+    static char line[DK_SAMPLE_INFO_LINE];
     (void)arg;
-    return i < l_n ? l_lines[i] : "";
+    dk_sample_slot_info_line(&l_slot, i, line, sizeof line);
+    return line;
 }
 
 static const dk_chooser_lines g_info = {sizeof(dk_chooser_lines), info_count, info_line, 0};

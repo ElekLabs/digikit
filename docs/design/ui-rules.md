@@ -17,7 +17,7 @@ Stock reference: the Digitakt II pool list (manual 9.7). YES selects the sample 
 
 ## The chooser component (SDK)
 
-A reusable list-and-browse component built on dk/platform/ui.h. It is generalised from the sample picker (sdk/src/sample/picker.c, logic.c).
+A reusable list-and-browse component built on dk/platform/ui.h. It is generalised from the sample picker (sdk/src/sample/picker.c, and the rules and texts of the system package, runtime/apps/ui-components/src/row_sort.c and sample_text.c).
 
 - Slot-list mode (`<dk/chooser/chooser.h>`): a list of numbered slots with a title, one row per slot (an empty slot has a row too, for example `-`), a marked current slot, an optional side panel per slot, and a browser level (folder browser on the SDK file listing).
 - YES on a slot that `selectable(ctx, slot)` names selects it: `done(ctx, slot)` runs and the flow closes, `fill` is not called. YES on any other slot opens the browser for that slot. YES on a file calls `fill(ctx, slot, path)`: the module loads the file into that slot (a filled slot is replaced) and returns the slot, or a negative error.

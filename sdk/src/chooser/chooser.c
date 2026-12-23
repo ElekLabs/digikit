@@ -443,23 +443,16 @@ static int g_info_at;
 static uint32_t file_info_count(void *arg)
 {
     (void)arg;
-    return g_info_at >= 0 && g_info_at < g_n ? (g_rows[g_idx[g_info_at]].size ? 3u : 2u) : 0u;
+    return dk_sample_file_info_count(g_info_at >= 0 && g_info_at < g_n ? &g_rows[g_idx[g_info_at]]
+                                                                       : 0);
 }
 
 static const char *file_info_line(void *arg, uint32_t i)
 {
-    static char size[DK_CHOOSER_TEXT + 12];
-    const dk_chooser_row *r = &g_rows[g_idx[g_info_at]];
-    char num[12];
+    static char line[DK_SAMPLE_INFO_LINE];
     (void)arg;
-    if (i == 0)
-        return r->name;
-    if (i == 1)
-        return dk_path_join(g_path, sizeof g_path, g_dir, r->name) ? g_path : "";
-    dk_text_utoa(num, r->size);
-    dk_text_cat(size, sizeof size, "SIZE ", num);
-    dk_text_cat(size, sizeof size, size, " BYTES");
-    return size;
+    dk_sample_file_info_line(&g_rows[g_idx[g_info_at]], g_dir, i, line, sizeof line);
+    return line;
 }
 
 static const dk_chooser_lines g_file_info = {sizeof(dk_chooser_lines), file_info_count,

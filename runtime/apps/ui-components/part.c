@@ -20,3 +20,5 @@
 #include "src/text.c"
 #include "src/path.c"
 #include "src/sample_view.c"
+#include "src/row_sort.c"
+#include "src/sample_text.c"

@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 225] = [
+pub const IMPORT_NAMES: [&str; 240] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -267,10 +267,25 @@ pub const IMPORT_NAMES: [&str; 225] = [
     "dk_chooser_view_set_info",
     "dk_chooser_view_draw",
     "dk_chooser_view_input",
+    "dk_chooser_row_before",
+    "dk_chooser_row_insert",
+    "dk_chooser_split",
+    "dk_chooser_row_find",
+    "dk_chooser_dir_gone",
+    "dk_sample_pool_selectable",
+    "dk_sample_pool_replaceable",
+    "dk_sample_pool_err_tail",
+    "dk_sample_pool_err_info",
+    "dk_sample_pool_fail_text",
+    "dk_sample_pool_cell",
+    "dk_sample_slot_info_count",
+    "dk_sample_slot_info_line",
+    "dk_sample_file_info_count",
+    "dk_sample_file_info_line",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 127] = [
+pub const BUILTIN_NAMES: [&str; 142] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -398,6 +413,21 @@ pub const BUILTIN_NAMES: [&str; 127] = [
     "dk_chooser_view_set_info",
     "dk_chooser_view_draw",
     "dk_chooser_view_input",
+    "dk_chooser_row_before",
+    "dk_chooser_row_insert",
+    "dk_chooser_split",
+    "dk_chooser_row_find",
+    "dk_chooser_dir_gone",
+    "dk_sample_pool_selectable",
+    "dk_sample_pool_replaceable",
+    "dk_sample_pool_err_tail",
+    "dk_sample_pool_err_info",
+    "dk_sample_pool_fail_text",
+    "dk_sample_pool_cell",
+    "dk_sample_slot_info_count",
+    "dk_sample_slot_info_line",
+    "dk_sample_file_info_count",
+    "dk_sample_file_info_line",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.

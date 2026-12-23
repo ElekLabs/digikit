@@ -99,6 +99,21 @@ components! {
     dk_chooser_view_set_info: fn(v: *mut u8, lines: *const u8);
     dk_chooser_view_draw: fn(v: *mut u8, canvas: *const u8);
     dk_chooser_view_input: fn(v: *mut u8, event: *const u8) -> i32 = 0;
+    dk_chooser_row_before: fn(a: *const u8, b: *const u8) -> i32 = 0;
+    dk_chooser_row_insert: fn(rows: *mut u8, idx: *mut u8, n: *mut u8, cap: i32, r: *const u8) -> i32 = 0;
+    dk_chooser_split: fn(path: *const u8, dir: *mut u8, dir_cap: u32, leaf: *mut u8, leaf_cap: u32) -> i32 = 0;
+    dk_chooser_row_find: fn(rows: *const u8, idx: *const u8, n: i32, name: *const u8) -> i32 = 0;
+    dk_chooser_dir_gone: fn(code: i32) -> i32 = 0;
+    dk_sample_pool_selectable: fn(status: i32) -> i32 = 0;
+    dk_sample_pool_replaceable: fn(status: i32) -> i32 = 0;
+    dk_sample_pool_err_tail: fn(out: *mut u8, code: i32);
+    dk_sample_pool_err_info: fn(out: *mut u8, code: i32);
+    dk_sample_pool_fail_text: fn(out: *mut u8, code: i32, need_bytes: u32, free_frames: i32);
+    dk_sample_pool_cell: fn(out: *mut u8, index: i32, current: i32, state: *const u8);
+    dk_sample_slot_info_count: fn(info: *const u8) -> u32 = 0;
+    dk_sample_slot_info_line: fn(info: *const u8, i: u32, out: *mut u8, cap: u32);
+    dk_sample_file_info_count: fn(entry: *const u8) -> u32 = 0;
+    dk_sample_file_info_line: fn(entry: *const u8, dir: *const u8, i: u32, out: *mut u8, cap: u32);
 }
 
 /// The one symbol the C of the components needs from the package: a style struct that is smaller than the first version of its struct is logged (a warning event, `what` cut to 16 bytes) and the call draws

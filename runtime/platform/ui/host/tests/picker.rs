@@ -84,6 +84,7 @@ struct Cell {
 }
 #[repr(C)]
 struct PoolState {
+    size: u32,
     status: i32,
     name: *const c_char,
     frames: u32,
@@ -103,6 +104,7 @@ fn cell_of(
 ) -> (String, String, String) {
     let name = c(name);
     let state = PoolState {
+        size: std::mem::size_of::<PoolState>() as u32,
         status,
         name: name.as_ptr(),
         frames,

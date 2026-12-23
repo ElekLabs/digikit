@@ -52,6 +52,11 @@ it('draws and clips the sample view', () => {
   runHostC('sdk/tests/sample/view.c', subCanvas, sampleView);
 }, 40_000);
 
+it('makes the INFO lines of a pool slot and of a file, cut to the buffer', () => {
+  const dir = 'runtime/apps/ui-components/src';
+  runHostC('sdk/tests/sample/info_lines.c', `${dir}/sample_text.c`, `${dir}/text.c`, `${dir}/path.c`);
+}, 40_000);
+
 it('reads and writes big-endian 32-bit fields', () => {
   runHostC('sdk/tests/core/bytes.c');
 }, 40_000);
