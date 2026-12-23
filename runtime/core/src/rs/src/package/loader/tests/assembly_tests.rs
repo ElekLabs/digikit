@@ -553,7 +553,7 @@ pub(super) struct Card {
     /// The provider fixture's state part accepts no layout the old copy has (`state_beyond_ping_row`).
     pub(super) state_beyond: bool,
     /// The device addresses of the runtime's functions that the imports of a service file name (`svc_import_addr`).
-    imports: crate::fake_platform::address_map::AddressMap,
+    imports: dkrt_test_support::address_map::AddressMap,
 }
 
 /// A call replayed during module `init`. Machines and effects use a key index, and Workbench uses descriptor bytes from the staged file.
@@ -618,7 +618,7 @@ impl Card {
             newer_parts: false,
             wrong_name: false,
             state_beyond: false,
-            imports: crate::fake_platform::address_map::AddressMap::new(),
+            imports: dkrt_test_support::address_map::AddressMap::new(),
         }
     }
 }
@@ -1638,8 +1638,8 @@ fn an_effect_loads_with_the_fx_service_file() {
 }
 
 /// No image point holds a table for the fx service (RC4-2): the patched image of every set has no `fxpages_info`, only the `rows_info` the service finds its parameter blocks in (the
-/// blocks themselves: `tests/rows.rs` of patchkit against the device files, `tests/table.rs` of the service), and the service file starts over it from its own device facts and loads an
-/// effect (the facts of each device: `tests/table.rs` of the service).
+/// blocks themselves: `tests/rows.rs` of patchkit against the device files, `tests/bound_table.rs` of the service), and the service file starts over it from its own device facts and loads an
+/// effect (the facts of each device: `tests/bound_table.rs` of the service).
 #[test]
 fn the_fx_service_file_loads_over_an_image_with_no_effect_pages_point() {
     let _g = clean();
@@ -3465,7 +3465,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
     }
     let _g = clean();
     // the entries a service declares are host functions here: the map gives them device addresses
-    let map = crate::fake_platform::address_map::AddressMap::new();
+    let map = dkrt_test_support::address_map::AddressMap::new();
     let _space = map.install();
     let services: Vec<(Fixture, dk_service_declarations::DeclareFn)> =
         dk_service_declarations::declarations()

@@ -23,3 +23,6 @@ patchkit-build = { path = "../patchkit-build" }
 patchkit-module = { path = "../patchkit-module" }
 patchkit-apply = { path = "../patchkit-apply" }
 patchkit-gen = { path = "../patchkit-gen" }
+
+[lints]
+workspace = true

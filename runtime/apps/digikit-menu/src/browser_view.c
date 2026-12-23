@@ -8,6 +8,7 @@
 #include "dkrt.h"
 #include "browser_view.h"
 #include "browser_screen.h"
+#include "info_screen.h"
 
 #define VIEW_ID "modules" /* the view's identity for this module (dk_ui_view_desc.id) */
 #define NAME_BYTES 64     /* a module name: a store path holds 63 characters at most */
@@ -26,6 +27,12 @@ typedef struct browser_state {
     const char *panel_item[PANEL_MAX];
     uint8_t panel_check[PANEL_MAX];
     char bar[BAR_TEXT];
+    /* the INFO page's rows, read again for each frame while it is open, and the entry it is about */
+    char info_label[DKM_INFO_ROWS][DKM_INFO_LABEL];
+    char info_value[DKM_INFO_ROWS][DKM_INFO_VALUE];
+    const char *info_labels[DKM_INFO_ROWS];
+    const char *info_values[DKM_INFO_ROWS];
+    uint32_t info_entry;
     /* one array each, count long, carved from the same block */
     dkm_entry *entries;
     dk_browser_item *items; /* in row order: what the list draws */
@@ -34,19 +41,6 @@ typedef struct browser_state {
 } browser_state;
 
 static browser_state *g_view;
-
-const char *browser_status_word(const dkm_entry *e)
-{
-    if (e->too_big)
-        return "TOO BIG";
-    if (e->pending == 1)
-        return "WILL LOAD";
-    if (e->pending == 2)
-        return "WILL UNLOAD";
-    if (e->loaded)
-        return "LOADED";
-    return 0;
-}
 
 static char upper_ascii(char c)
 {
@@ -75,7 +69,7 @@ static void rows_from_source(browser_state *s)
         uint32_t i = (uint32_t)dkm_browser_entry(s->model, row);
         const dkm_entry *e = &s->entries[i];
         s->items[row] = dk_browser_item_make(
-            browser_status_word(e), item_name(s, i), dk_module_category_word(e->category),
+            dkm_entry_status(e), item_name(s, i), dk_module_category_word(e->category),
             s->checked[i] ? dk_check_list_mark() : 0, dk_module_category_tag(e->category));
     }
 }
@@ -94,11 +88,12 @@ static uint32_t panel_read(browser_state *s)
     return n;
 }
 
-/* The left panel as the model says: open with its page, or its edge tab. */
-static dk_side_panel_view panel_view(browser_state *s)
+/* A side panel as the model says: open with its page when it is `side`'s, else its edge tab. */
+static dk_side_panel_view panel_view(browser_state *s, uint32_t side)
 {
-    dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 0, 0, 0, 0, 0, 0};
-    if (dkm_browser_panel_open(s->model)) {
+    dk_side_panel_view panel = {
+        side == 1 ? DK_PANEL_SIDE_LEFT : DK_PANEL_SIDE_RIGHT, 0, 0, 0, 0, 0, 0};
+    if (dkm_browser_panel_side(s->model) == side) {
         panel.open = 1;
         panel.count = panel_read(s);
         panel.items = s->panel_item;
@@ -109,11 +104,38 @@ static dk_side_panel_view panel_view(browser_state *s)
     return panel;
 }
 
+/* The INFO page as the model says. */
+static void info_draw(browser_state *s, const dk_canvas *c)
+{
+    uint32_t n;
+    dkm_browser_info_set_fit(s->model, info_screen_fit(c));
+    n = dkm_browser_info_count(s->model);
+    if (n > DKM_INFO_ROWS)
+        n = DKM_INFO_ROWS;
+    for (uint32_t i = 0; i < n; i++) {
+        dkm_browser_info_row(s->model, i, s->info_label[i], DKM_INFO_LABEL, s->info_value[i],
+                             DKM_INFO_VALUE);
+        s->info_labels[i] = s->info_label[i];
+        s->info_values[i] = s->info_value[i];
+    }
+    {
+        const info_screen page = {s->names + (size_t)s->info_entry * NAME_BYTES, s->info_labels,
+                                  s->info_values, n, dkm_browser_info_top(s->model)};
+        info_screen_draw(c, &page);
+    }
+}
+
 static void view_draw(void *arg, const dk_canvas *c)
 {
     browser_state *s = arg;
     int bar = dkm_browser_bar(s->model, s->bar, BAR_TEXT) > 0;
-    dk_side_panel_view left = panel_view(s);
+    dk_side_panel_view left, right;
+    if (dkm_browser_info_is_open(s->model)) {
+        info_draw(s, c);
+        return;
+    }
+    left = panel_view(s, 1);
+    right = panel_view(s, 2);
     /* an empty list says why: no module on the card, or none of the kinds in the filter */
     const char *empty =
         dkm_browser_empty_result(s->model) ? "NO MODULES OF THIS TYPE" : "NO MODULES";
@@ -124,7 +146,7 @@ static void view_draw(void *arg, const dk_canvas *c)
         0,
         &s->bar_scroll,
         &left,
-        0};
+        &right};
     browser_screen_draw(c, &screen);
 }
 
@@ -140,31 +162,60 @@ static void view_released(void *arg)
         closed(ctx);
 }
 
+/* YES on a row: the same change as the stock list's YES, then the rows again. */
+static void view_picked(browser_state *s)
+{
+    int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
+    if (i >= 0) {
+        s->src.toggle(s->src.ctx, (uint32_t)i);
+        rows_from_source(s);
+    }
+}
+
+/* INFO in the right panel: the menu's facts for the cursor's module, then the page. */
+static void view_info(browser_state *s)
+{
+    int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
+    if (i >= 0) {
+        dkm_info info = {0};
+        s->src.info(s->src.ctx, (uint32_t)i, &info);
+        s->info_entry = (uint32_t)i;
+        dkm_browser_info_open(s->model, &s->entries[i], &info);
+    }
+}
+
+static void view_changed(browser_state *s)
+{
+    rows_from_source(s);
+}
+
+static void view_back(browser_state *s)
+{
+    (void)s;
+    browser_view_close();
+}
+
+/* What the view does for each answer of the model, by the answer's value (a null entry: the model took the event and there is nothing to do). A table, not a `switch` or a chain of compares: the compiler
+   turns those into a jump table in the code, which the ColdFire image check refuses. */
+static void (*const on_answer[DKM_INPUT_INFO + 1])(browser_state *) = {
+    [DKM_INPUT_PICKED] = view_picked,
+    [DKM_INPUT_CHANGED] =
+        view_changed, /* the sort or the filter: the rows are another set or order */
+    [DKM_INPUT_BACK] = view_back,
+    [DKM_INPUT_INFO] = view_info,
+};
+
 /* A key or a turn goes to the list behaviour in the model; the view acts on what it answers. */
 static int32_t view_input(void *arg, const dk_input_event *ev)
 {
     browser_state *s = arg;
-    switch (dkm_browser_input(s->model, dk_time_blocks(), ev->kind, ev->control, ev->flags,
-                              ev->delta, ev->coarse)) {
-    case DKM_INPUT_PICKED: {
-        int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
-        if (i >= 0) {
-            s->src.toggle(s->src.ctx, (uint32_t)i);
-            rows_from_source(s);
-        }
-        return 1;
-    }
-    case DKM_INPUT_CHANGED: /* the sort or the filter: the rows are another set or order */
-        rows_from_source(s);
-        return 1;
-    case DKM_INPUT_BACK:
-        browser_view_close();
-        return 1;
-    case DKM_INPUT_UNHANDLED:
+    uint32_t answer = dkm_browser_input(s->model, dk_time_blocks(), ev->kind, ev->control,
+                                        ev->flags, ev->delta, ev->coarse);
+    if (answer == DKM_INPUT_UNHANDLED)
         return 0;
-    default:
-        return 1;
-    }
+    if (answer <= DKM_INPUT_INFO && on_answer[answer])
+        on_answer[answer](s);
+    return 1;
 }
 
 /* The block: the state, then the arrays, each 16-byte aligned. */
@@ -177,7 +228,7 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
 {
     if (g_view)
         return BROWSER_OPENED;
-    if (!src || !src->entry || !src->toggle)
+    if (!src || !src->entry || !src->toggle || !src->info)
         return BROWSER_REFUSED;
     if (src->count >
         DKRT_SCAN_MAX) /* the model holds the scan's entries at most: refuse, never show a cut list */
@@ -200,6 +251,7 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
     s->src.count = src->count;
     s->src.entry = src->entry;
     s->src.toggle = src->toggle;
+    s->src.info = src->info;
     s->src.closed = src->closed;
     s->src.ctx = src->ctx;
     s->handle = 0;

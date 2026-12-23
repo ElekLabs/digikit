@@ -19,7 +19,10 @@ unsafe extern "C" fn keep(e: *const Ev) {
 
 /// Take the log events from here on: a sink that is set first gets the events the log kept, so what came before is dropped.
 unsafe fn watch() {
-    dlog::dk_debug_log_sink_set(keep as *const () as usize as *mut u8, core::ptr::null_mut());
+    dlog::dk_debug_log_sink_set(
+        crate::test_lock::code_word(keep as *const ()) as *mut u8,
+        core::ptr::null_mut(),
+    );
     (*core::ptr::addr_of_mut!(SEEN)).clear();
 }
 

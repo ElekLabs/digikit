@@ -1,28 +1,212 @@
 {
-  "dkrt-abi": 175,
-  "dkrt-fit": 5,
-  "dkrt-lifecycle": 1,
-  "dkrt-link": 6,
-  "dkrt-sdk": 64,
-  "dkrt-svc-fx": 63,
-  "dkrt-svc-lfo": 18,
-  "dkrt-svc-machines": 54,
-  "dkrt-svc-project": 22,
-  "dkrt-svc-rows": 15,
-  "dkrt-svc-rt": 9,
-  "dkrt-svc-samples": 41,
-  "dkrt-svc-shortcuts": 2,
-  "dkrt-test-support": 10,
-  "dsp-quality": 27,
-  "elektron-native-boot": 22,
-  "patchkit": 31,
-  "patchkit-apply": 2,
-  "patchkit-build": 8,
-  "patchkit-contract": 6,
-  "patchkit-firmware": 1,
-  "patchkit-gen": 13,
-  "patchkit-module": 23,
-  "patchkit-object": 5,
-  "sharc-native": 28,
-  "sharc-rt": 30
+  "dkrt-abi": {
+    "clippy::assertions_on_constants": 2,
+    "clippy::extra_unused_type_parameters": 1,
+    "clippy::iter_cloned_collect": 1,
+    "clippy::large_enum_variant": 1,
+    "clippy::manual_is_multiple_of": 4,
+    "clippy::missing_safety_doc": 162,
+    "clippy::new_without_default": 3,
+    "clippy::precedence": 1
+  },
+  "dkrt-fit": {
+    "clippy::assertions_on_constants": 1,
+    "clippy::needless_range_loop": 2,
+    "clippy::type_complexity": 1,
+    "clippy::useless_format": 1
+  },
+  "dkrt-link": {
+    "clippy::missing_safety_doc": 5,
+    "clippy::new_without_default": 1
+  },
+  "dkrt-sdk": {
+    "clippy::clone_on_copy": 2,
+    "clippy::crate_in_macro_def": 1,
+    "clippy::int_plus_one": 1,
+    "clippy::manual_div_ceil": 6,
+    "clippy::manual_is_multiple_of": 6,
+    "clippy::manual_range_contains": 1,
+    "clippy::map_identity": 1,
+    "clippy::missing_safety_doc": 35,
+    "clippy::new_without_default": 4,
+    "clippy::too_many_arguments": 1,
+    "clippy::type_complexity": 1,
+    "clippy::unnecessary_map_or": 1,
+    "clippy::unnecessary_unwrap": 1
+  },
+  "dkrt-svc-fx": {
+    "clippy::manual_c_str_literals": 3,
+    "clippy::manual_clamp": 2,
+    "clippy::missing_safety_doc": 22,
+    "clippy::neg_cmp_op_on_partial_ord": 1,
+    "clippy::new_without_default": 1,
+    "clippy::too_many_arguments": 1
+  },
+  "dkrt-svc-lfo": {
+    "clippy::chunks_exact_to_as_chunks": 1,
+    "clippy::drop_non_drop": 4,
+    "clippy::manual_clamp": 1,
+    "clippy::manual_dangling_ptr": 1,
+    "clippy::manual_is_multiple_of": 1,
+    "clippy::manual_range_contains": 2,
+    "clippy::needless_range_loop": 5,
+    "clippy::unnecessary_map_or": 1
+  },
+  "dkrt-svc-machines": {
+    "clippy::assertions_on_constants": 1,
+    "clippy::empty_line_after_doc_comments": 1,
+    "clippy::explicit_counter_loop": 1,
+    "clippy::if_same_then_else": 1,
+    "clippy::manual_c_str_literals": 1,
+    "clippy::missing_safety_doc": 66,
+    "clippy::needless_lifetimes": 1,
+    "clippy::needless_range_loop": 2,
+    "clippy::needless_return": 1,
+    "clippy::new_without_default": 5,
+    "clippy::precedence": 7,
+    "clippy::result_unit_err": 1,
+    "clippy::too_many_arguments": 2,
+    "clippy::type_complexity": 5,
+    "clippy::unnecessary_cast": 1,
+    "clippy::unusual_byte_groupings": 13,
+    "dead_code": 2,
+    "unused_imports": 2,
+    "unused_mut": 1
+  },
+  "dkrt-svc-project": {
+    "clippy::explicit_counter_loop": 1,
+    "clippy::missing_safety_doc": 9
+  },
+  "dkrt-svc-rows": {
+    "clippy::manual_c_str_literals": 2,
+    "clippy::manual_is_multiple_of": 2,
+    "clippy::manual_slice_size_calculation": 1,
+    "clippy::missing_safety_doc": 7,
+    "clippy::new_without_default": 1,
+    "clippy::too_many_arguments": 2
+  },
+  "dkrt-svc-rt": {
+    "clippy::macro_metavars_in_unsafe": 1,
+    "clippy::type_complexity": 1,
+    "dead_code": 4,
+    "non_upper_case_globals": 2
+  },
+  "dkrt-svc-samples": {
+    "clippy::borrow_deref_ref": 13,
+    "clippy::large_enum_variant": 1,
+    "clippy::manual_c_str_literals": 6,
+    "clippy::manual_dangling_ptr": 6,
+    "clippy::manual_repeat_n": 1,
+    "clippy::missing_safety_doc": 12,
+    "clippy::needless_range_loop": 2
+  },
+  "dkrt-svc-shortcuts": {
+    "clippy::new_without_default": 2
+  },
+  "dkrt-test-support": {
+    "clippy::missing_safety_doc": 2,
+    "clippy::new_without_default": 2,
+    "clippy::precedence": 1,
+    "clippy::type_complexity": 5
+  },
+  "dsp-quality": {
+    "clippy::chunks_exact_to_as_chunks": 16,
+    "clippy::collapsible_if": 3,
+    "clippy::double_ended_iterator_last": 1,
+    "clippy::manual_is_multiple_of": 3,
+    "clippy::neg_cmp_op_on_partial_ord": 2,
+    "clippy::too_many_arguments": 1,
+    "clippy::type_complexity": 1
+  },
+  "elektron-native-boot": {
+    "clippy::chunks_exact_to_as_chunks": 1,
+    "clippy::collapsible_if": 7,
+    "clippy::manual_is_multiple_of": 9,
+    "clippy::precedence": 1,
+    "clippy::redundant_guards": 1,
+    "clippy::type_complexity": 3
+  },
+  "patchkit": {
+    "clippy::assertions_on_constants": 1,
+    "clippy::chunks_exact_to_as_chunks": 3,
+    "clippy::err_expect": 6,
+    "clippy::items_after_test_module": 1,
+    "clippy::needless_borrow": 4,
+    "clippy::needless_range_loop": 1,
+    "clippy::needless_update": 6,
+    "clippy::single_element_loop": 1,
+    "clippy::too_many_arguments": 1,
+    "clippy::trim_split_whitespace": 2,
+    "clippy::type_complexity": 3,
+    "dead_code": 2
+  },
+  "patchkit-apply": {
+    "clippy::chunks_exact_to_as_chunks": 1,
+    "clippy::needless_borrow": 1
+  },
+  "patchkit-build": {
+    "clippy::chunks_exact_to_as_chunks": 3,
+    "clippy::manual_is_multiple_of": 2,
+    "clippy::manual_saturating_arithmetic": 1,
+    "clippy::precedence": 1,
+    "clippy::unnecessary_sort_by": 1
+  },
+  "patchkit-contract": {
+    "clippy::collapsible_if": 1,
+    "clippy::manual_is_multiple_of": 2,
+    "clippy::too_many_arguments": 1,
+    "clippy::type_complexity": 1,
+    "dead_code": 1
+  },
+  "patchkit-firmware": {
+    "clippy::should_implement_trait": 1
+  },
+  "patchkit-gen": {
+    "clippy::collapsible_if": 2,
+    "clippy::err_expect": 1,
+    "clippy::explicit_auto_deref": 1,
+    "clippy::manual_is_multiple_of": 8
+  },
+  "patchkit-module": {
+    "clippy::chunks_exact_to_as_chunks": 3,
+    "clippy::items_after_test_module": 1,
+    "clippy::manual_contains": 1,
+    "clippy::manual_is_multiple_of": 8,
+    "clippy::needless_borrows_for_generic_args": 1,
+    "clippy::needless_question_mark": 1,
+    "clippy::neg_cmp_op_on_partial_ord": 2,
+    "clippy::too_many_arguments": 1,
+    "clippy::type_complexity": 1,
+    "clippy::unnecessary_cast": 4
+  },
+  "patchkit-object": {
+    "clippy::cloned_ref_to_slice_refs": 1,
+    "clippy::collapsible_if": 4
+  },
+  "sharc-native": {
+    "clippy::bool_assert_comparison": 1,
+    "clippy::box_collection": 1,
+    "clippy::chunks_exact_to_as_chunks": 1,
+    "clippy::collapsible_if": 1,
+    "clippy::field_reassign_with_default": 1,
+    "clippy::filter_map_bool_then": 1,
+    "clippy::let_and_return": 1,
+    "clippy::manual_is_multiple_of": 8,
+    "clippy::manual_range_contains": 1,
+    "clippy::needless_range_loop": 1,
+    "clippy::obfuscated_if_else": 2,
+    "clippy::should_implement_trait": 2,
+    "clippy::too_many_arguments": 1,
+    "clippy::type_complexity": 2,
+    "clippy::unnecessary_cast": 3,
+    "clippy::unnecessary_sort_by": 1
+  },
+  "sharc-rt": {
+    "clippy::identity_op": 23,
+    "clippy::manual_range_contains": 2,
+    "clippy::manual_unwrap_or_default": 1,
+    "clippy::neg_cmp_op_on_partial_ord": 1,
+    "clippy::type_complexity": 2,
+    "clippy::unnecessary_cast": 1
+  }
 }

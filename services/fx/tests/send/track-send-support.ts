@@ -59,7 +59,7 @@ function makeTrackRoute(
 ) {
       const pcm = new Map<string, string>();
       const locks = new Map<string, { overlay: string; cc: string; shown: number }>();
-      // the cells of the page hooks and `DKRT_FXS` are the fx service file's: `symbolsOf` has them after a boot with an effect (`inspectFxBoot`)
+      // the cells of the page hooks and `DKRT_FX_COUNTS` are the fx service file's: `symbolsOf` has them after a boot with an effect (`inspectFxBoot`)
       const sym = (name: string) => symbolsOf(context.fixture.runtime, context.plan)(name);
       const chain = (runtime: TestRuntime) => rows(runtime.session, context.plan, context.slots);
       const amounts = async (runtime: TestRuntime, row = 0) => {

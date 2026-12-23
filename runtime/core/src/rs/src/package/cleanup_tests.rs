@@ -4,7 +4,7 @@
 use crate::boot;
 use crate::fake_platform::test_arena::{ScriptedArena, TestArena};
 use crate::package::core_api::{CoreApi, REAL_CORE};
-use crate::package::handlers::fx_fixture::{frows, reset_rows};
+use crate::package::handlers::fx_fixture::{self, reset_rows};
 use crate::package::handlers::machines_fixture::vrows;
 use crate::package::{dsp, entry};
 use crate::platform::st;
@@ -271,7 +271,7 @@ pub unsafe fn fini(rec: usize, addr: u32) {
     assert_eq!((rec, addr), (0, 1));
     assert!(!entry::has_tick(0), "the tick stops before fini");
     assert_eq!(vrows().row_pub[0], 0);
-    assert_eq!(frows().fx_pub[0], 0);
+    assert!(!fx_fixture::row(0).1);
     assert_eq!(crate::package::dsp::col().mod_len[0], 256); // invalidated but still owned at fini
     LINK.events.push(Event::Fini);
 }
@@ -348,12 +348,11 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
     crate::package::dsp::col().mod_len[0] = 256;
     d.transfers = 1;
     if fx {
-        let r = frows();
-        r.fx_pc[0] = PUB_PC;
-        r.fx_owner[0] = 1;
-        r.fx_pub[0] = u8::from(published);
-        r.fx_owner[1] = 1; // later row whose transfer fails
-        r.mod_fx[0] = 3;
+        // two rows of module 0: the first published or not, and a later row whose transfer fails
+        fx_fixture::claim_rows(0, 2);
+        if published {
+            fx_fixture::publish_row(0, 0);
+        }
         d.step = 18;
     } else {
         vrows().row_pc[0] = PUB_PC;
@@ -415,11 +414,11 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
     // Publication metadata is inline now, rather than an arena-allocated step list.
     assert_eq!(
         if fx {
-            frows().fx_pc[0]
+            fx_fixture::row(0).2
         } else {
             vrows().row_pc[0]
         },
-        PUB_PC
+        if fx { fx_fixture::CLAIM_PC } else { PUB_PC }
     );
     assert_eq!(d.nwait, 1);
     assert_eq!(crate::package::dsp::col().waiting[0].send_buf.get(), 0xe000);
@@ -431,7 +430,7 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
     assert_eq!(crate::package::records::module(0).base, cf());
     assert_eq!(dsp::cleanup_test_first_fit(256, 64), Some(512));
     if fx {
-        assert_eq!((frows().fx_owner[0], frows().fx_pub[0]), (1, 1));
+        assert_eq!((fx_fixture::row(0).0, fx_fixture::row(0).1), (1, true));
     } else {
         assert_eq!((vrows().row_owner[0], vrows().row_pub[0]), (1, 1));
     }
@@ -567,14 +566,14 @@ unsafe fn successful_case(fx: bool, published: bool) {
     assert!(!entry::has_tick(0));
     assert_eq!(crate::package::records::module(0).used, 0);
     assert_eq!(crate::package::dsp::col().mod_len[0], 0);
-    assert_eq!((vrows().row_owner[0], frows().fx_owner[0]), (0, 0));
+    assert_eq!((vrows().row_owner[0], fx_fixture::row(0).0), (0, 0));
     assert_eq!(dsp::cleanup_test_first_fit(256, 64), Some(0));
     assert!(LINK.events.contains(&Event::Fini));
     assert!(LINK.events.contains(&Event::Registry));
     assert!(!live(cf()));
     assert_eq!(
         if fx {
-            frows().fx_pc[0]
+            fx_fixture::row(0).2
         } else {
             vrows().row_pc[0]
         },
@@ -726,7 +725,7 @@ fn attribution_names_the_module_of_every_site_the_watch_reports() {
         seed(Completion::Ack, false, true, false);
         vrows().row_owner[0] = 2;
         vrows().row_type[0] = 7;
-        frows().fx_owner[1] = 3;
+        fx_fixture::claim_row_at(2, 1);
         // a voice site: the module that owns the machine type
         assert_eq!(services().attribute(SITE_VOICE, 7), Some(1));
         assert_eq!(services().attribute(SITE_VOICE, 8), None);
@@ -931,7 +930,10 @@ fn unload_of_a_module_without_fini_releases_its_sink() {
         LINK.events.push(Event::Fini); // the registry hook of this harness expects a fini before it; none runs
         let prev = crate::dlog::enter_module(0, crate::dlog::PHASE_INIT);
         assert_eq!(
-            crate::dlog::dk_sink_set(0, test_sink as *const () as usize as *mut u8),
+            crate::dlog::dk_sink_set(
+                0,
+                crate::test_lock::code_word(test_sink as *const ()) as *mut u8
+            ),
             OK
         );
         crate::dlog::leave_module(prev);
@@ -958,7 +960,9 @@ fn unload_of_a_module_tells_the_observers_before_its_memory_is_freed() {
         seed(Completion::Ack, false, true, true);
         (*core::ptr::addr_of_mut!(OBSERVED)).clear();
         assert_eq!(
-            crate::api::dkrt_unload_observer_add(test_observer as *const () as usize),
+            crate::api::dkrt_unload_observer_add(crate::test_lock::code_word(
+                test_observer as *const ()
+            )),
             OK
         );
         let removed: usize = 0x1234;
@@ -966,7 +970,9 @@ fn unload_of_a_module_tells_the_observers_before_its_memory_is_freed() {
         crate::api::dkrt_unload_observer_remove(removed);
         pass();
         assert_eq!(crate::package::records::module(0).used, 0);
-        crate::api::dkrt_unload_observer_remove(test_observer as *const () as usize);
+        crate::api::dkrt_unload_observer_remove(crate::test_lock::code_word(
+            test_observer as *const (),
+        ));
         assert_eq!(
             *core::ptr::addr_of!(OBSERVED),
             [(0, 1)],

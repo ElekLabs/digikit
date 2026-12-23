@@ -33,7 +33,7 @@ fn only_the_owner_of_the_span_channel_writes_the_control_words() {
         );
         assert_eq!(
             in_module(1, || dlog::dk_span_sink_set(
-                emit as usize as *mut u8,
+                crate::test_lock::code_word(emit as *const ()) as *mut u8,
                 1usize as *mut u8
             )),
             OK
@@ -89,7 +89,10 @@ fn a_new_clear_generation_drops_the_published_sweep_and_the_counts() {
     unsafe {
         reset();
         in_module(1, || {
-            dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8)
+            dlog::dk_span_sink_set(
+                crate::test_lock::code_word(emit as *const ()) as *mut u8,
+                1usize as *mut u8,
+            )
         });
         assert_eq!(
             in_module(1, || dk_dsp_stats_ctl(1, 0)),
@@ -128,7 +131,10 @@ fn the_feed_is_hooked_only_while_the_counters_run_and_a_page_of_another_generati
     unsafe {
         reset();
         in_module(1, || {
-            dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8)
+            dlog::dk_span_sink_set(
+                crate::test_lock::code_word(emit as *const ()) as *mut u8,
+                1usize as *mut u8,
+            )
         });
         assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 5)), OK);
         assert_ne!(hook(), 0, "on: dl_tick feeds the mirror");
@@ -154,7 +160,10 @@ fn the_dsp_counters_stop_when_the_owner_of_the_span_channel_is_released() {
     unsafe {
         reset();
         in_module(1, || {
-            dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8)
+            dlog::dk_span_sink_set(
+                crate::test_lock::code_word(emit as *const ()) as *mut u8,
+                1usize as *mut u8,
+            )
         });
         assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 0)), OK);
         assert_ne!(hook(), 0);
@@ -182,9 +191,15 @@ fn a_complete_sweep_logs_one_dsp_sweep_event_with_its_number_generation_and_bloc
     unsafe {
         reset();
         in_module(1, || {
-            dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8)
+            dlog::dk_span_sink_set(
+                crate::test_lock::code_word(emit as *const ()) as *mut u8,
+                1usize as *mut u8,
+            )
         });
-        dlog::dk_debug_log_sink_set(log_sink as usize as *mut u8, core::ptr::null_mut());
+        dlog::dk_debug_log_sink_set(
+            crate::test_lock::code_word(log_sink as *const ()) as *mut u8,
+            core::ptr::null_mut(),
+        );
         SEEN_N = 0; // the replay of the small ring (kept before the first UI frame) brought events of earlier tests
         assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 4)), OK);
         let events = |kind| (0..SEEN_N).filter(|&i| SEEN[i].0 == kind).count();

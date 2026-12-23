@@ -18,7 +18,7 @@
     "{runtime/core,runtime/platform}/**/*.md",
     "{runtime/core,runtime/platform}/**/project.json",
     "runtime/core/owners.toml",
-    "runtime/core/{test-support,table-fakes,scenarios,vectors,menu-list}/**",
+    "runtime/core/{test-support,service-suite,table-fakes,scenarios,vectors,menu-list}/**",
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256}.rs",
@@ -466,7 +466,7 @@
     },
     "platform-ui-menus": {
       "globs": [
-        "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners}.{c,h}"
+        "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners,text_page}.{c,h}"
       ],
       "tests": [
         "core/runtime-reload-tests:reload-menus.device.test.ts",

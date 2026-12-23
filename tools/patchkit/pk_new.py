@@ -147,7 +147,9 @@ def main(argv: list[str]) -> int:
     shown = base.relative_to(ROOT) if base.is_relative_to(ROOT) else base
     print(f"created {shown}")
     if a.kind == "service":
-        print(f"next: register the service (see {shown}/README.md), then")
+        print(
+            f"next: answer the five questions of {shown}/README.md, run `patchkit gen` once, then"
+        )
         print(f"      mise run module:check -- service/{a.id}")
         return 0
     import os

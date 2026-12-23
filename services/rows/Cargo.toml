@@ -19,3 +19,6 @@ dkheader = { path = "../../packages/dkheader" }
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../runtime/core/test-support" }
+
+[lints]
+workspace = true

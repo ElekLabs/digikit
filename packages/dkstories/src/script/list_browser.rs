@@ -54,7 +54,15 @@ impl ListBrowser {
     pub fn input(&mut self, now: u32, e: &super::c_types::CEvent) -> bool {
         // SAFETY: `browser` is live until drop
         let result = unsafe {
-            capi::input(self.browser, now, e.kind, e.control, e.flags, e.delta, e.coarse)
+            capi::input(
+                self.browser,
+                now,
+                e.kind,
+                e.control,
+                e.flags,
+                e.delta,
+                e.coarse,
+            )
         };
         result != input_result::UNHANDLED
     }
@@ -70,7 +78,11 @@ impl ListBrowser {
             return -1;
         }
         // SAFETY: `browser` is live until drop
-        unsafe { (*self.browser).entry_index(row as usize).map_or(-1, |i| i as i32) }
+        unsafe {
+            (*self.browser)
+                .entry_index(row as usize)
+                .map_or(-1, |i| i as i32)
+        }
     }
 }
 

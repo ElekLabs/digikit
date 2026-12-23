@@ -58,7 +58,7 @@ fn the_settings_part_lies_behind_the_record_when_the_block_has_one() {
     let layout = RecordBlock::new(64, Some((100, 2)));
     let mut mem = Vec::new();
     let r = unsafe { &mut *record_in(&mut mem, layout) };
-    let (rec_at, part) = (r as *mut ModuleRecord as usize, r.ui_part() as usize);
+    let (rec_at, part) = ((r as *mut ModuleRecord).addr(), r.ui_part() as usize);
     assert_eq!(part - rec_at, layout.ui_from_record() as usize);
 }
 

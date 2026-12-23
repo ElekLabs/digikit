@@ -1,0 +1,20 @@
+id: facet-no-default-method
+valid:
+  - |
+    trait TracksFacet {
+        fn count() -> u32;
+    }
+  - |
+    trait Helper {
+        fn count() -> u32 { 8 }
+    }
+invalid:
+  - |
+    trait TracksFacet {
+        fn count() -> u32 { 8 }
+    }
+  - |
+    pub trait LookFacet {
+        fn id() -> u32;
+        fn names() -> u32 { 0 }
+    }

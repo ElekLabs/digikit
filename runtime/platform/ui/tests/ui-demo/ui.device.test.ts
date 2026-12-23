@@ -12,7 +12,7 @@ import { viewChanged, viewWatch } from '@digi/regression/runtime/machine-list.ts
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { guestCursor, guestPanelCursor, moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
+import { guestCursor, guestPanelCursor, guestScroll, moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
 
 /**
  * What only the firmware shows of the controls of core/ui (docs/TESTING.md, fixture `test/ui-demo`): a content module that adds the SETTINGS row UI DEMO in `init`
@@ -126,8 +126,12 @@ runtimeTests(
 
       await go(5);
       const page = await flip('YES', undefined, 'text-page');
-      // Text pages hide the cursor; move past the visible rows to exercise scrolling.
-      for (let i = 0; i < 7; i++) await step('DOWN');
+      // A text page is a scroll view: its DOWN moves the scroll word (Menu +0x14), never the selection, so each press ends on the word that moves (finding 232; the module's page is taller than the screen).
+      const scroll = guestScroll(rt);
+      for (let i = 0; i < 3; i++) {
+        const was = await scroll();
+        await rt.ui.tap('DOWN', { until: { state: scroll, done: (n: number) => n > was, what: 'the text page scrolled on DOWN', withinMs: 10_000 } });
+      }
       await showsNew('text-page-scrolled');
       expect(seen).not.toBe(page);
       await flip('NO', 'vertical_menu');
