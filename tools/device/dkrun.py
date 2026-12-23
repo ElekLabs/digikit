@@ -412,6 +412,13 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="also write the followed events here (JSON lines, as dklog follow)",
     )
+    ap.add_argument(
+        "--chunk",
+        type=D._chunk,
+        default=D.MAX_CHUNK,
+        help="bytes per DATA request on a MIDI port, a multiple of 512 up to 32768 (default). On Linux, python-rtmidi's ALSA "
+        "output rejects a SysEx message larger than alsa-lib's 16 KiB output buffer: use 8192 there",
+    )
     args = ap.parse_args(argv)
 
     emu = None
@@ -433,11 +440,11 @@ def main(argv: list[str] | None = None) -> int:
         connect: Callable[[], D.Uploader] | None = None
         wait_boot = emu_boot_waiter(emu)
     else:
-        up = D.Uploader(D.RtMidiTransport(args.port))
+        up = D.Uploader(D.RtMidiTransport(args.port), chunk=args.chunk)
         sleep, now, wait_boot = time.sleep, time.monotonic, None
 
         def connect() -> D.Uploader:
-            return D.Uploader(D.RtMidiTransport(args.port))
+            return D.Uploader(D.RtMidiTransport(args.port), chunk=args.chunk)
 
     emit = None
     if args.out:
