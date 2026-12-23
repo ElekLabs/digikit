@@ -15,8 +15,7 @@ time (the stock project may run files in parallel, `REGRESSION_JOBS`, set by the
 | `host/` | none (root `regression-host`) | Mocked helper tests, no daemon or firmware |
 
 Device tests for a module live in its `tests/` directory as `*.device.test.ts` (patched runtime on DT2 1.17
-and DN2 1.12). The owner's `project.json` lists them in `metadata.runtimeAcceptance`, with paths relative
-to that project. A record with `dksampleWasm: true` makes the target depend on `dksample:wasm`, which builds
+and DN2 1.12). Each declares what it needs in a `needs` block at the top of its file (`docs/TESTING.md` "Device test needs"). A needs block with `dksampleWasm: true` makes the target depend on `dksample:wasm`, which builds
 `apps/web/public/dksample.wasm`; `dkprofWasm: true` does the same with `dkprof:wasm` and `apps/web/public/dkprof.wasm`. A test whose imports reach `runtime/transfer-cli.ts` (it runs `wb transfer`) or `tests/regression/runtime/module-install.ts`, or whose record declares a pack and whose imports reach `packages/test-support/src/module-path.ts` (`moduleStorePathOf`, which decodes the header with the wasm), depends on `patchkit:wasm` and keys on `apps/web/public/patchkit.wasm` without a flag; a record that declares no pack but packs synthesised modules (`packSynth`) sets `patchkitWasm: true` (`PATCHKIT_WASM_USERS` and `PATCHKIT_WASM_DECODER` in `tools/nx/device-test-keys.mjs`). Python tools a record lists in `sources` are hashed with the `tools.*` files they import (`tools/nx/py-imports.mjs`); a test that runs a new Python tool must list it there. Runtime acceptance belongs to `runtime/core/tests/project.json`
 (`core/runtime-reload-tests`) except CF-only service commands and settings, owned by nested `service-commands/project.json`
 and `settings/project.json` (`core/runtime-service-tests` and `core/runtime-settings-tests`). Run an owner's
@@ -56,8 +55,8 @@ Running `pnpm --filter @digi/regression test:*` or Vitest directly builds nothin
   selects `digikit/debug` first, `installWithDebug` in `runtime/debug-install.ts`); the load cells need every run-time module. The gate packs them itself. By hand:
   `pnpm nx:pilot run digikit/pluck:pack` (artifacts in `dist/modules/<dev>/<leaf>.dkm`).
 - DT2 card samples at `out/runs/patchkit/samples` (`tools.emulator.card_check.make_samples`).
-- Sample cases also need `apps/web/public/dksample.wasm`. The Nx target `dksample:wasm` builds it for records with
-  `dksampleWasm: true`; by hand use `mise run wasm:dksample`.
+- Sample cases also need `apps/web/public/dksample.wasm`. The Nx target `dksample:wasm` builds it for tests whose needs
+  have `dksampleWasm: true`; by hand use `mise run wasm:dksample`.
 - plusdrive is built by the Nx target `plusdrive-format:cli` into `dist/plusdrive/plusdrive` (`DIGI_PLUSDRIVE` overrides the path).
   There is no `DIGI_RUNTIME_CARD` variable.
 

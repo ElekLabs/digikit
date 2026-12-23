@@ -113,10 +113,10 @@ Rules:
 - Run no more than `test:changed` prints: no `test:all` while iterating, no test directories, no `--all-affected`, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/agent_guard.py` blocks the common mistakes.
 - While another session or an audit has the machine (`out/device-window` exists), run only `node tools/nx/gate.mjs --level test`.
 - Do not repeat passed checks without a new change or an unresolved concern.
-- An "undeclared artifact" error means fix the test's record (modules, aliases, sources), never the test.
+- An "undeclared artifact" error means fix the test's needs block (modules, aliases, sources), never the test.
 - Code moves and renames merge on static proof: the moved-lines check (`node tools/nx/moved-lines.mjs --strict`) plus the ledger (`mise run test:ledger` before and after, then `--diff`). A change to targets or gate rules also replays `mise run test:plans` and diffs ([testing](docs/TESTING.md) "Test ledger").
 - Before/after device proof of a refactor records `DIGI_TRACE=<dir>/` on both sides and compares with `node tools/devtools/trace_compare.mjs BEFORE_DIR AFTER_DIR`.
-- Each assertion sits at the lowest level that can see it. A device test asserts only what the firmware or hardware shows, and its record names that reason.
+- Each assertion sits at the lowest level that can see it. A device test asserts only what the firmware or hardware shows, and its `firmware` need names that reason.
 - A device-test wait ends on a firmware event or an authoritative readback of the exact state; never on a settle, a proxy or a duration ([testing](docs/TESTING.md) "Rules for tests and the gate"). A flaky test is fixed to wait on an event, never given a longer timeout or a retry.
 - Tests test our behaviour: never tooling, task wiring, layout, CLI text, generated-file freshness, constants or data against themselves, or third-party behaviour. Such checks are gate commands.
 - A PCM pin is set from a numeric report of the captured signal, never from a hash alone; a change in how a module sounds goes to Em.
