@@ -67,11 +67,6 @@ pub fn cases<S: Subject>() -> Vec<NamedCase> {
 /// The cases of the contract for the subject `S` on the profile of `f`.
 pub fn run<S: Subject>(f: &Fixture) {
     let _g = locked();
-    run_cases::<S>(f);
-}
-
-/// The cases of `run`, for a caller that holds the suite lock already (`provider_contract` runs more cases than these under one lock).
-pub(crate) fn run_cases<S: Subject>(f: &Fixture) {
     for (_, case) in cases::<S>() {
         case(f);
     }

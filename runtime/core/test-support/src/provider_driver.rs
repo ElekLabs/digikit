@@ -1,7 +1,7 @@
 //! The provider side of the contract suite: an owner object driven through the part tables of its `ProviderRow`, as the runtime calls them (`ProviderHandle`), over a
 //! `FakeCore`. `RowBuilder` makes the row the way `service!` does (the parts a service adopts, each table from `of::<P, FakeCore>()`), and [`ProviderDriver`] is the
 //! [`Driver`] of the suite over it. The old static-callback suite and this one are one body (`contract::run`).
-use crate::contract::{locked, run_cases, Fixture};
+use crate::contract::{run, Fixture};
 use crate::driver::{Driver, Subject};
 use crate::service_tables::{rows_after_stop, starting, SERVICE_PACKAGE};
 use crate::subject::SubjectGuard;
@@ -239,9 +239,8 @@ pub trait Recipe {
 
 /// The cases of the contract for the provider `R` describes, on the profile of `f`.
 pub fn provider_contract<R: Recipe>(f: &Fixture) {
-    // one lock for every case: the state round trip and the stop case start the service on the same statics as the suite
-    let _g = locked();
-    run_cases::<Provided<R>>(f);
+    // each case takes the suite lock itself (`run`, `state_round_trip`, `rows_after_stop`), so none runs on the statics while another parallel test has them
+    run::<Provided<R>>(f);
     state_round_trip::<R>(f);
     rows_after_stop::<R>(f);
     for line in crate::contract::take_not_applicable() {
