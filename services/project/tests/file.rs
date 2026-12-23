@@ -178,8 +178,7 @@ unsafe extern "C" fn part_nothing(_: *mut u8, _: u32) {}
 fn the_part_exports_take_the_calling_module_as_the_parts_owner_and_refuse_what_cannot_be_served() {
     use dkrt_sdk::{E_BUSY, E_CONTEXT, E_FORMAT, E_NOT_FOUND, E_RANGE};
     use std::sync::atomic::Ordering::SeqCst;
-    let _locked = dkrt_test_support::contract::locked();
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let map = dkrt_test_support::address_map::AddressMap::new();
     let _space = map.install();
     let mut out = core::ptr::null_mut::<u8>();
