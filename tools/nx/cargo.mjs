@@ -483,7 +483,7 @@ export const HERMETIC = {
   dkaudio: [],
   // Pass with firmware/, out/ and dist/ absent (the ignored tests are the ones that read them).
   'dkrt-table-fakes': [],
-  'dkrt-fixture-local-count': [],
+  'dkrt-svc-local-count': [],
   'plusdrive-format': [],
   'dsp-fixture': [],
   'live-audio': [],
