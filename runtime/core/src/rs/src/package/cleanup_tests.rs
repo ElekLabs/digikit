@@ -947,7 +947,10 @@ fn unload_of_a_module_without_fini_releases_its_sink() {
         LINK.events.push(Event::Fini); // the registry hook of this harness expects a fini before it; none runs
         let prev = crate::dlog::enter_module(0, crate::dlog::PHASE_INIT);
         assert_eq!(
-            crate::dlog::dk_sink_set(0, test_sink as *const () as usize as *mut u8),
+            crate::dlog::dk_sink_set(
+                0,
+                crate::test_lock::code_word(test_sink as *const ()) as *mut u8
+            ),
             OK
         );
         crate::dlog::leave_module(prev);
@@ -974,7 +977,9 @@ fn unload_of_a_module_tells_the_observers_before_its_memory_is_freed() {
         seed(Completion::Ack, false, true, true);
         (*core::ptr::addr_of_mut!(OBSERVED)).clear();
         assert_eq!(
-            crate::api::dkrt_unload_observer_add(test_observer as *const () as usize),
+            crate::api::dkrt_unload_observer_add(crate::test_lock::code_word(
+                test_observer as *const ()
+            )),
             OK
         );
         let removed: usize = 0x1234;
@@ -982,7 +987,9 @@ fn unload_of_a_module_tells_the_observers_before_its_memory_is_freed() {
         crate::api::dkrt_unload_observer_remove(removed);
         pass();
         assert_eq!(crate::package::records::module(0).used, 0);
-        crate::api::dkrt_unload_observer_remove(test_observer as *const () as usize);
+        crate::api::dkrt_unload_observer_remove(crate::test_lock::code_word(
+            test_observer as *const (),
+        ));
         assert_eq!(
             *core::ptr::addr_of!(OBSERVED),
             [(0, 1)],

@@ -1,6 +1,7 @@
 import {
   readTopMenuItems,
   readTopMenuPanelSelected,
+  readTopMenuScroll,
   readTopMenuSelected,
   viewClassOf,
   viewStackFacts,
@@ -27,6 +28,15 @@ export const guestCursor = (rt: CursorRt): MenuCursor => {
   if (!facts) throw new Error(`${device} has no [ui] facts in its device file`);
   const read = emulatorRead(rt.session);
   return { selected: () => readTopMenuSelected(read, facts), rows: () => readTopMenuItems(read, facts) };
+};
+
+/** The first row shown of the top view's menu in guest memory: a text page's own state (it moves the scroll word, never the selection). */
+export const guestScroll = (rt: CursorRt): (() => Promise<number>) => {
+  const device = rt.session.options.device;
+  const facts = viewStackFacts(device);
+  if (!facts) throw new Error(`${device} has no [ui] facts in its device file`);
+  const read = emulatorRead(rt.session);
+  return () => readTopMenuScroll(read, facts);
 };
 
 /** The cursor of the side panel of the top view's popout menu in guest memory. */

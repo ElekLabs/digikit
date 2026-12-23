@@ -14,6 +14,8 @@ pub const SCRIPT_CELLS: u32 = 2;
 pub const SCRIPT_PANEL: u32 = 3;
 /// `dk_story_script.component`: a track toggle screen (`pages`, `on_mask`).
 pub const SCRIPT_TOGGLE: u32 = 4;
+/// `dk_story_script.component`: a scroll view (`scroll_rows`, `scroll_fit`).
+pub const SCRIPT_SCROLL: u32 = 5;
 
 /// `DK_FOCUS_NO_PAGE_KEY` of <dk/ui/controls/focus.h>: the page handles no parameter page key.
 pub const NO_PAGE_KEY: u32 = 6;
@@ -71,6 +73,8 @@ pub struct CScript {
     pub cell_count: u32,
     pub pages: u32,
     pub on_mask: u32,
+    pub scroll_rows: u32,
+    pub scroll_fit: u32,
     pub steps: *const CStep,
     pub step_count: u32,
 }
@@ -88,6 +92,7 @@ pub struct CState {
     pub page_taps: u32,
     pub key_peek: u32,
     pub panel: i32,
+    pub top: u32,
     pub value: [i32; CELLS_MAX],
 }
 

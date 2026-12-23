@@ -1,3 +1,4 @@
+use dkrt_abi::dev_addr::DevAddr;
 pub const FLAG_STOCK_OVERLAY: u32 = 1;
 pub const FLAG_WIDE_CANVAS: u32 = 2;
 /// The page asks for the position of its track's voice (`follow`).
@@ -122,7 +123,7 @@ impl NativePage {
     }
     /// Points descriptor words 0 and 1 (long and short name) at this page's own name. Called once the page is at its final address: the table.
     pub(super) fn anchor(&mut self) {
-        let at = self.name.text.as_ptr() as usize as u32;
+        let at = DevAddr::of_ptr(self.name.text.as_ptr()).get();
         self.descriptor[0] = at;
         self.descriptor[1] = at;
     }

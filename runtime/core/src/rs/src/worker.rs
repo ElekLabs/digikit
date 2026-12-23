@@ -22,6 +22,7 @@ use crate::platform::PLATFORM;
 use core::ffi::c_void;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use core::sync::atomic::{compiler_fence, Ordering};
+use dkrt_abi::dev_addr::DevAddr;
 #[cfg(not(test))]
 use dkrt_abi::platform::SamplePool;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
@@ -233,8 +234,14 @@ unsafe fn stock_submit() -> Submit {
     // volatile stores: a plain loop would become a memset call
     write_volatile(addr_of_mut!(FN[0]), 0);
     write_volatile(addr_of_mut!(FN[1]), 0);
-    write_volatile(addr_of_mut!(FN[2]), manager as usize as u32);
-    write_volatile(addr_of_mut!(FN[3]), invoker as usize as u32);
+    write_volatile(
+        addr_of_mut!(FN[2]),
+        DevAddr::of_code(manager as *const ()).get(),
+    );
+    write_volatile(
+        addr_of_mut!(FN[3]),
+        DevAddr::of_code(invoker as *const ()).get(),
+    );
     let mut i = 0;
     while i < 8 {
         write_volatile(addr_of_mut!(DONE[i]), 0);
@@ -364,8 +371,8 @@ pub unsafe fn post(
 pub unsafe extern "C" fn dkrt_job_post(step: usize, done: usize, ctx: *mut u8) -> i32 {
     post(
         0,
-        core::mem::transmute::<usize, Option<JobStepFn>>(step),
-        core::mem::transmute::<usize, Option<JobDoneFn>>(done),
+        dkrt_abi::dev_fn_or_none!(step),
+        dkrt_abi::dev_fn_or_none!(done),
         ctx,
     )
 }

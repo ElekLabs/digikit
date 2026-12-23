@@ -517,6 +517,13 @@ const ARTIFACT_PACKS = {
   'dkrt-svc-machines': { project: 'test/sine', file: 'dist/modules/st/sine.dkm' },
 };
 
+// The core objects a crate's unit tests read (the system package tests link the real runtime and package parts). They are not committed
+// (docs/LAYOUT.md "The objects store"), so the tests run after `fetch-objects` of these modules, which takes them from the store; the
+// task key then holds their bytes.
+const LIB_TEST_OBJECTS = {
+  'patchkit-tools': ['core/runtime', 'core/digikit-menu', 'core/ui-components', 'core/package-shared'],
+};
+
 // Cargo features a crate's `rust-tests` builds with, for test code that is gated on them (`#[cfg(all(test, feature = ...))]`, a `tests/*.rs` file
 // with `#![cfg(feature = ...)]`). Without the feature that code is never compiled, so it can break unseen. `tools/nx/feature-gated-tests.mjs`
 // (the `feature-gated-tests` lint check) fails for a gate no target builds. A feature of a crate in `HERMETIC` keeps the target cached; one of
@@ -721,6 +728,9 @@ export const createNodesV2 = [
       const cachedTests = (name, command, extra = [], env) => ({
         executor: 'nx:run-commands',
         cache: true,
+        ...(LIB_TEST_OBJECTS[name] && {
+          dependsOn: [{ projects: LIB_TEST_OBJECTS[name], target: 'fetch-objects' }],
+        }),
         inputs: [...hermeticInputs(name), { env: 'RUST_TEST_THREADS' }, ...extra],
         outputs: [],
         options: { command, cwd: '.', ...(env && { env }) },

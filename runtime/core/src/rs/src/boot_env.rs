@@ -110,10 +110,20 @@ impl BootEnv for RealBootEnv {
             return false;
         };
         match stage1::start(entry, &crate::resident::TABLE) {
-            Some(hooks) => {
-                hooks::install(hooks, built_minor);
-                true
-            }
+            Some(hooks) => match hooks::admit(hooks, built_minor) {
+                Ok(()) => {
+                    hooks::install(hooks, built_minor);
+                    true
+                }
+                Err(why) => {
+                    crate::state::log_at(
+                        dkrt_sdk::logk::L_ERROR as u32,
+                        why.as_ptr(),
+                        built_minor as u32,
+                    );
+                    false
+                }
+            },
             None => false,
         }
     }

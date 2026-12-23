@@ -1,10 +1,12 @@
 //! Turn dispatch.
 use super::*;
 use crate::native_page::fake_firmware::*;
+use dkrt_test_support::FakeCore;
 
 #[test]
 fn turn_dispatch() {
-    let t = table(0, 1);
+    let core = FakeCore::new();
+    let t = table(&core, 0, 1);
     let v = FakeView::new();
     let mut m = Module::default();
     let ev = |control, delta, coarse| Event {
@@ -40,7 +42,8 @@ fn turn_dispatch() {
 
 #[test]
 fn a_turn_with_func_held_gives_the_content_the_func_bit() {
-    let t = table(0, 1);
+    let core = FakeCore::new();
+    let t = table(&core, 0, 1);
     let v = FakeView::new();
     let mut m = Module::default();
     for func in [false, true] {

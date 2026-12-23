@@ -142,6 +142,7 @@ fn a_call_outside_init_returns_the_placeholder_and_changes_nothing() {
     let mut owner = Box::new(Machines::new());
     let ph = owner.builder().placeholder();
     let core = FakeCore::new();
+    core.place(&mut *owner);
     unsafe {
         owner.builder().end();
         assert_eq!(
@@ -859,6 +860,7 @@ fn collect_analog(owner: &mut Machines, core: &FakeCore) {
 fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes_the_collection() {
     let mut owner = Box::new(Machines::new());
     let mut core = FakeCore::new();
+    core.place(&mut *owner);
     core.set_rows_info(rows_info(&DT2));
     core.place_param_blocks(dkrt_svc_rows::image_tables);
     owner.bind_params_for_test(
@@ -916,6 +918,7 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
 fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_record() {
     let mut owner = Box::new(Machines::new());
     let mut core = FakeCore::new();
+    core.place(&mut *owner);
     core.set_rows_info(rows_info(&DT2));
     core.place_param_blocks(dkrt_svc_rows::image_tables);
     owner.bind_params_for_test(
@@ -970,6 +973,7 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     let k = keys(&[KEY], (1, 2, 0));
     // no rows_info in the image
     let core = FakeCore::new();
+    core.place(&mut *owner);
     collect_analog(&mut owner, &core);
     assert_eq!(
         commit(
@@ -1223,6 +1227,7 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
 ) {
     let mut owner = Box::new(Machines::new());
     let mut core = FakeCore::new();
+    core.place(&mut *owner);
     core.set_rows_info(rows_info(&DN2));
     core.place_param_blocks(dkrt_svc_rows::image_tables);
     owner.bind_params_for_test(
@@ -1358,6 +1363,7 @@ fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_a
 ) {
     let mut owner = Box::new(Machines::new());
     let core = FakeCore::new();
+    core.place(&mut *owner);
     let k = keys(&[KEY], (1, 1, 1));
     let bytes = begin_over_keys(&mut owner, &core, &k);
     assert_ne!(bytes, 0);
@@ -1408,6 +1414,7 @@ fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_a
 fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_calls_it_has_no_room_for() {
     let mut owner = Box::new(Machines::new());
     let core = FakeCore::new();
+    core.place(&mut *owner);
     let size = CollectionSize::pools();
     // SAFETY: the block is leaked; it holds two machines, less than the machines array was sized for: an array that does not fit whole has no room at all
     unsafe {
@@ -1446,6 +1453,7 @@ fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_calls_it_has_no
 fn the_collection_is_dropped_when_it_ends_and_its_arrays_are_not_read_again() {
     let mut owner = Box::new(Machines::new());
     let core = FakeCore::new();
+    core.place(&mut *owner);
     begin_pools(&mut owner, 0);
     core.running.set(1);
     core.source.set(1);

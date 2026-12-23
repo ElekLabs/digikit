@@ -472,7 +472,7 @@
     },
     "platform-ui-menus": {
       "globs": [
-        "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners}.{c,h}"
+        "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners,text_page}.{c,h}"
       ],
       "tests": [
         "core/runtime-reload-tests:reload-menus.device.test.ts",

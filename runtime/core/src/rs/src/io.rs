@@ -16,6 +16,7 @@
 
 use crate::module_call::ModuleCall;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::api::{IoDoneFn, IoStepFn};
 use dkrt_sdk::*;
 
@@ -86,7 +87,7 @@ static mut STEP_BUSY: bool = false;
 
 /// The TCB of the I/O task.
 fn io_tcb() -> u32 {
-    unsafe { addr_of!(DKRT_IO_TASK.tcb) as usize as u32 }
+    unsafe { DevAddr::of_static(addr_of!(DKRT_IO_TASK.tcb)).get() }
 }
 
 /// The kernel's current task (its TCB address).
@@ -167,12 +168,12 @@ mod kernel {
     /// Create and start the task. False: the kernel refused.
     pub unsafe fn create() -> bool {
         PLATFORM.sem_init(addr_of_mut!(DKRT_IO_TASK.sem) as *mut u32, 0);
-        let tcb = addr_of_mut!(DKRT_IO_TASK.tcb) as u32;
+        let tcb = DevAddr::of_static(addr_of_mut!(DKRT_IO_TASK.tcb)).get();
         if !PLATFORM.task_create(
             tcb,
-            entry as usize as u32,
+            DevAddr::of_code(entry as *const ()).get(),
             PRIORITY,
-            addr_of_mut!(DKRT_IO_TASK.stack) as u32,
+            DevAddr::of_static(addr_of_mut!(DKRT_IO_TASK.stack)).get(),
             STACK_BYTES as u32,
         ) {
             return false;

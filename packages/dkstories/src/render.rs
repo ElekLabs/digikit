@@ -96,7 +96,14 @@ pub fn render(
     if screen {
         return render_screen(story, fonts, width, height);
     }
+    // the page's name has a device address in the table; the table sits in the map for the render
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     let mut table = PageTable::new(0);
+    map.place(
+        &mut table as *mut PageTable as *mut u8,
+        core::mem::size_of::<PageTable>(),
+    );
     let bindings = [[0u32; 3]; 8];
     table
         .register(

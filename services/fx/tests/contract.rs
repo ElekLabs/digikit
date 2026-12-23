@@ -4,6 +4,7 @@
 //! The parts the file adopts are read from the row its own `service!` call declares (the file's source is compiled in by path).
 use core::ptr::addr_of;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::{
     FXW_AMT0, FXW_P0, FXW_PC, FXW_ROUTE, FX_FREE_PC, FX_ROW_WORDS, MAX_FX, MIX_ONE, WIN_FX,
 };
@@ -260,12 +261,12 @@ const ENABLE: [(u32, u32, u32); 4] = [
 /// - the entries of the page list buffer at or past the count in the count cell: the buffer is not cleared, the count says how many entries are in it (the test
 ///   image has no stock entries, so the cell holds the number of entries).
 fn kept(core: &FakeCore, addr: u32, _value: u32) -> bool {
-    let rows = addr_of!(fxpage::DKRT_FXP_ROWS) as u32;
+    let rows = DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_ROWS)).get();
     if addr >= rows && addr < rows + 0x2c * MAX_FX as u32 && matches!((addr - rows) % 0x2c, 0 | 4) {
         return true;
     }
-    let list = addr_of!(fxpage::DKRT_FXP_LIST_BUF) as u32;
-    let count = unsafe { core.rd(addr_of!(fxpage::DKRT_FXP_COUNT) as u32) };
+    let list = DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_LIST_BUF)).get();
+    let count = unsafe { core.rd(DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_COUNT)).get()) };
     addr >= list + 4 * count && addr < list + 4 * 8
 }
 
@@ -435,7 +436,7 @@ fn an_unloaded_effect_leaves_no_defaults_in_the_table_of_the_kit_hooks() {
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     // the table's words as the firmware sees them: the halfwords the service wrote through the core
     let defs = || -> Vec<i32> {
-        let at = addr_of!(fxpage::DKRT_FXP_DEFS) as u32;
+        let at = DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_DEFS)).get();
         (0..64)
             .map(|i| unsafe { l.core.rd16(at + 2 * i) })
             .collect()
@@ -458,11 +459,11 @@ fn an_unloaded_effect_page_row_points_to_the_empty_string() {
     let _g = locked();
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
-    let rows = addr_of!(fxpage::DKRT_FXP_ROWS) as u32;
+    let rows = DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_ROWS)).get();
     let words = || unsafe { (FwMem::rd(&l.core, rows), FwMem::rd(&l.core, rows + 4)) };
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
     let (tab, title) = words();
-    let empty = addr_of!(fxpage::DKRT_FXP_EMPTY) as u32 + 12;
+    let empty = DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_EMPTY)).get() + 12;
     assert!(
         tab != empty && title != empty,
         "a loaded page has its strings"
@@ -477,7 +478,7 @@ fn an_unloaded_effect_page_row_points_to_the_empty_string() {
         0,
         "make_rep writes words: the buffer is aligned"
     );
-    assert_eq!(empty, at as usize as u32 + 12);
+    assert_eq!(empty, DevAddr::of_static(at).get() + 12);
     let word = |off: usize| unsafe { dkrt_abi::mem::rd32(at.add(off)) };
     assert_eq!((word(0), word(4), word(8)), (0, 0, 0xffff_ffff));
     assert_eq!(unsafe { *at.add(12) }, 0);
@@ -496,7 +497,7 @@ fn a_loaded_effect_page_row_holds_its_codes_and_the_parameter_records_of_its_kno
     );
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
-    let rows = addr_of!(fxpage::DKRT_FXP_ROWS) as u32;
+    let rows = DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_ROWS)).get();
     let codes: Vec<u32> = (0..9)
         .map(|i| unsafe { FwMem::rd(&l.core, rows + 8 + 4 * i) })
         .collect();
@@ -577,7 +578,7 @@ fn a_signed_knob_lowers_to_the_range_0_to_7f00_with_its_default_in_the_middle() 
         let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
         let m = module(0, keys_a, init, 1);
         assert_eq!(l.load(0, &m), dkrt_sdk::OK);
-        let rows = addr_of!(fxpage::DKRT_FXP_ROWS) as u32;
+        let rows = DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_ROWS)).get();
         let first = 40; // the effect knob block of `image`
         let code = |at: u32| unsafe { FwMem::rd(&l.core, rows + 8 + 4 * at) };
         assert_eq!(
@@ -616,11 +617,11 @@ fn the_defaults_table_holds_the_defaults_of_each_row_in_chain_order_and_follows_
     let f = fixture(any_dsp_device());
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     let ids = || -> Vec<i32> {
-        let at = addr_of!(fxpage::DKRT_FXP_IDS) as u32;
+        let at = DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_IDS)).get();
         (0..3).map(|i| unsafe { l.core.rd16(at + 2 * i) }).collect()
     };
     let defs = || -> Vec<i32> {
-        let at = addr_of!(fxpage::DKRT_FXP_DEFS) as u32;
+        let at = DevAddr::of_static(addr_of!(fxpage::DKRT_FXP_DEFS)).get();
         (0..24)
             .map(|i| unsafe { l.core.rd16(at + 2 * i) })
             .collect()
