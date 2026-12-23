@@ -1,9 +1,12 @@
-// The pure part of the bottom dock (InstrumentDock.tsx): its height in px, kept between a minimum and the height of the work area it floats
-// over (it never covers the title bar). Host tests: apps/desktop/ui/tests/layout/dock.test.ts.
+// The pure part of the bottom dock (InstrumentDock.tsx): its height in px. The dock is docked under the page and takes space from it: the
+// browser keeps the floors (the dock's minimum, the page's minimum); a drag or an arrow key clamps against the measured work area.
+// Host tests: apps/desktop/ui/tests/layout/dock.test.ts.
 
 export const DOCK_MIN_PX = 120;
-/** The default height: this share of the work area. */
-export const DOCK_DEFAULT_SHARE = 0.3;
+/** The page above the dock keeps at least this height (the banners above the work area are not part of it). */
+export const PAGE_MIN_PX = 280;
+/** Without a saved height the dock opens at this share of the work area. */
+export const DOCK_DEFAULT_SHARE = 1 / 3;
 /** What an arrow key moves the dock edge by, in px. */
 export const DOCK_KEY_STEP = 24;
 
@@ -13,16 +16,16 @@ export function parseDock(raw: string | null | undefined): number | undefined {
   return raw && Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
-/** The largest height for a work area `areaPx` tall (the dock floats over it); never below the minimum. */
-export const dockMax = (areaPx: number): number => Math.max(DOCK_MIN_PX, Math.floor(areaPx));
+/** The tallest dock in a work area `workPx` tall: the page keeps its minimum; never below the dock's minimum. */
+export const dockMax = (workPx: number): number => Math.max(DOCK_MIN_PX, Math.floor(workPx - PAGE_MIN_PX));
 
 /** `height` kept between the minimum and the maximum. */
-export const clampDock = (height: number, areaPx: number): number =>
-  Math.round(Math.min(dockMax(areaPx), Math.max(DOCK_MIN_PX, height)));
+export const clampDock = (height: number, workPx: number): number =>
+  Math.round(Math.min(dockMax(workPx), Math.max(DOCK_MIN_PX, height)));
 
-/** The height to start with: the saved one, else the default share of the work area. */
-export const startDock = (saved: number | undefined, areaPx: number): number =>
-  clampDock(saved ?? areaPx * DOCK_DEFAULT_SHARE, areaPx);
+/** The flex basis of the dock: the saved height, else the default share of the work area (the browser resolves it). */
+export const dockBasis = (saved: number | undefined): string =>
+  saved === undefined ? `${DOCK_DEFAULT_SHARE * 100}%` : `${saved}px`;
 
 /** The height for a pointer at `clientY` when the dock's bottom edge is at `bottom`. */
-export const dockAt = (clientY: number, bottom: number, areaPx: number): number => clampDock(bottom - clientY, areaPx);
+export const dockAt = (clientY: number, bottom: number, workPx: number): number => clampDock(bottom - clientY, workPx);

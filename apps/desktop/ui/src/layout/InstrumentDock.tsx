@@ -1,7 +1,7 @@
-// The bottom dock (InstrumentDock.tsx): one or two panes of instruments, a drawer over the bottom of the work area (it never resizes the page), shown over every page. The height and the split between the
+// The bottom dock (InstrumentDock.tsx): one or two panes of instruments, docked under the page (it takes height from the page, which keeps its minimum), shown under every page. The height and the split between the
 // panes are the dock owner's (dock.ts); a drag sets them as it goes and saves at the end. The instruments are drawn by the shell (`render`).
 import { Show, createEffect, createSignal, onCleanup, type JSX } from 'solid-js';
-import { DOCK_KEY_STEP, DOCK_MIN_PX, clampDock, dockAt, dockMax, startDock } from './dock-core';
+import { DOCK_KEY_STEP, DOCK_MIN_PX, clampDock, dockAt, dockBasis, dockMax } from './dock-core';
 import type { LayoutOwner as DockOwner } from './layout';
 import DockPane from './DockPane';
 import { SPLIT_MAX, SPLIT_MIN, type Instrument } from './dock-layout';
@@ -15,8 +15,9 @@ export default function Dock(props: {
   onDragging(dragging: boolean): void;
 }) {
   const { dock } = props;
-  // the height of the work area the drawer floats over: its limit
-  const [areaPx, setAreaPx] = createSignal(window.innerHeight);
+  // measured: the work area the dock sits in (its limit) and the dock's own height (the browser's, after its floors)
+  const [areaPx, setAreaPx] = createSignal(0);
+  const [shownPx, setShownPx] = createSignal(0);
   // a drag shows at once; the owner (and so the saved layout) takes the value when the drag ends
   const [dragHeight, setDragHeight] = createSignal<number>();
   const [dragSplit, setDragSplit] = createSignal<number>();
@@ -24,22 +25,26 @@ export default function Dock(props: {
   let section: HTMLElement | undefined;
   let panes: HTMLDivElement | undefined;
 
-  const height = () => dragHeight() ?? startDock(dock.height(), areaPx());
+  const height = () => dragHeight() ?? dock.height();
   const split = () => dragSplit() ?? dock.splitRatio();
   const drag = (on: boolean) => {
     setDragging(on);
     props.onDragging(on);
   };
-  const nudge = (delta: number) => dock.setHeight(clampDock(height() + delta, areaPx()));
+  const nudge = (delta: number) => dock.setHeight(clampDock(shownPx() + delta, areaPx()));
   const nudgeSplit = (delta: number) => dock.setSplit(split() + delta);
   const observer = new ResizeObserver(() => {
-    const area = section?.parentElement?.clientHeight;
-    if (area) setAreaPx(area);
+    if (!section?.parentElement) return;
+    setAreaPx(section.parentElement.clientHeight);
+    setShownPx(section.getBoundingClientRect().height);
   });
   onCleanup(() => observer.disconnect());
   createEffect(() => {
     observer.disconnect();
-    if (dock.open() && section?.parentElement) observer.observe(section.parentElement);
+    if (dock.open() && section?.parentElement) {
+      observer.observe(section.parentElement);
+      observer.observe(section);
+    }
   });
 
   const slot = (index: 0 | 1) => (
@@ -67,7 +72,7 @@ export default function Dock(props: {
         data-testid="instrument-dock"
         aria-label="Instruments"
         ref={section}
-        style={{ height: `${height()}px` }}
+        style={{ 'flex-basis': dockBasis(height()), 'min-height': `${DOCK_MIN_PX}px` }}
       >
         <div
           class="dock-handle"
@@ -76,7 +81,7 @@ export default function Dock(props: {
           aria-label="Resize the dock"
           aria-valuemin={DOCK_MIN_PX}
           aria-valuemax={dockMax(areaPx())}
-          aria-valuenow={height()}
+          aria-valuenow={Math.round(shownPx())}
           tabIndex={0}
           onPointerDown={(e) => {
             if (e.button !== 0) return;

@@ -83,6 +83,7 @@ import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './l
 import { emulatorFollowable, windowShown } from './log/log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './layout/InstrumentDock';
+import { PAGE_MIN_PX } from './layout/dock-core';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
 import { bindWorkspaceLayout } from './workspace/workspace-layout';
 import { createWorkspaceDocument } from './workspace/workspace-document';
@@ -929,7 +930,7 @@ export default function WorkbenchShell(
       <Notices notices={notices} />
 
       <div class="work" data-testid="work-area">
-        <div class="shell">
+        <div class="shell" style={{ 'min-height': `${PAGE_MIN_PX}px` }}>
           <Navigation
             open={layout.sidebarOpen()}
             page={page()}
@@ -976,13 +977,14 @@ export default function WorkbenchShell(
                 <main
                   hidden={!isEmulator()}
                   class="stage"
+                  data-testid="device-stage"
                   aria-label={`${panel().name} front panel`}
                   style={{ visibility: booting() && !knownDevice() ? 'hidden' : undefined }}
                 >
                   <Show when={screenFocus.focused()}>
                     <ScreenFocusView source={screenFrame} onRestore={screenFocus.exit} />
                   </Show>
-                  <div class="surface" hidden={screenFocus.focused()}>
+                  <div class="surface" data-testid="device-surface" hidden={screenFocus.focused()}>
                     <LivePanel
                       panel={panel()}
                       screen={screenFrame}

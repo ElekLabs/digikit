@@ -64,13 +64,19 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  place-items: center;
-  padding: clamp(12px, 3vw, 36px);
-  container-type: size;
+  --stage-pad: clamp(12px, 3vw, 36px);
+  padding: var(--stage-pad);
+  /* the page scrolls to the part of the device under the dock; the device starts at the top */
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  align-items: safe center;
+  justify-items: center;
+  container-type: inline-size;
   background: radial-gradient(60% 60% at 50% 45%, var(--stage-center), var(--shell-bg));
 }
+/* the width fits the stage (cqw); the height term is the whole work area, the dock included (cqh from .work), so the dock never resizes the device */
 .surface {
-  width: min(100cqw, 1200px, calc(100cqh * 215 / 176));
+  width: min(100cqw, 1200px, calc((100cqh - 2 * var(--stage-pad)) * 215 / 176));
 }
 .surface .panel-surface {
   filter: drop-shadow(0 24px 30px var(--stage-shadow));
@@ -383,10 +389,10 @@ body {
   min-width: 0;
 }
 
-/* the work area: the pages, with the dock floating over its bottom edge (the dock never changes the page's size) */
+/* the work area: the pages with the dock docked under them; it is the size container the device's height fits */
 .work {
-  position: relative;
   flex: 1;
+  container-type: size;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -400,7 +406,7 @@ body {
   color: var(--danger-ink);
   background: var(--bad);
 }
-/* the dock: a drawer over the bottom of the work area, full width, above the status bar, with one or two panes of instruments; in normal stacking, so menus open above it */
+/* the dock: under the page, full width, above the status bar, with one or two panes of instruments; its flex basis is the saved height, the browser keeps its floor and the page's */
 .workbench-dock,
 .log-drawer {
   position: relative;
@@ -412,12 +418,7 @@ body {
   min-height: 0;
 }
 .workbench-dock {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 5;
-  max-height: 100%;
+  flex: 0 1 auto;
 }
 /* the top edge: a thin grab area over the border */
 .dock-handle {
