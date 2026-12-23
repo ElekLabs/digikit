@@ -1,8 +1,8 @@
 # The parameter table (plan step 3d, second half)
 
-Status: design, for Em. Nothing is built. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
+Status: agreed with Em, 2026-12-24, all four recommendations. Nothing is built. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
 
-## Decisions for Em
+## Decisions (Em, 2026-12-24: yes to all four)
 
 1. **The tab of a made knob page shows the machine's short name.** On the Digitone II `pluck`'s tab changes from "PLUCK" to "PLK". Nothing else visible changes. Recommended.
 2. **Every module must be rebuilt.** The 18 builder calls go, so a module built with the old SDK is refused with a clear message. Both ways work side by side for two PRs, only so that our own modules move in between. Recommended while there are few modules.
@@ -57,21 +57,45 @@ The builder collections of both services and the packer's second decoder of acti
 | 1 | The shared reader crate; `shortcuts` and the packer move onto it | no behaviour change; host tests; a device run of the shortcuts tests if its bytes change |
 | 2 | Table layouts in `sdk/decl`, headers, packer checks, id lists | packs of existing modules identical |
 | 3 | `machines` and `fx` also read the tables | rows equal for the same module declared both ways, on all three devices; one device run |
-| 4 | Our modules, templates and fixtures move, each compared with its old rows | rows equal; device tests of the moved modules |
+| 4 | Our modules, templates and fixtures move, each compared with its old rows | rows equal on all three devices; no device run |
 | 5 | The builder calls, their imports, code, docs and skill text go | the last device run |
 
 PR 1 needs the shortcuts session's agreement: it is their code. PRs 3 to 5 share device runs where they can; the list comes to Em first.
 
-## 5. Size
+## 5. Tests
+
+The work is split so that each step is a function from data to data: bytes to a declaration, a declaration to a verdict, a declaration and a device profile to rows. None needs a device, a running service or a global.
+
+```text
+module bytes -> read -> Declaration -> check -> problems
+                             |
+                             +-> lower(profile of the device) -> rows
+```
+
+| Level | What it tests | How |
+| --- | --- | --- |
+| Unit | `read`: a good table; a count too large, a pointer outside the module, an odd callback, a shorter entry of an older SDK | made-up bytes behind one memory trait, no built module |
+| Unit | `check`: one case per rule, and an id removed, renamed or reordered | made-up declarations |
+| Unit | `lower`: ranges, roles, word order, LFO flag, per device | the three real device profiles as data |
+| Contract | what every reader of a declaration must do | one suite, run by `machines` and by `fx` over a fake core: rows appear on load and are gone after unload; a refused declaration leaves nothing behind; a second load gives the same rows; an unknown unit is refused by name |
+| Contract | what every module must fulfil | found by convention: each folder with a `module.toml` gets the same cases (its table reads, passes the check, matches its id list, lowers on each device it targets). A new module gets them with no test to write |
+| Integration | packer and service read the same built module the same way; the loader starts a module that has no `init` | real built files, no firmware (the runtime's assembly tests) |
+| Device | only what the firmware shows: the stock page draws a table-declared knob, a turn reaches the sound, a kit keeps it over save and load, the LFO list offers it | at most two test files per device, reusing the machine and effect tests that exist |
+
+- **Old against new.** While both ways exist, a host test lowers every module both ways on all three devices and compares every row. Equal rows mean the firmware cannot see a difference, so moving a module needs no device run of its own. The test is deleted with the builder in PR 5.
+- **No new device test per module or per field.** A rule that the unit or contract tests can see is not repeated on a device.
+- **Device runs:** none for PR 2, and none for PR 1 if the bytes of `shortcuts` stay. One small run after PR 3 (a declared machine and a declared effect on each device that has them), one at the end of PR 5. Each list and its time go to Em first. The gate will ask for more, because the build tool changes; the byte and row comparison answers for the rest.
+
+## 6. Size
 
 On the device the reader is estimated at a few KB in each service, against the builder code that goes; measured in PR 3 and PR 5. A module gets smaller: `init` code becomes constant data. If a service ends up more than 1 KB larger after PR 5, the PR says why.
 
-## 6. Risks
+## 7. Risks
 
 - **`shot`** has everything unusual: click handlers, two drawn pages, knobs shared between them. The host probe covered it; it moves last, alone.
 - **A module that has both** a table and builder calls (between PR 3 and PR 5) is refused, so there is never a question which wins.
 - **A loader run with no `init`** is accepted by reading the code, not yet by running it: the first test of PR 3.
 
-## 7. Not in this step
+## 8. Not in this step
 
 List, read and set by id (3e, which uses this table), bindings and MIDI, offsets, and new names for the other SDK calls.

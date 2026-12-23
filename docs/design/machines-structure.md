@@ -78,16 +78,23 @@ PR 5 also closes the LFO gap of issue #1464 ([finding 237](../findings/237-lfo-d
 
 PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. PRs 5 and 6 are built one on the other and share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any PR: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
 
-## 5. Size
+## 5. Tests
+
+- **Unit:** each part of section 2 is built on its own with plain arguments: numbers from a list of machines and a saved map, list order from entries, a press or turn from an event. No service start, no lock, no fake core where a value will do.
+- **Contract:** the standard service suite for the lifecycle, and one suite per facet that all three device implementations run, over made-up page memory: the browser's sound wins over the track's, an unknown type has a defined answer, capacity 0 means one page.
+- **Integration:** the service file built for each device starts, stops and reloads in the assembly tests; every hook resolves.
+- **Device:** only what the firmware shows. The existing machine tests are enough for PRs 5 and 6; the one new test is the Digitone II sound. A device test whose assertion the levels above now make is deleted in PR 4, so the number goes down, not up.
+
+## 6. Size
 
 Memory: no growth. Card: three files instead of two; each should be smaller than today's shared one, because it holds one device's code. Measured per PR; if a device's file grows by more than 1 KB, the PR says why.
 
-## 6. Risks
+## 7. Risks
 
 - **Page calls through the core cost time** inside a drawing hook. PR 6 measures a full page redraw before and after; if it is visible, the exception is written down instead.
 - **#1220 changes until it merges.** Its merged version is read again before PR 1.
 - **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before PR 3, the one that moves files.
 
-## 7. Not in this step
+## 8. Not in this step
 
 The builder and the pages (both with the parameter table), new machine features, and any analog track on the Syntakt.
