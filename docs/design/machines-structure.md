@@ -94,7 +94,7 @@ The steps below, in this order, in **two PRs** (Em, 2026-12-24): steps 1 to 4 ar
 | 1 | The hook list generated from `module.toml`; the stale README | same bytes, or layout only as in #1466 (then the machine tests run once) |
 | 2 | Loops cut, `_for_test` methods gone, fields private | same bytes; host tests |
 | 3 | Moves into the folders of section 2 | same bytes; moved-lines check |
-| 4 | The standard service suite replaces the old contract tests and part of `state` and `file` tests | tests only |
+| 4 | The standard service suite replaces the old contract tests and part of `state` and `file` tests; the machine contract (section 5); device tests it fully replaces are deleted | tests only |
 | 5 | One file per device, the facets, `call_if_bound` gone, tracks from the device profile, the three methods `unsafe` | device run |
 | 6 | Page calls through the core | device run, shared with 5 |
 
@@ -113,7 +113,7 @@ PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted 
 - **Unit:** each part of section 2 is built on its own with plain arguments: numbers from a list of machines and a saved map, list order from entries, a press or turn from an event. No service start, no lock, no fake core where a value will do.
 - **Contract:** the standard service suite for the lifecycle, and one suite per facet that all three device implementations run, over made-up page memory: the browser's sound wins over the track's, an unknown type has a defined answer, capacity 0 means one page.
 - **Integration:** the service file built for each device starts, stops and reloads in the assembly tests; every hook resolves.
-- **Machine contract (proposed 2026-12-24, waits for Em), integration level:** what every machine must do on `machines`, written once and run for every machine module on every device it supports. The [common module suite](../plans/common-module-suite.md) already does this for the sound, on the SHARC rig; this adds the other half, which only device tests cover today. No firmware boots.
+- **Machine contract (agreed with Em, 2026-12-24; built in step 4), integration level:** what every machine must do on `machines`, written once and run for every machine module on every device it supports. The [common module suite](../plans/common-module-suite.md) already does this for the sound, on the SHARC rig; this adds the other half, which only device tests cover today. No firmware boots.
   - Cases: every declared knob gets its row, range, default and page place; every knob is an LFO destination; the machine is in the list once, under its label; a second load changes nothing; a refused load leaves nothing behind; unload gives back every row, voice and number; a reload keeps the machine's number.
   - Selection is by place, with no list to maintain: a module under `modules/machine/<author>/<name>/` is found and gets its own target. The expected values come from what the module declares. The cases live in `services/machines/tests/machine_contract/`.
   - A module's own `tests/` holds only what is special to it (SHOT: sample picking, slices, playhead). A test there that repeats a contract case is deleted, and the PR names the case that replaces it.
