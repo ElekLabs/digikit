@@ -22,8 +22,8 @@ fn directory() -> Directory {
         ),
     ] {
         core.load_module(rec as u8 + 1, id);
-        let image = lay_out(&core, 0x10000 * (rec as u32 + 1), &actions, &bindings);
-        d.hold(rec, image.parse(&core, id).unwrap()).unwrap();
+        let image = lay_out(0x10000 * (rec as u32 + 1), &actions, &bindings);
+        d.hold(rec, image.parse(id).unwrap()).unwrap();
         d.publish(rec);
     }
     d

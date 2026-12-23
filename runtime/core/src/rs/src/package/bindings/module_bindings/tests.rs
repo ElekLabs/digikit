@@ -3,14 +3,11 @@ use crate::package::bindings::fixture::*;
 use crate::package::bindings::reason::{Reason, Refusal, Table};
 use dkheader::name_hash;
 use dkrt_abi::binding::SourceKind;
-use dkrt_test_support::FakeCore;
 
 const BASE: u32 = 0x7000;
 
-fn good() -> (FakeCore, Image) {
-    let core = FakeCore::new();
-    let image = lay_out(
-        &core,
+fn good() -> Image {
+    lay_out(
         BASE,
         &[
             Act {
@@ -20,20 +17,17 @@ fn good() -> (FakeCore, Image) {
             action("hint", "Hint"),
         ],
         &[key("show", 16, 22), cc("hint", 20)],
-    );
-    (core, image)
+    )
 }
 
-fn refused(core: &FakeCore, image: &Image) -> Refusal {
-    image
-        .parse(core, b"mod/x")
-        .expect_err("the tables are refused")
+fn refused(image: &Image) -> Refusal {
+    image.parse(b"mod/x").expect_err("the tables are refused")
 }
 
 #[test]
 fn a_good_table_is_read_whole_with_its_ids_labels_scopes_callbacks_and_sources() {
-    let (core, image) = good();
-    let m = image.parse(&core, b"mod/x").unwrap();
+    let image = good();
+    let m = image.parse(b"mod/x").unwrap();
     assert_eq!(m.module(), ModuleId(dkheader::name_hash_bytes(b"mod/x")));
     let a = m.actions();
     assert_eq!(a.len(), 2);
@@ -58,30 +52,24 @@ fn a_good_table_is_read_whole_with_its_ids_labels_scopes_callbacks_and_sources()
 
 #[test]
 fn a_module_with_no_table_or_an_empty_one_gives_an_empty_value() {
-    let core = FakeCore::new();
-    let none = lay_out(&core, BASE, &[], &[]);
-    assert!(none.parse(&core, b"m").unwrap().is_empty());
+    assert!(lay_out(BASE, &[], &[]).parse(b"m").unwrap().is_empty());
     // a count of 0 with its export
-    let (core, image) = good();
-    put32(&core, BASE + COUNTS, 0);
-    put32(&core, BASE + COUNTS + 8, 0);
-    assert!(image.parse(&core, b"m").unwrap().is_empty());
+    let mut image = good();
+    image.put32(BASE + COUNTS, 0);
+    image.put32(BASE + COUNTS + 8, 0);
+    assert!(image.parse(b"m").unwrap().is_empty());
 }
 
 #[test]
 fn a_table_without_its_count_or_not_whole_inside_the_image_is_refused() {
-    let (core, image) = good();
+    let mut image = good();
     let whole = |table| Refusal::of(table, None, Reason::NotWhole);
-    let r = ModuleBindings::parse(
-        &core,
-        ModuleId(1),
-        image.range(),
-        &image.without_export("dk_module_actions_count"),
-    );
+    let no_count = image.without_export("dk_module_actions_count");
+    let r = ModuleBindings::parse(ModuleId(1), BASE, &image.bytes, &no_count);
     assert_eq!(r, Err(whole(Table::Actions)));
     // the first entry of the bindings table lies in the last four bytes of the image: its entries run past the end
-    put32(&core, BASE + COUNTS + 8, 2);
-    put32(&core, BASE + SIZE - 4, 16);
+    image.put32(BASE + COUNTS + 8, 2);
+    image.put32(BASE + SIZE - 4, 16);
     let mut exports = image.without_export("dk_module_bindings");
     exports.extend(
         [
@@ -90,26 +78,22 @@ fn a_table_without_its_count_or_not_whole_inside_the_image_is_refused() {
         ]
         .concat(),
     );
-    let r = ModuleBindings::parse(&core, ModuleId(1), image.range(), &exports);
+    let r = ModuleBindings::parse(ModuleId(1), BASE, &image.bytes, &exports);
     assert_eq!(r, Err(whole(Table::Bindings)));
 }
 
 #[test]
 fn a_count_over_the_limit_and_a_stride_under_the_least_are_refused() {
-    let (core, image) = good();
-    put32(
-        &core,
-        BASE + COUNTS,
-        dkrt_sdk::shortcuts::MODULE_ACTIONS + 1,
-    );
+    let mut image = good();
+    image.put32(BASE + COUNTS, dkrt_sdk::shortcuts::MODULE_ACTIONS + 1);
     assert_eq!(
-        refused(&core, &image),
+        refused(&image),
         Refusal::of(Table::Actions, None, Reason::OverLimit)
     );
-    put32(&core, BASE + COUNTS, 2);
-    put32(&core, image.action_field(0, 0), 28);
+    image.put32(BASE + COUNTS, 2);
+    image.put32(image.action_field(0, 0), 28);
     assert_eq!(
-        refused(&core, &image),
+        refused(&image),
         Refusal::of(Table::Actions, None, Reason::BadStride)
     );
 }
@@ -125,27 +109,27 @@ fn a_string_or_callback_outside_the_image_is_refused_naming_its_entry() {
         (24, 0x10, 0),           // `on`: before the image
         (28, BASE + SIZE, 0),    // `off`: at the end of it
     ] {
-        let (core, image) = good();
+        let mut image = good();
         // the last byte of the image is no terminator, so a string that starts there has no end inside it
-        put(&core, BASE + SIZE - 1, b"x");
-        put32(&core, image.action_field(entry, field), value);
-        assert_eq!(refused(&core, &image), outside(entry), "field {field}");
+        image.put(BASE + SIZE - 1, b"x");
+        image.put32(image.action_field(entry, field), value);
+        assert_eq!(refused(&image), outside(entry), "field {field}");
     }
 }
 
 #[test]
 fn an_action_that_is_not_a_trigger_or_has_a_reserved_field_set_is_refused() {
-    let (core, image) = good();
-    put32(&core, image.action_field(1, 12), 2);
+    let mut image = good();
+    image.put32(image.action_field(1, 12), 2);
     assert_eq!(
-        refused(&core, &image),
+        refused(&image),
         Refusal::of(Table::Actions, Some(1), Reason::NotTrigger)
     );
     for field in [16, 20, 32] {
-        let (core, image) = good();
-        put32(&core, image.action_field(0, field), 1);
+        let mut image = good();
+        image.put32(image.action_field(0, field), 1);
         assert_eq!(
-            refused(&core, &image),
+            refused(&image),
             Refusal::of(Table::Actions, Some(0), Reason::ReservedSet),
             "field {field}"
         );
@@ -154,47 +138,40 @@ fn an_action_that_is_not_a_trigger_or_has_a_reserved_field_set_is_refused() {
 
 #[test]
 fn an_id_given_twice_a_trigger_without_on_and_a_binding_of_no_action_are_refused() {
-    let (core, image) = good();
-    put32(
-        &core,
+    let mut image = good();
+    image.put32(
         image.action_field(1, 4),
-        core_word(&core, image.action_field(0, 4)),
+        image.word(image.action_field(0, 4)),
     );
     assert_eq!(
-        refused(&core, &image),
+        refused(&image),
         Refusal::of(Table::Actions, Some(1), Reason::BadId)
     );
-    let (core, image) = good();
-    put32(&core, image.action_field(0, 24), 0);
+    let mut image = good();
+    image.put32(image.action_field(0, 24), 0);
     assert_eq!(
-        refused(&core, &image),
+        refused(&image),
         Refusal::of(Table::Actions, Some(0), Reason::BadId)
     );
-    let (core, image) = good();
-    put32(
-        &core,
+    let mut image = good();
+    // the target of the second binding is the label of an action: a string that is no action id
+    image.put32(
         image.binding_field(1, 4),
-        core_word(&core, image.action_field(0, 8)),
+        image.word(image.action_field(0, 8)),
     );
     assert_eq!(
-        refused(&core, &image),
+        refused(&image),
         Refusal::of(Table::Bindings, Some(1), Reason::BadId)
     );
-}
-
-fn core_word(core: &FakeCore, at: u32) -> u32 {
-    use dkrt_abi::mem::FwMem;
-    // SAFETY: a read of the fake memory.
-    unsafe { core.rd(at) }
 }
 
 #[test]
 fn a_source_of_a_kind_this_runtime_does_not_know_is_refused_not_half_read() {
     for kind in [0u8, 5, 0xff] {
-        let (core, image) = good();
-        put(&core, image.binding_field(1, 8), &[kind]);
+        let mut image = good();
+        image.put(image.binding_field(1, 8), &[kind]);
         assert_eq!(
-            refused(&core, &image),
+            refused(&image),
             Refusal::of(Table::Bindings, Some(1), Reason::UnknownSource),
             "kind {kind}"
         );

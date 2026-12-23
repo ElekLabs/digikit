@@ -13,8 +13,10 @@ fn module(
     bindings: &[Bind],
 ) -> ModuleBindings {
     core.load_module(rec as u8 + 1, id);
-    let image = lay_out(core, 0x10000 * (rec as u32 + 1), actions, bindings);
-    image.parse(core, id).unwrap()
+    core.fake_module_code(0x10000 * (rec as u32 + 1)..0x10000 * (rec as u32 + 1) + SIZE);
+    lay_out(0x10000 * (rec as u32 + 1), actions, bindings)
+        .parse(id)
+        .unwrap()
 }
 
 fn two() -> (FakeCore, Directory) {

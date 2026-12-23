@@ -2,10 +2,8 @@
 //! 16 for a binding) and the strings, with the `EXPORTS` items of the header table. A test breaks one byte of it to see one refusal.
 use super::module_bindings::ModuleBindings;
 use crate::package::bindings::reason::Refusal;
-use core::ops::Range;
 use dkheader::name_hash;
 use dkrt_abi::binding::{ModuleId, TargetId};
-use dkrt_test_support::FakeCore;
 
 pub(super) const SIZE: u32 = 0x1000;
 pub(super) const ACTIONS: u32 = 0x100;
@@ -50,29 +48,27 @@ pub(super) fn cc(target: &'static str, number: u16) -> Bind {
     Bind(target, 2, [n[0], n[1], 0, 0])
 }
 
-pub(super) fn put(core: &FakeCore, at: u32, bytes: &[u8]) {
-    let mut mem = core.mem.borrow_mut();
-    for (i, b) in bytes.iter().enumerate() {
-        let a = at + i as u32;
-        let shift = 8 * (3 - (a & 3));
-        let w = mem.entry(a & !3).or_insert(0);
-        *w = (*w & !(0xff << shift)) | (u32::from(*b) << shift);
-    }
-}
-
-pub(super) fn put32(core: &FakeCore, at: u32, v: u32) {
-    put(core, at, &v.to_be_bytes());
-}
-
-/// The module at `base` with its tables written to `core`.
+/// The module at `base`: its image bytes and the `EXPORTS` items of its header table.
 pub(super) struct Image {
     pub base: u32,
+    pub bytes: Vec<u8>,
     pub exports: Vec<u8>,
 }
 
 impl Image {
-    pub fn range(&self) -> Range<u32> {
-        self.base..self.base + SIZE
+    /// The word at the device address `at`.
+    pub fn word(&self, at: u32) -> u32 {
+        let o = (at - self.base) as usize;
+        u32::from_be_bytes(self.bytes[o..o + 4].try_into().unwrap())
+    }
+
+    pub fn put(&mut self, at: u32, bytes: &[u8]) {
+        let o = (at - self.base) as usize;
+        self.bytes[o..o + bytes.len()].copy_from_slice(bytes);
+    }
+
+    pub fn put32(&mut self, at: u32, v: u32) {
+        self.put(at, &v.to_be_bytes());
     }
 
     /// The address of field `field` of action `i`.
@@ -96,47 +92,62 @@ impl Image {
     }
 
     /// Parse the tables of the module `id`.
-    pub fn parse(&self, core: &FakeCore, id: &[u8]) -> Result<ModuleBindings, Refusal> {
+    pub fn parse(&self, id: &[u8]) -> Result<ModuleBindings, Refusal> {
         ModuleBindings::parse(
-            core,
             ModuleId(dkheader::name_hash_bytes(id)),
-            self.range(),
+            self.base,
+            &self.bytes,
             &self.exports,
         )
     }
 }
 
-/// Write the tables of a module whose image is at `base` into `core`. A table with no entries has no export.
-pub(super) fn lay_out(core: &FakeCore, base: u32, actions: &[Act], bindings: &[Bind]) -> Image {
-    core.fake_module_code(base..base + SIZE);
+/// The tables of a module whose image is at `base`. A table with no entries has no export.
+pub(super) fn lay_out(base: u32, actions: &[Act], bindings: &[Bind]) -> Image {
+    let mut image = Image {
+        base,
+        bytes: vec![0; SIZE as usize],
+        exports: vec![],
+    };
     let mut text = base + STRINGS;
-    let mut string = |s: &str| {
+    let mut strings: Vec<(u32, &str)> = vec![];
+    let mut string = |s: &'static str| {
         let at = text;
-        put(core, at, s.as_bytes());
-        put(core, at + s.len() as u32, &[0]);
+        strings.push((at, s));
         text += s.len() as u32 + 1;
         at
     };
+    let mut words: Vec<(u32, u32)> = vec![];
     for (i, a) in actions.iter().enumerate() {
         let at = base + ACTIONS + ACTION_STRIDE * i as u32;
-        put32(core, at, ACTION_STRIDE);
-        put32(core, at + 4, string(a.id));
-        put32(core, at + 8, string(a.label));
-        put32(core, at + 12, 1);
-        put32(core, at + 24, base + ON);
-        put32(core, at + 28, if a.off { base + OFF } else { 0 });
-        put32(core, at + 36, 0x55);
-        put32(core, at + 40, a.scope.map_or(0, &mut string));
+        words.push((at, ACTION_STRIDE));
+        words.push((at + 4, string(a.id)));
+        words.push((at + 8, string(a.label)));
+        words.push((at + 12, 1));
+        words.push((at + 24, base + ON));
+        words.push((at + 28, if a.off { base + OFF } else { 0 }));
+        words.push((at + 36, 0x55));
+        words.push((at + 40, a.scope.map_or(0, &mut string)));
     }
-    put32(core, base + COUNTS, actions.len() as u32);
+    words.push((base + COUNTS, actions.len() as u32));
+    let mut raw: Vec<(u32, Vec<u8>)> = vec![];
     for (i, b) in bindings.iter().enumerate() {
         let at = base + BINDINGS + BINDING_STRIDE * i as u32;
-        put32(core, at, BINDING_STRIDE);
-        put32(core, at + 4, string(b.0));
-        put(core, at + 8, &[b.1, 0, 0, 0]);
-        put(core, at + 12, &b.2);
+        words.push((at, BINDING_STRIDE));
+        words.push((at + 4, string(b.0)));
+        raw.push((at + 8, vec![b.1, 0, 0, 0]));
+        raw.push((at + 12, b.2.to_vec()));
     }
-    put32(core, base + COUNTS + 8, bindings.len() as u32);
+    words.push((base + COUNTS + 8, bindings.len() as u32));
+    for (at, v) in words {
+        image.put32(at, v);
+    }
+    for (at, bytes) in raw {
+        image.put(at, &bytes);
+    }
+    for (at, s) in strings {
+        image.put(at, s.as_bytes());
+    }
     let mut exports: Vec<(u32, u32)> = vec![];
     if !actions.is_empty() {
         exports.push((name_hash("dk_module_actions"), ACTIONS));
@@ -146,13 +157,11 @@ pub(super) fn lay_out(core: &FakeCore, base: u32, actions: &[Act], bindings: &[B
         exports.push((name_hash("dk_module_bindings"), BINDINGS));
         exports.push((name_hash("dk_module_bindings_count"), COUNTS + 8));
     }
-    Image {
-        base,
-        exports: exports
-            .iter()
-            .flat_map(|(hash, offset)| [hash.to_be_bytes(), offset.to_be_bytes()].concat())
-            .collect(),
-    }
+    image.exports = exports
+        .iter()
+        .flat_map(|(hash, offset)| [hash.to_be_bytes(), offset.to_be_bytes()].concat())
+        .collect();
+    image
 }
 
 pub(super) fn target(module: &[u8], item: &str) -> TargetId {

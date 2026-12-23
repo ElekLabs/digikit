@@ -294,7 +294,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             &crate::package::core_api::REAL_CORE,
             rec,
             name,
-            place.base..place.base + place.image_size + place.bss,
+            place.base,
+            core::slice::from_raw_parts(place.mem, (place.image_size + place.bss) as usize),
             &exports[..n * 8],
         )
         .is_ok()

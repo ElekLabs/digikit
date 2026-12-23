@@ -1,24 +1,29 @@
-//! `ModuleMemory`: the reads of one module's loaded image, the only place of the bindings code that reads firmware memory. A module's tables hold addresses the module itself wrote (a
-//! table's first entry, an entry's strings and callbacks), so every read first checks that all the bytes it reads lie inside the range of that module's image and bss. A read that would
-//! leave it, or wrap the address space, is `None`: the module is damaged.
+//! `ModuleMemory`: the reads of one module's loaded image, the only place of the bindings code that reads module bytes. A module's tables hold addresses the module itself wrote (a table's
+//! first entry, an entry's strings and callbacks), so every read first checks that all the bytes it reads lie inside the image and bss, which the loader placed at `base`. A read that would
+//! leave it, or wrap the address space, is `None`: the module is damaged. The bytes are the loader's own copy of the image (big-endian, as the ColdFire holds them), so the same code
+//! reads a device block and a host test's block, and no firmware read is made.
 
-use core::ops::Range;
-use dkrt_abi::core_api::CoreApi;
-
-pub(super) struct ModuleMemory<'a, C: CoreApi> {
-    core: &'a C,
-    range: Range<u32>,
+pub(super) struct ModuleMemory<'a> {
+    bytes: &'a [u8],
+    base: u32,
 }
 
-impl<'a, C: CoreApi> ModuleMemory<'a, C> {
-    pub(super) fn of(core: &'a C, range: Range<u32>) -> ModuleMemory<'a, C> {
-        ModuleMemory { core, range }
+impl<'a> ModuleMemory<'a> {
+    /// The image `bytes` (code, data and bss) of a module placed at the device address `base`.
+    pub(super) fn of(bytes: &'a [u8], base: u32) -> ModuleMemory<'a> {
+        ModuleMemory { bytes, base }
     }
 
-    /// The `len` bytes at `at` (at least 1) all lie inside the range; no sum can wrap, so none passes the check by wrapping.
-    pub(super) fn inside(&self, at: u32, len: u32) -> Option<()> {
+    /// The `len` bytes at the device address `at` (at least 1) all lie inside the image: their offset in `bytes`. No sum can wrap, so none passes the check by wrapping.
+    fn offset(&self, at: u32, len: u32) -> Option<usize> {
         let end = at.checked_add(len)?;
-        (len != 0 && at >= self.range.start && end <= self.range.end).then_some(())
+        let first = at.checked_sub(self.base)?;
+        (len != 0 && end - self.base <= self.bytes.len() as u32).then_some(first as usize)
+    }
+
+    /// Do the `len` bytes at `at` lie inside the image?
+    pub(super) fn inside(&self, at: u32, len: u32) -> Option<()> {
+        self.offset(at, len).map(|_| ())
     }
 
     /// The word at the even address `at`.
@@ -26,9 +31,8 @@ impl<'a, C: CoreApi> ModuleMemory<'a, C> {
         if at & 1 != 0 {
             return None;
         }
-        self.inside(at, 4)?;
-        // SAFETY: the four bytes lie inside the module's loaded image (`inside`); the address is even, which the target allows for a word.
-        Some(unsafe { self.core.rd(at) })
+        let o = self.offset(at, 4)?;
+        Some(u32::from_be_bytes(self.bytes[o..o + 4].try_into().ok()?))
     }
 
     /// The halfword at the even address `at`.
@@ -36,20 +40,21 @@ impl<'a, C: CoreApi> ModuleMemory<'a, C> {
         if at & 1 != 0 {
             return None;
         }
-        self.inside(at, 2)?;
-        // SAFETY: the two bytes lie inside the module's loaded image (`inside`).
-        Some(unsafe { self.core.rd16(at) } as u16)
+        let o = self.offset(at, 2)?;
+        Some(u16::from_be_bytes(self.bytes[o..o + 2].try_into().ok()?))
     }
 
-    /// The NUL terminated text at `at`, at most `out.len()` characters, copied to `out`: its length. Every byte read, the terminator included, lies inside the range; a text with no end
-    /// within `out.len()` characters, or that reaches the end of the range without one, is `None`.
+    /// The byte at `at`.
+    fn byte(&self, at: u32) -> Option<u8> {
+        self.offset(at, 1).map(|o| self.bytes[o])
+    }
+
+    /// The NUL terminated text at `at`, at most `out.len()` characters, copied to `out`: its length. Every byte read, the terminator included, lies inside the image; a text with no end
+    /// within `out.len()` characters, or that reaches the end of the image without one, is `None`.
     pub(super) fn text(&self, at: u32, out: &mut [u8]) -> Option<usize> {
         let mut n = 0;
         loop {
-            let from = at.checked_add(n as u32)?;
-            self.inside(from, 1)?;
-            // SAFETY: the byte lies inside the module's loaded image (`inside`); at most `out.len()` + 1 bytes are read.
-            let b = unsafe { self.core.rd8(from) } as u8;
+            let b = self.byte(at.checked_add(n as u32)?)?;
             if b == 0 {
                 return Some(n);
             }

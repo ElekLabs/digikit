@@ -36,6 +36,18 @@ fn break_the_actions_count(leaf: &str, file: &mut Vec<u8>) {
         .b as usize;
     let image = be(file, dkheader::H_IMAGE_OFF) as usize;
     file[image + at..image + at + 4].copy_from_slice(&99u32.to_be_bytes());
+    // the file's own sha256 (over the file with the field read as zeros), as the packer writes it: the damage is in what the sha vouches for, not in the sha
+    let n = file.len() as u32;
+    let mut sha = dkrt_abi::sha256::Sha::new();
+    let mut got = [0u8; 32];
+    let h = dkheader::H_SHA;
+    unsafe {
+        sha.update(file.as_ptr(), h);
+        sha.update_zeros(32);
+        sha.update(file.as_ptr().add(h as usize + 32), n - (h + 32));
+        sha.finish(got.as_mut_ptr());
+    }
+    file[h as usize..h as usize + 32].copy_from_slice(&got);
 }
 
 /// Two packed modules load through the package manager and their tables read back through the real directory, as the packer and the loader left them: the rows of each kind in load order,

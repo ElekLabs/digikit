@@ -22,7 +22,6 @@ pub(crate) use module_bindings::ModuleBindings;
 pub(crate) use reason::Refusal;
 
 use crate::package::core_api::REAL_CORE;
-use core::ops::Range;
 use dkrt_abi::binding::{ActionInfo, BindingRow, ModuleId, SourceKind, TargetId};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
@@ -35,18 +34,19 @@ fn with<R>(f: impl FnOnce(&mut Directory) -> R) -> R {
     DIRECTORY.with(&REAL_CORE, f)
 }
 
-/// Parse and hold the tables of the module in record `rec`, whose module id is `name` and which is loaded at `image` with the `EXPORTS` items `exports` of its header table. A refusal is
+/// Parse and hold the tables of the module in record `rec`, whose module id is `name` and which is loaded at `image` (its bytes, placed at `base`) with the `EXPORTS` items `exports` of its header table. A refusal is
 /// logged once and returned: the loader refuses the module (`E_FORMAT`) and the rest of the card loads.
 pub(crate) fn admit<C: CoreApi>(
     core: &C,
     rec: usize,
     name: &[u8],
-    image: Range<u32>,
+    base: u32,
+    image: &[u8],
     exports: &[u8],
 ) -> Result<(), Refusal> {
     let module = ModuleId(dkheader::name_hash_bytes(name));
     // the parse reads the module's image and takes its time: it runs outside the masked section
-    let held = ModuleBindings::parse(core, module, image, exports)
+    let held = ModuleBindings::parse(module, base, image, exports)
         .and_then(|b| with(|directory| directory.hold(rec, b)));
     if let Err(refusal) = held {
         let [table, entry, reason] = refusal.log_args();

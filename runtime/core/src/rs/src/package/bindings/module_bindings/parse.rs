@@ -10,10 +10,8 @@ use super::{Action, DefaultBinding, ModuleBindings, NO_ACTION, NO_BINDING};
 use crate::package::bindings::module_memory::ModuleMemory;
 use crate::package::bindings::reason::{Reason, Refusal, Table};
 use crate::package::bindings::source::Source;
-use core::ops::Range;
 use dkheader::{name_hash, name_hash_bytes};
 use dkrt_abi::binding::{ItemId, ModuleId, SourceKind};
-use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::shortcuts::{
     action_kind, binding_source, ACTION_DEF_ARG, ACTION_DEF_BYTES_V1, ACTION_DEF_ID,
     ACTION_DEF_KIND, ACTION_DEF_LABEL, ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_DEF_RESERVED_A,
@@ -40,17 +38,17 @@ struct TableAt {
 }
 
 impl ModuleBindings {
-    /// The tables of the module whose id is `module`, loaded at `image` (its code and bss), with the `EXPORTS` items of its header table in `exports`. A module with no table, or tables of
-    /// no entries, gives an empty value.
-    pub(crate) fn parse<C: CoreApi>(
-        core: &C,
+    /// The tables of the module whose id is `module`, whose image (code, data and bss) is `image`, placed at the device address `base`, with the `EXPORTS` items of its header table in
+    /// `exports`. A module with no table, or tables of no entries, gives an empty value.
+    pub(crate) fn parse(
         module: ModuleId,
-        image: Range<u32>,
+        base: u32,
+        image: &[u8],
         exports: &[u8],
     ) -> Result<ModuleBindings, Refusal> {
         let read = Reader {
-            memory: ModuleMemory::of(core, image.clone()),
-            base: image.start,
+            memory: ModuleMemory::of(image, base),
+            base,
             exports,
         };
         let mut out = ModuleBindings {
@@ -66,13 +64,13 @@ impl ModuleBindings {
     }
 }
 
-struct Reader<'a, C: CoreApi> {
-    memory: ModuleMemory<'a, C>,
+struct Reader<'a> {
+    memory: ModuleMemory<'a>,
     base: u32,
     exports: &'a [u8],
 }
 
-impl<C: CoreApi> Reader<'_, C> {
+impl Reader<'_> {
     /// The address in the loaded image of the export named by `name` (its hash): an offset from the image, no flag bits.
     fn export(&self, name: u32) -> Option<u32> {
         self.exports.chunks_exact(EXPORT_BYTES).find_map(|item| {
