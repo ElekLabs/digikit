@@ -347,6 +347,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "block-buffer"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "block2"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -588,6 +597,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "const-oid"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
 name = "cookie"
 version = "0.18.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -707,6 +722,15 @@ name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "cpufeatures"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
 ]
@@ -916,6 +940,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crypto-common"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "cssparser"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -935,7 +968,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.119",
+ "syn 3.0.6",
 ]
 
 [[package]]
@@ -1061,7 +1094,7 @@ name = "device-profile"
 version = "0.1.0"
 dependencies = [
  "serde",
- "sha2",
+ "sha2 0.11.3",
  "toml 0.9.12+spec-1.1.0",
 ]
 
@@ -1071,8 +1104,19 @@ version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
- "block-buffer",
- "crypto-common",
+ "block-buffer 0.10.4",
+ "crypto-common 0.1.7",
+]
+
+[[package]]
+name = "digest"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+dependencies = [
+ "block-buffer 0.12.3",
+ "const-oid",
+ "crypto-common 0.2.2",
 ]
 
 [[package]]
@@ -1087,7 +1131,7 @@ dependencies = [
  "patchkit-firmware",
  "plusdrive-format",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "sharc-peer",
 ]
 
@@ -1100,7 +1144,7 @@ dependencies = [
  "emmc-card",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "sharc-native",
  "sharc-peer",
 ]
@@ -1120,7 +1164,7 @@ dependencies = [
  "patchkit-src-id",
  "plusdrive-format",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "sharc-peer",
 ]
 
@@ -1171,7 +1215,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -1243,7 +1287,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -1587,7 +1631,7 @@ dependencies = [
  "dkheader",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "sharc-rt",
 ]
 
@@ -1714,7 +1758,7 @@ dependencies = [
  "patchkit-module",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "sharc-native",
  "sharc-peer",
  "sharc-rig",
@@ -1779,7 +1823,7 @@ dependencies = [
  "plusdrive-format",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -2492,6 +2536,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
+name = "hybrid-array"
+version = "0.4.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
+dependencies = [
+ "typenum",
+]
+
+[[package]]
 name = "hyper"
 version = "1.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3176,7 +3229,7 @@ dependencies = [
  "periph",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -3807,7 +3860,7 @@ dependencies = [
  "patchkit-module",
  "patchkit-object",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -3830,7 +3883,7 @@ dependencies = [
  "patchkit-object",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "sharc-rt",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -3855,7 +3908,7 @@ dependencies = [
  "selinstr",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "sharc-rt",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -3884,7 +3937,7 @@ dependencies = [
  "dt2-firmware-loader",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "toml 0.9.12+spec-1.1.0",
 ]
 
@@ -3923,7 +3976,7 @@ dependencies = [
  "patchkit-object",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -3940,7 +3993,7 @@ dependencies = [
  "rustc-demangle",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -3967,7 +4020,7 @@ dependencies = [
  "regex-lite",
  "rustc-demangle",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -4100,7 +4153,7 @@ dependencies = [
  "dksample",
  "dt2-firmware-loader",
  "emmc-card",
- "sha2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -4881,8 +4934,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
- "cpufeatures",
- "digest",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -4943,7 +5007,7 @@ dependencies = [
  "periph",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "sharc-fast-cl",
  "sharc-gen",
  "sharc-native",
@@ -5344,7 +5408,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "syn 2.0.119",
  "tauri-utils",
  "thiserror 2.0.21",
@@ -6786,7 +6850,7 @@ dependencies = [
  "once_cell",
  "percent-encoding",
  "raw-window-handle",
- "sha2",
+ "sha2 0.10.9",
  "soup3",
  "tao-macros",
  "thiserror 2.0.21",

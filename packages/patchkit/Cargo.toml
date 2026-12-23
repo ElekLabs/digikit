@@ -31,7 +31,7 @@ dkheader = { path = "../dkheader" }
 # The one loader of sdk/decl/ (re-exported as `sdkgen::decl`).
 dkdecl = { path = "../dkdecl" }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 toml = "0.9.12"
 # `patchkit build`: reads the ELF objects of the ColdFire toolchain. Read-only, no_std features: builds for wasm32.
 object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }

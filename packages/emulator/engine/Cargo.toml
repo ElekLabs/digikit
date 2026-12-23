@@ -38,7 +38,7 @@ patchkit-module = { path = "../../patchkit-module" }
 patchkit-src-id = { path = "../../patchkit-src-id" }
 plusdrive-format = { path = "../plusdrive" }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 
 [lints]
 workspace = true
