@@ -33,7 +33,6 @@ sources = [
   "../../../../sdk/stories/components/param_page.contract.c",
   "../../../../sdk/stories/components/param_row.contract.c",
   "../../../../sdk/stories/components/route.contract.c",
-  "../../../../sdk/stories/components/scroll_page.contract.c",
   "../../../../sdk/stories/components/scroll_text.contract.c",
   "../../../../sdk/stories/components/scrollbar.contract.c",
   "../../../../sdk/stories/components/search_bar.contract.c",

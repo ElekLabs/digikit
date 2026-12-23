@@ -4072,6 +4072,29 @@ fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
     }
 }
 
+/// The growth rule of the chooser view (the rule is in <dk/ui/controls/chooser_view.h>): the state is the caller's `dk_chooser_view`, and every verb reads it by the layout of this runtime's header. A struct that grows
+/// raises the `since` of every `dk_chooser_view` import together, so a module built on an older, smaller header is refused at load by the floor, and the size check of `dk_chooser_view_attach_sized` is only the net
+/// under that.
+#[test]
+fn a_chooser_view_that_grows_raises_the_since_of_every_dk_chooser_view_import() {
+    let (since, _, _) = sdk_versions();
+    let verbs: Vec<&String> = since
+        .keys()
+        .filter(|n| n.starts_with("dk_chooser_view_"))
+        .collect();
+    assert!(
+        verbs.len() >= 10,
+        "the chooser view has its verbs: {verbs:?}"
+    );
+    let floor = verbs.iter().map(|n| since[*n]).max().unwrap();
+    for n in verbs {
+        assert_eq!(
+            since[n], floor,
+            "{n}: every verb reads the same struct, so the floor is shared"
+        );
+    }
+}
+
 /// The growth rule of `dk_focus` (the rule is in focus.h): the state is sized by `DK_FOCUS_WORDS`, so a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus_*` import that exists then (every
 /// verb reads the struct, and `dk_focus_init_sized` is refused by a runtime whose state is larger than the module's struct). A module built against an older, smaller struct is then refused at load by
 /// the newer runtime's floor, and the init check is only the net under that. The floor of the struct is the `since` of `dk_focus_init_sized`, the verb that carries the size: no verb is older, a

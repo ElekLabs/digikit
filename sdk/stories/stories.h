@@ -88,7 +88,6 @@ const dk_story *dk_stories_components_search_bar_contract(unsigned *count);
 const dk_story *dk_stories_components_selection_row_contract(unsigned *count);
 const dk_story *dk_stories_components_settings_pane_contract(unsigned *count);
 const dk_story *dk_stories_components_side_panel_contract(unsigned *count);
-const dk_story *dk_stories_components_scroll_page_contract(unsigned *count);
 const dk_story *dk_stories_components_browser_list_contract(unsigned *count);
 const dk_story *dk_stories_components_selection_block_contract(unsigned *count);
 const dk_story *dk_stories_components_title_bar_contract(unsigned *count);

@@ -2,22 +2,11 @@
    The host (tests/c_seam.rs) provides the clock and counts the refusals. On a 64-bit host the Rust `Focus` is larger than DK_FOCUS_WORDS words, so the state sits in a bigger block. */
 #include <dk/ui/components/browser_list.h>
 #include <dk/ui/controls/focus.h>
+#include "../../../../apps/ui-components/focus/focus_internal.h" /* the verbs of the panel and the scroll view: the system package's own */
 #include <stdint.h>
 #include <string.h>
 
 void test_set_now(uint32_t blocks);
-/* the package-internal verbs (the draws of the package call them; they are no imports): runtime/apps/ui-components/src/ui_components.h */
-uint32_t dk_focus_panel_top(dk_focus *focus, dk_component panel);
-uint32_t dk_focus_panel_selected(dk_focus *focus, dk_component panel);
-void dk_focus_panel_shown(dk_focus *focus, dk_component panel, uint32_t rows);
-uint32_t dk_focus_scroll_top(dk_focus *focus, dk_component scroll);
-void dk_focus_scroll_set(dk_focus *focus, dk_component scroll, uint32_t count, uint32_t fit);
-/* the package-internal verbs (the draws of the package call them; they are no imports): runtime/apps/ui-components/src/ui_components.h */
-uint32_t dk_focus_panel_top(dk_focus *focus, dk_component panel);
-uint32_t dk_focus_panel_selected(dk_focus *focus, dk_component panel);
-void dk_focus_panel_shown(dk_focus *focus, dk_component panel, uint32_t rows);
-uint32_t dk_focus_scroll_top(dk_focus *focus, dk_component scroll);
-void dk_focus_scroll_set(dk_focus *focus, dk_component scroll, uint32_t count, uint32_t fit);
 uint32_t test_refused(void);
 uint32_t test_chord_pushes(void);
 uint32_t test_last_chord_count(void);

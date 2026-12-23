@@ -1,13 +1,13 @@
-/* <dk/ui/components/scroll_page.h>: a read-only text page that is taller than the box (an INFO page), drawn by the module from its own first row (`dk_scroll_page_draw`) or from the scroll component of a focus (`dk_focus_scroll_page_draw`, <dk/ui/controls/focus.h>).
+/* scroll_page.h (package-internal): a read-only text page that is taller than the box (an INFO page), drawn by the module from its own first row (`dk_scroll_page_draw`) or from the scroll component of a focus (`dk_focus_scroll_page_draw`, focus/focus_internal.h).
    The text is the module's: lines each ended by a newline. The component wraps every line by the width of its box (at a space or after a '/', else where the text stops fitting), so every page wraps the same way,
    draws the rows from the page's first row at pitch 8 as compact rows (<dk/ui/components/column_row.h>) and a scroll bar at the right edge when the rows do not fit. The first row, UP, DOWN and the knob
-   are the focus's (the scroll component). The drawing lives once in the system package (runtime/apps/ui-components/src/scroll_page.c) and a module reaches it through the import declared below. */
-#ifndef DK_UI_COMPONENTS_SCROLL_PAGE_H
-#define DK_UI_COMPONENTS_SCROLL_PAGE_H
+   are the focus's (the scroll component). The drawing lives once in the system package (runtime/apps/ui-components/src/scroll_page.c) and the chooser view of the part is its only user. */
+#ifndef DK_UI_PART_SCROLL_PAGE_H
+#define DK_UI_PART_SCROLL_PAGE_H
 #include <dk/platform/canvas.h>
 
 /**
- * Draws a text page in `c`, which is its box, from row `first` (no focus: the module keeps the first row). An import of the system package.
+ * Draws a text page in `c`, which is its box, from row `first` (no focus: the module keeps the first row).
  * @param c the box; NULL draws nothing
  * @param text the lines, each ended by a newline ('\n'); NULL draws nothing
  * @param first the first row shown, after wrapping; past the last row shows nothing

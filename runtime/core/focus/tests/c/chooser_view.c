@@ -1,0 +1,171 @@
+/* The chooser view of the system package (runtime/apps/ui-components/focus/chooser_view.c) over the real focus glue (c_seam.rs): the size rule, the refusals, the key routing and the INFO text. The draws
+   are stubs: what they draw is the stories' business. `chooser_view_c_run` returns 0, or the number of the first check that failed. */
+#include "../../../../apps/ui-components/focus/chooser_view.c"
+#include <string.h>
+
+/* the draws of the package that the view calls */
+void dk_title_bar_draw(const dk_canvas *c, const char *text, const dk_title_bar_style *style)
+{
+    (void)c;
+    (void)text;
+    (void)style;
+}
+uint32_t dk_focus_list_draw(const dk_canvas *c, dk_focus *focus, dk_component list,
+                            const struct dk_browser_view *rows,
+                            const struct dk_browser_list_style *style)
+{
+    (void)c;
+    (void)focus;
+    (void)list;
+    (void)rows;
+    (void)style;
+    return 0;
+}
+uint32_t dk_focus_list_draw_plain(const dk_canvas *c, dk_focus *focus, dk_component list,
+                                  const struct dk_browser_view *rows,
+                                  const struct dk_browser_list_style *style)
+{
+    return dk_focus_list_draw(c, focus, list, rows, style);
+}
+uint32_t dk_focus_panel_draw(const dk_canvas *c, dk_focus *focus, dk_component panel, uint32_t side,
+                             const char *const *items, uint32_t count, const void *style)
+{
+    (void)c;
+    (void)focus;
+    (void)panel;
+    (void)side;
+    (void)items;
+    (void)count;
+    (void)style;
+    return 0;
+}
+uint32_t dk_focus_scroll_page_draw(const dk_canvas *c, dk_focus *focus, dk_component scroll,
+                                   const char *text)
+{
+    (void)c;
+    (void)focus;
+    (void)scroll;
+    (void)text;
+    return 0;
+}
+
+static struct {
+    int picked, backed, panel_opened, action_row, action_item;
+    uint32_t picked_row;
+} seen;
+
+static uint32_t rows_count(void *arg)
+{
+    (void)arg;
+    return 3;
+}
+static void rows_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *out)
+{
+    (void)arg;
+    for (uint32_t k = 0; k < n; k++) {
+        memset(&out[k], 0, sizeof out[k]);
+        out[k].name[0] = (char)('A' + first + k);
+    }
+}
+static void on_picked(void *arg, uint32_t row)
+{
+    (void)arg;
+    seen.picked++;
+    seen.picked_row = row;
+}
+static void on_back(void *arg)
+{
+    (void)arg;
+    seen.backed++;
+}
+static const char *const panel_texts[2] = {"ONE", "TWO"};
+static void on_panel_open(void *arg, uint32_t row)
+{
+    (void)arg;
+    (void)row;
+    seen.panel_opened++;
+    dk_chooser_view_set_panel((dk_chooser_view *)arg, panel_texts, 2);
+}
+static void on_action(void *arg, uint32_t row, uint32_t item)
+{
+    (void)arg;
+    seen.action_row = (int)row;
+    seen.action_item = (int)item;
+}
+
+static dk_input_event key(uint32_t control, uint32_t flags)
+{
+    dk_input_event e = {.kind = DK_INPUT_KEY, .control = control, .flags = flags};
+    return e;
+}
+static int32_t tap(dk_chooser_view *v, uint32_t control)
+{
+    dk_input_event down = key(control, DK_INPUT_FLAG_DOWN), up = key(control, DK_INPUT_FLAG_TAP);
+    int32_t used = dk_chooser_view_input(v, &down);
+    used |= dk_chooser_view_input(v, &up);
+    return used;
+}
+
+#define CHECK(n, cond)                                                                             \
+    do {                                                                                           \
+        if (!(cond))                                                                               \
+            return (n);                                                                            \
+    } while (0)
+
+int chooser_view_c_run(void)
+{
+    static union {
+        dk_chooser_view v;
+        uint8_t block[sizeof(dk_chooser_view) + 64];
+    } slot;
+    dk_chooser_view *v = &slot.v;
+    dk_chooser_rows rows = {sizeof(dk_chooser_rows), rows_count, rows_cells, 0, 0};
+    dk_chooser_rows small_rows = {4, rows_count, rows_cells, 0, 0};
+    dk_chooser_events ev = {
+        sizeof(dk_chooser_events), on_picked, on_back, on_panel_open, on_action, 0, 0, v};
+    char long_line[600];
+    const char *lines[1];
+    memset(&slot, 0, sizeof slot);
+    /* a header smaller than the runtime's state is refused before anything is written, and every verb then does nothing */
+    memset(slot.block, 0xA5, sizeof slot.block);
+    v->size = 0; /* what a module's zeroed statics hold before an attach */
+    CHECK(1, dk_chooser_view_attach_sized(v, 0, "T", (uint32_t)sizeof *v - 8) == DK_E_CONTRACT);
+    CHECK(2, slot.block[sizeof *v - 1] == 0xA5 && v->size == 0);
+    CHECK(3, dk_chooser_view_input(v, &(dk_input_event){.kind = DK_INPUT_KEY}) == 0);
+    CHECK(4, dk_chooser_view_selected(v, 0) == 0);
+    /* a header bigger than the state is cleared to its own size and kept */
+    memset(&slot, 0xA5, sizeof slot);
+    CHECK(5, dk_chooser_view_attach_sized(v, 0, "T", (uint32_t)sizeof slot) == DK_OK);
+    CHECK(6, v->size == sizeof slot && slot.block[sizeof slot - 1] == 0);
+    memset(&slot, 0, sizeof slot);
+    CHECK(7, dk_chooser_view_attach(v, 0, "T") == DK_OK && v->size == sizeof *v);
+    /* a row source smaller than the first version is refused: the level keeps no rows */
+    dk_chooser_view_set_level(v, DK_CHOOSER_LEVEL_SLOTS, &small_rows, &ev);
+    CHECK(8, v->lv[DK_CHOOSER_LEVEL_SLOTS].rows == 0);
+    dk_chooser_view_set_level(v, DK_CHOOSER_LEVEL_SLOTS, &rows, &ev);
+    dk_chooser_view_show(v, DK_CHOOSER_LEVEL_SLOTS);
+    /* DOWN then YES picks row 1; NO calls back */
+    CHECK(9, tap(v, DK_KEY_DOWN) == 1);
+    CHECK(10, tap(v, DK_KEY_YES) == 1 && seen.picked == 1 && seen.picked_row == 1);
+    CHECK(11, tap(v, DK_KEY_NO) == 1 && seen.backed == 1);
+    /* RIGHT asks the flow for a panel, YES on its row reports it and closes it, NO closes the panel only */
+    {
+        dk_input_event right = key(DK_KEY_RIGHT, DK_INPUT_FLAG_DOWN);
+        ev.arg = v;
+        CHECK(12, dk_chooser_view_input(v, &right) == 1 && seen.panel_opened == 1);
+    }
+    CHECK(13, tap(v, DK_KEY_DOWN) == 1 && tap(v, DK_KEY_YES) == 1);
+    CHECK(14, seen.action_row == 1 && seen.action_item == 1);
+    CHECK(15, dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
+    /* the INFO text: a text that fits opens the page; one that does not is refused whole */
+    lines[0] = "SAMPLE 1";
+    CHECK(16, dk_chooser_view_set_info(v, lines, 1) == DK_OK);
+    CHECK(17, dk_focus_focused(&v->lv[0].focus) == v->lv[0].info);
+    CHECK(18, tap(v, DK_KEY_NO) == 1 && dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
+    memset(long_line, 'X', sizeof long_line - 1);
+    long_line[sizeof long_line - 1] = 0;
+    lines[0] = long_line;
+    CHECK(19, dk_chooser_view_set_info(v, lines, 1) == DK_E_NOMEM);
+    CHECK(20, dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
+    return 0;
+}

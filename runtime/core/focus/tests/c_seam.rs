@@ -71,6 +71,7 @@ extern "C" {
     fn focus_c_run() -> i32;
     fn focus_c_list_run() -> i32;
     fn focus_c_panel_run() -> i32;
+    fn chooser_view_c_run() -> i32;
     fn focus_chord_size() -> u32;
     fn focus_chord_sample(out: *mut u8);
 }
@@ -106,6 +107,18 @@ fn the_header_drives_a_panel_and_a_scroll_page() {
     HOST.pushes.store(0, Ordering::SeqCst);
     assert_eq!(
         unsafe { focus_c_panel_run() },
+        0,
+        "the number of the C check that failed"
+    );
+}
+
+#[test]
+fn the_chooser_view_keeps_the_size_rule_and_routes_the_keys() {
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    HOST.refused.store(0, Ordering::SeqCst);
+    HOST.pushes.store(0, Ordering::SeqCst);
+    assert_eq!(
+        unsafe { chooser_view_c_run() },
         0,
         "the number of the C check that failed"
     );

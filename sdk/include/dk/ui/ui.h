@@ -47,7 +47,6 @@
 #include <dk/ui/components/selection_row.h>
 #include <dk/ui/components/settings_pane.h>
 #include <dk/ui/components/side_panel.h>
-#include <dk/ui/components/scroll_page.h>
 #include <dk/ui/components/title_bar.h>
 #include <dk/ui/components/track_grid.h>
 #include <dk/ui/components/value_bar.h>

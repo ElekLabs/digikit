@@ -791,130 +791,30 @@ kind = "helper"
 
 
 
-[[import]]
-name = "dk_focus_add_panel"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "i32 (void *focus, u32 side)"
-doc = "Declare a side panel in `focus`: rows beside the main list, with their own cursor and window. The panel has no focus until the module gives it one with dk_focus_set. A refused call is logged and the focus stays as it was. Prototype and types in <dk/ui/controls/focus.h>."
-params = { focus = "the module's dk_focus", side = "0 for the left edge, 1 for the right edge" }
-returns = "the component, or -1 when refused"
-kind = "helper"
 
-[[import]]
-name = "dk_focus_panel_show"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "void (void *focus, i32 component, u32 count, u32 row)"
-doc = "The panel shows `count` rows with its cursor on `row`. Safe to repeat. Prototype and types in <dk/ui/controls/focus.h>."
-params = { focus = "the module's dk_focus", component = "the id dk_focus_add_panel returned", count = "the rows", row = "the row of the cursor" }
-returns = "nothing"
-kind = "helper"
+
+
+
+
+
+
+
+
+
+
+
 
 
 
 
 [[import]]
-name = "dk_focus_add_scroll"
+name = "dk_chooser_view_attach_sized"
 service = "runtime"
 since = "0.20.5"
 context = "ui"
-sig = "i32 (void *focus)"
-doc = "Declare a read-only page taller than the screen (INFO text) in `focus`. It has no focus until the module gives it one with dk_focus_set. Prototype and types in <dk/ui/controls/focus.h>."
-params = { focus = "the module's dk_focus" }
-returns = "the component, or -1 when refused"
-kind = "helper"
-
-
-
-
-[[import]]
-name = "dk_focus_set"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "void (void *focus, i32 component)"
-doc = "Give a component the focus; its chords go to the view pool. A component that does not exist is refused and logged."
-params = { focus = "the module's dk_focus", component = "the id an add verb returned" }
-returns = "nothing"
-kind = "helper"
-
-[[import]]
-name = "dk_focus_focused"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "i32 (void *focus)"
-doc = "The component that has the focus."
-params = { focus = "the module's dk_focus" }
-returns = "the component, or -1 when there is none"
-kind = "helper"
-
-[[import]]
-name = "dk_focus_list_draw_plain"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "u32 (const void *c, void *focus, i32 component, const void *rows, const void *style)"
-doc = "Draw the list of a focus as plain rows in its box `c`, as the stock sample browser does: rows at pitch 8, the cursor row inverted, the window follows the cursor, and the scroll bar when the rows do not fit. The draw tells the focus how many rows the box holds. Prototype and types in <dk/ui/components/browser_list.h>."
-params = { c = "the list's box; NULL draws nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view); its cursor is ignored", style = "the measurements; NULL for the plain style" }
-returns = "the rows the box holds, or 0 when nothing was drawn"
-kind = "helper"
-
-[[import]]
-name = "dk_focus_scroll_to_top"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "void (void *focus, i32 component)"
-doc = "The page of a scroll component goes back to its first row. Safe to repeat. Prototype and types in <dk/ui/controls/focus.h>."
-params = { focus = "the module's dk_focus", component = "the id dk_focus_add_scroll returned" }
-returns = "nothing"
-kind = "helper"
-
-[[import]]
-name = "dk_focus_panel_draw"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "u32 (const void *c, void *focus, i32 component, u32 side, const void *items, u32 count, const void *style)"
-doc = "Draw the side panel of a focus, open, in the list box `c` it covers. The cursor and the window are the focus's; the draw tells the focus how many rows the panel holds. Prototype and types in <dk/ui/components/side_panel.h>."
-params = { c = "the list box; NULL draws nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_panel returned", side = "0 for the left edge, 1 for the right edge", items = "the row texts (an array of count char pointers)", count = "the rows", style = "the measurements; NULL for the stock style" }
-returns = "the rows the panel holds, or 0 when nothing was drawn"
-kind = "helper"
-
-[[import]]
-name = "dk_focus_scroll_page_draw"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "u32 (const void *c, void *focus, i32 component, const void *text)"
-doc = "Draw a read-only text page of a focus in its box `c`: the text wrapped by the box's width, one row at pitch 8, the rows from the page's first row, and a scroll bar when the rows do not fit. Every line of `text` ends with a newline. The draw tells the focus how many rows there are and how many fit. Prototype and types in <dk/ui/components/scroll_page.h>."
-params = { c = "the page's box; NULL draws nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_scroll returned", text = "the lines, each ended by a newline" }
-returns = "the rows the box holds, or 0 when nothing was drawn"
-kind = "helper"
-
-[[import]]
-name = "dk_scroll_page_draw"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "u32 (const void *c, const void *text, u32 first)"
-doc = "Draw a read-only text page in its box `c` from row `first`: the text wrapped by the box's width, one row at pitch 8, and a scroll bar when the rows do not fit. Every line of `text` ends with a newline. Prototype and types in <dk/ui/components/scroll_page.h>."
-params = { c = "the page's box; NULL draws nothing", text = "the lines, each ended by a newline", first = "the first row shown, after wrapping" }
-returns = "the rows the box holds, or 0 when nothing was drawn"
-kind = "helper"
-
-[[import]]
-name = "dk_chooser_view_attach"
-service = "runtime"
-since = "0.20.5"
-context = "ui"
-sig = "i32 (void *v, void *view, const void *title)"
-doc = "Make the state of the chooser view for the module's open view: clear it and make a focus for each of the two levels (a list, a right panel and a text page). The title is copied. Prototype and types in <dk/ui/controls/chooser_view.h>."
-params = { v = "the module's dk_chooser_view", view = "the module's open view (dk_ui_view_open)", title = "the title of the slot list" }
+sig = "i32 (void *v, void *view, const void *title, u32 size)"
+doc = "Make the state of the chooser view for the module's open view: clear its first `size` bytes and make a focus for each of the two levels (a list, a right panel and a text page). The title is copied. Prototype and types in <dk/ui/controls/chooser_view.h>."
+params = { v = "the module's dk_chooser_view", view = "the module's open view (dk_ui_view_open)", title = "the title of the slot list", size = "the bytes of the module's dk_chooser_view; below what the runtime needs is refused" }
 returns = "0, or a negative DK_E_* code"
 kind = "helper"
 
@@ -989,7 +889,7 @@ name = "dk_chooser_view_set_info"
 service = "runtime"
 since = "0.20.5"
 context = "ui"
-sig = "void (void *v, const void *lines, u32 n)"
+sig = "i32 (void *v, const void *lines, u32 n)"
 doc = "Open the INFO page of the chooser view with n lines (copied). The page wraps them by width."
 params = { v = "the module's dk_chooser_view", lines = "n texts", n = "the lines" }
 returns = "nothing"

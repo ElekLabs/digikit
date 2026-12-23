@@ -22,6 +22,23 @@ static void copy_text(char *to, uint32_t cap, const char *from)
     to[i] = 0;
 }
 
+/* A refusal is logged on the device (a warning event with `what` and `value`, like the style structs of the package); a host build has no log. */
+static void refuse(const char *what, uint32_t value)
+{
+#if __STDC_HOSTED__
+    (void)what;
+    (void)value;
+#else
+    dk_ui_style_refused(what, value);
+#endif
+}
+
+/* The state `v` when `dk_chooser_view_attach_sized` made it for a header at least as big as this runtime's struct; else nothing may be read or written. */
+static int32_t view_ok(const dk_chooser_view *v)
+{
+    return v && v->size >= (uint32_t)sizeof *v;
+}
+
 static int32_t level_ok(int32_t level)
 {
     return level >= 0 && level < DK_CHOOSER_LEVELS;
@@ -61,14 +78,20 @@ static void to_list(dk_chooser_view *v, dk_chooser_level *lv)
     v->panel_n = 0;
 }
 
-int32_t dk_chooser_view_attach(dk_chooser_view *v, dk_ui_view *view, const char *title)
+int32_t dk_chooser_view_attach_sized(dk_chooser_view *v, dk_ui_view *view, const char *title,
+                                     uint32_t size)
 {
     uint8_t *p = (uint8_t *)v;
-    if (!v)
+    if (!v) {
+        refuse("chooser_view null", 0);
         return DK_E_MISSING;
-    for (uint32_t i = 0; i < sizeof *v; i++)
+    }
+    if (size < (uint32_t)sizeof *v) {
+        refuse("chooser_view size", size);
+        return DK_E_CONTRACT;
+    }
+    for (uint32_t i = 0; i < size; i++)
         p[i] = 0;
-    v->size = (uint32_t)sizeof *v;
     v->view = view;
     copy_text(v->title, sizeof v->title, title);
     for (int32_t i = 0; i < DK_CHOOSER_LEVELS; i++) {
@@ -77,22 +100,34 @@ int32_t dk_chooser_view_attach(dk_chooser_view *v, dk_ui_view *view, const char 
         lv->list = dk_focus_add_list(&lv->focus);
         lv->panel = dk_focus_add_panel(&lv->focus, 1);
         lv->info = dk_focus_add_scroll(&lv->focus);
+        if (lv->list < 0 || lv->panel < 0 || lv->info < 0) {
+            refuse("chooser_view focus", (uint32_t)i);
+            for (uint32_t k = 0; k < size; k++)
+                p[k] = 0; /* nothing half made: v->size is 0 again */
+            return DK_E_NOMEM;
+        }
     }
+    v->size = size;
     return DK_OK;
 }
 
 void dk_chooser_view_set_level(dk_chooser_view *v, int32_t level, const dk_chooser_rows *rows,
                                const dk_chooser_events *events)
 {
-    if (!v || !level_ok(level))
+    if (!view_ok(v) || !level_ok(level))
         return;
+    if ((rows && rows->size < (uint32_t)sizeof *rows) ||
+        (events && events->size < (uint32_t)sizeof *events)) {
+        refuse("chooser_view level", rows ? rows->size : 0);
+        return;
+    }
     v->lv[level].rows = rows;
     v->lv[level].events = events;
 }
 
 void dk_chooser_view_show(dk_chooser_view *v, int32_t level)
 {
-    if (!v || !level_ok(level))
+    if (!view_ok(v) || !level_ok(level))
         return;
     v->shown = level;
     to_list(v, &v->lv[level]);
@@ -100,13 +135,13 @@ void dk_chooser_view_show(dk_chooser_view *v, int32_t level)
 
 void dk_chooser_view_set_folder(dk_chooser_view *v, const char *text)
 {
-    if (v)
+    if (view_ok(v))
         copy_text(v->folder, sizeof v->folder, text);
 }
 
 void dk_chooser_view_select(dk_chooser_view *v, int32_t level, uint32_t row)
 {
-    if (!v || !level_ok(level))
+    if (!view_ok(v) || !level_ok(level))
         return;
     v->lv[level].pending = row;
     v->lv[level].has_pending = 1;
@@ -117,7 +152,7 @@ uint32_t dk_chooser_view_selected(dk_chooser_view *v, int32_t level)
     row_source src;
     dk_browser_view rows;
     dk_chooser_level *lv;
-    if (!v || !level_ok(level) || !v->lv[level].rows)
+    if (!view_ok(v) || !level_ok(level) || !v->lv[level].rows)
         return 0;
     lv = &v->lv[level];
     rows = rows_of(v, lv, &src);
@@ -126,7 +161,7 @@ uint32_t dk_chooser_view_selected(dk_chooser_view *v, int32_t level)
 
 void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uint32_t n)
 {
-    if (!v)
+    if (!view_ok(v))
         return;
     v->panel_n = 0;
     if (!texts)
@@ -138,22 +173,32 @@ void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uin
     }
 }
 
-void dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n)
+int32_t dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n)
 {
-    uint32_t used = 0;
+    uint32_t used = 0, need = 0;
     dk_chooser_level *lv;
-    if (!v || !lines)
-        return;
+    if (!view_ok(v) || !lines)
+        return DK_E_MISSING;
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t len = 0;
+        while (lines[i] && lines[i][len])
+            len++;
+        need += len + 1; /* the line and its newline */
+    }
+    if (need + 1 > sizeof v->info_text) {
+        refuse("chooser_view info", need);
+        return DK_E_NOMEM; /* refused whole: the page stays as it was */
+    }
     lv = &v->lv[v->shown];
     for (uint32_t i = 0; i < n; i++) {
-        for (const char *s = lines[i]; s && *s && used + 2 < sizeof v->info_text; s++)
+        for (const char *s = lines[i]; s && *s; s++)
             v->info_text[used++] = *s;
-        if (used + 2 < sizeof v->info_text)
-            v->info_text[used++] = '\n';
+        v->info_text[used++] = '\n';
     }
     v->info_text[used] = 0;
     dk_focus_scroll_to_top(&lv->focus, lv->info);
     dk_focus_set(&lv->focus, lv->info);
+    return DK_OK;
 }
 
 void dk_chooser_view_draw(dk_chooser_view *v, const dk_canvas *c)
@@ -163,7 +208,7 @@ void dk_chooser_view_draw(dk_chooser_view *v, const dk_canvas *c)
     row_source src;
     dk_browser_view rows;
     dk_component focused;
-    if (!v || !c || !v->lv[v->shown].rows)
+    if (!view_ok(v) || !c || !v->lv[v->shown].rows)
         return;
     lv = &v->lv[v->shown];
     if (lv->has_pending) {
@@ -227,7 +272,7 @@ int32_t dk_chooser_view_input(dk_chooser_view *v, const dk_input_event *e)
     dk_browser_view rows;
     dk_focus_sources sources;
     dk_route r;
-    if (!v || !e)
+    if (!view_ok(v) || !e)
         return 0;
     lv = &v->lv[v->shown];
     /* the stock sample browser does not scroll by its level knob */

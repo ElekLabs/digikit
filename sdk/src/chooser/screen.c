@@ -33,6 +33,7 @@ static const dk_ui_view_desc view_desc = {
 
 int32_t dk_chooser_screen_open(dk_ui *ui, const char *title)
 {
+    int32_t rc;
     if (!ui)
         return DK_E_MISSING;
     if (g_view)
@@ -40,7 +41,14 @@ int32_t dk_chooser_screen_open(dk_ui *ui, const char *title)
     g_view = dk_ui_view_open(ui, &view_desc);
     if (!g_view)
         return DK_E_NOMEM;
-    return dk_chooser_view_attach(&dk_chooser_screen_state, g_view, title);
+    rc = dk_chooser_view_attach(&dk_chooser_screen_state, g_view, title);
+    if (rc != DK_OK) { /* nothing half made: the view goes and the next open starts again */
+        g_closing = 1;
+        dk_ui_view_close(g_view);
+        g_closing = 0;
+        g_view = 0;
+    }
+    return rc;
 }
 
 void dk_chooser_screen_close(void)

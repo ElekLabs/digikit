@@ -1,7 +1,7 @@
 /* core/ui-components: the text page of a focus (<dk/ui/components/scroll_page.h>, `dk_focus_scroll_page_draw`). Linked into the system package and compiled by the host stories; see side_panel.c. */
 #include "ui_components.h"
 #include <dk/ui/components/column_row.h>
-#include <dk/ui/components/scroll_page.h>
+#include "scroll_page.h"
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/layout/list_area.h>
 

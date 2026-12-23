@@ -10,7 +10,8 @@ const UI = 'sdk/include/dk/ui';
 const INCLUDE_ROOT = 'sdk/include';
 const ui = (...dirs) => dirs.map((d) => `${UI}/${d}`);
 // The C drawing components of the system package draw the same layer as the headers of components. The focus connectors of the package (runtime/apps/ui-components/focus: the draws that read the
-// module's focus, and the chooser view) are the layer above: they read a focus and call the drawing components.
+// module's focus, and the chooser view) are composites of the focus layer: parts that join focus and drawing for one role. They may use the focus and the components; components and basics never include
+// them; they hold no module data.
 const DRAWING_C = ['runtime/apps/ui-components/src'];
 
 /** `from`: folders read (.h and .c); `forbid`: an `#include` path pattern, matched on every file reached through includes; `why` and `instead` fill the message. The table owns the folder list. */
@@ -21,6 +22,13 @@ export const RULES = [
     forbid: /^dk\/(ui\/controls\/|platform\/input_event\.h|shared\/keys\.h)/,
     why: 'a drawing header handles no keys or input events',
     instead: 'put the key handling in packages/dkcontrols and let the screen connect the two',
+  },
+  {
+    id: 'drawing-no-composites',
+    from: [...ui('components', 'widgets', 'layout', 'metrics', 'gen'), ...DRAWING_C],
+    forbid: /(^|\/)focus\/|focus_internal\.h$/,
+    why: 'a drawing source includes a composite of the package (the focus folder), a layer above it',
+    instead: 'keep the drawing in the component and let the composite call it',
   },
   {
     id: 'basics-no-components',

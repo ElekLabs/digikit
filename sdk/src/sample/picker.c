@@ -297,8 +297,8 @@ static void pool_panel(void *arg, int32_t t, dk_chooser_panel *p)
 /* The INFO page of entry t, a snapshot of the pool now: its number, name, path, format and state, one line each (the page wraps long ones by width). */
 static void fill_info(int32_t t)
 {
-    char head[16], num[12], text[32], fmt[32], frames[32], len[24], state[48];
-    const char *lines[8];
+    char head[16], num[12], text[32], fmt[32], frames[32], len[24], state[16];
+    const char *lines[9];
     uint32_t n = 0;
     int32_t st = dk_sample_pool_status(g_pool, (uint32_t)t);
     dk_sample_info info = {0, 0, 0, 0};
@@ -328,13 +328,15 @@ static void fill_info(int32_t t)
     }
     if (st < 0) {
         dk_sample_pool_err_info(text, st);
-        dk_text_cat(state, sizeof state, "STATE ", text);
-    } else
+        lines[n++] = "STATE";
+        lines[n++] = text; /* the page wraps it by width */
+    } else {
         dk_text_cat(state, sizeof state, "STATE ",
                     st == DK_SAMPLE_QUEUED    ? "QUEUED"
                     : st == DK_SAMPLE_LOADING ? "LOADING"
                                               : "READY");
-    lines[n++] = state;
+        lines[n++] = state;
+    }
     dk_chooser_info(lines, n);
 }
 

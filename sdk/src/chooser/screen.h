@@ -47,8 +47,8 @@ static inline void dk_chooser_screen_set_panel(const char *const *texts, uint32_
 {
     dk_chooser_view_set_panel(&dk_chooser_screen_state, texts, n);
 }
-static inline void dk_chooser_screen_set_info(const char *const *lines, uint32_t n)
+static inline int32_t dk_chooser_screen_set_info(const char *const *lines, uint32_t n)
 {
-    dk_chooser_view_set_info(&dk_chooser_screen_state, lines, n);
+    return dk_chooser_view_set_info(&dk_chooser_screen_state, lines, n);
 }
 #endif

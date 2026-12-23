@@ -118,7 +118,7 @@ void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uin
         F.panel_n++;
     }
 }
-void dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n)
+int32_t dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n)
 {
     (void)v;
     F.info_n = 0;
@@ -127,6 +127,7 @@ void dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint
         F.info_n++;
     }
     F.info_open = 1;
+    return DK_OK;
 }
 
 /* ---- the driver: the keys the tests press ---- */

@@ -1302,7 +1302,7 @@ fn entry_info_page_shows_index_name_path_format_and_state() {
     choose_panel_row(2);
     assert_eq!(
         render(),
-        vec!["SAMPLE 3", "BAD", "X/BAD", "STATE NEEDS PCM16 48K WAV"]
+        vec!["SAMPLE 3", "BAD", "X/BAD", "STATE", "NEEDS PCM16 48K WAV"]
     );
     press_no();
     press_right(4);

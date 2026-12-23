@@ -28,7 +28,7 @@ enum {
     DK_CHOOSER_PANEL_ROWS = 4,  /**< the rows of the side panel, the most */
     DK_CHOOSER_PANEL_TEXT = 16, /**< a panel row, NUL included */
     DK_CHOOSER_INFO_TEXT =
-        384, /**< the text of the INFO page, NUL included: the lines as `dk_chooser_view_set_info` copies them */
+        512, /**< the text of the INFO page, NUL included: the lines as `dk_chooser_view_set_info` copies them */
     DK_CHOOSER_TITLE_TEXT = 32, /**< the title, NUL included */
     DK_CHOOSER_FOLDER_TEXT = 40 /**< the folder bar, NUL included */
 };
@@ -105,11 +105,22 @@ typedef struct dk_chooser_view {
     char info_text[DK_CHOOSER_INFO_TEXT];  /**< private: the lines of the INFO page */
 } dk_chooser_view;
 
-/** Makes `v` the state of the module's open view `view`: clears it, makes a focus for each level (a list, a right panel and a text page) and keeps `title` (the slot list's title bar, copied). The level SLOTS is shown.
- *  A `size` that is not the struct's, a NULL pointer or a failed focus is refused and logged.
+/** The import behind `dk_chooser_view_attach`: `size` is the bytes of the caller's `dk_chooser_view` (what its header was built with). Makes `v` the state of the module's open view `view`: clears the first `size`
+ *  bytes, makes a focus for each level (a list, a right panel and a text page) and keeps `title` (the slot list's title bar, copied). The level SLOTS is shown. A NULL `v`, a `size` below what the runtime's
+ *  state needs (a module built against an older, smaller header: the module is refused at load by the `since` of every `dk_chooser_view` import, and this is the net under it) or a focus that cannot be
+ *  made is refused and logged: nothing is left half made, `v->size` stays 0, and every other verb then does nothing.
  *  @return 0, or a negative DK_E_* code */
-int32_t dk_chooser_view_attach(dk_chooser_view *v, dk_ui_view *view, const char *title);
-/** Gives `level` its rows and events (kept by pointer: static memory). The cursor of the level is kept. */
+int32_t dk_chooser_view_attach_sized(dk_chooser_view *v, dk_ui_view *view, const char *title,
+                                     uint32_t size);
+
+/** Makes `v` the state of the module's open view `view` (see `dk_chooser_view_attach_sized`, which gets the size of this header's struct).
+ *  @return 0, or a negative DK_E_* code */
+static inline int32_t dk_chooser_view_attach(dk_chooser_view *v, dk_ui_view *view,
+                                             const char *title)
+{
+    return dk_chooser_view_attach_sized(v, view, title, (uint32_t)sizeof(dk_chooser_view));
+}
+/** Gives `level` its rows and events (kept by pointer: static memory). The cursor of the level is kept. A `rows` or `events` whose `size` is below the first version is refused and logged. */
 void dk_chooser_view_set_level(dk_chooser_view *v, int32_t level, const dk_chooser_rows *rows,
                                const dk_chooser_events *events);
 /** Shows `level`: its focus, its cursor, no side panel. Its chords go to the view pool. */
@@ -123,8 +134,10 @@ uint32_t dk_chooser_view_selected(dk_chooser_view *v, int32_t level);
 /** The rows of the side panel for the row of the cursor: `n` texts (at most `DK_CHOOSER_PANEL_ROWS`, each cut to `DK_CHOOSER_PANEL_TEXT` - 1), copied. Call it from the `panel_open` event: the panel
  *  opens with the cursor on the first row. `n` 0 opens nothing. */
 void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uint32_t n);
-/** Opens the INFO page with `n` lines (copied, at most `DK_CHOOSER_INFO_TEXT` - 1 characters in all). The page component wraps them by width; NO closes the page. */
-void dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n);
+/** Opens the INFO page with `n` lines (copied). The page component wraps them by width; NO closes the page. Lines that do not fit `DK_CHOOSER_INFO_TEXT` - 1 characters in all are refused whole:
+ *  the page stays as it was.
+ *  @return 0, or DK_E_NOMEM when the text does not fit */
+int32_t dk_chooser_view_set_info(dk_chooser_view *v, const char *const *lines, uint32_t n);
 /** The view's `draw` callback: draws the shown level, the panel or the INFO page into `canvas`. */
 void dk_chooser_view_draw(dk_chooser_view *v, const dk_canvas *canvas);
 /** The view's `input` callback: routes `event` through the focus of the shown level and calls the flow's events.

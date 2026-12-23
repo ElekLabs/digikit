@@ -4,7 +4,7 @@
 #define DK_CHOOSER_CELL_H
 #include <stdint.h>
 
-#define DK_CHOOSER_NAME 48 /* a leaf name, NUL included; a longer name is not shown */
+enum { DK_CHOOSER_NAME = 48 /* a leaf name, NUL included; a longer name is not shown */ };
 
 typedef struct dk_chooser_cell {
     char left
