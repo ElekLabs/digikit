@@ -109,12 +109,18 @@ for (const tier of sections) {
     'sdk/stories/run.c',
     'sdk/stories/gather.c',
     `sdk/stories/${tier}/contracts.c`,
+    // the shared fixture, for a section whose contract stories use it (sdk/stories/stories.h)
+    ...(contractFiles
+      .filter((c) => c.split('/')[2] === tier)
+      .some((c) => readFileSync(join(repo, c), 'utf8').includes('dk_story_waveform_'))
+      ? ['sdk/stories/waveform_fixture.c']
+      : []),
   ]);
   for (const f of required) if (!listed.has(f)) problems.push(`${toml}: sources lack ${f}`);
   for (const f of listed)
     if (!required.has(f))
       problems.push(
-        `${toml}: lists ${f}, which this section does not compile (its contract files, its contracts.c, run.c and gather.c only)`,
+        `${toml}: lists ${f}, which this section does not compile (its contract files, its contracts.c, run.c, gather.c and the shared fixture it uses only)`,
       );
   const contractsC = readFileSync(join(repo, `sdk/stories/${tier}/contracts.c`), 'utf8');
   for (const f of contractFiles.filter((c) => c.split('/')[2] === tier))

@@ -9,6 +9,7 @@ description = "core/input as one object: the statics of the key capture and the 
 crate-type = ["staticlib"]
 
 [dependencies]
+dkrt-abi = { path = "../../../../core/abi" }
 dkrt-input-keys = { path = "../../keys" }
 dkrt-sdk = { path = "../../../../core/sdk" }
 
