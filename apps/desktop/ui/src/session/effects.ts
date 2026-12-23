@@ -301,6 +301,8 @@ export function createEffects(deps: EffectsDeps) {
         return workingCopy.discard(step.id, !!step.whenClean);
       case 'note':
         return note(job, step.text);
+      case 'warn':
+        return view.warn(step.text);
       case 'offerRecovery':
         return view.offerRecovery(step.offer);
       case 'hostQuit':

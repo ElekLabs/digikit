@@ -103,6 +103,8 @@ export type Step = { text?: string } &
     | { kind: 'discardWorking'; id: string; whenClean?: true }
     /** A Log line; `announce` also puts it in the status bar. */
     | { kind: 'note'; text: string; announce: boolean }
+    /** Something that did not happen as asked and the user must see: a notice (which writes the Log line), until the next workspace opens. */
+    | { kind: 'warn'; text: string }
     /** The notice strip offers the recovery copy the open found (newer than the folder), or none: the offer was taken. */
     | { kind: 'offerRecovery'; offer: WorkspaceRecoveryOffer | undefined }
     /** The app goes away: the session enters its `quitting` state (nothing writes the workspace from here) and the host may exit. */

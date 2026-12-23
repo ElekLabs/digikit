@@ -59,10 +59,12 @@ export interface SessionDeps {
   logJob: JobLogger;
   /** The app's notices: a failed start or save, the recovery offer and why the start was cold are raised here. */
   notices: Notices;
-  /** What the runtime of the emulator reports about its boot when it is not a normal one (the boot monitor's reading); the setup notice shows it. */
+  /** What the runtime of the selected target (emulator or device) reports about its boot when it is not a normal one (the boot monitor's reading); the setup notice shows it. */
   runtimeReport(): string | undefined;
-  /** The shell's last-event text in the status bar. */
+  /** A confirmation for the status bar. */
   announce(text: string): void;
+  /** Why a command did not run: a notice. */
+  refuse(text: string): void;
   firmware: {
     source(): { path: string } | undefined;
     emulatorLoaded(): boolean;
@@ -271,8 +273,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
 
   async function submit(command: Command): Promise<Result> {
     const result = await queue.submit(command);
-    // a command that cannot run now says why in the status bar; the timer's and the device's events say nothing
-    if (result.kind === 'refused' && result.why === 'wait') deps.announce(result.reason);
+    // a command that cannot run now says why in a notice; the timer's and the device's events say nothing
+    if (result.kind === 'refused' && result.why === 'wait') deps.refuse(result.reason);
     return result;
   }
   /** Submit a command and answer whether it ran to its end. */
@@ -284,7 +286,12 @@ export function createWorkspaceSession(deps: SessionDeps) {
     stale: () => emulator.facts().staleModules,
     action: act('updateCardModules', 'Update Card Modules'),
   });
-  createSetupNotice({ notices: deps.notices, setup: firmware.setup, runtimeReport: deps.runtimeReport });
+  createSetupNotice({
+    notices: deps.notices,
+    emulator: () => deps.target.current().kind === 'emulator',
+    setup: firmware.setup,
+    runtimeReport: deps.runtimeReport,
+  });
   createAutosaver({ submit, document });
   const { warning } = createWorkspaceTarget({
     target: deps.target,
@@ -300,7 +307,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     /** What a menu, a shortcut or a button shows of a command now. */
     explain,
     /** The guard of a handler that is not a session command (the Rename popover): it acts only where the planner enables it. */
-    act: guarded(explain, deps.announce),
+    act: guarded(explain, deps.refuse),
     /** The app is asked to close or quit: whether it may now. */
     quit: () => ran({ kind: 'quit' }),
     /** The workspace's emulator is starting: its card is mounted or booting and not yet running. */

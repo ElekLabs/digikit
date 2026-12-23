@@ -6,7 +6,7 @@ import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { registry, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
-import { JobBusyError, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
+import { JobBusyError, markReported, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 import { isCancelled } from '@digi/workbench-core/modules/backend.ts';
 import type { SystemPackage, activateSystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
 import { reloadError, reloadLine } from '@digi/workbench-core/runtime/reload.ts';
@@ -22,6 +22,8 @@ import { createBuildInfo } from './firmware/build-info';
 import { createFirmwareDefaults } from './firmware/defaults';
 import { createFirmwareLoad } from './firmware/load';
 import { createProvisioning } from './firmware/provision';
+import type { Notices } from '../notices/notices';
+import type { StatusMessage } from '../shell/status-message';
 import { createRunState } from './run-state';
 import { createFirmwareSource } from './firmware/source';
 import type { SessionRuntime } from './session';
@@ -62,7 +64,10 @@ type FirmwareOptions = {
   showSnapshot: (snapshot: RuntimeSnapshot) => void;
   releaseHeldKeys: () => void;
   setError: (error: string) => void;
-  setReloadNote: (note: string) => void;
+  /** The status bar's message: progress and confirmations. */
+  message: Pick<StatusMessage, 'progress' | 'confirm' | 'clear'>;
+  /** What failed and must stay shown: the one place a failure is told to the user. */
+  notices: Pick<Notices, 'post' | 'clear'>;
   watchSnapshotError: (error: string | null) => void;
   resetHealth: () => void;
   setBrowseDevice: (device: string) => void;
@@ -70,9 +75,12 @@ type FirmwareOptions = {
   bumpCardRefresh: () => void;
 };
 
+/** The key of the notice of a module reload that failed: one at a time. */
+const RELOAD_FAILURE = 'module-reload';
+
 /** Firmware commands and state for one Workbench owner and its native session. */
 export function createEmulatorFirmware(options: FirmwareOptions) {
-  const { runtime, signal, showSnapshot, setError, setReloadNote, bumpCardRefresh, clearInventory, resetHealth } =
+  const { runtime, signal, showSnapshot, setError, message, notices, bumpCardRefresh, clearInventory, resetHealth } =
     options;
   const { runJob, busy } = options.jobs;
   const { target, emulatorRuntime, setEmulatorRuntime, setEmulatorAvailable } = options.target;
@@ -157,7 +165,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     controllerStatus: async () => (await runtime()?.controllerStatus?.()) ?? {},
     cancelControllerJob,
     logWriter: options.logWriter,
-    setReloadNote,
+    message,
     bumpCardRefresh,
   });
   const loading = createFirmwareLoad({
@@ -183,7 +191,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     ticked: options.ticked,
     releaseHeldKeys: options.releaseHeldKeys,
     setError,
-    setReloadNote,
+    message,
     resetHealth,
     bumpCardRefresh,
     refreshCardAfterQuietPeriod,
@@ -232,12 +240,13 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     const r = runtime();
     if (signal.aborted || !r?.reloadModules) return;
     setError('');
-    setReloadNote('Reloading modules…');
+    notices.clear(RELOAD_FAILURE);
+    message.progress('Reloading modules…');
     if (target().kind === 'emulator') clearInventory();
     try {
       const report = await r.reloadModules();
       if (signal.aborted) return;
-      setReloadNote(reloadLine(report));
+      message.confirm(reloadLine(report));
       logInput(reloadEntry(report));
       resetHealth();
       setPaused(false);
@@ -246,13 +255,16 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     } catch (e) {
       if (signal.aborted) return;
       if (isCancelled(e)) {
-        setReloadNote('Module rebuild cancelled.');
+        message.confirm('Module rebuild cancelled.');
         logInput({ source: 'firmware', level: 'info', text: 'module reload cancelled' });
         return;
       }
       const failure = reloadError(e);
-      setReloadNote(failure.status);
+      message.clear();
+      // the Log line (with the compiler output as its detail) is written once, by the entry; the notice does not write it again
       logInput(reloadFailureEntry(failure));
+      markReported(e);
+      notices.post({ key: RELOAD_FAILURE, tone: 'error', text: failure.status }, e);
     } finally {
       if (!signal.aborted) bumpCardRefresh();
     }

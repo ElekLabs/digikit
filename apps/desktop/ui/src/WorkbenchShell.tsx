@@ -47,6 +47,7 @@ import WorkspaceMenu, { type WorkspaceMenuApi } from './workspace/WorkspaceMenu'
 import WorkspaceDraftDialog from './workspace/WorkspaceDraftDialog';
 import Notices from './notices/Notice';
 import { createNotices } from './notices/notices';
+import { createStatusMessage, realClock } from './shell/status-message';
 import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
 import { cardRows, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
@@ -172,6 +173,8 @@ export default function WorkbenchShell(
   /** The emulator's own error line: it replaces the one before, and '' ends it. */
   const setFirmwareError = (text: string) =>
     text ? notices.post({ key: 'firmware', tone: 'error', text }) : notices.clear('firmware');
+  /** Why a command did not run: a notice, one at a time. */
+  const refuse = (text: string) => notices.post({ key: 'refusal', tone: 'warn', text });
   const savedPerformance = createSavedPerformance();
   // the preview starts with a dock of this height
   if (props.initialDockHeight) layout.setHeight(props.initialDockHeight);
@@ -190,7 +193,8 @@ export default function WorkbenchShell(
     warmScene();
     scenePreparer.prepare();
   };
-  const [reloadNote, setReloadNote] = createSignal('');
+  const statusMessage = createStatusMessage(realClock);
+  onCleanup(statusMessage.dispose);
   const [now, setNow] = createSignal(Date.now());
   const [load_, setLoad] = createSignal<NativeAudioStatus['load']>();
   const [audio, setAudio] = createSignal<NativeAudioStatus>();
@@ -288,7 +292,8 @@ export default function WorkbenchShell(
     showSnapshot: (snapshot) => live?.show(snapshot),
     releaseHeldKeys: () => live?.releaseAll(),
     setError: setFirmwareError,
-    setReloadNote,
+    message: statusMessage,
+    notices,
     watchSnapshotError: (error) => watchHealth({ error }),
     resetHealth: () => (health = healthStart()),
     setBrowseDevice: app.state.setBrowseDevice,
@@ -564,8 +569,9 @@ export default function WorkbenchShell(
       jobs: app.jobs,
       logJob: app.env.logJob,
       notices,
-      runtimeReport: () => (isEmulator() ? safeBootWarning() : undefined),
-      announce: setReloadNote,
+      runtimeReport: safeBootWarning,
+      announce: statusMessage.confirm,
+      refuse,
       workspaces,
       hardware: {
         cancelPending: app.target.cancelPending,
@@ -690,7 +696,7 @@ export default function WorkbenchShell(
     }),
     openRename: () => workspaceMenu?.rename(),
     blocked: () => modalOpen() || aboutOpen(),
-    announce: setReloadNote,
+    refuse,
     report: reportError,
   });
   const onKey = (e: KeyboardEvent) => {
@@ -723,7 +729,7 @@ export default function WorkbenchShell(
         `digiemu-${report.device}-diagnostics.json`,
         JSON.stringify(report, null, 2),
       );
-      setReloadNote(`Diagnostics saved to ${path}.`);
+      statusMessage.confirm(`Diagnostics saved to ${path}.`);
       logEvent('emulator', 'info', `diagnostics saved to ${path}`);
     } catch (e) {
       notices.post({ tone: 'error', text: `Diagnostics failed. ${errorText(e)}` });
@@ -818,8 +824,8 @@ export default function WorkbenchShell(
         <dt title="Highest estimated DSP load since the meter reset.">DSP window peak</dt>
         <dd>{load_()?.dsp?.peak_pct !== undefined ? `${Math.round(load_()!.dsp!.peak_pct!)} % est.` : '—'}</dd>
       </dl>
-      <Show when={reloadNote()}>
-        <p class="note">{reloadNote()}</p>
+      <Show when={statusMessage.text()}>
+        <p class="note">{statusMessage.text()}</p>
       </Show>
     </div>
   );
@@ -1212,7 +1218,7 @@ export default function WorkbenchShell(
         remoteHealth={remoteHealth()}
         currentJob={currentJob()}
         jobCount={jobs().list.length}
-        reloadNote={reloadNote()}
+        reloadNote={statusMessage.text()}
         unreadErrors={log.unread()}
         onShowPerformance={showPerformance}
         onShowLog={() => showInDock('Log')}

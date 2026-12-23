@@ -224,7 +224,7 @@ describe('Select Target', () => {
       const made = planOf(plan(state, pick('USB'), { device: null }));
       expect(stepsOf(made)).toEqual([
         { kind: 'selectTarget', target: { kind: 'midi', port: 'USB' } },
-        { kind: 'note', text: 'No device answered on USB. The workspace keeps its target.', announce: false },
+        { kind: 'warn', text: 'No device answered on USB. The workspace keeps its target.' },
       ]);
     }
   });

@@ -34,10 +34,10 @@ export function createCommandRouter(options: {
   /** None where there is no workspace session (the browser): its commands are disabled. */
   session?: { submit(command: Command): Promise<unknown>; explain(command: Command): Explained };
   owners: Partial<Record<CommandId, ActionOwner>>;
-  /** The status bar's line: why a refused command did nothing. */
-  announce(text: string): void;
+  /** Why a refused command did nothing: a notice. */
+  refuse(text: string): void;
 }): CommandRouter {
-  const { session, owners, announce } = options;
+  const { session, owners, refuse } = options;
   const state = (id: CommandId, arg?: string): CommandState => {
     const command = sessionCommandOf(id, arg);
     if (command) {
@@ -52,7 +52,7 @@ export function createCommandRouter(options: {
     run(id, arg) {
       const now = state(id, arg);
       if (!now.enabled) {
-        if (now.reason) announce(now.reason);
+        if (now.reason) refuse(now.reason);
         return;
       }
       const command = sessionCommandOf(id, arg);

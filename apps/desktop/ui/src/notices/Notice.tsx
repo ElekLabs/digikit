@@ -5,7 +5,11 @@ import CopyErrorButton from '@digi/workbench-core/ui/components/CopyErrorButton.
 import type { Notice as NoticeData, Notices } from './notices';
 import './notice.css';
 
-export function Notice(props: { notice: NoticeData; onDismiss(): void }) {
+export function Notice(props: {
+  notice: NoticeData;
+  onDismiss(): void;
+  toggle?: { label: string; title: string; run(): void };
+}) {
   return (
     <div
       class="notice"
@@ -21,6 +25,13 @@ export function Notice(props: { notice: NoticeData; onDismiss(): void }) {
           </button>
         )}
       </For>
+      <Show when={props.toggle}>
+        {(toggle) => (
+          <button type="button" class="more" data-testid="notices-toggle" title={toggle().title} onClick={toggle().run}>
+            {toggle().label}
+          </button>
+        )}
+      </Show>
       <Show when={props.notice.tone === 'error'}>
         <CopyErrorButton class="tb" text={props.notice.text} />
       </Show>
@@ -31,13 +42,25 @@ export function Notice(props: { notice: NoticeData; onDismiss(): void }) {
   );
 }
 
-/** The notices strip: in the page's flow under the title bar, so menus and the dock's drawer stack over it normally. */
+/**
+ * The notices strip: in the page's flow under the title bar, so menus and the dock's drawer stack over it normally. It is one row; the "+N" of
+ * that row opens the rest in place (the page below moves down, the device does not resize), and "Less" on the first row closes them.
+ */
 export default function Notices(props: { notices: Notices }) {
+  const toggle = (index: number) => {
+    const { notices } = props;
+    if (index !== 0) return undefined;
+    if (notices.expanded()) return { label: 'Less', title: 'Show one notice', run: notices.collapse };
+    const hidden = notices.hidden();
+    return hidden > 0 ? { label: `+${hidden}`, title: `Show ${hidden} more`, run: notices.expand } : undefined;
+  };
   return (
-    <Show when={props.notices.list().length > 0}>
+    <Show when={props.notices.rows().length > 0}>
       <div class="notices" data-testid="notices">
-        <For each={props.notices.list()}>
-          {(notice) => <Notice notice={notice} onDismiss={() => props.notices.dismiss(notice.id)} />}
+        <For each={props.notices.rows()}>
+          {(notice, index) => (
+            <Notice notice={notice} toggle={toggle(index())} onDismiss={() => props.notices.dismiss(notice.id)} />
+          )}
         </For>
       </div>
     </Show>

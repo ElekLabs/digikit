@@ -7,12 +7,13 @@ import { createSetupNotice } from '../src/session/setup-notice';
 function make() {
   const [setup, setSetup] = createSignal<SetupResult | undefined>('done');
   const [report, setReport] = createSignal<string>();
+  const [emulator, setEmulator] = createSignal(true);
   const notices = createRoot(() => {
     const made = createNotices({ log: vi.fn(), showLog: () => {} });
-    createSetupNotice({ notices: made, setup, runtimeReport: report });
+    createSetupNotice({ notices: made, emulator, setup, runtimeReport: report });
     return made;
   });
-  return { notices, setSetup, setReport };
+  return { notices, setSetup, setReport, setEmulator };
 }
 
 describe('setup notice', () => {
@@ -30,7 +31,7 @@ describe('setup notice', () => {
     await Promise.resolve();
     expect(notices.list()).toMatchObject([
       {
-        key: 'emulator-setup',
+        key: 'core-only',
         tone: 'warn',
         text: 'The emulator started without the system package: its parts are not built. Build it with nx run core/runtime:package. It runs core only.',
       },
@@ -45,7 +46,23 @@ describe('setup notice', () => {
     const { notices, setReport } = make();
     setReport('Core only: package incompatible');
     await Promise.resolve();
-    expect(notices.list()).toMatchObject([{ key: 'emulator-setup', text: 'Core only: package incompatible' }]);
+    expect(notices.list()).toMatchObject([{ key: 'core-only', text: 'Core only: package incompatible' }]);
+    setReport(undefined);
+    await Promise.resolve();
+    expect(notices.list()).toEqual([]);
+  });
+});
+
+describe('setup notice on a hardware device', () => {
+  it('shows the runtime report as the same one notice, and the emulator setup of an earlier run does not count', async () => {
+    const { notices, setSetup, setReport, setEmulator } = make();
+    setSetup({ kind: 'failed', what: 'the default modules', reason: 'busy.' });
+    setEmulator(false);
+    await Promise.resolve();
+    expect(notices.list()).toEqual([]);
+    setReport('Core only: package missing');
+    await Promise.resolve();
+    expect(notices.list()).toMatchObject([{ key: 'core-only', tone: 'warn', text: 'Core only: package missing' }]);
     setReport(undefined);
     await Promise.resolve();
     expect(notices.list()).toEqual([]);

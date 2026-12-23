@@ -11,7 +11,7 @@ import { isCancelled } from '@digi/workbench-core/modules/backend.ts';
 import type { RuntimeSnapshot, RuntimeUpdate } from '@digi/workbench-core/runtime/runtime.ts';
 import type { ConnectionApp } from '@digi/workbench-core/transfer/connection-state.ts';
 import { EMULATOR_NO_RUNTIME, type TargetApp } from '@digi/workbench-core/transfer/target.ts';
-import { booting as startBoot, bootingScreen, loadFailure, type Booting } from '../../startup/boot-core';
+import { booting as startBoot, bootingScreen, type Booting } from '../../startup/boot-core';
 import { failureEntry, firmwareEntry } from '../../log/log-core';
 import type { LogWriter } from '../../log/log';
 import type { SessionRuntime } from '../session';
@@ -20,6 +20,7 @@ import type { FirmwareBuildInfo } from './build-info';
 import type { Setup } from './provision';
 import type { RunStateOwner, SetupResult } from '../run-state';
 import type { FirmwareSource } from './source';
+import type { StatusMessage } from '../../shell/status-message';
 import { errorText } from '@digi/error-text';
 
 /**
@@ -95,7 +96,7 @@ export interface LoadDeps {
   ticked(device: string): string[];
   releaseHeldKeys(): void;
   setError(error: string): void;
-  setReloadNote(note: string): void;
+  message: Pick<StatusMessage, 'confirm' | 'clear'>;
   resetHealth(): void;
   bumpCardRefresh(): void;
   refreshCardAfterQuietPeriod(): void;
@@ -121,7 +122,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
     buildInfo.unknown();
     // a boot or reset of the emulator: the indicator asks again
     if (deps.target.target().kind === 'emulator') deps.connection.noteConnection({ type: 'target' });
-    deps.setReloadNote('');
+    deps.message.clear();
     deps.setBooting(starting);
     logInput({ source: 'firmware', level: 'info', text: bootingScreen(starting) });
     deps.setFailed(undefined);
@@ -168,7 +169,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
       if (signal.aborted) return cancelled();
       if (isCancelled(e) || isCancelled((e as { cause?: unknown })?.cause)) {
         await deps.reconcile();
-        deps.setReloadNote(`Load of ${name} cancelled.`);
+        deps.message.confirm(`Load of ${name} cancelled.`);
         logInput({ source: 'firmware', level: 'info', text: `loading ${name} cancelled` });
         if (deps.status()) await buildInfo.refresh();
         return cancelled();
@@ -176,9 +177,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
       const detail = errorText(e);
       // the load did not boot: the controller may run the image it loaded, the one it restored, or nothing; the run state is what it reports
       await deps.reconcile();
-      deps.setError(detail);
       deps.setFailed(starting);
-      deps.setReloadNote(loadFailure(name, detail));
       logInput(failureEntry('firmware', `loading ${name}`, detail));
       if (deps.status()) await buildInfo.refresh(); // A refused load can restore the previous live session.
       return { kind: 'refused', reason: detail };
@@ -216,7 +215,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
     runtime: ReturnType<LoadDeps['runtime']>,
   ): Promise<LoadResult> {
     const stopped = () => signal.aborted || run.signal.aborted;
-    deps.setReloadNote(`${why} ${new Date().toLocaleTimeString()}`);
+    deps.message.confirm(`${why} ${new Date().toLocaleTimeString()}`);
     const outcome = resumeOutcome({
       on: !spec.cold,
       facts: spec.workspace.resume,

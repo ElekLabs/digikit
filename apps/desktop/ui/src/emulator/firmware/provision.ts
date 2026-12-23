@@ -8,6 +8,7 @@ import type { activateSystemPackage, SystemPackage } from '@digi/workbench-core/
 import type { LogWriter } from '../../log/log';
 import { failureEntry } from '../../log/log-core';
 import type { SetupResult } from '../run-state';
+import type { StatusMessage } from '../../shell/status-message';
 import { errorText } from '@digi/error-text';
 
 /** What a boot asks the Provisioner for. */
@@ -36,7 +37,7 @@ export interface ProvisioningDeps {
   controllerStatus(): Promise<object>;
   cancelControllerJob(): void;
   logWriter: Pick<LogWriter, 'logInput'>;
-  setReloadNote(note: string): void;
+  message: Pick<StatusMessage, 'confirm'>;
   bumpCardRefresh(): void;
 }
 
@@ -103,11 +104,10 @@ export function createProvisioning(deps: ProvisioningDeps) {
       if (ended()) return 'cancelled';
       const { defaults } = result;
       if (defaults.kind === 'done') {
-        deps.setReloadNote(`Default modules ready. ${defaults.ids.join(', ')}`);
+        deps.message.confirm(`Default modules ready. ${defaults.ids.join(', ')}`);
         installed = true;
       } else if (defaults.kind === 'failed') {
         const what = defaults.moduleId ? `default module ${defaults.moduleId}` : 'default modules';
-        deps.setReloadNote(`${what} failed`);
         failed = { what, reason: defaults.message };
       }
     } catch (e) {
@@ -120,11 +120,9 @@ export function createProvisioning(deps: ProvisioningDeps) {
           : errorText(e);
       if (!packageDone) {
         const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
-        deps.setReloadNote(`System package install failed. ${detail}`);
         logInput(failureEntry('firmware', 'system package setup', detail));
         failed = { what: 'the system package', reason: problem, fix: 'Build it with nx run core/runtime:package.' };
       } else {
-        deps.setReloadNote(`Default modules failed. ${problem}`);
         logInput(failureEntry('firmware', 'default modules', problem));
         failed = { what: 'the default modules', reason: problem };
       }
