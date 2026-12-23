@@ -578,7 +578,7 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
 /// The bound a module declared holds the turn against the partner's stored word, read from the page at the moment of the turn, and a word already past it is not stored again.
 #[test]
 fn a_turn_of_a_bound_row_is_held_against_the_partners_stored_word() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
