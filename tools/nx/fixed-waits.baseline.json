@@ -9,7 +9,7 @@
     "modules/machine/digikit/shot/tests/shot-user-samples.device.test.ts": 3,
     "modules/machine/digikit/shot/tests/syntakt/peer-store-sample.device.test.ts": 3,
     "modules/tool/digikit/debug/tests/debug-module.device.test.ts": 3,
-    "modules/tool/digikit/remote/tests/remote-input.device.test.ts": 2,
+    "modules/tool/digikit/remote/tests/remote-input.device.test.ts": 1,
     "modules/tool/digikit/usb-fast/tests/usb-fast-mode.device.test.ts": 3,
     "modules/tool/digikit/usb-fast/tests/usb-fast-support.ts": 3,
     "modules/tool/digikit/usb-fast/tests/usb-fast.device.test.ts": 1,

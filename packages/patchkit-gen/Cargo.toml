@@ -18,15 +18,15 @@ dkheader = { path = "../dkheader" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9.12"
-quote = "1"
-syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "proc-macro"] }
-prettyplease = "0.3"
-proc-macro2 = { version = "1", default-features = false }
 patchkit-firmware = { path = "../patchkit-firmware" }
 patchkit-contract = { path = "../patchkit-contract" }
 patchkit-module = { path = "../patchkit-module" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+quote = "1"
+syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "proc-macro"] }
+prettyplease = "0.3"
+proc-macro2 = { version = "1", default-features = false }
 dkprof = { path = "../dkprof" }
 dkrt-abi = { path = "../../runtime/core/abi" }
 

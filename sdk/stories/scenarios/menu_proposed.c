@@ -112,13 +112,16 @@ static void proposed_draw(const dk_canvas *c, const proposed_scene *scene)
     dk_browser_item item[PROPOSED_ALL];
     dk_scroll_text scroll = dk_scroll_text_make();
     dk_scroll_text bar_scroll = dk_scroll_text_make();
-    browser_screen screen = {{item, scene->count, scene->cursor, "NO MODULES OF THIS TYPE", 0},
+    dk_browser_view list = dk_browser_view_make(item, scene->count);
+    browser_screen screen = {list,
                              &scroll,
                              scene->bar,
                              scene->bar_style,
                              &bar_scroll,
                              scene->left ? scene->left : &closed,
                              scene->right ? scene->right : &closed_right};
+    screen.list.cursor = scene->cursor;
+    screen.list.empty = "NO MODULES OF THIS TYPE";
     proposed_items(scene->m, scene->count, item);
     dk_scroll_text_wind(&scroll, scene->steps * DK_SCROLL_TEXT_STEP_MS);
     browser_screen_draw(c, &screen);

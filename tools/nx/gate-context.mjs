@@ -109,13 +109,61 @@ export const changedObjectsAgainst = (root, base, io = {}) => {
 const entriesOf = (text) =>
   text === undefined ? [] : Object.values(parse(text)).flatMap((v) => (Array.isArray(v) ? v : []));
 
+/** The declarations of a `ports/fw` file as { table, entry }: the table is the kind (`hook`, `fn`, ...), which `entriesOf` drops. */
+const declsOf = (text) =>
+  text === undefined
+    ? []
+    : Object.entries(parse(text)).flatMap(([table, v]) =>
+        Array.isArray(v) ? v.map((entry) => ({ table, entry })) : [],
+      );
+
+// A `users` value that puts an entry into a service's port data (fwgen.rs `service_decls_with`: `core/services/*` and the test fixtures `test/*`).
+const isServiceUser = (u) => typeof u === 'string' && (u.startsWith('core/services/') || u.startsWith('test/'));
+
+/** The one owner of what in a `ports/fw` declaration can change a build, as `{ build, services }`. `build` is the entry without `doc` and `users`
+ * (a hook keeps `users`: they decide an image hook from a service hook, fwgen.rs `image_hooks`); `services` is the sorted `users` that name a service,
+ * whose port data the entry joins or leaves. Selection names who uses an entry from the use index (port-uses.mjs), never from `users`. */
+const buildPart = ({ table, entry }) => {
+  const { doc: _doc, users, ...rest } = entry;
+  const list = Array.isArray(users) ? users : [];
+  return {
+    build: canonical(table === 'hook' ? { ...rest, users: list.toSorted() } : rest),
+    services: list.filter(isServiceUser).toSorted(),
+  };
+};
+
+/** The gate cannot decide a selection and says why: caught once by `stopOnGateError`, which prints the message and exits non-zero. */
+export class GateStop extends Error {
+  constructor(ref, cause) {
+    const first = cause.message.split('\n')[0];
+    super(
+      `gate: a ports/fw entry changed but its users cannot be read: the port use index at ${ref} failed: ${first}` +
+        (cause.remedy ? `\n  remedy: ${cause.remedy}` : ''),
+    );
+    this.name = 'GateStop';
+    this.ref = ref;
+    this.remedy = cause.remedy;
+  }
+}
+
+/** Runs `fn`; a GateStop prints its message (no stack) and exits 2. The one place the callers of `gateContext` turn it into an exit. */
+export const stopOnGateError = (fn) => {
+  try {
+    return fn();
+  } catch (error) {
+    if (!(error instanceof GateStop)) throw error;
+    console.error(error.message);
+    process.exit(2);
+  }
+};
+
 const isGeneratedPort = (file, globs) =>
   file.startsWith('ports/') && globs.some(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)));
 
 /** `io.head` is a commit to read the changed files from instead of the working tree (DIGI_GATE_HEAD). `io` replaces the checkout reads in a test: `read(file)` (the file now, undefined when gone), `show(file)` (the file at `base`, undefined when absent),
  * `usesSourceAt(ref)` (what port-uses-scan.mjs reads at a ref, undefined for the working tree), `projects` (the Nx projects, for ownerOf), `deviceGlobs()`.
  * `{ portUsers(file), portEntries(file), deviceOf(file) }` for the checkout at `root`. `portUsers` lists the projects that use the
- * entries of a `ports/fw/<point>.toml` file (the use index, port-uses.mjs, never its `users`; empty when the file is gone); with `base` only the
+ * entries of a `ports/fw/<point>.toml` file (the use index, port-uses.mjs, never its `users`; empty when the file is gone; throws GateStop when an entry changed and the index cannot be built); with `base` only the
  * entries that differ from the file at `base` count (a new, changed or removed declaration), the users of base and head united; `deviceOf` gives the short name of
  * the device a device file belongs to, or undefined. */
 export const gateContext = (root, base, io = {}) => {
@@ -129,39 +177,72 @@ export const gateContext = (root, base, io = {}) => {
   } = io;
   const globs = deviceGlobs();
   const uniq = (v, i, a) => a.indexOf(v) === i;
-  // The use index of the head and of the base united (port-uses.mjs), built when the first entry needs it: name -> { users, wide }. A source
-  // that does not parse leaves the index empty: every entry is then wide.
+  // The use index of the head and of the base united (port-uses.mjs), built when the first entry needs it: name -> { users, wide }. When a ref's
+  // index cannot be built, every lookup throws GateStop: a hand edit of an entry then has no users to select, so the gate stops instead of
+  // selecting too few tests. The generated-port route catches it and counts the file wide (`portEntries`).
   let uses;
+  let failure;
+  const build = () => {
+    const maps = [];
+    for (const ref of [headRef, ...(base ? [base] : [])]) {
+      try {
+        maps.push(indexAt(root, ref, projects, usesSourceAt(ref)));
+      } catch (error) {
+        throw new GateStop(ref ?? 'the working tree', error);
+      }
+    }
+    return unionIndex(...maps);
+  };
   const lookup = (name) => {
+    if (failure) throw failure;
     if (!uses) {
       try {
-        const at = [headRef, ...(base ? [base] : [])].map((ref) => indexAt(root, ref, projects, usesSourceAt(ref)));
-        uses = unionIndex(...at);
-      } catch {
-        uses = new Map();
+        uses = build();
+      } catch (error) {
+        failure = error;
+        throw error;
       }
     }
     const e = uses.get(name);
     return { users: e ? [...e.users] : [], wide: isWide(e) };
   };
-  // The entries of a declaration file that are new, changed or removed against `base`.
-  const changedEntries = (file) => {
+  // The entries of a declaration file that are new, changed or removed against `base`, and the services whose port data an entry joined or left:
+  // `{ entries, services }`. An edit of `doc` or of the non-service `users` changes neither.
+  const changes = (file) => {
     const text = read(file);
-    if (text === undefined) return [];
-    let entries = entriesOf(text);
-    if (base) {
-      const before = entriesOf(show(file));
-      const was = new Set(before.map(canonical));
-      const is = new Set(entries.map(canonical));
-      entries = [...entries.filter((e) => !was.has(canonical(e))), ...before.filter((e) => !is.has(canonical(e)))];
+    if (text === undefined) return { entries: [], services: [] };
+    const now = declsOf(text).map((d) => ({ ...d, ...buildPart(d) }));
+    if (!base) return { entries: now.map((d) => d.entry), services: [] };
+    const was = declsOf(show(file)).map((d) => ({ ...d, ...buildPart(d) }));
+    const keyOf = (d) => `${d.table}\0${d.build}`;
+    const wasKeys = new Set(was.map(keyOf));
+    const nowKeys = new Set(now.map(keyOf));
+    const entries = [...now.filter((d) => !wasKeys.has(keyOf(d))), ...was.filter((d) => !nowKeys.has(keyOf(d)))].map(
+      (d) => d.entry,
+    );
+    // Same build part, other service users: the service's port data changes, so that service (not every user of the entry) is selected.
+    // A fixture user (`test/*`) is no project: that entry counts as changed.
+    const services = [];
+    for (const d of now) {
+      const before = was.find((w) => keyOf(w) === keyOf(d));
+      if (!before || before.services.join() === d.services.join()) continue;
+      const moved = [
+        ...d.services.filter((u) => !before.services.includes(u)),
+        ...before.services.filter((u) => !d.services.includes(u)),
+      ];
+      if (moved.some((u) => u.startsWith('test/'))) entries.push(d.entry);
+      else services.push({ entry: d.entry, users: moved });
     }
-    return entries;
+    return { entries, services };
   };
   return {
-    portUsers: (file) =>
-      changedEntries(file)
-        .flatMap((e) => (typeof e?.name === 'string' ? lookup(e.name).users : []))
-        .filter(uniq),
+    portUsers: (file) => {
+      const { entries, services } = changes(file);
+      return [
+        ...entries.flatMap((e) => (typeof e?.name === 'string' ? lookup(e.name).users : [])),
+        ...services.flatMap((s) => s.users),
+      ].filter(uniq);
+    },
     // A firmware declaration file that was deleted or does not parse, at the head or at the base: nobody can say what it changed.
     portWide: (file) => {
       try {
@@ -176,10 +257,12 @@ export const gateContext = (root, base, io = {}) => {
       }
     },
     // The devices the changed entries of a declaration file name (`devices = [...]`); an entry without the key serves every device.
-    portDevices: (file) =>
-      changedEntries(file)
+    portDevices: (file) => {
+      const { entries, services } = changes(file);
+      return [...entries, ...services.map((s) => s.entry)]
         .flatMap((e) => (Array.isArray(e?.devices) ? e.devices : []))
-        .filter(uniq),
+        .filter(uniq);
+    },
     // A generated port file (a file of `ports/<dev>-<version>/`): { users, wide } of the entries that differ from `base`
     // (port-entries.mjs); undefined for any other file.
     portEntries: (file) => {

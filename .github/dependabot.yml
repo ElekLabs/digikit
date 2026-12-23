@@ -1,0 +1,72 @@
+# Dependabot: security updates only, one grouped pull request per ecosystem.
+# `open-pull-requests-limit: 0` turns version updates off and does not limit security
+# updates. We do version updates by hand, on purpose. `schedule` is a required key.
+# Titles read `build(deps): ...` and pass commitlint.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - "/"
+      - "/tools/nx/cache-server"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: build
+      prefix-development: build
+      include: scope
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  # Every tracked Cargo.lock except tests/fixtures/** (test inputs, pinned on purpose).
+  - package-ecosystem: cargo
+    directories:
+      - "/"
+      - "/runtime/core/scenarios"
+      - "/runtime/core/src/rs"
+      - "/runtime/platform/input/src/rs"
+      - "/runtime/platform/ui/src/rs"
+      - "/services/fx/dks"
+      - "/services/lfo/dks"
+      - "/services/machines/dks"
+      - "/services/project/dks"
+      - "/services/samples/dks"
+      - "/services/sequencer/dks"
+      - "/services/shortcuts/dks"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: build
+      prefix-development: build
+      include: scope
+    groups:
+      cargo-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: build
+      prefix-development: build
+      include: scope
+    groups:
+      uv-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]

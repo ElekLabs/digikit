@@ -81,8 +81,7 @@ static void browser_frame(const dk_canvas *c, uint32_t n)
     dk_story_state state;
     s.list = &list.canvas;
     s.style = dk_browser_list_style_stock();
-    s.view.items = s.ordered;
-    s.view.count = BROWSER_ITEMS;
+    s.view = dk_browser_view_make(s.ordered, BROWSER_ITEMS);
     s.scroll = dk_scroll_text_make();
     s.style.block = dk_selection_block_style_scrolling();
     s.view.scroll = &s.scroll;

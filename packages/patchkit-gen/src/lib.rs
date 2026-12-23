@@ -8,7 +8,9 @@ extern crate patchkit_firmware;
 pub mod budget_cli;
 pub mod chaingen;
 pub mod devgen;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod exportgen;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod hookgen;
 pub mod modgen;
 mod peer_wire;

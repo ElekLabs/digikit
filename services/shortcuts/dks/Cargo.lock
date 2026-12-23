@@ -39,6 +39,8 @@ dependencies = [
 name = "dkrt-svc-shortcuts-dks"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
+ "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rt",
  "dkrt-svc-shortcuts",
