@@ -108,6 +108,7 @@ export async function openRig(setup: RigSetup): Promise<{ port: RigPort; first: 
     for (const p of waiting.splice(0)) p.reject(error);
   };
   child.on('error', (error) => end(error));
+  child.stdin.on('error', (error) => end(error)); // a write to a rig that already exited fails the call, it does not wait
   const exited = new Promise<void>((resolve) =>
     child.on('close', (code) => {
       end(new Error(`sharc-rig exited with ${code}: ${stderr.trim()}`));

@@ -167,6 +167,8 @@ function slice(blocks: readonly number[][], range?: [number, number]): number[] 
 export interface RunOptions {
   open?: RigOpener;
   onCase?: (evidence: RigCaseEvidence) => void;
+  /** Run only the case of this name (a suite test runs its own case, so a test timeout bounds one case, not the whole file). */
+  only?: string;
 }
 
 const FX_INPUT: Toml = { kind: 'silence' };
@@ -810,6 +812,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
   const results: CheckResult[] = [];
   const isFx = fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
   for (const c of loadRigFile(file).case) {
+    if (o.only !== undefined && c.name !== o.only) continue;
     const { name, check: checks, ...declared } = c;
     const tap = isFx ? (c.observe === 'master' ? 'fx-master' : 'fx-scratch') : c.right ? 'voice-stereo' : 'voice';
     const settings = {
