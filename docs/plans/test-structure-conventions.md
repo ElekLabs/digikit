@@ -63,13 +63,18 @@ test project ("Test files" and "Test names and locations" in testing). Open: the
 Vitest projects) its level comes from the suffix and its entry goes. Hand-named checks, builds and special runs keep a table entry. We
 propose to name them so the name carries the level (open question 1).
 
-b) Open (not on main). A device test declares what it loads once, in the test file:
-`const needs = deviceNeeds({...})`. It lists modules, aliases, DSP mode, devices, patch sets, sources and the reason it needs firmware.
-Tooling reads it from the file. The unmerged lane `test-needs` has `parseNeeds` (`packages/test-support/src/device-needs.ts`) and
-`readNeeds` (`tools/nx/device-needs.mjs`). It is 543 commits behind main, so we reuse its code, not its branch. The `runtimeAcceptance` records lose every field the test file now declares. Their `files` list becomes
-implicit.
+b) Done on lane `device-needs`, awaiting review (23 December). A device test declares what it loads once, in the test file:
+`export const needs = deviceNeeds({...})`. `parseNeeds` (`packages/test-support/src/device-needs.ts`) is the one validator and `readNeeds`
+(`tools/nx/device-needs.mjs`) the one reader in `tools/nx`; `records()` (`tools/nx/device-records.mjs`) lists a project's records from the
+blocks of its device test files (a project.json record is read only for a test with no block; both for one test fails by name). The suffix
+finds the files, so the `files` list is gone. 136 tests in 63 project.json files are converted; `runtime/core/project.json` keeps its one
+record without `files` (modules for the whole project). `firmwareOnly` and `reason` are one optional `firmware` text; `incidental`, `plusdrive`,
+`dksampleWasm`, `dkprofWasm` and `patchkitWasm` are per-test needs. The test still pins its devices in its own code; `check-keys` compares
+them with the block (the test does not read `resolvedDevices` yet). Open: the plusdrive and wasm flags are what the test's imports already show
+(finding them from the imports is a later step), and `firmware` stays optional until the tests get their reasons.
 
-Proof: the test ledger and the `mise run test:plans` replay are identical before and after.
+Proof: the test ledger and the `mise run test:plans` replay are identical before and after, with one exception: a record that held several
+files selected all of them when any one had a reason; one block per test selects only the files with a reason (the 8 samples: 1 differs).
 
 ### Step 2: lay the runtime out by concept (ongoing, area by area)
 
