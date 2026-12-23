@@ -342,6 +342,22 @@ those edits only. Running fx code inside the hook (BgWorker thread) is not propo
 
 ### Room (D)
 
+**Budget of the 16 KiB image in the worst case.** "est." marks an estimate; the other values are counted from the formats.
+
+| Part | DT2 (2 send slots) | DN2 (1 send slot) | Note |
+| --- | --- | --- | --- |
+| File header | 42 | 42 | counted |
+| Module list | 1152 | 1152 | est.: 32 modules at 36 bytes (1 + 31 id + 4 hash); the list has no cap |
+| fx knob values, 3 placed effects, all 128 kits turned | 6979 | 6979 | counted: 1 + 3 x 2326; this is the reserve |
+| fx send amounts for each kit (later) | 4600 | 2300 | est.: about 2.3 KB for each send effect, with the send slots of `devices/*.toml` (`[limits] send_slots`) |
+| fx routes (later) | 120 | 120 | est.: about 40 bytes for each of 3 effects |
+| User shortcuts at project scope (later) | 1024 | 1024 | est.: up to 198 bytes for each changed module, 1 KB planned (from the shortcuts session; not built or approved) |
+| **Sum of the parts above** | **13917** | **11617** | |
+| **Left for the settings of modules** | **2467** | **4767** | 16384 less the sum |
+
+The worst case fits, but not by much: on a DT2 about 2.4 KB is left for all module settings. A module setting is refused with `DK_E_SET_FULL` when it does not fit, so a project with many modules that keep large settings can reach the limit before the fx table does. The reserve for the placed effects is kept free first, so the fx values are never the part that is refused at a save. If the send amounts or the shortcuts grow, the 16 KiB image must grow (each KiB costs 3 KiB of bss in the project service).
+
+
 What sets 16 KiB: `format::AREA = 16384`, the `used` field and the one `FileBuffer`; each KiB more costs 3 KiB of bss (live image, frozen image, buffer) and one more KiB written at every save; the sector size of the store limits the write time (not measured **[O]**). Placed effects must always fit: reserve `1 + 3 x 2326 = 6979` bytes for the three rows inside the image (accounting: the other sections may use at most `16384 - 42 - 6979 = 9363` bytes, a limit that refuses a settings `put` or a module list with the existing codes); the part's absent entries use only what is left of the 11 KiB budget for the part (`11264 - 6979 = 4285` bytes). **Next to three placed effects, one fully edited absent effect fits (2326 bytes); a second one does not (4652 > 4285).** With few turned knobs many fit: at the typical size below (about 80 bytes) the 16-entry limit comes first. An effect that leaves when its fold does not fit loses its RAM values with a toast that names it (above), and its last saved entry stays in the `.dkp` until the next save; a save never drops, it refuses and keeps the last bytes.
 
 Worst case numbers: one effect with all 128 kits edited and all eight values different from the defaults is `1 + 4 + 1 + 1 + 16 + 128 x (1 + 1 + 16) = 2327` bytes (22 bytes of key, known, count and defaults plus 128 x 18, and the part's version byte). Three rows: `1 + 3 x 2326 = 6979`. Typical: a few kits turned (ten kits, two values each) is `1 + 22 + 10 x (2 + 4) = 83` bytes, one turned knob in one kit 27 bytes, a placed effect nobody turned 23 (22 for each further one). Limits proposed, for Em: 16 entries, 11 KiB for the part, reserve for the rows as above.
