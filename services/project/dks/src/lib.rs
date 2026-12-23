@@ -29,5 +29,6 @@ dkrt_svc_rt::service!(
         ("cf.project.hook.paste_exit", hooks::project_hook_paste),
     ],
     fills = [],
-    exports = gen_exports::exports()
+    exports = gen_exports::exports(),
+    tick = glue::tick
 );
