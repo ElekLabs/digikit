@@ -12,11 +12,11 @@ type Pack = { name: string; file: string };
 
 /**
  * The card of a SHOT run with one sample in the digikit store (`samples/NAME`): the port file, the services the packs need and the packs, the first two selected.
- * `extra` are more packs the run selects. `wav` is the sample (a 0.1 s mono tone by default). Returns the card and its scratch directory, which the caller removes after the run. No pool entry names the file; a caller that wants one seeds the settings.
+ * `extra` are more packs the run selects. `syx` seeds the card with the stock firmware's project (a test that saves one). `wav` is the sample (a 0.1 s mono tone by default). Returns the card and its scratch directory, which the caller removes after the run. No pool entry names the file; a caller that wants one seeds the settings.
  */
 export async function storeSampleCard(
   device: Parameters<typeof buildCard>[0],
-  { prefix, name, shotPack, debugPack, wav = sampleWav(1), extra = [] }: { prefix: string; name: string; shotPack: Pack; debugPack: Pack; wav?: Uint8Array; extra?: Pack[] },
+  { prefix, name, shotPack, debugPack, wav = sampleWav(1), extra = [], syx }: { prefix: string; name: string; shotPack: Pack; debugPack: Pack; wav?: Uint8Array; extra?: Pack[]; syx?: string },
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}-`));
   const wasm = path.join(repoRoot(), 'apps/web/public/dksample.wasm');
@@ -30,6 +30,7 @@ export async function storeSampleCard(
     dir,
     modules: [cardPortFile(device), ...services, shotPack, debugPack, ...extra, { name: `samples/${name}`, file: native }],
     selection: [shotPack.name, debugPack.name, ...extra.map((p) => p.name)],
+    ...(syx ? { syx } : {}),
   });
   return { card, dir };
 }

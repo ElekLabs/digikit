@@ -22,6 +22,8 @@ use core::ptr::{addr_of, read_volatile, write_volatile};
 use dkrt_sdk::*;
 
 mod api;
+mod restart;
+mod restart_note;
 mod arena;
 mod dev;
 mod memory;

@@ -7,8 +7,9 @@
 //! underscore) and a global `<c>_desc`, the `dk_machine_desc`, in one data section that is not
 //! copied. A voice that plays samples also exports a global `<c>_pool`, a `dk_voice_pool` (`<dk/host/sample_store.h>`: two words, the byte offset of
 //! its sample pool table in the state of each voice and the number of entries), next to `<c>_desc`; a voice with parameter defaults exports `<c>_defaults`, a
-//! `dk_voice_defaults` (`<dk/host/voice_defaults.h>`: eight words, a default or -1 for none), packed as the value << 8 that the peer reads a parameter as. The payload is the
-//! 88-byte header of `payload.h` (all words big-endian) and the code.
+//! `dk_voice_defaults` (`<dk/host/voice_defaults.h>`: eight words, a default or -1 for none), packed as the value << 8 that the peer reads a parameter as; a voice that publishes its sample position
+//! exports `<c>_playhead`, a `dk_voice_playhead` (`<dk/host/playhead.h>`: one word, the byte offset of the playhead word in its state). The payload is the
+//! 92-byte header of `payload.h` (all words big-endian) and the code. `parse` also reads the 88-byte header of ABI 3, a voice without a playhead.
 
 use crate::dko::Dko;
 use crate::{error::*, major3::Sections, module::Module, register};
@@ -16,8 +17,13 @@ use dkheader::machine as sdk;
 
 pub const PLACE: &str = "peer.voice";
 pub const MAGIC: u32 = u32::from_be_bytes(*b"DKPV");
-pub const ABI: u32 = 3;
-pub const HEADER_BYTES: usize = 88;
+pub const ABI: u32 = 4;
+/// The ABI before the playhead: still read, never written.
+pub const ABI_3: u32 = 3;
+pub const HEADER_BYTES: usize = 92;
+pub const HEADER_BYTES_ABI_3: usize = 88;
+/// The `playhead_offset` of a voice without a playhead.
+pub const NO_PLAYHEAD: u32 = u32::MAX;
 /// The parameters that carry a default word (`DK_MAX_PARAMS`).
 pub const DEFAULTS: usize = 8;
 /// A default word of a parameter with none: it reads its knob word from the start.
@@ -47,9 +53,20 @@ pub struct Header {
     pub pool_entries: u32,
     /// The default of each parameter as the peer reads it (value << 8), or `NO_DEFAULT`.
     pub defaults: [u32; DEFAULTS],
+    /// The byte offset of the playhead word in the state of each voice, or `NO_PLAYHEAD`.
+    pub playhead_offset: u32,
 }
 
 impl Header {
+    /// The header size of a payload of `abi`.
+    pub fn header_bytes(abi: u32) -> Option<usize> {
+        match abi {
+            ABI => Some(HEADER_BYTES),
+            ABI_3 => Some(HEADER_BYTES_ABI_3),
+            _ => None,
+        }
+    }
+
     fn words(&self) -> [u32; HEADER_BYTES / 4] {
         let [d0, d1, d2, d3, d4, d5, d6, d7] = self.defaults;
         [
@@ -75,6 +92,7 @@ impl Header {
             d5,
             d6,
             d7,
+            self.playhead_offset,
         ]
     }
 
@@ -91,8 +109,12 @@ impl Header {
                 .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
                 .ok_or_else(|| err!("peer voice: shorter than its header"))
         };
-        if word(0)? != MAGIC || word(1)? != ABI {
-            return Err(err!("peer voice: bad magic or unsupported ABI"));
+        let header_bytes = match (word(0)?, Self::header_bytes(word(1)?)) {
+            (MAGIC, Some(bytes)) => bytes,
+            _ => return Err(err!("peer voice: bad magic or unsupported ABI")),
+        };
+        if section.len() < header_bytes {
+            return Err(err!("peer voice: shorter than its header"));
         }
         let header = Header {
             device: word(2)?,
@@ -114,8 +136,13 @@ impl Header {
                 }
                 d
             },
+            playhead_offset: if word(1)? == ABI {
+                word(22)?
+            } else {
+                NO_PLAYHEAD
+            },
         };
-        let code = &section[HEADER_BYTES..];
+        let code = &section[header_bytes..];
         if code.len() != header.code_bytes as usize || !valid_code_len(code.len()) {
             return Err(err!(
                 "peer voice: the code length does not match its header"
@@ -135,6 +162,8 @@ impl Header {
         )
         .map_err(|why| err!("peer voice: {why}"))?;
         defaults_fit(&header.defaults, header.n_params).map_err(|why| err!("peer voice: {why}"))?;
+        playhead_fits(header.playhead_offset, header.state_clear_bytes)
+            .map_err(|why| err!("peer voice: {why}"))?;
         Ok((header, code))
     }
 }
@@ -163,6 +192,18 @@ fn pool_fits(
         ));
     }
     Ok(())
+}
+
+/// The playhead word (`payload.h`): none, or a whole word inside the bytes that note_on clears.
+fn playhead_fits(offset: u32, clear_bytes: u32) -> std::result::Result<(), String> {
+    if offset == NO_PLAYHEAD
+        || (offset.is_multiple_of(4) && offset < clear_bytes && clear_bytes - offset >= 4)
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "the playhead word at +{offset} must be a whole word inside the {clear_bytes} bytes that note_on clears"
+    ))
 }
 
 /// The default words (`payload.h`): none, or at most `DEFAULT_MAX << 8`, and none for a parameter past `n_params`.
@@ -326,6 +367,26 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
             ));
         }
     };
+    // The optional `<prefix>_playhead`: a `dk_voice_playhead`, one word next to the descriptor.
+    let playhead_offset = match object
+        .symbols
+        .iter()
+        .find(|s| s.name == format!("{prefix}_playhead") && s.global)
+    {
+        None => NO_PLAYHEAD,
+        Some(sym) if sym.section.as_deref() == Some(&data.name) => {
+            let at = sym.value as usize;
+            let bytes = desc_bytes.get(at..at + 4).ok_or_else(|| {
+                err!("{id}: {prefix}_playhead is shorter than a dk_voice_playhead")
+            })?;
+            u32::from_be_bytes(bytes.try_into().unwrap())
+        }
+        Some(_) => {
+            return Err(err!(
+                "{id}: {prefix}_playhead must be in the data section of {prefix}_desc"
+            ));
+        }
+    };
     let desc: Vec<u32> = desc_bytes
         .get(desc_at..desc_at + 4 * sdk::DK_DESC_WORDS as usize)
         .ok_or_else(|| err!("{id}: {prefix}_desc is shorter than a machine descriptor"))?
@@ -367,6 +428,8 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
     pool_fits(pool[0], pool[1], state_bytes, state_clear_bytes)
         .map_err(|why| err!("{id}: {prefix}_pool: {why}"))?;
     defaults_fit(&defaults, n_params).map_err(|why| err!("{id}: {prefix}_defaults: {why}"))?;
+    playhead_fits(playhead_offset, state_clear_bytes)
+        .map_err(|why| err!("{id}: {prefix}_playhead: {why}"))?;
     Ok((
         bytes.clone(),
         Header {
@@ -383,6 +446,7 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
             pool_offset: pool[0],
             pool_entries: pool[1],
             defaults,
+            playhead_offset,
         },
     ))
 }

@@ -2,25 +2,36 @@
 
 //! The exports of the `fx` service file: the builder calls that are thin wrappers over `dkrt_svc_fx::build` and the list `service!` declares
 //! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.
-
 use dkrt_sdk::api;
-
-// the entries have the types sdk/sdk.toml gives the imports
 const _: api::DkFxAddFn = crate::builder::dk_fx_add;
 const _: api::DkFxAddPageFn = crate::builder::dk_fx_add_page;
 const _: api::DkFxParamSetGlyphFn = crate::builder::dk_fx_param_set_glyph;
 const _: api::DkFxPageAddParamFn = crate::builder::dk_fx_page_add_param;
 const _: api::DkFxSetRoutesFn = crate::builder::dk_fx_set_routes;
 const _: api::DkFxSetMixFn = crate::builder::dk_fx_set_mix;
-
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
 pub fn exports() -> [(u32, *const u8); 6] {
     [
         (dkrt_svc_rt::name_hash("dk_fx_add"), crate::builder::dk_fx_add as *const u8),
-        (dkrt_svc_rt::name_hash("dk_fx_add_page"), crate::builder::dk_fx_add_page as *const u8),
-        (dkrt_svc_rt::name_hash("dk_fx_param_set_glyph"), crate::builder::dk_fx_param_set_glyph as *const u8),
-        (dkrt_svc_rt::name_hash("dk_fx_page_add_param"), crate::builder::dk_fx_page_add_param as *const u8),
-        (dkrt_svc_rt::name_hash("dk_fx_set_routes"), crate::builder::dk_fx_set_routes as *const u8),
-        (dkrt_svc_rt::name_hash("dk_fx_set_mix"), crate::builder::dk_fx_set_mix as *const u8),
+        (
+            dkrt_svc_rt::name_hash("dk_fx_add_page"),
+            crate::builder::dk_fx_add_page as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_fx_param_set_glyph"),
+            crate::builder::dk_fx_param_set_glyph as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_fx_page_add_param"),
+            crate::builder::dk_fx_page_add_param as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_fx_set_routes"),
+            crate::builder::dk_fx_set_routes as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_fx_set_mix"),
+            crate::builder::dk_fx_set_mix as *const u8,
+        ),
     ]
 }

@@ -15,3 +15,8 @@
 #include "src/text.c"
 #include "src/path.c"
 #include "src/sample_view.c"
+#include "src/frame_window.c"
+#include "src/peaks.c"
+#include "src/range_markers.c"
+#include "src/playhead.c"
+#include "src/waveform.c"

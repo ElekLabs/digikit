@@ -5,6 +5,7 @@ import { it } from 'vitest';
 const paramComponents = ['sub_canvas', 'param_row', 'param_page'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 const subCanvas = 'runtime/apps/ui-components/src/sub_canvas.c';
 const sampleView = 'runtime/apps/ui-components/src/sample_view.c';
+const waveformParts = ['frame_window', 'peaks', 'range_markers', 'playhead', 'waveform'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 // the list, bar and panel components of the same package (the draws a test of a page or of a component's contract calls)
 const listComponents = ['sub_canvas', 'scrollbar', 'title_bar', 'column_row', 'side_panel', 'search_bar', 'page_dots'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 
@@ -40,16 +41,16 @@ it('lays out boxes by splitting, insetting, anchoring and the stock layouts, and
   runHostC('sdk/tests/ui/layout.c', subCanvas);
 }, 40_000);
 
+it('draws the waveform and its marks inside the box', () => {
+  runHostC('sdk/tests/ui/waveform.c', ...waveformParts);
+}, 40_000);
+
 it('scrolls a long text one character a step, pauses and turns at each end, and draws from its offset', () => {
   runHostC('sdk/tests/ui/scroll_text.c', ...listComponents);
 }, 40_000);
 
 it('splits a row into fixed and flex columns and draws their texts aligned, the flex one cut', () => {
   runHostC('sdk/tests/ui/column_row.c', ...listComponents);
-}, 40_000);
-
-it('draws and clips the sample view', () => {
-  runHostC('sdk/tests/sample/view.c', subCanvas, sampleView);
 }, 40_000);
 
 it('reads and writes big-endian 32-bit fields', () => {

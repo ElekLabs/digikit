@@ -1,7 +1,12 @@
 use super::*;
-use crate::table::PoolTable;
+use crate::events::PoolEvent;
+use crate::extrema::tests::brute;
+use crate::store_pool::tests::{add_file, native, rig, Rig, HOST};
+use crate::table::{pool_clear, pool_status, PoolTable};
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
+use std::cell::RefCell;
+use std::vec::Vec;
 
 fn table() -> &'static PoolCell {
     Box::leak(Box::new(PoolCell::new(PoolTable::new())))
@@ -27,12 +32,17 @@ fn a_release_stops_the_peak_window_of_the_freed_client_only() {
     assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
     assert!(s.tracks.reserve(&core, t, 5, 1, 0x3000, 0x4000));
     s.peaks.set_pending(0);
-    s.peaks.set_pending(1);
     DspPart::<FakeCore>::release(&mut *s, &core, 4);
     assert!(
         s.peaks.abandoned(0),
         "the window of the freed client is stopped"
     );
+    // the one window is the other module's: it keeps it
+    let mut s = Box::new(Samples::new(Pool::none(), t));
+    assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
+    assert!(s.tracks.reserve(&core, t, 5, 1, 0x3000, 0x4000));
+    s.peaks.set_pending(1);
+    DspPart::<FakeCore>::release(&mut *s, &core, 4);
     assert!(!s.peaks.abandoned(1), "the other module keeps its window");
 }
 
@@ -43,8 +53,406 @@ fn a_release_stops_the_window_of_every_client_slot_of_the_module() {
     let mut s = Box::new(Samples::new(Pool::none(), t));
     assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
     assert!(s.tracks.reserve(&core, t, 4, 2, 0x3000, 0x4000));
-    s.peaks.set_pending(0);
     s.peaks.set_pending(1);
     DspPart::<FakeCore>::release(&mut *s, &core, 4);
-    assert!(s.peaks.abandoned(0) && s.peaks.abandoned(1));
+    assert!(
+        s.peaks.abandoned(1),
+        "the window of the second slot is stopped"
+    );
+}
+
+// ---- the peak windows of a SampleStore backing -------------------------------------------------------------------------------------
+
+std::thread_local! {
+    /// The `PeakDone` events the job-end entry made, for the test to apply as the owner would.
+    static ENDED: RefCell<Vec<PoolEvent>> = const { RefCell::new(Vec::new()) };
+}
+
+unsafe extern "C" fn done(ctx: *mut u8, status: i32) {
+    let event = crate::peakwin::PeakJob::end(ctx, status);
+    ENDED.with(|e| e.borrow_mut().push(event));
+}
+
+/// A service over a store with `files` loaded into entries 0, 1, ... of the module with consumer id 5.
+struct Store {
+    core: FakeCore,
+    s: Box<Samples>,
+    jobs: Box<PeakJobs>,
+    handle: u32,
+    tokens: Vec<u32>,
+}
+
+fn store(files: &[(&str, u32, u32)]) -> Store {
+    ENDED.with(|e| e.borrow_mut().clear());
+    let mut r = rig(224, 0);
+    for &(name, frames, channels) in files {
+        add_file(name, frames, channels);
+    }
+    let handle = r.open(5);
+    for (i, &(name, ..)) in files.iter().enumerate() {
+        r.set(handle, i as u32, name);
+    }
+    r.run(400);
+    let tokens = (0..files.len() as u32)
+        .map(|i| r.token(handle, i))
+        .collect();
+    let Rig {
+        core,
+        table,
+        pool,
+        overviews,
+    } = r;
+    let mut s = Box::new(Samples::with_store(pool, table));
+    // what the loads fed
+    s.overviews = *overviews;
+    Store {
+        core,
+        s,
+        jobs: Box::new(PeakJobs::new()),
+        handle,
+        tokens,
+    }
+}
+
+impl Store {
+    /// One call of `dk_sample_pool_peaks_window`: the answer and the columns it copied.
+    fn window(
+        &mut self,
+        index: u32,
+        token: u32,
+        first: u32,
+        frames: u32,
+        columns: u32,
+    ) -> (i32, Vec<[i16; 2]>) {
+        let mut out = std::vec![[0i16; 2]; columns as usize];
+        let rc = unsafe {
+            self.s.peaks_window(
+                &self.core,
+                &self.jobs,
+                done,
+                WindowAsk::new(
+                    Entry::new(self.handle, index, token),
+                    first,
+                    frames,
+                    columns,
+                ),
+                out.as_mut_ptr().cast(),
+                columns * 4,
+            )
+        };
+        (rc, out)
+    }
+
+    /// One call of `dk_sample_pool_peaks`: the answer and the bins it copied.
+    fn overview(&mut self, index: u32, token: u32) -> (i32, Vec<[i16; 2]>) {
+        let mut out = std::vec![[0i16; 2]; 512];
+        let rc = unsafe {
+            self.s.peaks(
+                &self.core,
+                &self.jobs,
+                done,
+                self.handle,
+                index,
+                token,
+                out.as_mut_ptr().cast(),
+                2048,
+            )
+        };
+        out.truncate(rc.max(0) as usize);
+        (rc, out)
+    }
+
+    /// Pump until the overview is there; the steps taken.
+    fn until_overview(&mut self, index: u32, token: u32) -> (Vec<[i16; 2]>, u32) {
+        for steps in 0..400 {
+            let (rc, bins) = self.overview(index, token);
+            if rc > 0 {
+                return (bins, steps);
+            }
+            assert_eq!(rc, dkrt_sdk::E_CHANGED, "not ready is E_CHANGED");
+            self.pump();
+        }
+        panic!("the overview never came");
+    }
+
+    /// One pass of the job task and the events the ends of jobs made, applied as the owner does.
+    fn pump(&mut self) {
+        unsafe { self.core.job_pump() };
+        let events: Vec<PoolEvent> = ENDED.with(|e| e.borrow_mut().drain(..).collect());
+        for event in events {
+            let PoolEvent::PeakDone { job } = event else {
+                panic!("a peak-window end is a PeakDone");
+            };
+            self.s.peak_done(&self.core, unsafe { &*job });
+        }
+    }
+
+    /// Pump until the call answers something but 0 (pending); the steps taken.
+    fn until_answered(
+        &mut self,
+        index: u32,
+        token: u32,
+        first: u32,
+        frames: u32,
+        columns: u32,
+    ) -> (i32, Vec<[i16; 2]>, u32) {
+        for steps in 0..200 {
+            let (rc, out) = self.window(index, token, first, frames, columns);
+            if rc != 0 {
+                return (rc, out, steps);
+            }
+            self.pump();
+        }
+        panic!("the window never answered");
+    }
+
+    /// One UI pass of the owner's backing (a request of a module, a clear or a reload takes effect).
+    fn tick(&mut self, times: u32) {
+        for _ in 0..times {
+            self.s
+                .tick(&self.core, dkrt_abi::service::tick_phase::EARLY);
+        }
+    }
+}
+
+fn pcm_of(frames: u32, channels: u32, first: u32, count: u32) -> Vec<u8> {
+    let stride = 2 * channels as usize;
+    let at = 64 + first as usize * stride;
+    native(frames, channels)[at..at + count as usize * stride].to_vec()
+}
+
+#[test]
+fn a_store_entry_gets_its_window_from_the_worker_task_in_steps() {
+    let mut f = store(&[("a.nat", 40000, 2)]);
+    let (rc, columns, steps) = f.until_answered(0, f.tokens[0], 8000, 8000, 95);
+    assert_eq!(rc, 95);
+    assert_eq!(columns, brute(8000, 95, 2, &pcm_of(40000, 2, 8000, 8000)));
+    assert!(steps >= 1);
+    // a whole file of 160 kB takes three steps of at most 64 kB
+    let reads_before = HOST.with(|h| h.borrow().reads.len());
+    let (rc, columns, steps) = f.until_answered(0, f.tokens[0], 0, 40000, 95);
+    assert_eq!(rc, 95);
+    assert_eq!(columns, brute(40000, 95, 2, &pcm_of(40000, 2, 0, 40000)));
+    assert!(
+        steps >= 4,
+        "three steps of at most 64 kB, then the end of the job: {steps}"
+    );
+    assert!(HOST.with(|h| h.borrow().reads.len()) > reads_before);
+}
+
+#[test]
+fn a_newer_request_cancels_the_window_in_flight_and_only_the_newer_is_shown() {
+    let mut f = store(&[("a.nat", 40000, 2)]);
+    assert_eq!(f.window(0, f.tokens[0], 0, 40000, 95).0, 0);
+    f.pump();
+    // zoomed again before the first window ended: the old job is cancelled, never shown
+    assert_eq!(f.window(0, f.tokens[0], 1000, 5000, 95).0, 0);
+    let (rc, columns, _) = f.until_answered(0, f.tokens[0], 1000, 5000, 95);
+    assert_eq!(rc, 95);
+    assert_eq!(columns, brute(5000, 95, 2, &pcm_of(40000, 2, 1000, 5000)));
+    assert_eq!(f.core.jobs_queued(), 0, "no job of the old window is left");
+}
+
+#[test]
+fn a_reloaded_entry_never_shows_the_columns_of_the_old_file() {
+    let mut f = store(&[("a.nat", 40000, 2), ("b.nat", 30000, 2)]);
+    let old = f.tokens[0];
+    assert_eq!(f.window(0, old, 0, 40000, 95).0, 0);
+    f.pump();
+    // the entry is loaded again with another file (a new token) while the window is in flight
+    let path = b"b.nat\0";
+    assert_eq!(
+        unsafe { crate::table::pool_set(f.s.table, &f.core, f.handle, 0, path.as_ptr()) },
+        0
+    );
+    f.tick(400);
+    let new = {
+        let mut out = [0u8; 16];
+        assert_eq!(
+            unsafe { crate::table::pool_info(f.s.table, &f.core, f.handle, 0, out.as_mut_ptr()) },
+            0
+        );
+        u32::from_be_bytes([out[12], out[13], out[14], out[15]])
+    };
+    assert_ne!(new, old);
+    for _ in 0..20 {
+        f.pump();
+    }
+    assert_eq!(
+        f.window(0, old, 0, 40000, 95).0,
+        dkrt_sdk::E_CHANGED,
+        "the old token has no window"
+    );
+    let (rc, columns, _) = f.until_answered(0, new, 0, 30000, 95);
+    assert_eq!(rc, 95);
+    assert_eq!(columns, brute(30000, 95, 2, &pcm_of(30000, 2, 0, 30000)));
+}
+
+#[test]
+fn clearing_the_entry_drops_the_window_in_flight() {
+    let mut f = store(&[("a.nat", 40000, 2)]);
+    let token = f.tokens[0];
+    assert_eq!(f.window(0, token, 0, 40000, 95).0, 0);
+    f.pump();
+    assert_eq!(pool_clear(f.s.table, &f.core, f.handle, 0), 0);
+    f.tick(10);
+    for _ in 0..20 {
+        f.pump();
+    }
+    let (rc, _) = f.window(0, token, 0, 40000, 95);
+    assert!(rc < 0, "an entry that holds no sample has no window: {rc}");
+    assert_eq!(f.core.jobs_queued(), 0);
+}
+
+#[test]
+fn a_module_that_leaves_stops_its_window_and_the_slot_gives_none_to_the_next() {
+    let mut f = store(&[("a.nat", 40000, 2)]);
+    let token = f.tokens[0];
+    assert_eq!(f.window(0, token, 0, 40000, 95).0, 0);
+    f.pump();
+    f.s.backing.detach(&f.core, f.s.table, &mut f.s.peaks, 5);
+    assert!(
+        f.s.peaks.abandoned(f.handle as usize - 1),
+        "the window of the freed client is stopped"
+    );
+    for _ in 0..20 {
+        f.pump();
+    }
+    assert!(!f.s.peaks.abandoned(f.handle as usize - 1));
+    assert_eq!(f.core.jobs_queued(), 0);
+    let (rc, _) = f.window(0, token, 0, 40000, 95);
+    assert!(rc < 0, "the module's pool is closed: {rc}");
+}
+
+#[test]
+fn a_read_error_is_the_answer_until_the_request_changes() {
+    let mut f = store(&[("a.nat", 40000, 2)]);
+    let token = f.tokens[0];
+    HOST.with(|h| h.borrow_mut().fail_from_sector = Some(100));
+    let (rc, _, _) = f.until_answered(0, token, 0, 40000, 95);
+    assert_eq!(rc, dkrt_sdk::E_READ);
+    let reads = HOST.with(|h| h.borrow().reads.len());
+    assert_eq!(f.window(0, token, 0, 40000, 95).0, dkrt_sdk::E_READ);
+    assert_eq!(
+        HOST.with(|h| h.borrow().reads.len()),
+        reads,
+        "a failed window is not tried again"
+    );
+    // another window of the same sample is a new request and reads again
+    HOST.with(|h| h.borrow_mut().fail_from_sector = None);
+    let (rc, columns, _) = f.until_answered(0, token, 0, 20000, 95);
+    assert_eq!(rc, 95);
+    assert_eq!(columns, brute(20000, 95, 2, &pcm_of(40000, 2, 0, 20000)));
+}
+
+/// The overview the way a load feeds it: bins of `ceil(frames / 512)` frames, both channels, zero included.
+fn bins_of(frames: u32, channels: u32) -> Vec<[i16; 2]> {
+    let width = frames.div_ceil(512) as usize;
+    let mut bins = std::vec![[0i16; 2]; (frames as usize).div_ceil(width)];
+    for (f, frame) in pcm_of(frames, channels, 0, frames)
+        .chunks_exact(2 * channels as usize)
+        .enumerate()
+    {
+        for v in frame.as_chunks::<2>().0 {
+            crate::extrema::widen(&mut bins[f / width], i16::from_be_bytes(*v));
+        }
+    }
+    bins
+}
+
+#[test]
+fn the_overview_of_another_entry_is_counted_by_the_worker_task_from_its_file() {
+    let mut f = store(&[("a.nat", 20000, 2), ("b.nat", 700, 1)]);
+    // entry 1 was loaded last: its overview is there at once
+    let (rc, bins) = f.overview(1, f.tokens[1]);
+    assert_eq!((rc, bins), (350, bins_of(700, 1)));
+    // entry 0 is not: not ready, the job runs in steps in the worker task, no store call of the UI task
+    let reads = HOST.with(|h| h.borrow().reads.len());
+    assert_eq!(f.overview(0, f.tokens[0]).0, dkrt_sdk::E_CHANGED);
+    assert_eq!(
+        HOST.with(|h| h.borrow().reads.len()),
+        reads,
+        "asking reads nothing"
+    );
+    let (bins, steps) = f.until_overview(0, f.tokens[0]);
+    assert_eq!(bins, bins_of(20000, 2));
+    assert!(steps >= 2, "{steps}");
+    // the overview is now entry 0's; entry 1 asks again and is counted again
+    assert_eq!(f.overview(1, f.tokens[1]).0, dkrt_sdk::E_CHANGED);
+    assert_eq!(f.until_overview(1, f.tokens[1]).0, bins_of(700, 1));
+    // a stale token is refused and nothing is counted
+    assert_eq!(f.overview(0, 99).0, dkrt_sdk::E_CHANGED);
+    assert_eq!(f.core.jobs_queued(), 0);
+}
+
+#[test]
+fn a_window_waits_for_the_overview_in_flight_and_is_then_counted() {
+    let mut f = store(&[("a.nat", 40000, 2), ("b.nat", 700, 1)]);
+    let token = f.tokens[0];
+    assert_eq!(f.overview(0, token).0, dkrt_sdk::E_CHANGED);
+    f.pump();
+    // a window is asked while the overview job runs: it does not cancel it
+    assert_eq!(f.window(0, token, 0, 5000, 95).0, 0);
+    let (bins, _) = f.until_overview(0, token);
+    assert_eq!(bins, bins_of(40000, 2));
+    let (rc, columns, _) = f.until_answered(0, token, 0, 5000, 95);
+    assert_eq!(rc, 95);
+    assert_eq!(columns, brute(5000, 95, 2, &pcm_of(40000, 2, 0, 5000)));
+}
+
+#[test]
+fn an_overview_asked_while_a_window_runs_waits_and_is_not_asked_for_again_once_in() {
+    let mut f = store(&[("a.nat", 40000, 2), ("b.nat", 700, 1)]);
+    let token = f.tokens[0];
+    assert_eq!(f.window(0, token, 0, 5000, 95).0, 0);
+    // the view asks for both on every draw until each is in
+    for _ in 0..400 {
+        let (rc, _) = f.window(0, token, 0, 5000, 95);
+        let (oc, _) = f.overview(0, token);
+        if rc > 0 && oc > 0 {
+            break;
+        }
+        f.pump();
+    }
+    assert!(f.overview(0, token).0 > 0);
+    assert_eq!(f.core.jobs_queued(), 0, "nothing keeps counting");
+    let reads = HOST.with(|h| h.borrow().reads.len());
+    assert!(f.overview(0, token).0 > 0);
+    assert_eq!(HOST.with(|h| h.borrow().reads.len()), reads);
+}
+
+#[test]
+fn a_file_replaced_by_another_of_the_same_length_gives_no_columns() {
+    let mut f = store(&[("a.nat", 40000, 2)]);
+    let token = f.tokens[0];
+    // the file at the path is another one now (another content hash), of the same length
+    HOST.with(|h| h.borrow_mut().hash = 0xdead_beef);
+    let (rc, _, _) = f.until_answered(0, token, 0, 40000, 95);
+    assert_eq!(rc, dkrt_sdk::E_CHANGED);
+}
+
+#[test]
+fn a_load_makes_progress_while_a_window_is_counted() {
+    let mut f = store(&[("a.nat", 40000, 2)]);
+    let token = f.tokens[0];
+    add_file("b.nat", 30000, 2);
+    assert_eq!(
+        unsafe { crate::table::pool_add(f.s.table, &f.core, f.handle, c"b.nat".as_ptr().cast()) },
+        1
+    );
+    let mut answered = None;
+    for _ in 0..600 {
+        let (rc, _) = f.window(0, token, 0, 40000, 95);
+        if rc > 0 && answered.is_none() {
+            answered = Some(());
+        }
+        f.pump();
+        f.tick(1);
+        if answered.is_some()
+            && pool_status(f.s.table, &f.core, f.handle, 1) == dkrt_sdk::sample_tracks::READY
+        {
+            return;
+        }
+    }
+    panic!("the load or the window did not finish");
 }

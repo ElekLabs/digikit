@@ -44,6 +44,16 @@ mark = "D"
 rule = "fw/machine:cf_ptr"
 
 [[anchor]]
+name = "cf.machine.fn.current_track_type"
+cpu = "cf"
+kind = "code"
+addr = 0x40030622
+len = 6
+sha256 = "57cd2f2ae64ef3525fed80bc297406c22e5713d3e35545772731462c2067c002"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.machine.fn.dispatch"
 cpu = "cf"
 kind = "code"

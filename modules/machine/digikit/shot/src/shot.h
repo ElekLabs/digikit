@@ -14,6 +14,8 @@
 #include "shot_params.h"
 #include "sample_view.h"
 
+/* The wave page binds START and END to these encoder positions (module.c); the page sets their turn scale (pages.c). */
+enum { SHOT_WAVE_SLOT_START = 4, SHOT_WAVE_SLOT_END = 7, SHOT_UNIT_RAW = 256 };
 /* The fraction dot of the controls page's tune cell (pages.c), a lit pixel from the top left of the tune knob box (17 x 17, DK_KNOB_BOX_W/H): the one place the page draws it
    and the tests read it. */
 enum { SHOT_TUNE_DOT_X = 1, SHOT_TUNE_DOT_Y = 15 };
@@ -21,6 +23,8 @@ enum { SHOT_TUNE_DOT_X = 1, SHOT_TUNE_DOT_Y = 15 };
 extern sample_view shot_samples; /* the pool view of both pages (module.c) */
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f);
+/* Give every track's viewport its header; once, at module init. */
+void shot_range_init(void);
 void shot_range_draw(const dk_canvas *c, const dk_page_state *f);
 void shot_range_input(const dk_input_event *event, const dk_page_state *state);
 

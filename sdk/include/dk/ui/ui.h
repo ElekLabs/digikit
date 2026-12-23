@@ -11,6 +11,10 @@
 #include <dk/ui/metrics/page_dots.h>
 #include <dk/ui/metrics/slot.h>
 #include <dk/ui/metrics/value_bar.h>
+#include <dk/ui/metrics/peaks.h>
+#include <dk/ui/metrics/playhead.h>
+#include <dk/ui/metrics/range_markers.h>
+#include <dk/ui/metrics/waveform.h>
 #include <dk/ui/metrics/zoom.h>
 #include <dk/ui/metrics/knob_grid.h>
 #include <dk/ui/metrics/route.h>
@@ -25,6 +29,9 @@
 #include <dk/ui/widgets/encoder.h>
 #include <dk/ui/widgets/indicator.h>
 #include <dk/ui/widgets/level.h>
+#include <dk/ui/widgets/peaks.h>
+#include <dk/ui/widgets/playhead.h>
+#include <dk/ui/widgets/range_markers.h>
 #include <dk/ui/widgets/dotted_frame.h>
 #include <dk/ui/widgets/slot.h>
 #include <dk/ui/widgets/track_cell.h>
@@ -47,6 +54,7 @@
 #include <dk/ui/components/selection_row.h>
 #include <dk/ui/components/settings_pane.h>
 #include <dk/ui/components/side_panel.h>
+#include <dk/ui/components/waveform.h>
 #include <dk/ui/components/title_bar.h>
 #include <dk/ui/components/track_grid.h>
 #include <dk/ui/components/value_bar.h>

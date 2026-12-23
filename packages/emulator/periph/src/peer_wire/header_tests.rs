@@ -36,7 +36,6 @@ fn the_fields_of_the_mailbox_are_at_the_word_indices_of_the_model() {
         .next()
         .unwrap();
     let words = |name: &str| match name {
-        "reserved[2]" => 2,
         "pcm[PEER_AUDIO_CHUNK_FRAMES]" => CHUNK_FRAMES as usize / 2,
         _ => 1,
     };
@@ -59,7 +58,8 @@ fn the_fields_of_the_mailbox_are_at_the_word_indices_of_the_model() {
         ("result", word::RESULT),
         ("epoch", word::EPOCH),
         ("heartbeat", word::HEARTBEAT),
-        ("reserved", word::RESERVED),
+        ("playhead_select", word::PLAYHEAD_SELECT),
+        ("playhead", word::PLAYHEAD),
         ("pcm", word::PCM),
         ("voice_types", word::VOICE_TYPES),
         ("voice_starts", word::VOICE_STARTS),

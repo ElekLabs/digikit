@@ -248,9 +248,6 @@ struct AdapterPeerAudio {
     param_slots: Vec<u64>,
 }
 
-/// The payload header of a peer voice (`dkheader::peer_voice::HEADER_BYTES`) that precedes the code in a voice slot.
-const PEER_VOICE_HEADER_BYTES: u64 = 56;
-
 /// The smallest peer event area: the header, the boot record, the ring head and one record (`PeerAudioEvents` of runtime/platform/peer-audio/src/wire.h).
 const PEER_EVENTS_MIN: u32 = 64;
 
@@ -269,7 +266,8 @@ impl AdapterPeerAudio {
             u64::from(self.voice_base) + u64::from(self.voice_types) * u64::from(self.voice_stride);
         let pcm_end = u64::from(self.pcm_base)
             + u64::from(self.heap_bytes).max(4 * u64::from(self.bank_frames));
-        let slot_used = PEER_VOICE_HEADER_BYTES + u64::from(self.voice_code_bytes);
+        let slot_used =
+            dkheader::peer_voice::HEADER_BYTES as u64 + u64::from(self.voice_code_bytes);
         if addresses.iter().any(|a| a % 16 != 0)
             || addresses.windows(2).any(|r| r[0] >= r[1])
             || self.renderer_slot_bytes == 0

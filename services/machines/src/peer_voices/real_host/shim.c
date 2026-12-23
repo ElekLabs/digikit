@@ -70,7 +70,7 @@ const void *shim_dsp_host_table(void)
 
 /* MAIN's link to the peer (peer_link.c) is real over a fake peer that is always up: its mailbox window holds the version and an epoch, and each read of
  * the runtime's block clock moves the clock and the peer's heartbeat. The reconcile of the owners is a stub that is done at once (it has tests of its own). */
-static PeerAudioWire fake_wire = {.version = PEER_AUDIO_V9, .epoch = 1};
+static PeerAudioWire fake_wire = {.version = PEER_AUDIO_V10, .epoch = 1};
 volatile PeerAudioWire *const peer_audio_mailbox = &fake_wire;
 
 uint32_t dkrt_blocks(void)
