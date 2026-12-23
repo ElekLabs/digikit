@@ -49,6 +49,7 @@ fn list(lfo: &Lfo, core: &FakeCore, kind: u16) -> Vec<(u32, u16, u8, [u8; 4])> {
 
 #[test]
 fn the_list_has_each_kept_shape_by_wave_number_with_the_module_that_keeps_it() {
+    let _g = dkrt_test_support::contract::locked();
     let core = support::core_with_waves(8);
     let mut lfo = *dkrt_test_support::start_boxed::<Lfo>(&core).unwrap();
     let mut backing = SettleBacking::new();
@@ -76,6 +77,7 @@ fn the_list_has_each_kept_shape_by_wave_number_with_the_module_that_keeps_it() {
 
 #[test]
 fn an_operation_of_another_number_is_refused() {
+    let _g = dkrt_test_support::contract::locked();
     let core = support::core_with_waves(8);
     let lfo = *dkrt_test_support::start_boxed::<Lfo>(&core).unwrap();
     let mut reply = [0u8; 16];

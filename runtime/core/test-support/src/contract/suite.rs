@@ -41,7 +41,7 @@ pub fn assert_locked(what: &str) {
         && *HOLDER.lock().unwrap_or_else(|e| e.into_inner()) == Some(std::thread::current().id());
     assert!(
         held,
-        "{what} without the lock of the service statics: take `dkrt_test_support::contract::locked()` for the length of the test"
+        "{what} without the lock of the service statics: take `dkrt_test_support::contract::locked()` before starting the service, and keep the guard for the length of the test"
     );
 }
 

@@ -1,6 +1,6 @@
 //! Host tests of the `lfo` service over `FakeCore`: what it declares, how it numbers, checks, applies and removes `lfo_shape` records, how the interrupt
 //! wave table receives the samples, and that it ignores a record of another service. The statics of the crate (the shape table, the settled keys) are shared,
-//! so each test takes `LOCK` and starts from an empty table.
+//! so each test takes `contract::locked()` and starts from an empty table.
 //! The runtime's own tests (`handlers/lfo_tests.rs` in the runtime crate) drive the same service through the collector, the registry walkers and the planner.
 use dkrt_abi::core_api::LOG_INFO;
 use dkrt_abi::mem::FwMem;
@@ -15,18 +15,16 @@ use dkrt_svc_lfo::shape_pictures as graph;
 use dkrt_svc_lfo::shape_table::{highest, name_into, name_of, shape, unipolar_of, used};
 use dkrt_svc_lfo::wave_numbers::SETTING;
 use dkrt_test_support::{FakeCore, ServiceCall, SettleBacking, Write};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::MutexGuard;
 use std::vec::Vec;
 
 mod support;
 
 type Owner = Lfo;
 
-static LOCK: Mutex<()> = Mutex::new(());
-
 /// The lock, with an empty shape table and no settled keys, and a started owner object.
 fn fresh() -> (MutexGuard<'static, ()>, FakeCore, Owner) {
-    let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let g = dkrt_test_support::contract::locked();
     let core = support::core_with_waves(8);
     support::set_firmware(0, [0; 3]);
     let lfo = started(&core);

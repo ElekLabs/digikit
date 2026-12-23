@@ -10,10 +10,6 @@ use dkrt_svc_machines::carry::BYTES;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w as r;
 use dkrt_test_support::{start_in_as_service, FakeCore, SettleBacking};
-use std::sync::Mutex;
-
-/// The tests drive the statics of the crate (`DKRT_ASSIGN`, `DKRT_MF_TAB`).
-static TURN: Mutex<()> = Mutex::new(());
 
 const A: u32 = 0x00aa_00;
 const B: u32 = 0x00bb_00;
@@ -116,7 +112,7 @@ fn reads_missing(core: &FakeCore, k: u32) -> bool {
 
 #[test]
 fn a_reload_keeps_every_number_even_when_the_settings_key_is_gone() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let (mut old, old_core) = old_copy();
     let bytes = export(&mut old, &old_core);
     assert_eq!(bytes.len(), BYTES);
@@ -135,7 +131,7 @@ fn a_reload_keeps_every_number_even_when_the_settings_key_is_gone() {
 
 #[test]
 fn a_number_that_reads_missing_stays_reserved_and_is_held_again_at_the_start() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let (mut old, old_core) = old_copy();
     // A's module is down for the reload: its number reads MISSING
     // SAFETY: the image has the registry
@@ -165,7 +161,7 @@ fn a_number_that_reads_missing_stays_reserved_and_is_held_again_at_the_start() {
 
 #[test]
 fn a_carry_that_does_not_parse_or_is_absent_starts_as_a_first_start() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let (mut old, old_core) = old_copy();
     let bytes = export(&mut old, &old_core);
     let mut held_row = bytes.clone();

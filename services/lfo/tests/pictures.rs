@@ -1,20 +1,13 @@
-//! Host tests of the shape pictures (`picture.rs`, `shape_pictures.rs`): the tiles built from 32 samples, and publishing, looking up and withdrawing a graph. The statics of the crate are shared, so each test takes `LOCK`.
+//! Host tests of the shape pictures (`picture.rs`, `shape_pictures.rs`): the tiles built from 32 samples, and publishing, looking up and withdrawing a graph. The statics of the crate are shared, so each test takes `contract::locked()`.
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::picture::{draw, Tile, MASK_WORD, TILE_W};
 use dkrt_svc_lfo::shape::{MAX_SHAPES, SAMPLES};
 use dkrt_svc_lfo::shape_pictures::{digest, lookup, tiles_of, ShapePictures};
 use dkrt_test_support::address_map::AddressMap;
-use std::sync::{Mutex, MutexGuard};
 
 mod support;
 type Owner = Lfo;
-
-static LOCK: Mutex<()> = Mutex::new(());
-
-fn lock() -> MutexGuard<'static, ()> {
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
 
 /// 32 samples of a full-scale triangle that is 0 at phase 0 and rises first (the stock TRI function).
 fn triangle() -> [i16; SAMPLES] {
@@ -121,7 +114,7 @@ fn a_unipolar_shape_stays_in_the_rows_of_its_sign() {
 
 #[test]
 fn a_graph_is_published_looked_up_and_withdrawn() {
-    let _g = lock();
+    let _g = dkrt_test_support::contract::locked();
     let map = AddressMap::new();
     let _space = map.install();
     let flag = |f: &mut u8| f as *mut u8;
@@ -193,7 +186,7 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
     use dkrt_svc_lfo::shape::NAME_LEN;
     use dkrt_svc_lfo::shape_pictures::STOCK_SIN;
     use dkrt_test_support::SettleBacking;
-    let _g = lock();
+    let _g = dkrt_test_support::contract::locked();
     let map = AddressMap::new();
     let _space = map.install();
     let core = support::core_with_waves(8);
@@ -261,7 +254,7 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
 
 #[test]
 fn a_unipolar_shape_sets_the_flag_byte() {
-    let _g = lock();
+    let _g = dkrt_test_support::contract::locked();
     let map = AddressMap::new();
     let _space = map.install();
     let mut s = [0i16; SAMPLES];

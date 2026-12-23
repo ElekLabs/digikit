@@ -51,6 +51,7 @@ impl Payloads<FakeCore> for Slow {
 
 #[test]
 fn a_payload_goes_through_the_part_table_with_its_body_on_the_first_call_only() {
+    let _lock = crate::contract::locked();
     let core = FakeCore::new();
     let started = RowBuilder::<Slow>::new("slow")
         .payloads()
@@ -75,6 +76,7 @@ fn a_payload_goes_through_the_part_table_with_its_body_on_the_first_call_only() 
 
 #[test]
 fn a_fresh_start_places_its_owner_at_the_same_device_addresses() {
+    let _lock = crate::contract::locked();
     let range = || {
         let core = FakeCore::new();
         // another object placed first would move the owner; the same order gives the same range
@@ -90,4 +92,11 @@ fn a_fresh_start_places_its_owner_at_the_same_device_addresses() {
         core::mem::size_of::<Slow>(),
         "the owner object is the range"
     );
+}
+
+#[test]
+#[should_panic(expected = "without the lock of the service statics")]
+fn a_service_start_without_the_lock_is_refused() {
+    let core = FakeCore::new();
+    let _ = start_boxed::<Slow>(&core);
 }

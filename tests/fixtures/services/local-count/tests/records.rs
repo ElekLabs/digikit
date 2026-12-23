@@ -33,6 +33,7 @@ fn a_kind_of_another_service_is_not_judged() {
 
 #[test]
 fn a_consumer_that_goes_down_gives_its_item_back() {
+    let _g = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let mut owner = *dkrt_test_support::start_boxed::<LocalCount>(&core).unwrap();
     let who = Consumer::new(ConsumerId::new(3), &[]);
@@ -48,6 +49,7 @@ fn a_consumer_that_goes_down_gives_its_item_back() {
 #[test]
 #[should_panic(expected = "index out of bounds")]
 fn the_poison_key_makes_the_owner_index_out_of_bounds() {
+    let _g = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let mut owner = *dkrt_test_support::start_boxed::<LocalCount>(&core).unwrap();
     let who = Consumer::new(ConsumerId::new(3), &[]);

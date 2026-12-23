@@ -521,6 +521,7 @@ pub fn start_in_as_service<P: Provider<FakeCore>>(
     core: &FakeCore,
     slot: &mut core::mem::MaybeUninit<P>,
 ) -> Result<(), Status> {
+    crate::contract::assert_locked("a service started");
     core.addresses()
         .place(slot.as_mut_ptr() as *mut u8, core::mem::size_of::<P>());
     core.within(|| starting(core, || P::start_in(core, slot)))
