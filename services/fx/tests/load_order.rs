@@ -18,6 +18,7 @@ const T_PAGES: usize = 6;
 const T_LIST: usize = 7;
 const T_COUNT: usize = 9;
 const T_IDS: usize = 28;
+const T_SEND_COUNT: usize = 41;
 
 /// What the service did since `from` calls of the core, as the places it wrote to, in order and each place once in a row: the list of the FX view (`list`), a page row (`page`), the
 /// effect IDs and the defaults the kit hooks read (`ids`, `defs`), a row of a table (`row` when it is given back), the link's live values (`forget`), a row of the send page
@@ -28,13 +29,15 @@ fn trace(_core: &FakeCore, from: usize) -> Vec<&'static str> {
     let w = |i: usize| unsafe { core::ptr::read_volatile(inf.add(i)) };
     let rows = w(T_ROWS)..w(T_ROWS) + w(T_PAGES) * w(T_ROW_SIZE);
     let list = w(T_LIST)..w(T_LIST) + 4 * 32;
+    // the ID array and no more: the defaults array follows it in the statics, and a wider window would take their writes for IDs
+    let ids_len = core::mem::size_of_val(unsafe { &*addr_of!(image::DKRT_FXP_IDS) }) as u32;
     let mut out: Vec<&'static str> = Vec::new();
     for call in _core.calls().iter().skip(from) {
         let at = match call {
             Wr(a, _) if rows.contains(a) => "page",
-            Wr(a, _) if list.contains(a) || *a == w(T_COUNT) => "list",
+            Wr(a, _) if list.contains(a) || *a == w(T_COUNT) || *a == w(T_SEND_COUNT) => "list",
             Wr(..) => "send",
-            Wr16(a, _) if (w(T_IDS)..w(T_IDS) + 64).contains(a) => "ids",
+            Wr16(a, _) if (w(T_IDS)..w(T_IDS) + ids_len).contains(a) => "ids",
             Wr16(..) => "defs",
             TableRelease { .. } => "row",
             LinkForget { .. } => "forget",

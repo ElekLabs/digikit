@@ -1,5 +1,6 @@
 //! A hook of the service runs in the context of the firmware code it replaces, which may be inside a part call of the same service: it must not enter the owner then.
 use crate::service_run::ServiceRun;
+use dkrt_test_support::address_map::AddressMap;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::hook_context::HookContext;
 use dkrt_test_support::Recipe;
@@ -48,6 +49,9 @@ pub fn a_hook_that_fires_inside_a_call_never_enters_the_owner<R: Recipe>(run: &S
         return;
     }
     let _g = locked();
+    // a service that publishes device addresses at its start (lfo's graph, fx's tables) asks the thread's address space for them
+    let map = AddressMap::new();
+    let _space = map.install();
     let (listed_hooks, judged): (Vec<&str>, Vec<&str>) = hooks
         .iter()
         .copied()
