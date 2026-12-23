@@ -74,6 +74,8 @@ Small, in this order. "Same bytes" means every built file is identical, so no de
 | 5 | One file per device, the facets, `call_if_bound` gone, tracks from the device profile, the three methods `unsafe` | device run |
 | 6 | Page calls through the core | device run, shared with 5 |
 
+PR 5 also closes the LFO gap of issue #1464 ([finding 237](../findings/237-lfo-destination-list.md)): module knobs with the default glyph (Digitakt II) and on/off knobs (Digitone II) are not offered as LFO destinations, because our row copies one word from its stock template. `services/rows` writes that word itself. The parameter table later lets a module opt out.
+
 PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. PRs 5 and 6 are built one on the other and share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any PR: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
 
 ## 5. Size
@@ -88,4 +90,4 @@ Memory: no growth. Card: three files instead of two; each should be smaller than
 
 ## 7. Not in this step
 
-The builder, the pages, parameters as LFO destinations (all with the parameter table), new machine features, and any analog track on the Syntakt.
+The builder and the pages (both with the parameter table), new machine features, and any analog track on the Syntakt.
