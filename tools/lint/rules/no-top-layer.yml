@@ -19,7 +19,26 @@ ignores:
   - 'apps/desktop/ui/src/workspace/WorkspaceDraftDialog.tsx'
 rule:
   any:
+    # A call that opens, closes or toggles the top layer.
     - kind: property_identifier
-      regex: '^(popover|showPopover|showModal)$'
+      regex: '^(showPopover|hidePopover|togglePopover|showModal)$'
+    # A JSX attribute `popover`, `popovertarget` or `popovertargetaction` (an object key of that name is not one).
+    - kind: jsx_attribute
+      has:
+        kind: property_identifier
+        regex: '^popover(target(action)?)?$'
+    # `el.setAttribute('popover', ...)` and its target attributes.
     - kind: string_fragment
-      regex: '^popovertarget'
+      regex: '^popover(target(action)?)?$'
+      inside:
+        kind: string
+        nthChild: 1
+        inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              has:
+                field: property
+                regex: '^setAttribute$'
