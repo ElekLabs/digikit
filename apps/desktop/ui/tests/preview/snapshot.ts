@@ -42,7 +42,14 @@ export async function expectScreenshot(p: PreviewPage, name: string) {
   expect(existsSync(file), `no baseline ${file}: run with UPDATE_SCREENSHOTS=1`).toBe(true);
   const want = PNG.sync.read(readFileSync(file));
   const got = PNG.sync.read(shot);
-  expect([got.width, got.height], `${name}: size`).toEqual([want.width, want.height]);
+  if (got.width !== want.width || got.height !== want.height) {
+    mkdirSync(FAILED, { recursive: true });
+    const out = join(FAILED, `${name}.actual.png`);
+    writeFileSync(out, shot);
+    expect.fail(
+      `${name}: size ${got.width}x${got.height}, baseline ${want.width}x${want.height}; actual picture: ${out}`,
+    );
+  }
   const diff = new PNG({ width: want.width, height: want.height });
   const different = pixelmatch(want.data, got.data, diff.data, want.width, want.height, { threshold: THRESHOLD });
   if (different <= MAX_DIFFERENT) return;
