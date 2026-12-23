@@ -843,6 +843,12 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 2. `sequencer`: skipping trigs and shaping trigs are two owners. It returns a named refusal when a device has no pass counter.
 3. The unused core methods go (4.9).
 
+**Read on 2026-12-24 [D], for the design to come:**
+
+- `samples`: the design for loading in the background (#1347, agreed by Em on 2026-12-21, not merged) already gives the pool its one owner, `Entries`. 3h does not design a second one: that part follows #1347. What is left for 3h is the rest: four import loops, `PeakWindows::window` with 12 arguments, calls that do nothing without a word when the pool adapter is missing, test-only methods, and three limits outside the ledger (3c). #1356 (a contributor's fix of clearing the DT2 pool) edits the same files and goes first or is taken over.
+- `sequencer`: four statics that anyone can write through public functions; the track claims and the 8 callbacks are limits outside the ledger (3c); a missing pass counter reads as pass 0; the trig look is written twice, once per device. No other session restructures it.
+- Neither uses the standard service suite yet. Three core methods have no caller: `link_drain`, `table_put` and `Payloads`.
+
 *Proof:* host tests, one device run.
 
 **Done when:** an author learns one table, any parameter can be listed, read and set, and the targets in 6.2 for parameters are met.
