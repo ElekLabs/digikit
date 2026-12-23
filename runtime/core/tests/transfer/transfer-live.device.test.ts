@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { PatchedSession } from '@digi/test-support/device/test-runtime';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { SYSTEM_PACKAGE_STORE_PATH } from '@digi/regression/runtime/system-package.ts';
@@ -12,7 +12,7 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-cli.ts';
 
 /** `wb transfer` upload (with services), persistence and the selected-but-missing module boot. The folder mirror and `card.sync` are the controller contract's (packages/emulator/tests/daemon/card-mirror.device.test.ts). */
-async function expectTransferLive({ session, dk }: PatchedSession): Promise<void> {
+async function expectTransferLive({ session, dk, listen }: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(session, 'transfer-live');
   const device = session.options.device as 'dt2' | 'dn2';
   const modulePath = moduleStorePath(device, 'test/sine');
@@ -44,6 +44,8 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   // DELETE keeps the selection. Exactly one more protocol restart preserves the original
   // boot-loop history: another early restart could enter safe mode instead of trying the path.
   await transferCommand(session, ['restart'], path.join(artifacts, 'restart.log'));
+  // the restart command ends on the INFO boot report of the new boot, which the MIDI task answers before the UI loop runs: wait for the log event itself
+  await (await listen({ fromBoot: true })).untilUiFirst();
   const events = await dk.readLog();
   record(artifacts, 'missing-module-boot', events);
   expect(
