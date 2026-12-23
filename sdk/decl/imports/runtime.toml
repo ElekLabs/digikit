@@ -792,7 +792,7 @@ kind = "helper"
 [[import]]
 name = "dk_page_dots_draw"
 service = "runtime"
-since = "0.20.4"
+since = "0.20.5"
 context = "ui"
 sig = "void (const void *c, u32 current, u32 count, const void *style)"
 doc = "Draw the page dots in their box `c`: one pixel for each page in a column, the current page as a square. Nothing is drawn for one page or none. A count above the pages that fit the box is cut to them. A `style` that was not made by `dk_page_dots_style_stock` is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/page_dots.h>."
