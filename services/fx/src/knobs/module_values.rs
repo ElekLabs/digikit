@@ -155,6 +155,9 @@ impl Knobs {
             if present {
                 self.note(dropped.into_iter().flatten(), core, &mut notices);
             }
+        } else {
+            self.values.place_only(k, identity);
+            self.install_due = true;
         }
         self.names[k] = (identity.key, short);
         self.seeds += 1;
@@ -181,7 +184,7 @@ impl Knobs {
         }
         self.register(core, link);
         let events = project_link::take_events();
-        let installed = events & (1 << INSTALLED) != 0;
+        let installed = events & (1 << INSTALLED) != 0 || self.install_due;
         let freeze = events & (1 << BEFORE_FREEZE) != 0;
         let loaded = kits_loaded::take(core);
         let Some(mut kits) = KitArrays::of(core, inf, link) else {
@@ -190,6 +193,7 @@ impl Knobs {
         let mut win = ProjectWindow(link);
         let placed = self.placed(core, effects);
         if installed {
+            self.install_due = false;
             if self.values.installed(&win, &mut kits, &placed).is_err() {
                 core.log(logk::FX_PART_IGNORED, logk::F_ERROR, [0; 5]);
                 notices.push(Notice::Ignored);

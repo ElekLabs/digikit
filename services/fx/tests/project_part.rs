@@ -272,3 +272,22 @@ fn a_refused_registration_is_logged_once_and_asked_again() {
     pass(&r.l);
     assert_eq!(r.project.registered.get(), Some((3, 0)));
 }
+
+/// At a boot the effect arrives before the firmware has made the project: the kits cannot be reached. The values come at the first pass that can reach them, with no event of the project service.
+#[test]
+fn an_effect_that_arrives_before_the_project_exists_gets_its_values_when_it_does() {
+    let _g = locked();
+    let r = run(fixture_with_project());
+    unsafe { r.l.core.wr(PROJECT_CELL, 0) };
+    pass(&r.l);
+    assert_eq!(r.l.load(0, &r.f.a2), dkrt_sdk::OK);
+    pass(&r.l);
+    assert_eq!(word(&r.l.core, 5, 0, 0), 0, "no kit was touched");
+    unsafe { r.l.core.wr(PROJECT_CELL, PROJECT) };
+    pass(&r.l);
+    let default = word(&r.l.core, 0, 0, 0);
+    assert_ne!(default, 0);
+    assert!((0..=128).all(|k| word(&r.l.core, k, 0, 0) == default));
+    assert_eq!(r.project.registered.get(), Some((3, 2327)));
+    r.l.unload(0);
+}

@@ -95,6 +95,12 @@ impl RowValues {
         readable
     }
 
+    /// The effect `id` is placed in row `row` while the kits cannot be reached (the firmware has made no project yet): only the row's identity is noted. The kits get their values at the next
+    /// install, which the caller owes then (`Knobs::install_due`). Safe to repeat.
+    pub(crate) fn place_only(&mut self, row: usize, id: Identity) {
+        self.rows[row] = Some(Row { id, placed: true });
+    }
+
     /// The effect `id` is placed in row `row`. The same effect as the row holds: its values stay. Another one: the values of the row go into the part under their own key first, then
     /// `id` gets its saved values in all kits (else its defaults). A refused fold drops the values with them: the result names the effect, and the caller must tell the user that the
     /// values of that effect are lost. A row that holds `id` too (parked) is folded and cleared the same way, so one effect's values are in one place. Safe to repeat.

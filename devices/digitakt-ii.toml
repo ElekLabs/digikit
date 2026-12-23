@@ -257,7 +257,8 @@ template_percent = 0x75
 template_bipolar = 0x73
 template_mix = 0x79
 # Where the kit objects are in the project (finding 236 section 2): the port anchors cf.project.value.kit_base and kit_stride give the number the firmware's kit reload uses. `kit_skew` is
-# how far that number lies into the kit object: kit k is at data + kit_base - kit_skew + k * kit_stride, `data` being `*(*project_ptr + 0x10)`. **[O]** 0 until a run checks it against the live kit.
+# how far that number lies into the kit object: kit k is at data + kit_base - kit_skew + k * kit_stride, `data` being `*(*project_ptr + 0x10)`. 0 here: the live kit minus `data` is 0xedc61c, the anchor
+# (measured in the emulator by services/fx/tests/pages/kit-persistence).
 kit_skew = 0
 # The send page (FX routing, finding 64): the page after the track FX page (page 12: BR, OVER, SRR, SR.RT, DEL, REV, CHR, OD.RT) of the FX key, one knob for each effect that runs on a
 # send bus, set for the current track. `track_page` is the stock page the new page copies its title and level slot from; the send page itself is page_first + fx_slots. The amount

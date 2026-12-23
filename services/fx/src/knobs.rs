@@ -65,6 +65,8 @@ pub struct Knobs {
     told_reserve: u32,
     registered: bool,
     refusal_logged: bool,
+    /// An effect arrived while the kits could not be reached (no project yet): the next pass that can reach them installs the values of all placed effects, as an `installed` event does.
+    install_due: bool,
     /// The platform table of the effects' knob rows, opened in `start_in`. A row is leased to the module whose effect it is, so the table says who has it; all-zero bytes are a
     /// closed table.
     rows: RowTable,
