@@ -22,6 +22,8 @@ pub const SCRIPT_TOGGLE: u32 = 4;
 pub const SCRIPT_SCROLL: u32 = 5;
 /// `dk_story_script.component`: the SHORTCUTS page over the sample source (`dkrt-menu-list`'s `ShortcutsPage` over its fake source).
 pub const SCRIPT_SHORTCUTS: u32 = 6;
+/// `dk_story_script.component`: the SHORTCUTS page over a source that cannot keep a change.
+pub const SCRIPT_SHORTCUTS_READ_ONLY: u32 = 7;
 
 /// `DK_FOCUS_NO_PAGE_KEY` of <dk/ui/controls/focus.h>: the page handles no parameter page key.
 pub const NO_PAGE_KEY: u32 = 6;

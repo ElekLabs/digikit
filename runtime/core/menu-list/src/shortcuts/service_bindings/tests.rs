@@ -281,6 +281,11 @@ fn a_cancelled_idle_or_unreadable_capture_ends_without_a_chord() {
 }
 
 #[test]
+fn the_source_cannot_keep_a_change_until_the_binding_list_exists() {
+    assert!(!open(many()).can_change());
+}
+
+#[test]
 fn rebind_and_reset_are_refused_and_no_row_changes() {
     let mut s = open(many());
     let id = s.action(0).id;
@@ -297,7 +302,7 @@ fn rebind_and_reset_are_refused_and_no_row_changes() {
 }
 
 #[test]
-fn the_page_over_the_service_says_nothing_changed_when_the_new_keys_are_refused() {
+fn the_page_over_the_service_offers_no_recording_while_no_change_can_be_kept() {
     let mut link = FakeLink::new(many());
     link.report = Some(FakeLink::report(phase::CAPTURED, (FUNC, TRIG1, 1)));
     let mut page = ShortcutsPage::new(ServiceBindings::open(link).unwrap());
@@ -307,10 +312,10 @@ fn the_page_over_the_service_says_nothing_changed_when_the_new_keys_are_refused(
         p.input(0, &key(c, EventFlags::TAP))
     };
     assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed); // open TRACK
-    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed); // YES on NEXT: capture
-    assert!(matches!(page.note(), Note::Capturing { .. }));
-    assert!(page.poll()); // the chord comes; the binding list refuses it
-    assert_eq!(page.note(), Note::NothingChanged);
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Consumed); // YES on NEXT: no capture
+    assert_eq!(page.note(), Note::None);
+    assert!(!page.poll());
+    assert!(page.source().link.commands.is_empty());
     let first = page.source().action(0);
     assert_eq!(
         first.keys,

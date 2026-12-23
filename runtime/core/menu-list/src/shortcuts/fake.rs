@@ -37,6 +37,7 @@ pub struct FakeSource {
     calls: Vec<Call>,
     refuse_capture: bool,
     refuse_changes: bool,
+    can_change: bool,
 }
 
 /// `hold` + one `press` key.
@@ -55,6 +56,7 @@ impl FakeSource {
             calls: Vec::new(),
             refuse_capture: false,
             refuse_changes: false,
+            can_change: true,
         }
     }
 
@@ -87,6 +89,12 @@ impl FakeSource {
     /// The source refuses to rebind and to reset, as the real one does until the binding list exists.
     pub fn refusing_changes(mut self) -> FakeSource {
         self.refuse_changes = true;
+        self
+    }
+
+    /// The source cannot keep a change (`can_change` answers false), as the real one cannot until the binding list exists.
+    pub fn unable_to_change(mut self) -> FakeSource {
+        self.can_change = false;
         self
     }
 
@@ -211,6 +219,10 @@ impl BindingSource for FakeSource {
             page_only: a.page_only,
             changed: a.keys != a.default,
         }
+    }
+
+    fn can_change(&self) -> bool {
+        self.can_change
     }
 
     fn capture_next(&mut self, _id: ActionId) -> Result<(), Refused> {

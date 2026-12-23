@@ -58,7 +58,9 @@ typedef enum dk_story_component {
     DK_SCRIPT_SCROLL =
         5, /**< a scroll view (`scroll_rows` rows, `scroll_fit` on screen): UP and DOWN move the page, FUNC a screen, the level encoder by the list's feel, NO is taken */
     DK_SCRIPT_SHORTCUTS =
-        6 /**< the device's SHORTCUTS page over a sample source (dkrt-menu-list `ShortcutsPage`): read it after the play with `dk_story_shortcuts_page` */
+        6, /**< the device's SHORTCUTS page over a sample source (dkrt-menu-list `ShortcutsPage`): read it after the play with `dk_story_shortcuts_page` */
+    DK_SCRIPT_SHORTCUTS_READ_ONLY =
+        7 /**< as DK_SCRIPT_SHORTCUTS, over a source that cannot keep a change: the page offers no recording */
 } dk_story_component;
 
 /** One module of a LIST script (the browser's `id` and the label it shows). */

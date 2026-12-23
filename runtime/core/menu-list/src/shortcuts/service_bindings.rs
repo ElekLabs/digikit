@@ -3,8 +3,9 @@
 //! is `dkrt_abi::provider::query_list`, neither is parsed here.
 //!
 //! What the service cannot do yet is refused, not faked (docs/plans/shortcuts.md section 9):
-//! - **Rebind and reset** are the shared binding list's, which does not exist yet. [`rebind`](BindingSource::rebind) and [`reset`](BindingSource::reset) answer [`Refused`]; the page shows
-//!   NOTHING CHANGED and the keys stay the module's. No change is kept anywhere. Until then no row is `changed` either.
+//! - **Rebind and reset** are the shared binding list's, which does not exist yet: there is no store for a change until the settings interface and the binding list land. So
+//!   [`can_change`](BindingSource::can_change) answers false and the page offers no recording; [`rebind`](BindingSource::rebind) and [`reset`](BindingSource::reset) still answer [`Refused`] if asked.
+//!   The keys stay the module's and no row is `changed`.
 //! - **Stock combinations**: the card has no table of them (the generated per-device table of section 9 comes later), so no keys are stock and the confirm never opens.
 
 use super::{
@@ -232,6 +233,11 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
                 Captured::Ended
             }
         }
+    }
+
+    /// False: a change has no store until the settings interface and the shared binding list exist (docs/plans/shortcuts.md section 9), so the page offers no recording.
+    fn can_change(&self) -> bool {
+        false
     }
 
     /// Refused: the shared binding list does not exist yet (docs/plans/shortcuts.md section 9), so nothing keeps the keys.

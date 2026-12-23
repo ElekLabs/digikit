@@ -1,4 +1,4 @@
-//! The page's keys: the list's stock behaviour on each level, YES or RIGHT to open a module, YES to record an action, NO to cancel or to go back, FUNC + NO to reset. While a confirm is pending the page takes every key.
+//! The page's keys: the list's stock behaviour on each level, YES or RIGHT to open a module, YES to record an action (only when the source can keep a change), NO to cancel or to go back, FUNC + NO to reset. While a confirm is pending the page takes every key.
 
 use super::{Level, Mode, ShortcutsPage};
 use crate::shortcuts::{BindingSource, PageAction, Refused};
@@ -28,7 +28,11 @@ impl<S: BindingSource> ShortcutsPage<S> {
 
     fn browse(&mut self, now: u32, event: &ControlEvent) -> PageAction {
         // FUNC + NO resets the row; the list would take it as NO. Acts on the release, takes the press with it.
-        if event.control() == Control::No && event.func() && (event.down() || event.tap()) {
+        if self.source.can_change()
+            && event.control() == Control::No
+            && event.func()
+            && (event.down() || event.tap())
+        {
             if event.tap() {
                 return self.reset_selected();
             }
@@ -85,7 +89,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
 
     /// YES on an action: the source captures the next chord.
     fn record_selected(&mut self) -> PageAction {
-        let Some(id) = self.selected_action() else {
+        let Some(id) = self.selected_action().filter(|_| self.source.can_change()) else {
             return PageAction::Consumed;
         };
         self.mode = match self.source.capture_next(id) {

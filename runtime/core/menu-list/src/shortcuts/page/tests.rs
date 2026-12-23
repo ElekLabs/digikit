@@ -226,6 +226,17 @@ fn yes_on_an_action_asks_the_source_to_capture() {
 }
 
 #[test]
+fn yes_on_an_action_changes_nothing_when_the_source_cannot_keep_a_change() {
+    let mut page = ShortcutsPage::new(FakeSource::sample().unable_to_change());
+    on(&mut page, "NEXT TRACK");
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Consumed);
+    assert!(!page.source().armed());
+    assert_eq!(page.note(), Note::None);
+    assert!(page.source().calls().is_empty());
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
+}
+
+#[test]
 fn no_cancels_the_capture_and_keeps_the_keys() {
     let mut page = sample();
     on(&mut page, "NEXT TRACK");

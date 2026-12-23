@@ -20,9 +20,24 @@ impl StoryShortcuts {
         }
     }
 
+    /// The page over a source that cannot keep a change: it offers no recording.
+    pub fn read_only() -> StoryShortcuts {
+        StoryShortcuts {
+            page: Box::new(ShortcutsPage::new(FakeSource::sample().unable_to_change())),
+        }
+    }
+
     /// One event of the script at the block clock reading `now`; whether the page took it. The page then reads the source, as the view does at each redraw.
     pub fn input(&mut self, now: u32, e: &CEvent) -> bool {
-        let answer = capi::input(&mut self.page, now, e.kind, e.control, e.flags, e.delta, e.coarse);
+        let answer = capi::input(
+            &mut self.page,
+            now,
+            e.kind,
+            e.control,
+            e.flags,
+            e.delta,
+            e.coarse,
+        );
         self.page.poll();
         answer != input_result::UNHANDLED
     }

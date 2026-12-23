@@ -68,6 +68,8 @@ impl Player {
             Behaviour::Scroll(view)
         } else if script.component == SCRIPT_SHORTCUTS {
             Behaviour::Shortcuts(StoryShortcuts::new())
+        } else if script.component == SCRIPT_SHORTCUTS_READ_ONLY {
+            Behaviour::Shortcuts(StoryShortcuts::read_only())
         } else {
             let mut sink = NoSink;
             let mut focus = Box::new(Focus::new(&mut sink));
@@ -99,7 +101,11 @@ impl Player {
         Player {
             behaviour,
             chords: script.chords,
-            chord_count: if script.chords.is_null() { 0 } else { script.chord_count },
+            chord_count: if script.chords.is_null() {
+                0
+            } else {
+                script.chord_count
+            },
             cells,
             now: 0,
             handled: false,
@@ -134,7 +140,8 @@ impl Player {
                 panic!("only a SHORTCUTS script completes a chord");
             };
             // SAFETY: a script's chord table: `chord_count` entries, static in the story file
-            let chords = unsafe { std::slice::from_raw_parts(self.chords, self.chord_count as usize) };
+            let chords =
+                unsafe { std::slice::from_raw_parts(self.chords, self.chord_count as usize) };
             page.complete(&chords[step.blocks as usize]);
             return;
         }
@@ -145,7 +152,10 @@ impl Player {
             page.answer(step.blocks != 0);
             return;
         }
-        assert!(step.kind == STEP_EVENT, "a story step is an event, an advance or a chord");
+        assert!(
+            step.kind == STEP_EVENT,
+            "a story step is an event, an advance or a chord"
+        );
         let e = &step.event;
         let result = match &mut self.behaviour {
             Behaviour::List(list) => {

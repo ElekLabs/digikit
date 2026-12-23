@@ -55,13 +55,21 @@ static const dk_story_step stock_steps[STOCK_STEPS] = {
     TAP2(DK_KEY_YES, 0), CAPTURE(CHORD_FUNC_FLTR), ANSWER(1) /* YES: kept */
 };
 
-static void shortcuts_frame(const dk_canvas *c, const dk_story_step *steps, uint32_t step_count,
-                            uint32_t n)
+/* ---- read only: a source that cannot keep a change shows the actions and offers no recording ---- */
+
+enum { READ_ONLY_STEPS = 4 };
+static const dk_story_step read_only_steps[READ_ONLY_STEPS] = {
+    TAP2(DK_KEY_YES, 0), /* opens TRACK MANAGER on NEXT TRACK */
+    TAP2(DK_KEY_YES, 0)  /* YES records nothing: the list and the bottom line stay as they were */
+};
+
+static void shortcuts_frame_in(const dk_canvas *c, uint32_t component, const dk_story_step *steps,
+                               uint32_t step_count, uint32_t n)
 {
     dk_story_script script = {0};
     dk_story_state state;
     shortcuts_screen screen;
-    script.component = DK_SCRIPT_SHORTCUTS;
+    script.component = component;
     script.chords = shortcuts_chords;
     script.chord_count = sizeof shortcuts_chords / sizeof shortcuts_chords[0];
     script.steps = steps;
@@ -69,6 +77,12 @@ static void shortcuts_frame(const dk_canvas *c, const dk_story_step *steps, uint
     dk_story_script_play(&script, n, 0, 0, &state);
     shortcuts_screen_init(&screen);
     shortcuts_draw(c, &screen, (const dksp_page *)dk_story_shortcuts_page());
+}
+
+static void shortcuts_frame(const dk_canvas *c, const dk_story_step *steps, uint32_t step_count,
+                            uint32_t n)
+{
+    shortcuts_frame_in(c, DK_SCRIPT_SHORTCUTS, steps, step_count, n);
 }
 
 static void browse_1(const dk_canvas *c)
@@ -124,6 +138,11 @@ static void stock_3(const dk_canvas *c)
     shortcuts_frame(c, stock_steps, STOCK_STEPS, 10);
 }
 
+static void read_only_1(const dk_canvas *c)
+{
+    shortcuts_frame_in(c, DK_SCRIPT_SHORTCUTS_READ_ONLY, read_only_steps, READ_ONLY_STEPS, 4);
+}
+
 static const dk_story shortcuts_stories[] = {
     {"shortcuts-scenario-1-modules", browse_1, 0,
      "scenario, browse, step 1: the page as it opens: one row for each module, its number of actions at the right, the cursor on the first",
@@ -163,6 +182,9 @@ static const dk_story shortcuts_stories[] = {
      DK_STORY_SCREEN},
     {"shortcuts-scenario-13-kept", stock_3, 0,
      "scenario, stock, step 3, YES and the same combination again, YES on the confirm: the stock combination is the action's keys, marked * (stock before changed)",
+     DK_STORY_SCREEN},
+    {"shortcuts-scenario-14-read-only", read_only_1, 0,
+     "scenario, read only, step 1, YES on an action when no change can be kept: the actions of a module with no recording, no prompt on the bottom line",
      DK_STORY_SCREEN},
 };
 

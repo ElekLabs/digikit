@@ -50,6 +50,10 @@ pub trait BindingSource {
     /// Action `index` (0 to `len() - 1`).
     fn action(&self, index: usize) -> ActionRow<'_>;
 
+    /// Whether a change can be kept now: the shortcuts service can record keys and the binding list can save them. While it is false the page offers no recording and no reset, and the
+    /// source is never asked to capture, rebind or reset.
+    fn can_change(&self) -> bool;
+
     /// Starts capturing keys for action `id`: the next chord the user completes is reported by [`take_captured`](Self::take_captured) and does not fire anything. Arming twice is arming once.
     /// Refused for an action that no key can fire or that is gone; the source is then as it was.
     fn capture_next(&mut self, id: ActionId) -> Result<(), Refused>;
