@@ -1128,6 +1128,7 @@ fn pack_inner(
             .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
         module_exports: o.service.is_none() && !exports.is_empty(),
         module_identity: o.identity.is_some(),
+        module_bindings: !shortcuts.bindings().is_empty(),
     }
     .runtime();
     let table = table_with_needs(

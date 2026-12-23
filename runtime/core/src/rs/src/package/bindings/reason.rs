@@ -32,6 +32,8 @@ pub(crate) enum Reason {
     UnknownSource = 8,
     /// Another loaded module has the same module id.
     IdClash = 9,
+    /// The module still exports the table `dk_module_bindings` replaced: it has to be rebuilt.
+    Replaced = 10,
 }
 
 /// A refusal: the table, the entry that is wrong (`None`: the table as a whole) and why.

@@ -1247,6 +1247,8 @@ struct Runtime {
     processor_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
+    /// The runtime version that first reads a content module's `dk_module_bindings`.
+    module_bindings: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
 fn runtime_parts(sdk: &Sdk) -> Result<(u8, u8, u8)> {
@@ -1322,6 +1324,12 @@ pub fn processor_part_runtime() -> u32 {
 pub fn module_exports_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_exports)
         .expect("sdk/decl [runtime] module_exports")
+}
+
+/// Minimum runtime for a content module that has default bindings.
+pub fn module_bindings_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.module_bindings)
+        .expect("sdk/decl [runtime] module_bindings")
 }
 
 pub fn workbench_queries_runtime() -> u32 {
@@ -1538,8 +1546,18 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] module_exports must be between workbench_queries and version"
         ));
     }
+    let bindings = parse_runtime(&sdk.runtime.module_bindings)?;
+    if bindings < exports || bindings > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] module_bindings must be between module_exports and version"
+        ));
+    }
     // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
-    for (name, floor) in [("processor_part", processor), ("module_exports", exports)] {
+    for (name, floor) in [
+        ("processor_part", processor),
+        ("module_exports", exports),
+        ("module_bindings", bindings),
+    ] {
         if floor >> 8 != version >> 8 {
             return Err(err!(
                 "{SOURCE}: [runtime] {name} has another MAJOR.MINOR than version: a file with this feature needs the runtime's own MINOR, so raise it with `version` at every MINOR"

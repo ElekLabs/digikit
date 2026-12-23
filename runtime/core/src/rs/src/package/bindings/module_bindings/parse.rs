@@ -4,7 +4,7 @@
 //!
 //! The refusals are the packer's, read again on the loaded bytes (a file packed by an older patchkit, or damaged since): a table without its count or not whole in the image, a count
 //! over the limit, a stride under the least, a string or callback outside the image, a kind that is not a trigger, a reserved field that is set, an action id given twice or a trigger
-//! with no `on`, a binding of a target that is no action of the module, and a source of an unknown kind.
+//! with no `on`, a binding of a target that is no action of the module, a source of an unknown kind, and a table of an older SDK (`dk_module_key_bindings`, whose keys nothing reads any more).
 
 use super::{ModuleBindings, TableAt};
 use crate::package::bindings::module_memory::ModuleMemory;
@@ -20,6 +20,8 @@ const ACTIONS: u32 = name_hash("dk_module_actions");
 const ACTIONS_COUNT: u32 = name_hash("dk_module_actions_count");
 const BINDINGS: u32 = name_hash("dk_module_bindings");
 const BINDINGS_COUNT: u32 = name_hash("dk_module_bindings_count");
+/// The table `dk_module_bindings` replaced. An older packer exported it only when it had entries.
+const REPLACED: u32 = name_hash("dk_module_key_bindings");
 
 /// Bytes of one `EXPORTS` item: u32 name hash, u32 image offset, big-endian.
 const EXPORT_BYTES: usize = 8;
@@ -45,6 +47,9 @@ impl ModuleBindings {
             actions: TableAt::NONE,
             bindings: TableAt::NONE,
         };
+        if view.export(exports, REPLACED).is_some() {
+            return Err(Refusal::of(Table::Bindings, None, Reason::Replaced));
+        }
         view.actions = view.table(
             exports,
             Table::Actions,

@@ -215,8 +215,13 @@ fn a_module_with_exports_declares_the_exports_floor_and_one_without_declares_non
     };
     // the floor is a version the current runtime loads (its own rule), and a real one: 0 would let an older runtime take a module that reads exports it lacks
     let floor = needed(&object(&[(16, 22)], 0));
-    assert_ne!(floor, 0);
     assert!(dkrt_abi::runtime_state::runtime_accepts(floor));
+    // default bindings need the runtime that reads them; actions alone only one that accepts exports
+    assert_eq!(floor, patchkit::sdkgen::module_bindings_runtime());
+    assert_eq!(
+        needed(&object(&[], 0)),
+        patchkit::sdkgen::module_exports_runtime()
+    );
     let mut none = object(&[], 0);
     none.symbols
         .retain(|s| !s.name.starts_with("dk_module_actions"));

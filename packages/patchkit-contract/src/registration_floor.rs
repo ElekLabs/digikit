@@ -1,9 +1,9 @@
 //! The least runtime a file declares for the header-table features it uses: [`RegistrationFloor`] holds the facts the packer found in the file (a service file's registration, its
-//! processor part, a content module's exports) and [`RegistrationFloor::runtime`] picks the version. An older runtime refuses the tags, words and exports a newer one wrote, so the
+//! processor part, a content module's exports and default bindings) and [`RegistrationFloor::runtime`] picks the version. An older runtime refuses the tags, words and exports a newer one wrote, so the
 //! file names the runtime that knows them.
 
 use crate::sdkgen::{
-    module_exports_runtime, processor_part_runtime, resident_query_runtime,
+    module_bindings_runtime, module_exports_runtime, processor_part_runtime, resident_query_runtime,
     service_registration_runtime,
 };
 
@@ -20,6 +20,8 @@ pub struct RegistrationFloor {
     pub module_exports: bool,
     /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
     pub module_identity: bool,
+    /// The file is a content module with default bindings: an older runtime would accept it and not read them.
+    pub module_bindings: bool,
 }
 
 impl RegistrationFloor {
@@ -43,7 +45,12 @@ impl RegistrationFloor {
         } else {
             0
         };
-        registration.max(processor).max(exports)
+        let bindings = if self.module_bindings {
+            module_bindings_runtime()
+        } else {
+            0
+        };
+        registration.max(processor).max(exports).max(bindings)
     }
 }
 

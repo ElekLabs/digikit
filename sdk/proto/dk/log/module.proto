@@ -112,7 +112,8 @@ message ModuleFxRows {
 // the loader refused a content module because its table of actions or of default bindings is damaged (error level, once for the load, before `init` runs): the module's record index + 1,
 // the table (1 `dk_module_actions`, 2 `dk_module_bindings`), the index of the entry that is wrong (0xffffffff: the table as a whole) and why (the `BindingsReason` code of the runtime
 // package: 1 table not whole in the image, 2 count over the limit, 3 stride, 4 string or callback outside the image, 5 kind not a trigger, 6 reserved field set, 7 id repeated or not
-// found, 8 source of a kind that is unknown, 9 another loaded module has the same module id).
+// found, 8 source of a kind that is unknown, 9 another loaded module has the same module id, 10 the module exports
+// `dk_module_key_bindings`, which `dk_module_bindings` replaced: rebuild the module).
 message BindingsRefused {
   option (dk.log_id) = 78;
   uint32 module = 1;

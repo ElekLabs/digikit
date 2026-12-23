@@ -177,3 +177,20 @@ fn a_source_of_a_kind_this_runtime_does_not_know_is_refused_not_half_read() {
         );
     }
 }
+
+#[test]
+fn a_module_built_with_the_old_key_table_is_refused_not_loaded_without_keys() {
+    let image = good();
+    let mut exports = image.without_export("dk_module_bindings");
+    exports.extend(
+        [
+            name_hash("dk_module_key_bindings").to_be_bytes(),
+            BINDINGS.to_be_bytes(),
+        ]
+        .concat(),
+    );
+    assert_eq!(
+        image.parse_with(b"m", &exports),
+        Err(Refusal::of(Table::Bindings, None, Reason::Replaced))
+    );
+}
