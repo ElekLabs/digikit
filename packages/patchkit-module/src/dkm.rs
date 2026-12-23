@@ -595,13 +595,6 @@ fn file_sha(file: &[u8]) -> [u8; 32] {
     h.finalize().into()
 }
 
-fn valid_name(n: &str) -> bool {
-    !n.is_empty()
-        && n.len() < NAME_LEN
-        && n.bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'/'))
-}
-
 /// Pack a ColdFire object. The entry points are the fields of its `dk_module` constant. Every undefined symbol is an import resolved by the
 /// runtime's table at load time; only 32-bit absolute relocations may name one.
 pub fn pack(obj: &Dko, o: &Options) -> Result<Vec<u8>> {
@@ -823,7 +816,7 @@ fn pack_inner(
             obj.arch
         ));
     }
-    if !valid_name(&o.name) {
+    if !dkheader::valid_module_name(o.name.as_bytes()) {
         return Err(err!(
             "module name {:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /",
             o.name
@@ -1365,7 +1358,7 @@ impl Dkm {
         let nl = name_raw.iter().position(|b| *b == 0).unwrap_or(NAME_LEN);
         let name =
             String::from_utf8(name_raw[..nl].to_vec()).map_err(|_| err!("name is not UTF-8"))?;
-        if !valid_name(&name) {
+        if !dkheader::valid_module_name(name.as_bytes()) {
             return Err(err!("bad module name {name:?}"));
         }
         let image_size = get(f, H_IMAGE_SIZE) as usize;
