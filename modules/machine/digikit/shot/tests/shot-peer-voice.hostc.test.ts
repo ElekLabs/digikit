@@ -1,4 +1,4 @@
-// The cases of tests/rig/shot.toml (the one case table of both voices) on the peer voice, src/voice/peer/shot.c, compiled for the host and played by
+// The cases of tests/rig/shot.toml and shot-playback.toml (the one case table of both voices) on the peer voice, src/voice/peer/shot.c, compiled for the host and played by
 // tests/voice-host.c. The SHARC voice runs the same table on the rig (rig.rig.test.ts). The peer voice is mono: the case planes serve as its mono entry (the left plane;
 // the peer store folds stereo to (L + R) / 2 itself) and the output is compared with the left reference tables. Not run here: the cursor and instruction checks (SHARC state words and instruction counts),
 // the right channel, and a case that pokes the SHARC control words of the pool (`ctl`).
@@ -101,7 +101,9 @@ function play(c: RigCase): Trace {
 }
 
 describe('the peer voice runs the case table of the SHARC voice', () => {
-  const cases = loadRigFile(path.join(rigDir, 'shot.toml')).case.filter((c) => !pokesControl(c) && checksOf(c).length > 0);
+  const cases = ['shot.toml', 'shot-playback.toml']
+    .flatMap((f) => loadRigFile(path.join(rigDir, f)).case)
+    .filter((c) => !pokesControl(c) && checksOf(c).length > 0);
   let worst = 0;
   for (const c of cases) {
     it(c.name + (c.device ? ` (${c.device.join(',')})` : ''), () => {
