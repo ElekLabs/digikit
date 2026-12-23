@@ -149,7 +149,7 @@ export function checkObjects(root, mods) {
         const name = s.name;
         if (s.section !== undefined && s.section !== null) {
           const excepted = DUPLICATE_EXCEPTIONS.some(
-            (e) => e.module === m.id && (e.symbols.includes('*') || e.symbols.includes(name)),
+            (e) => e.module === m.id && ['*', name].some((x) => e.symbols.includes(x)),
           );
           if (kind !== 'core' && served.has(name) && !excepted)
             out.push(
