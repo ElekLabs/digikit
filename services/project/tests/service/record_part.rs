@@ -169,7 +169,7 @@ fn the_part_is_asked_before_anything_waits_and_a_repeat_changes_nothing() {
     for _ in 0..5 {
         r.pass();
     }
-    assert!(r.f().store.get(&path(12, b"SONG")).is_none());
+    assert!(!r.f().store.contains_key(&path(12, b"SONG")));
     assert!(r.p.busy(), "the call is due");
     r.settle_with(&mut part);
     let first = r.stored(12, b"SONG");

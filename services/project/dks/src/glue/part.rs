@@ -16,6 +16,9 @@ fn tag_of(tag: u32) -> Option<u8> {
 }
 
 /// `dk_project_part_register` (export of the file): the calling service's part, taken as that service's own callback (`ModuleCallback::capture`).
+///
+/// # Safety
+/// `f` is code of the module that runs now (the caller's own callback); `arg` is passed back to it as it is.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_project_part_register(
     tag: u32,
@@ -36,6 +39,9 @@ pub unsafe extern "C" fn dk_project_part_register(
 }
 
 /// `dk_project_part_unregister` (export of the file).
+///
+/// # Safety
+/// Takes no pointer.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_project_part_unregister(tag: u32) -> i32 {
     let Some(tag) = tag_of(tag) else {
@@ -47,6 +53,9 @@ pub unsafe extern "C" fn dk_project_part_unregister(tag: u32) -> i32 {
 }
 
 /// `dk_project_part_reserve` (export of the file).
+///
+/// # Safety
+/// Takes no pointer.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_project_part_reserve(tag: u32, bytes: u32) -> i32 {
     let Some(tag) = tag_of(tag) else {
@@ -58,6 +67,9 @@ pub unsafe extern "C" fn dk_project_part_reserve(tag: u32, bytes: u32) -> i32 {
 }
 
 /// `dk_project_part_bytes` (export of the file): the count of the part's bytes, and where they are in `*out`.
+///
+/// # Safety
+/// `out` is null or a writable pointer slot (it may be unaligned).
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_project_part_bytes(tag: u32, out: *mut *const u8) -> i32 {
     let Some(tag) = tag_of(tag) else {
@@ -80,6 +92,9 @@ pub unsafe extern "C" fn dk_project_part_bytes(tag: u32, out: *mut *const u8) ->
 }
 
 /// `dk_project_part_splice` (export of the file): the window of the part's bytes after the replacement, in `*out`.
+///
+/// # Safety
+/// `out` is null or a writable pointer slot (it may be unaligned).
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_project_part_splice(
     tag: u32,
