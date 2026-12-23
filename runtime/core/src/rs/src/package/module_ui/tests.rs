@@ -292,6 +292,9 @@ fn workbench_edits_save_the_record_as_a_module_write_does() {
         publish(0);
         let token = instance(0);
         let (_, rev, _) = perform(token, 1, GET, 0, b"");
+        // time has passed since the setup, so the 2 s delay counts from this edit only when the edit starts it
+        settings::DKRT_SET.passes += 5;
+        assert_ne!(settings::DKRT_SET.changed_pass, settings::DKRT_SET.passes);
         let (status, rev, _) = perform(token, 2, PUT, rev, b"ab");
         assert_eq!(status, OK);
         let record = |dirty: u32| {
