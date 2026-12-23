@@ -3,7 +3,7 @@
 // Host tests: apps/desktop/ui/tests/layout/dock.test.ts.
 
 export const DOCK_MIN_PX = 120;
-/** The page above the dock keeps at least this height (the banners above the work area are not part of it). */
+/** The page above the dock keeps at least this height (the notice banners above the shell count in it). */
 export const PAGE_MIN_PX = 280;
 /** Without a saved height the dock opens at this share of the work area. */
 export const DOCK_DEFAULT_SHARE = 1 / 3;

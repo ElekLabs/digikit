@@ -74,7 +74,7 @@ body {
   container-type: inline-size;
   background: radial-gradient(60% 60% at 50% 45%, var(--stage-center), var(--shell-bg));
 }
-/* the width fits the stage (cqw); the height term is the whole work area, the dock included (cqh from .work), so the dock never resizes the device */
+/* the width fits the stage (cqw); the height term is the whole work area, the dock included (cqh from .work), so neither the dock nor a notice banner resizes the device */
 .surface {
   width: min(100cqw, 1200px, calc((100cqh - 2 * var(--stage-pad)) * 215 / 176));
 }
@@ -268,6 +268,13 @@ body {
 }
 
 /* sidebar and content: the pages next to each other, the sidebar collapsible */
+/* the page above the dock: the notice banners and the shell; the page floor (min-height, set on it) counts the banners, and the device's height term (cqh from .work) does not */
+.page-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .shell {
   flex: 1;
   min-height: 0;
