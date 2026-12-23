@@ -95,6 +95,8 @@ Memory: no growth. Card: three files instead of two; each should be smaller than
 - **#1220 changes until it merges.** Its merged version is read again before PR 1.
 - **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before PR 3, the one that moves files.
 
+- **Known fault, fixed after the moves in a PR of its own:** with a step key held, a turn locks the step, but a press on the same knob (and the sample pick it opens) changes the track's own value. Two sessions reported it (2026-12-24). `HeldKeys` in `controls/` gets the one rule for both, `slots` and the parameter setter ask it. It changes behaviour, so Em sees it first.
+
 ## 8. Not in this step
 
 The builder and the pages (both with the parameter table), new machine features, and any analog track on the Syntakt.
