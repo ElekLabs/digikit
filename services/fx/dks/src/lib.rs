@@ -13,6 +13,8 @@ mod gen_exports;
 pub mod exports;
 pub use exports as builder;
 pub mod glyph;
+#[rustfmt::skip]
+mod gen_hooks;
 mod hooks;
 pub mod ui;
 
@@ -21,17 +23,7 @@ dkrt_svc_rt::service!(
     "fx",
     &KINDS_FX,
     parts = [Records, Dsp, Tick, Describe, Reentry],
-    hooks = [
-        ("cf.page.hook.page_desc", hooks::fxp_acc),
-        ("cf.page.hook.tab_label_test", hooks::fxp_label),
-        ("cf.page.hook.filter_graph_test", hooks::fxp_graph),
-        ("cf.page.hook.fx_view_list.load", hooks::fxp_list),
-        ("cf.page.hook.fx_array.load", hooks::fxp_load),
-        ("cf.page.hook.fx_array.save", hooks::fxp_save),
-        ("cf.page.hook.fx_array.init_exit", hooks::fxp_init),
-        ("cf.page.hook.fx_key_list.load", hooks::fxp_keylist),
-        ("cf.page.hook.sound_load_exit", hooks::fxp_sound),
-    ],
+    hooks = [..gen_hooks::HOOKS],
     fills = [],
     patches = [("cf.page.hook.fx_param_set.knob", 4, glyph::knob_word)],
     exports = gen_exports::exports()

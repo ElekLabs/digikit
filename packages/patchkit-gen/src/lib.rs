@@ -8,6 +8,7 @@ extern crate patchkit_firmware;
 pub mod budget_cli;
 pub mod chaingen;
 pub mod devgen;
+pub mod hookgen;
 pub mod modgen;
 mod peer_wire;
 #[cfg(not(target_arch = "wasm32"))]

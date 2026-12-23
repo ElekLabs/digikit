@@ -400,7 +400,11 @@ fn the_provider_form_without_exports_declares_the_hooks_and_fills_with_their_fil
     let before = [0, 1, 2].map(|i| stubs::COUNTS[i].load(SeqCst));
     assert_eq!(exportless::init(0x1234 as *mut u8), 0);
     let after = [0, 1, 2].map(|i| stubs::COUNTS[i].load(SeqCst));
-    assert_eq!(after[0] - before[0], 2, "hooks as declared: a filter is the packer's (the device mask of the table), not the file's");
+    assert_eq!(
+        after[0] - before[0],
+        2,
+        "hooks as declared: a filter is the packer's (the device mask of the table), not the file's"
+    );
     assert_eq!(after[1] - before[1], 1, "fills as declared");
     assert_eq!(after[2] - before[2], 0, "no export table");
 }
@@ -661,4 +665,60 @@ fn the_state_part_exports_and_imports_through_the_owner() {
     unsafe { handle.state_import(core, Some((3, &[5]))) };
     unsafe { handle.state_export(core, &mut out) };
     assert_eq!(out, [0]);
+}
+
+/// A file whose hooks are rows (`hooks = [..ROWS]`): every row is declared, whatever its need; `patchkit` resolves the need at pack time.
+mod rows {
+    use crate::{HookRow, Need};
+    use dkrt_abi::provider::{Provider, Status};
+
+    pub struct S;
+    impl Provider<crate::ImportCore> for S {
+        fn start_in(
+            _: &crate::ImportCore,
+            slot: &mut core::mem::MaybeUninit<S>,
+        ) -> Result<(), Status> {
+            slot.write(S);
+            Ok(())
+        }
+    }
+    pub extern "C" fn always() {}
+    pub extern "C" fn dn2_only() {}
+    pub extern "C" fn maybe() {}
+    pub const ROWS: &[HookRow] = &[
+        HookRow {
+            name: "cf.t.hook.always",
+            entry: always,
+            need: Need::Always,
+        },
+        HookRow {
+            name: "cf.t.hook.dn2_only",
+            entry: dn2_only,
+            need: Need::Devices(&["dn2"]),
+        },
+        HookRow {
+            name: "cf.t.hook.maybe",
+            entry: maybe,
+            need: Need::Optional,
+        },
+    ];
+    crate::service!(S, "rows", &[], parts = [], hooks = [..ROWS], fills = []);
+    pub unsafe fn declare() -> i32 {
+        dkrt_test_support::address_map::AddressMap::new()
+            .with_addresses(|| dk_svc_declare(core::ptr::null_mut()))
+    }
+}
+
+#[test]
+fn rows_declare_every_hook_with_the_hash_of_its_name() {
+    use core::sync::atomic::Ordering::SeqCst;
+    let _serial = serial();
+    let before = stubs::COUNTS[0].load(SeqCst);
+    assert_eq!(unsafe { rows::declare() }, 0);
+    assert_eq!(stubs::COUNTS[0].load(SeqCst) - before, 3);
+    let words = hook_words::<3>(rows::ROWS);
+    assert_eq!(words[0].0, name_hash("cf.t.hook.always"));
+    assert_eq!(words[2].0, name_hash("cf.t.hook.maybe"));
+    assert_eq!(rows::ROWS[1].need, Need::Devices(&["dn2"]));
+    assert_eq!(rows::ROWS[2].need, Need::Optional);
 }

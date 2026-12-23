@@ -58,6 +58,20 @@ macro_rules! service {
     ($svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),* $(,)?], hooks = [$($hook:tt)*], fills = [$($fill:tt)*], patches = [$($patch:tt)*], exports = $exports:expr, tick = $tick:path $(,)?) => {
         $crate::service!(@provider $svc, $name, $kinds, parts = [$($part),*], hooks = [$($hook)*], fills = [$($fill)*], patches = [$($patch)*], exports = $exports, tick = Some($tick as $crate::TickFn));
     };
+    // the hooks as rows: `hooks = [..gen_hooks::HOOKS]` (`HOOKS: &[HookRow]`, written by `patchkit gen`)
+    (@provider $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
+     hooks = [.. $rows:path],
+     fills = [$(($slot:literal, $fill:path $(, $flk:ident $(= $flv:literal)?)?)),* $(,)?],
+     patches = [$(($pname:literal, $plen:literal, $pfn:path $(, $pk:ident $(= $pv:literal)?)?)),* $(,)?],
+     exports = $exports:expr, tick = $tick:expr) => {
+        // a const, so that the words are made at compile time like a literal list
+        const DK_SVC_HOOK_WORDS: [(u32, *const u8); $rows.len()] = $crate::hook_words::<{ $rows.len() }>($rows);
+        $crate::service!(@provider_rows $svc, $name, $kinds, parts = [$($part),*],
+            hooks = (DK_SVC_HOOK_WORDS),
+            fills = [$(($slot, $fill $(, $flk $(= $flv)?)?)),*],
+            patches = [$(($pname, $plen, $pfn $(, $pk $(= $pv)?)?)),*],
+            exports = $exports, tick = $tick);
+    };
     (@provider $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
      hooks = [$(($site:literal, $entry:path $(, $fk:ident $(= $fv:literal)?)?)),* $(,)?],
      fills = [$(($slot:literal, $fill:path $(, $flk:ident $(= $flv:literal)?)?)),* $(,)?],
@@ -67,6 +81,17 @@ macro_rules! service {
         $($crate::service!(@filter hook $($fk $(= $fv)?)?);)*
         $($crate::service!(@filter fill $($flk $(= $flv)?)?);)*
         $($crate::service!(@filter patch $($pk $(= $pv)?)?);)*
+        $crate::service!(@provider_rows $svc, $name, $kinds, parts = [$($part),*],
+            hooks = ($crate::service!(@hooks $(($site, $entry)),*)),
+            fills = [$(($slot, $fill)),*],
+            patches = [$(($pname, $plen, $pfn)),*],
+            exports = $exports, tick = $tick);
+    };
+    (@provider_rows $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
+     hooks = ($hooks:expr),
+     fills = [$(($slot:literal, $fill:path)),* $(,)?],
+     patches = [$(($pname:literal, $plen:literal, $pfn:path)),* $(,)?],
+     exports = $exports:expr, tick = $tick:expr) => {
         const DK_SVC_KINDS: &[(u32, u32)] = $kinds;
         const DK_SVC_PARTS_ADOPTED: &[&str] = &[$(stringify!($part)),*];
         const _: () = assert!(
@@ -122,7 +147,7 @@ macro_rules! service {
                 &DK_SVC_ROW,
                 DK_SVC_OWNER.instance() as *mut u8,
                 dk_svc_init as *const () as *const u8,
-                &$crate::service!(@hooks $(($site, $entry)),*),
+                &$hooks,
                 &$crate::service!(@hooks $(($slot, $fill)),*),
                 &$exports,
             );
