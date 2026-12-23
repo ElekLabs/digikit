@@ -22,6 +22,12 @@
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256}.rs",
+    "runtime/core/abi/src/playhead.rs",
+    "runtime/core/abi/src/playhead/selection.rs",
+    "runtime/core/abi/src/playhead/refusals.rs",
+    "runtime/core/src/rs/src/package/playhead.rs",
+    "runtime/core/src/rs/src/package/viewport.rs",
+    "runtime/core/src/rs/src/package/viewport/tests.rs",
     "runtime/core/sdk/Cargo.toml",
     "runtime/core/sdk/src/{command,key_pair,key_range,module_owner,result_text,sel,sel_tail,sticky,time}.rs",
     "runtime/core/sdk/src/time/**",
@@ -105,7 +111,7 @@
         "runtime/core/svc-rt/**",
         "runtime/core/abi/src/provider.rs",
         "runtime/core/abi/src/provider/**",
-        "runtime/core/abi/src/{service,service_table,record_mask,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir}.rs",
+        "runtime/core/abi/src/{service,service_table,record_mask,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir,ui_task}.rs",
         "runtime/core/abi/src/site_frame/**",
         "runtime/core/abi/src/host_dir/**",
         "runtime/core/abi/src/service_table/**",
@@ -182,10 +188,10 @@
     },
     "boot": {
       "globs": [
-        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,peer_events,dlog,module_call,fault,tick,report,selection,module_entries}.rs",
+        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,peer_events,dlog,module_call,fault,tick,report,selection,module_entries,restart,restart_note}.rs",
         "runtime/core/src/rs/src/{boot,module_entries}/**",
         "runtime/core/src/rs/src/selection/**",
-        "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health}/**",
+        "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health,restart,restart_note}/**",
         "runtime/core/src/rs/src/package/{boot_idx,boot_steps}.rs",
         "runtime/core/lifecycle/**",
         "runtime/core/tables/**",
@@ -233,7 +239,7 @@
     },
     "usb": {
       "globs": [
-        "runtime/core/src/rs/src/{transport,worker,admin_cmds}.rs",
+        "runtime/core/src/rs/src/{transport,worker,worker/executor,admin_cmds}.rs",
         "runtime/core/src/rs/src/resident/{transport,worker}.rs",
         "runtime/core/src/rs/src/package/resident/{transport,worker}.rs",
         "runtime/core/include/dkrt_sdhc.h"

@@ -714,6 +714,23 @@ fn a_flagged_canvas_page_alone_is_an_incomplete_v2_pair_that_the_registry_refuse
 }
 
 #[test]
+fn the_playhead_flag_rides_with_the_wide_flag_and_the_record_check_takes_it() {
+    let mut b = analog();
+    let m = &mut b.machines[0] as *mut CMachine as *mut u8;
+    let g = b.machine_add_page(m, c(b"W\0"), c(b"S\0"));
+    b.page_canvas(g, 2 | 4, 0x1400, 0x1500, 0);
+    b.page_bind_local(g, 0, 0);
+    let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
+    let n = buf.len() - 0x98;
+    assert_eq!(kind(&buf, n), KIND_NATIVE_PAGE_V2);
+    assert_eq!(
+        (rd(&buf, n + 8 + 40), rd(&buf, n + 8 + 44)),
+        (1, 6),
+        "page 1, wide and playhead flags"
+    );
+}
+
+#[test]
 fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refused() {
     let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"A\0"), c(b"A\0"));
@@ -1479,5 +1496,64 @@ fn a_range_wider_than_the_stored_word_is_refused_at_commit() {
         let h = b.page_add_param(page, c(b"Wide\0"), c(b"W\0"), 0);
         b.param_range(h, min, max);
         assert_eq!(b.err, E_FORMAT, "{min:#x} .. {max:#x}");
+    }
+}
+
+/// A bound between two parameters of one machine is declared once on both, reaches `apply` in file order, and a call that breaks the rules is an error kept for the commit and
+/// changes nothing.
+#[test]
+fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_the_commit() {
+    let mut b = Box::new(pools_build());
+    let m = b.add_machine(0, c(b"A\0"), c(b"A\0"));
+    let p = b.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+    let start = b.page_add_param(p, c(b"S\0"), c(b"S\0"), 0);
+    let end = b.page_add_param(p, c(b"E\0"), c(b"E\0"), 127);
+    let other = b.page_add_param(p, c(b"O\0"), c(b"O\0"), 0);
+    b.param_bound(start, end, 16);
+    assert_eq!(b.err, 0);
+    let k = keys(&[KEY], (1, 2, 0));
+    let (_, _, plan) = lowered(&b, &DT2, &k, 0x1000);
+    let args = apply_args(&b, &DT2, &plan);
+    assert_eq!(
+        (args.bound[0], args.bound[1], args.bound[2]),
+        ((2, 16), (0, 0), (0, 0))
+    );
+    // a second bound on a bound parameter, one parameter against itself
+    for (a, z, gap) in [(start, other, 16), (other, other, 16), (end, other, 16)] {
+        let mut x = Box::new(pools_build());
+        let m = x.add_machine(0, c(b"A\0"), c(b"A\0"));
+        let p = x.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+        let s = x.page_add_param(p, c(b"S\0"), c(b"S\0"), 0);
+        let e = x.page_add_param(p, c(b"E\0"), c(b"E\0"), 0);
+        let o = x.page_add_param(p, c(b"O\0"), c(b"O\0"), 0);
+        x.param_bound(s, e, 16);
+        let pick = |h| {
+            if h == start {
+                s
+            } else if h == end {
+                e
+            } else {
+                o
+            }
+        };
+        x.param_bound(pick(a), pick(z), gap);
+        assert_eq!(x.err, E_FORMAT);
+    }
+    // a gap that is 0 or past a byte, the lower parameter declared after the upper one
+    for (gap, swap) in [(0, false), (256, false), (16, true)] {
+        let mut y = Box::new(pools_build());
+        let m = y.add_machine(0, c(b"A\0"), c(b"A\0"));
+        let p = y.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+        let (s, e) = (
+            y.page_add_param(p, c(b"S\0"), c(b"S\0"), 0),
+            y.page_add_param(p, c(b"E\0"), c(b"E\0"), 0),
+        );
+        if swap {
+            y.param_bound(e, s, gap);
+        } else {
+            y.param_bound(s, e, gap);
+        }
+        assert_eq!(y.err, E_FORMAT, "gap {gap}, swapped {swap}");
+        assert_eq!(y.params[0].bound, 0, "a refused call changes nothing");
     }
 }

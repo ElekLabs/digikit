@@ -85,7 +85,7 @@
 // [adapter.peer_audio]
 #define PA_DYN_TYPE_LAST 71
 // peer wire (packages/patchkit-gen/src/peer_wire.rs)
-#define PA_WIRE_VERSION 1146110217
+#define PA_WIRE_VERSION 1146110218
 // peer wire (packages/patchkit-gen/src/peer_wire.rs)
 #define PA_CHUNK_FRAMES 224
 // peer wire (packages/patchkit-gen/src/peer_wire.rs)
