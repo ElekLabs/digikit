@@ -146,7 +146,12 @@ macro_rules! service {
         /// What `init` does before the declarations: make the instance (`Provider::start_in`) and keep it in `DK_SVC_OWNER`. `E_LOADED` when there is one.
         pub fn dk_svc_start() -> Result<*mut u8, i32> {
             DK_SVC_OWNER
-                .start(|slot| <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::start_in(&$crate::ImportCore, slot))
+                .start(|slot| {
+                    // the instance is built in the file's static cell: its fields have device addresses before `start_in` converts any (the host's map places the cell; on the device
+                    // this is no code)
+                    let _ = $crate::dkrt_abi::dev_addr::DevAddr::of_static(slot.as_ptr());
+                    <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::start_in(&$crate::ImportCore, slot)
+                })
                 .map(|instance| instance as *mut u8)
         }
 

@@ -249,7 +249,9 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
             let (user, service) = (id(0), id(PROVIDER_BASE));
             (*core::ptr::addr_of_mut!(GONE)).clear();
             assert_eq!(
-                crate::api::dkrt_unload_observer_add(observer as *const () as usize),
+                crate::api::dkrt_unload_observer_add(crate::test_lock::code_word(
+                    observer as *const ()
+                )),
                 dkrt_sdk::OK
             );
             let report = pm.boot(&[user]).unwrap();
@@ -261,7 +263,7 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
             );
 
             let ctx_of =
-                |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]) as usize;
+                |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]).addr();
             assert_eq!(
                 crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL)),
                 PROVIDER_BASE as i32,
@@ -288,7 +290,9 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
                 "{}: the observer heard the module, then the service",
                 dev.name
             );
-            crate::api::dkrt_unload_observer_remove(observer as *const () as usize);
+            crate::api::dkrt_unload_observer_remove(crate::test_lock::code_word(
+                observer as *const (),
+            ));
             assert_eq!(
                 crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL)),
                 dkrt_sdk::E_CONTRACT,
@@ -321,7 +325,7 @@ fn a_service_call_that_checks_its_caller_works_from_a_callback_that_runs_as_its_
             let (user, service) = (id(0), id(PROVIDER_BASE));
             pm.boot(&[user]).unwrap();
             let ctx_of =
-                |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]) as usize;
+                |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]).addr();
             let (m, svc) = (
                 crate::api::dkrt_ctx_owner(ctx_of(0)) as u32,
                 crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL)) as u32,

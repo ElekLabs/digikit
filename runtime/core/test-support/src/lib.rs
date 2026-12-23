@@ -3,6 +3,7 @@
 //! `FakeCore` implements `CoreApi` (interface C) and records the calls a service makes. Its link is the real queue (`dkrt-link`) over a model of
 //! `core/dsp-link`. It lives in a crate of its own, below the services and the runtime, so a service crate tests against it without naming the runtime.
 extern crate std;
+pub mod address_map;
 #[cfg(feature = "canvas-driver")]
 pub mod canvas_driver;
 pub mod contract;
@@ -19,6 +20,7 @@ mod storage;
 mod subject;
 use core::cell::{Cell, RefCell};
 use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ModuleFn};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
@@ -165,6 +167,11 @@ struct FakeJob {
 /// A core that records what services ask of it. Its link is the real queue over a model of `core/dsp-link` (`link::fake::FakeLink`): the tests read the
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
+    // the guard shares `addresses` and is bound to this thread (`!Send`, so is the core); fields drop in order, so the guard goes first
+    _space: Option<dkrt_abi::dev_addr::SpaceGuard<'static>>,
+    /// The device addresses of this core's host memory and code: the space `DevAddr` converts through while this core lives (see [`FakeCore::within`]). A fresh core starts empty, so
+    /// the same placing order gives the same addresses.
+    addresses: std::rc::Rc<address_map::AddressMap>,
     /// The firmware words written so far, by address.
     pub mem: mem_rows::Memory,
     pub calls: RefCell<Vec<ServiceCall>>,
@@ -226,7 +233,7 @@ pub struct FakeCore {
     /// The callbacks `CoreApi::call_module` was asked to run, in order: (owner, the function's address, the argument's address, index).
     pub module_calls: RefCell<Vec<(u8, usize, usize, u32)>>,
     /// The module code is not code of this process (a test's image holds addresses of a 32-bit machine): `call_module` records the call in `module_calls` and runs nothing.
-    pub module_code_is_fake: Cell<bool>,
+    module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
     generations: RefCell<Vec<u16>>,
     /// The store files `CoreApi::store_find` searches, by path.
@@ -390,11 +397,42 @@ impl FakeCore {
         core
     }
 
+    /// The module code of this core's test is at `range`, addresses of a 32-bit machine: `CoreApi::call_module` records the call in `module_calls` and runs nothing, and a
+    /// callback at such an address can be made and listed.
+    pub fn fake_module_code(&self, range: core::ops::Range<u32>) {
+        self.addresses.fake_code(range);
+        self.module_code_is_fake.set(true);
+    }
+
+    /// The device addresses of this core's memory and code.
+    pub fn addresses(&self) -> &address_map::AddressMap {
+        &self.addresses
+    }
+
+    /// The object `x` has device addresses in this core (a service state a test keeps on the host, not started through a driver): `DevAddr::of_ptr` of any part of it answers. The
+    /// object stays where it is while the core lives.
+    pub fn place<T>(&self, x: &mut T) -> DevAddr {
+        DevAddr::new(
+            self.addresses
+                .place(x as *mut T as *mut u8, core::mem::size_of::<T>()),
+        )
+    }
+
+    /// Run `body` with this core's addresses as the space of `DevAddr`: a test with several live cores calls into the service of one of them inside it. The newest core answers
+    /// outside any `within`.
+    pub fn within<R>(&self, body: impl FnOnce() -> R) -> R {
+        self.addresses.with_addresses(body)
+    }
+
     pub fn new() -> Self {
         // zero is every state's valid initial value (the real objects are zeroed statics)
         let dsp: &'static mut DspState = Box::leak(Box::new(unsafe { core::mem::zeroed() }));
         let mem: mem_rows::Memory = Default::default();
+        let addresses = std::rc::Rc::new(address_map::AddressMap::new());
+        let space = addresses.install_shared();
         FakeCore {
+            _space: Some(space),
+            addresses,
             mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
             source: Cell::new(0),
@@ -908,7 +946,7 @@ impl CoreApi for FakeCore {
         self.rec(ServiceCall::CallModule { owner, index });
         self.module_calls
             .borrow_mut()
-            .push((owner, f as usize, arg as usize, index));
+            .push((owner, (f as *const ()).addr(), arg.addr(), index));
         if self.module_code_is_fake.get() {
             return dkrt_sdk::OK;
         }

@@ -9,6 +9,7 @@ use dkrt_test_support::{FakeCore, ServiceCall};
 fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
     let mut s: std::boxed::Box<FxpState> = unsafe { std::boxed::Box::new(core::mem::zeroed()) };
     let mut core = FakeCore::new();
+    core.place(&mut *s);
     core.set_dynfx(0, 0);
     // the parameter table of the firmware, as a fake: rows of 0x40 bytes at 0x1000, the mirror index in the second word
     let mut t = std::vec![0; 110];
@@ -66,6 +67,7 @@ fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
 fn a_failure_part_way_through_an_effects_knob_rows_leaves_none_leased_and_a_retry_works() {
     let mut s: std::boxed::Box<FxpState> = unsafe { std::boxed::Box::new(core::mem::zeroed()) };
     let mut core = FakeCore::new();
+    core.place(&mut *s);
     core.set_dynfx(0, 0);
     let mut t = std::vec![0; 110];
     t[dkrt_svc_rows::rows_info::w::P_TABLE] = 0x1000;
@@ -114,6 +116,7 @@ fn the_layout_the_device_tests_read_is_unchanged() {
 fn a_fast_turn_sends_the_last_value_and_the_dsp_value_follows_the_confirmation() {
     let mut s: std::boxed::Box<FxpState> = unsafe { std::boxed::Box::new(core::mem::zeroed()) };
     let mut core = FakeCore::new();
+    core.place(&mut *s);
     core.set_dynfx(0, 0);
     unsafe {
         s.min[2][1] = 0f32.to_bits();

@@ -2,6 +2,7 @@
 //! and the state they fill is the owner's (`Builder`, reached through the file's cell). The calls that `patchkit gen` would write as thin wrappers cannot reach the owner, so these are
 //! written by hand (`gen_exports.rs` checks their types). With no owner (before `init` made it or after `fini`) a call that opens a handle returns null, and the setters do nothing: a call outside the service's life
 //! is as one outside `init`.
+use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_rt::ImportCore;
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
@@ -58,7 +59,7 @@ pub unsafe extern "C" fn dk_fx_param_set_glyph(prm: *mut u8, glyph: *const u8) {
     crate::DK_SVC_OWNER.with(|owner| {
         owner
             .builder()
-            .param_glyph(&ImportCore, prm, glyph as usize as u32)
+            .param_glyph(&ImportCore, prm, DevAddr::of_abi_addr(glyph).get())
     });
 }
 

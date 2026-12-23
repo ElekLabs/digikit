@@ -174,7 +174,7 @@ pub unsafe fn check(row: &ProviderRow, extent: Range<usize>) -> Result<CheckedRo
             .is_some_and(|end| at >= extent.start && end <= extent.end)
     };
     if row.abi != PROVIDER_ABI
-        || !inside(row as *const ProviderRow as usize, size_of::<ProviderRow>())
+        || !inside((row as *const ProviderRow).addr(), size_of::<ProviderRow>())
     {
         return Err(E_FORMAT);
     }

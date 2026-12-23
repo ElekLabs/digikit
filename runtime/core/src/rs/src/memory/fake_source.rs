@@ -2,8 +2,8 @@
 //! address.
 
 use super::source::{Block, MemorySource, Span};
-use crate::fake_platform::address_map::AddressMap;
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_test_support::address_map::AddressMap;
 use std::boxed::Box;
 use std::vec::Vec;
 

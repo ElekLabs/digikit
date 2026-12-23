@@ -17,10 +17,11 @@
 //! copied into the settings key `dk/fault` (`store_fault`), which stays until a newer fault replaces it; the ABOUT page reads that key.
 use crate::dlog;
 use crate::module_entries::ModuleEntries;
-use dkrt_sdk::fault::Hang;
 use crate::{platform::st, platform::PLATFORM};
-use dkrt_abi::platform::Platform;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::platform::Platform;
+use dkrt_sdk::fault::Hang;
 use dkrt_sdk::store::crc32_of;
 use dkrt_sdk::*;
 
@@ -76,8 +77,20 @@ fn rec() -> *mut u32 {
 
 /// What `at_boot` found, kept for `dkrt_diag`, the proofs and the boot code.
 #[no_mangle]
-pub static mut DKRT_CRASH: CrashSeen =
-    CrashSeen { found: 0, pc: 0, vec: 0, module: u32::MAX, stable: 0, ram_kept: 0, installed: 0, bad: 0, hang: 0, saved: 0, panic: 0, tail: 0 };
+pub static mut DKRT_CRASH: CrashSeen = CrashSeen {
+    found: 0,
+    pc: 0,
+    vec: 0,
+    module: u32::MAX,
+    stable: 0,
+    ram_kept: 0,
+    installed: 0,
+    bad: 0,
+    hang: 0,
+    saved: 0,
+    panic: 0,
+    tail: 0,
+};
 
 #[repr(C)]
 pub struct CrashSeen {
@@ -171,7 +184,9 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
     write_volatile(r.add(W_FRAME0), w0);
     write_volatile(r.add(W_FAULTS), 1);
     // the interrupted stack pointer: the frame, 8 bytes, and the alignment padding the CPU recorded in the format
-    let a7 = (frame as u32).wrapping_add(8).wrapping_add(fmt.wrapping_sub(4) & 3);
+    let a7 = (frame as u32)
+        .wrapping_add(8)
+        .wrapping_add(fmt.wrapping_sub(4) & 3);
     write_volatile(r.add(W_A7), a7);
     // registers: d0, d1, a0, a1 below the frame (the default handler's movem), d2-d7, a2-a6 from the hook
     let mut i = 0;
@@ -212,7 +227,10 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
             write_volatile(r.add(W_MODULE), m as u32);
             i = 0;
             while i < 4 {
-                write_volatile(r.add(W_NAME + i), dlog::word_of(md.name.as_ptr(), 4 * i, 32));
+                write_volatile(
+                    r.add(W_NAME + i),
+                    dlog::word_of(md.name.as_ptr(), 4 * i, 32),
+                );
                 i += 1;
             }
             write_short_name(r, &md.name);
@@ -240,7 +258,14 @@ unsafe fn copy_stack(r: *mut u32, a7: u32) {
     while i < STACK_WORDS {
         let at = a7.wrapping_add(4 * i as u32);
         let ok = a7 & 3 == 0 && a7 >= ddr.ddr_base && at < ddr.ddr_base + ddr.ddr_bytes - 4;
-        write_volatile(r.add(W_STACK + i), if ok { read_volatile(at as usize as *const u32) } else { 0 });
+        write_volatile(
+            r.add(W_STACK + i),
+            if ok {
+                read_volatile(at as usize as *const u32)
+            } else {
+                0
+            },
+        );
         i += 1;
     }
 }
@@ -333,7 +358,7 @@ fn panic_at(vec: u32, pc: u32) -> ! {
         write_volatile(r.add(W_VEC), vec);
         write_volatile(r.add(W_PC), pc);
         let mark = 0u32;
-        let a7 = core::hint::black_box(addr_of!(mark)) as usize as u32;
+        let a7 = DevAddr::of_static(core::hint::black_box(addr_of!(mark))).get();
         write_volatile(r.add(W_A7), a7);
         copy_stack(r, a7);
         let mut k = 0;
@@ -366,7 +391,10 @@ pub unsafe fn write_hang(h: &Hang) -> ! {
             write_volatile(r.add(W_MODULE), h.module as u32);
             i = 0;
             while i < 4 {
-                write_volatile(r.add(W_NAME + i), dlog::word_of(md.name.as_ptr(), 4 * i, 32));
+                write_volatile(
+                    r.add(W_NAME + i),
+                    dlog::word_of(md.name.as_ptr(), 4 * i, 32),
+                );
                 i += 1;
             }
             write_short_name(r, &md.name);
@@ -403,7 +431,10 @@ unsafe fn write_tail(r: *mut u32) {
         if dkrt_sdk::fault::tail_keeps(kind, flags) {
             let mut k = 0;
             while k < 8 {
-                write_volatile(r.add(W_TAIL + 8 * n + k), dkrt_abi::mem::rd32(b.as_ptr().add(4 * k)));
+                write_volatile(
+                    r.add(W_TAIL + 8 * n + k),
+                    dkrt_abi::mem::rd32(b.as_ptr().add(4 * k)),
+                );
                 k += 1;
             }
             n += 1;
@@ -459,8 +490,22 @@ pub unsafe fn at_boot() -> bool {
         f.id = v[W_HID];
         f.step = v[W_HSTEP];
         f.at = v[W_HLAST];
-        dlog::ev(logk::FAULT_FOUND, e, [kind | f.site << 8 | f.stage << 16, f.id, f.step, f.at, module_idx]);
-        dlog::ev(logk::CRASH_MOD, e, [module_idx, 0, v[W_NAME], v[W_NAME + 1], v[W_NAME + 2]]);
+        dlog::ev(
+            logk::FAULT_FOUND,
+            e,
+            [
+                kind | f.site << 8 | f.stage << 16,
+                f.id,
+                f.step,
+                f.at,
+                module_idx,
+            ],
+        );
+        dlog::ev(
+            logk::CRASH_MOD,
+            e,
+            [module_idx, 0, v[W_NAME], v[W_NAME + 1], v[W_NAME + 2]],
+        );
         log_detail(&v);
         c.saved = store_fault(&f);
         return true;
@@ -479,9 +524,27 @@ pub unsafe fn at_boot() -> bool {
     c.vec = v[W_VEC] & 0xff;
     c.module = v[W_MODULE];
     c.stable = v[W_STABLE];
-    dlog::ev(logk::CRASH_FOUND, e, [v[W_PC], v[W_VEC], v[W_SR], v[W_A7], v[W_TIME]]);
-    dlog::ev(logk::CRASH_MOD, e, [v[W_MODULE], v[W_PHASE] | v[W_STABLE] << 16, v[W_NAME], v[W_NAME + 1], v[W_NAME + 2]]);
-    dlog::ev(logk::CRASH_MOD, e, [0x100, v[W_FRAME0], v[W_FAULTS], v[W_NAME + 3], 0]);
+    dlog::ev(
+        logk::CRASH_FOUND,
+        e,
+        [v[W_PC], v[W_VEC], v[W_SR], v[W_A7], v[W_TIME]],
+    );
+    dlog::ev(
+        logk::CRASH_MOD,
+        e,
+        [
+            v[W_MODULE],
+            v[W_PHASE] | v[W_STABLE] << 16,
+            v[W_NAME],
+            v[W_NAME + 1],
+            v[W_NAME + 2],
+        ],
+    );
+    dlog::ev(
+        logk::CRASH_MOD,
+        e,
+        [0x100, v[W_FRAME0], v[W_FAULTS], v[W_NAME + 3], 0],
+    );
     dlog::ev(logk::FAULT_FOUND, e, [kind, 0, 0, f.at, module_idx]);
     log_detail(&v);
     c.saved = store_fault(&f);
@@ -500,13 +563,33 @@ unsafe fn log_detail(v: &[u32; REC_WORDS]) {
     let mut k = 0;
     if kind == dkrt_sdk::fault::KIND_DSP {
         while k < dkrt_sdk::fault::DIAG_WORDS {
-            dlog::ev(logk::DSP_DIAG, e, [(dkrt_sdk::fault::DIAG_WORDS as u32) << 8 | (k / 4) as u32, v[W_HDIAG + k], v[W_HDIAG + k + 1], v[W_HDIAG + k + 2], v[W_HDIAG + k + 3]]);
+            dlog::ev(
+                logk::DSP_DIAG,
+                e,
+                [
+                    (dkrt_sdk::fault::DIAG_WORDS as u32) << 8 | (k / 4) as u32,
+                    v[W_HDIAG + k],
+                    v[W_HDIAG + k + 1],
+                    v[W_HDIAG + k + 2],
+                    v[W_HDIAG + k + 3],
+                ],
+            );
             k += 4;
         }
     } else {
         if kind != dkrt_sdk::fault::KIND_PANIC {
             while k < 16 {
-                dlog::ev(logk::CRASH_REG, e, [k as u32, v[W_REGS + k], v[W_REGS + k + 1], v[W_REGS + k + 2], v[W_REGS + k + 3]]);
+                dlog::ev(
+                    logk::CRASH_REG,
+                    e,
+                    [
+                        k as u32,
+                        v[W_REGS + k],
+                        v[W_REGS + k + 1],
+                        v[W_REGS + k + 2],
+                        v[W_REGS + k + 3],
+                    ],
+                );
                 k += 4;
             }
         }
@@ -527,7 +610,17 @@ unsafe fn log_stack(v: &[u32; REC_WORDS]) {
     let e = logk::F_ERROR;
     let mut k = 0;
     while k < STACK_WORDS {
-        dlog::ev(logk::CRASH_STACK, e, [k as u32, v[W_STACK + k], v[W_STACK + k + 1], v[W_STACK + k + 2], v[W_STACK + k + 3]]);
+        dlog::ev(
+            logk::CRASH_STACK,
+            e,
+            [
+                k as u32,
+                v[W_STACK + k],
+                v[W_STACK + k + 1],
+                v[W_STACK + k + 2],
+                v[W_STACK + k + 3],
+            ],
+        );
         k += 4;
     }
 }
@@ -540,7 +633,11 @@ unsafe fn log_tail(v: &[u32; REC_WORDS]) {
     while t > 0 {
         t -= 1;
         let b = W_TAIL + 8 * t;
-        dlog::ev(logk::CRASH_TAIL, e, [v[b], v[b + 1], v[b + 2], v[b + 3], v[b + 4]]);
+        dlog::ev(
+            logk::CRASH_TAIL,
+            e,
+            [v[b], v[b + 1], v[b + 2], v[b + 3], v[b + 4]],
+        );
         dlog::ev(logk::CRASH_TAIL, e, [v[b], v[b + 5], v[b + 6], v[b + 7], 1]);
     }
 }
@@ -562,7 +659,11 @@ pub unsafe fn keep_probe() {
     let gen = read_volatile(p.add(1));
     let kept = magic == PROBE_MAGIC && read_volatile(p.add(2)) == !gen;
     c.ram_kept = kept as u32;
-    dlog::ev(logk::RAM_KEEP, dlog::INFO, [kept as u32, if kept { gen } else { 0 }, 0, 0, 0]);
+    dlog::ev(
+        logk::RAM_KEEP,
+        dlog::INFO,
+        [kept as u32, if kept { gen } else { 0 }, 0, 0, 0],
+    );
     let ngen = if kept { gen.wrapping_add(1) } else { 1 };
     write_volatile(p, PROBE_MAGIC);
     write_volatile(p.add(1), ngen);

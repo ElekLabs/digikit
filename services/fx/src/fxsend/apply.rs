@@ -4,6 +4,7 @@ use super::*;
 use crate::dsp as fxdsp;
 use crate::fxpage;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::{cstr_len, iw};
 use dkrt_sdk::{logk, E_PLAN_FIT, OK};
@@ -123,8 +124,8 @@ unsafe fn apply_row<C: CoreApi>(core: &C, k: usize, owner: u8, tab: *const u8) -
         let rows = dkrt_svc_rows::rows_info(core);
         let (class, name, short) = (
             iw(inf, w::TPL_PERCENT),
-            s.name[c].as_ptr() as u32,
-            s.short[c].as_ptr() as u32,
+            DevAddr::of_static(&s.name[c]).get(),
+            DevAddr::of_static(&s.short[c]).get(),
         );
         // the table row (with the registry row of core/rows as its second column, published last), leased to the module whose effect it is
         let row = dkrt_svc_rows::lower_send_param_row(
