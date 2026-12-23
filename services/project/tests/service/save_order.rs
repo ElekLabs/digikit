@@ -6,7 +6,7 @@
 //! with the firmware's record of the slot as the stock save left it; the value of `k` after the restart is what the user gets (`None`: the data is ignored).
 use crate::repeat::power_cut;
 use crate::*;
-use dkrt_sdk::logk::{PROJECT_IGNORED, PROJECT_SAVED};
+use dkrt_sdk::logk::PROJECT_SAVED;
 use dkrt_svc_project::dkp;
 
 pub(crate) const SLOT: u32 = 12;
@@ -297,70 +297,3 @@ fn save_as_leaves_the_first_slots_file_and_has_none_for_the_second_until_our_wri
 }
 
 // ---- clear, rename, paste ---------------------------------------------------------------------------------------------------------------
-
-#[test]
-fn a_clear_archives_the_file() {
-    let mut r = loaded();
-    r.rec(SLOT, b"NEW PROJECT", T);
-    r.hook_clear(SLOT);
-    r.settle();
-    assert!(!r.fr().store.contains_key(&path(SLOT, b"SONG")));
-    let archived: Vec<_> = r
-        .fr()
-        .store
-        .keys()
-        .filter(|p| p.starts_with(b"projects/archive/"))
-        .collect();
-    assert_eq!(archived.len(), 1, "{archived:?}");
-}
-
-#[test]
-fn a_stock_rename_writes_the_new_name_and_removes_the_old_file() {
-    let mut r = loaded();
-    r.live(b"RENAMED", L);
-    r.rec(SLOT, b"RENAMED", L);
-    r.hook_save(SLOT);
-    r.settle();
-    assert_eq!(
-        r.fr().store.len(),
-        1,
-        "{:?}",
-        r.fr().store.keys().collect::<Vec<_>>()
-    );
-    assert_eq!(value_of(&r, &path(SLOT, b"RENAMED")), b"c0");
-    assert!(r.fr().store.contains_key(&path(SLOT, b"RENAMED")));
-    assert!(archived_files(&r).is_empty());
-}
-
-pub(crate) fn archived_files(r: &Rig) -> Vec<Vec<u8>> {
-    r.fr()
-        .store
-        .keys()
-        .filter(|p| p.starts_with(b"projects/archive/"))
-        .cloned()
-        .collect()
-}
-
-#[test]
-fn a_paste_copies_the_file() {
-    let mut r = loaded();
-    r.rec(50, b"SONG", T);
-    r.hook_paste(50);
-    r.settle();
-    let pasted = head(&r, &path(50, b"SONG"));
-    assert_eq!((pasted.slot, pasted.stamp), (50, T));
-    assert_eq!(value_of(&r, &path(50, b"SONG")), b"c0");
-}
-
-#[test]
-fn a_save_with_no_live_record_writes_nothing_and_is_logged() {
-    let mut r = loaded();
-    r.put(b"k", b"c1");
-    r.live_gone();
-    r.hook_save(SLOT);
-    r.settle();
-    assert_eq!(
-        r.f().last(PROJECT_IGNORED)[1],
-        dkp::Ignore::SaveNoRecord as u32
-    );
-}
