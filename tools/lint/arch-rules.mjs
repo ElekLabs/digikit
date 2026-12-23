@@ -63,6 +63,8 @@ export const astGrepCases = (only = []) => {
       .split('\n')
       .filter((l) => l.startsWith('{'))
       .map((l) => JSON.parse(l))
+      // an `ast-grep-ignore` of a rule of another config (tools/lint/rules) is no rule of this one: its owner reports it when unused
+      .filter((m) => m.ruleId !== 'unused-suppression')
       .map((m) => ({ key: `${m.file}: ${m.ruleId}`, line: m.range.start.line + 1, message: m.message })),
   );
 };
