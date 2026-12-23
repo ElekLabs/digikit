@@ -165,7 +165,7 @@ impl Build {
     }
 
     /// # Safety
-    /// `name` and `short` are null or point to NUL-terminated texts readable for their whole length.
+    /// `name` and `short` are null or point to texts readable up to their NUL or the field length, whichever comes first.
     pub unsafe fn add_fx(
         &mut self,
         gate: &Gate,
@@ -195,7 +195,7 @@ impl Build {
     }
 
     /// # Safety
-    /// `f` is only compared; `name` and `short` are null or point to NUL-terminated texts readable for their whole length.
+    /// `f` is only compared; `name` and `short` are null or point to texts readable up to their NUL or the field length, whichever comes first.
     pub unsafe fn fx_add_page(
         &mut self,
         gate: &Gate,
@@ -236,7 +236,7 @@ impl Build {
     /// `dk_fx_page_add_param`. A handle of another service (a machine's page) is an effect parameter on a machine page: refused.
     ///
     /// # Safety
-    /// `p` is only compared; `name` and `short` are null or point to NUL-terminated texts readable for their whole length.
+    /// `p` is only compared; `name` and `short` are null or point to texts readable up to their NUL or the field length, whichever comes first.
     #[allow(clippy::too_many_arguments)]
     pub unsafe fn page_add_fx_param(
         &mut self,
