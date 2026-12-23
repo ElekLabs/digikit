@@ -62,5 +62,13 @@ fn main() {
     }
     println!("cargo:rerun-if-changed={}", dir.display());
     println!("cargo:rerun-if-changed={}", root.join("include").display());
+    // the chooser screen is a module's own source (sdk/src/chooser/screen.c), built as a unit of its own: the chooser stories drive it through the view pool's callbacks
+    let screen = root.join("src/chooser/screen.c");
+    println!("cargo:rerun-if-changed={}", screen.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        root.join("src/chooser/screen.h").display()
+    );
+    build.file(&screen);
     build.compile("dkstories_c");
 }

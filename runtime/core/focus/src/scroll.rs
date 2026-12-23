@@ -43,30 +43,33 @@ pub unsafe fn add_scroll<H: Host>(host: &H, focus: *mut FocusState) -> i32 {
     }
 }
 
-/// `dk_focus_scroll_show`: the page has `count` rows, from its first row. Safe to repeat.
+/// `dk_focus_scroll_set`: the page has `count` rows and the screen holds `fit` of them; the first row stays, kept valid. Called by the page's draw on every frame (package-internal: it is not an import).
 ///
 /// # Safety
 /// `focus` is null (refused) or valid for the call.
-pub unsafe fn scroll_show<H: Host>(host: &H, focus: *mut FocusState, component: i32, count: u32) {
+pub unsafe fn scroll_set<H: Host>(
+    host: &H,
+    focus: *mut FocusState,
+    component: i32,
+    count: u32,
+    fit: u32,
+) {
     if let Some(scroll) = scroll_component(host, focus, component) {
-        let fit = scroll.fit();
-        scroll.set_content(count as usize, fit);
+        scroll.set_content(count as usize, fit as usize);
+    }
+}
+
+/// `dk_focus_scroll_to_top`: the page goes back to its first row. Safe to repeat.
+///
+/// # Safety
+/// `focus` is null (refused) or valid for the call.
+pub unsafe fn scroll_to_top<H: Host>(host: &H, focus: *mut FocusState, component: i32) {
+    if let Some(scroll) = scroll_component(host, focus, component) {
         scroll.to_top();
     }
 }
 
-/// `dk_focus_scroll_shown`: the rows the draw's box holds; the page keeps its first row, kept valid.
-///
-/// # Safety
-/// `focus` is null (refused) or valid for the call.
-pub unsafe fn scroll_shown<H: Host>(host: &H, focus: *mut FocusState, component: i32, rows: u32) {
-    if let Some(scroll) = scroll_component(host, focus, component) {
-        let count = scroll.count();
-        scroll.set_content(count, rows as usize);
-    }
-}
-
-/// `dk_focus_scroll_top`: the first row of the page, 0 for a refused call.
+/// `dk_focus_scroll_top`: the first row of the page, 0 for a refused call (package-internal: read by the page's draw).
 ///
 /// # Safety
 /// `focus` is null (refused) or valid for the call.

@@ -11,4 +11,6 @@
 #include "src/title_bar.c"
 #include "src/column_row.c"
 #include "src/side_panel.c"
+#include "src/focus_panel.c"
+#include "src/scroll_page.c"
 #include "src/search_bar.c"

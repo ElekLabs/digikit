@@ -125,22 +125,6 @@ macro_rules! c_api {
             $crate::add_scroll(&$host, focus)
         }
         $(#[$attr])*
-        pub unsafe extern "C" fn dk_focus_scroll_show(
-            focus: *mut $crate::FocusState,
-            component: i32,
-            count: u32,
-        ) {
-            $crate::scroll_show(&$host, focus, component, count)
-        }
-        $(#[$attr])*
-        pub unsafe extern "C" fn dk_focus_scroll_shown(
-            focus: *mut $crate::FocusState,
-            component: i32,
-            rows: u32,
-        ) {
-            $crate::scroll_shown(&$host, focus, component, rows)
-        }
-        $(#[$attr])*
         pub unsafe extern "C" fn dk_focus_scroll_top(
             focus: *mut $crate::FocusState,
             component: i32,
@@ -159,6 +143,22 @@ macro_rules! c_api {
             focus: *mut $crate::FocusState,
         ) -> i32 {
             $crate::focused(&$host, focus)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_scroll_set(
+            focus: *mut $crate::FocusState,
+            component: i32,
+            count: u32,
+            fit: u32,
+        ) {
+            $crate::scroll_set(&$host, focus, component, count, fit)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_scroll_to_top(
+            focus: *mut $crate::FocusState,
+            component: i32,
+        ) {
+            $crate::scroll_to_top(&$host, focus, component)
         }
     };
 }

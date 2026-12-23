@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 207] = [
+pub const IMPORT_NAMES: [&str; 203] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -235,24 +235,20 @@ pub const IMPORT_NAMES: [&str; 207] = [
     "dk_search_bar_advance",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
-    "dk_focus_list_top",
-    "dk_focus_list_shown",
     "dk_focus_add_panel",
     "dk_focus_panel_show",
-    "dk_focus_panel_shown",
-    "dk_focus_panel_selected",
-    "dk_focus_panel_top",
     "dk_focus_add_scroll",
-    "dk_focus_scroll_show",
-    "dk_focus_scroll_shown",
-    "dk_focus_scroll_top",
     "dk_focus_set",
     "dk_focus_focused",
     "dk_focus_list_draw_plain",
+    "dk_focus_scroll_to_top",
+    "dk_focus_panel_draw",
+    "dk_focus_scroll_page_draw",
+    "dk_scroll_page_draw",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 109] = [
+pub const BUILTIN_NAMES: [&str; 105] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -348,20 +344,16 @@ pub const BUILTIN_NAMES: [&str; 109] = [
     "dk_search_bar_advance",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
-    "dk_focus_list_top",
-    "dk_focus_list_shown",
     "dk_focus_add_panel",
     "dk_focus_panel_show",
-    "dk_focus_panel_shown",
-    "dk_focus_panel_selected",
-    "dk_focus_panel_top",
     "dk_focus_add_scroll",
-    "dk_focus_scroll_show",
-    "dk_focus_scroll_shown",
-    "dk_focus_scroll_top",
     "dk_focus_set",
     "dk_focus_focused",
     "dk_focus_list_draw_plain",
+    "dk_focus_scroll_to_top",
+    "dk_focus_panel_draw",
+    "dk_focus_scroll_page_draw",
+    "dk_scroll_page_draw",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.

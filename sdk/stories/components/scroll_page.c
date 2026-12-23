@@ -1,0 +1,70 @@
+/* Stories of the text page (<dk/ui/components/scroll_page.h>): a read-only page that the scroll component of a focus moves, the text wrapped by the width of its box. */
+#include <dk/ui/ui.h>
+#include "../stories.h"
+
+static const char page_text[] =
+    "SAMPLE 2\nKICK808\nDRUMS/KICKS/KICK808.WAV\nSTEREO 48000 HZ\n57600 FRAMES\n"
+    "LENGTH 1.2s\nSTATE READY\nA LONG LINE OF TEXT THAT HAS TO BREAK AT A SPACE\n";
+
+/* the page of a focus, as a module builds it: the keys through dk_focus_route, the draw reads the page's first row. `downs` DOWN presses (the first with FUNC held when `func`) */
+static void page_frame(const dk_canvas *c, uint32_t downs, uint32_t func)
+{
+    static union {
+        dk_focus focus;
+        uint8_t block[1024];
+    } slot;
+    dk_focus *focus = &slot.focus;
+    dk_focus_sources sources = dk_focus_sources_make(0, 0);
+    dk_sub_canvas title = dk_layout_inset(c, 0, 0, 0, (int32_t)c->height - 7),
+                  box = dk_layout_inset(c, 0, 8, 0, 0);
+    dk_input_event down = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_DOWN, .flags = DK_INPUT_FLAG_DOWN};
+    dk_route out;
+    dk_component page;
+    dk_focus_init_sized(focus, 0, sizeof slot);
+    page = dk_focus_add_scroll(focus);
+    dk_focus_scroll_page_draw(&box.canvas, focus, page, page_text);
+    for (uint32_t i = 0; i < downs; i++) {
+        down.flags = DK_INPUT_FLAG_DOWN | (i == 0 && func ? DK_INPUT_FLAG_FUNC : 0);
+        dk_focus_route(focus, &down, &sources, &out);
+    }
+    dk_focus_scroll_page_draw(&box.canvas, focus, page, page_text);
+    dk_title_bar_draw(&title.canvas, "INFO", 0);
+}
+
+static void scroll_page_showcase(const dk_canvas *c)
+{
+    page_frame(c, 0, 0);
+}
+static void scroll_page_one_down(const dk_canvas *c)
+{
+    page_frame(c, 1, 0);
+}
+/* FUNC and DOWN: a page of the rows the box holds */
+static void scroll_page_func_down(const dk_canvas *c)
+{
+    page_frame(c, 1, 1);
+}
+/* many DOWN presses: the page rests with its last row at the bottom */
+static void scroll_page_end(const dk_canvas *c)
+{
+    page_frame(c, 40, 0);
+}
+
+static const dk_story scroll_page_stories[] = {
+    {"scroll-page-showcase", scroll_page_showcase, 0,
+     "an INFO page taller than the screen: the lines wrapped by the box's width, the first rows, the scroll bar at the right edge",
+     DK_STORY_SCREEN},
+    {"scroll-page-one-down", scroll_page_one_down, 0,
+     "one DOWN through dk_focus_route: the page moved by a row", DK_STORY_SCREEN},
+    {"scroll-page-func-down", scroll_page_func_down, 0,
+     "FUNC and DOWN: the page moved by the rows the box holds", DK_STORY_SCREEN},
+    {"scroll-page-end", scroll_page_end, 0,
+     "DOWN pressed past the end: the page rests with its last row at the bottom", DK_STORY_SCREEN},
+};
+
+const dk_story *dk_stories_components_scroll_page(unsigned *count)
+{
+    *count = (unsigned)(sizeof scroll_page_stories / sizeof scroll_page_stories[0]);
+    return scroll_page_stories;
+}

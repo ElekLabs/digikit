@@ -291,7 +291,7 @@ static uint32_t browser_count(void *arg)
 static void text_cell(dk_chooser_cell *out, const char *name)
 {
     out->left[0] = out->right[0] = 0;
-    out->mark = out->current = 0;
+    out->current = 0;
     dk_text_trunc(out->name, name, DK_CHOOSER_NAME - 1);
 }
 
@@ -311,7 +311,6 @@ static void browser_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell
             dk_text_utoa(num, (uint32_t)(g_err < 0 ? -g_err : g_err));
             dk_text_cat(text, sizeof text, "LIST ERROR -", num);
             text_cell(c, text);
-            c->mark = DK_CHOOSER_MARK_ERROR;
         } else if (g_n == 0 && i == 1) {
             text_cell(c, "NO SAMPLES HERE");
         } else if (i <= (uint32_t)g_n) {
@@ -320,7 +319,6 @@ static void browser_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell
                 char text[DK_CHOOSER_NAME + 2];
                 dk_text_cat(text, sizeof text, "> ", r->name);
                 text_cell(c, text);
-                c->mark = DK_CHOOSER_MARK_FOLDER;
             } else {
                 text_cell(c, r->name);
                 if (r->size)

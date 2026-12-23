@@ -6,6 +6,18 @@
 #include <string.h>
 
 void test_set_now(uint32_t blocks);
+/* the package-internal verbs (the draws of the package call them; they are no imports): runtime/apps/ui-components/src/ui_components.h */
+uint32_t dk_focus_panel_top(dk_focus *focus, dk_component panel);
+uint32_t dk_focus_panel_selected(dk_focus *focus, dk_component panel);
+void dk_focus_panel_shown(dk_focus *focus, dk_component panel, uint32_t rows);
+uint32_t dk_focus_scroll_top(dk_focus *focus, dk_component scroll);
+void dk_focus_scroll_set(dk_focus *focus, dk_component scroll, uint32_t count, uint32_t fit);
+/* the package-internal verbs (the draws of the package call them; they are no imports): runtime/apps/ui-components/src/ui_components.h */
+uint32_t dk_focus_panel_top(dk_focus *focus, dk_component panel);
+uint32_t dk_focus_panel_selected(dk_focus *focus, dk_component panel);
+void dk_focus_panel_shown(dk_focus *focus, dk_component panel, uint32_t rows);
+uint32_t dk_focus_scroll_top(dk_focus *focus, dk_component scroll);
+void dk_focus_scroll_set(dk_focus *focus, dk_component scroll, uint32_t count, uint32_t fit);
 uint32_t test_refused(void);
 uint32_t test_chord_pushes(void);
 uint32_t test_last_chord_count(void);
@@ -265,13 +277,12 @@ int focus_c_panel_run(void)
     CHECK(10, out.action == DK_FOCUS_PANEL_LEAVE);
     dk_focus_set(focus, list);
     /* the page: 10 rows, a screen of 4; NO on a tap asks to go back */
-    dk_focus_scroll_show(focus, info, 10);
-    dk_focus_scroll_shown(focus, info, 4);
+    dk_focus_scroll_set(focus, info, 10, 4);
     dk_focus_set(focus, info);
     dk_focus_route(focus, &down, &src, &out);
     CHECK(11, out.kind == DK_COMPONENT_SCROLL && out.action == DK_FOCUS_SCROLL_MOVED &&
                   dk_focus_scroll_top(focus, info) == 1);
-    dk_focus_scroll_show(focus, info, 10);
+    dk_focus_scroll_to_top(focus, info);
     CHECK(12, dk_focus_scroll_top(focus, info) == 0);
     dk_focus_route(focus, &no_down, &src, &out);
     dk_focus_route(focus, &no_tap, &src, &out);

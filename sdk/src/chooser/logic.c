@@ -189,7 +189,6 @@ void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
     out->left[3] = 0;
     out->name[0] = 0;
     out->right[0] = 0;
-    out->mark = DK_CHOOSER_MARK_NONE;
     out->current = current ? 1 : 0;
     if (status == DK_SAMPLE_UNUSED) {
         cell_copy(out->name, sizeof out->name, "-");
@@ -200,13 +199,10 @@ void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
         char tail[20];
         dk_sample_pool_err_tail(tail, status);
         cell_copy(out->right, sizeof out->right, tail);
-        out->mark = DK_CHOOSER_MARK_ERROR;
     } else if (status == DK_SAMPLE_QUEUED) {
         cell_copy(out->right, sizeof out->right, "QUEUED");
-        out->mark = DK_CHOOSER_MARK_LOADING;
     } else if (status == DK_SAMPLE_LOADING) {
         cell_copy(out->right, sizeof out->right, "LOADING...");
-        out->mark = DK_CHOOSER_MARK_LOADING;
     } else if (status == DK_SAMPLE_READY) {
         dk_text_secs(secs, state->frames, state->rate);
         tn = dk_text_append(out->right, sizeof out->right, tn, state->channels == 2 ? "S " : "M ");

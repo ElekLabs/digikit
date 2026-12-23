@@ -6,10 +6,20 @@
 #include <dk/platform/input_event.h>
 #include <dk/ui/ui.h>
 
-enum { ROWS_PITCH = 8, INFO_ROWS = 32, TITLE_ROWS = 8, TITLE_TEXT = 32, FOLDER_TEXT = 40 };
+enum { TITLE_ROWS = 8, TITLE_TEXT = 32, FOLDER_TEXT = 40 };
+
+/* The room of one focus. The state is the Rust `Focus`, which is larger on a 64-bit host than on the device (focus.h): a host build (the stories) gives it more room. */
+#if __STDC_HOSTED__
+enum { FOCUS_ROOM = 1024 };
+#else
+enum { FOCUS_ROOM = sizeof(dk_focus) };
+#endif
 
 typedef struct level {
-    dk_focus focus;
+    union {
+        dk_focus focus;
+        uint8_t room[FOCUS_ROOM];
+    };
     dk_component list, panel, info;
     const dk_chooser_rows *rows;
     const dk_chooser_events *events;
@@ -31,9 +41,6 @@ static struct {
     const char *panel_ptr[DK_CHOOSER_PANEL_ROWS];
     uint32_t panel_n;
     char info_text[DK_CHOOSER_INFO_TEXT]; /* the lines, each ended by '\n' */
-    uint16_t info_from[INFO_ROWS], info_len[INFO_ROWS];
-    uint32_t info_rows;
-    int32_t info_wrapped;
 } S;
 
 static void copy_text(char *to, uint32_t cap, const char *from)
@@ -53,7 +60,7 @@ static void row_item(void *arg, uint32_t index, dk_browser_item *out)
     const level *lv = (const level *)arg;
     dk_chooser_cell *cell = &S.cell;
     cell->left[0] = cell->name[0] = cell->right[0] = 0;
-    cell->mark = cell->current = 0;
+    cell->current = 0;
     lv->rows->cells(lv->rows->arg, index, 1, cell);
     *out = dk_browser_item_make(cell->left[0] ? cell->left : 0, cell->name,
                                 cell->right[0] ? cell->right : 0, 0, 0);
@@ -85,78 +92,12 @@ static void apply_pending(level *lv)
     lv->has_pending = 0;
 }
 
-/* The text of the INFO page wrapped by the width of its box: at a space or after a '/', else where the text stops fitting. Done at the first draw after `set_info`, when the canvas is known. */
-static void info_wrap(const dk_canvas *c, int32_t room)
-{
-    const char *t = S.info_text;
-    uint32_t pos = 0;
-    S.info_rows = 0;
-    while (t[pos] && S.info_rows < INFO_ROWS) {
-        uint32_t end = pos, len = 0, cut;
-        char probe[48];
-        while (t[end] && t[end] != '\n' && len + 1 < sizeof probe) {
-            probe[len] = t[end];
-            probe[len + 1] = 0;
-            if (c->text_width && c->text_width(c, probe) > room && len > 0)
-                break;
-            len++;
-            end++;
-        }
-        cut = len;
-        if (t[end] &&
-            t[end] !=
-                '\n') { /* the rest does not fit: break at the last space or after the last '/' */
-            for (uint32_t i = len; i > 0; i--)
-                if (t[pos + i] == ' ' || t[pos + i - 1] == '/') {
-                    cut = i;
-                    break;
-                }
-        }
-        S.info_from[S.info_rows] = (uint16_t)pos;
-        S.info_len[S.info_rows++] = (uint16_t)cut;
-        pos += cut;
-        while (t[pos] == ' ')
-            pos++;
-        if (t[pos] == '\n')
-            pos++;
-    }
-    S.info_wrapped = 1;
-}
-
 static void draw_info(const dk_canvas *c, level *lv)
 {
     dk_sub_canvas title = dk_layout_inset(c, 0, 0, 0, (int32_t)c->height - 7),
-                  box = dk_layout_inset(c, 0, TITLE_ROWS, 0, 0), area, bar;
-    uint32_t fit = box.canvas.height / ROWS_PITCH, top;
+                  box = dk_layout_inset(c, 0, TITLE_ROWS, 0, 0);
     dk_title_bar_draw(&title.canvas, "INFO", 0);
-    dk_layout_list_area_w(&box.canvas, 5, &area, &bar);
-    if (!S.info_wrapped) {
-        info_wrap(c, (int32_t)area.canvas.width - 2);
-        dk_focus_scroll_show(&lv->focus, lv->info, S.info_rows);
-    }
-    dk_focus_scroll_shown(&lv->focus, lv->info, fit);
-    top = dk_focus_scroll_top(&lv->focus, lv->info);
-    for (uint32_t k = 0; k < fit && top + k < S.info_rows; k++) {
-        char text[48];
-        dk_sub_canvas row = dk_canvas_sub(&area.canvas, 0, (int32_t)k * ROWS_PITCH,
-                                          (int32_t)area.canvas.width, ROWS_PITCH);
-        dk_column_spec spec = {DK_COLUMN_FLEX, 0, 0};
-        dk_column_cell cell;
-        dk_column_row_view view;
-        uint32_t n = S.info_len[top + k];
-        for (uint32_t i = 0; i < n && i + 1 < sizeof text; i++)
-            text[i] = S.info_text[S.info_from[top + k] + i];
-        text[n < sizeof text ? n : sizeof text - 1] = 0;
-        cell.text = text;
-        cell.align = DK_ALIGN_LEFT;
-        view.glyph = 0;
-        view.count = 1;
-        view.spec = &spec;
-        view.cell = &cell;
-        dk_column_row_draw(&row.canvas, &view, 0, 0, 0);
-    }
-    if (S.info_rows > fit)
-        dk_scrollbar_draw(&bar.canvas, top, fit, S.info_rows, 0);
+    dk_focus_scroll_page_draw(&box.canvas, &lv->focus, lv->info, S.info_text);
 }
 
 static void draw(void *arg, const dk_canvas *c)
@@ -185,14 +126,8 @@ static void draw(void *arg, const dk_canvas *c)
         dk_focus_list_draw(&list.canvas, &lv->focus, lv->list, &rows, 0);
     }
     if (focused == lv->panel) {
-        dk_side_panel_view pv = {DK_PANEL_SIDE_RIGHT,
-                                 1,
-                                 S.panel_ptr,
-                                 S.panel_n,
-                                 0,
-                                 dk_focus_panel_top(&lv->focus, lv->panel),
-                                 dk_focus_panel_selected(&lv->focus, lv->panel)};
-        dk_focus_panel_shown(&lv->focus, lv->panel, dk_side_panel_draw(&list.canvas, &pv, 0));
+        dk_focus_panel_draw(&list.canvas, &lv->focus, lv->panel, DK_PANEL_SIDE_RIGHT, S.panel_ptr,
+                            S.panel_n, 0);
     }
 }
 
@@ -287,7 +222,7 @@ int32_t dk_chooser_screen_open(dk_ui *ui, const char *title)
         return DK_E_NOMEM;
     for (int32_t i = 0; i < DK_CHOOSER_LEVELS; i++) {
         level *lv = &S.lv[i];
-        dk_focus_init(&lv->focus, S.view);
+        dk_focus_init_sized(&lv->focus, S.view, (uint32_t)sizeof lv->room);
         lv->list = dk_focus_add_list(&lv->focus);
         lv->panel = dk_focus_add_panel(&lv->focus, 1);
         lv->info = dk_focus_add_scroll(&lv->focus);
@@ -297,7 +232,6 @@ int32_t dk_chooser_screen_open(dk_ui *ui, const char *title)
     }
     S.shown = DK_CHOOSER_LEVEL_SLOTS;
     S.panel_n = 0;
-    S.info_wrapped = 1;
     S.folder[0] = 0;
     return DK_OK;
 }
@@ -386,8 +320,6 @@ void dk_chooser_screen_set_info(const char *const *lines, uint32_t n)
             S.info_text[used++] = '\n'; /* a line ends with '\n' */
     }
     S.info_text[used] = 0;
-    S.info_wrapped = 0;
-    S.info_rows = 0;
-    dk_focus_scroll_show(&lv->focus, lv->info, 0);
+    dk_focus_scroll_to_top(&lv->focus, lv->info);
     dk_focus_set(&lv->focus, lv->info);
 }

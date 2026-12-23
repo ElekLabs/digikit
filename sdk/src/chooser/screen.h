@@ -79,6 +79,6 @@ void dk_chooser_screen_select(int32_t level, uint32_t row);
 uint32_t dk_chooser_screen_selected(int32_t level);
 /* The rows of the side panel for the row of the cursor: `n` texts (at most DK_CHOOSER_PANEL_ROWS, each cut to DK_CHOOSER_PANEL_TEXT - 1), copied; the panel opens with the cursor on the first. n 0 opens nothing. */
 void dk_chooser_screen_set_panel(const char *const *texts, uint32_t n);
-/* Opens the INFO page with `n` lines of text (copied, at most DK_CHOOSER_INFO_TEXT - 1 characters in all; the page wraps them by width at its first draw). NO closes the page. */
+/* Opens the INFO page with `n` lines of text (copied, at most DK_CHOOSER_INFO_TEXT - 1 characters in all; the page component wraps them by width). NO closes the page. */
 void dk_chooser_screen_set_info(const char *const *lines, uint32_t n);
 #endif

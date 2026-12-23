@@ -12,6 +12,7 @@ const dk_story *dk_stories_components_contracts(unsigned *count)
         dk_stories_components_param_page_contract,
         dk_stories_components_param_row_contract,
         dk_stories_components_route_contract,
+        dk_stories_components_scroll_page_contract,
         dk_stories_components_scroll_text_contract,
         dk_stories_components_column_row_contract,
         dk_stories_components_scrollbar_contract,

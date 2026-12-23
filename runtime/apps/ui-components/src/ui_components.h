@@ -19,8 +19,13 @@ void dk_ui_style_refused(const char *what, uint32_t value);
 /** The rows the box of a list holds, which the focus keeps for the page of a FUNC move: called by the list's draw on every frame (package-internal: it is not an import of a module). */
 void dk_focus_list_shown(dk_focus *focus, dk_component list, uint32_t rows);
 
-/** The rows the box of a panel holds are reported through the module's import; the list's window start is read here (package-internal: the plain list draw). */
+/** The window start of a list, the cursor and the window of a panel and the page of a scroll component: read and reported by the draws of the package (package-internal: not imports of a module). */
 uint32_t dk_focus_list_top(dk_focus *focus, dk_component list);
+uint32_t dk_focus_panel_top(dk_focus *focus, dk_component panel);
+uint32_t dk_focus_panel_selected(dk_focus *focus, dk_component panel);
+void dk_focus_panel_shown(dk_focus *focus, dk_component panel, uint32_t rows);
+uint32_t dk_focus_scroll_top(dk_focus *focus, dk_component scroll);
+void dk_focus_scroll_set(dk_focus *focus, dk_component scroll, uint32_t count, uint32_t fit);
 
 /** Row `i` of a resolved view into `out`, whichever source it has (the row function, or the array at its stride); `out` is zeroed first (package-internal). */
 void dk_browser_list_item(const dk_browser_view *view, uint32_t i, dk_browser_item *out);

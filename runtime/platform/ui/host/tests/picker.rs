@@ -80,7 +80,6 @@ struct Cell {
     left: [c_char; 4],
     name: [c_char; 48],
     right: [c_char; 16],
-    mark: u8,
     current: u8,
 }
 #[repr(C)]
@@ -91,11 +90,8 @@ struct PoolState {
     rate: u32,
     channels: u32,
 }
-const MARK_NONE: u8 = 0;
-const MARK_LOADING: u8 = 1;
-const MARK_ERROR: u8 = 2;
 
-/// The cell of pool entry `index` in a state, as (left, name, right, mark, current).
+/// The cell of pool entry `index` in a state, as (left, name, right, current).
 fn cell_of(
     index: i32,
     current: bool,
@@ -104,7 +100,7 @@ fn cell_of(
     frames: u32,
     rate: u32,
     channels: u32,
-) -> (String, String, String, u8, u8) {
+) -> (String, String, String, u8) {
     let name = c(name);
     let state = PoolState {
         status,
@@ -117,7 +113,6 @@ fn cell_of(
         left: [0; 4],
         name: [0; 48],
         right: [0; 16],
-        mark: 9,
         current: 9,
     };
     unsafe { dk_sample_pool_cell(&mut out, index, current as i32, &state) };
@@ -131,7 +126,6 @@ fn cell_of(
         text(&out.left),
         text(&out.name),
         text(&out.right),
-        out.mark,
         out.current,
     )
 }
@@ -361,37 +355,34 @@ fn the_error_tails_and_info_texts_of_every_code() {
             info
         );
         assert!(tail.len() <= 14);
-        // the cell reads the same table: the error tail in the right column, the mark ERROR, the name kept
-        let (_, name, right, mark, _) = cell_of(4, false, code, "LOOP", 0, 0, 0);
-        assert_eq!(
-            (name.as_str(), right.as_str(), mark),
-            ("LOOP", tail, MARK_ERROR)
-        );
+        // the cell reads the same table: the error tail in the right column, the name kept
+        let (_, name, right, _) = cell_of(4, false, code, "LOOP", 0, 0, 0);
+        assert_eq!((name.as_str(), right.as_str()), ("LOOP", tail));
     }
 }
 
-/// One case per state: the pool index, the SMP value, the state, and the cell the screen gets (left, name, right, mark, current).
+/// One case per state: the pool index, the SMP value, the state, and the cell the screen gets (left, name, right, current).
 #[test]
 fn the_cell_of_a_pool_entry_per_state() {
     #[rustfmt::skip]
     let cases = [
-        // (index, current, status, name, frames, rate, ch) -> (left, name, right, mark, current)
-        ((0, false, 0, "", 0, 0, 0), ("00", "-", "", MARK_NONE, 0)),
-        ((15, true, 0, "", 0, 0, 0), ("15>", "-", "", MARK_NONE, 1)),
-        ((1, false, QUEUED, "X", 0, 0, 0), ("01", "X", "QUEUED", MARK_LOADING, 0)),
-        ((2, false, LOADING, "LOOP", 0, 0, 0), ("02", "LOOP", "LOADING...", MARK_LOADING, 0)),
-        ((3, true, LOADING, "LOOP", 0, 0, 0), ("03>", "LOOP", "LOADING...", MARK_LOADING, 1)),
-        ((0, false, READY, "KICK808", 57600, 48000, 2), ("00", "KICK808", "S 1.2s", MARK_NONE, 0)),
-        ((1, true, READY, "SNARE_A", 19200, 48000, 1), ("01>", "SNARE_A", "M 0.4s", MARK_NONE, 1)),
-        ((4, false, E_POOL, "BIGONE", 0, 0, 0), ("04", "BIGONE", "!POOL FULL", MARK_ERROR, 0)),
-        ((5, true, E_TOO_BIG, "HUGE", 0, 0, 0), ("05>", "HUGE", "!TOO BIG", MARK_ERROR, 1)),
-        ((9, false, E_CONTRACT, "", 0, 0, 0), ("09", "", "NO SAMPLE POOL", MARK_ERROR, 0)),
+        // (index, current, status, name, frames, rate, ch) -> (left, name, right, current)
+        ((0, false, 0, "", 0, 0, 0), ("00", "-", "", 0)),
+        ((15, true, 0, "", 0, 0, 0), ("15>", "-", "", 1)),
+        ((1, false, QUEUED, "X", 0, 0, 0), ("01", "X", "QUEUED", 0)),
+        ((2, false, LOADING, "LOOP", 0, 0, 0), ("02", "LOOP", "LOADING...", 0)),
+        ((3, true, LOADING, "LOOP", 0, 0, 0), ("03>", "LOOP", "LOADING...", 1)),
+        ((0, false, READY, "KICK808", 57600, 48000, 2), ("00", "KICK808", "S 1.2s", 0)),
+        ((1, true, READY, "SNARE_A", 19200, 48000, 1), ("01>", "SNARE_A", "M 0.4s", 1)),
+        ((4, false, E_POOL, "BIGONE", 0, 0, 0), ("04", "BIGONE", "!POOL FULL", 0)),
+        ((5, true, E_TOO_BIG, "HUGE", 0, 0, 0), ("05>", "HUGE", "!TOO BIG", 1)),
+        ((9, false, E_CONTRACT, "", 0, 0, 0), ("09", "", "NO SAMPLE POOL", 0)),
     ];
-    for ((index, current, status, name, frames, rate, ch), (left, nm, right, mark, cur)) in cases {
+    for ((index, current, status, name, frames, rate, ch), (left, nm, right, cur)) in cases {
         let got = cell_of(index, current, status, name, frames, rate, ch);
         assert_eq!(
             got,
-            (left.into(), nm.into(), right.into(), mark, cur),
+            (left.into(), nm.into(), right.into(), cur),
             "entry {index} in status {status}"
         );
     }
@@ -400,9 +391,9 @@ fn the_cell_of_a_pool_entry_per_state() {
 #[test]
 fn a_name_is_cut_to_the_cell_and_never_to_the_screen() {
     let long = "N".repeat(60);
-    let (_, name, _, _, _) = cell_of(0, false, READY, &long, 100, 48000, 1);
+    let (_, name, _, _) = cell_of(0, false, READY, &long, 100, 48000, 1);
     assert_eq!(name.len(), 47, "the cell holds 47 characters and a NUL");
-    let (_, name, _, _, _) = cell_of(0, false, READY, "KICK_LONG_NAME_FINAL", 100, 48000, 2);
+    let (_, name, _, _) = cell_of(0, false, READY, "KICK_LONG_NAME_FINAL", 100, 48000, 2);
     assert_eq!(
         name, "KICK_LONG_NAME_FINAL",
         "the column layout cuts it, not the cell"
