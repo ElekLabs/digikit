@@ -11,6 +11,7 @@ use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::shape::SAMPLES;
 use dkrt_svc_lfo::waves::{ROW_BYTES, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
+use dkrt_test_support::contract::locked;
 use dkrt_test_support::{Driver, FakeCore, ProviderDriver, Recipe, RowBuilder, SettleBacking, SERVICE_PACKAGE};
 
 const FIRST: u16 = 7;
@@ -122,6 +123,7 @@ fn list(d: &Driven, core: &FakeCore) -> Vec<(u32, u8, [u8; 4])> {
 
 #[test]
 fn a_service_reload_keeps_every_wave_number_and_the_rows_play_the_same_samples() {
+    let _lock = locked();
     let core = core_with_the_table();
     let d = <Driven as Driver>::start(&core);
     settle(&d, &core, &[KEY_A, KEY_B]);

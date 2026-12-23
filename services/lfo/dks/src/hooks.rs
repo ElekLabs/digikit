@@ -7,25 +7,6 @@ use core::arch::global_asm;
 #[cfg(target_arch = "m68k")]
 global_asm!(include_str!("hooks-ui.s"));
 
-macro_rules! entries {
-    ($($name:ident,)*) => {
-        $(
-            #[cfg(target_arch = "m68k")]
-            extern "C" {
-                pub fn $name();
-            }
-            #[cfg(not(target_arch = "m68k"))]
-            pub extern "C" fn $name() {}
-        )*
-    };
-}
-
-entries! {
-    lfo_ui_name4,
-    lfo_ui_name3,
-    lfo_ui_graph,
-}
-
 /// The name of the shape that the WAVE parameter value `value` (`wave << 8`) names, written to `buf` (`width` characters at most, then a NUL): the number of characters, 0 when no
 /// shape is loaded for that wave number. What the name formatters of the MOD page call (`hooks-ui.s`). C calling convention.
 ///

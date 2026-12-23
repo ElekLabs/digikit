@@ -87,7 +87,7 @@ No code reads `sheet.png`.
    `--boot`). By eye, on DN2 then DT2: one runtime reload of a machine module (for example `digikit/pluck`), one byte swap of
    `test/ui-demo` or the menu, and one boot, timed against the Python tool before it goes. About 0.5 day.
 3. **Callers and deletion**: `site-shots.mjs` calls the TS directly; `dk:menu`, `dk:module`, `dk:ui-demo` become `dk:dev`
-   presets in mise-tasks.toml; `rt_matrix.py` (a measurement tool, stays Python) runs `dk:dev --json` and attaches to its
+   presets in mise-tasks.toml; `rt_matrix` (moves to TypeScript, typescript-tooling.md step 3) runs `dk:dev --json` and attaches to its
    run dir. Delete `pk_devreload.py`, `pk_devreload.toml`, `pk_panel.py`, `test_devreload.py`, `test_panel.py`, after
    `mise run test:ledger` before and after with `--diff`. Update docs/TESTING.md "Fast iteration",
    docs/MODULE-AUTHORING.md, docs/DEVELOPMENT.md, AGENTS.md's iteration row if the flags change, and the comments that cite
@@ -98,33 +98,33 @@ output (taken before deletion); the ledger diff. No device test changes.
 
 ## Python lifecycle exit
 
-Agreed with Em, 2026-12-01. Lifecycle, device-I/O and card code that duplicates TypeScript or Rust moves out of Python.
-Analysis, measurement and codegen tools stay Python (AGENTS.md) and keep a thin Python transport. Order:
+Agreed with Em, 2026-12-01; widened 2026-12-23: all dev tooling moves to TypeScript, and Python stays only for reverse
+engineering and firmware analysis. The plan for everything beyond this file's own steps is
+[typescript-tooling.md](typescript-tooling.md) (device CLIs, hooks, deletion of uncalled files, bench lock; the rest moves when touched: launchers, measurement tools, gate
+selection, patchkit scripts). This file keeps the items below. Order:
 
 1. **Delete `tools/devtools/upload_bench.py`.** (done) `upload_bench.mjs` replaces it; fix the docs/TOOLS.md reference.
 2. **Port `tools/devtools/emu_live.py`** (done: `tools/devtools/emu_live.mjs`) (85 lines). Its callers are TypeScript (`live.vite.config.ts`, `memory_live.mjs`,
    `ui_shots.mjs`); they spawn the daemon through `@digi/control-client` instead.
-3. **`wb screen`** (done: `wb_screen.mjs`; devprobe keeps its own rtmidi screenshot until it moves onto wb) replaces `tools/device/dkscreen.py` (the firmware screenshot command; dk-session reads the reply).
-   Steps 1 to 3 are one small PR after this one.
+3. **`wb screen`** (done: `wb_screen.mjs`) replaces `tools/device/dkscreen.py` (the firmware screenshot command; dk-session reads the reply).
+   The rtmidi screenshot in `devprobe` goes with the probes (typescript-tooling.md steps 1a and 3).
 4. **`pk_harness.py`, `pk_dkrt*.py`, `pk_services.py`, `tools/emulator/card_check.py`** move with
    docs/plans/python-test-triage.md (test-architecture session); this plan does not duplicate it. The Python gate targets
    (card, smoke, fast-roots, pins, dt2-tone) go with them.
 5. **`dkrun` becomes `dk:dev --port`** (see "Later"); **`dklog` becomes `wb log follow` and `wb peek`.** Then
-   `tools/device/dkupload.py` and its helpers (`dksettings`, `dktiming`, `modules_reply`, `winmidi`, `dkneeds`) shrink to
-   the transport the kept tools use.
+   `tools/device/dkupload.py` and its helpers (`dksettings`, `dktiming`, `modules_reply`, `winmidi`, `dkneeds`) are deleted,
+   not kept as a transport: typescript-tooling.md step 1a owns the CLIs and the deletion.
 6. **The run and card parts of `tools/emulator/native_emu.py`** (`plusdrive_card`, `--daemon`) move to the TS card builder
-   and launcher; its build side stays.
-7. **`tools/control/digi_client.py`** shrinks to what the kept tools call: spawn, `spawn_coupled`, `spawn_zero`, `connect`,
-   `close`/`quit`; `call`, `status`, `step`, `restart`, `load`; `button`, `tap`, `schedule`, `recorded`; `frame`,
-   `frame_hash`, `frame_png`, `leds`, `audio`, `pcm_start`, `pcm_report`, `peek32`; `subscribe`, `drain_events`; `oled_png`,
-   `EmuError`. It goes once the Python gates no longer list it as an input (step 4).
+   and launcher; typescript-tooling.md step 3 owns the launcher and the build side, when touched.
+7. **`tools/control/digi_client.py`** goes with its last Python caller (typescript-tooling.md step 3); `wb emu`
+   replaces its command line.
 
-Stays Python: `dkprobe` (with `dkprobe_run`, `dkprobe_facts`, `dkprobe_seq`), `devprobe`, `dkcardinfo`, `mmon`, `dkproto`,
-`devrpc`, `dklog_kinds` (generated), `rt_matrix`, `dual_core_check`, `coupled.py`, `coupled_ab`, `sharc_cells`, `native_pgo`,
-`boot_phases`, `os_upgrade_rig`, `pk_modcheck`, `clean_runs`, and the firmware audio checks.
+Nothing in this list stays Python any more except reverse engineering and firmware analysis. The tools this file named
+as staying (`dkprobe`, `devprobe`, `rt_matrix`, `coupled`, `coupled_ab`, `sharc_cells`, `native_pgo`, `pk_modcheck`,
+`clean_runs`, and the rest) are in typescript-tooling.md with an owner each; they move when touched.
 
 ## Later, not in this plan
 
-- `--port SUB` for a real device: the same steps and shots through `digikit/remote` (KEY, TURN) and the stock screenshot
+- `--port SUB` for a real device (now step 1a3 of [typescript-tooling.md](typescript-tooling.md)): the same steps and shots through `digikit/remote` (KEY, TURN) and the stock screenshot
   command, after the real-device checks of docs/plans/remote-control.md (finding 58). The reload part already works there
   (`wb transfer install --reload`).
