@@ -6,7 +6,7 @@
 //     node packages/dkbs/cli/bootscreen.mjs sheet SRC [-o OUT.png]   contact sheet of up to 24 ticks, drawn from the decoded .dkbs bytes
 //     node packages/dkbs/cli/bootscreen.mjs dev SRC                  pack, then a Vite preview that reloads when SRC changes
 //     node packages/dkbs/cli/bootscreen.mjs [gallery] [--no-open]   gallery of modules/tool/tools/bootscreen/examples/*.mjs in a browser (the default command)
-//     node packages/dkbs/cli/bootscreen.mjs put SRC [--port SUB] [--bin PATH]   pack, then upload to data/tools/bootscreen/<name>.dkbs on the device
+//     node packages/dkbs/cli/bootscreen.mjs put SRC --port SUB [--bin PATH]     pack, then upload to data/tools/bootscreen/<name>.dkbs on the device
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -25,7 +25,7 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const usage =
-  'usage: node packages/dkbs/cli/bootscreen.mjs [gallery [--no-open]] | pack SRC [-o OUT] | sheet SRC [-o PNG] | dev SRC | put SRC [--port SUB] [--bin PATH]';
+  'usage: node packages/dkbs/cli/bootscreen.mjs [gallery [--no-open]] | pack SRC [-o OUT] | sheet SRC [-o PNG] | dev SRC | put SRC --port SUB [--bin PATH]';
 
 function fail(message) {
   console.error(`error: ${message}`);

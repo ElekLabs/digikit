@@ -646,8 +646,9 @@ run = "node tools/devtools/wb.mjs transfer"
 description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME, default Digitakt, or --emu [--run-dir DIR]; the services a module needs go on the card as built, with the port file of the device's firmware)"
 
 ["dk:store"]
-run = "uv run --with python-rtmidi python -m tools.device.dkupload"
-description = "The module store on the card: mise run dk:store -- --port Digitakt info | ls | modules | put FILE.dkm modules/NAME.dkm | rm PATH | clear (or --emu; the target is --emu or --port NAME)"
+depends = ["dkmidi:build"]
+run = "node tools/devtools/wb.mjs store"
+description = "The module store on the card (wb store): mise run dk:store -- --port Digitakt info | ls [PREFIX] | modules | put FILE [PATH] | rm PATH | clear | mkdir PATH | mv SRC DST (the target is --port NAME or --emu [--run-dir DIR]; one of them is required)"
 
 ["sdk:docs"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs"
