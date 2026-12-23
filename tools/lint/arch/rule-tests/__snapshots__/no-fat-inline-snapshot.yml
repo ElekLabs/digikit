@@ -1,5 +1,69 @@
 id: no-fat-inline
 snapshots:
+  "static inline int dk_x_if(int a)\n{\n    if (a)\n        return 1;\n}\n":
+    labels:
+      - source: |-
+          static inline int dk_x_if(int a)
+          {
+              if (a)
+                  return 1;
+          }
+        style: primary
+        start: 0
+        end: 65
+      - source: static
+        style: secondary
+        start: 0
+        end: 6
+      - source: |-
+          if (a)
+                  return 1;
+        style: secondary
+        start: 39
+        end: 63
+      - source: |-
+          {
+              if (a)
+                  return 1;
+          }
+        style: secondary
+        start: 33
+        end: 65
+  "static inline int dk_x_switch(int a)\n{\n    switch (a) {\n    case 1:\n        return 2;\n    }\n}\n":
+    labels:
+      - source: |-
+          static inline int dk_x_switch(int a)
+          {
+              switch (a) {
+              case 1:
+                  return 2;
+              }
+          }
+        style: primary
+        start: 0
+        end: 93
+      - source: static
+        style: secondary
+        start: 0
+        end: 6
+      - source: |-
+          switch (a) {
+              case 1:
+                  return 2;
+              }
+        style: secondary
+        start: 43
+        end: 91
+      - source: |-
+          {
+              switch (a) {
+              case 1:
+                  return 2;
+              }
+          }
+        style: secondary
+        start: 37
+        end: 93
   "static inline int dk_x_two(int a)\n{\n    int b = a * 2;\n    return b + 1;\n}\n":
     labels:
       - source: |-
@@ -15,10 +79,6 @@ snapshots:
         style: secondary
         start: 0
         end: 6
-      - source: inline
-        style: secondary
-        start: 7
-        end: 13
       - source: return b + 1;
         style: secondary
         start: 59
@@ -31,6 +91,35 @@ snapshots:
         style: secondary
         start: 34
         end: 74
+  "static inline void dk_x_for(int *p, int n)\n{\n    for (int i = 0; i < n; i++)\n        p[i] = 0;\n}\n":
+    labels:
+      - source: |-
+          static inline void dk_x_for(int *p, int n)
+          {
+              for (int i = 0; i < n; i++)
+                  p[i] = 0;
+          }
+        style: primary
+        start: 0
+        end: 96
+      - source: static
+        style: secondary
+        start: 0
+        end: 6
+      - source: |-
+          for (int i = 0; i < n; i++)
+                  p[i] = 0;
+        style: secondary
+        start: 49
+        end: 94
+      - source: |-
+          {
+              for (int i = 0; i < n; i++)
+                  p[i] = 0;
+          }
+        style: secondary
+        start: 43
+        end: 96
   "static inline void dk_x_loop(int *p, int n)\n{\n    for (int i = 0; i < n; i++)\n        p[i] = 0;\n    p[0] = 1;\n}\n":
     labels:
       - source: |-
@@ -47,10 +136,6 @@ snapshots:
         style: secondary
         start: 0
         end: 6
-      - source: inline
-        style: secondary
-        start: 7
-        end: 13
       - source: p[0] = 1;
         style: secondary
         start: 100
@@ -64,3 +149,59 @@ snapshots:
         style: secondary
         start: 44
         end: 111
+  "static inline void dk_x_while(int *p)\n{\n    while (*p)\n        p++;\n}\n":
+    labels:
+      - source: |-
+          static inline void dk_x_while(int *p)
+          {
+              while (*p)
+                  p++;
+          }
+        style: primary
+        start: 0
+        end: 69
+      - source: static
+        style: secondary
+        start: 0
+        end: 6
+      - source: |-
+          while (*p)
+                  p++;
+        style: secondary
+        start: 44
+        end: 67
+      - source: |-
+          {
+              while (*p)
+                  p++;
+          }
+        style: secondary
+        start: 38
+        end: 69
+  "static int dk_x_plain_static(int a)\n{\n    int b = a * 2;\n    return b + 1;\n}\n":
+    labels:
+      - source: |-
+          static int dk_x_plain_static(int a)
+          {
+              int b = a * 2;
+              return b + 1;
+          }
+        style: primary
+        start: 0
+        end: 76
+      - source: static
+        style: secondary
+        start: 0
+        end: 6
+      - source: return b + 1;
+        style: secondary
+        start: 61
+        end: 74
+      - source: |-
+          {
+              int b = a * 2;
+              return b + 1;
+          }
+        style: secondary
+        start: 36
+        end: 76

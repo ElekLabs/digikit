@@ -1,10 +1,8 @@
 # The rule of docs/design/design-system.md "UI layers" (Em, 2026-12-23): anything generic, that the SDK provides or more than one module uses, lives once in the system package and a module
-# calls it as an import. So a header of the UI or the sample view holds no `static inline` function with more than one statement: a constructor or an accessor of one statement may stay
-# inline; a function with a body is a C file of the package (runtime/apps/ui-components) that the header declares. Comments do not count as statements.
-#
-# Today's offenders are in config/arch-rules-baseline.json and the list only shrinks (docs/design/design-system.md section 16, step 2, removes them: the rest of the components, the basics
-# and the sample PCM render move to the package). The files in `ignores` are the named exceptions, with the reason "hot-path layout arithmetic, under 1 KB": small pure layout and widget
-# maths that a module calls many times a frame. Add none.
+# calls it as an import. So a header of the UI or the sample view holds no `static` function (inline or not) that is more than one statement, or whose one statement is not a `return` or
+# an expression: a constructor or an accessor of one statement may stay in the header; a function with a body (a loop, a branch, a switch, a second statement) is a C file of the package
+# (runtime/apps/ui-components) that the header declares. Comments do not count as statements. No file is exempt: today's offenders, the small layout and widget arithmetic included, are in
+# config/arch-rules-baseline.json and the list only shrinks (docs/design/design-system.md section 16, step 2).
 id: no-fat-inline
 language: C
 severity: error
@@ -12,27 +10,24 @@ message: 'Generic code lives once in the system package: move this function body
 files:
   - 'sdk/include/dk/ui/**/*.h'
   - 'sdk/include/dk/sample/**/*.h'
-ignores:
-  - 'sdk/include/dk/ui/layout/split.h'
-  - 'sdk/include/dk/ui/layout/knob_grid.h'
-  - 'sdk/include/dk/ui/layout/text_fit.h'
-  - 'sdk/include/dk/ui/layout/grid.h'
-  - 'sdk/include/dk/ui/layout/align.h'
-  - 'sdk/include/dk/ui/layout/browser_window.h'
-  - 'sdk/include/dk/ui/layout/row_columns.h'
-  - 'sdk/include/dk/ui/widgets/slot.h'
-  - 'sdk/include/dk/ui/widgets/zoom.h'
-  - 'sdk/include/dk/ui/widgets/track_cell.h'
-  - 'sdk/include/dk/ui/widgets/trig_hint.h'
 rule:
   kind: function_definition
   all:
     - has: { kind: storage_class_specifier, regex: '^static$' }
-    - has: { kind: storage_class_specifier, regex: '^inline$' }
     - has:
         field: body
         kind: compound_statement
-        has:
-          nthChild:
-            position: 2
-            ofRule: { not: { kind: comment } }
+        any:
+          # a second statement
+          - has:
+              nthChild:
+                position: 2
+                ofRule: { not: { kind: comment } }
+          # a single statement that is a loop, a branch or a switch
+          - has:
+              any:
+                - kind: for_statement
+                - kind: while_statement
+                - kind: do_statement
+                - kind: if_statement
+                - kind: switch_statement

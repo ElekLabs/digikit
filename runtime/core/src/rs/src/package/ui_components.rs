@@ -21,6 +21,36 @@ macro_rules! components {
     };
 }
 
+/// `dk_sample_view_viewport` writes its two results, so the stand-in of a build without the package writes them too: zeros, never the caller's old bytes.
+#[cfg(feature = "package-image")]
+extern "C" {
+    pub fn dk_sample_view_viewport(
+        frames: u32,
+        focus: u32,
+        zoom_q8: u32,
+        width: u32,
+        first: *mut u8,
+        span: *mut u8,
+    );
+}
+/// # Safety
+/// `first` and `span` are null or valid for a write of 4 bytes.
+#[cfg(not(feature = "package-image"))]
+pub unsafe extern "C" fn dk_sample_view_viewport(
+    _frames: u32,
+    _focus: u32,
+    _zoom_q8: u32,
+    _width: u32,
+    first: *mut u8,
+    span: *mut u8,
+) {
+    for out in [first, span] {
+        if !out.is_null() {
+            out.cast::<u32>().write_unaligned(0);
+        }
+    }
+}
+
 components! {
     dk_param_text: fn(c: *const u8, y: i32, text: *const u8);
     dk_param_cell_draw_picture: fn(c: *const u8, cell: *const u8, picture: *const u8, picture_arg: *const u8, knob: *const u8, style: *const u8);
@@ -55,7 +85,6 @@ components! {
     dk_path_parent: fn(dir: *mut u8) -> i32;
     dk_path_leaf: fn(path: *const u8) -> *const u8 = core::ptr::null();
     dk_sample_view_fraction: fn(value: u32, n: u32, d: u32) -> u32;
-    dk_sample_view_viewport: fn(frames: u32, focus: u32, zoom_q8: u32, width: u32, first: *mut u32, span: *mut u32);
     dk_sample_view_zoom: fn(frames: u32, first_old: u32, span_old: u32, span_new: u32, anchor: u32) -> u32;
     dk_sample_view_follow: fn(frames: u32, first: u32, span: u32, frame: u32) -> u32;
     dk_sample_view_draw_detail: fn(c: *const u8, plot: *const u8, frames: u32, first: u32, span: u32, overview: *const u8, bins: u32, columns: *const u8, ncols: u32, prev: *const u8, pfirst: u32, pspan: u32, pcols: u32, start_frame: u32, end_frame: u32, vmax_q8: u32);

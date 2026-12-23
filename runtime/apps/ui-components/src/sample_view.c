@@ -5,6 +5,10 @@
 #include <dk/sample/pool.h>
 #include <dk/sample/view.h>
 
+/* Both structs cross the package border by pointer with no size field of their own, so their layout is frozen: a change is a new import, never a new field. */
+_Static_assert(sizeof(dk_sample_view_rect) == 16, "dk_sample_view_rect is part of the package ABI");
+_Static_assert(sizeof(dk_sample_peak) == 4, "dk_sample_peak is part of the package ABI");
+
 uint32_t dk_sample_view_fraction(uint32_t value, uint32_t n, uint32_t d)
 {
     while (n && (value % d) > UINT32_MAX / n && d > 1) {
