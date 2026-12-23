@@ -20,6 +20,22 @@ export const objectsIndex = (root, rev) => {
   return JSON.parse(r.stdout);
 };
 
+/** The key (`source_sha256`) of each core object of `paths` in the working tree, by the one rule (`patchkit objects keys`): the hash of the
+ * sources now, else the key CI attested for this commit, else the merge base's index. Needs no index when the toolchain can hash.
+ * `{ path: key }`; throws with patchkit's message when an object has none. */
+export const objectKeys = (root, paths) => {
+  if (!paths.length) return {};
+  const bin = join(root, 'dist/patchkit/patchkit');
+  if (!existsSync(bin)) throw new Error(`${bin} is not built (nx run patchkit:cli): the object keys cannot be read`);
+  const r = spawnSync(bin, ['--root', root, 'objects', 'keys', ...paths], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  });
+  if (r.status !== 0) throw new Error(`patchkit objects keys: ${r.stderr.trim()}`);
+  return JSON.parse(r.stdout);
+};
+
 /** The git blob id of the object file `path` in the working tree, or undefined when it is not built. */
 export const localObjectBlob = (root, path) => {
   const file = join(root, path);

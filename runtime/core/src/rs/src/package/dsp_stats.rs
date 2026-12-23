@@ -25,7 +25,8 @@ unsafe fn set_hook(feed: usize) {
     if hook == 0 {
         return;
     }
-    let set: unsafe extern "C" fn(usize) = core::mem::transmute(hook);
+    let set: unsafe extern "C" fn(usize) =
+        dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(hook).get());
     set(feed);
 }
 

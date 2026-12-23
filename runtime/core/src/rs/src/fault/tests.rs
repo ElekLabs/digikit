@@ -18,7 +18,9 @@ fn run_exc(vec: u32, pc: u32) -> Result<(), String> {
     let mut stack = [0u32; 6];
     stack[4..].copy_from_slice(&frame(vec, pc));
     let saved = [0u32; 11];
-    let r = catch_unwind(AssertUnwindSafe(|| unsafe { exc(stack.as_ptr().add(4), saved.as_ptr(), routed) }));
+    let r = catch_unwind(AssertUnwindSafe(|| unsafe {
+        exc(stack.as_ptr().add(4), saved.as_ptr(), routed)
+    }));
     match r {
         Ok(()) => unreachable!("exc never returns"),
         Err(e) => Err(e
@@ -48,11 +50,20 @@ fn the_abort_trap_of_service_code_is_a_panic_not_a_cpu_fault() {
 fn a_trap_elsewhere_or_another_fault_in_service_code_stays_a_cpu_fault() {
     let _arena = TestArena::lock();
     let (lo, hi) = crate::arena::bounds();
-    assert!(!is_service_abort(VEC_ABORT, lo), "the trap would sit below the arena");
-    assert!(!is_service_abort(VEC_ABORT, hi + TRAP_BYTES), "past the arena");
+    assert!(
+        !is_service_abort(VEC_ABORT, lo),
+        "the trap would sit below the arena"
+    );
+    assert!(
+        !is_service_abort(VEC_ABORT, hi + TRAP_BYTES),
+        "past the arena"
+    );
     assert!(!is_service_abort(VEC_ABORT, 0x0040_0000), "in the firmware");
     assert!(!is_service_abort(VEC_ABORT - 1, lo + 0x100), "trap #6");
-    assert!(!is_service_abort(2, lo + 0x100), "an access error in service code");
+    assert!(
+        !is_service_abort(2, lo + 0x100),
+        "an access error in service code"
+    );
 }
 
 #[test]
@@ -61,13 +72,23 @@ fn a_trap_outside_the_arena_takes_the_cpu_fault_path() {
     let (_, hi) = crate::arena::bounds();
     let err = run_exc(VEC_ABORT, hi + 0x1000).unwrap_err();
     unsafe { write_volatile(addr_of_mut!(IN_EXC), 0) };
-    assert!(!err.starts_with("routed to the panic entry"), "not the panic entry: {err}");
-    assert_eq!(err, "soft reset", "the CPU fault record is written and the device resets");
+    assert!(
+        !err.starts_with("routed to the panic entry"),
+        "not the panic entry: {err}"
+    );
+    assert_eq!(
+        err, "soft reset",
+        "the CPU fault record is written and the device resets"
+    );
     // a CPU fault record: the PC of the frame, no panic kind
     let r = rec();
     unsafe {
         assert_eq!(read_volatile(r.add(W_MAGIC)), MAGIC);
         assert_eq!(read_volatile(r.add(W_PC)), hi + 0x1000);
-        assert_eq!(read_volatile(r.add(W_HKIND)), 1, "a CPU crash record, not a panic record");
+        assert_eq!(
+            read_volatile(r.add(W_HKIND)),
+            1,
+            "a CPU crash record, not a panic record"
+        );
     }
 }

@@ -13,6 +13,8 @@ pub enum BrowserAction {
     Back,
     /// A panel choice changed the sort or the filter: the rows are another set or order.
     Changed,
+    /// INFO chosen in the right panel on row `n`: the view gathers the module's facts and opens the page (`Browser::open_info`).
+    InfoWanted(usize),
     /// Not the browser's: the key goes on to the stack below.
     Unhandled,
 }

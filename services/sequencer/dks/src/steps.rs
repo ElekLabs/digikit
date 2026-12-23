@@ -14,13 +14,16 @@ pub struct FirmwareSteps;
 impl CurrentSteps for FirmwareSteps {
     fn step(track: u32) -> Result<u32, Status> {
         use crate::device_tracks::DeviceTracks;
+        use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
         use dkrt_svc_sequencer::TracksFacet;
         extern "C" {
             static seq_current_step: u8;
         }
         // SAFETY: only the address is taken, as the port file resolves it (the firmware's table of one byte each track, 0 when absent); the read is a plain load
         unsafe {
-            let base = core::hint::black_box(core::ptr::addr_of!(seq_current_step) as usize);
+            let base = core::hint::black_box(
+                DevAddr::of_static(core::ptr::addr_of!(seq_current_step)).get() as usize,
+            );
             if base == 0 {
                 Err(E_NOT_FOUND)
             } else if track >= DeviceTracks::count() {

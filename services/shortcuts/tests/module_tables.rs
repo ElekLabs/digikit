@@ -21,6 +21,7 @@ fn attaching(core: &FakeCore, sel: u32, owner: u8) -> Consumer<'static> {
 #[test]
 fn both_tables_of_the_module_are_read_with_the_callbacks_of_each_trigger() {
     let core = FakeCore::new();
+    core.fake_module_code(0x7000..0x8000);
     core.load_module(2, b"demo");
     header(
         &core,
@@ -40,7 +41,7 @@ fn both_tables_of_the_module_are_read_with_the_callbacks_of_each_trigger() {
     assert!(mantra.is_trigger());
     assert_eq!(&mantra.label()[..6], b"MANTRA");
     let (on, off) = (mantra.on().unwrap(), mantra.off().unwrap());
-    assert_eq!((on.address(), off.address()), (0x7000, 0x7010));
+    assert_eq!((on.address().get(), off.address().get()), (0x7000, 0x7010));
     assert_eq!((on.arg() as usize, on.owner()), (0x55, 2));
     assert!(!density.is_trigger());
     assert_eq!(density.range(), (0, 32));
@@ -65,6 +66,7 @@ fn both_tables_of_the_module_are_read_with_the_callbacks_of_each_trigger() {
 #[test]
 fn an_entry_larger_than_this_reader_knows_is_read_by_the_fields_it_knows() {
     let core = FakeCore::new();
+    core.fake_module_code(0x7000..0x8000);
     header(&core, 0, &[trigger("go", 0x80)], &[]);
     // a later SDK appended a field after `scope`: `size` 48
     entry(&core, 0x80, 48, 0x7100, 0x7110, 0x66);
@@ -75,13 +77,14 @@ fn an_entry_larger_than_this_reader_knows_is_read_by_the_fields_it_knows() {
         .actions(|a| got.push(a))
         .unwrap();
     assert_eq!(got.len(), 1);
-    assert_eq!(got[0].on().unwrap().address(), 0x7100);
+    assert_eq!(got[0].on().unwrap().address().get(), 0x7100);
     assert_eq!(got[0].off().unwrap().arg() as usize, 0x66);
 }
 
 #[test]
 fn an_entry_smaller_than_version_1_is_refused_as_damaged_and_none_of_its_module_is_delivered() {
     let core = FakeCore::new();
+    core.fake_module_code(0x7000..0x8000);
     // an entry of 28 bytes (it ends after `on`) is no entry any SDK made: the packer refuses it too
     let image = Image {
         action_stride: 28,
@@ -107,6 +110,7 @@ fn an_entry_smaller_than_version_1_is_refused_as_damaged_and_none_of_its_module_
 #[test]
 fn a_count_at_a_two_byte_aligned_address_is_read_whole() {
     let core = FakeCore::new();
+    core.fake_module_code(0x7000..0x8000);
     let image = Image {
         count_skew: 2,
         ..Image::at(BASE)
@@ -133,6 +137,7 @@ fn a_count_at_a_two_byte_aligned_address_is_read_whole() {
 #[test]
 fn an_entry_larger_than_version_1_is_stepped_over_by_its_own_size() {
     let core = FakeCore::new();
+    core.fake_module_code(0x7000..0x8000);
     // a later SDK appended 8 bytes to the entry: the second entry is 48 bytes after the first
     let image = Image {
         action_stride: 48,
@@ -156,7 +161,7 @@ fn an_entry_larger_than_version_1_is_stepped_over_by_its_own_size() {
     assert_eq!(actions.len(), 2);
     assert_eq!(actions[0].id(), id("a"));
     assert_eq!(actions[1].id(), id("b"));
-    assert_eq!(actions[1].on().unwrap().address(), 0x7100);
+    assert_eq!(actions[1].on().unwrap().address().get(), 0x7100);
     assert_eq!(actions[1].on().unwrap().arg() as usize, 0x22);
     let mut bindings = vec![];
     t.key_bindings(|b| bindings.push((b.action(), b.hold(), b.press())))
@@ -167,6 +172,7 @@ fn an_entry_larger_than_version_1_is_stepped_over_by_its_own_size() {
 #[test]
 fn a_module_without_tables_and_another_modules_tables_give_nothing() {
     let core = FakeCore::new();
+    core.fake_module_code(0x7000..0x8000);
     header(
         &core,
         3,
@@ -190,6 +196,7 @@ fn a_module_without_tables_and_another_modules_tables_give_nothing() {
 #[test]
 fn a_table_over_the_module_limit_is_refused_not_read_as_empty() {
     let core = FakeCore::new();
+    core.fake_module_code(0x7000..0x8000);
     // one action more than a module may declare: the planner would not have accepted such a table, so the answer is an error, not "no actions"
     let n = dkrt_sdk::shortcuts::MODULE_ACTIONS as usize + 1;
     let items: Vec<_> = (0..n).map(|i| trigger(&format!("a{i}"), 0x100)).collect();

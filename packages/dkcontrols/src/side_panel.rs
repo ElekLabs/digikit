@@ -44,13 +44,23 @@ impl SidePanel {
         }
     }
 
+    /// Back to the main list, whichever panel was open (the owner leaves when its panel has nothing to show or a row was chosen). Safe to repeat.
+    pub fn close(&mut self) {
+        self.active = Active::Main;
+    }
+
     pub fn handle(&mut self, event: &ControlEvent) -> PanelAction {
+        self.handle_with(event, true)
+    }
+
+    /// As [`handle`](Self::handle), with the right panel openable only when `right_ready` (the owner has something to show in it); RIGHT is consumed otherwise and nothing opens.
+    pub fn handle_with(&mut self, event: &ControlEvent, right_ready: bool) -> PanelAction {
         match (event.control(), self.active) {
             (Control::Left, Active::Main) if event.first_press() => {
                 self.enter(PanelSide::Left, self.has_left)
             }
             (Control::Right, Active::Main) if event.first_press() => {
-                self.enter(PanelSide::Right, self.has_right)
+                self.enter(PanelSide::Right, self.has_right && right_ready)
             }
             (Control::Right, Active::Panel(PanelSide::Left)) if event.first_press() => self.leave(),
             (Control::Left, Active::Panel(PanelSide::Right)) if event.first_press() => self.leave(),

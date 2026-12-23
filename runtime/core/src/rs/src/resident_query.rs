@@ -51,7 +51,7 @@ pub unsafe extern "C" fn dkrt_service_query(
     };
     // The UI task runs loader jobs and provider DSP failure teardown between events. The callback cannot wait,
     // pump the UI loop, or store its request/reply pointers. No loader reference is held across the call.
-    let query: ResidentQueryV1 = core::mem::transmute(addr as usize);
+    let query: ResidentQueryV1 = dkrt_abi::dev_fn!(addr);
     write_volatile(addr_of_mut!(ACTIVE), true);
     let result = query(op, request, request_size, reply, reply_size);
     write_volatile(addr_of_mut!(ACTIVE), false);

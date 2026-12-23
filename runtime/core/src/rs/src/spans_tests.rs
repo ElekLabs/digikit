@@ -80,7 +80,7 @@ fn no_sink_means_no_clock_read_and_no_span() {
     let _g = TestArena::lock();
     unsafe {
         reset(0, 5);
-        (*addr_of_mut!(DKRT_POLLS))[0] = fake_poll as *const () as usize;
+        (*addr_of_mut!(DKRT_POLLS))[0] = crate::test_lock::code_word(fake_poll as *const ());
         phase(0);
         poll_all();
         entry::tick_all();
@@ -96,10 +96,13 @@ fn an_emit_without_a_clock_measures_nothing() {
     unsafe {
         reset(0, 5);
         assert_eq!(
-            in_module(|| dlog::dk_sink_set(SINK_SPAN, p(fake_emit as *const () as usize))),
+            in_module(|| dlog::dk_sink_set(
+                SINK_SPAN,
+                p(crate::test_lock::code_word(fake_emit as *const ()))
+            )),
             OK
         );
-        (*addr_of_mut!(DKRT_POLLS))[0] = fake_poll as *const () as usize;
+        (*addr_of_mut!(DKRT_POLLS))[0] = crate::test_lock::code_word(fake_poll as *const ());
         phase(0);
         poll_all();
         entry::tick_all();
@@ -119,8 +122,8 @@ fn spanned_emits_one_record_per_call_with_its_owner_and_start() {
         reset(u32::MAX - 2, 10);
         assert_eq!(
             in_module(|| dlog::dk_span_sink_set(
-                p(fake_emit as *const () as usize),
-                p(fake_clock as *const () as usize)
+                p(crate::test_lock::code_word(fake_emit as *const ())),
+                p(crate::test_lock::code_word(fake_clock as *const ()))
             )),
             OK
         );
@@ -153,16 +156,16 @@ fn a_phase_and_each_poll_carry_their_own_owner() {
         reset(u32::MAX - 2, 10);
         assert_eq!(
             in_module(|| dlog::dk_span_sink_set(
-                p(fake_emit as *const () as usize),
-                p(fake_clock as *const () as usize)
+                p(crate::test_lock::code_word(fake_emit as *const ())),
+                p(crate::test_lock::code_word(fake_clock as *const ()))
             )),
             OK
         );
         phase(1);
         // The clock wrapped during the phase. The record keeps the original reading and the elapsed cycles.
         assert_eq!(emits(), [(0x101, 10, u32::MAX - 2)]);
-        (*addr_of_mut!(DKRT_POLLS))[0] = fake_poll as *const () as usize;
-        (*addr_of_mut!(DKRT_POLLS))[1] = fake_poll as *const () as usize;
+        (*addr_of_mut!(DKRT_POLLS))[0] = crate::test_lock::code_word(fake_poll as *const ());
+        (*addr_of_mut!(DKRT_POLLS))[1] = crate::test_lock::code_word(fake_poll as *const ());
         poll_all();
         assert_eq!(
             emits(),
@@ -182,8 +185,8 @@ fn releasing_the_sinks_clears_the_clock() {
         reset(0, 5);
         assert_eq!(
             in_module(|| dlog::dk_span_sink_set(
-                p(fake_emit as *const () as usize),
-                p(fake_clock as *const () as usize)
+                p(crate::test_lock::code_word(fake_emit as *const ())),
+                p(crate::test_lock::code_word(fake_clock as *const ()))
             )),
             OK
         );
@@ -192,7 +195,10 @@ fn releasing_the_sinks_clears_the_clock() {
         assert_eq!(dlog::span_t0(), None);
         // an emit set again without a clock does not measure: the clock is gone, not only the channel
         assert_eq!(
-            in_module(|| dlog::dk_sink_set(SINK_SPAN, p(fake_emit as *const () as usize))),
+            in_module(|| dlog::dk_sink_set(
+                SINK_SPAN,
+                p(crate::test_lock::code_word(fake_emit as *const ()))
+            )),
             OK
         );
         let calls = CLOCK_CALLS;
@@ -209,8 +215,8 @@ fn dk_sink_set_on_the_span_channel_clears_the_clock() {
         reset(0, 5);
         assert_eq!(
             in_module(|| dlog::dk_span_sink_set(
-                p(fake_emit as *const () as usize),
-                p(fake_clock as *const () as usize)
+                p(crate::test_lock::code_word(fake_emit as *const ())),
+                p(crate::test_lock::code_word(fake_clock as *const ()))
             )),
             OK
         );
@@ -221,7 +227,7 @@ fn dk_sink_set_on_the_span_channel_clears_the_clock() {
         );
         let calls = CLOCK_CALLS;
         assert_eq!(dlog::span_t0(), None);
-        (*addr_of_mut!(DKRT_POLLS))[0] = fake_poll as *const () as usize;
+        (*addr_of_mut!(DKRT_POLLS))[0] = crate::test_lock::code_word(fake_poll as *const ());
         phase(0);
         poll_all();
         entry::tick_all();
@@ -229,7 +235,10 @@ fn dk_sink_set_on_the_span_channel_clears_the_clock() {
         assert!(emits().is_empty());
         // The clock is gone too: a sink set again through the old API still measures nothing.
         assert_eq!(
-            in_module(|| dlog::dk_sink_set(SINK_SPAN, p(fake_emit as *const () as usize))),
+            in_module(|| dlog::dk_sink_set(
+                SINK_SPAN,
+                p(crate::test_lock::code_word(fake_emit as *const ()))
+            )),
             OK
         );
         assert_eq!(dlog::span_t0(), None);
@@ -303,8 +312,8 @@ fn unload_observers_are_called_with_the_owner_and_an_own_observer_is_dropped() {
     unsafe {
         reset(0, 5);
         (*core::ptr::addr_of_mut!(CALLED)).clear();
-        let a = observer_a as *const () as usize;
-        let b = observer_b as *const () as usize;
+        let a = crate::test_lock::code_word(observer_a as *const ());
+        let b = crate::test_lock::code_word(observer_b as *const ());
         assert_eq!(crate::api::dkrt_unload_observer_add(0), E_CONTRACT);
         assert_eq!(crate::api::dkrt_unload_observer_add(a), OK);
         assert_eq!(
@@ -354,19 +363,19 @@ fn a_module_context_names_its_owner() {
         }
         crate::package::entry::bind(2);
         // the host's addresses are 64 bits wide: `dkrt_ctx_owner` takes the address of the context itself, a host pointer
-        let ctx = core::ptr::addr_of!(entry::DKRT_CTXS[2]) as usize;
+        let ctx = core::ptr::addr_of!(entry::DKRT_CTXS[2]).addr();
         assert_eq!(crate::api::dkrt_ctx_owner(ctx), 2);
         assert_eq!(crate::api::dkrt_ctx_owner(ctx + 1), E_CONTRACT);
         assert_eq!(crate::api::dkrt_ctx_owner(0), E_CONTRACT);
         assert_eq!(
-            crate::api::dkrt_ctx_owner(core::ptr::addr_of!(entry::DKRT_CTXS[3]) as usize),
+            crate::api::dkrt_ctx_owner(core::ptr::addr_of!(entry::DKRT_CTXS[3]).addr()),
             E_CONTRACT,
             "record 3 is not loaded"
         );
         crate::package::entry::unbind(2);
         // a service file's record is an owner like any other: its context gives its record index, and an unbound service record gives none
         let svc = dkrt_abi::PROVIDER_BASE + 1;
-        let svc_ctx = core::ptr::addr_of!(entry::DKRT_CTXS[svc]) as usize;
+        let svc_ctx = core::ptr::addr_of!(entry::DKRT_CTXS[svc]).addr();
         assert_eq!(
             crate::api::dkrt_ctx_owner(svc_ctx),
             E_CONTRACT,
@@ -384,7 +393,7 @@ fn a_module_context_names_its_owner() {
         let last = crate::state::REC_MAX - 1;
         crate::package::entry::bind(last);
         assert_eq!(
-            crate::api::dkrt_ctx_owner(core::ptr::addr_of!(entry::DKRT_CTXS[last]) as usize),
+            crate::api::dkrt_ctx_owner(core::ptr::addr_of!(entry::DKRT_CTXS[last]).addr()),
             last as i32
         );
         crate::package::entry::unbind(last);
