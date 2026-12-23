@@ -22,9 +22,27 @@ pub fn expect(what: &str, f: &Fixture, a: &Snapshot, b: &Snapshot) {
     }
 }
 
-/// The lock of the service statics: a test that loads modules through `Lifecycle` outside `contract` takes it for its length.
+/// The thread that took [`locked`] last. It tells who holds `SUITE` while that is held; once the guard is dropped it is stale, and `SUITE` being free says so.
+static HOLDER: Mutex<Option<std::thread::ThreadId>> = Mutex::new(None);
+
+/// The lock of the service statics: a test that loads modules through `Lifecycle` outside `contract` takes it for its length. It is not reentrant: a second call on the thread that holds it waits for itself.
 pub fn locked() -> MutexGuard<'static, ()> {
-    SUITE.lock().unwrap_or_else(|e| e.into_inner())
+    let g = SUITE.lock().unwrap_or_else(|e| e.into_inner());
+    *HOLDER.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::thread::current().id());
+    g
+}
+
+/// Panics when this thread does not hold [`locked`]: the start of a service (the fake core's, and the core imports of a service file) shares statics with every other test of the binary, so
+/// a test that starts one without the lock fails every time instead of when another test runs beside it.
+#[track_caller]
+pub fn assert_locked(what: &str) {
+    // `SUITE` is free: nobody holds it, whatever `HOLDER` still says
+    let held = matches!(SUITE.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+        && *HOLDER.lock().unwrap_or_else(|e| e.into_inner()) == Some(std::thread::current().id());
+    assert!(
+        held,
+        "{what} without the lock of the service statics: take `dkrt_test_support::contract::locked()` for the length of the test"
+    );
 }
 
 /// The one list of the contract's cases (docs/plans/extension-model.md 3.5), by name. `__dk_contract_cases!(path::to::macro, prefix tokens)` calls that macro with the prefix, a `;` and
