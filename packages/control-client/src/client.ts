@@ -23,6 +23,9 @@ export const SCHEMA_VERSION = 1;
 export class RpcError extends Error {
   code: number;
   data: unknown;
+  /** The request this answers, so a failure names its call. */
+  method?: string;
+  params?: unknown;
   constructor(code: number, message: string, data?: unknown) {
     super(`${message} (code ${code})`);
     this.name = 'RpcError';
@@ -32,6 +35,10 @@ export class RpcError extends Error {
 }
 
 interface Pending {
+  method: string;
+  params: object;
+  /** Made at call time, its stack is read only on failure: the reply arrives on the socket reader, which has no caller. */
+  site: Error;
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
 }
@@ -110,8 +117,15 @@ export class Client {
     const pending = msg.id === undefined ? undefined : this.#pending.get(msg.id);
     if (!pending || msg.id === undefined) return;
     this.#pending.delete(msg.id);
-    if (msg.error) pending.reject(new RpcError(msg.error.code, msg.error.message, msg.error.data));
-    else pending.resolve(msg.result);
+    if (msg.error) {
+      const err = new RpcError(msg.error.code, msg.error.message, msg.error.data);
+      err.method = pending.method;
+      err.params = pending.params;
+      // the message stays as callers match it; the stack names the call and the caller
+      const caller = (pending.site.stack ?? '').split('\n').slice(2).join('\n');
+      err.stack = `${err.name}: ${err.message} in ${pending.method}(${JSON.stringify(pending.params)})\n${caller}`;
+      pending.reject(err);
+    } else pending.resolve(msg.result);
   }
 
   #onClose(err: Error): void {
@@ -132,8 +146,9 @@ export class Client {
   call<T = unknown>(method: string, params: object = {}): Promise<T> {
     if (this.#closed) return Promise.reject(this.#closed);
     const id = this.#nextId++;
+    const site = new Error();
     return new Promise<T>((resolve, reject) => {
-      this.#pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      this.#pending.set(id, { method, params, site, resolve: resolve as (v: unknown) => void, reject });
       this.#socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
   }

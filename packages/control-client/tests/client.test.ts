@@ -74,6 +74,9 @@ test('call returns the result and maps errors', async () => {
     assert.ok(e instanceof RpcError);
     assert.equal(e.code, 6);
     assert.deepEqual(e.data, { pc: 1 });
+    assert.equal(e.message, 'guest fault (code 6)');
+    assert.equal(e.method, 'status');
+    assert.match(e.stack ?? '', /in status\(\{\}\)/);
     return true;
   });
   c.close();
