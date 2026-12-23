@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@astrojs/markdown-satteri": "0.4.2",
-    "@astrojs/solid-js": "7.1.2",
+    "@astrojs/solid-js": "8.0.1",
     "@digi/devices": "workspace:*",
     "@digi/dk-session": "workspace:*",
     "@digi/dkbs": "workspace:*",
