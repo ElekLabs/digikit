@@ -4,6 +4,16 @@
 #include <string.h>
 
 /* the draws of the package that the view calls */
+void dk_canvas_sub_into(dk_sub_canvas *out, const dk_canvas *parent, int32_t x, int32_t y,
+                        int32_t w, int32_t h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    memset(out, 0, sizeof *out);
+    out->canvas = *parent;
+}
 void dk_title_bar_draw(const dk_canvas *c, const char *text, const dk_title_bar_style *style)
 {
     (void)c;
@@ -39,13 +49,22 @@ uint32_t dk_focus_panel_draw(const dk_canvas *c, dk_focus *focus, dk_component p
     (void)style;
     return 0;
 }
+static int page_draws;
+static uint32_t page_count_seen;
+static int page_line_is_flows;
+static uint32_t info_n = 1;
+static const char *info_line(void *arg, uint32_t i);
 uint32_t dk_focus_scroll_page_draw(const dk_canvas *c, dk_focus *focus, dk_component scroll,
                                    const struct dk_page_lines *lines)
 {
     (void)c;
     (void)focus;
     (void)scroll;
-    (void)lines;
+    page_draws++;
+    page_count_seen = lines->count(
+        lines
+            ->arg); /* a page draw asks for `count` itself: the view hands over the flow's functions, not a copy of its lines */
+    page_line_is_flows = lines->line == info_line;
     return 0;
 }
 
@@ -96,7 +115,7 @@ static void on_action(void *arg, uint32_t row, uint32_t item)
 static uint32_t info_count(void *arg)
 {
     (void)arg;
-    return 1;
+    return info_n;
 }
 static const char *info_line(void *arg, uint32_t i)
 {
@@ -174,6 +193,18 @@ int chooser_view_c_run(void)
     /* the INFO page: its lines are the flow's and pulled, whatever their size; NO closes it */
     dk_chooser_view_set_info(v, &info);
     CHECK(16, dk_focus_focused(&v->lv[0].focus) == v->lv[0].info);
+    /* every draw of the page reaches the flow's own `count` and `line`, so a count that changes between draws shows at the next one */
+    {
+        dk_canvas canvas;
+        memset(&canvas, 0, sizeof canvas);
+        canvas.width = 128;
+        canvas.height = 64;
+        dk_chooser_view_draw(v, &canvas);
+        CHECK(19, page_draws == 1 && page_count_seen == 1 && page_line_is_flows);
+        info_n = 3;
+        dk_chooser_view_draw(v, &canvas);
+        CHECK(20, page_draws == 2 && page_count_seen == 3);
+    }
     CHECK(17, tap(v, DK_KEY_NO) == 1 && dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
     /* lines that are smaller than the first version are refused: the page stays shut */
     dk_chooser_view_set_info(v, &small_info);

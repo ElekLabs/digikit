@@ -73,7 +73,8 @@ typedef struct dk_chooser_events {
     void *arg; /**< passed to every call */
 } dk_chooser_events;
 
-/** The lines of the INFO page, pulled on every draw: no copy, no size limit. The flow fills it and keeps it (static); the text of `line` stays valid until the next call of `line`. */
+/** The lines of the INFO page, pulled on every draw: no copy, no size limit. The flow fills it and keeps it (static); the text of `line` stays valid until the next call of `line`.
+ *  Every draw calls `count` before it calls `line` (the page measures its rows first, then draws them, and each of the two starts with `count`), so `count` may rebuild what `line` reads. A key (a scroll) calls neither: it moves by the size the last draw found. */
 typedef struct dk_chooser_lines {
     uint32_t size;                /**< `sizeof (dk_chooser_lines)` */
     uint32_t (*count)(void *arg); /**< the lines now */
