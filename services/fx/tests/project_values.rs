@@ -397,7 +397,7 @@ fn two_effects_with_the_same_key_are_not_placed_together() {
 #[test]
 #[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
 fn placed_effects_always_fit_and_a_save_refuses_instead_of_dropping() {
-    // three placed effects edited in every kit take the reserved 6599 bytes; an absent effect that cannot fit is refused and the last bytes stay.
+    // three placed effects edited in every kit take the reserved 6983 bytes; an absent effect that cannot fit is refused and the last bytes stay.
     let (mut s, mut k) = boot(
         &[],
         &[
@@ -415,7 +415,7 @@ fn placed_effects_always_fit_and_a_save_refuses_instead_of_dropping() {
         }
     }
     let first = save(&mut s, &k);
-    assert!(first.len() <= 6599, "the placed rows fit in their reserve");
+    assert!(first.len() <= 6983, "the placed rows fit in their reserve");
     let mut told = Told::default();
     s.leave(&mut k, 2);
     s.arrive(
@@ -435,8 +435,68 @@ fn placed_effects_always_fit_and_a_save_refuses_instead_of_dropping() {
 
 #[test]
 #[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
-fn an_effect_that_does_not_fit_when_it_leaves_is_dropped_with_a_toast_at_that_moment() {
+fn next_to_three_placed_effects_one_fully_edited_absent_effect_fits_and_a_second_does_not() {
+    // entry: 23 bytes + 128 kits x (kit, mask, 8 values) = 2327; part header 2; three placed = 6983; the part has 11264: 4281 are left.
+    let full = |key: u32| Effect {
+        key,
+        defaults: [0; WORDS],
+    };
+    let (mut s, mut k) = boot(&[], &[full(1), full(2), full(3)]);
+    let edit_all = |k: &mut Kits, row: usize| {
+        for kit in 0..KITS {
+            for word in 0..WORDS {
+                k.turn(kit, row, word, 0x100 + word as u16);
+            }
+        }
+    };
+    for row in 0..ROWS {
+        edit_all(&mut k, row);
+    }
+    // one effect leaves its row to make room for an absent one: park it, edit another in the row
+    s.leave(&mut k, 2);
+    s.arrive(&mut k, 2, full(4));
+    edit_all(&mut k, 2);
+    let mut told = Told::default();
+    let one = s.before_freeze(&k, 11264, &mut told);
+    assert!(
+        one.is_ok(),
+        "one fully edited absent effect fits next to the placed ones"
+    );
+    assert!(told.events.is_empty());
+    s.leave(&mut k, 1);
+    s.arrive(&mut k, 1, full(5));
+    edit_all(&mut k, 1);
+    let two = s.before_freeze(&k, 11264, &mut told);
+    assert_eq!(
+        told.events,
+        ["PROJECT_PART_FULL"],
+        "the second does not fit: refused loudly"
+    );
+    assert!(two.is_err());
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn only_the_values_that_differ_are_stored_a_turned_knob_costs_a_few_bytes() {
     let (mut s, mut k) = boot(&[], &[GAIN]);
+    let none = save(&mut s, &k).len();
+    k.turn(0, 0, 0, 0x6400);
+    let one = save(&mut s, &k).len();
+    assert_eq!(one - none, 4, "kit byte, mask byte and one value");
+    k.turn(0, 0, 7, 0x1200);
+    assert_eq!(
+        save(&mut s, &k).len() - one,
+        2,
+        "a second value of the same kit is two bytes"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn an_effect_that_does_not_fit_when_it_leaves_is_dropped_with_a_toast_that_names_it_and_the_last_saved_bytes_bring_it_back(
+) {
+    let saved = saved_project();
+    let (mut s, mut k) = boot(&saved, &[GAIN]);
     for kit in 0..KITS {
         k.turn(kit, 0, 0, 0x1000 + kit as u16);
     }
@@ -459,9 +519,12 @@ fn an_effect_that_does_not_fit_when_it_leaves_is_dropped_with_a_toast_at_that_mo
     let mut told = Told::default();
     let _ = s.before_freeze(&k, ROOM, &mut told);
     assert!(
-        told.toasts.is_empty() || told.toasts == ["FX DATA NOT KEPT"],
-        "a drop is shown when it happens"
+        told.toasts.is_empty() || told.toasts == ["FX DATA NOT KEPT: GAIN"],
+        "a drop is shown when it happens and names the effect"
     );
+    // the last saved bytes still hold the effect: loading that project again brings its values back
+    let (_s2, k2) = boot(&saved, &[GAIN]);
+    assert_eq!((k2.row(0, 0)[0], k2.row(77, 0)[7]), (0x6400, 0x1200));
 }
 
 #[test]
@@ -498,8 +561,24 @@ impl ProjectSide {
     fn written_file(&self) -> Option<Vec<u8>> {
         unimplemented!("{NO_INTERFACE}")
     }
-    /// A load where the file's stamp differs from the firmware's: what the service does with it (`true`: the file is used, with the toast).
-    fn load_with_stale_stamp(&mut self, _same_name: bool) -> (bool, Option<&'static str>) {
+    /// A load of `slot` whose record holds `record_stamp`: the stamp of the file the service used (`None`: no file used). A file is used only when its slot and its stamp both equal the record's.
+    fn load(&mut self, _slot: u8, _record_stamp: u32) -> Option<u32> {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// The entry of the stock save of `slot` (or an earlier tick for the bound slot): the new file is written under the live stamp and the old one is kept.
+    fn before_stock_save(&mut self, _slot: u8, _live_stamp: u32) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// The exit of the stock save: `true` when it succeeded (the record now holds the live stamp).
+    fn after_stock_save(&mut self, _succeeded: bool) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// A power cut: RAM state gone, the card kept.
+    fn cut(&mut self) {
+        unimplemented!("{NO_INTERFACE}")
+    }
+    /// The stamps of the `.dkp` files the card holds for `slot`.
+    fn files(&self, _slot: u8) -> Vec<u32> {
         unimplemented!("{NO_INTERFACE}")
     }
     fn edit_idle_seconds(&mut self, _seconds: u32) {
@@ -528,13 +607,63 @@ fn the_snapshot_is_taken_in_the_first_pass_after_the_save_hook() {
 
 #[test]
 #[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
-fn an_old_file_of_the_same_slot_and_name_is_used_with_a_toast_and_another_name_is_ignored() {
+fn a_file_is_used_only_when_slot_and_stamp_both_equal_the_record_with_no_toast_and_no_exception_for_a_name(
+) {
     let mut p = ProjectSide::new();
+    // slot 0 and slot 1 hold the same stamp after a save-as (measured): the stamp alone names no project
+    assert_eq!(p.load(0, 0x56650daa), Some(0x56650daa));
     assert_eq!(
-        p.load_with_stale_stamp(true),
-        (true, Some("PROJECT DATA MAY BE OLD"))
+        p.load(0, 0x4d1d2f5a),
+        None,
+        "another stamp, same slot and same name: ignored"
     );
-    assert_eq!(p.load_with_stale_stamp(false).0, false);
+    assert_eq!(
+        p.load(5, 0x56650daa),
+        None,
+        "the stamp of another slot's file does not make it this slot's"
+    );
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_cut_after_the_new_file_and_before_the_stock_write_leaves_the_old_file_in_use() {
+    let mut p = ProjectSide::new();
+    let (old, live) = (0x56650daa, 0x4d1d2f5a);
+    p.before_stock_save(1, live);
+    assert_eq!(
+        p.files(1),
+        [old, live],
+        "the old file is kept until the stock save is through"
+    );
+    p.cut();
+    assert_eq!(
+        p.load(1, old),
+        Some(old),
+        "the record still holds the old stamp"
+    );
+    p.before_stock_save(1, live);
+    p.after_stock_save(true);
+    assert_eq!(
+        p.files(1),
+        [live],
+        "the superseded file is removed after the stock save succeeded"
+    );
+    assert_eq!(p.load(1, live), Some(live));
+}
+
+#[test]
+#[ignore = "the record-part interface of the project service does not exist yet (design section 9, plan 2b)"]
+fn a_failed_stock_save_leaves_the_files_as_they_were() {
+    let mut p = ProjectSide::new();
+    let (old, live) = (0x56650daa, 0x4d1d2f5a);
+    p.before_stock_save(1, live);
+    p.after_stock_save(false);
+    assert_eq!(
+        p.files(1),
+        [old],
+        "the new file is removed at the exit of a failed save"
+    );
+    assert_eq!(p.load(1, old), Some(old));
 }
 
 #[test]
