@@ -57,7 +57,7 @@ rule.dt2 = { kind = "cf_literal", hash = "ec70a039cd46fc8071a7e84112decfb1", off
 rule.dn2 = { kind = "cf_literal", hash = "e722721313b9899418dac1e1d039205c", offset = 0xa, len = 4 }
 rule.st = { kind = "cf_literal", hash = "54deb7456141c1db15b19223126a2f54", offset = 0xa, len = 4 }
 mark = "D"
-users = ["tests/regression"]
+users = ["tests/regression", "core/services/fx"]
 codegen = false
 doc = "The variable that holds the Project singleton (`Project *`; the operand of the `tst.l` that `cf.project.fn.singleton` starts with): DT2 1.17 0x44f370a0, DN2 1.12 0x446488d0, ST 1.42 0x444e23f4. Its settings are at +0x30 (`cf.project.fn.settings`). Finding 212 reads the pattern page through it on the emulator."
 
