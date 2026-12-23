@@ -44,8 +44,12 @@ typedef enum dk_column_mark {
     DK_COLUMN_MARK_CHANGED = '+' /**< the keys differ from the default; the last in the order */
 } dk_column_mark;
 
-/* The texts of the marks: the one table both the mark's text and the widest text read. A mark's value is its character, so a text is found by it. */
-#define DK_COLUMN_MARKS 4
+#define DK_COLUMN_MARKS 4 /* the marks in `dk_column_mark_table` */
+
+/**
+ * The texts of the marks: the one table both the mark's text and the widest text read. A mark's value is its character, so a text is found by it.
+ * @return the table of `DK_COLUMN_MARKS` static texts
+ */
 static inline const char *const *dk_column_mark_table(void)
 {
     static const char *const marks[DK_COLUMN_MARKS] = {"!", "*", "P", "+"};
