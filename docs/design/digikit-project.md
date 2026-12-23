@@ -278,8 +278,7 @@ stamp both equal the slot's record exactly** (two slots can hold one stamp after
 **Rules** (checked against the measured facts: the live stamp equals the stamp the slot gets, G5; the stamp changes only at New and at a load).
 
 1. **A slot's file holds saved content only.** It is written after a successful stock save and never before, never at a tick, never at the entry of the save. The hook at the exit records `Pending`; the first UI pass after it freezes the part (section C) and starts
-   the write, **with no wait for the listing**: the slot (the entry hook) and the live stamp are known. Success is the exit's result **[O]**: the card write `0x400f4d8c` returns D0.b 1 or 0 (finding 110), but whether the save exit hook can read it is not checked. If it cannot,
-   success is "the record of the slot holds the live stamp", which does not tell a failed repeated save from a good one (the stamp is unchanged); then the first pass compares the record's write time or the listing refresh before it writes. A failed or refused save writes nothing, so there is nothing to undo.
+   the write, **with no wait for the listing**: the slot (the entry hook) and the live stamp are known. Success is the exit's result: `ports/fw/project.toml` documents the save exit (DT2 `0x40043b1e`, DN2 `0x4004027e`) as D0.b nonzero when the card write succeeded and D3 = the slot, and the hook already reads both (D3 = `0x80` is the mirror save and is skipped). The record's stamp is not used as the test (a repeated save keeps the stamp). A failed or refused save writes nothing, so there is nothing to undo.
 2. **A write replaces; it does not append.** `dk_files_create(.., DK_FILE_REPLACE)` writes the data to a new extent and names it with one commit (header B, then header A, `docs/design/digikit-store.md` "Commits and power cuts"): a cut at any point leaves the old file
    whole or the new one whole, never a mix, and a cut before the commit leaves an unnamed gap that the next boot frees. This holds when the writer does not use `DK_FILE_DEFER` (a deferred file is named up to 1 s later, from RAM only) **[O: check the project writer]**.
 3. **The bridge.** A load gives the project a new live stamp `L'`; the record of the slot still holds the old stamp `T` until stock saves the slot. In the first pass after the install in which the store is idle (never in the load pass; a load reads one file and writes none)
@@ -356,7 +355,7 @@ G1, G2 and G5 ran in `link` mode on DT2 1.17 and DN2 1.12 on an image with no fx
 
 1. The working file `live.dkp`: decided as a second step (until then unsaved fx edits are lost at power-off). Withdrawn: the stale-but-same-name rule (B).
 2. The room reservation and the 16-entry limit.
-3. Checks G3 and G4; the G2 order of init, setter hook and install; a kit clear and a kit-menu copy; a real knob edit before a paste and an undo (finding 236 section 8).
-6. Whether the save exit hook can read the stock save's result (B rule 1), and whether the project writer uses `DK_FILE_DEFER` (B rule 2); the length of the open window (`save_exit_to_file_ms`).
+3. Checks G3 and G4; the G2 order of init, setter hook and install; a kit clear and a kit-menu copy; a real panel edit before a paste and an undo or Reload kit (finding 236 section 8: the trace shows no card write, the edit itself did not land in the test).
+6. Whether the project writer uses `DK_FILE_DEFER` (B rule 2); the length of the open window (`save_exit_to_file_ms`).
 4. Port anchors for kit 0 and the stride (`cf.project.value.kit0_off`, `cf.project.value.kit_stride`): DT2 `data + 0xedc61c`, stride `0x5574`; DN2 `data + 0xef371c` (the reload's immediate `0xef3750` less `0x34`), stride `0x5d71`; `data` is `*(*project_ptr + 0x10)`. Checked against the live kit pointer on both devices.
 5. Whether a service may save at project scope (2b-2) for part 2.

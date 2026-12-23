@@ -154,8 +154,10 @@ one event per card command with its sector and size). The two watches replace th
   loader `FUN_400db898`. So **the undo of a pattern paste reloads the pattern and the kit from the temporary slot file**, the path of Reload pattern and Reload kit. The call chain from the key to `0x40044536` is not traced **[O]**
   (the container, the sector formula and the loader match; the callers of `0x400db898` are listed in section 3).
 - **What that file holds.** Stock writes it at boot, at a project load and at New (section 6) and the trace shows no write at the paste: the undo returns the kit's stock fields to **the state of the last such save**, not to the state
-  before the paste. A stock edit made after that save and before the paste is lost by the undo **[O]**: not measured with a real edit (the pokes bypass stock's change tracking), but the poked `0x1357` shows that the live state
-  before the paste is not what comes back.
+  before the paste. The DT2 card trace of a whole run (boot, pattern changes, copy, paste, undo; 2918 card events) holds **one** write (CMD25, at boot) and none at the paste, at the pattern changes or before the undo, so
+  stock does not write the record at the paste or just before it. The undo therefore returns the kit's stock fields to the state of that file; a stock edit made since is lost by the undo **[O]**: the conclusion rests on the trace and the
+  poked `0x1357` (the live state before the paste is not what comes back), not on a real edit. Four tries to land a panel edit (track select, FLTR or FX page, ENC A, then wait) changed no byte of kit 1 and wrote nothing into
+  its array (write watch); why is not known. Reload kit through its menu was not driven.
 - **Not measured:** the kit clear with its undo and redo, Reload kit through its menu (the same routine by the static match above), a real knob edit before the paste.
 - **Consequences.** Today's `fx_array.load` hook sits in the loader (`fxp_load`), so it runs at the undo and at Reload kit, with A0 = the record and A1 = the array: it can tell the kit (from A1, the kit base and the stride) and
   does not need the record. The spare halfwords of that record hold what the saver wrote when the file was written, and the new design writes none: they are not a source.
