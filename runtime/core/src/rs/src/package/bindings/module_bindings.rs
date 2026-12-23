@@ -6,7 +6,7 @@
 mod entries;
 mod parse;
 
-use super::module_memory::ModuleMemory;
+use super::module_tables::{ModuleMemory, TableAt};
 use super::source::Source;
 use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, ModuleId};
@@ -40,22 +40,6 @@ impl BindingEntry {
     }
 }
 
-/// Where a table is: the address of its first entry, the stride (the `size` of the first entry) and the count. A count of 0 is no table.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct TableAt {
-    first: u32,
-    stride: u32,
-    count: u8,
-}
-
-impl TableAt {
-    const NONE: TableAt = TableAt {
-        first: 0,
-        stride: 0,
-        count: 0,
-    };
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct ModuleBindings {
     module: ModuleId,
@@ -72,22 +56,22 @@ impl ModuleBindings {
 
     /// The actions, in table order, each read from the image.
     pub(crate) fn actions(&self) -> impl Iterator<Item = Action> + '_ {
-        (0..u32::from(self.actions.count)).filter_map(|i| self.action_at(i).ok())
+        (0..self.actions.count()).filter_map(|i| self.action_at(i).ok())
     }
 
     /// The default bindings, in table order, each read from the image.
     pub(crate) fn defaults(&self) -> impl Iterator<Item = BindingEntry> + '_ {
-        (0..u32::from(self.bindings.count)).filter_map(|i| self.binding_at(i).ok())
+        (0..self.bindings.count()).filter_map(|i| self.binding_at(i).ok())
     }
 
     /// Does the module declare neither table?
     pub(crate) fn is_empty(&self) -> bool {
-        self.actions.count == 0 && self.bindings.count == 0
+        self.actions.count() == 0 && self.bindings.count() == 0
     }
 
     /// The action with the id `item`.
     pub(crate) fn action(&self, item: ItemId) -> Option<Action> {
-        let i = (0..u32::from(self.actions.count)).find(|&i| self.action_id(i) == Some(item))?;
+        let i = (0..self.actions.count()).find(|&i| self.action_id(i) == Some(item))?;
         self.action_at(i).ok()
     }
 }

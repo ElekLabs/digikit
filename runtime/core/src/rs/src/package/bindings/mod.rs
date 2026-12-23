@@ -4,7 +4,7 @@
 //! - `module_bindings`: [`ModuleBindings`], a checked view of one module's actions and default bindings in its own image. Only `ModuleBindings::parse` makes one.
 //! - `directory`: [`Directory`], the views the loader published and the one place that runs an action as its module.
 //! - `binding_list`: [`BindingList`], the pure resolver of `rows` over the directory.
-//! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `module_memory`: the checked reads of a module's image.
+//! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `module_tables`: the generic reads of the tables in a module's image.
 //!
 //! The directory belongs to the UI task and no interrupt is masked for it: the loader writes it there (the boot hook, which runs in the main-OS task, the UI task itself; the live
 //! jobs and the DSP steps of the UI loop) and a service reads it there. A call of `CoreApi` from another task is refused (the resident core knows the task). `admit` (after
@@ -14,7 +14,7 @@
 mod binding_list;
 mod directory;
 mod module_bindings;
-mod module_memory;
+mod module_tables;
 mod reason;
 mod source;
 

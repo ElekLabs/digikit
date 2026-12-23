@@ -1,4 +1,4 @@
-//! `ModuleMemory`: the reads of one module's loaded image, the only place of the bindings code that reads module bytes. A module's tables hold addresses the module itself wrote (a table's
+//! `ModuleMemory`: the reads of one module's loaded image, the only place that reads module bytes. A module's tables hold addresses the module itself wrote (a table's
 //! first entry, an entry's strings and callbacks), so every read first checks that all the bytes it reads lie inside the image and bss, which the loader placed at `base`. A read that would
 //! leave it, or wrap the address space, is `None`: the module is damaged.
 //!
@@ -8,8 +8,11 @@
 
 use core::ptr::NonNull;
 
+/// Bytes of one `EXPORTS` item: u32 name hash, u32 image offset, big-endian.
+const EXPORT_BYTES: usize = 8;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct ModuleMemory {
+pub(in crate::package::bindings) struct ModuleMemory {
     image: NonNull<u8>,
     base: u32,
     len: u32,
@@ -20,12 +23,12 @@ impl ModuleMemory {
     ///
     /// # Safety
     /// They are readable for as long as the value, or a copy of it, is read.
-    pub(super) unsafe fn of(image: NonNull<u8>, base: u32, len: u32) -> ModuleMemory {
+    pub(in crate::package::bindings) unsafe fn of(
+        image: NonNull<u8>,
+        base: u32,
+        len: u32,
+    ) -> ModuleMemory {
         ModuleMemory { image, base, len }
-    }
-
-    pub(super) fn base(&self) -> u32 {
-        self.base
     }
 
     /// The image, borrowed for one read.
@@ -42,12 +45,12 @@ impl ModuleMemory {
     }
 
     /// Do the `len` bytes at `at` lie inside the image?
-    pub(super) fn inside(&self, at: u32, len: u32) -> Option<()> {
+    pub(in crate::package::bindings) fn inside(&self, at: u32, len: u32) -> Option<()> {
         self.offset(at, len).map(|_| ())
     }
 
     /// The word at the even address `at`.
-    pub(super) fn word(&self, at: u32) -> Option<u32> {
+    pub(in crate::package::bindings) fn word(&self, at: u32) -> Option<u32> {
         if at & 1 != 0 {
             return None;
         }
@@ -55,8 +58,13 @@ impl ModuleMemory {
         Some(u32::from_be_bytes(self.bytes()[o..o + 4].try_into().ok()?))
     }
 
+    /// The address held at the even address `at`: not yet checked, so a read through it checks it.
+    pub(in crate::package::bindings) fn pointer(&self, at: u32) -> Option<u32> {
+        self.word(at)
+    }
+
     /// The halfword at the even address `at`.
-    pub(super) fn half(&self, at: u32) -> Option<u16> {
+    pub(in crate::package::bindings) fn half(&self, at: u32) -> Option<u16> {
         if at & 1 != 0 {
             return None;
         }
@@ -71,7 +79,7 @@ impl ModuleMemory {
 
     /// The NUL terminated text at `at`, at most `out.len()` characters, copied to `out`: its length. Every byte read, the terminator included, lies inside the image; a text with no end
     /// within `out.len()` characters, or that reaches the end of the image without one, is `None`.
-    pub(super) fn text(&self, at: u32, out: &mut [u8]) -> Option<usize> {
+    pub(in crate::package::bindings) fn text(&self, at: u32, out: &mut [u8]) -> Option<usize> {
         let mut n = 0;
         loop {
             let b = self.byte(at.checked_add(n as u32)?)?;
@@ -84,5 +92,15 @@ impl ModuleMemory {
             out[n] = b;
             n += 1;
         }
+    }
+
+    /// The address in the loaded image of the export named by `name` (its hash) among the `EXPORTS` items of the header table: an offset from the image, no flag bits.
+    pub(in crate::package::bindings) fn export(&self, exports: &[u8], name: u32) -> Option<u32> {
+        exports.chunks_exact(EXPORT_BYTES).find_map(|item| {
+            let word = |at: usize| {
+                u32::from_be_bytes([item[at], item[at + 1], item[at + 2], item[at + 3]])
+            };
+            (word(0) == name).then(|| self.base.wrapping_add(word(4)))
+        })
     }
 }
