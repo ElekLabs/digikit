@@ -710,6 +710,7 @@ pub fn dko_from_proto(proto: &Proto, mut toolchain: BTreeMap<String, String>) ->
             section: s.section.clone(),
             value: s.value,
             global: s.global,
+            size: s.size,
         })
         .collect();
     let mut seen: HashSet<String> = symbols.iter().map(|s| s.name.clone()).collect();
@@ -737,6 +738,7 @@ pub fn dko_from_proto(proto: &Proto, mut toolchain: BTreeMap<String, String>) ->
                         section: Some(sec.clone()),
                         value: 0,
                         global: false,
+                        size: 0,
                     });
                 }
                 name

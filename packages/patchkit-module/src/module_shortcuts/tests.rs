@@ -16,6 +16,8 @@ struct Fx {
     /// The strings, appended behind the tables at `built` (a compiler keeps the tables of one kind together, and strings in `.rodata`).
     strings: Vec<String>,
     fixups: Vec<(u32, usize)>,
+    /// The byte sizes the object's symbol table gives for a table (none: not known).
+    sizes: Vec<(&'static str, u32)>,
 }
 
 impl Fx {
@@ -27,6 +29,7 @@ impl Fx {
             pending: None,
             strings: vec![],
             fixups: vec![],
+            sizes: vec![],
         }
     }
     fn align(&mut self) {
@@ -158,25 +161,20 @@ impl Fx {
     }
     fn extract(&self) -> Result<ModuleShortcuts> {
         let sym = |n: &str| Ok(self.symbols.iter().find(|s| s.0 == n).map(|s| s.1));
-        ModuleShortcuts::extract(&self.built(), &self.relocs, &sym)
+        let size = |n: &str| self.sizes.iter().find(|s| s.0 == n).map(|s| s.1);
+        ModuleShortcuts::extract(&self.built(), &self.relocs, &sym, &size)
     }
     fn refused(&self) -> String {
         self.extract().expect_err("refused").0
     }
 }
 
-/// `mantra` (a trigger), `density` (a value) and one binding of `mantra`.
+/// `mantra` and `density` (two triggers) and one binding of `mantra`.
 fn both() -> Fx {
     let mut f = Fx::new();
     f.table("dk_module_actions");
     f.trigger("mantra", "Mantra page");
-    f.action(
-        "density",
-        "Density",
-        2,
-        (0, 32),
-        (u32::MAX, u32::MAX, SET_FN),
-    );
+    f.action("density", "Density", 1, (0, 0), (ON_FN, ON_FN, u32::MAX));
     f.count("dk_module_actions_count", 2);
     f.table("dk_module_bindings");
     f.binding("mantra", TRK, PAGE);
@@ -190,18 +188,17 @@ fn both_tables_are_read_with_their_strings_and_callbacks() {
     let a = t.actions();
     assert_eq!((a[0].id(), a[0].label()), ("mantra", "Mantra page"));
     assert_eq!(
-        a[0].kind(),
-        ActionKind::Trigger {
+        a[0].trigger(),
+        Trigger {
             on: ON_FN,
             off: None
         }
     );
     assert_eq!(
-        a[1].kind(),
-        ActionKind::Value {
-            min: 0,
-            max: 32,
-            set: SET_FN
+        a[1].trigger(),
+        Trigger {
+            on: ON_FN,
+            off: Some(ON_FN)
         }
     );
     let b = &t.bindings()[0];
@@ -392,32 +389,39 @@ fn a_callback_must_be_a_relocated_function_of_the_module() {
 }
 
 #[test]
-fn the_kinds_check_their_own_fields() {
+fn an_action_is_a_trigger_with_no_reserved_field_set() {
     type Case = (u32, (i32, i32), (u32, u32, u32), &'static str);
-    let kinds: [Case; 5] = [
+    let cases: [Case; 6] = [
         (1, (0, 0), (u32::MAX, u32::MAX, u32::MAX), "needs `on`"),
-        (
-            1,
-            (0, 5),
-            (ON_FN, u32::MAX, u32::MAX),
-            "no `set`, `min` or `max`",
-        ),
-        (2, (0, 0), (u32::MAX, u32::MAX, SET_FN), "not below max"),
-        (2, (0, 9), (ON_FN, u32::MAX, SET_FN), "no `on` or `off`"),
-        (
-            3,
-            (0, 0),
-            (ON_FN, u32::MAX, u32::MAX),
-            "neither DK_ACTION_TRIGGER",
-        ),
+        (1, (3, 0), (ON_FN, u32::MAX, u32::MAX), "reserved_a is reserved"),
+        (1, (0, 5), (ON_FN, u32::MAX, u32::MAX), "reserved_b is reserved"),
+        (1, (0, 0), (ON_FN, u32::MAX, SET_FN), "reserved_c is reserved"),
+        // the old value kind: refused with the way out
+        (2, (0, 32), (u32::MAX, u32::MAX, SET_FN), "declare a parameter"),
+        (3, (0, 0), (ON_FN, u32::MAX, u32::MAX), "is not DK_ACTION_TRIGGER"),
     ];
-    for (kind, minmax, fns, expect) in kinds {
+    for (kind, minmax, fns, expect) in cases {
         let mut f = Fx::new();
         f.table("dk_module_actions");
         f.action("a", "A", kind, minmax, fns);
         f.count("dk_module_actions_count", 1);
         assert!(f.refused().contains(expect), "{expect}: {}", f.refused());
     }
+}
+
+#[test]
+fn a_count_that_is_not_the_size_of_the_table_is_refused_with_the_sizeof_form() {
+    let mut f = both();
+    // two entries of 40 bytes in the symbol table, a count of 2: good
+    f.sizes = vec![("dk_module_actions", 80), ("dk_module_bindings", 16)];
+    assert!(f.extract().is_ok());
+    // the table grew to three entries and the count is still 2
+    f.sizes = vec![("dk_module_actions", 120)];
+    let why = f.refused();
+    assert!(why.contains("sizeof dk_module_actions / sizeof dk_module_actions[0]"), "{why}");
+    // a table that is shorter than its count
+    f.sizes = vec![("dk_module_bindings", 8)];
+    assert!(f.refused().contains("dk_module_bindings_count"), "{}", f.refused());
 }
 
 #[test]

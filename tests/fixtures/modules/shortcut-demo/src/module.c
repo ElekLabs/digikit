@@ -90,7 +90,7 @@ const dk_action_def dk_module_actions[] = {
      .on = page_hint,
      .scope = page_id},
 };
-const uint32_t dk_module_actions_count = 3;
+const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
 
 const dk_binding_def dk_module_bindings[] = {
     {.size = sizeof(dk_binding_def),
@@ -106,6 +106,6 @@ const dk_binding_def dk_module_bindings[] = {
      .source = DK_SOURCE_KEY,
      .code.key = {.hold = DK_KEY_FUNC, .press = DK_KEY_DOWN}},
 };
-const uint32_t dk_module_bindings_count = 3;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 
 const dk_module_def dk_module = {.init = init};

@@ -13,9 +13,9 @@ use dkrt_abi::provider::{Consumer, Status};
 use dkrt_sdk::shortcuts::binding_source;
 use dkrt_sdk::shortcuts::{
     action_kind, ACTION_DEF_ARG, ACTION_DEF_BYTES_V1, ACTION_DEF_ID, ACTION_DEF_KIND,
-    ACTION_DEF_LABEL, ACTION_DEF_MAX, ACTION_DEF_MIN, ACTION_DEF_OFF, ACTION_DEF_ON,
-    ACTION_DEF_SCOPE, ACTION_LABEL_BYTES, BINDING_DEF_BYTES, BINDING_DEF_KEY_HOLD,
-    BINDING_DEF_KEY_PRESS, BINDING_DEF_SOURCE, BINDING_DEF_TARGET, MODULE_ACTIONS, MODULE_BINDINGS,
+    ACTION_DEF_LABEL, ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_DEF_SCOPE, ACTION_LABEL_BYTES,
+    BINDING_DEF_BYTES, BINDING_DEF_KEY_HOLD, BINDING_DEF_KEY_PRESS, BINDING_DEF_SOURCE,
+    BINDING_DEF_TARGET, MODULE_ACTIONS, MODULE_BINDINGS,
 };
 use dkrt_sdk::{E_FORMAT, E_TABLE_FULL};
 
@@ -144,13 +144,11 @@ impl<'a, C: CoreApi> ModuleTables<'a, C> {
             let mut label = [0u8; ACTION_LABEL_BYTES - 1];
             let n = self.text(self.field(at, size, ACTION_DEF_LABEL)?, &mut label)?;
             let kind = self.field(at, size, ACTION_DEF_KIND)?;
-            if kind != u32::from(action_kind::TRIGGER) && kind != u32::from(action_kind::VALUE) {
+            // every action is a trigger: a value goes through a parameter (the loader refuses a module that declares one)
+            if kind != u32::from(action_kind::TRIGGER) {
                 return Err(E_FORMAT);
             }
-            let range = (
-                self.field(at, size, ACTION_DEF_MIN)? as i32,
-                self.field(at, size, ACTION_DEF_MAX)? as i32,
-            );
+            let range = (0, 0);
             let (on, off) = self.callbacks(at, size, kind)?;
             let scope = self.scope(at, size)?;
             each(Action::of(self.owner, id, &label[..n], kind, range, on, off).scoped(scope));

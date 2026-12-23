@@ -14,7 +14,7 @@ use dkrt_test_support::{FakeCore, ServiceCall};
 
 mod support;
 use support::declared::{
-    binding, entry, header, header_in, id, put, put32, trigger, value, Act, Bind, Image, BASE, SIZE,
+    binding, entry, header, header_in, id, put, put32, trigger, Act, Bind, Image, BASE, SIZE,
 };
 use support::session::{attach, core, detach, key};
 use support::Owner as Shortcuts;
@@ -60,12 +60,12 @@ fn attach_registers_the_actions_and_binds_the_default_keys_and_detach_drops_them
         header(
             &core,
             0,
-            &[trigger("mantra", 0x100), value("density", 0x140, 0, 32)],
+            &[trigger("mantra", 0x100), trigger("density", 0x140)],
             &[binding("mantra", 0x200, TRK as u8, PAGE as u16)],
         );
         entry(&core, 0x100, 40, 0x7000, 0x7010, 0x55);
         attach(&mut s, &core, 0, 1).unwrap();
-        // both actions are registered (a value action has no key binding), one binding is made with the callbacks and argument of the module's entry
+        // both actions are registered, one binding is made with the callbacks and argument of the module's entry
         assert_eq!(s.actions().len(), 2, "{}", p.name);
         assert!(s.actions().find(1, id("mantra")).is_some());
         assert!(s.actions().find(1, id("density")).is_some());
@@ -209,18 +209,15 @@ fn a_key_group_the_device_lacks_binds_nothing_that_could_fire_and_logs_it() {
 }
 
 #[test]
-fn a_binding_of_an_action_the_module_does_not_declare_or_of_a_value_action_is_no_binding() {
+fn a_binding_of_an_action_the_module_does_not_declare_is_no_binding() {
     let p = profiles().next().unwrap();
     let core = core(&p);
     let mut s = Shortcuts::new();
     header(
         &core,
         0,
-        &[value("density", 0x140, 0, 32)],
-        &[
-            binding("density", 0x200, TRK as u8, PAGE as u16),
-            binding("ghost", 0x20c, TRK as u8, PAGE as u16),
-        ],
+        &[trigger("density", 0x140)],
+        &[binding("ghost", 0x20c, TRK as u8, PAGE as u16)],
     );
     attach(&mut s, &core, 0, 1).unwrap();
     assert_eq!((s.actions().len(), s.bindings().count()), (1, 0));
@@ -419,7 +416,7 @@ fn a_table_a_pointer_a_callback_or_a_count_outside_the_image_refuses_the_module_
     let (mut odd, _) = good();
     odd[0].at = 0x101;
     refused("odd table", &image, &odd, &[], |_| {});
-    // an action that is neither a trigger nor a value
+    // an action of a kind that is not a trigger
     let mut unknown = trigger("ok", 0x100);
     unknown.kind = 3;
     refused("unknown kind", &image, &[unknown], &[], |_| {});

@@ -64,12 +64,12 @@ Each task takes `-- --help`.
       const dk_action_def dk_module_actions[] = {
           {.size = sizeof(dk_action_def), .id = "solo", .label = "Solo track", .kind = DK_ACTION_TRIGGER, .on = on_solo},
       };
-      const uint32_t dk_module_actions_count = 1;
+      const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
       const dk_binding_def dk_module_bindings[] = {
           {.size = sizeof(dk_binding_def), .target = "solo", .source = DK_SOURCE_KEY,
            .code.key = {.hold = DK_KEY_NO, .press = DK_KEYGROUP_TRACK}},
       };
-      const uint32_t dk_module_bindings_count = 1;
+      const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 
   A shortcut for one page of the module names it in `.scope`; declare the page id once (`static const char page_id[] = "my-page";`) and use it as the view desc's `.id` and as the action's `.scope`: patchkit cannot see which ids a module opens, so a second spelling that does not match never fires. The page is the one that was on top when the chord's first key went down.
 

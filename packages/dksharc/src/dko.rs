@@ -46,6 +46,13 @@ pub struct DkoSymbol {
     pub section: Option<String>,
     pub value: u64,
     pub global: bool,
+    /// The bytes the symbol covers, from the object file; 0 when the object does not say (an older object, or a symbol made by a tool).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub size: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

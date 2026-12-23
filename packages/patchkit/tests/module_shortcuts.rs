@@ -2,12 +2,11 @@
 //! only they) put a hard need on the shortcuts service. Most cases use a fixture object built here; `a_compiled_module_...` packs `test/action-tables`, built by the ColdFire compiler.
 
 use dkheader::{PackageHeader, name_hash};
-use dkrt_sdk::shortcuts::action_kind;
 use patchkit::dkm::{self, Dkm};
 use patchkit::dko::{Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT};
 use patchkit::error::hex;
 use patchkit::key_binding_stock::BindingKeys;
-use patchkit::module_shortcuts::{ActionDecl, ActionKind, ModuleShortcuts, Source};
+use patchkit::module_shortcuts::{ModuleShortcuts, Source};
 
 const RODATA: &[u8] = b"mantra\0Mantra page\0density\0Density\0nope\0";
 
@@ -34,6 +33,7 @@ fn sym(name: &str, section: &str, value: u64) -> DkoSymbol {
         section: Some(section.into()),
         value,
         global: true,
+        size: 0,
     }
 }
 
@@ -58,11 +58,11 @@ fn object_with(keys: &[(u16, u16)], action: i64, import: bool) -> Dko {
     for w in [0u32, 0, 0, 0] {
         word(&mut d, w); // dk_module at 0
     }
-    // actions[0] at 16: a trigger; actions[1] at 56: a value
+    // actions[0] at 16 and actions[1] at 56: triggers
     for w in [40u32, 0, 0, 1, 0, 0, 0, 0, 0, 0] {
         word(&mut d, w);
     }
-    for w in [40u32, 0, 0, 2, 0, 32, 0, 0, 0, 0] {
+    for w in [40u32, 0, 0, 1, 0, 0, 0, 0, 0, 0] {
         word(&mut d, w);
     }
     word(&mut d, 2); // count at 96
@@ -73,12 +73,11 @@ fn object_with(keys: &[(u16, u16)], action: i64, import: bool) -> Dko {
         rel(40, "on_fn", 0),
         rel(60, "ro", 19),
         rel(64, "ro", 27),
-        rel(88, "set_fn", 0),
+        rel(80, "on_fn", 0),
     ];
     let mut symbols = vec![
         sym("init_fn", ".text", 0),
         sym("on_fn", ".text", 2),
-        sym("set_fn", ".text", 4),
         sym("ro", ".rodata", 0),
         sym("dk_module", ".data", 0),
         sym("dk_module_actions", ".data", 16),
@@ -150,15 +149,7 @@ fn read_shortcuts(file: &[u8]) -> ModuleShortcuts {
     let dkm = Dkm::parse(file).unwrap();
     let exports: Vec<_> = header(file).exports().collect();
     let symbol = |name: &str| Ok(exports.iter().find(|p| p.a == name_hash(name)).map(|p| p.b));
-    ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol).unwrap()
-}
-
-/// The kind of an action and its range, as the header's kind numbers and the declared `min` and `max`.
-fn kind_of(a: &ActionDecl) -> (u16, i32, i32) {
-    match a.kind() {
-        ActionKind::Trigger { .. } => (action_kind::TRIGGER, 0, 0),
-        ActionKind::Value { min, max, .. } => (action_kind::VALUE, min, max),
-    }
+    ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol, &|_| None).unwrap()
 }
 
 #[test]
@@ -167,14 +158,8 @@ fn a_packed_module_lists_its_actions_and_key_bindings_and_needs_the_input_servic
     let h = header(&file);
     let t = read_shortcuts(&file);
     assert_eq!(
-        t.actions()
-            .iter()
-            .map(|a| (a.label(), kind_of(a).0))
-            .collect::<Vec<_>>(),
-        [
-            ("Mantra page", action_kind::TRIGGER),
-            ("Density", action_kind::VALUE)
-        ]
+        t.actions().iter().map(|a| a.label()).collect::<Vec<_>>(),
+        ["Mantra page", "Density"]
     );
     let b = &t.bindings()[0];
     assert_eq!((b.target(), b.keys()), ("mantra", Some((16, 22))));
@@ -256,6 +241,30 @@ fn a_binding_of_an_action_the_module_does_not_declare_stops_the_pack() {
 }
 
 #[test]
+fn a_count_that_is_not_the_size_of_its_table_stops_the_pack() {
+    let mut o = object(&[(16, 22)], 0);
+    // the object file says the table is three entries of 40 bytes while the count says two
+    for s in &mut o.symbols {
+        if s.name == "dk_module_actions" {
+            s.size = 120;
+        }
+    }
+    let e = dkm::pack(&o, &opts()).unwrap_err();
+    assert!(
+        e.0.contains("sizeof dk_module_actions / sizeof dk_module_actions[0]"),
+        "{}",
+        e.0
+    );
+    // and the size the count gives is accepted
+    for s in &mut o.symbols {
+        if s.name == "dk_module_actions" {
+            s.size = 80;
+        }
+    }
+    assert!(dkm::pack(&o, &opts()).is_ok());
+}
+
+#[test]
 fn a_hard_need_of_the_input_service_stays_the_one_entry_when_key_bindings_add_theirs() {
     let file = dkm::pack(&object_with(&[(16, 22)], 0, true), &opts()).unwrap();
     let needs: Vec<_> = header(&file)
@@ -290,12 +299,9 @@ fn a_compiled_module_has_its_tables_read_at_the_offsets_the_compiler_gave_them()
     assert_eq!(
         actions
             .iter()
-            .map(|a| (a.id(), a.label(), kind_of(a)))
+            .map(|a| (a.id(), a.label()))
             .collect::<Vec<_>>(),
-        [
-            ("page", "Test page", (action_kind::TRIGGER, 0, 0)),
-            ("density", "Density", (action_kind::VALUE, -3, 32))
-        ]
+        [("page", "Test page"), ("density", "Density")]
     );
     assert_eq!(
         actions[1].at() - actions[0].at(),

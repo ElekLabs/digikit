@@ -108,7 +108,7 @@ The headers of the services are `core/log.h`, `core/mem.h`, `core/time.h`, `plat
 (`DK_KEY_TRK`, `DK_KEY_TRIG(n)`, type `dk_key`) are in the generated `gen/keys.h`: `patchkit gen` writes them from `[input.keys]` of the device files.
 
 Actions and their default keys are not calls: a module exports two const tables, and the shortcuts service binds them when the module loads. `platform/actions.h` declares `dk_module_actions`
-(an action: id, label, trigger callbacks `on`/`off` or a value range) and `platform/bindings.h` declares `dk_module_bindings` (what controls an action by default: a source, a key chord with a hold key and a press key or key group, or a MIDI CC, NRPN or note number):
+(an action: id, label, trigger callbacks `on`/`off`; a value is a parameter, not an action) and `platform/bindings.h` declares `dk_module_bindings` (what controls an action by default: a source, a key chord with a hold key and a press key or key group, or a MIDI CC, NRPN or note number):
 
 ```c
 static void open_page(void *arg, uint32_t index) { /* ... */ }
@@ -116,13 +116,13 @@ static void open_page(void *arg, uint32_t index) { /* ... */ }
 const dk_action_def dk_module_actions[] = {
     {.size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page", .kind = DK_ACTION_TRIGGER, .on = open_page},
 };
-const uint32_t dk_module_actions_count = 1;
+const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
 
 const dk_binding_def dk_module_bindings[] = {
     {.size = sizeof(dk_binding_def), .target = "mantra", .source = DK_SOURCE_KEY,
      .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_PAGE}},
 };
-const uint32_t dk_module_bindings_count = 1;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 ```
 
 A shortcut that is for one page names it in `.scope`. Declare the page id once and use it in the view's desc and in the action, so a misspelt scope cannot leave a shortcut that never fires (`patchkit pack` cannot see which ids a module opens):

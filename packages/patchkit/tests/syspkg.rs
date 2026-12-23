@@ -69,6 +69,7 @@ mod build {
             section: section.map(String::from),
             value,
             global: true,
+            size: 0,
         }
     }
 
@@ -474,6 +475,7 @@ mod menu_part {
             section: None,
             value: 0,
             global: true,
+            size: 0,
         });
         let alone = with_part(&package_without_components(), &part).unwrap();
         let e = body(&alone).unwrap_err().to_string();

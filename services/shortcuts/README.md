@@ -11,14 +11,15 @@ const dk_action_def dk_module_actions[] = {
 };
 const uint32_t dk_module_actions_count = 1;
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def), .action = "mantra", .hold = DK_KEY_TRK, .press = DK_KEY_PAGE},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def), .target = "mantra", .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_PAGE}},
 };
-const uint32_t dk_module_key_bindings_count = 1;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 ```
 
 `patchkit pack` reads both tables from the built module and lists their symbols and counts as exports in the file's header table (`dk_module_actions`, `dk_module_actions_count`,
-`dk_module_key_bindings`, `dk_module_key_bindings_count`; a table without entries has none); a non-empty key binding table gives the module a hard need on this
+`dk_module_bindings`, `dk_module_bindings_count`; a table without entries has none); a non-empty key binding table gives the module a hard need on this
 service. The core knows nothing of them: when the module attaches, the service finds the tables through the module's `EXPORTS` items (`CoreApi::header_items`: the core copies bytes and parses
 nothing; the format is `packages/dkheader`) and reads the entries, their strings and the callbacks from the module's loaded image. A damaged table (a null or unended string, an entry under the version 1 size) refuses the module. The service decides which keys trigger an action. A binding is a hold key and a press range: one logical key or a
 group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not panel codes; a key group is resolved by

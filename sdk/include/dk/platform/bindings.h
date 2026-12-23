@@ -6,7 +6,7 @@
            { .size = sizeof(dk_binding_def), .target = "density", .source = DK_SOURCE_CC,
              .code.midi = { .number = 20 } },
        };
-       const uint32_t dk_module_bindings_count = 2;
+       const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 
    `target` is the `id` of an action of the same module (<dk/platform/actions.h>); `patchkit pack` refuses a binding that names none. `source` is the kind of the controller and `code`
    says which one:
@@ -14,7 +14,7 @@
                      key group (`DK_KEYGROUP_TRACK`, the same header), whose keys the device decides.
      DK_SOURCE_CC, DK_SOURCE_NRPN, DK_SOURCE_NOTE   `code.midi.number`: the control change (0 to 127), NRPN (0 to 16383) or note (0 to 127) number.
    The table is device-neutral. A key source gives the module a hard need on the shortcuts service (patchkit writes it): the file loads the service for the module. A MIDI source gives no
-   need: it waits until a service that reads it is loaded. These are default bindings only: the user's changes replace the source, never the target. At most DK_MODULE_BINDINGS bindings.
+   need: it waits until a service that reads it is loaded. These are default bindings only: the user's changes replace the source, never the target. At most DK_MODULE_BINDINGS bindings. Write the count with `sizeof` as shown, as for the actions; `patchkit pack` refuses another number.
    `size` is as for `dk_action_def`. It replaces `dk_module_key_bindings`, which `patchkit pack` refuses. */
 #ifndef DK_PLATFORM_BINDINGS_H
 #define DK_PLATFORM_BINDINGS_H

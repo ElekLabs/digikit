@@ -44,7 +44,7 @@ impl BindingKeys {
             let hash = dkheader::name_hash(name);
             Ok(exports.iter().find(|p| p.a == hash).map(|p| p.b))
         };
-        let shortcuts = ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol)?;
+        let shortcuts = ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol, &|_| None)?;
         Ok(shortcuts
             .bindings()
             .iter()

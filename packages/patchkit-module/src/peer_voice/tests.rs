@@ -13,6 +13,7 @@ fn symbol(name: &str, section: &str, value: u64) -> DkoSymbol {
         section: Some(section.into()),
         value,
         global: true,
+        size: 0,
     }
 }
 
