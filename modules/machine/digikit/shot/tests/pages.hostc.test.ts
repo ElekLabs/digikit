@@ -25,6 +25,7 @@ test('pages draw the region, cache failed peak fetches per token and show the zo
         path.join(module, 'tests/pages-host.c'),
         path.join(module, 'src/pages.c'),
         path.join(module, 'src/sample_view.c'),
+        path.join(module, '../../../../runtime/apps/ui-components/src/sub_canvas.c'),
         '-o',
         binary,
       ],

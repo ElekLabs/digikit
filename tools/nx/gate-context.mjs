@@ -109,6 +109,29 @@ export const changedObjectsAgainst = (root, base, io = {}) => {
 const entriesOf = (text) =>
   text === undefined ? [] : Object.values(parse(text)).flatMap((v) => (Array.isArray(v) ? v : []));
 
+/** The declarations of a `ports/fw` file as { table, entry }: the table is the kind (`hook`, `fn`, ...), which `entriesOf` drops. */
+const declsOf = (text) =>
+  text === undefined
+    ? []
+    : Object.entries(parse(text)).flatMap(([table, v]) =>
+        Array.isArray(v) ? v.map((entry) => ({ table, entry })) : [],
+      );
+
+// A `users` value that puts an entry into a service's port data (fwgen.rs `service_decls_with`: `core/services/*` and the test fixtures `test/*`).
+const isServiceUser = (u) => typeof u === 'string' && (u.startsWith('core/services/') || u.startsWith('test/'));
+
+/** The one owner of what in a `ports/fw` declaration can change a build, as `{ build, services }`. `build` is the entry without `doc` and `users`
+ * (a hook keeps `users`: they decide an image hook from a service hook, fwgen.rs `image_hooks`); `services` is the sorted `users` that name a service,
+ * whose port data the entry joins or leaves. Selection names who uses an entry from the use index (port-uses.mjs), never from `users`. */
+const buildPart = ({ table, entry }) => {
+  const { doc: _doc, users, ...rest } = entry;
+  const list = Array.isArray(users) ? users : [];
+  return {
+    build: canonical(table === 'hook' ? { ...rest, users: list.toSorted() } : rest),
+    services: list.filter(isServiceUser).toSorted(),
+  };
+};
+
 const isGeneratedPort = (file, globs) =>
   file.startsWith('ports/') && globs.some(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)));
 
@@ -144,24 +167,43 @@ export const gateContext = (root, base, io = {}) => {
     const e = uses.get(name);
     return { users: e ? [...e.users] : [], wide: isWide(e) };
   };
-  // The entries of a declaration file that are new, changed or removed against `base`.
-  const changedEntries = (file) => {
+  // The entries of a declaration file that are new, changed or removed against `base`, and the services whose port data an entry joined or left:
+  // `{ entries, services }`. An edit of `doc` or of the non-service `users` changes neither.
+  const changes = (file) => {
     const text = read(file);
-    if (text === undefined) return [];
-    let entries = entriesOf(text);
-    if (base) {
-      const before = entriesOf(show(file));
-      const was = new Set(before.map(canonical));
-      const is = new Set(entries.map(canonical));
-      entries = [...entries.filter((e) => !was.has(canonical(e))), ...before.filter((e) => !is.has(canonical(e)))];
+    if (text === undefined) return { entries: [], services: [] };
+    const now = declsOf(text).map((d) => ({ ...d, ...buildPart(d) }));
+    if (!base) return { entries: now.map((d) => d.entry), services: [] };
+    const was = declsOf(show(file)).map((d) => ({ ...d, ...buildPart(d) }));
+    const keyOf = (d) => `${d.table}\0${d.build}`;
+    const wasKeys = new Set(was.map(keyOf));
+    const nowKeys = new Set(now.map(keyOf));
+    const entries = [...now.filter((d) => !wasKeys.has(keyOf(d))), ...was.filter((d) => !nowKeys.has(keyOf(d)))].map(
+      (d) => d.entry,
+    );
+    // Same build part, other service users: the service's port data changes, so that service (not every user of the entry) is selected.
+    // A fixture user (`test/*`) is no project: that entry counts as changed.
+    const services = [];
+    for (const d of now) {
+      const before = was.find((w) => keyOf(w) === keyOf(d));
+      if (!before || before.services.join() === d.services.join()) continue;
+      const moved = [
+        ...d.services.filter((u) => !before.services.includes(u)),
+        ...before.services.filter((u) => !d.services.includes(u)),
+      ];
+      if (moved.some((u) => u.startsWith('test/'))) entries.push(d.entry);
+      else services.push({ entry: d.entry, users: moved });
     }
-    return entries;
+    return { entries, services };
   };
   return {
-    portUsers: (file) =>
-      changedEntries(file)
-        .flatMap((e) => (typeof e?.name === 'string' ? lookup(e.name).users : []))
-        .filter(uniq),
+    portUsers: (file) => {
+      const { entries, services } = changes(file);
+      return [
+        ...entries.flatMap((e) => (typeof e?.name === 'string' ? lookup(e.name).users : [])),
+        ...services.flatMap((s) => s.users),
+      ].filter(uniq);
+    },
     // A firmware declaration file that was deleted or does not parse, at the head or at the base: nobody can say what it changed.
     portWide: (file) => {
       try {
@@ -176,10 +218,12 @@ export const gateContext = (root, base, io = {}) => {
       }
     },
     // The devices the changed entries of a declaration file name (`devices = [...]`); an entry without the key serves every device.
-    portDevices: (file) =>
-      changedEntries(file)
+    portDevices: (file) => {
+      const { entries, services } = changes(file);
+      return [...entries, ...services.map((s) => s.entry)]
         .flatMap((e) => (Array.isArray(e?.devices) ? e.devices : []))
-        .filter(uniq),
+        .filter(uniq);
+    },
     // A generated port file (a file of `ports/<dev>-<version>/`): { users, wide } of the entries that differ from `base`
     // (port-entries.mjs); undefined for any other file.
     portEntries: (file) => {

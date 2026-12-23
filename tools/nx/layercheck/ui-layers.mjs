@@ -31,7 +31,22 @@ export const RULES = [
 ];
 
 /** Known breaks: `file` (relative) includes `include`. Each has the reason and the plan step that removes it. */
-export const EXCEPTIONS = [];
+export const EXCEPTIONS = [
+  {
+    file: 'runtime/apps/ui-components/part.c',
+    include: 'src/focus_list.c',
+    reason: 'the package part is one unit and includes the focus draw (see the entry below)',
+    removedBy: 'the same step as the entry below',
+  },
+  {
+    file: 'runtime/apps/ui-components/src/focus_list.c',
+    include: 'dk/ui/controls/focus.h',
+    reason:
+      "dk_focus_list_draw is a focus-layer function: it reads the cursor of the module's focus and draws the list over it. It is the one connector of focus and drawing in the package; the draws it calls (browser_list.c) include no controls header",
+    removedBy:
+      'a focus folder beside the drawing sources, when the second focus draw (the panels) needs one (docs/plans/digikit-menu.md, components step 2)',
+  },
+];
 
 /** The pure behaviour crate: it may use only these repository crates, and none that draws. */
 export const BEHAVIOUR_CRATE = { dir: 'packages/dkcontrols', allowed: new Set(['dkrt-sdk']) };

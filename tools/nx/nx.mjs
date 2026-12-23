@@ -16,6 +16,7 @@ import {
   jobShare,
   nextestThreads,
   niceCommand,
+  nxTaskShare,
   reserve,
   workCores,
 } from './resources.mjs';
@@ -23,6 +24,7 @@ import { benchlockCommand, isHeavyRun } from './bench-lock.mjs';
 import { hasUnboundedHeavyTask, parseGraph } from './heavy-tasks.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
+import { LAUNCHER_ENV, LauncherRuns } from './launcher-runs.mjs';
 
 export function runsTasks(args) {
   const first = args[0];
@@ -205,7 +207,20 @@ async function main() {
   // The run's directory: the launcher log's stem. Per-test records (tests.jsonl) of the run's tasks go there; it is not a cache input.
   const runStem = `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
   env.DIGI_RUN_DIR ??= `${cwd}/out/runs/nx/${runStem}`;
-  env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || String(b.nxTasks);
+  // Machine-wide folders of the benchlock and of the outermost launcher runs, both in out/ (one folder for every lane).
+  const lockPath = process.env.BENCHLOCK_PATH || `${cwd}/out/.benchlock`;
+  // The Nx tasks are shared by the outermost runs alive now, this one included (resources.mjs nxTaskShare); a run under another
+  // (a gate's nx, a task that calls the launcher) inherits its parent's value through NX_PARALLEL and is not counted. The count is
+  // taken now, so a run that then queues for a heavy-run slot counts while it waits and does not see runs that start later.
+  const runs = new LauncherRuns(`${lockPath}.runs`);
+  let nxTasks = String(b.nxTasks);
+  if (runsTasks(args) && !runs.nested(process.env)) {
+    const joined = runs.join(process.pid);
+    process.on('exit', joined.release);
+    env[LAUNCHER_ENV] = String(process.pid);
+    nxTasks = String(nxTaskShare(b.nxTasks, joined.runs));
+  }
+  env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || nxTasks;
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
   // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
@@ -219,7 +234,6 @@ async function main() {
       : undefined;
   // One run's share of the cores: a run heavy by its target names divides by the heavy-run slots (resources.mjs heavyJobShare),
   // whether or not it takes the slot; any other run by the holders of the shared benchlock now (jobShare).
-  const lockPath = process.env.BENCHLOCK_PATH || `${cwd}/out/.benchlock`;
   const share = heavyByName
     ? heavyJobShare(b.budget)
     : jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
