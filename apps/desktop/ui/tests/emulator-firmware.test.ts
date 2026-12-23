@@ -40,10 +40,10 @@ test('a card never set up installs the defaults once and reports it; a set-up ca
   ticked.mockReturnValue(['test/module']);
   installer.run.mockResolvedValue({ kind: 'done', ids: ['test/module'], lines: [] });
 
-  expect(await boot(pin())).toMatchObject({ kind: 'running', installed: true });
+  expect(await boot(pin())).toMatchObject({ kind: 'running', setup: 'installed' });
 
   // the card was recorded as set up (a prepared card is too): the next boot installs none
-  expect(await boot(pin({ needsSetUp: false }))).toMatchObject({ kind: 'running', installed: false });
+  expect(await boot(pin({ needsSetUp: false }))).toMatchObject({ kind: 'running', setup: 'done' });
   expect(installer.run).toHaveBeenCalledOnce();
 });
 
@@ -52,7 +52,10 @@ test('a failed install reports the card as not set up, so it is set up again at 
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
   ticked.mockReturnValue(['test/module']);
   installer.run.mockResolvedValue({ kind: 'failed', message: 'no room' });
-  expect(await boot(pin())).toMatchObject({ kind: 'running', installed: false });
+  expect(await boot(pin())).toMatchObject({
+    kind: 'running',
+    setup: { kind: 'failed', what: 'default modules', reason: 'no room' },
+  });
 });
 
 test('a changed source file is reported once per changed timestamp, and not while a boot owns the file; module reload takes the follow only when it boots a new image', async () => {
@@ -251,8 +254,11 @@ test('a patched boot without an image id writes no system package', async () => 
   );
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator' } });
   ticked.mockReturnValue(['test/module']);
-  // a failed package is a boot that did not load: the callers keep their last-firmware choice
-  expect(await boot(plain('/tmp/stock.syx'))).toMatchObject({ kind: 'refused' });
+  // a package that could not be written leaves the emulator running without it, and the result says what and why
+  expect(await boot(plain('/tmp/stock.syx'))).toMatchObject({
+    kind: 'running',
+    setup: { kind: 'failed', what: 'the system package', reason: expect.stringContaining('reported no image id') },
+  });
   await vi.waitFor(() =>
     expect(callbacks.setReloadNote).toHaveBeenLastCalledWith(expect.stringContaining('reported no image id')),
   );
@@ -342,7 +348,7 @@ test('a verified flash patch set follows the same image through restart but not 
 test('a boot with no package to check and no ticked default sets nothing up and refreshes no services', async () => {
   const { runtime, installer, refreshServices, jobs, boot } = mountFirmware();
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
-  expect(await boot(plain('/tmp/emulator.syx'))).toMatchObject({ kind: 'running', installed: false });
+  expect(await boot(plain('/tmp/emulator.syx'))).toMatchObject({ kind: 'running', setup: 'done' });
   expect(jobs.busy('emulator')).toBe(false);
   expect(refreshServices).not.toHaveBeenCalled();
   expect(installer.run).not.toHaveBeenCalled();
@@ -440,7 +446,7 @@ test('Choose file issues one load: the watcher reads and reloads nothing while t
   release();
   await vi.waitFor(() => expect(runtime.loadPath).toHaveBeenCalledTimes(1));
   await firmware.pollSource();
-  expect(await booted).toMatchObject({ kind: 'running', installed: true });
+  expect(await booted).toMatchObject({ kind: 'running', setup: 'installed' });
   await firmware.pollSource();
 
   // the one running boot provisioned the card that was never set up, once, and reported it once

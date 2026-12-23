@@ -17,7 +17,8 @@ import type { LogWriter } from '../../log/log';
 import type { SessionRuntime } from '../session';
 import { resumeLine, resumeOutcome, type ResumeFacts, type ResumeOutcome } from '../resume';
 import type { FirmwareBuildInfo } from './build-info';
-import type { Provisioned, Setup } from './provision';
+import type { Setup } from './provision';
+import type { RunStateOwner, SetupResult } from '../run-state';
 import type { FirmwareSource } from './source';
 import { errorText } from '@digi/error-text';
 
@@ -47,14 +48,14 @@ export interface LoadSpec {
 }
 
 /**
- * How a load ended: the emulator runs the card (`outcome`: whether it resumed the workspace's checkpoint, and why not when it did not; `installed`: the
- * defaults went on the card after the boot, so the card is set up), the run's signal stopped it, or the controller refused it (`reason` when it said why).
+ * How a load ended: the emulator runs the card (`outcome`: whether it resumed the workspace's checkpoint, and why not when it did not; `setup`: how the install after the boot ended: the
+ * defaults went on the card (`installed`), or a part could not be installed and the emulator runs without it (`failed`, with what and why)), the run's signal stopped it, or the controller refused it (`reason` when it said why): nothing was booted. A setup that failed after the boot is `running`, never `refused`.
  * `outcome` is also on a stop or refusal that came after the boot ran: the boot happened and the owner acts on how it started even when the install
  * after it did not finish. What the owner does with them (the setup record, the cold notice, the stale record of a checkpoint, the modules' verdict) is the owner's.
  * `started`: the stop came after the controller had loaded the image, so the emulator runs it (the caller lets it go); otherwise nothing started.
  */
 export type LoadResult =
-  | { kind: 'running'; outcome: ResumeOutcome; installed: boolean }
+  | { kind: 'running'; outcome: ResumeOutcome; setup: SetupResult }
   | { kind: 'cancelled'; started: boolean; outcome?: ResumeOutcome }
   | { kind: 'refused'; reason: string | undefined; outcome?: ResumeOutcome };
 
@@ -74,7 +75,7 @@ export interface LoadDeps {
   source: Pick<FirmwareSource, 'loaded'>;
   buildInfo: Pick<FirmwareBuildInfo, 'info' | 'refresh' | 'forgetFlash' | 'unknown'>;
   provisioning: {
-    setup(setup: Setup, run: AbortSignal, job: JobHandle): Promise<Provisioned>;
+    setup(setup: Setup, run: AbortSignal, job: JobHandle): Promise<SetupResult | 'cancelled'>;
   };
   /** The image that boots, and the one whose load failed (the header shows them in place of a status). */
   setBooting(booting: Booting | undefined): void;
@@ -83,6 +84,8 @@ export interface LoadDeps {
   status(): RuntimeSnapshot['status'] | undefined;
   update(event: RuntimeUpdate): void;
   clearStatus(): void;
+  /** What the emulator is doing: a load begins (`booting`), ends without an emulator (`stopped`), and its setup ends (`finishSetup`). */
+  run: Pick<RunStateOwner, 'booting' | 'stopped' | 'finishSetup'>;
   unpause(): void;
   generation(): number;
   nextGeneration(): void;
@@ -114,6 +117,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
     deps.nextGeneration();
     deps.setError('');
     deps.clearStatus();
+    deps.run.booting();
     buildInfo.unknown();
     // a boot or reset of the emulator: the indicator asks again
     if (deps.target.target().kind === 'emulator') deps.connection.noteConnection({ type: 'target' });
@@ -163,12 +167,15 @@ export function createFirmwareLoad(deps: LoadDeps) {
     } catch (e) {
       if (signal.aborted) return cancelled();
       if (isCancelled(e) || isCancelled((e as { cause?: unknown })?.cause)) {
+        deps.run.stopped();
         deps.setReloadNote(`Load of ${name} cancelled.`);
         logInput({ source: 'firmware', level: 'info', text: `loading ${name} cancelled` });
         if (deps.status()) await buildInfo.refresh();
         return cancelled();
       }
       const detail = errorText(e);
+      // the load did not boot: a failure after the controller had loaded the image leaves it running, and the owner stops it
+      if (!deps.status()) deps.run.stopped();
       deps.setError(detail);
       deps.setFailed(starting);
       deps.setReloadNote(loadFailure(name, detail));
@@ -216,7 +223,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
       loaded: buildInfo.info()?.runtime?.resume,
     });
     logInput({ source: 'firmware', level: 'info', text: resumeLine(outcome) });
-    let installed = false;
+    let setup: SetupResult = 'done';
     // what the Provisioner does after the boot: the package for a patched image this workbench booted, the defaults for a runtime of its own boot
     const device = deps.status()?.device;
     const active = buildInfo.info();
@@ -238,12 +245,13 @@ export function createFirmwareLoad(deps: LoadDeps) {
           run.job,
         );
         if (done === 'cancelled') return { ...cancelled(true), outcome };
-        // a package that could not be written is a boot that did not load
-        if (done === 'failed') return { kind: 'refused', reason: undefined, outcome };
-        installed = done === 'installed';
+        // a setup that failed leaves the emulator running without it (the runtime's core-only mode): the result carries what and why
+        setup = done;
       }
     }
-    return stopped() ? { ...cancelled(true), outcome } : { kind: 'running', outcome, installed };
+    if (stopped()) return { ...cancelled(true), outcome };
+    deps.run.finishSetup(setup);
+    return { kind: 'running', outcome, setup };
   }
 
   /**

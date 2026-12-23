@@ -38,6 +38,8 @@ import type { CleanStopDeps } from './target/clean-stop';
 import { createEmulatorTarget } from './target/emulator';
 import type { CardModules } from './target/stale-modules';
 import type { NativeDeps } from './target/takeover';
+import type { SetupResult } from '../emulator/run-state';
+import { createSetupNotice } from './setup-notice';
 import { createStaleModulesNotice } from './stale-modules-notice';
 import { createSessionView, NOTICE } from './view';
 import type { NoticeAction, Notices } from '../notices/notices';
@@ -62,8 +64,8 @@ export interface SessionDeps {
   firmware: {
     source(): { path: string } | undefined;
     emulatorLoaded(): boolean;
-    /** The emulator reports a status: it has started. */
-    status(): unknown;
+    /** How the setup after the last boot ended: a failed one is a notice (`setup-notice.ts`). */
+    setup(): SetupResult | undefined;
     /** The file watcher is on. */
     watching(): boolean;
     defaultRuntime(): boolean;
@@ -183,7 +185,6 @@ export function createWorkspaceSession(deps: SessionDeps) {
    */
   const reported = {
     source: createMemo(() => firmware.source()?.path),
-    started: createMemo(() => !!firmware.status()),
     watching: createMemo(firmware.watching),
     emulatorLoaded: createMemo(firmware.emulatorLoaded),
   };
@@ -214,7 +215,6 @@ export function createWorkspaceSession(deps: SessionDeps) {
       target: deps.target.current,
       firmware: {
         source: reported.source,
-        status: reported.started,
         watching: reported.watching,
         emulatorLoaded: reported.emulatorLoaded,
         defaultRuntime: firmware.defaultRuntime,
@@ -282,6 +282,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     stale: () => emulator.facts().staleModules,
     action: act('updateCardModules', 'Update Card Modules'),
   });
+  createSetupNotice({ notices: deps.notices, setup: firmware.setup });
   createAutosaver({ submit, document });
   const { warning } = createWorkspaceTarget({
     target: deps.target,

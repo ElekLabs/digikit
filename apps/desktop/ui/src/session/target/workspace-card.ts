@@ -47,8 +47,6 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
     held: () => mount() ?? starting()?.card,
     /** The choices the mounted card booted with; none while no card runs. */
     choices: () => (mount() ? running() : undefined),
-    /** The emulator runs something: a card, or the launcher's file. */
-    loaded: () => !!mount() || !!running(),
 
     /** The card is mounted and about to boot. */
     begin: (mounted: Mounted) => setStarting({ card: mounted.card, firmwarePath: mounted.firmwarePath }),
@@ -94,6 +92,8 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
       }
     },
     drop,
+    /** Let go of `card`: the host refuses it while an emulator holds it, and the refusal is the caller's. */
+    release: (card: string) => host.release(card),
     /** The card no longer runs: the state is forgotten. Returns the card to release, when there was one. */
     forget(): string | undefined {
       const card = mount();

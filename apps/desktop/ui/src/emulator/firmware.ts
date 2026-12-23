@@ -22,11 +22,13 @@ import { createBuildInfo } from './firmware/build-info';
 import { createFirmwareDefaults } from './firmware/defaults';
 import { createFirmwareLoad } from './firmware/load';
 import { createProvisioning } from './firmware/provision';
+import { createRunState } from './run-state';
 import { createFirmwareSource } from './firmware/source';
 import type { SessionRuntime } from './session';
 import { errorText } from '@digi/error-text';
 
 export type { LoadResult, LoadSpec } from './firmware/load';
+export type { SetupResult } from './run-state';
 
 type FirmwareRuntime = Pick<
   SessionRuntime,
@@ -71,6 +73,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   const stopped = () => signal.aborted;
 
   const [status, setStatus] = createSignal<RuntimeSnapshot['status']>();
+  /** What the emulator is doing: the one owner of it (`run-state.ts`). `status` is only what the running image reports. */
+  const run = createRunState();
   const [paused, setPaused] = createSignal(false);
   const [lastDevice, setLastDevice] = createSignal<string>();
   const [emulatorGeneration, setEmulatorGeneration] = createSignal(1);
@@ -106,6 +110,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     }
     showSnapshot(event.snapshot);
     setStatus(event.snapshot.status);
+    run.running();
     const running = event.snapshot.status.device;
     // the module browser follows the emulator's device when it is one modules are built for
     if (target().kind === 'emulator' && lastDevice() !== running && registry.runtimeIds.includes(running))
@@ -144,6 +149,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     status,
     update,
     clearStatus: () => setStatus(undefined),
+    run,
     unpause: () => setPaused(false),
     generation: emulatorGeneration,
     nextGeneration,
@@ -169,7 +175,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     const id = knownDevice();
     return id === undefined || !registry.ids.includes(id) || hasDspChoice(registry.get(id));
   };
-  const emulatorLoaded = createMemo(() => !!status());
+  const emulatorLoaded = createMemo(run.loaded);
   createEffect(() => {
     setEmulatorAvailable(emulatorLoaded() && runtimeHere());
   });
@@ -269,7 +275,12 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   /** Stop the emulator and forget what it reported: the work of a close, inside the caller's job. */
   const stop = async () => {
     options.releaseHeldKeys();
-    await options.stopSession?.();
+    run.stopping();
+    try {
+      await options.stopSession?.();
+    } finally {
+      run.stopped();
+    }
     buildInfo.clear();
     setStatus(undefined);
     source.clear();
@@ -287,12 +298,14 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     stop,
     /** Close the emulator as a job of its own, when it runs one. */
     async closeWorkspace() {
-      if (!status()) return;
+      if (!run.loaded()) return;
       await runJob('Closing emulator', { group: 'emulator' }, stop);
     },
     restart,
     status,
     emulatorLoaded,
+    /** How the setup after the last boot ended (`run-state.ts`). */
+    setup: run.setup,
     paused,
     source: source.source,
     booting,

@@ -50,7 +50,7 @@ describe('WorkspaceCard', () => {
     expect(gone).toBe('c');
     await host.release(gone!);
     expect(host.release).toHaveBeenCalledWith('c');
-    expect(card.loaded()).toBe(false);
+    expect(card.mount()).toBeUndefined();
     expect(await card.changed(undefined)).toBeUndefined();
   });
 
@@ -67,7 +67,6 @@ describe('WorkspaceCard', () => {
     card.holdLauncher({ runtime: false, dsp: false });
     card.choose({ runtime: true, dsp: true });
     expect(card.running()).toEqual({ card: undefined, runtime: false, dsp: false });
-    expect(card.loaded()).toBe(true);
     expect(card.active()).toBe(false);
   });
 
@@ -85,6 +84,5 @@ describe('WorkspaceCard', () => {
     card.forget();
     card.choose({ runtime: true, dsp: true });
     expect(card.running()).toBeUndefined();
-    expect(card.loaded()).toBe(false);
   });
 });

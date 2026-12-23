@@ -58,29 +58,41 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     join: vi.fn<NativeDeps['join']>(async () => {}),
     next: vi.fn<NativeDeps['next']>(async () => {}),
   };
+  /** Whether the emulator runs: the controller's load starts it, a stop ends it, and the host refuses the release of a card it runs. */
+  const emulator = { running: false };
   const host = {
     mount: vi.fn().mockResolvedValue({ card: '/private/card.img', firmwarePath: '/fw.syx' }),
-    release: vi.fn().mockResolvedValue(undefined),
+    release: vi.fn(async (_card: string) => {
+      if (emulator.running) throw new Error('The card is held by the running emulator.');
+    }),
     cardOwner: vi.fn().mockResolvedValue(null),
     resumePair: vi.fn().mockResolvedValue(null),
     digest: vi.fn().mockResolvedValue('d1'),
     preserve: vi.fn().mockResolvedValue(undefined),
     refollow: vi.fn().mockResolvedValue({ sha256: 'f'.repeat(64), device: 'fixture' }),
   };
-  const load = vi.fn<
-    (spec: LoadSpec, why: string, run: { job: JobHandle; signal: AbortSignal }) => Promise<LoadResult>
-  >(async () => ranCard());
-  const takeOver = vi.fn<
-    (spec: LoadSpec, why: string, run: { job: JobHandle; signal: AbortSignal }) => Promise<LoadResult>
-  >(async () => ranCard());
+  type Load = (spec: LoadSpec, why: string, run: { job: JobHandle; signal: AbortSignal }) => Promise<LoadResult>;
+  const load = vi.fn<Load>(async () => ranCard());
+  const takeOver = vi.fn<Load>(async () => ranCard());
+  /** What a load leaves running: the image it booted (a stop after the controller loaded it included). A test that ends a load another way says what runs. */
+  const booting =
+    (start: typeof load): Load =>
+    async (...args) => {
+      const result = await start(...args);
+      if (result.kind === 'running' || (result.kind === 'cancelled' && result.started)) emulator.running = true;
+      return result;
+    };
   const firmware = {
-    load,
-    takeOver,
+    load: booting(load),
+    takeOver: booting(takeOver),
     reloadModules: vi.fn<(follow?: () => Promise<void>) => Promise<void>>().mockResolvedValue(undefined),
-    stop: vi.fn().mockResolvedValue(undefined),
-    closeWorkspace: vi.fn(async () => void order.push('stop')),
-    /** What the firmware reports: a test says when the emulator is loaded. */
-    emulatorLoaded: vi.fn(() => false),
+    stop: vi.fn(async () => void (emulator.running = false)),
+    closeWorkspace: vi.fn(async () => {
+      order.push('stop');
+      emulator.running = false;
+    }),
+    /** What the run state reports: the emulator is loaded while it runs. */
+    emulatorLoaded: vi.fn(() => emulator.running),
   };
   const cardModules = { rows: vi.fn().mockResolvedValue([]), update: vi.fn() };
   const document = createWorkspaceDocument();
@@ -114,6 +126,7 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
   };
   return {
     native,
+    emulator,
     boot,
     order,
     session,
@@ -215,7 +228,7 @@ describe('what a load is given, read from the document at that boot', () => {
     made.load.mockResolvedValueOnce({
       kind: 'running',
       outcome: { kind: 'cold', reason: 'firmware changed', dropToken: true },
-      installed: false,
+      setup: 'done',
     });
     await made.started();
     expect(spec(made).workspace.resume?.resume?.token).toBe('t'.repeat(32));
@@ -320,6 +333,56 @@ describe('a start that is stopped or refused', () => {
     expect(made.target.facts()).toMatchObject({ active: false, booting: false });
   });
 
+  test.each([
+    ['refused after it booted', async () => ({ kind: 'refused', reason: 'late' }) as const],
+    [
+      'thrown after it booted',
+      async () => {
+        throw new Error('late');
+      },
+    ],
+  ])(
+    'a load %s stops the emulator it loaded, then lets the card go (the host refuses a card an emulator runs)',
+    async (_name, end) => {
+      const made = setup();
+      made.load.mockImplementation(async () => {
+        made.emulator.running = true;
+        return end();
+      });
+      await made.target.mountCard();
+      await expect(made.target.boot('Started at', signal(), made.run)).rejects.toThrow();
+      expect(made.firmware.stop).toHaveBeenCalledOnce();
+      expect(made.host.release).toHaveBeenCalledExactlyOnceWith('/private/card.img');
+      expect(made.target.mount()).toBeUndefined();
+      expect(made.target.facts().lifecycle).toBe('stopped');
+    },
+  );
+
+  test('a release the host refuses is the error of the stop, unless it comes beside an error that already ends the start', async () => {
+    const made = setup();
+    await made.target.mountCard();
+    made.load.mockResolvedValue({ kind: 'cancelled', started: false });
+    made.host.release.mockRejectedValueOnce(new Error('held'));
+    await expect(made.target.boot('Started at', signal(), made.run)).rejects.toThrow('held');
+    const refused = setup();
+    await refused.target.mountCard();
+    refused.load.mockResolvedValue({ kind: 'refused', reason: 'no' });
+    refused.host.release.mockRejectedValueOnce(new Error('held'));
+    await expect(refused.target.boot('Started at', signal(), refused.run)).rejects.toEqual(new StartRefused('no'));
+  });
+
+  test('a start that runs the card without a part of its setup is a start: the card is held, and the failure is the run state, not a refusal', async () => {
+    const made = setup();
+    made.load.mockResolvedValue(
+      ranCard({ setup: { kind: 'failed', what: 'the system package', reason: 'its parts are not built' } }),
+    );
+    await made.started();
+    expect(made.target.mount()).toBe('/private/card.img');
+    expect(made.host.release).not.toHaveBeenCalled();
+    expect(made.firmware.stop).not.toHaveBeenCalled();
+    expect(made.target.facts().lifecycle).toBe('running');
+  });
+
   test('a refused load is an error the run logs once, and lets the card go', async () => {
     const made = setup();
     made.load.mockResolvedValue({ kind: 'refused', reason: 'no' });
@@ -366,11 +429,19 @@ describe('the running card loads again', () => {
       [false, 'Reloaded at', '/private/card.img'],
       [true, 'Cold boot at', '/private/card.img'],
     ]);
-    made.load.mockResolvedValueOnce({ kind: 'refused', reason: 'bad' });
-    await expect(made.target.reboot('reload', 'Reloaded at', signal(), made.run)).rejects.toThrow('bad');
     made.load.mockResolvedValueOnce({ kind: 'cancelled', started: true });
     expect(await made.target.reboot('reload', 'Reloaded at', signal(), made.run)).toEqual({ kind: 'cancelled' });
     expect(made.target.mount(), 'the card is still the running one').toBe('/private/card.img');
+  });
+
+  test('a load that boots nothing leaves no card held: the target holds what runs, never a card without its emulator', async () => {
+    const made = setup();
+    await made.started();
+    made.load.mockResolvedValueOnce({ kind: 'refused', reason: 'bad' });
+    await expect(made.target.reboot('reload', 'Reloaded at', signal(), made.run)).rejects.toThrow('bad');
+    expect(made.target.mount()).toBeUndefined();
+    expect(made.host.release).toHaveBeenCalledExactlyOnceWith('/private/card.img');
+    expect(made.target.facts().lifecycle).toBe('stopped');
   });
 
   test('a changed runtime or DSP choice is another image: the pin of the old one is not offered, and the next load offers it again', async () => {
@@ -451,6 +522,26 @@ test('a write takes the card only while one is held, and its running state only 
   expect(made.target.capture('none')).toEqual({ capture: 'none' });
   await made.target.boot('Started at', signal(), made.run);
   expect(made.target.capture('snapshot')).toEqual({ capture: 'snapshot', card: '/private/card.img' });
+});
+
+test('detach stops an emulator that runs although no card is held: the run state decides, not the card', async () => {
+  const made = setup();
+  made.emulator.running = true;
+  expect(made.target.facts().lifecycle).toBe('running');
+  await made.target.detach();
+  expect(made.firmware.closeWorkspace).toHaveBeenCalledOnce();
+  expect(made.target.facts().lifecycle).toBe('stopped');
+});
+
+test('a boot that an earlier page left, and that cannot be taken over, is stopped and its card let go', async () => {
+  const made = setup();
+  made.native.status.mockResolvedValue({ firmware: { card: '/private/card.img' } } as ControllerStatus);
+  made.host.cardOwner.mockResolvedValue({ workspace: 'w' } as never);
+  made.takeOver.mockRejectedValue(new Error('cannot take over'));
+  await made.target.observe();
+  await expect(made.target.adopt(signal(), made.run)).rejects.toThrow('cannot take over');
+  expect(made.host.release).toHaveBeenCalledExactlyOnceWith('/private/card.img');
+  expect(made.target.mount()).toBeUndefined();
 });
 
 test('detach closes the emulator, releases the card and clears what the card showed; preserve acts on the running card only; with no card nothing happens', async () => {
