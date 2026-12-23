@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 227] = [
+pub const IMPORT_NAMES: [&str; 223] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -233,7 +233,6 @@ pub const IMPORT_NAMES: [&str; 227] = [
     "dk_search_bar_draw",
     "dk_search_bar_draw_scrolling",
     "dk_search_bar_advance",
-    "dk_page_dots_draw",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
     "dk_sample_viewport_init",
@@ -245,6 +244,7 @@ pub const IMPORT_NAMES: [&str; 227] = [
     "dk_playhead_select",
     "dk_machine_param_set_bound",
     "dk_machine_page_set_turn_scale",
+    "dk_page_dots_draw",
     "dk_text_len",
     "dk_text_copy",
     "dk_text_equal",
@@ -261,18 +261,14 @@ pub const IMPORT_NAMES: [&str; 227] = [
     "dk_sample_view_play_glyph",
     "dk_frame_window_column",
     "dk_frame_window_frame",
-    "dk_playhead_style_stock",
     "dk_playhead_draw",
-    "dk_range_markers_style_stock",
     "dk_range_markers_draw",
-    "dk_peaks_style_stock",
     "dk_peaks_draw",
-    "dk_waveform_style_stock",
     "dk_waveform_draw",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 127] = [
+pub const BUILTIN_NAMES: [&str; 123] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -366,7 +362,6 @@ pub const BUILTIN_NAMES: [&str; 127] = [
     "dk_search_bar_draw",
     "dk_search_bar_draw_scrolling",
     "dk_search_bar_advance",
-    "dk_page_dots_draw",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
     "dk_sample_viewport_init",
@@ -376,6 +371,7 @@ pub const BUILTIN_NAMES: [&str; 127] = [
     "dk_frame_window_frame_of_word",
     "dk_playhead_position",
     "dk_playhead_select",
+    "dk_page_dots_draw",
     "dk_text_len",
     "dk_text_copy",
     "dk_text_equal",
@@ -392,13 +388,9 @@ pub const BUILTIN_NAMES: [&str; 127] = [
     "dk_sample_view_play_glyph",
     "dk_frame_window_column",
     "dk_frame_window_frame",
-    "dk_playhead_style_stock",
     "dk_playhead_draw",
-    "dk_range_markers_style_stock",
     "dk_range_markers_draw",
-    "dk_peaks_style_stock",
     "dk_peaks_draw",
-    "dk_waveform_style_stock",
     "dk_waveform_draw",
 ];
 
