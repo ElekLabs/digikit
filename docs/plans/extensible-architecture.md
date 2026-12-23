@@ -926,6 +926,7 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 
 **Probe 5, on the emulator: can we answer the stock lookup, and can we hook the handler?**
 
+- **Read so far (2026-12-24, [finding 239](../findings/239-midi-cc-nrpn-lookup.md), [D], nothing run):** row data alone is not enough, because the stock lookup is built from the stock rows only. A hook at the entry of the two lookup functions is, on every device. DT2 rows already carry the right numbers; on DN2 and the Syntakt all knobs of a machine carry one number, so 6b must also give each its own. On the Syntakt the hook tests for our machine type and a digital track before it reads anything, and passes everything else to stock.
 - Both run in a task above the UI that the installer cannot pause (findings 184 and 196). Today's rules for safe patching do not cover it.
 - *The lookup first,* because it is the smaller change: two functions that turn a CC or NRPN number into a parameter (DT2 `0x400dab9e` and `0x400dac80`; DN2 and the Syntakt have their own). Answer for our machine types from a table that is published last and never locked. Try it under heavy MIDI and during a reload.
 - Check that the stock setter accepts the result: it also tests which page owns the parameter.

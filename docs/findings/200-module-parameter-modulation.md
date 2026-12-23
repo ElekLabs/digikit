@@ -58,6 +58,8 @@ Why added machine types are ignored today (patchkit.md:472): run-time types are 
 
 Outgoing: `ParameterSet::vfunc_25` 0x4003bc6e (called through vtable +0x64 by `FUN_4003b570`): mode 0 sends CC from row+0x1c via `FUN_40121c74(track, cc, value>>1, 1)`; mode 1 sends NRPN from the s16 at row+0x18 or row+0x1a via `FUN_40121c2c`; -1 sends nothing (fx send rows). Our recipe writes the kind word into row+0x18, so a module knob may emit a number from its slot; untested on a MIDI wire. **[D]**/**[O]**
 
+**[C]** (2026-12-24, [239](239-midi-cc-nrpn-lookup.md), [D]) The line above has the two swapped: +0x18 and +0x1a are CC numbers, sent by `FUN_40121c2c`; +0x1c is the NRPN number, sent by `FUN_40121c74`. The incoming part was right.
+
 Hook points: `FUN_400dab9e`, `FUN_400dac80` (pure functions in the p7 task context), the owner mask through the template, outgoing through row data or slot 25. **[D]**
 
 ## Storage

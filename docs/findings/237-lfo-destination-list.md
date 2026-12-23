@@ -25,5 +25,5 @@ Lead: issue #1464 (outside report); its cause for the Digitakt II holds against 
 
 - It is a regression: `7549a4f5c7` (#284) gave the default glyph the template `0xcc` on DT2, and the on/off knob `0xdd` on DN2; both have 0 in the word.
 - **[C]** The fix does not belong in `lower_param_row` or the recipe: effect rows and send rows are built through the same function (`services/rows/src/lib.rs`), so they would change too, and the recipe is in the flashed image. The machine's own call (`services/machines/src/apply.rs:148`) sets the word after the row is built; only `machines` changes.
-- **[O]** Finding 200 and the reading behind issue #1464 disagree on which of the row words +0x18 and +0x1c is the CC and which the NRPN number. To be traced before module knobs get MIDI numbers (plan 6b).
+- Which of +0x18 and +0x1c is the CC and which the NRPN number is settled: +0x18 is the CC ([239](239-midi-cc-nrpn-lookup.md), [D]).
 - A SHOT device test took the refusal of START, END, PLAY and SMP as LFO destinations on DT2 for stock behaviour (`f5bfd83bc5`, `22cbd6fc36`); it is very likely this fault. The fix enables that case again.
