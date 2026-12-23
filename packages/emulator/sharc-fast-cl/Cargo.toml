@@ -15,7 +15,7 @@ cranelift-codegen = "0.136"
 cranelift-frontend = "0.136"
 cranelift-jit = "0.136"
 cranelift-module = "0.136"
-cranelift-native = "0.136"
+cranelift-native = "0.137"
 
 [dev-dependencies]
 sharc-gen = { path = "../sharc-gen" }
