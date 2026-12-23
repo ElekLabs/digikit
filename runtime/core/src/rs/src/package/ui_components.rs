@@ -89,16 +89,16 @@ components! {
     dk_sample_view_draw: fn(c: *const u8, plot: *const u8, frames: u32, first: u32, span: u32, overview: *const u8, bins: u32, columns: *const u8, ncols: u32, start_frame: u32, end_frame: u32);
     dk_sample_view_rect_q8: fn(c: *const u8, peaks: *const u8, bins: u32, frames: u32, start: u32, end: u32, zoom_q8: u32, plot: *const u8);
     dk_sample_view_play_glyph: fn(c: *const u8, x: i32, y: i32, mode: u32);
-    dk_chooser_view_attach_sized: fn(v: *mut u8, view: *mut u8, title: *const u8, size: u32) -> i32;
+    dk_chooser_view_attach_sized: fn(v: *mut u8, view: *mut u8, title: *const u8, size: u32) -> i32 = 0;
     dk_chooser_view_set_level: fn(v: *mut u8, level: i32, rows: *const u8, events: *const u8);
     dk_chooser_view_show: fn(v: *mut u8, level: i32);
     dk_chooser_view_set_folder: fn(v: *mut u8, text: *const u8);
     dk_chooser_view_select: fn(v: *mut u8, level: i32, row: u32);
-    dk_chooser_view_selected: fn(v: *mut u8, level: i32) -> u32;
+    dk_chooser_view_selected: fn(v: *mut u8, level: i32) -> u32 = 0;
     dk_chooser_view_set_panel: fn(v: *mut u8, texts: *const u8, n: u32);
     dk_chooser_view_set_info: fn(v: *mut u8, lines: *const u8);
     dk_chooser_view_draw: fn(v: *mut u8, canvas: *const u8);
-    dk_chooser_view_input: fn(v: *mut u8, event: *const u8) -> i32;
+    dk_chooser_view_input: fn(v: *mut u8, event: *const u8) -> i32 = 0;
 }
 
 /// The one symbol the C of the components needs from the package: a style struct that is smaller than the first version of its struct is logged (a warning event, `what` cut to 16 bytes) and the call draws

@@ -197,20 +197,6 @@ static inline dk_browser_list_style dk_browser_list_style_checks(void)
     return s;
 }
 
-/**
- * The style of the plain list, the second look of the browser list (the stock sample browser, finding 234 [D]): the stock measurements with compact rows of pitch 8 and no tall block. Only the row
- * style and the scroll bar are read by `dk_focus_list_draw_plain`. A NULL style of that draw means this one.
- * @return the measurements
- */
-static inline dk_browser_list_style dk_browser_list_style_plain(void)
-{
-    dk_browser_list_style s = dk_browser_list_style_stock();
-    s.row = dk_selection_row_style_stock_compact();
-    s.scrollbar.when_fits =
-        0; /* the stock bar shows only when the folder has more rows than the box holds */
-    return s;
-}
-
 enum { DK_BROWSER_ROWS_MAX = 16 /* the compact rows one list draws, the most */ };
 
 /**

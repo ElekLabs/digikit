@@ -53,7 +53,7 @@ dk_component dk_focus_focused(dk_focus *focus);
  * @param focus the view's focus
  * @param list the component `dk_focus_add_list` returned
  * @param rows the rows now, made by `dk_browser_view_make` (<dk/ui/components/browser_list.h>); its `cursor` is ignored
- * @param style the measurements, made by `dk_browser_list_style_plain` (<dk/ui/components/browser_list.h>); NULL for the plain style
+ * @param style the measurements, made by `dk_browser_list_style_stock` (<dk/ui/components/browser_list.h>), or NULL for the plain style
  * @return the rows the box holds, or 0 when nothing was drawn
  */
 uint32_t dk_focus_list_draw_plain(const dk_canvas *c, dk_focus *focus, dk_component list,

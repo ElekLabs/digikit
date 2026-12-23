@@ -56,10 +56,20 @@ static void plain_list_row(const dk_canvas *c, const dk_browser_item *it, int32_
     dk_column_row_draw(c, &view, 0, selected, &style->row);
 }
 
+/* The plain list's own look: the stock measurements with compact rows of pitch 8 and no tall block (the stock sample browser, finding 234). Only the row style and the scroll bar are read. */
+static dk_browser_list_style plain_style(void)
+{
+    dk_browser_list_style s = dk_browser_list_style_stock();
+    s.row = dk_selection_row_style_stock_compact();
+    s.scrollbar.when_fits =
+        0; /* the stock bar shows only when the folder has more rows than the box holds */
+    return s;
+}
+
 uint32_t dk_focus_list_draw_plain(const dk_canvas *c, dk_focus *focus, dk_component list,
                                   const dk_browser_view *rows, const dk_browser_list_style *style)
 {
-    dk_browser_list_style plain = dk_browser_list_style_plain(), s;
+    dk_browser_list_style plain = plain_style(), s;
     dk_browser_view v;
     dk_sub_canvas area, bar, row;
     uint32_t visible, top, selected, last, k;

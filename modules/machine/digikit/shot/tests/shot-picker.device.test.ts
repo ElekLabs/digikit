@@ -224,8 +224,7 @@ runtimeTests(
       // The slot list as a click opens it now (SMP is 1, so the cursor is on slot 1): a press with a turn must show neither it nor the first list.
       await ui.tap('PUSH D', 600);
       const listNow = await view();
-      await ui.tap('NO', 800);
-      await ui.settle(1500);
+      await ui.tap('NO', { until: { stack: stackChanged, what: 'the slot list closes on NO' } });
       for (const name of ['ENC D', 'ENC C'] as const) {
         await pressTurn(name);
         const after = await view();
