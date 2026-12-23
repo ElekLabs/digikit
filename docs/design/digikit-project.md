@@ -198,6 +198,28 @@ Device tests wait on LOADED and SAVED, not on fixed times.
 
 ## 9. Module fx data in the `.dkp` (part 1 built in fx; the save order and part 2 are not)
 
+### The data model (decided by Em)
+
+- There are two scopes: device and project. There is no kit scope and no pattern scope. The values for each kit are module data at project scope. The kit number is only a part of the data.
+- The `.dkp` of a project holds three things: the modules in use; the module settings (`name = value`, saved by the module); and the fx knob values, one table for each fx module, with the values of each kit.
+- The fx service saves the knob values for the module. A module author writes no code for it.
+- The table is its own part of the file, not a module setting. A setting holds at most 1 KB, and a full table is about 2.3 KB. A module could also overwrite a table that has its own name.
+- Machines are separate: Elektron saves the machine number and the knobs of the machine in its own project file.
+- Later: the send amounts of an fx effect for each kit, in the same table; and the routes of fx for each project, as a setting that the fx service owns.
+
+Example of what the `.dkp` holds for a project with one fx module (the values are made up; the bytes are in the format below):
+
+```text
+modules      core/services/fx, acme/echo
+settings     acme/echo  mode = 2
+fx table     acme/echo:1   defaults   p1 0x3200  mix 0x7f00
+                           kit 5      p1 0x1234
+                           kit 77     p1 0x0800  mix 0x4000
+```
+
+A kit that has no line holds the defaults.
+
+
 Status: part 1 is built (`services/fx`, README "The knob values"); the interface and the save order belong to the project service. What changed from the design below: the interface is the three exports `dk_project_part_register`, `_bytes` and `_splice` (the window of `PartEdit` is `ProjectLink`/`ProjectWindow` in fx; one call asks for a whole entry, and a refusal can only come before anything changed); fx **hard-needs** the project service (a card with `fx.dks` and no `project.dks` refuses fx and names the project service; a reload of project reloads fx, which registers again); the key is the FNV-1a of `<module id>:<effect id>` with the effect id in decimal; the kit layout is the port anchors `cf.project.value.kit_base` and `kit_stride` with the device fact `[fx] kit_skew` (0 on DT2 **[O]**: the DT2 anchor is the start of the kit object only if the live kit pointer says so, to be checked by a run; 0x34 on DN2, where the reload's number is the start of the Sound objects); the loader hook marks the kit in `DKRT_FXP_KITS` and the next pass does the rest. Measured claims below keep their marks.
 
 ### What a save writes, before and after
