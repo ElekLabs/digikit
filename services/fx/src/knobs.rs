@@ -4,6 +4,21 @@
 mod kit_values;
 mod knob_glyphs;
 mod lease;
+// The values in the project's part (design section 9): host-tested, not yet called by the service, so nothing of them is linked into the file.
+#[cfg(test)]
+mod fake_part;
+#[allow(dead_code)]
+mod identity;
+#[allow(dead_code)]
+mod kit_words;
+#[allow(dead_code)]
+mod part_bytes;
+#[allow(dead_code)]
+mod part_entry;
+#[allow(dead_code)]
+mod part_window;
+#[allow(dead_code)]
+mod row_values;
 mod seed;
 #[cfg(test)]
 mod tests;
