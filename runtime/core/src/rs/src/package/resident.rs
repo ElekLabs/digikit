@@ -22,7 +22,6 @@ pub(crate) mod links;
 pub(crate) mod platform;
 pub(crate) mod sdk_files;
 pub(crate) mod selection;
-pub(crate) mod settings;
 pub(crate) mod state;
 pub(crate) mod store;
 pub(crate) mod store_writer;
