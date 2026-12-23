@@ -211,7 +211,10 @@ const DAEMON_NODSP_HASH = 'dist/bytes/daemon-nodsp.sha256';
 const PATCHKIT_LIVE_BYTES = ['dist/bytes/images-{device}.sha256', DAEMON_TEST_KEY];
 // A full key holds no per-device file: the aggregate image hashes of all devices (`patchkit:device-images`) stand for the patched images a test reads
 // through dist/bytes/images/ (the plan and address map files and `images.sha256` itself).
-const IMAGE_HASHES = 'dist/bytes/images.sha256';
+// A device run depends on the images of its own device (`device-images--<device>`), never on the merge that writes this file: `forDevice` swaps it
+// for the device's own digest (`IMAGE_HASHES_OF`), so that every full key holds the digest of at least its own image.
+export const IMAGE_HASHES = 'dist/bytes/images.sha256';
+export const IMAGE_HASHES_OF = 'dist/bytes/images-{device}.sha256';
 export const BUILT_OUTPUTS = outputFiles([...SHARED_BUILT, ...PATCHKIT_BINARIES, IMAGE_HASHES]);
 // A narrow key of a test that runs patchkit live (PATCHKIT_LIVE) follows the patchkit key of its device (tools/nx/patchkit-key.mjs, written
 // by `patchkit:cli`): the sources patchkit was built from, without the other devices' files. `{device}` is replaced for each device run by `forDevice`.
@@ -281,6 +284,10 @@ export const forDevice = (inputs, device, runs) => {
     const pattern = input?.dependentTasksOutputFiles;
     // the full key holds dist/daemons.json, which has no entry for a device without a DSP: its device run holds the no-DSP daemon hash
     if (pattern === DAEMONS_FILE && withoutDsp) return [{ ...input, dependentTasksOutputFiles: DAEMON_NODSP_HASH }];
+    if (pattern === IMAGE_HASHES && (device || runs?.length)) {
+      const own = (device ? [device] : runs).filter((d) => cells.has(d));
+      return own.map((d) => ({ ...input, dependentTasksOutputFiles: IMAGE_HASHES_OF.replaceAll('{device}', d) }));
+    }
     if (typeof pattern === 'string' && pattern.includes('{device}')) {
       // a device without a SHARC DSP has no daemon-test-<device>.key (`verify_build daemons` builds the DSP devices): its daemon is the
       // build of `digi-control:daemon-nodsp`, and the device run follows the hash of that binary
