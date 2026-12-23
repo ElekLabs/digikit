@@ -2,6 +2,7 @@
 //! by symbol. [`ShapePictures`] is the owner and the only writer; [`lookup`] is what the hook calls, and it never enters the owner.
 use crate::shape::{shape_index, MAX_SHAPES, RANGE};
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_bitmap as bitmap;
 use dkrt_svc_bitmap::{Graph, Tile, NONE, TILE_W};
 
@@ -34,7 +35,11 @@ impl ShapePictures {
             unsafe {
                 let g = at(i);
                 bitmap::retract(g);
-                bitmap::publish(g, addr_of_mut!(MASK) as *mut u32, tiles, unipolar);
+                let mask = addr_of_mut!(MASK) as *mut u32;
+                // the graph and the mask are statics of this file: the host's map places each whole first (no code on the device), then the words are addresses in them
+                let _ = DevAddr::of_static(g);
+                let _ = DevAddr::of_static(addr_of_mut!(MASK));
+                bitmap::publish(g, mask, tiles, unipolar, |p| DevAddr::of_static(p).get());
             }
         }
     }

@@ -4,6 +4,7 @@
 //! The glyph is read from the table of the effect pages (`dkrt_svc_fx::knobs::glyph_entry`).
 use dkrt_svc_bitmap::glyph::{knob, BlitFn, KnobCall, StockKnobFn};
 use dkrt_svc_fx::fx::Fx;
+use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
 
 /// The stock blit (`cf.draw.fn.blit`) and the stock knob function (`cf.page.fn.param_set_knob`). A host build has no firmware.
 #[cfg(target_arch = "m68k")]
@@ -61,5 +62,5 @@ pub unsafe extern "C" fn dks_knob(
 
 /// The value of the patch: the address of `dks_knob`.
 pub fn knob_word(_: &Fx) -> u32 {
-    dks_knob as *const () as usize as u32
+    DevAddr::of_code(dks_knob as *const ()).get()
 }

@@ -1,6 +1,7 @@
 //! The defaults the kit hooks read (`DKRT_FXP_DEFS`, `DKRT_FXP_IDS`): empty after an unload, and in the chain order of the rows.
 mod fixture;
 use core::ptr::addr_of;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::DT2;
 use dkrt_svc_fx::image::{self};
@@ -20,7 +21,7 @@ fn an_unloaded_effect_leaves_no_defaults_in_the_table_of_the_kit_hooks() {
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     // the table's words as the firmware sees them: the halfwords the service wrote through the core
     let defs = || -> Vec<i32> {
-        let at = addr_of!(image::DKRT_FXP_DEFS) as u32;
+        let at = DevAddr::of_static(addr_of!(image::DKRT_FXP_DEFS)).get();
         (0..64)
             .map(|i| unsafe { l.core.rd16(at + 2 * i) })
             .collect()
@@ -46,11 +47,11 @@ fn the_defaults_table_holds_the_defaults_of_each_row_in_chain_order_and_follows_
     let f = fixture(any_dsp_device());
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     let ids = || -> Vec<i32> {
-        let at = addr_of!(image::DKRT_FXP_IDS) as u32;
+        let at = DevAddr::of_static(addr_of!(image::DKRT_FXP_IDS)).get();
         (0..3).map(|i| unsafe { l.core.rd16(at + 2 * i) }).collect()
     };
     let defs = || -> Vec<i32> {
-        let at = addr_of!(image::DKRT_FXP_DEFS) as u32;
+        let at = DevAddr::of_static(addr_of!(image::DKRT_FXP_DEFS)).get();
         (0..24)
             .map(|i| unsafe { l.core.rd16(at + 2 * i) })
             .collect()

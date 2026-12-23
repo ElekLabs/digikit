@@ -3,6 +3,7 @@ use super::{raw_of, Knobs};
 use crate::image::*;
 use crate::text_copy::copy_text;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_sdk::OK;
 
@@ -86,8 +87,8 @@ impl Knobs {
         let wi = k * WORDS + j;
         let inf = dkrt_svc_rows::rows_info(c);
         let (name, short) = (
-            self.name[wi].as_ptr() as u32,
-            self.short[wi].as_ptr() as u32,
+            DevAddr::of_static(&self.name[wi]).get(),
+            DevAddr::of_static(&self.short[wi]).get(),
         );
         let (min, max, def) = (0, RAW_MAX as u32, def_n as u32);
         // the table row (with the registry row of core/rows as its second column, published last); the row is the effect's and is leased to its module

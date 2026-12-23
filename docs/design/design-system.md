@@ -1,6 +1,6 @@
 # Digikit design system
 
-Status (2026-12-22): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milestone A (#1202), batch 1 (#1260), batch 2 (#1288), the viewers and ui-demo on the Syntakt (#1289, #1299) and the SDK docs generator (#1196, published through the site, never committed) are merged. Also merged: #1316 (`dk_focus` core and the safe-by-default design half), #1315 and #1324 (highlight option B: `DK_PARAM_ROW_H`, `DK_PARAM_LAYOUT_H`), listed in the 2026-12-19 status below; merged since it: #1337 (ui-demo waits), #1345 and #1352 (selection plan, UI surface; parked), #1349 (key-script scenarios) and #1334, #1365 (menu steps 3 and 4). `dk_ui_view_set_input` is replaced by the desc's `input`. Section 9 holds the status of each phase and the next steps; the menu plan is [digikit-menu](../plans/digikit-menu.md).
+Status (2026-12-23): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milestone A (#1202), batch 1 (#1260), batch 2 (#1288), the viewers and ui-demo on the Syntakt (#1289, #1299) and the SDK docs generator (#1196, published through the site, never committed) are merged. Also merged: #1316 (`dk_focus` core and the safe-by-default design half), #1315 and #1324 (highlight option B: `DK_PARAM_ROW_H`, `DK_PARAM_LAYOUT_H`), listed in the 2026-12-19 status below; merged since it: #1337 (ui-demo waits), #1345 and #1352 (selection plan, UI surface; parked), #1349 (key-script scenarios) and #1334, #1365 (menu steps 3 and 4), #1374 (the parameter page and the `dk_focus` glue served from the system package, runtime 0.20.2), #1371 (grouped list headers, long block top line, cut columns), #1372 (the contract coverage gaps and the track toggle scenario), #1392 (stock text bearing), #1395 (host-proven UI paths select no device runs), #1396 (`dk_focus` chords and sources), #1398 (INFO rows, `ScrollView`, this catalogue) and #1400 (text pages through the package's scroll view). `dk_ui_view_set_input` is replaced by the desc's `input`. Section 9 holds the status of each phase and the next steps; the menu plan is [digikit-menu](../plans/digikit-menu.md).
 
 ## 1. Goal
 
@@ -180,7 +180,7 @@ Firmware components with a destructor test (section 7): popup and progress wrapp
 
 Param metadata (units, enum labels) is not in this phase: it belongs to module value labels (one text formatter per parameter row).
 
-The digikit menu is not migrated: it is a firmware component (`dk_ui_menu_*`) and draws nothing itself. The services' knob drawing (section 11) does not go through a canvas: it draws inside the firmware knob method, straight into the firmware bitmap.
+The digikit menu is mostly not migrated: its pages are firmware lists (`dk_ui_menu_*`); only the MODULES browser and its INFO page are drawn by our own view (`runtime/apps/digikit-menu`, over `dk_canvas`). The services' knob drawing (section 11) does not go through a canvas: it draws inside the firmware knob method, straight into the firmware bitmap.
 
 The pattern behind these calls is section 12. A sub-canvas (`dk_canvas_sub(parent, x, y, w, h)`, built) is the box a component draws in: its own coordinates, cut to the box, nesting to any depth; the conformance cases of `sdk/tests/canvas/canvas.contract.test.txt` run it over both providers.
 
@@ -260,7 +260,7 @@ The UI-surface selection rule (sdk-surface-selection.md section 8: a component c
 | `dk/ui/widgets` | 11 | 11 / 11 files, 42 stories | 11 / 11, in `test/design-stories-widgets` | every widget has a clamp, NULL-glyph, size or style story besides its showcase |
 | `dk/ui/components` | 18 | 18 / 18 files, 117 stories | 18 / 18, in `test/design-stories-components` | states read per component against its captions: selected, empty, long text (cut), scroll ends, paging, unavailable, style |
 | `dk/ui/layout` | 11 | 11 / 11 files, 24 stories | none by design (geometry, no pixels of its own) | edge cases: oversized, short and narrow boxes, overflowing columns |
-| `dk/ui/controls` (`focus.h`) | 1 | none: a draft, not built, no pixels | none | behaviour only, see below |
+| `dk/ui/controls` (`focus.h`) | 1 | none: behaviour served from the system package (`dk_focus_*` imports since runtime 0.20.2, #1374), no pixels | none | behaviour only, see below |
 | scenarios (`sdk/stories/scenarios`) | | 8 files, 86 stories | not on the viewer | `menu_*` (2 files, 26) and `demo_*` (2 files, 29) drawn scenarios; key-script scenarios `browser`, `cells` and `panel` (23, merged with #1349) and `track_toggle` (8, this PR) |
 
 `stories:check` (`tools/nx/check-stories.mjs`) keeps the first three columns true: a header without showcase or contract story, or a contract list that differs from the viewer sources, fails it. What it cannot see is a state a component has and no story draws, so the audit compared each header's states with the story captions. Gaps found and filled with this audit (8 stories, 24 goldens):
@@ -306,27 +306,23 @@ Gaps left:
 
 **Status (2026-12-19).** Merged since the 2026-12-16 status: batch 1 (#1260), batch 2 with the menu redesign drafts, browser pieces and row columns (#1288), the design-stories viewer split (#1289) and the viewers and ui-demo on the Syntakt (#1299), #1315 (machines refuse parameters beyond the device's knobs; demo machine and effect fixtures), #1316 (`dk_focus` Rust core, `CellPage`, the `focus.h` draft; safe-by-default items 2, 3a, 3b, 4, 5a and 5b; 3c dropped) and #1324 (the selected parameter cell's highlight is one row taller, `DK_PARAM_ROW_H` and `DK_PARAM_LAYOUT_H`, Em's option B). In flight: #1286 (module IDENTITY, scan, CardListing; runtime stays 0.19.0) and #1294 (the menu list model); the menu steps are in [digikit-menu](../plans/digikit-menu.md).
 
-**Status (2026-12-22).** Merged since the 2026-12-19 status: see the top of this file. In flight (no PR numbers yet):
-
-- The parameter page moves into the system package, combined with the C side of `dk_focus` (runtime takes the next PATCH version; a package-shared helper object; style structs carry `size` with stock defaults for missing fields).
-- List gaps for grouped lists: header rows, constructors, the cursor skips headers (Em approved the header look).
-- Browser stock comparison fixes: the host font bearing matches the firmware; the device viewer contract compares text; text is clipped only at the screen bitmap edge (Em, 2026-12-21, no canvas interface change).
-- The contract-coverage audit.
+**Status (2026-12-23).** Merged since the 2026-12-19 status: #1374 (the parameter page and the C side of `dk_focus`), #1371, #1372, #1392, #1395, #1396, #1398 and #1400 (see the top of this file). In flight: PR B (the `dk_focus` list component served from the package; the menu's panels and INFO under `Focus`; lane `list-component`, no PR yet), #1405 (doc comments in Simplified Technical English for the ui headers; in the merge queue); #1406 (stock scroll and sample browser findings 233 and 234) is merged. The step list with owners, files, checks and order is in [digikit-menu](../plans/digikit-menu.md) section 4.
 
 **UI test approach (Em, 2026-12-21).** Host stories are the UI components' contract (pixel goldens per device) and key-script scenarios prove interaction (events in, frames out, a fake block clock). Device runs are only for what the host cannot see: the device canvas through the viewers, seams (imports, view lifetime, firmware key routing) and firmware facts.
 
-**Next steps (2026-12-22).**
+**Next steps (2026-12-23).** Details per step: [digikit-menu](../plans/digikit-menu.md) section 4.
 
-- Order: the combined parameter-page and `dk_focus` PR (in flight), then the `dk_focus` LIST component served to modules as package imports (a module cannot reach the Rust `ListCursor` otherwise), then the sample chooser screen on our own view (split and four conditions in the menu plan, section 7b), then components step 2 (move the rest of the component code into the system package).
-- The `dk_focus` chord hookup after part D (#1354).
-- Menu steps 5 and 6 ([digikit-menu](../plans/digikit-menu.md)).
-- The measured jump-table flag PR (one ColdFire build setting, with before and after size and speed).
-- The Syntakt hardware check.
+- Order (Em): PR B (the `dk_focus` list component, panels and INFO into `Focus`), then a small follow-up with the panel and scroll C verbs, then the sample chooser screen (split and four conditions in the menu plan, step 9). Components step 2 (ten components into the package, one PR) follows PR B and can run beside the chooser.
+- Menu step 5 part 2 (retire the stock INFO page and the duplicate formatting) and step 6 (key routing: the pool stops unused TRIG and passes transport) follow PR B.
+- Mantra onto the shared parameter page (the mantra session; request pending) and the track-manager grid onto `TrackToggle` (owner to find).
+- Generated constants (`focus.h` key codes; name length 16 against 15) and the stock checks (DN2 font capture for finding 210).
+- Doc comments in Simplified Technical English for the rest of the SDK headers (`sdk:docs:check`: 223 of 1105 missing on 2026-12-22).
+- The measured jump-table flag PR (parked) and the Syntakt hardware check at the end of the milestone.
 
 **Next steps (2026-12-19), planned.**
 
-- The `dk_focus` C glue waits for the shortcuts session's part C `flags` word.
-- Component code, option c: step 1 moves the parameter page into the system package (in progress in lane `param-page-package`, no PR yet; the runtime takes the next PATCH version after main's at merge); step 2 moves the rest.
+- The `dk_focus` C glue (done: the `flags` word is #1336, the glue #1374).
+- Component code, option c: step 1 moves the parameter page into the system package (done, #1374, runtime 0.20.2); step 2 moves the rest.
 - The core/ui half of safe-by-default belongs to the shortcuts session.
 
 **Dialog rule (Em, 2026-12-19).** Our dialog components will follow this rule (not implemented yet): a choice that cannot open because another dialog is open is logged (`UI_OPEN_REFUSED`), returns `DK_E_BUSY` and gives no `done` (as pressing NO on a stock choice); a busy confirm is answered "no" through `done` on the next UI pass, run as its owner; messages wait in the queue as before.
@@ -476,7 +472,7 @@ Rules:
 6. Destruction is tested: each wrapped firmware component has an assembly test that opens it, closes it, unloads the module and checks that the firmware destructor ran and the heap is back to its starting state.
 7. File names: C header file names are lowercase with underscores (`title_bar.h`, `sub_canvas.h`), never hyphens; the stories check fails a hyphenated public header.
 
-Not in this pattern: the digikit menu is a firmware component (`dk_ui_menu_*`) and draws nothing itself. The services' knob drawing draws inside the firmware's knob method, straight into the firmware bitmap (section 11), not through a canvas.
+Not in this pattern: the digikit menu's pages are firmware lists (`dk_ui_menu_*`); only the MODULES browser and its INFO page are our own view, drawn over `dk_canvas`. The services' knob drawing draws inside the firmware's knob method, straight into the firmware bitmap (section 11), not through a canvas.
 
 Testing follows the pattern: because components draw only through `dk_canvas`, a component's output is a pure function of its inputs. Stories (a component in a named state) render on the host reference canvas into exact 1-bit goldens per device, the preview shows them for review, and a few conformance stories prove on the emulator that the reference canvas lays out as the firmware does (section 8).
 
@@ -529,6 +525,7 @@ A behaviour (a menu list's cursor and scroll, a value row's step, a popup's choi
 
 - `ControlEvent`: a key with the stock flag bits, or an encoder turn.
 - `ListCursor`: stops at the ends; FUNC pages; plus or minus 1 and 8; YES and NO on tap; TRIG unhandled; the level encoder goes through the stock filter (finding 201) with a caller-supplied curve.
+- `ScrollView`: a read-only page taller than the screen; UP and DOWN move the page from the first press, FUNC a screen, the knob by the list feel; stops at both ends (section 17).
 - `DialogResult`: confirm and choice, in the stock callback order.
 - `PagePeek`: a tap cycles when armed; the peek starts at the first repeat, at 200 ms; the release is swallowed.
 - `TextField`: the stock character set, insert and delete, a random name from a seed, the picker.
@@ -648,7 +645,7 @@ First user: mantra's knob page. Contract; the tests that prove each item are in 
 1. **Encoders to cells.** A to D turn cells 0 to 3 of the shown page; E to H and an encoder with no cell are consumed. The cells are read per event through the `Cells` view (count, and per cell kind, value and curve); nothing is copied, so the count and kinds may change while the page is open.
 2. **Values.** A number `min ..= max` (read per event, so `max` may change per frame) or a choice of 2 to 16 labels. The caller owns the value: the action is `Changed { cell, value }`, the module writes it and may refuse; the next event starts from what the view then shows.
 3. **Feel.** The caller supplies each cell's `TurnCurve` (stock feel by role, finding 201, resolved by the module's role as `machines` does). The existing model gives one step per detent for a curve with no velocity gain (`accel` 0) and one count a step, and a stepper for a curve of several counts a step; coarse when pushed. The stock roles (`encoder`, `fader`, `pan`, `onoff`, `play`, `tune`, `slot`) have no small-integer role and no multi-detent choice role, there are three digikit defaults, `TurnCurve::detent()` (1 count a step, 4 pushed, no ratchet, no lockout), `TurnCurve::choice(counts)` (the same step pushed or not) and `TurnCurve::switch()` (`choice(1)`: one detent right is on, one left is off). The digikit feels have no dead zone at rest (the stock bucket swallows about 8 counts of a resting knob, which reads as a dead knob on a small range or a switch); the stock roles keep it. **Units, one rule:** the unit of a cell's range, value and step follows its feel (`TurnCurve::unit()`): stock roles are module words (the knob unit times 256), the digikit feels plain integers; the module never declares units apart from the feel, so the two cannot be mixed, and the value is a whole `i32` end to end. The rule is enforced, not only stated: a cell whose range (above 0) is smaller than one step of its feel (`ValueUnit::step`: 256 for a stock role, 1 for a digikit feel) is refused when the cells are declared (`Focus::add_cells`, `FocusError::BadCell(index)`), and with `CellAction::BadRange` before any step is taken when its range changed since (a 0 to 15 range on a stock role would jump to its end on the first detent), and the C glue faults on it. A *choice* cell is checked the same way: give it an integer feel. The feel is read per event, so a range that changes (a density of 16 or 128 with the track length) picks `detent` or a role in the module's `cell` callback; the component keeps no state for it (a rule inside the component would only duplicate the module's own range). **[O]**: whether the stock choice rows step every 3 detents (class D) is not checked here, and the three defaults need to enter the device role table before a device proves the feel.
-4. **Value peek.** (The glue redraws on its own tick, so the end of a peek shows without an event; implement when the C glue is built, `dk_focus_peeked_cell`.) The cell turned last shows its value instead of its label. The behaviour owns when it ends: the cell's knob motion counts the settle periods of the block clock readings it is given, and the peek ends when its turning-ended countdown ends (`CellPage::peeked(now, count)`) (`VALUE_PEEK_MS`, 4 s: the countdown of finding 201, a digikit default; the stock peek time is **[O]**). A turn of another cell moves the peek; a page change ends it; a turn of no counts starts none.
+4. **Value peek.** (Built: the view pool redraws every open view once per UI pass and the C glue's `dk_focus_peeked_cell` reads the clock, so the end of a peek shows without an event.) The cell turned last shows its value instead of its label. The behaviour owns when it ends: the cell's knob motion counts the settle periods of the block clock readings it is given, and the peek ends when its turning-ended countdown ends (`CellPage::peeked(now, count)`) (`VALUE_PEEK_MS`, 4 s: the countdown of finding 201, a digikit default; the stock peek time is **[O]**). A turn of another cell moves the peek; a page change ends it; a turn of no counts starts none.
 5. **Pages.** More cells than fit make pages of four, moved with LEFT and RIGHT (not the PAGE key); at the ends they are consumed; with one page they are unhandled (the module's). A handled press takes its release too (press and release travel together). Fewer cells pull the page back, and end a peek of a cell that is gone: `CellPage::page(count)` and `peeked(count)` (C: `dk_focus_cells_page`, `dk_focus_peeked_cell`) take the cells there are now, so a draw after a track change with no event through the page never shows a page or cell that is gone.
 6. **PAGE** is unhandled by the component. Requirement for the shortcuts session (section 15, the open "PAGE, PTN and SONG" item): the view pool must pass PAGE (press and release) to the firmware from a page with this component.
 7. **Parameter page keys** (key group `page`) are an explicit option: `CellPage::new()` leaves them unhandled, so the pool closes the page and passes the key on (mantra's choice); `CellPage::with_page_keys(own)` (`None` unless `own` is a page key, 0 to 5) handles its own key as `PagePeek` does (a tap cycles, the hold peeks, finding 202) and the other page keys stay unhandled.
@@ -667,8 +664,68 @@ Constants, metrics and small pure layout helpers stay inline in the SDK headers.
 
 **Step 1 done: the parameter page.** The draws of `param_page.h` and `param_row.h` (`dk_param_page_draw`, `dk_param_row_draw`, `dk_param_cell_draw`, `dk_param_cell_draw_picture`, `dk_param_text`) are C files of the package part `runtime/apps/ui-components` (`src/param_row.c`, `src/param_page.c`); the package's import table serves them under the same names (declared in `sdk/decl/imports/runtime.toml`, `kind = "helper"`: the typed prototype is in the header, like the stock `dk_ui_*` calls). The headers keep the style structs, the cell, the metrics, the `*_stock()` and `dk_param_cell_make` constructors. The style structs (`dk_param_row_style`, `dk_param_page_style`) start with `size`, written by `_stock()` and read once per draw call (the growth rule above); a style below the first version's size is refused loudly (a warning event on the device, an abort in a hosted build) and nothing is drawn. A module that calls a moved draw gets the `since` of its import in its header word, so an older runtime refuses it at load (`E_CONTRACT`). The host stories (`packages/dkstories/build.rs`) and the host tests compile the same `.c` files, so the goldens did not change. Flashed code cannot include a component: rule `flashed-components` of `check:layers`.
 
-Not done in this step: the other components, and the dkcontrols behaviours. The `dk_focus` draft in `sdk/include/dk/ui/controls/focus.h` is written as imports (no behaviour in the header).
+Not done in this step: the other components, and the dkcontrols behaviours. `sdk/include/dk/ui/controls/focus.h` is written as imports (no behaviour in the header).
 
 **Out of scope now.** Nested focus (a component inside a component), mouse and touch, a focus ring drawn by the system (the module draws focus state itself), and several components handling events at once: only the focused one is offered an event, so a page that wants a cells component and, say, a list live together moves the focus between them.
 
 **Open questions.** For the shortcuts session: the pool's treatment of PAGE (item 6) and the `flags` word. For mantra: whether a page with cells and a list wants focus moved by a key (which?) or a fixed pair; the role names for the two new feels.
+
+## 17. Component catalogue (Em, 2026-12-22; audited the same day)
+
+Screens are built from a catalogue of components, one per role, following the convention every toolkit uses (Android, iOS, GTK). Each component's behaviour is defined once, in `packages/dkcontrols`, and its key-script stories are its contract (section 15). **A screen is built only from catalogue components and never from another component's internals** (a scroll view is not a list cursor with the count turned around; a panel is not a list with a flag). Reviewers check this rule. Only the MODULES browser (`runtime/core/menu-list`) uses `dkcontrols` in production today; the other screens are firmware menus and dialogs through `runtime/platform/ui`, or hand-drawn views.
+
+### Behaviour components (`packages/dkcontrols`)
+
+| Component | Use it when | Keys and knob | Ends | Owner | Used by |
+| --- | --- | --- | --- | --- | --- |
+| **List** (`ListCursor`) | the user picks one of many rows | UP and DOWN move the cursor a row, FUNC a screen; level encoder by the stock list feel; YES or level push picks; NO closes; LEFT and RIGHT adjust the row. The window follows the cursor and moves only when the cursor leaves it | stops at both ends | `list_cursor/` | menu-list: panel rows, shot/module lists in the model |
+| **Cursor-pinned list** | the MODULES browser's list, as the stock browser draws it: the cursor stays at one row of the screen and the rows move under it | as the list | stops at both ends | menu-list `Browser` (to be folded into the list component by the list PR) | MODULES browser only |
+| **Scroll view** (`ScrollView`) | the user reads content taller than the screen; nothing to pick | UP and DOWN move the page a row from the first press, FUNC a screen; level encoder by the list feel; NO closes. No cursor, no dead zone | stops at both ends; content that fits never moves | `scroll_view/`; the fit comes from the view's layout on every draw | INFO page (menu-list) |
+| **Action panel** (`SidePanel`) | a short set of actions sits beside a list (LOAD, INFO; SORT, FILTER) | LEFT and RIGHT open and close; its list takes the arrows; NO steps back | stops at both ends | `side_panel/` | MODULES browser |
+| **Dialog** (`DialogResult`) | a decision or notice blocks the screen | confirm: YES and NO; choice: arrows and YES | a choice stops at its ends | `dialog_result/` | none yet (unit tests only) |
+| **Text entry** (`TextField`) | the user types a name | level encoder picks the character, arrows move the caret | stops | `text_field/` (`char_set.rs`) | none yet (stories and tests only) |
+| **Parameter page** (`CellPage`, `Cells`) | a grid of values the knobs turn | each encoder turns its cell by its feel; the page key cycles and peeks (`PagePeek`) | values clamp; LEFT and RIGHT stop at the first and last page (the page key's cycle is `PagePeek`'s, applied by the module) | `cell_page/`, `cells/`, `page_peek/` | none yet (mantra hand-rolls its cells) |
+| **Toggle grid** (`TrackToggle`) | on/off cells over tracks | TRIG keys switch cells; UP and DOWN change page | stops | `track_toggle/` | none yet |
+
+### Drawing components (`sdk/include/dk/ui/components`)
+
+| Component | Role | Owner | Used by |
+| --- | --- | --- | --- |
+| title bar, hint strip | the top and bottom strips | `title_bar.h`, `hint_strip.h` | title bar: digikit-menu browser and INFO, mantra page view; hint strip: stories only |
+| selection row, selection block, column row | one list row; the tall block; label and value columns | `selection_row.h`, `selection_block.h`, `column_row.h` | selection row and block: MODULES browser (through side panel, check list, browser list); column row: INFO rows and the browser block |
+| scroll bar | position of a window over rows (5 px, stock) | `scrollbar.h` | INFO, browser list (through `browser_list.h`) |
+| page dots / tabs | page position (`PagePeek` peeks the page) | `page_dots.h` | mantra page view |
+| filter / search bar | the browser's filter line | `search_bar.h` | MODULES browser |
+| scroll text | a name that scrolls inside its row | `scroll_text.h` | MODULES browser |
+| browser list | the stock browser list | `browser_list.h` | MODULES browser |
+| toggle grid track | the track grid | `track_grid.h` | stories (grid views hand-draw it) |
+| settings pane, param page/row, value bar, check list, route | settings and parameter screens | `settings_pane.h`, `param_page.h`, `param_row.h`, `value_bar.h`, `check_list.h`, `route.h` | param row: mantra page view; check list: MODULES browser; route: the demo-fx test fixture; settings pane, param page, value bar: stories only |
+
+### Firmware wrappers (`runtime/platform/ui`)
+
+| Wrapper | Role | Owner |
+| --- | --- | --- |
+| confirm, message, toast, progress | the firmware's dialogs and progress window | `dialog_windows.c`, `progress_window.c`, `message_text.h` |
+| chooser, sample picker | pick one of a set; pick a sample | `sdk/src/chooser/chooser.c`, `sdk/src/sample/picker.c` (SDK sources over the firmware wrappers, not `runtime/platform/ui`) |
+| text page (`DK_UI_TEXT_PAGE`) | a read-only page on the firmware list | `menu_list.c` |
+
+### Known deviations
+
+| Deviation | Where | Fix |
+| --- | --- | --- |
+| The text page is a firmware list with the cursor hidden: UP and DOWN spend presses on a hidden cursor (dead zone) | ABOUT, HEALTH, MEMORY, stock INFO, chooser, picker | text-page fix, next |
+| Mantra turns its cells by hand: no feel (`CellPage` gives each cell its role's feel; its LEFT and RIGHT stop at the first and last page, the page key's cycle is the module's through `PagePeek`) | `modules/tool/digikit/mantra` | move to `CellPage` |
+| The track-manager grid wraps on the four arrows, `TrackToggle` stops | track manager | decide with the stock check |
+| Rows-on-screen guesses (list 5, panel 8) differ from what C draws | menu-list | the list component PR |
+
+How to add one: define the behaviour in `packages/dkcontrols` as one owner with private state and verb methods, list its `CHORDS` (the chord walk test checks them against what it acts on), unit-test it, add a key-script component to `sdk/stories/script.h` and a scenario that proves the keys and both ends, and add a row here. `dk_focus` serves a component to modules as a kind (the list first; the scroll view follows).
+
+### UI test rule (Em, 2026-12-22)
+
+| Level | What it proves | Where |
+| --- | --- | --- |
+| Host stories | a component's contract: pixel goldens (dt2, dn2, st) and key-script stories (keys, both ends) | `sdk/stories` |
+| Unit | the owner's decisions | beside the owner (`dkcontrols/src`, `runtime/core/menu-list/src`) |
+| Device | only what the host cannot see: that the device canvas draws what the host draws (viewers; selected only by the canvas provider they prove, #1395, merged), and one step per seam: imports, view lifetime, firmware key routing | `*.device.test.ts`, each kept step names why it needs the device |
+
+A change only in the host-proven paths (`packages/dkcontrols/src`, `sdk/include/dk/ui/components` and `metrics`, `sdk/stories`, `runtime/apps/ui-components/src`, `runtime/core/menu-list/src`, `runtime/apps/digikit-menu/src/*_screen.c`) selects no device run; the gate rule is added by the selection owner.

@@ -4087,9 +4087,13 @@ mod swallowed_release_tests {
 
     #[test]
     fn a_chord_naming_a_key_the_device_lacks_is_refused() {
-        let bad = input("backend = \"panel-uart\"\n[keys]\nFUNC = 1\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n");
+        let bad = input(
+            "backend = \"panel-uart\"\n[keys]\nFUNC = 1\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n",
+        );
         assert!(swallowed_release_facts("x", Some(&bad)).is_err());
-        let good = input("backend = \"panel-uart\"\n[keys]\nFUNC = 1\nDOWN = 2\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n");
+        let good = input(
+            "backend = \"panel-uart\"\n[keys]\nFUNC = 1\nDOWN = 2\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n",
+        );
         assert!(swallowed_release_facts("x", Some(&good)).is_ok());
     }
 }

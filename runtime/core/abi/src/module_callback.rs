@@ -7,6 +7,7 @@
 //! took the slot of the one that gave it never runs the earlier module's code. The generation is a `u16` that wraps: the refusal fails only if the record took 65536 more files
 //! while the callback was kept.
 use crate::core_api::{CoreApi, ModuleFn};
+use crate::dev_addr::DevAddr;
 
 /// One callback of a module: its owner (the record index + 1), the load generation of the owner's record when it was made, the function and the argument the module gave.
 #[derive(Clone, Copy)]
@@ -60,8 +61,8 @@ impl ModuleCallback {
     }
 
     /// The address of the callback (for a listing or a test; it cannot be called from here).
-    pub fn address(&self) -> usize {
-        self.f as usize
+    pub fn address(&self) -> DevAddr {
+        DevAddr::of_code(self.f as *const ())
     }
 
     /// The argument the module gave.

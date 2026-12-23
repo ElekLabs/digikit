@@ -554,7 +554,7 @@ A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a
 
 ## SDK documentation
 
-`mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `dist/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md). `mise run sdk:docs:view` shows the pages as the site's Docs section ("On the site" in that README).
+`mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `dist/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md). How to write a doc comment (Simplified Technical English): [Writing doc comments](../packages/sdkdocs/README.md#writing-doc-comments). The check fails on a missing doc in `dk/ui/` and in the two canvas headers. `mise run sdk:docs:view` shows the pages as the site's Docs section ("On the site" in that README).
 
 ### Fonts and stories
 
@@ -602,6 +602,8 @@ mise run dk:dev -- emulator --store 'test/dyn-demo*,synth:HUGE:8000000'  # a car
 mise run dk:dev -- emulator --store 'test/ui-demo*' --stop      # end the kept daemon
 cargo test --offline -p dkui-host                               # menu and UI logic on the host, about 1 s
 ```
+
+The MODULES list A/B (stock list against the browser view, [plan](plans/digikit-menu.md) section 5) is `node tools/devtools/menu-ab.mjs --device dt2 --report FILE`: two `dk:dev` calls on one card, a table of pixel differences and row geometry per shot and the view stack after each step.
 
 For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([module loop](#module-loop)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
 

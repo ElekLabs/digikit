@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 
 const STORE_PATH: &str = "digikit/system.dksp";
 const BOOT_TIMEOUT: Duration = Duration::from_secs(90);
-const USAGE: &str = "usage: patchkit-tools syspkg install [FILE.dksp] (--port NAME | --emulator SOCKET)
+const USAGE: &str =
+    "usage: patchkit-tools syspkg install [FILE.dksp] (--port NAME | --emulator SOCKET)
   Recover module support on a core-only runtime from the same build.
   Omit FILE.dksp to use the package linked from this checkout.";
 

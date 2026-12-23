@@ -3,18 +3,28 @@
 //! the menu maps its scan entries to [`ModuleEntry`] and calls [`ModuleList::rebuild`].
 #![no_std]
 
+mod actions;
 mod browser;
 mod browser_action;
 pub mod capi;
 mod category;
 mod entry;
+pub mod info;
+mod info_page;
 mod module_list;
 mod panel;
 mod sort;
+mod status;
+mod text_page;
+mod text_slot;
 
 pub use browser::Browser;
 pub use browser_action::BrowserAction;
 pub use category::{Category, CategorySet, FilterLabel};
 pub use entry::{ModuleEntry, Pending};
+pub use info::{Fit, InfoFacts};
 pub use module_list::{ModuleList, MAX_ENTRIES};
 pub use sort::SortKey;
+pub use status::Status;
+pub use text_page::{TextPage, TextStep};
+pub use text_slot::TextSlot;

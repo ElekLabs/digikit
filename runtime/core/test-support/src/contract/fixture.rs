@@ -10,8 +10,18 @@ pub fn excuses_equal_loads(stateless: bool, salt_same: &[(&str, &str)]) -> bool 
             .all(|area| salt_same.iter().any(|(a, _)| a == area))
 }
 
-/// The tag of a memory word in a snapshot that held a pointer into the owner object: `OWNER_PTR_TAG | offset in the object` (`Driver::owner_range`).
+/// The tag of a memory word in a snapshot that held a pointer into the owner object: `OWNER_PTR_TAG | offset in the object` (`Driver::owner`).
 pub const OWNER_PTR_TAG: u32 = 0xc0de_0000;
+
+/// A word of the firmware's memory as a snapshot holds it: owner-relative (`OWNER_PTR_TAG | offset`) exactly when the map says it is an address inside the owner object (`owner`, the
+/// device addresses the map placed it at); every other word is a value, whatever its bits are. The addresses are the map's, never a truncated host pointer, so a value cannot pass for
+/// a pointer by the width of its bits.
+pub(super) fn resolve_word(owner: Option<&core::ops::Range<u32>>, v: u32) -> u32 {
+    match owner {
+        Some(r) if r.contains(&v) => OWNER_PTR_TAG | (v - r.start),
+        _ => v,
+    }
+}
 
 impl Fixture {
     /// The `name_hash` of the service that owns `kinds` (the head of each of its records names it); 0 for a service with no kind.

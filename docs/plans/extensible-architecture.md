@@ -201,7 +201,7 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 - **Values** are stored as knob steps (step x 256), as the device already stores them for machines and effects alike. An effect may add a decimal range for its DSP. An action has no value (Em, 2026-12-21).
 - **IDs** can be added, never removed or renamed. The build enforces it (Em, 2026-12-21).
 - **Per track or per kit:** a parameter says which of the two it has a value for.
-- **Modulation:** a field says whether an LFO may move it. On DT2 today a module knob with the default glyph cannot be chosen as an LFO destination, because the row copies that setting from its template. #1058 fixes that for DT2 alone, with one mask for every row. The declaration makes it explicit on every device.
+- **Modulation:** a field says whether an LFO may move it. On DT2 today a module knob with the default glyph cannot be chosen as an LFO destination, because the row copies that setting from its template. The closed #1058 fixed that for DT2 alone, with one mask for every row. The declaration makes it explicit on every device.
 - **Options for one kind:** latched, tune role and display row stay as fields that the packer refuses on the wrong kind.
 - **Callbacks and canvas pages:** action tables already hold function pointers, so a page table may too. `shot` decides it: it has click handlers, two canvas pages and knobs shared between them. [experiment]
 - **#1220 adds two calls.** `dk_machine_param_set_bound` becomes a field. `dk_machine_page_set_turn_scale` stays a call, because it follows the zoom of the page on screen, and tables hold what never changes (Em, 2026-12-21).
@@ -227,7 +227,7 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 
 **Why this is not a service.** A `parameters` service would have to be imported by `machines` and `fx` when it happens to be there. The loader accepts a service import only with a hard need, a running service is not told when another one starts, and reloading `parameters` would take down `machines`, `fx` and every module they serve [checked]. The system package is always there, so there is no load order to handle. A snapshots module stays up while `machines` reloads, and its values return when their owner does. The cost is a new provider part: every service is rebuilt and older ones are refused, with no flash.
 
-**P-locks.** Stock p-locks work by position in the Sound, so a module's machine knobs are in range for them. Nobody has tested one end to end (finding 200). A turn with a trig held takes a different route from the plain setter (finding 160 in #1058), so `set` changes the base value and never writes a lock. It refuses while a trig is held, as the sample picker does today.
+**P-locks.** Stock p-locks work by position in the Sound, so a module's machine knobs are in range for them. Nobody has tested one end to end (finding 200). A turn with a trig held takes a different route from the plain setter (finding 160 on the closed #1058 branch, to return under a new number), so `set` changes the base value and never writes a lock. It refuses while a trig is held, as the sample picker does today.
 
 **How values combine.**
 
@@ -561,7 +561,7 @@ A rule nothing checks does not last. Each tool answers a different question, and
 - **Interrupt time** is a resource. It needs a limit, as memory has.
 - **Trust.** Modules are native code with no memory protection. Beyond the rules in 4.15, it is outside this plan.
 - **Wrong machine after moving a card.** A project stores machine numbers, not IDs. Phase 7 adds a warning.
-- **Outside authors.** `fadedlimes` and `tom` modules are in the tree and move with the break. #1058 is an open outside contribution in the same area.
+- **Outside authors.** `fadedlimes` and `tom` modules are in the tree and move with the break. #1058, an outside contribution in the same area, was closed on 2026-12-23 with an invitation to resubmit as smaller PRs, each starting with a design.
 
 ### 4.15 Prototype services
 
@@ -734,7 +734,7 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 ### Phase 3: one parameter model
 
-**Goal:** one way to declare a sound unit and its parameters, and one way to reach them. **Needs:** 3a, 3f and 3g need nothing. 3b and 3h need #1220 merged, 3c to 3e follow them, and 3d needs a decision on #1058.
+**Goal:** one way to declare a sound unit and its parameters, and one way to reach them. **Needs:** 3a, 3f and 3g need nothing. 3b and 3h need #1220 merged, and 3c to 3e follow them.
 
 **How it is done.** Each PR starts with a design that Em agrees to: the owners and their verbs, the files before and after, what moves, what is new, what is deleted and how it is tested. No code changes before that.
 
@@ -984,7 +984,7 @@ These can run at any time unless noted. No device runs except where noted.
 
 - **#1220** (second page on the Syntakt): open, waiting on a hardware check. Blocks 2b's `machines` part, 3b and everything after.
 - **page-scopes, the parameter page lane, dk-focus-glue, mantra-freeze:** live lanes with no PR yet. They hold `shortcuts`, `sdk/decl`, pages and `sequencer`.
-- **#1058** (DT2 polyphony): a draft with 93 merge conflicts. Its LFO rule is replaced by 3d. Decide what else to keep before 3d.
+- **#1058** (DT2 polyphony): closed on 2026-12-23. Its LFO rule is replaced by 3d. Its ideas may return as separate design-first PRs: the findings, DIRECT JUMP and TUNE SNAP in `services/sequencer`, voice allocation, and loop crossfade and stretch in SHOT.
 - **#1043** (DSP loader): a draft with a rework under way. Blocks Phase 5 only.
 
 **PRs.** 0 (1), 2 (2), T1 to T3 (3), 3 (9), 4 (1), 5 (1), 6 (3), 7 (1), side track (7): 28. The common module suite has its own plan and is not counted.
@@ -1122,7 +1122,7 @@ Read statically on 2026-12-17. "Bytes confirmed" means the author re-read the in
 
 **Which row is which.** DT2 and Syntakt have one row per track. DN2 has one per voice, and `0x80005308` holds the track number for each of its 16 voices. An offset for a track goes to every voice with that number. What writes this map was not found.
 
-**A turn with a trig held** does not use this setter. It goes through a separate store that writes the p-lock (finding 160 in #1058), so the two cannot be confused.
+**A turn with a trig held** does not use this setter. It goes through a separate store that writes the p-lock (finding 160 on the closed #1058 branch), so the two cannot be confused.
 
 **Setting a base value.** `cf.param.fn.set_value` is already declared for all three devices. The object it needs can be found from the project, parameter code and track, with no open page (DT2, `0x40045582`, not declared yet). Calling the Sound's own store with notify off and redraw on skips the p-lock recorder. The DN2 version was not read.
 

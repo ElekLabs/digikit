@@ -1,10 +1,12 @@
 //! Draw and overlay: what the content is given and how the result is composited.
 use crate::native_page::fake_firmware::*;
 use crate::native_page::*;
+use dkrt_test_support::FakeCore;
 
 #[test]
 fn draw_hands_content_the_state_and_refuses_bad_tracks() {
-    let t = table(0, 1);
+    let core = FakeCore::new();
+    let t = table(&core, 0, 1);
     let mut v = FakeView::new().set(40, 112 << 8);
     let (mut clip, mut fw, mut m, mut cl) = (
         Clip::default(),
@@ -33,7 +35,8 @@ fn draw_hands_content_the_state_and_refuses_bad_tracks() {
 
 #[test]
 fn draw_composites_the_clipped_bitmap_and_page_dots() {
-    let t = table(0, 1);
+    let core = FakeCore::new();
+    let t = table(&core, 0, 1);
     let v = FakeView::new();
     let (mut clip, mut fw, mut m, mut cl) = (
         Clip::default(),
@@ -56,7 +59,8 @@ fn draw_composites_the_clipped_bitmap_and_page_dots() {
 
 #[test]
 fn wide_canvas_moves_the_origin_left() {
-    let t = table(FLAG_WIDE_CANVAS, 1);
+    let core = FakeCore::new();
+    let t = table(&core, FLAG_WIDE_CANVAS, 1);
     let (mut clip, mut fw, mut m, mut cl) = (
         Clip::default(),
         Firmware::default(),
@@ -69,7 +73,8 @@ fn wide_canvas_moves_the_origin_left() {
 
 #[test]
 fn overlay_page_draws_in_two_steps_and_masks_only_filled_rectangles() {
-    let t = table(FLAG_STOCK_OVERLAY, 0);
+    let core = FakeCore::new();
+    let t = table(&core, FLAG_STOCK_OVERLAY, 0);
     let mut v = FakeView::new();
     v.index = 0;
     let (mut clip, mut fw, mut m, mut cl) = (

@@ -1,6 +1,7 @@
 //! The image the effect pages are bound to, what the service holds of it, and the words the suite compares.
 use core::ptr::addr_of;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::{FXW_P0, FXW_PC, FX_FREE_PC, FX_ROW_WORDS, MAX_FX, MIX_ONE, WIN_FX};
 use dkrt_abi::mem::FwMem;
 use dkrt_svc_fx::effects::Row;
@@ -21,12 +22,12 @@ pub const ENABLE: [(u32, u32, u32); 4] = [
 /// - the entries of the page list buffer at or past the count in the count cell: the buffer is not cleared, the count says how many entries are in it (the test
 ///   image has no stock entries, so the cell holds the number of entries).
 pub fn kept(core: &FakeCore, addr: u32, _value: u32) -> bool {
-    let rows = addr_of!(image::DKRT_FXP_ROWS) as u32;
+    let rows = DevAddr::of_static(addr_of!(image::DKRT_FXP_ROWS)).get();
     if addr >= rows && addr < rows + 0x2c * MAX_FX as u32 && matches!((addr - rows) % 0x2c, 0 | 4) {
         return true;
     }
-    let list = addr_of!(image::DKRT_FXP_LIST_BUF) as u32;
-    let count = unsafe { core.rd(addr_of!(image::DKRT_FXP_COUNT) as u32) };
+    let list = DevAddr::of_static(addr_of!(image::DKRT_FXP_LIST_BUF)).get();
+    let count = unsafe { core.rd(DevAddr::of_static(addr_of!(image::DKRT_FXP_COUNT)).get()) };
     addr >= list + 4 * count && addr < list + 4 * 8
 }
 

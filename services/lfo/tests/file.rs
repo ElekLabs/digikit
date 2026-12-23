@@ -10,6 +10,8 @@ pub use file::DK_SVC_OWNER;
 
 #[test]
 fn the_row_reaches_the_object_through_the_owner_guard() {
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     file::dk_svc_start().expect("start");
     dkrt_test_support::contract::row_is_guarded(
         file::dk_svc_row(),

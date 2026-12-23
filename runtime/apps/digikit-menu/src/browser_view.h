@@ -14,16 +14,22 @@
 typedef struct browser_source {
     uint32_t count;
     void (*entry)(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checked);
-    void (*toggle)(void *ctx,
-                   uint32_t i); /* YES on module i; the view asks for the rows again after it */
-    void (*closed)(void *ctx);  /* once, when the view is gone */
+    void (*toggle)(
+        void *ctx,
+        uint32_t
+            i); /* YES on module i, or LOAD or UNLOAD in the right panel; the view asks for the rows again after it */
+    void (*info)(
+        void *ctx, uint32_t i,
+        dkm_info *
+            out); /* INFO on module i: the facts for its page. The texts stay valid for this call only (the model copies them) */
+    void (*closed)(void *ctx); /* once, when the view is gone */
     void *ctx;
 } browser_source;
 
 /* What browser_view_open answers. */
 enum {
     BROWSER_OPENED = 1,   /* it opened, or it is open already (nothing changes) */
-    BROWSER_REFUSED = 0,  /* no source, or one without `entry` or `toggle` */
+    BROWSER_REFUSED = 0,  /* no source, or one without `entry`, `toggle` or `info` */
     BROWSER_NO_ROOM = -1, /* no memory, no model or no view room */
     BROWSER_TOO_MANY =
         -2 /* more modules than DKRT_SCAN_MAX: the model holds no more, and a cut list is never shown */
@@ -40,8 +46,5 @@ void browser_view_close(void);
 
 /* 1 while the view is open. */
 int browser_view_is_open(void);
-
-/* The status word of a module in the tall block's top left: NULL when there is none to say. A pure decision, in the order of what the user must see first. */
-const char *browser_status_word(const dkm_entry *e);
 
 #endif

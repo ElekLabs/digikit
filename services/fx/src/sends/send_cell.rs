@@ -8,6 +8,7 @@ use crate::placement;
 use crate::route::Route;
 use crate::text_copy::copy_cstr;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
 use dkrt_sdk::{logk, E_PLAN_FIT, OK};
@@ -127,8 +128,8 @@ impl Sends {
             let rows = dkrt_svc_rows::rows_info(core);
             let (class, name, short) = (
                 iw(inf, w::TPL_PERCENT),
-                self.name[c].as_ptr() as u32,
-                self.short[c].as_ptr() as u32,
+                DevAddr::of_static(&self.name[c]).get(),
+                DevAddr::of_static(&self.short[c]).get(),
             );
             // the table row (with the registry row of core/rows as its second column, published last), leased to the module whose effect it is
             let row = dkrt_svc_rows::lower_send_param_row(

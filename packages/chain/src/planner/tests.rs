@@ -195,5 +195,8 @@ fn a_served_route_with_no_rows_is_full_never_another_route() {
         Err(Refusal::NoSlot)
     );
     let master = Wish::new(1, BOTH, Route::Master);
-    assert_eq!(Planner::route(&reach, &master, &Used::new()), Ok(Route::Master));
+    assert_eq!(
+        Planner::route(&reach, &master, &Used::new()),
+        Ok(Route::Master)
+    );
 }

@@ -80,6 +80,7 @@ pub use module::{Dsp, Module};
 pub use not_applicable::{not_applicable, take as take_not_applicable};
 pub use rows::Rows;
 pub use snapshot::Snapshot;
+pub(crate) use suite::run_cases;
 pub use suite::{cases, locked, run};
 
 #[cfg(test)]

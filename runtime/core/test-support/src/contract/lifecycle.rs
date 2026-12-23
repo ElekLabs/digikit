@@ -1,4 +1,5 @@
 //! A fake core with one service loaded the way the loader loads its modules.
+use super::fixture::resolve_word;
 use super::*;
 
 mod job;
@@ -167,15 +168,9 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 self.f.name
             );
         }
-        // a word that holds a pointer into the owner object (the firmware's rows point at strings of it) is its offset with the tag: another driver's owner is at another address
-        let owner = self
-            .driver
-            .owner_range()
-            .map(|(lo, hi)| (lo as u32, hi as u32));
-        let relative = |v: u32| match owner {
-            Some((lo, hi)) if v >= lo && v < hi => OWNER_PTR_TAG | (v - lo),
-            _ => v,
-        };
+        // a word that holds an address inside the owner object (the firmware's rows point at strings of it) is its offset with the tag: another driver's owner is at another address
+        let owner = self.driver.owner(core);
+        let relative = |v: u32| resolve_word(owner.as_ref(), v);
         Snapshot {
             mem: core
                 .mem
@@ -197,8 +192,12 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             link,
             settings,
             pools,
-            state: (self.f.state)(core),
-            survives: Survivors(self.f.survives.map_or_else(Vec::new, |f| f(core))),
+            state: core.within(|| (self.f.state)(core)),
+            survives: Survivors(
+                self.f
+                    .survives
+                    .map_or_else(Vec::new, |f| core.within(|| f(core))),
+            ),
         }
     }
 

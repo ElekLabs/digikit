@@ -33,7 +33,7 @@ static inline int32_t dk_layout_grid_x(const dk_grid *grid, uint32_t col)
  * @param box the box the grid starts in (at its top-left pixel)
  * @param grid the shape of the grid
  * @param k the cell, counted row by row
- * @return the cell's box, borrowing `box`
+ * @return the cell's box, valid only while `box` lives
  */
 static inline dk_sub_canvas dk_layout_grid_cell(const dk_canvas *box, const dk_grid *grid,
                                                 uint32_t k)

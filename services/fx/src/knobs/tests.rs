@@ -7,6 +7,7 @@ use dkrt_test_support::{FakeCore, ServiceCall};
 /// A core with the registry of the parameter rows and the table of the effects' knob rows, as the image has them; `s` gets the table.
 fn with_rows(s: &mut Knobs) -> FakeCore {
     let mut core = FakeCore::new();
+    core.place(&mut *s);
     core.set_dynfx(0, 0);
     // the parameter table of the firmware, as a fake: rows of 0x40 bytes at 0x1000, the mirror index in the second word
     let mut t = std::vec![0; 110];

@@ -11,4 +11,3 @@ path = "src/lib.rs"
 [dependencies]
 dkrt-sdk = { path = "../sdk" }
 dkheader = { path = "../../../packages/dkheader" }
-

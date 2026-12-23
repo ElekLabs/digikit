@@ -1,6 +1,7 @@
 //! The page row of a loaded effect and its parameter records: the codes, the strings after an unload, and the range of a signed knob.
 mod fixture;
 use core::ptr::addr_of;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::{ALL, DT2};
 use dkrt_svc_fx::image::{self};
@@ -17,11 +18,11 @@ fn an_unloaded_effect_page_row_points_to_the_empty_string() {
     let _g = locked();
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
-    let rows = addr_of!(image::DKRT_FXP_ROWS) as u32;
+    let rows = DevAddr::of_static(addr_of!(image::DKRT_FXP_ROWS)).get();
     let words = || unsafe { (FwMem::rd(&l.core, rows), FwMem::rd(&l.core, rows + 4)) };
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
     let (tab, title) = words();
-    let empty = addr_of!(image::DKRT_FXP_EMPTY) as u32 + 12;
+    let empty = DevAddr::of_static(addr_of!(image::DKRT_FXP_EMPTY)).get() + 12;
     assert!(
         tab != empty && title != empty,
         "a loaded page has its strings"
@@ -36,7 +37,7 @@ fn an_unloaded_effect_page_row_points_to_the_empty_string() {
         0,
         "make_rep writes words: the buffer is aligned"
     );
-    assert_eq!(empty, at as usize as u32 + 12);
+    assert_eq!(empty, DevAddr::of_static(at).get() + 12);
     let word = |off: usize| unsafe { dkrt_abi::mem::rd32(at.add(off)) };
     assert_eq!((word(0), word(4), word(8)), (0, 0, 0xffff_ffff));
     assert_eq!(unsafe { *at.add(12) }, 0);
@@ -55,7 +56,7 @@ fn a_loaded_effect_page_row_holds_its_codes_and_the_parameter_records_of_its_kno
     );
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
-    let rows = addr_of!(image::DKRT_FXP_ROWS) as u32;
+    let rows = DevAddr::of_static(addr_of!(image::DKRT_FXP_ROWS)).get();
     let codes: Vec<u32> = (0..9)
         .map(|i| unsafe { FwMem::rd(&l.core, rows + 8 + 4 * i) })
         .collect();
@@ -128,7 +129,7 @@ fn a_signed_knob_lowers_to_the_range_0_to_7f00_with_its_default_in_the_middle() 
         let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
         let m = module(0, keys_a, init, 1);
         assert_eq!(l.load(0, &m), dkrt_sdk::OK);
-        let rows = addr_of!(image::DKRT_FXP_ROWS) as u32;
+        let rows = DevAddr::of_static(addr_of!(image::DKRT_FXP_ROWS)).get();
         let first = 40; // the effect knob block of `image`
         let code = |at: u32| unsafe { FwMem::rd(&l.core, rows + 8 + 4 * at) };
         assert_eq!(

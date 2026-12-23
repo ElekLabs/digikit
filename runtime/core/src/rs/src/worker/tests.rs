@@ -15,7 +15,14 @@ static mut ORDER: [u32; 32] = [0; 32];
 static mut ORDER_N: usize = 0;
 
 fn script(tag: u32, more: u32) -> Script {
-    Script { tag, calls: 0, more, end: 0, done_calls: 0, status: 99 }
+    Script {
+        tag,
+        calls: 0,
+        more,
+        end: 0,
+        done_calls: 0,
+        status: 99,
+    }
 }
 
 unsafe extern "C" fn step(ctx: *mut u8) -> i32 {

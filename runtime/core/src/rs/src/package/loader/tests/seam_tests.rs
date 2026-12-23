@@ -901,11 +901,11 @@ fn start_dsp_hands_a_package_with_a_dsp_part_to_the_dsp_loader_once_and_a_packag
 /// `quiet` says when, a stuck answer retains the block, and `retain` keeps it placed.
 #[test]
 fn vacate_and_quiet_drive_the_platform_tables_and_retain_keeps_the_block_placed() {
-    use crate::fake_platform::address_map::AddressMap;
     use crate::package::core_api::REAL_CORE;
     use crate::package::tables::{self, testing::*};
     use dkrt_abi::core_api::CoreApi;
     use dkrt_tables::{Quiet, Readers};
+    use dkrt_test_support::address_map::AddressMap;
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let map = AddressMap::new();
     map.with_addresses(|| unsafe {
