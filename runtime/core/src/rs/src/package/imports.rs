@@ -176,6 +176,16 @@ import_table! {
     ("dk_selected_track", row dk_selected_track),
     ("dk_debug_log_sink_set", row dk_debug_log_sink_set),
     ("dk_debug_speed_flags", row dk_debug_speed_flags),
+    ("dk_param_text", own super::ui_components::dk_param_text),
+    ("dk_param_cell_draw_picture", own super::ui_components::dk_param_cell_draw_picture),
+    ("dk_param_cell_draw", own super::ui_components::dk_param_cell_draw),
+    ("dk_param_row_draw", own super::ui_components::dk_param_row_draw),
+    ("dk_param_page_draw", own super::ui_components::dk_param_page_draw),
+    ("dk_focus_init_sized", own super::focus::dk_focus_init_sized),
+    ("dk_focus_add_cells", own super::focus::dk_focus_add_cells),
+    ("dk_focus_route", own super::focus::dk_focus_route),
+    ("dk_focus_peeked_cell", own super::focus::dk_focus_peeked_cell),
+    ("dk_focus_cells_page", own super::focus::dk_focus_cells_page),
 }
 
 const _: () = assert!(
@@ -239,6 +249,27 @@ pub unsafe fn import_addr(name: *const u8) -> u32 {
         i += 1;
     }
     0
+}
+
+/// `dk_ui_view_set_chords` of core/ui (<dk/platform/ui.h>), for the focus glue: its function, or the stub of the import when core/ui is not in the image (the stub returns -1, which the glue logs).
+pub(crate) unsafe fn ui_view_set_chords(
+    view: *mut u8,
+    chords: *const u8,
+    count: u32,
+    modal: u32,
+) -> i32 {
+    let t = optional::table(crate::package::resident::links::optional());
+    let mut i = 0;
+    while i < t.len() {
+        if t[i].0 == "dk_ui_view_set_chords" {
+            let at = if t[i].1 != 0 { t[i].1 } else { t[i].2 };
+            let call: unsafe extern "C" fn(*mut u8, *const u8, u32, u32) -> i32 =
+                dkrt_abi::dev_fn!(at);
+            return call(view, chords, count, modal);
+        }
+        i += 1;
+    }
+    -1
 }
 
 /// The module whose absence leaves the import `name` (NUL-terminated) without an address, without the `core/` prefix ("usb-bulk" for an import of core/usb-bulk

@@ -53,7 +53,7 @@
 /* The sample pool of a peer voice (the voice host's payload, runtime/platform/peer-audio/src/peer/payload.h). A voice that reads samples exports one as the global const
    `<prefix>_pool` next to its `<prefix>_desc` (<prefix> is the `dsp` of its `[[machine]]`, else its id with `-` as `_`); patchkit packs both words into the header. The host writes
    `entries` records of dk_sample_pool_entry (<dk/sample/pool.h>) at byte `state_offset` of the state of each voice. The table lies after the first `state_clear_bytes` bytes of
-   the state (note_on clears only those) and inside `state_bytes` (<dk/gen/machine.h>); patchkit refuses a voice whose table does not fit. A voice without samples exports none. */
+   the state (note_on clears only those) and inside `state_bytes` (<dk/machines/gen/machine.h>); patchkit refuses a voice whose table does not fit. A voice without samples exports none. */
 typedef struct dk_voice_pool {
     uint32_t state_offset; /* a multiple of 4 */
     uint32_t entries;      /* at most the `entries` of the host's table */

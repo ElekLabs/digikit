@@ -41,7 +41,7 @@ export const sourceIncludeInputs = (workspaceRoot, sources, dirs) => {
     }
   };
   for (const source of sources) visit(source);
-  return [...found].sort().map((file) => `{workspaceRoot}/${file}`);
+  return [...found].toSorted().map((file) => `{workspaceRoot}/${file}`);
 };
 
 // The merge load selector follows the module's own and explicitly borrowed build inputs. Shared compiler
@@ -120,7 +120,9 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
           if (dependency?.path && isAbsolute(dependency.path))
             throw new Error(`Pack Cargo dependency is outside the workspace: ${dependency.path}`);
         }
-    for (const dependency of pathDeps(workspaceRoot, root)) includeCrate(dependency);
+    // an object is built from the normal and build dependencies: a dev-dependency (test code) is no input
+    for (const dependency of pathDeps(workspaceRoot, root, ['dependencies', 'build-dependencies']))
+      includeCrate(dependency);
   };
   const buildSources = new Set();
   const buildDirs = new Set();
@@ -180,9 +182,9 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
       }
   }
   return [
-    { input: BUILD_SOURCES, projects: [...projects].sort() },
-    ...[...paths].sort(),
-    ...buildHeaders(workspaceRoot, buildSources, [...buildDirs].sort(), privateOnly),
+    { input: BUILD_SOURCES, projects: [...projects].toSorted() },
+    ...[...paths].toSorted(),
+    ...buildHeaders(workspaceRoot, buildSources, [...buildDirs].toSorted(), privateOnly),
     // No build reads a test source, Markdown or project file (an edit of one re-keys no pack, object build or conformance task).
     ...NOT_BUILD_INPUTS,
   ];

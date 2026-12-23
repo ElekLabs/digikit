@@ -10,7 +10,7 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 
 **Give each lifecycle one path.** Loading, saving, attaching and similar transitions happen in one place, not in several callers that must agree on the order.
 
-**Make operations safe to repeat and safe to fail.** Repeating an operation should give the same result. When one fails, the state stays as it was. The installer works this way: it checks the stock bytes before it writes, and a refusal at any step writes nothing.
+**Make operations safe to repeat and safe to fail.** Repeating an operation should give the same result. When one fails, the state stays as it was. The installer works this way: it checks the stock bytes before it writes, and a refusal at any step writes nothing. An operation with several steps works in three stages: plan reads and decides, claim takes what is needed and gives it back in reverse on a refusal, and publish makes it visible and cannot fail.
 
 **Fix the model, not the symptom.** A flag, a retry or a special case in a caller often means that the owner is missing a state or that two places own the same thing. Find that cause and fix it there. If a workaround has to stay for now, say in the code why it exists and what would remove it.
 
@@ -18,11 +18,15 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 
 **Put policy in the right layer.** The core provides mechanisms, services own firmware concepts, and modules decide how a feature behaves. See [what the core, services and modules own](ARCHITECTURE.md#what-the-core-services-and-modules-own).
 
+**Own what is ours, view what is stock.** Our state has one owner. The firmware's state (projects, kits, sounds, patterns) stays the firmware's: read it through a narrow typed view that keeps no copy, and write it only through the firmware's own setters. Host code and tests hold no stock layouts of their own.
+
 ## Duplication and abstraction
 
 **Keep one source for each fact.** Device facts live in `devices/*.toml`, firmware addresses in `ports/` and the module contract in `sdk/decl`. Generate what other languages need from these sources instead of copying it by hand.
 
 **Keep one implementation of each format and rule.** Share it across tools where possible. For example, `dkrt-fit` decides whether modules fit on the device, and the runtime, patchkit and the web app all use it.
+
+**Take a device address through `DevAddr`, never a cast.** A pointer or function cut to `u32` keeps the low half of a 64-bit host pointer. `DevAddr` (`runtime/core/abi/src/dev_addr.rs`) is the one conversion: `of_ptr` for an object of an owner, `of_static` for a static or linker symbol, `of_code` for a function, `of_abi_addr` for a pointer a module passes (its value is the address), and `dev_fn!` for the way back, a word to a function (no `transmute`). On the device it is the pointer value and no code; on the host it answers from the test's address map (`FakeCore`, `FakePlatform`) and panics loudly for memory nobody placed. The ast-grep rule `tools/lint/rules/no-raw-device-address.yml` and clippy's `fn_to_numeric_cast_any` (denied by `tools/nx/clippy.mjs` for every crate under the rule's paths) fail the casts and the `transmute`s; a line that must stay says why in `// ast-grep-ignore: no-raw-device-address -- REASON`.
 
 **Generalise when the second real use arrives.** Build shared infrastructure for a need that exists, and let the second consumer show what is really common. Two pieces of code that look alike but change for different reasons should stay separate.
 
@@ -53,6 +57,8 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 **Know the context your code runs in.** Interrupt and audio code does a bounded amount of work, with no allocation and no waiting. An interrupt hook on the main CPU never calls module code: it queues the call, and a task runs it. See [calling module code](ARCHITECTURE.md#calling-module-code).
 
 **Account for every resource.** Memory, DSP time and slots are limited and shared. Declare what a module uses, check that it fits, and give it all back on unload.
+
+**Keep growth within a budget.** Report the size of what you change. A service that loads from the card may grow by up to 2 KB of code over a refactor, and clear code is worth more than a few hundred bytes. The flashed image is strict: at most 256 bytes of code and 64 bytes of resident memory per step. A tick or a knob turn stays within 0.1% of ColdFire instructions per idle second. A step that goes over stops for a decision. A pure move proves itself with an identical `patchkit objdiff` and `node tools/nx/moved-lines.mjs --strict`, with no device run.
 
 **Leave the stock path working.** With no module loaded, or after one fails, the firmware should behave as it did before.
 
@@ -85,3 +91,30 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 - What is still unverified?
 
 If a rule here does not fit, say so in the pull request and explain why. If the same exception keeps coming up, change the rule. If the same mistake keeps coming up, add a check for it.
+
+## What checks each rule
+
+A rule that no tool checks is a wish, and this table makes it visible. A check lists today's cases and the list only shrinks: a new case fails, and a fixed one has to leave the list. Counts are from the tools on 2026-12-22. They run in pre-commit (the staged files) and in CI through `lint` (`mise run lint`), with no device. The design is [architecture rules](design/architecture-rules.md).
+
+| Rule | Checked by | Cases today |
+| --- | --- | --- |
+| At most 7 arguments (Rust) | `clippy::too_many_arguments` (clippy's default limit and level); counted per lint and crate in `tools/nx/clippy-baseline.json` (`rust-clippy` target, `tools/nx/clippy.mjs`) | 12 |
+| No `#[allow(clippy::too_many_arguments)]` (Rust): an allow hides a case from the clippy ratchet | ast-grep `no-allow-too-many-arguments`, counted in the same baseline | 36 |
+| Public only if used outside (Rust) | not checked: `unreachable_pub` gives 844 cases, mostly in crates that export through `pub use`, so it stays off | none |
+| Every crate takes the lints | `tools/lint/arch-rules.mjs`: each workspace member has `[lints] workspace = true` | 0 |
+| No `static mut` | ast-grep `no-static-mut` | 226 |
+| Banned call `call_if_bound` | ast-grep `no-call-if-bound`, with the reason in its message (clippy's `disallowed-methods` cannot see `services/*/dks`, a crate outside the workspace) | 17 |
+| No device `cfg` outside `dks/src/device_*.rs` | ast-grep `no-device-cfg` | 0 |
+| A `...Facet` trait has no default method | ast-grep `facet-no-default-method` | 0 |
+| No fallback to a default device | ast-grep `no-default-device` | 1 |
+| No call into module code around the core, in services | ast-grep `no-module-call-pointer` (the firmware calls of `services/*/dks` are left out) | 11 |
+| No `_for_test` function in product code | ast-grep `no-for-test-in-product` | 12 |
+| No `utils`, `types`, `common`, `helpers` or `misc` file | ast-grep `no-grab-bag-file` | 1 |
+| At most 6 arguments (TypeScript) | oxlint `max-params` in `tools/lint/arch/oxlintrc.json` | 19 |
+| At most 800 lines of code in a file (TypeScript) | oxlint `max-lines`, same file | 5 |
+| No branch on a device name | ast-grep `no-device-branch` (`tools/lint/rules`) | in its rule |
+| Layers and import loops | `check:layers`, oxlint `import/no-cycle` | none allowed |
+| State is private; a part of a service is its own module | the compiler | none |
+| Owner, idempotence, the right name, one implementation | people: the design shown first and the review | not counted |
+
+The ast-grep rules are in `tools/lint/arch/rules`, each with an example that fails and one that passes in `tools/lint/arch/rule-tests` (`ast-grep test -c tools/lint/arch/sgconfig.yml`, run by the check). Their cases, and the two oxlint limits, are counted per file and rule in `config/arch-rules-baseline.json`; `tools/lint/ratchet.mjs` is the one owner of the comparison and compares the list with the merge-base, so `node tools/lint/arch-rules.mjs --write` shrinks it and never adds. A fix removes its entry in the same change. A new rule gets its tool and its row here, and a rule that cannot get a tool is named as left to people.

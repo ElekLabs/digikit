@@ -13,7 +13,7 @@ suite on both devices, including when `--device` limits other checks. Its daemon
 use the existing harness resolution/overrides; only resolution holds a shared benchlock, released
 before the target. The target does not run the broad gate. Its bounded source inputs are conservative affected-selection inputs, not a cache-closure or
 fine-routing claim. This does not replace automatic gate routing.
-`module:check` runs the conformance suite on the SHARC-only rig (reports in `dist/conformance-rig` of the worktree) ("The Vitest kit") and writes `dsp_cost_*` with `patchkit uses set`.
+`module:check` runs the conformance suite on the SHARC-only rig (reports in `dist/conformance-rig` of the worktree) ("The Vitest kit") and writes `dsp_cost_*` with `patchkit-tools uses set`.
 `pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all-modules` runs it for every module.
 
 Machine rules (`packages/sharc-rig-kit/src/spec.ts`, `cases.ts`, `checks.ts`), checked in every block of every case:
@@ -53,6 +53,11 @@ the hostile contexts come from `PyRandom`, the generator of Python's `random.Ran
 and the recorded costs stay comparable. Host tests (fake transport, made-up build, no toolchain) run with
 `pnpm nx:pilot run @digi/sharc-rig-kit:test-host`.
 
+The conformance tests list no groups. The groups asserted for a module are the ones its generated cases name (`machineGroups`, `fxGroups` in
+`conform.ts`; a machine with the `sample-pool` fixture also gets `sample`, and one that declares the fixture without `[conformance] sample_records` or
+without the parameters `sample`, `start`, `end`, `play`, `pitch` fails the generator), and a generated group with no result in the report fails. Two machine
+specs share one report only when device, sources, parameters, fixtures and sample records are equal (`machineKey`).
+
 The machine and effect conformance on the rig (about 45 s for all 30 specs with 4 workers, no daemon, firmware or emulator):
 
 ```sh
@@ -71,7 +76,7 @@ The explicit target and raw Vitest accept `DIGI_CONFORM_MODULES`, `DIGI_CONFORM_
 `DIGI_CONFORM_REPORTS`. The explicit target runs uncached so those invocations write fresh
 reports. `module:check` refuses to write a cost from a report of another worktree.
 
-The cost writer, `patchkit uses set --id MODULE --device dt2 --dsp-cost-voice N` (or `--dsp-cost-fx N`), edits `[uses.<device>]` of the
+The cost writer, `patchkit-tools uses set --id MODULE --device dt2 --dsp-cost-voice N` (or `--dsp-cost-fx N`), edits `[uses.<device>]` of the
 module.toml like `pk_modcheck.write_uses` does: only the lines of the keys given change, comments and other keys stay, and the file
 is written only when a count differs. It prints `wrote PATH` or `unchanged PATH`.
 

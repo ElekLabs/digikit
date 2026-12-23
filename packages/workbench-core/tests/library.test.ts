@@ -257,7 +257,7 @@ test('an imported file is listed and a removed one is gone', async () => {
   await lib.importFile(dkm('em/x'), 'x.dkm');
   const [entry] = await lib.list(target());
   assert.equal(entry?.id, 'em/x');
-  await lib.remove(entry!);
+  await lib.remove(entry);
   assert.deepEqual(await lib.list(target()), []);
   await assert.rejects(
     createLibrary({ headers, sources: [readOnly], blobs: memoryBlobStore() }).remove({ source: 'ro', path: 'x' }),

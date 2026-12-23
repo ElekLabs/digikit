@@ -14,7 +14,7 @@ export const NEGATIVE_VARIANTS = {
 
 export const dspSourcePaths = (manifest, device) =>
   (manifest.object ?? [])
-    .filter((object) => !object.devices || object.devices.includes(device))
+    .filter((object) => (object.devices ?? [device]).includes(device))
     .filter((object) => (object.requires?.dsp ?? 'sharc') === 'sharc')
     .flatMap((object) =>
       (object.sources ?? []).filter(

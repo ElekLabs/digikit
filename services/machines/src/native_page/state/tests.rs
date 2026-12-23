@@ -4,10 +4,12 @@ use crate::native_page::canvas_bytes::{
     CANVAS_BYTES, OFF_CANVAS_CALLS, OFF_CANVAS_HEIGHT, OFF_CANVAS_WIDTH,
 };
 use crate::native_page::fake_firmware::*;
+use dkrt_test_support::FakeCore;
 
 #[test]
 fn state_reports_param_and_level_independently() {
-    let t = table(0, 1);
+    let core = FakeCore::new();
+    let t = table(&core, 0, 1);
     let page = t.page(3, 1).unwrap();
     let v = FakeView::new()
         .set(40, 112 << 8)
@@ -29,7 +31,8 @@ fn state_reports_param_and_level_independently() {
 
 #[test]
 fn state_bytes_follow_the_offsets() {
-    let t = table(0, 1);
+    let core = FakeCore::new();
+    let t = table(&core, 0, 1);
     let v = FakeView::new().set(40, 112 << 8).set(10, 6789).set(41, 5);
     let page = t.page(3, 1).unwrap();
     let bytes = State::read(&v, page, 5).to_bytes();
@@ -87,7 +90,8 @@ fn layout_header_matches_the_constants() {
 
 #[test]
 fn a_tune_word_carries_its_step_and_its_stored_value() {
-    let mut t = table(0, 1);
+    let core = FakeCore::new();
+    let mut t = table(&core, 0, 1);
     t.set_word_step(41, 8);
     let page = t.page(3, 1).unwrap();
     // word 0 is a tune-role word one stock unit up: stored as it is, with its step; word 1 is another parameter (step 0)

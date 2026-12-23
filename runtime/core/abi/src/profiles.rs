@@ -4,7 +4,7 @@
 use crate::dsp_kind::DspKind;
 use crate::platform::{DeviceProfile, KeyFlagBits, KeyGroup};
 
-/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/gen/keys.h>): a press of a key binding below it is one logical key.
+/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a press of a key binding below it is one logical key.
 pub const KEY_GROUP_BASE: u32 = 0x100;
 
 /// `dn2`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.
@@ -160,7 +160,7 @@ pub const LIMITS_DN2: [(u32, u32); 25] = [
     (0x5f9bcb33, 132000000),
     (0x7e6968ac, 19),
     (0x87cad755, 15),
-    (0xa112af54, 524288),
+    (0xa112af54, 524256),
     (0xa4f206d0, 327680),
     (0xb54329b5, 32),
     (0xb8dddc5d, 131072),
@@ -189,7 +189,7 @@ pub const LIMITS_DT2: [(u32, u32); 25] = [
     (0x5f9bcb33, 132000000),
     (0x7e6968ac, 19),
     (0x87cad755, 174),
-    (0xa112af54, 524288),
+    (0xa112af54, 524256),
     (0xa4f206d0, 524288),
     (0xb54329b5, 16),
     (0xb8dddc5d, 131072),
@@ -217,7 +217,7 @@ pub const LIMITS_ST: [(u32, u32); 22] = [
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
     (0x7e6968ac, 39),
-    (0xa112af54, 524288),
+    (0xa112af54, 524256),
     (0xb54329b5, 0),
     (0xb8dddc5d, 131072),
     (0xbbda7a7c, 16),

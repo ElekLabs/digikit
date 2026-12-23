@@ -2,11 +2,22 @@
 // SDK documentation from the public headers (sdk/include/dk/**/*.h): Markdown per header with indexes and cross-links, llms.txt and llms-full.txt.
 //
 //     node packages/sdkdocs/cli/sdkdocs.mjs [--include DIR] [--out DIR]   write the pages (default sdk/include -> dist/sdk-docs; --out must be inside out/ or dist/)
-//     node packages/sdkdocs/cli/sdkdocs.mjs --check [--include DIR]       list undocumented symbols, @param mismatches, parse errors and what is skipped; exit 1 on mismatches or parse errors
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+//     node packages/sdkdocs/cli/sdkdocs.mjs --check [--include DIR]       list undocumented symbols, @param mismatches, parse errors and what is skipped; exit 1 on mismatches, parse errors or a missing doc in an enforced header (ENFORCED_DOC_PATHS)
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SDK_DOCS_DIR, checkDocs, checkLinks, createCParser, readHeaders, renderSite } from '../src/index.ts';
+// StoryImages is not in the index: the site imports the index, and the image library is native
+import { StoryImages } from '../src/story-images.ts';
+import { STORIES_MANIFEST } from '../../dkstories/cli/manifest.mjs';
+import {
+  SDK_DOCS_DIR,
+  checkDocs,
+  checkLinks,
+  enforcedMissing,
+  createCParser,
+  readHeaders,
+  renderSite,
+} from '../src/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -47,16 +58,23 @@ if (check) {
     );
   }
   for (const h of headers) if (h.parseErrors > 0) console.log(`parse errors: ${h.path}: ${h.parseErrors}`);
+  const enforced = enforcedMissing(report);
   console.log(
-    `${report.symbols} symbols, ${report.documented} documented, ${report.missing.length} missing, ${report.mismatches.length} @param mismatches, ${errors} parse errors; ${skippedText}`,
+    `${report.symbols} symbols, ${report.documented} documented, ${report.missing.length} missing (${enforced.length} in enforced headers), ${report.mismatches.length} @param mismatches, ${errors} parse errors; ${skippedText}`,
   );
-  process.exit(report.mismatches.length > 0 || errors > 0 ? 1 : 0);
+  process.exit(report.mismatches.length > 0 || errors > 0 || enforced.length > 0 ? 1 : 0);
 }
 
+// The story manifest (the @digi/dkstories:manifest target) gives the screenshots; without it the pages have none.
+const manifestFile = path.join(root, STORIES_MANIFEST);
+if (!existsSync(manifestFile))
+  fail(`${STORIES_MANIFEST} is missing: run \`node packages/dkstories/cli/stories.mjs manifest\``);
+const stories = await StoryImages.load(JSON.parse(readFileSync(manifestFile, 'utf8')), root);
 const site = renderSite(
   headers,
   'digikit SDK',
   'C headers of the digikit module SDK: the calls, types and constants a module uses.',
+  stories,
 );
 rmSync(outDir, { recursive: true, force: true });
 for (const [rel, content] of site.files) {
@@ -64,10 +82,15 @@ for (const [rel, content] of site.files) {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, content);
 }
+for (const [rel, bytes] of site.assets) {
+  const file = path.join(outDir, rel);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, bytes);
+}
 // Every relative link must reach a page and, with a #, a heading of it (remark-validate-links through unified-engine).
 const broken = await checkLinks(outDir);
 for (const b of broken) console.log(`broken link: ${b.file}: ${b.message}`);
 console.log(
-  `${headers.length} pages, ${site.files.size} files, ${site.links} cross-links, ${broken.length} broken links, ${report.symbols} symbols (${report.documented} documented, ${report.missing.length} without docs), ${report.mismatches.length} @param mismatches, ${errors} parse errors; ${skippedText} -> ${path.relative(root, outDir)}`,
+  `${headers.length} pages, ${site.files.size} files, ${site.assets.size} images, ${site.links} cross-links, ${broken.length} broken links, ${report.symbols} symbols (${report.documented} documented, ${report.missing.length} without docs), ${report.mismatches.length} @param mismatches, ${errors} parse errors; ${skippedText} -> ${path.relative(root, outDir)}`,
 );
 process.exit(broken.length > 0 ? 1 : 0);

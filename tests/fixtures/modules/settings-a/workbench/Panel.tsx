@@ -1,6 +1,5 @@
 import { Show, createResource } from 'solid-js';
-import type { QueryError } from '@digi/module-ui';
-import type { ModulePageProps } from '@digi/module-ui';
+import type { QueryError,ModulePageProps } from '@digi/module-ui';
 import { SettingRow, SettingsGroup, SettingValue } from '@digi/module-ui/ui';
 import { schema } from './gen/settings';
 import { SettingsA } from './gen/settings_a_pb.js';

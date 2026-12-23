@@ -2,7 +2,7 @@
  * LOCAL zoom is UI-only state, independent per source track. The turn callback calls the machines service (dk_machine_param_get), which a native page's turn reaches outside the
  * service's owner. A page turn ends the click flow, so the answer is DK_PARAM_E_STATE: the status itself is the observed value. */
 #include <stddef.h>
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 #include <dk/page/page.h>
 #include <dk/design/glyph.h>
 #include <dk/core/module.h>

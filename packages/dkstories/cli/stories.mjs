@@ -3,10 +3,11 @@
 //
 //     node packages/dkstories/cli/stories.mjs [dev] [--no-open] [--port N]       live preview of the stories (no build of the site); reloads when a story, a component header or a golden changes
 //     node packages/dkstories/cli/stories.mjs check [--device ID] [--story NAME]   render, compare with the goldens, write actual and diff images to out/stories; exit 1 on a difference
+//     node packages/dkstories/cli/stories.mjs manifest                              write dist/stories/manifest.json: the stories' facts as data (no render)
 //     node packages/dkstories/cli/stories.mjs update [--device ID] [--story NAME]  render and write the goldens (sdk/stories/golden/<device>/<story>.png)
 import { renderStories, screenDevices } from './render.mjs';
 
-const usage = 'usage: stories.mjs [dev] [--no-open] [--port N] | check|update [--device ID] [--story NAME]';
+const usage = 'usage: stories.mjs [dev] [--no-open] [--port N] | manifest | check|update [--device ID] [--story NAME]';
 
 function fail(message) {
   console.error(`error: ${message}\n${usage}`);
@@ -18,7 +19,7 @@ const given = process.argv.slice(2); // an index past the end reads undefined
 const [first, ...rest] = given;
 const command = first === undefined || first.startsWith('-') ? 'dev' : first;
 const args = command === 'dev' && first?.startsWith('-') ? [first, ...rest] : rest;
-if (!['dev', 'check', 'update'].includes(command)) fail(`unknown command ${command}`);
+if (!['dev', 'check', 'update', 'manifest'].includes(command)) fail(`unknown command ${command}`);
 
 const flags = { open: true };
 for (let i = 0; i < args.length; i += 1) {
@@ -28,13 +29,16 @@ for (let i = 0; i < args.length; i += 1) {
     const v = args[++i];
     if (v === undefined || !/^\d+$/.test(v)) fail('--port needs an integer');
     flags.port = Number(v);
-  } else if (command !== 'dev' && (a === '--device' || a === '--story')) {
+  } else if (command !== 'dev' && command !== 'manifest' && (a === '--device' || a === '--story')) {
     if (args[i + 1] === undefined) fail(`${a} needs a value`);
     flags[a.slice(2)] = args[++i];
   } else fail(`unknown option ${a}`);
 }
 
-if (command === 'dev') {
+if (command === 'manifest') {
+  const { writeManifest } = await import('./manifest.mjs');
+  console.log(`wrote ${writeManifest()}`);
+} else if (command === 'dev') {
   const { serve } = await import('./serve.mjs');
   await serve(flags);
 } else {

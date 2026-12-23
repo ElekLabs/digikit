@@ -64,7 +64,7 @@ function build(
     description,
     seconds: Math.ceil((release / hz + (tap ? 4 : 1)) * 100) / 100,
     exact_events: true,
-    events: events.sort((a, b) => a.at_instr - b.at_instr),
+    events: events.toSorted((a, b) => a.at_instr - b.at_instr),
   };
 }
 

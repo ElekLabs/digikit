@@ -2,7 +2,6 @@
 //! (R7): a fixture's record goes through `dk_record_add`'s collector, the `register` section, the registry walkers and the planner.
 use super::test_seams::{shape, used, SAMPLES};
 use super::tests::LOCK;
-use crate::fake_platform::address_map::AddressMap;
 use crate::package::admission::Admission;
 use crate::package::collect::Collect;
 use crate::package::core_api::RealCore;
@@ -20,6 +19,7 @@ use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, LEN_LFO_SHAPE, SERVICE_LFO_SH
 use dkrt_sdk::*;
 use dkrt_svc_lfo_dks::{dk_svc_row, dk_svc_start, dk_svc_stop, Owner, DK_SVC_OWNER};
 use dkrt_tables::{Readers, Row, TableDesc};
+use dkrt_test_support::address_map::AddressMap;
 use dkrt_test_support::SettleBacking;
 use std::vec;
 use std::vec::Vec;
@@ -225,7 +225,7 @@ fn a_shape_record_goes_from_the_builder_call_to_the_table_and_back() {
     unsafe {
         assert_eq!(registry::check(sec.as_ptr(), sec.len() as u32, 0, 1), OK);
         assert_eq!(
-            registry::apply(1, sec.as_ptr(), sec.len() as u32, 0x1000),
+            registry::apply(1, sec.as_ptr(), sec.len() as u32, 0x1000, 0x100),
             OK
         );
     }
@@ -252,7 +252,10 @@ fn an_id_twice_or_zero_and_a_file_that_does_not_fit_the_table_are_refused() {
     let a = section(&[(0x100, 0)]);
     unsafe {
         assert_eq!(registry::check(a.as_ptr(), a.len() as u32, 0, 1), OK);
-        assert_eq!(registry::apply(1, a.as_ptr(), a.len() as u32, 0x1000), OK);
+        assert_eq!(
+            registry::apply(1, a.as_ptr(), a.len() as u32, 0x1000, 0x100),
+            OK
+        );
         // another key is accepted (the same key twice is the planner's refusal, `E_PLAN_KEY`, before any check runs)
         let other = section(&[(0x200, 5)]);
         assert_eq!(

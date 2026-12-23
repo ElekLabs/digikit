@@ -240,11 +240,11 @@ than an hour. `DIGI_SHARC_CORE_STORE` moves the store (tests only).
 
 Key and build come from one description, `core_store.build_plan` (the argv and environment of the cargo call). The key follows the
 daemon key's scheme (`keyOf` of `tools/nx/emud-key.mjs`): the content of the files in `CORE_SOURCE_GLOBS` (the three SHARC library
-crates, `Cargo.toml`, `rust-toolchain*`, and `.cargo`), every file in the gen dir, the toolchain and version, target,
-build flags and PGO profile. The pinned Cargo's `metadata --locked --offline` resolves the library manifest. If all
-reachable crates are already covered by the source key, only their checkout-independent resolution is hashed, not
-the workspace lockfile. If metadata is unavailable or the closure includes other crates, the full lockfile remains
-an input. An exact match of the old whole-lockfile key can seed the new entry without recompiling.
+crates, `rust-toolchain*`, and `.cargo`), every file in the gen dir, the toolchain and version, target,
+build flags and PGO profile, and the slice of `Cargo.lock` and the root `Cargo.toml` that reaches `sharc-core-lib`
+(`sliceOfPackages` of `tools/nx/cargo-lock-slice.mjs`, the same reader as the daemon key: the lock entries of its closure and the
+root `[profile]`, `[patch]`, `[replace]` and inherited fields, not the member list). A new workspace member or an unrelated lock
+entry leaves the key alone; a profile change rekeys it. No cargo call is made to compute it.
 After a build the Cargo dependency file is audited against the key: a file the build read that the key
 does not cover fails the build and stores nothing (add it to `CORE_SOURCE_GLOBS`).
 

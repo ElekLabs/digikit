@@ -3,13 +3,12 @@
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::sdkgen::{KEY_GROUP_BASE, key_group_order, key_order};
-use dkheader::KeyBindingItem;
 
 /// Bytes of the version 1 entry on the ColdFire (`sizeof(dk_key_binding_def)`) and the offset of each field.
-pub(super) const KEY_BINDING_ENTRY_BYTES: u32 = dkheader::KEY_BINDING_DEF_BYTES;
-const ACTION: u32 = dkheader::KEY_BINDING_DEF_ACTION;
-const HOLD: u32 = dkheader::KEY_BINDING_DEF_HOLD;
-const PRESS: u32 = dkheader::KEY_BINDING_DEF_PRESS;
+pub(super) const KEY_BINDING_ENTRY_BYTES: u32 = dkrt_sdk::shortcuts::KEY_BINDING_DEF_BYTES;
+const ACTION: u32 = dkrt_sdk::shortcuts::KEY_BINDING_DEF_ACTION;
+const HOLD: u32 = dkrt_sdk::shortcuts::KEY_BINDING_DEF_HOLD;
+const PRESS: u32 = dkrt_sdk::shortcuts::KEY_BINDING_DEF_PRESS;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyBindingDecl {
@@ -63,15 +62,5 @@ impl KeyBindingDecl {
     }
     pub fn at(&self) -> u32 {
         self.at
-    }
-
-    /// The header item of the binding.
-    pub(super) fn item(&self) -> KeyBindingItem {
-        KeyBindingItem::new(
-            dkheader::name_hash(&self.action),
-            self.at,
-            self.hold,
-            self.press,
-        )
     }
 }

@@ -1,12 +1,14 @@
 /* Stories of the param row component (<dk/ui/components/param_row.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
-/* the row of cells centred in the screen: the box of `n` cells at the knob grid's pitch */
+/* the row of cells centred in the screen by the stock cell (DK_PARAM_LAYOUT_H), in a box of DK_PARAM_ROW_H rows from the same top row: the box of `n` cells at the knob grid's pitch */
 static dk_sub_canvas row_box(const dk_canvas *c, int32_t n)
 {
-    return dk_layout_place(c, n * DK_PARAM_CELL_PITCH - (DK_PARAM_CELL_PITCH - DK_PARAM_CELL_W),
-                           DK_PARAM_CELL_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    const dk_sub_canvas at =
+        dk_layout_place(c, n * DK_PARAM_CELL_PITCH - (DK_PARAM_CELL_PITCH - DK_PARAM_CELL_W),
+                        DK_PARAM_LAYOUT_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    return dk_canvas_sub(c, at.x, at.y, (int32_t)at.canvas.width, DK_PARAM_ROW_H);
 }
 
 /* three cells: a knob, a bipolar knob and a fader whose value text replaces its label while it is selected */
@@ -74,7 +76,8 @@ static void param_row_grid(const dk_canvas *c)
     const dk_param_cell cell = {
         .label = "KNOB", .glyph = dk_story_glyph("widget/knob"), .value = 80, .max = 127};
     dk_sub_canvas cells[6];
-    dk_layout_knob_grid(c, 3, 6, cells);
+    const dk_grid grid = dk_knob_grid(3);
+    dk_layout_grid(c, &grid, 6, cells);
     for (unsigned k = 0; k < 6; k++)
         dk_param_cell_draw(&cells[k].canvas, &cell, 0, 0);
 }

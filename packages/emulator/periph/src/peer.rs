@@ -15,6 +15,7 @@
 
 use std::collections::VecDeque;
 
+use crate::peer_wire::PeerWireModel;
 use crate::snap::{Reader, Result as SnapResult, Writer};
 
 /// MAIN's FlexBus window onto the peer (CS0): base and size.
@@ -33,6 +34,8 @@ pub const HELLO: [u8; 6] = [0x48, 0x4f, 0x48, 0x41, 0xa5, 0xa5];
 /// IRQ4 numbers (1-based) that need the hello block in the window.
 const HELLO_FROM: u64 = 2;
 const HELLO_TO: u64 = 3;
+/// IRQ4 the real peer gives MAIN in all (all at boot); the responder with frames stops answering after these.
+pub const BOOT_IRQ4: u64 = 6;
 /// 0xFF bytes in front of the stage-1 loader in MAIN's stream buffer.
 const LEADER: usize = 8;
 /// A frame longer than this is not a boot image (MAIN's own limit for the sound engine is 0x5fffb).
@@ -97,6 +100,48 @@ impl FrameParser {
     }
 }
 
+/// The version of the peer section of a snapshot, from its tag (the board reads the tag, `snap_load` the body).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PeerSection {
+    /// `PEER`: no frame deadline, no frame counters.
+    Peer,
+    /// `PEE2`: the frame deadline, no frame counters.
+    Pee2,
+    /// `PEE3`: the frame counters.
+    Pee3,
+    /// `PEE4`: `PEE3` and the link model's state.
+    Pee4,
+}
+
+impl PeerSection {
+    /// The section at the reader's place, or an error when none of the four is there.
+    pub fn read(r: &mut Reader) -> SnapResult<PeerSection> {
+        for (tag, section) in [
+            ("PEE4", PeerSection::Pee4),
+            ("PEE3", PeerSection::Pee3),
+            ("PEE2", PeerSection::Pee2),
+        ] {
+            if r.tag_if(tag) {
+                return Ok(section);
+            }
+        }
+        r.tag("PEER")?;
+        Ok(PeerSection::Peer)
+    }
+
+    fn has_frame(self) -> bool {
+        self != PeerSection::Peer
+    }
+
+    fn has_counters(self) -> bool {
+        matches!(self, PeerSection::Pee3 | PeerSection::Pee4)
+    }
+
+    fn has_wire(self) -> bool {
+        self == PeerSection::Pee4
+    }
+}
+
 #[derive(Default)]
 pub struct MailboxPeer {
     parser: FrameParser,
@@ -119,6 +164,10 @@ pub struct MailboxPeer {
     /// `true` when a peer CPU answers MAIN (`machine::peer_cpu`): the responder keeps the image stream and the stage-1 "alive" interrupt, but
     /// the hello block and the replies to doorbell edges come from the peer's own code. A doorbell edge is then an input for the peer.
     pub cpu_mode: bool,
+    /// The audio frame runs although no peer program does (the responder with frames: MAIN's tick and block counter keep their clock).
+    /// The peer's frame source is this type's, so `frame_clock` is the one question the run loop asks. The responder then answers the
+    /// boot doorbell edges only, `BOOT_IRQ4` in all, as the real peer does.
+    frames: bool,
     /// Doorbell edges MAIN made that the peer CPU has not taken yet.
     edges_unread: u32,
     /// Peer CPU mode: the next audio frame is due at this MAIN tick; `frame_pending` while its interrupt waits for MAIN to take it.
@@ -140,6 +189,9 @@ pub struct MailboxPeer {
     frame_ticks: u64,
     /// `[emulator] peer_window_fill` as `(offset, words, word)`; none without one.
     pub window_fill: Option<(u32, u32, u32)>,
+    /// The receiver's answers in the mailbox (`dsp: 'link'` on a peer-CPU device), and the mailbox's byte offset in the window. Without a
+    /// model the responder with frames leaves the mailbox alone (`dsp: 'zero'`).
+    wire: Option<(PeerWireModel, u32)>,
 }
 
 impl MailboxPeer {
@@ -224,10 +276,50 @@ impl MailboxPeer {
             self.doorbell_edges += 1;
             if self.cpu_mode {
                 self.edges_unread += 1;
-            } else {
+            } else if !self.frames || self.irq4_total() < BOOT_IRQ4 {
                 self.queue.push_back((now + REPLY_DELAY, PeerIrq::Eport4));
             }
         }
+    }
+
+    /// IRQ4 delivered plus those queued.
+    fn irq4_total(&self) -> u64 {
+        self.irq4_delivered
+            + self
+                .queue
+                .iter()
+                .filter(|(_, irq)| *irq == PeerIrq::Eport4)
+                .count() as u64
+    }
+
+    /// The responder, with the audio frame clock running (no peer program).
+    pub fn set_responder_frames(&mut self) {
+        self.cpu_mode = false;
+        self.frames = true;
+    }
+
+    /// The responder with frames also answers the mailbox the way the real receiver does: `model`, whose mailbox is at `base` in the window.
+    pub fn set_wire_model(&mut self, model: PeerWireModel, base: u32) {
+        self.set_responder_frames();
+        self.wire = Some((model, base));
+    }
+
+    /// The model and its mailbox offset, taken out to run a frame against the window the board owns (`put_wire` returns them).
+    pub fn take_wire(&mut self) -> Option<(PeerWireModel, u32)> {
+        self.wire.take()
+    }
+
+    pub fn put_wire(&mut self, wire: (PeerWireModel, u32)) {
+        self.wire = Some(wire);
+    }
+
+    pub fn has_wire_model(&self) -> bool {
+        self.wire.is_some()
+    }
+
+    /// Whether the audio frame source runs: with the peer program, or as the responder with frames.
+    pub fn frame_clock(&self) -> bool {
+        self.cpu_mode || self.frames
     }
 
     /// Whether doorbell edges wait for the peer CPU.
@@ -271,8 +363,9 @@ impl MailboxPeer {
     /// late the caller looked. The run loop stops at `next_deadline` so it never looks late. When the deadline is still due after the
     /// step (the caller looked a period or more late: a snapshot restored at a later tick, a long masked stretch), the missed frames are
     /// dropped: the deadline moves to the first point of the original grid after `now` and `frame_resyncs` counts it.
-    pub fn frame_source(&mut self, now: u64) {
-        if self.cpu_mode && now >= self.next_frame {
+    pub fn frame_source(&mut self, now: u64) -> bool {
+        let fired = self.frame_clock() && now >= self.next_frame;
+        if fired {
             self.frames_due += 1;
             if self.frame_pending {
                 self.frames_merged += 1;
@@ -287,17 +380,18 @@ impl MailboxPeer {
                 self.frame_resyncs += 1;
             }
         }
+        fired
     }
 
     /// Peer CPU mode: the frame deadline has passed but `frame_source` has not fired it yet.
     pub fn frame_due(&self, now: u64) -> bool {
-        self.cpu_mode && now >= self.next_frame
+        self.frame_clock() && now >= self.next_frame
     }
 
     /// Peer CPU mode: the MAIN tick after `now` of the next event the run loop must stop at, the frame or the next queued reply.
     /// A deadline that has passed is not returned: its interrupt waits for MAIN. A caller that skips time must check `frame_due` first.
     pub fn next_deadline(&self, now: u64) -> Option<u64> {
-        if !self.cpu_mode {
+        if !self.frame_clock() {
             return None;
         }
         [Some(self.next_frame), self.queue.front().map(|(at, _)| *at)]
@@ -345,6 +439,11 @@ impl MailboxPeer {
         !self.queue.is_empty() || self.frame_pending
     }
 
+    /// The section tag the board writes before `snap_save`: `PEE4` with the link model's state, `PEE3` without (the peer program, a bare responder).
+    pub fn snap_tag(&self) -> &'static str {
+        if self.wire.is_some() { "PEE4" } else { "PEE3" }
+    }
+
     /// Run state for a snapshot (section `PEER2`): the counters, the pin, the frame deadline, the queue and the image lengths (not the images).
     pub fn snap_save(&self, w: &mut Writer) {
         w.u64(self.stream_bytes);
@@ -372,17 +471,25 @@ impl MailboxPeer {
         w.u64(self.frames_merged);
         w.u64(self.frames_dropped + u64::from(self.frame_pending));
         w.u64(self.frame_resyncs);
+        // the model's state follows only under the `PEE4` tag (`snap_tag`)
+        if let Some((model, _)) = &self.wire {
+            model.snap_save(w);
+        }
     }
 
-    /// Loads the run state. `with_frame` is false for a snapshot of the older `PEER` section, which has no `next_frame`: the deadline
-    /// restarts at 0 and the first `frame_source` call resyncs it. `with_counters` is false for a `PEE2` section, which has no frame
-    /// counters: they restart at 0.
-    pub fn snap_load(
-        &mut self,
-        r: &mut Reader,
-        with_frame: bool,
-        with_counters: bool,
-    ) -> SnapResult<()> {
+    /// Loads the run state of the section `section` names. The older `PEER` section has no `next_frame`: the deadline restarts at 0 and the
+    /// first `frame_source` call resyncs it; a `PEE2` section has no frame counters: they restart at 0. Only `PEE4` holds the link model's state:
+    /// it restores into a peer with a model, and a peer with a model refuses every other section (its mailbox would restart unsynced), so a
+    /// snapshot of another mode fails here and is never misread.
+    pub fn snap_load(&mut self, r: &mut Reader, section: PeerSection) -> SnapResult<()> {
+        if section.has_wire() != self.wire.is_some() {
+            return Err(if self.wire.is_some() {
+                "the snapshot has no peer link model state (it was saved in another DSP mode); restore it in that mode".into()
+            } else {
+                "the snapshot holds the peer link model state (it was saved in dsp link); restore it in link mode".into()
+            });
+        }
+        let (with_frame, with_counters) = (section.has_frame(), section.has_counters());
         self.stream_bytes = r.u64()?;
         self.doorbell_edges = r.u64()?;
         self.irq4_delivered = r.u64()?;
@@ -414,6 +521,9 @@ impl MailboxPeer {
         self.parser = FrameParser::default();
         self.transfers = self.image_lens.len().min(2) as u32;
         self.raw.clear();
+        if let Some((model, _)) = self.wire.as_mut() {
+            model.snap_load(r)?;
+        }
         Ok(())
     }
 }
@@ -522,6 +632,33 @@ mod tests {
     }
 
     #[test]
+    fn the_responder_with_frames_runs_the_frame_clock_and_stops_answering_after_the_boot_irq4() {
+        let mut p = MailboxPeer::new();
+        p.set_responder_frames();
+        assert!(p.frame_clock() && !p.cpu_mode);
+        p.frame_source(0);
+        assert_eq!(p.due_list(0).collect::<Vec<_>>(), [PeerIrq::Frame]);
+        assert_eq!(p.next_deadline(0), Some(FRAME_TICKS));
+        for i in 0..BOOT_IRQ4 + 4 {
+            p.gpio_write(PPDSDR_A, 0x10, i);
+            p.gpio_write(PCLRR_A, 0xef, i);
+        }
+        let mut n = 0;
+        while let Some(irq) = p.due(u64::MAX) {
+            p.delivered(irq);
+            n += 1;
+        }
+        assert_eq!(n, BOOT_IRQ4);
+        assert_eq!(p.irq4_delivered, BOOT_IRQ4);
+        // the plain responder answers every edge and has no frame clock
+        let mut r = MailboxPeer::new();
+        r.gpio_write(PPDSDR_A, 0x10, 0);
+        assert!(!r.frame_clock());
+        r.frame_source(0);
+        assert!(!r.pending() || r.due_list(0).count() == 0);
+    }
+
+    #[test]
     fn frames_fall_on_exact_ticks_however_late_the_source_is_looked_at() {
         let mut p = MailboxPeer::new();
         p.cpu_mode = true;
@@ -577,7 +714,8 @@ mod tests {
         let mut w = Writer::new();
         p.snap_save(&mut w);
         let mut q = MailboxPeer::new();
-        q.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
+        q.snap_load(&mut Reader::new(&w.buf), PeerSection::Pee3)
+            .unwrap();
         assert_eq!(q.doorbell_edges, 1);
         assert_eq!(q.due(5 + REPLY_DELAY), Some(PeerIrq::Eport4));
         assert_eq!(q.frames_due, 0);
@@ -595,7 +733,8 @@ mod tests {
         p.snap_save(&mut w);
         let mut q = MailboxPeer::new();
         q.cpu_mode = true;
-        q.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
+        q.snap_load(&mut Reader::new(&w.buf), PeerSection::Pee3)
+            .unwrap();
         let now = 1_000_000 * FRAME_TICKS;
         let mut taken = 0;
         for i in 0..100 {
@@ -617,7 +756,8 @@ mod tests {
         p.snap_save(&mut w);
         let mut c = MailboxPeer::new();
         c.cpu_mode = true;
-        c.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
+        c.snap_load(&mut Reader::new(&w.buf), PeerSection::Pee3)
+            .unwrap();
         assert_eq!(
             c.frames_due,
             c.frames_delivered + c.frames_merged + c.frames_dropped + u64::from(c.frame_pending)
@@ -626,7 +766,7 @@ mod tests {
         // a snapshot of the older section has no deadline: same result
         let mut old = MailboxPeer::new();
         old.cpu_mode = true;
-        old.snap_load(&mut Reader::new(&legacy(&p)), false, false)
+        old.snap_load(&mut Reader::new(&legacy(&p)), PeerSection::Peer)
             .unwrap();
         old.frame_source(now);
         old.delivered(PeerIrq::Frame);

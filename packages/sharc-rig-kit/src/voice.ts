@@ -19,6 +19,7 @@ import {
   CONTEXT_REGS,
   DIAG,
   FRAME,
+  FRAME_WORDS,
   FRIENDLY,
   OUT,
   PARAM_REC,
@@ -146,7 +147,7 @@ interface VoiceBuild {
 const builds = new Map<string, VoiceBuild>();
 
 function build(defines: readonly string[], r: VoiceRoutine): VoiceBuild {
-  const key = JSON.stringify([[...defines].sort(), r.text, r.base, r.symbol]);
+  const key = JSON.stringify([[...defines].toSorted(), r.text, r.base, r.symbol]);
   let b = builds.get(key);
   if (!b) {
     const moddir = path.resolve(path.dirname(VOICE_CORE), '../..');
@@ -260,7 +261,7 @@ export class VoiceRig {
     zero(TABLE, 17 * VOICE_ROW);
     zero(VOICE_STATE, 32);
     zero(TYPE_CACHE, 8);
-    zero(FRAME, 256);
+    zero(FRAME, FRAME_WORDS);
     zero(OUT, 32 * 32); // the voice buffers hold the last block (a routine that writes none leaves them)
     zero(RECORDS, Math.floor((32 * REC) / 4));
     zero(SLOTS, SLOT_WORDS);

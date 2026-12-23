@@ -1,6 +1,9 @@
 // The nextest thread count follows the run size (tools/nx/resources.mjs nextestThreads, tools/nx/nx.mjs runSize).
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { gateEnv, runSize } from '../nx.mjs';
+import { EMU_SLOT } from '../device-tests.mjs';
+import { isEmulatorBounded, parseGraph } from '../heavy-tasks.mjs';
+import { gateEnv, graphArgs, needsHeavySlot, runSize } from '../nx.mjs';
 import { nextestThreads } from '../resources.mjs';
 
 describe('runSize', () => {
@@ -57,5 +60,117 @@ describe('nextestThreads', () => {
 describe('gateEnv', () => {
   it('drops DIGI_KEPT_TEST exported in the shell, so a gate run never attaches to a kept daemon', () => {
     expect(gateEnv({ DIGI_KEPT_TEST: '1', PATH: '/bin' })).toEqual({ PATH: '/bin' });
+  });
+});
+
+describe('needsHeavySlot', () => {
+  // A graph as `nx ... --graph=stdout` prints it, reduced to what the decision reads: [project, target, command | 'noop'].
+  const graphOf = (...tasks) => ({
+    graph: {
+      nodes: Object.fromEntries(
+        tasks.map(([project, target, command]) => [
+          project,
+          {
+            data: {
+              tags: [],
+              targets: {
+                [target]:
+                  command === 'noop' ? { executor: 'nx:noop' } : { executor: 'nx:run-commands', options: { command } },
+              },
+            },
+          },
+        ]),
+      ),
+    },
+    tasks: {
+      tasks: Object.fromEntries(
+        tasks.map(([project, target]) => [`${project}:${target}`, { target: { project, target } }]),
+      ),
+    },
+  });
+  const answer = (graph) => () => `Creating project graph\n${JSON.stringify(graph)}\n`;
+  const args = ['affected', '-t', 'test-device', '--base', 'origin/main'];
+  const slot = (graph) => needsHeavySlot(args, answer(graph));
+  const device = ['core/a', 'test-device--settings--dn2', `${EMU_SLOT} pnpm test`];
+
+  it('asks for the run graph with the run own arguments', () => {
+    let seen;
+    needsHeavySlot(args, (a) => ((seen = a), JSON.stringify(graphOf())));
+    expect(seen).toEqual([...args, '--graph=stdout']);
+  });
+  it('puts the graph flag before `--`, which forwards the rest to the tasks', () => {
+    expect(graphArgs(['run-many', '-t', 'x', '--', '--grep', 'a'])).toEqual([
+      'run-many',
+      '-t',
+      'x',
+      '--graph=stdout',
+      '--',
+      '--grep',
+      'a',
+    ]);
+  });
+  it('reads the graph from the first line that starts with a brace', () => {
+    expect(parseGraph('note {x}\n{"a":\n1}\n')).toEqual({ a: 1 });
+  });
+  it('knows an emulator-bounded command by its own command after setup commands only', () => {
+    const real = `rm -rf d && export A="$B" && ${EMU_SLOT} pnpm test`;
+    expect(isEmulatorBounded(`${EMU_SLOT} pnpm test`)).toBe(true);
+    expect(isEmulatorBounded(real)).toBe(true);
+    expect(isEmulatorBounded(`cargo build && ${EMU_SLOT} pnpm test`)).toBe(false);
+    expect(isEmulatorBounded(`${EMU_SLOT} -- x && cargo build`)).toBe(false);
+    expect(isEmulatorBounded(`cd a; ${EMU_SLOT} -- x`)).toBe(true);
+    expect(isEmulatorBounded(`echo ${EMU_SLOT}`)).toBe(false);
+    expect(isEmulatorBounded(undefined)).toBe(false);
+  });
+  it('reads the real Nx graph shape: a device task is emulator-bounded, test-assembly is not', () => {
+    const real = parseGraph(
+      `Creating project graph\n${readFileSync(new URL('./fixtures/heavy-graph.json', import.meta.url), 'utf8')}`,
+    );
+    expect(slot(real)).toBe(true);
+    const tasks = Object.fromEntries(
+      Object.entries(real.tasks.tasks).filter(([, task]) => task.target.target !== 'test-assembly'),
+    );
+    expect(slot({ ...real, tasks: { ...real.tasks, tasks } })).toBe(false);
+  });
+  it('takes no slot for device tasks only, which emu-slot bounds', () => {
+    expect(slot(graphOf(device))).toBe(false);
+  });
+  it('takes the slot for a heavy task that no emulator slot bounds', () => {
+    expect(slot(graphOf(device, ['x', 'test-assembly', 'cargo test']))).toBe(true);
+  });
+  it('takes no slot for lint only, or for no task', () => {
+    expect(slot(graphOf(['x', 'lint', 'oxlint']))).toBe(false);
+    expect(slot(graphOf())).toBe(false);
+  });
+  it('looks through a noop parent to its device children', () => {
+    expect(slot(graphOf(['p', 'test-device', 'noop'], device))).toBe(false);
+  });
+  it('takes the slot and says so when the call fails or its output is unreadable', () => {
+    const lines = [];
+    expect(
+      needsHeavySlot(
+        args,
+        () => {
+          throw new Error('boom\nmore');
+        },
+        (line) => lines.push(line),
+      ),
+    ).toBe(true);
+    expect(
+      needsHeavySlot(
+        args,
+        () => 'garbage',
+        (line) => lines.push(line),
+      ),
+    ).toBe(true);
+    expect(
+      needsHeavySlot(
+        args,
+        () => '{"graph":',
+        (line) => lines.push(line),
+      ),
+    ).toBe(true);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatch(/^nx: .*boom$/);
   });
 });

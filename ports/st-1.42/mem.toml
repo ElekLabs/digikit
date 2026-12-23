@@ -59,3 +59,19 @@ len = 4
 sha256 = "7315de332f6fd58dfae419feb70976a64b4c53ae3ff1407e8c9a56c159c82cdf"
 mark = "D"
 rule = "fw/mem:cf_func"
+
+[[anchor]]
+name = "cf.mem.site.new.exit"
+cpu = "cf"
+kind = "code"
+addr = 0x4010389a
+len = 8
+sha256 = "f104315925f98abf6c188a4f4a881e112b5853119a570e5c603d34432837fe39"
+mark = "D"
+rule = "fw/mem:cf_func"
+
+[[hook]]
+name = "cf.mem.hook.new.exit"
+site = "cf.mem.site.new.exit"
+mode = "before"
+clobbers = ["ccr"]

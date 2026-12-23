@@ -80,6 +80,8 @@ mod reload_state;
 mod reset;
 mod restore;
 mod run_loop;
+mod sampler;
+pub use sampler::Sampler;
 mod runtime_figures;
 mod runtime_report;
 mod scenario_run;
@@ -125,7 +127,9 @@ pub use pair_store::{BootClaim, BootHold, PairStore};
 use patch_boot::PatchBoot;
 #[cfg(feature = "sharc")]
 pub use patch_boot::{CoupledBoot, dsp_boot_patch};
-pub use patch_boot::{PHASE_COLDFIRE, PHASE_DSP, PatchBooted, PatchInstall, PatchNext, PatchPoll};
+pub use patch_boot::{
+    PHASE_COLDFIRE, PHASE_DSP, PHASE_WAITING, PatchBooted, PatchInstall, PatchNext, PatchPoll,
+};
 pub use reload_state::ReloadState;
 pub use reset::{ResetStep, SoftResetOutcome};
 pub use run_loop::{Advance, Wait};

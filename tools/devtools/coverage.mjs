@@ -81,7 +81,7 @@ const rust = () => {
   const files = readLcov(join(OUT, 'rust.lcov'), ROOT);
   const own = new Set(chosen);
   const projectOf = (f) => {
-    const hit = dirs.filter(([, d]) => f.startsWith(`${d}/`)).sort((a, b) => b[1].length - a[1].length)[0];
+    const hit = dirs.filter(([, d]) => f.startsWith(`${d}/`)).toSorted((a, b) => b[1].length - a[1].length)[0];
     if (!hit || f.includes('/tests/')) return undefined;
     return own.has(hit[0]) ? hit[0] : undefined;
   };
@@ -135,7 +135,7 @@ const ts = () => {
   if (!merged.length) return sections.push(`## TypeScript (${opt.level})\n\nno coverage produced\n`);
   const files = readLcov(tmp, ROOT);
   const dirOf = (f) =>
-    chosen.filter((p) => f.startsWith(`${p.dir}/`)).sort((a, b) => b.dir.length - a.dir.length)[0]?.name;
+    chosen.filter((p) => f.startsWith(`${p.dir}/`)).toSorted((a, b) => b.dir.length - a.dir.length)[0]?.name;
   sections.push(summarize(`TypeScript (${opt.level})`, files, (f) => (f.includes('/tests/') ? undefined : dirOf(f))));
 };
 

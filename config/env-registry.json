@@ -51,7 +51,7 @@
   },
   "DIGI_BUDGET": {
    "owner": "python:tools/devtools",
-   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer)"
+   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer); also the emulator core budget, lifting the limit of 8"
   },
   "DIGI_CARD_CACHE": {
    "owner": "ts:packages/test-support",
@@ -253,6 +253,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Directory: a coupled session compares the SHARC+ replies with the DSP link responder on every frame and writes shadow-PID-N.json and a .dkls stream for the link_replay example"
   },
+  "DIGI_PEER_WIRE_LOG": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Directory: a peer-CPU device running its real peer program writes every mailbox exchange (command, arguments, data words, answer) as one line to PID-EPOCH.exch; periph/tests/peer_wire_replay.rs replays out/peer-wire/*.exch into the link model"
+  },
   "DIGI_LINK_SHADOW_PROBE": {
    "owner": "rust:packages/emulator",
    "purpose": "With DIGI_LINK_SHADOW: after the runtime's code channel has been idle, inject refusal cases (writes past a window, a window without a registry, a bad check word) into the tail so the SHARC+ and the responder both answer them"
@@ -303,7 +307,7 @@
   },
   "DIGI_EMU_RESERVE": {
    "owner": "ts:tools/nx",
-   "purpose": "Cores that stay idle for the rest of the machine when emu-slot admits an emulator (default: the efficiency cores, else a quarter of the cores, at least 2)."
+   "purpose": "Cores that stay idle for the rest of the machine when a narrow Rust test run takes the machine (nextest threads; default: the efficiency cores, else a quarter of the cores, at least 2). Emulator admission does not use it."
   },
   "DIGI_EMU_SECOND_CORE": {
    "owner": "python:tests/emulator",
@@ -476,6 +480,10 @@
   "DIGI_PATCHKIT_BIN": {
    "owner": "ts:tools/nx",
    "purpose": "Path to the patchkit binary used by the patched DSP startup and stereo proof device tests."
+  },
+  "DIGI_PATCHKIT_TOOLS": {
+   "owner": "ts:tests/regression",
+   "purpose": "Path to the patchkit-tools binary for device tests that run `store dump` (default dist/patchkit-tools/patchkit-tools)."
   },
   "DIGI_PEER_PROFILE": {
    "owner": "rust:packages/emulator",
@@ -699,7 +707,7 @@
   },
   "DIGI_WRITE_WATCH_AFTER": {
    "owner": "rust:packages/emulator",
-   "purpose": "Start of write-watch reporting: cacr (first cache enable) or an instruction count (default from start)."
+   "purpose": "Start of write-watch reporting: cacr (first cache enable), store:HEXADDR (first non-zero 32-bit store to that address) or an instruction count (default from start)."
   },
   "DIGI_WRITE_WATCH_ALLOW_PC": {
    "owner": "rust:packages/emulator",

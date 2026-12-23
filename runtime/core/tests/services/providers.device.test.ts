@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { emulatorClock, MS, pollUntil, repoRoot, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
@@ -158,7 +159,7 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     // a safe boot (the safe-once flag of the selection record) loads no provider and no module, and leaves the site stock
     const safe = await h.boot(await h.card({ modules: [debug, user, provider, port], selection, flags: 1 }));
     const info = await h.ready(true);
-    expect(info, 'safe mode by the flag').toMatchObject({ safe: 1, loaded: 0 });
+    expect(info, 'safe mode by the flag').toMatchObject({ safe: 1, reason: BOOT_LEVEL.SAFE_FLAG, coreCause: 0, loaded: 0 });
     await safe.session.client.call('run.mode', { mode: 'paused' });
     expect(await siteBytes(safe, bound.site), 'safe mode leaves the site stock').toEqual(STOCK_SITE);
   });
@@ -310,7 +311,7 @@ cardRigs('owner step', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS }, (h) =>
     const { session } = rt as PatchedSession;
     const stats = await serviceSymbol(rt, h.plan, 'local-step', STATS);
     const read = async (index: number) =>
-      ((await session.client.call('mem.cf.peek', { addr: stats + 4 * index })) as { value: number }).value >>> 0;
+      (await session.client.call<{ value: number }>('mem.cf.peek', { addr: stats + 4 * index })).value >>> 0;
     const counts = async () => ({ steps: await read(0), reentries: await read(1) });
 
     const seen = await counts();

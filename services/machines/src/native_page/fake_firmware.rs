@@ -1,5 +1,7 @@
 //! Fakes shared by the host tests of the native page: the firmware view, the clip surface, the stock canvas and a content module that records what it is given.
 use super::*;
+use dkrt_test_support::FakeCore;
+use std::boxed::Box;
 use std::cell::RefCell;
 use std::vec::Vec;
 
@@ -115,6 +117,7 @@ impl Stock for Firmware {
 pub struct Module {
     pub states: Vec<State>,
     pub events: Vec<(u32, u32, i32, bool)>, // (state track, control, delta, coarse)
+    pub flags: Vec<u32>,                    // the flags word of each event
     pub rects: Vec<[i32; 5]>,
 }
 impl Content<Clip> for Module {
@@ -129,12 +132,14 @@ impl Content<Clip> for Module {
         let word = |i: usize| u32::from_be_bytes(b[4 * i..4 * i + 4].try_into().unwrap());
         self.events
             .push((s.track(), word(1), word(3) as i32, word(4) != 0));
+        self.flags.push(word(2));
     }
 }
 
-/// Page of type 3, index 1: PARAM code 40 on encoder H (position 7), LOCAL control 9 on encoder A.
-pub fn table(flags: u32, index: u32) -> PageTable {
-    let mut t = PageTable::new(0);
+/// Page of type 3, index 1, in a table that has device addresses in `core`: PARAM code 40 on encoder H (position 7), LOCAL control 9 on encoder A.
+pub fn table(core: &FakeCore, flags: u32, index: u32) -> Box<PageTable> {
+    let mut t = Box::new(PageTable::new(0));
+    core.place(&mut *t);
     let mut b = [[0u32; 3]; 8];
     b[0] = [2, 9, 0];
     b[1] = [1, 40, 7];

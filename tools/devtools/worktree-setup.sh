@@ -25,10 +25,9 @@ fi
 
 git -C "$here" merge --ff-only --quiet "$base"
 
-# Merge driver for committed core objects (.gitattributes `merge=generated-object`): keep one side, objects-check
-# then demands a rebuild. The setting is in the shared repository config, so it covers every worktree.
-git -C "$here" config merge.generated-object.name "keep one side; objects-check forces a rebuild"
-git -C "$here" config merge.generated-object.driver true
+# No merge driver is set here any more: the core object sidecars are not committed (docs/plans/generated-objects-in-ci.md). The config key
+# of an older setup lives in the repository config shared by every lane, so this script leaves it alone; after the change has merged and
+# no lane tracks sidecars, remove it once by hand: git config --unset-all merge.generated-object.driver
 
 # A lane whose out/ became a real directory loses the shared toolchains: move it aside (never deleted) and link again.
 if [[ -d $here/out && ! -L $here/out && -e $main/out ]]; then

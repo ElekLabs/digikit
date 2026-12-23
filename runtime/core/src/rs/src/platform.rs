@@ -11,6 +11,7 @@ use crate::dev;
 use crate::state::{State, DKRT_STATE};
 use core::ffi::c_void;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::platform::{DeviceProfile, Platform, SamplePool, StagedWriter, Tasking};
 use dkrt_sdk::proto::{E_AGAIN, E_STATE};
 use dkrt_sdk::*;
@@ -130,9 +131,9 @@ pub(crate) fn test_forget_staged_writer() {
     unsafe { write_volatile(addr_of_mut!(PD_STATE), 0) }
 }
 
-/// The word a firmware code literal points to, when the literal is a DDR address (a misplaced anchor reads nothing).
+/// The word at `offset` bytes behind the address a firmware code literal holds, when that is a DDR address (a misplaced anchor reads nothing).
 #[cfg(not(test))]
-unsafe fn word_at_literal(lit: *const u32) -> Option<u32> {
+unsafe fn word_behind_literal(lit: *const u32, offset: u32) -> Option<u32> {
     let l = core::hint::black_box(lit as usize) as u32;
     if l == 0 {
         return None;
@@ -141,7 +142,13 @@ unsafe fn word_at_literal(lit: *const u32) -> Option<u32> {
     if !PLATFORM.ddr_contains(a) || a & 3 != 0 {
         return None;
     }
-    Some(read_volatile(a as *const u32))
+    Some(read_volatile((a + offset) as *const u32))
+}
+
+/// The word a firmware code literal points to, when the literal is a DDR address (a misplaced anchor reads nothing).
+#[cfg(not(test))]
+unsafe fn word_at_literal(lit: *const u32) -> Option<u32> {
+    word_behind_literal(lit, 0)
 }
 
 impl Platform for RealPlatform {
@@ -505,11 +512,15 @@ impl SamplePool for RealPlatform {
     fn present(&self) -> bool {
         unsafe {
             if read_volatile(addr_of!(POOL_STATE)) == 0 {
-                let here = core::hint::black_box(dkpool_version as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_load as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_release as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_check as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_free_frames as *const () as usize) != 0;
+                let here = !core::hint::black_box(DevAddr::of_code(dkpool_version as *const ()))
+                    .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_load as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_release as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_check as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_free_frames as *const ()))
+                        .is_null();
                 write_volatile(
                     addr_of_mut!(POOL_STATE),
                     if here && dkpool_version() == DKPOOL_VERSION {
@@ -595,15 +606,19 @@ impl StagedWriter for RealPlatform {
     fn present(&self) -> bool {
         unsafe {
             if read_volatile(addr_of!(PD_STATE)) == 0 {
-                let here = core::hint::black_box(dkpw_begin as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_write as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_close as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_abort as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_delete as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_recover as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_commit as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_version as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_staging as *const () as usize) != 0;
+                let here = !core::hint::black_box(DevAddr::of_code(dkpw_begin as *const ()))
+                    .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_write as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_close as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_abort as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_delete as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_recover as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_commit as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_version as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_staging as *const ()))
+                        .is_null();
                 write_volatile(
                     addr_of_mut!(PD_STATE),
                     if here && dkpw_version() == DKPW_VERSION {
@@ -655,11 +670,13 @@ pub unsafe fn selected_sound() -> Option<(u32, u32)> {
 }
 
 /// The active view's object and class pointers, read on the UI task. A null
-/// output only probes whether this port describes the view stack.
+/// output only probes whether this port describes the view stack. The walk is
+/// `dkrt_view_stack::top_view`, shared with core/ui; this adds the DDR check on each word.
 pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
-    use core::mem::offset_of;
-    use dkfw::view::{View, ViewStackBrain, ViewStackController, ViewStackNode, BRAIN};
+    use dkfw::view::BRAIN;
+    use dkrt_view_stack::Words;
 
+    // ast-grep-ignore: no-raw-device-address -- the address of the firmware view-stack symbol BRAIN (device only): through DevAddr the function frame is 4 bytes larger
     let slot = core::hint::black_box(addr_of!(BRAIN) as u32);
     if slot == 0 {
         return E_NOT_FOUND;
@@ -667,51 +684,19 @@ pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
     if out.is_null() {
         return OK;
     }
-
-    let Some(mut view) = firmware_view_word(slot) else {
+    use dkrt_view_stack::Words as _;
+    let ddr = dkrt_view_stack::DdrWords::new(dev::ddr_base(), dev::ddr_bytes());
+    let Some(brain) = ddr.word(slot) else {
         return E_AGAIN;
     };
-    let mut class = 0;
-    if view != 0 {
-        let mgr = view.wrapping_add(offset_of!(ViewStackBrain, controller) as u32);
-        let list = mgr.wrapping_add(offset_of!(ViewStackController, sentinel) as u32);
-        let Some(top) =
-            firmware_view_word(list.wrapping_add(offset_of!(ViewStackNode, prev) as u32))
-        else {
-            return E_AGAIN;
-        };
-        if top == list {
-            view = 0;
-        } else {
-            let Some(object) =
-                firmware_view_word(top.wrapping_add(offset_of!(ViewStackNode, view) as u32))
-            else {
-                return E_AGAIN;
-            };
-            let Some(vptr) = firmware_view_word(object.wrapping_add(offset_of!(View, vptr) as u32))
-            else {
-                return E_AGAIN;
-            };
-            if vptr == 0 {
-                return E_AGAIN;
-            }
-            view = object;
-            class = vptr;
+    match dkrt_view_stack::top_view(brain, &ddr) {
+        Ok(top) => {
+            out.write(top.map_or(0, |t| t.view()));
+            out.add(1).write(top.map_or(0, |t| t.class()));
+            OK
         }
+        Err(_) => E_AGAIN,
     }
-    out.write(view);
-    out.add(1).write(class);
-    OK
-}
-
-/// The known slots and heap objects are in cached DDR. Reject an invalid
-/// link without turning a temporarily incomplete view into a device fault.
-unsafe fn firmware_view_word(address: u32) -> Option<u32> {
-    let offset = address.checked_sub(dev::ddr_base())?;
-    if address & 3 != 0 || offset.checked_add(4)? > dev::ddr_bytes() {
-        return None;
-    }
-    Some(read_volatile(address as *const u32))
 }
 
 /// The firmware's heap and block read as the `dk_fw_alloc`, `dk_fw_free` and `dk_fw_block_read` imports.
@@ -756,6 +741,20 @@ pub fn has_store() -> bool {
 /// The 8-byte id of this image, as patchkit stamped it (zeros when the object was not patched in by it).
 pub fn image_id() -> [u8; 8] {
     PLATFORM.image_id()
+}
+
+/// The size in bytes of the firmware's heap: the allocator descriptor's count of 16-byte blocks (+0x14; anchor `cf.mem.site.heap.desc_lit`, finding 218). `None` when the anchor does not point at a
+/// descriptor, and in a host test. The runtime reads this one word itself because core/health, which also walks the descriptor, is not in every image (the project device tests link
+/// without it): the heap size must be known at the arena claim whatever else is linked.
+pub fn fw_heap_bytes() -> Option<u32> {
+    #[cfg(not(test))]
+    unsafe {
+        word_behind_literal(addr_of!(dkfw::mem::HEAP_DESC_LIT) as *const u32, 0x14)
+            .and_then(|blocks| blocks.checked_mul(16))
+            .filter(|bytes| *bytes != 0)
+    }
+    #[cfg(test)]
+    None
 }
 
 /// The firmware's DSP block counter: `None` when it is not available.

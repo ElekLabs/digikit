@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { supervisor } from '@digi/control-client';
+import { supervisor, RpcError } from '@digi/control-client';
 import { fileHashHex, type LogKindName } from '@digi/dk-session';
 import { reloadModules } from '@digi/workbench-core/modules/dktransfer.ts';
-import { type Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { emulatorRead } from '../device/boot-window-emulator.ts';
 import type { Session } from '../device/session.ts';
 import { readTopMenu, readViewStack, viewStackFacts, type StackView } from '../boot-window.ts';
@@ -13,7 +13,6 @@ import type { DspMode } from '../session-policy.ts';
 import type { StepEmu } from './steps.ts';
 import { retryBusy } from './busy.ts';
 import { readArena, type ArenaFigures } from './arena.ts';
-import { RpcError } from '@digi/control-client';
 
 /** The report of the daemon's `dev.reload` (docs/CONTROL.md): the runtime's byte swap. */
 export interface DevReloadReport {

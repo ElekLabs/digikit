@@ -662,14 +662,14 @@ pub struct ServiceHook {
     pub name: String,
     pub entry: String,
     /// The devices the hook is for (`dt2`, `dn2`); empty: every device that declares it. `service!` lists the hooks of each device the same way
-    /// (`hooks_dt2`, `hooks_dn2`, `hooks`), and `patchkit service-check` compares the two per device.
+    /// (`hooks_dt2`, `hooks_dn2`, `hooks`), and `patchkit-tools service-check` compares the two per device.
     #[serde(default)]
     pub devices: Vec<String>,
     /// A capability filter as for a fill. Not with `devices`.
     #[serde(default)]
     pub when: Option<BTreeMap<String, String>>,
     /// The hook is for a firmware that has it: it installs on a device exactly when that device's port declares the hook and its site. Without it a port that lacks
-    /// the site is an error (`patchkit service-check`). Not with `devices` or `when`.
+    /// the site is an error (`patchkit-tools service-check`). Not with `devices` or `when`.
     #[serde(default)]
     pub optional: bool,
 }
@@ -1017,9 +1017,12 @@ pub enum ModuleRole {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[serde(remote = "Self")]
 pub struct ModuleInfo {
     /// `category/name`; unique in a library (it need not equal the directory)
     pub id: String,
+    /// The module's own version. The runtime (`role = "runtime"`) has none here: its version is `[runtime] version` of sdk/decl, filled in as the manifest is parsed.
+    #[serde(default)]
     pub version: String,
     pub name: String,
     pub category: String,
@@ -1075,7 +1078,34 @@ pub struct NeededWhen {
     pub with: String,
 }
 
+/// A `[module]` is resolved as it is parsed (`resolve_version`), so no reader gets a module without a version.
+impl<'de> Deserialize<'de> for ModuleInfo {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let mut info = ModuleInfo::deserialize(d)?;
+        info.resolve_version().map_err(serde::de::Error::custom)?;
+        Ok(info)
+    }
+}
+
 impl ModuleInfo {
+    /// The one rule for the version of a parsed `[module]`: every module states its own, except the runtime, whose version is `[runtime] version` of sdk/decl (the one
+    /// release number of the SDK: `dkm::runtime_version`). A runtime manifest that states one is refused, so that there is no second copy to drift.
+    fn resolve_version(&mut self) -> Result<()> {
+        let runtime = self.role == Some(ModuleRole::Runtime);
+        match (runtime, self.version.is_empty()) {
+            (true, true) => {
+                self.version = crate::dkm::fmt_runtime(crate::dkm::runtime_version());
+                Ok(())
+            }
+            (true, false) => Err(err!(
+                "{}: the runtime takes its version from `[runtime] version` of sdk/decl; remove `version` from [module]",
+                self.id
+            )),
+            (false, true) => Err(err!("{}: [module] needs `version`", self.id)),
+            (false, false) => Ok(()),
+        }
+    }
+
     /// A module the run-time loader takes as a `.dkm`: not `core`, not a framework, and dynamic, raw, a tool or an LFO shape pack
     /// (the rule of the workbench library and of `apps/web/src/data/shipped.mjs`).
     pub fn is_runtime(&self) -> bool {
@@ -1334,6 +1364,9 @@ pub struct Module {
     pub dir: std::path::PathBuf,
     /// The provenance sidecar of each object, by the object's path in the manifest. Empty for a module built from parts (no files).
     pub provenance: BTreeMap<String, crate::dko::Provenance>,
+    /// The compiler's names of each canonical (Rust) object, by the object's path in the manifest: for the readers that show names (the
+    /// address map of a pack). Not part of what is packed.
+    pub names: BTreeMap<String, crate::dko::Names>,
 }
 
 impl Module {
@@ -1437,6 +1470,7 @@ impl Module {
             digest: sha256_hex(all.as_bytes()),
             dir: Default::default(),
             provenance: BTreeMap::new(),
+            names: BTreeMap::new(),
         })
     }
 
@@ -1695,7 +1729,9 @@ impl Library {
                 }
                 None => None,
             };
+            let keys = crate::build::object_keys::BuildKeys::new();
             let provenance = std::cell::RefCell::new(BTreeMap::new());
+            let names = std::cell::RefCell::new(BTreeMap::new());
             let read = |rel: &str| -> Result<String> {
                 if let Some((env, m, allow)) = &built
                     && m.builds(rel)
@@ -1706,17 +1742,28 @@ impl Library {
                         }
                         return Err(err!("{rel}: not loaded"));
                     }
-                    let (text, p) = crate::build::load_object(env, &dir, m, rel)?;
+                    let (text, p, n) = crate::build::load_object(env, &dir, m, rel)?;
                     provenance.borrow_mut().insert(rel.to_string(), p);
+                    if let Some(n) = n {
+                        names.borrow_mut().insert(rel.to_string(), n);
+                    }
                     return Ok(text);
                 }
-                if let Some(p) = crate::dko::Provenance::read(&dir.join(rel)) {
+                let file = dir.join(rel);
+                // a core object comes through the objects store, which keeps the file in the tree equal to its sidecar (and, with no
+                // local build, writes the sidecar from the index of the merge base): read it before the sidecar
+                let object = rel
+                    .ends_with(dksharc::dko::OBJECT_SUFFIX)
+                    .then(|| crate::dko::read_object_with(&file, &keys))
+                    .transpose()?;
+                if let Some(p) = crate::dko::Provenance::read(&file) {
                     provenance.borrow_mut().insert(rel.to_string(), p);
                 }
-                let file = dir.join(rel);
-                if rel.ends_with(dksharc::dko::OBJECT_SUFFIX) {
-                    // a core object comes through the objects store, which keeps the file in the tree equal to its sidecar
-                    return crate::dko::read_object(&file);
+                if let Some(text) = object {
+                    if let Some(n) = crate::dko::Names::read(&file) {
+                        names.borrow_mut().insert(rel.to_string(), n);
+                    }
+                    return Ok(text);
                 }
                 std::fs::read_to_string(&file).map_err(|e| err!("{}: {e}", file.display()))
             };
@@ -1725,6 +1772,7 @@ impl Library {
                 .map_err(|e| err!("{}: {e}", p.display()))?;
             m.dir = dir;
             m.provenance = provenance.into_inner();
+            m.names = names.into_inner();
             modules.push(m);
         }
         Ok(modules)
@@ -1737,7 +1785,8 @@ impl Library {
             let text =
                 std::fs::read_to_string(path).map_err(|e| err!("{}: {e}", path.display()))?;
             crate::build::ModuleToml::parse(&text).map_err(|e| err!("{}: {e}", path.display()))?;
-            let manifest = toml::from_str(&text).map_err(|e| err!("{}: {e}", path.display()))?;
+            let manifest: Manifest =
+                toml::from_str(&text).map_err(|e| err!("{}: {e}", path.display()))?;
             headers.extend_unique(vec![Module {
                 manifest,
                 objects: vec![],
@@ -1746,6 +1795,7 @@ impl Library {
                 digest: String::new(),
                 dir: path.parent().unwrap().to_path_buf(),
                 provenance: BTreeMap::new(),
+                names: BTreeMap::new(),
             }])?;
         }
         Ok(headers)

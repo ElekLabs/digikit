@@ -1,6 +1,9 @@
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { it } from 'vitest';
 
+// the C of the components that the system package serves to modules (runtime/apps/ui-components): the host tests compile the same files as the device
+const paramComponents = ['runtime/apps/ui-components/src/param_row.c', 'runtime/apps/ui-components/src/param_page.c'];
+
 function runHostC(source: string, ...extra: string[]) {
   buildCHarness({ sources: [source, ...extra], includes: ['sdk/include'] }).run({ timeoutMs: 10_000 });
 }
@@ -22,7 +25,7 @@ it('draws the page widgets inside their bounds', () => {
 }, 40_000);
 
 it('draws the parameter row cell by cell, with the selection and the range of each draw', () => {
-  runHostC('sdk/tests/page/param_row.c');
+  runHostC('sdk/tests/page/param_row.c', ...paramComponents);
 }, 40_000);
 
 it('decides what the drawn components show at their limits', () => {
@@ -31,6 +34,14 @@ it('decides what the drawn components show at their limits', () => {
 
 it('lays out boxes by splitting, insetting, anchoring and the stock layouts, and draws inside them', () => {
   runHostC('sdk/tests/ui/layout.c');
+}, 40_000);
+
+it('scrolls a long text one character a step, pauses and turns at each end, and draws from its offset', () => {
+  runHostC('sdk/tests/ui/scroll_text.c');
+}, 40_000);
+
+it('splits a row into fixed and flex columns and draws their texts aligned, the flex one cut', () => {
+  runHostC('sdk/tests/ui/column_row.c');
 }, 40_000);
 
 it('draws and clips the sample view', () => {

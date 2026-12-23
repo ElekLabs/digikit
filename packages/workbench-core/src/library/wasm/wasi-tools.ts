@@ -46,7 +46,7 @@ export function wasiTree(): BuildTree & { readonly root: Directory } {
       const d = dir(path, false);
       const out: string[] = [];
       if (d) walk(d, '/' + pathParts(path).join('/'), out);
-      return out.sort();
+      return out.toSorted();
     },
   };
 }

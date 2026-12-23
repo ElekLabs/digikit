@@ -7,7 +7,7 @@
  * menu:  one text row, a submenu, a number row and a row that asks a question (it runs only when the user opens the module's SETTINGS...).
  *
  * `probe` below stays 0: tick links the rest of the SDK surface that no other fixture or module calls (sink, firmware block read, job cancel, debug
- * poll, the dialogs, memcmp) so that `patchkit coverage` sees it. The calls are compiled against the headers and linked; they never run.
+ * poll, the dialogs, memcmp) so that `patchkit-tools coverage` sees it. The calls are compiled against the headers and linked; they never run.
  *
  *   0x1c  report (no body); reply, big-endian words:
  *           0  result of dk_settings_open        4  result of the read of "boot" in init (DK_E_SET_NOKEY on a fresh card)

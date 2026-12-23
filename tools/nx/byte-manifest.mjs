@@ -31,12 +31,28 @@ const checkedPath = (path) => {
   return path;
 };
 
-/** The hash of an object file and the hash of the sources in its provenance sidecar (`x.dko.prov.json`, next to the object). */
+/**
+ * The hash of an object file and the hash of the sources in its provenance sidecar (`x.dko.prov.json`, next to the object). The file must be
+ * the object of those sources: its origin note (`x.dko.origin.json`, the rule of `Origin::holds` in packages/dksharc/src/dko_origin.rs) names
+ * them and the hash of these very bytes. A sidecar beside an old file is no description of the file.
+ */
 export const strictObjectHash = (bytes, file) => {
   const sidecar = file.replace(/\.dko\.json$/, '.dko.prov.json');
   const { source_sha256: source } = JSON.parse(readFileSync(sidecar, 'utf8'));
   if (!/^[a-f0-9]{64}$/.test(source)) throw new Error(`${sidecar}: invalid source_sha256 field`);
-  return { source, sha256: sha(bytes) };
+  const sha256 = sha(bytes);
+  const note = file.replace(/\.dko\.json$/, '.dko.origin.json');
+  let origin;
+  try {
+    origin = JSON.parse(readFileSync(note, 'utf8'));
+  } catch {
+    throw new Error(`${file}: no origin note, so it is not known to be the object of ${source} (patchkit build it)`);
+  }
+  if (origin.source_sha256 !== source || origin.object_sha256 !== sha256)
+    throw new Error(
+      `${file}: wanted the object of sources ${source}, its origin note names ${origin.source_sha256} (patchkit build it)`,
+    );
+  return { source, sha256 };
 };
 
 const exactKeys = (label, expected, actual) => {
@@ -44,7 +60,7 @@ const exactKeys = (label, expected, actual) => {
   const extra = [...actual].filter((key) => !expected.has(key));
   if (!expected.size || missing.length || extra.length)
     throw new Error(
-      `${label}: ${!expected.size ? 'empty inventory; ' : ''}missing [${missing.sort()}], extra [${extra.sort()}]`,
+      `${label}: ${!expected.size ? 'empty inventory; ' : ''}missing [${missing.toSorted()}], extra [${extra.toSorted()}]`,
     );
 };
 
@@ -73,7 +89,7 @@ export const assertTrackedObjectsUnchanged = (before, after) => {
   const refreshed = [...before]
     .filter(([path, hash]) => hash !== after.get(path))
     .map(([path]) => path)
-    .sort();
+    .toSorted();
   if (refreshed.length)
     throw new Error(
       `Preparation refreshed tracked objects. Review these changes before rerunning the byte manifest:\n${refreshed.join('\n')}`,
@@ -204,7 +220,12 @@ const collectObjects = (root, scratch, projects, tracked) => {
   const declared = new Map();
   for (const project of projects.filter((p) => p.tags?.includes('module'))) {
     const manifest = read(root, join(project.root, 'module.toml'));
-    for (const object of [...(manifest.object ?? []), manifest.system_package, manifest.package_part].filter(Boolean)) {
+    for (const object of [
+      ...(manifest.object ?? []),
+      manifest.system_package,
+      manifest.package_part,
+      manifest.package_shared,
+    ].filter(Boolean)) {
       const path = checkedPath(normalize(join(project.root, object.path)));
       addUnique(declared, path, { project, core: manifest.module.category === 'core', object }, 'Object declarations');
     }
@@ -280,7 +301,7 @@ export const pathMapper = (moves) => {
   if (!moves || typeof moves !== 'object' || Array.isArray(moves))
     throw new Error('Expected a JSON object of old paths to new paths');
   const dest = new Map();
-  const prefixes = Object.keys(moves).sort((a, b) => b.length - a.length);
+  const prefixes = Object.keys(moves).toSorted((a, b) => b.length - a.length);
   for (const old of prefixes) addUnique(dest, checkedPath(moves[old]), checkedPath(old), 'Move destinations');
   return (path) => {
     const old = prefixes.find((prefix) => path === prefix || path.startsWith(`${prefix}/`));
@@ -292,7 +313,7 @@ export const compareManifests = (baseline, current, device, moves = {}) => {
   const before = manifestIndex(baseline, device, pathMapper(moves));
   const after = manifestIndex(current, device);
   const problems = [];
-  for (const name of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+  for (const name of [...new Set([...before.keys(), ...after.keys()])].toSorted()) {
     const a = before.get(name);
     const b = after.get(name);
     if (!a) problems.push(`extra ${name}`);
@@ -324,7 +345,7 @@ const collect = (root, scratch, tracked) => {
   shared.push(...collectObjects(root, scratch, projects, tracked));
   return new Map(
     [...entries].map(([device, own]) => {
-      const ordered = [...own, ...shared].sort((a, b) => {
+      const ordered = [...own, ...shared].toSorted((a, b) => {
         const left = `${a.kind} ${a.path}`;
         const right = `${b.kind} ${b.path}`;
         return left < right ? -1 : Number(left > right);
@@ -363,13 +384,20 @@ const main = () => {
     }
   }
   const tracked = trackedObjects(root);
-  // Use raw hashes within this checkout so even a source_sha256 refresh fails preparation.
-  const objectHashes = trackedObjectHashes(root, tracked.keys());
+  // Only the objects git tracks (the fixtures') are judged: a core object is build output (docs/LAYOUT.md "The objects store"), absent
+  // before preparation and built or fetched by it. Use raw hashes within this checkout so even a source_sha256 refresh fails preparation.
+  const committed = new Set(
+    execFileSync('git', ['ls-files', '-z', '--cached'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
+      .split('\0')
+      .filter(Boolean),
+  );
+  const judged = [...tracked.keys()].filter((path) => committed.has(path));
+  const objectHashes = trackedObjectHashes(root, judged);
   // Service packs can read tracked core objects. Finish their producers before starting any pack or image task.
   // Nx owns both preparation locks. The scratch build takes its own lock after preparation exits.
   for (const targets of ['build-objects', 'pack,pack-aliases,device-images,pack-verdicts']) {
     execFileSync(process.execPath, ['tools/nx/nx.mjs', 'run-many', '-t', targets], { cwd: root, stdio: 'inherit' });
-    assertTrackedObjectsUnchanged(objectHashes, trackedObjectHashes(root, tracked.keys()));
+    assertTrackedObjectsUnchanged(objectHashes, trackedObjectHashes(root, judged));
   }
   const scratch = mkdtempSync(join(tmpdir(), 'digi-byte-manifest-'));
   try {

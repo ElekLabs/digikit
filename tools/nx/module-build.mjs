@@ -2,16 +2,27 @@
 // It does not hold device-test cache keys (device-test-keys.mjs) or the shape of test targets (device-tests.mjs).
 import { dirname } from 'node:path';
 import { profileFilesOf } from './device-files.mjs';
-import { packOut, packMap, servicesOut, manifestClosure, manifestArgs, packDevices } from './module-manifests.mjs';
-import { BUILD_SOURCES, NOT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
+import {
+  packOut,
+  packMap,
+  packMapNames,
+  servicesOut,
+  manifestClosure,
+  manifestArgs,
+  packDevices,
+} from './module-manifests.mjs';
+import { BUILD_DEP_OUTPUTS, BUILD_SOURCES, NOT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 
 // Commands run with cwd '.' (the workspace root); Nx accepts {workspaceRoot} only at the start of an option.
 export const PK = 'dist/patchkit/patchkit --root .';
+// The host commands that shape no device byte (packages/patchkit-tools).
+export const PKT = 'dist/patchkit-tools/patchkit-tools --root .';
 // Shared compiler/contract surfaces. Optional implementation sources are named by their consumers.
 export const SHARED_SDK_INPUTS = [
   '{workspaceRoot}/sdk/decl/**/*.toml',
+  '{workspaceRoot}/sdk/proto/**/*.proto',
   '{workspaceRoot}/sdk/include/**/*',
   '{workspaceRoot}/sdk/dsp/contract/**/*',
   '{workspaceRoot}/sdk/dsp/**/*',
@@ -33,7 +44,7 @@ export const BUILD_INPUTS = [
   BUILD_SOURCES,
   `^${BUILD_SOURCES}`,
   'jsToolchain',
-  { dependentTasksOutputFiles: '**/*', transitive: true },
+  BUILD_DEP_OUTPUTS,
   // gen reads the library manifests and device facts; builders read shared SDK headers and pins.
   ...ALL_MANIFESTS,
   // pack and build-objects run the Rust patchkit binary (its build output arrives through dependentTasksOutputFiles, so the workspace
@@ -88,8 +99,6 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
       coreManifests,
     ),
     ...packSourceInputs(workspaceRoot, byId, manifestClosure(byId, [m.id])),
-    // A changed generator changes the objects: the patchkit sources are inputs besides the binary it runs.
-    { input: BUILD_SOURCES, projects: ['patchkit'] },
   ],
   description: 'Check generated sources, then incrementally build committed core objects; may update tracked outputs.',
   dependsOn: [
@@ -99,9 +108,23 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
   ],
   // `patchkit build` also rewrites the system package object ([system_package]) and the object the package links in
   // ([package_part], the DIGIKIT menu): a task that reads one names it through this target.
-  outputs: [...objects, ...[byId.get(m.id)?.doc.system_package, byId.get(m.id)?.doc.package_part].filter(Boolean)]
+  outputs: [
+    ...objects,
+    ...[
+      byId.get(m.id)?.doc.system_package,
+      byId.get(m.id)?.doc.package_part,
+      byId.get(m.id)?.doc.package_shared,
+    ].filter(Boolean),
+  ]
     .filter((o) => o.sources?.length)
-    .flatMap((o) => [o.path, o.path.replace(/\.dko\.json$/, '.dko.prov.json')])
+    .flatMap((o) => [
+      o.path,
+      o.path.replace(/\.dko\.json$/, '.dko.prov.json'),
+      // the origin note: from which sources the file was built; it goes with the object when Nx restores it
+      o.path.replace(/\.dko\.json$/, '.dko.origin.json'),
+      // the compiler's names of a Rust object (a canonical object, patchkit-build `canon`)
+      ...(o.sources.some((f) => f.endsWith('Cargo.toml')) ? [o.path.replace(/\.dko\.json$/, '.dko.names.json')] : []),
+    ])
     .map((path) => `{workspaceRoot}/${root}/${path}`),
   options: {
     commands: [
@@ -122,7 +145,9 @@ export const fetchObjectsTarget = (root, objects) => {
     cache: false,
     description: 'Materialise the module core objects from the objects store (patchkit objects fetch); never builds.',
     dependsOn: ['patchkit:cli'],
-    outputs: files.map((f) => `{workspaceRoot}/${f}`),
+    outputs: files
+      .flatMap((f) => [f, f.replace(/\.dko\.json$/, '.dko.origin.json')])
+      .map((f) => `{workspaceRoot}/${f}`),
     options: { command: `${PK} objects fetch ${files.join(' ')}`, cwd: '.' },
   };
 };
@@ -158,6 +183,7 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, 
     outputs: devices.flatMap((d) => [
       `{workspaceRoot}/${packOut(d, m)}`,
       `{workspaceRoot}/${packMap(d, m)}`,
+      `{workspaceRoot}/${packMapNames(d, m)}`,
       `{workspaceRoot}/${servicesOut(d, m)}`,
     ]),
     options: {
@@ -176,8 +202,8 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, 
 
 // A module with a `workbench.toml` keeps a generated `workbench/gen/settings.ts` and `workbench_descriptor.h`; one with `generators/*/generator.toml` keeps
 // `generators.ts` and the generated C of its generators there; one with a `workbench/*.proto` keeps the protobuf-es files and the methods list. The check fails
-// when one is missing or differs from what `patchkit workbench-ts` writes. It reads the declaration files (the generators' too), everything in `workbench/` (the proto and the generated files), the SDK options schema, the generator of
-// packages/wire with its package.json (the protobuf-es version), the JS toolchain and the patchkit binary (the output of `patchkit:cli`).
+// when one is missing or differs from what `patchkit-tools workbench-ts` writes. It reads the declaration files (the generators' too), everything in `workbench/` (the proto and the generated files), the SDK options schema, the generator of
+// packages/wire with its package.json (the protobuf-es version), the JS toolchain and the patchkit-tools binary (the output of `patchkit-tools:cli`).
 export const workbenchTsCheckTarget = (root) => ({
   executor: 'nx:run-commands',
   cache: true,
@@ -191,11 +217,11 @@ export const workbenchTsCheckTarget = (root) => ({
     '{workspaceRoot}/packages/wire/scripts/*.ts',
     '{workspaceRoot}/packages/wire/package.json',
     'jsToolchain',
-    { dependentTasksOutputFiles: '**/*', transitive: true },
+    BUILD_DEP_OUTPUTS,
   ],
-  dependsOn: ['patchkit:cli'],
+  dependsOn: ['patchkit-tools:cli'],
   outputs: [],
-  options: { command: `${PK} workbench-ts ${root} --check`, cwd: '.' },
+  options: { command: `${PKT} workbench-ts ${root} --check`, cwd: '.' },
 });
 
 // The page bundle of a module with `workbench/index.tsx`: one deterministic ES module (packages/module-ui/scripts/build-page.mjs) in dist/module-pages/<id>/,

@@ -118,7 +118,7 @@ for (const a of unknownAt) (seen.get(a).size > 1 ? unknown : constant).set(a, tr
 
 /** Collapse sorted addresses into `[from, to]` runs of consecutive bytes. */
 function ranges(addresses) {
-  const sorted = [...addresses].sort((x, y) => x - y);
+  const sorted = [...addresses].toSorted((x, y) => x - y);
   const runs = [];
   for (const a of sorted) {
     const last = runs.at(-1);

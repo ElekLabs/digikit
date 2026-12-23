@@ -5,7 +5,6 @@
 //!
 //! The contract table `tests/platform/contract.toml` names a host test for each check; `every_contract_row_names_a_host_test` keeps the names real.
 
-pub mod address_map;
 pub(crate) mod test_arena;
 
 use crate::card;
@@ -88,7 +87,7 @@ pub struct FakePlatform {
     /// The files of the two roots (`Storage`).
     pub storage: FakeStorage,
     /// The device addresses of host memory and code; `with_addresses` makes it the space of `DevAddr`.
-    pub addresses: address_map::AddressMap,
+    pub addresses: dkrt_test_support::address_map::AddressMap,
 }
 
 /// One logged platform call of the installer path: the mask, the code and slot writes, the flushes and the restore.
@@ -105,7 +104,7 @@ impl FakePlatform {
     pub fn new(profile: DeviceProfile) -> Self {
         let storage = FakeStorage::new();
         storage.samples_path_max.set(profile.sample_path_max);
-        let addresses = address_map::AddressMap::new();
+        let addresses = dkrt_test_support::address_map::AddressMap::new();
         FakePlatform {
             profile,
             card: RefCell::new(BTreeMap::new()),
@@ -228,7 +227,11 @@ impl Platform for FakePlatform {
             .borrow()
             .iter()
             .find(|(h, _)| *h == name_hash)
-            .map_or(core::ptr::null(), |(_, w)| w.as_ptr())
+            .map_or(core::ptr::null(), |(_, w)| {
+                // the table has its address in the thread's space, whole (not its first word only), as an entry of the image has its own: the caller converts the pointer with `DevAddr::of_ptr`
+                DevAddr::of_static_slice(w.as_slice());
+                w.as_ptr()
+            })
     }
     unsafe fn info_slot(&self, name_hash: u32) -> DevAddr {
         if self.info_data.borrow().contains(&name_hash) {
@@ -472,14 +475,41 @@ unsafe fn write(p: &FakePlatform, sector: u32, sectors: u32) -> i32 {
 #[test]
 fn the_fake_platform_serves_info_entries_by_name_hash() {
     let f = FakePlatform::new(profiles::DT2);
-    unsafe {
+    f.with_addresses(|| unsafe {
         assert!(f.info(0x1111).is_null());
         f.info_entries.borrow_mut().push((0x1111, std::vec![5, 6]));
         let p = f.info(0x1111);
         assert!(!p.is_null());
         assert_eq!((*p, *p.add(1)), (5, 6));
         assert!(f.info(0x2222).is_null());
-    }
+    });
+}
+
+/// The table has one device address in full, whichever of `info` and `info_slot` runs first: a word past the first converts.
+#[test]
+fn the_info_table_is_placed_once_and_in_full() {
+    let f = FakePlatform::new(profiles::DT2);
+    f.info_entries
+        .borrow_mut()
+        .push((0x1111, std::vec![5, 6, 7, 8, 9]));
+    f.with_addresses(|| unsafe {
+        let p = f.info(0x1111);
+        let slot = f.info_slot(0x1111);
+        assert_eq!(DevAddr::of_ptr(p), slot);
+        assert_eq!(DevAddr::of_ptr(p.add(4)), slot.add(16));
+        assert_eq!(f.info_slot(0x1111), slot);
+    });
+    // the other order: the slot first, then the table through `info`
+    let g = FakePlatform::new(profiles::DT2);
+    g.info_entries
+        .borrow_mut()
+        .push((0x1111, std::vec![5, 6, 7, 8, 9]));
+    g.with_addresses(|| unsafe {
+        let slot = g.info_slot(0x1111);
+        let p = g.info(0x1111);
+        assert_eq!(DevAddr::of_ptr(p), slot);
+        assert_eq!(DevAddr::of_ptr(p.add(4)), slot.add(16));
+    });
 }
 
 #[test]
@@ -729,6 +759,45 @@ fn every_write_outside_the_store_is_refused_for_range_and_counted_whatever_its_s
     assert_eq!((card::info().refused, card::info().refused_range), (8, 8));
     assert_eq!((card::info().writes, card::state()), (0, CARD_BLANK));
     assert!(f.writes.borrow().is_empty());
+}
+
+/// The card check and card refused events of the runtime log after the first `since` ones: `(kind, error flag, args)`.
+fn card_events_since(since: u32) -> std::vec::Vec<(u16, u16, [u32; 5])> {
+    unsafe {
+        let n = core::ptr::read_volatile(core::ptr::addr_of!(crate::dlog::DKRT_LOG_COUNT));
+        let ring = &*core::ptr::addr_of!(crate::dlog::DKRT_LOG);
+        (since.wrapping_add(1)..=n)
+            .map(|i| ring[(i as usize - 1) % crate::dlog::RING])
+            .filter(|e| e.kind == logk::CARD_CHECK || e.kind == logk::CARD_REFUSED)
+            .map(|e| (e.kind, e.flags & 1, e.a))
+            .collect()
+    }
+}
+
+#[test]
+fn the_card_check_and_each_refused_write_are_logged_with_their_arguments() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    card_reset();
+    let f = FakePlatform::new(profiles::DT2);
+    let since =
+        unsafe { core::ptr::read_volatile(core::ptr::addr_of!(crate::dlog::DKRT_LOG_COUNT)) };
+    check(&f);
+    assert_eq!(card::state(), CARD_BLANK);
+    let bad = [(L.first - 1, 512), (L.first + L.sectors, 1024)];
+    for (sector, bytes) in bad {
+        let r =
+            unsafe { block_write_with(&f, sector, bytes, core::ptr::addr_of!(BUF) as *const u8) };
+        assert_eq!(r, E_RANGE);
+    }
+    assert_eq!(
+        card_events_since(since),
+        [
+            (logk::CARD_CHECK, 0, [CARD_BLANK, u32::MAX, 0, 0, f.card_sectors.get()]),
+            (logk::CARD_REFUSED, 1, [L.first - 1, 512, 1, CARD_BLANK, 0]),
+            (logk::CARD_REFUSED, 1, [L.first + L.sectors, 1024, 1, CARD_BLANK, 0]),
+        ],
+        "the blank check is no error event; each refused write is one, with sector, bytes, reason (1 range) and the card state"
+    );
 }
 
 #[test]

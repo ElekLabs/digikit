@@ -1,9 +1,7 @@
 // Fake modules and the needs stand-in of the Transfer logic tests (dktransfer.test.ts, dktransfer.wasm.test.ts).
-import { RECORD_KIND, RECORD_SERVICE, TABLE_VERSION } from '@digi/dk-session';
-import type { FitReader } from '@digi/workbench-core/modules/fit.ts';
+import { fileHashHex, RECORD_KIND, RECORD_SERVICE, TABLE_VERSION } from '@digi/dk-session';
+import type { FitReader, Needs } from '@digi/workbench-core/modules/fit.ts';
 import { FakeHeaders } from '@digi/workbench-core/modules/fake-headers.ts';
-import type { Needs } from '@digi/workbench-core/modules/fit.ts';
-import { fileHashHex } from '@digi/dk-session';
 import type { InstallDeps } from '@digi/workbench-core/modules/dktransfer.ts';
 import {
   nameHash,
@@ -139,7 +137,7 @@ export function withTable(
   const b = base.slice();
   new DataView(b.buffer).setUint32(0x38, role);
   const stamp = JSON.stringify([role, needs, provides]);
-  for (let i = 0; i < stamp.length; i++) b[0x71 + (i % 15)]! ^= stamp.charCodeAt(i);
+  for (let i = 0; i < stamp.length; i++) b[0x71 + (i % 15)] ^= stamp.charCodeAt(i);
   headers.derive(base, b, {
     role,
     ...(role === 1 ? { group: 'Services' as const } : {}),

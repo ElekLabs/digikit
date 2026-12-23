@@ -7,7 +7,7 @@ import { lineOf, violation } from './violation.mjs';
 
 const UI_FN = /^(?!typedef)[A-Za-z_][A-Za-z0-9_ *]*?\b(dk_ui_[a-z_]+)\(/gm;
 const RT_MANIFEST = 'runtime/core/module.toml';
-const sorted = (set) => [...set].sort();
+const sorted = (set) => [...set].toSorted();
 
 /** `file:line` of the [[import]] named `n`. */
 function where(files, n) {
@@ -21,7 +21,7 @@ export function checkImports(root) {
   const files = importFiles(root);
   const imports = files.flatMap((f) => f.imports);
   const out = [];
-  // A service import without `kind` has its prototype generated into <dk/gen/imports.h>; the others are declared by hand in <dk/platform/ui.h>.
+  // A service import without `kind` has its prototype generated into <dk/shared/imports.h>; the others are declared by hand in <dk/platform/ui.h>.
   const uiImports = new Set(
     imports.filter((i) => i.requires === 'core/ui' && (i.kind || !i.service)).map((i) => i.name),
   );

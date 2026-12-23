@@ -17,6 +17,8 @@
 //! Library entry points for the command line and the desktop app: [`build_module`], [`module_status`], [`link_sources`], and
 //! [`load_object`], which the module library uses to build a stale object on demand.
 
+mod built_objects;
+pub mod canon;
 pub mod cf;
 pub mod elf;
 pub mod glyphs;
@@ -24,11 +26,13 @@ pub mod hashcheck;
 pub mod lines;
 pub mod module_files;
 pub mod module_lines;
+pub mod object_keys;
 pub mod rust;
 pub mod rustc_wrapper;
 pub mod sharc;
 pub mod sharc_legal;
 pub mod sharc_obj;
+pub mod shared;
 pub mod show;
 pub mod test_source;
 pub mod toolchain;
@@ -36,8 +40,9 @@ pub mod wire;
 mod workbench;
 pub use workbench::{GenFile, Generated, generate as workbench_generate};
 
-use crate::dko::{Dko, Provenance, provenance_path};
+use crate::dko::{Dko, Names, Origin, Provenance, names_path, provenance_path};
 use crate::error::*;
+use built_objects::BuiltObjects;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -123,6 +128,9 @@ pub struct ModuleToml {
     /// others and is not linked into the image.
     #[serde(default)]
     package_part: Option<ObjectToml>,
+    /// The system package's shared object (`[package_shared]`, `shared.rs`): its sources are the part objects, and it is the compiler helpers they leave undefined.
+    #[serde(default)]
+    package_shared: Option<ObjectToml>,
 }
 
 #[derive(Deserialize)]
@@ -230,6 +238,22 @@ impl ModuleToml {
             .iter()
             .chain(self.system_package.iter())
             .chain(self.package_part.iter())
+            .chain(self.package_shared.iter())
+    }
+
+    /// The role of the object `o` in what links it: the `[package_part]` is a part of the system package, every other object stands alone.
+    fn role(&self, o: &ObjectToml) -> cf::Role {
+        match &self.package_part {
+            Some(p) if std::ptr::eq(p, o) => cf::Role::PackagePart {
+                name: Path::new(&o.path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(|n| n.split('.').next())
+                    .unwrap_or_default()
+                    .to_string(),
+            },
+            _ => cf::Role::Alone,
+        }
     }
 
     /// A content module: its objects are build output (the cache), not committed.
@@ -288,6 +312,10 @@ const KEEP_ENTRIES: usize = 3;
 /// it and be about to read it.
 const EVICT_MIN_AGE: std::time::Duration = std::time::Duration::from_secs(3600);
 
+/// Entries of one object kept in `out/cache/built-objects` (the newest), and the age under which an entry is never evicted.
+const KEEP_BUILT: usize = 20;
+const EVICT_BUILT_MIN_AGE: std::time::Duration = std::time::Duration::from_secs(86400);
+
 /// The directory of a content module's objects in the cache. A build with defines has its own directory, so objects of different
 /// define sets never share a file.
 fn module_cache_dir(env: &Env, m: &ModuleToml) -> PathBuf {
@@ -310,6 +338,13 @@ fn object_file_at(env: &Env, moddir: &Path, m: &ModuleToml, o: &ObjectToml, hash
     }
 }
 
+/// The file name of the object `o` (the name in `out/cache/built-objects/<hash>/`).
+fn built_name(o: &ObjectToml) -> String {
+    Path::new(&o.path)
+        .file_name()
+        .map_or_else(|| o.path.clone(), |n| n.to_string_lossy().into_owned())
+}
+
 /// Mark a cache entry as used now.
 fn touch(file: &Path) {
     if let Ok(f) = std::fs::File::options().append(true).open(file) {
@@ -317,8 +352,8 @@ fn touch(file: &Path) {
     }
 }
 
-/// Remove all but the newest [`KEEP_ENTRIES`] entries of the object `rel` under the module cache directory `dir`.
-fn evict(dir: &Path, rel: &str) {
+/// Remove all but the newest `keep` entries of the object `rel` under the directory `dir`, except those used within `min_age`.
+fn evict(dir: &Path, rel: &str, keep: usize, min_age: std::time::Duration) {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
@@ -329,11 +364,8 @@ fn evict(dir: &Path, rel: &str) {
         .collect();
     entries.sort_by(|a, b| b.0.cmp(&a.0));
     let now = std::time::SystemTime::now();
-    for (used, f) in entries.into_iter().skip(KEEP_ENTRIES) {
-        if now
-            .duration_since(used)
-            .is_ok_and(|age| age < EVICT_MIN_AGE)
-        {
+    for (used, f) in entries.into_iter().skip(keep) {
+        if now.duration_since(used).is_ok_and(|age| age < min_age) {
             continue;
         }
         let _ = std::fs::remove_file(&f);
@@ -353,11 +385,15 @@ enum Kind {
     Sharc,
     Rust,
     Cf,
+    /// The package's shared object: its sources are part objects (`shared.rs`).
+    Shared,
 }
 
 fn kind_of(sources: &[String]) -> Kind {
     let paths: Vec<&Path> = sources.iter().map(Path::new).collect();
-    if paths
+    if !sources.is_empty() && sources.iter().all(|s| s.ends_with(".dko.json")) {
+        Kind::Shared
+    } else if paths
         .iter()
         .all(|p| p.extension().is_some_and(|e| e == "s"))
         && paths
@@ -419,26 +455,32 @@ fn source_hash(
             Ok(sharc::source_hash(&text))
         }
         Kind::Rust => rust::source_sha256(&paths[0], &o.cargo_flags()),
+        Kind::Shared => shared::source_hash(env, &paths),
         Kind::Cf => cf::source_digest_with_workbench(
             env,
             &paths,
             &cf_module_include_dirs(env, moddir, header),
             sdk,
             header,
+            &m.role(o),
         ),
     }
 }
 
-/// Is the object file `path` current: its provenance sidecar names `want` as the hash of its sources and, when its toolchain record names a
-/// `selache_rev`, that is the pinned one. Objects without a `selache_rev` (ColdFire, Rust) are judged by the hash alone.
+/// Is the object file `path` current for the sources of hash `want`: its origin note says it is the build of `want` (the one answer,
+/// [`Origin::holds`]), its committed provenance sidecar names `want` too and, when its toolchain record names a `selache_rev`, that is the
+/// pinned one. A file without a matching note is unknown, so not current. Objects without a `selache_rev` (ColdFire, Rust) pass on the rest.
 fn stored_current(path: &Path, want: &str) -> bool {
     if Provenance::read(path).is_none_or(|p| p.source_sha256 != want) {
         return false;
     }
-    let Some(v) = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-    else {
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    if !Origin::holds(path, &bytes, want) {
+        return false;
+    }
+    let Some(v) = serde_json::from_slice::<Value>(&bytes).ok() else {
         return false;
     };
     match v.get("toolchain").and_then(|t| t.get("selache_rev")) {
@@ -447,20 +489,65 @@ fn stored_current(path: &Path, want: &str) -> bool {
     }
 }
 
-/// A core object file is the objects store's build of the hash its committed sidecar names (docs/LAYOUT.md "The objects store"): make it so
-/// before judging whether the file is current. A store without the object leaves the file as a local build (and a missing file to be built).
-fn adopt_stored(file: &Path, hash: &str, content: bool) {
-    if !content && Provenance::read(file).is_some_and(|p| p.source_sha256 == hash) {
-        let _ = crate::dko::read_object(file);
+/// Is the file the object of `hash` (computed from the sources): it is, or the objects store holds that build (docs/LAYOUT.md "The objects
+/// store"), which is then written to the file with its note and sidecar. A store without the object leaves the caller to build. Lookup order: the note, the store, the build.
+fn settled(file: &Path, hash: &str, content: bool) -> bool {
+    if stored_current(file, hash) {
+        return true;
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    if !content {
+        // `hash` was computed from the sources here, so it is the key whatever sidecar the tree holds: the store's build of it is written
+        // to the file with its note and its sidecar. No store: the file cannot be adopted, and a build is what the sources make
+        if let Some(store) = file.parent().and_then(crate::objstore::Store::for_dir) {
+            let _ = crate::objstore::current_text(file, hash, Some(&store));
+        }
+        return stored_current(file, hash);
+    }
+    false
 }
 
 fn object_unchanged(out: &Path, hash: &str, content: bool) -> bool {
-    let same = stored_current(out, hash);
+    let same = settled(out, hash, content);
     if same && content {
         touch(out);
     }
     same
+}
+
+/// The install command of the toolchain the object's sources need when it is missing here; None when it is there (SHARC+ and the shared object, which only links part objects, need none).
+/// Not in the wasm build, which installs no toolchain and has no objects store.
+#[cfg(not(target_arch = "wasm32"))]
+fn missing_toolchain(env: &Env, o: &ObjectToml) -> Option<&'static str> {
+    match kind_of(&o.sources) {
+        Kind::Sharc | Kind::Shared => None,
+        Kind::Rust => (!env.codegen_gcc_ready())
+            .then_some("uv run python -m tools.patchkit.pk_toolchains codegen-gcc"),
+        Kind::Cf => env
+            .m68k("gcc")
+            .is_err()
+            .then_some(crate::objstore::INSTALL_M68K),
+    }
+}
+
+/// Build the object of `want` for the file `file`. Without the toolchain this is the one "nobody can supply it" message of the objects store
+/// ([`crate::objstore::not_supplied`]); any other failure is the build's own error, shown as it is.
+fn build_or_explain(
+    env: &Env,
+    moddir: &Path,
+    o: &ObjectToml,
+    defines: &[String],
+    m: &ModuleToml,
+    header: Option<&workbench::Header>,
+    (file, want): (&Path, &str),
+) -> Result<Built> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(install) = missing_toolchain(env, o) {
+        return Err(crate::objstore::not_supplied(file, want, install));
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = (file, want);
+    build_object(env, moddir, o, defines, m, header)
 }
 
 /// Is the stored object of every object with sources current with its sources? One entry per such object: (its path, unchanged).
@@ -473,7 +560,6 @@ pub fn module_status(root: &Path, moddir: &Path) -> Result<Vec<(String, bool)>> 
         .map(|o| {
             let hash = source_hash(&env, moddir, o, &m, header.as_ref())?;
             let file = object_file_at(&env, moddir, &m, o, &hash);
-            adopt_stored(&file, &hash, m.is_content());
             Ok((
                 o.path.clone(),
                 object_unchanged(&file, &hash, m.is_content()),
@@ -515,6 +601,8 @@ pub fn to_text(o: &Dko) -> Result<String> {
 pub struct Built {
     pub dko: Dko,
     pub provenance: Provenance,
+    /// The compiler's names for a canonical (Rust) object: its sidecar `x.dko.names.json`.
+    pub names: Option<Names>,
 }
 
 /// The committed object with the local binary hashes of the toolchain record left out.
@@ -552,6 +640,19 @@ fn build_object(
                     source_sha256: sharc::source_hash(&text),
                     cflags: None,
                 },
+                names: None,
+            })
+        }
+        Kind::Shared => {
+            let sha = shared::source_hash(env, &paths)?;
+            let dko = shared::build(env, &paths)?;
+            Ok(Built {
+                dko,
+                provenance: Provenance {
+                    source_sha256: sha,
+                    cflags: None,
+                },
+                names: None,
             })
         }
         k => {
@@ -565,13 +666,18 @@ fn build_object(
                         "a Rust object lists its Cargo.toml as the only source"
                     ));
                 }
-                let (proto, sha, toolchain) = rust::object_proto(env, &paths[0], &o.cargo_flags())?;
+                let (canonical, sha, toolchain) =
+                    rust::object_proto(env, &paths[0], &o.cargo_flags())?;
+                let dko = cf::dko_from_proto(&canonical.proto, toolchain)?;
+                // the names belong to this very text of the object: another build's file beside them is no match
+                let names = canonical.names.tied_to(&to_text(&dko)?);
                 Ok(Built {
-                    dko: cf::dko_from_proto(&proto, toolchain)?,
+                    dko,
                     provenance: Provenance {
                         source_sha256: sha,
                         cflags: None,
                     },
+                    names: Some(names),
                 })
             } else {
                 let (dko, provenance) = cf::cf_object_with_workbench(
@@ -581,8 +687,13 @@ fn build_object(
                     sdk,
                     header,
                     m.generated_glyphs(o, header),
+                    &m.role(o),
                 )?;
-                Ok(Built { dko, provenance })
+                Ok(Built {
+                    dko,
+                    provenance,
+                    names: None,
+                })
             }
         }
     }
@@ -611,7 +722,17 @@ fn write_built(path: &Path, built: &Built) -> Result<()> {
     if let Some(side) = provenance_path(path) {
         write_object(&side, &provenance_text(&built.provenance)?)?;
     }
-    Ok(())
+    // the compiler's names of a canonical object, beside it (no key of a test or a pack holds this file)
+    if let (Some(names), Some(side)) = (&built.names, names_path(path)) {
+        write_object(&side, &pretty(&serde_json::to_value(names)?)?)?;
+    }
+    // the origin note goes last: a reader that sees the new object beside the old note finds it unknown and builds it again
+    Origin::write(
+        path,
+        &built.provenance.source_sha256,
+        to_text(&built.dko)?.as_bytes(),
+    )
+    .map_err(|e| err!("{e}"))
 }
 
 /// The sidecar as canonical JSON text, like the object.
@@ -619,27 +740,44 @@ pub fn provenance_text(p: &Provenance) -> Result<String> {
     pretty(&serde_json::to_value(p)?)
 }
 
-/// Read an existing object without hashing sources or starting a build. Generation
-/// uses cached declarations to bootstrap headers that the next build may need.
-pub fn read_cached_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<String> {
+/// The file of an existing object, found without hashing sources or starting a build: the file of a core module, the newest entry of the
+/// cache of a content module.
+fn cached_object_file(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<PathBuf> {
     let o = m
         .built()
         .find(|o| o.path == rel)
         .ok_or_else(|| err!("{rel}: not an object of the module"))?;
     if !m.is_content() {
-        return toolchain::read_text(&moddir.join(&o.path));
+        return Ok(moddir.join(&o.path));
     }
     // no hashing here: the newest entry
     let dir = module_cache_dir(env, m);
-    let newest = std::fs::read_dir(&dir)
+    std::fs::read_dir(&dir)
         .map_err(|e| err!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok())
         .map(|e| e.path().join(&o.path))
         .filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f)))
         .max_by_key(|(t, _)| *t)
         .map(|(_, f)| f)
-        .ok_or_else(|| err!("{}: no cached {rel}", dir.display()))?;
-    toolchain::read_text(&newest)
+        .ok_or_else(|| err!("{}: no cached {rel}", dir.display()))
+}
+
+/// Read an existing object without hashing sources or starting a build. Generation
+/// uses cached declarations to bootstrap headers that the next build may need. The file is judged against its own sidecar like every
+/// reader ([`crate::dko::read_object`]): the object of the sources the sidecar names, or an error; never an old file in silence.
+pub fn read_cached_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<String> {
+    crate::dko::read_object_with(
+        &cached_object_file(env, moddir, m, rel)?,
+        &object_keys::BuildKeys::new(),
+    )
+}
+
+/// An existing object with the compiler's names (see [`read_cached_object`]): what a reader that shows names takes.
+pub fn read_cached_named(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<Dko> {
+    crate::dko::read_named_with(
+        &cached_object_file(env, moddir, m, rel)?,
+        &object_keys::BuildKeys::new(),
+    )
 }
 
 /// The text of the object `rel` of the content module in `moddir`, for the module library: the stored object when its `source_sha256`
@@ -649,7 +787,7 @@ pub fn load_object(
     moddir: &Path,
     m: &ModuleToml,
     rel: &str,
-) -> Result<(String, Provenance)> {
+) -> Result<(String, Provenance, Option<Names>)> {
     // threads of one process (the tests) that need the same object build it once
     static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one_at_a_time = BUILDING.lock().unwrap_or_else(|e| e.into_inner());
@@ -661,14 +799,14 @@ pub fn load_object(
     let want = source_hash(env, moddir, o, m, header.as_ref())
         .map_err(|e| err!("{}: {rel}: cannot hash the sources: {e}", moddir.display()))?;
     let file = object_file_at(env, moddir, m, o, &want);
-    if stored_current(&file, &want)
+    if settled(&file, &want, m.is_content())
         && let Ok(t) = std::fs::read_to_string(&file)
         && let Some(provenance) = Provenance::read(&file)
     {
         if m.is_content() {
             touch(&file);
         }
-        return Ok((t, provenance));
+        return Ok((t, provenance, Names::read(&file)));
     }
     // the define set of the env: SHARC+ sources take it as `#ifdef` names, C sources as `-D` (the compiler step reads `env.defines`)
     let defines = if kind_of(&o.sources) == Kind::Sharc {
@@ -676,14 +814,25 @@ pub fn load_object(
     } else {
         vec![]
     };
-    let built = build_object(env, moddir, o, &defines, m, header.as_ref())
-        .map_err(|e| err!("{}: {rel}: build failed: {e}", moddir.display()))?;
+    let built = build_or_explain(env, moddir, o, &defines, m, header.as_ref(), (&file, &want))?;
     let text = to_text(&built.dko)?;
     write_built(&file, &built)?;
+    BuiltObjects::new(&env.root).record(
+        m.is_content(),
+        &env.defines,
+        &built_name(o),
+        &want,
+        &built,
+    );
     if m.is_content() {
-        evict(&module_cache_dir(env, m), &o.path);
+        evict(
+            &module_cache_dir(env, m),
+            &o.path,
+            KEEP_ENTRIES,
+            EVICT_MIN_AGE,
+        );
     }
-    Ok((text, built.provenance))
+    Ok((text, built.provenance, built.names))
 }
 
 /// Build every object of a module that lists sources. With `defines` (build options for the DSP sources) the stored objects are not
@@ -701,12 +850,9 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
     for o in m.built().filter(|o| !o.sources.is_empty()) {
         let hash = source_hash(&env, moddir, o, &m, header.as_ref())?;
         let stored = |h: &str| object_file_at(&env, moddir, &m, o, h);
-        adopt_stored(&stored(&hash), &hash, m.is_content());
-        if !opts.check
-            && opts.defines.is_empty()
-            && !opts.force
-            && object_unchanged(&stored(&hash), &hash, m.is_content())
-        {
+        // a store's build is adopted before the check too: it is then the file the check compares
+        let unchanged = object_unchanged(&stored(&hash), &hash, m.is_content());
+        if !opts.check && opts.defines.is_empty() && !opts.force && unchanged {
             report.objects.push(ObjectReport {
                 path: stored(&hash),
                 status: Status::Unchanged,
@@ -714,7 +860,15 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
             });
             continue;
         }
-        let built = build_object(&env, moddir, o, &opts.defines, &m, header.as_ref())?;
+        let built = build_or_explain(
+            &env,
+            moddir,
+            o,
+            &opts.defines,
+            &m,
+            header.as_ref(),
+            (&stored(&hash), &hash),
+        )?;
         let obj = &built.dko;
         let out = match &opts.out {
             Some(d) => d.join(&o.path),
@@ -752,6 +906,15 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
                     moddir.display()
                 ));
             }
+            if current && opts.out.is_none() {
+                BuiltObjects::new(&env.root).record(
+                    m.is_content(),
+                    &opts.defines,
+                    &built_name(o),
+                    &hash,
+                    &built,
+                );
+            }
             report.objects.push(ObjectReport {
                 path: out,
                 status: Status::Current,
@@ -759,8 +922,22 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
             });
         } else {
             write_built(&out, &built)?;
+            if opts.out.is_none() {
+                BuiltObjects::new(&env.root).record(
+                    m.is_content(),
+                    &opts.defines,
+                    &built_name(o),
+                    &hash,
+                    &built,
+                );
+            }
             if opts.out.is_none() && m.is_content() {
-                evict(&module_cache_dir(&env, &m), &o.path);
+                evict(
+                    &module_cache_dir(&env, &m),
+                    &o.path,
+                    KEEP_ENTRIES,
+                    EVICT_MIN_AGE,
+                );
             }
             report.objects.push(ObjectReport {
                 path: out,
@@ -817,7 +994,7 @@ fn find_manifests(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every module directory under the given roots (default: [`module_roots`]), sorted.
+/// Every module directory under the given roots (default: [`module_roots`]), sorted, the module with the package's shared object last.
 pub fn all_modules(root: &Path, only: Option<&Path>) -> Vec<PathBuf> {
     let roots = match only {
         Some(r) => vec![r.to_path_buf()],
@@ -829,7 +1006,14 @@ pub fn all_modules(root: &Path, only: Option<&Path>) -> Vec<PathBuf> {
     }
     v.sort();
     v.dedup();
-    v
+    // The package's shared object is made from the part objects of other modules, so it is built after them whatever the path order.
+    let (shared, rest): (Vec<_>, Vec<_>) = v.into_iter().partition(|d| {
+        std::fs::read_to_string(d.join("module.toml"))
+            .ok()
+            .and_then(|t| ModuleToml::parse(&t).ok())
+            .is_some_and(|m| m.package_shared.is_some())
+    });
+    rest.into_iter().chain(shared).collect()
 }
 
 /// A module directory from a path (relative to the working directory or the repository) or from a module id.
@@ -881,6 +1065,9 @@ pub fn link_sources(
 }
 
 #[cfg(test)]
+mod origin_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Arc;
@@ -900,6 +1087,7 @@ mod tests {
             let p = dir.join(name);
             std::fs::write(&p, format!("{{\"format\": 1{toolchain}}}")).unwrap();
             std::fs::write(provenance_path(&p).unwrap(), "{\"source_sha256\": \"abc\"}").unwrap();
+            Origin::write(&p, "abc", &std::fs::read(&p).unwrap()).unwrap();
             p
         };
         let pinned = write(

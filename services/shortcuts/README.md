@@ -17,9 +17,10 @@ const dk_key_binding_def dk_module_key_bindings[] = {
 const uint32_t dk_module_key_bindings_count = 1;
 ```
 
-`patchkit pack` reads both tables from the built module and lists them in the file's header table (`ACTIONS`, `KEY_BINDINGS`); a non-empty key binding table gives the module a hard need on this
-service. The core knows nothing of them: when the module attaches, the service reads the header items through `CoreApi::header_items` (the core copies bytes and parses nothing; the format is
-`packages/dkheader`) and the callbacks from the module's own entries in its loaded image. The service decides which keys trigger an action. A binding is a hold key and a press range: one logical key or a
+`patchkit pack` reads both tables from the built module and lists their symbols and counts as exports in the file's header table (`dk_module_actions`, `dk_module_actions_count`,
+`dk_module_key_bindings`, `dk_module_key_bindings_count`; a table without entries has none); a non-empty key binding table gives the module a hard need on this
+service. The core knows nothing of them: when the module attaches, the service finds the tables through the module's `EXPORTS` items (`CoreApi::header_items`: the core copies bytes and parses
+nothing; the format is `packages/dkheader`) and reads the entries, their strings and the callbacks from the module's loaded image. A damaged table (a null or unended string, an entry under the version 1 size) refuses the module. The service decides which keys trigger an action. A binding is a hold key and a press range: one logical key or a
 group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not panel codes; a key group is resolved by
 the device profile (`DeviceProfile::key_group`, from `devices/*-keys.toml`). The plan is [shortcuts](../../docs/plans/shortcuts.md).
 
@@ -28,17 +29,19 @@ This crate is the template for the other services: one owner object, its parts b
 ```text
 src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in, attach, detach), `Ticker` and (`query.rs`) `Query` (`Q_LIST`: every binding with its module); `attach` registers
                   a module's actions and binds its default keys, `detach` drops both; `subscription.rs` takes the service's row of the shared table `key_subscribers`
-src/tables/       `ModuleTables`: a view over the tables of the module that attaches (the header items through `header_items`, the callbacks at `base + offset` with the SDK's layout); no state
+src/tables/       `ModuleTables`: a view over the tables of the module that attaches (found through `ModuleExports`, the exports of its header table; entries, strings and callbacks read from
+                  the loaded image with the SDK's layout); `ModuleKeyBinding`; no state
 src/actions/      `Action` (an action of a loaded module) and `ActionRegistry` (`register`, `remove`, `find`)
 src/bindings/     `KeyBindings` (the key pairs of the modules' bindings: `bind`, `unbind`, `resolve`; the first owner of clashing keys keeps the binding; a binding's `on` and `off` are
                   `ModuleCallback`s (svc-rt), fired by the UI pass through `CoreApi::call_module`, so they run as their module) and `BindingLayers` (which keys an action has, resolved through an
                   ordered list of layers: today the module default alone)
-src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `end_owner`), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`)
+src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `end_owner`), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`), `Precedence` (what may fire at a press: a modal page, the focused control's chords, the page's bindings, then the global ones; docs/plans/shortcuts.md 8.8c)
+src/page/         `TopPage`: the module page on top, as core/ui answers it (`ui_scope_info`); the file's `KeyRoutine::top_page` asks for it, once per press that could complete a binding
 (dkrt-sdk) key_range.rs  `KeyRange`: the press keys of a binding (first key and count); the one range rule (`contains`, `overlaps`, `is_valid`)
 (dkrt-sdk) key_pair.rs   `KeyPair`: the hold key with its press range; the one clash rule (same hold key, shared press key)
 src/lib.rs        docs, `mod` and `pub use` only
 dks/              the service file: `lib.rs` (the `service!` call: parts `Tick` and `Query`, no record kind, no export but the resident query), `key_routine.rs` (the key routine's address)
-tests/            host tests over `FakeCore`: `state.rs` (owner logic), `module_tables.rs`, `action_registry.rs`, `key_bindings.rs`, `chord_matcher.rs`, `attach.rs` (attach, detach, reload, clash and
+tests/            host tests over `FakeCore`: `state.rs` (owner logic), `module_tables.rs`, `action_registry.rs`, `key_bindings.rs`, `chord_matcher.rs`, `page_scopes.rs` (page-scoped shortcuts: on top, covered, modal, the focused control's chords, clashes per scope), `attach.rs` (attach, detach, reload, clash and
                   fire over the tables of a module), `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `stubs/` (the `dkc_*` imports as host functions); device test in `tests/device`.
                   `contract.rs` and `file.rs` compile `dks/src/lib.rs` into the test by path (the file has its own cargo workspace, so it cannot be a dependency)
 ```
@@ -66,10 +69,10 @@ What goes where (copy this split):
 - An owner that needs device-only SDK functions (calls that exist only on the ColdFire) is `Owner<H: Host>` in the service crate: `Host` is a trait of the crate that names those
   calls, the file in `dks/` implements it with the real calls and the crate's tests implement it with a fake. The trait impl for a foreign type has to sit where the type or the trait
   is local (Rust orphan rule), so the real host lives in `dks/` and the fake in `tests/`; `services/project` is the example (`Project<H>`, `DkHost` in `dks/src/glue/host.rs`).
-- A provider with no record kinds has no `src/records.rs` and no `pub mod records`/`slots` (`patchkit service-check` accepts it when the manifest gives it no kind and `service!` uses
+- A provider with no record kinds has no `src/records.rs` and no `pub mod records`/`slots` (`patchkit-tools service-check` accepts it when the manifest gives it no kind and `service!` uses
   `parts = [...]`): its parts (`Dsp`, `Tick`, ...) sit beside the owner, and `service!` takes `&[]` for the kinds. A provider with kinds keeps `records.rs`, `pub mod records` and
   `&KINDS_<NAME>`. A provider with no `provided` imports leaves out `exports`: `service!(Owner, "name", &[], parts = [...], hooks = [...], fills = [...])`.
-- Tests: logic in `state.rs` over `Shortcuts::new()` or `Provider::start_in`; the loader's walk (attach, detach, reload) in `attach.rs` over one owner per test and a `FakeCore` with the module's header items and image words; the shared
+- Tests: logic in `state.rs` over `Shortcuts::new()` or `Provider::start_in`; the loader's walk (attach, detach, reload) in `attach.rs` over one owner per test and a `FakeCore` with the module's exports and image bytes; the shared
   suite in `contract.rs` through `provider_contract` (its fixture functions reach the started owner with `dkrt_test_support::subject`).
 
 - A failed start leaves nothing to drop: write the state fully before returning `Ok`, or return `Err` without partial state (the cell stays empty and `stop` never runs on it).
@@ -115,12 +118,12 @@ Steps for a new service:
 
 1. The owner file `src/<name>.rs`: private state, `Provider` (`start_in`, `detach`) and the other parts in one `impl` block each.
 2. The parts the owner adopts (`Records`, `Ticker`, ...), listed once in the `service!` call.
-3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit records --check`. A service that reads tables a module declares
+3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit-tools records --problems`. A service that reads tables a module declares
    (as this one does) needs none: it reads them in `Provider::attach` through `CoreApi::header_items`.
 4. `src/builder.rs` when modules call a builder function that must reach the owner: `wrapper = "builder"` in `sdk/decl` and a hand-written export in `dks/src/builder.rs`.
 5. The service file in `dks/`: `service!`, hooks and exports reach the owner through `DK_SVC_OWNER.with(...)`; answer "no service" on `None`.
 6. The contract test through `provider_contract`, with fixture functions reaching the owner via `dkrt_test_support::subject`; state and attach tests beside it.
-7. `patchkit service-check` on the file, then `patchkit objdiff` against the old object (explain every differing function; compare section sizes).
+7. `patchkit-tools service-check` on the file, then `patchkit objdiff` against the old object (explain every differing function; compare section sizes).
 
 How it works:
 

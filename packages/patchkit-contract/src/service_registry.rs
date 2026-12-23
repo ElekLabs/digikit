@@ -2,7 +2,7 @@
 //! (docs/plans/extensibility.md section 7, "Adding a service, end to end").
 //!
 //! - `packages/service-rules` (`dk-service-rules`, a member of the repository workspace): `rule(owner)` is the free `records::validate` of the crate of each service that owns a record
-//!   kind; `patchkit records --check` runs it.
+//!   kind; `patchkit-tools records --problems` runs it.
 //! - `packages/service-declarations` (`dk-service-declarations`, its own cargo workspace like the service files it links): `declarations()` is the `dk_svc_declare` of the service file of each
 //!   service, which the runtime's assembly tests replay against the packed header table.
 //!
@@ -91,6 +91,7 @@ fn rules_cargo(entries: &[Entry]) -> String {
             dependency_path(RULES, &e.folder)
         );
     }
+    s.push_str("\n[lints]\nworkspace = true\n");
     s
 }
 

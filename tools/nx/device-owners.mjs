@@ -128,7 +128,7 @@ const canonical = (v) =>
     x && typeof x === 'object' && !Array.isArray(x)
       ? Object.fromEntries(
           Object.keys(x)
-            .sort()
+            .toSorted()
             .map((k) => [k, x[k]]),
         )
       : x,
@@ -387,7 +387,7 @@ export const ownershipSelection = (
     mapped,
     devices: [...devices],
     deviceSetFiles: setFiles,
-    deviceSets: Object.fromEntries([...setChanges].map(([dev, sets]) => [dev, [...sets].sort()])),
+    deviceSets: Object.fromEntries([...setChanges].map(([dev, sets]) => [dev, [...sets].toSorted()])),
     deviceRunDevices: [...deviceRunDevices],
     unowned,
     quiet,

@@ -60,6 +60,13 @@ int32_t track_settings_set(uint32_t track, uint32_t on, const dk_generator_info 
                            const int32_t *values, uint32_t given, uint32_t seen_revision,
                            track_set_result *result);
 
+/* The same as `track_settings_set` with one value given: parameter `param` of `g` is stored as `value`, the
+ * others stay as stored (a value never given stays unstored, so a later change of its default reaches the
+ * track). DK_E_RANGE for a track the device lacks or a `param` that `g` lacks. */
+int32_t track_settings_set_param(uint32_t track, uint32_t on, const dk_generator_info *g,
+                                 uint32_t param, int32_t value, uint32_t seen_revision,
+                                 track_set_result *result);
+
 /* Turns `track` on or off and changes nothing else: the stored generator (even one this build lacks) and its
  * values stay. The same rules as `track_settings_set` for a repeat and a stale revision. DK_E_RANGE for a
  * track the device lacks; DK_E_NOT_FOUND when nothing readable is stored for it. */

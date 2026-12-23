@@ -129,10 +129,29 @@ fn a_table_of_every_entry_of_a_service_round_trips() {
 #[test]
 fn every_tag_of_the_table_is_valid_and_no_other() {
     assert!(!valid_tag(0, 1));
-    for t in tag::NEEDS..=tag::KEY_BINDINGS {
+    for t in tag::NEEDS..=tag::TAILS {
         assert!(valid_tag(t, 1), "tag {t}");
     }
-    assert!(!valid_tag(tag::KEY_BINDINGS + 1, 1));
+    assert!(valid_tag(tag::IDENTITY, 1));
+    assert!(!valid_tag(tag::TAILS + 1, 1));
+    assert!(!valid_tag(tag::IDENTITY + 1, 1));
     // the callback order is one item
     assert!(!valid_tag(tag::CALLBACK_ORDER, 2));
+    assert!(!valid_tag(tag::IDENTITY, 2));
+}
+
+#[test]
+fn a_file_with_a_retired_tag_is_refused() {
+    // 19 (ACTIONS) and 20 (KEY_BINDINGS) were used once and are not tags any more
+    for retired in [19u16, 20] {
+        let mut t = Vec::new();
+        t.extend_from_slice(&MAGIC.to_be_bytes());
+        t.extend_from_slice(&VERSION.to_be_bytes());
+        t.extend_from_slice(&1u16.to_be_bytes());
+        t.extend_from_slice(&retired.to_be_bytes());
+        t.extend_from_slice(&1u16.to_be_bytes());
+        t.extend_from_slice(&12u32.to_be_bytes());
+        t.extend_from_slice(&[0; 12]);
+        assert_eq!(PackageHeader::parse(&t).err(), Some(HeaderError::Tag));
+    }
 }

@@ -94,8 +94,8 @@ doc = "Most claim rows of the resource ledger, one for each (consumer, pool) pai
 [[const]]
 name = "ARENA_BYTES"
 type = "usize"
-value = 524288
-doc = "The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it)."
+value = 524256
+doc = "The module arena: 512 KiB less the two 16-byte guards, so that the arena with its guards is exactly one 512 KiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it)."
 
 [[const]]
 name = "STAGE_BYTES"
@@ -113,7 +113,7 @@ doc = "Machine and voice rows the runtime's tables have: the most run-time machi
 name = "DEV_KEYS"
 type = "usize"
 value = 64
-doc = "The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/gen/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names."
+doc = "The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/shared/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names."
 
 [[const]]
 name = "DEV_MAGIC"
@@ -400,8 +400,8 @@ doc = "Store leases (dkrt_store_lease) that can be live at once, RAM only: a reb
 [[const]]
 name = "SCAN_MAX"
 type = "usize"
-value = 32
-doc = "Entries of a dkrt_scan and rows of a dkrt_fit."
+value = 128
+doc = "Entries of a dkrt_scan and rows of a dkrt_fit. Twice the module records (BOOT_ROWS): the card may hold more modules than can be selected, and the list shows them all."
 
 [[const]]
 name = "SCAN_CLAIMS"
@@ -438,6 +438,18 @@ name = "SCAN_TRACE"
 type = "u32"
 value = 16
 doc = "DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it."
+
+[[const]]
+name = "SCAN_NEED_UNMET"
+type = "u32"
+value = 32
+doc = "DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set."
+
+[[const]]
+name = "SCAN_AUTHOR"
+type = "usize"
+value = 16
+doc = "Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time)."
 
 [[const]]
 name = "FIT_LINE"
@@ -709,7 +721,7 @@ fields = [
 
 [[struct]]
 name = "DkrtScan"
-doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields and the claims are valid when SCAN_NEEDS is set."
+doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set."
 derive = ["Clone", "Copy"]
 fields = [
     "u8 path[64] // store path, NUL-terminated, for example modules/dyn-demo.dkm",
@@ -723,6 +735,11 @@ fields = [
     "u32 need_dsp_align",
     "u32 claims_n // valid entries of claims",
     "DkrtClaim claims[SCAN_CLAIMS] // the module's claims on counted pools (its USES, the voice and effect rows of its DSP section)",
+    "u32 version // the module's version, major << 16 | minor << 8 | patch (the file header's word); valid when SCAN_NEEDS is set",
+    "u8 kind // SCAN_KIND_*: the module type of its IDENTITY entry, or the one its claims suggest for a file packed without one; valid when SCAN_NEEDS is set",
+    "u8 category // SCAN_CAT_*: the display group, valid when SCAN_NEEDS is set (a file without an IDENTITY entry gets the category of its inferred type)",
+    "u8 author[SCAN_AUTHOR] // the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set",
+    "u8 pad[2] // 0: the struct is a multiple of 4 bytes",
 ]
 
 [[struct]]
@@ -901,6 +918,18 @@ doc = "The owner id of a module context (`dk_module_ctx *`): the record index of
 at = "api"
 
 [[fn]]
+name = "dkrt_owner_enter"
+sig = "u32 dkrt_owner_enter(u32 owner)"
+doc = "Called by core/ui before it calls code of a module or service file (a view's draw, a timer, a dialog's done): the record `owner` (the number `dkrt_ctx_owner` gave) is the running source, in the callback phase, so what the code logs, the calls that check their caller (the sequencer's claim, the sink channels) and a fault record name that module and not core/ui. Returns what ran before, for `dkrt_owner_leave`. A number that is no record index changes nothing. UI task."
+at = "api"
+
+[[fn]]
+name = "dkrt_owner_leave"
+sig = "void dkrt_owner_leave(u32 prev)"
+doc = "Gives back what `dkrt_owner_enter` returned: the source and phase that ran before. Calls nest: each leave restores the enter it pairs with."
+at = "api"
+
+[[fn]]
 name = "dkrt_menu_built"
 sig = "void dkrt_menu_built(usize code, usize data)"
 doc = "A module record is held (the DIGIKIT menu calls it with the module's `menu` function while the module's SETTINGS page is open): the module record whose loaded range holds `code`, else `data`, owns one more hold, and the page's rows point into the module's code and data, so the runtime refuses to unload or reload that module (E_RELOAD_MENUS) until the hold is released. core/ui does not call it: a menu that a module built with dk_ui_menu_new is detached when the module unloads. Neither address in a module (the firmware image, and the DIGIKIT menu, whose own menus count against no content module): no effect."
@@ -1075,6 +1104,66 @@ at = "aux"
 name = "dkrt_ui_settings_rows"
 sig = "void dkrt_ui_settings_rows(u8 *settings_menu)"
 doc = "Called by core/ui at the end of the SETTINGS rebuild (the `ui.settings_rows` hook of the system package): the package adds its rows to the stock menu `settings_menu` (the menu object the rebuild's hook gets) with dk_ui_stock_row. With no package, a package built before the hook, or a null hook entry, it does nothing: the stock menu stays as it is."
+at = "menu_exports"
+
+[[const]]
+name = "UI_TEXT_UNHANDLED"
+type = "u32"
+value = 0
+doc = "dkrt_ui_text_key / dkrt_ui_text_turn answer: the event is not the page's, the firmware's handler gets it."
+
+[[const]]
+name = "UI_TEXT_MOVED"
+type = "u32"
+value = 1
+doc = "dkrt_ui_text_key / dkrt_ui_text_turn answer: the page moved, draw it again."
+
+[[const]]
+name = "UI_TEXT_CONSUMED"
+type = "u32"
+value = 2
+doc = "dkrt_ui_text_key / dkrt_ui_text_turn answer: the page took the event and nothing moved (an end of the page)."
+
+[[fn]]
+name = "dkrt_ui_text_slot_bytes"
+sig = "u32 dkrt_ui_text_slot_bytes()"
+doc = "Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE), before dkrt_ui_text_init: the bytes the package's page state needs, as the package's own build sizes it (so a device and a host each get their own size, and no number is kept in step by hand). core/ui gives each text page that many bytes, only for text pages, and writes the number into the slot's first word. 0 when there is no `ui.text_page` hook (no package: host and dev images only); core/ui then refuses the page."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_init"
+sig = "i32 dkrt_ui_text_init(u8 *slot)"
+doc = "Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE): the package's scroll view is made in `slot`, the text page slot of the menu, whose first word is its size in bytes (what dkrt_ui_text_slot_bytes answered). 0, or E_CONTRACT when the slot is null or smaller than the package's state (nothing is written then), or E_NOT_FOUND when there is no `ui.text_page` hook (no package: host and dev images only; a package on a device always has it, the boot refuses one without). core/ui refuses to make the page and logs it. Safe to call again."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_rows"
+sig = "void dkrt_ui_text_rows(u8 *slot, u32 count, u32 fit)"
+doc = "The page of `slot` is `count` rows and the screen holds `fit`: the top stays, kept valid. Safe on every draw. Does nothing for a slot the package refuses (size word) or with no hook."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_to_top"
+sig = "void dkrt_ui_text_to_top(u8 *slot)"
+doc = "The page of `slot` goes back to its first row."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_top"
+sig = "u32 dkrt_ui_text_top(const u8 *slot)"
+doc = "The first row shown by the page of `slot` (0 for a slot the package refuses or with no hook)."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_key"
+sig = "u32 dkrt_ui_text_key(u8 *slot, u32 now, u32 key, u32 flags)"
+doc = "A firmware key for the page of `slot`: `key` the logical key of its panel code, `flags` the event's flag word, `now` the block clock. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_turn"
+sig = "u32 dkrt_ui_text_turn(u8 *slot, u32 now, i32 delta, u32 coarse)"
+doc = "A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED."
 at = "menu_exports"
 
 # The DIGIKIT menu is C code in the package; the statics its tests read are package-owned ids of the host directory (appended; the C names are the `DK_*` globals of menu.c).

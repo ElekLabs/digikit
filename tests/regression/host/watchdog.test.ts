@@ -268,6 +268,35 @@ test('a cold load moves only the instruction counts: that is progress, also when
   expect(close).not.toHaveBeenCalled();
 });
 
+const waiting = (advance: (n: number) => number) =>
+  fake((n) => ({
+    mode: 'free',
+    job: {
+      kind: 'boot',
+      phase: "waiting for another process's boot",
+      icount: 0,
+      holder_advance: advance(n),
+      wall_seconds: n,
+    },
+    dsp_frames: 0,
+    cf: { mainloop_hits: 0, icount: 0 },
+  }));
+
+test("a boot that waits for another process's boot is progress while that boot advances", async () => {
+  const { session, close } = waiting((n) => 1_000 + n * 3_000);
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(300_000);
+  dog.stop();
+  expect(close).not.toHaveBeenCalled();
+});
+
+test('a boot that waits on a holder that stopped advancing trips', async () => {
+  const { session, close } = waiting(() => 1_000);
+  startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
 test('a new epoch is progress', async () => {
   const { session, close } = fake((n) => ({ ...free(7, 9), epoch: Math.floor(n / 6) }));
   const dog = startNoProgressWatchdog(session, options);
@@ -337,8 +366,8 @@ test('a step that fails after the watchdog closed the session names the step and
       throw new Error('controller stopped');
     },
   ).catch((error: Error) => error);
-  expect((failure as Error).message).toMatch(/rig setup stalled in firmware\.load: no emulated progress/);
-  expect(((failure as Error).cause as Error).message).toBe('controller stopped');
+  expect(failure.message).toMatch(/rig setup stalled in firmware\.load: no emulated progress/);
+  expect((failure.cause as Error).message).toBe('controller stopped');
 });
 
 test('a step that fails with the watchdog quiet keeps its own error, and a slow step that advances passes', async () => {

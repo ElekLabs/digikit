@@ -3,7 +3,7 @@
 //! the const data and its relocations the way `module_record` (dkm.rs) reads `dk_module`.
 //!
 //! The strings of an entry are `.rodata`: each pointer word carries a base-relative relocation and holds the string's image offset. A callback is a base-relative relocation to a
-//! function of the image. The result becomes the `ACTIONS` and `KEY_BINDINGS` entries of the header (`dkheader::ShortcutsTable`); the runtime reads the callbacks from the loaded module.
+//! function of the image. The header carries only the four exports of the two tables (`exports()`); the shortcuts service reads the tables and the callbacks from the loaded module.
 
 mod action_decl;
 mod key_binding_decl;
@@ -16,10 +16,10 @@ use crate::image_reader::ImageReader;
 use action_decl::ACTION_ENTRY_BYTES;
 use key_binding_decl::KEY_BINDING_ENTRY_BYTES;
 
-/// Most actions a module declares (`[limits.format] module_actions` of sdk/decl).
-pub const MAX_ACTIONS: u32 = dkheader::MODULE_ACTIONS;
-/// Most default key bindings a module declares (`[limits.format] module_key_bindings`).
-pub const MAX_KEY_BINDINGS: u32 = dkheader::MODULE_KEY_BINDINGS;
+/// Most actions a module declares (`[limits.module_shortcuts] module_actions` of sdk/decl).
+pub const MAX_ACTIONS: u32 = dkrt_sdk::shortcuts::MODULE_ACTIONS;
+/// Most default key bindings a module declares (`[limits.module_shortcuts] module_key_bindings`).
+pub const MAX_KEY_BINDINGS: u32 = dkrt_sdk::shortcuts::MODULE_KEY_BINDINGS;
 /// Largest entry stride read: a later version appends fields, and `size` tells how many.
 const MAX_STRIDE: u32 = 256;
 
@@ -30,6 +30,7 @@ pub const INPUT_SERVICE: &str = "shortcuts";
 pub struct ModuleShortcuts {
     actions: Vec<ActionDecl>,
     key_bindings: Vec<KeyBindingDecl>,
+    exports: Vec<(u32, u32)>,
 }
 
 /// One exported table: its symbols and what a version 1 entry takes.
@@ -87,10 +88,30 @@ impl ModuleShortcuts {
                 ));
             }
         }
+        let mut exports = vec![];
+        for (e, n) in [
+            (&ACTIONS, actions.len()),
+            (&KEY_BINDINGS, key_bindings.len()),
+        ] {
+            if n == 0 {
+                continue;
+            }
+            for name in [e.table, e.count] {
+                // `entries` read both symbols, so they are defined
+                let at = symbol(name)?.ok_or_else(|| err!("{name} is not defined"))?;
+                exports.push((dkheader::name_hash(name), at));
+            }
+        }
         Ok(ModuleShortcuts {
             actions,
             key_bindings,
+            exports,
         })
+    }
+
+    /// The EXPORTS items of the tables: (name hash, image offset) of each table and its count, with no flag bits. A table that is absent or has no entries gives none.
+    pub fn exports(&self) -> &[(u32, u32)] {
+        &self.exports
     }
 
     pub fn actions(&self) -> &[ActionDecl] {
@@ -112,33 +133,6 @@ impl ModuleShortcuts {
             min_version: 0,
             hard: true,
         })
-    }
-
-    /// Refuses a module whose whole header table (`table_bytes`) is over what the boot planner captures for a package (`BOOT_TABLE_MAX`), when the module has actions or key
-    /// bindings: they are what grows the table of a content module, and the load would refuse it.
-    pub fn check_table_bytes(&self, table_bytes: usize) -> Result<()> {
-        if self.is_empty() || table_bytes <= dkheader::table::BOOT_TABLE_MAX {
-            return Ok(());
-        }
-        Err(err!(
-            "the header table with {} actions and {} key bindings is {table_bytes} bytes, over the boot planner's {}-byte limit: declare fewer",
-            self.actions.len(),
-            self.key_bindings.len(),
-            dkheader::table::BOOT_TABLE_MAX
-        ))
-    }
-
-    /// The header items of the actions and of the key bindings.
-    pub fn items(&self) -> Result<(Vec<dkheader::ActionItem>, Vec<dkheader::KeyBindingItem>)> {
-        let actions = self
-            .actions
-            .iter()
-            .map(ActionDecl::item)
-            .collect::<Result<_>>()?;
-        Ok((
-            actions,
-            self.key_bindings.iter().map(KeyBindingDecl::item).collect(),
-        ))
     }
 }
 

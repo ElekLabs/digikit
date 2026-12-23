@@ -12,10 +12,14 @@
    dk_sample_picker_open_pool opens the slot list (the generic slot list of <dk/chooser/chooser.h>) over the machine page: the 16 slots, numbered 0 to
    15 like the SMP knob, with name, mono/stereo, length or state; an empty slot shows "-". The slot the SMP value points at is marked with
    '>' and the cursor starts on it.
-     YES on a slot    opens the folder browser of the samples source (<dk/platform/files.h>) for that slot (empty or filled)
+     YES on a slot    that holds a sample (queued, loading or ready) selects it: calls pick(arg, slot) and closes the whole flow, nothing is loaded
+                      and no setting is written. YES on an empty slot, or on a slot in an error state, opens the folder browser of the samples source
+                      (<dk/platform/files.h>) for that slot; a slot that has a file opens it in that file's folder with the cursor on the file (the nearest
+                      folder that lists when it is gone)
      YES on a file    loads it into that slot (dk_sample_pool_set; a filled slot is replaced), calls pick(arg, slot) and closes the whole
                       flow: one press, back on the page
-     RIGHT on a slot  CLEAR (dk_sample_pool_clear) and INFO; RIGHT on a file in the browser gives SELECT and INFO
+     RIGHT on a slot  REPLACE (the browser for that slot), CLEAR (dk_sample_pool_clear) and INFO for a slot in use, errors too; CLEAR and INFO for an empty
+                      slot. RIGHT on a file in the browser gives SELECT and INFO
      NO               up one folder in the browser, out of the browser at the root back to the slot list; in the list back to the page
    A load that the runtime refuses (bad path, no pool on this device) closes the flow and shows the error text in a message (the stock Message window,
    line 1 "SAMPLES", dismissed with YES or NO); pick is not called. A load that is accepted and fails later (TOO BIG, BAD FORMAT, READ ERROR: the slot's sticky

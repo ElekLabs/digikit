@@ -14,6 +14,7 @@ shared = [
   "dkrt_abi",          # the platform, storage and service contracts
   "dkrt_sdk",          # SDK types and the store, settings and sample logic that the core and the SDK share
   "dkfw",
+  "dkrt_view_stack",   # the walk of the firmware view stack and its bounded word reader, used by the debug read and by core/ui
   "dkheader",
   "dkrt::lib",
   "dkrt::state",

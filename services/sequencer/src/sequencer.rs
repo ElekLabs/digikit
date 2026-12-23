@@ -11,9 +11,11 @@
 //! Lifecycle: `start_in` refuses (`E_REG_DEVICE`) a core whose device is not the facet's. `start_in` and `stop` leave nothing silenced, owned or masked, `detach` of a module releases that module's claim, its tracks (their masks are cleared) and its pass callback. The claims are not carried across a reload of the service: the core takes the
 //! consumers down first (their `detach` runs before the state is exported) and they re-run `init`, which opens the service again. A reload while the transport plays is refused by the core for
 //! every service (`E_RELOAD_PLAYING`), so the service has no `can_stop`. The C calls are glue over these verbs (`dks/src/builder.rs`).
+use crate::current_steps::CurrentSteps;
 use crate::pass_clock::PassClock;
 use crate::pass_counters::PassCounters;
 use crate::pattern_fields::PatternFields;
+use crate::playhead::Playhead;
 use crate::shape_log::ShapeLog;
 use crate::silence::Silence;
 use crate::skip_claims::SkipClaims;
@@ -21,6 +23,8 @@ use crate::step_masks::{StepMasks, MASK_BYTES};
 use crate::track_length::TrackLength;
 use crate::track_owners::TrackOwners;
 use crate::tracks_facet::TracksFacet;
+use crate::transport::Transport;
+use crate::view_page::ViewPage;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
@@ -82,7 +86,7 @@ impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
         })
     }
 
-    /// `consumer` publishes the step `mask` of `track` for pass `pass`. `E_RANGE` for a track the device lacks, `E_CLAIMED` when `consumer` does not own `track`.
+    /// `consumer` publishes the step `mask` of `track` for pass `pass`; pass 0 is the first pass of every start, kept until replaced or released (`StepMasks::publish`). `E_RANGE` for a track the device lacks, `E_CLAIMED` when `consumer` does not own `track`.
     pub fn shape_mask<C: CoreApi, F: PatternFields>(
         &mut self,
         core: &C,
@@ -127,6 +131,20 @@ impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
     pub fn track_length<F: PatternFields>(&self, track: u32) -> Result<u32, Status> {
         self.check_track(track)?;
         TrackLength::<F>::of(track)
+    }
+
+    /// The page of 16 steps the firmware's trig keys show, from 0 (`ViewPage`): one value for all tracks. `E_BUSY` when there is no project yet, `E_NOT_FOUND` when the device's port has no such value.
+    pub fn page<V: ViewPage>(&self) -> Result<u32, Status> {
+        V::page()
+    }
+
+    /// The step `track` plays now, 0 to its length - 1 as the step masks index it (`Playhead`). `E_RANGE` for a track the device lacks, `E_STATE` while the transport is stopped, else the errors of `track_length`.
+    pub fn position<F: PatternFields, S: CurrentSteps, X: Transport>(
+        &self,
+        track: u32,
+    ) -> Result<u32, Status> {
+        self.check_track(track)?;
+        Playhead::<F, S, X>::of(track)
     }
 
     /// `consumer`'s callback for the passes of its tracks (a module's `init` gives it).
@@ -207,6 +225,8 @@ impl<C: CoreApi, P: PassCounters, T: TracksFacet> Ticker<C> for Sequencer<P, T> 
         }
     }
 }
+
+mod trigs;
 
 #[cfg(test)]
 mod tests;

@@ -205,8 +205,9 @@ impl KeysCopy {
     }
 
     /// Parse the header table bytes. A file with no table, or another magic or version, is the format of runtime 0.7: `E_CONTRACT`; a damaged
-    /// table is `E_FORMAT`.
-    pub fn from_bytes(b: &[u8]) -> Result<KeysCopy, i32> {
+    /// table is `E_FORMAT`. `role` is the role word of the file: only a service (1) declares its exports in `init`, so `decl` has the `EXPORTS` items of a service only; a
+    /// module's exports are data for a service to look up by name, never published or linked.
+    pub fn from_bytes(b: &[u8], role: u32) -> Result<KeysCopy, i32> {
         let mut k = KeysCopy::empty();
         let keys = dkheader::PackageHeader::parse(b).map_err(|e| {
             if e == dkheader::HeaderError::Format {
@@ -234,6 +235,9 @@ impl KeysCopy {
             dkheader::tag::HOOKS,
             dkheader::tag::EXPORTS,
         ] {
+            if tg == dkheader::tag::EXPORTS && role == 0 {
+                continue;
+            }
             let mut i = 0;
             while let Some(w) = keys.words(tg, i) {
                 // a DSP slot fill is dispatch code of the file's DSP section, not a function `init` declares: the packer wrote it from `[[fill]] space = "dsp"`

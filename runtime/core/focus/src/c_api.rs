@@ -1,0 +1,48 @@
+/// Define the `dk_focus_*` functions of focus.h over `$host`, a value that implements [`Host`](crate::Host) (a `static` or a `const`). `$attr` lists the attributes of every function: the package
+/// passes none (its import table holds the address), a host test passes `no_mangle` so the C test links them by name.
+#[macro_export]
+macro_rules! c_api {
+    ($host:expr $(, $attr:meta)* $(,)?) => {
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_init_sized(
+            focus: *mut $crate::FocusState,
+            view: *mut u8,
+            size: u32,
+        ) {
+            $crate::init(&$host, focus, view, size)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_add_cells(
+            focus: *mut $crate::FocusState,
+            own_page_key: u32,
+            cells: *const $crate::CCells,
+        ) -> i32 {
+            $crate::add_cells(&$host, focus, own_page_key, cells)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_route(
+            focus: *mut $crate::FocusState,
+            event: *const $crate::CEvent,
+            sources: *const $crate::Sources,
+            out: *mut $crate::CRoute,
+        ) {
+            $crate::route(&$host, focus, event, sources, out)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_peeked_cell(
+            focus: *mut $crate::FocusState,
+            component: i32,
+            count: u32,
+        ) -> i32 {
+            $crate::peeked_cell(&$host, focus, component, count)
+        }
+        $(#[$attr])*
+        pub unsafe extern "C" fn dk_focus_cells_page(
+            focus: *mut $crate::FocusState,
+            component: i32,
+            count: u32,
+        ) -> u32 {
+            $crate::cells_page(&$host, focus, component, count)
+        }
+    };
+}

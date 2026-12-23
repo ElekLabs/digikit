@@ -49,7 +49,7 @@ export const createNodesV2 = [
       const root = dirname(f);
       const deviceTests = moduleTestFiles(ctx.workspaceRoot, root, testOwners)
         .filter((t) => t.endsWith('.device.test.ts'))
-        .sort();
+        .toSorted();
       const targets = {};
       const uploadable = isUploadable(m);
       const recs = records(join(ctx.workspaceRoot, root));

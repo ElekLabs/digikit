@@ -79,7 +79,7 @@ test('orphanPaths: owned files, slash ids, orphan files and folders, empty folde
   ];
   const orphans = orphanPaths(entries, ['em/pluck', 'test/sine', 'mixed/z']);
   assert.deepEqual(
-    Array.from(orphans).sort(),
+    Array.from(orphans).toSorted(),
     [
       'data/empty',
       'data/gone',
@@ -88,7 +88,7 @@ test('orphanPaths: owned files, slash ids, orphan files and folders, empty folde
       'data/gone/x/d.bin',
       'data/mixed/y.bin',
       'data/top.bin',
-    ].sort(),
+    ].toSorted(),
   );
 });
 

@@ -302,7 +302,7 @@ fn a_mixed_file_checks_in_step_order_applies_in_file_order_and_removes_in_revers
         let sec = section(&[kind_of(1), kind_of(2), kind_of(1)]);
         assert_eq!(check_with(two(), sec.as_ptr(), sec.len() as u32, 0, 1), OK);
         assert_eq!(
-            apply_with(two(), 5, sec.as_ptr(), sec.len() as u32, 0x1000),
+            apply_with(two(), 5, sec.as_ptr(), sec.len() as u32, 0x1000, 0x100),
             OK
         );
         remove_with(two(), 5);
@@ -392,7 +392,7 @@ fn the_first_fault_is_the_first_step_that_finds_one_and_a_failed_apply_stops_the
         reset();
         FAIL_APPLY = (1, kind_of(1));
         assert_eq!(
-            apply_with(two(), 5, sec.as_ptr(), sec.len() as u32, 0),
+            apply_with(two(), 5, sec.as_ptr(), sec.len() as u32, 0, 0),
             E_FORMAT
         );
         let applied: Vec<_> = log()

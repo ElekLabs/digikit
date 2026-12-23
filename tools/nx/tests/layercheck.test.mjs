@@ -8,6 +8,7 @@ import { checkApps } from '../layercheck/apps.mjs';
 import { checkArrows } from '../layercheck/arrows.mjs';
 import { checkDeNaming } from '../layercheck/de-naming.mjs';
 import { boundaryReport } from '../layercheck/boundary-report.mjs';
+import { checkFlashedComponents } from '../layercheck/flashed-components.mjs';
 import { checkImports } from '../layercheck/imports.mjs';
 import { checkKindFree } from '../layercheck/kind-free.mjs';
 import { loadModules } from '../layercheck/modules.mjs';
@@ -19,6 +20,7 @@ import { checkSelfContained } from '../layercheck/self-contained.mjs';
 import { checkServiceCrates } from '../layercheck/service-crates.mjs';
 import { checkSources } from '../layercheck/sources.mjs';
 import { checkSpans } from '../layercheck/spans.mjs';
+import { checkUiLayers } from '../layercheck/ui-layers.mjs';
 
 const dirs = [];
 afterEach(() => {
@@ -97,7 +99,7 @@ describe('roles', () => {
 
 describe('spans', () => {
   it('flags content modules and apps, not other core modules', () => {
-    const span = 'DK_SPAN_' + 'BEGIN(x);\n';
+    const span = ['DK_SPAN_', 'BEGIN(x);\n'].join('');
     const root = tree({
       'modules/fx/a/b/module.toml': manifest('a/b'),
       'modules/fx/a/b/src/x.c': `int f(void);\n${span}`,
@@ -147,17 +149,17 @@ describe('imports', () => {
 
 const RT = 'runtime/core/src/rs/src';
 // Fixture text the checks would flag, built from parts so this file does not hold it whole.
-const FW = 'dkfw' + '::call();\n';
-const SVC_PATH = 'crate::serv' + 'ices::fx';
+const FW = ['dkfw', '::call();\n'].join('');
+const SVC_PATH = ['crate::serv', 'ices::fx'].join('');
 
 describe('arrows', () => {
   it('flags a service naming a core module or another service, and the core naming services outside handlers', () => {
     const root = tree({
-      [`${RT}/services/fx/a.rs`]: `use crate::core_api::X;\nuse crate::${'serv' + 'ices'}::fx::Y;\nuse crate::${'serv' + 'ices'}::lfo::Z;\nuse crate::state::S;\n`,
+      [`${RT}/services/fx/a.rs`]: `use crate::core_api::X;\nuse crate::${['serv', 'ices'].join('')}::fx::Y;\nuse crate::${['serv', 'ices'].join('')}::lfo::Z;\nuse crate::state::S;\n`,
       [`${RT}/services/fx/tests.rs`]: 'use crate::state::S;\n',
       [`${RT}/services/mod.rs`]: `use ${SVC_PATH};\n`,
       [`${RT}/package/handlers.rs`]: `use ${SVC_PATH};\n`,
-      [`${RT}/core.rs`]: `use ${SVC_PATH};\nlet a = ${'serv' + 'ices'}::fx::f();\n// ${SVC_PATH}\n`,
+      [`${RT}/core.rs`]: `use ${SVC_PATH};\nlet a = ${['serv', 'ices'].join('')}::fx::f();\n// ${SVC_PATH}\n`,
     });
     expect(checkArrows(root).map((v) => v.text.split(': arrows: ')[0] + ': ' + v.message)).toEqual([
       `${RT}/core.rs:1: the core names crate::services::fx`,
@@ -248,7 +250,7 @@ describe('service-crates', () => {
   });
 
   it('flags a service folder or module in the runtime crate and a service crate named outside the handlers', () => {
-    const ref = 'use dkrt_svc_' + 'fx::X;\n';
+    const ref = ['use dkrt_svc_', 'fx::X;\n'].join('');
     const root = tree({
       [`${RT}/services/lfo/a.rs`]: '',
       [`${RT}/services/mod.rs`]: 'pub mod lfo;\n',
@@ -267,7 +269,7 @@ describe('service-crates', () => {
 describe('kind-free', () => {
   const sdk =
     '[[import]]\nname = "dk_add_thing"\nprovided = true\nservice = "fx"\n[[import]]\nname = "dk_machine_param_get"\nprovided = true\nservice = "fx"\nwrapper = "fw"\n';
-  const kind = 'KIND_' + 'EFFECT';
+  const kind = ['KIND_', 'EFFECT'].join('');
 
   it('flags builders and kinds in the runtime and abi crates, nothing in exempt files, test files or test modules', () => {
     const root = tree({
@@ -301,7 +303,7 @@ describe('resident boundary', () => {
     const prefixed = Object.fromEntries(Object.entries(files).map(([k, v]) => [SRC + k, v]));
     return checkResidentBoundary(tree(prefixed)).map((v) => [v.rule, v.where.split('src/').pop().split(':')[0]]);
   };
-  const sorted = (a) => [...a].sort((x, y) => `${x}`.localeCompare(`${y}`));
+  const sorted = (a) => [...a].toSorted((x, y) => `${x}`.localeCompare(`${y}`));
 
   it('flags resident code reaching package code except through hooks', () => {
     expect(
@@ -556,6 +558,76 @@ describe('sources', () => {
   });
 });
 
+describe('flashed-components', () => {
+  it('flags a component include in flashed code and lets the package part include it', () => {
+    const root = tree({
+      'runtime/platform/x/module.toml': manifest('core/x', 'category = "core"\nrole = "adapter"\n'),
+      'runtime/platform/x/src/a.c': '#include <dk/ui/components/param_row.h>\n#include <dk/platform/canvas.h>\n',
+      'runtime/apps/y/module.toml': manifest('core/y', 'category = "core"\nrole = "app"\n'),
+      'runtime/apps/y/src/b.c': '#include <dk/ui/components/param_row.h>\n',
+    });
+    expect(checkFlashedComponents(root, loadModules(root)).map((v) => v.where)).toEqual([
+      'runtime/platform/x/src/a.c:1',
+    ]);
+  });
+});
+
+describe('ui-layers', () => {
+  const U = 'sdk/include/dk/ui';
+  const cargo = (deps) => `[package]\nname = "dkcontrols"\n\n${deps}`;
+  const clean = {
+    'packages/dkcontrols/Cargo.toml': cargo('[dependencies]\ndkrt-sdk = { path = "../../runtime/core/sdk" }\n'),
+  };
+  const hits = (files) => checkUiLayers(tree({ ...clean, ...files })).map((v) => v.where);
+
+  it('flags an input include in a drawing header, directly, through another header, and in a C source', () => {
+    expect(
+      hits({
+        [`${U}/components/a.h`]: '#include <dk/platform/input_event.h>\n',
+        [`${U}/widgets/b.h`]: '#include <dk/platform/mid.h>\n',
+        'sdk/include/dk/platform/mid.h': '#include <dk/shared/keys.h>\n',
+        'sdk/include/dk/shared/keys.h': '',
+        'runtime/apps/ui-components/src/c.c': '#include <dk/ui/controls/focus.h>\n',
+      }),
+    ).toEqual([`${U}/components/a.h:1`, `${U}/widgets/b.h:1`, 'runtime/apps/ui-components/src/c.c:1']);
+  });
+  it('passes drawing headers that include no input, and stock wrappers that take keys', () => {
+    expect(
+      hits({
+        [`${U}/components/a.h`]: '#include <dk/platform/canvas.h>\n',
+        'sdk/include/dk/platform/canvas.h': '',
+        [`${U}/stock/menu.h`]: '#include <dk/platform/input_event.h>\n',
+      }),
+    ).toEqual([]);
+  });
+  it('flags a component or dk/ui/ui.h in a basic header, also through another header', () => {
+    expect(
+      hits({
+        [`${U}/layout/a.h`]: '#include <dk/ui/components/row.h>\n',
+        [`${U}/metrics/b.h`]: '#include <dk/ui/ui.h>\n',
+        [`${U}/gen/c.h`]: '#include <dk/other.h>\n',
+        'sdk/include/dk/other.h': '#include <dk/ui/components/row.h>\n',
+        [`${U}/components/row.h`]: '',
+      }),
+    ).toEqual([`${U}/layout/a.h:1`, `${U}/metrics/b.h:1`, `${U}/gen/c.h:1`]);
+  });
+  it('passes a basic header that includes only basics', () => {
+    expect(hits({ [`${U}/widgets/a.h`]: '#include <dk/ui/metrics/m.h>\n', [`${U}/metrics/m.h`]: '' })).toEqual([]);
+  });
+  it('flags every kind of dkcontrols dependency but dkrt-sdk, and ignores dev dependencies', () => {
+    const text = (deps) => checkUiLayers(tree({ 'packages/dkcontrols/Cargo.toml': cargo(deps) })).map((v) => v.message);
+    expect(
+      text(
+        '[dependencies]\ndkrt-sdk.workspace = true\nfoo.workspace = true\nbar = "1"\n[dependencies.baz]\nversion = "1"\n[dev-dependencies]\nqux = "1"\n',
+      ),
+    ).toEqual([
+      'behaviour-no-drawing: the behaviour crate depends on foo',
+      'behaviour-no-drawing: the behaviour crate depends on bar',
+      'behaviour-no-drawing: the behaviour crate depends on baz',
+    ]);
+  });
+});
+
 describe('objects', () => {
   const sym = (name, section = null) => ({ name, section });
   it('flags an object file in a content module and an anchor mapped by [object.externs]', () => {
@@ -588,6 +660,19 @@ describe('objects', () => {
       'out/cache/dko/a/b/build/o.dko.json:1: objects: the object of a/b needs the symbol mystery, which is neither a declared import nor a permitted adapter export. ' +
         'Instead: use the SDK, a [[service_import]] declaration or an adapter export; a firmware anchor belongs to an adapter.',
     ]);
+  });
+});
+
+describe('objects of a service', () => {
+  it('lets a service module call the core tables sdk/decl/services.toml declares', () => {
+    const root = tree({
+      'sdk/decl/services.toml': '[[core_table]]\nname = "dkc_table_add"\nargs = ""\n',
+      'modules/fx/a/b/module.toml': manifest('a/b', 'role = "service"\n[[object]]\npath = "build/o.dko.json"\n'),
+      'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({
+        symbols: [{ name: 'dkc_table_add', section: null }],
+      }),
+    });
+    expect(checkObjects(root, loadModules(root))).toEqual([]);
   });
 });
 

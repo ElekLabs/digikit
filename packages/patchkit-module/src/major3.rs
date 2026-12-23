@@ -383,6 +383,7 @@ mod tests {
             digest: String::new(),
             dir: Default::default(),
             provenance: Default::default(),
+            names: Default::default(),
         }
     }
 
@@ -651,6 +652,7 @@ mod tests {
         let s = sections(&m, "test/m", "dn2", Some(&obj)).unwrap();
         let o = crate::dkm::Options {
             payloads: vec![],
+            identity: None,
             name: "test/m".into(),
             version: 0x010203,
             trace: false,

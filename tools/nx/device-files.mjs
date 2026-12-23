@@ -1,29 +1,52 @@
 // The files of each device: its device file, its `<stem>-*` companions (LED map, peer file) and its ports. A device with no acceptance cell
 // (no `[acceptance]` table) runs no device test and has no prebuilt images: the one rule, `acceptanceCells` below. Device-test keys leave out the files of every other device
 // (device-test-keys.mjs, patchkit-key.mjs): an edit of them cannot change a run on this device.
-import { globSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-const devices = (workspaceRoot) =>
-  globSync('devices/*.toml', { cwd: workspaceRoot })
-    .sort()
-    .flatMap((file) => {
-      const t = parse(readFileSync(join(workspaceRoot, file), 'utf8'));
-      if (!t.device?.short) return [];
-      return [
-        {
-          short: t.device.short,
-          stem: basename(file, '.toml'),
-          cell: Boolean(t.acceptance?.firmware),
-          dsp: t.capabilities?.dsp === 'sharc',
-          data: t,
-        },
-      ];
-    });
+const parseDevices = (files, texts) =>
+  files.flatMap((file, i) => {
+    const t = parse(texts[i]);
+    if (!t.device?.short) return [];
+    return [
+      {
+        short: t.device.short,
+        stem: basename(file, '.toml'),
+        cell: Boolean(t.acceptance?.firmware),
+        dsp: t.capabilities?.dsp === 'sharc',
+        data: t,
+      },
+    ];
+  });
+
+// The parsed devices per workspace root, valid while the names and texts of `devices/*.toml` are those it was parsed from. The Nx daemon keeps this
+// process alive across graph builds: a stale entry is never served, because each call re-reads the few device files (cheap next to the parse) and
+// compares their text, not their mtimes. A root without a `devices/` folder has no devices.
+const parsed = new Map();
+const devices = (workspaceRoot) => {
+  let names;
+  try {
+    names = readdirSync(join(workspaceRoot, 'devices'));
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  }
+  const files = names
+    .filter((n) => n.endsWith('.toml') && !n.startsWith('.'))
+    .toSorted()
+    .map((n) => `devices/${n}`);
+  const texts = files.map((f) => readFileSync(join(workspaceRoot, f), 'utf8'));
+  const stamp = files.map((f, i) => `${f}\0${texts[i]}`).join('\0\0');
+  const hit = parsed.get(workspaceRoot);
+  if (hit?.stamp === stamp) return hit.list;
+  const list = parseDevices(files, texts);
+  parsed.set(workspaceRoot, { stamp, list });
+  return list;
+};
 const globsOf = ({ stem, short }) => [
   `devices/${stem}.toml`,
   `devices/**/${stem}-*.toml`,
@@ -32,7 +55,7 @@ const globsOf = ({ stem, short }) => [
 
 /** The names of the patch sets of all device files (`[patch_sets]`), sorted. */
 export const patchSetNames = (workspaceRoot = root) =>
-  [...new Set(devices(workspaceRoot).flatMap((d) => Object.keys(d.data.patch_sets ?? {})))].sort();
+  [...new Set(devices(workspaceRoot).flatMap((d) => Object.keys(d.data.patch_sets ?? {})))].toSorted();
 /** The file stems of the device files (`devices/<stem>.toml`), sorted: the one name of a device file that its profile digest carries. */
 export const deviceStems = (workspaceRoot = root) => devices(workspaceRoot).map((d) => d.stem);
 /** The short ids of the device files. */

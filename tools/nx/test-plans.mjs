@@ -22,6 +22,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS } from './gate.mjs';
 import { explainedTasks } from './explain.mjs';
+import { diffArgs } from './lock-touched.mjs';
 import { DEVICE_AFFECTED_TARGETS } from './test-subset.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -61,7 +62,7 @@ export const planLines = (gateOutput, affectedTasks) => {
           .trim(),
       );
   }
-  return [...lines].sort();
+  return [...lines].toSorted();
 };
 
 /**
@@ -171,7 +172,7 @@ const planOf = async (base, head, short, level) => {
   // the ownership step's lines, so the sample fails instead of writing a short plan
   if (gate.status !== 0)
     throw new Error(`gate explain exited ${gate.status}: ${out.trim().split('\n').slice(-3).join(' | ')}`);
-  const targets = /gate: pnpm nx:pilot affected --base \S+ --head \S+ -t (\S+)/.exec(out)?.[1];
+  const targets = /gate: pnpm nx:pilot affected .*? -t (\S+)/.exec(out)?.[1];
   if (!targets) throw new Error(`gate explain printed no affected command: ${out.trim().split('\n').slice(-1)[0]}`);
   const file = join(ROOT, 'dist', 'test-ledger', 'scratch', short, 'plan-explain.json'); // per worktree: out/ is shared by the lanes
   mkdirSync(dirname(file), { recursive: true });
@@ -181,10 +182,7 @@ const planOf = async (base, head, short, level) => {
       'exec',
       'nx',
       'affected',
-      '--base',
-      base,
-      '--head',
-      head,
+      ...diffArgs(base, head, ROOT),
       '-t',
       `${targets},${DEVICE_AFFECTED_TARGETS}`,
       `--explain=${file}`,
@@ -200,7 +198,7 @@ const planOf = async (base, head, short, level) => {
 const flag = (argv, name, fallback) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback);
 
 const diffDirs = (a, b) => {
-  const files = [...new Set([...readdirSync(a), ...readdirSync(b)])].filter((f) => f.endsWith('.txt')).sort();
+  const files = [...new Set([...readdirSync(a), ...readdirSync(b)])].filter((f) => f.endsWith('.txt')).toSorted();
   let differs = 0;
   for (const f of files) {
     const read = (d) =>

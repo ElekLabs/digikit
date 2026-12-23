@@ -28,6 +28,19 @@ in place. The next local build may be cold on a shared-artifact miss. APFS
 snapshots and clones can make the gain in free disk space smaller than the
 reported output size.
 
+## Stopping idle Nx daemons
+
+Every lane runs its own Nx daemon (200 to 740 MB, plus file watching). It speeds up commands
+in a lane in use (about 0.7 s CPU a command instead of 7.5 s) but outlives its agent.
+`tools/devtools/lane.sh --idle [--dry-run]` stops the daemon of each lane under the lanes
+directory that has no other user: no process besides that lane's Nx daemon and its plugin workers
+has the lane in its command line, executable or working directory (an idle shell in the lane
+counts as use). It prints one line per lane (`stopped`, `would stop` or `kept` with the pids)
+and the memory freed. The main checkout and other processes are never touched. Nx starts a new
+daemon on the next command, so it is safe to repeat. `--prune` also stops a daemon of a lane it
+removes, so a daemon alone never keeps a merged lane. A `lane-worker` agent stops its lane's
+daemon when it finishes.
+
 ## Removing finished lanes
 
 `tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...` removes
@@ -146,6 +159,15 @@ kept cap-fix: idle 1d, under 7d
 would remove 0, kept 40
 would free: stray target/ 16.0 GB, sweep 40.2 GB, trim-idle 120.3 GB
 ```
+
+## Core object sidecars in a lane
+
+The `build/*.dko.prov.json` sidecars of the core objects are ignored build output, not committed, so a lane has none to commit and merging
+main never conflicts on them ([objects store](LAYOUT.md#the-objects-store)). The objects and sidecars in a lane's tree come from its own
+`patchkit build` or from the store, by the objects index of the lane's merge base with `origin/main`: after `git fetch origin main`,
+`patchkit objects fetch` fills the tree without toolchains, and fails loudly when the lane changed a source that can change an object
+(build it, or take the CI artifact of the pull request). A lane created before this change that still tracks sidecars merges main, then runs
+`tools/devtools/drop-sidecars.sh` (`--dry-run` lists them; repeating it does nothing), and commits.
 
 ## Run directories and stores in `out/`
 

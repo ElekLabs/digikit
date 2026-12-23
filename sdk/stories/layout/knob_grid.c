@@ -1,4 +1,4 @@
-/* Stories of the knob grid layout (<dk/ui/layout/knob_grid.h>): the boxes it writes, drawn as outlines. */
+/* Stories of the stock knob grid (<dk/ui/layout/knob_grid.h>): the boxes `dk_layout_grid` writes over it, drawn as outlines. */
 #include "../outline.h"
 #include "../stories.h"
 
@@ -7,7 +7,8 @@ static void knob_grid_showcase(const dk_canvas *c)
 {
     static const char *labels[6] = {"1", "2", "3", "4", "5", "6"};
     dk_sub_canvas cells[6];
-    dk_layout_knob_grid(c, 3, 6, cells);
+    const dk_grid grid = dk_knob_grid(3);
+    dk_layout_grid(c, &grid, 6, cells);
     for (unsigned k = 0; k < 6; k++)
         dk_story_outline(&cells[k], labels[k]);
 }
@@ -15,7 +16,8 @@ static void knob_grid_showcase(const dk_canvas *c)
 static void knob_grid_cells(const dk_canvas *c)
 {
     dk_sub_canvas cells[3];
-    dk_layout_knob_cells(c, 3, cells);
+    const dk_grid grid = dk_knob_grid(0);
+    dk_layout_grid(c, &grid, 3, cells);
     for (unsigned k = 0; k < 3; k++)
         dk_story_outline(&cells[k], 0);
 }

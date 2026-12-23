@@ -28,13 +28,13 @@ pub const LIVE_RELOAD: u32 = 3;
 pub const POOL_MAX: usize = 64;
 /// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin.
 pub const CLAIM_MAX: usize = 256;
-/// The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
-pub const ARENA_BYTES: usize = 524288;
+/// The module arena: 512 KiB less the two 16-byte guards, so that the arena with its guards is exactly one 512 KiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
+pub const ARENA_BYTES: usize = 524256;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml).
 pub const STAGE_BYTES: usize = 131072;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).
 pub const MACHINE_ROWS: usize = 8;
-/// The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/gen/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names.
+/// The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/shared/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names.
 pub const DEV_KEYS: usize = 64;
 /// DkrtDevice.magic: DKDV.
 pub const DEV_MAGIC: u32 = 0x444b4456;
@@ -130,8 +130,8 @@ pub const HOST_DIR_READY_MAGIC: u32 = 0x52454459;
 pub const DIAG_MAGIC: u32 = 0x44494147;
 /// Store leases (dkrt_store_lease) that can be live at once, RAM only: a reboot clears them. The sample pool takes one per request and one per peak-window step (one at a time); its request count plus a reserve of 8 must fit (checked at compile time in the adapter).
 pub const STORE_LEASES: usize = 24;
-/// Entries of a dkrt_scan and rows of a dkrt_fit.
-pub const SCAN_MAX: usize = 32;
+/// Entries of a dkrt_scan and rows of a dkrt_fit. Twice the module records (BOOT_ROWS): the card may hold more modules than can be selected, and the list shows them all.
+pub const SCAN_MAX: usize = 128;
 /// Claims of one DkrtScan entry (the most a file may list: NEED_CLAIMS of dkheader).
 pub const SCAN_CLAIMS: usize = 8;
 /// DkrtScan.flags: the file's header does not refuse this runtime or device (a file that is not a .dkm or cannot be read passes: the runtime names the reason at boot).
@@ -144,6 +144,10 @@ pub const SCAN_LOADED: u32 = 4;
 pub const SCAN_LOADING: u32 = 8;
 /// DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it.
 pub const SCAN_TRACE: u32 = 16;
+/// DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set.
+pub const SCAN_NEED_UNMET: u32 = 32;
+/// Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time).
+pub const SCAN_AUTHOR: usize = 16;
 /// Bytes of DkrtFitOut.line, with the NUL.
 pub const FIT_LINE: usize = 24;
 /// Bytes of DkrtFitRow.reason, with the NUL.
@@ -152,6 +156,12 @@ pub const FIT_REASON: usize = 40;
 pub const FIT_BRIEF: usize = 32;
 /// Bytes of DkrtFitRow.mem, with the NUL.
 pub const FIT_MEM: usize = 8;
+/// dkrt_ui_text_key / dkrt_ui_text_turn answer: the event is not the page's, the firmware's handler gets it.
+pub const UI_TEXT_UNHANDLED: u32 = 0;
+/// dkrt_ui_text_key / dkrt_ui_text_turn answer: the page moved, draw it again.
+pub const UI_TEXT_MOVED: u32 = 1;
+/// dkrt_ui_text_key / dkrt_ui_text_turn answer: the page took the event and nothing moved (an end of the page).
+pub const UI_TEXT_CONSUMED: u32 = 2;
 /// Paths of the saved selection in the v1 card format (`[limits.format] sel_v1_paths` of sdk/sdk.toml).
 pub const SEL_V1_PATHS: usize = 8;
 /// Paths a saved selection holds in all (`[limits.max] selection_paths` of sdk/sdk.toml): the first `SEL_V1_PATHS` in the head record, the rest in a tail file.
@@ -746,7 +756,7 @@ pub struct DkrtModuleHeader {
 const _: () = assert!(size_of::<DkrtModuleHeader>() == 4, "DkrtModuleHeader size");
 const _: () = assert!(offset_of!(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
 
-/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields and the claims are valid when SCAN_NEEDS is set.
+/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DkrtScan {
@@ -771,8 +781,18 @@ pub struct DkrtScan {
     pub claims_n: u32,
     /// the module's claims on counted pools (its USES, the voice and effect rows of its DSP section)
     pub claims: [DkrtClaim; SCAN_CLAIMS],
+    /// the module's version, major << 16 | minor << 8 | patch (the file header's word); valid when SCAN_NEEDS is set
+    pub version: u32,
+    /// SCAN_KIND_*: the module type of its IDENTITY entry, or the one its claims suggest for a file packed without one; valid when SCAN_NEEDS is set
+    pub kind: u8,
+    /// SCAN_CAT_*: the display group, valid when SCAN_NEEDS is set (a file without an IDENTITY entry gets the category of its inferred type)
+    pub category: u8,
+    /// the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set
+    pub author: [u8; SCAN_AUTHOR],
+    /// 0: the struct is a multiple of 4 bytes
+    pub pad: [u8; 2],
 }
-const _: () = assert!(size_of::<DkrtScan>() == 196, "DkrtScan size");
+const _: () = assert!(size_of::<DkrtScan>() == 220, "DkrtScan size");
 const _: () = assert!(offset_of!(DkrtScan, path) == 0, "DkrtScan.path");
 const _: () = assert!(offset_of!(DkrtScan, first) == 64, "DkrtScan.first");
 const _: () = assert!(offset_of!(DkrtScan, size) == 68, "DkrtScan.size");
@@ -784,6 +804,11 @@ const _: () = assert!(offset_of!(DkrtScan, need_dsp_area) == 88, "DkrtScan.need_
 const _: () = assert!(offset_of!(DkrtScan, need_dsp_align) == 92, "DkrtScan.need_dsp_align");
 const _: () = assert!(offset_of!(DkrtScan, claims_n) == 96, "DkrtScan.claims_n");
 const _: () = assert!(offset_of!(DkrtScan, claims) == 100, "DkrtScan.claims");
+const _: () = assert!(offset_of!(DkrtScan, version) == 196, "DkrtScan.version");
+const _: () = assert!(offset_of!(DkrtScan, kind) == 200, "DkrtScan.kind");
+const _: () = assert!(offset_of!(DkrtScan, category) == 201, "DkrtScan.category");
+const _: () = assert!(offset_of!(DkrtScan, author) == 202, "DkrtScan.author");
+const _: () = assert!(offset_of!(DkrtScan, pad) == 218, "DkrtScan.pad");
 
 /// The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short pool (its owner and name hashes, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text.
 #[repr(C)]
@@ -820,7 +845,7 @@ pub struct DkrtFitOut {
     pub line: [u8; FIT_LINE],
     pub rows: [DkrtFitRow; SCAN_MAX],
 }
-const _: () = assert!(size_of::<DkrtFitOut>() == 3228, "DkrtFitOut size");
+const _: () = assert!(size_of::<DkrtFitOut>() == 12828, "DkrtFitOut size");
 const _: () = assert!(offset_of!(DkrtFitOut, count) == 0, "DkrtFitOut.count");
 const _: () = assert!(offset_of!(DkrtFitOut, line) == 4, "DkrtFitOut.line");
 const _: () = assert!(offset_of!(DkrtFitOut, rows) == 28, "DkrtFitOut.rows");
@@ -883,6 +908,12 @@ pub mod sig {
 
     /// The owner id of a module context (`dk_module_ctx *`): the record index of a content module or of a service file, the same number the unload observers get. A negative code (E_CONTRACT) for a pointer that is not the live context of a loaded module or service file.
     pub type dkrt_ctx_owner = unsafe extern "C" fn(ctx: usize) -> i32;
+
+    /// Called by core/ui before it calls code of a module or service file (a view's draw, a timer, a dialog's done): the record `owner` (the number `dkrt_ctx_owner` gave) is the running source, in the callback phase, so what the code logs, the calls that check their caller (the sequencer's claim, the sink channels) and a fault record name that module and not core/ui. Returns what ran before, for `dkrt_owner_leave`. A number that is no record index changes nothing. UI task.
+    pub type dkrt_owner_enter = unsafe extern "C" fn(owner: u32) -> u32;
+
+    /// Gives back what `dkrt_owner_enter` returned: the source and phase that ran before. Calls nest: each leave restores the enter it pairs with.
+    pub type dkrt_owner_leave = unsafe extern "C" fn(prev: u32);
 
     /// A module record is held (the DIGIKIT menu calls it with the module's `menu` function while the module's SETTINGS page is open): the module record whose loaded range holds `code`, else `data`, owns one more hold, and the page's rows point into the module's code and data, so the runtime refuses to unload or reload that module (E_RELOAD_MENUS) until the hold is released. core/ui does not call it: a menu that a module built with dk_ui_menu_new is detached when the module unloads. Neither address in a module (the firmware image, and the DIGIKIT menu, whose own menus count against no content module): no effect.
     pub type dkrt_menu_built = unsafe extern "C" fn(code: usize, data: usize);
@@ -970,6 +1001,27 @@ pub mod sig {
 
     /// Called by core/ui at the end of the SETTINGS rebuild (the `ui.settings_rows` hook of the system package): the package adds its rows to the stock menu `settings_menu` (the menu object the rebuild's hook gets) with dk_ui_stock_row. With no package, a package built before the hook, or a null hook entry, it does nothing: the stock menu stays as it is.
     pub type dkrt_ui_settings_rows = unsafe extern "C" fn(settings_menu: *mut u8);
+
+    /// Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE), before dkrt_ui_text_init: the bytes the package's page state needs, as the package's own build sizes it (so a device and a host each get their own size, and no number is kept in step by hand). core/ui gives each text page that many bytes, only for text pages, and writes the number into the slot's first word. 0 when there is no `ui.text_page` hook (no package: host and dev images only); core/ui then refuses the page.
+    pub type dkrt_ui_text_slot_bytes = unsafe extern "C" fn() -> u32;
+
+    /// Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE): the package's scroll view is made in `slot`, the text page slot of the menu, whose first word is its size in bytes (what dkrt_ui_text_slot_bytes answered). 0, or E_CONTRACT when the slot is null or smaller than the package's state (nothing is written then), or E_NOT_FOUND when there is no `ui.text_page` hook (no package: host and dev images only; a package on a device always has it, the boot refuses one without). core/ui refuses to make the page and logs it. Safe to call again.
+    pub type dkrt_ui_text_init = unsafe extern "C" fn(slot: *mut u8) -> i32;
+
+    /// The page of `slot` is `count` rows and the screen holds `fit`: the top stays, kept valid. Safe on every draw. Does nothing for a slot the package refuses (size word) or with no hook.
+    pub type dkrt_ui_text_rows = unsafe extern "C" fn(slot: *mut u8, count: u32, fit: u32);
+
+    /// The page of `slot` goes back to its first row.
+    pub type dkrt_ui_text_to_top = unsafe extern "C" fn(slot: *mut u8);
+
+    /// The first row shown by the page of `slot` (0 for a slot the package refuses or with no hook).
+    pub type dkrt_ui_text_top = unsafe extern "C" fn(slot: *const u8) -> u32;
+
+    /// A firmware key for the page of `slot`: `key` the logical key of its panel code, `flags` the event's flag word, `now` the block clock. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED.
+    pub type dkrt_ui_text_key = unsafe extern "C" fn(slot: *mut u8, now: u32, key: u32, flags: u32) -> u32;
+
+    /// A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED.
+    pub type dkrt_ui_text_turn = unsafe extern "C" fn(slot: *mut u8, now: u32, delta: i32, coarse: u32) -> u32;
 
     /// Called by core/ui: the name of the loaded record `owner` (the number `dkrt_ctx_owner` gave: a content module or a service file) into `out`, 32 bytes, NUL padded, as the file's header has it. core/ui keys the SETTINGS rows of an owner by it. OK, or E_NOT_FOUND for a record that is not loaded, with no package, or with a package built before the entry.
     pub type dkrt_record_name = unsafe extern "C" fn(owner: u32, out: *mut u8) -> i32;

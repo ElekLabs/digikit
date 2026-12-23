@@ -13,8 +13,8 @@ import {
   type InitialButton,
   type LedsResult,
   type StatusResult,
+  supervisor,
 } from '@digi/control-client';
-import { supervisor } from '@digi/control-client';
 import { readSocket, spawnDaemon, type Daemon } from '@digi/control-client/daemon';
 import { framesOf, guardProgress, type EmuStatus } from '@digi/dk-session';
 import {
@@ -39,6 +39,9 @@ import {
   acksCodeChannel,
   cardCacheRoot,
   emptyBaselineCoupled,
+  dspRpcRefused,
+  isDspOnlyRpc,
+  isLinkMemoryRpc,
   minFreeGb,
   resolveDsp,
   type DspMode,
@@ -63,14 +66,10 @@ function logPeek(method: string, params: unknown, result: unknown): void {
   if (file) fs.appendFileSync(file, `${JSON.stringify({ method, params, result })}\n`);
 }
 
-/** RPC methods that read audio, PCM or DSP state: without a DSP they would answer zeros or nothing. */
-const DSP_ONLY_RPC = /^(pcm|dsp|audio|sharc)\./;
-
-/** The DSP memory reads the link responder answers: the words the ColdFire wrote through the code channel (`periph::dsp_shadow`); any other byte is unknown and fails the read. */
-const LINK_MEMORY_RPC = /^dsp\.peek(_word)?$/;
-
 function needsDsp(what: string, dsp: DspMode): Error {
-  return new Error(`${what} needs the DSP, but this session runs with dsp:'${dsp}'; pass dsp:'sharc' to this test`);
+  return new Error(
+    `${what} needs the DSP, but this session runs with dsp:'${dsp}'. Is the test about audio or a word the DSP writes? Then declare dsp:'sharc' with the reason beside it; if not, assert on ColdFire state instead`,
+  );
 }
 
 /**
@@ -83,18 +82,42 @@ function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapS
       const value = Reflect.get(target, prop, target);
       if (prop !== 'call') return typeof value === 'function' ? value.bind(target) : value;
       return async (method: string, ...rest: unknown[]) => {
-        const peerCapture = dsp === 'cold' && peerAudio && method === 'pcm.tap';
-        const linkMemory = dsp === 'link' && LINK_MEMORY_RPC.test(method);
-        if (dsp !== 'sharc' && !peerCapture && !linkMemory && DSP_ONLY_RPC.test(method)) throw needsDsp(method, dsp);
-        if (DSP_ONLY_RPC.test(method) && !linkMemory) noteDspUse(method);
+        if (dspRpcRefused(method, dsp, peerAudio)) throw needsDsp(method, dsp);
+        if (isDspOnlyRpc(method) && !isLinkMemoryRpc(method, dsp, peerAudio)) noteDspUse(method);
         const result = await (target.call as (...a: unknown[]) => Promise<unknown>)(method, ...rest);
-        if (LINK_MEMORY_RPC.test(method)) logPeek(method, rest[0], result);
+        if (isLinkMemoryRpc(method, dsp, peerAudio)) logPeek(method, rest[0], result);
         const params = rest[0] as { action?: string } | undefined;
         if (method === 'pcm.tap' && params?.action === 'start') onTapStart();
         return result;
       };
     },
-  }) as Client;
+  });
+}
+
+/**
+ * The daemon's DSP arguments for a session. `cold` has none. A device whose DSP is a peer CPU has no SHARC inputs: `link` and `zero` are its responder with the
+ * audio frame clock and the load carries the firmware. On a SHARC device `link` spawns without firmware, `zero` takes the ColdFire ready snapshot, and `sharc` the
+ * coupled ready inputs.
+ */
+function daemonDspArgs(options: SessionOptions, inp: ReturnType<typeof resolveInputs>): string[] {
+  const dsp = options.dsp!;
+  if (dsp === 'cold') return [];
+  if (hasPeerAudio(options.device)) return ['--dsp', dsp];
+  if (DSP_MODE_FACTS[dsp].spawnsWithoutFirmware) return ['--dsp', dsp];
+  if (dsp === 'zero') return [...(options.runtime ? [inp.syx] : []), '--dsp', 'zero', '--cf-snapshot', inp.cfSnapshot];
+  return [
+    ...(options.startEmpty ? [] : [inp.syx]),
+    '--auto-coupled',
+    '--audio-profile-syx',
+    inp.syx,
+    '--dsp-image',
+    inp.dspImage,
+    '--dsp-state',
+    inp.dspState,
+    '--cf-snapshot',
+    inp.cfSnapshot,
+    '--no-audio',
+  ];
 }
 
 export interface SessionOptions {
@@ -102,7 +125,8 @@ export interface SessionOptions {
   firmware: string;
   /**
    * "zero": no DSP (`--dsp zero --cf-snapshot`); "link": a DSP link responder that acknowledges the code channel (`--dsp link`, a patched load only); "sharc": coupled DSP audio from the ready inputs; "cold": no DSP and no
-   * snapshot (every load boots cold, for a card identity other than the snapshot's).
+   * snapshot (every load boots cold, for a card identity other than the snapshot's). On a device whose DSP is a peer CPU: "link" answers the peer's mailbox as its receiver does and
+   * "zero" leaves it unanswered, both with the audio frame clock and no peer program (`--dsp link|zero`); "cold" runs the peer program.
    * Omitted: `resolveDsp` decides, here and nowhere else (see there).
    */
   dsp?: DspMode;
@@ -237,7 +261,8 @@ export class Session {
 
   /** Throws unless DSP memory can be read: the SHARC's, or on `dsp: 'link'` the words the ColdFire wrote (any other word is unknown and the read fails). */
   requireDspMemory(what: string): void {
-    if (this.dsp !== 'sharc' && this.dsp !== 'link') throw needsDsp(what, this.dsp);
+    if (this.dsp !== 'sharc' && !isLinkMemoryRpc('dsp.peek', this.dsp, hasPeerAudio(this.options.device)))
+      throw needsDsp(what, this.dsp);
   }
 
   /** Directory of this daemon, including its CLI discovery file. */
@@ -277,8 +302,10 @@ export class Session {
     refuseLiveStartUnderReplay(given);
     const options: SessionOptions = { ...given, dsp: resolveDsp(given) };
     noteDeclared({ device: options.device, dsp: options.dsp! });
-    if (options.startEmpty && (!acksCodeChannel(options.dsp!) || !options.runtime?.reuse))
-      throw new Error("empty startup requires a reusable coupled session (dsp:'sharc' or dsp:'link')");
+    if (options.startEmpty && (!acksCodeChannel(options.dsp!, hasPeerAudio(options.device)) || !options.runtime?.reuse))
+      throw new Error(
+        "empty startup requires a reusable coupled session (dsp:'sharc' or dsp:'link' on a device with a SHARC)",
+      );
     if (options.runtime?.reuse && options.mirror) throw new Error('reusable runtime sessions cannot mirror cards');
     if (options.card && options.cardImage) throw new Error('`card` and `cardImage` both name the card: set one');
     const inp = resolveInputs(options.device, options.firmware);
@@ -294,26 +321,7 @@ export class Session {
     }
     const ownedDir = options.runDir ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'digi-session-'));
     const runDir = options.runDir ?? ownedDir!;
-    const args =
-      options.dsp === 'cold'
-        ? []
-        : options.dsp !== undefined && DSP_MODE_FACTS[options.dsp].spawnsWithoutFirmware
-          ? ['--dsp', options.dsp]
-          : options.dsp === 'zero'
-            ? [...(options.runtime ? [inp.syx] : []), '--dsp', 'zero', '--cf-snapshot', inp.cfSnapshot]
-            : [
-                ...(options.startEmpty ? [] : [inp.syx]),
-                '--auto-coupled',
-                '--audio-profile-syx',
-                inp.syx,
-                '--dsp-image',
-                inp.dspImage,
-                '--dsp-state',
-                inp.dspState,
-                '--cf-snapshot',
-                inp.cfSnapshot,
-                '--no-audio',
-              ];
+    const args = daemonDspArgs(options, inp);
     if (options.runtime?.reuse) args.push('--no-card-sync');
     if (options.kept) args.push('--idle-exit', String(options.kept.idleExitSeconds));
     if (options.mirror) args.push('--mirror-dir', path.join(runDir, 'mirror'));

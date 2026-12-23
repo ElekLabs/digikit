@@ -19,8 +19,10 @@
 #include <dk/platform/ui.h>
 #include <dk_ui_core.h>
 #include <dk/platform/ui_text.h>
-#include <dk/gen/limits.h>
+#include <dk/shared/limits.h>
+#include <dk/shared/module_words.h>
 #include "dkrt.h"
+#include "browser_view.h"
 
 #define MAX_ENT DKRT_SCAN_MAX
 #define NAME_COLS 12
@@ -1132,25 +1134,13 @@ static void open_health(void *ctx, int32_t arg)
 
 /* ---- MODULES --------------------------------------------------------------------------------------------------------- */
 
-/* Whether the module claims units of the pool (owner, name). */
-static int claims(const DkrtScan *e, uint32_t owner, uint32_t name)
-{
-    for (uint32_t k = 0; k < e->claims_n && k < DKRT_SCAN_CLAIMS; k++)
-        if (e->claims[k].owner == owner && e->claims[k].name == name && e->claims[k].units != 0)
-            return 1;
-    return 0;
-}
-
+/* The kind column: the scan gives the module type (its IDENTITY entry, or the one its claims suggest for a file packed before the entry); its tag is the dictionary's (sdk/decl `module_type`). */
 static const char *kind_text(int i)
 {
     const DkrtScan *e = &g_ent[i];
     if (!(e->flags & DKRT_SCAN_NEEDS))
         return "----";
-    if (claims(e, DKRT_USES_FX_SLOTS_OWNER, DKRT_USES_FX_SLOTS_POOL))
-        return "FX";
-    if (claims(e, DKRT_USES_MACHINE_ROWS_OWNER, DKRT_USES_MACHINE_ROWS_POOL))
-        return "MACH";
-    return "TOOL";
+    return dk_module_type_tag(e->kind);
 }
 
 /* A size in bytes as <1K, 259K or 1.2M. */
@@ -1483,6 +1473,138 @@ static void prow(dk_ui_menu *p, const char *text, dk_ui_action_fn *fn, int32_t r
     dk_ui_menu_add_action(p, text, fn, 0, row);
 }
 
+/* The facts of module i for an INFO page: one gatherer, which the stock page and the browser view's page both read. The fit rule runs twice (the module alone, then next to the checked ones) and is run again
+   for the checked set at the end, so the next fill of the list shows its verdicts. */
+typedef struct info_facts {
+    char author[DKRT_SCAN_AUTHOR + 1];
+    txt size, dsp, cpu, needs, reason; /* empty: the menu does not have the fact */
+    uint32_t version;
+    uint8_t has_version;
+    uint8_t fit; /* the `fit` of dkm_info: 0 fits, 1 does not (reason), 2 not compatible */
+} info_facts;
+
+static void info_gather(int i, info_facts *f)
+{
+    const DkrtScan *e = &g_ent[i];
+    DkrtModuleHeader hdr;
+    static uint8_t only[MAX_ENT];
+    f->has_version = dkrt_module_header(e->first, &hdr) == DKRT_OK;
+    f->version = f->has_version ? hdr.version : 0;
+    for (uint32_t k = 0; k < DKRT_SCAN_AUTHOR; k++)
+        f->author[k] = (char)e->author[k];
+    f->author[DKRT_SCAN_AUTHOR] = 0;
+    for (char *c = f->author; *c; c++)
+        *c = upper(*c);
+    t_init(&f->size);
+    if (e->flags & DKRT_SCAN_NEEDS)
+        t_b(&f->size, g_fit.rows[i].mem, DKRT_FIT_MEM);
+    else
+        bytes_text(&f->size, e->size);
+    /* the module alone: its share of the DSP and the CPU memory, as the fit rule's line `DSP 52% CPU 1%` says */
+    for (uint32_t k = 0; k < MAX_ENT; k++)
+        only[k] = (int)k == i;
+    fit_into(only);
+    t_init(&f->dsp);
+    t_init(&f->cpu);
+    {
+        const uint8_t *line = g_fit.line;
+        int cut = 0;
+        while (line[cut] && !(line[cut] == ' ' && line[cut + 1] == 'C' && line[cut + 2] == 'P'))
+            cut++;
+        if (line[0]) {
+            t_b(&f->dsp, line + 4, cut > 4 ? cut - 4 : 0);                   /* after `DSP ` */
+            t_b(&f->cpu, line + (line[cut] ? cut + 5 : cut), DKRT_FIT_LINE); /* after ` CPU ` */
+        }
+    }
+    /* does it fit next to the checked ones */
+    for (uint32_t k = 0; k < MAX_ENT; k++)
+        only[k] = TICK[k] || (int)k == i;
+    fit_into(only);
+    t_init(&f->reason);
+    if (NOK[i]) {
+        f->fit = 2;
+    } else if (wont(i)) {
+        f->fit = 1;
+        t_b(&f->reason, g_fit.rows[i].reason, DKRT_FIT_REASON);
+    } else {
+        f->fit = 0;
+    }
+    t_init(&f->needs);
+    if (row_needs(i))
+        t_needs(&f->needs, row_needs(i));
+    refit();
+}
+
+/* ---- the browser view (browser_view.h) ------------------------------------------------------------------------------- */
+
+/* Row i of the browser view: the module's identity (its store path), its label (the file name without the folder and the .dkm), and what the menu knows of it. The texts point into g_ent, which a
+   scan changes only while the stock list is rebuilt, never while the view is open. */
+static void browser_entry(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checked)
+{
+    (void)ctx;
+    const uint8_t *path = g_ent[i].path;
+    int len = stem_len(path), start = 0;
+    for (int k = 0; k < len; k++)
+        if (path[k] == '/')
+            start = k + 1;
+    out->id = (const char *)path;
+    out->id_len = (uint32_t)path_len(path, 63);
+    out->name = (const char *)path + start;
+    out->name_len = (uint32_t)(len - start);
+    out->category = g_ent[i].category;
+    out->loaded = LOADED[i] != 0;
+    out->pending = TICK[i] && !LOADED[i] ? 1 : !TICK[i] && LOADED[i] ? 2 : 0;
+    out->unmet = (g_ent[i].flags & DKRT_SCAN_NEEDS) && (g_ent[i].flags & DKRT_SCAN_NEED_UNMET);
+    out->too_big = NOK[i] || wont((int)i);
+    *checked = TICK[i] && !dashed((int)i);
+}
+
+/* YES on a row of the view: the same change as YES on the stock list, with the same refusals. */
+static void browser_toggle(void *ctx, uint32_t i)
+{
+    (void)ctx;
+    set_tick((int)i, dashed((int)i) ? 0 : !TICK[i]);
+}
+
+/* INFO on a row of the view: the same facts as the stock page, for the view's page. The texts live in the static `facts` until the next call; the model copies them. */
+static void browser_info(void *ctx, uint32_t i, dkm_info *out)
+{
+    static info_facts f;
+    (void)ctx;
+    info_gather((int)i, &f);
+    out->author = f.author;
+    out->size = f.size.b;
+    out->dsp = f.dsp.b;
+    out->cpu = f.cpu.b;
+    out->needs = f.needs.b;
+    out->reason = f.reason.b;
+    out->version = f.version;
+    out->has_version = f.has_version;
+    out->fit = f.fit;
+}
+
+static void browser_closed(void *ctx)
+{
+    (void)ctx;
+    if (g_modules)
+        dk_ui_menu_refresh(g_modules); /* the checks may have changed under the stock list */
+}
+
+static void panel_browser(void *ctx, int32_t row)
+{
+    (void)ctx;
+    (void)row;
+    if (g_lq_state != LQ_IDLE) /* a live apply runs */
+        return;
+    refit();
+    browser_source src = {NENT, browser_entry, browser_toggle, browser_info, browser_closed, 0};
+    int opened = browser_view_open(g_ui, &src);
+    if (opened == BROWSER_TOO_MANY)
+        say("BROWSER", "TOO MANY MODULES", 0);
+    else if (opened != BROWSER_OPENED)
+        say("BROWSER", "NOT OPENED", 0); /* the stock list stays as it is */
+}
+
 static void modules_panel(dk_ui_menu *p, int32_t row, void *ctx)
 {
     (void)ctx;
@@ -1496,6 +1618,11 @@ static void modules_panel(dk_ui_menu *p, int32_t row, void *ctx)
     if (settings_module(row, &mod) >= 0)
         prow(p, "SETTINGS...", panel_settings, row);
     prow(p, "INFO", panel_info, row);
+    DkrtDiag diag;
+    dkrt_diag(&diag);
+    if (diag.debug_on) /* A debug switch, not a setting: the browser view (browser_view.h) is shown beside the stock list only on a card with the debug module, until step 5 of docs/plans/digikit-menu.md
+                       replaces the stock list with ours after the A/B and this row goes away. */
+        prow(p, "BROWSER", panel_browser, row);
     /* the detail of a dashed row, last so that the cursor starts on LOAD: why it is not loaded (a text row, no action) */
     const uint8_t *needs = row_needs(row);
     if (needs) {
@@ -1525,64 +1652,42 @@ static void fill_info(dk_ui_menu *m, void *ctx)
         return;
     }
     const DkrtScan *e = &g_ent[i];
+    static info_facts f;
     txt t;
+    info_gather(i, &f);
     t_init(&t);
     row_name(i, 23, &t);
     irow(m, &t);
-    /* the version is in the file's header; the runtime reads it */
     t_init(&t);
     t_s(&t, "VERSION ");
-    DkrtModuleHeader hdr;
-    if (dkrt_module_header(e->first, &hdr) == DKRT_OK) {
-        t_num(&t, hdr.version >> 16);
+    if (f.has_version) {
+        t_num(&t, f.version >> 16);
         t_c(&t, '.');
-        t_num(&t, hdr.version >> 8 & 255);
+        t_num(&t, f.version >> 8 & 255);
         t_c(&t, '.');
-        t_num(&t, hdr.version & 255);
+        t_num(&t, f.version & 255);
     } else {
         t_s(&t, "--");
     }
     irow(m, &t);
     t_init(&t);
     t_s(&t, "SIZE ");
-    if (e->flags & DKRT_SCAN_NEEDS)
-        t_b(&t, g_fit.rows[i].mem, DKRT_FIT_MEM);
-    else
-        bytes_text(&t, e->size);
+    t_s(&t, f.size.b);
     irow(m, &t);
-    /* the module alone: its share of the DSP and the CPU memory */
-    static uint8_t only[MAX_ENT];
-    for (uint32_t k = 0; k < MAX_ENT; k++)
-        only[k] = (int)k == i;
-    fit_into(only);
     t_init(&t);
-    const uint8_t *line = g_fit.line;
-    int cut = 0;
-    while (line[cut] && !(line[cut] == ' ' && line[cut + 1] == 'C' && line[cut + 2] == 'P'))
-        cut++;
-    if (line[0]) {
-        t_b(&t, line, cut);
-        irow(m, &t);
-        t_init(&t);
-        t_b(&t, line + (line[cut] ? cut + 1 : cut), DKRT_FIT_LINE);
-        irow(m, &t);
-    } else {
-        t_s(&t, "DSP --");
-        irow(m, &t);
-        t_init(&t);
-        t_s(&t, "CPU --");
-        irow(m, &t);
-    }
-    /* does it fit next to the checked ones */
-    for (uint32_t k = 0; k < MAX_ENT; k++)
-        only[k] = TICK[k] || (int)k == i;
-    fit_into(only);
+    t_s(&t, "DSP ");
+    t_s(&t, f.dsp.n ? f.dsp.b : "--");
+    irow(m, &t);
     t_init(&t);
-    if (NOK[i]) {
+    t_s(&t, "CPU ");
+    t_s(&t, f.cpu.n ? f.cpu.b : "--");
+    irow(m, &t);
+    t_init(&t);
+    if (f.fit == 2) {
         t_s(&t, "FIT: NOT COMPATIBLE");
-    } else if (wont(i)) {
+    } else if (f.fit == 1) {
         t_s(&t, "NO FIT: ");
-        t_b(&t, g_fit.rows[i].reason, DKRT_FIT_REASON);
+        t_s(&t, f.reason.b);
     } else {
         t_s(&t, "FITS");
     }
@@ -1593,10 +1698,10 @@ static void fill_info(dk_ui_menu *m, void *ctx)
             : e->flags & DKRT_SCAN_LOADED ? "LOADED"
                                           : "NOT LOADED");
     irow(m, &t);
-    if (row_needs(i)) {
+    if (f.needs.n) {
         t_init(&t);
         t_s(&t, "NEEDS ");
-        t_needs(&t, row_needs(i));
+        t_s(&t, f.needs.b);
         irow(m, &t);
     }
     if ((TICK[i] != 0) != (LOADED[i] != 0)) {
@@ -1604,8 +1709,6 @@ static void fill_info(dk_ui_menu *m, void *ctx)
         t_s(&t, TICK[i] ? "LOADS AT RESTART" : "UNLOADS AT RESTART");
         irow(m, &t);
     }
-    /* the next fill of the list shows the verdicts of the checked set again */
-    refit();
 }
 
 /* ---- leaving MODULES: APPLY n CHANGES? ------------------------------------------------------------------------------- */

@@ -1,6 +1,7 @@
 //! The service over a `FakeCore` and a `FakeFw`: the record checks, `apply` and `remove` of parameter rows and click actions, the native page
 //! record and the capacity counts. The machine and page rows are written through `FwMem` (`wr`), so a host test reaches them: `tests/contract.rs` loads and
 //! unloads whole modules and compares the rows (the contract suite); the tests here cover the single handlers.
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::package::PackageId;
@@ -184,7 +185,7 @@ fn run_check(core: &FakeCore, step: u32, reg: &[u8]) -> i32 {
 
 /// The consumer of module record `OWNER - 1` over section `reg`, loaded at `BASE`.
 fn consumer(reg: &[u8]) -> Consumer<'_> {
-    unsafe { Consumer::of_section(ConsumerId::new(OWNER), reg.as_ptr(), BASE) }
+    unsafe { Consumer::of_section(ConsumerId::new(OWNER), reg.as_ptr(), BASE, 0) }
 }
 
 /// `Provider::attach` of the owner over section `reg`: 0 or the refusal.
@@ -316,11 +317,12 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
     let turn_of = |rec: (u32, Vec<u8>)| {
         let core = core();
         let mut owner = Box::new(Machines::new());
+        core.place(&mut *owner);
         assert_eq!(attach(&mut owner, &core, &section(&[rec])), OK);
         let mut value = 0;
         (0..8)
             .map(|_| {
-                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value) }.unwrap();
+                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value, 0) }.unwrap();
                 let step = next - value;
                 value = next;
                 step
@@ -340,6 +342,7 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
     let mut owner = Box::new(Machines::new());
+    core.place(&mut *owner);
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
@@ -395,6 +398,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
     let mut owner = Box::new(Machines::new());
+    core.place(&mut *owner);
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
@@ -428,6 +432,7 @@ fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothi
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
     let mut owner = Box::new(Machines::new());
+    core.place(&mut *owner);
     owner.set_first_reserved(0x10);
     // the key of the machine is a pinned type number of the run-time range
     let (kind, body) = native(0x12);
@@ -482,6 +487,7 @@ fn the_ui_pass_with_no_click_queued_runs_nothing() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut core = FakeCore::new();
     let mut owner = Box::new(Machines::new());
+    core.place(&mut *owner);
     core.set_rows_info(table());
     // no click is queued: the pass in any phase runs nothing
     Ticker::tick(&mut *owner, &core, tick_phase::LAST);
@@ -623,12 +629,13 @@ fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere
     inf[w::SPEC + 4] = 0x104;
     core.set_rows_info(inf);
     let mut owner = Box::new(Machines::new());
+    core.place(&mut *owner);
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
     ]);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
-    let strings = core::ptr::addr_of!(owner.reg().s) as u32;
+    let strings = DevAddr::of_ptr(core::ptr::addr_of!(owner.reg().s)).get();
     let state = strings..strings + core::mem::size_of_val(&owner.reg().s) as u32;
     let table = |core: &FakeCore| {
         let t = core.tables();
@@ -652,6 +659,31 @@ fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere
         ([0, 0, 0], [0, 0, 0]),
         "the vacant row of the block"
     );
+}
+
+/// A module refused on its second parameter: the first row is written when the refusal comes (`fill_rows` has no undo of its own), and the loader's `remove` after a refused attach
+/// (`attach_inner`: `remove_with`, which calls `detach` on every row) is what gives it back. Row 0 holds a good parameter, row 1 names a role with no feel data on the device.
+#[test]
+fn a_module_refused_on_its_second_parameter_leaves_no_rows_owned_after_the_detach_the_loader_makes()
+{
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = core();
+    let mut owner = Box::new(Machines::new());
+    core.place(&mut *owner);
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
+        param_with_role(1, SLOT_BASE + 1, 99),
+    ]);
+    assert_eq!(attach(&mut owner, &core, &reg), E_FORMAT);
+    assert_eq!(
+        owner.reg().params.consumers::<_, 2>(&core),
+        [OWNER, 0],
+        "the refusal itself leaves the earlier row owned: the loader's detach is what frees it"
+    );
+    Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
+    core.tables().vacate(PackageId(OWNER - 1), false);
+    assert_eq!(owner.reg().params.consumers::<_, 2>(&core), [0, 0]);
+    assert_eq!(row_words(&core, P_DYN0), [0, 0, 0]);
 }
 
 #[test]

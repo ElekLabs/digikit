@@ -1,6 +1,6 @@
 //! The stories of sdk/stories (C): the table, and the glyph lookup the stories call back into.
-use crate::canvas_c::{CCanvas, CClipCount};
 use crate::c_glyph::{CGlyph, CGlyphs};
+use crate::canvas_c::{CCanvas, CClipCount};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::OnceLock;
 
@@ -40,6 +40,7 @@ pub enum Draw {
 impl Draw {
     /// Draws the story on the page `page` in a counted box; `cut` counts what the boxes cut off.
     pub fn run(self, page: *const c_void, cut: *mut CClipCount) {
+        crate::story_clock::reset();
         // SAFETY: `page` is the C table of the canvas and `cut` a record, both alive for the call; a gallery record is static
         unsafe {
             match self {

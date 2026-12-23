@@ -37,7 +37,7 @@ export const loaderFiles = (root) => {
     for (const r of m.registry ?? []) add(r.index_table);
     add(m.system_package?.path);
   }
-  return [...files].sort();
+  return [...files].toSorted();
 };
 // Whether module `id` has a pack for `dev` (packs follow the module's ports).
 export const packsFor = (manifests, id, dev) =>
@@ -57,6 +57,9 @@ export const packOut = (dev, manifest, id = manifest.id) =>
 export const servicesOut = (dev, manifest, id = manifest.id) =>
   packOut(dev, manifest, id).replace(/\.dk[ms]$/, '.services.json');
 export const packMap = (dev, manifest) => packOut(dev, manifest).replace(/\.dk[ms]$/, '.addrmap.json');
+/** The compiler's readable names for the entries of the map, beside it (only a module with a Rust object has them; no key holds it). */
+export const packMapNames = (dev, manifest) =>
+  packMap(dev, manifest).replace(/\.addrmap\.json$/, '.addrmap.names.json');
 export const records = (root) => {
   const file = join(root, 'project.json');
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).metadata?.runtimeAcceptance ?? []) : [];
@@ -78,7 +81,7 @@ export const manifestClosure = (byId, ids) => {
     for (const required of module.manifest.requires ?? []) visit(required);
   };
   for (const id of ids) visit(id);
-  return [...files].sort();
+  return [...files].toSorted();
 };
 export const manifestArgs = (files) => files.map((file) => `--manifest ${file}`).join(' ');
 

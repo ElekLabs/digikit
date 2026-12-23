@@ -2,6 +2,7 @@
 //! and the state they fill is the owner's (`Builder`, reached through the file's cell). The calls that `patchkit gen` would write as thin wrappers cannot reach the owner, so these are
 //! written by hand (`gen_exports.rs` checks their types); the two that take a callback convert it to an address first. With no owner (before `init` made it or after `fini`) a call
 //! that opens a handle returns null, and the setters do nothing: a call outside the service's life is as one outside `init`.
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::api::{self, ParamClickFn};
 use dkrt_svc_rt::ImportCore;
 
@@ -63,7 +64,7 @@ pub unsafe extern "C" fn dk_machine_param_set_row(prm: *mut u8, row: u32) {
 pub unsafe extern "C" fn dk_machine_param_set_glyph(prm: *mut u8, glyph: *const u8) {
     crate::DK_SVC_OWNER.with(|m| {
         m.builder()
-            .param_glyph(&ImportCore, prm, glyph as usize as u32)
+            .param_glyph(&ImportCore, prm, DevAddr::of_abi_addr(glyph).get())
     });
 }
 
@@ -87,8 +88,8 @@ pub unsafe extern "C" fn dk_machine_param_on_click(
         m.builder().param_on_click(
             &ImportCore,
             prm,
-            f.map_or(0, |f| f as usize as u32),
-            arg as usize as u32,
+            f.map_or(0, |f| DevAddr::of_code(f as *const ()).get()),
+            DevAddr::of_abi_addr(arg).get(),
         )
     });
 }
@@ -106,9 +107,9 @@ pub unsafe extern "C" fn dk_machine_page_set_canvas(
             &ImportCore,
             p,
             flags,
-            draw.map_or(0, |f| f as usize as u32),
-            input.map_or(0, |f| f as usize as u32),
-            arg as usize as u32,
+            draw.map_or(0, |f| DevAddr::of_code(f as *const ()).get()),
+            input.map_or(0, |f| DevAddr::of_code(f as *const ()).get()),
+            DevAddr::of_abi_addr(arg).get(),
         )
     });
 }

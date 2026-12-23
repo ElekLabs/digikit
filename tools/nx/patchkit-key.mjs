@@ -1,7 +1,7 @@
 // Writes dist/bytes/patchkit-test-<device>.key for every device file: the cache key of a device test that runs patchkit live. A live test
 // follows what patchkit does, not the bytes of the binary: the key is one sha256 line per repository file that the patchkit build read (the
 // dependency file cargo wrote, `dist/cargo/release/patchkit.d`), without the files of the other devices and without test-only Rust, plus the
-// manifests, Cargo.lock, `.cargo/`, the files of the device itself, `rustc -vV` and the profile and rustflags environment. Paths are
+// manifests, the slice of Cargo.lock and the root manifest that patchkit's closure sees (cargo-lock-slice.mjs), `.cargo/`, the files of the device itself, `rustc -vV` and the profile and rustflags environment. Paths are
 // repository-relative, so every lane and the remote cache get the same key. Same shape as `guestKeyOf` of emud-key.mjs (the daemon test key).
 // Full keys (conformance) keep the binary. Run by `patchkit:cli` after the build (tools/nx/cargo.mjs); it fails when the
 // dependency file is missing or lists a file that is gone: build patchkit again.
@@ -22,6 +22,7 @@ import { sha256File } from './digest.mjs';
 import { walkFiles } from './tree.mjs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sliceOfFiles } from './cargo-lock-slice.mjs';
 import { releaseProfileEnv } from './cargo-profile-env.mjs';
 import { isTestSource } from './test-source.mjs';
 import { deviceShorts, filesOf, otherFiles } from './device-files.mjs';
@@ -79,14 +80,15 @@ export const repoFilesOfDepfile = (text, workspaceRoot) => {
     if (statSync(path).isDirectory()) continue;
     names.add(rel.split(sep).join('/'));
   }
-  return [...names].sort();
+  return [...names].toSorted();
 };
 
 const expand = (globs, workspaceRoot) => globs.flatMap((glob) => globSync(glob, { cwd: workspaceRoot }));
 
-// The Cargo.toml of the crate that holds each source file, the root manifest and Cargo.lock, and `.cargo/`: features and profiles are not in the dependency file.
+// The Cargo.toml of the crate that holds each source file and `.cargo/`: features are not in the dependency file. The root manifest and Cargo.lock enter as
+// their slice for patchkit (`# cargo-lock-slice` below), not as files.
 const buildFiles = (sources, workspaceRoot) => {
-  const files = new Set(['Cargo.toml', 'Cargo.lock']);
+  const files = new Set();
   for (const source of sources) {
     for (let dir = dirname(source); dir !== '.'; dir = dirname(dir))
       if (existsSync(join(workspaceRoot, dir, 'Cargo.toml'))) {
@@ -109,6 +111,7 @@ export const patchkitKeys = ({ depText, workspaceRoot = root, facts }) => {
   // The cfg(test) guard of tools/nx/test-source.mjs (a host test) proves that the exclusion is honest.
   const sources = read.filter((name) => !isTestSource(name));
   const keys = new Map();
+  const slice = sliceOfFiles(sources, workspaceRoot); // the lock entries and root manifest fields that the crates the build read see
   for (const device of deviceShorts(workspaceRoot)) {
     const others = new Set(expand(otherFiles(device, workspaceRoot), workspaceRoot));
     const names = new Set([
@@ -123,7 +126,8 @@ export const patchkitKeys = ({ depText, workspaceRoot = root, facts }) => {
         `# rustc ${facts.rustc.trim().replace(/\n/g, '; ')}`,
         `# profile ${facts.profileEnv}`,
         `# rustflags ${facts.rustflags}`,
-        ...[...names].sort().map((name) => `${sha256File(join(workspaceRoot, name))}  ${name}`),
+        `# cargo-lock-slice ${slice}`,
+        ...[...names].toSorted().map((name) => `${sha256File(join(workspaceRoot, name))}  ${name}`),
       ].join('\n') + '\n',
     );
   }

@@ -4,7 +4,8 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
+import { seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
@@ -38,7 +39,6 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
       const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack });
@@ -100,7 +100,7 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       // TUNE is on the page once: SHOT's pitch parameter is mapped onto the stock TUNE knob (position tune_slot), not shown beside it. The stock knob's word is the
       // pitch the peer folds into the note, and a turn of it moves the knob the page draws (device data decides the position, never the device name).
       const tuneGlyph = glyphById(glyphSet(), 'widget/tune');
-      const tunePosition = profile.adapter!.peer_audio!.tune_slot!;
+      const tunePosition = profile.adapter!.peer_audio!.tune_slot;
       const tuneEnc = `ENC ${'ABCDEFGH'[tunePosition]}`;
       const tuneOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, tunePosition)) >> 8;
       const places = (screen: boolean[][]) => new Set(found(screen, tuneGlyph).map((h) => `${h.x},${h.y}`)).size;

@@ -4,13 +4,10 @@
 //
 // A service file names the firmware by imports and hooks and holds none of its bytes; the runtime resolves them from the port file whose FW item equals the device's fw_id
 // (docs/plans/port-file.md). A service that names the firmware has a hard need of `port`, which is met by a port file of the workbench, never by a service.
-import { fmtVersion } from '@digi/dk-session';
+import { PROVIDER_MAX, fmtVersion } from '@digi/dk-session';
 import { SERVICE_NAMES } from '../gen_resources.ts';
 import type { Needs } from './fit.ts';
 import { ROLE_MODULE, ROLE_PORT, ROLE_SERVICE, type HeaderReader } from './header-reader.ts';
-
-/** The most services one install set may hold. */
-export const PROVIDER_MAX = 8;
 
 /** The name a port file provides: the hard need of `port` is met by a port file (a provider, not a service). */
 export const PORT_NAME = 'port';
@@ -126,7 +123,7 @@ export function readNeeds(reader: HeaderReader, bytes: Uint8Array): Need[] {
  */
 export function tableProblem(reader: HeaderReader, bytes: Uint8Array): string | null {
   const h = reader.header(bytes);
-  return h && h.role === ROLE_MODULE && !h.table ? (h.tableError ?? 'no header table') : null;
+  return h?.role === ROLE_MODULE && !h.table ? (h.tableError ?? 'no header table') : null;
 }
 
 /** The first PROVIDES item of a file (hash, version); null when there is none. */

@@ -1,8 +1,8 @@
 use super::*;
 use crate::memory::fake_source::{FakeSource, Ram};
 use crate::memory::guarded_block::{BASE_OFFSET, GUARD, LEN_OFFSET};
-use core::mem::offset_of;
 use crate::test_lock::LOCK;
+use core::mem::offset_of;
 use dkrt_abi::mem::write32;
 use std::sync::MutexGuard;
 
@@ -25,8 +25,14 @@ fn ram() -> Ram {
 /// The arena's span at the start of `ram`, the package's `need` (rounded) after it: what a heap would give for each claim.
 fn spans(ram: &Ram, package: u32) -> FakeSource {
     FakeSource::giving_in_turn(std::vec![
-        Some(Span { base: ram.base, len: ARENA_SPAN }),
-        Some(Span { base: ram.base.add(ARENA_SPAN), len: GuardedBlock::span(package) }),
+        Some(Span {
+            base: ram.base,
+            len: ARENA_SPAN
+        }),
+        Some(Span {
+            base: ram.base.add(ARENA_SPAN),
+            len: GuardedBlock::span(package)
+        }),
     ])
 }
 
@@ -45,10 +51,18 @@ fn the_arena_is_claimed_at_the_boot_alone_from_its_span_with_guards() {
     ram.with(|| unsafe {
         let mut memory = RuntimeMemory::new(spans(&ram, 1008));
         memory.claim_arena().expect("the arena block");
-        assert_eq!(memory.source.asked, [ARENA_SPAN], "one request: the arena and its guards");
+        assert_eq!(
+            memory.source.asked,
+            [ARENA_SPAN],
+            "one request: the arena and its guards"
+        );
         let (arena, len) = memory.arena();
         assert_eq!((arena.get(), len as usize), (BASE + GUARD, ARENA_BYTES));
-        assert_eq!(memory.package(), (DevAddr::NULL, 0), "the package block waits for the package's need");
+        assert_eq!(
+            memory.package(),
+            (DevAddr::NULL, 0),
+            "the package block waits for the package's need"
+        );
         assert!(memory.package_block().is_none());
         assert_eq!(memory.check_guards(), Ok(()));
     });
@@ -82,8 +96,15 @@ fn the_package_block_is_sized_from_the_need_rounded_to_16_and_lies_between_its_o
         let mut memory = RuntimeMemory::new(spans(&ram, 1008));
         memory.claim_arena().unwrap();
         let block = *memory.claim_package(1000).expect("the package block");
-        assert_eq!(memory.source.asked, [ARENA_SPAN, GuardedBlock::span(1008)], "the need rounded up to 16, with its guards");
-        assert_eq!((block.base().get(), block.len()), (BASE + ARENA_SPAN + GUARD, 1008));
+        assert_eq!(
+            memory.source.asked,
+            [ARENA_SPAN, GuardedBlock::span(1008)],
+            "the need rounded up to 16, with its guards"
+        );
+        assert_eq!(
+            (block.base().get(), block.len()),
+            (BASE + ARENA_SPAN + GUARD, 1008)
+        );
         assert_eq!(memory.package_block().copied(), Some(block));
         assert_eq!(memory.check_guards(), Ok(()));
     });
@@ -101,7 +122,10 @@ fn the_claims_name_their_block_to_the_source() {
         assert_eq!(memory.source.asked_for, [Block::Arena, Block::Package]);
         // a package block is never claimed beside a missing arena, and the source is not asked
         let mut none = RuntimeMemory::new(FakeSource::spanning(ram.base, Some(ARENA_SPAN)));
-        assert_eq!(none.claim_package(16).map(|b| b.len()), Err(MemoryRefusal::NoArena));
+        assert_eq!(
+            none.claim_package(16).map(|b| b.len()),
+            Err(MemoryRefusal::NoArena)
+        );
         assert!(none.source.asked.is_empty());
     });
 }
@@ -114,13 +138,27 @@ fn the_package_length_is_published_by_its_claim_alone_and_a_refusal_publishes_no
         crate::boot::info().package_block_bytes = 0;
         let mut memory = RuntimeMemory::new(spans(&ram, 1008));
         memory.claim_arena().unwrap();
-        assert_eq!(published(), 0, "the arena's claim does not set the package length");
+        assert_eq!(
+            published(),
+            0,
+            "the arena's claim does not set the package length"
+        );
         memory.claim_package(1000).unwrap();
-        assert_eq!(published(), 1008, "the boot info holds the length the cell holds");
+        assert_eq!(
+            published(),
+            1008,
+            "the boot info holds the length the cell holds"
+        );
         assert_eq!(published(), memory.package().1);
         memory.release(FakeSource::giving(None));
         assert_eq!(published(), 0, "a memory given back has no package");
-        let mut refused = RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![Some(Span { base: ram.base, len: ARENA_SPAN }), None]));
+        let mut refused = RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![
+            Some(Span {
+                base: ram.base,
+                len: ARENA_SPAN
+            }),
+            None
+        ]));
         refused.claim_arena().unwrap();
         assert!(refused.claim_package(1000).is_err());
         assert_eq!(published(), 0);
@@ -134,8 +172,14 @@ fn a_source_that_gives_a_longer_span_gives_a_longer_block() {
     let ram = ram();
     ram.with(|| unsafe {
         let mut memory = RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![
-            Some(Span { base: ram.base, len: ARENA_SPAN }),
-            Some(Span { base: ram.base.add(ARENA_SPAN), len: GuardedBlock::span(4096) }),
+            Some(Span {
+                base: ram.base,
+                len: ARENA_SPAN
+            }),
+            Some(Span {
+                base: ram.base.add(ARENA_SPAN),
+                len: GuardedBlock::span(4096)
+            }),
         ]));
         memory.claim_arena().unwrap();
         assert_eq!(memory.claim_package(100).map(|b| b.len()), Ok(4096));
@@ -147,18 +191,47 @@ fn a_refused_package_claim_leaves_the_package_block_empty_and_the_arena_whole() 
     let _lock = lock();
     let ram = ram();
     ram.with(|| unsafe {
-        let arena = Some(Span { base: ram.base, len: ARENA_SPAN });
+        let arena = Some(Span {
+            base: ram.base,
+            len: ARENA_SPAN,
+        });
         let after = ram.base.add(ARENA_SPAN);
         for (name, answer, refusal) in [
             ("none", None, MemoryRefusal::NoBlock),
-            ("short", Some(Span { base: after, len: 64 }), MemoryRefusal::UnfitBlock),
-            ("null", Some(Span { base: DevAddr::NULL, len: 1 << 16 }), MemoryRefusal::UnfitBlock),
-            ("misaligned", Some(Span { base: after.add(8), len: 1 << 16 }), MemoryRefusal::UnfitBlock),
+            (
+                "short",
+                Some(Span {
+                    base: after,
+                    len: 64,
+                }),
+                MemoryRefusal::UnfitBlock,
+            ),
+            (
+                "null",
+                Some(Span {
+                    base: DevAddr::NULL,
+                    len: 1 << 16,
+                }),
+                MemoryRefusal::UnfitBlock,
+            ),
+            (
+                "misaligned",
+                Some(Span {
+                    base: after.add(8),
+                    len: 1 << 16,
+                }),
+                MemoryRefusal::UnfitBlock,
+            ),
         ] {
-            let mut memory = RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![arena, answer]));
+            let mut memory =
+                RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![arena, answer]));
             memory.claim_arena().unwrap();
             let kept = memory.arena();
-            assert_eq!(memory.claim_package(4096).map(|b| b.len()), Err(refusal), "{name}");
+            assert_eq!(
+                memory.claim_package(4096).map(|b| b.len()),
+                Err(refusal),
+                "{name}"
+            );
             assert_eq!(memory.package(), (DevAddr::NULL, 0), "{name}");
             assert_eq!(memory.arena(), kept, "{name}");
             assert_eq!(memory.check_guards(), Ok(()), "{name}");
@@ -172,19 +245,43 @@ fn a_source_with_no_arena_block_or_an_unfit_one_leaves_the_arena_empty_and_may_b
     let ram = ram();
     for (name, block) in [
         ("none", None),
-        ("short", Some(Span { base: ram.base, len: ARENA_SPAN - 16 })),
-        ("null", Some(Span { base: DevAddr::NULL, len: ARENA_SPAN })),
-        ("misaligned", Some(Span { base: ram.base.add(8), len: ARENA_SPAN })),
+        (
+            "short",
+            Some(Span {
+                base: ram.base,
+                len: ARENA_SPAN - 16,
+            }),
+        ),
+        (
+            "null",
+            Some(Span {
+                base: DevAddr::NULL,
+                len: ARENA_SPAN,
+            }),
+        ),
+        (
+            "misaligned",
+            Some(Span {
+                base: ram.base.add(8),
+                len: ARENA_SPAN,
+            }),
+        ),
     ] {
         let mut memory = RuntimeMemory::new(FakeSource::giving(block));
         assert!(unsafe { memory.claim_arena() }.is_err(), "{name}");
         assert_eq!(memory.arena(), (DevAddr::NULL, 0), "{name}");
-        assert!(memory.source.asked.iter().all(|n| *n > 0), "a request is never for 0 bytes");
+        assert!(
+            memory.source.asked.iter().all(|n| *n > 0),
+            "a request is never for 0 bytes"
+        );
     }
     // nothing was kept, so a source that has the block is asked again
     let mut memory = RuntimeMemory::new(FakeSource::giving(None));
     assert!(unsafe { memory.claim_arena() }.is_err());
-    memory.choose_source(FakeSource::giving(Some(Span { base: ram.base, len: ARENA_SPAN })));
+    memory.choose_source(FakeSource::giving(Some(Span {
+        base: ram.base,
+        len: ARENA_SPAN,
+    })));
     ram.with(|| assert_eq!(unsafe { memory.claim_arena() }, Ok(())));
 }
 
@@ -197,8 +294,15 @@ fn each_block_is_claimed_once_and_a_second_claim_does_not_ask_the_source() {
         let (arena, package) = (memory.arena(), memory.package());
         let asked = memory.source.asked.len();
         assert_eq!(memory.claim_arena(), Err(MemoryRefusal::AlreadyClaimed));
-        assert_eq!(memory.claim_package(16).map(|b| b.len()), Err(MemoryRefusal::AlreadyClaimed));
-        assert_eq!(memory.source.asked.len(), asked, "the source is not asked again");
+        assert_eq!(
+            memory.claim_package(16).map(|b| b.len()),
+            Err(MemoryRefusal::AlreadyClaimed)
+        );
+        assert_eq!(
+            memory.source.asked.len(),
+            asked,
+            "the source is not asked again"
+        );
         assert_eq!((memory.arena(), memory.package()), (arena, package));
         // the source of a claimed memory stays
         memory.choose_source(FakeSource::giving(None));
@@ -215,16 +319,27 @@ fn a_write_past_either_end_of_either_block_is_named_by_the_guard_check() {
         // (the device address of the stray word, what the check names)
         let cases = [
             (BASE + GUARD - 4, MemoryRefusal::ArenaUnderrun),
-            (BASE + GUARD + ARENA_BYTES as u32, MemoryRefusal::ArenaOverrun),
+            (
+                BASE + GUARD + ARENA_BYTES as u32,
+                MemoryRefusal::ArenaOverrun,
+            ),
             (package - 4, MemoryRefusal::PackageUnderrun),
             (package + 1008, MemoryRefusal::PackageOverrun),
         ];
         for (stray, named) in cases {
             let mut memory = claimed(&ram);
-            assert_eq!(memory.check_guards(), Ok(()), "{named:?}: whole after the claim");
+            assert_eq!(
+                memory.check_guards(),
+                Ok(()),
+                "{named:?}: whole after the claim"
+            );
             write32(DevAddr::new(stray), 0x1234_5678);
             assert_eq!(memory.check_guards(), Err(named));
-            assert_eq!(memory.broken(), named.code(), "the cell keeps what was found first");
+            assert_eq!(
+                memory.broken(),
+                named.code(),
+                "the cell keeps what was found first"
+            );
         }
     });
 }
@@ -237,14 +352,25 @@ fn a_failed_guard_check_moves_the_memory_to_damaged_and_it_stays_there() {
         let mut memory = claimed(&ram);
         assert_eq!(memory.state(), MemoryState::Sound, "sound after the claim");
         memory.check_guards().unwrap();
-        assert_eq!(memory.state(), MemoryState::Sound, "an intact check changes nothing");
+        assert_eq!(
+            memory.state(),
+            MemoryState::Sound,
+            "an intact check changes nothing"
+        );
         write32(DevAddr::new(BASE + GUARD + ARENA_BYTES as u32), 0x1234_5678);
         assert!(memory.check_guards().is_err());
-        assert_eq!(memory.state(), MemoryState::Damaged(MemoryRefusal::ArenaOverrun.code()));
+        assert_eq!(
+            memory.state(),
+            MemoryState::Damaged(MemoryRefusal::ArenaOverrun.code())
+        );
         // the guard written whole again does not heal it: only a restart clears the state
         memory.arena.seal();
         assert_eq!(memory.check_guards(), Ok(()));
-        assert_eq!(memory.state(), MemoryState::Damaged(MemoryRefusal::ArenaOverrun.code()), "the first broken guard is kept");
+        assert_eq!(
+            memory.state(),
+            MemoryState::Damaged(MemoryRefusal::ArenaOverrun.code()),
+            "the first broken guard is kept"
+        );
     });
 }
 
@@ -267,9 +393,18 @@ const RELAY_BYTES: u32 = 512;
 /// A memory with the arena, a package block and the relay pool claimed (a pool of 512 bytes).
 unsafe fn claimed_with_relay(ram: &Ram) -> RuntimeMemory<FakeSource> {
     let mut memory = RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![
-        Some(Span { base: ram.base, len: ARENA_SPAN }),
-        Some(Span { base: ram.base.add(ARENA_SPAN), len: GuardedBlock::span(1008) }),
-        Some(Span { base: ram.base.add(ARENA_SPAN + GuardedBlock::span(1008)), len: GuardedBlock::span(RELAY_BYTES) }),
+        Some(Span {
+            base: ram.base,
+            len: ARENA_SPAN
+        }),
+        Some(Span {
+            base: ram.base.add(ARENA_SPAN),
+            len: GuardedBlock::span(1008)
+        }),
+        Some(Span {
+            base: ram.base.add(ARENA_SPAN + GuardedBlock::span(1008)),
+            len: GuardedBlock::span(RELAY_BYTES)
+        }),
     ]));
     memory.claim_arena().expect("the arena");
     memory.claim_package(1000).expect("the package block");
@@ -283,18 +418,43 @@ fn the_relay_pool_is_claimed_after_the_arena_between_its_own_guards_and_once() {
     let ram = ram();
     ram.with(|| unsafe {
         let mut memory = claimed_with_relay(&ram);
-        assert_eq!(memory.source.asked_for, [Block::Arena, Block::Package, Block::Relay]);
-        assert_eq!(memory.relay(), (DevAddr::new(BASE + ARENA_SPAN + GuardedBlock::span(1008) + GUARD), RELAY_BYTES));
+        assert_eq!(
+            memory.source.asked_for,
+            [Block::Arena, Block::Package, Block::Relay]
+        );
+        assert_eq!(
+            memory.relay(),
+            (
+                DevAddr::new(BASE + ARENA_SPAN + GuardedBlock::span(1008) + GUARD),
+                RELAY_BYTES
+            )
+        );
         assert_eq!(memory.check_guards(), Ok(()));
         let asked = memory.source.asked.len();
-        assert_eq!(memory.claim_relay(RELAY_BYTES), Err(MemoryRefusal::AlreadyClaimed));
-        assert_eq!(memory.source.asked.len(), asked, "the source is not asked again");
+        assert_eq!(
+            memory.claim_relay(RELAY_BYTES),
+            Err(MemoryRefusal::AlreadyClaimed)
+        );
+        assert_eq!(
+            memory.source.asked.len(),
+            asked,
+            "the source is not asked again"
+        );
         // no pool beside a missing arena, and a refused claim leaves the pool empty and the rest whole
         let mut none = RuntimeMemory::new(FakeSource::giving(None));
         assert_eq!(none.claim_relay(RELAY_BYTES), Err(MemoryRefusal::NoArena));
-        let mut refused = RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![Some(Span { base: ram.base, len: ARENA_SPAN }), None]));
+        let mut refused = RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![
+            Some(Span {
+                base: ram.base,
+                len: ARENA_SPAN
+            }),
+            None
+        ]));
         refused.claim_arena().unwrap();
-        assert_eq!(refused.claim_relay(RELAY_BYTES), Err(MemoryRefusal::NoBlock));
+        assert_eq!(
+            refused.claim_relay(RELAY_BYTES),
+            Err(MemoryRefusal::NoBlock)
+        );
         assert_eq!(refused.relay(), (DevAddr::NULL, 0));
         assert_eq!(refused.check_guards(), Ok(()));
     });
@@ -316,7 +476,10 @@ fn a_write_past_either_end_of_the_relay_pool_is_named_by_the_guard_check() {
     let ram = ram();
     ram.with(|| unsafe {
         let pool = BASE + ARENA_SPAN + GuardedBlock::span(1008) + GUARD;
-        for (stray, named) in [(pool - 4, MemoryRefusal::RelayUnderrun), (pool + RELAY_BYTES, MemoryRefusal::RelayOverrun)] {
+        for (stray, named) in [
+            (pool - 4, MemoryRefusal::RelayUnderrun),
+            (pool + RELAY_BYTES, MemoryRefusal::RelayOverrun),
+        ] {
             let mut memory = claimed_with_relay(&ram);
             write32(DevAddr::new(stray), 0x1234_5678);
             assert_eq!(memory.check_guards(), Err(named));
@@ -334,7 +497,9 @@ fn a_write_past_either_end_of_the_relay_pool_is_named_by_the_guard_check() {
 #[test]
 fn the_cell_and_the_guard_lie_where_the_shared_layout_says() {
     let _lock = lock();
-    let layout: toml::Table = include_str!("../../../../../memory.toml").parse().expect("memory.toml parses");
+    let layout: toml::Table = include_str!("../../../../../memory.toml")
+        .parse()
+        .expect("memory.toml parses");
     let word = |v: &toml::Value| v.as_integer().expect("an integer") as usize;
     let cell = layout["cell"].as_table().expect("a [cell] table");
     assert_eq!(GUARD as usize, word(&layout["guard_bytes"]));
@@ -353,5 +518,43 @@ fn the_cell_and_the_guard_lie_where_the_shared_layout_says() {
     for (found, name) in offsets {
         assert_eq!(found, word(&cell[name]), "{name}");
     }
-    assert!(offset_of!(Memory, source) >= word(&cell["bytes"]), "the source lies after the cell's words");
+    assert!(
+        offset_of!(Memory, source) >= word(&cell["bytes"]),
+        "the source lies after the cell's words"
+    );
+}
+
+/// The firmware's operator new zeroes what it gives from the arena's claim on, and a claim that took no block leaves the memory as stock (finding 218).
+#[test]
+fn zeroed_allocations_are_switched_on_by_a_claim_that_takes_a_block_and_not_by_one_that_does_not() {
+    let _lock = lock();
+    let ram = ram();
+    ram.with(|| unsafe {
+        let mut refused = RuntimeMemory::new(FakeSource::giving(None));
+        assert!(!refused.zeroes_allocations(), "stock before the claim");
+        assert_eq!(refused.claim_arena(), Err(MemoryRefusal::NoBlock));
+        assert!(
+            !refused.zeroes_allocations(),
+            "a refused claim leaves the memory stock"
+        );
+        let mut memory = RuntimeMemory::new(spans(&ram, 1008));
+        memory.claim_arena().expect("the arena");
+        assert!(memory.zeroes_allocations());
+    });
+}
+
+/// The largest request to zero comes from the heap the source claims from; a source that does not know its heap has no limit, which the boot reports.
+#[test]
+fn the_arena_claim_takes_the_zeroing_limit_from_the_heap_of_its_source() {
+    let _lock = lock();
+    let ram = ram();
+    ram.with(|| unsafe {
+        let mut sized = RuntimeMemory::new(spans(&ram, 1008).of_heap(0x100_0000));
+        sized.claim_arena().expect("the arena");
+        assert_eq!(sized.zeroes_up_to(), 0x40_0000);
+        assert!(!sized.zeroes_every_size());
+        let mut unsized_heap = RuntimeMemory::new(spans(&ram, 1008));
+        unsized_heap.claim_arena().expect("the arena");
+        assert!(unsized_heap.zeroes_every_size());
+    });
 }

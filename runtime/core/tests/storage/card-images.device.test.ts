@@ -41,7 +41,7 @@ import { byte, DELAY_MS, MODULE, ROUTE, settingsCase } from '../settings/setting
  * refusals, blank claim, foreign, too small, torn claim, cut claim), `store_tests.rs` (foreign refuses store writes, ours without headers, blank header
  * pair rule, a flipped byte: E_SHA and VERIFY, a version 3 store is empty and the first upload makes version 4, cut sweeps), `settings_tests.rs` (a store
  * that overlaps the settings area), the loader's tests (E_SHA ends a module's load), `dktransfer.test.ts` and `default-modules.test.ts`;
- * `patchkit store dump` decoding is the unit tests of `storedump.rs`. These cases keep what the booted image shows: the core-only boot cause, the boot
+ * `patchkit-tools store dump` decoding is the unit tests of `storedump.rs`. These cases keep what the booted image shows: the core-only boot cause, the boot
  * counter record, the USB replies, the log events, the card writes seen from the emulated card, the refusal to load a module whose card bytes changed, a
  * version 3 card taking its first upload, and an older header B repaired on an upload.
  * Was card-safety (Python `run_card`, `run_card_small`, `run_card_torn`: 6a5bb1ed:tests/digikit/scenarios/card-safety.toml, card-small.toml,
@@ -411,9 +411,9 @@ for (const device of DEVICES) {
       const cap = await usb((dk) => dk.capacity());
       expect(needPool(cap, 'core.settings').limit).toBe(8192);
       expect(
-        (await usb((dk) => dk.list())).map((e) => e.path).sort(),
+        (await usb((dk) => dk.list())).map((e) => e.path).toSorted(),
         'the store reports its file and the package',
-      ).toEqual([mod.name, SYSTEM_PACKAGE_STORE_PATH].sort());
+      ).toEqual([mod.name, SYSTEM_PACKAGE_STORE_PATH].toSorted());
       await settingsMailbox(session, kit.plan).put(ROUTE, byte(1));
       await rt.ui.wait({ ms: DELAY_MS + 500, why: SETTLE });
       expect(
@@ -427,13 +427,13 @@ for (const device of DEVICES) {
           Uint8Array.from({ length: 768 }, (_, i) => i & 255),
         ),
       );
-      const after = await kit.after('oldcard', session.cardPath!);
+      const after = await kit.after('oldcard', session.cardPath);
       const hb = sectorOf(after, headerB);
       const ha = sectorOf(after, first);
       expect(hb.subarray(0, 4).toString(), 'header B at the new place').toBe('DKST');
       expect(hb.subarray(24, 28).equals(ha.subarray(24, 28)), 'a header of the same seq as A').toBe(true);
-      expect((await usb((dk) => dk.list())).map((e) => e.path).sort(), 'the store lists both files and the package').toEqual(
-        [mod.name, 't.bin', SYSTEM_PACKAGE_STORE_PATH].sort(),
+      expect((await usb((dk) => dk.list())).map((e) => e.path).toSorted(), 'the store lists both files and the package').toEqual(
+        [mod.name, 't.bin', SYSTEM_PACKAGE_STORE_PATH].toSorted(),
       );
       kit.allowStoreWrites(await written());
     });

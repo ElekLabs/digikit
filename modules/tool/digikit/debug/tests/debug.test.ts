@@ -101,7 +101,7 @@ describe('commands', () => {
 
 describe('profile', () => {
   // the module records of the generated header the module is built with (`DK_REC_CEIL`, `[limits.max] modules`), the service phases and the polls
-  const REC_CEIL = Number(/#define DK_REC_CEIL (\d+)/.exec(fs.readFileSync('sdk/include/dk/gen/limits.h', 'utf8'))![1]);
+  const REC_CEIL = Number(/#define DK_REC_CEIL (\d+)/.exec(fs.readFileSync('sdk/include/dk/shared/limits.h', 'utf8'))![1]);
   const ROWS = REC_CEIL + 3 + 4;
   const PER_PAGE = 54; // rows in one reply: (REPLY_MAX - 3) / 16 of debug.c
   const PHASE = 0x100;
@@ -511,8 +511,8 @@ describe('log', () => {
       'cmd 34', // no op
       'cmd 34 02', // the old debug switch is gone
       'cmd 34 01ff' + 'ff'.repeat(8), // level above 4
-      'cmd 34 0102' + '05' + 'ff'.repeat(7), // a module level above 4
-      'cmd 34 01' + '02', // too short
+      'cmd 34 010205' + 'ff'.repeat(7), // a module level above 4
+      'cmd 34 0102', // too short
       'cmd 34 00',
     ]);
     expect(codes(out.slice(2, 7))).toEqual(['-50', '-60', '-60', '-60', '-50']);
@@ -534,7 +534,7 @@ describe('log', () => {
 describe('peek', () => {
   test('reads inside the ranges only', () => {
     const out = run(['peekmem 10', 'cmd 33 000010000004', 'cmd 33 0000103c0004', 'cmd 33 0000103d0004', 'cmd 33 00000fff0001']);
-    expect(out[2]!.split(/\s+/).slice(1)).toEqual(['10', '000010000004' + '0a0b0c0d']);
+    expect(out[2]!.split(/\s+/).slice(1)).toEqual(['10', '0000100000040a0b0c0d']);
     expect(out[3]!.split(/\s+/)[2]!.slice(12)).toBe('46474849'); // bytes 60 to 63: the end of the range
     expect(out[4]!.startsWith('reply -63')).toBe(true); // one byte past the end
     expect(out[5]!.startsWith('reply -63')).toBe(true); // one byte below

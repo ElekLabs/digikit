@@ -5,6 +5,7 @@ import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
+import { moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
 import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { decodeSettings, settingsMap, settingsRecord } from '@digi/regression/runtime/project-kit.ts';
@@ -75,30 +76,23 @@ cardRigs('track manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => (
     const events = first.events;
     let rt: TestRuntime = first.rt;
     let fw = firmware(rt, h.device);
-    const viewOpened = (flags: number) => events.next('VIEW_OPENED', (e) => (e.args[1]! | 0) === flags);
 
     // SETTINGS > TRACK MANAGER: the module's row is the last one; the screen is a full-screen view of the module
-    const main = await fw.top();
-    await rt.ui.tap('SETTINGS', { until: DRAINED });
-    await pollUntil(rt.clock, fw.top, (v) => v !== undefined && v.view !== main?.view, { ...WITHIN, message: 'SETTINGS did not open' });
-    const rows = await fw.topMenuItems();
-    for (let i = 0; i < rows - 1; i++) await rt.ui.tap('DOWN', { until: DRAINED });
-    await rt.ui.tap('YES', { until: DRAINED });
-    await viewOpened(0);
+    await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
+    await moveCursor(rt, (await fw.topMenuItems()) - 1);
+    await events.tap(rt.ui, 'YES', 'VIEW_OPENED', (e) => (e.args[1]! | 0) === 0);
     const manager = await fw.top();
     expect(manager?.opaque, 'the manager screen is full screen').not.toBe(0);
 
     // TRIG 10 selects track 10; YES opens the naming screen (pushed after the release of YES)
     await rt.ui.tap('TRIG 10', { until: DRAINED });
-    await rt.ui.tap('YES', { until: DRAINED });
-    await events.next('TEXT_INPUT_OPENED');
+    await events.tap(rt.ui, 'YES', 'TEXT_INPUT_OPENED');
 
     // UP edits the character under the cursor; YES saves and closes the naming screen
     await rt.ui.tap('UP', { until: DRAINED });
-    await rt.ui.tap('YES', { until: DRAINED });
-    await events.next('TEXT_INPUT_DONE');
+    await events.tap(rt.ui, 'YES', 'TEXT_INPUT_DONE');
     await pollUntil(rt.clock, fw.top, (v) => v?.view === manager?.view, { ...WITHIN, message: 'the manager screen is not the top view again' });
-    const saved = await names(h, rt, (n) => n !== null && n.some((x) => x !== ''), 'the settings record holds the name');
+    const saved = await names(h, rt, (n) => n?.some((x) => x !== '') === true, 'the settings record holds the name');
     expect(saved!.length, 'one entry for each track').toBe(16);
     expect(saved!.map((x, i) => (x === '' ? -1 : i)).filter((i) => i >= 0), 'only track 10 has a name').toEqual([9]);
     expect(saved![9]!.length, 'the edit gave a name').toBeGreaterThan(0);

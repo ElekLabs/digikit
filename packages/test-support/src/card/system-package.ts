@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { repoRoot } from '../index.ts';
+import { repoRoot } from '../firmware-inputs.ts';
 import {
   installSystemPackage as installPackage,
   systemPackagePath,
@@ -15,14 +15,14 @@ import type { Files } from './card-store.ts';
  */
 
 /** The package artifact. */
-export const systemPackageFile = (): string => systemPackagePath(repoRoot());
+export const systemPackageFile = (root: string = repoRoot()): string => systemPackagePath(root);
 
 /** The store path stage 1 reads (`PACKAGE_PATH`, runtime/core/src/rs/src/stage1.rs): relative to the store root, which is the folder `digikit/` of the card. */
 export const SYSTEM_PACKAGE_STORE_PATH = SYSTEM_PACKAGE_PATH;
 
 /** Copy the package to its store path in `seed` (the card's `digikit/` folder holds the store). */
-export function installSystemPackage(seed: string): void {
-  installPackage(seed, systemPackageFile());
+export function installSystemPackage(seed: string, root: string = repoRoot()): void {
+  installPackage(seed, systemPackageFile(root));
 }
 
 /** The system package as a store file of a card that carries it: a test's expected listing starts from this. */

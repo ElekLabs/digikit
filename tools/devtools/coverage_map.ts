@@ -5,7 +5,7 @@
 //
 //   node tools/devtools/coverage_map.ts [DIR...] [--out DIR]
 //
-// DIR: where the raw files are (default `dist/coverage`, where an Nx run puts them). --out: default `out/coverage-map/<worktree name>` (tools/nx/tia/map-files.mjs: `out/` is shared by the lanes, so each keeps its own map). The map is updated per test:
+// DIR: where the raw files are (default `dist/coverage`, where an Nx run puts them). --out: default `out/coverage-map/<worktree name>` (tools/nx/tia/map-files.ts: `out/` is shared by the lanes, so each keeps its own map). The map is updated per test:
 // a test this run recorded gets its entry replaced, a test it did not (a failed or partial gate, a cached task that holds no coverage) keeps the
 // entry it had, and an entry is dropped only when its test file no longer exists in the repository. The code of the first boot and init is in a map
 // only when the test's load missed the snapshot (`start_used: cold`); a restored start records what runs after it.
@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mapDir } from '../nx/tia/map-files.mjs';
+import { mapDir } from '../nx/tia/map-files.ts';
 import { CliArgs } from './coverage/cli-args.ts';
 import { deviceLines } from './coverage/device-lines.ts';
 import { ensureLineTables } from './coverage/line-tables.ts';
@@ -119,9 +119,9 @@ if (stems.size && fs.existsSync(out))
 let written = 0;
 for (const [id, t] of tests) {
   const files: Record<string, { sha256: string; lines: number[] }> = {};
-  for (const [file, lines] of [...t.lines].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [file, lines] of [...t.lines].toSorted(([a], [b]) => a.localeCompare(b))) {
     const sha256 = hashOf(file);
-    if (sha256 && lines.size) files[file] = { sha256, lines: [...lines].sort((a, b) => a - b) };
+    if (sha256 && lines.size) files[file] = { sha256, lines: [...lines].toSorted((a, b) => a - b) };
   }
   const target = path.join(out, `${id}.json`);
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -131,7 +131,7 @@ for (const [id, t] of tests) {
       test: t.test,
       device: t.device,
       commit,
-      ...(t.incomplete.size ? { incomplete: [...t.incomplete].sort() } : {}),
+      ...(t.incomplete.size ? { incomplete: [...t.incomplete].toSorted() } : {}),
       files,
     }),
   );

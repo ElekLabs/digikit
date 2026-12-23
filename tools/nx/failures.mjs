@@ -3,9 +3,8 @@
 //   node tools/nx/failures.mjs <log file | project:target> [--lines N]
 // A log file is a launcher run log (out/runs/nx/*.log), an Nx terminal output (.nx/cache/terminalOutputs/*)
 // or any tool output. `project:target` reads the newest launcher run log that has a failed section for it.
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const BLOCK_LINES = 30;
@@ -233,7 +232,7 @@ function logFor(id, dir = 'out/runs/nx') {
   const files = readdirSync(dir)
     .filter((f) => f.endsWith('.log'))
     .map((f) => join(dir, f))
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    .toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
   return files.find((f) => parseNxLog(readFileSync(f, 'utf8')).some((t) => t.id === id && !t.ok));
 }
 

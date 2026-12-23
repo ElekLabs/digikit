@@ -197,7 +197,8 @@ fn removed_function_and_extern_are_reported() {
 fn runtime_object() -> Dko {
     let p =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../runtime/core/build/runtime.dko.json");
-    Dko::parse(&patchkit::dko::read_object(&p).unwrap()).unwrap()
+    let keys = patchkit::build::object_keys::BuildKeys::new();
+    Dko::parse(&patchkit::dko::read_object_with(&p, &keys).unwrap()).unwrap()
 }
 
 #[test]

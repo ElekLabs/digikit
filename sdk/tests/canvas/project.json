@@ -23,7 +23,7 @@
         "{workspaceRoot}/services/machines/src/native_page/canvas/**/*",
         "{workspaceRoot}/packages/dkstories/src/canvas_c.rs",
         "{workspaceRoot}/packages/dkstories/src/canvas_c/**/*",
-        "{workspaceRoot}/Cargo.lock",
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project sdk/tests/canvas" },
         "{workspaceRoot}/tools/nx/rust-env.mjs"
       ],
       "outputs": [],

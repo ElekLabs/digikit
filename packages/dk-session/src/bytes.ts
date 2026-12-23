@@ -20,3 +20,6 @@ export const hexOf = (b: ArrayLike<number>): string => Array.from(b, (x) => x.to
 
 /** The bytes of a hex string of whole bytes. */
 export const bytesOfHex = (h: string): Uint8Array => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
+
+/** The big-endian 32-bit unsigned number at `at`. */
+export const u32 = (b: Uint8Array, at: number) => new DataView(b.buffer, b.byteOffset + at, 4).getUint32(0);

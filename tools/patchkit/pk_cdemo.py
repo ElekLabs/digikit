@@ -95,7 +95,7 @@ def proof(image: str, keep: Path | None = None) -> dict:
         tools, patched, plan["base"]["syx_sha256"], card, rt, work
     )
     env = pk_dkrt.watch_env(
-        rt, region_lo, 0x47FE0000 - 0x10000, claim, work / "ww.jsonl"
+        rt, region_lo, 0x47FE0000 - 0x10000, claim, work / "ww.jsonl", at_claim=True
     )
     out_ptr = st + ST_LOG + 24  # value of log entry 0: the address of c_demo_out
     script = [

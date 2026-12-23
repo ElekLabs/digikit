@@ -35,9 +35,11 @@ pub use gen_sdk::load::*;
 pub use gen_sdk::api;
 pub mod time;
 pub use gen_sdk::api::HostCmdFn;
+pub use gen_sdk::input;
 pub use gen_sdk::keys;
 pub use gen_sdk::records;
 pub use gen_sdk::sample_pool;
+pub use gen_sdk::shortcuts;
 
 // `DkrtStatus`, `DkrtCap`, `DkrtHealth`, `DkrtStoreEntry`, `DkrtModule`, `DkrtFx`, `DkrtSelection`, `DkrtBootInfo`, `DkrtDiag` and the scan and fit
 // structs, with `STATE_*`, `MOD_*`, `CAP_MAX`, `HEALTH_*`, `SEL_PATH`, `SAFE_*`, `CARD_*` and `DIAG_MAGIC`, are in `gen_abi`.
@@ -66,6 +68,10 @@ pub mod files_job;
 /// The press keys of a shortcut binding and its hold key: the one range and clash rule, shared by the shortcuts service and patchkit (`[[shortcut]]` checks).
 pub mod key_pair;
 pub mod key_range;
+/// The most chords one component's list may have: the one limit of `dk_ui_view_set_chords` (core/ui refuses a longer list) and of every `CHORDS` list of dkcontrols (a const assert).
+pub const MAX_CHORDS: usize = 64;
+/// A module's owner id (record + 1), the one name core/ui and the shortcuts service share.
+pub mod module_owner;
 
 /// The sticky machine type assignment (docs/design/module-sdk.md 11.5 D7) as a pure function, tested on the host; the runtime's `assign` calls it.
 pub mod sticky;

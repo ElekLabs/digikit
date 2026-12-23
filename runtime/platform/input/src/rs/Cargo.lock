@@ -7,8 +7,16 @@ name = "dkrt-input"
 version = "0.1.0"
 dependencies = [
  "dkrt-input-keys",
+ "dkrt-sdk",
 ]
 
 [[package]]
 name = "dkrt-input-keys"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-sdk"
 version = "0.1.0"

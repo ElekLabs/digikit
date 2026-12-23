@@ -297,3 +297,48 @@ fn a_stale_or_foreign_handle_is_refused() {
         assert_eq!(abort(SDK, 3, 7), E_STATE, "a closed handle");
     }
 }
+
+#[test]
+fn a_write_and_a_close_with_a_stale_or_foreign_handle_are_refused_and_leave_the_session_open() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        open_session(SDK, 0);
+        up().handle = 7;
+        // the refusal comes before any buffer or card is touched
+        let b = Bufs {
+            tin: core::ptr::null_mut(),
+            tout: core::ptr::null_mut(),
+            scr: core::ptr::null_mut(),
+            rb: core::ptr::null_mut(),
+            rb_cap: 0,
+        };
+        let mut data = [0u8; 512];
+        assert_eq!(
+            write(&b, SDK, 4, 7, 0, data.as_mut_ptr(), 512, false),
+            E_STATE,
+            "another module's handle"
+        );
+        assert_eq!(
+            write(&b, SDK, 3, 8, 0, data.as_mut_ptr(), 512, false),
+            E_STATE,
+            "a stale handle"
+        );
+        assert_eq!(
+            close(&b, SDK, 4, 7, core::ptr::null_mut()),
+            E_STATE,
+            "another module's handle"
+        );
+        assert_eq!(
+            close(&b, SDK, 3, 8, core::ptr::null_mut()),
+            E_STATE,
+            "a stale handle"
+        );
+        assert!(is_open(), "the refusals leave the session open");
+        assert_eq!(abort(SDK, 3, 7), OK);
+        assert_eq!(
+            close(&b, SDK, 3, 7, core::ptr::null_mut()),
+            E_STATE,
+            "a closed handle"
+        );
+    }
+}

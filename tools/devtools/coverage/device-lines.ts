@@ -2,6 +2,7 @@
 // line table of the module (`patchkit lines`) and on functions by its address map.
 import fs from 'node:fs';
 import path from 'node:path';
+import { readAddrMap } from '../addrmap-file.ts';
 import type { CoverageCase } from './profiles.ts';
 import { isFunction, type MapEntry } from './map-entry.ts';
 import { fileCoverage, type Coverage } from './lcov.ts';
@@ -52,7 +53,8 @@ export function deviceLines(cases: CoverageCase[], inputs: DeviceLineInputs): De
   const functionsOf = (device: string, module: string, table: LinesFile) => {
     const key = `${device}\0${module}`;
     if (!functions.has(key)) {
-      const map = readJson<{ entries: MapEntry[] }>(inputs.mapFile(device, module));
+      const mapFile = inputs.mapFile(device, module);
+      const map = fs.existsSync(mapFile) ? readAddrMap<{ entries: MapEntry[] }>(mapFile) : undefined;
       functions.set(
         key,
         (map?.entries ?? []).filter(isFunction).flatMap((entry) => {
@@ -93,5 +95,5 @@ export function deviceLines(cases: CoverageCase[], inputs: DeviceLineInputs): De
       }
     }
   }
-  return { coverage, perCase, withoutLines: [...withoutLines].sort(), attribution };
+  return { coverage, perCase, withoutLines: [...withoutLines].toSorted(), attribution };
 }

@@ -56,6 +56,8 @@ pub unsafe fn declare_provider(
     fills: &[(u32, *const u8)],
     exports: &[(u32, *const u8)],
 ) -> i32 {
+    #[cfg(not(target_pointer_width = "32"))]
+    let handler = entry_word(handler);
     for &(kind, len) in kinds {
         let r = dk_service_declare_kind(ctx, kind, len, handler);
         if r != 0 {
@@ -69,6 +71,14 @@ pub unsafe fn declare_provider(
     declare_entries(ctx, hooks, fills, exports)
 }
 
+/// An entry as the C ABI of `dk_service_declare_*` carries it: the function's device address as the pointer's value. A service compiled for the host names its function through
+/// the test's address space (`DevAddr::of_code`), so the runtime reads the word it would read on the device. On the device the pointer is that word already: the call sites take no
+/// conversion there (a call of this function would change the code of the service objects).
+#[cfg(not(target_pointer_width = "32"))]
+fn entry_word(entry: *const u8) -> *const u8 {
+    dkrt_abi::dev_addr::DevAddr::of_code(entry as *const ()).get() as usize as *const u8
+}
+
 #[inline(always)]
 unsafe fn declare_entries(
     ctx: *mut u8,
@@ -77,18 +87,24 @@ unsafe fn declare_entries(
     exports: &[(u32, *const u8)],
 ) -> i32 {
     for &(site, entry) in hooks {
+        #[cfg(not(target_pointer_width = "32"))]
+        let entry = entry_word(entry);
         let r = dk_service_declare_hook(ctx, site, entry);
         if r != 0 {
             return r;
         }
     }
     for &(slot, entry) in fills {
+        #[cfg(not(target_pointer_width = "32"))]
+        let entry = entry_word(entry);
         let r = dk_service_declare_slot(ctx, slot, 0, entry);
         if r != 0 {
             return r;
         }
     }
     for &(name, entry) in exports {
+        #[cfg(not(target_pointer_width = "32"))]
+        let entry = entry_word(entry);
         let r = dk_service_declare_export(ctx, name, entry);
         if r != 0 {
             return r;
@@ -117,7 +133,9 @@ pub fn init_ctx() -> *mut u8 {
 }
 
 #[doc(hidden)]
+#[allow(clippy::not_unsafe_ptr_arg_deref)] // the pointer is only stored, never read through
 pub fn set_init_ctx(ctx: *mut u8) {
+    // called through the module ABI: a pointer argument is the contract, and `unsafe` would not reach the C caller
     // SAFETY: as `init_ctx`.
     unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(INIT_CTX), ctx) }
 }
@@ -125,11 +143,10 @@ pub fn set_init_ctx(ctx: *mut u8) {
 /// Declare the optional resident query entry after the service's normal exports.
 #[doc(hidden)]
 pub unsafe fn declare_resident_query(ctx: *mut u8, entry: dkrt_sdk::ResidentQueryV1) -> i32 {
-    dk_service_declare_export(
-        ctx,
-        name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY),
-        entry as *const u8,
-    )
+    let entry = entry as *const u8;
+    #[cfg(not(target_pointer_width = "32"))]
+    let entry = entry_word(entry);
+    dk_service_declare_export(ctx, name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY), entry)
 }
 
 /// Whether `parts` (the names `service!` was given in `parts = [...]`) lists `part`: the const check that a service with record kinds adopts the `Records` part.

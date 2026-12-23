@@ -8,7 +8,7 @@
    Host only; the guard of the runner (counted boxes) fails a page that cuts anything. */
 #include <stdio.h>
 #include <string.h>
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "contexts.h"
 
 enum {
@@ -85,7 +85,7 @@ static void tile_size(context_id c, int32_t page_w, int32_t *w, int32_t *h)
     switch (c) {
     case C_PARAM_CELL:
         *w = DK_PARAM_CELL_W;
-        *h = DK_PARAM_CELL_H;
+        *h = DK_PARAM_ROW_H;
         break;
     case C_LIST_ROW:
         *w = DK_LIST_SETTINGS_BAR_W;
@@ -229,7 +229,9 @@ static unsigned collect(sample out[SAMPLES_MAX])
     for (i = 0; i < total && n < SAMPLES_MAX;
          i++) { /* the first family of three or more static icons */
         unsigned count = 0, k;
-        if (!strncmp(all[i].id, "fonts/", 6) || (i > 0 && same_group(all[i - 1].id, all[i].id)))
+        if (!strncmp(all[i].id, "fonts/", 6) || !strncmp(all[i].id, "brand/", 6) ||
+            (i > 0 && same_group(all[i - 1].id,
+                                 all[i].id))) /* the logos are sizes of one picture, not a choice */
             continue;
         for (k = i; k < total && same_group(all[k].id, all[i].id); k++)
             count += all[k].glyph->kind == DK_GLYPH_KIND_STATIC;

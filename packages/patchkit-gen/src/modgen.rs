@@ -131,7 +131,7 @@ pub fn module_ids(lib: &Library, module: &str) -> Result<Option<GenFile>> {
     for r in &man.records {
         let key = crate::register::record_key(module, &r.id);
         t += &format!("#define DK_KEY_{} 0x{key:08x}u\n", const_suffix(&r.id));
-        // the service, the local kind and the whole length of the record's kind, for `dk_record_add` (the kinds of the SDK's services are also in `dk/gen/records.h`; a test service's are not)
+        // the service, the local kind and the whole length of the record's kind, for `dk_record_add` (the kinds of the SDK's services are also in `dk/shared/records.h`; a test service's are not)
         if let Some((_, service, kind)) = dkheader::KIND_NAMES.iter().find(|k| k.0 == r.kind) {
             let len = dkheader::KINDS
                 .iter()

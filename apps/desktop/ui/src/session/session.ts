@@ -6,10 +6,9 @@
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import { isEmpty, type DspReportSource, type WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
-import type { JobLogger, JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
+import type { JobLogger, JobsApp, JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { LoadResult, LoadSpec } from '../emulator/firmware';
-import type { JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
 import {
   lastSeenText,
   slowPrompt,

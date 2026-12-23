@@ -71,7 +71,7 @@ Both devices block: 32 samples per call, 1500 blocks per second (`devices/*.toml
 | Item | Where | Limit |
 | --- | --- | --- |
 | module records (name, base, size, slot mask, store path) | `State.modules`, `DKRT_PATHS` (`modules/core/runtime/src/rs/src/lib.rs:75-99`) | `MAX_MODULES = 8` (`lib.rs:39`) |
-| ColdFire arena | first fit, 16-byte blocks, `DKRT_ARENA` in bss (`arena.rs:1-22`) | `ARENA_BYTES` 512 KiB, `STAGE_BYTES` 128 KiB (`lib.rs:36-38`); the same on both devices |
+| ColdFire arena | first fit, 16-byte blocks, `DKRT_ARENA` in bss (`arena.rs:1-22`) | `ARENA_BYTES` 524,256 B (512 KiB less two guards), `STAGE_BYTES` 128 KiB (`lib.rs:36-38`); the same on both devices |
 | run-time machine types | `core/rows` reserves rows 16-23 (`digikit-registry.md:42-50`) | 8 machine rows, 16 parameter rows, 8 page rows (DN2) (`:117-119`) |
 | voice rows (DSP) | `voices.rows` of `core/dsp-voice`, 16 words each (`module.toml` of dsp-voice :63-136) | at most 16 registered types (:63-68); run-time types 16-23 (`dsp.rs:23`, `types.toml:20-22`) |
 | DSP placement | `DKRT_DSP.mod_off/mod_len`, first fit, 64-byte granules, aligned (`dsp.rs:27, 260-285, 474`) | `dsp_area_bytes`: DT2 524288, DN2 327680 (`digitakt-ii.toml:94`, `digitone-ii.toml:88`) |
@@ -161,7 +161,7 @@ Rules in words, then the header.
 (`machine_rig.py:11-13`), so a violation shows as a non-finite sample. Pluck's delay line fits this: the line is filled at note-on before the loop reads it.
 
 ```c
-/* sdk/include/dk/gen/machine.h  --  contract version DK_MACHINE_V1.  Assembly and C implement it; tools generate dk_machine.inc and dk_machine.rs from it. */
+/* sdk/include/dk/machines/gen/machine.h  --  contract version DK_MACHINE_V1.  Assembly and C implement it; tools generate dk_machine.inc and dk_machine.rs from it. */
 #include <stdint.h>
 
 #define DK_MACHINE_V1      1

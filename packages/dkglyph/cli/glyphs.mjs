@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import {
   checkSet,
   fontData,
+  fontFilesOf,
   fontMetricsOf,
   glyphJsonOf,
   loadDesign,
@@ -122,6 +123,7 @@ async function json(dir, name, module) {
 
 async function font(dir, name, kind, out) {
   if (!['data', 'files', 'json'].includes(kind)) usageError('font needs data, files or json');
+  if (kind === 'files') return emit(JSON.stringify(await fontFilesOf(nodeSource, dir, name)), out);
   const metrics = await fontMetricsOf(nodeSource, dir, name);
   if (kind === 'data') {
     if (!out) usageError('font data needs -o DIR');
@@ -129,7 +131,10 @@ async function font(dir, name, kind, out) {
       writeFileSync(path.join(path.resolve(out), file), text);
     return;
   }
-  const text = JSON.stringify(kind === 'files' ? fontData(metrics) : metrics);
+  emit(JSON.stringify(metrics), out);
+}
+
+function emit(text, out) {
   if (out) writeFileSync(path.resolve(out), text);
   else process.stdout.write(text);
 }

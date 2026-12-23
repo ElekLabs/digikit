@@ -8,11 +8,11 @@
 ///
 /// An entry of `hooks`, `fills` or `patches` takes a filter after its function: `(name, entry, sample_pool = "ddr")` is for the devices whose `[capabilities]` key has the word,
 /// and `(name, entry, optional)` (hooks only) is a hook that installs where the device's port declares its site. The filter is not evaluated on the device: `patchkit` resolves it
-/// at pack time into the device mask of the entry in the header table (`when = { sample_pool = "ddr" }` / `optional = true` of the `module.toml`, which `patchkit service-check`
+/// at pack time into the device mask of the entry in the header table (`when = { sample_pool = "ddr" }` / `optional = true` of the `module.toml`, which `patchkit-tools service-check`
 /// compares), and the commit drops the declarations of entries that are not this device's. An unknown key or word is refused at pack time.
 ///
 /// After `parts`: `hooks = [...]`, `fills = [...]`, `patches = [...]`, `exports = gen_exports::exports()` (the list `patchkit gen` writes for a service with `provided` imports in `sdk/sdk.toml`:
-/// `[(name hash, entry); N]`) or, only in tests (`patchkit service-check` refuses it in a service crate), `exports = [("dk_machine_param_get", fw::dk_machine_param_get), ...]` (name, function: declared with the
+/// `[(name hash, entry); N]`) or, only in tests (`patchkit-tools service-check` refuses it in a service crate), `exports = [("dk_machine_param_get", fw::dk_machine_param_get), ...]` (name, function: declared with the
 /// hash of the name) and `tick = f` (`unsafe extern "C" fn(*mut u8)`, the file's `tick`: once per UI pass, with the module context; only after `exports`), each optional list in this order.
 /// `patches = [("name", 4, f), ...]` lists the patches of the service (`[[patch]]` of its module.toml): the name of the patch, its length (1, 2 or 4, the length of the site in the port file) and
 /// `f`, a `fn(&Service) -> u32` that gives the bytes (the low `len` of the value) from the instance `Provider::start_in` made, so a table address or a count computed in `start` goes in.
@@ -146,7 +146,12 @@ macro_rules! service {
         /// What `init` does before the declarations: make the instance (`Provider::start_in`) and keep it in `DK_SVC_OWNER`. `E_LOADED` when there is one.
         pub fn dk_svc_start() -> Result<*mut u8, i32> {
             DK_SVC_OWNER
-                .start(|slot| <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::start_in(&$crate::ImportCore, slot))
+                .start(|slot| {
+                    // the instance is built in the file's static cell: its fields have device addresses before `start_in` converts any (the host's map places the cell; on the device
+                    // this is no code)
+                    let _ = $crate::dkrt_abi::dev_addr::DevAddr::of_static(slot.as_ptr());
+                    <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::start_in(&$crate::ImportCore, slot)
+                })
                 .map(|instance| instance as *mut u8)
         }
 

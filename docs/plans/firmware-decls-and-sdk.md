@@ -163,7 +163,7 @@ per-worktree dirs in `out/cache/rust` are no longer used.
 
 - [x] `patchkit gen` emits the `dkfw` Rust crate (`#[link_name = "<anchor>"]`), C headers (`__asm__("<anchor>")`) and
       GAS `.equ` files under `modules/core/fw/` from `devices/fw/`, with size and offset asserts for structs (08e41214).
-- [x] Generate the C contract numbers from `sdk.toml` (`sdk/include/dk/gen/machine_consts.h`, `sdk/include/dk/gen/fx_consts.h`; 64fe5f94).
+- [x] Generate the C contract numbers from `sdk.toml` (`sdk/include/dk/machines/gen/machine_consts.h`, `sdk/include/dk/fx/gen/fx_consts.h`; 64fe5f94).
 - [x] d0/a0 check [D]: our gcc and Rust backend read a returned pointer from d0, and the firmware's operator new,
       `brain` and `mgr_of` set d0, so pointer return types are allowed.
 - [x] `core/digikit-menu` (9411a223) and `core/runtime` (31122ad6) use the bindings; their Rust objects have no
@@ -284,7 +284,7 @@ Proof: screenshots of both tabs before Em tries them.
 
 Superseded on 2026-10-27 by [sdk-api.md](sdk-api.md), phases 3 and 4.
 
-- [ ] A generated `<dk/ui.h>` with concepts, not firmware classes: menu and menu item, list, value, text, plus
+- [ ] A generated `<dk/ui/ui.h>` with concepts, not firmware classes: menu and menu item, list, value, text, plus
       `dk_ui_has(cap)`. A missing feature reads as false or as a weak import of 0, never as a crash.
 - [ ] A `core/ui` adapter per device implements it with that device's anchors (e.g. DT2 `SourcePageView` against DN2
       `MultiSourcePageView`). A new device adds an adapter and anchors; modules and the header do not change.

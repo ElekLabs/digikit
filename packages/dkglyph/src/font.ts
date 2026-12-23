@@ -6,6 +6,8 @@ import type { FileSource } from './source.ts';
 export interface FontMetrics {
   /** rows of the glyph box */
   height: number;
+  /** rows the glyphs are drawn below the box top (the firmware draws from the baseline) */
+  bearing: number;
   /** pixels between two characters */
   spacing: number;
   /** pixel width of each character from `first`, in order */
@@ -26,13 +28,13 @@ export async function fontMetricsOf(source: FileSource, dir: string, set?: strin
   const m = (await source.load(file)) as {
     FIRST: number;
     LAST: number;
-    small: { height: number; spacing: number; widths: string };
-    large: { height: number; spacing: number; widths: string };
+    small: { height: number; bearing: number; spacing: number; widths: string };
+    large: { height: number; bearing: number; spacing: number; widths: string };
   };
   const count = m.LAST - m.FIRST + 1;
-  const of = (f: { height: number; spacing: number; widths: string }): FontMetrics => {
+  const of = (f: { height: number; bearing: number; spacing: number; widths: string }): FontMetrics => {
     if (f.widths.length !== count) throw new Error(`fonts/metrics.mjs: ${f.widths.length} widths, expected ${count}`);
-    return { height: f.height, spacing: f.spacing, widths: [...f.widths].map(Number) };
+    return { height: f.height, bearing: f.bearing, spacing: f.spacing, widths: [...f.widths].map(Number) };
   };
   return { first: m.FIRST, last: m.LAST, small: of(m.small), large: of(m.large) };
 }
@@ -50,6 +52,8 @@ export function fontData(m: FontMetricsOf): Record<string, string> {
     ['DK_FONT_LAST_CHAR', m.last],
     ['DK_FONT_SMALL_HEIGHT', m.small.height],
     ['DK_FONT_LARGE_HEIGHT', m.large.height],
+    ['DK_FONT_SMALL_BEARING', m.small.bearing],
+    ['DK_FONT_LARGE_BEARING', m.large.bearing],
     ['DK_FONT_SMALL_SPACING', m.small.spacing],
     ['DK_FONT_LARGE_SPACING', m.large.spacing],
   ];
@@ -58,4 +62,9 @@ export function fontData(m: FontMetricsOf): Record<string, string> {
     'font_widths_small.inc': table(m.small),
     'font_widths_large.inc': table(m.large),
   };
+}
+
+/** The font data files of the set (file name to text), as `font files` prints them and the stale check compares them. */
+export async function fontFilesOf(source: FileSource, dir: string, set?: string): Promise<Record<string, string>> {
+  return fontData(await fontMetricsOf(source, dir, set));
 }

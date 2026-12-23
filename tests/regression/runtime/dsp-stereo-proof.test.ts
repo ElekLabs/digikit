@@ -8,7 +8,7 @@ import { stepWithProgress } from '@digi/test-support/device';
 import { describe, expect, test } from 'vitest';
 import { withSession } from '../device/session-handle.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
-import { optInPatchkit } from './patchkit.ts';
+import { optInPatchkit } from './patchkit-opt-in.ts';
 
 const binary = process.env.DIGI_STEREO_PROOF_EMUD;
 const patchkit = optInPatchkit();
@@ -86,7 +86,7 @@ function pcm(file: string): Buffer {
 // Same bounded whole-stereo-frame alignment as pk_proofkit.aligned_equal.
 // Keep both interleaved channels, including zeros between active samples.
 function alignedStereo(reference: Buffer, candidate: Buffer): number | null {
-  for (const shift of Array.from({ length: 513 }, (_, n) => n - 256).sort((a, b) => Math.abs(a) - Math.abs(b))) {
+  for (const shift of Array.from({ length: 513 }, (_, n) => n - 256).toSorted((a, b) => Math.abs(a) - Math.abs(b))) {
     const x = shift >= 0 ? reference.subarray(shift * 8) : reference;
     const y = shift >= 0 ? candidate : candidate.subarray(-shift * 8);
     const length = Math.min(x.length, y.length);

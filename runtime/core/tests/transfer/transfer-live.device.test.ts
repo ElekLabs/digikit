@@ -26,8 +26,8 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   expect((await session.status()).epoch, 'CLI RESTART boots another epoch').toBeGreaterThan(epoch);
   const entries = await dk.list();
   record(artifacts, 'installed-store', entries);
-  const modulePaths = (files: { path: string }[]) => files.map((f) => f.path).filter((p) => !p.endsWith('.dks') && !p.endsWith('.dkport')).sort();
-  expect(modulePaths(entries), 'upload survives the soft reset').toEqual([debugPath, modulePath, SYSTEM_PACKAGE_STORE_PATH].sort());
+  const modulePaths = (files: { path: string }[]) => files.map((f) => f.path).filter((p) => !p.endsWith('.dks') && !p.endsWith('.dkport')).toSorted();
+  expect(modulePaths(entries), 'upload survives the soft reset').toEqual([debugPath, modulePath, SYSTEM_PACKAGE_STORE_PATH].toSorted());
   // the services the modules need went on the card with them
   const services = entries.map((e) => e.path).filter((p) => p.startsWith('services/') && p.endsWith('.dks'));
   expect(services, 'the needed services are in the store listing').not.toEqual([]);
@@ -40,7 +40,7 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   ).toBe(true);
   const emptyStore = await dk.list();
   record(artifacts, 'deleted-store', emptyStore);
-  expect(modulePaths(emptyStore), 'CLI delete removes the module and leaves the debug module and the package').toEqual([debugPath, SYSTEM_PACKAGE_STORE_PATH].sort());
+  expect(modulePaths(emptyStore), 'CLI delete removes the module and leaves the debug module and the package').toEqual([debugPath, SYSTEM_PACKAGE_STORE_PATH].toSorted());
   // DELETE keeps the selection. Exactly one more protocol restart preserves the original
   // boot-loop history: another early restart could enter safe mode instead of trying the path.
   await transferCommand(session, ['restart'], path.join(artifacts, 'restart.log'));

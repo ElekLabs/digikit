@@ -4,9 +4,8 @@
 // transition (`setDocument`, or `hostQuit`): what `after` holds (the deletion of the working folder) runs only once it has.
 import { isEmpty } from '@digi/workbench-core/host/workspace.ts';
 import { closePrompt, type LeaveAction } from '../../workspace/workspace-decisions';
-import { ask, cancelled, makePlan, type Inquiry, type Refusal, type Step } from '../plan';
+import { ask, cancelled, makePlan, type Inquiry, type Refusal, type Step, type Answers } from '../plan';
 import type { DocumentFacts, SessionFacts } from '../session-state';
-import type { Answers } from '../plan';
 import { captureNow } from './capture';
 import { persistStep } from './persist-step';
 import { recoverySteps } from './recovery';

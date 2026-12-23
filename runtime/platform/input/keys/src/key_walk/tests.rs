@@ -478,3 +478,101 @@ fn each_outcome_has_its_own_counter() {
 fn the_flags_of_a_synthetic_up_are_the_reserved_bit_alone() {
     assert_eq!(KeyFlags::synthetic_up().raw(), SYNTHETIC);
 }
+
+impl Rig {
+    /// A release the decoder dropped, delivered from the UI loop.
+    fn drop_up(&self, code: u32, flags: u32) {
+        KeyWalk::new(&self.capture, &self.subscribers)
+            .deliver_dropped(PanelCode::new(code), KeyFlags::new(flags));
+    }
+}
+
+/// The (flags << 8 | code) words that subscriber `n` saw, in order.
+fn seen_words(subscriber: usize) -> Vec<u32> {
+    SEEN.with(|seen| seen.borrow()[subscriber].clone())
+}
+
+#[test]
+fn a_dropped_up_clears_the_stale_entry_of_a_firmware_key() {
+    let rig = Rig::new();
+    rig.walk(5, DOWN);
+    assert_eq!(rig.entry(5), FIRMWARE);
+    rig.drop_up(5, UP);
+    assert_eq!(rig.entry(5), None);
+    assert_eq!(rig.capture.counters().stale(), 0);
+    // the next down is a first down, not a stale one
+    rig.walk(5, DOWN);
+    assert_eq!(rig.capture.counters().stale(), 0);
+}
+
+#[test]
+fn every_subscriber_is_offered_a_dropped_up_once_with_the_key_and_the_release_flags() {
+    let rig = Rig::new();
+    rig.subscribe(sub0);
+    rig.subscribe(sub1);
+    rig.walk(5, DOWN);
+    rig.drop_up(5, UP | 0x2);
+    assert_eq!(seen_words(0), [DOWN << 8 | 5, (UP | 0x2) << 8 | 5]);
+    assert_eq!(seen_words(1), seen_words(0));
+}
+
+#[test]
+fn a_dropped_up_is_a_release_even_when_the_word_has_the_press_bit() {
+    let rig = Rig::new();
+    rig.subscribe(sub0);
+    rig.drop_up(5, DOWN | UP);
+    assert_eq!(seen_words(0), [UP << 8 | 5]);
+}
+
+#[test]
+fn a_dropped_up_of_a_key_with_no_entry_changes_nothing_and_reaches_the_subscribers() {
+    let rig = Rig::new();
+    rig.subscribe(sub0);
+    rig.drop_up(9, UP);
+    assert_eq!(rig.entry(9), None);
+    assert_eq!(seen(0), 1);
+    assert_eq!(rig.capture.counters().orphan(), 0);
+}
+
+#[test]
+fn a_dropped_up_of_a_claimed_key_clears_the_entry_of_its_subscriber() {
+    let rig = Rig::new();
+    rig.subscribe(sub0);
+    claims(0, 3);
+    rig.walk(3, DOWN);
+    assert_eq!(rig.entry(3), subscriber(0));
+    rig.drop_up(3, UP);
+    assert_eq!(rig.entry(3), None);
+}
+
+#[test]
+fn a_dropped_up_of_a_key_a_view_holds_is_routed_to_the_view_and_clears_the_entry() {
+    let rig = Rig::new();
+    rig.walk(7, DOWN);
+    rig.claim_view(7, 0x0102);
+    rig.drop_up(7, UP);
+    assert_eq!(rig.entry(7), None);
+    assert_eq!(routed(), [(0x0102, 7, UP)]);
+}
+
+#[test]
+fn a_dropped_up_of_an_orphan_key_is_consumed_once() {
+    let rig = Rig::new();
+    rig.walk(7, DOWN);
+    rig.claim_view(7, 0x0102);
+    rig.unwind(0x0102, false);
+    assert_eq!(rig.entry(7), ORPHAN);
+    rig.drop_up(7, UP);
+    assert_eq!(rig.entry(7), None);
+    assert_eq!(rig.capture.counters().orphan(), 1);
+    assert!(routed().is_empty());
+}
+
+#[test]
+fn a_dropped_up_of_a_key_past_the_table_is_counted_and_clears_nothing() {
+    let rig = Rig::new();
+    rig.walk(5, DOWN);
+    rig.drop_up(200, UP);
+    assert_eq!(rig.capture.counters().range(), 1);
+    assert_eq!(rig.entry(5), FIRMWARE);
+}

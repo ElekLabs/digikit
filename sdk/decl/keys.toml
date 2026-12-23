@@ -1,6 +1,6 @@
 # The opaque handle types of the service imports (`dk_module_ctx *ctx`, `dk_settings **out`). `patchkit gen` writes `typedef struct <name> <name>;` for each into
-# sdk/include/dk/gen/imports.h; in Rust a handle is a `u8` pointer. The runtime, or the provider module, gives one out in `init`.
-# The logical keys (`dk_key`, <dk/gen/keys.h>): the order is the ABI. A module is built with the number of a name, so the list only grows at the end: never
+# sdk/include/dk/shared/imports.h; in Rust a handle is a `u8` pointer. The runtime, or the provider module, gives one out in `init`.
+# The logical keys (`dk_key`, <dk/shared/keys.h>): the order is the ABI. A module is built with the number of a name, so the list only grows at the end: never
 # remove, rename or reorder a name. A device file maps a name to its panel code (`[input.keys]` of devices/*.toml) and may use only the names listed here;
 # `patchkit gen` numbers the names from 1 in this order (0 is DK_KEY_NONE). At most 63 names.
 [keys]
@@ -13,7 +13,29 @@ order = [
     "ENC1", "ENC2", "ENC3", "ENC4", "ENC5", "ENC6", "ENC7", "ENC8",
     "LEVEL_PUSH",
 ]
-# The key groups (`[[group]]` of devices/*-keys.toml) a binding can name instead of one key, `DK_KEYGROUP_<NAME>` in <dk/gen/keys.h>: number 0x100 + position + 1, the order is the ABI
+# The key groups (`[[group]]` of devices/*-keys.toml) a binding can name instead of one key, `DK_KEYGROUP_<NAME>` in <dk/shared/keys.h>: number 0x100 + position + 1, the order is the ABI
 # (append only, like `order`). The keys of a group differ by device; the packer and the shortcuts service resolve a group per device.
 groups = ["track", "trig", "trig_bank", "page", "encoder", "encoder_push"]
 
+
+# The input events a module gets from the firmware (<dk/input/gen/input_consts.h>, `dkrt_sdk::gen_sdk::input`): the one declaration of these numbers. `patchkit gen` writes both;
+# the C headers <dk/platform/input_event.h> and <dk/platform/ui.h>, core/ui, core/input, the machines service and dkcontrols read the generated names.
+# The flag bits are the firmware's own flags word of a key event, the same on all three devices (docs/findings/202-stock-interaction-conventions.md section 1); the firmware stamps
+# them and nothing here times anything.
+[input]
+consts = [
+    { name = "DK_INPUT_KEY", value = 1, doc = "Kind of an input event: a key (`control` is a logical key of <dk/shared/keys.h>, `flags` its event flags)." },
+    { name = "DK_INPUT_ENCODER", value = 2, doc = "Kind of an input event: an encoder turn (`control` is the encoder or local control, `delta` the detents)." },
+    { name = "DK_INPUT_FLAG_DOWN", value = 1, doc = "Key flags, bit 0: a press (a repeat too); clear on a release." },
+    { name = "DK_INPUT_FLAG_FUNC", value = 2, doc = "Key flags, bit 1: FUNC is held, at the press from the FUNC state, at the release from the memory of the press. An encoder turn has this bit and no other." },
+    { name = "DK_INPUT_FLAG_DOUBLE", value = 4, doc = "Key flags, bit 2: the same key as the previous press, less than 32 key ticks (267 ms) after it." },
+    { name = "DK_INPUT_FLAG_REPEAT", value = 8, doc = "Key flags, bit 3: an auto-repeat of a held key, 200 ms after the press and then every 66.7 ms; only the last pressed key repeats." },
+    { name = "DK_INPUT_FLAG_TAP", value = 16, doc = "Key flags, bit 4: the release of the last pressed key, whatever the hold time; a release without it (another key went down since) must not act." },
+    { name = "DK_INPUT_FLAG_HOLD", value = 32, doc = "Key flags, bit 5: set on the 6th repeat (533 ms after the press)." },
+    { name = "DK_INPUT_FLAG_LONG_HOLD", value = 64, doc = "Key flags, bit 6: set on the 22nd repeat (1.6 s after the press); replaces HOLD, never both." },
+    { name = "DK_INPUT_ENCODER_LEVEL", value = 8, doc = "The `control` of a turn of the level encoder: the firmware's encoder 9 counted from 1, passed as its id minus 1 (A to H are 0 to 7)." },
+    { name = "DK_UI_KEY_DOWN", value = 1, doc = "The press bit of the key flags inside core/ui (the module's `input` gets DK_INPUT_FLAG_DOWN): the firmware's own bit 0, set for a press, clear for a release." },
+    { name = "DK_UI_KEY_SYNTHETIC", value = 2147483648, doc = "The reserved bit of the key flags inside core/ui: a release the system made up because the view closed with the key down (the module's `input` gets it with no flag bit)." },
+    { name = "DK_UI_VIEW_OVERLAY", value = 1, doc = "Flag of `dk_ui_view_desc.flags`: the view is drawn over the stock screen and every key goes on to the stock views." },
+    { name = "DK_UI_VIEWS", value = 4, doc = "The views the pool of core/ui holds in the image, shared by all modules." },
+]

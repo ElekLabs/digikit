@@ -3,11 +3,11 @@
 
 use crate::{
     firmware::bind_entry_ok,
+    identity::item_ok as item_ok_identity,
     keys::groups_ok,
     labels::label_ok,
     needs::flags_ok,
     resources::resource_ok,
-    shortcuts_table::shortcut_item_ok,
     table::{item_bytes, tag, valid_tag, ENTRY_HEAD, HEAD, MAGIC, VERSION},
     HeaderError, Resource, TailRecipe, TAIL_BYTES,
 };
@@ -163,8 +163,8 @@ fn item_ok(tg: u16, body: &[u8], g: usize) -> bool {
         })
     } else if tg == tag::TAILS {
         TailRecipe::read(&body[g + 4..g + TAIL_BYTES]).is_some()
-    } else if tg == tag::ACTIONS || tg == tag::KEY_BINDINGS {
-        shortcut_item_ok(tg, body, g)
+    } else if tg == tag::IDENTITY {
+        item_ok_identity(body, g)
     } else if tg == tag::LABELS {
         label_ok(&[body[g + 4], body[g + 5], body[g + 6], body[g + 7]])
     } else {

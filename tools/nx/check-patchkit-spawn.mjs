@@ -1,7 +1,7 @@
 // Lint check (run by `pnpm lint`): test code starts patchkit in one place, packages/test-support/src/rig/patchkit-exec.ts, which refuses to
 // run unless the Nx task is marked live (DIGI_PATCHKIT_LIVE, set by tools/nx/device-tests.mjs from the same rule that puts the patchkit
 // binary in the cache key). Scanned: the .ts and .mjs files of the test dirs and of the helper packages the device tests import. Outside
-// patchkit-exec.ts and its re-export patchkit.ts:
+// patchkit-exec.ts, its re-export patchkit.ts and the opt-in lookup patchkit-opt-in.ts:
 //  - no DIGI_PATCHKIT, DIGI_PATCHKIT_BIN or dist/patchkit (the binary lookup);
 //  - no patchkitBinary; patchkitCovered only in runtime-plan.ts (host tests may mock it);
 //  - no execFile/spawn/exec call whose command mentions patchkit, except a command that is `optInPatchkit()` or a variable assigned
@@ -13,7 +13,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const SPAWN_POINT = new Set(['packages/test-support/src/rig/patchkit-exec.ts', 'tests/regression/runtime/patchkit.ts']);
+const SPAWN_POINT = new Set([
+  'packages/test-support/src/rig/patchkit-exec.ts',
+  'tests/regression/runtime/patchkit.ts',
+  'tests/regression/runtime/patchkit-tools.ts',
+  'tests/regression/runtime/patchkit-opt-in.ts',
+]);
 const DIRS = [
   'tests/**',
   '{modules,runtime,services}/**/tests/**',
@@ -38,10 +43,10 @@ for (const file of files) {
     if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
     if (/DIGI_PATCHKIT\b|DIGI_PATCHKIT_BIN|dist\/patchkit/.test(line))
       problems.push(`${at}: use runtime/patchkit.ts, not the binary lookup`);
-    if (/patchkitBinary/.test(line))
+    if (line.includes('patchkitBinary'))
       problems.push(`${at}: patchkitBinary is for patchkit-exec.ts only; call patchkit()`);
     if (
-      /patchkitCovered/.test(line) &&
+      line.includes('patchkitCovered') &&
       file !== 'packages/test-support/src/rig/runtime-plan.ts' &&
       !file.startsWith('tests/regression/host/')
     )

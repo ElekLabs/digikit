@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LONG_BLOCKS, RETRIG_BLOCKS, WALK_BLOCKS, fxCases, machineCases, wordsAt } from '../src/cases.ts';
+import { fxGroups, groupsWithoutResult, machineGroups } from '../src/conform.ts';
 import { FX_PARAM_MAX } from '../src/spec.ts';
 import { param, spec } from './fakes.ts';
 
@@ -76,6 +77,49 @@ describe('machineCases', () => {
     const walk = sample.find((c) => c.name === 'random-walk/note24')!;
     expect(walk.words.every((row) => row[0]![0] === 'sample' && row[0]![1] === 0 && row.length === 5)).toBe(true);
     expect(machineCases({ ...player, fixtures: [] }).some((c) => c.group === 'sample')).toBe(false);
+  });
+
+  it('fails when a module declares the sample-pool fixture and lacks what the sample cases need', () => {
+    const ids = ['sample', 'start', 'end', 'play', 'pitch'];
+    const player = {
+      ...spec(
+        'dt2',
+        ids.map((id, i) => param(id, i, 0, 0x7f00, 0)),
+      ),
+      fixtures: ['sample-pool'],
+      sampleRecords: '_pool',
+    };
+    expect(() => machineCases({ ...player, sampleRecords: null })).toThrow(/sample_records/);
+    expect(() => machineCases({ ...player, params: player.params.filter((p) => p.id !== 'pitch') })).toThrow(/pitch/);
+  });
+});
+
+describe('the groups the suite asserts', () => {
+  const ids = ['sample', 'start', 'end', 'play', 'pitch'];
+  const plain = spec('dt2', [param('a', 1, 0, 100, 50)]);
+  const player = {
+    ...spec(
+      'dt2',
+      ids.map((id, i) => param(id, i, 0, 0x7f00, 0)),
+    ),
+    fixtures: ['sample-pool'],
+    sampleRecords: '_pool',
+  };
+
+  it('asserts the sample group for a module with the sample-pool fixture, and the write-set runs for every machine', () => {
+    expect(machineGroups(player)).toContain('sample');
+    expect(machineGroups(plain)).not.toContain('sample');
+    expect(machineGroups(plain)).toEqual(['limits', 'corners', 'modulation', 'long', 'retrigger', 'writes']);
+  });
+
+  it('asserts the groups of the effect cases', () => {
+    expect(fxGroups()).toEqual(['signals', 'params', 'modulation', 'switching', 'long']);
+  });
+
+  it('names a generated group that has no result', () => {
+    const results = [{ group: 'limits' }, { group: 'long' }];
+    expect(groupsWithoutResult(['limits', 'sample', 'long'], results)).toEqual(['sample']);
+    expect(groupsWithoutResult(['limits'], results)).toEqual([]);
   });
 });
 

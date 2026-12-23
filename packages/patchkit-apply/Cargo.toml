@@ -30,3 +30,6 @@ patchkit-object = { path = "../patchkit-object" }
 patchkit-contract = { path = "../patchkit-contract" }
 patchkit-build = { path = "../patchkit-build" }
 patchkit-module = { path = "../patchkit-module" }
+
+[lints]
+workspace = true

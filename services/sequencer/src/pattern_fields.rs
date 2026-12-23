@@ -24,10 +24,16 @@ pub trait PatternFields {
     fn read(track: u32) -> Result<TrackFields, Status>;
 }
 
+/// Whether a step has a trig in the pattern the track plays now, for the trig-key LEDs (finding 205 section 5b): the same record choice as [`PatternFields::read`].
+pub trait StepTrigs {
+    /// `Ok(true)` when `step` of `track` carries a trig. The errors are those of [`PatternFields::read`].
+    fn has_trig(track: u32, step: u32) -> Result<bool, Status>;
+}
+
 /// A pattern a test sets per thread: no firmware, no shared state between tests.
 #[cfg(test)]
 pub(crate) mod fake {
-    use super::{PatternFields, TrackFields};
+    use super::{PatternFields, StepTrigs, TrackFields};
     use core::cell::Cell;
     use dkrt_abi::provider::Status;
     use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RANGE};
@@ -109,6 +115,33 @@ pub(crate) mod fake {
                     })
                 }
             }
+        }
+    }
+
+    std::thread_local! {
+        static TRIGS: Cell<(u16, bool)> = const { Cell::new((0, true)) };
+    }
+
+    /// Trigs a test sets per thread for track 1: one bit a step (bit n = step n, steps 0 to 15); `set_unreadable` makes the read fail.
+    pub(crate) struct FakeTrigs;
+
+    impl FakeTrigs {
+        pub(crate) fn set(bits: u16) {
+            TRIGS.with(|t| t.set((bits, true)));
+        }
+
+        pub(crate) fn set_unreadable() {
+            TRIGS.with(|t| t.set((0, false)));
+        }
+    }
+
+    impl StepTrigs for FakeTrigs {
+        fn has_trig(track: u32, step: u32) -> Result<bool, Status> {
+            let (bits, readable) = TRIGS.with(Cell::get);
+            if !readable {
+                return Err(E_BUSY);
+            }
+            Ok(track == 1 && step < 16 && bits >> step & 1 != 0)
         }
     }
 }

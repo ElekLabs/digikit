@@ -1,11 +1,10 @@
 //! `ActionRegistry`: the actions of the loaded modules, found by module and id.
-use dkheader::{name_hash, ActionItem};
+use dkheader::name_hash;
 use dkrt_sdk::E_TABLE_FULL;
 use dkrt_svc_shortcuts::actions::{Action, ActionRegistry, MAX_ACTIONS};
 
 fn action(owner: u8, name: &str) -> Action {
-    let item = ActionItem::new(name_hash(name), 0x100, "LABEL", 1, 0, 0).unwrap();
-    Action::of(owner, &item, None, None)
+    Action::of(owner, name_hash(name), b"LABEL", 1, (0, 0), None, None)
 }
 
 #[test]
@@ -48,8 +47,8 @@ fn a_full_registry_refuses_the_next_action_and_takes_one_again_after_a_removal()
 #[test]
 fn a_registered_action_keeps_what_its_module_declared() {
     let mut r = ActionRegistry::new();
-    let v = ActionItem::new(name_hash("density"), 0x140, "DENSITY", 2, -4, 32).unwrap();
-    r.register(Action::of(3, &v, None, None)).unwrap();
+    let v = Action::of(3, name_hash("density"), b"DENSITY", 2, (-4, 32), None, None);
+    r.register(v).unwrap();
     let a = r.find(3, name_hash("density")).unwrap();
     assert!(!a.is_trigger());
     assert_eq!(a.range(), (-4, 32));

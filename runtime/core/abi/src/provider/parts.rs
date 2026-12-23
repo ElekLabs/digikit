@@ -13,7 +13,7 @@ use dkrt_sdk::fault::DIAG_WORDS;
 /// A module load runs: `scratch_bytes`, then `begin` (with the block of that size) before the module's `init`; `commit` after it (a `PREPARE` and a `WRITE` pass, then `DECLARE`); `check` once per `check_step` over the
 /// block the services wrote; then `apply` for each record, in file order, after every provider's `attach`. A part with a refusal stops the walk.
 pub trait Records<C: CoreApi>: Sized {
-    /// Check the records of kind `kind` that one module wrote. Callable without a device (`patchkit records --check` runs the same rule before load); the table of
+    /// Check the records of kind `kind` that one module wrote. Callable without a device (`patchkit-tools records --problems` runs the same rule before load); the table of
     /// the part does not hold it. `bodies` are the bodies (after the 8-byte header) of one module's records of that kind, in file order; each fault goes to `report`.
     /// A service without rules keeps the default, which accepts.
     fn validate(_kind: u32, _bodies: &[&[u8]], _report: &mut dyn FnMut(Problem)) {}

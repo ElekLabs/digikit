@@ -24,6 +24,7 @@ mod load;
 mod load_scratch;
 mod manager_assembly_tests;
 mod many_modules;
+mod module_exports;
 mod module_records;
 mod park_tests;
 mod patch_assembly_tests;
@@ -327,7 +328,10 @@ impl Images for FakeImages {
                         core::ptr::null_mut()
                     ) > 0
                 );
-                assert_eq!(crate::api::dkrt_poll_add(init as usize), OK);
+                assert_eq!(
+                    crate::api::dkrt_poll_add(crate::test_lock::code_word(init as *const ())),
+                    OK
+                );
                 OK
             }
             Init::PostsRunningJob => {

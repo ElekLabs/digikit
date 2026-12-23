@@ -8,8 +8,8 @@ use dkrt_test_support::FakeCore;
 use std::mem::MaybeUninit;
 use std::sync::Mutex;
 
-/// The silence mask is one static per process: the tests take turns.
-static TURN: Mutex<()> = Mutex::new(());
+/// The silence mask, the step masks and the owner are statics per process: the tests of this file and the contract tests (`tests/contract.rs`, which take this lock too) take turns.
+pub(crate) static TURN: Mutex<()> = Mutex::new(());
 
 /// Module `record` (record + 1) is the one that runs now, as the module and as the source of the call.
 fn run_as(core: &FakeCore, record: u8) {
@@ -288,4 +288,41 @@ fn track_length_call_checks_its_arguments_before_it_reads_the_firmware() {
         assert_eq!(track_length_call(&s, handle, 0, &mut len), E_NOT_FOUND);
     }
     assert_eq!(len, 77, "untouched on an error");
+}
+
+/// The page call refuses a handle nobody was given and, with one, reports the firmware's answer: a host build has no project yet, which is `E_BUSY`, never a page.
+#[test]
+fn page_call_checks_the_handle_and_reports_no_project_as_busy() {
+    use dkrt_sdk::{E_BUSY, E_CONTRACT};
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let mut s = started(&core);
+    let handle = open_as(&mut s, &core, 3);
+    assert_eq!(page_call(&s, core::ptr::null()), E_CONTRACT);
+    assert_eq!(page_call(&s, handle), E_BUSY);
+}
+
+/// The position call checks what it can see before it reads the firmware: a null `step`, a handle nobody was given and a track the device lacks; a host build has no pattern fields.
+#[test]
+fn position_call_checks_its_arguments_before_it_reads_the_firmware() {
+    use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let mut s = started(&core);
+    let handle = open_as(&mut s, &core, 3);
+    let mut step = 77u32;
+    // SAFETY: `step` is writable
+    unsafe {
+        assert_eq!(
+            position_call(&s, handle, 0, core::ptr::null_mut()),
+            E_CONTRACT
+        );
+        assert_eq!(
+            position_call(&s, core::ptr::null(), 0, &mut step),
+            E_CONTRACT
+        );
+        assert_eq!(position_call(&s, handle, 16, &mut step), E_RANGE);
+        assert_eq!(position_call(&s, handle, 0, &mut step), E_NOT_FOUND);
+    }
+    assert_eq!(step, 77, "untouched on an error");
 }

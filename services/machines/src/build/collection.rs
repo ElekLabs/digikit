@@ -143,6 +143,7 @@ impl Build {
         fail(&mut self.err, e);
     }
 
+    #[allow(clippy::not_unsafe_ptr_arg_deref)] // called through the module ABI: a pointer argument is the contract, and `unsafe` would not reach the C caller
     pub fn add_machine(&mut self, index: u32, name: *const u8, short: *const u8) -> *mut u8 {
         if self.nm >= self.machines.len() {
             self.fail(Self::full(self.machines.len(), MAX_M));
@@ -162,6 +163,7 @@ impl Build {
         &mut self.machines[i] as *mut CMachine as *mut u8
     }
 
+    #[allow(clippy::not_unsafe_ptr_arg_deref)] // called through the module ABI: a pointer argument is the contract, and `unsafe` would not reach the C caller
     pub fn machine_add_page(&mut self, m: *mut u8, name: *const u8, short: *const u8) -> *mut u8 {
         let owner = match find(&self.machines[..self.nm], m) {
             Some(i) => i,
@@ -186,6 +188,7 @@ impl Build {
     }
 
     /// `dk_machine_page_add_param`: `def` is in knob units. A handle of another service (an effect's page) is a machine parameter on an effect page: refused.
+    #[allow(clippy::not_unsafe_ptr_arg_deref)] // called through the module ABI: a pointer argument is the contract, and `unsafe` would not reach the C caller
     pub fn page_add_param(
         &mut self,
         p: *mut u8,

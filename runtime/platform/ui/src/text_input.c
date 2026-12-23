@@ -1,6 +1,7 @@
 /* The checks and copy of the dk_ui_text_input desc (text_input.h). Pure logic. */
 #include "text_input.h"
 #include <dk/core/status.h>
+#include "owner_call.h"
 
 #ifndef DK_OK
 #define DK_OK 0 /* as <dk/core/module.h> */
@@ -101,8 +102,11 @@ void ui_text_done(ui_text_input *t, const char *text)
     t->open = 0;
     t->done = 0;
     t->fw->emit(t->fw->fw, DK_LOG_TEXT_INPUT_DONE, DK_LOG_F_KEEP, t->owner, 0);
-    if (done)
+    if (done) {
+        uint32_t as = ui_owner_enter(t->owner);
         done(arg, text);
+        ui_owner_leave(as);
+    }
 }
 
 void ui_text_gone(ui_text_input *t, uint32_t serial)

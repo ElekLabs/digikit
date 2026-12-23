@@ -1,4 +1,4 @@
-//! `KeyState`: which logical keys (`dk_key`, `sdk/include/dk/gen/keys.h`) are held now. A key number is below `KEY_SLOTS`; `DK_KEY_NONE` (0) is never held. One function (`bit`) turns a key number
+//! `KeyState`: which logical keys (`dk_key`, `sdk/include/dk/shared/keys.h`) are held now. A key number is below `KEY_SLOTS`; `DK_KEY_NONE` (0) is never held. One function (`bit`) turns a key number
 //! into its place in the set. Which receiver gets a key's release is not kept here: core/input's capture table owns that (docs/plans/shortcuts.md 8.5).
 use dkrt_abi::platform::KEY_SLOTS;
 

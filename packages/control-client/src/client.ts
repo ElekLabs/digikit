@@ -1,5 +1,6 @@
 import net from 'node:net';
 import type {
+  MemSampleResult,
   EmuEvent,
   FirmwareLoadParams,
   FirmwareLoadResult,
@@ -196,10 +197,10 @@ export class Client {
   }
   /** `fromNow`: each `at_instr` counts from the daemon's elapsed count at placement; the reply's `base` is that count. */
   inputSchedule(events: InputScheduleEvent[], fromNow = false): Promise<{ placed: number; base: number }> {
-    return this.call('input.schedule', opt({ events, from_now: fromNow || undefined })) as Promise<{
-      placed: number;
-      base: number;
-    }>;
+    return this.call<{ placed: number; base: number }>(
+      'input.schedule',
+      opt({ events, from_now: fromNow || undefined }),
+    );
   }
   framebufferGet(params: FramebufferParams = {}): Promise<FramebufferResult> {
     return this.call('framebuffer.get', params);
@@ -227,6 +228,13 @@ export class Client {
   async memPeek(addr: number): Promise<number | null> {
     const r = await this.call<{ value: number | null }>('mem.cf.peek', { addr });
     return r.value === null ? null : Number(r.value);
+  }
+  /**
+   * `count` reads of the longwords at `addrs`, the first now and then one every `every` base-rate instructions of emulated time (132000 a ms),
+   * taken inside the emulator with no round trip between two reads. `at` of a sample is the emulated time of its read in the same unit.
+   */
+  memSample(addrs: number[], every: number, count: number): Promise<MemSampleResult> {
+    return this.call('mem.cf.sample', { addrs, every, count });
   }
   guardSet(params: GuardSetParams): Promise<unknown> {
     return this.call('guard.set', params);

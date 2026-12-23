@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readAddrMap } from '../addrmap-file.ts';
 import { isFunction, type MapEntry } from './map-entry.ts';
 import { decodeAddresses, RUNTIME_MODULE, type RawFile, type RawWindow } from './raw.ts';
 
@@ -98,8 +99,7 @@ function resolveAddresses(tools: Tools, maps: string[], loads: Load[], addrs: nu
   return out;
 }
 
-const readEntries = (file: string): MapEntry[] =>
-  (JSON.parse(fs.readFileSync(file, 'utf8')) as { entries: MapEntry[] }).entries;
+const readEntries = (file: string): MapEntry[] => readAddrMap<{ entries: MapEntry[] }>(file).entries;
 
 /** The ColdFire functions of each module of a device: the runtime from the ship map, a module from its map. */
 export function functionsOf(shipMap: string, moduleMaps: Map<string, string>): Map<string, string[]> {
@@ -111,7 +111,7 @@ export function functionsOf(shipMap: string, moduleMaps: Map<string, string>): M
           .filter(isFunction)
           .map((e) => e.name),
       ),
-    ].sort();
+    ].toSorted();
   found.set(RUNTIME_MODULE, names(shipMap));
   for (const [id, file] of moduleMaps) if (fs.existsSync(file)) found.set(id, names(file));
   return found;
@@ -173,8 +173,8 @@ export function resolveCase({ file, raw }: RawFile, tools: Tools): Resolution {
       device: raw.device,
       file: raw.file,
       test: raw.test,
-      hit: new Map([...hit].map(([m, names]) => [m, names.sort()])),
-      insns: new Map([...offsets].map(([m, set]) => [m, [...set].sort((a, b) => a - b)])),
+      hit: new Map([...hit].map(([m, names]) => [m, names.toSorted()])),
+      insns: new Map([...offsets].map(([m, set]) => [m, [...set].toSorted((a, b) => a - b)])),
       cold: raw.start_used === 'cold',
       startUsed: raw.start_used,
       lostGenerations,

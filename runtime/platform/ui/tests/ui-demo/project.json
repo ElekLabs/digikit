@@ -10,6 +10,7 @@
         "files": [
           "ui.device.test.ts"
         ],
+        "devices": ["dt2", "dn2", "st"],
         "modules": [
           "digikit/debug",
           "test/ui-demo"

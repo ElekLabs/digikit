@@ -5,7 +5,8 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
+import { seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { landOnPage, peerKnobWord, soundWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
@@ -53,6 +54,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       lifecycle: 'fresh',
       image: { kind: 'daemon' },
       fresh: true,
+      // cold: reads the peer's memory (the stored sample's frames), which the link model does not keep
       dsp: 'cold',
       safety: { policy: 'off' },
       cards: { async cardImage() {
@@ -75,7 +77,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       const { session } = handle.runtime;
       const pa = profile.adapter!.peer_audio!;
       const peek = async (addr: number, len: number) =>
-        Buffer.from(((await session.client.call('mem.peer.peek', { addr, len })) as { hex: string }).hex, 'hex');
+        Buffer.from((await session.client.call<{ hex: string }>('mem.peer.peek', { addr, len })).hex, 'hex');
       // layout of PeerAudioState (frame.h): voices at 20, bound[] at 64, voice[] at 72, types at 168 (104 bytes each: active, kit, disabled, silent ...), pool at 584
       const base = pa.state_base;
       const host = await peek(base + 20, 564);
@@ -306,7 +308,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       await chooseShot(SHOT_TRACK);
       await session.client.call('cf.profile', { core: 'peer', enable: true });
       await playNote('profiled', SHOT_TRACK);
-      const p = (await session.client.call('cf.profile', { core: 'peer' })) as { pc_samples?: [string, number][]; icount?: number; frames_taken?: number; isr_instructions?: number };
+      const p = await session.client.call<{ pc_samples?: [string, number][]; icount?: number; frames_taken?: number; isr_instructions?: number }>('cf.profile', { core: 'peer' });
       console.log(`PEERPROFILE ${JSON.stringify({ icount: p.icount, frames: p.frames_taken, isr: p.isr_instructions, top: p.pc_samples ?? [] })}`);
       await session.client.call('cf.profile', { core: 'peer', enable: false });
     });

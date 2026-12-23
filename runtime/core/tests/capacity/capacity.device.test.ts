@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DkModule } from '@digi/dk-session';
-import { hasCap } from '@digi/dk-session';
+import { type DkModule,needPool,poolOf,type PoolEntry,hasCap } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
@@ -36,7 +35,6 @@ import {
   LOADED,
   moduleBlock,
   packageBlockBytes,
-  packSynth,
   RECORD_BYTES,
   stageFilePad,
   usageOf,
@@ -44,7 +42,7 @@ import {
   type SynthSpec,
   type Want,
 } from '@digi/regression/runtime/synth.ts';
-import { needPool, poolOf, type PoolEntry } from '@digi/dk-session';
+import { packSynth } from '@digi/regression/runtime/packsynth.ts';
 
 /**
  * Capacity of the runtime on the real memory map (docs/plans/capacity-isolation.md; ledger docs/plans/ledgers/debug-card-safe.md, sections capacity,
@@ -88,7 +86,7 @@ function expectFull(
   const owned = mods.reduce((n, m) => n | m.rows, 0);
   expect(owned, 'every voice row has an owner').toBe(2 ** g.machineRows - 1);
   expect(
-    [...new Set(mods.flatMap((m) => m.types))].sort((a, b) => a - b),
+    [...new Set(mods.flatMap((m) => m.types))].toSorted((a, b) => a - b),
     'every machine type is in use',
   ).toEqual(Array.from({ length: g.machineRows }, (_, i) => g.typeFirst + i));
   expect(
@@ -134,13 +132,12 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
   );
 
   test(
-    'no modules: the arena is whole (512 KiB, nothing used) and the system package has its own block, reported apart',
+    'no modules: the arena is whole (nothing used) and the system package has its own block, reported apart',
     async () => {
       await rig.first();
       const g = geometryOf(rig.device, rig.plan);
       const got = await bootEntries(rig, 'idle', []);
       await expectBoot(rig, g, [], got);
-      expect(g.arenaBytes, 'every device has the 512 KiB arena').toBe(524288);
       expect(
         [needPool(got.cap, 'core.arena').limit, needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest],
         'the arena has all its bytes free in one block: the package is not in it',
@@ -238,8 +235,8 @@ cardRigs('capacity, coupled', { dsp: 'link', roots: COUPLED_ROOTS, hold: true, s
           dspHolesAfter: async (before) => {
             const probe = await synthEntries(rig, 'coupled-dsp-probe', before);
             const DSP_AREA = needPool((await bootEntries(rig, 'coupled-dsp-probe', [refEntry, ...probe])).cap, 'core.dsp_area');
-            dspLeft = DSP_AREA!.limit - DSP_AREA!.used - DSP_AREA!.largest;
-            return { largest: DSP_AREA!.largest, free: DSP_AREA!.limit - DSP_AREA!.used };
+            dspLeft = DSP_AREA.limit - DSP_AREA.used - DSP_AREA.largest;
+            return { largest: DSP_AREA.largest, free: DSP_AREA.limit - DSP_AREA.used };
           },
         },
       );

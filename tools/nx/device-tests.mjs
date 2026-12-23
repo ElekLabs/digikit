@@ -87,7 +87,7 @@ export const deviceParts = (
     if (rec.dksampleWasm) dependsOn.push('dksample:wasm');
     if (rec.dkprofWasm) dependsOn.push('dkprof:wasm');
   }
-  const { inputs, patchkitLive, patchkitWasm, needsPlusdrive, stripped } = deviceInputs(
+  const { inputs, patchkitLive, patchkitToolsLive, patchkitWasm, needsPlusdrive, stripped } = deviceInputs(
     root,
     tests,
     recs,
@@ -99,6 +99,7 @@ export const deviceParts = (
   );
   if (stripped.length && opts.stripName) dependsOn.push(opts.stripName);
   if (needsPlusdrive) dependsOn.push('plusdrive-format:cli'); // the cards the test builds are keyed on the plusdrive binary
+  if (patchkitToolsLive) dependsOn.push('patchkit-tools:cli'); // the test runs `patchkit-tools store dump`
   if (patchkitWasm) dependsOn.push('patchkit:wasm'); // patchkit.wasm: the test runs `wb transfer`, installs modules, or decodes the header of a declared pack
   const target = {
     executor: 'nx:run-commands',
@@ -112,6 +113,7 @@ export const deviceParts = (
       // a full key holds the patchkit binary, a live closure the patchkit key: runtime/patchkit-exec.ts runs patchkit only then
       env: {
         DIGI_PATCHKIT_LIVE: patchkitLive ? '1' : '',
+        DIGI_PATCHKIT_TOOLS_LIVE: patchkitToolsLive ? '1' : '',
         // the DSP mode of the files (the records' `dsp`): emu-slot.mjs takes the cores of the task from it
         DIGI_EMU_DSP: taskMode(tests, recs),
         // the packs and port files the key holds (`*`: all of them): the readers of dist/ artifacts throw on any other (declared-artifacts.ts)
@@ -250,7 +252,7 @@ export const declaredPatchSets = (recs, opts = {}, patchkitLive = false) =>
   opts.narrow && !patchkitLive ? recordPatchSets(recs) : '*';
 
 // The sets the records name (default emulator), whatever the key holds: the boot choice of `patchSetOf`, which a `*` guard must not decide.
-export const recordPatchSets = (recs) => [...new Set(recs.flatMap(patchSetsOf))].sort().join(',');
+export const recordPatchSets = (recs) => [...new Set(recs.flatMap(patchSetsOf))].toSorted().join(',');
 
 export const checkRecordsCover = (root, recs, deviceTests) => {
   const listed = new Set(recs.flatMap((rec) => rec.files ?? []));
@@ -557,7 +559,7 @@ export const testOnlyNodes = (
           !t.endsWith('.manual.device.test.ts') &&
           !testOwners.some(([pf]) => dirname(pf).startsWith(root + '/') && join(root, t).startsWith(dirname(pf) + '/')),
       )
-      .sort();
+      .toSorted();
     if (!tests.length) continue;
     const recs = records(join(workspaceRoot, root));
     checkRecordsCover(root, recs, tests);
@@ -583,7 +585,7 @@ export const testOnlyNodes = (
     const moduleUnderTestRoots = Object.fromEntries(
       (config.implicitDependencies ?? [])
         .filter((id) => byId.has(id))
-        .map((id) => [id, { manifest: byId.get(id).manifest, devices: [...(imageModules.get(id) ?? [])].sort() }])
+        .map((id) => [id, { manifest: byId.get(id).manifest, devices: [...(imageModules.get(id) ?? [])].toSorted() }])
         .filter(([id, { manifest, devices }]) => (coreBuilds.has(id) && devices.length) || packed(id, manifest))
         .map(([id, { manifest, devices }]) => [id, { devices, pack: packed(id, manifest) }]),
     );
@@ -612,7 +614,9 @@ export const testOnlyNodes = (
       false,
       {
         moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
-        modulesUnderTest: config.implicitDependencies,
+        // the modules the test loads; a crate project named in `implicitDependencies` (`dkrt-svc-lfo`) is an Nx edge only: its code reaches the run
+        // through the pack, the object and the address map, and its raw files would re-key the test by a move that leaves those bytes alone
+        modulesUnderTest: (config.implicitDependencies ?? []).filter((id) => byId.has(id)),
         moduleUnderTestRoots,
         services: serviceLeaves(byId),
         serviceIds: services,

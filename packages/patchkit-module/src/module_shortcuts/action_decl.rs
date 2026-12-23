@@ -2,19 +2,20 @@
 
 use crate::error::*;
 use crate::image_reader::ImageReader;
-use dkheader::{ActionItem, action_kind};
+use dkrt_sdk::shortcuts::{self, action_kind};
 
-/// Bytes of the version 1 entry on the ColdFire (`sizeof(dk_action_def)`) and the offset of each field: `[limits.format]` of sdk/decl, which the header `_Static_assert`s.
-pub(super) const ACTION_ENTRY_BYTES: u32 = dkheader::ACTION_DEF_BYTES;
-const ID: u32 = dkheader::ACTION_DEF_ID;
-const LABEL: u32 = dkheader::ACTION_DEF_LABEL;
-const KIND: u32 = dkheader::ACTION_DEF_KIND;
-const MIN: u32 = dkheader::ACTION_DEF_MIN;
-const MAX: u32 = dkheader::ACTION_DEF_MAX;
-const ON: u32 = dkheader::ACTION_DEF_ON;
-const OFF: u32 = dkheader::ACTION_DEF_OFF;
-const SET: u32 = dkheader::ACTION_DEF_SET;
-const ARG: u32 = dkheader::ACTION_DEF_ARG;
+/// Bytes of the version 1 entry on the ColdFire (before `scope`): the least an entry has. The offset of each field is `[limits.module_shortcuts]` of sdk/decl, which the header `_Static_assert`s.
+pub(super) const ACTION_ENTRY_BYTES: u32 = shortcuts::ACTION_DEF_BYTES_V1;
+const ID: u32 = shortcuts::ACTION_DEF_ID;
+const LABEL: u32 = shortcuts::ACTION_DEF_LABEL;
+const KIND: u32 = shortcuts::ACTION_DEF_KIND;
+const MIN: u32 = shortcuts::ACTION_DEF_MIN;
+const MAX: u32 = shortcuts::ACTION_DEF_MAX;
+const ON: u32 = shortcuts::ACTION_DEF_ON;
+const OFF: u32 = shortcuts::ACTION_DEF_OFF;
+const SET: u32 = shortcuts::ACTION_DEF_SET;
+const ARG: u32 = shortcuts::ACTION_DEF_ARG;
+const SCOPE: u32 = shortcuts::ACTION_DEF_SCOPE;
 
 /// Characters of a label (the header field is 24 bytes with the NUL).
 const LABEL_MAX: usize = 23;
@@ -32,6 +33,8 @@ pub struct ActionDecl {
     label: String,
     kind: ActionKind,
     arg: Option<u32>,
+    /// The `id` of the page the action applies to; `None` for a global action (also an entry of version 1, which has no `scope`).
+    scope: Option<String>,
     at: u32,
 }
 
@@ -88,13 +91,31 @@ impl ActionDecl {
             }
         };
         let arg = r.pointer(at + ARG, &format!("{who} arg"))?;
+        let scope = Self::read_scope(r, at, &who)?;
         Ok(ActionDecl {
             id,
             label,
             kind,
             arg,
+            scope,
             at,
         })
+    }
+
+    /// The `scope` of the entry at `at`: the text of the page id it names, which must be a string of the module; null, and an entry too short to have the field (version 1), are global.
+    fn read_scope(r: &ImageReader, at: u32, who: &str) -> Result<Option<String>> {
+        let size = r.plain(at, &format!("{who} size"))?;
+        let what = format!("{who} scope");
+        if size < SCOPE + 4 || r.target(at + SCOPE, &what)?.is_none() {
+            return Ok(None);
+        }
+        let scope = r.string(at + SCOPE, &what)?;
+        if scope.is_empty() {
+            return Err(err!(
+                "{who}: scope is empty: name a page id, or leave it NULL"
+            ));
+        }
+        Ok(Some(scope))
     }
 
     pub fn id(&self) -> &str {
@@ -110,25 +131,12 @@ impl ActionDecl {
     pub fn arg(&self) -> Option<u32> {
         self.arg
     }
+    /// The `id` of the page the action is for, `None` for a global action.
+    pub fn scope(&self) -> Option<&str> {
+        self.scope.as_deref()
+    }
     /// The image offset of the entry.
     pub fn at(&self) -> u32 {
         self.at
-    }
-
-    /// The header item of the action.
-    pub(super) fn item(&self) -> Result<ActionItem> {
-        let (kind, min, max) = match self.kind {
-            ActionKind::Trigger { .. } => (action_kind::TRIGGER, 0, 0),
-            ActionKind::Value { min, max, .. } => (action_kind::VALUE, min, max),
-        };
-        ActionItem::new(
-            dkheader::name_hash(&self.id),
-            self.at,
-            &self.label,
-            kind,
-            min,
-            max,
-        )
-        .ok_or_else(|| err!("action {:?}: the header refuses its label", self.id))
     }
 }

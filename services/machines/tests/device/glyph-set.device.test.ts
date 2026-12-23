@@ -1,7 +1,7 @@
 import { repoRoot, scheduledTurns } from '@digi/test-support';
 import { trackSetup, withViewObserver } from '@digi/dk-session';
 import { landOnPage, viewWatch } from '@digi/regression/runtime/machine-list.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expect } from 'vitest';
 import fs from 'node:fs';

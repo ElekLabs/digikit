@@ -20,7 +20,7 @@ function folder(files: Record<string, Uint8Array> = {}) {
     folder: async () => ({ path: '/data/modules', custom: false }),
     setFolder: async () => ({ path: '/data/modules', custom: false }),
     scan: async () => [...m].map(([path, b]) => ({ path, size: b.length })),
-    read: async (name) => m.get(name)!.slice().buffer as ArrayBuffer,
+    read: async (name) => m.get(name)!.slice().buffer,
     keep: async (name, bytes) => (calls.push(`keep ${name}`), m.set(name, bytes), name),
     remove: async (name) => void m.delete(name),
   };
@@ -100,12 +100,12 @@ function setup(
   return { library: modulesTransferLibrary(deps), imported, base, packaged, comp, loads: () => loads };
 }
 
-const paths = async (lib: TransferLibrary, device = A) => (await lib.scan(device)).map((f) => f.path).sort();
+const paths = async (lib: TransferLibrary, device = A) => (await lib.scan(device)).map((f) => f.path).toSorted();
 
 test('the list holds the repository files, its services and port files, and each package as a row from its manifest that is compiled when it is read', async () => {
   const { library, comp } = setup({ imported: { 'mine.dkmod': pkg('em/mine'), 'x.dkm': dkm('em/x') } });
   const files = await library.scan(A);
-  assert.deepEqual(files.map((f) => f.path).sort(), [
+  assert.deepEqual(files.map((f) => f.path).toSorted(), [
     `${A}.dkport`,
     `${A}/builtin.dkm`,
     'fx.dks',
@@ -139,7 +139,7 @@ test('with repository manifests the modules are rows from them, only the service
   });
   const files = await library.scan(A);
   assert.deepEqual(
-    files.map((f) => f.path).sort(),
+    files.map((f) => f.path).toSorted(),
     [`${A}.dkport`, 'em/draw.dkm', 'fx.dks'],
     'no built file of the repository, no module of the other device',
   );

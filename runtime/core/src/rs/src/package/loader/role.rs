@@ -1,5 +1,5 @@
 //! The role of a `.dkm` or `.dks` file (docs/plans/runtime-and-services.md section 13.2): the role word of the header and what the header table may hold for it.
-//! `RoleSteps` are the steps that differ by role, chosen from the role word: a module has only a check (its table has no PROVIDES, HOOKS, KINDS, SLOTS, BIND, FW, FWNAMES or SITES item), a service (`.dks`) checks, keeps its table, publishes its exports and
+//! `RoleSteps` are the steps that differ by role, chosen from the role word: a module has only a check (its table has no PROVIDES, HOOKS, KINDS, SLOTS, BIND, FW, FWNAMES or SITES item; its EXPORTS items are data for a service to look up by name, never published or linked), a service (`.dks`) checks, keeps its table, publishes its exports and
 //! installs its hooks (the row of the service is R12-4).
 //! The service search (`discover.rs`) uses `role_of` and `role_ok`; the loader runs the steps.
 use super::exports::EXPORTS_MAX;
@@ -59,7 +59,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> RoleSteps<P, M, R> {
         }
     }
 
-    /// A module has only a check: its header table has no PROVIDES, HOOKS, KINDS, SLOTS, BIND, FW, FWNAMES or SITES item.
+    /// A module has only a check: its header table has no PROVIDES, HOOKS, KINDS, SLOTS, BIND, FW, FWNAMES or SITES item. It may have EXPORTS items: a module's exports are data for a service to look up by name; they are never published or linked.
     pub const MODULE: Self = RoleSteps {
         check: module_check,
         place: no_place,
@@ -90,9 +90,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> RoleSteps<P, M, R> {
 unsafe fn module_check<P: PackagePlatform, M: Images, R: Registry>(
     _: &mut Loader<P, M, R>,
     file: *const u8,
-    _: &Head,
+    head: &Head,
 ) -> i32 {
-    // only the role is checked here; a table outside the file or damaged keeps the error of the later steps
+    // the role and the exports are checked here; a table outside the file or damaged keeps the error of the later steps
     let (off, len) = (
         dkrt_abi::mem::rd32(file.add(super::H_REG_OFF)),
         dkrt_abi::mem::rd32(file.add(super::H_REG_SIZE)),
@@ -102,9 +102,39 @@ unsafe fn module_check<P: PackagePlatform, M: Images, R: Registry>(
         return OK;
     }
     match table_of(file, off, len) {
-        Ok(k) => role_ok(0, &k).err().unwrap_or(OK),
+        Ok(k) => match role_ok(0, &k)
+            .and_then(|()| exports_ok(0, &k, head.image_size.saturating_add(head.bss)))
+        {
+            Ok(()) => OK,
+            Err(e) => e,
+        },
         Err(_) => OK,
     }
+}
+
+/// The rules of the `EXPORTS` items of a table, for both roles: at most `EXPORTS_MAX` items, each entry below `limit` (the first offset out of range). A service's entry may
+/// have the flags `EXPORT_BOUND` and `EXPORT_QUERY` (a query entry has the query name and is bound). A module's entry has no flag: a module's exports are data for
+/// a service to look up by name; they are never published or linked.
+fn exports_ok(role: u32, keys: &PackageHeader, limit: u32) -> Result<(), i32> {
+    if keys.count(tag::EXPORTS) > EXPORTS_MAX {
+        return Err(E_FORMAT);
+    }
+    let query_hash = dkheader::name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY);
+    let mut i = 0;
+    while let Some((name, entry, _)) = keys.words(tag::EXPORTS, i) {
+        let bad = if role == 0 {
+            entry & dkheader::EXPORT_FLAGS != 0 || entry >= limit
+        } else {
+            entry & !dkheader::EXPORT_FLAGS >= limit
+                || (entry & dkheader::EXPORT_QUERY != 0
+                    && (name != query_hash || entry & dkheader::EXPORT_BOUND == 0))
+        };
+        if bad {
+            return Err(E_FORMAT);
+        }
+        i += 1;
+    }
+    Ok(())
 }
 unsafe fn no_place<P: PackagePlatform, M: Images, R: Registry>(
     _: &mut Loader<P, M, R>,
@@ -302,8 +332,8 @@ unsafe fn service_check<P: PackagePlatform, M: Images, R: Registry>(
     if let Err(e) = role_ok(1, &keys) {
         return e;
     }
-    if keys.count(tag::EXPORTS) > EXPORTS_MAX {
-        return E_FORMAT;
+    if let Err(e) = exports_ok(1, &keys, head.image_size) {
+        return e;
     }
     // every hook and patch site holds the stock bytes the port file's check value is of: checked here, before `init` runs, and again under the mask at the install
     let mut hooks = core::mem::zeroed::<[HookItem; SITES_MAX]>();
@@ -401,18 +431,6 @@ unsafe fn service_place<P: PackagePlatform, M: Images, R: Registry>(
         .words(tag::PROVIDES, 0)
         .map(|(name, version, _)| (name, version));
     l.provs[idx].callback_order = keys.words(tag::CALLBACK_ORDER, 0).map(|w| w.1);
-    // the exports are image offsets
-    let mut i = 0;
-    let query_hash = dkheader::name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY);
-    while let Some((name, entry, _)) = keys.words(tag::EXPORTS, i) {
-        if entry & !dkheader::EXPORT_FLAGS >= a.image_size
-            || (entry & dkheader::EXPORT_QUERY != 0
-                && (name != query_hash || entry & dkheader::EXPORT_BOUND == 0))
-        {
-            return E_FORMAT;
-        }
-        i += 1;
-    }
     if keys.count(tag::HOOKS) == 0 && keys.count(tag::EXPORTS) == 0 && keys.count(tag::SLOTS) == 0 {
         return OK;
     }
@@ -757,13 +775,13 @@ pub fn role_of(head: &[u8; 64]) -> u32 {
 }
 
 /// Whether the header table `keys` fits the role (the table has one version, so a tag is valid by the role of the file): a module (0) has no PROVIDES, HOOKS, KINDS, SLOTS, RESOURCES,
-/// LABELS, BIND, FW, FWNAMES or SITES item; a service (1) has exactly one PROVIDES item and no BIND, FW, ACTIONS or KEY_BINDINGS item (a bound file, which this runtime does not load); the port file
+/// LABELS, BIND, FW, FWNAMES or SITES item (it may have EXPORTS items: data for a service to look up by name, never published or linked); a service (1) has exactly one PROVIDES item and no BIND, FW or IDENTITY item (a bound file, which this runtime does not load); the port file
 /// (2) has one PROVIDES and one FW item and no item of a module or a service. Another role is `E_FORMAT`, like the other refusals.
 pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
     // the entries the table has, one bit per tag
     let mut has = 0u32;
     let mut t = tag::NEEDS;
-    while t <= tag::KEY_BINDINGS {
+    while t <= tag::IDENTITY {
         if keys.count(t) != 0 {
             has |= 1 << t;
         }
@@ -771,8 +789,6 @@ pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
     }
     let bit = |t: u16| 1u32 << t;
     let port = bit(tag::FWNAMES) | bit(tag::SITES) | bit(tag::TAILS);
-    // the actions and key bindings of a content module: only a module (role 0) carries them
-    let content = bit(tag::ACTIONS) | bit(tag::KEY_BINDINGS);
     if role == 0 {
         // No packer writes HOOKS, KINDS or SLOTS for a module (patchkit major3.rs writes only USES and KEYS, dkm.rs adds NEEDS): they are a service's (role 1).
         // A content module owns no firmware hook, record kind or plug-in point, so two modules can clash only on keys and capacity.
@@ -791,7 +807,7 @@ pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
         Ok(())
     } else if role == 1 {
         if keys.count(tag::PROVIDES) != 1
-            || has & (port | bit(tag::BIND) | bit(tag::FW) | content) != 0
+            || has & (port | bit(tag::BIND) | bit(tag::FW) | bit(tag::IDENTITY)) != 0
         {
             return Err(E_FORMAT);
         }

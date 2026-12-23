@@ -191,7 +191,7 @@ export function compareTraceSets(
   after: ReadonlyMap<string, string>,
   opts: { context?: number } = {},
 ): TraceFileResult[] {
-  const names = [...new Set([...before.keys(), ...after.keys()])].sort();
+  const names = [...new Set([...before.keys(), ...after.keys()])].toSorted();
   return names.map((name): TraceFileResult => {
     const a = before.get(name);
     const b = after.get(name);

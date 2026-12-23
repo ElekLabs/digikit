@@ -4,12 +4,11 @@
 // The page only puts files on the card (upload and verify) and restarts the device. Which modules the device loads is its own
 // selection, made in SETTINGS > DIGIKIT > MODULES on the device and applied there.
 
-import { fmtVersion, type PoolEntry } from '@digi/dk-session';
+import { PROVIDER_MAX, fmtVersion, type PoolEntry } from '@digi/dk-session';
 import { formatBytes, isCancelled } from '../modules/backend.ts';
 import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
-import { PROVIDER_MAX } from '../modules/services.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
 import { GROUPS, groupRows, isSystemRow, portLine, unusedServices, type RowGroup } from './pane-groups.ts';
 import type { Target } from './target.ts';
@@ -51,7 +50,7 @@ export const rowKey = (r: TransferRow): string => r.id ?? r.path;
 /** The "On device" list: every file on the card (library modules that are on it, then files the library does not have), by path. */
 export function onDevice(view: TransferView): TransferRow[] {
   const mine = view.modules.filter((r) => r.on_card !== 'no');
-  return [...mine, ...view.card_only].sort((a, b) => a.path.localeCompare(b.path));
+  return [...mine, ...view.card_only].toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The "On your computer" list: the library modules in their groups (test modules behind the toggle). */
@@ -322,7 +321,7 @@ export const DONE_ON_CARD = 'On the card. Select it in MODULES on the device, th
 
 /** The fit warning of a row, or ''. */
 export function warningText(r: TransferRow): string {
-  return r.warnings && r.warnings.length ? r.warnings.join('; ') : '';
+  return r.warnings?.length ? r.warnings.join('; ') : '';
 }
 
 /** A small label after a row's name: `tone` colours it (`ok` green, `warn` amber, `dim` grey); `title` is its tooltip. */
@@ -680,10 +679,10 @@ export function onDeviceWithPending(view: TransferView, p: Progress | undefined,
       file_size: m.bytes,
       on_card: 'no',
       loaded: false,
-    } as TransferRow);
+    });
     have.add(m.path);
   }
-  return rows.sort((a, b) => a.path.localeCompare(b.path));
+  return rows.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The verified map after more events: a `verify` event sets its path. */

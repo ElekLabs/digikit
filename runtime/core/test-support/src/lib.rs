@@ -3,6 +3,7 @@
 //! `FakeCore` implements `CoreApi` (interface C) and records the calls a service makes. Its link is the real queue (`dkrt-link`) over a model of
 //! `core/dsp-link`. It lives in a crate of its own, below the services and the runtime, so a service crate tests against it without naming the runtime.
 extern crate std;
+pub mod address_map;
 #[cfg(feature = "canvas-driver")]
 pub mod canvas_driver;
 pub mod contract;
@@ -19,6 +20,7 @@ mod storage;
 mod subject;
 use core::cell::{Cell, RefCell};
 use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ModuleFn};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
@@ -165,6 +167,11 @@ struct FakeJob {
 /// A core that records what services ask of it. Its link is the real queue over a model of `core/dsp-link` (`link::fake::FakeLink`): the tests read the
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
+    // the guard shares `addresses` and is bound to this thread (`!Send`, so is the core); fields drop in order, so the guard goes first
+    _space: Option<dkrt_abi::dev_addr::SpaceGuard<'static>>,
+    /// The device addresses of this core's host memory and code: the space `DevAddr` converts through while this core lives (see [`FakeCore::within`]). A fresh core starts empty, so
+    /// the same placing order gives the same addresses.
+    addresses: std::rc::Rc<address_map::AddressMap>,
     /// The firmware words written so far, by address.
     pub mem: mem_rows::Memory,
     pub calls: RefCell<Vec<ServiceCall>>,
@@ -173,6 +180,8 @@ pub struct FakeCore {
     pub running: Cell<u8>,
     /// The selection index of the module being loaded (`CoreApi::boot_index`).
     pub boot_index: Cell<u32>,
+    /// The range `[first, end)` that reads (`rd`, `rd8`, `rd16`) are allowed in, set with `forbid_reads_outside`; a read of a byte outside it panics. `None` (the default): any read.
+    read_range: Cell<Option<(u32, u32)>>,
     /// What `CoreApi::live_op` answers (0: no reload runs).
     pub live_op: Cell<u32>,
     /// The `KEYS` items `CoreApi::header_items` hands out: (selection index, service, kind, keys), one group each. Set with `set_keys`; no entry: none.
@@ -224,7 +233,7 @@ pub struct FakeCore {
     /// The callbacks `CoreApi::call_module` was asked to run, in order: (owner, the function's address, the argument's address, index).
     pub module_calls: RefCell<Vec<(u8, usize, usize, u32)>>,
     /// The module code is not code of this process (a test's image holds addresses of a 32-bit machine): `call_module` records the call in `module_calls` and runs nothing.
-    pub module_code_is_fake: Cell<bool>,
+    module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
     generations: RefCell<Vec<u16>>,
     /// The store files `CoreApi::store_find` searches, by path.
@@ -239,6 +248,37 @@ pub struct FakeCore {
 const ROWS_INFO_WORDS: usize = 256;
 
 impl FakeCore {
+    /// From now on a read of a byte outside `[first, first + len)` fails the test: a service that is given a damaged module must refuse it without reading past the module's image.
+    pub fn forbid_reads_outside(&self, first: u32, len: u32) {
+        self.read_range
+            .set(Some((first, first.saturating_add(len))));
+    }
+
+    /// The word at the even address `a` in the memory map, unchecked.
+    fn word_at(&self, a: u32) -> u32 {
+        let mem = self.mem.borrow();
+        if let Some(w) = mem.get(&a) {
+            return *w;
+        }
+        if a & 3 == 2 {
+            // a word that is only 2-byte aligned (the ColdFire target allows it): the low half of one aligned word and the high half of the next
+            let hi = mem.get(&(a - 2)).copied().unwrap_or(0);
+            let lo = mem.get(&(a + 2)).copied().unwrap_or(0);
+            return (hi << 16) | (lo >> 16);
+        }
+        0
+    }
+
+    /// Panics when a read of `len` bytes at `a` leaves the range `forbid_reads_outside` set.
+    fn check_read(&self, a: u32, len: u32) {
+        if let Some((first, end)) = self.read_range.get() {
+            assert!(
+                a >= first && u64::from(a) + u64::from(len) <= u64::from(end),
+                "a read of {len} byte(s) at {a:#x} is outside the allowed range {first:#x}..{end:#x}"
+            );
+        }
+    }
+
     /// A file with the name `id` is loaded into record `owner - 1`, as the loader does: the record's load generation changes, so a callback captured from an earlier file is stale.
     pub fn load_module(&self, owner: u8, id: &[u8]) {
         let at = usize::from(owner) - 1;
@@ -357,16 +397,48 @@ impl FakeCore {
         core
     }
 
+    /// The module code of this core's test is at `range`, addresses of a 32-bit machine: `CoreApi::call_module` records the call in `module_calls` and runs nothing, and a
+    /// callback at such an address can be made and listed.
+    pub fn fake_module_code(&self, range: core::ops::Range<u32>) {
+        self.addresses.fake_code(range);
+        self.module_code_is_fake.set(true);
+    }
+
+    /// The device addresses of this core's memory and code.
+    pub fn addresses(&self) -> &address_map::AddressMap {
+        &self.addresses
+    }
+
+    /// The object `x` has device addresses in this core (a service state a test keeps on the host, not started through a driver): `DevAddr::of_ptr` of any part of it answers. The
+    /// object stays where it is while the core lives.
+    pub fn place<T>(&self, x: &mut T) -> DevAddr {
+        DevAddr::new(
+            self.addresses
+                .place(x as *mut T as *mut u8, core::mem::size_of::<T>()),
+        )
+    }
+
+    /// Run `body` with this core's addresses as the space of `DevAddr`: a test with several live cores calls into the service of one of them inside it. The newest core answers
+    /// outside any `within`.
+    pub fn within<R>(&self, body: impl FnOnce() -> R) -> R {
+        self.addresses.with_addresses(body)
+    }
+
     pub fn new() -> Self {
         // zero is every state's valid initial value (the real objects are zeroed statics)
         let dsp: &'static mut DspState = Box::leak(Box::new(unsafe { core::mem::zeroed() }));
         let mem: mem_rows::Memory = Default::default();
+        let addresses = std::rc::Rc::new(address_map::AddressMap::new());
+        let space = addresses.install_shared();
         FakeCore {
+            _space: Some(space),
+            addresses,
             mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
             source: Cell::new(0),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
+            read_range: Cell::new(None),
             live_op: Cell::new(0),
             keys: RefCell::new(Vec::new()),
             header_items: RefCell::new(Vec::new()),
@@ -531,7 +603,10 @@ impl FakeCore {
 
 impl dkrt_abi::mem::FwMem for FakeCore {
     unsafe fn rd(&self, a: u32) -> u32 {
-        self.mem.borrow().get(&a).copied().unwrap_or(0)
+        // the target reads a word at an even address only; an odd one is a bug of the caller, not a zero
+        assert!(a & 1 == 0, "a word read at the odd address {a:#x}");
+        self.check_read(a, 4);
+        self.word_at(a)
     }
     unsafe fn wr(&self, a: u32, v: u32) {
         self.mem.borrow_mut().insert(a, v);
@@ -539,13 +614,15 @@ impl dkrt_abi::mem::FwMem for FakeCore {
     }
     /// The memory is a map of big-endian words by aligned address: a byte is part of the word at `a & !3`.
     unsafe fn rd8(&self, a: u32) -> u32 {
-        (self.rd(a & !3) >> (8 * (3 - (a & 3)))) & 0xff
+        self.check_read(a, 1);
+        (self.word_at(a & !3) >> (8 * (3 - (a & 3)))) & 0xff
     }
     unsafe fn wr8(&self, a: u32, v: u32) {
         self.put_byte(a, v);
         self.rec(ServiceCall::Wr8(a, v as u8));
     }
     unsafe fn rd16(&self, a: u32) -> i32 {
+        self.check_read(a, 2);
         ((((self.rd8(a) << 8) | self.rd8(a + 1)) as u16) as i16) as i32
     }
     unsafe fn wr16(&self, a: u32, v: i32) {
@@ -869,7 +946,7 @@ impl CoreApi for FakeCore {
         self.rec(ServiceCall::CallModule { owner, index });
         self.module_calls
             .borrow_mut()
-            .push((owner, f as usize, arg as usize, index));
+            .push((owner, (f as *const ()).addr(), arg.addr(), index));
         if self.module_code_is_fake.get() {
             return dkrt_sdk::OK;
         }

@@ -1243,6 +1243,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -1273,11 +1274,16 @@ dependencies = [
 [[package]]
 name = "dkcontrols"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkdecl"
 version = "0.1.0"
 dependencies = [
+ "prost-reflect",
+ "protox",
  "serde",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -1342,8 +1348,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-focus"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkcontrols",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkrt-lifecycle"
@@ -1365,6 +1383,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-menu-list"
+version = "0.1.0"
+dependencies = [
+ "dkcontrols",
+ "dkheader",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-sdk"
 version = "0.1.0"
 dependencies = [
@@ -1374,6 +1401,10 @@ dependencies = [
 [[package]]
 name = "dkrt-svc-bitmap"
 version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-test-support",
+]
 
 [[package]]
 name = "dkrt-svc-fx"
@@ -1442,6 +1473,7 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-test-support",
 ]
 
 [[package]]
@@ -1506,6 +1538,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-ui-views"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-input-keys",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-view-stack"
+version = "0.1.0"
+dependencies = [
+ "dkfw",
+]
+
+[[package]]
 name = "dksample"
 version = "0.1.0"
 
@@ -1525,6 +1573,9 @@ name = "dkstories"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "dkcontrols",
+ "dkrt-menu-list",
+ "dkrt-sdk",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-test-support",
@@ -1537,7 +1588,11 @@ name = "dkui-host"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "dkheader",
  "dkrt-input-keys",
+ "dkrt-menu-list",
+ "dkrt-sdk",
+ "dkrt-ui-views",
 ]
 
 [[package]]
@@ -3710,18 +3765,15 @@ name = "patchkit"
 version = "0.1.0"
 dependencies = [
  "coldfire",
- "dk-service-rules",
  "dkdecl",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-lfo",
  "dkrt-svc-rows",
- "dkupload",
  "dt2-firmware-loader",
  "emmc-card",
  "machine",
- "midir",
  "object",
  "patchkit-apply",
  "patchkit-build",
@@ -3730,10 +3782,6 @@ dependencies = [
  "patchkit-gen",
  "patchkit-module",
  "patchkit-object",
- "plusdrive-format",
- "proc-macro2",
- "regex-lite",
- "rustc-demangle",
  "serde_json",
  "sha2",
  "tempfile",
@@ -3876,6 +3924,28 @@ dependencies = [
 [[package]]
 name = "patchkit-src-id"
 version = "0.1.0"
+
+[[package]]
+name = "patchkit-tools"
+version = "0.1.0"
+dependencies = [
+ "dk-service-rules",
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkupload",
+ "emmc-card",
+ "midir",
+ "patchkit",
+ "patchkit-firmware",
+ "plusdrive-format",
+ "proc-macro2",
+ "regex-lite",
+ "rustc-demangle",
+ "serde_json",
+ "sha2",
+ "toml 0.9.12+spec-1.1.0",
+]
 
 [[package]]
 name = "patchkit-wasm"
