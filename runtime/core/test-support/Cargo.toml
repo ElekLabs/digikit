@@ -23,3 +23,6 @@ canvas-driver = ["dep:cc"]
 
 [build-dependencies]
 cc = { version = "1", optional = true }
+
+[lints]
+workspace = true

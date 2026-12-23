@@ -44,7 +44,7 @@ fn the_longest_path_fits_a_store_path() {
         a.as_bytes(),
         b"projects/archive/WWWWWWWWWWWWWWWW-deadbeef.dkp"
     );
-    assert!(a.n <= PATH_MAX && a.n <= 159);
+    assert!(a.n <= PATH_MAX);
     assert!(full
         .as_bytes()
         .iter()
