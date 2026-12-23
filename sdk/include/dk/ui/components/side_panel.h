@@ -16,7 +16,10 @@
 #include <dk/ui/metrics/side_panel.h>
 
 /** The side of the box a panel is on. */
-typedef enum dk_panel_side { DK_PANEL_SIDE_LEFT = 0, DK_PANEL_SIDE_RIGHT = 1 } dk_panel_side;
+typedef enum dk_panel_side {
+    DK_PANEL_SIDE_LEFT = 0, /**< the left edge of the box */
+    DK_PANEL_SIDE_RIGHT = 1 /**< the right edge of the box */
+} dk_panel_side;
 
 /** What a panel shows. */
 typedef struct dk_side_panel_view {
@@ -26,7 +29,7 @@ typedef struct dk_side_panel_view {
     uint32_t count;           /**< the items in all */
     const uint8_t
         *checked;      /**< NULL: plain rows; else one flag per item and the rows are check rows */
-    uint32_t first;    /**< the first visible item; past the last page it clamps to it */
+    uint32_t first;    /**< the first visible item; past the last page it uses the last one */
     uint32_t selected; /**< the highlighted item; one that is not visible shows no highlight */
 } dk_side_panel_view;
 

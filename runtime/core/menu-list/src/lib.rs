@@ -15,6 +15,8 @@ mod module_list;
 mod panel;
 mod sort;
 mod status;
+mod text_page;
+mod text_slot;
 
 pub use browser::Browser;
 pub use browser_action::BrowserAction;
@@ -24,3 +26,5 @@ pub use info::{Fit, InfoFacts};
 pub use module_list::{ModuleList, MAX_ENTRIES};
 pub use sort::SortKey;
 pub use status::Status;
+pub use text_page::{TextPage, TextStep};
+pub use text_slot::TextSlot;

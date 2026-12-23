@@ -158,6 +158,7 @@ pub unsafe fn check() -> u32 {
                 return fail(5, i, m.base, 0);
             }
         } else {
+            // ast-grep-ignore: no-raw-device-address -- a pointer compared with the arena bounds: through DevAddr the package object moves by a few bytes
             let (lo, rec) = (at as usize as u32, &*at);
             if lo < arena_lo || lo - arena_lo >= ARENA_BYTES as u32 {
                 return fail(5, i, lo, 1);

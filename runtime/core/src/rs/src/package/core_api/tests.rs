@@ -6,7 +6,7 @@ static SEEN: AtomicU32 = AtomicU32::new(0);
 
 unsafe extern "C" fn callback(arg: *mut u8, index: u32) {
     SEEN.store(
-        u32::from(dlog::current_source()) << 16 | (arg as usize as u32) << 8 | index,
+        u32::from(dlog::current_source()) << 16 | (arg.addr() as u32) << 8 | index,
         SeqCst,
     );
 }

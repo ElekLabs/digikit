@@ -152,8 +152,18 @@ fn excuses_equal_loads(stateless: bool, salt_same: &[(&str, &str)]) -> bool {
             .all(|area| salt_same.iter().any(|(a, _)| a == area))
 }
 
-/// The tag of a memory word in a snapshot that held a pointer into the owner object: `OWNER_PTR_TAG | offset in the object` (`Driver::owner_range`).
+/// The tag of a memory word in a snapshot that held a pointer into the owner object: `OWNER_PTR_TAG | offset in the object` (`Driver::owner`).
 pub const OWNER_PTR_TAG: u32 = 0xc0de_0000;
+
+/// A word of the firmware's memory as a snapshot holds it: owner-relative (`OWNER_PTR_TAG | offset`) exactly when the map says it is an address inside the owner object (`owner`, the
+/// device addresses the map placed it at); every other word is a value, whatever its bits are. The addresses are the map's, never a truncated host pointer, so a value cannot pass for
+/// a pointer by the width of its bits.
+fn resolve_word(owner: Option<&core::ops::Range<u32>>, v: u32) -> u32 {
+    match owner {
+        Some(r) if r.contains(&v) => OWNER_PTR_TAG | (v - r.start),
+        _ => v,
+    }
+}
 
 impl Fixture {
     /// The `name_hash` of the service that owns `kinds` (the head of each of its records names it); 0 for a service with no kind.
@@ -723,15 +733,9 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 self.f.name
             );
         }
-        // a word that holds a pointer into the owner object (the firmware's rows point at strings of it) is its offset with the tag: another driver's owner is at another address
-        let owner = self
-            .driver
-            .owner_range()
-            .map(|(lo, hi)| (lo as u32, hi as u32));
-        let relative = |v: u32| match owner {
-            Some((lo, hi)) if v >= lo && v < hi => OWNER_PTR_TAG | (v - lo),
-            _ => v,
-        };
+        // a word that holds an address inside the owner object (the firmware's rows point at strings of it) is its offset with the tag: another driver's owner is at another address
+        let owner = self.driver.owner(core);
+        let relative = |v: u32| resolve_word(owner.as_ref(), v);
         Snapshot {
             mem: core
                 .mem
@@ -753,8 +757,12 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             link,
             settings,
             pools,
-            state: (self.f.state)(core),
-            survives: Survivors(self.f.survives.map_or_else(Vec::new, |f| f(core))),
+            state: core.within(|| (self.f.state)(core)),
+            survives: Survivors(
+                self.f
+                    .survives
+                    .map_or_else(Vec::new, |f| core.within(|| f(core))),
+            ),
         }
     }
 
@@ -1202,6 +1210,11 @@ pub fn locked() -> MutexGuard<'static, ()> {
 /// The cases of the contract (docs/plans/extension-model.md 3.5) for the subject `S` on the profile of `f`.
 pub fn run<S: Subject>(f: &Fixture) {
     let _g = locked();
+    run_cases::<S>(f);
+}
+
+/// The cases of `run`, for a caller that holds the suite lock already (`provider_contract` runs more cases than these under one lock).
+pub(crate) fn run_cases<S: Subject>(f: &Fixture) {
     declares_its_kinds::<S>(f);
     validates_its_fixtures_records::<S>(f);
     check_writes_nothing::<S>(f);

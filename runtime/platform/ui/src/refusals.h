@@ -13,7 +13,9 @@ enum {
     UI_OPEN_CHOICE = 3,  /* dk_ui_choice, dk_ui_choice_at */
     UI_OPEN_TEXT = 4,    /* dk_ui_text_input */
     UI_OPEN_TICK = 5,    /* dk_ui_tick: no timer free, or the poll could not start */
-    UI_OPEN_CHORDS = 6   /* dk_ui_view_set_chords: a wrong list, or a view that is not open */
+    UI_OPEN_CHORDS = 6,  /* dk_ui_view_set_chords: a wrong list, or a view that is not open */
+    UI_OPEN_TEXT_PAGE =
+        7 /* dk_ui_menu_new of a DK_UI_TEXT_PAGE: the package's scroll service refused the page (no hook, or a slot it cannot use) */
 };
 
 #define UI_REFUSAL_OWNERS 8
@@ -24,7 +26,7 @@ typedef struct ui_refusals {
     uint8_t next;                       /* the entry replaced when the table is full */
 } ui_refusals;
 
-/* 1 when this is the first refusal of `kind` (1 to 6) for `owner` since the owner loaded, 0 when it was told already. An owner of 0 or a kind outside 1 to 6: 0. */
+/* 1 when this is the first refusal of `kind` (1 to 7) for `owner` since the owner loaded, 0 when it was told already. An owner of 0 or a kind outside 1 to 6: 0. */
 int ui_refusals_first(ui_refusals *t, uintptr_t owner, uint32_t kind);
 
 /* `owner` unloads: its pairs are forgotten. */

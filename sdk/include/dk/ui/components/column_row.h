@@ -87,7 +87,7 @@ static inline dk_column_spec dk_column_mark_spec(const dk_canvas *c, int32_t gap
  * @param c the row's box; NULL gives a box with no pixels that must not be drawn on
  * @param view the row
  * @param style the measurements, made by `dk_selection_row_style_stock_compact`; NULL for the stock compact row style
- * @return the room, borrowing `c`
+ * @return the room, valid only while `c` lives
  */
 static inline dk_sub_canvas dk_column_row_room(const dk_canvas *c, const dk_column_row_view *view,
                                                const dk_selection_row_style *style)

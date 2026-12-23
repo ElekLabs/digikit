@@ -6,6 +6,8 @@
 #define VIEW_AT 0x38 /* the View sub-object of a Menu view */
 #define VT_WORDS                                                                                   \
     19 /* View vtable: offset_to_top, typeinfo, 17 slots (the rule cf.view.site.view_vptr_lit: 17 slots start at the vptr, the 8-byte header before it) */
+#define ENC_VT_WORDS                                                                               \
+    5 /* the EncoderHandler vtable (View + 4): offset_to_top, typeinfo, slots 0 to 2 */
 #define VT_PAINT 4
 #define VT_KEY 2
 #define VT_ENCODER 2 /* slot of the EncoderHandler vtable (the secondary one at View + 4) */

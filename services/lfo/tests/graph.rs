@@ -1,9 +1,11 @@
 //! Host tests of the shape graph (`graph.rs`): the tiles built from 32 samples, and publishing, looking up and withdrawing a graph. The statics of the crate are shared, so each test takes `LOCK`.
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_lfo::graph::{
     build, digest, lookup, publish, retract, tiles_of, Tile, MASK_WORD, TILE_W,
 };
 use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::records::{MAX_SHAPES, SAMPLES};
+use dkrt_test_support::address_map::AddressMap;
 use std::sync::{Mutex, MutexGuard};
 
 mod support;
@@ -115,6 +117,8 @@ fn a_unipolar_shape_stays_in_the_rows_of_its_sign() {
 #[test]
 fn a_graph_is_published_looked_up_and_withdrawn() {
     let _g = lock();
+    let map = AddressMap::new();
+    let _space = map.install();
     let flag = |f: &mut u8| f as *mut u8;
     let mut f = 9u8;
     assert_eq!(
@@ -135,7 +139,11 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
     // the vector header: begin, end, end of storage over four 28-byte Bitmaps
     let w = |o: usize| unsafe { (p.add(o) as *const u32).read() };
     assert_eq!(w(4).wrapping_sub(w(0)), 4 * 28);
-    assert_eq!(w(0), p as usize as u32 + 20, "begin is the first Bitmap");
+    assert_eq!(
+        w(0),
+        DevAddr::of_static(p).get() + 20,
+        "begin is the first Bitmap"
+    );
     assert_eq!(w(8), w(4));
     let e = |k: usize, o: usize| unsafe { ((p.add(20 + 28 * k + o)) as *const u32).read() };
     for k in 0..4 {
@@ -144,13 +152,8 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
             (0x4021_cff8, 28, 15, 1, 0)
         );
     }
-    // the 32-bit fields hold the low half of a host pointer here: put the upper half of the vector's address back (the target has 32-bit pointers)
-    let high = p as usize & !0xffff_ffff;
-    let ptr = |v: u32| {
-        let a = high | v as usize;
-        debug_assert_eq!(a as u32, v);
-        a as *const u32
-    };
+    // the 32-bit fields are device addresses of the test's map
+    let ptr = |v: u32| DevAddr::new(v).ptr::<u32>() as *const u32;
     let tile = unsafe { std::slice::from_raw_parts(ptr(e(2, 16)), TILE_W) };
     assert_eq!(tile, &build(&triangle())[2]);
     let mask = unsafe { std::slice::from_raw_parts(ptr(e(2, 20)), TILE_W) };
@@ -186,6 +189,8 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
     use dkrt_svc_lfo::records::NAME_LEN;
     use dkrt_test_support::SettleBacking;
     let _g = lock();
+    let map = AddressMap::new();
+    let _space = map.install();
     let core = support::core_with_waves(8);
     let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
     let (key_a, key_b) = (0x00a1_0100u32, 0x00b2_0200u32);
@@ -252,6 +257,8 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
 #[test]
 fn a_unipolar_shape_sets_the_flag_byte() {
     let _g = lock();
+    let map = AddressMap::new();
+    let _space = map.install();
     let mut s = [0i16; SAMPLES];
     for i in 0..SAMPLES {
         s[i] = (i as i32 * 1000) as i16;

@@ -11,8 +11,7 @@ struct ResidentHost;
 impl dkrt_focus::Host for ResidentHost {
     fn now(&self) -> u32 {
         // SAFETY: the row of the resident table is `dk_time_blocks`, the function the modules call
-        let blocks: DkTimeBlocksFn =
-            unsafe { core::mem::transmute(table().imports.dk_time_blocks) };
+        let blocks: DkTimeBlocksFn = unsafe { dkrt_abi::dev_fn!(table().imports.dk_time_blocks) };
         unsafe { blocks() }
     }
 

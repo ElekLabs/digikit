@@ -1401,6 +1401,10 @@ dependencies = [
 [[package]]
 name = "dkrt-svc-bitmap"
 version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-test-support",
+]
 
 [[package]]
 name = "dkrt-svc-fx"
@@ -1469,6 +1473,7 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-test-support",
 ]
 
 [[package]]

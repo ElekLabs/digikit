@@ -118,7 +118,7 @@ static inline int32_t dk_search_bar_value_x(const dk_canvas *c, const dk_search_
  * advanced in this box.
  * @param c the bar's box; NULL or a canvas without `text_width` gives an empty box and must not be drawn on
  * @param style the measurements, made by `dk_search_bar_style_stock`; NULL for the stock search style
- * @return the value's box, borrowing `c`
+ * @return the value's box, valid only while `c` lives
  */
 static inline dk_sub_canvas dk_search_bar_value_box(const dk_canvas *c,
                                                     const dk_search_bar_style *style)
