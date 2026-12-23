@@ -3,8 +3,8 @@
 //! the DSP's memory and reads the card file by its own record) or the card file read through the store reader (the SampleStore backing, which keeps the PCM in the peer's memory).
 //! Both fold with the rule of `extrema.rs`, so the same file gives the same columns on every device.
 
-use crate::pool::WindowStepFn;
-use crate::store_pool::{window_step, Cut};
+use crate::pool::{Pool, WindowStepFn};
+use crate::store_pool::{window_step, Cut, StorePool};
 use core::ffi::CStr;
 use dkrt_abi::store_reader::{Run, StoreReader};
 use dkrt_sdk::sample_tracks::Handle;
@@ -19,12 +19,21 @@ pub(crate) enum WindowSource {
 }
 
 impl WindowSource {
+    /// The adapter's step: `None` without an adapter.
+    pub(crate) fn of_pool(pool: &Pool) -> Option<WindowSource> {
+        pool.window_step().map(WindowSource::Adapter)
+    }
+
+    /// The card file of the entry, read through the store reader of the store backing.
+    pub(crate) fn of_store(store: &StorePool) -> WindowSource {
+        WindowSource::File(store.reader())
+    }
+
     /// One step (worker task): 1 call again, 0 the window is complete, or a negative code. The arguments are those of `dkpool_window_step` (`dkrt_pool.h`) with the `cut` (the
     /// adapter takes its first three and columns of equal parts) and the `run` buffer of the file's reads; `out` holds `columns` pairs and `cursor` is the next frame to read.
     ///
     /// # Safety
     /// `handle` and `path` (NUL-terminated) are readable, `out` is writable for `columns` pairs and `cursor` for one word, `run` is writable, and nothing else touches them during the call.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) unsafe fn step(
         &self,
         handle: *const Handle,

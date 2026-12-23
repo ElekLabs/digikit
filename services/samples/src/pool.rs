@@ -4,7 +4,6 @@
 //!
 //! `sample_pool_info` (big-endian words, ColdFire): magic `DKSP`, version, a reserved word, then the addresses of `dkpool_load`, `dkpool_release`, `dkpool_check`,
 //! `dkpool_free_frames`, `dkpool_tick`, `dkpool_window_step` and the optional `dkpool_cancel` and `dkpool_peaks`. A table without `dkpool_window_step` is no backing: every backing has a window step.
-use crate::window_source::WindowSource;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{FileId, Handle};
 use dkrt_sdk::E_CONTRACT;
@@ -125,9 +124,9 @@ impl Pool {
         }
     }
 
-    /// The window source of the adapter: its `dkpool_window_step`. `None` without an adapter.
-    pub(crate) fn window_source(&self) -> Option<WindowSource> {
-        self.fns.map(|f| WindowSource::Adapter(f.window_step))
+    /// The adapter's `dkpool_window_step`. `None` without an adapter.
+    pub(crate) fn window_step(&self) -> Option<WindowStepFn> {
+        self.fns.map(|f| f.window_step)
     }
 }
 

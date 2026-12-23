@@ -4,6 +4,7 @@
 //!
 //! `Samples` calls one method for each moment the backings differ in, and holds no test of which backing it has.
 
+use crate::entry::Entry;
 use crate::peakwin::{Counted, PeakWindows, Target};
 use crate::pool::Pool;
 use crate::store_pool::{Overviews, StorePool};
@@ -96,22 +97,20 @@ impl Backing {
 
     /// `dk_sample_pool_peaks_window`: what the call of a module resolves to (the client, the entry's handle, its card file and the source that reads it), or the error of the call:
     /// a handle that is no client, an entry that is not READY or not the one of `token`.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn window_target<C: CoreApi>(
         &self,
         core: &C,
         table: &PoolCell,
         tracks: &Tracks,
         pool: &Pool,
-        handle: u32,
-        index: u32,
-        token: u32,
+        entry: Entry,
     ) -> Result<Target, i32> {
+        let (handle, index, token) = (entry.handle(), entry.index(), entry.token());
         let mut path = [0u8; PATH + 1];
         match self {
             Backing::Card => {
                 let client = tracks.client(handle)?;
-                let source = pool.window_source().ok_or(E_CONTRACT)?;
+                let source = WindowSource::of_pool(pool).ok_or(E_CONTRACT)?;
                 let handle = tracks.core().peak_handle(client, index as usize, token)?;
                 let stored = tracks.core().path(client, index as usize)?;
                 path[..stored.len()].copy_from_slice(stored);
@@ -139,7 +138,7 @@ impl Backing {
                     },
                     path,
                     stamp,
-                    source: store.window_source(),
+                    source: WindowSource::of_store(store),
                 })
             }
         }
@@ -162,8 +161,8 @@ impl Backing {
     /// The source that reads the windows of this backing (the one a queued window starts with); `None` without a backing adapter.
     pub(crate) fn window_source(&self, pool: &Pool) -> Option<WindowSource> {
         match self {
-            Backing::Card => pool.window_source(),
-            Backing::Store(store) => Some(store.window_source()),
+            Backing::Card => WindowSource::of_pool(pool),
+            Backing::Store(store) => Some(WindowSource::of_store(store)),
         }
     }
 

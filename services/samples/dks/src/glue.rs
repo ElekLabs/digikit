@@ -4,10 +4,12 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, OK};
 use dkrt_svc_rt::ImportCore;
+use dkrt_svc_samples::entry::Entry;
 use dkrt_svc_samples::events::PoolEvent;
 use dkrt_svc_samples::peakwin::{PeakJob, PeakJobs};
 use dkrt_svc_samples::samples::Samples;
 use dkrt_svc_samples::table::{self, POOL_TABLE};
+use dkrt_svc_samples::window_ask::WindowAsk;
 
 const CORE: ImportCore = ImportCore;
 
@@ -137,12 +139,7 @@ pub unsafe extern "C" fn dk_sample_pool_peaks_window(
             &CORE,
             &DK_PEAK_JOBS,
             peak_done,
-            client(p),
-            index,
-            token,
-            first,
-            frames,
-            columns,
+            WindowAsk::new(Entry::new(client(p), index, token), first, frames, columns),
             out,
             capacity,
         )

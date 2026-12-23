@@ -130,12 +130,12 @@ impl Store {
                 &self.core,
                 &self.jobs,
                 done,
-                self.handle,
-                index,
-                token,
-                first,
-                frames,
-                columns,
+                WindowAsk::new(
+                    Entry::new(self.handle, index, token),
+                    first,
+                    frames,
+                    columns,
+                ),
                 out.as_mut_ptr().cast(),
                 columns * 4,
             )

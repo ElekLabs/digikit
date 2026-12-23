@@ -6,11 +6,13 @@
 //! step of every track in the early phase of the UI pass). It owns no record kind of the `register` section.
 use crate::backing::Backing;
 use crate::dsp;
+use crate::entry::Entry;
 use crate::peakwin::{PeakJob, PeakJobs, PeakWindows};
 use crate::pool::Pool;
 use crate::store_pool::Overviews;
 use crate::table::{PoolCell, PoolTable, POOL_TABLE};
 use crate::tracks::Tracks;
+use crate::window_ask::WindowAsk;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
@@ -117,9 +119,7 @@ impl Samples {
                 self.table,
                 &self.tracks,
                 &self.pool,
-                handle,
-                index,
-                token,
+                Entry::new(handle, index, token),
             ) {
                 self.peaks.overview(core, jobs, done, target, index, token);
             }
@@ -131,32 +131,31 @@ impl Samples {
     ///
     /// # Safety
     /// `out` is null or writable for `capacity` bytes.
-    #[allow(clippy::too_many_arguments)]
     pub unsafe fn peaks_window<C: CoreApi>(
         &mut self,
         core: &C,
         jobs: &PeakJobs,
         done: JobDoneFn,
-        handle: u32,
-        index: u32,
-        token: u32,
-        first: u32,
-        frames: u32,
-        columns: u32,
+        ask: WindowAsk,
         out: *mut u8,
         capacity: u32,
     ) -> i32 {
-        let target = self.backing.window_target(
-            core,
-            self.table,
-            &self.tracks,
-            &self.pool,
-            handle,
-            index,
-            token,
-        );
+        let entry = ask.entry();
+        let target = self
+            .backing
+            .window_target(core, self.table, &self.tracks, &self.pool, entry);
         self.peaks.window(
-            core, jobs, done, target, index, token, first, frames, columns, out, capacity,
+            core,
+            jobs,
+            done,
+            target,
+            entry.index(),
+            entry.token(),
+            ask.first(),
+            ask.frames(),
+            ask.columns(),
+            out,
+            capacity,
         )
     }
 

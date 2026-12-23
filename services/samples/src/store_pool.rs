@@ -12,7 +12,6 @@ mod window;
 
 use crate::table::{PoolCell, Req};
 use crate::tracks::ENTRIES;
-use crate::window_source::WindowSource;
 use core::ffi::CStr;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::store_reader::{Sector, StoreReader};
@@ -130,9 +129,9 @@ impl StorePool {
         Some(c)
     }
 
-    /// The window source of this backing: the card file of the entry through the store reader.
-    pub(crate) fn window_source(&self) -> WindowSource {
-        WindowSource::File(self.reader)
+    /// The store reader that reads the card file of an entry.
+    pub(crate) fn reader(&self) -> StoreReader {
+        self.reader
     }
 
     /// `dk_sample_pool_peaks`: the overview of entry `index` of client `c` (the caller has checked that the entry is READY with `token`); `E_CHANGED` when the overview is not the

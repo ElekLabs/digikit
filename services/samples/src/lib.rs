@@ -20,6 +20,7 @@
 extern crate std;
 mod backing;
 pub mod dsp;
+pub mod entry;
 pub mod events;
 mod extrema;
 mod files;
@@ -29,5 +30,6 @@ pub mod samples;
 mod store_pool;
 pub mod table;
 mod tracks;
+pub mod window_ask;
 mod window_source;
 mod writes;
