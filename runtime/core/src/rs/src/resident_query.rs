@@ -74,8 +74,6 @@ pub unsafe extern "C" fn dkrt_service_query(
         Ok(addr) => addr,
         Err(code) => return code,
     };
-    // The UI task runs loader jobs and provider DSP failure teardown between events. The callback cannot wait,
-    // pump the UI loop, or store its request/reply pointers. No loader reference is held across the call.
     let query: ResidentQueryV1 = dkrt_abi::dev_fn!(addr);
     let result = in_flight(|| query(op, request, request_size, reply, reply_size));
     // Only discovery reports absence of the facet. A callback can report a missing item.

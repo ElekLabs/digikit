@@ -1966,6 +1966,8 @@ static void open_shortcuts(void *ctx, int32_t arg)
     int opened = shortcuts_view_open(g_ui);
     if (opened == SHORTCUTS_NO_SERVICE)
         say("SHORTCUTS", "SERVICE NOT LOADED", 0);
+    else if (opened == SHORTCUTS_TOO_OLD)
+        say("SHORTCUTS", "UPDATE THE SERVICE", 0);
     else if (opened != SHORTCUTS_OPENED)
         say("SHORTCUTS", "NOT OPENED", 0);
 }

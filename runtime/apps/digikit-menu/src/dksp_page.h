@@ -56,8 +56,8 @@ uint32_t dksp_page_answer(dksp_page *p, uint32_t yes);
 /* Takes the chord the source captured, if it has one (the view calls it on each redraw); 1 when the page changed. */
 uint32_t dksp_page_poll(dksp_page *p);
 
-/* The page over the shortcuts service and its end (`package/shortcuts_link.rs` of core/runtime). The page is in the module arena; open answers NULL when the service is not up or the arena is full. Closing NULL does nothing. */
-dksp_page *dksp_page_open(void);
+/* The page over the shortcuts service and its end (`package/shortcuts_link.rs` of core/runtime). The page is in the module arena; open answers NULL when the service is not up, is older than the page needs or the arena is full, and then sets `*why` to the status of the service (DK_E_CONTRACT: too old; DK_E_MISSING: not up) or to 0 for the arena. Closing NULL does nothing. */
+dksp_page *dksp_page_open(int32_t *why);
 void dksp_page_close(dksp_page *p);
 
 #endif

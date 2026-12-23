@@ -137,10 +137,9 @@ pub(crate) struct ProvRec {
     /// The PROVIDES identity and optional callback order, read before the staged bytes can change.
     pub provides: Option<(u32, u32)>,
     pub callback_order: Option<u32>,
-    /// The activated, resident-only v1 query entry. Zero when absent or retired.
-    query_v1: u32,
-    /// The provider is up: its row answers commands (`resident_command`). Set with `query_v1`, cleared with it.
-    up: bool,
+    /// The provider is up (`None`: it is not) and the resident-only v1 query entry it published (zero: it has none). One field, so the row that answers commands and the entry
+    /// that answers queries are made and withdrawn together (`bring_up`, `take_down`).
+    live: Option<u32>,
     /// Bytes of the DSP image of the file (0: it has no DSP section): the bound of the entries of its DSP slot fills.
     pub dsp_image: u32,
     /// The patches the file declared in `init` (`dk_service_declare_patch`): name hash, value, length. Kept by the commit for the install; `npatch` of them.
@@ -149,6 +148,21 @@ pub(crate) struct ProvRec {
 }
 
 impl ProvRec {
+    /// The provider is up from now on: its row answers commands, and `query_v1` (zero: none) answers queries.
+    pub(crate) fn bring_up(&mut self, query_v1: u32) {
+        self.live = Some(query_v1);
+    }
+
+    /// The provider answers neither a query nor a command any more.
+    pub(crate) fn take_down(&mut self) {
+        self.live = None;
+    }
+
+    /// The resident query entry; zero when the provider is down or has none.
+    fn query_entry(&self) -> u32 {
+        self.live.unwrap_or(0)
+    }
+
     /// Where the service stands in the callback order: the key its row in the service table and its rows at the relay sites are sorted by (`provider_rows::sort_key`).
     pub(crate) fn sort_key(&self) -> crate::package::provider_rows::SortKey {
         crate::package::provider_rows::sort_key(
@@ -163,8 +177,7 @@ impl ProvRec {
         image_size: 0,
         provides: None,
         callback_order: None,
-        query_v1: 0,
-        up: false,
+        live: None,
         dsp_image: 0,
         patches: [(0, 0, 0); install::SERVICE_PATCHES_MAX],
         npatch: 0,
@@ -473,12 +486,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     fn resident_query(&self, provider: u32, minimum: u32) -> Result<u32, i32> {
         // the entry is published from the activation of the package to its deactivation: a provider with one is up
-        self.provider_up(provider, minimum, |r| r.query_v1 != 0)
-            .map(|r| r.query_v1)
+        self.provider_up(provider, minimum, |r| r.query_entry() != 0)
+            .map(|r| r.query_entry())
     }
 
     fn resident_command(&self, provider: u32, minimum: u32) -> Result<(), i32> {
-        self.provider_up(provider, minimum, |r| r.up).map(|_| ())
+        self.provider_up(provider, minimum, |r| r.live.is_some())
+            .map(|_| ())
     }
 }
 

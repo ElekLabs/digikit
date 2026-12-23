@@ -28,6 +28,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
         file(SHARED, "logk", "", logk(sdk)),
         file(
             SHARED,
+            "service_versions",
+            "The version of each service file (`[module] version` of `services/<name>/dks/module.toml`), packed major << 16 | minor << 8 | patch: the one source of the least version a resident app asks of a provider.",
+            service_versions(sdk),
+        ),
+        file(
+            SHARED,
             "limits",
             "Format and table limits (`[limits.max]` and `DK_PAGE_KNOBS`): array sizes of the runtime.",
             limits(sdk),
@@ -99,6 +105,7 @@ fn barrel() -> String {
         ("pub ", "rows", SHARED, "rows"),
         ("", "runtime_version", SHARED, "runtime_version"),
         ("pub ", "sample_pool", "sample", "sample_pool"),
+        ("pub ", "service_versions", SHARED, "service_versions"),
         ("pub ", "settings", "settings", "settings"),
         ("pub ", "shortcuts", "shortcuts", "shortcuts"),
     ] {
@@ -108,6 +115,20 @@ fn barrel() -> String {
         );
     }
     s.push_str("\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n");
+    s
+}
+
+/// One constant for each service with a manifest: its version, named by the service in upper case.
+fn service_versions(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for d in sdk.service.iter().filter(|d| !d.test && d.version != 0) {
+        let _ = writeln!(
+            s,
+            "pub const {}: u32 = {:#08x};",
+            d.name.to_uppercase().replace('-', "_"),
+            d.version
+        );
+    }
     s
 }
 

@@ -398,6 +398,9 @@ struct ServiceDecl {
     /// A test-only service: not in public SDK headers, docs or templates.
     #[serde(default)]
     test: bool,
+    /// The service file's version (`[module] version` of its manifest), packed like the runtime's: set by `with_services`, not in `sdk/decl`.
+    #[serde(skip)]
+    version: u32,
 }
 /// One record kind: its number, the whole record's length (header included) and the service that owns it.
 #[derive(Deserialize)]
@@ -1355,6 +1358,10 @@ struct Kind {
 /// and each owner is a `[[service]]` row.
 fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile]) -> Result<Sdk> {
     for f in services {
+        if let Some(d) = sdk.service.iter_mut().find(|d| d.name == f.service) {
+            d.version = parse_runtime(&f.version)
+                .map_err(|e| err!("{}: [module] version: {e}", f.path))?;
+        }
         let mut seen: Vec<u32> = vec![];
         for r in &f.decl.record {
             let name = r.name.to_uppercase();

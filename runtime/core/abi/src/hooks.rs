@@ -250,6 +250,8 @@ pub struct UiHooks {
 
 /// The first resident table minor whose package gives `PackageHooks::provider_command`.
 pub const PROVIDER_COMMAND_SINCE: u16 = 11;
+// a package cannot be built against a table that has no such group: the minor the group names is at most the table's own
+const _: () = assert!(PROVIDER_COMMAND_SINCE <= crate::resident::RESIDENT_MINOR);
 
 /// The provider commands of `dkrt_service_command` (`resident_query.rs`): the part of a service that may change it, beside the facet queries of `ProviderHooks`.
 #[repr(C)]

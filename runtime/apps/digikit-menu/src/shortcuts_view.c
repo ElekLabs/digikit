@@ -58,10 +58,13 @@ int shortcuts_view_open(dk_ui *ui)
     shortcuts_state *s = dkm_mem_alloc(sizeof *s);
     if (!s)
         return SHORTCUTS_NO_ROOM;
-    s->page = dksp_page_open();
+    int32_t why = 0;
+    s->page = dksp_page_open(&why);
     if (!s->page) {
         dkm_mem_free(s);
-        return SHORTCUTS_NO_SERVICE;
+        if (why == DK_E_CONTRACT)
+            return SHORTCUTS_TOO_OLD;
+        return why == 0 ? SHORTCUTS_NO_ROOM : SHORTCUTS_NO_SERVICE;
     }
     s->handle = 0;
     shortcuts_screen_init(&s->screen);

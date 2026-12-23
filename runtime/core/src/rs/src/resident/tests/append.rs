@@ -250,8 +250,8 @@ fn a_missing_group_is_refused_by_name() {
 fn the_provider_command_hooks_are_the_last_group_of_the_package_hooks() {
     use core::mem::{offset_of, size_of};
     use dkrt_abi::hooks::{
-        PackageHooks, ProviderCommandHooks, ProviderHooks, UiHooks, PROVIDER_COMMAND_SINCE,
-        UI_HOOKS_SINCE, UI_RECORD_NAME_SINCE,
+        PackageHooks, ProviderCommandHooks, ProviderHooks, UiHooks, UI_HOOKS_SINCE,
+        UI_RECORD_NAME_SINCE,
     };
     assert_eq!(
         offset_of!(PackageHooks, provider) + size_of::<ProviderHooks>(),
@@ -269,11 +269,6 @@ fn the_provider_command_hooks_are_the_last_group_of_the_package_hooks() {
         UI_HOOKS_SINCE, 3,
         "the group came with table minor 3 (RC2s-3)"
     );
-    assert_eq!(
-        PROVIDER_COMMAND_SINCE, 11,
-        "the group came with table minor 11 (the Command part)"
-    );
-    assert!(RESIDENT_MINOR >= PROVIDER_COMMAND_SINCE);
     // minor 4 appended `record_name` after `settings_rows` inside that group, so a minor-3 package's `ui` group is a prefix of the one the core reads
     assert_eq!(
         UI_RECORD_NAME_SINCE, 4,

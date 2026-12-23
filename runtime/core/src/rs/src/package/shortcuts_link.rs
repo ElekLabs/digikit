@@ -16,8 +16,9 @@ use dkrt_sdk::OK;
 
 /// The provider the page asks.
 const PROVIDER: &str = "shortcuts";
-/// The least version of the provider with the operations the page uses (`Q_LIST` of actions, `Q_CAPTURE`, the capture commands): 0.12.0 as `major << 16 | minor << 8 | patch`.
-const MINIMUM: u32 = 0x00_0c_00;
+/// The least version of the provider: the service this runtime was built with (`[module] version` of `services/shortcuts/dks/module.toml`, written by `patchkit gen`), as `major << 16 | minor << 8 | patch`.
+/// The page uses the operations of that version (`Q_LIST` of actions, `Q_CAPTURE`, the capture commands); an older service on the card is refused with `E_CONTRACT`.
+const MINIMUM: u32 = dkrt_sdk::service_versions::SHORTCUTS;
 
 /// The page's calls into the resident core.
 pub(crate) struct PackageLink;
@@ -80,19 +81,25 @@ dkrt_menu_list::export_shortcuts_c_api!(ServiceBindings<PackageLink>);
 
 /// A new page over the service, in the module arena; NULL when the service is not up (or does not list) or the arena is full.
 #[no_mangle]
-pub unsafe extern "C" fn dksp_page_open() -> *mut Page {
+pub unsafe extern "C" fn dksp_page_open(why: *mut i32) -> *mut Page {
+    let refuse = |status: i32| {
+        if !why.is_null() {
+            *why = status;
+        }
+        core::ptr::null_mut()
+    };
     let page = arena::alloc(core::mem::size_of::<Page>() as u32).ptr::<Page>();
     if page.is_null() {
-        return page;
+        return refuse(0);
     }
     if page as usize % core::mem::align_of::<Page>() != 0 {
         arena::free(DevAddr::of_ptr(page as *mut u8));
-        return core::ptr::null_mut();
+        return refuse(0);
     }
     // Built in the slot: the page holds the whole list of actions, too big to pass through the UI task's stack.
-    if Page::init(page, |source| ServiceBindings::init(source, PackageLink)).is_err() {
+    if let Err(status) = Page::init(page, |source| ServiceBindings::init(source, PackageLink)) {
         arena::free(DevAddr::of_ptr(page as *mut u8));
-        return core::ptr::null_mut();
+        return refuse(status);
     }
     page
 }

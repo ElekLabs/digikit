@@ -9,6 +9,8 @@
 enum {
     SHORTCUTS_OPENED = 1,   /* it opened, or it is open already (nothing changes) */
     SHORTCUTS_NO_ROOM = -1, /* no memory or no view room */
+    SHORTCUTS_TOO_OLD =
+        -2, /* the shortcuts service on the card is older than the page needs: it must be updated */
     SHORTCUTS_NO_SERVICE =
         0 /* the shortcuts service is not loaded (or lists no actions it can give) */
 };
