@@ -26,10 +26,8 @@ typedef struct dksp_line {
     char text[64];
 } dksp_line;
 
-/* The level (0 the list of modules, 1 the actions of one module); the rows of the level, the row the cursor is on and the first row of the window the list shows (the model scrolls by the stock rule over
+/* The rows of the level, the row the cursor is on and the first row of the window the list shows (the model scrolls by the stock rule over
    the rows the draw reports with dksp_page_shown). */
-enum { DKSP_LEVEL_MODULES = 0, DKSP_LEVEL_ACTIONS = 1 };
-uint32_t dksp_page_level(const dksp_page *p);
 uint32_t dksp_page_count(const dksp_page *p);
 uint32_t dksp_page_cursor(const dksp_page *p);
 uint32_t dksp_page_top(const dksp_page *p);
@@ -51,9 +49,6 @@ enum {
 };
 uint32_t dksp_page_input(dksp_page *p, uint32_t now, uint32_t kind, uint32_t control,
                          uint32_t flags, int32_t delta, uint32_t coarse);
-
-/* The answer to the stock confirm the source was asked for (1 YES keeps the keys, 0 NO or a busy confirm drops them); 1 when the page changed. */
-uint32_t dksp_page_answer(dksp_page *p, uint32_t yes);
 
 /* Takes the chord the source captured, if it has one (the view calls it on each redraw); 1 when the page changed. */
 uint32_t dksp_page_poll(dksp_page *p);

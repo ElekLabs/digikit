@@ -179,14 +179,16 @@ impl<S: BindingSource> ShortcutsPage<S> {
         };
         if self.source.stock_action(&keys).is_some() {
             self.mode = Mode::Confirming { action, keys };
-            self.source.confirm_stock(&keys);
+            if self.source.confirm_stock(&keys).is_err() {
+                self.answer(false);
+            }
         } else {
             self.save(action, keys);
         }
         true
     }
 
-    /// The answer to the source's confirm: YES saves the captured keys, NO (or a busy confirm, which the source answers NO) drops them. Returns whether the page changed; an answer with no confirm
+    /// The answer to the source's confirm: YES saves the captured keys, NO drops them. Returns whether the page changed; an answer with no confirm
     /// pending changes nothing, so a repeat is harmless.
     pub fn answer(&mut self, yes: bool) -> bool {
         let Mode::Confirming { action, keys } = self.mode else {

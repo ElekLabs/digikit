@@ -346,9 +346,25 @@ fn no_drops_the_chord() {
         .calls()
         .iter()
         .any(|c| matches!(c, Call::Rebind(..))));
-    // a late YES (the busy confirm was already answered NO) saves nothing
+    // a late YES saves nothing
     assert!(!page.answer(true));
     assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
+    // the page takes keys again
+    assert_eq!(tap_down(&mut page), PageAction::Moved);
+}
+
+#[test]
+fn a_confirm_that_cannot_open_is_answered_no() {
+    let mut page = ShortcutsPage::new(FakeSource::sample().refusing_confirm());
+    on(&mut page, "NEXT TRACK");
+    tap(&mut page, Control::Yes);
+    page.source_mut()
+        .complete_chord(chord(keys::FUNC, keys::FLTR));
+    assert!(page.poll());
+    assert_eq!(confirms(&page), 1);
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
+    assert!(!page.answer(true));
+    assert_eq!(tap_down(&mut page), PageAction::Moved);
 }
 
 #[test]

@@ -280,6 +280,8 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
         None
     }
 
-    /// Never asked: no keys are stock.
-    fn confirm_stock(&mut self, _keys: &KeyPair) {}
+    /// Refused: the source has no confirm, as it has no stock combinations to ask about.
+    fn confirm_stock(&mut self, _keys: &KeyPair) -> Result<(), Refused> {
+        Err(Refused)
+    }
 }

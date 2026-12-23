@@ -1,7 +1,7 @@
 //! The C boundary of the SHORTCUTS page (`runtime/apps/digikit-menu/src/dksp_page.h` declares it): plain functions over a [`ShortcutsPage`] that C holds as an opaque pointer, and [`export_c_api!`], which
 //! defines the `dksp_*` symbols for the one source type of the one place that links the page (the stories now, the system package later).
 
-use super::{BindingSource, Level, Mark, Note, PageAction, RowView, ShortcutsPage};
+use super::{BindingSource, Mark, Note, PageAction, RowView, ShortcutsPage};
 use dkcontrols::control_event;
 
 /// The text of a row as C draws it: fixed arrays of NUL-ended upper case text, cut to fit (`dksp_row` of the header).
@@ -23,11 +23,6 @@ pub struct CRow {
 #[repr(C)]
 pub struct CLine {
     pub text: [u8; 64],
-}
-
-/// The level for C: 0 the modules, 1 the actions of one.
-pub fn level<S: BindingSource>(page: &ShortcutsPage<S>) -> u32 {
-    u32::from(page.level() == Level::Actions)
 }
 
 /// What the page answers to `dksp_page_input` (`DKSP_INPUT_*` of the header).
@@ -212,13 +207,6 @@ macro_rules! export_shortcuts_c_api {
         ) {
             $crate::shortcuts::capi::note(&*p, &mut *out)
         }
-        /// 0 the list of modules, 1 the actions of one module.
-        #[no_mangle]
-        pub unsafe extern "C" fn dksp_page_level(
-            p: *const $crate::shortcuts::ShortcutsPage<$source>,
-        ) -> u32 {
-            $crate::shortcuts::capi::level(&*p)
-        }
         /// The first row of the window the list shows.
         #[no_mangle]
         pub unsafe extern "C" fn dksp_page_top(
@@ -245,14 +233,6 @@ macro_rules! export_shortcuts_c_api {
             coarse: u32,
         ) -> u32 {
             $crate::shortcuts::capi::input(&mut *p, now, kind, control, flags, delta, coarse)
-        }
-        /// The answer to the confirm of a stock combination (1 YES, 0 NO); 1 when the page changed.
-        #[no_mangle]
-        pub unsafe extern "C" fn dksp_page_answer(
-            p: *mut $crate::shortcuts::ShortcutsPage<$source>,
-            yes: u32,
-        ) -> u32 {
-            u32::from((*p).answer(yes != 0))
         }
         /// Takes the chord the source captured, if any; 1 when the page changed.
         #[no_mangle]

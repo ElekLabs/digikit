@@ -38,6 +38,7 @@ pub struct FakeSource {
     captured: Option<KeyPair>,
     calls: Vec<Call>,
     refuse_capture: bool,
+    refuse_confirm: bool,
     refuse_changes: bool,
     can_change: bool,
 }
@@ -58,6 +59,7 @@ impl FakeSource {
             captured: None,
             calls: Vec::new(),
             refuse_capture: false,
+            refuse_confirm: false,
             refuse_changes: false,
             can_change: true,
         }
@@ -86,6 +88,12 @@ impl FakeSource {
     /// The source refuses to start a capture (an action no key can fire).
     pub fn refusing_capture(mut self) -> FakeSource {
         self.refuse_capture = true;
+        self
+    }
+
+    /// The stock confirm cannot open.
+    pub fn refusing_confirm(mut self) -> FakeSource {
+        self.refuse_confirm = true;
         self
     }
 
@@ -284,9 +292,13 @@ impl BindingSource for FakeSource {
             .map(|(_, what)| *what)
     }
 
-    fn confirm_stock(&mut self, keys: &KeyPair) {
+    fn confirm_stock(&mut self, keys: &KeyPair) -> Result<(), Refused> {
         if let Some((_, what)) = self.stock.iter().find(|(k, _)| k == keys) {
             self.calls.push(Call::ConfirmStock(what));
         }
+        if self.refuse_confirm {
+            return Err(Refused);
+        }
+        Ok(())
     }
 }
