@@ -21,7 +21,6 @@ import os
 import secrets
 import shutil
 import subprocess
-import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -153,21 +152,24 @@ def insert(
 
     True when this call inserted the entry; False when another process inserted the same key first
     (MARKER is the file whose presence says the winner's entry is complete; this call's files are removed).
+    A failure also removes this call's files.
     """
     final = group_dir / key
     group_dir.mkdir(parents=True, exist_ok=True)
     # Unique per call: the threads of one process share the pid, and one must not reuse another's directory.
-    tmp = (
-        group_dir / f".tmp-{os.getpid()}-{threading.get_ident()}-{secrets.token_hex(4)}"
-    )
+    tmp = group_dir / f".tmp-{os.getpid()}-{secrets.token_hex(4)}"
     tmp.mkdir()
-    fill(tmp)
-    (tmp / "key.txt").write_text(key + "\n")
     try:
-        os.rename(tmp, final)
-        return True
-    except OSError:
-        if not (final / marker).is_file():
-            raise
+        fill(tmp)
+        (tmp / "key.txt").write_text(key + "\n")
+        try:
+            os.rename(tmp, final)
+            return True
+        except OSError:
+            if not (final / marker).is_file():
+                raise
+            shutil.rmtree(tmp, ignore_errors=True)
+            return False
+    except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
-        return False
+        raise
