@@ -20,7 +20,10 @@ fn a_page_that_draws_with_a_bad_state_every_pass_logs_each_cause_once() {
     unsafe {
         dlog::test_reset_sinks();
         *addr_of_mut!(SAID) = ViewportFaults::new();
-        dlog::dk_debug_log_sink_set(sink as usize as *mut u8, core::ptr::null_mut());
+        dlog::dk_debug_log_sink_set(
+            crate::test_lock::code_word(sink as *const ()) as *mut u8,
+            core::ptr::null_mut(),
+        );
         SEEN_N = 0;
         let zero = [0u32; 8];
         let input = [48_000u32, 95, 0, 48_000];

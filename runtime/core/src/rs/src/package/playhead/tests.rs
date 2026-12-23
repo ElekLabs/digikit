@@ -47,7 +47,10 @@ mod logging {
         unsafe {
             dlog::test_reset_sinks();
             *addr_of_mut!(PLAYHEAD) = None;
-            dlog::dk_debug_log_sink_set(sink as usize as *mut u8, core::ptr::null_mut());
+            dlog::dk_debug_log_sink_set(
+                crate::test_lock::code_word(sink as *const ()) as *mut u8,
+                core::ptr::null_mut(),
+            );
             SEEN_N = 0;
             select(3).unwrap();
             for _ in 0..5 {
