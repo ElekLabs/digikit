@@ -1,5 +1,6 @@
 use super::*;
 use crate::cells::CCell;
+use crate::route::Sources as CSources;
 use core::cell::{Cell as StdCell, RefCell};
 use core::mem::MaybeUninit;
 use dkcontrols::CellPage;
@@ -119,7 +120,7 @@ impl Rig {
 
     fn send(&mut self, event: CEvent) -> CRoute {
         let cells = self.cells();
-        let sources = Sources::new(&cells);
+        let sources = CSources::new(&cells, core::ptr::null());
         let mut out = CRoute::default();
         unsafe { route(&self.host, self.state(), &event, &sources, &mut out) };
         out
@@ -414,7 +415,7 @@ fn a_cells_component_without_cells_is_refused_and_an_unknown_component_too() {
     let id = rig.add(6);
     let state = rig.state();
     let mut out = CRoute::default();
-    let none = Sources::new(core::ptr::null());
+    let none = CSources::new(core::ptr::null(), core::ptr::null());
     unsafe { route(&rig.host, state, &turn(0, 1), &none, &mut out) };
     assert_eq!(out.handled, 0);
     assert_eq!(unsafe { peeked_cell(&rig.host, state, id + 1, 2) }, -1);
@@ -534,3 +535,5 @@ fn a_sources_bundle_that_is_missing_or_too_small_is_refused_before_it_is_read() 
     // the call changed nothing: a good bundle turns the cell
     assert_eq!(rig.send(turn(0, 1)).handled, 1);
 }
+
+mod list;

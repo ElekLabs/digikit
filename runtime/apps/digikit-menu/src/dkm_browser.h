@@ -31,6 +31,12 @@ void dkm_browser_close(dkm_browser *b);
 /* Replaces the entries with the n at `entries` (at most DKRT_SCAN_MAX of dkrt.h, the model's capacity: the caller refuses more); the cursor stays on the same module (by id), or on the nearest row when that module is gone. */
 void dkm_browser_rebuild(dkm_browser *b, const dkm_entry *entries, uint32_t n);
 
+/* Connects the browser to its open view `view` (a `dk_ui_view *` of core/ui): from now on the chords of the screen that has the focus (the list, a panel or the INFO page) go to the view pool
+   (`dk_ui_view_set_chords`), so a shortcut never fires on a key the screen acts on. Call it once after dk_ui_view_open; the view's end ends it. */
+void dkm_browser_connect(dkm_browser *b, void *view);
+/* The rows the frame just drawn holds: the list's box and the open panel's box (0 with no panel). The cursor's page (FUNC with UP or DOWN) is that number; call it after each draw. */
+void dkm_browser_set_shown(dkm_browser *b, uint32_t list_rows, uint32_t panel_rows);
+
 uint32_t dkm_browser_count(const dkm_browser *b);  /* the rows shown */
 uint32_t dkm_browser_cursor(const dkm_browser *b); /* the row the cursor is on */
 /* One input event of the view (the fields of dk_input_event; `flags` as the event has them: a key's DK_INPUT_FLAG_* bits) at the block clock reading `now` (dk_time_blocks), through the stock list behaviour: UP and DOWN with their repeats, the level encoder with the stock feel. The answer (the values are the ones of `input_result` in core/menu-list capi.rs: a test of that crate compares them): */

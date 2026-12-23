@@ -124,4 +124,15 @@ unsafe fn arena_free(p: *mut u8) {
     arena::free(DevAddr::of_ptr(p));
 }
 
-dkrt_menu_list::export_c_api!(alloc: arena_alloc, free: arena_free);
+/// The chords of the browser's focus to the view pool; a push the pool refuses (the view is not open) is logged and changes nothing else.
+unsafe fn menu_set_chords(view: *mut u8, chords: *const u8, count: u32, modal: u32) -> i32 {
+    let status = imports::ui_view_set_chords(view, chords, count, modal);
+    if status != 0 {
+        let mut name = [0u8; 16];
+        name[..12].copy_from_slice(b"menu chords\0");
+        crate::package::resident::dlog::warn(&name, status as u32);
+    }
+    status
+}
+
+dkrt_menu_list::export_c_api!(alloc: arena_alloc, free: arena_free, set_chords: menu_set_chords);

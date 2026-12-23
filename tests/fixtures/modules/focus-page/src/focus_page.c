@@ -1,4 +1,6 @@
-/* test/focus-page: a full-screen view whose parameter page is driven by dk_focus (<dk/ui/controls/focus.h>), the first user of the component.
+/* test/focus-page: a full-screen view whose parameter page is driven by dk_focus (<dk/ui/controls/focus.h>), the first user of the component, and a second view whose list is driven by dk_focus too.
+ *
+ * The list view (SETTINGS row FOCUS LIST): seven rows in two groups (two headers), drawn with `dk_focus_list_draw`. UP and DOWN move the cursor over the rows and skip the headers; YES picks.
  *
  * Six cells in two pages of four encoders: VOL a stock role (DK_ROW_ENCODER, module words), DENS a small number (DK_FEEL_DETENT, 0 to 15), WAVE a choice of four (DK_FEEL_CHOICE), SYNC a switch (DK_FEEL_SWITCH), and
  * A and B, small numbers on the second page. The module owns the values: it writes the one a `DK_FOCUS_CELLS_CHANGED` names. The page draws through the package (`dk_param_row_draw`), and shows
@@ -6,7 +8,8 @@
  *
  *   0x0f  no body: report; reply, big-endian words: 0 view open (1/0), 4 draws, 8 to 28 the six values, 32 the cell shown as peeked by the last draw (-1 none), 36 the page the last draw showed,
  *         40 events the page took, 44 events it left to the module, 48 the last action it reported, 52 and 56 its two arguments, 60 the last key it left to the module (0 none),
- *         64 the cells' `dk_focus_add_cells` result (the component, or -1)
+ *         64 the cells' `dk_focus_add_cells` result (the component, or -1), 68 the list view open (1/0), 72 the list's draws, 76 the row the last draw showed in the block, 80 the last row picked (-1 none),
+ *         84 the list's `dk_focus_add_list` result (the component, or -1), 88 the rows the last list draw reported
  *   (The number is a fixture command of sdk.toml [protocol.ranges] `ui_views_test`: the fixtures that use it are never loaded together.)
  */
 #include <stdint.h>
@@ -16,6 +19,7 @@
 #include <dk/platform/input_event.h>
 #include <dk/platform/sub_canvas.h>
 #include <dk/platform/ui.h>
+#include <dk/ui/components/browser_list.h>
 #include <dk/ui/components/param_row.h>
 #include <dk/ui/controls/focus.h>
 
@@ -64,6 +68,21 @@ static void cells_cell(void *arg, uint32_t index, dk_cell *out)
 
 static const dk_cells cells = {0, cells_count, cells_cell};
 
+/* the list view: two groups of rows, a header over each */
+enum { LIST_ROWS = 7 };
+
+static dk_ui_view *list_view;
+static dk_focus list_focus;
+static volatile dk_component list = DK_FOCUS_NONE;
+static dk_browser_item list_items[LIST_ROWS];
+static volatile uint32_t list_draws, list_shown_rows;
+static volatile int32_t list_block = -1, list_picked = -1;
+
+static dk_browser_view list_rows(void)
+{
+    return dk_browser_view_make(list_items, LIST_ROWS);
+}
+
 static void put_number(char *out, int32_t n)
 {
     char digits[11];
@@ -103,11 +122,58 @@ static void draw(void *arg, const dk_canvas *c)
     draws++;
 }
 
+static void list_draw(void *arg, const dk_canvas *c)
+{
+    dk_browser_view rows = list_rows();
+    (void)arg;
+    list_shown_rows = dk_focus_list_draw(c, &list_focus, list, &rows, 0);
+    list_block = (int32_t)dk_focus_list_selected(&list_focus, list, &rows);
+    list_draws++;
+}
+
+static int32_t list_input(void *arg, const dk_input_event *e)
+{
+    dk_route r;
+    dk_browser_view rows = list_rows();
+    dk_focus_sources sources = dk_focus_sources_make(0, &rows);
+    (void)arg;
+    dk_focus_route(&list_focus, e, &sources, &r);
+    if (!r.handled)
+        return 0; /* the view pool's defaults: NO closes the view */
+    if (r.action == DK_FOCUS_LIST_PICKED)
+        list_picked = r.arg0;
+    if (r.action == DK_FOCUS_LIST_BACK)
+        return 0; /* NO taken as a tap closes the view: it is the pool's default */
+    return 1;
+}
+
+static void list_closed(void *arg)
+{
+    (void)arg;
+    list_view = 0;
+}
+
+static const dk_ui_view_desc list_desc = {.size = sizeof(dk_ui_view_desc),
+                                          .id = "focus-list",
+                                          .draw = list_draw,
+                                          .input = list_input,
+                                          .closed = list_closed};
+
+static void open_list(void *arg)
+{
+    (void)arg;
+    list_view = dk_ui_view_open(ui, &list_desc);
+    if (!list_view)
+        return;
+    dk_focus_init(&list_focus, list_view);
+    list = dk_focus_add_list(&list_focus);
+}
+
 static int32_t input(void *arg, const dk_input_event *e)
 {
     dk_route r;
     (void)arg;
-    dk_focus_sources sources = dk_focus_sources_make(&cells);
+    dk_focus_sources sources = dk_focus_sources_make(&cells, 0);
     dk_focus_route(&focus, e, &sources, &r);
     if (!r.handled) {
         left++;
@@ -167,7 +233,13 @@ static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t
     dk_bytes_put32(out + 56, (uint32_t)last_arg1);
     dk_bytes_put32(out + 60, last_key);
     dk_bytes_put32(out + 64, (uint32_t)page);
-    return 68;
+    dk_bytes_put32(out + 68, list_view != 0);
+    dk_bytes_put32(out + 72, list_draws);
+    dk_bytes_put32(out + 76, (uint32_t)list_block);
+    dk_bytes_put32(out + 80, (uint32_t)list_picked);
+    dk_bytes_put32(out + 84, (uint32_t)list);
+    dk_bytes_put32(out + 88, list_shown_rows);
+    return 92;
 }
 
 static int32_t init(dk_module_ctx *ctx)
@@ -177,7 +249,17 @@ static int32_t init(dk_module_ctx *ctx)
         return r;
     for (uint32_t i = 0; i < CELLS; i++)
         values[i] = specs[i].start;
+    list_items[0] = dk_browser_item_header("DRUMS");
+    list_items[1] = dk_browser_item_make("A", "KICK", 0, 0, 0);
+    list_items[2] = dk_browser_item_make("B", "SNARE", 0, 0, 0);
+    list_items[3] = dk_browser_item_make("C", "HAT", 0, 0, 0);
+    list_items[4] = dk_browser_item_header("SYNTHS");
+    list_items[5] = dk_browser_item_make("D", "BASS", 0, 0, 0);
+    list_items[6] = dk_browser_item_make("E", "LEAD", 0, 0, 0);
     r = dk_ui_settings_row(ui, "FOCUS PAGE", open_view, 0);
+    if (r != DK_OK)
+        return r;
+    r = dk_ui_settings_row(ui, "FOCUS LIST", open_list, 0);
     if (r != DK_OK)
         return r;
     dk_host_register(0x0f, 1, command);
