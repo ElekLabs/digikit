@@ -53,6 +53,8 @@ pub mod registry;
 pub mod reload;
 pub(crate) mod resident;
 pub mod scan;
+#[cfg(test)]
+mod settings_callers_tests;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
 pub(crate) mod svc_imports;
