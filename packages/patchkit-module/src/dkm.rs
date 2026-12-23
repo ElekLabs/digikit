@@ -519,7 +519,7 @@ pub struct Provided {
     /// ([`hook_device_mask`]).
     pub hooks: Vec<(String, String, Vec<String>)>,
     /// The names of `hooks` that are `optional` (`[[hook]] optional = true`): the `HOOKS` item has `dkheader::HOOK_OPTIONAL` in its entry word, and the loader drops the hook
-    /// where the port lists its site as absent. Every other hook with no site on the port of a device it is for is refused when packing (`port::hooks_missing_on_ports`).
+    /// where the port lists its site as absent. Every other hook with no site on the port of a device it is for is refused when packing (`ServiceTakes::missing_on_ports`).
     pub optional_hooks: Vec<String>,
     /// The patches the service takes (`[[patch]]`): (patch name of the port, devices it is for; empty: every device). Each is a `HOOKS` item with the entry
     /// `HOOK_ENTRY_PATCH` and the device mask in its top byte; the bytes come from the service's `init` (`dk_service_declare_patch`), not from the file.

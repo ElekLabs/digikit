@@ -1330,11 +1330,13 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                 return Err(Error(USAGE.into()));
             }
             std::fs::create_dir_all(&out).map_err(|e| Error(format!("{}: {e}", out.display())))?;
+            // the rule of the missing address is one check for the build, not one for each port
+            portfile::check_decls(&reg, &decls, &takes, with_test)?;
             for p in reg.ports.iter().filter(|p| {
                 all || (Some(&p.port.device) == dev.as_ref()
                     && Some(&p.port.version) == ver.as_ref())
             }) {
-                let data = portfile::build_data(&reg, p, &decls, &takes, with_test)?;
+                let data = portfile::build_data(&reg, p, &decls, with_test)?;
                 let bytes = portfile::pack(&data)?;
                 let file = out.join(portfile::file_name(p));
                 std::fs::write(&file, &bytes)
@@ -1395,13 +1397,14 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
             }
             // every firmware name and hook a service takes is in the port file of every committed port that a service targets (a name or hook that only some devices
             // have is listed and absent on the others)
+            portfile::check_decls(&reg, &decls, &takes, with_test)?;
             let mut bad = 0;
             for p in reg
                 .ports
                 .iter()
                 .filter(|p| portfile::targeted(p, &decls).unwrap_or(false))
             {
-                let data = portfile::build_data(&reg, p, &decls, &takes, with_test)?;
+                let data = portfile::build_data(&reg, p, &decls, with_test)?;
                 for f in &files {
                     let bytes = read(f)?;
                     let d = patchkit::dkm::Dkm::parse(&bytes)?;

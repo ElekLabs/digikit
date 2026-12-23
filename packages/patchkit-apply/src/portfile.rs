@@ -260,21 +260,29 @@ fn unported_only(reg: &Registry, devices: &[String]) -> bool {
             .all(|d| !reg.ports.iter().any(|p| p.port.device == *d))
 }
 
-/// The data of the port file of `port`, from the committed ports `reg`, the declarations `decls` and the firmware takes of the services (`takes`, from their `module.toml`).
-/// A firmware name or hook that a service uses and that a device it targets lacks is an error unless the service declares it (`[[firmware]]` or `[[hook]]` with `devices`,
-/// or `optional` for a hook between versions): [`check_takes`]. `test_hooks`: the port file of the test image, which also lists the hooks of the test fixture service (a
-/// production port file lists none).
+/// The data of the port file of `port`, from the committed ports `reg` and the declarations `decls`. The rule of the missing address is not checked here: it is one check for
+/// the whole build ([`check_decls`]), not one for each port.
+/// `test_hooks`: the port file of the test image, which also lists the hooks of the test fixture service (a production port file lists none).
 pub fn build_data(
     reg: &Registry,
     port: &Port,
     decls: &[&str],
-    takes: &[ServiceTakes],
     test_hooks: bool,
 ) -> Result<PortData> {
     let (names, hooks) = service_decls_with(decls, test_hooks)?;
-    let data = build_from(reg, port, &names, &hooks)?;
-    check_takes(reg, &names, takes, test_hooks)?;
-    Ok(data)
+    build_from(reg, port, &names, &hooks)
+}
+
+/// The rule of the missing address over the declarations `decls` ([`check_takes`]), once for a build of any number of ports: a firmware name or hook that a service uses and that a
+/// device it targets lacks is an error unless the service declares it (`[[firmware]]` or `[[hook]]` with `devices`, or `optional` for a hook between versions).
+pub fn check_decls(
+    reg: &Registry,
+    decls: &[&str],
+    takes: &[ServiceTakes],
+    test_hooks: bool,
+) -> Result<()> {
+    let (names, _) = service_decls_with(decls, test_hooks)?;
+    check_takes(reg, &names, takes, test_hooks)
 }
 
 /// The rule of the missing address for every service (a module with `role = "service"`): its names (the `ports/fw` entries that list it in `users`, and its `[[firmware]]`
@@ -1282,16 +1290,17 @@ mod tests {
             Some(&[]),
         )
         .unwrap();
+        check_decls(&reg, &decls, &service_takes(), false).unwrap();
         let test_hook = name_hash("cf.menu.hook.settings_list.test");
         let mut with_sites = 0;
         for p in &reg.ports {
-            let prod = build_data(&reg, p, &decls, &service_takes(), false).unwrap();
+            let prod = build_data(&reg, p, &decls, false).unwrap();
             assert!(
                 prod.site(test_hook).is_none(),
                 "{}: a production port file lists the test hook",
                 p.id()
             );
-            let test = build_data(&reg, p, &decls, &service_takes(), true).unwrap();
+            let test = build_data(&reg, p, &decls, true).unwrap();
             assert!(
                 test.sites.len() > prod.sites.len()
                     || p.hook("cf.menu.hook.settings_list.test").is_none(),
@@ -1346,15 +1355,11 @@ mod tests {
     fn the_committed_ports_build_a_port_file_without_firmware() {
         let (reg, texts) = committed();
         let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
+        check_decls(&reg, &decls, &service_takes(), false).unwrap();
         let built: Vec<(&Port, PortData)> = reg
             .ports
             .iter()
-            .map(|p| {
-                (
-                    p,
-                    build_data(&reg, p, &decls, &service_takes(), false).unwrap(),
-                )
-            })
+            .map(|p| (p, build_data(&reg, p, &decls, false).unwrap()))
             .collect();
         for (_, d) in &built {
             assert_eq!(parse(&pack(d).unwrap()).unwrap(), *d);
@@ -1397,7 +1402,7 @@ doc = "x"
 users = ["core/services/lfo"]
 "#;
         decls.push(extra);
-        let e = build_data(&reg, &reg.ports[0], &decls, &service_takes(), false)
+        let e = build_data(&reg, &reg.ports[0], &decls, false)
             .unwrap_err()
             .0;
         assert!(
@@ -1408,7 +1413,7 @@ users = ["core/services/lfo"]
         let only = extra.replace("users =", "devices = [\"zz\"]\nusers =");
         let mut decls: Vec<&str> = texts.iter().map(String::as_str).collect();
         decls.push(&only);
-        assert!(build_data(&reg, &reg.ports[0], &decls, &service_takes(), false).is_ok());
+        assert!(build_data(&reg, &reg.ports[0], &decls, false).is_ok());
     }
 
     #[test]

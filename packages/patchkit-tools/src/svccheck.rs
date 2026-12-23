@@ -1420,6 +1420,22 @@ mod tests {
         patchkit::port::Registry::from_dir(&root).unwrap()
     }
 
+    /// The lines of the rule for hooks alone, from the one function that `ServiceTakes::missing_on_ports` (the packer's and `service-check`'s call) runs.
+    fn hook_lines(
+        hooks: &[patchkit::port::Take],
+        devices: &[String],
+        target_ids: &[String],
+        reg: &patchkit::port::Registry,
+    ) -> Vec<String> {
+        patchkit::port::takes_missing_on_ports(
+            patchkit::port::TakeKind::Hook,
+            hooks,
+            devices,
+            target_ids,
+            reg,
+        )
+    }
+
     /// A hook that a committed port of a device it is for does not declare is an error unless the hook is `optional`; limited to the devices that declare it, it is none.
     #[test]
     fn a_required_hook_with_no_site_on_a_port_is_refused_and_an_optional_one_is_not() {
@@ -1438,7 +1454,7 @@ mod tests {
             .filter(|p| p.hook(&name).is_some())
             .collect();
         assert!(!lacking.is_empty() && !having.is_empty());
-        let found = patchkit::port::hooks_missing_on_ports(
+        let found = hook_lines(
             &[patchkit::port::Take::new(name.clone(), vec![], false)],
             &runtime,
             &[],
@@ -1450,7 +1466,7 @@ mod tests {
         }
         // optional: installs exactly where the port declares the site, so no port is an error
         assert!(
-            patchkit::port::hooks_missing_on_ports(
+            hook_lines(
                 &[patchkit::port::Take::new(name.clone(), vec![], true)],
                 &runtime,
                 &[],
@@ -1461,7 +1477,7 @@ mod tests {
         // limited to the devices of the ports that declare it
         let devices: Vec<String> = having.iter().map(|p| p.port.device.clone()).collect();
         assert!(
-            patchkit::port::hooks_missing_on_ports(
+            hook_lines(
                 &[patchkit::port::Take::new(name, devices, false)],
                 &runtime,
                 &[],
@@ -1471,7 +1487,7 @@ mod tests {
         );
     }
 
-    /// `service-check` and the packer share `port::hooks_missing_on_ports`: the same hook gives the same line, and a service folder checked without a `ports/` folder is a problem
+    /// `service-check` and the packer both read `ServiceTakes::missing_on_ports`: the same hook gives the same line, and a service folder checked without a `ports/` folder is a problem
     /// when a hook needs the check (and none when every hook is optional).
     #[test]
     fn the_site_check_of_service_check_is_the_packers_and_a_missing_ports_folder_is_a_problem() {
@@ -1504,22 +1520,19 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         module(false);
         let found = hook_site_problems(&dir, &root);
-        let shared = patchkit::port::hooks_missing_on_ports(
-            &[patchkit::port::Take::new(
-                "cf.lfo.hook.wave_name3",
-                vec![],
-                false,
-            )],
-            &patchkit::port::target_devices(["dt2-1.17", "dn2-1.12"]),
-            &["dt2-1.17".to_string(), "dn2-1.12".to_string()],
-            &committed_ports(),
-        );
+        // what the packer calls: the takes of the manifest, checked by `ServiceTakes::missing_on_ports`
+        let manifest: patchkit::module::Manifest =
+            toml::from_str(&std::fs::read_to_string(dir.join("dks/module.toml")).unwrap()).unwrap();
+        let shared = patchkit::service_takes::ServiceTakes::of(&manifest)
+            .unwrap()
+            .unwrap()
+            .missing_on_ports(&committed_ports(), []);
         assert!(!shared.is_empty());
         assert_eq!(
             found,
             shared
                 .iter()
-                .map(|l| format!("dks/module.toml: core/services/t: {l}"))
+                .map(|l| format!("dks/module.toml: {l}"))
                 .collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&tmp);

@@ -71,7 +71,8 @@ fn port_file(root: &Path, device: &str, version: &str) -> Result<(String, Vec<u8
     let texts = crate::fwgen::fw_texts(root)?;
     let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
     let takes = patchkit_module::service_takes::read(root)?;
-    let data = crate::portfile::build_data(&registry, port, &decls, &takes, false)?;
+    crate::portfile::check_decls(&registry, &decls, &takes, false)?;
+    let data = crate::portfile::build_data(&registry, port, &decls, false)?;
     Ok((
         crate::portfile::file_name(port),
         crate::portfile::pack(&data)?,

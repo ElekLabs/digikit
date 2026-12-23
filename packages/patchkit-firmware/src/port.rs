@@ -56,6 +56,33 @@ impl TakeKind {
         }
     }
 
+    /// What to do about a declaration that no longer does anything.
+    fn drop_declaration(self) -> &'static str {
+        match self {
+            TakeKind::Hook => "drop `devices`",
+            TakeKind::Name => "remove this [[firmware]] entry",
+        }
+    }
+
+    /// What to do about a name a port lacks, with the lines to add for the devices that have it.
+    fn declare_action(self, name: &str, having: &[String]) -> String {
+        let list = having
+            .iter()
+            .map(|d| format!("\"{d}\""))
+            .collect::<Vec<_>>()
+            .join(", ");
+        match (self, having.is_empty()) {
+            (TakeKind::Hook, false) => format!(
+                "limit the hook to the devices that have it with `devices = [{list}]` in its [[hook]] (or [[patch]]) entry in the module's module.toml (`optional` is for a difference between firmware versions of one device)"
+            ),
+            (TakeKind::Hook, true) => "no checked port has this hook: check its name (`optional` is for a difference between firmware versions of one device)".to_string(),
+            (TakeKind::Name, false) => format!(
+                "declare it in the module's module.toml, and guard the use on the other devices:\n[[firmware]]\nname = \"{name}\"\ndevices = [{list}]"
+            ),
+            (TakeKind::Name, true) => "no checked port has this name: check its name".to_string(),
+        }
+    }
+
     fn word(self) -> &'static str {
         match self {
             TakeKind::Hook => "hook",
@@ -97,18 +124,6 @@ impl Take {
     pub fn optional(&self) -> bool {
         self.optional
     }
-}
-
-/// The hooks of a service that are not `optional` and have no site on a committed port of a device they are for:
-/// [`takes_missing_on_ports`] over hooks. A hook that a firmware lacks is declared `optional` (a difference between versions of one device) or limited with `devices` (a
-/// difference between devices).
-pub fn hooks_missing_on_ports(
-    hooks: &[Take],
-    module_devices: &[String],
-    target_ids: &[String],
-    reg: &Registry,
-) -> Vec<String> {
-    takes_missing_on_ports(TakeKind::Hook, hooks, module_devices, target_ids, reg)
 }
 
 /// The rule of a missing address, for the takes of one service (name, devices it is for, `optional`). A take with no `devices` is for `module_devices`; it is a line for each
@@ -160,8 +175,9 @@ pub fn takes_missing_on_ports(
             && module_devices.iter().all(|d| devices.contains(d))
         {
             out.push(format!(
-                "{w} `{name}` is declared for {}, every device of the module: drop `devices`",
-                devices.join(", ")
+                "{w} `{name}` is declared for {}, every device of the module: {}",
+                devices.join(", "),
+                kind.drop_declaration()
             ));
         }
         if t.optional {
@@ -179,12 +195,29 @@ pub fn takes_missing_on_ports(
                 ));
             }
         }
-        for p in reg.ports.iter().filter(|p| {
-            on.contains(&p.port.device) && (target_ids.is_empty() || target_ids.contains(&p.id()))
-        }) {
-            if !kind.on(p, name) {
+        let lacking: Vec<&Port> = reg
+            .ports
+            .iter()
+            .filter(|p| {
+                on.contains(&p.port.device)
+                    && (target_ids.is_empty() || target_ids.contains(&p.id()))
+                    && !kind.on(p, name)
+            })
+            .collect();
+        if !lacking.is_empty() {
+            // the devices whose every checked port has the name: where the use stays
+            let having: Vec<String> = module_devices
+                .iter()
+                .filter(|d| {
+                    let ports = checked(d);
+                    !ports.is_empty() && ports.iter().all(|p| kind.on(p, name))
+                })
+                .cloned()
+                .collect();
+            let action = kind.declare_action(name, &having);
+            for p in lacking {
                 out.push(format!(
-                    "{w} `{name}` has no address on the port {}: put the call in the facet of the devices that have it, or declare it with `devices` (`optional` is for a difference between firmware versions of one device)",
+                    "{w} `{name}` has no address on the port {}: {action}",
                     p.id()
                 ));
             }
@@ -197,8 +230,9 @@ pub fn takes_missing_on_ports(
                 .collect();
             if !others.is_empty() && others.iter().all(|p| kind.on(p, name)) {
                 out.push(format!(
-                    "{w} `{name}` is declared for {} only, but every other port of the module has it: drop `devices`",
-                    devices.join(", ")
+                    "{w} `{name}` is declared for {} only, but every other port of the module has it: {}",
+                    devices.join(", "),
+                    kind.drop_declaration()
                 ));
             }
         }
@@ -209,6 +243,15 @@ pub fn takes_missing_on_ports(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hook_lines(
+        hooks: &[Take],
+        module_devices: &[String],
+        target_ids: &[String],
+        reg: &Registry,
+    ) -> Vec<String> {
+        takes_missing_on_ports(TakeKind::Hook, hooks, module_devices, target_ids, reg)
+    }
 
     fn committed_ports() -> Registry {
         Registry::from_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ports"))
@@ -229,8 +272,7 @@ mod tests {
             .filter(|p| both.contains(&p.port.device) && !on(p))
             .collect();
         assert!(!lacking.is_empty() && reg.ports.iter().any(on));
-        let required =
-            hooks_missing_on_ports(&[Take::new(name.clone(), vec![], false)], &both, &[], &reg);
+        let required = hook_lines(&[Take::new(name.clone(), vec![], false)], &both, &[], &reg);
         assert_eq!(
             required.len(),
             lacking.len(),
@@ -240,8 +282,7 @@ mod tests {
             assert!(required.iter().any(|l| l.contains(&p.id())), "{}", p.id());
         }
         assert!(
-            hooks_missing_on_ports(&[Take::new(name.clone(), vec![], true)], &both, &[], &reg)
-                .is_empty(),
+            hook_lines(&[Take::new(name.clone(), vec![], true)], &both, &[], &reg).is_empty(),
             "optional: no line"
         );
         // named devices replace the module's: only those with the site are for it
@@ -251,19 +292,15 @@ mod tests {
             .filter(|p| on(p))
             .map(|p| p.port.device.clone())
             .collect();
-        assert!(
-            hooks_missing_on_ports(&[Take::new(name.clone(), having, false)], &both, &[], &reg)
-                .is_empty()
-        );
+        assert!(hook_lines(&[Take::new(name.clone(), having, false)], &both, &[], &reg).is_empty());
         let none = Registry::default();
-        let lines =
-            hooks_missing_on_ports(&[Take::new(name.clone(), vec![], false)], &both, &[], &none);
+        let lines = hook_lines(&[Take::new(name.clone(), vec![], false)], &both, &[], &none);
         assert!(
             lines.iter().any(|l| l.contains("no committed port")),
             "no ports: {lines:?}"
         );
         assert!(
-            hooks_missing_on_ports(&[Take::new(name, vec![], true)], &both, &[], &none).is_empty(),
+            hook_lines(&[Take::new(name, vec![], true)], &both, &[], &none).is_empty(),
             "an optional hook needs no port"
         );
     }
@@ -295,15 +332,15 @@ mod tests {
         let hooks = [Take::new(hook, vec![], false)];
         let devices = target_devices([port.id().as_str()]);
         let targeted = [port.id()];
-        assert!(hooks_missing_on_ports(&hooks, &devices, &targeted, &reg).is_empty());
+        assert!(hook_lines(&hooks, &devices, &targeted, &reg).is_empty());
         let both = [port.id(), reference_id.clone()];
-        let lines = hooks_missing_on_ports(&hooks, &devices, &both, &reg);
+        let lines = hook_lines(&hooks, &devices, &both, &reg);
         assert!(
             lines.len() == 1 && lines[0].contains(&reference_id),
             "{lines:?}"
         );
         // no target ids: every committed port of the devices
-        assert_eq!(hooks_missing_on_ports(&hooks, &devices, &[], &reg).len(), 1);
+        assert_eq!(hook_lines(&hooks, &devices, &[], &reg).len(), 1);
     }
 
     #[test]
@@ -410,15 +447,12 @@ mod tests {
     fn a_hook_is_limited_with_devices_or_optional_between_versions() {
         let (reg, devices) = pair(true, false);
         let hook = |devices: &[&str], optional: bool| vec![named("cf.x.hook.h", devices, optional)];
-        assert!(hooks_missing_on_ports(&hook(&["a"], false), &devices, &[], &reg).is_empty());
-        assert!(hooks_missing_on_ports(&hook(&[], true), &devices, &[], &reg).is_empty());
-        assert_eq!(
-            hooks_missing_on_ports(&hook(&[], false), &devices, &[], &reg).len(),
-            1
-        );
+        assert!(hook_lines(&hook(&["a"], false), &devices, &[], &reg).is_empty());
+        assert!(hook_lines(&hook(&[], true), &devices, &[], &reg).is_empty());
+        assert_eq!(hook_lines(&hook(&[], false), &devices, &[], &reg).len(), 1);
         let (reg, devices) = pair(true, true);
         assert_eq!(
-            hooks_missing_on_ports(&hook(&["a"], false), &devices, &[], &reg).len(),
+            hook_lines(&hook(&["a"], false), &devices, &[], &reg).len(),
             1
         );
     }
@@ -439,6 +473,39 @@ mod tests {
             all.iter()
                 .any(|l| l.contains("cf.x.fn.f") && l.contains("every device of the module")),
             "{all:?}"
+        );
+        // a name that every port has asks to remove the [[firmware]] entry; a hook asks to drop `devices`
+        let (reg2, devices2) = pair(true, true);
+        let stale =
+            takes_missing_on_ports(TakeKind::Name, &take(&["a"], false), &devices2, &[], &reg2);
+        assert!(
+            stale.iter().any(|l| l.contains("cf.x.fn.f")
+                && l.contains("[[firmware]]")
+                && !l.contains("`devices`")),
+            "{stale:?}"
+        );
+        let stale = takes_missing_on_ports(
+            TakeKind::Hook,
+            &[named("cf.x.hook.h", &["a"], false)],
+            &devices2,
+            &[],
+            &reg2,
+        );
+        assert!(
+            stale
+                .iter()
+                .any(|l| l.contains("cf.x.hook.h") && l.contains("drop `devices`")),
+            "{stale:?}"
+        );
+        // a name a port lacks: declare it in module.toml with the devices that have it
+        let lacking =
+            takes_missing_on_ports(TakeKind::Name, &take(&[], false), &devices, &[], &reg);
+        assert!(
+            lacking.iter().any(|l| l.contains("cf.x.fn.f")
+                && l.contains("module.toml")
+                && l.contains("devices = [\"a\"]")
+                && !l.contains("facet")),
+            "{lacking:?}"
         );
         let twice = [
             named("cf.x.fn.f", &["a"], false),

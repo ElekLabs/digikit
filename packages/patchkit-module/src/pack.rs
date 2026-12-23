@@ -14,7 +14,7 @@ pub struct PackOptions {
     /// `--trace`: sets the trace bit.
     pub trace: bool,
     /// The committed ports (the registry loaded from the repository's `ports/` folder, or built from the bundle's port texts in the browser): a service whose hooks are not all
-    /// `optional` is packed only when each hook has its site on every port of the devices it is for (`port::hooks_missing_on_ports`), so the loader never meets a required hook
+    /// `optional` is packed only when each hook has its site on every port of the devices it is for (`ServiceTakes::missing_on_ports`), so the loader never meets a required hook
     /// that its firmware lacks. A service with such a hook and no ports is refused; `Err` carries why the ports could not be read.
     pub ports: Option<std::result::Result<crate::port::Registry, String>>,
     /// What the module's Workbench declaration adds, for a module that has no folder to read it from (a package in memory: `wasm::workbench_files`).
@@ -479,6 +479,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     };
     // the rule of the missing address, over the names the object really uses as well as the manifest's takes
     if let Some(takes) = &takes {
+        // packing is per device and `cf` holds at most one object (more is refused above), so `first` is the object
         let used = match cf.first() {
             Some((dko, r)) => firmware_names(dko, &r.externs),
             None => vec![],

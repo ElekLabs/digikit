@@ -226,7 +226,8 @@ fn the_runtime_only_info_entry_matches_the_stock_firmware_port_file() {
     let texts = patchkit::fwgen::fw_texts(&root()).unwrap();
     let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
     let takes = patchkit::service_takes::read(&root()).unwrap();
-    let port_data = patchkit::portfile::build_data(&reg, port, &decls, &takes, false).unwrap();
+    patchkit::portfile::check_decls(&reg, &decls, &takes, false).unwrap();
+    let port_data = patchkit::portfile::build_data(&reg, port, &decls, false).unwrap();
     let port_file = patchkit::portfile::pack(&port_data).unwrap();
     let port_id = patchkit::portfile::parse(&port_file).unwrap().fw_id;
 
