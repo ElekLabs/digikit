@@ -78,8 +78,8 @@ export type Step = { text?: string } &
     | { kind: 'mount'; replacement?: string }
     /** The emulator the launcher loaded is the workspace's emulator now (nothing boots). */
     | { kind: 'adopt' }
-    /** The mounted card starts on the emulator (`why`: the line of the status area, "Started at 12:00"). */
-    | { kind: 'boot'; why: string }
+    /** The mounted card starts on the emulator (`why`: the line of the status area, "Started at 12:00"; `cold`: without its checkpoint, a Cold Boot of an emulator that does not run). */
+    | { kind: 'boot'; why: string; cold?: true }
     /** The running card is loaded again from the document as it is now: a Reload (`reload`), a Cold Boot (`cold`), the Runtime and DSP ticks. */
     | { kind: 'reboot'; how: 'reload' | 'cold'; why: string }
     /** The controller builds the stale modules and applies them to the running session (Rebuild Modules). */
@@ -103,6 +103,8 @@ export type Step = { text?: string } &
     | { kind: 'discardWorking'; id: string; whenClean?: true }
     /** A Log line; `announce` also puts it in the status bar. */
     | { kind: 'note'; text: string; announce: boolean }
+    /** Something that did not happen as asked and the user must see: a notice (which writes the Log line), until the next workspace opens. */
+    | { kind: 'warn'; text: string }
     /** The notice strip offers the recovery copy the open found (newer than the folder), or none: the offer was taken. */
     | { kind: 'offerRecovery'; offer: WorkspaceRecoveryOffer | undefined }
     /** The app goes away: the session enters its `quitting` state (nothing writes the workspace from here) and the host may exit. */

@@ -11,7 +11,7 @@ import { deviceNeeds } from '@digi/test-support/device-needs';
 
 export const needs = deviceNeeds({
   firmware:
-    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/fxsend/tests.rs)',
+    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs)',
   modules: ['test/dyn-fx-gain-both', 'core/services/fx'],
   aliases: { 'test/dyn-fx-gain-both-2': 'test/dyn-fx-gain-both', 'test/dyn-fx-gain-both-3': 'test/dyn-fx-gain-both' },
   sources: ['tools/patchkit/hook_ab.py'],

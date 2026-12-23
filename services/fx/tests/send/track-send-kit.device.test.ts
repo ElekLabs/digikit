@@ -4,6 +4,7 @@ import { encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
+import { FX_COUNTS } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { FX } from '@digi/regression/runtime/fixtures.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
@@ -14,7 +15,7 @@ import { deviceNeeds } from '@digi/test-support/device-needs';
 
 export const needs = deviceNeeds({
   firmware:
-    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/fxsend/tests.rs; the gain law is on the rig)',
+    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs; the gain law is on the rig)',
   modules: ['test/dyn-fx-gain-both', 'core/services/fx'],
   aliases: { 'test/dyn-fx-gain-both-2': 'test/dyn-fx-gain-both', 'test/dyn-fx-gain-both-3': 'test/dyn-fx-gain-both' },
   sources: ['tools/patchkit/hook_ab.py'],
@@ -65,7 +66,7 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'],
       }
       await runtime.ui.wait({ ms: 500, why: SETTLE });
       expect(await word(session, sym('fxp_nload'))).not.toBe(nload);
-      expect(await word(session, sym('DKRT_FXS') + 16)).toBeGreaterThan(0);
+      expect(await word(session, sym('DKRT_FX_COUNTS') + FX_COUNTS.restores)).toBeGreaterThan(0);
       expect(await amountShown(session, profile, 0)).toBe(40);
       expect(await amountShown(session, profile, 1)).toBe(100);
       expect(seen.length).toBeGreaterThan(0);

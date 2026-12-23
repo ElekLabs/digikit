@@ -9,6 +9,7 @@ import type { PerformanceCapture } from '@digi/workbench-core/profile/performanc
 import ProfilePanel from '../profile/ProfilePanel';
 import CalibrationPanel from '../profile/calibration/CalibrationPanel';
 import { createCalibrationHub } from '../profile/calibration/calibration-hub';
+import type { StageFiles } from '@digi/workbench-core/profile/stage-table.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { TAB_LABEL, inspectorNote, shownTab, type InspectorTab } from './inspector-core';
 import type { LayoutOwner } from './layout';
@@ -18,6 +19,8 @@ import '../card/card-panel.css';
 export default function SidePanels(props: {
   /** The host of the Profile panel (the emulator's `cf.profile` and `sharc.profile`, the save dialog). */
   host?: Host;
+  /** The files of the stage profile, passed on to the Profile panel. */
+  stageFiles: StageFiles;
   visible: boolean;
   active?: boolean;
   /** The emulator's boot is under way (the controller's job, the firmware's load or the workspace's card): the same fact for every tab. */
@@ -241,6 +244,7 @@ export default function SidePanels(props: {
             openCatalog={props.openCatalog}
             source={props.source}
             host={props.host}
+            stageFiles={props.stageFiles}
             hub={hub}
             tabpanel={tabpanel('profile')}
           />

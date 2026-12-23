@@ -30,6 +30,8 @@ export const needs = deviceNeeds({
 
 /** The width of one knob cell of the stock grid. */
 const CELL = 26;
+/** the stock knob picture a glyph is centred on: 19 columns from the cell paint's x, centred on x + 9 */
+const PICTURE = 19;
 const MODULE = 'test/glyph-set';
 const FIXTURE = path.join(repoRoot(), 'tests/fixtures/modules/glyph-set');
 
@@ -140,7 +142,7 @@ runtimeTests('every parameter glyph of the set is drawn in its cell, on every ma
       const glyph = glyphById(set, id);
       const [at] = found(screen, glyph);
       expect(at, `${id} is drawn on the first machine's page`).toBeDefined();
-      const column = Math.round((at!.x - (CELL - glyph.w) / 2) / CELL) - 1;
+      const column = Math.round((at!.x - (PICTURE - glyph.w) / 2) / CELL) - 1;
       const encoder = `ENC ${'ABCDEFGH'[column + (at!.y >= H / 2 - 4 ? 4 : 0)]}`;
       await turns.burst(encoder, 40, 4, 7.5);
       const after = found(await settledGlyph(runtime, glyph, `${encoder} turned`), glyph);

@@ -25,7 +25,13 @@ impl TopPage {
         offset_of!(TopPage, modal),
     ];
 
-    pub(crate) fn of(owner: ModuleOwner, id: u32, chords: *const u8, count: u32, modal: bool) -> Self {
+    pub(crate) fn of(
+        owner: ModuleOwner,
+        id: u32,
+        chords: *const u8,
+        count: u32,
+        modal: bool,
+    ) -> Self {
         Self {
             owner: owner.key(),
             id,

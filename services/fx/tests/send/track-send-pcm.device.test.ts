@@ -13,7 +13,7 @@ import { deviceNeeds } from '@digi/test-support/device-needs';
 
 export const needs = deviceNeeds({
   firmware:
-    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/fxsend/tests.rs; the gain law is on the rig)',
+    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs; the gain law is on the rig)',
   dsp: 'sharc',
   modules: ['test/dyn-fx-gain-both', 'test/sine', 'core/services/fx', 'core/services/machines'],
   aliases: { 'test/dyn-fx-gain-both-2': 'test/dyn-fx-gain-both', 'test/dyn-fx-gain-both-3': 'test/dyn-fx-gain-both' },
@@ -28,8 +28,8 @@ export const needs = deviceNeeds({
 });
 
 // Track FX send page (setup: track-send-support.ts), PCM legs (the send knob words, pages and settings are the link leg in track-send-knobs.device.test.ts): one session per device runs the stock and master cases and the send knob PCM in this order after one base capture, so a boot and a plan are paid once.
-// What the host proves (not repeated here): which effects get a send cell and the send limit (services/fx/tests/table.rs, contract.rs), the template and
-// send row words of the table (table.rs), the settings value of a send amount and the route byte (services/fx/src/fxsend/tests.rs), and the gain law of
+// What the host proves (not repeated here): which effects get a send cell and the send limit (services/fx/tests/bound_table.rs, contract.rs), the template and
+// send row words of the table (table.rs), the settings value of a send amount and the route byte (services/fx/src/sends/tests.rs), and the gain law of
 // the send hook (runtime/platform/fx/tests/fx-send.rig.test.ts). The kit and lock legs are in track-send-kit.device.test.ts, the second send effect in second-send-effect.device.test.ts.
 
 trackRouteSuite('route-pcm', { machines: [SINE], initial: 'machines', presets: ['machines', 'master', 'send'], base: true, dsp: 'sharc' /* PCM compares */ }, (t) => {

@@ -35,16 +35,14 @@
     "clippy::unnecessary_unwrap": 1
   },
   "dkrt-svc-fx": {
-    "clippy::bool_assert_comparison": 2,
-    "clippy::manual_c_str_literals": 4,
+    "clippy::manual_c_str_literals": 3,
     "clippy::manual_clamp": 2,
-    "clippy::missing_safety_doc": 44,
+    "clippy::missing_safety_doc": 22,
     "clippy::neg_cmp_op_on_partial_ord": 1,
     "clippy::new_without_default": 1,
-    "clippy::too_many_arguments": 2
+    "clippy::too_many_arguments": 1
   },
   "dkrt-svc-lfo": {
-    "clippy::assertions_on_constants": 1,
     "clippy::chunks_exact_to_as_chunks": 1,
     "clippy::drop_non_drop": 4,
     "clippy::manual_clamp": 1,
@@ -52,7 +50,6 @@
     "clippy::manual_is_multiple_of": 1,
     "clippy::manual_range_contains": 2,
     "clippy::needless_range_loop": 5,
-    "clippy::redundant_closure": 1,
     "clippy::unnecessary_map_or": 1
   },
   "dkrt-svc-machines": {
@@ -77,15 +74,8 @@
     "unused_mut": 1
   },
   "dkrt-svc-project": {
-    "clippy::assertions_on_constants": 1,
     "clippy::explicit_counter_loop": 1,
-    "clippy::manual_c_str_literals": 1,
-    "clippy::manual_dangling_ptr": 1,
-    "clippy::missing_safety_doc": 9,
-    "clippy::new_without_default": 4,
-    "clippy::replace_box": 2,
-    "clippy::too_many_arguments": 1,
-    "clippy::unnecessary_lazy_evaluations": 1
+    "clippy::missing_safety_doc": 9
   },
   "dkrt-svc-rows": {
     "clippy::manual_c_str_literals": 2,

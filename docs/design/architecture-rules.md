@@ -39,7 +39,7 @@ A long file is a hint and not a fault, so Rust gets no such rule: 42 files are o
 
 ## 3. How cases are listed
 
-`tools/nx/clippy-baseline.json` already lists clippy cases per crate and only shrinks. It counts per lint and crate, so a new case cannot hide behind a fixed one of another lint. The same list form serves ast-grep, and `tools/lint/ratchet.mjs` is the one owner of the comparison.
+`tools/nx/clippy-baseline.json` already lists clippy cases per crate and only shrinks. It counts per lint and crate, so a new case cannot hide behind a fixed one of another lint. The same list form serves ast-grep, whose total per rule is what only goes down (a case may move to another file in a split), and `tools/lint/ratchet.mjs` is the one owner of the comparison.
 
 A clippy count must be the same in every build. A deny lint (an error) in a crate's library stops the build of the targets that depend on it (its tests), and whether they are linted then depends on the build state: a clean build counted 49 cases in fx, a warm one 56. Rule: a deny is fixed, or allowed at its site with the reason, never left to stop the build. The run also passes `--keep-going`, so one failing target no longer stops the others from being scheduled. A crate that still stops is listed in `CLIPPY_INCOMPLETE` (`tools/nx/cargo.mjs`) and is not cached; the list is empty today.
 
@@ -50,7 +50,7 @@ A clippy count must be the same in every build. A deny lint (an error) in a crat
 
 ## Open items
 
-- Six `#[allow(clippy::not_unsafe_ptr_arg_deref)]` in `services/fx/src/builder.rs` and `services/machines/src/build/collection.rs` give a wrong reason. Fix: make those methods `unsafe fn`. To be done after the fx branch merges (machines waits on another session).
+- Six `#[allow(clippy::not_unsafe_ptr_arg_deref)]` gave a wrong reason. The fx three are done: `add_fx`, `fx_add_page` and `page_add_fx_param` in `services/fx/src/declared/collection.rs` are `unsafe fn` with a `# Safety` doc. The three in `services/machines/src/build/collection.rs` follow with 3b (machines waits on another session).
 
 ## 5. What stays with people
 

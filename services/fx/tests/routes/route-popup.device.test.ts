@@ -12,7 +12,7 @@ import { deviceNeeds } from '@digi/test-support/device-needs';
 
 export const needs = deviceNeeds({
   firmware:
-    'the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)',
+    'the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/route_menu/tests.rs, sends/tests.rs)',
   dsp: 'link',
   modules: ['test/dyn-fx-gain', 'test/dyn-fx-gain-send', 'test/dyn-fx-gain-sendonly', 'core/services/fx'],
   aliases: { 'test/dyn-fx-gain-send-3': 'test/dyn-fx-gain-send' },

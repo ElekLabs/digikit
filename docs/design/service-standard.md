@@ -4,7 +4,7 @@ Status: **agreed with Em, 2026-12-21; being built.** It makes section 4.6 of the
 
 ## 1. What is wrong today
 
-- **Three layouts.** The plan describes one. `patchkit-tools service-check` enforces an older one (`records.rs`, `slots.rs`, `dsp/mod.rs`). The template (`sdk/templates/service`) follows the older one too.
+- **Three layouts.** The plan describes one. `patchkit-tools service-check` used to enforce an older one (`records.rs`, `slots.rs`, `dsp/mod.rs`), and the template (`sdk/templates/service`) followed it; the checker now holds the layout of section 2, and the template keeps its `records.rs` as the example of a rule file.
 - **The shared contract suite is good and hard to use.** `dkrt_test_support::provider_contract` has about 15 cases: load, unload and reload leave nothing, one module's unload leaves another's rows alone, a refused load leaves nothing, state survives a reload. All seven services run it. But each one
   - describes itself in a `Fixture` of about 25 fields, most of them "none";
   - repeats 20 to 30 lines that tell the suite which parts the service has, which the service has already declared in its `service!` call;
@@ -23,7 +23,7 @@ services/NAME/
   src/<noun>.rs             one concept per file
   src/<noun>/tests.rs       its unit tests
   tests/contract.rs         the shared suite, and nothing else
-  tests/fixture.rs          the example modules of this service
+  tests/fixture/mod.rs      the example modules of this service
   tests/<behaviour>.rs      what only this service does
   tests/device/*.device.test.ts
   dks/module.toml, dks/src/{lib,exports,hooks,firmware}.rs
@@ -36,12 +36,12 @@ Where a test goes follows from what it proves. Nobody has to decide it, and no l
 `tests/contract.rs` is the same in every service but for the name:
 
 ```rust
-//! The shared service contract. What this service brings is in `fixture.rs`.
+//! The shared service contract. What this service brings is in `fixture/mod.rs`.
 mod fixture;
 dkrt_test_support::service_contract!(fixture::LfoFixture);
 ```
 
-`tests/fixture.rs` gives four example modules and what the service holds:
+`tests/fixture/mod.rs` gives four example modules and what the service holds. It is a folder because cargo takes `tests/fixture.rs` for a test of its own and would need an entry in `Cargo.toml`; `service-check` names a `tests/fixture.rs`. The fixture includes the service file with `service_file!();` (`pub mod file`): the suite reads the row of its `service!` call and the guard of its owner from there. Hooks are said once in `hooks(h)`: `h.fire(name, entry)` (the suite counts the calls) or `h.elsewhere(&[names], reason)` for entries the host cannot run, one reason for any number of them.
 
 ```rust
 pub struct LfoFixture;

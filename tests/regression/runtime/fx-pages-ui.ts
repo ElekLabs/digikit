@@ -92,20 +92,35 @@ export async function stockPages(rt: Rt, artifacts: string, tag: string) {
   return hashes;
 }
 
+/** Byte offsets in `DKRT_FX_COUNTS`, the block the fx service keeps for these tests (services/fx/src/image/counts.rs). */
+export const FX_COUNTS = {
+  /** Knob values the link confirmed, live writes it failed, kit arrays given the defaults. */
+  sent: 0,
+  errors: 4,
+  seeds: 8,
+  /** Sound arrays given the stored send amounts back. */
+  restores: 12,
+  /** Effect row 0: eight words of the values in force, then eight of the values the DSP has taken. */
+  values: 16,
+  taken: 48,
+  /** Four bytes, one for each effect row: the module record + 1 whose effect has the page (0: none). Last, so that the number of rows moves no other field. */
+  owner: 80,
+} as const;
+
 export async function pageState(runtime: Pick<TestRuntime, 'session'>, plan: RuntimePlan) {
   const sym = symbolsOf(runtime, plan);
-  const base = sym('DKRT_FXP');
+  const base = sym('DKRT_FX_COUNTS');
   const words = async (offset: number, count: number) =>
     Promise.all(Array.from({ length: count }, (_, i) => word(runtime.session, base + offset + 4 * i)));
   const owner = Buffer.alloc(4);
-  owner.writeUInt32BE(await word(runtime.session, base + 28));
+  owner.writeUInt32BE(await word(runtime.session, base + FX_COUNTS.owner));
   return {
     count: await word(runtime.session, sym('DKRT_FXP_COUNT')),
     owner: [...owner],
-    sent: await word(runtime.session, base + 16),
-    errors: await word(runtime.session, base + 20),
-    current: await words(36, 8),
-    dsp: await words(292, 8),
+    sent: await word(runtime.session, base + FX_COUNTS.sent),
+    errors: await word(runtime.session, base + FX_COUNTS.errors),
+    current: await words(FX_COUNTS.values, 8),
+    dsp: await words(FX_COUNTS.taken, 8),
   };
 }
 

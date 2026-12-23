@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { slotsFor } from '@digi/regression/runtime/device-data.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { effectPage, mainPage } from '@digi/regression/runtime/fx-pages-ui.ts';
+import { effectPage, FX_COUNTS, mainPage } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
@@ -40,10 +40,8 @@ export const needs = deviceNeeds({
 // DN2 OS 1.12, patch set `sample-tracks` (it has core/dynfx, core/sample-pool and core/dsp-link). Written for the batched gate; not run yet.
 //
 // Read back: the effect row's p0 word and the track record through `dsp.peek` (the plan symbols `fx.rows` and the samples service `DKRT_SMP_RECORDS`), and the page writer's counters in
-// `DKRT_FXP` (word 4 `sent`: values the link confirmed; word 5 `errors`: live writes that failed).
+// `DKRT_FX_COUNTS` (`sent`: values the link confirmed; `errors`: live writes that failed).
 
-const FXP_SENT = 16;
-const FXP_ERRORS = 20;
 const GAIN_DEFAULT = 0x3f000000; // 0.5f, the default of the gain effect's GAIN knob (test/dyn-fx-gain)
 const floatOf = (bits: number) => {
   const b = Buffer.alloc(4);
@@ -59,7 +57,7 @@ dn2Tests(
     const { runtime, session, api, settle, phase, rec, fixtures, file, artifacts, expectNoNewFault } = c;
     const plan = await prepareRuntimePlan(session, artifacts, ['fx.rows']);
     const slots = slotsFor('dn2');
-    const fxp = await serviceSymbol(runtime, plan, 'fx', 'DKRT_FXP');
+    const counts = await serviceSymbol(runtime, plan, 'fx', 'DKRT_FX_COUNTS');
     const gain = async () => (await rows(session, plan, slots))[0]![4]!;
     const burst = async (detents: number, events: number) => {
       for (let i = 0; i < events; i++) {
@@ -71,7 +69,7 @@ dn2Tests(
     await phase('knob-turns-during-a-track-load', async () => {
       const before = await gain();
       expect(before, 'the gain effect row holds the default GAIN').toBe(GAIN_DEFAULT);
-      const sentBefore = await word(session, fxp + FXP_SENT);
+      const sentBefore = await word(session, counts + FX_COUNTS.sent);
       await effectPage(runtime);
       // the load starts the track table writes; the turns go to the effect page meanwhile
       expect(await api.select(file('a'), 0), 'select queues').toBe(0);
@@ -89,8 +87,8 @@ dn2Tests(
       expect(r.ready, 'the record is published (ready written last)').toBe(1);
       expect(r.frames).toBe(fixtures.a!.frames);
       // the link: values were confirmed and no live write failed
-      expect(await word(session, fxp + FXP_SENT), 'the link confirmed knob values').toBeGreaterThan(sentBefore);
-      expect(await word(session, fxp + FXP_ERRORS), 'no live write failed').toBe(0);
+      expect(await word(session, counts + FX_COUNTS.sent), 'the link confirmed knob values').toBeGreaterThan(sentBefore);
+      expect(await word(session, counts + FX_COUNTS.errors), 'no live write failed').toBe(0);
     });
 
     await phase('no-fault', async () => {
