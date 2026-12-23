@@ -30,3 +30,18 @@ fn a_word_is_owner_relative_exactly_when_it_lies_in_the_owner() {
     assert_eq!(resolve_word(Some(&one), 0xc0de_0010), 0xc0de_0010);
     assert_eq!(resolve_word(None, 0x4000_0010), 0x4000_0010);
 }
+
+#[test]
+#[should_panic(expected = "without the lock of the service statics")]
+fn a_start_without_the_lock_is_refused() {
+    super::assert_locked("a start");
+}
+
+#[test]
+fn a_start_under_the_lock_is_accepted_and_the_lock_ends_with_the_guard() {
+    {
+        let _g = super::locked();
+        super::assert_locked("a start");
+    }
+    assert!(std::panic::catch_unwind(|| super::assert_locked("a start")).is_err());
+}
