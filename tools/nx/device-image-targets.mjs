@@ -45,7 +45,8 @@ const perDevice = (device) => ({
     BUILD_DEP_OUTPUTS,
     { externalDependencies: ['smol-toml'] },
   ],
-  dependsOn: ['cli', { target: 'build-objects', projects: ['tag:core-objects'] }],
+  // the objects of the image modules, and the menu: an image holds it though it is no image module (a fresh lane lacked its object)
+  dependsOn: ['cli', { target: 'build-objects', projects: ['tag:acceptance-image', 'core/digikit-menu'] }],
   outputs: outputsOf(device),
   options: { command: `node tools/nx/device-images.mjs --device ${device}`, cwd: '.' },
 });
