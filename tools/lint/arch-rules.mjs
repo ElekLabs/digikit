@@ -112,6 +112,8 @@ export const ruleTotals = (counts, keep = () => true) => {
 
 /** The rules whose total in `now` is above the one in `allowed` (a rule `allowed` lacks allows 0). */
 const rulesAbove = (now, allowed) => Object.keys(now).filter((r) => now[r] > (allowed[r] ?? 0));
+/** The rules of `now` that `before` already knows: a rule the merge-base baseline never had is introduced by this change, and its first baseline stands as written. */
+const knownIn = (now, before) => Object.keys(now).filter((r) => r in before);
 
 /**
  * The problems of the whole run, decided per rule: the code may not have more cases of a rule than the baseline allows, the baseline may not hold
@@ -125,7 +127,7 @@ export const ratchetProblems = (found, allowed, was) => {
   return [
     ...(before === undefined
       ? []
-      : rulesAbove(have, before).map(
+      : rulesAbove(Object.fromEntries(knownIn(have, before).map((r) => [r, have[r]])), before).map(
           (r) =>
             `${r}: the baseline holds ${have[r]} cases, the merge-base ${before[r] ?? 0}; the baseline only shrinks`,
         )),
@@ -140,7 +142,12 @@ export const ratchetProblems = (found, allowed, was) => {
 };
 
 /** The rules `--write` may not record: more cases than the merge-base baseline has (`was` undefined: the baseline that introduces the ratchet). */
-export const writeRefusals = (found, was) => (was === undefined ? [] : rulesAbove(ruleTotals(found), ruleTotals(was)));
+export const writeRefusals = (found, was) => {
+  if (was === undefined) return [];
+  const before = ruleTotals(was);
+  const now = ruleTotals(found);
+  return rulesAbove(Object.fromEntries(knownIn(now, before).map((r) => [r, now[r]])), before);
+};
 
 /** The pre-commit form: per rule, the cases in the given files against what the baseline holds for those same files (a split keeps the sum). */
 export const caseProblems = (cases, allowed, files) => {

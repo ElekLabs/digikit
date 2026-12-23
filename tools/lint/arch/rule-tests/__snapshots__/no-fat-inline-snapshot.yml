@@ -1,0 +1,66 @@
+id: no-fat-inline
+snapshots:
+  "static inline int dk_x_two(int a)\n{\n    int b = a * 2;\n    return b + 1;\n}\n":
+    labels:
+      - source: |-
+          static inline int dk_x_two(int a)
+          {
+              int b = a * 2;
+              return b + 1;
+          }
+        style: primary
+        start: 0
+        end: 74
+      - source: static
+        style: secondary
+        start: 0
+        end: 6
+      - source: inline
+        style: secondary
+        start: 7
+        end: 13
+      - source: return b + 1;
+        style: secondary
+        start: 59
+        end: 72
+      - source: |-
+          {
+              int b = a * 2;
+              return b + 1;
+          }
+        style: secondary
+        start: 34
+        end: 74
+  "static inline void dk_x_loop(int *p, int n)\n{\n    for (int i = 0; i < n; i++)\n        p[i] = 0;\n    p[0] = 1;\n}\n":
+    labels:
+      - source: |-
+          static inline void dk_x_loop(int *p, int n)
+          {
+              for (int i = 0; i < n; i++)
+                  p[i] = 0;
+              p[0] = 1;
+          }
+        style: primary
+        start: 0
+        end: 111
+      - source: static
+        style: secondary
+        start: 0
+        end: 6
+      - source: inline
+        style: secondary
+        start: 7
+        end: 13
+      - source: p[0] = 1;
+        style: secondary
+        start: 100
+        end: 109
+      - source: |-
+          {
+              for (int i = 0; i < n; i++)
+                  p[i] = 0;
+              p[0] = 1;
+          }
+        style: secondary
+        start: 44
+        end: 111

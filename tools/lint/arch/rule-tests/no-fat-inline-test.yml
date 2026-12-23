@@ -1,0 +1,33 @@
+id: no-fat-inline
+valid:
+  - |
+    static inline int dk_x_add(int a, int b)
+    {
+        return a + b;
+    }
+  - |
+    static inline int dk_x_one(int a)
+    {
+        /* a comment is no statement */
+        return a;
+    }
+  - |
+    int dk_x_body(int a)
+    {
+        int b = a;
+        return b;
+    }
+invalid:
+  - |
+    static inline int dk_x_two(int a)
+    {
+        int b = a * 2;
+        return b + 1;
+    }
+  - |
+    static inline void dk_x_loop(int *p, int n)
+    {
+        for (int i = 0; i < n; i++)
+            p[i] = 0;
+        p[0] = 1;
+    }
