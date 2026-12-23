@@ -788,3 +788,14 @@ doc = "Make the box of a canvas as `dk_canvas_sub_into` does, and count what it 
 params = { out = "the box to write (dk_sub_canvas)", parent = "the canvas the box lies in", x = "the box's left column in the parent", y = "the box's top row in the parent", w = "the box's width", h = "the box's height", cut = "the record to count into (dk_clip_count), or NULL" }
 returns = "nothing"
 kind = "helper"
+
+[[import]]
+name = "dk_page_dots_draw"
+service = "runtime"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, u32 current, u32 count, const void *style)"
+doc = "Draw the page dots in their box `c`: one pixel for each page in a column, the current page as a square. Nothing is drawn for one page or none. A count above the pages that fit the box is cut to them. A `style` that was not made by `dk_page_dots_style_stock` is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/page_dots.h>."
+params = { c = "the dots' box; NULL draws nothing", current = "the current page; `count` or more shows no square", count = "the pages", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"

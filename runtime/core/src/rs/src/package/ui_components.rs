@@ -38,6 +38,7 @@ components! {
     dk_search_bar_draw: fn(c: *const u8, value: *const u8, style: *const u8);
     dk_search_bar_draw_scrolling: fn(c: *const u8, value: *const u8, scroll: *const u8, style: *const u8);
     dk_search_bar_advance: fn(c: *const u8, value: *const u8, scroll: *mut u8, style: *const u8);
+    dk_page_dots_draw: fn(c: *const u8, current: u32, count: u32, style: *const u8);
     dk_canvas_sub_into: fn(out: *mut u8, parent: *const u8, x: i32, y: i32, w: i32, h: i32);
     dk_canvas_sub_counted_into: fn(out: *mut u8, parent: *const u8, x: i32, y: i32, w: i32, h: i32, cut: *mut u8);
 }

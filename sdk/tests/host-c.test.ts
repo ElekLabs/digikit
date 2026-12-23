@@ -5,7 +5,7 @@ import { it } from 'vitest';
 const paramComponents = ['sub_canvas', 'param_row', 'param_page'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 const subCanvas = 'runtime/apps/ui-components/src/sub_canvas.c';
 // the list, bar and panel components of the same package (the draws a test of a page or of a component's contract calls)
-const listComponents = ['sub_canvas', 'scrollbar', 'title_bar', 'column_row', 'side_panel', 'search_bar'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
+const listComponents = ['sub_canvas', 'scrollbar', 'title_bar', 'column_row', 'side_panel', 'search_bar', 'page_dots'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 
 function runHostC(source: string, ...extra: string[]) {
   buildCHarness({ sources: [source, ...extra], includes: ['sdk/include'] }).run({ timeoutMs: 10_000 });

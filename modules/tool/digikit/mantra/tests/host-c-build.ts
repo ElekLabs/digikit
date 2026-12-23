@@ -6,7 +6,7 @@ export const MODULE = 'modules/tool/digikit/mantra';
 export const HOST_INCLUDES = [`${MODULE}/generators`, `${MODULE}/workbench/gen`, `${MODULE}/tests/stubs`, 'sdk/include'];
 
 /** The drawing of the components the system package serves to the page (runtime/apps/ui-components): a host test of a page compiles the same C the device draws with. */
-export const COMPONENT_SOURCES = ['param_row', 'title_bar', 'sub_canvas'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
+export const COMPONENT_SOURCES = ['param_row', 'title_bar', 'page_dots', 'sub_canvas'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 
 const root = path.join(import.meta.dirname, '../../../../..');
 

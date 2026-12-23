@@ -11,3 +11,4 @@
 #include "src/column_row.c"
 #include "src/side_panel.c"
 #include "src/search_bar.c"
+#include "src/page_dots.c"

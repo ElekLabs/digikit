@@ -200,6 +200,7 @@ import_table! {
     ("dk_search_bar_draw", own super::ui_components::dk_search_bar_draw),
     ("dk_search_bar_draw_scrolling", own super::ui_components::dk_search_bar_draw_scrolling),
     ("dk_search_bar_advance", own super::ui_components::dk_search_bar_advance),
+    ("dk_page_dots_draw", own super::ui_components::dk_page_dots_draw),
     ("dk_canvas_sub_into", own super::ui_components::dk_canvas_sub_into),
     ("dk_canvas_sub_counted_into", own super::ui_components::dk_canvas_sub_counted_into),
 }

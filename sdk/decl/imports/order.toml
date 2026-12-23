@@ -193,6 +193,7 @@ order = [
     "dk_search_bar_draw",
     "dk_search_bar_draw_scrolling",
     "dk_search_bar_advance",
+    "dk_page_dots_draw",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
 ]
