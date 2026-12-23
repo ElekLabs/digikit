@@ -152,7 +152,8 @@ impl CurrentProject {
         }
         let mut list: [(&[u8], u32); MODULES_MAX] = [(&[], 0); MODULES_MAX];
         let count = loaded.list(&mut list);
-        if dkp::set_modules(&mut self.live.0, &list[..count]).is_ok() {
+        let room = self.room();
+        if dkp::set_modules(&mut self.live.0, room, &list[..count]).is_ok() {
             self.note_change();
         }
     }

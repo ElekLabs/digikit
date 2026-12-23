@@ -113,11 +113,11 @@ fn valid_vectors_decode_and_encode_back() {
                 .map(|(a, b)| (a.as_bytes().to_vec(), *b))
                 .collect();
             let refs: Vec<(&[u8], u32)> = owned.iter().map(|(a, b)| (a.as_slice(), *b)).collect();
-            set_modules(&mut i.0, &refs).unwrap();
+            set_modules(&mut i.0, Room::whole(), &refs).unwrap();
             for (o, k, val) in &want {
                 let bare = &k[o.len() + 1..];
                 assert_eq!(
-                    put(&mut i.0, o.as_bytes(), bare.as_bytes(), val),
+                    put(&mut i.0, Room::whole(), o.as_bytes(), bare.as_bytes(), val),
                     Ok(true),
                     "{name}"
                 );
@@ -160,7 +160,10 @@ fn a_file_for_another_device_is_refused_with_that_reason() {
 fn put_get_remove_keep_the_owner_prefix_and_the_settings_limits() {
     let mut i = image(&name16(b"X"));
     let b = &mut i.0;
-    assert_eq!(put(b, b"test/owner", b"pool", &[1, 2, 3]), Ok(true));
+    assert_eq!(
+        put(b, Room::whole(), b"test/owner", b"pool", &[1, 2, 3]),
+        Ok(true)
+    );
     let mut out = [0u8; 8];
     assert_eq!(get(b, b"test/owner", b"pool", &mut out), 3);
     assert_eq!(&out[..3], &[1, 2, 3]);
@@ -177,23 +180,33 @@ fn put_get_remove_keep_the_owner_prefix_and_the_settings_limits() {
     assert_eq!(get(b, b"digikit/other", b"pool", &mut out), E_SET_NOKEY);
     // a bare key with a slash, `..`, a space or nothing is refused; the whole key is 47 bytes at most
     for bad in [&b"a/b"[..], b"..", b"x..y", b"a b", b""] {
-        assert_eq!(put(b, b"test/owner", bad, b"1"), Err(E_SET_KEY), "{bad:?}");
+        assert_eq!(
+            put(b, Room::whole(), b"test/owner", bad, b"1"),
+            Err(E_SET_KEY),
+            "{bad:?}"
+        );
         assert_eq!(get(b, b"test/owner", bad, &mut out), E_SET_KEY);
     }
     let long = [b'k'; 47 - 11];
     assert_eq!(
-        put(b, b"test/owner", &long, b"1"),
+        put(b, Room::whole(), b"test/owner", &long, b"1"),
         Ok(true),
         "47 bytes with the owner"
     );
     assert_eq!(
-        put(b, b"test/owner", &[b'k'; 47 - 10], b"1"),
+        put(b, Room::whole(), b"test/owner", &[b'k'; 47 - 10], b"1"),
         Err(E_SET_KEY),
         "48 bytes"
     );
     // the value: 1024 bytes at most; a small `out` is refused and writes nothing
-    assert_eq!(put(b, b"test/owner", b"v", &[7u8; 1024]), Ok(true));
-    assert_eq!(put(b, b"test/owner", b"v", &[7u8; 1025]), Err(E_SET_VALUE));
+    assert_eq!(
+        put(b, Room::whole(), b"test/owner", b"v", &[7u8; 1024]),
+        Ok(true)
+    );
+    assert_eq!(
+        put(b, Room::whole(), b"test/owner", b"v", &[7u8; 1025]),
+        Err(E_SET_VALUE)
+    );
     let mut small = [0u8; 4];
     assert_eq!(get(b, b"test/owner", b"v", &mut small), E_SET_VALUE);
     assert_eq!(small, [0; 4]);
@@ -206,9 +219,9 @@ fn put_get_remove_keep_the_owner_prefix_and_the_settings_limits() {
 fn a_put_of_the_stored_value_changes_nothing() {
     let mut i = image(&name16(b"X"));
     let b = &mut i.0;
-    assert_eq!(put(b, b"a/b", b"k", b"one"), Ok(true));
+    assert_eq!(put(b, Room::whole(), b"a/b", b"k", b"one"), Ok(true));
     let before: Vec<u8> = b[..get32(b, FMT.o_used()) as usize].to_vec();
-    assert_eq!(put(b, b"a/b", b"k", b"one"), Ok(false));
+    assert_eq!(put(b, Room::whole(), b"a/b", b"k", b"one"), Ok(false));
     assert_eq!(&b[..before.len()], &before[..]);
     assert_eq!(get32(b, FMT.o_used()) as usize, before.len());
 }
@@ -223,11 +236,14 @@ fn edits_in_the_middle_keep_every_section_whole() {
         (b"a/b", b"three", b"333"),
         (b"e/f", b"x", b""),
     ] {
-        assert_eq!(put(b, o, k, v), Ok(true));
+        assert_eq!(put(b, Room::whole(), o, k, v), Ok(true));
     }
     // a longer and a shorter value in the first section, with sections after it
-    assert_eq!(put(b, b"a/b", b"one", b"1111111111"), Ok(true));
-    assert_eq!(put(b, b"a/b", b"three", b"3"), Ok(true));
+    assert_eq!(
+        put(b, Room::whole(), b"a/b", b"one", b"1111111111"),
+        Ok(true)
+    );
+    assert_eq!(put(b, Room::whole(), b"a/b", b"three", b"3"), Ok(true));
     seal(b, 1);
     assert!(check(b, DEV).is_ok());
     let mut out = [0u8; 16];
@@ -256,7 +272,7 @@ fn a_put_over_16_kib_is_full_and_leaves_the_image_as_it_was() {
     let mut n = 0;
     loop {
         let key = std::format!("k{n:03}");
-        match put(b, b"a/b", key.as_bytes(), &[9u8; 1000]) {
+        match put(b, Room::whole(), b"a/b", key.as_bytes(), &[9u8; 1000]) {
             Ok(_) => n += 1,
             Err(e) => {
                 assert_eq!(e, E_SET_FULL);
@@ -270,25 +286,41 @@ fn a_put_over_16_kib_is_full_and_leaves_the_image_as_it_was() {
     );
     // then small ones until nothing fits
     let mut m = 0;
-    while put(b, b"a/b", std::format!("s{m:03}").as_bytes(), &[3u8; 20]) == Ok(true) {
+    while put(
+        b,
+        Room::whole(),
+        b"a/b",
+        std::format!("s{m:03}").as_bytes(),
+        &[3u8; 20],
+    ) == Ok(true)
+    {
         m += 1;
     }
     let used = get32(b, FMT.o_used()) as usize;
     assert!(used <= AREA);
     let snap: Vec<u8> = b[..used].to_vec();
     // a new entry, a longer value and another owner all fail the same way
-    assert_eq!(put(b, b"a/b", b"zzz", &[1u8; 1000]), Err(E_SET_FULL));
-    assert_eq!(put(b, b"a/b", b"k000", &[1u8; 1024]), Err(E_SET_FULL));
-    assert_eq!(put(b, b"c/d", b"k", &[1u8; 1000]), Err(E_SET_FULL));
     assert_eq!(
-        put(b, b"c/d", b"k", b""),
+        put(b, Room::whole(), b"a/b", b"zzz", &[1u8; 1000]),
+        Err(E_SET_FULL)
+    );
+    assert_eq!(
+        put(b, Room::whole(), b"a/b", b"k000", &[1u8; 1024]),
+        Err(E_SET_FULL)
+    );
+    assert_eq!(
+        put(b, Room::whole(), b"c/d", b"k", &[1u8; 1000]),
+        Err(E_SET_FULL)
+    );
+    assert_eq!(
+        put(b, Room::whole(), b"c/d", b"k", b""),
         Err(E_SET_FULL),
         "a new section needs room too"
     );
     assert_eq!(&b[..used], &snap[..]);
     assert_eq!(get32(b, FMT.o_used()) as usize, used);
     // a shorter value still fits, and the file stays whole
-    assert_eq!(put(b, b"a/b", b"k000", &[2u8; 10]), Ok(true));
+    assert_eq!(put(b, Room::whole(), b"a/b", b"k000", &[2u8; 10]), Ok(true));
     seal(b, 1);
     assert!(check(b, DEV).is_ok());
 }
@@ -297,38 +329,43 @@ fn a_put_over_16_kib_is_full_and_leaves_the_image_as_it_was() {
 fn the_module_list_goes_first_and_survives_data_edits() {
     let mut i = image(&name16(b"X"));
     let b = &mut i.0;
-    assert_eq!(put(b, b"a/b", b"k", b"v"), Ok(true));
-    set_modules(b, &[(b"test/owner", 0xdead_beef), (b"test/x", 7)]).unwrap();
+    assert_eq!(put(b, Room::whole(), b"a/b", b"k", b"v"), Ok(true));
+    set_modules(
+        b,
+        Room::whole(),
+        &[(b"test/owner", 0xdead_beef), (b"test/x", 7)],
+    )
+    .unwrap();
     assert_eq!(
         modules(b).collect::<Vec<_>>(),
         [(&b"test/owner"[..], 0xdead_beef), (&b"test/x"[..], 7)]
     );
     assert_eq!(b[HEADER], TAG_MODULES);
-    assert_eq!(put(b, b"a/b", b"j", b"w"), Ok(true));
+    assert_eq!(put(b, Room::whole(), b"a/b", b"j", b"w"), Ok(true));
     assert_eq!(remove(b, b"a/b", b"k"), Ok(true));
     assert_eq!(modules(b).count(), 2);
     seal(b, 1);
     assert!(check(b, DEV).is_ok());
     // a list replaces the old one; an empty list takes the section away; modules alone are data
-    set_modules(b, &[(b"only/one", 1)]).unwrap();
+    set_modules(b, Room::whole(), &[(b"only/one", 1)]).unwrap();
     assert_eq!(modules(b).collect::<Vec<_>>(), [(&b"only/one"[..], 1)]);
     assert_eq!(remove(b, b"a/b", b"j"), Ok(true));
     assert!(has_data(b));
-    set_modules(b, &[]).unwrap();
+    set_modules(b, Room::whole(), &[]).unwrap();
     assert!(!has_data(b));
     assert_eq!(get32(b, FMT.o_used()) as usize, HEADER);
-    assert_eq!(set_modules(b, &[(b"", 1)]), Err(E_SET_KEY));
+    assert_eq!(set_modules(b, Room::whole(), &[(b"", 1)]), Err(E_SET_KEY));
 }
 
 #[test]
 fn a_module_list_over_the_limit_is_refused_whole() {
     let mut i = image(&name16(b"X"));
     let b = &mut i.0;
-    assert_eq!(put(b, b"a/b", b"k", &[1u8; 1000]), Ok(true));
+    assert_eq!(put(b, Room::whole(), b"a/b", b"k", &[1u8; 1000]), Ok(true));
     let used = get32(b, FMT.o_used());
     let id = [b'm'; 200];
     let many: Vec<(&[u8], u32)> = (0..100).map(|n| (&id[..], n)).collect();
-    assert_eq!(set_modules(b, &many), Err(E_SET_FULL));
+    assert_eq!(set_modules(b, Room::whole(), &many), Err(E_SET_FULL));
     assert_eq!(get32(b, FMT.o_used()), used);
 }
 
@@ -336,7 +373,7 @@ fn a_module_list_over_the_limit_is_refused_whole() {
 fn a_header_edit_reaches_the_file_and_the_crc_follows() {
     let mut i = image(&name16(b"OLD NAME"));
     let b = &mut i.0;
-    put(b, b"a/b", b"k", b"v").unwrap();
+    put(b, Room::whole(), b"a/b", b"k", b"v").unwrap();
     seal(b, 3);
     let mut h = check(b, DEV).unwrap();
     assert_eq!((h.slot, h.counter, h.stamp), (12, 3, 0x1234_5678));

@@ -31,9 +31,9 @@ pub(crate) fn file_full(
 ) -> Vec<u8> {
     let mut i = Box::new(Image::new());
     dkp::reset(&mut i.0, DEV, slot, &n16(name), stamp);
-    dkp::set_modules(&mut i.0, modules).unwrap();
+    dkp::set_modules(&mut i.0, dkp::Room::whole(), modules).unwrap();
     for (o, k, v) in data {
-        dkp::put(&mut i.0, o, k, v).unwrap();
+        dkp::put(&mut i.0, dkp::Room::whole(), o, k, v).unwrap();
     }
     dkp::seal(&mut i.0, counter);
     let used = dkp::head_of(&i.0).used as usize;

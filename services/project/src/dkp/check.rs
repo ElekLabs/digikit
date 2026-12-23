@@ -61,6 +61,16 @@ pub(super) fn sections_ok(b: &[u8], used: usize) -> Result<(), Ignore> {
                 }
                 p += 1 + n + 4;
             }
+        } else if s.tag >= TAG_PART_FIRST {
+            // one section of a part: the window finds the first
+            let mut q = HEADER;
+            while q < s.at {
+                let earlier = sec_at(b, used, q).ok_or(Ignore::Format)?;
+                if earlier.tag == s.tag {
+                    return Err(Ignore::Format);
+                }
+                q = earlier.end;
+            }
         } else if s.tag == TAG_DATA {
             let (o, n) = owner_of(b, &s).ok_or(Ignore::Format)?;
             // one section of an owner
@@ -93,7 +103,7 @@ pub(super) fn sections_ok(b: &[u8], used: usize) -> Result<(), Ignore> {
     Ok(())
 }
 
-/// Does the image hold digikit data: a module list with a module, or a section of an owner? (A file is written only then.)
+/// Does the image hold digikit data: a module list with a module, a section of an owner, or the bytes of a record part? (A file is written only then.)
 pub fn has_data(b: &[u8]) -> bool {
     let used = get32(b, FMT.o_used()) as usize;
     let mut at = HEADER;
@@ -101,7 +111,10 @@ pub fn has_data(b: &[u8]) -> bool {
         let Some(s) = sec_at(b, used, at) else {
             return false;
         };
-        if s.tag == TAG_DATA || (s.tag == TAG_MODULES && s.end > s.body) {
+        if s.tag == TAG_DATA
+            || (s.tag == TAG_MODULES && s.end > s.body)
+            || (s.tag >= TAG_PART_FIRST && s.end > s.body)
+        {
             return true;
         }
         at = s.end;

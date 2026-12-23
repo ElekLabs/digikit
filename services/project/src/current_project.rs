@@ -52,6 +52,8 @@ pub struct CurrentProject {
     start: StartBind,
     /// Counts the installs of an image (a project became current, or none): the restore of the module list takes the new list when it sees another count.
     epoch: u32,
+    /// The bytes a registered record part keeps free for itself; the one fact behind `room` (0 with no part: every write behaves as it always did).
+    reserve: u32,
     /// The scratch of a value comparison in `install` (a value is at most 1024 bytes).
     scratch: [u8; 1024],
 }
@@ -69,6 +71,7 @@ impl CurrentProject {
             frozen_generation: 0,
             start: StartBind::Unnamed,
             epoch: 0,
+            reserve: 0,
             scratch: [0; 1024],
         }
     }
