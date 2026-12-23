@@ -249,10 +249,22 @@ pub struct FakeCore {
     generations: RefCell<Vec<u16>>,
     /// The store files `CoreApi::store_find` searches, by path.
     pub store_files: RefCell<Vec<Vec<u8>>>,
+    /// What `CoreApi::bindings_revision`, `bindings`, `action` and `fire` serve: set with `set_bindings` and `set_action`, read back with `fired`.
+    binding_list: RefCell<FakeBindings>,
     jobs: RefCell<Vec<FakeJob>>,
     next_job: Cell<u32>,
     dsp: *mut DspState,
     tables: RefCell<ServiceTables<'static, MemRows, FakeClock>>,
+}
+
+/// The directory and the binding list as a service's host test scripts them.
+#[derive(Default)]
+struct FakeBindings {
+    revision: u32,
+    rows: Vec<(u8, dkrt_abi::binding::BindingRow)>,
+    refusal: Option<i32>,
+    actions: Vec<(dkrt_abi::binding::TargetId, dkrt_abi::binding::ActionInfo)>,
+    fired: Vec<(dkrt_abi::binding::TargetId, u32, bool)>,
 }
 
 /// At least the words of `rows_info` a reader can look at (`dkrt_svc_rows::rows_info::w::WORDS` is 120).
@@ -481,6 +493,7 @@ impl FakeCore {
             module_code_is_fake: Cell::new(false),
             generations: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
+            binding_list: RefCell::new(FakeBindings::default()),
             jobs: RefCell::new(Vec::new()),
             next_job: Cell::new(0),
             dsp,
@@ -491,6 +504,35 @@ impl FakeCore {
             )),
         }
     }
+    /// The bindings `CoreApi::bindings` serves, each with the source kind it is read by, and the revision `bindings_revision` answers. A `refusal` makes `bindings` fail with it.
+    pub fn set_bindings(
+        &self,
+        revision: u32,
+        rows: &[(u8, dkrt_abi::binding::BindingRow)],
+        refusal: Option<i32>,
+    ) {
+        let mut b = self.binding_list.borrow_mut();
+        b.revision = revision;
+        b.rows = rows.to_vec();
+        b.refusal = refusal;
+    }
+
+    /// The module of `target` declares an action with this `info` (`CoreApi::action`, and `fire` runs it); a target not set is gone.
+    pub fn set_action(
+        &self,
+        target: dkrt_abi::binding::TargetId,
+        info: dkrt_abi::binding::ActionInfo,
+    ) {
+        let mut b = self.binding_list.borrow_mut();
+        b.actions.retain(|(t, _)| *t != target);
+        b.actions.push((target, info));
+    }
+
+    /// What `CoreApi::fire` ran, in order: the target, the index and whether it was a press.
+    pub fn fired(&self) -> Vec<(dkrt_abi::binding::TargetId, u32, bool)> {
+        self.binding_list.borrow().fired.clone()
+    }
+
     /// The image has these platform tables over `FakeRows` whose vacant byte is `vacant` (`CoreApi::table*`); the row state blocks are leaked. Replaces the tables so far.
     pub fn set_tables(&self, descs: &[TableDesc], vacant: u8) {
         let bound = descs.iter().map(|d| {
@@ -1002,6 +1044,58 @@ impl CoreApi for FakeCore {
             }
             None => 0,
         }
+    }
+    fn bindings_revision(&self) -> u32 {
+        self.binding_list.borrow().revision
+    }
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [dkrt_abi::binding::BindingRow],
+    ) -> Result<usize, i32> {
+        let b = self.binding_list.borrow();
+        if let Some(status) = b.refusal {
+            return Err(status);
+        }
+        let rows = b
+            .rows
+            .iter()
+            .filter(|(k, _)| *k == kind)
+            .skip(from as usize);
+        let mut n = 0;
+        for (slot, (_, row)) in out.iter_mut().zip(rows) {
+            *slot = *row;
+            n += 1;
+        }
+        Ok(n)
+    }
+    fn action(
+        &self,
+        target: dkrt_abi::binding::TargetId,
+        out: &mut dkrt_abi::binding::ActionInfo,
+    ) -> i32 {
+        match self
+            .binding_list
+            .borrow()
+            .actions
+            .iter()
+            .find(|(t, _)| *t == target)
+        {
+            Some((_, info)) => {
+                *out = *info;
+                dkrt_sdk::OK
+            }
+            None => dkrt_sdk::E_NOT_FOUND,
+        }
+    }
+    fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
+        let mut b = self.binding_list.borrow_mut();
+        if !b.actions.iter().any(|(t, _)| *t == target) {
+            return dkrt_sdk::E_NOT_FOUND;
+        }
+        b.fired.push((target, index, down));
+        dkrt_sdk::OK
     }
     fn dsp(&self) -> &'static mut DspState {
         unsafe { &mut *self.dsp }

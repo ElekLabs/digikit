@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::string::String;
 use std::vec::Vec;
 
+mod bindings;
 mod block_clock;
 mod inferred_needs;
 mod lfo_closure_reload;
@@ -1130,7 +1131,26 @@ pub(super) unsafe fn planned(
     modules: &[&Fixture],
     services: &[Fixture],
 ) -> (Boot, Plan) {
-    let files = card_of(dev, modules, services);
+    planned_with(dev, image, modules, services, &|_, _| ())
+}
+
+/// [`planned`] with the bytes of each module file (by its leaf) changed by `damage` on the card and at the capture, as a file would be that was damaged after it was packed.
+pub(super) unsafe fn planned_with(
+    dev: Dev,
+    image: &Image,
+    modules: &[&Fixture],
+    services: &[Fixture],
+    damage: &dyn Fn(&str, &mut Vec<u8>),
+) -> (Boot, Plan) {
+    let mut files = card_of(dev, modules, services);
+    for (name, bytes) in files.iter_mut() {
+        if let Some(leaf) = name
+            .strip_prefix("modules/")
+            .and_then(|n| n.strip_suffix(".dkm"))
+        {
+            damage(leaf, bytes);
+        }
+    }
     let p = image.platform(dev);
     // the stock bytes of every hook site are live in the firmware (the check values of the port file are of them)
     for (addr, bytes) in stock_sites(dev).values() {
@@ -1145,7 +1165,9 @@ pub(super) unsafe fn planned(
     );
     l.reset_plan();
     for (k, m) in modules.iter().enumerate() {
-        l.capture(k, &packed(dev, m.leaf, "dkm", m.nx));
+        let mut bytes = packed(dev, m.leaf, "dkm", m.nx);
+        damage(m.leaf, &mut bytes);
+        l.capture(k, &bytes);
     }
     l.find_providers(modules.len());
     let np = l.found.n;

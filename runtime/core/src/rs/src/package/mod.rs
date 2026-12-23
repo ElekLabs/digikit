@@ -6,6 +6,7 @@
 //! resident core through `crate::` paths until the resident table (S7) replaces them.
 
 pub(crate) mod admission;
+pub(crate) mod bindings;
 pub(crate) mod boot_idx;
 pub(crate) mod boot_steps;
 pub(crate) mod capacity;

@@ -1,0 +1,121 @@
+use super::*;
+use crate::package::bindings;
+use dkrt_abi::binding::{ActionInfo, BindingRow, SourceKind, TargetId};
+use dkrt_sdk::shortcuts::binding_source;
+use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
+
+/// A compiled module with two trigger actions (`page`, with an `off`, and `density`) and three default bindings: two key chords of `page` (one of a key group) and a CC of `density`.
+const ACTION_TABLES: Fixture = Fixture {
+    leaf: "action-tables",
+    nx: "test/action-tables",
+};
+
+fn target(module: usize, id: &str) -> TargetId {
+    let name = unsafe { records::module(module).name };
+    let n = name.iter().position(|b| *b == 0).unwrap();
+    TargetId::new(dkheader::name_hash_bytes(&name[..n]), name_hash(id))
+}
+
+fn rows(kind: u8) -> Vec<BindingRow> {
+    let mut out = [BindingRow::EMPTY; 16];
+    let n = bindings::rows(kind, 0, &mut out);
+    out[..n].to_vec()
+}
+
+/// The count word of `dk_module_actions` in the packed file is set to 99: the table the packer wrote is damaged afterwards, past the limit.
+fn break_the_actions_count(leaf: &str, file: &mut Vec<u8>) {
+    if leaf != ACTION_TABLES.leaf {
+        return;
+    }
+    let table = table_of(file);
+    let at = PackageHeader::parse(&table)
+        .unwrap()
+        .exports()
+        .find(|p| p.a == name_hash("dk_module_actions_count"))
+        .unwrap()
+        .b as usize;
+    let image = be(file, dkheader::H_IMAGE_OFF) as usize;
+    file[image + at..image + at + 4].copy_from_slice(&99u32.to_be_bytes());
+}
+
+/// Two packed modules load through the package manager and their tables read back through the real directory, as the packer and the loader left them: the rows of each kind in load order,
+/// what the core says of an action, and the run of one as its module is left to the unit tests (the host does not run module code).
+#[test]
+fn the_tables_of_two_loaded_modules_read_back_through_the_directory_and_leave_with_them() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        unsafe {
+            let both = [&SHORTCUT_DEMO, &ACTION_TABLES];
+            let (mut l, plan) = planned(*dev, &image, &both, &SERVICES[5..6]);
+            let before = bindings::revision();
+            let run = boot_run(&mut l, &plan, &both, false);
+            assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
+            assert_eq!(run.verdict(1), Verdict::Accepted, "{}", dev.name);
+            assert_ne!(bindings::revision(), before, "{}: published", dev.name);
+            let keys = rows(binding_source::KEY);
+            assert_eq!(keys.len(), 5, "{}", dev.name);
+            // load order: the three of shortcut-demo, then the two of action-tables
+            assert_eq!(
+                keys.iter().map(|r| r.owner.id()).collect::<Vec<_>>(),
+                [1, 1, 1, 2, 2],
+                "{}",
+                dev.name
+            );
+            let cc = rows(binding_source::CC);
+            assert_eq!(cc.len(), 1, "{}", dev.name);
+            assert_eq!(
+                (cc[0].target, cc[0].source, cc[0].owner.id()),
+                (target(1, "density"), [0, 20, 0, 0], 2),
+                "{}",
+                dev.name
+            );
+            let mut info = ActionInfo::EMPTY;
+            assert_eq!(bindings::action(target(1, "page"), &mut info), OK);
+            assert_eq!((info.label(), info.scope), (&b"Test page"[..], 0));
+            assert_eq!(bindings::action(target(1, "nope"), &mut info), E_NOT_FOUND);
+            assert_eq!(bindings::fire(target(1, "nope"), 0, true), E_NOT_FOUND);
+            let _ = SourceKind::KEY;
+        }
+        let _ = clean_state();
+        assert!(
+            rows(binding_source::KEY).is_empty(),
+            "{}: nothing left",
+            dev.name
+        );
+    }
+}
+
+/// A module whose table was damaged after it was packed is refused at its load with `E_FORMAT`, before its `init` runs: nothing of it is published (the revision of the other module's
+/// publish is all there is), and the module that is whole loads.
+#[test]
+fn a_module_with_a_damaged_table_is_refused_and_leaves_nothing_published() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        unsafe {
+            let both = [&SHORTCUT_DEMO, &ACTION_TABLES];
+            let (mut l, plan) = planned_with(
+                *dev,
+                &image,
+                &both,
+                &SERVICES[5..6],
+                &break_the_actions_count,
+            );
+            let run = boot_run(&mut l, &plan, &both, false);
+            assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
+            assert_eq!(run.code(1), E_FORMAT, "{}", dev.name);
+            // only the whole module is read: three keys, no CC, and no action of the refused one
+            assert_eq!(rows(binding_source::KEY).len(), 3, "{}", dev.name);
+            assert!(rows(binding_source::CC).is_empty(), "{}", dev.name);
+            let mut info = ActionInfo::EMPTY;
+            assert_eq!(
+                bindings::action(target(1, "page"), &mut info),
+                E_NOT_FOUND,
+                "{}",
+                dev.name
+            );
+        }
+        let _ = clean_state();
+    }
+}

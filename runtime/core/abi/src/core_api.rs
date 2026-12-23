@@ -183,6 +183,26 @@ pub trait CoreApi: crate::mem::FwMem {
     /// The consumer of row `at` (module record + 1; 0: free, held or not in the table). One byte: callable from any task.
     fn table_consumer(&self, handle: u32, at: u32) -> u8;
 
+    // ---- the directory and the binding list of the system package (docs/plans/extensible-architecture.md 4.4) ---------------------------
+    // What the loaded modules offer and what controls it by default, read by an input service. The core holds the published values and never calls a service: a service asks, keeps what it
+    // derives under the revision and asks again when the revision has moved. Nothing here hands out a pointer into a module.
+    /// A number that moves whenever a module's actions and bindings were published or withdrawn: a counter read, no work.
+    fn bindings_revision(&self) -> u32;
+    /// Copy the bindings whose source is of `kind` (`dkrt_sdk::shortcuts::binding_source`) into `out`, starting at the `from`th of that kind, in module load order, each with the layer that
+    /// decided it (`BindingRow::layer`): how many were copied (fewer than `out.len()` at the end). `Err` is a status for a list that cannot be read; the module defaults alone never fail.
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [crate::binding::BindingRow],
+    ) -> Result<usize, crate::provider::Status>;
+    /// What the loaded module of `target` declares of its action: the page it is for and its label. `OK`, or `E_NOT_FOUND` for a module that is not loaded or an action it does not declare.
+    fn action(&self, target: crate::binding::TargetId, out: &mut crate::binding::ActionInfo)
+        -> i32;
+    /// Run the action of `target` as its module: its `on` when `down`, else its `off`, with `index`. `OK`, also when it has nothing to run for that edge; `E_NOT_FOUND` (nothing runs) when
+    /// the module is gone or no longer declares it. Task context only.
+    fn fire(&self, target: crate::binding::TargetId, index: u32, down: bool) -> i32;
+
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.
     fn link_set(&self, slot: Slot, value: u32);
