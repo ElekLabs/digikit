@@ -8,7 +8,7 @@ use super::toast::{show, show_name};
 use core::ptr::{addr_of, read_volatile};
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_svc_project::dkp::Ignore;
-use dkrt_svc_project::engine::{
+use dkrt_svc_project::{
     Env, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath, ModuleWarning, SlotRecord,
 };
 use dkrt_svc_rt::ImportCore;
@@ -63,7 +63,7 @@ impl Env for DkHost {
             let t = sys::dk_files_list(
                 read_volatile(addr_of!(self.files)),
                 STORE,
-                b"projects\0".as_ptr(),
+                c"projects".as_ptr().cast(),
                 None,
                 core::ptr::null_mut(),
             );

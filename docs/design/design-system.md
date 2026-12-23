@@ -2,6 +2,25 @@
 
 Status (2026-12-23): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milestone A (#1202), batch 1 (#1260), batch 2 (#1288), the viewers and ui-demo on the Syntakt (#1289, #1299) and the SDK docs generator (#1196, published through the site, never committed) are merged. Also merged: #1316 (`dk_focus` core and the safe-by-default design half), #1315 and #1324 (highlight option B: `DK_PARAM_ROW_H`, `DK_PARAM_LAYOUT_H`), listed in the 2026-12-19 status below; merged since it: #1337 (ui-demo waits), #1345 and #1352 (selection plan, UI surface; parked), #1349 (key-script scenarios) and #1334, #1365 (menu steps 3 and 4), #1374 (the parameter page and the `dk_focus` glue served from the system package, runtime 0.20.2), #1371 (grouped list headers, long block top line, cut columns), #1372 (the contract coverage gaps and the track toggle scenario), #1392 (stock text bearing), #1395 (host-proven UI paths select no device runs), #1396 (`dk_focus` chords and sources), #1398 (INFO rows, `ScrollView`, this catalogue) and #1400 (text pages through the package's scroll view). `dk_ui_view_set_input` is replaced by the desc's `input`. Section 9 holds the status of each phase and the next steps; the menu plan is [digikit-menu](../plans/digikit-menu.md).
 
+## UI layers
+
+Each layer uses only the layers below it. `mise run check:layers` checks the rules marked "checked".
+
+```text
+  1  Screens      a whole page; composes components, supplies the data
+  2  Focus        decides which component gets the keys
+  3  Components   behaviour (Rust)  |  drawing (C)      never mixed
+  4  Basics       widgets, layout, metrics
+     Canvas       the only part that touches the firmware screen
+```
+
+1. **Screens.** A screen is a whole page, such as the module browser, the sample chooser or the mantra page. It composes components and supplies their data. It draws no pixels and handles no keys.
+2. **Focus** (`dk_focus`, dkcontrols `Focus`). Focus decides which component gets each key. The caller passes the module data on every call.
+3. **Components.** A component has two halves that never mix. The behaviour half is Rust in `packages/dkcontrols` (`ListCursor`, `ScrollView`, `SidePanel`, `CellPage`, `Dialog`, `TextField`, `TrackToggle`). It has no drawing and no canvas. Checked: dkcontrols depends on no crate but `dkrt-sdk`. The drawing half is C in `sdk/include/dk/ui/components` and the `ui-components` part of the system package. It handles no keys and no input events. Checked: the headers in `components`, `widgets`, `layout`, `metrics` and `gen` (not `stock`, whose wrappers carry the firmware windows and their keys), and the C sources of `runtime/apps/ui-components`, include no input, key or `controls` header, directly or through other includes.
+4. **Basics.** Widgets, layout and metrics are small and plain. They use no component. Checked: the headers in `widgets`, `layout`, `metrics` and `gen` include no component and not `dk/ui/ui.h`, directly or through other includes. Below them is the canvas (`dk/platform/canvas.h`, `sub_canvas.h`). Only the canvas touches the firmware screen.
+
+The components are listed in [the component catalogue](#17-component-catalogue-em-2026-12-22-audited-the-same-day). The check is the rule `ui-layers` (`tools/nx/layercheck/ui-layers.mjs`); a known break is listed there with its reason and the plan step that removes it.
+
 ## 1. Goal
 
 **Stock-faithful by default, extensible by design.** A template looks exactly like the stock UI: its measurements come from the firmware (finding 188), its glyphs are in the stock style and its encoders feel like the stock encoders. We own the drawing, so a module can compose layouts the stock never had; a real stock window (a menu, a dialog) is used only where the firmware must draw it.
@@ -137,7 +156,7 @@ Order: the param's declared glyph id, then the module overlay, then the default 
 
 - patchkit writes `dk_glyphs.h` and `dk_glyphs.c` into the temporary include folder of a module build, beside the workbench headers (`build/workbench/header.rs`), and their digest joins the object-cache key. Nothing is written for a module whose sources do not include `dk_glyphs.h`, so its bytes and cache keys are unchanged.
 - The native build gets the pixels from `node packages/dkglyph/cli/glyphs.mjs json --module DIR` (default set plus the module's overlay), once per patchkit call that needs the header. The browser build (`buildDkm` in `packages/workbench-core/src/library/wasm/module-build.ts`, also the desktop app's compile worker) makes the same JSON with the same library: `glyphJsonOf(memorySource(tree), '/digikit/sdk/design', { module })` from `@digi/dkglyph/build` reads the design root from the build tree (`sdk/design` is in the inputs bundle, `patchkit:gcc-wasm-inputs`) and the module's `glyphs/` folder, and runs each `.glyph.mjs` as a `data:` module with its helper imports rewritten. `pk_glyph_uses` (the same `uses_of` as native) says whether a source includes `dk_glyphs.h` and which `dk_glyph_*` names it spells; only then are `pk_glyph_files` called, `dk_glyphs.h` and `.c` written to `build/gen`, and the glyph source compiled and linked with the module's first C object like the native build. A module that includes the header nowhere takes none of this.
-- Layout: `build/glyphs/bitmap.rs` is the one packing function (one `u32` per column, bit 31 is row 0, as `services/lfo/src/graph.rs`); `c_files.rs` writes the C text; ids become `dk_glyph_<family>_<name>`. Fonts (`fonts/<name>`) use the same shape.
+- Layout: `build/glyphs/bitmap.rs` is the one packing function (one `u32` per column, bit 31 is row 0, as `services/lfo/src/picture.rs`); `c_files.rs` writes the C text; ids become `dk_glyph_<family>_<name>`. Fonts (`fonts/<name>`) use the same shape.
 - The generated source is compiled apart and linked like the SDK library (`ld -r --gc-sections` from the symbols the module leaves undefined), so a glyph no source names costs nothing.
 
 ### Decisions (2026-12-07)

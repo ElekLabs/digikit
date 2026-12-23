@@ -1,0 +1,22 @@
+id: no-static-mut
+snapshots:
+  "pub static mut TABLE: [u8; 4] = [0; 4];\n":
+    labels:
+      - source: 'pub static mut TABLE: [u8; 4] = [0; 4];'
+        style: primary
+        start: 0
+        end: 39
+      - source: mut
+        style: secondary
+        start: 11
+        end: 14
+  "static mut STATE: u32 = 0;\n":
+    labels:
+      - source: 'static mut STATE: u32 = 0;'
+        style: primary
+        start: 0
+        end: 26
+      - source: mut
+        style: secondary
+        start: 7
+        end: 10

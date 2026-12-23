@@ -15,3 +15,6 @@ path = "src/lib.rs"
 # It builds for ColdFire (the services), the host and wasm32.
 [dependencies]
 dkrt-sdk = { path = "../../runtime/core/sdk" }
+
+[lints]
+workspace = true

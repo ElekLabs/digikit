@@ -1,0 +1,11 @@
+id: no-default-device
+valid:
+  - |
+    let p = profile(id).ok_or(Error::UnknownDevice)?;
+  - |
+    let n = name.unwrap_or("untitled");
+invalid:
+  - |
+    let p = lookup(id).unwrap_or(dkrt_abi::profiles::DT2);
+  - |
+    let p = lookup(id).unwrap_or_else(|| profiles::DN2);

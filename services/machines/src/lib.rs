@@ -37,6 +37,7 @@ pub mod parking;
 #[cfg(any(feature = "peer-audio", test))]
 mod peer_voices;
 pub mod records;
+pub use records::validate;
 pub mod registry;
 pub mod rows;
 pub mod selection_view;

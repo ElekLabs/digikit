@@ -1,6 +1,6 @@
 use super::*;
-use dkrt_sdk::input::{INPUT_ENCODER, INPUT_ENCODER_LEVEL, INPUT_KEY};
 use crate::EventFlags;
+use dkrt_sdk::input::{INPUT_ENCODER, INPUT_ENCODER_LEVEL, INPUT_KEY};
 
 #[test]
 fn a_key_takes_its_role_and_the_firmware_flags() {
@@ -23,7 +23,10 @@ fn numbered_keys_map_to_their_index() {
 #[test]
 fn a_turn_is_the_level_encoder_or_a_data_encoder() {
     let level = control_event(INPUT_ENCODER, INPUT_ENCODER_LEVEL, 0, -3, true).unwrap();
-    assert_eq!((level.control(), level.delta(), level.pushed()), (Control::Level, -3, true));
+    assert_eq!(
+        (level.control(), level.delta(), level.pushed()),
+        (Control::Level, -3, true)
+    );
     let data = control_event(INPUT_ENCODER, 2, 0, 5, false).unwrap();
     assert_eq!((data.control(), data.delta()), (Control::Data(2), 5));
     assert!(control_event(INPUT_ENCODER, 9, 0, 1, false).is_none());

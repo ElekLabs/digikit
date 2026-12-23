@@ -56,6 +56,7 @@ members = [
     "runtime/core/table-fakes",
     "runtime/core/svc-rt",
     "runtime/core/test-support",
+    "runtime/core/service-suite",
     # the key capture of core/input (no_std, host-tested); its object crate is runtime/platform/input/src/rs
     "runtime/platform/input/keys",
     # the pool of module views of core/ui (no_std, host-tested through runtime/platform/ui/host); its object crate is runtime/platform/ui/src/rs
@@ -91,6 +92,12 @@ exclude = [
 [workspace.package]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/ElekLabs/digikit"
+
+# `[lints] workspace = true` in every member (checked by tools/lint/arch-rules.mjs, docs/ENGINEERING.md "What checks each rule") needs this table
+# to exist; cargo refuses the opt-in without it. It is empty on purpose: clippy's own defaults already warn at more than 7 arguments
+# (`too_many_arguments`), and the clippy ratchet (tools/nx/clippy.mjs, tools/nx/clippy-baseline.json) counts what it finds. A setting
+# that restates a default would be a second place for the same rule.
+[workspace.lints.clippy]
 
 # Timing and shipping profile. Matches what the desktop app has always been
 # built with (default codegen units, unwinding panics): changing it moves the

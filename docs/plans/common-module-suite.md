@@ -1,8 +1,8 @@
 # Common module suite: machines and FX proven once
 
-Status: draft for Em's review. Belongs to section 3 and step 6 of [test-structure conventions](test-structure-conventions.md) and to
+Status: draft for Em's review. Belongs to step 3 of [test-structure conventions](test-structure-conventions.md) and to
 Phase 7 ("a conformance suite per kind") of [extensible architecture](extensible-architecture.md). A separate file, because the matrix
-is long and has its own steps; section 3 of the conventions plan links here for the two rows "machines host" and "FX routing".
+is long and has its own steps; the conventions plan links here for the fixtures of its step 3.
 
 Goal: one standard suite proves what is common to machines, and one what is common to FX, once, on fixture modules, through the
 `machines` and `fx` services. A real module tests only what is specific to it. Evidence marks follow AGENTS.md; every cite below was
