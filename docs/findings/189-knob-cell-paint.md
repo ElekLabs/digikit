@@ -115,3 +115,44 @@ A PC probe on the cell paint (`0x4006448a`, entered from `MultiSourcePageView::v
 
 - Measured on `out/runs/glyph-set/dt2/g0-src.png` (stock LEV knob, cell row 2): the knob lights 17 rows (screen y 40..56, tick marks at 40, 44, 48, 52, 56) and about 15 columns centred on the cell pitch of 26. The row pitch is 27 (label rows 32 and 59). So the first-row knob box is y 13..29, the second row's y 40..56, and a label starts 3 rows under the box (y 32).
 - **[C]** The first blit centred the 17x17 glyph in a 27-row cell (`y + 5`), which put the box 5 rows too high (first row y 8..24, under the title bar, whose rows 0..9 are drawn by the firmware; second row y 35..51). The glyph writes every row of its box (`mask`), so the second-row box cleared the bottom of the first-row labels (rows 35..38). The stock knob lights only its own 17 rows and clears nothing of the label. The glyph's box is now the stock box (`KNOB_H` 17, bottom row at the `y` the paint passes), and a glyph shorter than 17 rows is centred in it. The usable glyph height is 17 rows: a taller glyph reaches into the label or the title bar.
+
+## Where the stock picture sits (DT2 1.17, DN2 1.12, Syntakt 1.42, static) [D] [C]
+
+**[C]** The stock knob is not centred on the cell pitch of 26 (section "The stock knob's box"): every painter of a code a module parameter can copy draws a picture centred on
+column `x + 9` of the `x` the cell paint passes, so a glyph centred on the pitch (blitted at `x + (26 - w) / 2`, an odd-width glyph's centre on `x + 12`) sat 3 columns right of the stock knob. Read from the images: the painter is the
+invoker of the code's `std::function` (record `+0x14`, invoker `+0x20`, which `vfunc_24` tail-jumps to with `(functor, v1, bitmap, x, y + 7, fd)`), and a sprite is a
+`Bitmap` built at boot as `ctor(this, width, height, pixels, mask)` (DN2 in `FUN_40151b94`, DT2 in `FUN_4015c2e8`).
+
+| Template (devices/*.toml `[modules.templates]`, fx `[fx]`) | DN2 code, painter | DT2 code, painter | Picture |
+| --- | --- | --- | --- |
+| machine encoder, fx percent | 0xd5, 0x75: `0x400c0986` | 0xcc, 0x75: `0x400c65d4` | 19-column frame at `x` (plain knob, 96 frames 19 x 17) |
+| fader / Level, fx mix | 0xd7, 0x79: `0x400c0a60` | 0xd1, 0x79: `0x400c66ae` | 11 columns at `x + 4` |
+| pan | 0x47: `0x400bd248` | 0x47: `0x400c2b7c` | 19-column frame at `x` |
+| on/off | 0xdd: `0x400bc578` | 0x32: `0x400c1f48` | 17-column frame at `x + 1` |
+| tune | 0xee: `0x400bd46e` | 0xca: `0x400c2eb6` | 21-column sprite at `x - 1` |
+| play | (none) | 0xcb: `0x400c2040` | 17-column frame at `x + 1` |
+| fx bipolar | 0x73: `0x400bd36a` | 0x73: `0x400c2db2` | 19-column frame at `x`; centre tick at `x + 9`, side marks at `x - 1 .. x + 1` and `x + 17 .. x + 19` |
+| send | 0x44: `0x400bc94e` | 0x44: `0x400c22d0` | 19-column frame at `x` |
+
+Most other stock painters follow the same rule (19 at `x`, 17 at `x + 1`, 21 at `x - 1`, centred text at `x + 9`), but not all: about a dozen draw a 17- or 18-column
+frame at `x` (centre `x + 8` or `x + 8.5`; for example DN2 `0x400bc5ca`, `0x400bcb6e`, DT2 `0x400c1f9a`, `0x400c24a2`), Rotation Gen 1/2 and Track Rotation (DN2
+`0x400c28f8`) draw a scale centred on `x + 8`, and Micro Timing (code 0x17 on both, `0x400bd2ce` / `0x400c2c02`) an 11-column dial at `x`. None of them is a template, so
+no module parameter, and therefore no glyph, is drawn in their place.
+
+On the Syntakt 1.42 every template is 0xd5 except tune (0x9e), and the device has no fx slots. `ParameterSet::vfunc_24` (`0x40011e74`) looks the code up in 0x54-byte
+records at `0x41ba0a24` (`FUN_4007ba2a`, 0x1f9 codes, filled by `FUN_40188796`) and tail-jumps to the invoker at record `+0x30` with the functor at `+0x24` and the same `x`.
+The painters draw:
+
+| Template | Code, painter | Picture |
+| --- | --- | --- |
+| encoder, fader, pan, on/off, play | 0xd5: `0x400722b0` | a wedge from `x + 2` to `x + 15` and a 3-column handle centred on `x + 2 .. x + 16` by the value: columns `x + 1 .. x + 17` |
+| tune | 0x9e: `0x4007b31e` | a 19-column frame of the 96-frame sheet `0x444e0618` (19 x 17) at `x`; centre tick at `x + 9`, side marks at `x - 1 .. x + 1` and `x + 17 .. x + 19` |
+
+Both are centred on `x + 9`.
+
+**On the screen (DN2 1.12) [D] [C].** The painter's `x` is the cell origin `x'` of finding 203 section 7 (`24 + 26c`). The stock plain knob of cell 2 (c = 2, `x'` = 76) lights
+columns 77..93, so `x' + 1 .. x' + 17`, centre `x' + 9` = 85: the 19-column frame has a blank first and last column. The stock empty-cell box sits on the same columns
+(25..41 in cell 0, 103..119 in cell 3), and the label is centred on `x' + 9` (PLAIN on 75..94). With this fix every glyph of the glyph-set pages is centred on 33, 59, 85 and
+111, the stock knob's centres; before it, 3 columns to the right. Finding 203 section 7 gives the knob box as `x' .. x' + 16` with centre `x' + 8`, one column left of
+what the screen shows; its label and selection (`x' - 3 .. x' + 21`) are centred on `x' + 9`, like the knob. The SDK's `DK_PARAM_KNOB_X` (3 from the highlight's left
+edge `x' - 3`, so `x'`) follows that box. `dk_param_cell_draw` centres the knob in the 25-column cell instead, on `x' + 9`.
