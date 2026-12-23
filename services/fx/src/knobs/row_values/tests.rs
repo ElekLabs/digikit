@@ -482,3 +482,39 @@ fn an_effect_placed_in_two_rows_holds_the_lower_one() {
         1
     );
 }
+
+/// A window that refuses a growing call leaves the part as it was and names the effect; every call a save makes is tried in turn (a call that shrinks the part is never refused).
+#[test]
+fn a_window_that_refuses_at_any_call_leaves_the_part_whole() {
+    let saved = saved_project();
+    for keeps in [false, true] {
+        // `keeps`: the effect has fewer knobs than the entry knows, so the old entry stays behind the new one while it is filled
+        let id = if keeps {
+            Identity { nknob: 3, ..GAIN }
+        } else {
+            GAIN
+        };
+        let (rv, mut k, mut w) = boot(&saved, &[id]);
+        k.turn(5, 0, 0, 0x1234);
+        let mut calls = 0;
+        for at in 0..3 {
+            let mut refusing = VecWindow::new(&saved, ROOM);
+            refusing.refuse_at = Some(at);
+            let r = rv.collect(&mut refusing, &k);
+            if refusing.calls <= at || r == Ok([None; MAX_FX]) {
+                // the call `at` does not exist or shrinks: nothing was refused
+                assert_eq!(r, Ok([None; MAX_FX]));
+                continue;
+            }
+            calls += 1;
+            assert_eq!(
+                refusing.bytes, saved,
+                "refused at call {at}: the part is whole"
+            );
+            let named = r.unwrap()[0].expect("named");
+            assert_eq!(named.why, Refusal::Full);
+        }
+        assert!(calls >= 1, "the first call is refusable");
+        assert_eq!(rv.collect(&mut w, &k), Ok([None; MAX_FX]));
+    }
+}
