@@ -79,6 +79,8 @@ export function cardChange(
 export interface PackIo {
   patchkit(args: string[]): Promise<{ stdout: string }>;
   manifest(id: string): ModuleManifest;
+  /** The file of a module that Nx packs and caches (`<id>:pack`) instead of this call; undefined for a module the call packs itself. */
+  prebuilt?(id: string, device: Device): string | undefined;
 }
 
 /** A store entry of `--store`, read. */
@@ -152,6 +154,9 @@ export async function packCard(
     } else if (io.manifest(e.id).role === 'service') {
       explicitServices.push(e.id);
       continue;
+    } else if (io.prebuilt?.(e.id, device)) {
+      id = e.id;
+      file = io.prebuilt(e.id, device)!;
     } else {
       id = e.id;
       file = path.join(dir, `${e.id.split('/').pop()}.dkm`);
