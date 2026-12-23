@@ -124,7 +124,6 @@ impl CurrentProject {
         self.ignored = false;
         self.frozen_generation = 0;
         self.start = start;
-        self.bridge = BridgeState::Idle;
         self.epoch = 0;
     }
 }

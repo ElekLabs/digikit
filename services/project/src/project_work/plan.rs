@@ -13,28 +13,22 @@ pub struct Plan {
     pub effect: Option<Effect>,
 }
 
-/// The plan for what `result` found, by what the scan was for. `None`: there is nothing to run (the firmware has no record of the slot). `run` must be `begin`ned. `stale_bridge` is the
-/// bridge of the bound project (`CurrentProject::stale_bridge`): it goes when another project becomes current. (If-let chain, not a `match`: see `Task::prepare`.)
-pub fn plan(
-    result: &ScanResult,
-    bound: &BoundView,
-    stale_bridge: Option<Path>,
-    run: &mut TaskRun,
-) -> Option<Plan> {
+/// The plan for what `result` found, by what the scan was for. `None`: there is nothing to run (the firmware has no record of the slot). `run` must be `begin`ned.
+/// (If-let chain, not a `match`: see `Task::prepare`.)
+pub fn plan(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Option<Plan> {
     let scan_for = result.scan_for();
     if scan_for == ScanFor::Load {
-        plan_load(result, stale_bridge, run)
+        plan_load(result, run)
     } else if scan_for == ScanFor::Clear {
         plan_clear(result, bound, run)
     } else if scan_for == ScanFor::Save {
-        plan_save(result, bound, stale_bridge, run)
+        plan_save(result, bound, run)
     } else {
         plan_paste(result, run)
     }
 }
 
-/// The best usable file of the slot: passes the checks and has the slot's stamp; the highest write counter wins, and on a tie the first name wins over the second (a bridge keeps the
-/// counter of the file it copies, a save writes a higher one).
+/// The best usable file of the slot: passes the checks and has the slot's stamp, the highest write counter wins.
 pub(crate) fn pick_winner(files: &[SlotFile], record: &Option<SlotRecord>) -> Option<usize> {
     let mut best: Option<usize> = None;
     let mut at = 0;
@@ -49,12 +43,7 @@ pub(crate) fn pick_winner(files: &[SlotFile], record: &Option<SlotRecord>) -> Op
                     .map(|b| {
                         files[b]
                             .head
-                            .map(|best_head| {
-                                head.counter > best_head.counter
-                                    || (head.counter == best_head.counter
-                                        && store_name::is_bridge(files[b].path.as_bytes())
-                                        && !store_name::is_bridge(files[at].path.as_bytes()))
-                            })
+                            .map(|best_head| head.counter > best_head.counter)
                             .unwrap_or(true)
                     })
                     .unwrap_or(true)
@@ -73,50 +62,30 @@ const NO_RECORD: SlotRecord = SlotRecord {
     stamp: 0,
 };
 
-/// A slot became current: the winner's file becomes the image, the other usable files are superseded copies and a second name that is not the winner goes. A second name that wins
-/// (the stock save ended, our write did not) becomes the first name, so no slot has a second name for its only file. The bridge of the project that was current goes unless it is
-/// the one file its slot's record matches. Without a usable file the slot is bound empty (and a refused file is reported).
-fn plan_load(result: &ScanResult, stale_bridge: Option<Path>, run: &mut TaskRun) -> Option<Plan> {
+/// A slot became current: the winner's file becomes the image, the other usable files are superseded copies. The file keeps the name it has: a load matches the slot and the stamp,
+/// never the name. Without a usable file the slot is bound empty (and a refused file is reported).
+fn plan_load(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
     let slot = result.slot();
     let files = result.files();
     let record = result.record();
-    if let Some(path) = stale_bridge {
-        run.push(Task::Delete { path });
-    }
     if let (Some(win), Some(record)) = (pick_winner(files, &record), record) {
         let Ok(head) = files[win].head else {
             return None;
         };
-        // the other usable files of the slot with the record's stamp are superseded copies (the file keeps the name it has: a load matches the slot and the stamp, never the name);
-        // a second name that is not the winner matches nothing of the project that is current
+        // the other usable files of the slot are superseded copies
         let mut at = 0;
         while at < files.len() {
             if at != win
-                && (store_name::is_bridge(files[at].path.as_bytes())
-                    || files[at]
-                        .head
-                        .map(|other| other.stamp == record.stamp)
-                        .unwrap_or(false))
+                && files[at]
+                    .head
+                    .map(|other| other.stamp == record.stamp)
+                    .unwrap_or(false)
             {
                 run.push(Task::Delete {
                     path: files[at].path,
                 });
             }
             at += 1;
-        }
-        let mut home = files[win].path;
-        if store_name::is_bridge(home.as_bytes()) {
-            home = store_name::file_path(slot, &record.name);
-            run.push(Task::Copy {
-                from: files[win].path,
-                to: home,
-                slot: slot as u8,
-                record,
-                counter: head.counter,
-            });
-            run.push(Task::Delete {
-                path: files[win].path,
-            });
         }
         run.set_data_after(slot, true);
         return Some(Plan {
@@ -127,29 +96,20 @@ fn plan_load(result: &ScanResult, stale_bridge: Option<Path>, run: &mut TaskRun)
                     head,
                     path: files[win].path,
                 },
-                home,
             }),
         });
     }
     // no usable file: stock project without digikit data, or a file that is not this project's (it stays in the store, but the loader does not use it)
     // the files stay in projects/ (the loader does not use them): the slot still has a file
-    let mut at = 0;
-    while at < files.len() {
-        if store_name::is_bridge(files[at].path.as_bytes()) {
-            run.push(Task::Delete {
-                path: files[at].path,
-            });
-        }
-        at += 1;
-    }
-    let first = files
-        .iter()
-        .find(|file| !store_name::is_bridge(file.path.as_bytes()));
-    run.set_data_after(slot, first.is_some());
-    let ignored = first.map(|file| match file.head {
-        Err(why) => why,
-        Ok(_) => Ignore::Stamp,
-    });
+    run.set_data_after(slot, !files.is_empty());
+    let ignored = if files.is_empty() {
+        None
+    } else {
+        Some(match files[0].head {
+            Err(why) => why,
+            Ok(_) => Ignore::Stamp,
+        })
+    };
     Some(Plan {
         effect: Some(Effect::BindEmpty {
             slot,
@@ -190,28 +150,16 @@ fn plan_paste(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
             to: store_name::file_path(result.slot(), &record.name),
             slot: result.slot() as u8,
             record,
-            counter: 1,
         });
     }
     Some(Plan { effect: None })
 }
 
 /// The files of the slot against the image: archive what no longer belongs to the slot, write the image when it or its header changed, remove superseded copies.
-fn plan_save(
-    result: &ScanResult,
-    bound: &BoundView,
-    stale_bridge: Option<Path>,
-    run: &mut TaskRun,
-) -> Option<Plan> {
+fn plan_save(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Option<Plan> {
     let slot = result.slot();
     let files = result.files();
     let record = result.record()?;
-    if bound.slot.as_i32() != slot as i32 {
-        // the image goes to another slot (save-as): the project that was current there is left, and so is its bridge
-        if let Some(path) = stale_bridge {
-            run.push(Task::Delete { path });
-        }
-    }
     let bound = bound.adopted_for_save(slot);
     let target = store_name::file_path(slot, &record.name);
     let mut max_counter = bound.file.map(|file| file.head.counter).unwrap_or(0);
@@ -239,13 +187,11 @@ fn plan_save(
                 }
             } else {
                 // another stamp (the slot was cleared, deleted, formatted or overwritten and a new project saved), or no data left: the old file leaves the slot
-                run.push(retire(files[at].path));
+                run.push(Task::Archive {
+                    from: files[at].path,
+                    to: None,
+                });
             }
-        } else if store_name::is_bridge(files[at].path.as_bytes()) {
-            // a second name that fails the checks is nobody's file
-            run.push(Task::Delete {
-                path: files[at].path,
-            });
         }
         at += 1;
     }
@@ -298,22 +244,7 @@ fn plan_save(
 
 /// Does a file stay in the slot after `archive_usable`? The files that fail the checks are not archived. The data bit means that a `.dkp` file of the slot's number exists.
 fn refused_left(files: &[SlotFile]) -> bool {
-    files
-        .iter()
-        .any(|file| file.head.is_err() && !store_name::is_bridge(file.path.as_bytes()))
-}
-
-/// A file that leaves its slot: to the archive, except the second name of a slot (the bridge), which is only a copy of a file that is still there (or of one that goes to the archive
-/// with it) and is removed.
-fn retire(path: Path) -> Task {
-    if store_name::is_bridge(path.as_bytes()) {
-        Task::Delete { path }
-    } else {
-        Task::Archive {
-            from: path,
-            to: None,
-        }
-    }
+    files.iter().any(|file| file.head.is_err())
 }
 
 /// Every usable file of the slot goes to the archive.
@@ -321,46 +252,11 @@ fn archive_usable(files: &[SlotFile], run: &mut TaskRun) {
     let mut at = 0;
     while at < files.len() {
         if files[at].head.is_ok() {
-            run.push(retire(files[at].path));
-        } else if store_name::is_bridge(files[at].path.as_bytes()) {
-            run.push(Task::Delete {
-                path: files[at].path,
+            run.push(Task::Archive {
+                from: files[at].path,
+                to: None,
             });
         }
         at += 1;
     }
-}
-
-/// The bridge of a load (docs/design/digikit-project.md section 9, "Save order"): the project was loaded from `bound.file`, which still matches the slot's record (`slot_record`), and
-/// the load gave the project the live stamp in `live`, which no file carries. A copy of the file under that stamp, at the other name of the slot, matches the record as soon as
-/// the stock save of the slot ends, so a power cut between that save and our write finds the saved values and not none. The copy keeps the write counter of the file: a real save
-/// writes a higher one. It is read from the card: the image may hold puts since the load, which are not saved. Nothing is planned when the file is not the project's, the project has
-/// changed since, or the file carries the live stamp already.
-pub(crate) fn plan_bridge(
-    bound: &BoundView,
-    (slot_record, live): (Option<SlotRecord>, Option<SlotRecord>),
-    run: &mut TaskRun,
-) {
-    let (Some(slot), Some(file), Some(slot_record), Some(live)) =
-        (bound.slot.index(), bound.file, slot_record, live)
-    else {
-        return;
-    };
-    if file.head.slot as u32 != slot
-        || file.head.stamp != slot_record.stamp
-        || file.head.stamp == live.stamp
-    {
-        return;
-    }
-    let record = SlotRecord {
-        name: slot_record.name,
-        stamp: live.stamp,
-    };
-    run.push(Task::Copy {
-        from: file.path,
-        to: store_name::bridge_path(slot, &record.name),
-        slot: slot as u8,
-        record,
-        counter: file.head.counter,
-    });
 }

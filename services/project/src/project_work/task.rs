@@ -1,8 +1,8 @@
 //! The file operations of one piece of work: [`Task`] is one operation, [`TaskRun`] holds the list and the state of its run. UI task only (the tasks' jobs run in the I/O task).
 use super::is_busy;
 use super::writer::JobSpec;
-use crate::current_project::{BridgeFile, CurrentProject, WriteLive};
-use crate::dkp::{self, Image, AREA};
+use crate::current_project::{CurrentProject, WriteLive};
+use crate::dkp::{self, Ignore, Image, AREA};
 use crate::env::{Env, SlotRecord};
 use crate::store_name::{self, Path};
 use dkrt_sdk::logk;
@@ -25,13 +25,12 @@ pub enum Task {
     WriteLive(WriteLive),
     /// Remove a superseded copy.
     Delete { path: Path },
-    /// Copy the file at `from` to `to` for slot `slot` with the record `record` and write counter `counter`.
+    /// Copy the file at `from` to `to` for slot `slot` with the record `record` (counter 1).
     Copy {
         from: Path,
         to: Path,
         slot: u8,
         record: SlotRecord,
-        counter: u32,
     },
 }
 
@@ -157,13 +156,9 @@ impl Task {
             to,
             slot,
             record,
-            counter,
         } = *self
         {
             let size = env.read(from.as_bytes(), &mut buffer.0);
-            if is_busy(size) {
-                return Prepared::Busy(size);
-            }
             if size < 0 || dkp::check(&buffer.0[..(size as usize).min(AREA)], env.device()).is_err()
             {
                 return Prepared::Skip;
@@ -174,7 +169,7 @@ impl Task {
             head.name_len = store_name::trimmed_len_raw(&record.name) as u8;
             head.stamp = record.stamp;
             dkp::set_head(&mut buffer.0, &head);
-            dkp::seal(&mut buffer.0, counter);
+            dkp::seal(&mut buffer.0, 1);
             spec.write(to, head.used);
             return Prepared::Job(spec);
         }
@@ -255,6 +250,7 @@ impl TaskRun {
     pub fn set_save_end(&mut self, end: SaveEnd) {
         self.save_end = Some(end);
     }
+
     pub fn finished(&self) -> bool {
         self.at >= self.count
     }
@@ -285,20 +281,6 @@ impl TaskRun {
             bound.mark_written(&write);
             return true;
         }
-        if let Task::Copy {
-            to, slot, record, ..
-        } = *self.current()
-        {
-            if store_name::is_bridge(to.as_bytes()) {
-                bound.bridge_written(
-                    slot as u32,
-                    BridgeFile {
-                        path: to,
-                        stamp: record.stamp,
-                    },
-                );
-            }
-        }
         false
     }
 
@@ -310,6 +292,10 @@ impl TaskRun {
                 logk::PROJECT_SAVED,
                 [end.slot, end.bytes, end.counter, self.result as u32, ms],
             );
+            if self.result != OK {
+                // the file was not written, or not cleaned up: the project stays unsaved, and a load after this may replace it
+                env.toast(Ignore::Store as u32);
+            }
         }
     }
 

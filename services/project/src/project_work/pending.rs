@@ -1,5 +1,6 @@
 //! The hooks' record: what the five hooks of the stock project paths wrote since the last tick, and how the tick takes it.
 use super::save_fact::SaveFact;
+use crate::current_project::ImageMark;
 use crate::env::Env;
 use core::cell::UnsafeCell;
 
@@ -95,8 +96,8 @@ impl HookRecord {
         record
     }
 
-    /// Read and zero the record (UI task, interrupts masked while it runs). A recorded save becomes a [`SaveFact`] here, after the record is given back.
-    pub fn take<E: Env + ?Sized>(&self, env: &E) -> HookRecords {
+    /// Read and zero the record (UI task, interrupts masked while it runs). A recorded save becomes a [`SaveFact`] here, after the record is given back; `image` is the current project's image.
+    pub fn take<E: Env + ?Sized>(&self, env: &E, image: ImageMark) -> HookRecords {
         let sr = env.irq_mask();
         let hooks = self.0.get();
         // SAFETY: as in `put_back`; the flags and bitmaps are cleared in the same masked section as they are read.
@@ -130,7 +131,7 @@ impl HookRecord {
         };
         env.irq_restore(sr);
         // the save's facts are read here, in the pass that takes the record, before anything else of this pass can change the live mirror
-        records.saved = saved_slot.map(|slot| SaveFact::taken(env, slot));
+        records.saved = saved_slot.map(|slot| SaveFact::taken(env, slot, image));
         records
     }
 }

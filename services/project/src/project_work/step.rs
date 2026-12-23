@@ -1,13 +1,11 @@
 //! `ProjectWork::step`: one step of the work in a pass.
 use super::{ProjectWork, Stage};
-use crate::current_project::{CurrentProject, LIVE_MIRROR};
+use crate::current_project::CurrentProject;
 use crate::dkp::Room;
 use crate::env::Env;
 use crate::project_work::job::StoreJob;
 use crate::project_work::outcome::Outcome;
-use crate::project_work::plan;
 use crate::project_work::queue::Work;
-use crate::project_work::task::Task;
 use crate::project_work::writer::JobPoll;
 
 impl ProjectWork {
@@ -52,12 +50,12 @@ impl ProjectWork {
     }
 
     /// A failed load is asked again every `LOAD_RETRY_MS`, when no live operation stages.
-    fn retry_failed_load<E: Env + ?Sized>(&mut self, env: &E, current: &mut CurrentProject) {
+    fn retry_failed_load<E: Env + ?Sized>(&mut self, env: &mut E, current: &mut CurrentProject) {
         if env.live_op() != 0 {
             return;
         }
         if let Some(slot) = current.load_retry(env.now_ms()) {
-            self.queue.add_retry(slot);
+            self.queue.add_retry(slot, env);
         }
     }
 
@@ -80,25 +78,8 @@ impl ProjectWork {
         } else if let Some((scan_for, slot)) = work.scan() {
             self.scan.begin(scan_for, slot);
             self.stage = Stage::Listing;
-        } else if let Work::Bridge = work {
-            self.run.begin();
-            current.bridge_started();
-            let records = (
-                current
-                    .slot()
-                    .index()
-                    .and_then(|slot| env.slot_record(slot)),
-                env.slot_record(LIVE_MIRROR),
-            );
-            plan::plan_bridge(&current.view(), records, &mut self.run);
-            if !self.run.finished() {
-                self.stage = Stage::Running;
-            }
         } else if let Work::Leave { setter_value } = work {
             self.run.begin();
-            if let Some(path) = current.stale_bridge(env) {
-                self.run.push(Task::Delete { path });
-            }
             current.leave(env, job.lend(), setter_value);
             if !self.run.finished() {
                 self.stage = Stage::Running;

@@ -53,7 +53,7 @@ fn a_file_with_the_stamp_of_the_slot_is_installed_and_the_loaded_event_follows_t
     assert_eq!(r.p.status(), ST_FILE);
     assert!(
         r.f().ops.is_empty(),
-        "a load writes nothing when the live stamp is the file's (no bridge)"
+        "a load writes nothing when the live stamp is the file's"
     );
 }
 

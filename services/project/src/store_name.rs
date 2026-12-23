@@ -115,54 +115,12 @@ fn digits3(number: u32, out: &mut [u8; 3]) {
 
 /// `projects/<number>-<name>.dkp` for the firmware `slot` 0 to 127 (number 001 to 128).
 pub fn file_path(slot: u32, name: &[u8]) -> Path {
-    numbered_path(slot, name, b"")
-}
-
-/// The second file name of a slot, `projects/<number>b-<name>.dkp`: the copy of a loaded file under the live stamp the load gave (the bridge). The mark `b` sits right after the
-/// slot number, where no project name reaches (a name follows the `-`), so a name with a dot or a `b` in it is never taken for a bridge. A service without the mark does not
-/// list the name as a project file of any slot: it neither loads, archives nor removes a bridge.
-pub fn bridge_path(slot: u32, name: &[u8]) -> Path {
-    numbered_path(slot, name, BRIDGE_MARK)
-}
-
-/// Which of the two names of a slot a file has.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum FileKind {
-    Normal,
-    Bridge,
-}
-
-/// A listing row that is a project file of a slot, in parts.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Row<'a> {
-    pub slot: u32,
-    pub kind: FileKind,
-    /// The name part: the bytes between the `-` and `.dkp`.
-    pub name: &'a [u8],
-}
-
-/// Is `path` the second name of a slot?
-pub fn is_bridge(path: &[u8]) -> bool {
-    matches!(
-        parse_row(path),
-        Some(Row {
-            kind: FileKind::Bridge,
-            ..
-        })
-    )
-}
-
-/// The mark of the second name, between the slot number and the `-`.
-const BRIDGE_MARK: &[u8] = b"b";
-
-fn numbered_path(slot: u32, name: &[u8], mark: &[u8]) -> Path {
     let mut p = Path::EMPTY;
     p.push(DIR);
     p.push(b"/");
     let mut d = [0u8; 3];
     digits3(file_number(slot), &mut d);
     p.push(&d);
-    p.push(mark);
     p.push(b"-");
     let mut c = [0u8; NAME_MAX];
     let n = clean(name, &mut c);
@@ -204,14 +162,14 @@ pub fn archive_path_copy(name: &[u8], stamp: u32, copy: u32) -> Path {
     p
 }
 
-/// A listing row `projects/<number>[b]-<name>.dkp` (the row's whole path) in parts: `None` for any other row (the archive folder, a file of another shape, a number outside 1 to 128).
-pub fn parse_row(row: &[u8]) -> Option<Row<'_>> {
+/// The firmware slot of a listing row `projects/<number>-<name>.dkp` (the row's whole path): `None` for any other row (the archive folder, a file of another shape).
+pub fn slot_of_row(row: &[u8]) -> Option<u32> {
     let pre = DIR.len() + 1;
     if row.len() < pre + 4 + EXT.len() || &row[..DIR.len()] != DIR || row[DIR.len()] != b'/' {
         return None;
     }
     let f = &row[pre..];
-    if !f.ends_with(EXT) {
+    if f[3] != b'-' || !f.ends_with(EXT) {
         return None;
     }
     let mut v = 0u32;
@@ -223,19 +181,13 @@ pub fn parse_row(row: &[u8]) -> Option<Row<'_>> {
         v = v * 10 + (f[i] - b'0') as u32;
         i += 1;
     }
-    let (kind, dash) = if f[3] == BRIDGE_MARK[0] {
-        (FileKind::Bridge, 4)
-    } else {
-        (FileKind::Normal, 3)
-    };
-    if f.len() < dash + 1 + EXT.len() || f[dash] != b'-' {
-        return None;
-    }
-    Some(Row {
-        slot: slot_of_number(v)?,
-        kind,
-        name: &f[dash + 1..f.len() - EXT.len()],
-    })
+    slot_of_number(v)
+}
+
+/// The name part of a project file's path (between `<number>-` and `.dkp`), for a path that `slot_of_row` accepts.
+pub fn name_part(row: &[u8]) -> &[u8] {
+    let pre = DIR.len() + 1 + 4;
+    &row[pre..row.len() - EXT.len()]
 }
 
 #[cfg(test)]

@@ -109,7 +109,7 @@ fn a_cut_between_the_new_name_and_the_removal_leaves_two_files_and_the_higher_co
 
 #[test]
 fn a_load_keeps_the_name_of_the_file_and_the_next_save_writes_the_new_name() {
-    // a load matches the slot and the stamp, never the name: no write at the load (no bridge: the live stamp is the slot's)
+    // a load matches the slot and the stamp, never the name: no write at the load
     let mut r = Rig::new();
     r.rec_live(12, b"NEW", 9);
     r.f().store.insert(
@@ -148,6 +148,7 @@ fn a_failed_delete_of_the_old_copy_leaves_the_project_unsaved_and_the_next_save_
     assert_eq!(r.f().ops, [('w', path(12, b"NEW"))]);
     assert_ne!(r.p.status() & ST_DIRTY, 0);
     assert_eq!(r.f().store.len(), 2);
+    assert_eq!(r.f().toasts.len(), 1, "the user is told");
     // the next save writes the project again and removes the old copy
     r.f().fail_delete = None;
     r.hook_save(12);

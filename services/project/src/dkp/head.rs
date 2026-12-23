@@ -33,6 +33,12 @@ pub enum Ignore {
     SaveNoRecord = 7,
     /// Not a file's reason: the state of the old copy did not survive a reload of the service file (the bytes did not parse or hold a value the file checks refuse), so the project is unbound.
     CarryDropped = 8,
+    /// Not a file's reason: a stock save and a load of another slot came in one pass, so the live record may already be the other project's; the save wrote nothing.
+    SaveUnsure = 9,
+    /// Not a file's reason: the queue of loads and saves was full and its oldest event (a load or a save of this slot) was dropped.
+    QueueFull = 10,
+    /// Not a file's reason: a stock save was not written because the project changed before a later save of another slot; the image no longer is the one of its moment.
+    SaveImageMoved = 11,
 }
 
 /// The header of `b` as it stands (no checks; `b` holds at least `HEADER` bytes).

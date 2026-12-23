@@ -31,19 +31,8 @@ impl CurrentProject {
         buffer: &mut Image,
         effect: Effect,
     ) -> Applied {
-        if let Effect::BindFile {
-            slot,
-            record,
-            file,
-            home,
-        } = effect
-        {
+        if let Effect::BindFile { slot, record, file } = effect {
             let applied = self.load_file(env, buffer, slot, file);
-            if applied == Applied::Done {
-                if let Some(bound) = &mut self.file {
-                    bound.path = home;
-                }
-            }
             if applied == Applied::Vanished {
                 // it vanished or changed between the two reads: no data this time
                 self.bind_empty(env, buffer, slot, &record, None);
@@ -68,12 +57,7 @@ impl CurrentProject {
             self.install(env, buffer);
             self.file = None;
             self.dirty = false;
-            self.bridge = BridgeState::Idle;
         } else if let Effect::AdoptForSave { slot, live_stamp } = effect {
-            if self.slot().index() != Some(slot) {
-                // the image goes to another slot: the old slot's bridge was planned away
-                self.bridge = BridgeState::Idle;
-            }
             let adopted = self.view().adopted_for_save(slot);
             if let Some(index) = adopted.slot.index() {
                 self.binding = Binding::Bound(index);
@@ -108,7 +92,6 @@ impl CurrentProject {
         }
         self.install(env, buffer);
         self.bind(env, slot, Some(file), false);
-        self.bridge = BridgeState::Wanted;
         let mut modules = 0;
         for _ in dkp::modules(&self.live.0) {
             modules += 1;
@@ -157,7 +140,6 @@ impl CurrentProject {
         self.file = file;
         self.dirty = false;
         self.ignored = ignored;
-        self.bridge = BridgeState::Idle;
         self.remember_live_stamp(env);
     }
 
@@ -174,7 +156,6 @@ impl CurrentProject {
         self.file = None;
         self.dirty = false;
         self.ignored = false;
-        self.bridge = BridgeState::Idle;
         self.remember_live_stamp(env);
     }
 

@@ -52,12 +52,7 @@ impl ProjectWork {
         if result.scan_for() == ScanFor::Save && result.record().is_some() {
             current.record_modules(env, room);
         }
-        let plan = plan::plan(
-            &result,
-            &current.view(),
-            current.stale_bridge(env),
-            &mut self.run,
-        );
+        let plan = plan::plan(&result, &current.view(), &mut self.run);
         self.stage = Stage::Idle;
         if result.scan_for() == ScanFor::Save && plan.is_none() {
             // the firmware's list has no live record: nothing is written, the file the slot has stays the one that matches
@@ -130,7 +125,7 @@ impl ProjectWork {
         let repeat = load && current.failed_load() == Some(slot);
         if is_busy(status) {
             let BusyVerdict::GiveUp { waited, first } = self.clock.note_busy(env.now_ms()) else {
-                self.queue.requeue(&self.scan);
+                self.queue.requeue(&self.scan, env);
                 return None;
             };
             if first {
@@ -146,6 +141,10 @@ impl ProjectWork {
             );
         }
         self.clock.answered();
+        if self.scan.scan_for() == ScanFor::Save {
+            // the save is given up: the project stays unsaved, and a load after this may replace it
+            env.toast(Ignore::Store as u32);
+        }
         if load {
             let now = env.now_ms();
             current.fail_load(env, job.lend(), slot, now);

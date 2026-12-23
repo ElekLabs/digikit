@@ -2,7 +2,6 @@
 //! steps and a new service starts over the same card. A save writes a new counter, so the files before and after a save differ by that; what must stay is the data of every
 //! project, the files being whole, and the winner of a slot.
 use crate::*;
-use dkrt_svc_project::store_name;
 use std::collections::BTreeMap;
 
 pub(crate) struct Case {
@@ -90,7 +89,7 @@ pub(crate) fn cases() -> Vec<Case> {
             act: |r| r.hook_save(12),
         },
         Case {
-            name: "save after a load, with the copy under the live stamp",
+            name: "save after a load",
             converges: false,
             current: Some(12),
             setup: || {
@@ -105,25 +104,6 @@ pub(crate) fn cases() -> Vec<Case> {
                 r
             },
             act: |r| r.hook_save(12),
-        },
-        Case {
-            name:
-                "load, the second name carries the record (the stock save ended, our write did not)",
-            converges: true,
-            current: Some(12),
-            setup: || {
-                let mut r = Rig::new();
-                put_file(&mut r, 12, b"SONG", 9, 3, b"old");
-                r.f().store.insert(
-                    store_name::bridge_path(12, &n16(b"SONG"))
-                        .as_bytes()
-                        .to_vec(),
-                    file_bytes(12, b"SONG", 0x4d, 3, &[(b"test/owner/k", b"saved")]),
-                );
-                r.rec_live(12, b"SONG", 0x4d);
-                r
-            },
-            act: |r| r.hook_slot(12),
         },
         Case {
             name: "save-as into another slot after a load",

@@ -4,7 +4,7 @@ use super::save_fact::SaveFact;
 use crate::bytes_equal::bytes_equal;
 use crate::dkp::{self, Head, Ignore, Image, AREA};
 use crate::env::{Env, ListPoll, ListRow, SlotRecord};
-use crate::store_name::{self, FileKind, Path};
+use crate::store_name::{self, Path, SLOTS};
 use dkrt_sdk::E_NOT_FOUND;
 
 /// The most files of one slot that are looked at.
@@ -77,10 +77,10 @@ enum ScanPhase {
 pub struct SlotScan {
     scan_for: ScanFor,
     slot: u32,
-    /// The firmware's record of `slot` when the scan began (a save: the record of its fact).
+    /// The firmware's record of `slot` when the scan began (not for a save: its fact has the record).
     record: Option<SlotRecord>,
-    /// A save: the clock of its exit.
-    since: u32,
+    /// A save: its fact, which owns the slot, the record and the clock of its exit.
+    save: Option<SaveFact>,
     phase: ScanPhase,
     /// Rows of the slot's own files.
     rows: [Path; SLOT_FILES_MAX],
@@ -105,7 +105,7 @@ pub struct ScanResult<'a> {
     scan_for: ScanFor,
     slot: u32,
     record: Option<SlotRecord>,
-    since: u32,
+    save: Option<SaveFact>,
     files: &'a [SlotFile],
     paste_source: Option<Path>,
 }
@@ -123,7 +123,7 @@ impl ScanResult<'_> {
     }
     /// A save: the clock of its exit.
     pub fn since(&self) -> u32 {
-        self.since
+        self.save.map(|fact| fact.since()).unwrap_or(0)
     }
     /// The files of the slot with their checks.
     pub fn files(&self) -> &[SlotFile] {
@@ -141,7 +141,7 @@ impl SlotScan {
             scan_for: ScanFor::Load,
             slot: 0,
             record: None,
-            since: 0,
+            save: None,
             phase: ScanPhase::Unstarted,
             rows: [Path::EMPTY; SLOT_FILES_MAX],
             row_count: 0,
@@ -161,7 +161,7 @@ impl SlotScan {
         self.scan_for = scan_for;
         self.slot = slot;
         self.record = None;
-        self.since = 0;
+        self.save = None;
         self.phase = ScanPhase::Unstarted;
         self.row_count = 0;
         self.file_count = 0;
@@ -174,13 +174,12 @@ impl SlotScan {
     /// Start the scan of a save: the fact owns the slot, the record the slot gets and the clock.
     pub fn begin_save(&mut self, fact: SaveFact) {
         self.begin(ScanFor::Save, fact.slot());
-        self.record = fact.record();
-        self.since = fact.since();
+        self.save = Some(fact);
     }
 
     /// The fact of the save this scan is for (to put it back when the store refused the scan).
-    pub fn save_fact(&self) -> SaveFact {
-        SaveFact::of_scan(self.slot, self.record, self.since)
+    pub fn save_fact(&self) -> Option<SaveFact> {
+        self.save
     }
 
     /// Index: the slots whose file the listing saw.
@@ -208,9 +207,10 @@ impl SlotScan {
             }
             // a save has its record from its fact (the live stamp is the stamp the slot gets, finding 236 section 7; the firmware's record of the slot holds the stamp of before the
             // save until the listing is refreshed, seconds later)
-            if self.scan_for != ScanFor::Save {
-                self.record = env.slot_record(self.slot);
-            }
+            self.record = match self.save {
+                Some(fact) => fact.record(),
+                None => env.slot_record(self.slot),
+            };
             if self.scan_for == ScanFor::Paste {
                 // the project that was pasted over this slot: its name is what the other slots' files must share
                 match self.record {
@@ -243,15 +243,14 @@ impl SlotScan {
     }
 
     fn take_row(&mut self, row: &[u8]) {
-        let Some(parts) = store_name::parse_row(row) else {
+        let Some(row_slot) = store_name::slot_of_row(row) else {
             return;
         };
-        let row_slot = parts.slot;
+        if row_slot >= SLOTS {
+            return;
+        }
         if self.scan_for == ScanFor::Index {
-            // the slot has a file when it has a normal one: a second name is a copy of it
-            if parts.kind == FileKind::Normal {
-                self.found[(row_slot / 8) as usize] |= 1 << (row_slot % 8);
-            }
+            self.found[(row_slot / 8) as usize] |= 1 << (row_slot % 8);
         } else if row_slot == self.slot {
             if self.row_count < SLOT_FILES_MAX {
                 if let Some(path) = Path::from_bytes(row) {
@@ -259,8 +258,8 @@ impl SlotScan {
                     self.row_count += 1;
                 }
             }
-        } else if self.scan_for == ScanFor::Paste && parts.kind == FileKind::Normal {
-            let part = parts.name;
+        } else if self.scan_for == ScanFor::Paste {
+            let part = store_name::name_part(row);
             if part.len() == self.want_len
                 && bytes_equal(part, &self.want[..self.want_len])
                 && self.same_name_count < SLOT_FILES_MAX
@@ -296,7 +295,7 @@ impl SlotScan {
             scan_for: self.scan_for,
             slot: self.slot,
             record: self.record,
-            since: self.since,
+            save: self.save,
             files: &self.files[..self.file_count],
             paste_source: self.paste_source,
         })

@@ -2,18 +2,15 @@
 use crate::current_project::*;
 use crate::dkp::Ignore;
 use crate::env::SlotRecord;
-use crate::store_name::Path;
 
 /// What a plan asks of the bound project; [`CurrentProject::apply`] does it.
 #[derive(Clone, Copy)]
 pub enum Effect {
-    /// Make `slot` current from `file`, a file of the slot that passed the checks (`record` is the firmware's record of the slot). The project's file is `home` afterwards: that is
-    /// `file`'s path, except for a second name, which the plan's tasks move to the first.
+    /// Make `slot` current from `file`, a file of the slot that passed the checks (`record` is the firmware's record of the slot).
     BindFile {
         slot: u32,
         record: SlotRecord,
         file: SourceFile,
-        home: Path,
     },
     /// Make `slot` current with an empty image; `ignored` is why a file of the slot was refused (logged and warned once).
     BindEmpty {

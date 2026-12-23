@@ -69,7 +69,7 @@ impl Rig {
         self.live_named = true;
         self.rec(0x80, name, stamp);
     }
-    /// A project whose live stamp is its slot's: no stamp changed at its load, so a load needs no bridge (`plan_bridge`), and a stock save finds the live record as the slot's.
+    /// A project whose live stamp is its slot's: no stamp changed at its load, and a stock save finds the live record as the slot's.
     pub(crate) fn rec_live(&mut self, slot: u32, name: &[u8], stamp: u32) {
         self.rec(slot, name, stamp);
         self.live(name, stamp);
