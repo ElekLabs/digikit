@@ -30,6 +30,7 @@ components! {
     dk_browser_list_draw: fn(c: *const u8, view: *const u8, style: *const u8) -> u32;
     dk_browser_list_advance: fn(c: *const u8, view: *const u8, state: *mut u8, style: *const u8);
     dk_focus_list_draw: fn(c: *const u8, focus: *mut u8, component: i32, rows: *const u8, style: *const u8) -> u32;
+    dk_focus_list_draw_plain: fn(c: *const u8, focus: *mut u8, component: i32, rows: *const u8, style: *const u8) -> u32;
     dk_scrollbar_draw: fn(c: *const u8, offset: u32, visible: u32, count: u32, style: *const u8);
     dk_title_bar_draw: fn(c: *const u8, text: *const u8, style: *const u8);
     dk_column_row_draw: fn(c: *const u8, view: *const u8, scroll: *const u8, selected: i32, style: *const u8);

@@ -202,6 +202,20 @@ import_table! {
     ("dk_search_bar_advance", own super::ui_components::dk_search_bar_advance),
     ("dk_canvas_sub_into", own super::ui_components::dk_canvas_sub_into),
     ("dk_canvas_sub_counted_into", own super::ui_components::dk_canvas_sub_counted_into),
+    ("dk_focus_list_top", own super::focus::dk_focus_list_top),
+    ("dk_focus_list_shown", own super::focus::dk_focus_list_shown),
+    ("dk_focus_add_panel", own super::focus::dk_focus_add_panel),
+    ("dk_focus_panel_show", own super::focus::dk_focus_panel_show),
+    ("dk_focus_panel_shown", own super::focus::dk_focus_panel_shown),
+    ("dk_focus_panel_selected", own super::focus::dk_focus_panel_selected),
+    ("dk_focus_panel_top", own super::focus::dk_focus_panel_top),
+    ("dk_focus_add_scroll", own super::focus::dk_focus_add_scroll),
+    ("dk_focus_scroll_show", own super::focus::dk_focus_scroll_show),
+    ("dk_focus_scroll_shown", own super::focus::dk_focus_scroll_shown),
+    ("dk_focus_scroll_top", own super::focus::dk_focus_scroll_top),
+    ("dk_focus_set", own super::focus::dk_focus_set),
+    ("dk_focus_focused", own super::focus::dk_focus_focused),
+    ("dk_focus_list_draw_plain", own super::ui_components::dk_focus_list_draw_plain),
 }
 
 const _: () = assert!(

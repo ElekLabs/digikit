@@ -6,6 +6,7 @@
 #include "src/param_page.c"
 #include "src/browser_list.c"
 #include "src/focus_list.c"
+#include "src/plain_list.c"
 #include "src/scrollbar.c"
 #include "src/title_bar.c"
 #include "src/column_row.c"

@@ -201,3 +201,86 @@ int focus_c_list_run(void)
     CHECK(10, dk_focus_list_selected(focus, list, &small) == 0 && test_refused() == before + 2);
     return 0;
 }
+
+/* the side panel and the scroll view: added beside a list, given the focus by the module, routed through the same call */
+int focus_c_panel_run(void)
+{
+    static union {
+        dk_focus focus;
+        uint8_t block[1024];
+    } slot;
+    dk_focus *focus = &slot.focus;
+    dk_browser_item items[3];
+    dk_route out;
+    uint32_t before;
+    items[0] = dk_browser_item_make("A", "ONE", 0, 0, 0);
+    items[1] = dk_browser_item_make("B", "TWO", 0, 0, 0);
+    items[2] = dk_browser_item_make("C", "THREE", 0, 0, 0);
+    dk_browser_view rows = dk_browser_view_make(items, 3);
+    dk_focus_sources src = dk_focus_sources_make(0, &rows);
+    const dk_input_event right = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_RIGHT, .flags = DK_INPUT_FLAG_DOWN};
+    const dk_input_event right_repeat = {.kind = DK_INPUT_KEY,
+                                         .control = DK_KEY_RIGHT,
+                                         .flags = DK_INPUT_FLAG_DOWN | DK_INPUT_FLAG_REPEAT};
+    const dk_input_event down = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_DOWN, .flags = DK_INPUT_FLAG_DOWN};
+    const dk_input_event yes_down = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_YES, .flags = DK_INPUT_FLAG_DOWN};
+    const dk_input_event yes_tap = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_YES, .flags = DK_INPUT_FLAG_TAP};
+    const dk_input_event no_down = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_NO, .flags = DK_INPUT_FLAG_DOWN};
+    const dk_input_event no_tap = {
+        .kind = DK_INPUT_KEY, .control = DK_KEY_NO, .flags = DK_INPUT_FLAG_TAP};
+    memset(&slot, 0, sizeof slot);
+    dk_focus_init_sized(focus, 0, sizeof slot);
+    dk_component list = dk_focus_add_list(focus);
+    dk_component panel = dk_focus_add_panel(focus, 1);
+    dk_component info = dk_focus_add_scroll(focus);
+    CHECK(1, list == 0 && panel == 1 && info == 2);
+    CHECK(2, dk_focus_focused(focus) == list);
+    /* a bad side is refused, and the focus is as it was */
+    before = test_refused();
+    CHECK(3, dk_focus_add_panel(focus, 2) == DK_FOCUS_NONE && test_refused() == before + 1);
+    /* RIGHT on a row: the list reports it, once, and a repeat is only consumed */
+    dk_focus_route(focus, &right, &src, &out);
+    CHECK(4, out.handled == 1 && out.action == DK_FOCUS_LIST_ADJUSTED && out.arg0 > 0);
+    dk_focus_route(focus, &right_repeat, &src, &out);
+    CHECK(5, out.handled == 1 && out.action == DK_FOCUS_LIST_CONSUMED);
+    /* the module opens the panel: three rows, the cursor on the first; the focus is the panel's */
+    dk_focus_panel_show(focus, panel, 3, 0);
+    dk_focus_set(focus, panel);
+    CHECK(6, dk_focus_focused(focus) == panel);
+    dk_focus_route(focus, &down, &src, &out);
+    CHECK(7, out.kind == DK_COMPONENT_PANEL && out.action == DK_FOCUS_PANEL_MOVED &&
+                 dk_focus_panel_selected(focus, panel) == 1);
+    dk_focus_route(focus, &yes_down, &src, &out);
+    dk_focus_route(focus, &yes_tap, &src, &out);
+    CHECK(8, out.action == DK_FOCUS_PANEL_PICKED && out.arg0 == 1 && out.component == panel);
+    dk_focus_panel_shown(focus, panel, 2);
+    CHECK(9, dk_focus_panel_top(focus, panel) == 0);
+    dk_focus_route(focus, &no_down, &src, &out);
+    dk_focus_route(focus, &no_tap, &src, &out);
+    CHECK(10, out.action == DK_FOCUS_PANEL_LEAVE);
+    dk_focus_set(focus, list);
+    /* the page: 10 rows, a screen of 4; NO on a tap asks to go back */
+    dk_focus_scroll_show(focus, info, 10);
+    dk_focus_scroll_shown(focus, info, 4);
+    dk_focus_set(focus, info);
+    dk_focus_route(focus, &down, &src, &out);
+    CHECK(11, out.kind == DK_COMPONENT_SCROLL && out.action == DK_FOCUS_SCROLL_MOVED &&
+                  dk_focus_scroll_top(focus, info) == 1);
+    dk_focus_scroll_show(focus, info, 10);
+    CHECK(12, dk_focus_scroll_top(focus, info) == 0);
+    dk_focus_route(focus, &no_down, &src, &out);
+    dk_focus_route(focus, &no_tap, &src, &out);
+    CHECK(13, out.action == DK_FOCUS_SCROLL_BACK);
+    /* a component that is not there is refused; a call on a component of another kind too */
+    before = test_refused();
+    dk_focus_set(focus, 9);
+    CHECK(14, test_refused() == before + 1 && dk_focus_focused(focus) == info);
+    CHECK(15, dk_focus_panel_selected(focus, list) == 0 && test_refused() == before + 2);
+    CHECK(16, dk_focus_scroll_top(focus, panel) == 0 && test_refused() == before + 3);
+    return 0;
+}

@@ -1,7 +1,9 @@
 use crate::list::CBrowserView;
 use crate::{CCells, Host};
 use core::mem::size_of;
-use dkcontrols::{CellAction, Control, ControlEvent, EventFlags, ListAction, PeekAction};
+use dkcontrols::{
+    CellAction, Control, ControlEvent, EventFlags, ListAction, PanelAction, PeekAction, ScrollAction,
+};
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_KEY};
 
 /// `dk_input_event` of <dk/platform/input_event.h>.
@@ -48,11 +50,24 @@ pub struct CRoute {
 /// `DK_COMPONENT_CELLS` and `DK_COMPONENT_LIST` of focus.h.
 const KIND_CELLS: u32 = 1;
 const KIND_LIST: u32 = 2;
+/// `DK_COMPONENT_PANEL` and `DK_COMPONENT_SCROLL` of focus.h.
+const KIND_PANEL: u32 = 3;
+const KIND_SCROLL: u32 = 4;
 /// `DK_FOCUS_LIST_*` of focus.h, the actions of a list component.
 const LIST_MOVED: u32 = 5;
 const LIST_PICKED: u32 = 6;
 const LIST_BACK: u32 = 7;
 const LIST_CONSUMED: u32 = 8;
+const LIST_ADJUSTED: u32 = 9;
+/// `DK_FOCUS_PANEL_*` of focus.h, the actions of a panel component.
+const PANEL_MOVED: u32 = 10;
+const PANEL_PICKED: u32 = 11;
+const PANEL_LEAVE: u32 = 12;
+const PANEL_CONSUMED: u32 = 13;
+/// `DK_FOCUS_SCROLL_*` of focus.h, the actions of a scroll component.
+const SCROLL_MOVED: u32 = 14;
+const SCROLL_BACK: u32 = 15;
+const SCROLL_CONSUMED: u32 = 16;
 /// `DK_FOCUS_CELLS_*` of focus.h, the actions of a cells component.
 const CELLS_CHANGED: u32 = 1;
 const CELLS_PAGE_CHANGED: u32 = 2;
@@ -64,8 +79,9 @@ const KEY_PEEK_START: i32 = 2;
 const KEY_PEEK_END: i32 = 3;
 
 impl CRoute {
-    /// What a list component reported for `component`. `Adjusted` (LEFT and RIGHT: a list of rows has no value to adjust) is consumed; `Unhandled` is `unhandled()`.
-    pub(crate) fn list(component: usize, action: ListAction) -> Option<CRoute> {
+    /// What a list component reported for `component`. `Adjusted` (LEFT and RIGHT: a list of rows has no value to adjust) is reported on the first press of the key, with the signed amount in
+    /// `arg0` (a module opens a panel on it); its repeats are consumed; `Unhandled` is `unhandled()`.
+    pub(crate) fn list(component: usize, action: ListAction, first_press: bool) -> Option<CRoute> {
         // if-let chains, not a `match`: see `CRoute::cells`
         let (action, arg0) = if action == ListAction::Moved {
             (LIST_MOVED, 0)
@@ -75,6 +91,8 @@ impl CRoute {
             (LIST_BACK, 0)
         } else if action == ListAction::Unhandled {
             return None;
+        } else if let (ListAction::Adjusted(by), true) = (action, first_press) {
+            (LIST_ADJUSTED, by)
         } else {
             (LIST_CONSUMED, 0)
         };
@@ -84,6 +102,50 @@ impl CRoute {
             kind: KIND_LIST,
             action,
             arg0,
+            arg1: 0,
+        })
+    }
+
+    /// What a panel component reported for `component`; `Unhandled` is `unhandled()`.
+    pub(crate) fn panel(component: usize, action: PanelAction) -> Option<CRoute> {
+        let (action, arg0) = if action == PanelAction::Moved {
+            (PANEL_MOVED, 0)
+        } else if let PanelAction::Picked(row) = action {
+            (PANEL_PICKED, row as i32)
+        } else if action == PanelAction::Leave {
+            (PANEL_LEAVE, 0)
+        } else if action == PanelAction::Unhandled {
+            return None;
+        } else {
+            (PANEL_CONSUMED, 0)
+        };
+        Some(CRoute {
+            handled: 1,
+            component: component as i32,
+            kind: KIND_PANEL,
+            action,
+            arg0,
+            arg1: 0,
+        })
+    }
+
+    /// What a scroll component reported for `component`; `Unhandled` is `unhandled()`.
+    pub(crate) fn scroll(component: usize, action: ScrollAction) -> Option<CRoute> {
+        let action = if action == ScrollAction::Moved {
+            SCROLL_MOVED
+        } else if action == ScrollAction::Back {
+            SCROLL_BACK
+        } else if action == ScrollAction::Unhandled {
+            return None;
+        } else {
+            SCROLL_CONSUMED
+        };
+        Some(CRoute {
+            handled: 1,
+            component: component as i32,
+            kind: KIND_SCROLL,
+            action,
+            arg0: 0,
             arg1: 0,
         })
     }

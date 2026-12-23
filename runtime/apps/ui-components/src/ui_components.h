@@ -19,6 +19,12 @@ void dk_ui_style_refused(const char *what, uint32_t value);
 /** The rows the box of a list holds, which the focus keeps for the page of a FUNC move: called by the list's draw on every frame (package-internal: it is not an import of a module). */
 void dk_focus_list_shown(dk_focus *focus, dk_component list, uint32_t rows);
 
+/** The rows the box of a panel holds are reported through the module's import; the list's window start is read here (package-internal: the plain list draw). */
+uint32_t dk_focus_list_top(dk_focus *focus, dk_component list);
+
+/** Row `i` of a resolved view into `out`, whichever source it has (the row function, or the array at its stride); `out` is zeroed first (package-internal). */
+void dk_browser_list_item(const dk_browser_view *view, uint32_t i, dk_browser_item *out);
+
 /** The view and the style of a browser list call, resolved once (`view` and `style` over the stock ones, as `dk_ui_style_load` does). `style` NULL is the stock style.
  *  @return 1 when `v` and `s` hold what to draw with; 0 after the loud refusal (draw nothing). */
 int dk_browser_list_resolve(const dk_browser_view *view, dk_browser_view *v,

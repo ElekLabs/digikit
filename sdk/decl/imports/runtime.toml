@@ -788,3 +788,157 @@ doc = "Make the box of a canvas as `dk_canvas_sub_into` does, and count what it 
 params = { out = "the box to write (dk_sub_canvas)", parent = "the canvas the box lies in", x = "the box's left column in the parent", y = "the box's top row in the parent", w = "the box's width", h = "the box's height", cut = "the record to count into (dk_clip_count), or NULL" }
 returns = "nothing"
 kind = "helper"
+
+[[import]]
+name = "dk_focus_list_top"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "u32 (void *focus, i32 component)"
+doc = "The first row in the window of a list, as its last draw left it."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned" }
+returns = "the row, or 0 when refused"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_shown"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *focus, i32 component, u32 rows)"
+doc = "Tell a list how many rows its box holds, so that a FUNC move steps by that number. The list draws of the package call it on every frame; a module that draws its own rows calls it in its draw."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows the box holds" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_add_panel"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "i32 (void *focus, u32 side)"
+doc = "Declare a side panel in `focus`: rows beside the main list, with their own cursor and window. The panel has no focus until the module gives it one with dk_focus_set. A refused call is logged and the focus stays as it was. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", side = "0 for the left edge, 1 for the right edge" }
+returns = "the component, or -1 when refused"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_panel_show"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *focus, i32 component, u32 count, u32 row)"
+doc = "The panel shows `count` rows with its cursor on `row`. Safe to repeat. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_panel returned", count = "the rows", row = "the row of the cursor" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_panel_shown"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *focus, i32 component, u32 rows)"
+doc = "Tell a panel how many rows its box holds. Call it in draw with the value dk_side_panel_draw returned."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_panel returned", rows = "the rows the box holds" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_panel_selected"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "u32 (void *focus, i32 component)"
+doc = "The row of the cursor of a panel."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_panel returned" }
+returns = "the row, or 0 when refused"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_panel_top"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "u32 (void *focus, i32 component)"
+doc = "The first row in the window of a panel."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_panel returned" }
+returns = "the row, or 0 when refused"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_add_scroll"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "i32 (void *focus)"
+doc = "Declare a read-only page taller than the screen (INFO text) in `focus`. It has no focus until the module gives it one with dk_focus_set. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus" }
+returns = "the component, or -1 when refused"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_scroll_show"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *focus, i32 component, u32 count)"
+doc = "The page has `count` rows, from its first row. Safe to repeat."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_scroll returned", count = "the rows of the page" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_scroll_shown"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *focus, i32 component, u32 rows)"
+doc = "Tell a page how many rows the screen holds. Call it in draw."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_scroll returned", rows = "the rows the screen holds" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_scroll_top"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "u32 (void *focus, i32 component)"
+doc = "The first row of the page now."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_scroll returned" }
+returns = "the row, or 0 when refused"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_set"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "void (void *focus, i32 component)"
+doc = "Give a component the focus; its chords go to the view pool. A component that does not exist is refused and logged."
+params = { focus = "the module's dk_focus", component = "the id an add verb returned" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_focused"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "i32 (void *focus)"
+doc = "The component that has the focus."
+params = { focus = "the module's dk_focus" }
+returns = "the component, or -1 when there is none"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_draw_plain"
+service = "runtime"
+since = "0.20.5"
+context = "ui"
+sig = "u32 (const void *c, void *focus, i32 component, const void *rows, const void *style)"
+doc = "Draw the list of a focus as plain rows in its box `c`, as the stock sample browser does: rows at pitch 8, the cursor row inverted, the window follows the cursor, and the scroll bar when the rows do not fit. The draw tells the focus how many rows the box holds. Prototype and types in <dk/ui/components/browser_list.h>."
+params = { c = "the list's box; NULL draws nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view); its cursor is ignored", style = "the measurements; NULL for the plain style" }
+returns = "the rows the box holds, or 0 when nothing was drawn"
+kind = "helper"

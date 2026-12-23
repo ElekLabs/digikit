@@ -198,6 +198,20 @@ static inline dk_browser_list_style dk_browser_list_style_checks(void)
     return s;
 }
 
+/**
+ * The style of the plain list, the second look of the browser list (the stock sample browser, finding 234 [D]): the stock measurements with compact rows of pitch 8 and no tall block. Only the row
+ * style and the scroll bar are read by `dk_focus_list_draw_plain`. A NULL style of that draw means this one.
+ * @return the measurements
+ */
+static inline dk_browser_list_style dk_browser_list_style_plain(void)
+{
+    dk_browser_list_style s = dk_browser_list_style_stock();
+    s.row = dk_selection_row_style_stock_compact();
+    s.scrollbar.when_fits =
+        0; /* the stock bar shows only when the folder has more rows than the box holds */
+    return s;
+}
+
 enum { DK_BROWSER_ROWS_MAX = 16 /* the compact rows one list draws, the most */ };
 
 /**
@@ -233,4 +247,19 @@ uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
  */
 uint32_t dk_focus_list_draw(const dk_canvas *c, dk_focus *focus, dk_component list,
                             const dk_browser_view *rows, const dk_browser_list_style *style);
+
+/**
+ * Draws the list that a focus serves as plain rows in `c`, the look of the stock sample browser (finding 234 [D]): compact rows at pitch 8, the cursor row inverted, each row `left`, the name and `right`
+ * (kept at the right edge) in aligned columns with the item's `mark` before them, and the scroll bar at the right edge when there are more rows than the box holds. The window follows the cursor: the
+ * rows scroll by one at the edge of the box, and a FUNC move steps by the rows the box holds (the draw tells the focus). The cursor, the window and the knob are the focus's, as in `dk_focus_list_draw`.
+ * An empty list draws `rows->empty` centred. The title and the folder bar are the screen's (`dk_title_bar_draw`). An import of the system package.
+ * @param c the box; NULL draws nothing
+ * @param focus the view's focus
+ * @param list the component `dk_focus_add_list` returned
+ * @param rows the rows now, made by `dk_browser_view_make`; its `cursor` is ignored
+ * @param style the measurements, made by `dk_browser_list_style_plain`; NULL for the plain style
+ * @return the rows the box holds, or 0 when nothing was drawn
+ */
+uint32_t dk_focus_list_draw_plain(const dk_canvas *c, dk_focus *focus, dk_component list,
+                                  const dk_browser_view *rows, const dk_browser_list_style *style);
 #endif

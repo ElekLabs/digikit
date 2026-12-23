@@ -253,3 +253,11 @@ pub unsafe fn list_shown<H: Host>(host: &H, focus: *mut FocusState, component: i
         cursor.set_visible(rows as usize);
     }
 }
+
+/// `dk_focus_list_top`: the first row in the window of the list's cursor, as the last draw's `dk_focus_list_shown` left it. 0 for a refused call.
+///
+/// # Safety
+/// `focus` is null (refused) or valid for the call.
+pub unsafe fn list_top<H: Host>(host: &H, focus: *mut FocusState, component: i32) -> u32 {
+    list_component(host, focus, component).map_or(0, |cursor| cursor.top() as u32)
+}
