@@ -60,7 +60,7 @@ record_ui_bytes = 2074  # `size_of::<Enrollment>()` of the runtime's package/mod
 record_align = 2    # the ColdFire alignment of both: where the record and the part start behind the image and bss
 module_author_bytes = 16  # bytes of the author field of the `IDENTITY` entry (tag 21): 1 to 15 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
 
-[limits.module_shortcuts]  # the module's const tables of actions and default key bindings (sdk/include/dk/platform/actions.h and key_bindings.h; docs/plans/shortcuts.md 8.8, 8.8a, 8.8b)
+[limits.module_shortcuts]  # the module's const tables of actions and default bindings (sdk/include/dk/platform/actions.h and bindings.h; docs/plans/shortcuts.md 8.8, 8.8a, 8.8b)
                            # generated into the SDK crate (`dkrt_sdk::shortcuts`) and <dk/shared/limits.h> (`DK_NAME`). The tables are exports of the content module: the shortcuts service reads
                            # them from the loaded module, and they are no header items. `patchkit pack` reads them from the image by these offsets and the headers `_Static_assert`
                            # the same numbers against the structs, so a field cannot move on one side only. ColdFire sizes (4-byte pointers).
@@ -76,16 +76,23 @@ action_def_off = 28     # `offsetof(dk_action_def, off)`
 action_def_set = 32     # `offsetof(dk_action_def, set)`
 action_def_arg = 36     # `offsetof(dk_action_def, arg)`
 action_def_scope = 40   # `offsetof(dk_action_def, scope)`: appended after version 1; the `id` of a page of the module, null for a global action
-key_binding_def_bytes = 12   # `sizeof(dk_key_binding_def)`: the entry of `dk_module_key_bindings` and its stride
-key_binding_def_action = 4   # `offsetof(dk_key_binding_def, action)`
-key_binding_def_hold = 8     # `offsetof(dk_key_binding_def, hold)`
-key_binding_def_press = 10   # `offsetof(dk_key_binding_def, press)`
+binding_def_bytes = 16       # `sizeof(dk_binding_def)`: the entry of `dk_module_bindings` and its stride
+binding_def_target = 4       # `offsetof(dk_binding_def, target)`: the `id` of an action of the module
+binding_def_source = 8       # `offsetof(dk_binding_def, source)`: one of the `binding_source_*` kinds below
+binding_def_key_hold = 12    # `offsetof(dk_binding_def, code.key.hold)`: a logical key, 0 for no hold (u16)
+binding_def_key_press = 14   # `offsetof(dk_binding_def, code.key.press)`: a logical key or a key group (u16)
+binding_def_number = 12      # `offsetof(dk_binding_def, code.midi.number)`: the CC, NRPN or note number (u16)
 # Per-module limits of those tables, refused at PACK (`patchkit pack`).
 module_actions = 16       # actions of one module: what a Transfer list and the manager can show for one module (the mantra page, its toggle and its generator values fit well within it)
-module_key_bindings = 8   # default key bindings of one module: mantra needs page, toggle and bake (3), so 8 leaves room for a module of several pages; all modules together hold `shortcut_bindings`
+module_bindings = 8       # default bindings of one module, whatever their source: mantra needs page, toggle and bake (3), so 8 leaves room for a module of several pages; all modules together hold `shortcut_bindings` for keys
+binding_rows = 64         # bindings of all loaded modules together in the binding list of the system package (module defaults and the user's changes, once resolved); a list that is full refuses a rebind and fails its reads loudly
 action_label_bytes = 24   # bytes of an action's label field: 1 to 23 characters and the NUL
 action_kind_trigger = 1   # an action that fires (`on`, `off`): DK_ACTION_TRIGGER
 action_kind_value = 2     # an action that takes a value in a range (`set`): DK_ACTION_VALUE
+binding_source_key = 1    # a binding whose source is a key chord: DK_SOURCE_KEY
+binding_source_cc = 2     # a MIDI control change: DK_SOURCE_CC
+binding_source_nrpn = 3   # a MIDI NRPN number: DK_SOURCE_NRPN
+binding_source_note = 4   # a MIDI note: DK_SOURCE_NOTE
 
 
 # The `IDENTITY` entry's two enums (tag 21), and the one dictionary of their words. `type` is what a module contributes, `category` the group the DIGIKIT menu lists it under. `name` is the string of

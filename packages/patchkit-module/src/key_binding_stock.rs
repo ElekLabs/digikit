@@ -46,15 +46,16 @@ impl BindingKeys {
         };
         let shortcuts = ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol)?;
         Ok(shortcuts
-            .key_bindings()
+            .bindings()
             .iter()
-            .map(|b| {
+            .filter_map(|b| {
+                let (hold, press) = b.keys()?;
                 let label = shortcuts
                     .actions()
                     .iter()
-                    .find(|a| a.id() == b.action())
-                    .map_or_else(|| b.action(), |a| a.label());
-                BindingKeys::new(label, b.hold(), b.press())
+                    .find(|a| a.id() == b.target())
+                    .map_or_else(|| b.target(), |a| a.label());
+                Some(BindingKeys::new(label, hold, press))
             })
             .collect())
     }

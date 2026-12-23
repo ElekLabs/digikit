@@ -1,5 +1,5 @@
-//! `ModuleTables`: a view over the tables of one module that is attaching: the module's own `dk_module_actions` and `dk_module_key_bindings` (with their `_count` words), found through
-//! its exports (`ModuleExports`) and read from the loaded image with the layout the SDK declares (`[limits.module_shortcuts]`, `dkrt_sdk::shortcuts::ACTION_DEF_*`, `KEY_BINDING_DEF_*`). The strings an entry
+//! `ModuleTables`: a view over the tables of one module that is attaching: the module's own `dk_module_actions` and `dk_module_bindings` (with their `_count` words), found through
+//! its exports (`ModuleExports`) and read from the loaded image with the layout the SDK declares (`[limits.module_shortcuts]`, `dkrt_sdk::shortcuts::ACTION_DEF_*`, `BINDING_DEF_*`). The strings an entry
 //! points to are absolute pointers once the module is loaded. The view keeps nothing: each verb reads again. Every read of the image goes through `ModuleMemory`, which refuses an address
 //! outside the image and bss the core gave the consumer.
 use super::module_exports::ModuleExports;
@@ -10,23 +10,24 @@ use dkheader::{name_hash, name_hash_bytes};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::provider::{Consumer, Status};
+use dkrt_sdk::shortcuts::binding_source;
 use dkrt_sdk::shortcuts::{
     action_kind, ACTION_DEF_ARG, ACTION_DEF_BYTES_V1, ACTION_DEF_ID, ACTION_DEF_KIND,
     ACTION_DEF_LABEL, ACTION_DEF_MAX, ACTION_DEF_MIN, ACTION_DEF_OFF, ACTION_DEF_ON,
-    ACTION_DEF_SCOPE, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION, KEY_BINDING_DEF_HOLD,
-    KEY_BINDING_DEF_PRESS, MODULE_ACTIONS, MODULE_KEY_BINDINGS,
+    ACTION_DEF_SCOPE, ACTION_LABEL_BYTES, BINDING_DEF_BYTES, BINDING_DEF_KEY_HOLD,
+    BINDING_DEF_KEY_PRESS, BINDING_DEF_SOURCE, BINDING_DEF_TARGET, MODULE_ACTIONS, MODULE_BINDINGS,
 };
 use dkrt_sdk::{E_FORMAT, E_TABLE_FULL};
 
 const ACTIONS: u32 = name_hash("dk_module_actions");
 const ACTIONS_COUNT: u32 = name_hash("dk_module_actions_count");
-const KEY_BINDINGS: u32 = name_hash("dk_module_key_bindings");
-const KEY_BINDINGS_COUNT: u32 = name_hash("dk_module_key_bindings_count");
+const BINDINGS: u32 = name_hash("dk_module_bindings");
+const BINDINGS_COUNT: u32 = name_hash("dk_module_bindings_count");
 
 /// The least a table of actions may have as its stride: an entry is at least its version 1 size (`ACTION_DEF_BYTES_V1`, before `scope`), and a field appended after it reads as 0 in an entry that does not have it.
 const ACTION_ENTRY_V1_BYTES: u32 = ACTION_DEF_BYTES_V1;
-/// The same for a `dk_key_binding_def`.
-const KEY_BINDING_ENTRY_V1_BYTES: u32 = 12;
+/// The same for a `dk_binding_def`.
+const BINDING_ENTRY_V1_BYTES: u32 = BINDING_DEF_BYTES;
 /// The most characters of an action's id or of the action a binding names (patchkit refuses a longer one).
 const NAME_MAX: usize = 64;
 
@@ -157,13 +158,13 @@ impl<'a, C: CoreApi> ModuleTables<'a, C> {
         Ok(())
     }
 
-    /// Each default key binding the module declares. A module without the table has none.
+    /// Each default binding of the module whose source is a key. A module without the table has none; a binding of another source is not this service's.
     pub fn key_bindings(&self, mut each: impl FnMut(ModuleKeyBinding)) -> Result<(), Status> {
         let Some(t) = self.table(
-            KEY_BINDINGS,
-            KEY_BINDINGS_COUNT,
-            MODULE_KEY_BINDINGS,
-            KEY_BINDING_ENTRY_V1_BYTES,
+            BINDINGS,
+            BINDINGS_COUNT,
+            MODULE_BINDINGS,
+            BINDING_ENTRY_V1_BYTES,
         )?
         else {
             return Ok(());
@@ -172,11 +173,15 @@ impl<'a, C: CoreApi> ModuleTables<'a, C> {
             let at = Self::entry_at(&t, i);
             let size = t.stride;
             let mut name = [0u8; NAME_MAX];
-            let n = self.text(self.field(at, size, KEY_BINDING_DEF_ACTION)?, &mut name)?;
+            let n = self.text(self.field(at, size, BINDING_DEF_TARGET)?, &mut name)?;
+            // the source is the first byte of its word
+            if self.field(at, size, BINDING_DEF_SOURCE)? >> 24 != u32::from(binding_source::KEY) {
+                continue;
+            }
             each(ModuleKeyBinding::new(
                 name_hash_bytes(&name[..n]),
-                self.half(at, size, KEY_BINDING_DEF_HOLD)?,
-                self.half(at, size, KEY_BINDING_DEF_PRESS)?,
+                self.half(at, size, BINDING_DEF_KEY_HOLD)?,
+                self.half(at, size, BINDING_DEF_KEY_PRESS)?,
             ));
         }
         Ok(())

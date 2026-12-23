@@ -15,7 +15,7 @@
 
    `patchkit pack` reads the table from the built module (no code runs) and lists the table and its count as exports of the module (not header data); an input service, such as the shortcuts service, reads the table and the
    callbacks from the loaded module. An action creates no service need: a module with actions and no key bindings needs no input service. How a key triggers an action is
-   <dk/platform/key_bindings.h>.
+   <dk/platform/bindings.h>.
 
    `id` is lower-case letters, digits, `-` and `_`, unique in the module (at most DK_MODULE_ACTIONS actions); `label` is 1 to 23 printable characters. A trigger has `on` and may have `off`; a value has `min` less than
    `max` and `set`. The callbacks run in the UI task, short, no waiting. `index` is 0 for a single key, 0 to n-1 for a key group, and 0 for a value. `arg` is passed to every callback.

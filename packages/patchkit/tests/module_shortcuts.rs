@@ -7,7 +7,7 @@ use patchkit::dkm::{self, Dkm};
 use patchkit::dko::{Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT};
 use patchkit::error::hex;
 use patchkit::key_binding_stock::BindingKeys;
-use patchkit::module_shortcuts::{ActionDecl, ActionKind, ModuleShortcuts};
+use patchkit::module_shortcuts::{ActionDecl, ActionKind, ModuleShortcuts, Source};
 
 const RODATA: &[u8] = b"mantra\0Mantra page\0density\0Density\0nope\0";
 
@@ -87,18 +87,19 @@ fn object_with(keys: &[(u16, u16)], action: i64, import: bool) -> Dko {
     if !keys.is_empty() {
         let first = d.len() as u64; // the key bindings at 100
         for (i, (hold, press)) in keys.iter().enumerate() {
-            word(&mut d, 12);
-            word(&mut d, 0);
+            word(&mut d, 16);
+            word(&mut d, 0); // target
+            word(&mut d, 1 << 24); // source: a key
             d.extend_from_slice(&hold.to_be_bytes());
             d.extend_from_slice(&press.to_be_bytes());
-            relocs.push(rel(first + 12 * i as u64 + 4, "ro", action));
+            relocs.push(rel(first + 16 * i as u64 + 4, "ro", action));
         }
         word(&mut d, keys.len() as u32);
-        symbols.push(sym("dk_module_key_bindings", ".data", first));
+        symbols.push(sym("dk_module_bindings", ".data", first));
         symbols.push(sym(
-            "dk_module_key_bindings_count",
+            "dk_module_bindings_count",
             ".data",
-            first + 12 * keys.len() as u64,
+            first + 16 * keys.len() as u64,
         ));
     }
     if import {
@@ -175,8 +176,8 @@ fn a_packed_module_lists_its_actions_and_key_bindings_and_needs_the_input_servic
             ("Density", action_kind::VALUE)
         ]
     );
-    let b = &t.key_bindings()[0];
-    assert_eq!((b.action(), b.hold(), b.press()), ("mantra", 16, 22));
+    let b = &t.bindings()[0];
+    assert_eq!((b.target(), b.keys()), ("mantra", Some((16, 22))));
     let need = h
         .needs()
         .find(|n| n.service == name_hash("shortcuts"))
@@ -207,8 +208,8 @@ fn a_packed_module_exports_its_tables_by_name_hash_with_no_flag_bits() {
         sorted(vec![
             (name_hash("dk_module_actions"), TEXT_BYTES + 16),
             (name_hash("dk_module_actions_count"), TEXT_BYTES + 96),
-            (name_hash("dk_module_key_bindings"), TEXT_BYTES + 100),
-            (name_hash("dk_module_key_bindings_count"), TEXT_BYTES + 112),
+            (name_hash("dk_module_bindings"), TEXT_BYTES + 100),
+            (name_hash("dk_module_bindings_count"), TEXT_BYTES + 116),
         ])
     );
     assert_eq!(
@@ -243,7 +244,7 @@ fn a_module_with_actions_only_has_no_need_on_the_input_service() {
     let file = dkm::pack(&object(&[], 0), &opts()).unwrap();
     let h = header(&file);
     let t = read_shortcuts(&file);
-    assert_eq!((t.actions().len(), t.key_bindings().len()), (2, 0));
+    assert_eq!((t.actions().len(), t.bindings().len()), (2, 0));
     assert!(h.needs().all(|n| n.service != name_hash("shortcuts")));
 }
 
@@ -302,11 +303,30 @@ fn a_compiled_module_has_its_tables_read_at_the_offsets_the_compiler_gave_them()
         "the stride is sizeof(dk_action_def)"
     );
     let bindings: Vec<_> = t
-        .key_bindings()
+        .bindings()
         .iter()
-        .map(|b| (b.action(), b.hold(), b.press()))
+        .map(|b| (b.target(), b.source()))
         .collect();
-    assert_eq!(bindings, [("page", 16, 22), ("page", 17, 0x100 + 1)]);
+    assert_eq!(
+        bindings,
+        [
+            (
+                "page",
+                Source::Key {
+                    hold: 16,
+                    press: 22
+                }
+            ),
+            (
+                "page",
+                Source::Key {
+                    hold: 17,
+                    press: 0x100 + 1
+                }
+            ),
+            ("density", Source::Cc(20)),
+        ]
+    );
     assert!(
         h.needs()
             .any(|n| n.service == name_hash("shortcuts") && n.hard)

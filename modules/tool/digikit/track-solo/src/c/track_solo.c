@@ -4,7 +4,7 @@
 
 #include <dk/core/module.h>
 #include <dk/platform/actions.h>
-#include <dk/platform/key_bindings.h>
+#include <dk/platform/bindings.h>
 
 #include "solo.h"
 
@@ -34,12 +34,12 @@ const dk_action_def dk_module_actions[] = {
 };
 const uint32_t dk_module_actions_count = 1;
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def),
-     .action = "solo",
-     .hold = DK_KEY_NO,
-     .press = DK_KEYGROUP_TRACK},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def),
+     .target = "solo",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_NO, .press = DK_KEYGROUP_TRACK}},
 };
-const uint32_t dk_module_key_bindings_count = 1;
+const uint32_t dk_module_bindings_count = 1;
 
 const dk_module_def dk_module = {.init = init};

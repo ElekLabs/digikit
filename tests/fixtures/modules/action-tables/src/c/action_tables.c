@@ -1,8 +1,8 @@
-/* test/action-tables: a trigger action with an `off`, a value action, and two default key bindings (one of a key group), as the ColdFire compiler lays them out.
-   The proof that patchkit reads the structs of <dk/platform/actions.h> and <dk/platform/key_bindings.h> at the offsets the compiler gave them. */
+/* test/action-tables: a trigger action with an `off`, a value action, and three default bindings (one of a key group, one a CC), as the ColdFire compiler lays them out.
+   The proof that patchkit reads the structs of <dk/platform/actions.h> and <dk/platform/bindings.h> at the offsets the compiler gave them. */
 #include <dk/core/module.h>
 #include <dk/platform/actions.h>
-#include <dk/platform/key_bindings.h>
+#include <dk/platform/bindings.h>
 
 static uint32_t presses;
 static int32_t density;
@@ -45,17 +45,21 @@ const dk_action_def dk_module_actions[] = {
 };
 const uint32_t dk_module_actions_count = 2;
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def),
-     .action = "page",
-     .hold = DK_KEY_TRK,
-     .press = DK_KEY_PAGE},
-    {.size = sizeof(dk_key_binding_def),
-     .action = "page",
-     .hold = DK_KEY_FUNC,
-     .press = DK_KEYGROUP_TRACK},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def),
+     .target = "page",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_PAGE}},
+    {.size = sizeof(dk_binding_def),
+     .target = "page",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_FUNC, .press = DK_KEYGROUP_TRACK}},
+    {.size = sizeof(dk_binding_def),
+     .target = "density",
+     .source = DK_SOURCE_CC,
+     .code.midi = {.number = 20}},
 };
-const uint32_t dk_module_key_bindings_count = 2;
+const uint32_t dk_module_bindings_count = 3;
 
 static int32_t init(dk_module_ctx *ctx)
 {

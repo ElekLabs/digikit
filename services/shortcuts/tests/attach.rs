@@ -5,7 +5,7 @@ use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
 use dkrt_sdk::keys::{PAGE, TRIG1, TRK};
 use dkrt_sdk::shortcuts::{
-    ACTION_DEF_ID, ACTION_DEF_LABEL, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION,
+    ACTION_DEF_ID, ACTION_DEF_LABEL, ACTION_LABEL_BYTES, BINDING_DEF_TARGET,
 };
 use dkrt_sdk::{logk, E_FORMAT, E_TABLE_FULL};
 use dkrt_svc_shortcuts::chords::KeyFlags;
@@ -175,7 +175,7 @@ fn a_refused_module_leaves_the_registrations_of_another_module_alone() {
     module(&core, 1, "second", 0x7800, TRK, TRIG1 as u16);
     put32(
         &core,
-        BASE + 0x100 + 0x100 + 0x80 + KEY_BINDING_DEF_ACTION,
+        BASE + 0x100 + 0x100 + 0x80 + BINDING_DEF_TARGET,
         BASE + SIZE + 0x10,
     );
     assert_eq!(attach(&mut s, &core, 1, 2), Err(E_FORMAT));
@@ -342,7 +342,7 @@ fn a_damaged_key_binding_table_behind_a_good_action_table_refuses_the_module_and
     // the good table was registered and its binding made when the second binding is found damaged
     let two = [
         keys[0].clone(),
-        binding("ok", 0x30c, TRK as u8, PAGE as u16),
+        binding("ok", 0x310, TRK as u8, PAGE as u16),
     ];
     let image = Image::at(BASE);
     refused(
@@ -350,13 +350,7 @@ fn a_damaged_key_binding_table_behind_a_good_action_table_refuses_the_module_and
         &image,
         &actions,
         &two,
-        |core| {
-            put32(
-                core,
-                BASE + 0x30c + KEY_BINDING_DEF_ACTION,
-                BASE + SIZE + 0x10,
-            )
-        },
+        |core| put32(core, BASE + 0x310 + BINDING_DEF_TARGET, BASE + SIZE + 0x10),
     );
     let stride = Image {
         binding_stride: SIZE,
@@ -480,7 +474,7 @@ fn without_export(core: &FakeCore, name: &str) {
 fn a_key_binding_table_over_the_module_limit_refuses_the_module_and_nothing_of_it_stays() {
     let (actions, _) = good();
     // the action table is good and registered when the key binding table is found over the limit
-    let n = dkrt_sdk::shortcuts::MODULE_KEY_BINDINGS as usize;
+    let n = dkrt_sdk::shortcuts::MODULE_BINDINGS as usize;
     let at_limit: Vec<_> = (0..n)
         .map(|_| binding("ok", 0x300, TRK as u8, PAGE as u16))
         .collect();
@@ -509,7 +503,7 @@ fn a_table_exported_without_its_count_refuses_the_module_and_a_count_without_its
         &image,
         &actions,
         &keys,
-        |core| without_export(core, "dk_module_key_bindings_count"),
+        |core| without_export(core, "dk_module_bindings_count"),
     );
     // a count word without its table: the module declares no such table, so it has none of it
     assert_eq!(
@@ -521,7 +515,7 @@ fn a_table_exported_without_its_count_refuses_the_module_and_a_count_without_its
     );
     assert_eq!(
         attach_patched(&image, &actions, &keys, |core| {
-            without_export(core, "dk_module_key_bindings")
+            without_export(core, "dk_module_bindings")
         }),
         (Ok(()), 1, 0),
         "no key binding table"
