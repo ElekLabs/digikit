@@ -280,3 +280,22 @@ fn a_stop_declared_where_no_hang_may_follow_stays_in_the_log_for_good() {
     assert!(dsp_stopped());
     assert_eq!(r.hangs(), 0, "the guards were decided at the stop");
 }
+
+#[test]
+fn a_reply_that_shows_the_dsp_running_again_adds_nothing_to_the_blame() {
+    let _g = locked();
+    let mut r = stopped_rig();
+    assert_eq!(r.watcher.blame.step(), 3);
+    r.p.tick(PASS);
+    let now = r.p.clock.get().unwrap();
+    let mut words = Rig::reply(now.wrapping_add(100), 1);
+    words[25] = 99;
+    *r.link.reply.borrow_mut() = Some(words);
+    unsafe { r.watcher.tick(&r.p, &r.link, &r.rec) };
+    assert!(!dsp_stopped(), "the reply ended the stop");
+    assert_eq!(
+        r.watcher.blame.step(),
+        3,
+        "judged first: a healthy reply is not blamed (nor logged as an error)"
+    );
+}

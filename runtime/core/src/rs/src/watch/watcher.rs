@@ -107,16 +107,17 @@ impl Watcher {
         now: u32,
     ) {
         let reply = Reply::read(link);
-        if let Some(r) = &reply {
-            if r.has_header() && self.blame.record(r) {
-                log_words(r.words(), r.len(), logk::F_ERROR);
-            }
-        }
         // after the stop only the clock matters to the rule (the reply may be unusable or missing): a usable one can show the DSP running again
         let verdict = match &reply {
             Some(r) => self.judge(r, now),
             None => self.liveness.elapse(now),
         };
+        // a reply that showed the DSP running again is no error to log
+        if let Some(r) = &reply {
+            if self.liveness.is_stopped() && r.has_header() && self.blame.record(r) {
+                log_words(r.words(), r.len(), logk::F_ERROR);
+            }
+        }
         self.act(p, rec, verdict, &reply.unwrap_or(Reply::empty()));
     }
 
@@ -165,7 +166,7 @@ impl Watcher {
         );
         // an if chain, not a `match`: see `tick.rs`
         if let Verdict::Stopped(last) = verdict {
-            self.stop(last.map_or(0, |b| b.value()), last.is_some(), rec, reply);
+            self.stop(last.map_or(0, |b| b.value()), rec, reply);
         } else if let Verdict::Resumed(b) = verdict {
             self.hang_armed = false;
             ev(
@@ -190,9 +191,9 @@ impl Watcher {
 
     /// The DSP stopped: say so (the stop event names the step: the heartbeat, the voice hook's beat, the last breadcrumb, the dispatch count), then every word of the
     /// reply follows as error events, and the passes to come sample the two records.
-    unsafe fn stop<R: HangRecorder>(&mut self, hb: u32, had_beat: bool, rec: &R, reply: &Reply) {
-        // a hang may follow only after a valid beat was read (a DSP that has not started leaves no diagnostic block) and where the record may be written
-        self.hang_armed = had_beat && rec.may_record();
+    unsafe fn stop<R: HangRecorder>(&mut self, hb: u32, rec: &R, reply: &Reply) {
+        // a hang may follow only where the record may be written (that a beat was ever read is `Liveness`'s rule: it reports no hang before one)
+        self.hang_armed = rec.may_record();
         ev(
             logk::DSP_STOPPED,
             logk::F_ERROR,
