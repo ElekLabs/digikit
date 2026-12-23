@@ -9,7 +9,7 @@ let preview: Preview;
 beforeAll(async () => {
   preview = await startPreview();
 });
-afterAll(() => preview?.stop());
+afterAll(() => preview.stop());
 
 const SIZE: [number, number] = [1440, 900];
 

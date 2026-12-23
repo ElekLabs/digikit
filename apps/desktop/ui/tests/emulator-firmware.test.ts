@@ -257,7 +257,11 @@ test('a patched boot without an image id writes no system package', async () => 
   // a package that could not be written leaves the emulator running without it, and the result says what and why
   expect(await boot(plain('/tmp/stock.syx'))).toMatchObject({
     kind: 'running',
-    setup: { kind: 'failed', what: 'the system package', reason: expect.stringContaining('reported no image id') },
+    setup: {
+      kind: 'failed',
+      what: 'the system package',
+      reason: expect.stringContaining('reported no image id') as string,
+    },
   });
   await vi.waitFor(() =>
     expect(callbacks.setReloadNote).toHaveBeenLastCalledWith(expect.stringContaining('reported no image id')),
@@ -567,7 +571,11 @@ test('a load that cannot read the controller leaves the run state as it was, and
   await boot(plain('/tmp/second.syx'));
   expect(firmware.emulatorLoaded()).toBe(true);
   expect(logWriter.logInput).toHaveBeenCalledWith(
-    expect.objectContaining({ source: 'emulator', level: 'error', text: expect.stringContaining('no daemon') }),
+    expect.objectContaining({
+      source: 'emulator',
+      level: 'error',
+      text: expect.stringContaining('no daemon') as string,
+    }),
   );
 });
 

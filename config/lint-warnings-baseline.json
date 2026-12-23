@@ -89,7 +89,7 @@
   "apps/desktop/ui/src/session/planner/admission.ts: typescript/prefer-nullish-coalescing": 1,
   "apps/desktop/ui/src/session/planner/boot.ts: typescript/prefer-nullish-coalescing": 1,
   "apps/desktop/ui/src/session/queue.ts: eslint/no-shadow": 2,
-  "apps/desktop/ui/src/session/session.ts: solid/reactivity": 4,
+  "apps/desktop/ui/src/session/session.ts: solid/reactivity": 3,
   "apps/desktop/ui/src/settings/ImportedFolderSetting.tsx: solid/reactivity": 2,
   "apps/desktop/ui/src/shell/about-scene.ts: eslint/no-shadow": 4,
   "apps/desktop/ui/src/shell/about-scene.ts: typescript/no-unnecessary-condition": 3,
