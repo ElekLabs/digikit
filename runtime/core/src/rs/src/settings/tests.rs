@@ -167,12 +167,10 @@ static SCOPE: SettingsOverlay = SettingsOverlay {
 
 /// An empty settings record in RAM and a loaded module `test/m` at record 0 (handle 1); an overlay is set when `service`.
 pub(crate) unsafe fn setup(service: bool) {
+    // nothing of a test before this one stays: its copy on the card, its dirty mark (a flush would write to a card whose layout this thread has not set)
     let s = state();
+    *s = State::INITIAL;
     s.loaded = 1;
-    s.off = 0;
-    // a test before this one may leave the record dirty; a flush would write to the card, whose layout this thread has not set
-    s.dirty = 0;
-    s.fails = 0;
     set::init(&mut area()[..], 0);
     ENTRIES.lock().unwrap().clear();
     CALLS.lock().unwrap().clear();

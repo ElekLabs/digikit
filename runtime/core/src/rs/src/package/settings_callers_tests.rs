@@ -3,6 +3,7 @@
 use crate::package::core_api::{CoreApi, REAL_CORE};
 use crate::package::entry;
 use crate::settings::{self, tests as fake};
+use crate::store_tests::Fixture;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_NOKEY, E_SET_OFF};
 use dkrt_sdk::settings as set;
 use std::vec::Vec;
@@ -27,13 +28,24 @@ unsafe fn held() -> (Option<Vec<u8>>, bool, u32) {
     }
 }
 
-/// The record changed in the pass `passes`: the write is due the delay after it.
+/// UI-loop passes that make the 2 s on the host, which has no block counter (`DELAY_PASSES` of `settings.rs`).
+const DELAY: u32 = 240;
+
+unsafe fn ticks(passes: u32) {
+    for _ in 0..passes {
+        settings::tick();
+    }
+}
+
+/// The record changed in this pass: the write is due the delay after it.
 unsafe fn changed_now() -> bool {
     settings::DKRT_SET.dirty != 0 && settings::DKRT_SET.changed_pass == settings::DKRT_SET.passes
 }
 
+/// Nothing waits for the write, and the clock has moved on: a later `changed_now` is a change made after this.
 unsafe fn clean() {
     settings::DKRT_SET.dirty = 0;
+    ticks(1);
 }
 
 const KEY: *const u8 = b"k\0".as_ptr();
@@ -225,6 +237,44 @@ fn a_module_read_takes_the_layer_first_then_the_record() {
                 "get test/m/k"
             ],
             "a bad handle or key never reaches the layer"
+        );
+        fake::teardown();
+    }
+}
+
+#[test]
+fn a_change_is_written_two_seconds_after_the_last_one_and_not_before() {
+    // the card of the write; holds the test lock
+    let _card = Fixture::new();
+    unsafe {
+        *core::ptr::addr_of_mut!(settings::DKRT_SET) = settings::State::INITIAL;
+        settings::load();
+        fake::setup(false);
+        let mut writes = settings::DKRT_SET.writes;
+        let mut written_after_the_delay = |what: &str| {
+            ticks(DELAY - 1);
+            assert_eq!(settings::DKRT_SET.writes, writes, "{what}: before 2 s");
+            ticks(1);
+            writes += 1;
+            assert_eq!(settings::DKRT_SET.writes, writes, "{what}: at 2 s");
+        };
+        assert_eq!(entry::module_put(1, KEY, b"v1".as_ptr(), 2), 0);
+        ticks(DELAY / 2);
+        assert_eq!(entry::module_put(1, KEY, b"v2".as_ptr(), 2), 0);
+        written_after_the_delay("a module's second put starts the delay again");
+        assert_eq!(entry::module_remove(1, KEY), 0);
+        written_after_the_delay("a module's remove");
+        assert_eq!(REAL_CORE.settings_put(b"lfo.shapes", &[1, 2, 3]), 0);
+        ticks(DELAY / 2);
+        // the value the record holds does not start the delay again
+        assert_eq!(REAL_CORE.settings_put(b"lfo.shapes", &[1, 2, 3]), 0);
+        ticks(DELAY - DELAY / 2 - 1);
+        let before = settings::DKRT_SET.writes;
+        ticks(1);
+        assert_eq!(
+            settings::DKRT_SET.writes,
+            before + 1,
+            "2 s after the service's change"
         );
         fake::teardown();
     }
