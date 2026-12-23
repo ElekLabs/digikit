@@ -16,12 +16,6 @@ const FIRMWARE_PATCH_MODULES = new Set(['test/registry-demo', 'test/svc-test', '
 const ANCHOR = /^(cf|dsp|hook|pk)\./;
 const EXTERN_DOC = /\.EXTERN\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 
-/**
- * Known copies: a content module whose object defines a function the system package also defines, with the reason and the plan step that removes it. `symbols` names the functions
- * (`*` for any). The rule of docs/design/design-system.md "UI layers": a generic function lives once, in the system package, and a module calls it as an import.
- */
-export const DUPLICATE_EXCEPTIONS = [];
-
 /** (the SDK's import names, the SHARC externs that sdk/dsp/contract and sdk/templates document, the names the system package serves: the imports of the service `runtime`). */
 function sdkSymbols(root) {
   const table = hasDecl(root) ? readImports(root) : [];
@@ -148,10 +142,7 @@ export function checkObjects(root, mods) {
       for (const s of isObject(data) ? (data.symbols ?? []) : []) {
         const name = s.name;
         if (s.section !== undefined && s.section !== null) {
-          const excepted = DUPLICATE_EXCEPTIONS.some(
-            (e) => e.module === m.id && ['*', name].some((x) => e.symbols.includes(x)),
-          );
-          if (kind !== 'core' && served.has(name) && !excepted)
+          if (kind !== 'core' && served.has(name))
             out.push(
               violation(
                 `${relOrAbs(root, path)}:1`,

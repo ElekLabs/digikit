@@ -91,6 +91,38 @@ snapshots:
         style: secondary
         start: 34
         end: 74
+  "static inline void dk_x_block(int *p)\n{\n    {\n        *p = 1;\n    }\n}\n":
+    labels:
+      - source: |-
+          static inline void dk_x_block(int *p)
+          {
+              {
+                  *p = 1;
+              }
+          }
+        style: primary
+        start: 0
+        end: 69
+      - source: static
+        style: secondary
+        start: 0
+        end: 6
+      - source: |-
+          {
+                  *p = 1;
+              }
+        style: secondary
+        start: 44
+        end: 67
+      - source: |-
+          {
+              {
+                  *p = 1;
+              }
+          }
+        style: secondary
+        start: 38
+        end: 69
   "static inline void dk_x_for(int *p, int n)\n{\n    for (int i = 0; i < n; i++)\n        p[i] = 0;\n}\n":
     labels:
       - source: |-

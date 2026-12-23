@@ -63,6 +63,13 @@ invalid:
         }
     }
   - |
+    static inline void dk_x_block(int *p)
+    {
+        {
+            *p = 1;
+        }
+    }
+  - |
     static int dk_x_plain_static(int a)
     {
         int b = a * 2;
