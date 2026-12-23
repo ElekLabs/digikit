@@ -63,9 +63,9 @@ pub trait VoiceHostFacet { type Host: VoiceHost; }
 
 ## 4. Pull requests
 
-Small, in this order. "Same bytes" means every built file is identical, so no device run.
+The steps below, in this order, in **two PRs** (Em, 2026-12-24): steps 1 to 4 are one PR, steps 5 and 6 the other, built on top of the first without waiting for its merge. Each step has its own commits. The full integration tests run once per PR, at its end; between steps only the tests of the changed crates run. "Same bytes" means every built file is identical, so no device run.
 
-| PR | Content | Proof |
+| Step | Content | Proof |
 | --- | --- | --- |
 | 1 | The hook list generated from `module.toml`; the stale README | same bytes, or layout only as in #1466 (then the machine tests run once) |
 | 2 | Loops cut, `_for_test` methods gone, fields private | same bytes; host tests |
