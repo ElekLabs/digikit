@@ -282,3 +282,42 @@ const GATE_CHECK = /^(objects|catalog|repo)-check$/;
 /** Whether a run of `target` is heavy: a device (e2e) target or an integration-level test suite, not a `*-check` gate target. */
 export const isHeavyTarget = (target, tags = [], projects = ['']) =>
   !GATE_CHECK.test(target) && HEAVY_LEVELS.includes(levelOfRun(target, tags, projects));
+
+// The shell commands of an Nx target: its `command`, its `commands` and the script a package.json target runs.
+const commandsOf = (config) =>
+  [
+    config.options?.command,
+    ...(config.options?.commands ?? []).map((c) => (typeof c === 'string' ? c : c.command)),
+    config.metadata?.scriptContent,
+  ].filter((c) => typeof c === 'string');
+
+/**
+ * Whether a shell command runs a test runner: a segment (split at `&&`, `||`, `;`, `|`) holds the program `vitest`, `pytest` or `nextest` as a word of its own
+ * (`pnpm exec vitest`, `python -m pytest`), or `cargo` followed by `test` or `nextest` (toolchain and flags skipped). Words inside a path or a file name
+ * (`check-vitest-host.mjs`, `--target-dir x/test`) do not match. A wrapper script that spawns a runner is not seen.
+ */
+export const runsTests = (command) =>
+  command.split(/&&|\|\||;|\|/).some((segment) => {
+    const words = segment.trim().split(/\s+/);
+    return words.some(
+      (w, i) =>
+        ['vitest', 'pytest', 'nextest', 'cargo-nextest'].includes(w) ||
+        (w === 'cargo' && ['test', 'nextest'].includes(words.slice(i + 1).find((x) => !/^[+-]/.test(x)))),
+    );
+  });
+
+/**
+ * The targets that run tests and have no place in the levels: no level of `levelOfTarget` (or a level `unknown` that names no `gate` reason).
+ * Such a target is in no level run, so a merged change can break it unseen. `projects`: `{ name, tags, config }` of the Nx graph (`config`: target -> its configuration).
+ * Returns `project:target` ids.
+ */
+export const unplacedTestTargets = (projects) =>
+  projects.flatMap((p) =>
+    Object.entries(p.config ?? {})
+      .filter(([target, config]) => {
+        if (!commandsOf(config).some(runsTests)) return false;
+        const placed = levelOfTarget(p.name, target, p.tags ?? []);
+        return !placed || (placed.level === 'unknown' && !placed.gate);
+      })
+      .map(([target]) => `${p.name}:${target}`),
+  );
