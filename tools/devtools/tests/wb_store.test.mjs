@@ -30,10 +30,11 @@ const recorded = (name) =>
   );
 
 describe('wb store', () => {
-  it('refuses a command without a target and opens nothing', async () => {
+  it('refuses a command without exactly one target and opens nothing', async () => {
     for (const target of [
       { opts: { port: 'Digitakt' }, portGiven: false },
       { opts: { port: ' ' }, portGiven: true },
+      { opts: { port: 'Digitakt', emu: true }, portGiven: true },
     ]) {
       const session = { clear: vi.fn() };
       const withSession = vi.fn((body) => body(session));

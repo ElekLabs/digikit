@@ -149,6 +149,7 @@ For Em to OK before code.
   first. `remote` is documented (docs/PATCHING.md:319), and the client already has its calls (`:2033-2060`).
 - **Linux.** Uploads need `--chunk 8192` there today (docs/DEVELOPMENT.md). If the ALSA question below is still open, this PR
   keeps the Python command for Linux in the docs.
+- **Memory.** `put` reads the whole file, where the Python streamed it. A very large file can fail before the device is opened.
 - **Deleted in this PR.** The inline commands in `wb.mjs` and the Python command of the `dk:store` task. The docs that call
   `tools.device.dkupload` for these commands (docs/PATCHING.md) change to `dk:store`.
 - **Proof.** On the emulator, `info`, `ls` and `modules` from both tools on the same card show the same fields; the comparison goes in

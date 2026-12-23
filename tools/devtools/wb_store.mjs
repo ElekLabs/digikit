@@ -146,6 +146,7 @@ export async function storeCommand({
   error = console.error,
 }) {
   if (!Object.hasOwn(ARGS, sub ?? '') || rest.length < ARGS[sub][0] || rest.length > ARGS[sub][1]) fail(USAGE);
+  if (opts.emu && portGiven) fail('store commands take one target: --port or --emu, not both');
   if (!opts.emu && !(portGiven && opts.port.trim()))
     fail('store commands need a target: --port SUB (a part of the MIDI port name) or --emu [--run-dir DIR]');
   const report = (e) => {
