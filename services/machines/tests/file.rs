@@ -588,7 +588,7 @@ fn a_turn_of_a_bound_row_is_held_against_the_partners_stored_word() {
         .with(|m| {
             m.set_range_for_test(3, 0, 127 << 8, 1, 0).unwrap();
             m.set_range_for_test(4, 0, 127 << 8, 1, 0).unwrap();
-            m.set_bound_for_test(3, 4, 16);
+            m.steps().set_bound(3, 4, 16);
         })
         .unwrap();
     let view = [0u32; 64];

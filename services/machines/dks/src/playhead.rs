@@ -1,6 +1,8 @@
 //! The playhead follower of the visible native page over the firmware (`native_page::follow` holds the rules): the runtime's `dk_playhead_*` imports are the voice, the top view of
-//! the firmware's view stack and the page table are the screen. One UI task draws and ticks, so the follower is a static, as the clipped bitmap of `native.rs` is. A host build has no
+//! the firmware's view stack and the page table are the screen. One UI task draws and ticks, so the follower is a static of that task (`UiTask`). A host build has no
 //! runtime and no view: the effects do nothing.
+use core::cell::Cell;
+use dkrt_abi::ui_task::UiTask;
 use dkrt_svc_machines::native_page::{Follow, Screen, Voice};
 
 #[cfg(target_arch = "m68k")]
@@ -64,26 +66,29 @@ impl Screen for FwScreen {
     }
 }
 
-static mut FOLLOW: Follow = Follow::new();
+static FOLLOW: UiTask<Cell<Follow>> = UiTask::new(Cell::new(Follow::new()));
 
-fn follow() -> &'static mut Follow {
-    // SAFETY: the UI task is the only caller
-    unsafe { &mut *core::ptr::addr_of_mut!(FOLLOW) }
+/// `f` on the follower. A step reaches the runtime and the firmware, none of which calls back into the follower, so the copy that goes back is the state the step left.
+fn following<R>(f: impl FnOnce(&mut Follow) -> R) -> R {
+    let mut follow = FOLLOW.get().get();
+    let r = f(&mut follow);
+    FOLLOW.get().set(follow);
+    r
 }
 
 /// The draw hook drew machine page `view`; `asks` is the track when the page asks for the position.
 pub fn drawn(view: usize, asks: Option<u32>) {
     // the top view is read only for a page that asks: a page that does not costs nothing
     let owner = if asks.is_some() { top_view() } else { 0 };
-    follow().drawn(view, owner, asks, &mut RuntimeVoice);
+    following(|f| f.drawn(view, owner, asks, &mut RuntimeVoice));
 }
 
 /// One pass of the service tick at block clock `blocks`.
 pub fn tick(blocks: u32) {
-    follow().tick(blocks, &mut RuntimeVoice, &mut FwScreen);
+    following(|f| f.tick(blocks, &mut RuntimeVoice, &mut FwScreen));
 }
 
 /// The service goes: nothing is published.
 pub fn stop() {
-    follow().stop(&mut RuntimeVoice);
+    following(|f| f.stop(&mut RuntimeVoice));
 }

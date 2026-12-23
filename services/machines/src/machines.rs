@@ -187,10 +187,9 @@ impl Machines {
         self.steps.set(k, min, max, device, role)
     }
 
-    /// A bound between parameter rows `lower` and `upper`, as `apply` sets it from the commit's arguments.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn set_bound_for_test(&mut self, lower: usize, upper: usize, gap: u8) {
-        self.steps.set_bound(lower, upper, gap)
+    /// The range, feel and bounds of the parameter rows (`apply` writes them).
+    pub fn steps(&mut self) -> &mut Steps {
+        &mut self.steps
     }
 
     /// Whether any loaded module owns a parameter row: the turn of the machine page asks the firmware only then.

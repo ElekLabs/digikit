@@ -24,12 +24,11 @@ pub fn live() -> bool {
     false
 }
 
-/// The machine type of `track` (`cf.project.fn.track_type` over the view's sounds), -1 without one.
+/// The machine type of `track` (`cf.project.fn.track_type` over the view's sounds), -1 without one. Called only where `live()` holds: the port that binds the capacity anchor
+/// binds this function too (Syntakt 1.42), so the call needs no guard; a port that bound the one and not the other would not load the service file.
 #[cfg(target_arch = "m68k")]
 unsafe fn track_type(sounds: u32, track: u32) -> i32 {
-    crate::guard::call_if_bound(dkfw::project::track_type as usize, -1, || {
-        dkfw::project::track_type(sounds, track as i32)
-    })
+    dkfw::project::track_type(sounds, track as i32)
 }
 #[cfg(not(target_arch = "m68k"))]
 unsafe fn track_type(_: u32, _: u32) -> i32 {
