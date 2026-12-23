@@ -7,7 +7,7 @@
 //! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `module_memory`: the checked reads of a module's image.
 //!
 //! The directory belongs to the UI task and no interrupt is masked for it: the loader writes it there (the boot hook, which runs in the main-OS task, the UI task itself; the live
-//! jobs and the DSP steps of the UI loop) and a service reads it there. A call of `CoreApi` from another task is refused (`resident_query::on_other_task`). `admit` (after
+//! jobs and the DSP steps of the UI loop) and a service reads it there. A call of `CoreApi` from another task is refused (the resident core knows the task). `admit` (after
 //! placement, before `init`: a refusal is the load's `E_FORMAT`), `publish` (live) and `withdraw` (failed or gone) are the loader's. A service only reads. The core pushes
 //! nothing and calls no service.
 
@@ -24,6 +24,7 @@ pub(crate) use module_bindings::ModuleBindings;
 pub(crate) use reason::Refusal;
 
 use crate::package::core_api::REAL_CORE;
+use crate::package::resident::state::on_other_task;
 use core::cell::RefCell;
 use core::ptr::NonNull;
 use dkrt_abi::binding::{ActionInfo, BindingRow, ModuleId, SourceKind, TargetId};
@@ -42,7 +43,7 @@ fn with<R>(f: impl FnOnce(&mut Directory) -> R) -> R {
 
 /// `with` for a `CoreApi` call: `E_CONTEXT` from another task than the UI task.
 fn read<R>(f: impl FnOnce(&Directory) -> R) -> Result<R, Status> {
-    if crate::resident_query::on_other_task() {
+    if on_other_task() {
         return Err(E_CONTEXT);
     }
     Ok(with(|directory| f(directory)))
@@ -113,7 +114,7 @@ pub(crate) fn action(target: TargetId, out: &mut ActionInfo) -> i32 {
 
 /// `CoreApi::fire`.
 pub(crate) fn fire(target: TargetId, index: u32, down: bool) -> i32 {
-    if crate::resident_query::on_other_task() {
+    if on_other_task() {
         return E_CONTEXT;
     }
     Directory::fire(DIRECTORY.get(), &REAL_CORE, target, index, down)
