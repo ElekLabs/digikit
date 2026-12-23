@@ -1,6 +1,7 @@
 // A screenshot of the preview page against a checked-in PNG (tests/preview/__screenshots__/NAME.png), compared with pixelmatch. The page is
-// frozen first (no animation, no transition, no caret) and what changes with the clock is hidden: the status bar's readings and the canvases
-// (the device screen, the meters), the log entries and their count. It fails when more than MAX_DIFFERENT pixels differ (anti-aliasing is not counted); the diff picture goes to
+// frozen first (no animation, no transition, no caret) and what changes with the clock or the generated module data is hidden: the
+// status bar's readings, the side panel's figures, the canvases (the device screen, the meters), the log entries and their count.
+// It fails when more than MAX_DIFFERENT pixels differ (anti-aliasing is not counted); the diff picture goes to
 // out/runs/preview-shots/ and its path is in the message.
 //
 // A baseline is rewritten when the file runs with UPDATE_SCREENSHOTS=1 (the worker does not see vitest's -u):
@@ -25,7 +26,7 @@ const MAX_DIFFERENT = 50;
 export async function freeze(p: PreviewPage) {
   await p.eval(`(() => {
     const style = document.createElement('style');
-    style.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; } canvas, [data-testid="status-bar"] > *, .log-list, [data-testid="log-count"] { visibility: hidden !important; }';
+    style.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; } canvas, [data-testid="status-bar"] > *, .side-col .card-body > *, .log-list, [data-testid="log-count"] { visibility: hidden !important; }';
     document.head.append(style);
   })()`);
 }
