@@ -6,17 +6,28 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha1OfBlob } from './git-blob.mjs';
 
+/** An Error that names its own remedy, for the callers that can tell people what to do (the gate, gate-context.mjs `GateStop`). */
+const withRemedy = (message, remedy) => Object.assign(new Error(message), { remedy });
+const BUILD_PATCHKIT = 'build patchkit: pnpm nx run patchkit:cli';
+
 /** The index that stands for `rev` (the merge base with origin/main when undefined): `{ commit, objects: { path: { source_sha256, object_blob } } }`.
  * Throws with the reader's own message (what to do) when there is none, or when the patchkit binary is not built (`patchkit:cli`). */
 export const objectsIndex = (root, rev) => {
   const bin = join(root, 'dist/patchkit/patchkit');
-  if (!existsSync(bin)) throw new Error(`${bin} is not built (nx run patchkit:cli): the objects index cannot be read`);
+  if (!existsSync(bin))
+    throw withRemedy(`${bin} is not built (nx run patchkit:cli): the objects index cannot be read`, BUILD_PATCHKIT);
   const r = spawnSync(bin, ['--root', root, 'objects', 'index', ...(rev ? [rev] : [])], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 1 << 28,
   });
-  if (r.status !== 0) throw new Error(`patchkit objects index${rev ? ` ${rev}` : ''}: ${r.stderr.trim()}`);
+  if (r.status !== 0) {
+    const message = `patchkit objects index${rev ? ` ${rev}` : ''}: ${r.stderr.trim()}`;
+    // the reader's one message for "no index at that commit or near it" (objstore/index.rs); any other failure names no remedy
+    throw r.stderr.includes('no objects index for')
+      ? withRemedy(message, 'merge a newer origin/main (its objects index is missing at this ref)')
+      : new Error(message);
+  }
   return JSON.parse(r.stdout);
 };
 

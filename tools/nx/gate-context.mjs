@@ -132,13 +132,38 @@ const buildPart = ({ table, entry }) => {
   };
 };
 
+/** The gate cannot decide a selection and says why: caught once by `stopOnGateError`, which prints the message and exits non-zero. */
+export class GateStop extends Error {
+  constructor(ref, cause) {
+    const first = cause.message.split('\n')[0];
+    super(
+      `gate: a ports/fw entry changed but its users cannot be read: the port use index at ${ref} failed: ${first}` +
+        (cause.remedy ? `\n  remedy: ${cause.remedy}` : ''),
+    );
+    this.name = 'GateStop';
+    this.ref = ref;
+    this.remedy = cause.remedy;
+  }
+}
+
+/** Runs `fn`; a GateStop prints its message (no stack) and exits 2. The one place the callers of `gateContext` turn it into an exit. */
+export const stopOnGateError = (fn) => {
+  try {
+    return fn();
+  } catch (error) {
+    if (!(error instanceof GateStop)) throw error;
+    console.error(error.message);
+    process.exit(2);
+  }
+};
+
 const isGeneratedPort = (file, globs) =>
   file.startsWith('ports/') && globs.some(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)));
 
 /** `io.head` is a commit to read the changed files from instead of the working tree (DIGI_GATE_HEAD). `io` replaces the checkout reads in a test: `read(file)` (the file now, undefined when gone), `show(file)` (the file at `base`, undefined when absent),
  * `usesSourceAt(ref)` (what port-uses-scan.mjs reads at a ref, undefined for the working tree), `projects` (the Nx projects, for ownerOf), `deviceGlobs()`.
  * `{ portUsers(file), portEntries(file), deviceOf(file) }` for the checkout at `root`. `portUsers` lists the projects that use the
- * entries of a `ports/fw/<point>.toml` file (the use index, port-uses.mjs, never its `users`; empty when the file is gone); with `base` only the
+ * entries of a `ports/fw/<point>.toml` file (the use index, port-uses.mjs, never its `users`; empty when the file is gone; throws GateStop when an entry changed and the index cannot be built); with `base` only the
  * entries that differ from the file at `base` count (a new, changed or removed declaration), the users of base and head united; `deviceOf` gives the short name of
  * the device a device file belongs to, or undefined. */
 export const gateContext = (root, base, io = {}) => {
@@ -152,16 +177,30 @@ export const gateContext = (root, base, io = {}) => {
   } = io;
   const globs = deviceGlobs();
   const uniq = (v, i, a) => a.indexOf(v) === i;
-  // The use index of the head and of the base united (port-uses.mjs), built when the first entry needs it: name -> { users, wide }. A source
-  // that does not parse leaves the index empty: every entry is then wide.
+  // The use index of the head and of the base united (port-uses.mjs), built when the first entry needs it: name -> { users, wide }. When a ref's
+  // index cannot be built, every lookup throws GateStop: a hand edit of an entry then has no users to select, so the gate stops instead of
+  // selecting too few tests. The generated-port route catches it and counts the file wide (`portEntries`).
   let uses;
+  let failure;
+  const build = () => {
+    const maps = [];
+    for (const ref of [headRef, ...(base ? [base] : [])]) {
+      try {
+        maps.push(indexAt(root, ref, projects, usesSourceAt(ref)));
+      } catch (error) {
+        throw new GateStop(ref ?? 'the working tree', error);
+      }
+    }
+    return unionIndex(...maps);
+  };
   const lookup = (name) => {
+    if (failure) throw failure;
     if (!uses) {
       try {
-        const at = [headRef, ...(base ? [base] : [])].map((ref) => indexAt(root, ref, projects, usesSourceAt(ref)));
-        uses = unionIndex(...at);
-      } catch {
-        uses = new Map();
+        uses = build();
+      } catch (error) {
+        failure = error;
+        throw error;
       }
     }
     const e = uses.get(name);
