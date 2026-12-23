@@ -2,6 +2,7 @@
 //! 16 for a binding) and the strings, with the `EXPORTS` items of the header table. A test breaks one byte of it to see one refusal.
 use super::module_bindings::ModuleBindings;
 use crate::package::bindings::reason::Refusal;
+use core::ptr::NonNull;
 use dkheader::name_hash;
 use dkrt_abi::binding::{ModuleId, TargetId};
 
@@ -93,12 +94,23 @@ impl Image {
 
     /// Parse the tables of the module `id`.
     pub fn parse(&self, id: &[u8]) -> Result<ModuleBindings, Refusal> {
-        ModuleBindings::parse(
-            ModuleId(dkheader::name_hash_bytes(id)),
-            self.base,
-            &self.bytes,
-            &self.exports,
-        )
+        self.parse_with(id, &self.exports)
+    }
+
+    /// Parse with `exports` in place of the module's own.
+    pub fn parse_with(&self, id: &[u8], exports: &[u8]) -> Result<ModuleBindings, Refusal> {
+        // a copy that lives as long as the view a test keeps, as a module's block does
+        let image: &'static [u8] = self.bytes.clone().leak();
+        // SAFETY: the copy is never freed.
+        unsafe {
+            ModuleBindings::parse(
+                ModuleId(dkheader::name_hash_bytes(id)),
+                NonNull::from(image).cast(),
+                self.base,
+                image.len() as u32,
+                exports,
+            )
+        }
     }
 }
 

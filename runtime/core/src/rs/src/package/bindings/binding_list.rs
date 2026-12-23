@@ -1,5 +1,5 @@
-//! `BindingList`: which source controls which target, resolved for a reader. A pure resolver over what the directory published: it holds nothing, so what it answers is what the loaded
-//! modules declare now, in load order. The user's changes will be a second input of the same `rows`; they come with the settings interface (extensible architecture 4.9), not here.
+//! `BindingList`: which source controls which target, resolved for a reader. A pure resolver over the views the directory published: it holds nothing, so what it answers is what the
+//! loaded modules declare now, in load order. The user's changes will be a second input of the same `rows`; they come with the settings interface (extensible architecture 4.9), not here.
 
 use super::directory::Directory;
 use dkrt_abi::binding::{layer, BindingRow, SourceKind, TargetId};

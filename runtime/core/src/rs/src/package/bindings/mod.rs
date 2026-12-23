@@ -1,8 +1,8 @@
 //! The directory and the binding list of the system package (docs/plans/extensible-architecture.md 4.4): what the loaded modules offer and what controls it, for the services that ask
 //! through `CoreApi` (`bindings_revision`, `bindings`, `action`, `fire`). One file per noun:
 //!
-//! - `module_bindings`: [`ModuleBindings`], one module's checked actions and default bindings. Only `ModuleBindings::parse` makes one.
-//! - `directory`: [`Directory`], the values the loader published and the one place that runs an action as its module.
+//! - `module_bindings`: [`ModuleBindings`], a checked view of one module's actions and default bindings in its own image. Only `ModuleBindings::parse` makes one.
+//! - `directory`: [`Directory`], the views the loader published and the one place that runs an action as its module.
 //! - `binding_list`: [`BindingList`], the pure resolver of `rows` over the directory.
 //! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `module_memory`: the checked reads of a module's image.
 //!
@@ -22,6 +22,7 @@ pub(crate) use module_bindings::ModuleBindings;
 pub(crate) use reason::Refusal;
 
 use crate::package::core_api::REAL_CORE;
+use core::ptr::NonNull;
 use dkrt_abi::binding::{ActionInfo, BindingRow, ModuleId, SourceKind, TargetId};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
@@ -29,24 +30,28 @@ use dkrt_abi::shared::Shared;
 /// The directory of the device. It is a `Shared` cell: the loader's task writes it and any task may read it, each in a short section with interrupts masked.
 static DIRECTORY: Shared<Directory> = Shared::new(Directory::new());
 
-/// Run `f` on the directory in a masked section: bounded work over fixed tables, no module code.
+/// Run `f` on the directory in a masked section: bounded work over the module records and their checked tables, no module code. A view is read only here (see `directory`).
 fn with<R>(f: impl FnOnce(&mut Directory) -> R) -> R {
     DIRECTORY.with(&REAL_CORE, f)
 }
 
-/// Parse and hold the tables of the module in record `rec`, whose module id is `name` and which is loaded at `image` (its bytes, placed at `base`) with the `EXPORTS` items `exports` of its header table. A refusal is
-/// logged once and returned: the loader refuses the module (`E_FORMAT`) and the rest of the card loads.
-pub(crate) fn admit<C: CoreApi>(
+/// Parse and hold the tables of the module in record `rec`, whose module id is `name` and whose image is the `len` bytes at `image`, placed at `base`, with the `EXPORTS` items
+/// `exports` of its header table. A refusal is logged once and returned: the loader refuses the module (`E_FORMAT`) and the rest of the card loads.
+///
+/// # Safety
+/// The image stays readable until `withdraw(rec)`.
+pub(crate) unsafe fn admit<C: CoreApi>(
     core: &C,
     rec: usize,
     name: &[u8],
+    image: NonNull<u8>,
     base: u32,
-    image: &[u8],
+    len: u32,
     exports: &[u8],
 ) -> Result<(), Refusal> {
     let module = ModuleId(dkheader::name_hash_bytes(name));
     // the parse reads the module's image and takes its time: it runs outside the masked section
-    let held = ModuleBindings::parse(module, base, image, exports)
+    let held = ModuleBindings::parse(module, image, base, len, exports)
         .and_then(|b| with(|directory| directory.hold(rec, b)));
     if let Err(refusal) = held {
         let [table, entry, reason] = refusal.log_args();

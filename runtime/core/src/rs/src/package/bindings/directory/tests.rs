@@ -2,6 +2,8 @@ use super::*;
 use crate::package::bindings::fixture::*;
 use crate::package::bindings::reason::{Reason, Refusal, Table};
 use dkrt_abi::binding::ActionInfo;
+use dkrt_abi::PROVIDER_BASE;
+use dkrt_sdk::shortcuts::{MODULE_ACTIONS, MODULE_BINDINGS};
 use dkrt_test_support::FakeCore;
 
 /// A module `id` loaded in record `rec` at its own base, with these actions and bindings, parsed as the loader parses it.
@@ -89,42 +91,88 @@ fn each_goes_over_the_live_modules_in_load_order_whatever_the_order_they_were_he
 }
 
 #[test]
-fn a_module_with_no_table_takes_no_slot_and_a_clash_of_module_ids_is_refused() {
+fn holding_a_record_again_replaces_what_it_held() {
     let core = FakeCore::new();
     let mut d = Directory::new();
-    d.hold(0, module(&core, 0, b"mod/none", &[], &[])).unwrap();
     d.hold(1, module(&core, 1, b"same", &[action("a", "A")], &[]))
         .unwrap();
-    let again = module(&core, 2, b"same", &[action("b", "B")], &[]);
-    assert_eq!(
-        d.hold(2, again),
-        Err(Refusal::of(Table::Module, None, Reason::IdClash))
-    );
-    // the first one is untouched; the same record holding again replaces itself
     d.publish(1);
-    let mut info = ActionInfo::EMPTY;
-    assert_eq!(d.action(target(b"same", "a"), &mut info), OK);
     d.hold(1, module(&core, 1, b"same", &[action("b", "B")], &[]))
         .unwrap();
-    assert_eq!(d.action(target(b"same", "b"), &mut info), E_NOT_FOUND);
+    let mut info = ActionInfo::EMPTY;
+    assert_eq!(d.action(target(b"same", "a"), &mut info), E_NOT_FOUND);
+    d.publish(1);
+    assert_eq!(d.action(target(b"same", "b"), &mut info), OK);
 }
 
 #[test]
-fn the_directory_refuses_a_module_past_its_room_and_takes_it_back_when_one_goes() {
+fn an_emptied_record_answers_nothing() {
     let core = FakeCore::new();
     let mut d = Directory::new();
-    for rec in 0..DIRECTORY_MODULES {
-        let id = [b'm', rec as u8];
-        d.hold(rec, module(&core, rec % 8, &id, &[action("a", "A")], &[]))
-            .unwrap();
-    }
-    let extra = module(&core, 3, b"extra", &[action("a", "A")], &[]);
-    assert_eq!(
-        d.hold(DIRECTORY_MODULES, extra.clone()),
-        Err(Refusal::of(Table::Module, None, Reason::NoRoom))
-    );
+    d.hold(
+        0,
+        module(&core, 0, b"m", &[action("a", "A")], &[cc("a", 1)]),
+    )
+    .unwrap();
+    d.publish(0);
+    d.hold(0, module(&core, 0, b"m", &[], &[])).unwrap();
+    d.publish(0);
+    let mut info = ActionInfo::EMPTY;
+    assert_eq!(d.action(target(b"m", "a"), &mut info), E_NOT_FOUND);
+    assert_eq!(d.fire(&core, target(b"m", "a"), 0, true), E_NOT_FOUND);
+    d.each(|_, module| assert_eq!(module.defaults().count(), 0));
+    // it came once and went once; the module with no table changes nothing a reader sees
+    assert_eq!(d.revision(), 2);
     d.withdraw(0);
-    assert_eq!(d.hold(DIRECTORY_MODULES, extra), Ok(()));
+    assert_eq!(d.revision(), 2);
+}
+
+#[test]
+fn a_clash_of_module_ids_is_refused_also_with_a_module_that_has_no_table() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    let refused = Err(Refusal::of(Table::Module, None, Reason::IdClash));
+    d.hold(0, module(&core, 0, b"same", &[], &[])).unwrap();
+    assert_eq!(
+        d.hold(1, module(&core, 1, b"same", &[action("a", "A")], &[])),
+        refused
+    );
+    d.hold(2, module(&core, 2, b"other", &[action("a", "A")], &[]))
+        .unwrap();
+    assert_eq!(d.hold(3, module(&core, 3, b"other", &[], &[])), refused);
+    // the first is untouched
+    d.publish(2);
+    let mut info = ActionInfo::EMPTY;
+    assert_eq!(d.action(target(b"other", "a"), &mut info), OK);
+}
+
+#[test]
+fn every_module_record_can_hold_a_module_with_full_tables() {
+    const NAMES: [&str; 16] = [
+        "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13",
+        "a14", "a15",
+    ];
+    let actions = NAMES[..MODULE_ACTIONS as usize]
+        .iter()
+        .map(|id| action(id, id))
+        .collect::<Vec<_>>();
+    let bindings = (0..MODULE_BINDINGS as u16)
+        .map(|n| cc(NAMES[usize::from(n)], n))
+        .collect::<Vec<_>>();
+    let mut d = Directory::new();
+    for rec in 0..PROVIDER_BASE {
+        let view = lay_out(0x1_0000, &actions, &bindings)
+            .parse(&[b'm', rec as u8])
+            .unwrap();
+        d.hold(rec, view).unwrap();
+        d.publish(rec);
+    }
+    let mut rows = 0;
+    d.each(|_, module| rows += module.defaults().count());
+    assert_eq!(rows, PROVIDER_BASE * MODULE_BINDINGS as usize);
+    let mut info = ActionInfo::EMPTY;
+    let last = target(&[b'm', PROVIDER_BASE as u8 - 1], "a15");
+    assert_eq!(d.action(last, &mut info), OK);
 }
 
 #[test]

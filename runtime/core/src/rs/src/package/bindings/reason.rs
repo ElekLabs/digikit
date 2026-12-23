@@ -3,7 +3,7 @@
 /// Which table a refusal is about.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Table {
-    /// Neither: the module as a whole (its id clashes, or the directory has no room).
+    /// Neither: the module as a whole (its id clashes).
     Module = 0,
     /// `dk_module_actions`.
     Actions = 1,
@@ -32,8 +32,6 @@ pub(crate) enum Reason {
     UnknownSource = 8,
     /// Another loaded module has the same module id.
     IdClash = 9,
-    /// The directory holds as many modules with tables as it has room for.
-    NoRoom = 10,
 }
 
 /// A refusal: the table, the entry that is wrong (`None`: the table as a whole) and why.

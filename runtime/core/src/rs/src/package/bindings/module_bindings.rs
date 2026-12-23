@@ -1,12 +1,15 @@
-//! `ModuleBindings`: the checked actions and default bindings of one module, as the loader read them from its image before `init`. The one way to make one is [`ModuleBindings::parse`]
-//! (parse, don't validate): a value that exists has every string, callback and id checked, so nobody holds a half-read table. It owns copies, never a pointer into the module, except the
-//! callback addresses that `fire` runs through the core. The directory publishes it when the module goes live and withdraws it when the module goes.
+//! `ModuleBindings`: a checked view of the actions and default bindings of one module, in the module's own loaded image. The one way to make one is [`ModuleBindings::parse`] (parse, don't validate): a value that exists had
+//! every string, callback, id, count and bound checked, so nobody holds a half-read table. It copies nothing: it keeps the module id and where each table is, and every accessor reads its entry from the image through the
+//! same checked reads as the parse, so a module that wrote to its image since then gives no entry, never a wild address. The view reads the image, so it lives no longer than the image: the directory holds it from `hold`
+//! to `withdraw`, and the loader withdraws before it frees the block.
 
+mod entries;
 mod parse;
 
+use super::module_memory::ModuleMemory;
 use super::source::Source;
 use dkrt_abi::binding::{ItemId, ModuleId};
-use dkrt_sdk::shortcuts::{ACTION_LABEL_BYTES, MODULE_ACTIONS, MODULE_BINDINGS};
+use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 
 /// One action as the module declares it: its stable id, the page it is for (0: global), its label and the callbacks (addresses inside the module's image; 0: none).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -26,26 +29,28 @@ pub(crate) struct DefaultBinding {
     pub(crate) source: Source,
 }
 
-const NO_ACTION: Action = Action {
-    item: ItemId(0),
-    scope: 0,
-    label: [0; ACTION_LABEL_BYTES],
-    on: 0,
-    off: 0,
-    arg: 0,
-};
-const NO_BINDING: DefaultBinding = DefaultBinding {
-    target: ItemId(0),
-    source: Source::new(dkrt_abi::binding::SourceKind(0), [0; 4]),
-};
+/// Where a table is: the address of its first entry, the stride (the `size` of the first entry) and the count. A count of 0 is no table.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct TableAt {
+    first: u32,
+    stride: u32,
+    count: u8,
+}
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+impl TableAt {
+    const NONE: TableAt = TableAt {
+        first: 0,
+        stride: 0,
+        count: 0,
+    };
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct ModuleBindings {
     module: ModuleId,
-    actions: [Action; MODULE_ACTIONS as usize],
-    action_count: usize,
-    bindings: [DefaultBinding; MODULE_BINDINGS as usize],
-    binding_count: usize,
+    memory: ModuleMemory,
+    actions: TableAt,
+    bindings: TableAt,
 }
 
 impl ModuleBindings {
@@ -54,23 +59,25 @@ impl ModuleBindings {
         self.module
     }
 
-    /// The actions, in table order.
-    pub(crate) fn actions(&self) -> &[Action] {
-        &self.actions[..self.action_count]
+    /// The actions, in table order, each read from the image.
+    pub(crate) fn actions(&self) -> impl Iterator<Item = Action> + '_ {
+        (0..u32::from(self.actions.count)).filter_map(|i| self.action_at(i).ok())
     }
 
-    /// The default bindings, in table order.
-    pub(crate) fn defaults(&self) -> &[DefaultBinding] {
-        &self.bindings[..self.binding_count]
+    /// The default bindings, in table order, each read from the image.
+    pub(crate) fn defaults(&self) -> impl Iterator<Item = DefaultBinding> + '_ {
+        (0..u32::from(self.bindings.count)).filter_map(|i| self.binding_at(i).ok())
     }
 
     /// Does the module declare neither table?
     pub(crate) fn is_empty(&self) -> bool {
-        self.action_count == 0 && self.binding_count == 0
+        self.actions.count == 0 && self.bindings.count == 0
     }
 
-    pub(crate) fn action(&self, item: ItemId) -> Option<&Action> {
-        self.actions().iter().find(|a| a.item == item)
+    /// The action with the id `item`.
+    pub(crate) fn action(&self, item: ItemId) -> Option<Action> {
+        let i = (0..u32::from(self.actions.count)).find(|&i| self.action_id(i) == Some(item))?;
+        self.action_at(i).ok()
     }
 }
 

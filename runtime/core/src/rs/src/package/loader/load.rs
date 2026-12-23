@@ -290,12 +290,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let module = records::module(rec);
         let name =
             core::slice::from_raw_parts(module.name.as_ptr(), cstr_len(module.name.as_ptr(), 31));
+        // the image stays in its block until the record is released, after `fail` or `release_record` withdrew it
         crate::package::bindings::admit(
             &crate::package::core_api::REAL_CORE,
             rec,
             name,
+            core::ptr::NonNull::new_unchecked(place.mem),
             place.base,
-            core::slice::from_raw_parts(place.mem, (place.image_size + place.bss) as usize),
+            place.image_size + place.bss,
             &exports[..n * 8],
         )
         .is_ok()

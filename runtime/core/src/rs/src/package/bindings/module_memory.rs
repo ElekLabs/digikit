@@ -1,24 +1,44 @@
 //! `ModuleMemory`: the reads of one module's loaded image, the only place of the bindings code that reads module bytes. A module's tables hold addresses the module itself wrote (a table's
 //! first entry, an entry's strings and callbacks), so every read first checks that all the bytes it reads lie inside the image and bss, which the loader placed at `base`. A read that would
-//! leave it, or wrap the address space, is `None`: the module is damaged. The bytes are the loader's own copy of the image (big-endian, as the ColdFire holds them), so the same code
-//! reads a device block and a host test's block, and no firmware read is made.
+//! leave it, or wrap the address space, is `None`: the module is damaged.
+//!
+//! The bytes are the module's own image in the arena block the loader placed it in (big-endian, as the ColdFire holds them), read in place through the loader's pointer to the block: on the
+//! device that pointer is the address `base`, on the host it is the buffer behind the block, so the same code reads both. The block holds the image from the placement until the loader
+//! frees it.
 
-pub(super) struct ModuleMemory<'a> {
-    bytes: &'a [u8],
+use core::ptr::NonNull;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct ModuleMemory {
+    image: NonNull<u8>,
     base: u32,
+    len: u32,
 }
 
-impl<'a> ModuleMemory<'a> {
-    /// The image `bytes` (code, data and bss) of a module placed at the device address `base`.
-    pub(super) fn of(bytes: &'a [u8], base: u32) -> ModuleMemory<'a> {
-        ModuleMemory { bytes, base }
+impl ModuleMemory {
+    /// The `len` bytes at `image` (code, data and bss) of a module placed at the device address `base`.
+    ///
+    /// # Safety
+    /// They are readable for as long as the value, or a copy of it, is read.
+    pub(super) unsafe fn of(image: NonNull<u8>, base: u32, len: u32) -> ModuleMemory {
+        ModuleMemory { image, base, len }
     }
 
-    /// The `len` bytes at the device address `at` (at least 1) all lie inside the image: their offset in `bytes`. No sum can wrap, so none passes the check by wrapping.
+    pub(super) fn base(&self) -> u32 {
+        self.base
+    }
+
+    /// The image, borrowed for one read.
+    fn bytes(&self) -> &[u8] {
+        // SAFETY: `of` was given `len` bytes that are readable while this value is read.
+        unsafe { core::slice::from_raw_parts(self.image.as_ptr(), self.len as usize) }
+    }
+
+    /// The `len` bytes at the device address `at` (at least 1) all lie inside the image: their offset in it. No sum can wrap, so none passes the check by wrapping.
     fn offset(&self, at: u32, len: u32) -> Option<usize> {
         let end = at.checked_add(len)?;
         let first = at.checked_sub(self.base)?;
-        (len != 0 && end - self.base <= self.bytes.len() as u32).then_some(first as usize)
+        (len != 0 && end - self.base <= self.len).then_some(first as usize)
     }
 
     /// Do the `len` bytes at `at` lie inside the image?
@@ -32,7 +52,7 @@ impl<'a> ModuleMemory<'a> {
             return None;
         }
         let o = self.offset(at, 4)?;
-        Some(u32::from_be_bytes(self.bytes[o..o + 4].try_into().ok()?))
+        Some(u32::from_be_bytes(self.bytes()[o..o + 4].try_into().ok()?))
     }
 
     /// The halfword at the even address `at`.
@@ -41,12 +61,12 @@ impl<'a> ModuleMemory<'a> {
             return None;
         }
         let o = self.offset(at, 2)?;
-        Some(u16::from_be_bytes(self.bytes[o..o + 2].try_into().ok()?))
+        Some(u16::from_be_bytes(self.bytes()[o..o + 2].try_into().ok()?))
     }
 
     /// The byte at `at`.
     fn byte(&self, at: u32) -> Option<u8> {
-        self.offset(at, 1).map(|o| self.bytes[o])
+        self.offset(at, 1).map(|o| self.bytes()[o])
     }
 
     /// The NUL terminated text at `at`, at most `out.len()` characters, copied to `out`: its length. Every byte read, the terminator included, lies inside the image; a text with no end

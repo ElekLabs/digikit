@@ -29,7 +29,7 @@ fn a_good_table_is_read_whole_with_its_ids_labels_scopes_callbacks_and_sources()
     let image = good();
     let m = image.parse(b"mod/x").unwrap();
     assert_eq!(m.module(), ModuleId(dkheader::name_hash_bytes(b"mod/x")));
-    let a = m.actions();
+    let a: Vec<_> = m.actions().collect();
     assert_eq!(a.len(), 2);
     assert_eq!(a[0].item, ItemId(name_hash("show")));
     assert_eq!(&a[0].label[..9], b"Show page");
@@ -37,7 +37,7 @@ fn a_good_table_is_read_whole_with_its_ids_labels_scopes_callbacks_and_sources()
     assert_eq!(a[0].scope, name_hash("page"));
     assert_eq!((a[0].on, a[0].off, a[0].arg), (BASE + ON, BASE + OFF, 0x55));
     assert_eq!(a[1].scope, 0);
-    let d = m.defaults();
+    let d: Vec<_> = m.defaults().collect();
     assert_eq!(d.len(), 2);
     assert_eq!(d[0].target, ItemId(name_hash("show")));
     assert_eq!(
@@ -65,7 +65,7 @@ fn a_table_without_its_count_or_not_whole_inside_the_image_is_refused() {
     let mut image = good();
     let whole = |table| Refusal::of(table, None, Reason::NotWhole);
     let no_count = image.without_export("dk_module_actions_count");
-    let r = ModuleBindings::parse(ModuleId(1), BASE, &image.bytes, &no_count);
+    let r = image.parse_with(b"m", &no_count);
     assert_eq!(r, Err(whole(Table::Actions)));
     // the first entry of the bindings table lies in the last four bytes of the image: its entries run past the end
     image.put32(BASE + COUNTS + 8, 2);
@@ -78,7 +78,7 @@ fn a_table_without_its_count_or_not_whole_inside_the_image_is_refused() {
         ]
         .concat(),
     );
-    let r = ModuleBindings::parse(ModuleId(1), BASE, &image.bytes, &exports);
+    let r = image.parse_with(b"m", &exports);
     assert_eq!(r, Err(whole(Table::Bindings)));
 }
 
