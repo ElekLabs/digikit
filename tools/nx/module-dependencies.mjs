@@ -1,7 +1,8 @@
 // Module graph edges from manifests, source ownership and acceptance metadata.
 import { join, normalize } from 'node:path';
 import { DependencyType } from '@nx/devkit';
-import { read, records } from './module-manifests.mjs';
+import { read } from './module-manifests.mjs';
+import { records } from './device-records.mjs';
 
 export const createDependencies = (_opts, ctx) => {
   const mods = Object.values(ctx.projects).filter((p) => p.tags?.includes('module'));

@@ -4,26 +4,5 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/ui", "canvas-contract"],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "ui-views.device.test.ts"
-        ],
-        "devices": { "where": "patch_sets.emulator", "contains": "core/ui" },
-        "modules": [
-          "digikit/debug",
-          "test/ui-views"
-        ],
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
-          }
-        ],
-        "sources": ["sdk/decl/imports/ui.toml"]
-      }
-    ]
-  }
+  "implicitDependencies": ["core/ui", "canvas-contract"]
 }

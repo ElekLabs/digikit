@@ -11,6 +11,15 @@ import { setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
 import { topChanged } from '@digi/regression/runtime/ui.ts';
 import { answer, asking, driveTrack, gravityVariant, pageOf, untilReleased } from './mantra-device.ts';
 import { generatorSteps } from './generator-mask.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the page's input callback calling the sequencer service as mantra, and the firmware's own mute setter reaching the pattern the tick reads for the trigs the mask rests; the decision (FUNC with ON turned left) and the mask rule are host tests of the page model and of the service",
+  devices: ['dt2', 'dn2', 'st'],
+  dsp: 'zero',
+  modules: ['core/services/shortcuts', 'core/services/sequencer'],
+});
 
 /**
  * What only the firmware shows of mantra's Freeze (docs/plans/sequencer-change.md 12.10): the page's input callback, which runs as mantra, may call the sequencer service's `dk_sequencer_freeze_rests`, whose firmware setters

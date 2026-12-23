@@ -1,5 +1,21 @@
 import { expect, test } from 'vitest';
 import { ufSuite, SAMPLES, STORE, pattern, hashU32 } from './usb-fast-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.device', contains: 'core/usb-bulk-audio' },
+  modules: ['digikit/usb-fast'],
+  patchSets: ['emulator', 'device'],
+  sources: ['runtime/platform/usb-bulk/src/**/*', 'runtime/platform/usb-bulk-audio/src/**/*'],
+  driverSubjects: [
+    'packages/dk-session/src/bulk.ts',
+    'packages/dk-session/src/bulk-select.ts',
+    'packages/dk-session/src/emu-bulk-link.ts',
+    'packages/dk-session/src/emu-usb-transport.ts',
+    'packages/dk-session/src/process-bulk.ts',
+  ],
+  plusdrive: true,
+});
 
 /** Throughput in emulated time, bulk against SysEx, on the full tier (`DIGIKIT_TIER=full`): the emulator is not a speed reference, so the test only checks the model's ordering. */
 

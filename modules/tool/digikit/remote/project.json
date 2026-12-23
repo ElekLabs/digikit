@@ -1,12 +1,4 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
-  "name": "digikit/remote",
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": ["tests/remote-input.device.test.ts"],
-        "modules": []
-      }
-    ]
-  }
+  "name": "digikit/remote"
 }

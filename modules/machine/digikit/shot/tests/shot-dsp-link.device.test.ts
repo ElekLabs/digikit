@@ -7,6 +7,31 @@ import { effectPage, FX_COUNTS, mainPage } from '@digi/regression/runtime/fx-pag
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dn2'],
+  dsp: 'sharc',
+  modules: [
+    'digikit/shot',
+    'digikit/debug',
+    'test/track-select',
+    'test/dyn-fx-gain',
+    'core/services/fx',
+    'core/services/machines',
+    'core/services/samples',
+  ],
+  patchSets: ['sample-tracks'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // R6a, the DSP link queue (docs/plans/runtime-and-services.md section 6): the effect page's knob writes (live values on the link) and the sample track
 // writes (the track table's owner requests) go through one queue. This test turns the GAIN knob of an effect page while a pool sample loads into a track,

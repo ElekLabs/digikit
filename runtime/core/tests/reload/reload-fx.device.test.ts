@@ -23,6 +23,32 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { prepareRuntimePlan, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
 import { needPool } from '@digi/dk-session';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the audio of an effect and of the send bus across reload, unload and load, the real effect rows and the page frame',
+  dsp: 'sharc',
+  modules: [
+    'digikit/debug',
+    'test/sine',
+    'test/dyn-fx-gain',
+    'test/dyn-fx-gain-send',
+    'core/services/machines',
+    'core/services/fx',
+  ],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+});
 
 /**
  * Reload, unload and load of an effect module while the device runs (docs/plans/extension-model.md E5b): the fx service tears an effect down on any route, so the effect modules

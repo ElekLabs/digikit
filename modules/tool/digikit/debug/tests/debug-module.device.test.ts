@@ -15,6 +15,20 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { ofKind, readSmallRing, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import { packageSymbol, planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dt2'],
+  dsp: 'link',
+  modules: ['digikit/probe', 'digikit/remote', 'test/dyn-dn2', 'core/services/machines'],
+  incidental: [
+    { module: 'digikit/probe', reason: 'loaded as a module that logs in its init; the probe itself is not exercised' },
+    {
+      module: 'digikit/remote',
+      reason: 'loaded as a module that registers early; the remote module itself is not exercised',
+    },
+  ],
+});
 
 const text = (words: number[]) =>
   String.fromCharCode(...words.flatMap((w) => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]).filter(Boolean));

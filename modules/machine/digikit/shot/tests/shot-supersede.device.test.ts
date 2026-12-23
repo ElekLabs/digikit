@@ -4,6 +4,30 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { AUDIBLE, RATE, allFinite, captureNote, expectSplitPair, onset, setSmp, tone, until } from './shot-support.ts';
 import { peakBetween } from '@digi/signal';
 import { dn2Tests, planePages, type Dn2 } from './shot-dn2-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dn2'],
+  dsp: 'sharc',
+  modules: [
+    'digikit/shot',
+    'digikit/debug',
+    'digikit/remote',
+    'test/track-select',
+    'core/services/machines',
+    'core/services/samples',
+  ],
+  patchSets: ['sample-tracks'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // DN2 OS 1.12, load control while a sample plays: a load that is superseded by another, and the SMP value that picks the pool entry of a note.
 // Pool, DDR and audio checks are in shot-pool-planes and shot-stereo-audio (setup: shot-dn2-support.ts). SMP uses the entries that the supersede phase

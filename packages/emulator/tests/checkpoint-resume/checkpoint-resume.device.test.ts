@@ -11,6 +11,21 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { cardOverlay, linkCard } from '@digi/regression/runtime/write-safety.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "what the firmware keeps across a checkpoint: the guest's card write and RAM word come back from the restored pair, and the pair runs and renders the same PCM; a pair the host offers (`resume_pair`) is taken in without the store and resumes, and one saved on another MAIN boots cold",
+  dsp: 'sharc',
+  modules: ['test/sine', 'core/services/machines'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * Resume snapshot spike: the daemon's `checkpoint` saves the running coupled pair at a quiet point under the key that the next

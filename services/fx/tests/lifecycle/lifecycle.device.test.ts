@@ -2,6 +2,22 @@ import type { RuntimeModule } from '../../../../tests/conformance/manifests.ts';
 import { sequentialPhases } from '../../../../tests/conformance/lifecycle.ts';
 import { runtimeSuite } from '@digi/regression/runtime/runtime-tests.ts';
 import { fxCase } from './case.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the shared lifecycle of a run-time effect on the real firmware: module bytes on the card after the reboot, DSP loader completion, the effect slot and page row of the loader, and the live UNLOAD and LOAD jobs ending without a restart or failure event; the DSP runs no module code under link, so the process phase shows only that a note leaves the firmware healthy',
+  dsp: 'link',
+  modules: ['digikit/debug', 'test/dyn-fx-gain', 'core/services/fx'],
+  sources: ['sdk/decl/imports/fx.toml', 'sdk/decl/fx.toml', 'sdk/decl/services/fx.toml'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (the log, the events and PARAM_CHANGE the test waits on); its own behaviour is not asserted here',
+    },
+  ],
+});
 
 // The fx surface contract: the shared life of a run-time effect on the firmware, driven by a fixture module (never a shipped one), on one daemon per device.
 //   `test/dyn-fx-gain` is the effect with one gain page, on the master route. The send route (`test/dyn-fx-gain-send`) and the routing UI stay with core/services/fx-tests.

@@ -11,38 +11,5 @@
     "core/runtime-package",
     "dkrt-svc-machines",
     "dkrt-svc-rows"
-  ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "machine-own-page.device.test.ts"
-        ],
-        "devices": [
-          "dn2"
-        ],
-        "dsp": "link",
-        "modules": [
-          "test/dyn-dn2",
-          "core/services/machines"
-        ],
-        "plusdrive": true
-      },
-      {
-        "files": [
-          "machine-rows-and-source-page.device.test.ts"
-        ],
-        "devices": [
-          "dt2"
-        ],
-        "dsp": "sharc",
-        "modules": [
-          "test/sine",
-          "core/services/machines"
-        ],
-        "plusdrive": true,
-        "firmwareOnly": "the firmware's tables, list, commit and SRC knob for a run-time machine, and the SourcePageView page vector, page index and page keys for an added type against the stock sample machines"
-      }
-    ]
-  }
+  ]
 }

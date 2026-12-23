@@ -10,43 +10,5 @@
     "core/dynfx",
     "core/runtime-package",
     "dkrt-svc-fx"
-  ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, an effect moved to the send bus without a restart, the persisted route on the card and the restarted FX pages",
-        "files": [
-          "route-persistence.device.test.ts"
-        ],
-        "dsp": "link",
-        "modules": [
-          "test/dyn-fx-gain",
-          "test/dyn-fx-gain-send",
-          "test/dyn-fx-gain-sendonly",
-          "core/services/fx"
-        ],
-        "aliases": {
-          "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
-        },
-        "plusdrive": true
-      },
-      {
-        "firmwareOnly": "the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/route_menu/tests.rs, sends/tests.rs)",
-        "files": [
-          "route-popup.device.test.ts"
-        ],
-        "dsp": "link",
-        "modules": [
-          "test/dyn-fx-gain",
-          "test/dyn-fx-gain-send",
-          "test/dyn-fx-gain-sendonly",
-          "core/services/fx"
-        ],
-        "aliases": {
-          "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
-        },
-        "plusdrive": true
-      }
-    ]
-  }
+  ]
 }

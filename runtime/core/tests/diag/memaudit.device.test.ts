@@ -1,4 +1,24 @@
 import { defineMemaudit, type AuditSet } from '@digi/regression/runtime/memaudit-suite.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'link',
+  modules: [
+    'test/c-demo',
+    'test/dyn-demo',
+    'test/dyn-demo-stray',
+    'test/dyn-dn2',
+    'test/sine',
+    'core/services/machines',
+  ],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * The ColdFire memory audit (ported from the Python scenarios memaudit-{dt2,dn2}, -stray and -full; mapping in docs/plans/ledgers/debug-card-safe.md).

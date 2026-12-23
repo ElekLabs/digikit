@@ -11,6 +11,19 @@ import { dynType } from '@digi/regression/runtime/machine-type.ts';
 import { voiceRows } from '@digi/regression/runtime/voice-rows.ts';
 import { needPool } from '@digi/dk-session';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'link',
+  modules: ['test/dyn-dn2', 'test/sine', 'core/services/machines'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * Select, restart, boot (the `restart` part of the Python boot proof `pk_dkrt_boot`). A card with an empty selection boots with no module.

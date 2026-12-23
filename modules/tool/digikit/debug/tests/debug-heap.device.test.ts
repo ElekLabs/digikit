@@ -6,6 +6,14 @@ import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeSuite } from '@digi/regression/runtime/runtime-tests.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "core/health's heap walk, read through dk_debug_heap, answers a free figure above 0 with the largest block within it, and the monitor logs nothing once off",
+  devices: { where: 'patch_sets.emulator', contains: 'core/health' },
+  modules: ['digikit/debug'],
+});
 
 /**
  * The heap monitor on the firmware: switched on through LOGCFG, it logs the firmware heap (core/health's walk through `dk_debug_heap`: free above 0, the largest block within it)

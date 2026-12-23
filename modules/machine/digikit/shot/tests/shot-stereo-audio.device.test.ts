@@ -2,6 +2,23 @@ import path from 'node:path';
 import { expect } from 'vitest';
 import { AUDIBLE, RATE, allFinite, captureNote, expectSplitPair, onset, tone, until, type Capture } from './shot-support.ts';
 import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dn2'],
+  dsp: 'sharc',
+  modules: ['digikit/shot', 'digikit/debug', 'test/track-select', 'core/services/machines', 'core/services/samples'],
+  patchSets: ['sample-tracks'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // DN2 OS 1.12, the dsp-voice stereo hooks (docs/design/dn2-stereo.md) with SHOT playing pool samples: L/R tones through the stock filter and pan,
 // retrigger, every FLTR page 1 knob position, and the pan encoder. Pool, DDR and supersede checks are in shot-pool-planes and shot-supersede

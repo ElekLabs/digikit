@@ -8,6 +8,31 @@ import { neededServices, cardPortFile } from '@digi/regression/runtime/service-f
 import { entry, nameHash } from '../../refusal/dkm-patch.ts';
 import { block, geometryOf, LOADED, moduleBlock } from '@digi/regression/runtime/synth.ts';
 import { bootEntries, COUPLED_ROOTS, expectBoot, popcount, SYMBOLS, type Entry } from '../capacity-helpers.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the DSP area and range the real DSP loader places, the voice rows of the MODULES record and the arena of the modules the host card cannot hold equal the needs patchkit infers (full tier; the arena blocks of a module without DSP and its ledger claims are assembly_tests/inferred_needs.rs)',
+  dsp: 'link',
+  modules: [
+    'digikit/probe',
+    'digikit/remote',
+    'test/commit-demo',
+    'test/dyn-fx-gain',
+    'test/dyn-dn2',
+    'test/sine',
+    'core/services/fx',
+    'core/services/machines',
+  ],
+  incidental: [
+    { module: 'digikit/probe', reason: 'loaded as a module that logs in its init; the probe itself is not exercised' },
+    {
+      module: 'digikit/remote',
+      reason: 'loaded as a module that registers early; the remote module itself is not exercised',
+    },
+  ],
+  plusdrive: true,
+});
 
 /** The arena of the providers of a module's services: their image blocks and the blocks of their keys tables (loader/role.rs). */
 const providerArena = async (device: Parameters<typeof cardPortFile>[0], file: string) => {
@@ -19,8 +44,8 @@ const providerArena = async (device: Parameters<typeof cardPortFile>[0], file: s
     const bytes = fs.readFileSync(service);
     sum += n!.ARENA + block(bytes.readUInt32BE(0x94));
     // a service that names the firmware needs the port file, which loads once for all of them: its image and bss, and the block that keeps its table
-    const needs = entry(bytes, 1);
-    for (let k = 0; k < needs.count; k++) needsPort ||= bytes.readUInt32BE(needs.at + 12 * k) === nameHash('port');
+    const named = entry(bytes, 1);
+    for (let k = 0; k < named.count; k++) needsPort ||= bytes.readUInt32BE(named.at + 12 * k) === nameHash('port');
     void name;
   }
   if (needsPort) {

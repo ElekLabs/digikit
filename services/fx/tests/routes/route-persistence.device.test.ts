@@ -13,6 +13,16 @@ import { patchkitTools } from '@digi/regression/runtime/patchkit-tools.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the FX ROUTING row in the stock SETTINGS list, an effect moved to the send bus without a restart, the persisted route on the card and the restarted FX pages',
+  dsp: 'link',
+  modules: ['test/dyn-fx-gain', 'test/dyn-fx-gain-send', 'test/dyn-fx-gain-sendonly', 'core/services/fx'],
+  aliases: { 'test/dyn-fx-gain-send-3': 'test/dyn-fx-gain-send' },
+  plusdrive: true,
+});
 
 const routeKey = `fx/route/${SEND}`;
 

@@ -23,6 +23,13 @@ import {
 } from '@digi/regression/runtime/project-kit.ts';
 import { dynType } from '@digi/regression/runtime/machine-type.ts';
 import { cardAfter } from '@digi/regression/runtime/write-safety.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'link',
+  modules: ['test/dyn-dn2', 'test/sine', 'core/services/machines'],
+  plusdrive: true,
+});
 
 /**
  * The project round trip across module sets (finding 39; port of tools/patchkit/pk_digikit_project.py `run_roundtrip`).

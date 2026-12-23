@@ -14,6 +14,22 @@ import {
   MODES,
   speedMask,
 } from './usb-fast-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.device', contains: 'core/usb-bulk-audio' },
+  modules: ['digikit/usb-fast'],
+  patchSets: ['emulator', 'device'],
+  sources: ['runtime/platform/usb-bulk/src/**/*', 'runtime/platform/usb-bulk-audio/src/**/*'],
+  driverSubjects: [
+    'packages/dk-session/src/bulk.ts',
+    'packages/dk-session/src/bulk-select.ts',
+    'packages/dk-session/src/emu-bulk-link.ts',
+    'packages/dk-session/src/emu-usb-transport.ts',
+    'packages/dk-session/src/process-bulk.ts',
+  ],
+  plusdrive: true,
+});
 
 /**
  * digikit/usb-fast uploads through the TypeScript BulkSession over the emulator link (`EmuBulkLink`: the daemon's usb.bulk.in / usb.bulk.out): uploads to the DN2 store and

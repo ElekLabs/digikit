@@ -6,6 +6,9 @@ import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ devices: { where: 'patch_sets.emulator', contains: 'core/input' } });
 
 /**
  * What only the firmware shows of the dropped key releases of core/input (finding 220): the button decoder drops the release of a key that a stock view swallowed, and core/input queues a

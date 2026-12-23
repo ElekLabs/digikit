@@ -24,6 +24,14 @@ import {
   turnPastLimit,
   voiceWord,
 } from './machines-kit.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dn2'],
+  dsp: 'link',
+  modules: ['test/dyn-dn2', 'core/services/machines'],
+  plusdrive: true,
+});
 
 /**
  * What `machines.dks` does for a run-time machine with its own page on the Digitone II (`test/dyn-dn2`: machine DynSyn, one SYN page DYN with four parameters).

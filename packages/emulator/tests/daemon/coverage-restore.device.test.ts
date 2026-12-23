@@ -4,6 +4,13 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { loadedCodeRange } from '@digi/regression/runtime/device-data.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { ownCard, reach, run, SECOND } from './ready-pair.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware: 'the code the restored firmware runs after a snapshot load with coverage ranges set',
+  dsp: 'zero',
+  plusdrive: true,
+});
 
 /**
  * Controller contract, coverage and restore: recording does not force a cold boot. With coverage ranges set, a load by `start: snapshot` still

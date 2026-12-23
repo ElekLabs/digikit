@@ -3,7 +3,8 @@
 // runs and its `test-conformance*` cells; one node per test-only project carries that project's per-file targets. The shape of the targets is in
 // device-tests.mjs, their cache keys in device-test-keys.mjs; the build and pack targets are in modules.mjs.
 import { dirname, join } from 'node:path';
-import { records, packDevices, isUploadable, isFixture, modulesUnderTestOf } from '../module-manifests.mjs';
+import { packDevices, isUploadable, isFixture, modulesUnderTestOf } from '../module-manifests.mjs';
+import { records } from '../device-records.mjs';
 import {
   checkRecordsCover,
   checkRecordPatchSets,
@@ -87,7 +88,10 @@ export const createNodesV2 = [
           primaryDevice(ctx.workspaceRoot),
         );
       }
-      if (Object.keys(targets).length) nodes.push([f, { projects: { [root]: { targets } } }]);
+      // the records go to the graph as `metadata.runtimeAcceptance`, the one place the gate, the ledger and the checks read them from
+      const metadata = recs.length ? { runtimeAcceptance: recs } : undefined;
+      if (Object.keys(targets).length || metadata)
+        nodes.push([f, { projects: { [root]: { targets, ...(metadata ? { metadata } : {}) } } }]);
     }
     // the strip tasks of the conformance cells (`workspace:conformance-js`): the workspace project holds them once
     const rootProject = matched.find((f) => f === 'project.json');

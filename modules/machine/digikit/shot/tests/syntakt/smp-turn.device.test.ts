@@ -13,6 +13,18 @@ import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { pollUntil, scheduledTurns } from '@digi/test-support';
 import { found, glyphById, glyphSet, grid, settledGlyph } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, expect, test } from 'vitest';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "SHOT's peer voice plays a store sample on the real peer CPU image, chosen through the firmware's own machine commit on two tracks, and the stock TUNE knob folds into its pitch",
+  devices: { where: 'capabilities.dsp', is: 'peer' },
+  modules: ['digikit/shot', 'core/services/machines', 'core/services/samples', 'digikit/debug'],
+  patchModules: ['core/peer-audio', 'core/health', 'core/input', 'core/card-guard', 'core/rows'],
+  incidental: [{ module: 'digikit/debug', reason: 'reports module load status' }],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // A turn of SHOT's SMP encoder steps the sample slot on the Syntakt as on the Digitakt II and Digitone II: SMP is latched (read at note-on) and its range is 0 .. 15, and the
 // pool holds samples in slots 0 and 1. The Syntakt's stock turn handler maps the encoder to a parameter code and the firmware's setter stores the word: only the firmware

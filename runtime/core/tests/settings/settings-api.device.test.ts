@@ -19,6 +19,9 @@ import {
   settingsRecord,
 } from '@digi/regression/runtime/project-kit.ts';
 import { RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ modules: ['test/settings-a', 'test/settings-b'], plusdrive: true });
 
 /**
  * The module settings API (api 1.9, <dk/platform/settings.h>). The fixtures test/settings-a and test/settings-b are one source: a service command queues a put, get

@@ -11,6 +11,9 @@ import { pokeWord } from '@digi/regression/runtime/guest-mailbox.ts';
 import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { planSymbol, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ devices: ['st'] });
 
 /**
  * The eMMC write guard (docs/plans/card-write-guard.md, core/card-guard) in the emulator, on the Syntakt `emulator` set (the one set of this device that the

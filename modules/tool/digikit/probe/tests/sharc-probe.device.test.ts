@@ -3,6 +3,12 @@ import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { CMD_RESET, CMD_STATUS, installProbe, PROBE, readRing, status } from '@digi/regression/runtime/probe-kit.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'sharc',
+  modules: ['digikit/remote', 'test/dsp-facts', 'test/sharc-probe', 'test/step-beacon', 'core/services/fx'],
+});
 
 /** Full tier: this file measures the probe transport and the step beacon; it is not a gate fact (the rig and the debug observers use the probe).
  * A run is 1674 frames and takes about 33 s of emulated time; the test checks this many frames from the start of the capture, not a whole run. */

@@ -7,16 +7,5 @@
   "implicitDependencies": [
     "core/runtime",
     "core/digikit-menu"
-  ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "menu.device.test.ts"
-        ],
-        "firmwareOnly": "core/ui's hook at the end of the real SETTINGS rebuild reaches the package's menu on a normal boot and has nothing to add on a core-only boot",
-        "modules": []
-      }
-    ]
-  }
+  ]
 }

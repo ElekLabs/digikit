@@ -12,6 +12,26 @@ import { stableFrameHash, type Rt } from '@digi/regression/runtime/panel-waits.t
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { relayCalls } from './relay-calls.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the firmware's UI task calls the relayed entry of panel_show: the rows of two services run in callback order, the first ends the chain, and a reload of the first keeps its place; and the job body of a project save at a BgWorker-task site reaches the row of a service across a reload (the park gate); the walk, the order and the cells are host and assembly tests",
+  modules: [
+    'digikit/debug',
+    'test/relay-chain-user',
+    'test/relay-chain-first',
+    'test/relay-chain-second',
+    'test/relay-task-user',
+    'test/relay-task',
+  ],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason: 'loaded for its log channel (the relay rows log their calls); its own behaviour is not asserted here',
+    },
+  ],
+});
 
 /**
  * The relay's chain policy and callback order on the device, at a UI-task site (docs/plans/site-relay.md 3.12, finding 194 "Relay test sites"): the entry of `panel_show`

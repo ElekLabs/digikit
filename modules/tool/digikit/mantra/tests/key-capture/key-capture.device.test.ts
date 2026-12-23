@@ -13,6 +13,13 @@ import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { Mantra } from '../../workbench/gen/mantra_pb.js';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.emulator', contains: 'core/input' },
+  modules: ['digikit/mantra', 'digikit/debug', 'core/services/shortcuts', 'core/services/sequencer'],
+  sources: ['sdk/decl/imports/ui.toml'],
+});
 
 /**
  * What only the firmware shows of the key capture of core/input: the stock `TrackSelectionView` is pushed by the TRK press and leaves on the TRK release, so the release must reach it

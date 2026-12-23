@@ -10,6 +10,12 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 import type { PatchedSession } from '@digi/test-support/device/test-runtime';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  modules: ['test/files-proof'],
+  sources: ['runtime/core/tests/storage/contract.toml'],
+});
 
 /**
  * The Storage contract (`contract.toml`) on the real adapter of each device. The host side is the `FakeStorage` test of the runtime crate

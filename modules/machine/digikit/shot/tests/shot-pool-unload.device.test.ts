@@ -10,6 +10,31 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { AUDIBLE, RATE, captureNote, onset, selectDynamicMachine, tone, trackApi, until, wav } from './shot-support.ts';
 import { poolOf } from '@digi/dk-session';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the audio of a held voice across an unload and a load with the sample pool, and the capacity counts of the real image',
+  devices: ['dt2'],
+  dsp: 'sharc',
+  modules: [
+    'digikit/shot',
+    'digikit/debug',
+    'test/stock-pool',
+    'test/track-select',
+    'core/services/machines',
+    'core/services/samples',
+  ],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // DT2 1.17: unload and load of a module that uses the sample pool (docs/plans/extension-model.md E5c, the sample-pool case of the live proof). `digikit/shot` needs two services
 // (machines and samples), and its pool table belongs to it: the unload takes down the machine row, its voice rows and the pool table in one job, and the load puts them back.

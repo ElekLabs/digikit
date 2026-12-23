@@ -60,10 +60,6 @@ export const packMap = (dev, manifest) => packOut(dev, manifest).replace(/\.dk[m
 /** The compiler's readable names for the entries of the map, beside it (only a module with a Rust object has them; no key holds it). */
 export const packMapNames = (dev, manifest) =>
   packMap(dev, manifest).replace(/\.addrmap\.json$/, '.addrmap.names.json');
-export const records = (root) => {
-  const file = join(root, 'project.json');
-  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).metadata?.runtimeAcceptance ?? []) : [];
-};
 // The authored `implicitDependencies` of the project at `root` (its modules under test).
 export const modulesUnderTestOf = (root) => {
   const file = join(root, 'project.json');

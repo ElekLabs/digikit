@@ -7,6 +7,9 @@ import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { introNow } from '@digi/regression/runtime/intro-frame.ts';
 import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { bootScreenCard, IB, lastFrame } from './introblank-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ dsp: 'link', modules: ['tools/bootscreen'], plusdrive: true });
 
 /**
  * core/introblank: the stock intro draws black (the adapter's scene table replaces the stock one at the intro setup) until a boot screen module or the

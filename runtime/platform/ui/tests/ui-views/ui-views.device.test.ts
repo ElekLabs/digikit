@@ -12,6 +12,20 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.emulator', contains: 'core/ui' },
+  modules: ['digikit/debug', 'test/ui-views'],
+  sources: ['sdk/decl/imports/ui.toml'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+});
 
 /**
  * What only the firmware shows of the module screens of core/ui (docs/plans/track-manager.md, "core/ui"). The fixture `test/ui-views` is a content module: in `init` it adds two

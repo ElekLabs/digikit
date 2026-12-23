@@ -5,6 +5,12 @@ import { installModule } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware: 'the real USB SysEx path carries command bodies of every size',
+  modules: ['test/svc-echo'],
+});
 
 /** What only the USB transport of the firmware shows of runtime commands: a module's registered command answers over the real SysEx path with bodies of 0 to 250 bytes
  * and an oversized request is E_MSG. Registration refusals, the handler's own status and the unregistered-command reply are host tests (`module_cmds.rs`

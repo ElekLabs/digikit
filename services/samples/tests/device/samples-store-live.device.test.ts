@@ -15,6 +15,13 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { fileHashHex } from '@digi/dk-session';
 import { openSamples } from '@digi/dk-session/samples';
 import { expectRemoveTree, expectSkipOnUpload } from './samples-tree.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: ['dn2'],
+  sources: ['packages/workbench-core/src/transfer/sample-upload.ts'],
+  dksampleWasm: true,
+});
 
 async function expectSamplesStore({ session }: PatchedSession): Promise<void> {
   await expectRuntimeReady(session);

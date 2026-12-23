@@ -11,6 +11,21 @@ import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the machine page canvas and the encoder turns of the real menus reach the module's draw as the host stories assume: the page rectangle of the screen compared with the host goldens of the demo machine's key script",
+  dsp: 'link',
+  modules: ['test/demo-machine', 'digikit/debug', 'core/services/machines'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (the view observer the page landing waits on); its own behaviour is not asserted here',
+    },
+  ],
+});
 
 /**
  * The key script of the demo machine (docs/design/design-system.md, scenarios) on the real screen: the fixture `test/demo-machine` draws its pages with the same code the host stories

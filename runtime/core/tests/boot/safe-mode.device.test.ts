@@ -12,6 +12,13 @@ import { introNow, safeFrame } from '@digi/regression/runtime/intro-frame.ts';
 import { stateName } from '@digi/regression/runtime/load-states.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  dsp: 'link',
+  modules: ['test/c-demo', 'test/entry-demo', 'test/dyn-crash'],
+  plusdrive: true,
+});
 
 /**
  * Safe mode and power cuts (the Python scenarios, deleted: safe-fault, safe-late-fault and cut-selection, all full

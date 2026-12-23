@@ -3,6 +3,16 @@ import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX } from '@digi/regression/runtime/fixtures.ts';
 import { setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
 import { trackRouteSuite } from './track-send-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs; the gain law is on the rig)',
+  modules: ['test/dyn-fx-gain-both', 'core/services/fx'],
+  aliases: { 'test/dyn-fx-gain-both-2': 'test/dyn-fx-gain-both', 'test/dyn-fx-gain-both-3': 'test/dyn-fx-gain-both' },
+  sources: ['tools/patchkit/hook_ab.py'],
+  plusdrive: true,
+});
 
 // Track FX send page (setup: track-send-support.ts), the second send effect on the second send cell. What the host proves is listed in track-send-pcm.device.test.ts.
 

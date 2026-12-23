@@ -43,6 +43,40 @@ import {
   type Want,
 } from '@digi/regression/runtime/synth.ts';
 import { packSynth } from '@digi/regression/runtime/packsynth.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the real memory map: every limit filled to its last unit and the staging buffer size; the MODULES and CAPACITY ranges against the real arena and DSP area (Digitakt II)',
+  dsp: 'sharc',
+  modules: [
+    'test/dyn-fx-gain',
+    'core/services/fx',
+    'digikit/debug',
+    'digikit/probe',
+    'digikit/remote',
+    'test/dyn-dn2',
+    'test/sine',
+    'core/services/machines',
+  ],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+    { module: 'digikit/probe', reason: 'loaded as a module that logs in its init; the probe itself is not exercised' },
+    {
+      module: 'digikit/remote',
+      reason: 'loaded as a module that registers early; the remote module itself is not exercised',
+    },
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * Capacity of the runtime on the real memory map (docs/plans/capacity-isolation.md; ledger docs/plans/ledgers/debug-card-safe.md, sections capacity,

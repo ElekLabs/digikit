@@ -21,6 +21,27 @@ import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { readSmallRing } from '@digi/regression/runtime/runtime-menu.ts';
 import { packageSymbol, planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'PCM of the hooked FX chain through the firmware audio path, the stock FX pages staying without the fx service, and the deselect after a protocol restart',
+  dsp: 'sharc',
+  modules: ['test/dyn-fx-gain', 'test/sine', 'core/services/machines', 'core/services/fx'],
+  aliases: {
+    'test/dyn-fx-gain-2': 'test/dyn-fx-gain',
+    'test/dyn-fx-gain-3': 'test/dyn-fx-gain',
+    'test/dyn-fx-gain-4': 'test/dyn-fx-gain',
+  },
+  sources: ['tools/patchkit/hook_ab.py'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /** DSP frames added to the shared trigger frame: the hooked setup takes up to the shared frame (frames 6988 to 7005 of 7000 seen). */
 // The capture trigger is an absolute frame, and the frames reached after the free-running boot vary with host speed (frames 6235-7414 observed). 1500 covers the worst overshoot seen, about 500, with margin. A relative trigger in captureNote is the proper fix (follow-up).

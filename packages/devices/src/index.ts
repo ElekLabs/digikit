@@ -13,6 +13,8 @@ export type {
   SlotStorage,
   Storage,
 } from './parse.ts';
+export { selectDevices } from './select.ts';
+export type { DeviceSelector, Doc } from './select.ts';
 export { normalizeKeyName } from './panel-keys.ts';
 export type { PanelKey, PanelKeys } from './panel-keys.ts';
 export { PortFileError, concernOf } from './ports.ts';

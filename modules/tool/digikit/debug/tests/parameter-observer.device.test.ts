@@ -20,6 +20,9 @@ import { deviceKeys, Input, MS, scheduledTurns } from '@digi/test-support';
 import { expect } from 'vitest';
 import { loadDevices } from '../../../../../packages/devices/src/node.ts';
 import { readStockDelayState } from '../../../../../packages/workbench-core/src/reference/stock-delay-state.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ devices: ['dt2'], modules: ['digikit/debug'] });
 
 runtimeTests('parameter observer follows a sample pick and panel and MIDI Delay edits', async (rt) => {
   const { dk, session } = rt;

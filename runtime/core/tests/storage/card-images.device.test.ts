@@ -35,6 +35,14 @@ import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { sectorOf, settingsMailbox } from '@digi/regression/runtime/project-kit.ts';
 import { SYSTEM_PACKAGE_STORE_PATH } from '@digi/regression/runtime/system-package.ts';
 import { byte, DELAY_MS, MODULE, ROUTE, settingsCase } from '../settings/settings-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "core-only boot cause, boot counter record, USB store replies and log events of the booted image on cards the emulated driver reports (blank, foreign, torn, small); the host hash against the runtime's on uploaded files, the booted image refusing to load a module whose card bytes changed, a version 3 card taking its first upload and keeping its selection after a restart, and the header B repair on a card with an older header B",
+  modules: ['test/c-demo'],
+  plusdrive: true,
+});
 
 /**
  * What a card with real bytes shows the booted image, on cards the emulated driver reports. The decisions are host tests: `fake_platform.rs` (range

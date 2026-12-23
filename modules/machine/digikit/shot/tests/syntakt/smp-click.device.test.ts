@@ -12,6 +12,18 @@ import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { emulatorClock, encoder, scheduledTurns, waitClock } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "SHOT's peer voice plays a store sample on the real peer CPU image, chosen through the firmware's own machine commit on two tracks, and the stock TUNE knob folds into its pitch",
+  devices: { where: 'capabilities.dsp', is: 'peer' },
+  modules: ['digikit/shot', 'core/services/machines', 'core/services/samples', 'digikit/debug'],
+  patchModules: ['core/peer-audio', 'core/health', 'core/input', 'core/card-guard', 'core/rows'],
+  incidental: [{ module: 'digikit/debug', reason: 'reports module load status' }],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // A click on SHOT's SMP encoder (B on the Syntakt) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
 // service's: the peer-audio file takes the key hook of SourcePageView and the turn hook of its handler, and the click detector (services/machines/src/slots) ends the flow on a

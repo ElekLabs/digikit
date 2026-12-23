@@ -18,6 +18,22 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { parseFloatWav } from '@digi/signal';
 import { measure } from '../../../../packages/sharc-rig-kit/src/pcmpin.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: 'all',
+  dsp: 'sharc',
+  modules: ['test/sine', 'digikit/debug', 'core/services/machines'],
+  patchModules: ['core/peer-audio', 'core/health', 'core/input', 'core/card-guard', 'core/rows'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its log: the machine-type and machine-change events the test waits on; its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+});
 
 // The voice path of the one fixture machine `test/sine`, end to end on every device: the same three facts on the SHARC devices (the SHARC voice) and on the
 // peer-CPU device (the peer voice, mono). The machine is installed on a running card and chosen on track 1: on the SHARC devices with the machine key (FUNC+SRC, by the device's key table),

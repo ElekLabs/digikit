@@ -8,39 +8,5 @@
     "core/runtime-storage",
     "core/card-guard",
     "dkrt-sdk"
-  ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "storage.device.test.ts"
-        ],
-        "modules": [
-          "test/files-proof"
-        ],
-        "sources": [
-          "runtime/core/tests/storage/contract.toml"
-        ]
-      },
-      {
-        "files": [
-          "card-images.device.test.ts"
-        ],
-        "firmwareOnly": "core-only boot cause, boot counter record, USB store replies and log events of the booted image on cards the emulated driver reports (blank, foreign, torn, small); the host hash against the runtime's on uploaded files, the booted image refusing to load a module whose card bytes changed, a version 3 card taking its first upload and keeping its selection after a restart, and the header B repair on a card with an older header B",
-        "modules": [
-          "test/c-demo"
-        ],
-        "plusdrive": true
-      },
-      {
-        "files": [
-          "card-guard.device.test.ts"
-        ],
-        "devices": [
-          "st"
-        ],
-        "modules": []
-      }
-    ]
-  }
+  ]
 }

@@ -5,6 +5,15 @@ import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { topChanged } from '@digi/regression/runtime/ui.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the stock SAMPLING page draws on a boot that claimed the runtime's memory from the firmware's heap: only the firmware's Project constructor and allocator show the uninitialised recorder state that a claim can expose; the switch that turns the zeroing on is a unit test of the runtime",
+  devices: { where: 'capabilities.sample_pool', is: 'stock' },
+  dsp: 'zero',
+  plusdrive: true,
+});
 
 /**
  * The stock SAMPLING page draws on a card that holds the system package (finding 218). The Project constructor of the stock firmware leaves the recorder state (Project+0xd4) to the

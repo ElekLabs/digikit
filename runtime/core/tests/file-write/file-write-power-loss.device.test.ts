@@ -11,6 +11,9 @@ import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { systemPackageFiles } from '@digi/regression/runtime/system-package.ts';
 import { deviceListing } from '@digi/regression/runtime/upload-kit.ts';
 import { BATCH_N, BATCH_SIZE, PATH, REPLACE, SIZE, WRITE, batchPath, cutRig, oldModule, pattern, runBatch, runJob, shifted } from './power-loss-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ modules: ['test/file-write'], plusdrive: true });
 
 // An SDK write, replace and batch commit cut at one sampled card write each: the next boot reads the old store or the new one, whole, and plusdrive reads
 // the same from the card (setup and the host sweep over every card write: power-loss-support.ts).

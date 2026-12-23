@@ -11,6 +11,18 @@ import { emulatorDk, pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { coreFrame, introNow } from '@digi/regression/runtime/intro-frame.ts';
 import { SYSTEM_PACKAGE_STORE_PATH, systemPackageFile } from '@digi/regression/runtime/system-package.ts';
 import { activateSystemPackage } from '../../../../packages/workbench-core/src/runtime/activate-system-package.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "a core-only boot of the real firmware: the reported cause, the core-only frame in place of the intro, the resident store answering, and the counter cleared on the card by an upload of the package or by RETRY, and the firmware's own restart after the Workbench installs the package into the store (the card boots again with the package and the runtime reports module support; a restored boot from before the install would not)",
+  sources: [
+    'runtime/core/tests/fixtures/safe-counter.bin',
+    'runtime/core/tests/fixtures/core-crashes.bin',
+    'runtime/core/tests/fixtures/core-missing.bin',
+  ],
+  plusdrive: true,
+});
 
 /**
  * Core-only boots and their recovery on the firmware (the level ladder, the counter rules and RETRY are host tests of `runtime/core`: `level.rs`, `boot.rs`,

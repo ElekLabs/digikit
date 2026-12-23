@@ -6,6 +6,13 @@ import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware: "the guest's own card writes (a protocol upload and delete) are what the mirror folder follows",
+  dsp: 'zero',
+  plusdrive: true,
+});
 
 /**
  * Controller contract, the card and its mirror: a file the guest writes to the module store reaches the session's mirror folder

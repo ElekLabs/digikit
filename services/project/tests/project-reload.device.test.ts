@@ -16,6 +16,33 @@ import {
 } from '@digi/regression/runtime/project-kit.ts';
 import { bootReloads } from '@digi/regression/runtime/guest-mailbox.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the firmware's project reload (the stock project screens, the card and the settings) with DSP-part modules on the card; the DSP part is loaded and acknowledged by the link responder, and nothing asserts audio or DSP state",
+  dsp: 'link',
+  modules: ['digikit/debug', 'test/project-user', 'test/sine', 'core/services/project', 'core/services/machines'],
+  sources: [
+    'sdk/decl/imports/project.toml',
+    'sdk/decl/services/project.toml',
+    'packages/dk-session/src/dkupload-core.ts',
+    'packages/dk-session/src/gen_proto.ts',
+    'packages/dk-session/src/gen_proto/*.ts',
+  ],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * Hot reload of the `project` service (hot reload slice 2, the State part): `RELOAD services/project.dks` takes `test/project-user` and the service down, carries the service's state

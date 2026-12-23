@@ -1,6 +1,22 @@
 import { expect, test } from 'vitest';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { ufSuite, PAIR } from './usb-fast-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.device', contains: 'core/usb-bulk-audio' },
+  modules: ['digikit/usb-fast'],
+  patchSets: ['emulator', 'device'],
+  sources: ['runtime/platform/usb-bulk/src/**/*', 'runtime/platform/usb-bulk-audio/src/**/*'],
+  driverSubjects: [
+    'packages/dk-session/src/bulk.ts',
+    'packages/dk-session/src/bulk-select.ts',
+    'packages/dk-session/src/emu-bulk-link.ts',
+    'packages/dk-session/src/emu-usb-transport.ts',
+    'packages/dk-session/src/process-bulk.ts',
+  ],
+  plusdrive: true,
+});
 
 /** The firmware's USB mode switch and the module's timer: no bulk session in USB AUDIO/MIDI until a nonce, the bulk pair after the switch to USB MIDI. */
 

@@ -19,6 +19,38 @@ import { pollUntil, repoRoot, scheduledTurns } from '@digi/test-support';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { area, found, glyphById, glyphSet, grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "a turn of SMP reaches the sound object through the firmware's own setter, a turn under the track's step key stays a p-lock of the stock page, and the stock TUNE word reaches the module in its declared units",
+  dsp: 'link',
+  modules: ['digikit/shot', 'core/services/machines', 'core/services/samples', 'digikit/debug'],
+  incidental: [{ module: 'digikit/debug', reason: 'reports module load status' }],
+  // dt2 draws its samples from the stock pool and dn2 from the DDR one; only the stock one needs the fixtures that add pool entries
+  variants: [
+    {
+      devices: { where: 'capabilities.sample_pool', is: 'ddr' },
+    },
+    {
+      devices: { where: 'capabilities.sample_pool', is: 'stock' },
+      modules: ['test/track-select', 'test/stock-pool'],
+      incidental: [
+        {
+          module: 'test/track-select',
+          reason:
+            'adds the pool entries by path on a device whose samples are the stock +Drive; no behaviour of it is asserted',
+        },
+        {
+          module: 'test/stock-pool',
+          reason: 'the borrowed stock pool those entries live in; no behaviour of it is asserted',
+        },
+      ],
+    },
+  ],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // A turn of SHOT's SMP encoder steps the sample slot on the devices that draw SHOT's own controls over the stock page (the devices of the default run), as it does on the
 // Syntakt (syntakt/smp-turn.device.test.ts, which reads our glyph where these read the overlay's boxes). The service owns the turn and the draw of its rows; only the firmware shows

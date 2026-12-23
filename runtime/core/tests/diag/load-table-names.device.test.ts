@@ -11,6 +11,9 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ modules: ['digikit/debug', 'test/dyn-demo'], dkprofWasm: true });
 
 /**
  * The load table names runtime and module addresses (docs/ADDRMAP.md), emulator only, one boot with a run-time module and the debug module.

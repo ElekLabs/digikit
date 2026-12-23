@@ -7,6 +7,14 @@ import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/pro
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'which firmware task executes the two task-context machine hook sites of the peer-CPU device (the O7 fact of docs/plans/extensibility.md)',
+  devices: { where: 'capabilities.dsp', is: 'peer' },
+  dsp: 'zero',
+});
 
 /**
  * O7 (docs/plans/extensibility.md section 14): which task runs the two hooks that ports/fw/machine.toml declares `context = "task"` for the device whose port file has them

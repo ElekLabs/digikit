@@ -9,6 +9,23 @@ import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { setAmount, trackNote } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { trackRouteSuite } from './track-send-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs; the gain law is on the rig)',
+  dsp: 'sharc',
+  modules: ['test/dyn-fx-gain-both', 'test/sine', 'core/services/fx', 'core/services/machines'],
+  aliases: { 'test/dyn-fx-gain-both-2': 'test/dyn-fx-gain-both', 'test/dyn-fx-gain-both-3': 'test/dyn-fx-gain-both' },
+  sources: ['tools/patchkit/hook_ab.py'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 // Track FX send page (setup: track-send-support.ts), PCM legs (the send knob words, pages and settings are the link leg in track-send-knobs.device.test.ts): one session per device runs the stock and master cases and the send knob PCM in this order after one base capture, so a boot and a plan are paid once.
 // What the host proves (not repeated here): which effects get a send cell and the send limit (services/fx/tests/bound_table.rs, contract.rs), the template and

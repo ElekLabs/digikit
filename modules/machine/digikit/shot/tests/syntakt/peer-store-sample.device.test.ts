@@ -17,6 +17,18 @@ import { parseFloatWav, rms, windowRms } from '@digi/signal';
 import { measure } from '../../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 import { MS, emulatorClock, scheduledTurns, repoRoot, waitClock, word } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "SHOT's peer voice plays a store sample on the real peer CPU image, chosen through the firmware's own machine commit on two tracks, and the stock TUNE knob folds into its pitch",
+  devices: { where: 'capabilities.dsp', is: 'peer' },
+  modules: ['digikit/shot', 'core/services/machines', 'core/services/samples', 'digikit/debug'],
+  patchModules: ['core/peer-audio', 'core/health', 'core/input', 'core/card-guard', 'core/rows'],
+  incidental: [{ module: 'digikit/debug', reason: 'reports module load status' }],
+  plusdrive: true,
+  dksampleWasm: true,
+});
 
 // SHOT plays a sample of the digikit store on the Syntakt: the samples service publishes the pool entry to the peer, SHOT's voice renders it,
 // and the stock TUNE knob of the track (knob position 0) folds into the pitch like on a stock machine. SHOT is a machine type of the kit like a stock one: the

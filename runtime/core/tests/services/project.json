@@ -9,38 +9,5 @@
     "dkrt-svc-rt",
     "dkrt-lifecycle",
     "dkrt-abi"
-  ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "providers.device.test.ts"
-        ],
-        "modules": [
-          "digikit/debug",
-          "test/svc-test",
-          "test/svc-test-user",
-          "test/local-ping",
-          "test/local-ping-user",
-          "test/local-patch",
-          "test/local-patch-user",
-          "test/local-step",
-          "test/local-step-user"
-        ],
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
-          }
-        ],
-        "aliases": {
-          "test/svc-test-user-b": "test/svc-test-user"
-        },
-        "plusdrive": true,
-        "sources": [
-          "tests/fixtures/modules/svc-test/**/*"
-        ]
-      }
-    ]
-  }
+  ]
 }

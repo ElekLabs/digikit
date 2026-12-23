@@ -7,6 +7,9 @@ import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { intro, lastFrame, spec, valid } from './bootscreen-support.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({ modules: ['test/dyn-crash', 'test/intro-ticks'], plusdrive: true });
 
 /**
  * tools/bootscreen: a custom boot animation as a normal module. The active file is a setting that the card holds before the cold boot (the settings

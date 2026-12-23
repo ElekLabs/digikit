@@ -25,6 +25,34 @@ import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
 import { poolOf } from '@digi/dk-session';
 import { epochOf, expectReloadLeftNothing, moduleRows } from './reload-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the audible swap of a reload (silence inside it, the level and the pitch after it), the pitch of the build just loaded over a soak, and a project that uses a reloaded machine',
+  dsp: 'sharc',
+  modules: ['digikit/debug', 'test/sine', 'core/services/machines'],
+  sources: [
+    'tests/fixtures/modules/sine/module.toml',
+    'tests/fixtures/modules/sine/src/**/*',
+    'tests/fixtures/modules/sine/build/gen/**/*',
+    'tools/devtools/wb.mjs',
+    'tools/devtools/wb_transfer.mjs',
+    'packages/workbench-core/src/modules/dktransfer.ts',
+  ],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  compiles: true,
+});
 
 /**
  * Reload of a content module (docs/plans/extension-model.md E5): `RELOAD` swaps the code, DSP and keys of a loaded module without a boot.

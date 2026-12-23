@@ -4,20 +4,5 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts"],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "shortcuts.device.test.ts"
-        ],
-        "devices": { "where": "patch_sets.emulator", "contains": "core/input" },
-        "modules": [
-          "test/shortcut-demo",
-          "core/services/shortcuts"
-        ],
-        "sources": ["sdk/decl/services/shortcuts.toml"]
-      }
-    ]
-  }
+  "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts"]
 }

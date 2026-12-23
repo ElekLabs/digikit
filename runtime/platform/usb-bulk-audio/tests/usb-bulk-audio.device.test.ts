@@ -9,6 +9,15 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import type { Device } from '@digi/test-support';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.device', contains: 'core/usb-bulk-audio' },
+  dsp: 'zero',
+  modules: ['test/usb-echo'],
+  patchSets: ['device'],
+  plusdrive: true,
+});
 
 /**
  * core/usb-bulk-audio (docs/plans/usb-fast-audio-bulk.md): entry 5 of the port table (USB AUDIO/MIDI) serves the descriptor with interface 5 (EP2 OUT) appended,

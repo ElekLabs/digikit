@@ -2,6 +2,22 @@ import type { RuntimeModule } from '../../../../tests/conformance/manifests.ts';
 import { sequentialPhases } from '../../../../tests/conformance/lifecycle.ts';
 import { runtimeSuite } from '@digi/regression/runtime/runtime-tests.ts';
 import { machineCase } from './case.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the shared lifecycle of a run-time machine on the real firmware: module bytes on the card after the reboot, DSP loader completion, the voice row, type and capacity pools of the loader, the Sound word and the debug module's PARAM_CHANGE for a knob write, and the live UNLOAD and LOAD jobs ending without a restart or failure event; the DSP runs no module code under link, so the process phase shows only that a note leaves the firmware healthy",
+  dsp: 'link',
+  modules: ['digikit/debug', 'test/sine', 'test/dyn-dn2', 'core/services/machines'],
+  sources: ['sdk/decl/imports/machines.toml', 'sdk/decl/machine.toml', 'sdk/decl/services/machines.toml'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (the log, the events and PARAM_CHANGE the test waits on); its own behaviour is not asserted here',
+    },
+  ],
+});
 
 // The machines surface contract: the shared life of a run-time machine on the firmware, driven by fixture modules (never shipped ones), on one daemon per fixture and device.
 //   `test/sine` is the machine of the SDK template; `test/dyn-dn2` is the machine with its own parameter pages and voice of the Digitone II.

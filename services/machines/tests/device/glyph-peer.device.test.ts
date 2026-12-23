@@ -16,6 +16,21 @@ import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { repoRoot, scheduledTurns } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the stock cell paint's knob call on the peer-CPU device: a glyph in the cell on the real screen, the stock knob where a parameter has none, and the frame that follows the parameter's value",
+  devices: { where: 'capabilities.dsp', is: 'peer' },
+  modules: ['digikit/debug', 'test/glyph-params', 'core/services/machines'],
+  patchModules: ['core/peer-audio', 'core/health', 'core/input', 'core/card-guard', 'core/rows'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason: 'loaded for its debug service (the log the test waits on); its own behaviour is not asserted here',
+    },
+  ],
+});
 
 /** The width of one knob cell of the stock grid. */
 const CELL = 26;

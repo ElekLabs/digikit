@@ -5,6 +5,13 @@ import { afterAll, expect, test } from 'vitest';
 import { daemonBinary, describeOn, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { startEmulator } from '@digi/test-support/device/start-emulator';
 import { liveSessionFiles } from '@digi/test-support/device/live-session';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'DT2 only: stock DN2 in snapshot mode makes no SPI2 exchange (docs/findings/78-reply-inflight.md), so the reply record check has nothing to read there',
+  devices: ['dt2'],
+});
 
 /** Stock firmware with the reply-record check on (SHARC_REPLY_INFLIGHT, docs/INSTRUMENTATION.md): the firmware builds the next record while the
  * previous one is sent, so the core must not change the record that the transfer is reading. The check runs in `fail` mode; the daemon prints a progress

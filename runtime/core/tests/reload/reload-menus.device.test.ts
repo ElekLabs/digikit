@@ -12,6 +12,19 @@ import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
 import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
 import { guestScroll } from '@digi/regression/runtime/menu-cursor.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware: 'the real core/ui reports a built menu object to the runtime',
+  modules: ['digikit/debug', 'test/entry-demo'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+  ],
+});
 
 /**
  * What only the firmware shows of the menu lifetime (docs/plans/extension-model.md E5b item 1): a module that built a menu object with `dk_ui_menu_new` reloads and unloads live (core/ui detaches

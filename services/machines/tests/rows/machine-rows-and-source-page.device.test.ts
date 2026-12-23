@@ -12,6 +12,16 @@ import { pickSine, stableFrameHash, waitPagePopupClosed, type Rt } from '@digi/r
 import { dynType } from '@digi/regression/runtime/machine-type.ts';
 import { decodeTables, selectDt2, trackType } from '@digi/regression/runtime/project-kit.ts';
 import { ENCODERS, expectLoaded, namedKnobs, tableSymbols, turnChangesOneWord } from './machines-kit.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the firmware's tables, list, commit and SRC knob for a run-time machine, and the SourcePageView page vector, page index and page keys for an added type against the stock sample machines",
+  devices: ['dt2'],
+  dsp: 'sharc',
+  modules: ['test/sine', 'core/services/machines'],
+  plusdrive: true,
+});
 
 /**
  * What `machines.dks` does for a run-time machine on the Digitakt II (`test/sine`: machine Sine, one parameter Level). The row is in the tables, the machine is in the

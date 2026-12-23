@@ -1,27 +1,5 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/introblank",
-  "implicitDependencies": ["tools/bootscreen"],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": ["tests/introblank.device.test.ts"],
-        "dsp": "link",
-        "modules": ["tools/bootscreen"],
-        "plusdrive": true
-      },
-      {
-        "files": ["tests/introblank-note.device.test.ts"],
-        "dsp": "sharc",
-        "modules": ["test/sine", "core/services/machines"],
-        "plusdrive": true,
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
-        ]
-      }
-    ]
-  }
+  "implicitDependencies": ["tools/bootscreen"]
 }

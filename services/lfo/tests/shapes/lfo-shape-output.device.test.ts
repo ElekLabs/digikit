@@ -26,6 +26,22 @@ import {
   WAVE,
   type Fit,
 } from './lfo-rig.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the LFO output through the vector 191 tick with stock waves and a shape table, the hook install, the reload of the lfo service (the shape table is republished under the interrupt mask; LIFECYCLE begin/end events of a live lfo service reload reach the runtime log through the debug module's sink); the shape numbering and routing decision are unit tests (services/lfo route.rs), refusals are assembly tests; the LFO page: the WAVE encoder past RAND to the loaded shape numbers and the page frames against goldens",
+  modules: ['test/lfo-shape', 'core/services/lfo', 'digikit/debug', 'test/lfo-shape-b'],
+  sources: ['services/lfo/tests/shapes/goldens.json'],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its log sink, so the LIFECYCLE events of the lfo service reload reach the runtime log; its own behaviour is not asserted here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * E6 on the device: what the LFO of track 1 outputs for a shape (docs/plans/extension-model.md, E6 "Tests"). The firmware's own output is read from the Sound array

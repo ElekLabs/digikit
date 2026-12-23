@@ -33,6 +33,33 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the project service against the stock project menus, the card and the settings record; modules with DSP parts are loaded, unloaded and reloaded, but the test reads only ColdFire state (the store, service events, DKRT_BOOT) and no DSP state, so the link responder's acknowledgements suffice",
+  dsp: 'link',
+  modules: ['digikit/debug', 'test/project-user', 'test/sine', 'core/services/project', 'core/services/machines'],
+  sources: [
+    'sdk/decl/imports/project.toml',
+    'sdk/decl/services/project.toml',
+    'packages/dk-session/src/dkupload-core.ts',
+    'packages/dk-session/src/gen_proto.ts',
+    'packages/dk-session/src/gen_proto/*.ts',
+  ],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  plusdrive: true,
+});
 
 /**
  * The `project` service on a card (docs/design/digikit-project.md): the file of a project follows the stock project menus. `test/project-user` keeps one setting that the test

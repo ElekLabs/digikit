@@ -4,23 +4,6 @@
   "tags": [
     "test-only"
   ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "components.device.test.ts"
-        ],
-        "devices": ["dt2", "dn2", "st"],
-        "modules": [
-          "test/design-stories-components"
-        ],
-        "sources": [
-          "sdk/decl/imports/ui.toml",
-          "tests/fixtures/modules/design-stories/**/*"
-        ]
-      }
-    ]
-  },
   "implicitDependencies": [
     "core/ui"
   ]

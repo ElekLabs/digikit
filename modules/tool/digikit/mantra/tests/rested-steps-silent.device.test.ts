@@ -16,6 +16,19 @@ import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runt
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { generatorSteps } from './generator-mask.ts';
 import { answer, asking as askingOf, driveTrack, gravityVariant, TRACK } from './mantra-device.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'capabilities.dsp', is: 'sharc' },
+  dsp: 'sharc',
+  modules: ['test/sine-blip', 'core/services/machines', 'core/services/shortcuts', 'core/services/sequencer'],
+  incidental: [
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host test/sine-blip needs; the machines service is not exercised here',
+    },
+  ],
+});
 
 /**
  * What only the firmware shows: a step mask the module publishes decides which programmed trigs of a track sound, and unloading the module gives them back. Track 1 has a trig on every

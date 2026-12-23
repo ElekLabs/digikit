@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
+import { selectDevices } from '../../packages/devices/src/select.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -85,30 +86,13 @@ export const noDspShorts = (workspaceRoot = root) =>
   devices(workspaceRoot)
     .filter((d) => !d.dsp)
     .map((d) => d.short);
-const valueAt = (data, path) => path.split('.').reduce((v, k) => v?.[k], data);
-/**
- * The short ids of the devices whose device-data value at the dotted `path` (`capabilities.dsp`) matches: `is` (a string equal to the value) or
- * `contains` (a string that is an element of the list value, as `patch_sets.emulator` holds `core/health`). Exactly one of the two, a string; `path` must be a
- * string and exist in at least one device file, and at least one device must match: an error names the selector and `owner` (the record's file).
- */
-export const deviceShortsWhere = (selector, workspaceRoot = root, owner = 'a runtimeAcceptance record') => {
-  const { where: path, is, contains } = selector;
-  const text = JSON.stringify(selector);
-  if (typeof path !== 'string') throw new Error(`${owner}: selector ${text} needs a string \`where\``);
-  if (is === undefined && contains === undefined)
-    throw new Error(`${owner}: selector ${text} needs a string \`is\` or \`contains\``);
-  if (is !== undefined && contains !== undefined)
-    throw new Error(`${owner}: selector ${text} names both \`is\` and \`contains\`: use one`);
-  const form = is !== undefined ? 'is' : 'contains';
-  if (typeof (is ?? contains) !== 'string') throw new Error(`${owner}: selector ${text} needs a string \`${form}\``);
-  const all = devices(workspaceRoot);
-  if (!all.some((d) => valueAt(d.data, path) !== undefined))
-    throw new Error(`${owner}: selector ${text} names a path that no devices/*.toml has`);
-  const matches = (value) => (is !== undefined ? value === is : Array.isArray(value) && value.includes(contains));
-  const hit = all.filter((d) => matches(valueAt(d.data, path))).map((d) => d.short);
-  if (!hit.length) throw new Error(`${owner}: selector ${text} matches no device`);
-  return hit;
-};
+/** The short ids of the devices a record's selector names (`selectDevices`, packages/devices/src/select.ts), over the cached device files. */
+export const deviceShortsWhere = (selector, workspaceRoot = root, owner = 'a runtimeAcceptance record') =>
+  selectDevices(
+    devices(workspaceRoot).map((d) => d.data),
+    selector,
+    owner,
+  );
 /** Repository-relative globs of the files of the device `short`. */
 export const filesOf = (short, workspaceRoot = root) => {
   const own = devices(workspaceRoot).find((d) => d.short === short);

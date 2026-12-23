@@ -7,6 +7,16 @@ import { amountShown, selectTrack, setAmount, soundImage } from '@digi/regressio
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { overlayWrites } from '@digi/regression/runtime/write-safety.ts';
 import { sendKey, trackRouteSuite } from './track-send-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs)',
+  modules: ['test/dyn-fx-gain-both', 'core/services/fx'],
+  aliases: { 'test/dyn-fx-gain-both-2': 'test/dyn-fx-gain-both', 'test/dyn-fx-gain-both-3': 'test/dyn-fx-gain-both' },
+  sources: ['tools/patchkit/hook_ab.py'],
+  plusdrive: true,
+});
 
 // Track FX send page (setup: track-send-support.ts), send knob legs on the link responder: a send knob changes only its Sound word, the track DSP amounts in the registry row and the
 // stored settings; the page reads back the amount per track. Every assertion reads what the ColdFire wrote. That the send is audible with the squared gain, and that the page shows a

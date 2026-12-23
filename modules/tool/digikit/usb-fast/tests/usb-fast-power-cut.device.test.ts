@@ -5,6 +5,22 @@ import { pokeKnob } from '@digi/regression/runtime/guest-mailbox.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { word } from '@digi/test-support';
 import { ufSuite, SAMPLES, pattern, hashU32, hex } from './usb-fast-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  devices: { where: 'patch_sets.device', contains: 'core/usb-bulk-audio' },
+  modules: ['digikit/usb-fast'],
+  patchSets: ['emulator', 'device'],
+  sources: ['runtime/platform/usb-bulk/src/**/*', 'runtime/platform/usb-bulk-audio/src/**/*'],
+  driverSubjects: [
+    'packages/dk-session/src/bulk.ts',
+    'packages/dk-session/src/bulk-select.ts',
+    'packages/dk-session/src/emu-bulk-link.ts',
+    'packages/dk-session/src/emu-usb-transport.ts',
+    'packages/dk-session/src/process-bulk.ts',
+  ],
+  plusdrive: true,
+});
 
 /** A power cut in the middle of a bulk upload (the firmware's card writes cut by the store writer's knob): the old file or the new one, whole, and the next upload works. One cut per device (the plusdrive device: mid-data of a new file; the other: a tear of header B, with an uncut upload as the control); the matrix of cuts is in the file-write cut and +Drive write tests. */
 

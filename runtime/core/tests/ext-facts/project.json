@@ -9,21 +9,5 @@
     "dkfw",
     "core/platform",
     "core/rows"
-  ],
-  "metadata": {
-    "runtimeAcceptance": [
-      {
-        "files": [
-          "reader-grace.device.test.ts"
-        ],
-        "devices": "all",
-        "firmwareOnly": "how many UI passes the firmware's scheduler keeps a preempted below-UI task off the CPU (the O2 grace of docs/plans/extensibility.md)",
-        "modules": [],
-        "sources": [
-          "runtime/platform/rows/module.toml",
-          "runtime/core/tests/ext-facts/tasks-*.json"
-        ]
-      }
-    ]
-  }
+  ]
 }

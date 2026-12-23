@@ -16,6 +16,42 @@ import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-c
 import { imagelessBlock } from '@digi/regression/runtime/synth.ts';
 import { needPool, poolOf } from '@digi/dk-session';
 import { epochOf, moduleRows, popcount, reloadChecked } from './reload-support.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    "the transport refusal of a reload on the real firmware; an absent machine's row names, the placeholder voice row and the bookkeeping of a live load and unload that only the firmware shows",
+  dsp: 'link',
+  modules: [
+    'digikit/debug',
+    'test/lfo-shape',
+    'test/sine',
+    'core/services/machines',
+    'core/services/lfo',
+    'test/native-page',
+    'test/c-demo',
+  ],
+  sources: [
+    'tests/fixtures/modules/sine/module.toml',
+    'tests/fixtures/modules/sine/src/**/*',
+    'tests/fixtures/modules/sine/build/gen/**/*',
+    'tools/devtools/wb.mjs',
+    'tools/devtools/wb_transfer.mjs',
+    'packages/workbench-core/src/modules/dktransfer.ts',
+  ],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+  compiles: true,
+});
 
 /**
  * The bookkeeping of a reload, a load and an unload on the real firmware: no DSP code runs and no PCM is read, so the file runs on link (the code channel is acknowledged, the DSP part of

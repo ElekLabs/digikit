@@ -10,6 +10,31 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-cli.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  modules: ['digikit/debug', 'test/sine', 'core/services/machines'],
+  sources: [
+    'tools/devtools/wb.mjs',
+    'tools/devtools/wb_transfer.mjs',
+    'packages/devices/src/node.ts',
+    'packages/devices/src/parse.ts',
+    'packages/workbench-core/src/modules/dktransfer.ts',
+    'packages/workbench-core/src/node/node-host.ts',
+    'packages/workbench-core/src/node/stock-image.ts',
+  ],
+  incidental: [
+    {
+      module: 'digikit/debug',
+      reason:
+        'loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here',
+    },
+    {
+      module: 'core/services/machines',
+      reason: 'loaded as the machine host the fixtures need; the machines service is not exercised here',
+    },
+  ],
+});
 
 /** `wb transfer` upload (with services), persistence and the selected-but-missing module boot. The folder mirror and `card.sync` are the controller contract's (packages/emulator/tests/daemon/card-mirror.device.test.ts). */
 async function expectTransferLive({ session, dk }: PatchedSession): Promise<void> {

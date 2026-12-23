@@ -7,18 +7,14 @@ import { snapshotKey, guestKeyOf, snapshotFormat } from './snapshot-key.ts';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
 import type { DspMode } from '../session-policy.ts';
 import { patchSetOf } from '../rig/declared-patch-sets.ts';
+import { KNOWN_DEVICES, narrowToDigiDevice } from '../digi-device.ts';
 
 /** What a file without `devices` runs on: the devices with a ready snapshot. A device with a cold boot only (`st`) is named by the file. */
 const ALL_DEVICES: readonly Device[] = ['dt2', 'dn2'];
-const KNOWN_DEVICES: readonly Device[] = ['dt2', 'dn2', 'st'];
 
 /** `list` (default: both devices) narrowed to `DIGI_DEVICE` (`dt2` or `dn2`) when it is set. Every device loop of a device test goes through here. */
 export function selectDevices(list: readonly Device[] = ALL_DEVICES): Device[] {
-  const only = process.env.DIGI_DEVICE;
-  if (only === undefined || only === '') return [...list];
-  if (!KNOWN_DEVICES.includes(only as Device))
-    throw new Error(`DIGI_DEVICE must be one of ${KNOWN_DEVICES.join(', ')}, got '${only}'`);
-  return list.filter((device) => device === only);
+  return narrowToDigiDevice(list, process.env);
 }
 
 /** The known devices for which `has` holds (a capability read from the device file): a file that names no device lists these in its card rig. */

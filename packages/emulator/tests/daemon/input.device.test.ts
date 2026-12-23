@@ -4,6 +4,14 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { ownCard, reach, run } from './ready-pair.ts';
+import { deviceNeeds } from '@digi/test-support/device-needs';
+
+export const needs = deviceNeeds({
+  firmware:
+    'the frame the firmware draws for a press that the daemon injected at an instruction count, from a cold boot and from a restore',
+  dsp: 'zero',
+  plusdrive: true,
+});
 
 /**
  * Controller contract, input injection: an input scheduled for an instruction count (`at_instr`) is delivered at the same count from the schedule on
