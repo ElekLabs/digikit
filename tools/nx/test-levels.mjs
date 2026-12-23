@@ -50,8 +50,8 @@ export const TARGET_LEVELS = {
     note: 'host Vitest projects that read the stock image, the built plusdrive or the system package',
   },
   'test-host-c': {
-    level: 'integration',
-    note: 'host Vitest tests that compile a module or runtime C file with cc (vitest.host/module-host-c.json): no pack, no toolchain',
+    level: 'test',
+    note: 'host Vitest tests that compile a module or runtime C file with cc (vitest.host/module-host-c.json): cc builds the code under test; no pack, no firmware, no built artifact',
   },
   'test-wasm': { level: 'integration', note: 'loads the real public/*.wasm' },
   // Nothing runs test-compile automatically (not the merge gate, not test:full): run it by hand with `pnpm nx:pilot run @digi/web:test-compile`.
