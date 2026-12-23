@@ -43,3 +43,6 @@ required-features = ["host"]
 [[example]]
 name = "dsp_cold"
 required-features = ["host"]
+
+[lints]
+workspace = true

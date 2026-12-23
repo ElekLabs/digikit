@@ -91,6 +91,7 @@ fn rules_cargo(entries: &[Entry]) -> String {
             dependency_path(RULES, &e.folder)
         );
     }
+    s.push_str("\n[lints]\nworkspace = true\n");
     s
 }
 

@@ -11,3 +11,6 @@ description = "The hash of the sources patchkit is built from, in a crate of its
 [lib]
 name = "patchkit_src_id"
 path = "src/lib.rs"
+
+[lints]
+workspace = true

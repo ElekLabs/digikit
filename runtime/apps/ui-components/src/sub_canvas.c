@@ -1,6 +1,7 @@
 /* core/ui-components: the boxes of a canvas (<dk/platform/sub_canvas.h>). Linked into the system package and compiled by the host stories and tests; see param_row.c. The calls of a box exist once, here:
    a component that cuts to a box calls `dk_canvas_sub_into` and holds none of them. */
 #include <dk/platform/sub_canvas.h>
+#include "ui_components.h"
 
 /* Adds `n` cut pixels to the count of the box, when it has one. One call counts at most 0xffffff pixels (fewer than 2^24). */
 static void dk_sub_count_pixels(const dk_sub_canvas *s, int64_t n)
@@ -348,10 +349,58 @@ static void dk_sub_glyph(const dk_canvas *self, const dk_glyph *g, uint32_t fram
     dk_sub_blit(self, g->frames + (size_t)frame * g->w, g->w, g->h, x, y);
 }
 
+/* The canvas under the empty box of a call that was refused: no pixels, and every measure is 0. */
+static int32_t dk_sub_none_text_width(const dk_canvas *self, const char *text)
+{
+    (void)self;
+    (void)text;
+    return 0;
+}
+
+static int32_t dk_sub_none_text_width_in(const dk_canvas *self, dk_font font, const char *text)
+{
+    (void)self;
+    (void)font;
+    (void)text;
+    return 0;
+}
+
+static int32_t dk_sub_none_text_height_in(const dk_canvas *self, dk_font font)
+{
+    (void)self;
+    (void)font;
+    return 0;
+}
+
+static const dk_canvas dk_sub_none = {.text_width = dk_sub_none_text_width,
+                                      .text_width_in = dk_sub_none_text_width_in,
+                                      .text_height_in = dk_sub_none_text_height_in};
+
+/* A call with no `out` writes nothing; a call with no `parent` writes an empty box over a canvas with no pixels. Both are logged on the device (a warning event: `what` and 0); a hosted build
+   (the host tests) does not log. */
+static void dk_sub_refuse(const char *what)
+{
+#if !__STDC_HOSTED__
+    dk_ui_style_refused(what, 0);
+#else
+    (void)what;
+#endif
+}
+
 void dk_canvas_sub_counted_into(dk_sub_canvas *out, const dk_canvas *parent, int32_t x, int32_t y,
                                 int32_t w, int32_t h, dk_clip_count *cut)
 {
     dk_sub_canvas s;
+    if (!out) {
+        dk_sub_refuse("canvas_sub_out");
+        return;
+    }
+    if (!parent) {
+        dk_sub_refuse("canvas_sub_parent");
+        parent = &dk_sub_none;
+        w = 0;
+        h = 0;
+    }
     s.canvas.width = (uint32_t)(w < 0 ? 0 : dk_sub_coord(w));
     s.canvas.height = (uint32_t)(h < 0 ? 0 : dk_sub_coord(h));
     s.canvas.text = dk_sub_text;

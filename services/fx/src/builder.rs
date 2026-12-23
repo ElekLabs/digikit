@@ -178,6 +178,7 @@ impl Build {
         fail(&mut self.err, e);
     }
 
+    #[allow(clippy::not_unsafe_ptr_arg_deref)] // called through the module ABI: a pointer argument is the contract, and `unsafe` would not reach the C caller
     pub fn add_fx(
         &mut self,
         gate: &Gate,
@@ -206,6 +207,7 @@ impl Build {
         &mut self.fxs[i] as *mut CFx as *mut u8
     }
 
+    #[allow(clippy::not_unsafe_ptr_arg_deref)] // called through the module ABI: a pointer argument is the contract, and `unsafe` would not reach the C caller
     pub fn fx_add_page(
         &mut self,
         gate: &Gate,
@@ -245,6 +247,7 @@ impl Build {
 
     /// `dk_fx_page_add_param`. A handle of another service (a machine's page) is an effect parameter on a machine page: refused.
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::not_unsafe_ptr_arg_deref)] // called through the module ABI: a pointer argument is the contract, and `unsafe` would not reach the C caller
     pub fn page_add_fx_param(
         &mut self,
         gate: &Gate,

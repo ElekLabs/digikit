@@ -23,3 +23,6 @@ sharc-gen = { path = "../sharc-gen" }
 [lib]
 name = "sharc_fast_cl"
 crate-type = ["rlib", "cdylib"]
+
+[lints]
+workspace = true
