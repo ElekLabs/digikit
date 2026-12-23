@@ -9,6 +9,6 @@ pub(crate) struct Full;
 pub(crate) trait PartWindow {
     /// The part's bytes now (empty: the project holds none).
     fn bytes(&self) -> &[u8];
-    /// Replace `remove` bytes at `at` by `insert` new bytes (the rest of the part moves) and hand out the new bytes to fill. `Err(Full)`: the image cannot take it, the bytes are as they were.
+    /// Replace `remove` bytes at `at` by `insert` new bytes (the rest of the part moves) and hand out the new bytes to fill. `Err(Full)`: the image cannot take it, the bytes are as they were. The slice has exactly `insert` bytes, and a replacement that does not grow the part (`insert <= remove`) is never refused.
     fn replace(&mut self, at: usize, remove: usize, insert: usize) -> Result<&mut [u8], Full>;
 }

@@ -64,9 +64,11 @@ impl KitWords for Kits {
 
 pub(crate) const GAIN: Identity = Identity {
     key: 0x1111_aaaa,
+    nknob: 7,
     defaults: [0x3200, 0, 0, 0, 0, 0, 0, 0x7f00],
 };
 pub(crate) const WIDE: Identity = Identity {
     key: 0x2222_bbbb,
+    nknob: 7,
     defaults: [0x1900, 0, 0, 0, 0, 0, 0, 0x4000],
 };

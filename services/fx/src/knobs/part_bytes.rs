@@ -2,20 +2,24 @@
 //!
 //! ```text
 //! part  = u8 version (1) | entry*            (empty bytes: the project holds no values)
-//! entry = u32 key | u8 n | 8 x u16 defaults | n x (u8 kit | u8 mask | m x u16)       big-endian
+//! entry = u32 key | u8 known | u8 n | 8 x u16 defaults | n x (u8 kit | u8 mask | m x u16)       big-endian
 //! ```
-//! Entries are sorted by key. Bit `w` of `mask` says that word `w` of the kit differs from the entry's default `w`; the `m` values (the bits set, 1 to 8) follow in bit order. A kit whose
-//! words all equal the defaults is not listed; kits are listed by index (0 to 127), in rising order. The entry holds the defaults at save time, so a module update that changes its defaults
-//! does not change the sound of a saved project.
+//! Entries are sorted by key. Bit `w` of `known` says that the entry knows word `w`: some version of the effect had it, and its default and its saved values stay in the entry when a
+//! module update removes the knob (the knob that comes back finds them; a knob that is new gets the effect's own default). Bit `w` of `mask` (a subset of `known`) says that word `w` of
+//! the kit differs from the entry's default `w`; the `m` values (the bits set, 1 to 8) follow in bit order. A kit whose words all equal the defaults is not listed; kits are listed by
+//! index (0 to 127), in rising order. The entry holds the defaults at save time, so a module update that changes its defaults does not change the sound of a saved project.
 //!
-//! Size: 1 byte for the part, 21 for each entry and `2 + 2m` for each listed kit (4 bytes for one turned knob, 18 for all eight). One effect in all 128 kits, all words different: 2326.
-//! Three of them: 6976. Typical, ten kits with two knobs each: 82. One knob in one kit: 26.
+//! Size: 1 byte for the part, 22 for each entry and `2 + 2m` for each listed kit (4 bytes for one turned knob, 18 for all eight). One effect in all 128 kits, all words different: 2327.
+//! Three of them: 6979. Typical, ten kits with two knobs each: 83. One knob in one kit: 27. A placed effect that nothing was turned on: 23 (22 more for each further one).
 use super::kit_words::{Words, PROJECT_KITS};
 use crate::image::WORDS;
 
+// `known` and each `mask` are one byte.
+const _: () = assert!(WORDS == 8);
+
 pub(crate) const VERSION: u8 = 1;
 /// Bytes of an entry before its kits.
-pub(crate) const HEAD: usize = 4 + 1 + 2 * WORDS;
+pub(crate) const HEAD: usize = 4 + 1 + 1 + 2 * WORDS;
 
 /// The bytes are not a part this code reads (malformed, or of a newer version). They are left as they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,17 +86,24 @@ pub(crate) struct Entry<'a> {
 
 impl<'a> Entry<'a> {
     /// The entry at `at`, checked whole.
-    fn parse(bytes: &'a [u8], at: usize) -> Result<Self, Foreign> {
+    pub(crate) fn parse(bytes: &'a [u8], at: usize) -> Result<Self, Foreign> {
         let b = bytes.get(at..).ok_or(Foreign)?;
-        let n = usize::from(*b.get(4).ok_or(Foreign)?);
-        if b.len() < HEAD || n > PROJECT_KITS {
+        if b.len() < HEAD {
+            return Err(Foreign);
+        }
+        let (known, n) = (b[4], usize::from(b[5]));
+        if n > PROJECT_KITS {
             return Err(Foreign);
         }
         let mut p = HEAD;
         let mut prev: Option<u8> = None;
         for _ in 0..n {
             let (kit, mask) = (*b.get(p).ok_or(Foreign)?, *b.get(p + 1).ok_or(Foreign)?);
-            if mask == 0 || usize::from(kit) >= PROJECT_KITS || prev.is_some_and(|q| q >= kit) {
+            if mask == 0
+                || mask & !known != 0
+                || usize::from(kit) >= PROJECT_KITS
+                || prev.is_some_and(|q| q >= kit)
+            {
                 return Err(Foreign);
             }
             prev = Some(kit);
@@ -112,11 +123,16 @@ impl<'a> Entry<'a> {
         self.bytes.len()
     }
 
-    /// The defaults the entry was saved with.
+    /// The words the entry knows (bit `w`: word `w`).
+    pub(crate) fn known(&self) -> u8 {
+        self.bytes[4]
+    }
+
+    /// The defaults the entry was saved with (a word it does not know reads 0).
     pub(crate) fn defaults(&self) -> Words {
         let mut d = [0; WORDS];
         for (w, v) in d.iter_mut().enumerate() {
-            *v = be16(self.bytes, 5 + 2 * w).unwrap_or(0);
+            *v = be16(self.bytes, 6 + 2 * w).unwrap_or(0);
         }
         d
     }
@@ -134,13 +150,22 @@ impl<'a> Entry<'a> {
         })
     }
 
-    /// Word `w` of a listed kit: the saved value when the mask has the bit, else the entry's default.
-    pub(crate) fn word(&self, mask: u8, values: &[u8], w: usize) -> u16 {
-        if mask & (1 << w) == 0 {
-            return self.defaults()[w];
+    /// Kit `kit` as listed: its mask and values.
+    pub(crate) fn kit(&self, kit: usize) -> Option<(u8, &'a [u8])> {
+        self.kits().find(|k| k.0 == kit).map(|k| (k.1, k.2))
+    }
+
+    /// The words of a listed kit: the saved value where the mask has the bit, else `defaults[w]` (the caller's, which it takes once for all words).
+    pub(crate) fn values(mask: u8, values: &[u8], defaults: &Words) -> Words {
+        let mut out = *defaults;
+        let mut i = 0;
+        for (w, v) in out.iter_mut().enumerate() {
+            if mask & (1 << w) != 0 {
+                *v = be16(values, 2 * i).unwrap_or(0);
+                i += 1;
+            }
         }
-        let i = (mask & ((1u16 << w) - 1) as u8).count_ones() as usize;
-        be16(values, 2 * i).unwrap_or(0)
+        out
     }
 }
 

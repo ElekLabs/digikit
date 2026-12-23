@@ -1,4 +1,5 @@
 use super::*;
+use crate::image::WORDS;
 use crate::knobs::fake_part::{Kits, VecWindow, GAIN, WIDE};
 use crate::knobs::part_bytes::Foreign;
 use std::vec::Vec;
@@ -17,12 +18,12 @@ fn placed(ids: &[Identity]) -> [Option<Identity>; MAX_FX] {
 /// A new session of the device with `bytes` as the project's part and `ids` placed in rows 0, 1, ...
 fn boot(bytes: &[u8], ids: &[Identity]) -> (RowValues, Kits, VecWindow) {
     let (mut rv, mut k, w) = (RowValues::new(), Kits::new(), VecWindow::new(bytes, ROOM));
-    rv.installed(&w, &mut k, &placed(ids));
+    rv.installed(&w, &mut k, &placed(ids)).unwrap();
     (rv, k, w)
 }
 
 fn save(rv: &RowValues, k: &Kits, w: &mut VecWindow) -> Vec<u8> {
-    rv.collect(w, k).expect("room");
+    assert_eq!(rv.collect(w, k), Ok([None; MAX_FX]), "room");
     w.bytes.clone()
 }
 
@@ -52,7 +53,8 @@ fn power_on_with_the_service_attaching_after_the_kits_were_made_gives_the_saved_
         &VecWindow::new(&saved_project(), ROOM),
         &mut k,
         &placed(&[GAIN]),
-    );
+    )
+    .unwrap();
     assert_eq!((k.row(0, 0)[0], k.row(77, 0)[7]), (0x6400, 0x1200));
 }
 
@@ -110,7 +112,7 @@ fn a_row_that_holds_the_effect_of_the_next_project_does_not_leak_its_values_into
     rv.leave(0);
     let other = saved_project();
     w.bytes = other.clone();
-    rv.installed(&w, &mut k, &NONE);
+    rv.installed(&w, &mut k, &NONE).unwrap();
     assert_eq!(
         save(&rv, &k, &mut w),
         other,
@@ -133,8 +135,8 @@ fn every_step_repeated_changes_nothing() {
     let bytes = saved_project();
     let (mut rv, mut k, mut w) = boot(&bytes, &[GAIN]);
     let once = save(&rv, &k, &mut w);
-    rv.installed(&w, &mut k, &placed(&[GAIN]));
-    rv.installed(&w, &mut k, &placed(&[GAIN]));
+    rv.installed(&w, &mut k, &placed(&[GAIN])).unwrap();
+    rv.installed(&w, &mut k, &placed(&[GAIN])).unwrap();
     rv.arrive(&mut w, &mut k, 0, GAIN);
     assert_eq!(save(&rv, &k, &mut w), once);
     assert_eq!(save(&rv, &k, &mut w), once);
@@ -188,6 +190,7 @@ fn reload_kit_restores_the_saved_values_and_not_the_edited_ones() {
 fn a_module_update_that_changes_the_defaults_does_not_change_a_saved_kit() {
     let updated = Identity {
         key: GAIN.key,
+        nknob: 7,
         defaults: [0x1000, 0, 0, 0, 0, 0, 0, 0x2000],
     };
     let (_rv, k, _w) = boot(&saved_project(), &[updated]);
@@ -250,6 +253,7 @@ fn fully_edited(rows: usize, keys: &[u32]) -> (RowValues, Kits) {
             row,
             Identity {
                 key: *key,
+                nknob: 7,
                 defaults: [0; WORDS],
             },
         );
@@ -265,9 +269,9 @@ fn fully_edited(rows: usize, keys: &[u32]) -> (RowValues, Kits) {
 #[test]
 fn placed_effects_all_edited_in_every_kit_fit_the_reserve_of_three_rows() {
     let (rv, k) = fully_edited(3, &[1, 2, 3]);
-    let mut w = VecWindow::new(&[], 6976);
-    assert_eq!(rv.collect(&mut w, &k), Ok(()));
-    assert_eq!(w.bytes.len(), 6976);
+    let mut w = VecWindow::new(&[], 6979);
+    assert_eq!(rv.collect(&mut w, &k), Ok([None; MAX_FX]));
+    assert_eq!(w.bytes.len(), 6979);
 }
 
 #[test]
@@ -281,6 +285,7 @@ fn next_to_three_placed_effects_one_fully_edited_absent_effect_fits_and_a_second
         2,
         Identity {
             key: 4,
+            nknob: 7,
             defaults: [0; WORDS],
         },
     );
@@ -289,7 +294,7 @@ fn next_to_three_placed_effects_one_fully_edited_absent_effect_fits_and_a_second
             k.turn(kit, 2, word, 0x100 + word as u16);
         }
     }
-    assert_eq!(rv.collect(&mut w, &k), Ok(()));
+    assert_eq!(rv.collect(&mut w, &k), Ok([None; MAX_FX]));
     let saved = w.bytes.clone();
     rv.arrive(
         &mut w,
@@ -297,6 +302,7 @@ fn next_to_three_placed_effects_one_fully_edited_absent_effect_fits_and_a_second
         1,
         Identity {
             key: 5,
+            nknob: 7,
             defaults: [0; WORDS],
         },
     );
@@ -305,14 +311,12 @@ fn next_to_three_placed_effects_one_fully_edited_absent_effect_fits_and_a_second
             k.turn(kit, 1, word, 0x999 + word as u16);
         }
     }
-    assert_eq!(
-        rv.collect(&mut w, &k),
-        Err(Refused {
-            row: 1,
-            key: 5,
-            why: Refusal::Full
-        })
-    );
+    let mut unsaved = [None; MAX_FX];
+    unsaved[1] = Some(NotKept {
+        key: 5,
+        why: Refusal::Full,
+    });
+    assert_eq!(rv.collect(&mut w, &k), Ok(unsaved));
     assert_eq!(
         w.bytes.len(),
         saved.len(),
@@ -347,18 +351,134 @@ fn an_effect_that_does_not_fit_when_it_leaves_is_named_and_the_saved_bytes_bring
 #[test]
 fn bytes_of_another_version_or_malformed_are_never_changed_and_give_defaults() {
     for bytes in [std::vec![2u8, 1, 2, 3], std::vec![1u8, 0, 0]] {
-        let (rv, mut k, mut w) = boot(&bytes, &[GAIN]);
+        let (mut rv, mut k, mut w) = (RowValues::new(), Kits::new(), VecWindow::new(&bytes, ROOM));
+        assert_eq!(rv.installed(&w, &mut k, &placed(&[GAIN])), Err(Foreign));
         assert_eq!(k.row(0, 0), GAIN.defaults);
         k.turn(0, 0, 0, 0x6400);
-        assert_eq!(
-            rv.collect(&mut w, &k),
-            Err(Refused {
-                row: 0,
-                key: GAIN.key,
-                why: Refusal::Foreign
-            })
-        );
+        assert_eq!(rv.collect(&mut w, &k), Err(Foreign));
         assert_eq!(w.bytes, bytes);
-        let _: Foreign = Foreign;
     }
+}
+
+fn without_the_missing_words(k: &mut Kits, id: &Identity) {
+    // the real kit array reads 0 for a word the effect does not have
+    for kit in 0..ALL_KITS {
+        for w in (0..WORDS).filter(|w| !id.has(*w)) {
+            k.0[kit][0][w] = 0;
+        }
+    }
+}
+
+#[test]
+fn a_knob_that_an_update_removes_keeps_its_values_and_defaults_and_comes_back_with_them() {
+    let full = Identity {
+        key: 9,
+        nknob: 7,
+        defaults: [1, 2, 3, 4, 5, 6, 7, 8],
+    };
+    let small = Identity { nknob: 4, ..full };
+    let (rv, mut k, mut w) = boot(&[], &[full]);
+    k.turn(3, 0, 5, 0x1234);
+    k.turn(3, 0, 0, 0x2222);
+    let saved = save(&rv, &k, &mut w);
+
+    let (rv2, mut k2, mut w2) = boot(&saved, &[small]);
+    without_the_missing_words(&mut k2, &small);
+    assert_eq!(save(&rv2, &k2, &mut w2), saved, "the save changes nothing");
+
+    k2.turn(3, 0, 0, 0x3333);
+    let edited = save(&rv2, &k2, &mut w2);
+    let (_r, k3, _w) = boot(&edited, &[full]);
+    assert_eq!(k3.row(3, 0)[5], 0x1234, "the same knob back again");
+    assert_eq!(k3.row(3, 0)[0], 0x3333);
+    assert_eq!(k3.row(4, 0)[5], 6, "its default is the saved one");
+}
+
+#[test]
+fn a_knob_that_an_update_adds_gets_the_effects_default_and_the_entry_learns_it() {
+    let small = Identity {
+        key: 9,
+        nknob: 4,
+        defaults: [1, 2, 3, 4, 5, 6, 7, 8],
+    };
+    let full = Identity {
+        nknob: 7,
+        defaults: [1, 2, 3, 4, 50, 60, 70, 80],
+        ..small
+    };
+    let (rv, mut k, mut w) = boot(&[], &[small]);
+    k.turn(1, 0, 0, 0x2222);
+    let saved = save(&rv, &k, &mut w);
+
+    let (rv2, k2, mut w2) = boot(&saved, &[full]);
+    assert_eq!((k2.row(1, 0)[5], k2.row(1, 0)[0]), (60, 0x2222));
+    assert_eq!(k2.row(1, 0)[7], 8, "MIX is old: it keeps its saved default");
+    let again = save(&rv2, &k2, &mut w2);
+    assert_ne!(again, saved);
+    assert_eq!(save(&rv2, &k2, &mut w2), again, "repeated");
+    let (_r, k3, _w) = boot(&again, &[full]);
+    assert_eq!(k3.row(2, 0)[5], 60);
+}
+
+#[test]
+fn a_placed_effect_gets_an_entry_with_no_kit_listed_and_a_parked_one_that_nobody_turned_none() {
+    let (rv, k, mut w) = boot(&[], &[GAIN]);
+    let bytes = save(&rv, &k, &mut w);
+    assert_eq!(bytes.len(), 23);
+    let updated = Identity {
+        defaults: [0x1000, 0, 0, 0, 0, 0, 0, 0x2000],
+        ..GAIN
+    };
+    let (_r, k2, _w) = boot(&bytes, &[updated]);
+    assert_eq!(
+        k2.row(5, 0),
+        GAIN.defaults,
+        "the project keeps its defaults"
+    );
+
+    let (mut rv, k, mut w) = boot(&[], &[GAIN]);
+    rv.leave(0);
+    assert_eq!(save(&rv, &k, &mut w), Vec::<u8>::new());
+}
+
+#[test]
+fn a_save_that_does_not_fit_everything_writes_what_fits_and_names_the_rest() {
+    let (mut rv, mut k) = fully_edited(2, &[1, 2]);
+    let mut w = VecWindow::new(&[], 1 + 2326 + 22);
+    rv.arrive(
+        &mut w,
+        &mut k,
+        2,
+        Identity {
+            key: 3,
+            nknob: 7,
+            defaults: [0; WORDS],
+        },
+    );
+    let mut unsaved = [None; MAX_FX];
+    unsaved[1] = Some(NotKept {
+        key: 2,
+        why: Refusal::Full,
+    });
+    assert_eq!(rv.collect(&mut w, &k), Ok(unsaved));
+    let part = PartBytes::parse(&w.bytes).unwrap();
+    assert!(part.find(1).1.is_some() && part.find(2).1.is_none() && part.find(3).1.is_some());
+}
+
+#[test]
+fn an_effect_placed_in_two_rows_holds_the_lower_one() {
+    let (rv, mut k, mut w) = boot(&[], &[GAIN, GAIN]);
+    assert_eq!((rv.key(0), rv.key(1)), (Some(GAIN.key), None));
+    k.turn(0, 0, 0, 0x6400);
+    assert_eq!(rv.collect(&mut w, &k), Ok([None; MAX_FX]));
+    assert_eq!(
+        PartBytes::parse(&w.bytes)
+            .unwrap()
+            .find(GAIN.key)
+            .1
+            .unwrap()
+            .kits()
+            .count(),
+        1
+    );
 }

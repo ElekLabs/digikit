@@ -80,7 +80,7 @@ impl Knobs {
     /// Words of effect row `k` that exist: its knobs and MIX.
     #[inline(never)]
     fn has_word(&self, k: usize, j: usize) -> bool {
-        j == WORDS - 1 || j < self.nknob[k] as usize
+        identity::has_word(self.nknob[k] as usize, j)
     }
 
     /// The counters and the values of row 0 into `DKRT_FX_COUNTS`.

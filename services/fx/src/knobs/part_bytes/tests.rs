@@ -17,8 +17,8 @@ fn two_effects() -> Vec<u8> {
     k.turn(127, 0, 0, 0x0001);
     k.turn(5, 1, 3, 0xabcd);
     let mut w = VecWindow::new(&[], 1 << 14);
-    fold(&mut w, &WIDE, 1, &k).unwrap();
-    fold(&mut w, &GAIN, 0, &k).unwrap();
+    fold(&mut w, &WIDE, 1, &k, true).unwrap();
+    fold(&mut w, &GAIN, 0, &k, true).unwrap();
     w.bytes
 }
 
@@ -31,15 +31,11 @@ fn what_is_written_reads_back_by_key_kit_and_word() {
     assert_eq!(gain.defaults(), GAIN.defaults);
     let kits: Vec<_> = gain.kits().collect();
     assert_eq!(kits.iter().map(|k| k.0).collect::<Vec<_>>(), [0, 127]);
-    assert_eq!(gain.word(kits[0].1, kits[0].2, 0), 0x6400);
-    assert_eq!(gain.word(kits[0].1, kits[0].2, 7), GAIN.defaults[7]);
-    assert_eq!(
-        (
-            gain.word(kits[1].1, kits[1].2, 0),
-            gain.word(kits[1].1, kits[1].2, 7)
-        ),
-        (1, 0x1200)
-    );
+    let d = gain.defaults();
+    let w0 = Entry::values(kits[0].1, kits[0].2, &d);
+    let w1 = Entry::values(kits[1].1, kits[1].2, &d);
+    assert_eq!((w0[0], w0[7]), (0x6400, GAIN.defaults[7]));
+    assert_eq!((w1[0], w1[7]), (1, 0x1200));
     assert!(part.find(0x3333_3333).1.is_none());
     assert_eq!(bytes[0], VERSION);
     assert!(
@@ -54,16 +50,17 @@ fn the_sizes_are_those_of_the_format() {
     let mut k = Kits::new();
     let id = Identity {
         key: 1,
+        nknob: 7,
         defaults: [0; WORDS],
     };
     k.turn(0, 0, 0, 1);
-    fold(&mut w, &id, 0, &k).unwrap();
-    assert_eq!(w.bytes.len(), 26, "one knob in one kit");
+    fold(&mut w, &id, 0, &k, true).unwrap();
+    assert_eq!(w.bytes.len(), 27, "one knob in one kit");
     k.turn(0, 0, 7, 1);
-    fold(&mut w, &id, 0, &k).unwrap();
+    fold(&mut w, &id, 0, &k, true).unwrap();
     assert_eq!(
         w.bytes.len(),
-        28,
+        29,
         "a second value of the same kit is two bytes"
     );
     for kit in 0..PROJECT_KITS {
@@ -71,8 +68,8 @@ fn the_sizes_are_those_of_the_format() {
             k.turn(kit, 0, word, 1);
         }
     }
-    fold(&mut w, &id, 0, &k).unwrap();
-    assert_eq!(w.bytes.len(), 2326, "one effect, all kits, all words");
+    fold(&mut w, &id, 0, &k, true).unwrap();
+    assert_eq!(w.bytes.len(), 2327, "one effect, all kits, all words");
 }
 
 #[test]
@@ -95,6 +92,12 @@ fn bytes_that_are_not_a_part_are_refused_at_every_cut_and_every_flaw() {
     let mut v = good.clone();
     v[at + HEAD + 1] = 0;
     assert!(PartBytes::parse(&v).is_err(), "an empty mask");
+    let mut v = good.clone();
+    v[at + HEAD + 1] = 0xff;
+    assert!(
+        PartBytes::parse(&v).is_err(),
+        "a word the entry does not know"
+    );
     let mut v = good.clone();
     v[at + HEAD] = 128;
     assert!(PartBytes::parse(&v).is_err(), "a kit past 127");
