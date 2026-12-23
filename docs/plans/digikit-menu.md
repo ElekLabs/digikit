@@ -256,3 +256,4 @@ Agreed with the Sample transfer session (option a). They keep the chooser and pi
 - The catalogue grows in the resident runtime (limited memory in `core`; the scan table holds 128 entries (#1286, merged; `DKRT_SCAN_MAX` is 128)).
 - Order inside a kind: by name (Em, 2026-12-19).
 - Open: an "unknown" service status needs an ABI change.
+- Open (2026-12-23): `text_width` in `modules/machine/digikit/shot/src/pages.c` is a private width table (a digit 4, `M` 5, `.` 1, plus one pixel between characters) that matches neither the small nor the large font of `<dk/ui/metrics/font_metrics.h>`. It stays until it is checked against the stock page numbers on a device; then it moves to the shared text code (`dk_ui_px_of` of `<dk/platform/ui_text.h>`) so that one font-width source remains. A swap before the check can move the START and END numbers by pixels.

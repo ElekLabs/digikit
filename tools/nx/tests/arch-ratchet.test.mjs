@@ -23,6 +23,13 @@ describe('the architecture ratchet decides per rule', () => {
     const grown = { ...was, 'c/new.rs: rule-x': 1 };
     expect(ratchetProblems(grown, grown, was)).toHaveLength(1);
   });
+  it('lets a rule that this change introduces start with its first baseline, and no other rule grow from nothing', () => {
+    const found = { ...was, 'c/new.rs: rule-z': 2 };
+    expect(ratchetProblems(found, found, was, new Set(['rule-z']))).toEqual([]);
+    expect(writeRefusals(found, was, new Set(['rule-z']))).toEqual([]);
+    expect(ratchetProblems(found, found, was)).toHaveLength(1);
+    expect(writeRefusals(found, was)).toEqual(['rule-z']);
+  });
   it('asks to shrink when a total fell', () => {
     expect(ratchetProblems({ 'a/big.rs: rule-x': 2, 'b/old.rs: rule-y': 1 }, was, was)).toHaveLength(1);
   });
