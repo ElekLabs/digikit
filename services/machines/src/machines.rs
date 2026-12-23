@@ -187,7 +187,8 @@ impl Machines {
         self.steps.set(k, min, max, device, role)
     }
 
-    /// The range, feel and bounds of the parameter rows (`apply` writes them).
+    /// The range, feel and bounds of the parameter rows, for a test that declares one without a commit (`apply` writes them in the service).
+    #[cfg(any(test, feature = "test-support"))]
     pub fn steps(&mut self) -> &mut Steps {
         &mut self.steps
     }
