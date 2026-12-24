@@ -4,24 +4,18 @@ Status (2026-12-23): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milesto
 
 ## UI layers
 
-Each layer uses only the layers below it. `mise run check:layers` checks the rules marked "checked".
+The layers, the folders and the checked rules are in [docs/DESIGN-SYSTEM.md](../DESIGN-SYSTEM.md); the module map that the check reads is `tools/lint/ui-layers/map.mjs`. From top to bottom: screens, controls (keys and focus), components, widgets, layout, metrics. The drawing layers know no keys.
 
-```text
-  1  Screens      a whole page; composes components, supplies the data
-  2  Focus        decides which component gets the keys
-  3  Components   behaviour (Rust)  |  drawing (C)      never mixed
-  4  Basics       widgets, layout, metrics
-     Canvas       the only part that touches the firmware screen
-```
+The reasons:
 
-1. **Screens.** A screen is a whole page, such as the module browser, the sample chooser or the mantra page. It composes components and supplies their data. It draws no pixels and handles no keys.
-2. **Focus** (`dk_focus`, dkcontrols `Focus`). Focus decides which component gets each key. The caller passes the module data on every call. **Composites** sit in this layer: a composite joins the focus and the drawing components for one role and lives once in the system package (`runtime/apps/ui-components/focus/`: the draws that read a focus, and the chooser view). A composite may use the focus and the components; components and basics never include it; it holds no module data (the module owns the state and passes it on every call). Checked: the drawing sources in `runtime/apps/ui-components/src` include no focus header.
-3. **Components.** A component has two halves that never mix. The behaviour half is Rust in `packages/dkcontrols` (`ListCursor`, `ScrollView`, `SidePanel`, `CellPage`, `Dialog`, `TextField`, `TrackToggle`). It has no drawing and no canvas. Checked: dkcontrols depends on no crate but `dkrt-sdk`. The drawing half is C in `sdk/include/dk/ui/components` and the `ui-components` part of the system package. It handles no keys and no input events. Checked: the headers in `components`, `widgets`, `layout`, `metrics` and `gen` (not `stock`, whose wrappers carry the firmware windows and their keys), and the C sources of `runtime/apps/ui-components`, include no input, key or `controls` header, directly or through other includes.
-4. **Basics.** Widgets, layout and metrics are small and plain. They use no component. Checked: the headers in `widgets`, `layout`, `metrics` and `gen` include no component and not `dk/ui/ui.h`, directly or through other includes. Below them is the canvas (`dk/platform/canvas.h`, `sub_canvas.h`). Only the canvas touches the firmware screen.
+- **A screen only draws.** It composes components from a view struct. Its view file owns the view, the keys and the data. So the stories on the host prove a screen, and a change to it runs no device test.
+- **Controls** decide which component gets each key (`dk_focus`, dkcontrols `Focus`). **Composites** sit in this layer: a composite joins the focus and the drawing components for one role and lives once in the system package (`runtime/apps/ui-components/focus/`: the draws that read a focus, and the chooser view). It holds no module data.
+- **A component has two halves that never mix.** The behaviour half is Rust in `packages/dkcontrols` (`ListCursor`, `ScrollView`, `SidePanel`, `CellPage`, `Dialog`, `TextField`, `TrackToggle`) with no canvas. The drawing half is C in `sdk/include/dk/ui/components` and the `ui-components` part of the system package, with no key or input event. `stock` wraps the firmware windows, which carry their own keys.
+- **Widgets, layout and metrics** are small and plain. They use no component. Only the canvas below them touches the firmware screen.
 
 Generic code lives once. Code that the SDK provides, or that more than one module uses, is in the system package and a module calls it as an import (`dk_text_*`, `dk_path_*`, `dk_waveform_*`, `dk_param_*`). A module holds only its own data and flow. Two checks keep this: the arch rule `no-fat-inline` (`tools/lint/arch/rules`, run by the pre-commit hook and CI) fails a `static` function (inline or not) of more than one statement, or of one statement that is a loop, a branch or a switch, in a UI or sample header, and the layer check `objects` (`check:layers`) fails a content module whose object defines a function that the system package serves as an import. No file is exempt: the small layout and widget arithmetic that is still inline is counted in the baseline with the other offenders. The offenders that were here before the rule are in `config/arch-rules-baseline.json` and leave with step 2 of section 16.
 
-The components are listed in [the component catalogue](#17-component-catalogue-em-2026-12-22-audited-the-same-day). The check is the rule `ui-layers` (`tools/nx/layercheck/ui-layers.mjs`); a known break is listed there with its reason and the plan step that removes it.
+The components are listed in [the component catalogue](#17-component-catalogue-em-2026-12-22-audited-the-same-day). The layer check is the `ui-layers` target; a known break is an entry of `EXCEPTIONS` in its map, with its reason.
 
 ## 1. Goal
 
@@ -717,8 +711,8 @@ Screens are built from a catalogue of components, one per role, following the co
 
 | Component | Role | Owner | Used by |
 | --- | --- | --- | --- |
-| title bar, hint strip | the top and bottom strips | `title_bar.h`, `hint_strip.h` | title bar: digikit-menu browser and INFO, mantra page view; hint strip: stories only |
-| selection row, selection block, column row | one list row; the tall block; label and value columns (and the one character mark column of the shortcuts list: `dk_column_mark_*`) | `selection_row.h`, `selection_block.h`, `column_row.h` | selection row and block: MODULES browser (through side panel, check list, browser list); column row: INFO rows and the browser block; the mark column: the SHORTCUTS page (its own PR) |
+| title bar, hint strip | the top and bottom strips | `title_bar.h`, `hint_strip.h` | title bar: digikit-menu browser and INFO, mantra page view, the project screen, the track grid; hint strip: the track name hint |
+| selection row, selection block, column row | one list row; the tall block; label and value columns (and the one character mark column of the shortcuts list: `dk_column_mark_*`) | `selection_row.h`, `selection_block.h`, `column_row.h` | selection row and block: MODULES browser (through side panel, check list, browser list); column row: INFO rows, the browser block and the project screen; the mark column: the SHORTCUTS page (its own PR) |
 | scroll bar | position of a window over rows (5 px, stock) | `scrollbar.h` | INFO, browser list (through `browser_list.h`) |
 | page dots / tabs | page position (`PagePeek` peeks the page) | `page_dots.h` | mantra page view |
 | filter / search bar | the browser's filter line | `search_bar.h` | MODULES browser |
@@ -727,7 +721,7 @@ Screens are built from a catalogue of components, one per role, following the co
 | plain list | the second look of a focus list: plain rows at pitch 8 under a title bar, the window follows the cursor (the stock sample browser, finding 234) | `focus/plain_list.c` of `runtime/apps/ui-components` (`dk_focus_list_draw_plain`, internal to the package) | chooser view (browser level) |
 | scroll page | text lines that the page wraps by width and scrolls | `src/scroll_page.c` and `focus/focus_scroll_page.c` of `runtime/apps/ui-components` (internal to the package) | chooser view (INFO) |
 | chooser view | composite: two list levels, a right side panel and an INFO page, with their key routing; the module owns the state, the rows and the events | `chooser_view.h` (`dk_chooser_view_*`, package imports) | chooser, sample picker |
-| toggle grid track | the track grid | `track_grid.h` | stories (grid views hand-draw it) |
+| toggle grid track | the track grid; a cell can carry a mark (`dk_track_cell.mark`), and the footer names the last TRIG key | `track_grid.h` | track manager screen; stories |
 | settings pane, param page/row, value bar, check list, route | settings and parameter screens | `settings_pane.h`, `param_page.h`, `param_row.h`, `value_bar.h`, `check_list.h`, `route.h` | param row: mantra page view; check list: MODULES browser; route: the demo-fx test fixture; settings pane, param page, value bar: stories only |
 
 ### Firmware wrappers (`runtime/platform/ui`)
@@ -743,7 +737,7 @@ Screens are built from a catalogue of components, one per role, following the co
 | Deviation | Where | Fix |
 | --- | --- | --- |
 | The text page is a firmware list with the cursor hidden: UP and DOWN spend presses on a hidden cursor (dead zone) | modules' text pages (the digikit menu has none left) | text-page fix (#1400) |
-| The track-manager grid wraps on the four arrows, `TrackToggle` stops | track manager | none: the grid picks one track with a cursor, `TrackToggle` has none, so it stays the module's own (2026-12-24) |
+| The track manager's cursor wraps on the four arrows, `TrackToggle` stops | track manager | none: it picks one track with a cursor, `TrackToggle` has none, so the cursor stays the module's own; the drawing is the track grid component (2026-12-25) |
 | Until the first draw, a list pages by the stock rows (`ListCursor::STOCK_VISIBLE` 5, `SidePanel::STOCK_VISIBLE` 8); every draw then reports the real number | `dkcontrols`, the menu | none: the key-script stories play without a draw |
 
 How to add one: define the behaviour in `packages/dkcontrols` as one owner with private state and verb methods, list its `CHORDS` (the chord walk test checks them against what it acts on), unit-test it, add a key-script component to `sdk/stories/script.h` and a scenario that proves the keys and both ends, and add a row here. `dk_focus` serves a component to modules as a kind: the list (`dk_focus_add_list`) now; the side panel and the scroll view are components of the Rust `Focus` that the DIGIKIT menu uses, and their C verbs come with the first module that needs one.

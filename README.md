@@ -154,6 +154,7 @@ Start with `mise run module:new -- machine AUTHOR/NAME` (or `fx`, `service`) and
 - [Principles](docs/PRINCIPLES.md): what digikit aims to be, and what guides its decisions
 - [Engineering](docs/ENGINEERING.md): how we design, change and review code
 - [Architecture](docs/ARCHITECTURE.md): the layers, the interfaces between them, device data, profiling and the emulator boundary
+- [Design system](docs/DESIGN-SYSTEM.md): how to build a screen for the device
 - [Developing digikit](docs/DEVELOPMENT.md): [previews](docs/DEVELOPMENT.md#visible-preview), [fast iteration](docs/DEVELOPMENT.md#fast-iteration-runtime-ui-and-modules), analysis tools, repository layout
 - [Contributing](CONTRIBUTING.md)
 - Project internals: [testing](docs/TESTING.md), [releasing](docs/RELEASING.md), [research findings](docs/FINDINGS.md)
