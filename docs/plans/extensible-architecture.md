@@ -889,13 +889,25 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 ### Features: after Phase 3
 
-Phases 4 to 6 add features. None of them starts before the architecture is in place, and each reports what it cost to add against the targets in 6.2.
+**The goal of this plan is the architecture, not the features** (Em, 2026-12-25). Phase 3 is finished first: `machines` and `samples`, the parameter table, one way to read and set any parameter (3e), every limit in the ledger (3c), and the service template (S8). Nothing of Phases 4 to 6 is pulled forward, even where it could be built without them.
+
+Each feature after that is a test of the architecture. It is chosen for what it proves, not for what it adds, and in this order (the phase numbers are kept, because other documents use them):
+
+| Order | Feature | What it proves |
+| --- | --- | --- |
+| 1 | the MIDI service (6c, with 6b) and a module that manages the mappings | a new service comes from the template and its own folder, using only what others offer; a key and a CC reach a target the same way |
+| 2 | filters (Phase 5), rebuilt from the parts of #689 that hold | a new kind of module fits in without a special case in `machines` |
+| 3 | snapshots (6a), or our own LFO (Phase 4) | a module reads and changes parameters of others without knowing them |
+
+**How each is judged:** by the targets in 6.2, counted in the PR: how many files outside its own folder had to change by hand, and why. A miss stops the next feature until the architecture is fixed or the target is changed with a reason. When the first two meet their targets, the architecture has done its job, and the rest is optional.
+
+**Each starts with its probe and a design for Em.** MIDI: the emulator half of probe 5, since it hooks stock code in a task that the installer cannot pause.
 
 ### Phase 4: an extra LFO as a module
 
 **Goal:** the first new capability, with no flash. **Needs:** Phase 3 and probe 4.
 
-Finding 200 recommends against our own LFO, because the stock one can reach module knobs once they are listed as destinations. That comes first, in PR 3d. An extra LFO is for more than three per track.
+Finding 200 recommends against our own LFO, because the stock one can reach module knobs once they are listed as destinations. They are since #1489, so this phase is worth less than before: an extra LFO is for more than three per track, and for a depth scaled to the knob.
 
 **Probe 4, on the emulator: can we modulate safely?**
 
@@ -986,7 +998,7 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 4. Save a mapping in the project, with the option to use it for all projects.
 5. Add learn mode, and remapping of a knob's stock number. A message the user has mapped is not also handled by the firmware. Clashes with stock numbers are shown.
 
-The snapshots module and 6b can go in either order. 6c is last.
+6b and 6c come first, then snapshots (see "Features: after Phase 3"). 6c adds a module of its own that shows and edits the mappings; the service has no page.
 
 *Proof:* host tests for scaling, morphing and missing modules, one device run each. **Done when:** a module knob answers its CC with no code from the author, a CC moves any parameter, and a morph leaves saved values unchanged.
 
