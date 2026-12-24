@@ -77,17 +77,6 @@ for (const device of DEVICES) {
         expect(words.flat().every(Number.isFinite), 'the row words are ColdFire-written').toBe(true);
         return words;
       };
-      const poke16 = async (at: number, value: number) => {
-        for (let byte = 0; byte < 2; byte++) {
-          const address = at + byte;
-          const shift = 8 * (3 - (address % 4));
-          const old = await word(session, address & ~3);
-          await rpc(session, 'mem.cf.poke', {
-            addr: address & ~3,
-            value: ((old & ~(0xff << shift)) | (((value >>> (8 * (1 - byte))) & 0xff) << shift)) >>> 0,
-          });
-        }
-      };
       const ui = () => createFxKitUi(runtime, plan, profile, artifacts);
       const noZero = (tag: string, seen: FxKitObservation[]) => {
         record(artifacts, `${tag}-row-transitions`, seen);
@@ -207,21 +196,8 @@ for (const device of DEVICES) {
         expect(Math.abs((await stock()) - stockK1)).toBeLessThanOrEqual(0x40);
         // the load hook seeds a row from the defaults of its effect, found by id: after a reorder (B, A) a kit without a record gives row 0 the defaults of B and row 1 those of A.
         // The table is host-tested (contract.rs); the assembler hook that reads it runs only here.
-        if (full) {
-          await restart(['modules/m1.dkm', 'modules/m0.dkm'], 'swap', [GAIN_B, GAIN]);
-          expect((await ids()).slice(0, 3)).toEqual([effectIds[1], effectIds[0], 0]);
-        } else {
-          const defs = sym('fxp_defs');
-          const a = await halfwords(defs, 8);
-          const b = await halfwords(defs + 16, 8);
-          await poke16(sym('fxp_ids'), effectIds[1]!);
-          await poke16(sym('fxp_ids') + 2, effectIds[0]!);
-          for (let i = 0; i < 8; i++) {
-            await poke16(defs + 2 * i, b[i]!);
-            await poke16(defs + 16 + 2 * i, a[i]!);
-          }
-          expect((await ids()).slice(0, 3)).toEqual([effectIds[1], effectIds[0], 0]);
-        }
+        await restart(['modules/m1.dkm', 'modules/m0.dkm'], 'swap', [GAIN_B, GAIN]);
+        expect((await ids()).slice(0, 3)).toEqual([effectIds[1], effectIds[0], 0]);
         const swapped = await ui().loadKit(2, 'swap');
         const swappedValues = await values();
         expect(
