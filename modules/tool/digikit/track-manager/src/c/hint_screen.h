@@ -6,8 +6,7 @@
 
 /* What the hint shows. Plain data: the caller fills it on every draw. */
 typedef struct hint_screen {
-    uint32_t track;   /* from 0 */
-    const char *name; /* "" for a track with no name */
+    const char *line; /* the track's number and name */
 } hint_screen;
 
 /* Draws on the bottom rows of `canvas`, the whole screen; the rows above are not touched. */

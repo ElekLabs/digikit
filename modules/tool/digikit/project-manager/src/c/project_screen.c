@@ -23,19 +23,13 @@ void project_screen_draw(const dk_canvas *canvas, const project_screen *screen)
 {
     const dk_sub_canvas top = dk_canvas_sub(canvas, 0, 0, (int32_t)canvas->width, DK_STRIP_TITLE_H);
     dk_title_bar_draw(&top.canvas, "PROJECT", 0);
-    if (!screen->have) {
-        project_row(canvas, 0, project_text_none(), 0);
+    if (screen->none) {
+        project_row(canvas, 0, screen->none, 0);
         return;
     }
-    /* "NNN NAME": the number and the name are two rows */
-    char title[PROJECT_LINE_MAX];
-    project_text_title(title, screen->slot, screen->name);
-    const char *name = title[3] ? title + 4 : "";
-    title[3] = 0;
-    project_row(canvas, 0, "SLOT", title);
-    project_row(canvas, 1, "NAME", name);
-    project_row(canvas, 2, "STATE", project_text_state(screen->status));
-    const char *data = project_text_data(screen->status);
-    if (data[0])
-        project_row(canvas, 3, data, 0);
+    project_row(canvas, 0, "SLOT", screen->slot);
+    project_row(canvas, 1, "NAME", screen->name);
+    project_row(canvas, 2, "STATE", screen->state);
+    if (screen->data[0])
+        project_row(canvas, 3, screen->data, 0);
 }

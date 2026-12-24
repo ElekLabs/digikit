@@ -5,12 +5,12 @@
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 
-#include "track_names.h"
-
-/* What the screen shows. Plain data: the caller fills it on every draw. */
+/* What the screen shows, texts included. Plain data: the caller fills it on every draw (manager_fill.h). */
 typedef struct manager_screen {
-    const track_names *names; /* the names and the track count; 16 tracks at most are drawn */
-    uint32_t cursor;          /* the selected track, from 0 */
+    uint32_t count;   /* the tracks; 16 at most are drawn */
+    uint32_t cursor;  /* the selected track, from 0 */
+    uint32_t named;   /* bit t: track t has a name */
+    const char *line; /* the selected track's number and name */
 } manager_screen;
 
 void manager_screen_draw(const dk_canvas *canvas, const manager_screen *screen);

@@ -2,6 +2,7 @@
    hint_screen.c) on views the stories fill. */
 #include <dk/ui/ui.h>
 #include "../stories.h"
+#include "../../../modules/tool/digikit/track-manager/src/c/manager_fill.h"
 #include "../../../modules/tool/digikit/track-manager/src/c/hint_screen.c"
 #include "../../../modules/tool/digikit/track-manager/src/c/manager_screen.c"
 #include "../../../modules/tool/digikit/track-manager/src/c/track_names.c"
@@ -16,7 +17,9 @@ static void manager(const dk_canvas *c, uint32_t tracks, uint32_t cursor)
     track_names_init(&names, tracks);
     for (uint32_t t = 0; t < tracks; t++)
         track_names_rename(&names, t, text[t]);
-    const manager_screen screen = {&names, cursor};
+    manager_screen screen;
+    char line[TRACK_TEXT_LINE_MAX];
+    manager_fill(&screen, line, &names, cursor);
     manager_screen_draw(c, &screen);
 }
 
@@ -48,7 +51,9 @@ static void hint(const dk_canvas *c, uint32_t track, const char *name)
         const int32_t x = 4 + (i % 4) * 31, y = 10 + (i / 4) * 28;
         c->frame_rect(c, x, y, x + 26, y + 24, 1);
     }
-    const hint_screen screen = {track, name};
+    char line[TRACK_TEXT_LINE_MAX];
+    track_text_line(line, track, name);
+    const hint_screen screen = {line};
     hint_screen_draw(c, &screen);
 }
 

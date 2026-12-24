@@ -9,7 +9,7 @@
 
 #include "active_track.h"
 #include "grid_cursor.h"
-#include "manager_screen.h"
+#include "manager_fill.h"
 #include "track_text.h"
 
 #define TITLE_MAX 24
@@ -63,7 +63,9 @@ static void open_naming(void)
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    const manager_screen screen = {names, grid_cursor_track(&cursor)};
+    manager_screen screen;
+    char line[TRACK_TEXT_LINE_MAX];
+    manager_fill(&screen, line, names, grid_cursor_track(&cursor));
     manager_screen_draw(canvas, &screen);
 }
 

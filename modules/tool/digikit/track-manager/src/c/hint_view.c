@@ -3,6 +3,7 @@
 
 #include "active_track.h"
 #include "hint_screen.h"
+#include "track_text.h"
 
 static dk_ui *ui;
 static const track_names *names;
@@ -12,7 +13,9 @@ static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
     const uint32_t track = active_track_or_first();
-    const hint_screen screen = {track, track_names_name_of(names, track)};
+    char line[TRACK_TEXT_LINE_MAX];
+    track_text_line(line, track, track_names_name_of(names, track));
+    const hint_screen screen = {line};
     hint_screen_draw(canvas, &screen);
 }
 

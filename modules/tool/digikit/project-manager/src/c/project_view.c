@@ -3,17 +3,21 @@
 
 #include <dk/core/module.h>
 
-#include "project_screen.h"
+#include "project_fill.h"
 
 static dk_ui *ui;
 
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    project_screen
-        screen; /* no initialiser: the module has no memset, and the draw reads only what is set here */
-    screen.status = dk_project_status();
-    screen.have = dk_project_current(&screen.slot, screen.name) == DK_OK;
+    /* no initialisers: the module has no memset; project_fill sets what the draw reads */
+    project_screen screen;
+    char title[PROJECT_LINE_MAX];
+    uint8_t name[PROJECT_NAME_BYTES];
+    uint32_t slot;
+    const uint32_t status = dk_project_status();
+    const int have = dk_project_current(&slot, name) == DK_OK;
+    project_fill(&screen, title, have, slot, name, status);
     project_screen_draw(canvas, &screen);
 }
 
