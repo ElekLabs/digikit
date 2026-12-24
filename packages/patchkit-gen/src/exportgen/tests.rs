@@ -32,10 +32,7 @@ fn fns(f: &syn::File) -> Vec<String> {
 }
 
 fn consts(f: &syn::File) -> usize {
-    f.items
-        .iter()
-        .filter(|i| matches!(i, syn::Item::Const(_)))
-        .count()
+    f.items.iter().filter(|i| matches!(i, syn::Item::Const(_))).count()
 }
 
 fn entries(f: &syn::File) -> usize {
@@ -55,21 +52,14 @@ fn entries(f: &syn::File) -> usize {
 
 #[test]
 fn a_pure_import_gets_a_wrapper_and_a_hand_written_one_does_not() {
-    let f = file(vec![
-        row("pure_a", None, false),
-        row("by_hand", Some("wrap"), false),
-    ]);
+    let f = file(vec![row("pure_a", None, false), row("by_hand", Some("wrap"), false)]);
     assert_eq!(fns(&f), ["pure_a", "exports"]);
     assert_eq!(entries(&f), 2);
 }
 
 #[test]
 fn every_import_is_type_checked_except_a_test_only_one() {
-    let f = file(vec![
-        row("a", None, false),
-        row("b", None, true),
-        row("c", Some("w"), false),
-    ]);
+    let f = file(vec![row("a", None, false), row("b", None, true), row("c", Some("w"), false)]);
     assert_eq!(consts(&f), 2);
     assert_eq!(entries(&f), 3);
 }
