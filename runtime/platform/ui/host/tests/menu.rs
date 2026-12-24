@@ -352,18 +352,14 @@ fn a_module_whose_path_cannot_be_saved_is_refused_when_ticked() {
 }
 
 #[test]
-fn a_store_with_more_modules_than_the_list_holds_does_not_open_it() {
+fn a_store_with_more_modules_than_the_list_holds_opens_and_says_so() {
     let _g = digikit();
     store_of_three();
     unsafe { fk_total(129) };
-    open_digikit();
-    pick_root(MODULES);
-    assert!(!view_open());
-    let (_, title, text, _) = dialog().expect("a dialog");
-    assert_eq!(
-        (title.as_str(), text.as_str()),
-        ("MODULES", "TOO MANY MODULES")
-    );
+    open_modules();
+    assert_eq!(unsafe { fk_tick(0) }, 0);
+    assert!(dialog().is_none());
+    assert!(drew("NOT ALL SHOWN"), "the bar at the foot");
 }
 
 #[test]

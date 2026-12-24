@@ -42,6 +42,9 @@ void dkm_browser_connect(dkm_browser *b, void *view);
 void dkm_browser_set_locked(dkm_browser *b, uint32_t locked);
 /* `safe`: the bar at the foot says SAFE MODE: NOT LOADED. */
 void dkm_browser_set_safe(dkm_browser *b, uint32_t safe);
+/* Whether the list holds every module file of the card. When it is cut, the bar says NOT ALL SHOWN. */
+enum { DKM_LIST_WHOLE = 0, DKM_LIST_CUT = 1 };
+void dkm_browser_set_listing(dkm_browser *b, uint32_t listing);
 /* The rows the frame just drawn holds: the list's box and the open panel's box (0 with no panel). The cursor's page (FUNC with UP or DOWN) is that number; call it after each draw. */
 void dkm_browser_set_shown(dkm_browser *b, uint32_t list_rows, uint32_t panel_rows);
 
@@ -108,7 +111,7 @@ uint32_t dkm_browser_panel_top(const dkm_browser *b);      /* the first row in t
 /* The text of panel row `i` into `out` of `cap` bytes (cut, NUL ended): returns its length. */
 uint32_t dkm_browser_panel_item(const dkm_browser *b, uint32_t i, char *out, uint32_t cap);
 uint32_t dkm_browser_panel_checked(const dkm_browser *b, uint32_t i);
-/* The bar's text (safe mode, then the kinds in the filter, then `+n HIDDEN` when the filter hides pending changes) into `out` of `cap` bytes: returns its length, 0 when no filter is on and the bar is not shown. */
+/* The bar's text (safe mode, then NOT ALL SHOWN, then the kinds in the filter, then `+n HIDDEN` when the filter hides pending changes) into `out` of `cap` bytes: returns its length, 0 when there is nothing to say and the bar is not shown. */
 uint32_t dkm_browser_bar(const dkm_browser *b, char *out, uint32_t cap);
 /* 1 when the filter leaves no row on a card that has modules (the view says so; an empty card has its own words). */
 uint32_t dkm_browser_empty_result(const dkm_browser *b);

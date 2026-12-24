@@ -12,6 +12,12 @@ pub mod pages;
 #[cfg(test)]
 mod tests;
 
+/// `DKM_LIST_*` of the header.
+pub mod listing_code {
+    pub const WHOLE: u32 = 0;
+    pub const CUT: u32 = 1;
+}
+
 /// What the bar says in safe mode.
 pub const SAFE_NOTICE: &str = "SAFE MODE: NOT LOADED";
 
@@ -533,6 +539,15 @@ macro_rules! export_c_api {
                 $crate::capi::SAFE_NOTICE
             } else {
                 ""
+            })
+        }
+        /// `listing`: a `DKM_LIST_*`.
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_set_listing(b: *mut $crate::Browser, listing: u32) {
+            (*b).set_listing(if listing == $crate::capi::listing_code::CUT {
+                $crate::Listing::Cut
+            } else {
+                $crate::Listing::Whole
             })
         }
         #[no_mangle]

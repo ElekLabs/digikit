@@ -119,26 +119,20 @@ static int browser_safe(void *ctx)
     return store_boot()->safe != 0;
 }
 
+static uint32_t browser_listing(void *ctx)
+{
+    (void)ctx;
+    return store_cut() ? DKM_LIST_CUT : DKM_LIST_WHOLE;
+}
+
 static void open_modules(void)
 {
     read_boot();
     scan_store();
     refit();
-    if (store_cut()) { /* a cut list is never shown */
-        say("MODULES", "TOO MANY MODULES", 0);
-        return;
-    }
-    const browser_source src = {browser_count,
-                                browser_entry,
-                                browser_toggle,
-                                browser_info,
-                                browser_settings,
-                                browser_back,
-                                browser_locked,
-                                browser_empty,
-                                browser_safe,
-                                browser_closed,
-                                0};
+    const browser_source src = {browser_count,    browser_entry,   browser_toggle, browser_info,
+                                browser_settings, browser_back,    browser_locked, browser_empty,
+                                browser_safe,     browser_listing, browser_closed, 0};
     int opened = browser_view_open(g_ui, &src);
     if (opened == BROWSER_TOO_MANY)
         say("MODULES", "TOO MANY MODULES", 0);
