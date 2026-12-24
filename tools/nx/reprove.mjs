@@ -14,9 +14,7 @@ const PACKER = 'packages/patchkit-module/'; // packs content modules; their pack
 
 /** Whether `file` is production code (a `.rs` file or a Cargo.toml, no test source) of a crate that shapes module bytes. */
 export const isBuilderFile = (file) =>
-  [...BUILDERS, PACKER].some((c) => file.startsWith(c)) &&
-  (file.endsWith('.rs') || file.endsWith('/Cargo.toml')) &&
-  !isTestSource(file);
+  [...BUILDERS, PACKER].some((c) => file.startsWith(c)) && /(\.rs|\/Cargo\.toml)$/.test(file) && !isTestSource(file);
 
 /**
  * Why a re-proof waives nothing, or undefined. `files`: the paths changed since the gated head. `before`, `after`: object path to blob id at the gated
