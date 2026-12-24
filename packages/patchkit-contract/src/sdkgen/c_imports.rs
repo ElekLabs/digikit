@@ -39,14 +39,14 @@ fn handles_h(sdk: &Sdk) -> Result<String> {
             .ok_or_else(|| err!("[handle.docs]: no doc for {name}"))
     };
     for h in &sdk.handle.types {
-        let _ = writeln!(s, "/** {} */\ntypedef struct {h} {h};", doc(h)?);
+        let _ = writeln!(s, "{}\ntypedef struct {h} {h};", c_doc("", doc(h)?));
     }
     s.push_str("\n/* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */\n");
     for (n, sig) in callback_types(sdk)? {
         let _ = writeln!(
             s,
-            "/** {} */\ntypedef {};",
-            doc(n)?,
+            "{}\ntypedef {};",
+            c_doc("", doc(n)?),
             c_decl(&sig.ret, &format!("dk_{n}({})", c_args(&sig)))
         );
     }

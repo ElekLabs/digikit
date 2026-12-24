@@ -25,17 +25,16 @@ typedef enum dk_glyph_range {
 } dk_glyph_range;
 
 typedef struct dk_glyph dk_glyph; /* also declared by <dk/shared/imports.h> */
-/** One digikit glyph: its size, its frames and how a value picks a frame. patchkit writes it. */
+/** One digikit glyph: its size, its frames and how a value picks a frame. `patchkit` generates it. */
 struct dk_glyph {
-    uint8_t w;            /* columns */
-    uint8_t h;            /* rows, 1 to 32 */
-    uint8_t kind;         /* dk_glyph_kind */
-    uint8_t range;        /* dk_glyph_range */
-    uint16_t frame_count; /* the number of frames */
-    uint16_t value_count; /* value glyph: entries of value_map, else 0 */
-    uint16_t state_count; /* states glyph: entries of state_names, else 0 */
-    uint16_t
-        reserved; /* 0; keeps the pointers at offsets 12, 16 and 20 whatever the alignment of the compiler (the service reads the struct by offset) */
+    uint8_t w;              /* columns */
+    uint8_t h;              /* rows, 1 to 32 */
+    uint8_t kind;           /* dk_glyph_kind */
+    uint8_t range;          /* dk_glyph_range */
+    uint16_t frame_count;   /* the number of frames */
+    uint16_t value_count;   /* value glyph: entries of value_map, else 0 */
+    uint16_t state_count;   /* states glyph: entries of state_names, else 0 */
+    uint16_t reserved;      /* padding, 0 */
     const uint32_t *frames; /* frame_count * w columns */
     /* value glyph: value_map[i] is the frame for sample i of the range (equal neighbouring frames are stored once); else NULL */
     const uint16_t *value_map;

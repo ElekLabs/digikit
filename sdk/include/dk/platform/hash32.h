@@ -16,8 +16,8 @@ typedef struct dk_hash32 {
     uint32_t a;      /**< private: the first hash word */
     uint32_t b;      /**< private: the second hash word */
     uint32_t c;      /**< private: the third hash word */
-    uint32_t n;      /**< private: the number of bytes so far */
-    uint8_t buf[12]; /**< private: the bytes that the next block takes */
+    uint32_t n;      /**< private: the number of bytes in `buf` */
+    uint8_t buf[12]; /**< private: the bytes not yet hashed */
 } dk_hash32;
 _Static_assert(sizeof(dk_hash32) == 28, "dk_hash32 layout");
 

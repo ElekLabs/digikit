@@ -2,15 +2,21 @@
 
 //! The numbers of `dk_focus` (`[focus]`): the names of <dk/ui/gen/focus_consts.h> without `DK_`.
 
-/// The 32-bit words of the state that `dk_focus` holds: four components and one text field. A host build defines a larger number first.
+/// The 32-bit words of the state that `dk_focus` holds: four components and one text field. A build for the host computer can define a larger number before this header.
 pub const FOCUS_WORDS: u32 = 133;
 /// The version of the `dk_focus` struct that this header describes.
 pub const FOCUS_VERSION: u32 = 1;
 /// The number of parameter page keys.
 pub const FOCUS_PAGE_KEYS: u32 = 6;
-/// The value for no component and no cell. A call that the runtime refuses returns it.
+/// The value for no component and no cell. `dk_focus_add_cells`, `dk_focus_add_list` and `dk_focus_peeked_cell` return it when the runtime refuses the call. `dk_focus_peeked_cell` also returns it when no cell shows its value. Other calls use other values (<dk/ui/controls/focus.h>).
 pub const FOCUS_NONE: i32 = -1;
-/// The stock stepped feel over a plain integer. Use it for an on/off cell, a choice or a small number. The other feels are the `DK_ROW_*` roles of <dk/page/gen/page_consts.h>, whose values are module words (the knob unit times 256). The stepped feel is the on/off row of the device's feel table. A step takes 6 counts, or 4 units for 6 counts while the knob is pushed. A knob at rest ignores its first counts, and a step locks the knob for up to 16 counts. Since runtime 0.20.8.
+/// `arg0` of DK_FOCUS_CELLS_PAGE_KEY: show the next page.
+pub const FOCUS_KEY_NEXT_PAGE: u32 = 1;
+/// `arg0` of DK_FOCUS_CELLS_PAGE_KEY: the user holds the page key and a peek starts.
+pub const FOCUS_KEY_PEEK_START: u32 = 2;
+/// `arg0` of DK_FOCUS_CELLS_PAGE_KEY: the user released the page key and the peek ends.
+pub const FOCUS_KEY_PEEK_END: u32 = 3;
+/// The stock stepped feel over a plain integer. Use it for an on/off cell, a choice or a small number. The other feels are the `DK_ROW_*` roles of <dk/page/gen/page_consts.h>, whose values are module words (the knob unit times 256). It behaves like the stock on/off parameters. A step takes 6 encoder counts. While the user pushes the knob, 6 counts give 4 units. A knob at rest ignores its first counts. After a step, the knob can ignore up to 16 counts. Since runtime 0.20.8.
 pub const FEEL_STEPPED: u32 = 259;
 /// A parameter page of cells.
 pub const COMPONENT_CELLS: u32 = 1;
@@ -26,7 +32,7 @@ pub const FOCUS_NO_ACTION: u32 = 0;
 pub const FOCUS_CELLS_CHANGED: u32 = 1;
 /// Cells: the page of cells changed.
 pub const FOCUS_CELLS_PAGE_CHANGED: u32 = 2;
-/// Cells: the page's own parameter page key. `arg0` is 1 for the next page, 2 for the start of a peek and 3 for its end.
+/// Cells: the parameter page key of this page. `arg0` is DK_FOCUS_KEY_NEXT_PAGE, DK_FOCUS_KEY_PEEK_START or DK_FOCUS_KEY_PEEK_END.
 pub const FOCUS_CELLS_PAGE_KEY: u32 = 3;
 /// Cells: the component took the event and nothing changed.
 pub const FOCUS_CELLS_CONSUMED: u32 = 4;
@@ -44,7 +50,7 @@ pub const FOCUS_LIST_ADJUSTED: u32 = 9;
 pub const FOCUS_PANEL_MOVED: u32 = 10;
 /// Panel: YES or the level push on a row. `arg0` is the row.
 pub const FOCUS_PANEL_PICKED: u32 = 11;
-/// Panel: NO, or the arrow back to the list. Give the focus back to the list.
+/// Panel: NO, or the arrow key that points to the list. Give the focus back to the list.
 pub const FOCUS_PANEL_LEAVE: u32 = 12;
 /// Panel: the panel took the key and nothing changed.
 pub const FOCUS_PANEL_CONSUMED: u32 = 13;

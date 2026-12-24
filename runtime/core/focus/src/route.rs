@@ -5,7 +5,7 @@ use dkcontrols::{
     CellAction, Control, ControlEvent, EventFlags, ListAction, PanelAction, PeekAction,
     ScrollAction,
 };
-use dkrt_sdk::focus::{COMPONENT_CELLS, COMPONENT_LIST, COMPONENT_PANEL, COMPONENT_SCROLL, FOCUS_CELLS_CHANGED, FOCUS_CELLS_CONSUMED, FOCUS_CELLS_PAGE_CHANGED, FOCUS_CELLS_PAGE_KEY, FOCUS_LIST_ADJUSTED, FOCUS_LIST_BACK, FOCUS_LIST_CONSUMED, FOCUS_LIST_MOVED, FOCUS_LIST_PICKED, FOCUS_PANEL_CONSUMED, FOCUS_PANEL_LEAVE, FOCUS_PANEL_MOVED, FOCUS_PANEL_PICKED, FOCUS_SCROLL_BACK, FOCUS_SCROLL_CONSUMED, FOCUS_SCROLL_MOVED};
+use dkrt_sdk::focus::{COMPONENT_CELLS, COMPONENT_LIST, COMPONENT_PANEL, COMPONENT_SCROLL, FOCUS_CELLS_CHANGED, FOCUS_CELLS_CONSUMED, FOCUS_CELLS_PAGE_CHANGED, FOCUS_CELLS_PAGE_KEY, FOCUS_KEY_NEXT_PAGE, FOCUS_KEY_PEEK_END, FOCUS_KEY_PEEK_START, FOCUS_LIST_ADJUSTED, FOCUS_LIST_BACK, FOCUS_LIST_CONSUMED, FOCUS_LIST_MOVED, FOCUS_LIST_PICKED, FOCUS_PANEL_CONSUMED, FOCUS_PANEL_LEAVE, FOCUS_PANEL_MOVED, FOCUS_PANEL_PICKED, FOCUS_SCROLL_BACK, FOCUS_SCROLL_CONSUMED, FOCUS_SCROLL_MOVED};
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_KEY};
 
 /// `dk_input_event` of <dk/platform/input_event.h>.
@@ -48,11 +48,6 @@ pub struct CRoute {
     pub(crate) arg0: i32,
     pub(crate) arg1: i32,
 }
-
-/// `arg0` of `DK_FOCUS_CELLS_PAGE_KEY`.
-const KEY_NEXT_PAGE: i32 = 1;
-const KEY_PEEK_START: i32 = 2;
-const KEY_PEEK_END: i32 = 3;
 
 impl CRoute {
     /// What a list component reported for `component`. `Adjusted` (LEFT and RIGHT: a list of rows has no value to adjust) is reported on the first press of the key, with the signed amount in
@@ -139,11 +134,11 @@ impl CRoute {
         } else if let CellAction::PageChanged = action {
             (FOCUS_CELLS_PAGE_CHANGED, 0, 0)
         } else if let CellAction::PageKey(PeekAction::NextPage) = action {
-            (FOCUS_CELLS_PAGE_KEY, KEY_NEXT_PAGE, 0)
+            (FOCUS_CELLS_PAGE_KEY, FOCUS_KEY_NEXT_PAGE as i32, 0)
         } else if let CellAction::PageKey(PeekAction::PeekStart) = action {
-            (FOCUS_CELLS_PAGE_KEY, KEY_PEEK_START, 0)
+            (FOCUS_CELLS_PAGE_KEY, FOCUS_KEY_PEEK_START as i32, 0)
         } else if let CellAction::PageKey(PeekAction::PeekEnd) = action {
-            (FOCUS_CELLS_PAGE_KEY, KEY_PEEK_END, 0)
+            (FOCUS_CELLS_PAGE_KEY, FOCUS_KEY_PEEK_END as i32, 0)
         } else if let CellAction::PageKey(PeekAction::None) | CellAction::Consumed = action {
             (FOCUS_CELLS_CONSUMED, 0, 0)
         } else {

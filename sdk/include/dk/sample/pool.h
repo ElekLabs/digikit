@@ -96,8 +96,8 @@ _Static_assert(sizeof(dk_sample_info) == 16, "dk_sample_info layout");
    even while the sample stays READY/playable. No PCM scan or IO occurs.
    UI task only. */
 typedef struct dk_sample_peak {
-    int16_t min; /* the lowest sample of the bin */
-    int16_t max; /* the highest sample of the bin */
+    int16_t min; /* the lowest sample of the bin or column */
+    int16_t max; /* the highest sample of the bin or column */
 } dk_sample_peak;
 
 /* Peak window: dk_sample_pool_peaks_window(p, index, token, first, frames, columns, out, capacity) gives min/max pairs (dk_sample_peak) of

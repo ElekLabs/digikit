@@ -1879,6 +1879,28 @@ fn fx_inc(sdk: &Sdk) -> String {
     s
 }
 
+/// The column limit of the C sources (.clang-format).
+const C_COLUMNS: usize = 100;
+
+/// A `/** */` comment at `indent`, wrapped at [`C_COLUMNS`]; a word longer than a line stays whole.
+fn c_doc(indent: &str, text: &str) -> String {
+    let mut out = String::new();
+    let mut line = format!("{indent}/**");
+    for (i, word) in text.split_whitespace().enumerate() {
+        // the closer " */" must fit behind the last word
+        if i > 0 && line.len() + 1 + word.len() + 3 > C_COLUMNS {
+            out.push_str(&line);
+            out.push('\n');
+            line = format!("{indent}   ");
+        }
+        line.push(' ');
+        line.push_str(word);
+    }
+    out.push_str(&line);
+    out.push_str(" */");
+    out
+}
+
 /// The doc comment of an enum type of a contract's numbers.
 fn enum_doc(ty: &str) -> &'static str {
     match ty {
@@ -3175,8 +3197,8 @@ fn focus_consts_h(sdk: &Sdk) -> String {
     for c in f.consts.iter().filter(|c| c.host_override) {
         let _ = writeln!(
             s,
-            "\n/** {} */\n#ifndef {name}\n#define {name} {}\n#endif",
-            c.doc,
+            "\n{}\n#ifndef {name}\n#define {name} {}\n#endif",
+            c_doc("", &c.doc),
             c.value,
             name = c.name
         );
@@ -3187,14 +3209,14 @@ fn focus_consts_h(sdk: &Sdk) -> String {
         ("The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`.", Some("dk_focus_action"), &f.actions),
     ] {
         let open = tag.map_or("enum".to_string(), |t| format!("typedef enum {t}"));
-        let _ = writeln!(s, "\n/** {doc} */\n{open} {{");
+        let _ = writeln!(s, "\n{}\n{open} {{", c_doc("", doc));
         for c in consts.iter().filter(|c| !c.host_override) {
             let value = if c.value >= 0x100 {
                 format!("0x{:x}", c.value)
             } else {
                 c.value.to_string()
             };
-            let _ = writeln!(s, "    /** {} */\n    {} = {value},", c.doc, c.name);
+            let _ = writeln!(s, "{}\n    {} = {value},", c_doc("    ", &c.doc), c.name);
         }
         let _ = match tag {
             Some(t) => writeln!(s, "}} {t};"),

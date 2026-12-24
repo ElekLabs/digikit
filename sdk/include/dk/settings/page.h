@@ -44,13 +44,13 @@ enum { DK_SETTINGS_RESTART = 1 }; /* flags: the value applies at the next restar
 
 /** One field of a settings page. */
 typedef struct dk_settings_field {
-    const char *key;           /* printable ASCII without space, "/" and ".." */
-    const char *label;         /* the row text, upper case */
-    uint8_t kind;              /* DK_SETTINGS_BOOL, _INT or _ENUM */
-    uint8_t flags;             /* DK_SETTINGS_RESTART or 0 */
-    int16_t def;               /* the value of a new or unreadable setting */
-    int16_t min;               /* the lowest value */
-    int16_t max;               /* the highest value; for an ENUM, the last option */
+    const char *key;   /* printable ASCII without space, "/" and ".." */
+    const char *label; /* the row text, upper case */
+    uint8_t kind;      /* DK_SETTINGS_BOOL, _INT or _ENUM */
+    uint8_t flags;     /* DK_SETTINGS_RESTART or 0 */
+    int16_t def;       /* the value of a new or unreadable setting */
+    int16_t min;       /* the lowest value; not used for a BOOL */
+    int16_t max;       /* the highest value, or the last option of an ENUM; not used for a BOOL */
     const char *const *labels; /* ENUM: max + 1 option texts; otherwise 0 */
 } dk_settings_field;
 

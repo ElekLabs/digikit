@@ -178,7 +178,7 @@ typedef struct dk_ui_view_desc {
 /** Opens a screen that the module draws. Opening an `id` that the module has open gives that screen again. Call it from the UI task.
     @param ui the handle from `dk_ui_open`
     @param desc the description of the screen; the runtime copies it
-    @return the screen, or NULL when the runtime refuses the description or has no free screen; it logs this once
+    @return the screen, or NULL when it cannot open (for example a wrong description or no free screen). The runtime logs this once for the module
     @since 0.20.0 */
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc);
 /** Closes the screen of the module with the `id` of `desc` when it is open, and opens it when it is not. Call it from the UI task.
@@ -254,7 +254,7 @@ typedef struct dk_ui_text_input_desc {
 /** Opens the firmware's own naming screen. NO closes it and does not call `done`. Call it from the UI task.
     @param ui the handle from `dk_ui_open`
     @param desc the description of the screen
-    @return 0 when shown; DK_E_CONTRACT for a wrong description; DK_E_BUSY when a text input is open; or another negative code
+    @return 0 when shown, or when it will show after the release of the key (in a key callback); DK_E_CONTRACT for a wrong description; DK_E_BUSY when a text input is open; or another negative code
     @since 0.10.5 */
 int32_t dk_ui_text_input(dk_ui *ui, const dk_ui_text_input_desc *desc);
 

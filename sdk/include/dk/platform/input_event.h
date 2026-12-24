@@ -23,7 +23,7 @@
 #include <dk/input/gen/input_consts.h>
 
 typedef struct dk_input_event dk_input_event; /* also declared by <dk/shared/imports.h> */
-/** One key event or encoder turn, which a screen of a module gets. */
+/** One key event or encoder turn. A screen or a canvas page of a module receives it. */
 struct dk_input_event {
     uint32_t kind;    /* DK_INPUT_KEY or DK_INPUT_ENCODER */
     uint32_t control; /* a key, or the encoder or local control */

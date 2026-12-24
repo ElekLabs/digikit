@@ -33,7 +33,7 @@
  * metadata read failure yields a row with flags 0; open/iteration errors remain
  * negative results. Session ID exhaustion returns -13 and requires restart. */
 typedef struct dk_file_entry {
-    uint32_t kind;       /**< DK_FILE_FILE or DK_FILE_DIRECTORY, or 0 when unknown */
+    uint32_t kind;       /**< DK_FILE_FILE or DK_FILE_DIRECTORY */
     uint32_t flags;      /**< DK_FILE_SIZE_VALID and DK_FILE_HASH_VALID */
     uint32_t size_bytes; /**< the size of the file, when `flags` has DK_FILE_SIZE_VALID */
     uint32_t hash_kind;  /**< a DK_FILE_HASH_* value */

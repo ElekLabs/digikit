@@ -1,11 +1,11 @@
 /* <dk/ui/controls/focus.h>: the focus chain of one view (docs/design/design-system.md, "Focus"). The module declares the focusable components of its view and routes every input event of the view through
    `dk_focus_route`; the behaviour is the dkcontrols crate (`Focus`, `CellPage`), linked once into the system package and called through the imports declared below (sdk/decl/imports/runtime.toml, `kind = "helper"`),
    so a module that calls one carries the runtime version that serves it (`since` of its import: an older runtime refuses the module at load). This header holds the state, the types and the docs.
-   Hand-written; no allocation. Flashed code never includes it.
+   The numbers and codes are in <dk/ui/gen/focus_consts.h>, generated from sdk/decl/ui.toml. Hand-written; no allocation. Flashed code never includes it.
 
    Built now: the parameter page component (`dk_focus_add_cells`, the first user: mantra's knob page, and tests/fixtures/modules/focus-page) and the list component (`dk_focus_add_list`; its draw is
    `dk_focus_list_draw` below). The other components of the dkcontrols crate (dialog, text field, track toggle) join the same state and `dk_focus_route` with their own `dk_focus_add_*` import and their own kind
-   and action codes, appended to the ones below. The side panel and the scroll view are used by the chooser view of the system package (<dk/ui/controls/chooser_view.h>) inside the package: they have no
+   and action codes, appended in sdk/decl/ui.toml. The side panel and the scroll view are used by the chooser view of the system package (<dk/ui/controls/chooser_view.h>) inside the package: they have no
    import of their own until a second module needs one.
 
    Order of handling (section 16): the focused component's behaviour (`dk_focus_route`), then the module's own handler, then the view pool's defaults.
@@ -37,14 +37,13 @@
 struct dk_browser_view;
 struct dk_browser_list_style;
 
-/** The page key of `dk_focus_add_cells` for a page that handles no page key. */
+/** The `own_page_key` of `dk_focus_add_cells` for a page that uses no page key. */
 enum {
     DK_FOCUS_NO_PAGE_KEY =
         DK_FOCUS_PAGE_KEYS, /**< `own_page_key` of `dk_focus_add_cells` for a page that handles no page key */
 };
 
-/** The state of one view's focus chain. Caller-owned, opaque: initialise with `dk_focus_init`, then only through the verbs. It is the Rust `Focus` (`DK_FOCUS_WORDS` words, declared in
-    sdk/decl/ui.toml and checked against the 32-bit layout by a `const` assert in packages/dkcontrols/src/focus.rs) and the view it was given: 540 bytes on ColdFire. */
+/** The focus state of one view. Your module provides the memory. Initialise it with `dk_focus_init`, then change it only with the `dk_focus_*` functions. It is 540 bytes on the ColdFire. */
 typedef struct dk_focus {
     uint16_t
         size; /**< written by `dk_focus_init`: the bytes of this struct the glue uses (the Rust state; `dk_focus_init` refuses a struct smaller than that, so it is no more than `sizeof (dk_focus)`) */

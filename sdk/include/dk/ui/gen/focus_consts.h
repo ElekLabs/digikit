@@ -3,7 +3,8 @@
 #ifndef DK_GEN_FOCUS_CONSTS_H
 #define DK_GEN_FOCUS_CONSTS_H
 
-/** The 32-bit words of the state that `dk_focus` holds: four components and one text field. A host build defines a larger number first. */
+/** The 32-bit words of the state that `dk_focus` holds: four components and one text field. A
+    build for the host computer can define a larger number before this header. */
 #ifndef DK_FOCUS_WORDS
 #define DK_FOCUS_WORDS 133
 #endif
@@ -14,9 +15,23 @@ enum {
     DK_FOCUS_VERSION = 1,
     /** The number of parameter page keys. */
     DK_FOCUS_PAGE_KEYS = 6,
-    /** The value for no component and no cell. A call that the runtime refuses returns it. */
+    /** The value for no component and no cell. `dk_focus_add_cells`, `dk_focus_add_list` and
+        `dk_focus_peeked_cell` return it when the runtime refuses the call.
+        `dk_focus_peeked_cell` also returns it when no cell shows its value. Other calls use
+        other values (<dk/ui/controls/focus.h>). */
     DK_FOCUS_NONE = -1,
-    /** The stock stepped feel over a plain integer. Use it for an on/off cell, a choice or a small number. The other feels are the `DK_ROW_*` roles of <dk/page/gen/page_consts.h>, whose values are module words (the knob unit times 256). The stepped feel is the on/off row of the device's feel table. A step takes 6 counts, or 4 units for 6 counts while the knob is pushed. A knob at rest ignores its first counts, and a step locks the knob for up to 16 counts. Since runtime 0.20.8. */
+    /** `arg0` of DK_FOCUS_CELLS_PAGE_KEY: show the next page. */
+    DK_FOCUS_KEY_NEXT_PAGE = 1,
+    /** `arg0` of DK_FOCUS_CELLS_PAGE_KEY: the user holds the page key and a peek starts. */
+    DK_FOCUS_KEY_PEEK_START = 2,
+    /** `arg0` of DK_FOCUS_CELLS_PAGE_KEY: the user released the page key and the peek ends. */
+    DK_FOCUS_KEY_PEEK_END = 3,
+    /** The stock stepped feel over a plain integer. Use it for an on/off cell, a choice or a
+        small number. The other feels are the `DK_ROW_*` roles of <dk/page/gen/page_consts.h>,
+        whose values are module words (the knob unit times 256). It behaves like the stock on/off
+        parameters. A step takes 6 encoder counts. While the user pushes the knob, 6 counts give
+        4 units. A knob at rest ignores its first counts. After a step, the knob can ignore up to
+        16 counts. Since runtime 0.20.8. */
     DK_FEEL_STEPPED = 0x103,
 };
 
@@ -32,15 +47,18 @@ typedef enum dk_component_kind {
     DK_COMPONENT_SCROLL = 4,
 } dk_component_kind;
 
-/** The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`. */
+/** The action that a component reports, in `dk_route.action`. The values are in `arg0` and
+    `arg1`. */
 typedef enum dk_focus_action {
     /** No action. */
     DK_FOCUS_NO_ACTION = 0,
-    /** Cells: a knob changed a value. `arg0` is the cell and `arg1` is the new value. The module writes the value, or keeps the old one. */
+    /** Cells: a knob changed a value. `arg0` is the cell and `arg1` is the new value. The module
+        writes the value, or keeps the old one. */
     DK_FOCUS_CELLS_CHANGED = 1,
     /** Cells: the page of cells changed. */
     DK_FOCUS_CELLS_PAGE_CHANGED = 2,
-    /** Cells: the page's own parameter page key. `arg0` is 1 for the next page, 2 for the start of a peek and 3 for its end. */
+    /** Cells: the parameter page key of this page. `arg0` is DK_FOCUS_KEY_NEXT_PAGE,
+        DK_FOCUS_KEY_PEEK_START or DK_FOCUS_KEY_PEEK_END. */
     DK_FOCUS_CELLS_PAGE_KEY = 3,
     /** Cells: the component took the event and nothing changed. */
     DK_FOCUS_CELLS_CONSUMED = 4,
@@ -52,13 +70,14 @@ typedef enum dk_focus_action {
     DK_FOCUS_LIST_BACK = 7,
     /** List: the list took the key and nothing changed, for example at the end of the list. */
     DK_FOCUS_LIST_CONSUMED = 8,
-    /** List: the first press of LEFT or RIGHT on a row. `arg0` is below 0 for LEFT and above 0 for RIGHT. Open a panel on the row. */
+    /** List: the first press of LEFT or RIGHT on a row. `arg0` is below 0 for LEFT and above 0
+        for RIGHT. Open a panel on the row. */
     DK_FOCUS_LIST_ADJUSTED = 9,
     /** Panel: the cursor moved to another row. Draw to show it. */
     DK_FOCUS_PANEL_MOVED = 10,
     /** Panel: YES or the level push on a row. `arg0` is the row. */
     DK_FOCUS_PANEL_PICKED = 11,
-    /** Panel: NO, or the arrow back to the list. Give the focus back to the list. */
+    /** Panel: NO, or the arrow key that points to the list. Give the focus back to the list. */
     DK_FOCUS_PANEL_LEAVE = 12,
     /** Panel: the panel took the key and nothing changed. */
     DK_FOCUS_PANEL_CONSUMED = 13,

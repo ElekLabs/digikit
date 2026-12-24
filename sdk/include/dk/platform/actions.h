@@ -40,13 +40,13 @@ _Static_assert(DK_ACTION_VALUE == DK_ACTION_KIND_VALUE, "action kind value");
     @param arg the `arg` of the action
     @param index 0 for a single key, or the number of the key in its key group */
 typedef void dk_action_trigger_fn(void *arg, uint32_t index);
-/** Sets the value of a value action.
+/** The callback of a value action. No service calls it yet.
     @param arg the `arg` of the action
     @param index 0
-    @param value the new value, from `min` to `max` */
+    @param value the new value */
 typedef void dk_action_value_fn(void *arg, uint32_t index, int32_t value);
 
-/** One action that a module offers: what a key binding can trigger or set. */
+/** One action of a module: a trigger or a value. */
 typedef struct dk_action_def {
     uint32_t size;             /* sizeof(dk_action_def) */
     const char *id;            /* the action's name */
