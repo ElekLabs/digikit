@@ -141,3 +141,16 @@ fn an_entry_that_a_variant_leaves_out_may_be_unused_on_a_host() {
     let text = render(&hooks, &[]).unwrap();
     assert_eq!(text.matches("allow(dead_code)").count(), 0, "{text}");
 }
+
+#[test]
+fn feature_objects_that_take_every_hook_share_one_table_without_cfg() {
+    let hooks = [on("a.site", "e", &["dt2", "dn2"])];
+    let t = table(
+        &hooks,
+        &[built(&["dt2"], &["dt2"]), built(&["dn2"], &["dn2"])],
+    )
+    .unwrap();
+    assert_eq!(t.variants.len(), 1);
+    assert!(t.variants[0].features.is_empty());
+    assert_eq!(names(&t.variants[0]), ["a.site"]);
+}

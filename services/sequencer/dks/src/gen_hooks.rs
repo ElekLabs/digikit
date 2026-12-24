@@ -4,18 +4,15 @@
 extern "C" {
     pub fn isr_build_trig_call();
 }
-#[allow(dead_code)]
 #[cfg(not(target_arch = "m68k"))]
 pub extern "C" fn isr_build_trig_call() {}
 #[cfg(target_arch = "m68k")]
 extern "C" {
     pub fn grid_trig_led();
 }
-#[allow(dead_code)]
 #[cfg(not(target_arch = "m68k"))]
 pub extern "C" fn grid_trig_led() {}
 /// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
-#[cfg(feature = "dt2")]
 #[inline(always)]
 pub fn hook_words() -> [(u32, *const u8); 2] {
     [
@@ -28,40 +25,4 @@ pub fn hook_words() -> [(u32, *const u8); 2] {
             grid_trig_led as *const () as *const u8,
         ),
     ]
-}
-/// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
-#[cfg(feature = "dn2")]
-#[inline(always)]
-pub fn hook_words() -> [(u32, *const u8); 2] {
-    [
-        (
-            dkrt_svc_rt::name_hash("cf.sequencer.hook.isr_build_trig_call"),
-            isr_build_trig_call as *const () as *const u8,
-        ),
-        (
-            dkrt_svc_rt::name_hash("cf.sequencer.hook.grid_trig_led"),
-            grid_trig_led as *const () as *const u8,
-        ),
-    ]
-}
-/// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
-#[cfg(feature = "st")]
-#[inline(always)]
-pub fn hook_words() -> [(u32, *const u8); 2] {
-    [
-        (
-            dkrt_svc_rt::name_hash("cf.sequencer.hook.isr_build_trig_call"),
-            isr_build_trig_call as *const () as *const u8,
-        ),
-        (
-            dkrt_svc_rt::name_hash("cf.sequencer.hook.grid_trig_led"),
-            grid_trig_led as *const () as *const u8,
-        ),
-    ]
-}
-/// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
-#[cfg(not(any(feature = "dt2", feature = "dn2", feature = "st")))]
-#[inline(always)]
-pub fn hook_words() -> [(u32, *const u8); 0] {
-    []
 }

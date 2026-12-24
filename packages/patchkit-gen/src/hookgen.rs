@@ -73,7 +73,7 @@ pub struct Variant {
 
 /// The table of `hooks` for the objects of the manifest. A crate built into several objects with other cargo features, each for its own devices, gets one `hook_words()` per
 /// such object, with the hooks that are for one of its devices, and one for the rest, with the hooks that are for a device that no such object takes. A hook with no `devices`
-/// is in every variant. A `when` filter is refused.
+/// is in every variant. When every object is feature-built and takes every hook, the file holds one table with no `cfg`. A `when` filter is refused.
 pub fn table(hooks: &[ServiceHook], objects: &[ObjectRef]) -> Result<Table> {
     let mut entries: Vec<String> = vec![];
     for h in hooks {
@@ -115,10 +115,21 @@ pub fn table(hooks: &[ServiceHook], objects: &[ObjectRef]) -> Result<Table> {
             words: words(&|h| h.devices.is_empty() || h.devices.iter().any(|d| devices.contains(d))),
         });
     }
-    variants.push(Variant {
-        features: vec![],
-        words: words(&|h| h.devices.is_empty() || h.devices.iter().any(|d| !taken.contains(&d))),
-    });
+    // when every object is feature-built and takes every hook, one table with no `cfg` serves them all
+    if !variants.is_empty()
+        && objects.iter().all(|o| !o.features.is_empty())
+        && variants.iter().all(|v| v.words.len() == hooks.len())
+    {
+        variants.truncate(1);
+        variants[0].features.clear();
+    } else {
+        variants.push(Variant {
+            features: vec![],
+            words: words(&|h| {
+                h.devices.is_empty() || h.devices.iter().any(|d| !taken.contains(&d))
+            }),
+        });
+    }
     Ok(Table { entries, variants })
 }
 
