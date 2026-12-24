@@ -218,6 +218,10 @@ Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4
 - One spelling of the frame scale (C in `frame_window.c`, Rust in `packages/dkcontrols`). The focus crate's tests link C to Rust, so one spelling is possible.
 - Mantra's new feel code lands with a raised `since`.
 
+**Decision (Em, 2026-12-24).** A module whose file is not on the card is not shown in the list, and APPLY drops it, as today: ABOUT names it as a problem when the boot could not load it. APPLY drops a path only when a complete scan shows that the file is gone. What the scan could not see (a read error, more files than the scan holds, a path too long for a row) is always kept.
+
+**The nine files of the split:** text builder, result words, module names, messages (Say), store and selection glue, page facts, module settings, INFO facts, apply flow.
+
 ## 5. A/B and wrapper retirement
 
 Same content and the same key script on the emulator, stock MODULES list against ours, both shown in `ui-demo`. LOOK: pixel diff plus geometry (row y, text x, panel edges); the expected differences are deliberate (tall block, filter bar, scrolling names). BEHAVIOUR: action and selection traces for YES toggle, RIGHT panel, NO with pending, refusals.
