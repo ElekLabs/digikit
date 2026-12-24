@@ -6,7 +6,7 @@ use crate::error::*;
 use crate::firmware::Firmware;
 use crate::module::Library;
 use crate::port::Registry;
-use crate::record::{self, Record};
+use crate::record::Record;
 use crate::syx;
 use dt2_firmware_loader as loader;
 use serde::Serialize;
@@ -27,83 +27,15 @@ pub struct Report {
     pub checks: Vec<String>,
 }
 
-/// The segment chain behind the loader the reset hook calls: `(dest, payload, bss)` each (fill records are skipped), empty when the
-/// MAIN OS is not hooked. The chain must end exactly at the end of the image.
-pub fn read_segments(main: &[u8], base: u64) -> Result<Vec<(u64, Vec<u8>, u64)>> {
-    const HOOK: u64 = 0x4000_053e;
-    let at = |a: u64, n: usize| -> Result<&[u8]> {
-        let o = a.checked_sub(base).map(|o| o as usize);
-        match o {
-            Some(o) if o + n <= main.len() => Ok(&main[o..o + n]),
-            _ => Err(err!("MAIN OS address {a:#x} is outside the image")),
-        }
-    };
-    let be = |b: &[u8]| u32::from_be_bytes(b.try_into().unwrap()) as u64;
-    let h = at(HOOK, 8)?;
-    if h[..2] != [0x4e, 0xb9] || h[6..] != [0x4e, 0x71] {
-        return Ok(vec![]);
-    }
-    let loader = be(&h[2..6]);
-    let l = at(loader, 6)?;
-    if l[..2] != [0x41, 0xf9] {
-        return Err(err!(
-            "the reset hook calls {loader:#x}, which is not a patchkit loader"
-        ));
-    }
-    let mut p = be(&l[2..6]);
-    let mut out = vec![];
-    loop {
-        let len = be(at(p, 4)?);
-        p += 4;
-        if len == u64::from(crate::boot_fill::END_MARK) {
-            break;
-        }
-        if len == u64::from(crate::boot_fill::FILL_MARK) {
-            p += 12; // a fill record builds rows from a segment's own bytes: it adds no segment
-            continue;
-        }
-        let dest = be(at(p, 4)?);
-        let bss = be(at(p + 4, 4)?);
-        p += 8;
-        let payload = at(p, len as usize)?.to_vec();
-        p += len;
-        out.push((dest, payload, bss));
-    }
-    if p != base + main.len() as u64 {
-        return Err(err!(
-            "the segment chain ends at {p:#x}, not at the image end {:#x}",
-            base + main.len() as u64
-        ));
-    }
-    Ok(out)
-}
+/// The segment chain behind the loader the reset hook calls (see [`dkpatchrecord::chain::read_segments`]).
+pub use dkpatchrecord::chain::read_segments;
 
 /// The `DKPR` record of an image: the first expansion segment of MAIN, or a non-fill block of the DSP
 /// stream (which wins when both exist).
 pub(crate) fn find_record(fw: &Firmware) -> Result<Option<Record>> {
-    let mut record = None;
-    if let Some(main) = fw.main() {
-        let segs = read_segments(&main.data, main.dest as u64)?;
-        if let Some((_, payload, _)) = segs.first()
-            && payload.starts_with(record::MAGIC)
-        {
-            record = Some(Record::decode(payload)?);
-        }
-    }
-    if let Some(dsp) = fw.dsp() {
-        let stream = Stream::parse(dsp.data.clone())?;
-        for b in &stream.blocks {
-            if !b.fill()
-                && b.count >= 4
-                && &stream.blob[b.payload_offset..b.payload_offset + 4] == record::MAGIC
-            {
-                record = Some(Record::decode(
-                    &stream.blob[b.payload_offset..b.payload_offset + b.count as usize],
-                )?);
-            }
-        }
-    }
-    Ok(record)
+    let main = fw.main().map(|m| (m.data.as_slice(), m.dest as u64));
+    let dsp = fw.dsp().map(|d| d.data.as_slice());
+    Ok(dkpatchrecord::find(main, dsp)?)
 }
 
 /// The `DKPR` patch record of a patched image (its stock base and modules), or `None` for an image
