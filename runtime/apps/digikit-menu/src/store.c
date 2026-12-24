@@ -178,9 +178,11 @@ void scan_store(void)
         dkrt_poll_add((uintptr_t)count_poll); /* a full table leaves the total unknown */
 }
 
-int store_cut(void)
+uint32_t store_listing(void)
 {
-    return STORE == 1 && g_total != DKM_UNKNOWN && g_total > NENT;
+    if (g_total == DKM_UNKNOWN)
+        return DKM_LIST_UNKNOWN;
+    return g_total > NENT ? DKM_LIST_CUT : DKM_LIST_WHOLE;
 }
 
 /* The runtime judges which of the entries fit next to the `ticked` ones. A refused plan (more pools than the ledger holds) leaves no verdict of an earlier call: every row is

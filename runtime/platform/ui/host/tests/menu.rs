@@ -1190,7 +1190,7 @@ fn a_full_store_is_counted_from_the_ui_poll_and_the_bar_then_says_it() {
         fk_count_steps(3);
     }
     open_modules();
-    assert!(!drew("NOT ALL SHOWN"), "not counted yet");
+    assert!(drew("MAY NOT SHOW ALL"), "not counted yet");
     for _ in 0..2 {
         unsafe { fk_count_poll() };
         assert_eq!(unsafe { fk_count_on() }, 1);
@@ -1198,4 +1198,19 @@ fn a_full_store_is_counted_from_the_ui_poll_and_the_bar_then_says_it() {
     unsafe { fk_count_poll() };
     assert_eq!(unsafe { fk_count_on() }, 0, "the poll ends with the count");
     assert!(drew("NOT ALL SHOWN"), "the bar at the foot");
+}
+
+/// An unknown total is not a whole list: ABOUT says nothing is missing on the basis of it.
+#[test]
+fn about_names_no_missing_module_while_the_total_is_unknown() {
+    let _g = digikit();
+    add("modules/a.dkm", OK, 20, 0, 0);
+    let gone = CString::new("gone.dkm").unwrap();
+    unsafe {
+        fk_boot_rename(0, gone.as_ptr());
+        fk_boot_count(1);
+        fk_count_steps(5);
+    }
+    let rows = about();
+    assert!(!rows.iter().any(|s| s.starts_with("GONE.DKM")), "{rows:?}");
 }

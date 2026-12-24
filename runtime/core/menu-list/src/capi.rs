@@ -16,6 +16,7 @@ mod tests;
 pub mod listing_code {
     pub const WHOLE: u32 = 0;
     pub const CUT: u32 = 1;
+    pub const UNKNOWN: u32 = 2;
 }
 
 /// What the bar says in safe mode.
@@ -546,6 +547,8 @@ macro_rules! export_c_api {
         pub unsafe extern "C" fn dkm_browser_set_listing(b: *mut $crate::Browser, listing: u32) {
             (*b).set_listing(if listing == $crate::capi::listing_code::CUT {
                 $crate::Listing::Cut
+            } else if listing == $crate::capi::listing_code::UNKNOWN {
+                $crate::Listing::Unknown
             } else {
                 $crate::Listing::Whole
             })

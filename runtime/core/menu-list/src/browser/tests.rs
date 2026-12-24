@@ -558,6 +558,8 @@ fn the_bar_says_that_not_all_modules_are_shown_beside_the_other_texts() {
         let n = b.bar_text(&mut out);
         core::str::from_utf8(&out[..n]).unwrap().to_string()
     };
+    b.set_listing(Listing::Unknown);
+    assert_eq!(bar(&b), "MAY NOT SHOW ALL");
     b.set_listing(Listing::Cut);
     assert_eq!(bar(&b), "NOT ALL SHOWN");
     b.set_notice("SAFE MODE: NOT LOADED");
