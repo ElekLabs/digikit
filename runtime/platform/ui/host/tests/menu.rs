@@ -12,8 +12,8 @@ extern "C" {
     fn fk_selection_get_result(r: c_int);
     fn fk_boot_safe();
     fn bf_system_close();
-    fn bf_draw();
-    fn bf_drew(text: *const c_char) -> c_int;
+    fn fk_about_rows() -> c_int;
+    fn fk_about_row(i: c_int) -> *const c_char;
     fn fk_loaded(path: *const c_char, name: *const c_char);
     fn fk_loaded_menu(path: *const c_char, name: *const c_char);
     fn fk_settings_runs() -> c_int;
@@ -113,27 +113,31 @@ fn open_digikit() {
     assert_eq!(unsafe { fk_open_digikit() }, 0);
 }
 
-/// Opens MODULES from the menu (from the main menu when it is open already).
+/// Opens MODULES from the DIGIKIT root (opened first when it is not).
 fn open_modules() {
-    if depth() == 0 {
+    if open_views() == 0 {
         open_digikit();
     }
-    press_yes(MODULES);
+    pick_root(MODULES);
     assert!(view_open(), "the browser view");
+}
+
+/// The rows ABOUT keeps, opened from the root and closed again.
+fn about() -> Vec<String> {
+    if open_views() == 0 {
+        open_digikit();
+    }
+    pick_root(0);
+    let rows = (0..unsafe { fk_about_rows() })
+        .map(|i| cstr(unsafe { fk_about_row(i) }))
+        .collect();
+    leave();
+    rows
 }
 
 /// NO at the list: closes the view, or asks.
 fn leave() {
     assert!(tap_key(keys::NO), "NO is the view's");
-}
-
-/// Whether the frame the view draws holds `text`.
-fn drew(text: &str) -> bool {
-    let t = CString::new(text).unwrap();
-    unsafe {
-        bf_draw();
-        bf_drew(t.as_ptr()) == 1
-    }
 }
 
 /// Three modules: a tool, an effect (loaded) and a machine too big for the arena.
@@ -147,29 +151,29 @@ fn store_of_three() {
 fn digikit_menu_rows() {
     let _g = digikit();
     open_digikit();
-    assert_eq!(title(), "DIGIKIT");
-    assert_eq!(render(), ["ABOUT", "HEALTH", "MEMORY", "MODULES"]);
+    assert_eq!(top_view(), "digikit");
+    for word in ["DIGIKIT", "ABOUT", "HEALTH", "MEMORY", "MODULES"] {
+        assert!(drew(word), "{word}");
+    }
+    assert!(!drew("SAFE"));
+    leave();
+    assert_eq!(open_views(), 0, "NO leaves DIGIKIT");
 }
 
-/// The MEMORY page over the fake CAPACITY pools (`menu_fake.c`): the rows are `mem_row` / `fill_mem` of menu.c, written out by hand. The CPU pool is a percent of its limit with a bar of
-/// 8 cells; the heap (no limit) and the staging buffer (no label) have no row; the DSP area is over its limit and reads 100% with a full bar; a count pool shows used/limit; an internal
-/// table shows its count and the free arena (512 K in the fake) with dots for the bar.
+/// The MEMORY page over the fake CAPACITY pools (`menu_fake.c`): the heap (no limit) and the staging buffer (no label) have no row; the DSP area is over its limit and reads 100%.
 #[test]
 fn memory_page_rows_follow_the_capacity_pools() {
     let _g = digikit();
     open_digikit();
-    press_yes(MEMORY);
-    assert_eq!(title(), "MEMORY");
-    assert_eq!(
-        render(),
-        [
-            "CPU  ||...... 25%",
-            "DSP  |||||||| 100%",
-            "MACH |||..... 3/8",
-            "MODS ........ 12",
-            "FREE ........ 512 K",
-        ]
-    );
+    pick_root(MEMORY);
+    assert_eq!(top_view(), "gauges");
+    for word in [
+        "MEMORY", "CPU", "25%", "DSP", "100%", "MACH", "3/8", "MODS", "12", "FREE", "512 K",
+    ] {
+        assert!(drew(word), "{word}");
+    }
+    leave();
+    assert_eq!(top_view(), "digikit");
 }
 
 #[test]
@@ -212,7 +216,8 @@ fn safe_mode_says_so_at_the_foot_and_the_saved_modules_read_not_loaded() {
     select("modules/tool.dkm");
     unsafe { fk_boot_safe() };
     open_digikit();
-    press_yes(MODULES + 1); // below the SAFE row
+    dismiss_message(); // the safe-mode notice
+    pick_root(MODULES + 1); // below the SAFE row
     assert!(view_open());
     assert_eq!(view_rows(), ["  GAIN-FX||FX", "  TOOL|NOT LOADED|TOOL"]);
     assert!(drew("SAFE MODE"), "the bar at the foot");
@@ -386,7 +391,7 @@ fn a_loaded_module_with_a_menu_gets_settings_in_the_right_panel() {
     press_no();
     choose("TOOL", "SETTINGS...");
     assert_eq!(unsafe { fk_settings_runs() }, 2);
-    assert_eq!(depth(), 2); // DIGIKIT and the settings, over the view
+    assert_eq!(depth(), 1); // the settings, over the view
     assert!(view_open(), "the view stays under the page");
 }
 
@@ -402,9 +407,9 @@ fn a_module_settings_page_has_the_full_name_as_its_title() {
     assert_eq!(title(), "A-LONG-MODULE-NAME-HERE");
     assert_eq!(render(), ["HELD 0", "RELEASE"]);
     assert!(is_wide());
-    // the DIGIKIT menu keeps its own page
+    // leaving it is back on the view below
     press_no();
-    assert!(!is_wide());
+    assert_eq!((depth(), top_view().as_str()), (0, "modules"));
 }
 
 #[test]
@@ -449,7 +454,7 @@ fn no_without_changes_just_closes() {
     open_modules();
     leave();
     assert!(!view_open());
-    assert_eq!((depth(), title().as_str()), (1, "DIGIKIT"));
+    assert_eq!(top_view(), "digikit");
     assert!(dialog().is_none());
     // a mark that was set and unset again is no change
     open_modules();
@@ -664,7 +669,7 @@ fn leaving_safe_mode_restarts_directly() {
     unsafe { fk_boot_safe() };
     open_digikit();
     dismiss_message(); // the safe-mode notice
-    press_yes(MODULES + 1); // the SAFE row comes first
+    pick_root(MODULES + 1); // the SAFE row comes first
     leave();
     let (_, title, text, _) = dialog().unwrap();
     assert_eq!(
@@ -747,21 +752,14 @@ fn the_settings_menu_is_built_once_per_module_whatever_the_applies_do_to_the_mod
 }
 
 #[test]
-fn about_names_each_boot_index_as_the_runtime_holds_it() {
+fn about_names_the_boot_modules_that_have_no_file() {
     let _g = digikit();
     add("modules/a.dkm", OK | LOADED, 20, 0, 0);
     select("modules/a.dkm");
     unsafe { fk_boot_count(1) };
-    let rows = || {
-        open_digikit();
-        press_yes(0);
-        let r = render();
-        press_no();
-        press_no();
-        r
-    };
-    assert!(rows().iter().any(|s| s == "A.DKM"), "{:?}", rows());
-    // a was unloaded and c loaded into its index; d took a new one
+    let rows = about();
+    assert!(!rows.iter().any(|s| s.starts_with("A.DKM")), "{rows:?}");
+    // two boot names with no file in the store: MODULES cannot list them
     let (c, d) = (
         CString::new("c.dkm").unwrap(),
         CString::new("d.dkm").unwrap(),
@@ -771,12 +769,12 @@ fn about_names_each_boot_index_as_the_runtime_holds_it() {
         fk_boot_rename(1, d.as_ptr());
         fk_boot_count(2);
     }
-    let r = rows();
+    let rows = about();
     assert!(
-        r.iter().any(|s| s == "C.DKM") && r.iter().any(|s| s == "D.DKM"),
-        "{r:?}"
+        rows.iter().any(|s| s.starts_with("C.DKM - "))
+            && rows.iter().any(|s| s.starts_with("D.DKM - ")),
+        "{rows:?}"
     );
-    assert!(!r.iter().any(|s| s == "A.DKM"), "{r:?}");
 }
 
 #[test]
@@ -808,7 +806,7 @@ fn a_refused_restart_leaving_safe_mode_shows_the_reason() {
     unsafe { fk_restart_result(-43) };
     open_digikit();
     dismiss_message(); // the safe-mode notice
-    press_yes(MODULES + 1);
+    pick_root(MODULES + 1);
     leave();
     answer_confirm(true);
     assert_eq!(dialog().unwrap().2, "CARD BUSY");
@@ -1000,19 +998,20 @@ fn applying_releases_an_open_settings_page_before_the_jobs() {
     poll_until_idle();
 }
 
-/// The BOOT lines of ABOUT (moved from the device test of a module that needs a missing core module): a selected module that the boot could not load for a missing module is
-/// listed with the name of that module, and the other BOOT lines count it as not loaded.
+/// The BOOT line of ABOUT and the missing module on INFO: a selected module that the boot could not load for a missing module (moved from the device test of a module that needs a missing core
+/// module).
 #[test]
-fn the_about_page_names_the_missing_module_of_a_failed_boot_load() {
+fn a_failed_boot_load_counts_on_about_and_names_the_missing_module_on_info() {
     let _g = digikit();
     add("modules/usb-fast.dkm", OK, 20, 0, 0);
     select("modules/usb-fast.dkm");
     let n = CString::new("usb-bulk").unwrap();
     unsafe { fk_boot_needs(0, n.as_ptr()) };
-    open_digikit();
-    press_yes(0);
-    let rows = render();
-    assert!(rows.contains(&"- NEEDS USB-BULK".to_string()), "{rows:?}");
+    let rows = about();
     assert!(rows.contains(&"BOOT: 0 OF 1 OK".to_string()), "{rows:?}");
-    assert!(!rows.iter().any(|r| r.contains("NO IMPORT")), "{rows:?}");
+    open_modules();
+    choose("USB-FAST", "INFO");
+    let info = info_rows();
+    assert!(info.contains(&"NEEDS USB-BULK".to_string()), "{info:?}");
+    assert!(!info.iter().any(|r| r.starts_with("RESULT")), "{info:?}");
 }

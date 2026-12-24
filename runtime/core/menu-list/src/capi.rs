@@ -8,6 +8,7 @@ use core::mem::size_of;
 use dkcontrols::{Chord, ChordSink};
 
 pub mod apply;
+pub mod pages;
 #[cfg(test)]
 mod tests;
 
@@ -101,6 +102,9 @@ pub struct CInfo {
     pub has_version: u8,
     /// 0 fits, 1 does not fit (`reason`), 2 not compatible.
     pub fit: u8,
+    pub traced: u8,
+    /// What the boot said of the module, empty or null for none.
+    pub result: *const u8,
 }
 
 /// The NUL ended text at `p` (at most 64 bytes read), or empty for null or text that is not UTF-8.
@@ -124,6 +128,8 @@ impl CInfo {
             dsp: cstr(self.dsp),
             cpu: cstr(self.cpu),
             needs: cstr(self.needs),
+            result: cstr(self.result),
+            traced: self.traced != 0,
             fit: if self.fit == 1 {
                 Fit::Wont(cstr(self.reason))
             } else if self.fit == 2 {
@@ -171,6 +177,11 @@ impl ChordSink for ViewChords {
         // SAFETY: the view is the one the browser was connected to; the list is static
         unsafe { (self.push)(self.view, at, chords.len() as u32, u32::from(modal)) };
     }
+}
+
+/// The chords sink of a view that is no browser.
+pub fn view_chords_of(view: *mut u8, push: SetChords) -> ViewChords {
+    ViewChords { view, push }
 }
 
 /// Connects the browser to `view`: its chords go there from now on, and the focused component's are pushed now.
@@ -632,6 +643,97 @@ macro_rules! export_c_api {
         #[no_mangle]
         pub unsafe extern "C" fn dkm_browser_empty_result(b: *const $crate::Browser) -> u32 {
             (*b).is_empty_result() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_about_rows(
+            facts: *const $crate::capi::pages::CAbout,
+            out: *mut $crate::AboutPage,
+        ) {
+            $crate::capi::pages::about_rows(facts, out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_about_line(
+            page: *const $crate::AboutPage,
+            i: u32,
+            out: *mut u8,
+        ) -> u32 {
+            $crate::capi::pages::about_line(page, i, out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_health_rows(
+            h: *const dkrt_sdk::DkrtHealth,
+            out: *mut $crate::GaugeRow,
+            cap: u32,
+        ) -> u32 {
+            $crate::capi::pages::health_rows(h, out, cap)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_memory_rows(
+            pools: *const dkrt_sdk::DkrtPool,
+            count: u32,
+            arena_free: u32,
+            out: *mut $crate::GaugeRow,
+            cap: u32,
+        ) -> u32 {
+            $crate::capi::pages::memory_rows(pools, count, arena_free, out, cap)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_root_rows(
+            safe: *const u8,
+            out: *mut $crate::RowText<24>,
+        ) -> u32 {
+            $crate::capi::pages::root_rows(safe, out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_root_action(safe: *const u8, row: u32) -> u32 {
+            $crate::capi::pages::root_action(safe, row)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_open(kind: u32) -> *mut $crate::Page {
+            $crate::capi::pages::page_open($alloc, kind)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_close(p: *mut $crate::Page) {
+            if !p.is_null() {
+                $free(p.cast())
+            }
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_connect(p: *mut $crate::Page, view: *mut u8) {
+            let mut sink = $crate::capi::view_chords_of(view, $set_chords);
+            $crate::capi::pages::page_connect(p, view, &mut sink)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_set_rows(p: *mut $crate::Page, rows: u32, fit: u32) {
+            (*p).set_rows(rows as usize, fit as usize)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_cursor(p: *const $crate::Page) -> u32 {
+            (*p).cursor() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_top(p: *const $crate::Page) -> u32 {
+            (*p).top() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_input(
+            p: *mut $crate::Page,
+            now: u32,
+            kind: u32,
+            control: u32,
+            flags: u32,
+            delta: i32,
+            coarse: u32,
+            row: *mut u32,
+        ) -> u32 {
+            let event = $crate::capi::RawEvent {
+                kind,
+                control,
+                flags,
+                delta,
+                coarse,
+            };
+            $crate::capi::pages::page_input(p, now, event, row)
         }
         /// The index of the entry on visible row `row`, or -1 past the last row.
         #[no_mangle]

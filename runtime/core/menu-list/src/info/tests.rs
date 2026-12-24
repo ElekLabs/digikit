@@ -15,6 +15,8 @@ fn facts() -> InfoFacts<'static> {
         cpu: "CPU 1%",
         needs: "",
         fit: Fit::Fits,
+        result: "",
+        traced: false,
     }
 }
 
@@ -71,6 +73,17 @@ fn needs_is_a_row_only_when_the_module_has_some() {
     f.needs = "DK-OSC";
     let p = page(&fx(), &f);
     assert_eq!(value(&p, "NEEDS").unwrap(), "DK-OSC");
+    // the two rows a boot adds are not there
+    assert_eq!(p.len(), MAX_ROWS - 2);
+}
+
+#[test]
+fn the_boot_result_and_a_trace_build_follow_the_status() {
+    let mut f = facts();
+    (f.needs, f.result, f.traced) = ("DK-OSC", "REFUSED FULL CPU", true);
+    let p = page(&fx(), &f);
+    assert_eq!(value(&p, "RESULT").unwrap(), "REFUSED FULL CPU");
+    assert_eq!(value(&p, "TRACE").unwrap(), "YES");
     assert_eq!(p.len(), MAX_ROWS);
 }
 

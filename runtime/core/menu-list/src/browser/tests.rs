@@ -367,6 +367,8 @@ fn facts() -> InfoFacts<'static> {
         cpu: "CPU 1%",
         needs: "DK-OSC",
         fit: Fit::Fits,
+        result: "",
+        traced: false,
     }
 }
 

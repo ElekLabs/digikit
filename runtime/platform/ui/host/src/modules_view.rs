@@ -5,6 +5,10 @@ use std::ffi::{c_char, c_int, CStr};
 
 extern "C" {
     fn bf_is_open() -> c_int;
+    fn bf_views() -> c_int;
+    fn bf_top() -> *const c_char;
+    fn bf_draw();
+    fn bf_drew(text: *const c_char) -> c_int;
     fn bf_key(key: u32, pressed: c_int) -> c_int;
     fn fk_rows() -> c_int;
     fn fk_row(i: c_int) -> *const c_char;
@@ -38,6 +42,37 @@ fn text(p: *const c_char) -> String {
 
 pub fn view_open() -> bool {
     unsafe { bf_is_open() == 1 }
+}
+
+/// The views open: DIGIKIT's root and what stands over it.
+pub fn open_views() -> usize {
+    unsafe { bf_views() as usize }
+}
+
+/// The id of the top view, empty when none is open.
+pub fn top_view() -> String {
+    text(unsafe { bf_top() })
+}
+
+/// Whether the frame the top view draws holds `text`.
+pub fn drew(word: &str) -> bool {
+    let t = std::ffi::CString::new(word).expect("no NUL");
+    unsafe {
+        bf_draw();
+        bf_drew(t.as_ptr()) == 1
+    }
+}
+
+/// YES on row `row` of the DIGIKIT root, from wherever its cursor is.
+pub fn pick_root(row: usize) {
+    assert_eq!(top_view(), "digikit", "the DIGIKIT root is on top");
+    for _ in 0..5 {
+        tap_key(keys::UP);
+    }
+    for _ in 0..row {
+        tap_key(keys::DOWN);
+    }
+    tap_key(keys::YES);
 }
 
 /// A key pressed and released; returns whether the view used the press.

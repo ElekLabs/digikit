@@ -72,10 +72,10 @@ fn written() -> Vec<String> {
 
 /// Opens MODULES: the browser view, over the menu.
 fn open_modules() {
-    if depth() == 0 {
+    if open_views() == 0 {
         assert_eq!(unsafe { fk_open_digikit() }, 0);
     }
-    press_yes(MODULES);
+    pick_root(MODULES);
     assert!(view_open(), "the browser view");
 }
 
@@ -180,11 +180,12 @@ fn the_hook_adds_one_settings_row_and_a_safe_boot_adds_a_page_row() {
     assert_eq!(unsafe { fk_stock_rows() }, 0);
     assert_eq!(unsafe { fk_open_digikit() }, 0);
     assert_eq!(unsafe { fk_stock_rows() }, 1, "one row in the stock menu");
-    let normal = render().len();
+    assert!(!drew("SAFE: "));
     unsafe { fk_reset() };
     unsafe { fk_boot_safe() };
     assert_eq!(unsafe { fk_open_digikit() }, 0);
-    assert_eq!(render().len(), normal + 1, "safe mode adds its row");
+    dismiss_message();
+    assert!(drew("SAFE: "), "safe mode adds its row");
 }
 
 /// The health and status figures are read from the table when their pages are opened, not before.
@@ -197,18 +198,18 @@ fn the_health_and_about_pages_read_the_table_when_opened() {
         (unsafe { fk_health_calls() }, unsafe { fk_status_calls() }),
         (0, 0)
     );
-    press_yes(HEALTH);
+    pick_root(HEALTH);
     assert!(
         unsafe { fk_health_calls() } > 0,
         "the health page asks dkrt_health"
     );
-    press_no();
+    tap_key(keys::NO);
     assert_eq!(
         unsafe { fk_status_calls() },
         0,
         "the status is not read for another page"
     );
-    press_yes(ABOUT);
+    pick_root(ABOUT);
     assert!(
         unsafe { fk_status_calls() } > 0,
         "the about page asks dkrt_status"

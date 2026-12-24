@@ -1,0 +1,182 @@
+//! The C boundary of the menu's pages (`runtime/apps/digikit-menu/src/dkm_pages.h` declares it): the rows of ABOUT, HEALTH, MEMORY and the root, and the [`Page`] behind their views.
+
+use super::RawEvent;
+use crate::about::{self, AboutFacts, AboutPage, Unlisted};
+use crate::gauge::GaugeRow;
+use crate::page::{Page, PageAnswer, PageKind};
+use crate::root::{self, ROWS as ROOT_ROWS};
+use crate::{health, memory, RowText};
+use dkcontrols::ChordSink;
+use dkrt_sdk::{DkrtDiag, DkrtHealth, DkrtPool};
+
+#[cfg(test)]
+mod tests;
+
+/// `DKM_PAGE_*` of the header: what an event did.
+pub mod page_result {
+    pub const UNHANDLED: u32 = 0;
+    pub const CONSUMED: u32 = 1;
+    pub const PICKED: u32 = 2;
+    pub const BACK: u32 = 3;
+}
+
+/// What the menu knows for ABOUT (`dkm_about` of the header).
+#[repr(C)]
+pub struct CAbout {
+    pub version: *const u8,
+    /// Why safe mode is on, null when it is not.
+    pub safe: *const u8,
+    pub diag: *const DkrtDiag,
+    pub unlisted: *const Unlisted,
+    pub unlisted_count: u32,
+    pub runtime: u32,
+    pub boot_loaded: u32,
+    pub boot_count: u32,
+    pub modules_loaded: u32,
+    pub free: u32,
+    pub selection_error: u32,
+}
+
+/// The NUL ended text at `p`, empty for null or for text that is not UTF-8.
+unsafe fn text<'a>(p: *const u8) -> &'a str {
+    if p.is_null() {
+        return "";
+    }
+    let mut n = 0;
+    while *p.add(n) != 0 {
+        n += 1;
+    }
+    core::str::from_utf8(core::slice::from_raw_parts(p, n)).unwrap_or("")
+}
+
+/// `dkm_about_rows`.
+///
+/// # Safety
+/// `facts` and `out` are live; the texts are NUL ended; `unlisted` points at `unlisted_count` records.
+pub unsafe fn about_rows(facts: *const CAbout, out: *mut AboutPage) {
+    let f = &*facts;
+    let unlisted = if f.unlisted.is_null() {
+        &[]
+    } else {
+        core::slice::from_raw_parts(f.unlisted, f.unlisted_count as usize)
+    };
+    about::rows(
+        &AboutFacts {
+            version: text(f.version),
+            runtime: f.runtime,
+            boot_loaded: f.boot_loaded,
+            boot_count: f.boot_count,
+            modules_loaded: f.modules_loaded,
+            free: f.free,
+            safe: text(f.safe),
+            selection_error: f.selection_error != 0,
+            diag: &*f.diag,
+            unlisted,
+        },
+        &mut *out,
+    );
+}
+
+/// `dkm_about_line`: line `i` of the page into `out`; 0 past the last.
+///
+/// # Safety
+/// `page` is live; `out` holds a problem's bytes.
+pub unsafe fn about_line(page: *const AboutPage, i: u32, out: *mut u8) -> u32 {
+    let out = &mut *out.cast::<RowText<{ about::PROBLEM_BYTES }>>();
+    u32::from((*page).line(i as usize, out))
+}
+
+/// `dkm_health_rows`.
+///
+/// # Safety
+/// `h` is live; `out` holds `cap` rows.
+pub unsafe fn health_rows(h: *const DkrtHealth, out: *mut GaugeRow, cap: u32) -> u32 {
+    health::rows(&*h, core::slice::from_raw_parts_mut(out, cap as usize)) as u32
+}
+
+/// `dkm_memory_rows`.
+///
+/// # Safety
+/// `pools` holds `count` pools and `out` `cap` rows.
+pub unsafe fn memory_rows(
+    pools: *const DkrtPool,
+    count: u32,
+    arena_free: u32,
+    out: *mut GaugeRow,
+    cap: u32,
+) -> u32 {
+    memory::rows(
+        core::slice::from_raw_parts(pools, count as usize),
+        arena_free,
+        core::slice::from_raw_parts_mut(out, cap as usize),
+    ) as u32
+}
+
+/// `dkm_root_rows`.
+///
+/// # Safety
+/// `safe` is null or NUL ended; `out` holds `DKM_ROOT_ROWS` rows.
+pub unsafe fn root_rows(safe: *const u8, out: *mut RowText<{ root::TEXT_BYTES }>) -> u32 {
+    root::rows(text(safe), &mut *out.cast::<[_; ROOT_ROWS]>()) as u32
+}
+
+/// `dkm_root_action`.
+///
+/// # Safety
+/// `safe` is null or NUL ended.
+pub unsafe fn root_action(safe: *const u8, row: u32) -> u32 {
+    root::action(text(safe), row as usize) as u32
+}
+
+/// `dkm_page_open`: a page in a block of `alloc`, or null. `kind` 0 is a menu, else a scroll page.
+///
+/// # Safety
+/// `alloc` gives blocks aligned for a `Page`, or null.
+pub unsafe fn page_open(alloc: unsafe fn(u32) -> *mut u8, kind: u32) -> *mut Page {
+    let slot = alloc(core::mem::size_of::<Page>() as u32).cast::<Page>();
+    if !slot.is_null() {
+        let kind = if kind == PageKind::Menu as u32 {
+            PageKind::Menu
+        } else {
+            PageKind::Scroll
+        };
+        slot.write(Page::new(kind));
+    }
+    slot
+}
+
+/// `dkm_page_input`: a `dk_input_event` to the page; the row of a pick into `row`.
+///
+/// # Safety
+/// `page` is live and `row` valid for a write.
+pub unsafe fn page_input(page: *mut Page, now: u32, event: RawEvent, row: *mut u32) -> u32 {
+    let Some(event) = dkcontrols::control_event(
+        event.kind,
+        event.control,
+        event.flags,
+        event.delta,
+        event.coarse != 0,
+    ) else {
+        return page_result::UNHANDLED;
+    };
+    let answer = (*page).input(now, &event);
+    // compares, not a `match`: see [`super`]
+    if answer == PageAnswer::Unhandled {
+        page_result::UNHANDLED
+    } else if answer == PageAnswer::Back {
+        page_result::BACK
+    } else if let PageAnswer::Picked(n) = answer {
+        *row = n as u32;
+        page_result::PICKED
+    } else {
+        page_result::CONSUMED
+    }
+}
+
+/// `dkm_page_connect`.
+///
+/// # Safety
+/// `page` is live.
+pub unsafe fn page_connect(page: *mut Page, view: *mut u8, sink: &mut dyn ChordSink) {
+    (*page).connect(view, sink);
+}

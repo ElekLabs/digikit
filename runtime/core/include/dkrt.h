@@ -221,10 +221,6 @@
 #define DKRT_HOST_MENU_ABOUT 11
 /* DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT. */
 #define DKRT_HOST_MENU_ABOUT_N 12
-/* DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes). */
-#define DKRT_HOST_MENU_MEM 15
-/* DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM. */
-#define DKRT_HOST_MENU_MEM_N 16
 /* The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows. */
 #define DKRT_HOST_MENU_TICK 17
 /* What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order. */
@@ -237,8 +233,6 @@
 #define DKRT_HOST_MENU_POLLS 27
 /* DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read. */
 #define DKRT_HOST_MENU_HEALTH 28
-/* DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4). */
-#define DKRT_HOST_MENU_HEALTH_MENU 29
 /* DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them). */
 #define DKRT_HOST_DSP_RANGES 30
 #define DKRT_HOST_COUNT 31

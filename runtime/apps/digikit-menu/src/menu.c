@@ -1,6 +1,6 @@
 /* core/digikit-menu: SETTINGS > DIGIKIT, written in C on <dk/platform/ui.h> (core/ui draws it with the firmware's own views).
  *
- * DIGIKIT is a menu: ABOUT, HEALTH and MEMORY (text pages), and MODULES, the browser view (browser_view.h): one row per .dkm file of the store. The check mark of a row means "loaded"; it
+ * DIGIKIT is a view (pages_view.h): the logo and the rows ABOUT, HEALTH, MEMORY and MODULES, in safe mode with the reason above them. ABOUT, HEALTH and MEMORY are views of their own; MODULES is the browser view (browser_view.h): one row per .dkm file of the store. The check mark of a row means "loaded"; it
  * starts from the saved selection. RIGHT opens the side panel (LOAD or UNLOAD, SETTINGS... for a loaded module that has a menu function, INFO). The check mark is the only on/off of a module.
  * Nothing is saved until NO leaves the list with changes pending and APPLY n CHANGES? is answered with YES. The change then runs live: the selection is saved, the unloads are queued and then the
  * loads (dkrt_live, one job at a time; the module of the running job reads LOADING or UNLOADING), and the store is scanned again after each job. A job the runtime refuses or that fails ends the
@@ -21,6 +21,7 @@
 #include "dkrt.h"
 #include "browser_view.h"
 #include "dkm_apply.h"
+#include "pages_view.h"
 
 #define MAX_ENT DKRT_SCAN_MAX
 
@@ -31,13 +32,9 @@ uint32_t STORE;
 uint32_t NENT;
 /* 1 when the file's header says this runtime or device cannot load it. */
 uint8_t NOK[MAX_ENT];
-/* Rows of the MEMORY page: one for each pool that has a menu label (the core pools and the pools of the loaded services). The ledger holds at most DKRT_POOL_MAX pools, so every pool has a row. */
-#define MEM_ROWS DKRT_POOL_MAX
 /* Diagnostic previews (first 23 bytes of each label) and row counts. */
 uint8_t DK_ABOUT[24][24];
 uint32_t DK_ABOUT_N;
-uint8_t DK_MEM[MEM_ROWS][24];
-uint32_t DK_MEM_N;
 uint8_t DK_LINES[12][24];
 /* The last dialog the menu opened: title, text and how many were opened. */
 uint8_t DK_POPUP[48];
@@ -46,8 +43,6 @@ uint32_t DK_POPUPS;
 /* The sector reads of the last scan (the cost of opening MODULES). */
 uint32_t DK_NEEDS_READS;
 DkrtHealth DK_HEALTH;
-/* The HEALTH page's menu (a core/ui object: its Menu view is the pointer at +4); the health proof reads the view's own flags. */
-dk_ui_menu *DK_HEALTH_MENU;
 uint32_t DK_REDRAWS;
 uint32_t DK_POLLS;
 
@@ -59,9 +54,9 @@ static DkrtBootInfo g_boot;
 static int8_t g_sel_of
     [MAX_ENT]; /* the boot index the runtime holds the row's file name at (dkrt_boot_name; the boot's results and needs are by that index), -1: none */
 static int32_t g_selection_error;
-static uint32_t g_safe_shown, g_seen, g_last, g_calls;
-static dk_ui_menu *g_main, *g_about, *g_mem;
-static dk_ui *g_ui; /* core/ui's handle (dk_ui_core_handle), set at the first open */
+static uint32_t g_safe_shown, g_last, g_calls;
+static uint8_t g_health_open; /* the gauge page open is HEALTH, which refreshes */
+static dk_ui *g_ui;           /* core/ui's handle (dk_ui_core_handle), set at the first open */
 
 /* The settings menu of each loaded module that has a menu function, by the module's index in dkrt_module order. Each is built the first
    time the user opens it and kept. The page holds no row of the module once it is left (the module's menu function runs only while the page is open), so this menu keeps no pointer into the module's code then, and while it is open it holds the module (g_set_hold: dkrt_menu_built, then dkrt_menu_release), so the runtime does not unload or reload the module under its rows;
@@ -607,433 +602,141 @@ static int wont(int i)
     return g_fit.rows[i].wont != 0;
 }
 
-/* ---- the DIGIKIT menu ------------------------------------------------------------------------------------------------ */
+/* ---- ABOUT, HEALTH and MEMORY ---------------------------------------------------------------------------------------- */
 
-static void safe_notice(void *ctx, int32_t arg)
+static void safe_notice(void)
 {
-    (void)ctx;
-    (void)arg;
     txt t;
     t_init(&t);
     safe_reason(&t, g_boot.reason);
     say("SAFE MODE", t.b, 0);
 }
 
-static void open_health(void *ctx, int32_t arg);
-static void open_modules(void *ctx, int32_t arg);
-
-static void fill_main(dk_ui_menu *m, void *ctx)
+/* Why safe mode is on, or NULL. */
+static const char *safe_why(void)
 {
-    (void)ctx;
-    if (g_boot.safe != 0) {
-        txt t;
-        t_init(&t);
-        t_s(&t, "SAFE: ");
-        safe_reason(&t, g_boot.reason);
-        dk_ui_menu_add_action(m, t.b, safe_notice, 0, 0);
-    }
-    dk_ui_menu_add_submenu(m, "ABOUT", g_about);
-    dk_ui_menu_add_action(m, "HEALTH", open_health, 0, 0);
-    dk_ui_menu_add_submenu(m, "MEMORY", g_mem);
-    dk_ui_menu_add_action(m, "MODULES", open_modules, 0, 0);
-}
-
-/* ---- ABOUT ----------------------------------------------------------------------------------------------------------- */
-
-/* Is the file that holds the boot name nm a build with --trace? */
-static int traced_name(const uint8_t *nm)
-{
-    for (uint32_t i = 0; i < NENT; i++)
-        if (leaf_is(g_ent[i].path, nm))
-            return (g_ent[i].flags & DKRT_SCAN_TRACE) != 0;
-    return 0;
-}
-
-static void arow(dk_ui_menu *m, const char *s)
-{
-    if (DK_ABOUT_N < 24)
-        keep(DK_ABOUT[DK_ABOUT_N++], s);
-    dk_ui_menu_add_text(m, s);
-}
-
-static void fill_about(dk_ui_menu *m, void *ctx)
-{
-    (void)ctx;
-    DK_ABOUT_N = 0;
-    /* the per-module TRACE tag reads the scan of the store: scan once when MODULES has not (a later scan of MODULES resets its ticks, so not again here) */
-    if (STORE == 0)
-        scan_store();
-    arow(m, "DIGIKIT 0.1.0");
-    DkrtStatus st;
-    dkrt_status(&st);
-    read_boot();
-    txt t;
+    static txt t;
+    if (g_boot.safe == 0)
+        return 0;
     t_init(&t);
-    t_s(&t, "RUNTIME ");
-    t_num(&t, st.runtime >> 16);
-    t_c(&t, '.');
-    t_num(&t, st.runtime >> 8 & 255);
-    t_c(&t, '.');
-    t_num(&t, st.runtime & 255);
-    arow(m, t.b);
-    DkrtDiag d;
-    dkrt_diag(&d);
-    /* a card the runtime does not write: why, and what that switches off */
-    if (d.card_state == DKRT_CARD_FOREIGN || d.card_state == DKRT_CARD_UNREADABLE) {
-        arow(m, "CARD READ-ONLY");
-        t_init(&t);
-        if (d.card_state == DKRT_CARD_FOREIGN) {
-            t_s(&t, "NOT OURS AT ");
-            t_num(&t, d.card_first_nonblank);
-        } else {
-            t_s(&t, "CARD UNREADABLE");
-        }
-        arow(m, t.b);
-        arow(m, "NO BOOT COUNTER");
-    }
-    if (d.dsp_stopped != 0) {
-        arow(m, "DSP STOPPED");
-        if (d.dsp_crumb != 0) {
-            /* the DSP's last breadcrumb: the step, the voice and the machine type (finding 48) */
-            static const char *const step[8] = {"?",    "ENTER", "FOUND", "STOCK",
-                                                "CALL", "RET",   "COPY",  "DONE"};
-            uint32_t s = d.dsp_crumb & 0xff;
-            t_init(&t);
-            t_s(&t, "LAST: ");
-            t_s(&t, s < 8 ? step[s] : "?");
-            t_s(&t, " V");
-            t_num(&t, (d.dsp_crumb >> 8) & 0xff);
-            t_s(&t, " T");
-            t_num(&t, d.dsp_crumb >> 16);
-            arow(m, t.b);
-        }
-    }
-    /* the last fault (a CPU crash or a DSP stop), kept on the card: FAULT: CPU CRASH or FAULT: DSP STOP, IN <module>, PC or the DSP site and step */
-    for (uint32_t k = 0; k < d.fault_rows && k < DKRT_FAULT_ROWS; k++)
-        arow(m, (const char *)d.fault_text[k]);
-    if (g_boot.safe != 0) {
-        t_init(&t);
-        t_s(&t, "SAFE: ");
-        safe_reason(&t, g_boot.reason);
-        arow(m, t.b);
-    }
-    t_init(&t);
-    t_s(&t, "BOOT: ");
-    t_num(&t, g_boot.loaded);
-    t_s(&t, " OF ");
-    t_num(&t, g_boot.count);
-    t_s(&t, " OK");
-    arow(m, t.b);
-    /* each boot index with the name the runtime holds it under (dkrt_boot_name) and its result: a live load keeps the index of its file or takes a free
-       one, so a module loaded since the boot is listed and a name never meets another module's state */
-    if (dkrt_selection_count() < 0)
-        arow(m, "SELECTION READ ERROR");
+    safe_reason(&t, g_boot.reason);
+    return t.b;
+}
+
+/* The modules of this boot whose file is not in the store: MODULES cannot show them, so ABOUT does. */
+static uint32_t unlisted_modules(dkm_unlisted *out)
+{
+    uint32_t count = 0;
     uint32_t n = g_boot.count > DKRT_BOOT_ROWS ? DKRT_BOOT_ROWS : g_boot.count;
     for (uint32_t k = 0; k < n; k++) {
         uint8_t nm[BOOT_NAME_LEN];
         if (dkrt_boot_name(k, nm) != DKRT_OK || !nm[0])
             continue;
+        uint32_t i = 0;
+        while (i < NENT && !leaf_is(g_ent[i].path, nm))
+            i++;
+        if (i < NENT)
+            continue;
+        txt t;
         t_init(&t);
         name_of(nm, path_len(nm, BOOT_NAME_LEN - 1), 17, 0, &t);
-        arow(m, t.b);
+        copy_text((uint8_t *)out[count].name, sizeof out[count].name, t.b);
         t_init(&t);
         result_text(&t, g_boot.states[k], g_boot.results[k], g_boot.needs[k], g_boot.detail[k]);
-        if (traced_name(nm))
-            t_s(&t, " TRACE");
-        arow(m, t.b);
+        copy_text((uint8_t *)out[count].result, sizeof out[count].result, t.b);
+        count++;
     }
-    t_init(&t);
-    t_s(&t, "FREE ");
-    t_num(&t, st.arena_free / 1024);
-    t_s(&t, " KB");
-    arow(m, t.b);
-    arow(m, d.ram_kept != 0 ? "RAM KEPT: YES" : "RAM KEPT: NO");
+    return count;
 }
 
-/* ---- MEMORY ---------------------------------------------------------------------------------------------------------- */
-
-/* One row for every pool the runtime reports that has a menu label and a limit (a pool with no limit, the firmware heap of a device with static memory, has no row): the label
-   (4 characters), an 8-character bar (| used, . free: both are 2 pixels wide, so the bar keeps its width; # is 6 pixels and a full bar runs off the row), the figure.
-   The figure is a percent for bytes and DSP load, used/limit for counts. CPU is the module arena alone: the system package has its own block and is not in it, so
-   the row reads 0% with no modules. RAM is the firmware heap, reported only on a device whose runtime memory comes from it. The health page reads no heap figures: this row is
-   their one place. The pools without a label (the staging buffer, the selection, the store) have no row. */
-static int pool_is(const DkrtPool *e, uint32_t name)
+static void about_fill(dkm_about_page *out)
 {
-    return e->owner == DKRT_OWNER_CORE && e->name == name;
+    static dkm_unlisted unlisted[DKRT_BOOT_ROWS];
+    static DkrtDiag diag;
+    static DkrtModule mod;
+    /* the boot's modules are matched with the store's files: scan once when MODULES has not (a later scan of MODULES resets its ticks, so not again here) */
+    if (STORE == 0)
+        scan_store();
+    DkrtStatus st;
+    dkrt_status(&st);
+    read_boot();
+    dkrt_diag(&diag);
+    uint32_t loaded = 0;
+    for (uint32_t k = 0; dkrt_module(k, &mod) == DKRT_OK; k++)
+        loaded += mod.state == DKRT_MOD_LOADED;
+    const dkm_about facts = {.version = "0.1.0",
+                             .safe = safe_why(),
+                             .diag = &diag,
+                             .unlisted = unlisted,
+                             .unlisted_count = unlisted_modules(unlisted),
+                             .runtime = st.runtime,
+                             .boot_loaded = g_boot.loaded,
+                             .boot_count = g_boot.count,
+                             .modules_loaded = loaded,
+                             .free = st.arena_free,
+                             .selection_error = dkrt_selection_count() < 0};
+    dkm_about_rows(&facts, out);
+    DK_ABOUT_N = 0;
+    char line[DKM_ABOUT_PROBLEM];
+    for (uint32_t i = 0; i < 24 && dkm_about_line(out, i, line); i++) {
+        keep(DK_ABOUT[i], line);
+        DK_ABOUT_N = i + 1;
+    }
 }
 
-/* One text row of the page, kept in DK_MEM for the tests. */
-static void mem_add(dk_ui_menu *m, const txt *t)
-{
-    if (DK_MEM_N < MEM_ROWS)
-        keep(DK_MEM[DK_MEM_N++], t->b);
-    dk_ui_menu_add_text(m, t->b);
-}
-
-/* A row in the page's own style with no bar: the label (4 characters), eight dots where the bar would be, and the figure. */
-static void mem_plain(txt *t, const char *label)
-{
-    t_init(t);
-    t_s(t, label);
-    t_c(t, ' ');
-    t_s(t, "........ ");
-}
-
-/* A pool whose limit is a table of the runtime itself (limit kind INTERNAL: the module records) has no bar and no limit on the page: memory bounds it, not the table. It has
-   two rows, `MODS ........ 12` (the count) and `FREE ........ 412 K` (what is left of the arena; the CPU row has the arena's own bar). */
-static void mem_internal(dk_ui_menu *m, const DkrtPool *e, uint32_t arena_free)
+/* A gauge row as one line of text, kept for the health proof. */
+static void gauge_line(uint8_t *dst, const dkm_gauge *g)
 {
     txt t;
-    char label[5] = {0};
-    for (uint32_t k = 0; k < 4; k++)
-        label[k] = e->label[k] ? (char)e->label[k] : ' ';
-    mem_plain(&t, label);
-    t_num(&t, e->used);
-    mem_add(m, &t);
-    mem_plain(&t, "FREE");
-    t_num(&t, arena_free / 1024);
-    t_s(&t, " K");
-    mem_add(m, &t);
-}
-
-static void mem_row(dk_ui_menu *m, const DkrtPool *e, uint32_t arena_free)
-{
-    if (e->limit_kind == DKRT_LIMIT_INTERNAL) {
-        mem_internal(m, e, arena_free);
-        return;
-    }
-    uint32_t used = e->used > e->limit ? e->limit : e->used;
-    uint32_t full = used * 8 / e->limit;
-    int pct = pool_is(e, DKRT_POOL_ARENA) || pool_is(e, DKRT_POOL_DSP_AREA) ||
-              pool_is(e, DKRT_POOL_HEAP) || pool_is(e, DKRT_POOL_DSP_COST);
-    txt t;
     t_init(&t);
-    for (uint32_t k = 0; k < 4; k++)
-        t_c(&t, e->label[k] ? (char)e->label[k] : ' ');
-    t_c(&t, ' ');
-    for (uint32_t k = 0; k < 8; k++)
-        t_c(&t, k < full ? '|' : '.');
-    t_c(&t, ' ');
-    if (pct) {
-        t_num(&t, used * 100 / e->limit);
-        t_c(&t, '%');
-    } else {
-        t_num(&t, e->used);
-        t_c(&t, '/');
-        t_num(&t, e->limit);
+    t_s(&t, g->label);
+    if (g->value[0]) {
+        t_c(&t, ' ');
+        t_s(&t, g->value);
     }
-    mem_add(m, &t);
+    keep(dst, t.b);
 }
 
-static void fill_mem(dk_ui_menu *m, void *ctx)
+static uint32_t health_fill(dkm_gauge *out, uint32_t cap)
 {
-    (void)ctx;
-    DK_MEM_N = 0;
-    DkrtPool pools[POOL_PAGE];
+    dkrt_health(&DK_HEALTH);
+    const uint32_t n = dkm_health_rows(&DK_HEALTH, out, cap);
+    for (uint32_t r = 0; r < 12; r++) {
+        if (r < n)
+            gauge_line(DK_LINES[r], &out[r]);
+        else
+            keep(DK_LINES[r], "");
+    }
+    DK_REDRAWS++;
+    return n;
+}
+
+static uint32_t memory_fill(dkm_gauge *out, uint32_t cap)
+{
+    static DkrtPool pools[DKRT_POOL_MAX];
     DkrtStatus st;
     dkrt_status(&st);
     dkrt_heap_refresh(); /* a current heap sample for the RAM row (at most twice a second) */
     uint32_t at = 0;
-    for (;;) {
-        uint32_t n = dkrt_capacity(pools, at, POOL_PAGE);
+    while (at < DKRT_POOL_MAX) {
+        const uint32_t n = dkrt_capacity(pools + at, at, DKRT_POOL_MAX - at);
         if (n == 0)
             break;
-        for (uint32_t k = 0; k < n; k++)
-            if (pools[k].label[0] != 0 && pools[k].limit != 0)
-                mem_row(m, &pools[k], st.arena_free);
         at += n;
     }
+    return dkm_memory_rows(pools, at, st.arena_free, out, cap);
 }
 
-/* ---- HEALTH (finding 41) --------------------------------------------------------------------------------------------- */
-
-/* The page refreshes when this many DSP blocks passed (half a second), or every 60 UI passes without the block clock. */
+/* HEALTH refreshes when this many DSP blocks passed (half a second), or every 60 UI passes without the block clock. */
 #define H_BLOCKS 750
 
-/* n bytes as 12.3 MB (tenths) or, below a megabyte, 511 KB. */
-static void size_text(txt *t, uint32_t n)
-{
-    if (n >= 1024 * 1024) {
-        uint32_t tenth = (n / 1024 * 10) / 1024;
-        t_num(t, tenth / 10);
-        t_c(t, '.');
-        t_num(t, tenth % 10);
-        t_s(t, " MB");
-    } else {
-        t_num(t, n / 1024);
-        t_s(t, " KB");
-    }
-}
-
-/* A size in KiB as 812 KB, 12.3 MB or 21.9 GB (the store figures: a store can be 22 GiB). */
-static void size_text_kb(txt *t, uint32_t kb)
-{
-    if (kb >= 1024 * 1024) {
-        uint32_t tenth = (kb / 1024 * 10) / 1024;
-        t_num(t, tenth / 10);
-        t_c(t, '.');
-        t_num(t, tenth % 10);
-        t_s(t, " GB");
-    } else if (kb >= 1024) {
-        uint32_t tenth = (kb * 10) / 1024;
-        t_num(t, tenth / 10);
-        t_c(t, '.');
-        t_num(t, tenth % 10);
-        t_s(t, " MB");
-    } else {
-        t_num(t, kb);
-        t_s(t, " KB");
-    }
-}
-
-/* A load in tenths of a percent as 37%. */
-static void pct_text(txt *t, uint32_t x10)
-{
-    t_num(t, (x10 + 5) / 10);
-    t_c(t, '%');
-}
-
-/* The next free row of the proof array DK_LINES; the page has up to 12 rows (the two BIG rows, the largest free block, only show when it differs from the total; the page is about 16 characters wide). */
-static int g_hrows;
-
-static void hrow(dk_ui_menu *m, const txt *t)
-{
-    if (g_hrows < 12)
-        keep(DK_LINES[g_hrows++], t->b);
-    dk_ui_menu_add_text(m, t->b);
-}
-
-static void fill_health(dk_ui_menu *m, void *ctx)
-{
-    (void)ctx;
-    const DkrtHealth *h = &DK_HEALTH;
-    txt t;
-    for (int r = 0; r < 12; r++)
-        keep(DK_LINES[r], "");
-    g_hrows = 0;
-    t_init(&t);
-    /* relative to the quietest window since boot, not to the CPU's capacity */
-    t_s(&t, "CPU REL ");
-    if (h->flags & DKRT_HEALTH_CPU)
-        pct_text(&t, h->cpu_x10);
-    else
-        t_s(&t, "--");
-    hrow(m, &t);
-    /* the DSP rows: only on a device with a DSP (DKRT_HEALTH_NO_DSP is the device file's capability) */
-    if (!(h->flags & DKRT_HEALTH_NO_DSP)) {
-        t_init(&t);
-        /* the DSP block handler's share of one audio block, taking a 1 GHz DSP clock (finding 100) */
-        t_s(&t, "DSP LOAD ");
-        if (h->flags & DKRT_HEALTH_DSP)
-            pct_text(&t, h->dsp_avg_x10);
-        else
-            t_s(&t, "--");
-        hrow(m, &t);
-        t_init(&t);
-        t_s(&t, "DSP MAX ");
-        if (h->flags & DKRT_HEALTH_DSP)
-            pct_text(&t, h->dsp_max_x10);
-        else
-            t_s(&t, "--");
-        hrow(m, &t);
-    }
-    /* the firmware heap's figures are the MEMORY page's RAM row (one source); here only what is wrong with it or with the runtime's memory:
-       BAD (the heap's free lists look corrupt), DMG (a guard of the runtime's blocks broke: no module job runs until a restart) and CUT (the
-       heap walk stopped at its bound, so the RAM row's free figure is a lower bound) */
-    if (h->flags & (DKRT_HEALTH_HEAP_BAD | DKRT_HEALTH_MEMORY_DAMAGED | DKRT_HEALTH_HEAP_CUT)) {
-        t_init(&t);
-        t_s(&t, "MEM");
-        if (h->flags & DKRT_HEALTH_HEAP_BAD)
-            t_s(&t, " BAD");
-        if (h->flags & DKRT_HEALTH_MEMORY_DAMAGED)
-            t_s(&t, " DMG");
-        if (h->flags & DKRT_HEALTH_HEAP_CUT)
-            t_s(&t, " CUT");
-        hrow(m, &t);
-    }
-    t_init(&t);
-    t_s(&t, "CPU FREE ");
-    size_text(&t, h->arena_free);
-    hrow(m, &t);
-    /* arena_largest is a payload (block size minus the 16-byte block header, DK_ARENA_HDR); arena_free sums block sizes */
-    if (h->arena_largest + DK_ARENA_HDR < h->arena_free) {
-        t_init(&t);
-        t_s(&t, "CPU BIG ");
-        size_text(&t, h->arena_largest);
-        hrow(m, &t);
-    }
-    if (!(h->flags & DKRT_HEALTH_NO_DSP)) {
-        t_init(&t);
-        t_s(&t, "DSP FREE ");
-        if (h->dsp_area_total != 0)
-            size_text(&t, h->dsp_area_free);
-        else
-            t_s(&t, "--");
-        hrow(m, &t);
-        if (h->dsp_area_total != 0 && h->dsp_area_largest < h->dsp_area_free) {
-            t_init(&t);
-            t_s(&t, "DSP BIG ");
-            size_text(&t, h->dsp_area_largest);
-            hrow(m, &t);
-        }
-    }
-    /* the card: the capacity the firmware's driver reports, in GB of 10^9 bytes with one decimal (sectors * 512 / 10^8 tenths, within 0.001 %) */
-    t_init(&t);
-    t_s(&t, "CARD ");
-    if (h->card_sectors == 0xffffffffu || h->card_sectors == 0) {
-        t_s(&t, "--");
-    } else {
-        uint32_t tenths = h->card_sectors / 195312u;
-        t_num(&t, tenths / 10);
-        t_c(&t, '.');
-        t_num(&t, tenths % 10);
-        t_s(&t, " GB");
-    }
-    hrow(m, &t);
-    t_init(&t);
-    t_s(&t, "STORE USED ");
-    if (h->flags & DKRT_HEALTH_STORE)
-        size_text_kb(&t, h->store_used);
-    else
-        t_s(&t, "--");
-    hrow(m, &t);
-    t_init(&t);
-    t_s(&t, "STORE FREE ");
-    if (h->flags & DKRT_HEALTH_STORE)
-        size_text_kb(&t, h->store_free);
-    else
-        t_s(&t, "--");
-    hrow(m, &t);
-    if (!(h->flags & DKRT_HEALTH_MODULE)) {
-        t_init(&t);
-        t_s(&t, "NO HEALTH MODULE");
-        hrow(m, &t);
-    }
-}
-
-static void refresh_health(void)
-{
-    dkrt_health(&DK_HEALTH);
-    dk_ui_menu_refresh(DK_HEALTH_MENU);
-    DK_REDRAWS++;
-}
-
-/* The UI loop's per-pass call while the HEALTH page is registered: refresh about twice a second without a key press, and stop when
-   the page was closed. */
+/* The UI loop's per-pass call while HEALTH is open: refresh about twice a second without a key press, and stop when the page was closed. */
 void dk_poll(void)
 {
     DK_POLLS++;
-    if (!DK_HEALTH_MENU) {
+    if (!g_health_open || !pages_gauge_is_open()) {
+        g_health_open = 0;
         dkrt_poll_remove((uintptr_t)dk_poll);
-        return;
-    }
-    if (dk_ui_menu_is_open(DK_HEALTH_MENU)) {
-        g_seen = 1;
-    } else if (g_seen) {
-        dkrt_poll_remove((uintptr_t)dk_poll);
-        g_seen = 0;
-        return;
-    } else {
         return;
     }
     uint32_t b = dkrt_blocks();
@@ -1046,20 +749,32 @@ void dk_poll(void)
             return;
         g_calls = 0;
     }
-    refresh_health();
+    pages_gauge_refresh();
 }
 
-static void open_health(void *ctx, int32_t arg)
+static void page_refused(const char *title)
 {
-    (void)ctx;
-    (void)arg;
-    dkrt_health(&DK_HEALTH);
-    DK_REDRAWS++;
-    dk_ui_menu_open(DK_HEALTH_MENU);
-    g_seen = 0;
+    say(title, "NOT ENOUGH MEMORY", 0);
+}
+
+static void open_health(void)
+{
+    g_health_open = 1;
     g_last = 0;
     g_calls = 0;
+    if (!pages_gauge_open(g_ui, "HEALTH", health_fill)) {
+        g_health_open = 0;
+        page_refused("HEALTH");
+        return;
+    }
     dkrt_poll_add((uintptr_t)dk_poll);
+}
+
+static void open_memory(void)
+{
+    g_health_open = 0;
+    if (!pages_gauge_open(g_ui, "MEMORY", memory_fill))
+        page_refused("MEMORY");
 }
 
 /* ---- MODULES --------------------------------------------------------------------------------------------------------- */
@@ -1265,6 +980,8 @@ typedef struct info_facts {
     uint32_t version;
     uint8_t has_version;
     uint8_t fit; /* the `fit` of dkm_info: 0 fits, 1 does not (reason), 2 not compatible */
+    uint8_t traced;
+    txt result;
 } info_facts;
 
 static void info_gather(int i, info_facts *f)
@@ -1315,8 +1032,17 @@ static void info_gather(int i, info_facts *f)
         f->fit = 0;
     }
     t_init(&f->needs);
-    if (row_needs(i))
+    const int k = g_sel_of[i];
+    t_init(&f->result);
+    if (row_needs(i)) {
         t_needs(&f->needs, row_needs(i));
+    } else if (k >= 0 && (uint32_t)k < DKRT_BOOT_ROWS && (uint32_t)k < g_boot.count) {
+        txt said;
+        t_init(&said);
+        result_text(&said, g_boot.states[k], g_boot.results[k], g_boot.needs[k], g_boot.detail[k]);
+        t_s(&f->result, said.b[0] == '-' && said.b[1] == ' ' ? said.b + 2 : said.b);
+    }
+    f->traced = (e->flags & DKRT_SCAN_TRACE) != 0;
     refit();
 }
 
@@ -1374,6 +1100,8 @@ static void browser_info(void *ctx, uint32_t i, dkm_info *out)
     out->version = f.version;
     out->has_version = f.has_version;
     out->fit = f.fit;
+    out->traced = f.traced;
+    out->result = f.result.b;
 }
 
 static void browser_settings(void *ctx, uint32_t i)
@@ -1612,10 +1340,8 @@ static int browser_back(void *ctx)
     return 1;
 }
 
-static void open_modules(void *ctx, int32_t arg)
+static void open_modules(void)
 {
-    (void)ctx;
-    (void)arg;
     read_boot();
     scan_store();
     refit();
@@ -1639,32 +1365,36 @@ static void open_modules(void *ctx, int32_t arg)
 
 /* ---- the SETTINGS row ------------------------------------------------------------------------------------------------ */
 
-static const dk_ui_menu_desc main_desc = {
-    .name = "DigikitMenu", .title = "DIGIKIT", .fill = fill_main};
-static const dk_ui_menu_desc about_desc = {
-    .name = "DigikitAboutMenu", .title = "ABOUT", .flags = DK_UI_TEXT_PAGE, .fill = fill_about};
-static const dk_ui_menu_desc health_desc = {
-    .name = "DigikitHealthMenu", .title = "HEALTH", .flags = DK_UI_TEXT_PAGE, .fill = fill_health};
-static const dk_ui_menu_desc mem_desc = {
-    .name = "DigikitMemoryMenu", .title = "MEMORY", .flags = DK_UI_TEXT_PAGE, .fill = fill_mem};
+static void root_picked(uint32_t action)
+{
+    if (action == DKM_ROOT_SAFE) {
+        safe_notice();
+    } else if (action == DKM_ROOT_ABOUT) {
+        if (!pages_about_open(g_ui, about_fill))
+            page_refused("ABOUT");
+    } else if (action == DKM_ROOT_HEALTH) {
+        open_health();
+    } else if (action == DKM_ROOT_MEMORY) {
+        open_memory();
+    } else {
+        open_modules();
+    }
+}
+
 static void open_main(void *ctx, int32_t arg)
 {
     (void)ctx;
     (void)arg;
     read_boot();
-    if (!g_main) {
-        g_ui = dk_ui_core_handle();
-        g_about = dk_ui_menu_new(g_ui, &about_desc);
-        DK_HEALTH_MENU = dk_ui_menu_new(g_ui, &health_desc);
-        g_mem = dk_ui_menu_new(g_ui, &mem_desc);
-        g_main = dk_ui_menu_new(g_ui, &main_desc);
-    }
-    if (!g_main)
+    g_ui = dk_ui_core_handle();
+    const pages_root root = {safe_why, root_picked};
+    if (!pages_root_open(g_ui, &root)) {
+        page_refused("DIGIKIT");
         return;
-    dk_ui_menu_open(g_main);
+    }
     if (g_boot.safe != 0 && !g_safe_shown) {
         g_safe_shown = 1;
-        safe_notice(0, 0);
+        safe_notice();
     }
 }
 

@@ -7,8 +7,8 @@ use crate::ModuleEntry;
 pub const VALUE_MAX: usize = 48;
 /// The longest label of a row, in bytes (`VERSION`).
 pub const LABEL_MAX: usize = 8;
-/// The most rows a page has: kind, version, author, size, DSP, CPU, needs, fit and status.
-pub const MAX_ROWS: usize = 9;
+/// The most rows a page has: kind, version, author, size, DSP, CPU, needs, fit, status, the boot's result and the trace build.
+pub const MAX_ROWS: usize = 11;
 
 /// Whether the module fits next to the checked ones, as the fit rule (`dkrt_fit`) says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +34,10 @@ pub struct InfoFacts<'a> {
     /// The services and pools the module needs, as text; empty for none, and then there is no row.
     pub needs: &'a str,
     pub fit: Fit<'a>,
+    /// What the boot said of the module (`OK`, `REFUSED FULL CPU`), empty when it was not in the boot or the needs row says it.
+    pub result: &'a str,
+    /// The file is a build with `--trace`.
+    pub traced: bool,
 }
 
 /// One row: its label is a word of the page, its value is text of up to [`VALUE_MAX`] bytes.
@@ -131,6 +135,12 @@ pub fn rows(entry: &ModuleEntry, facts: &InfoFacts, out: &mut [InfoRow; MAX_ROWS
     row("STATUS", &|w| {
         w.put(entry.status().map_or("NOT LOADED", |s| s.word()))
     });
+    if !facts.result.is_empty() {
+        row("RESULT", &|w| w.put(facts.result));
+    }
+    if facts.traced {
+        row("TRACE", &|w| w.put("YES"));
+    }
     n
 }
 

@@ -19,12 +19,53 @@ static struct {
     int texts, blits, fills;
 } rec;
 
-static struct {
-    int open, fail, opens, closed;
-    int defer,
-        closing; /* `defer`: a close waits for bf_gone, as the pool's close waits for the release of the key */
+/* The view pool: a stack. DIGIKIT's root is under ABOUT, HEALTH, MEMORY and MODULES; the counts, the refusal and the deferred close are about the view a test drives, which is any other: MODULES' browser or a chooser. */
+enum { VIEWS = 4 };
+typedef struct fake_view {
+    int open, closing;
     dk_ui_view_desc desc;
+} fake_view;
+static struct {
+    int fail, opens, closed, defer;
+    fake_view view[VIEWS];
+    int depth;
 } fv;
+
+static fake_view *top_view(void)
+{
+    return fv.depth ? &fv.view[fv.depth - 1] : 0;
+}
+
+static int is_browser_id(const char *id)
+{
+    return strcmp(id, "digikit") && strcmp(id, "about") && strcmp(id, "gauges");
+}
+
+static int is_browser(const fake_view *v)
+{
+    return v && is_browser_id(v->desc.id);
+}
+
+static fake_view *browser(void)
+{
+    for (int i = 0; i < fv.depth; i++)
+        if (is_browser(&fv.view[i]))
+            return &fv.view[i];
+    return 0;
+}
+
+/* The view leaves the screen: the views above it move down and its `closed` runs. */
+static void drop_view(fake_view *v)
+{
+    const fake_view gone = *v;
+    const int at = (int)(v - fv.view);
+    memmove(v, v + 1, (size_t)(fv.depth - at - 1) * sizeof *v);
+    fv.depth--;
+    if (is_browser(&gone))
+        fv.closed++;
+    if (gone.desc.closed)
+        gone.desc.closed(gone.desc.arg);
+}
 
 static void c_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *s)
 {
@@ -85,31 +126,40 @@ static int32_t c_height_in(const dk_canvas *self, dk_font font)
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
 {
     (void)ui;
-    if (fv.fail || fv.open)
+    const int browser_open = is_browser_id(d->id);
+    if ((browser_open && (fv.fail || browser())) || fv.depth == VIEWS)
         return 0;
-    fv.desc = *d;
-    fv.open = 1;
-    fv.opens++;
-    return (dk_ui_view *)&fv;
+    fake_view *v = &fv.view[fv.depth++];
+    v->desc = *d;
+    v->open = 1;
+    v->closing = 0;
+    if (browser_open)
+        fv.opens++;
+    return (dk_ui_view *)(uintptr_t)fv.depth;
 }
 
-void dk_ui_view_close(dk_ui_view *v)
+static fake_view *view_of(dk_ui_view *handle)
 {
-    (void)v;
-    if (!fv.open)
+    const uintptr_t at = (uintptr_t)handle;
+    return at && at <= (uintptr_t)fv.depth ? &fv.view[at - 1] : 0;
+}
+
+void dk_ui_view_close(dk_ui_view *handle)
+{
+    fake_view *v = view_of(handle);
+    if (!v)
         return;
-    if (fv.defer) {
-        fv.closing = 1;
+    if (fv.defer && is_browser(v)) {
+        v->closing = 1;
         return;
     }
-    fv.open = 0;
-    if (fv.desc.closed)
-        fv.desc.closed(fv.desc.arg);
-    fv.closed++;
+    drop_view(v);
 }
 
 void bf_reset(void)
 {
+    while (fv.depth)
+        drop_view(&fv.view[fv.depth - 1]);
     memset(&fv, 0, sizeof fv);
     memset(&rec, 0, sizeof rec);
 }
@@ -117,9 +167,19 @@ void bf_fail_open(int on)
 {
     fv.fail = on;
 }
+/* 1 while the MODULES browser view is open. */
 int bf_is_open(void)
 {
-    return fv.open;
+    return browser() != 0;
+}
+/* The views open, and the id of the top one. */
+int bf_views(void)
+{
+    return fv.depth;
+}
+const char *bf_top(void)
+{
+    return top_view() ? top_view()->desc.id : "";
 }
 int bf_opens(void)
 {
@@ -136,18 +196,16 @@ void bf_defer_close(int on)
 /* The view that a close asked for leaves the screen. */
 void bf_gone(void)
 {
-    if (!fv.closing)
-        return;
-    fv.closing = fv.open = 0;
-    if (fv.desc.closed)
-        fv.desc.closed(fv.desc.arg);
-    fv.closed++;
+    fake_view *v = browser();
+    if (v && v->closing)
+        drop_view(v);
 }
 void bf_send(uint32_t control, uint32_t flags)
 {
     dk_input_event e = {.kind = DK_INPUT_KEY, .control = control, .flags = flags};
-    if (fv.open && !fv.closing && fv.desc.input)
-        fv.desc.input(fv.desc.arg, &e);
+    fake_view *v = top_view();
+    if (v && !v->closing && v->desc.input)
+        v->desc.input(v->desc.arg, &e);
 }
 /* 1 when a draw of the last frame holds `text`. */
 int bf_drew(const char *text)
@@ -161,12 +219,9 @@ int bf_drew(const char *text)
 /* The system closes the view (the module unloads, a stack unwind): the closed callback runs, `dk_ui_view_close` is not called. */
 void bf_system_close(void)
 {
-    if (!fv.open)
-        return;
-    fv.open = 0;
-    if (fv.desc.closed)
-        fv.desc.closed(fv.desc.arg);
-    fv.closed++;
+    fake_view *v = browser();
+    if (v)
+        drop_view(v);
 }
 
 /* A frame: the recording starts again and the view draws on it. */
@@ -175,8 +230,8 @@ void bf_draw(void)
     memset(&rec, 0, sizeof rec);
     rec.canvas = (dk_canvas){VIEW_W,  VIEW_H,    c_text,     c_fill, c_invert, c_frame,
                              c_width, c_text_in, c_width_in, c_blit, c_glyph,  c_height_in};
-    if (fv.open)
-        fv.desc.draw(fv.desc.arg, &rec.canvas);
+    if (top_view())
+        top_view()->desc.draw(top_view()->desc.arg, &rec.canvas);
 }
 int bf_texts(void)
 {
@@ -198,10 +253,12 @@ int bf_blits(void)
 int bf_key(uint32_t key, int pressed)
 {
     dk_input_event e = {DK_INPUT_KEY, key, pressed ? DK_INPUT_FLAG_DOWN : DK_INPUT_FLAG_TAP, 0, 0};
-    return fv.open && fv.desc.input ? fv.desc.input(fv.desc.arg, &e) : -1;
+    fake_view *v = top_view();
+    return v && v->desc.input ? v->desc.input(v->desc.arg, &e) : -1;
 }
 int bf_turn(int32_t delta)
 {
     dk_input_event e = {DK_INPUT_ENCODER, DK_INPUT_ENCODER_LEVEL, 0, delta, 0};
-    return fv.open && fv.desc.input ? fv.desc.input(fv.desc.arg, &e) : -1;
+    fake_view *v = top_view();
+    return v && v->desc.input ? v->desc.input(v->desc.arg, &e) : -1;
 }

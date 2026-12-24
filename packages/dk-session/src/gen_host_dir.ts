@@ -20,15 +20,12 @@ export const HOST_ID = {
   MENU_POPUPS: 10,
   MENU_ABOUT: 11,
   MENU_ABOUT_N: 12,
-  MENU_MEM: 15,
-  MENU_MEM_N: 16,
   MENU_TICK: 17,
   MENU_LOADED: 24,
   MENU_LINES: 25,
   MENU_REDRAWS: 26,
   MENU_POLLS: 27,
   MENU_HEALTH: 28,
-  MENU_HEALTH_MENU: 29,
   DSP_RANGES: 30,
 } as const;
 /** Who fills each entry of the directory: the package at its entry, or the core before it starts the package. */
@@ -44,15 +41,12 @@ export const HOST_OWNER = {
   MENU_POPUPS: 'package',
   MENU_ABOUT: 'package',
   MENU_ABOUT_N: 'package',
-  MENU_MEM: 'package',
-  MENU_MEM_N: 'package',
   MENU_TICK: 'package',
   MENU_LOADED: 'package',
   MENU_LINES: 'package',
   MENU_REDRAWS: 'package',
   MENU_POLLS: 'package',
   MENU_HEALTH: 'package',
-  MENU_HEALTH_MENU: 'package',
   DSP_RANGES: 'package',
 } as const;
 /** The boot level the core reports: `DkrtBootInfo.reason` (`SAFE_*`), `DkrtBootInfo.core_cause` (`CORE_*`) and the counter thresholds of abi.toml. */

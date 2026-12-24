@@ -1,6 +1,7 @@
 //! The MODULES browser view (runtime/apps/digikit-menu/src/browser_view.c) over the real model (`dkrt-menu-list`) and the real design-system components, on a canvas that records its text
 //! (tests/c/browser_fake.c). The decisions it owns: which module the cursor is on after a key, what a YES does, what the screen says about a module, and that every way of closing gives the memory back.
 use dkui_host::driver::*;
+use dkui_host::modules_view::{open_views, pick_root};
 use dkui_host::*;
 use std::ffi::{c_char, c_int, CStr, CString};
 
@@ -64,12 +65,12 @@ fn open_digikit() {
     assert_eq!(unsafe { fk_open_digikit() }, 0);
 }
 
-/// Opens MODULES from the menu: the view.
+/// Opens MODULES from the DIGIKIT root: the view.
 fn open_modules() {
-    if depth() == 0 {
+    if open_views() == 0 {
         open_digikit();
     }
-    press_yes(MODULES);
+    pick_root(MODULES);
     assert_eq!(unsafe { bf_is_open() }, 1);
 }
 
@@ -236,18 +237,17 @@ fn a_close_by_the_system_gives_every_block_back_too() {
 }
 
 #[test]
-fn opening_twice_changes_nothing_and_a_refused_open_leaks_nothing() {
+fn a_refused_open_says_so_and_leaks_nothing() {
     let _g = session_on_modules();
     card();
     open_digikit();
     let before = unsafe { bh_live() };
     open_modules();
-    press_yes(MODULES);
     assert_eq!(unsafe { bf_opens() }, 1);
     assert_eq!(unsafe { bh_live() }, before + 3);
     tap(KEY_NO);
     unsafe { bf_fail_open(1) };
-    press_yes(MODULES);
+    pick_root(MODULES);
     assert_eq!(unsafe { bf_is_open() }, 0);
     assert_eq!(dialog().unwrap().2, "NOT ENOUGH MEMORY");
     assert_eq!(

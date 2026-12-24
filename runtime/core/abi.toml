@@ -1214,14 +1214,14 @@ owner = "removed"
 doc = "Removed with the stock MODULES list (it was DK_PANEL_N of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_MEM"
-owner = "package"
-doc = "DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes)."
+name = "REMOVED_15"
+owner = "removed"
+doc = "Removed (it was DK_MEM of the DIGIKIT menu; the MEMORY page's rows are its gauges now): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_MEM_N"
-owner = "package"
-doc = "DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM."
+name = "REMOVED_16"
+owner = "removed"
+doc = "Removed (it was DK_MEM_N of the DIGIKIT menu; the MEMORY page's rows are its gauges now): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_TICK"
@@ -1284,9 +1284,9 @@ owner = "package"
 doc = "DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read."
 
 [[host_dir]]
-name = "MENU_HEALTH_MENU"
-owner = "package"
-doc = "DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4)."
+name = "REMOVED_29"
+owner = "removed"
+doc = "Removed (it was DK_HEALTH_MENU of the DIGIKIT menu; HEALTH is a view, not a core/ui menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "DSP_RANGES"

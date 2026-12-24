@@ -22,7 +22,7 @@ uint32_t info_screen_fit(const dk_canvas *c);
 /* Draws the page on `c`, the whole screen. */
 void info_screen_draw(const dk_canvas *c, const info_screen *s);
 
-/* The rows alone, from `first`, in `area`: as many as the area holds, with the scroll bar at its right edge when the rest do not fit (also the ABOUT page's rows). */
+/* The rows alone, from `first`, in `area`: as many as the area holds, with the scroll bar at its right edge when the rest do not fit. */
 void info_rows_draw(const dk_canvas *area, const char *const *labels, const char *const *values,
                     uint32_t first, uint32_t count);
 
