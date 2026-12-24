@@ -13,8 +13,11 @@
 
 /* The state of runtime/core/src/rs/src/hash32.rs (a, b, c, n, buf). Opaque: use dk_hash32_*. */
 typedef struct dk_hash32 {
-    uint32_t a, b, c, n;
-    uint8_t buf[12];
+    uint32_t a;      /**< private: the first hash word */
+    uint32_t b;      /**< private: the second hash word */
+    uint32_t c;      /**< private: the third hash word */
+    uint32_t n;      /**< private: the number of bytes so far */
+    uint8_t buf[12]; /**< private: the bytes that the next block takes */
 } dk_hash32;
 _Static_assert(sizeof(dk_hash32) == 28, "dk_hash32 layout");
 

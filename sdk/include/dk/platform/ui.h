@@ -69,12 +69,13 @@ enum {
         4, /* a menu page with a full-width title bar and full-width rows (a list without check marks or side panel) */
 };
 
+/** The description of a menu or list on the firmware's own screens. */
 typedef struct dk_ui_menu_desc {
-    const char *name;  /* view name, for logs */
-    const char *title; /* shown in the title */
-    uint32_t flags;    /* DK_UI_* */
-    dk_ui_fill_fn *fill;
-    void *arg; /* passed to fill, panel, check and back */
+    const char *name;    /* view name, for logs */
+    const char *title;   /* shown in the title */
+    uint32_t flags;      /* DK_UI_* */
+    dk_ui_fill_fn *fill; /* adds the rows */
+    void *arg;           /* passed to fill, panel, check and back */
     /* DK_UI_LIST only. Each may be 0. */
     const char *empty; /* text shown when the list has no rows */
     void (*panel)(dk_ui_menu *panel, int32_t row,
@@ -160,6 +161,7 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
    delivered. An `input` returning 1 for a press takes the key. */
 /* DK_UI_VIEW_OVERLAY and DK_UI_VIEWS are declared in sdk/decl and generated into <dk/input/gen/input_consts.h> (included by <dk/platform/input_event.h>). */
 
+/** The description of a screen that the module draws. */
 typedef struct dk_ui_view_desc {
     uint32_t size;  /* sizeof (dk_ui_view_desc) */
     const char *id; /* the identity of the view for its module; required */
@@ -168,12 +170,22 @@ typedef struct dk_ui_view_desc {
     int32_t (*input)(void *arg,
                      const dk_input_event *event); /* 0 or a function; full screen only; 1 = used */
     void (*closed)(void *arg);                     /* 0 or a function */
-    void *arg;
-    void (*tick)(void *arg); /* 0 or a function: the page's own timer */
-    uint32_t tick_ms;        /* the period of `tick`, above 0 when there is one */
+    void *arg;                                     /* passed to every callback */
+    void (*tick)(void *arg);                       /* 0 or a function: the page's own timer */
+    uint32_t tick_ms; /* the period of `tick`, above 0 when there is one */
 } dk_ui_view_desc;
 
+/** Opens a screen that the module draws. Opening an `id` that the module has open gives that screen again. Call it from the UI task.
+    @param ui the handle from `dk_ui_open`
+    @param desc the description of the screen; the runtime copies it
+    @return the screen, or NULL when the runtime refuses the description or has no free screen; it logs this once
+    @since 0.20.0 */
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc);
+/** Closes the screen of the module with the `id` of `desc` when it is open, and opens it when it is not. Call it from the UI task.
+    @param ui the handle from `dk_ui_open`
+    @param desc the description of the screen
+    @return the new screen, or NULL when the call closed one or could not open one
+    @since 0.20.0 */
 dk_ui_view *dk_ui_view_toggle(dk_ui *ui, const dk_ui_view_desc *desc);
 
 /* ---- The chords of a page's focused control ----
@@ -230,13 +242,20 @@ int32_t dk_ui_view_set_chords(dk_ui_view *view, const dk_chord *chords, uint32_t
    `done` runs as the module. */
 #define DK_UI_TEXT_INPUT_MAX 15
 
+/** The description of the stock naming screen. */
 typedef struct dk_ui_text_input_desc {
-    const char *title, *initial;
-    uint32_t max_len;
-    void (*done)(void *arg, const char *text);
-    void *arg;
+    const char *title;                         /**< the prompt */
+    const char *initial;                       /**< the text at the start; NULL is empty */
+    uint32_t max_len;                          /**< 1 to DK_UI_TEXT_INPUT_MAX characters */
+    void (*done)(void *arg, const char *text); /**< runs on YES with the text */
+    void *arg;                                 /**< passed to `done` */
 } dk_ui_text_input_desc;
 
+/** Opens the firmware's own naming screen. NO closes it and does not call `done`. Call it from the UI task.
+    @param ui the handle from `dk_ui_open`
+    @param desc the description of the screen
+    @return 0 when shown; DK_E_CONTRACT for a wrong description; DK_E_BUSY when a text input is open; or another negative code
+    @since 0.10.5 */
 int32_t dk_ui_text_input(dk_ui *ui, const dk_ui_text_input_desc *desc);
 
 #endif

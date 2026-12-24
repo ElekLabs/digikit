@@ -21,7 +21,11 @@
 
 /* The runtime's side of DK_SPAN. */
 extern volatile uint32_t dk_span_sink;
+/** Returns the reading of the cycle counter of the runtime. Only the DK_SPAN macros call it. */
 uint32_t dk_span_clock(void);
+/** Gives one span to the span sink. Only the DK_SPAN macros call it.
+    @param owner the owner id of the measured code
+    @param cycles the clock difference over the span */
 void dk_span_emit(uint32_t owner, uint32_t cycles);
 
 #define DK_SPAN_BEGIN(owner)                                                                       \

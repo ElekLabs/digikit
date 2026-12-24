@@ -32,10 +32,10 @@ export interface DocCheck {
  * The headers whose missing docs fail the check: a path ending in `/` covers the folder, any other path is one header.
  * Every other header reports only. Add a folder here when its headers are fully documented.
  */
-export const ENFORCED_DOC_PATHS: readonly string[] = ['dk/ui/', 'dk/platform/canvas.h', 'dk/platform/sub_canvas.h'];
+export const ENFORCED_DOC_PATHS: readonly string[] = ['dk/'];
 
-/** Covered headers that are not yet documented. Remove each one when its docs land; the list ends empty. */
-export const EXEMPT_DOC_PATHS: readonly string[] = ['dk/ui/controls/focus.h', 'dk/ui/components/browser_list.h'];
+/** Covered headers that are not yet documented. Empty: keep it so. */
+export const EXEMPT_DOC_PATHS: readonly string[] = [];
 
 /** Whether a header (a path under `sdk/include`) must have no missing doc. */
 export function isDocEnforced(

@@ -43,9 +43,9 @@
 
    The read rule (a peer voice host, <dk/host/sample_store.h>): A voice that reads sample PCM from its pool table reads `ready` and `token` of its record again before every read of the PCM (once per block at least) and never reads from a base it latched in an earlier block without that check; a record that is not ready, or whose token is not the one the voice started with, ends the voice without a read. The host relies on it: it hides a cleared or replaced entry at once (ready 0, the next epoch's token) and releases or reuses the space without waiting for any voice. (shot.s on SHARC reads the record at every block.) */
 typedef struct dk_sample_pool_entry {
-    uint32_t ready; /* 0 or 1 */
-    uint32_t token;
-    uint32_t frames;
+    uint32_t ready;    /* 0 or 1 */
+    uint32_t token;    /* the identity of the loaded sample */
+    uint32_t frames;   /* the length in frames */
     uint32_t rate;     /* Hz */
     uint32_t channels; /* 1 or 2 */
     uint32_t fmt;      /* DK_SAMPLE_POOL_FMT_PCM16 */
@@ -80,7 +80,10 @@ _Static_assert(offsetof(dk_sample_pool_entry, base_r) == DK_SAMPLE_POOL_W_BASE_R
 
 /* Result of dk_sample_pool_info, 16 bytes, READY entries only. */
 typedef struct dk_sample_info {
-    uint32_t frames, rate, channels, token;
+    uint32_t frames;   /* the length in frames */
+    uint32_t rate;     /* Hz */
+    uint32_t channels; /* 1 or 2 */
+    uint32_t token;    /* the token of the entry */
 } dk_sample_info;
 _Static_assert(sizeof(dk_sample_info) == 16, "dk_sample_info layout");
 
@@ -93,7 +96,8 @@ _Static_assert(sizeof(dk_sample_info) == 16, "dk_sample_info layout");
    even while the sample stays READY/playable. No PCM scan or IO occurs.
    UI task only. */
 typedef struct dk_sample_peak {
-    int16_t min, max;
+    int16_t min; /* the lowest sample of the bin */
+    int16_t max; /* the highest sample of the bin */
 } dk_sample_peak;
 
 /* Peak window: dk_sample_pool_peaks_window(p, index, token, first, frames, columns, out, capacity) gives min/max pairs (dk_sample_peak) of

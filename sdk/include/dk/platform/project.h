@@ -30,9 +30,9 @@
 
 /* One project of the firmware's list. */
 typedef struct dk_project_entry {
-    uint8_t slot; /* 0 to 127 */
-    uint8_t flags;
-    uint8_t name_len;
+    uint8_t slot;     /* 0 to 127 */
+    uint8_t flags;    /* DK_PROJECT_* bits */
+    uint8_t name_len; /* the number of bytes of the name */
     uint8_t name[16]; /* as the firmware lists it, zero padded */
 } dk_project_entry;
 _Static_assert(sizeof(dk_project_entry) == 19, "dk_project_entry layout");
@@ -48,12 +48,12 @@ _Static_assert(offsetof(dk_project_entry, name) == 3, "dk_project_entry.name");
 
 /* One module of the project's module list. */
 typedef struct dk_project_module {
-    uint8_t id_len;
+    uint8_t id_len;                /* the number of bytes of the id */
     uint8_t id[DK_PROJECT_ID_MAX]; /* `<author>/<name>`, not NUL terminated */
     uint32_t hash;    /* the store hash of the module file at the project's last save */
     uint8_t settings; /* the settings entries the project holds for the module (at most 255) */
-    uint8_t state;
-    uint8_t pad[2];
+    uint8_t state;    /* a DK_PROJECT_MODULE_* value */
+    uint8_t pad[2];   /* padding */
 } dk_project_module;
 _Static_assert(sizeof(dk_project_module) == 40, "dk_project_module layout");
 _Static_assert(offsetof(dk_project_module, hash) == 32, "dk_project_module.hash");
@@ -61,18 +61,18 @@ _Static_assert(offsetof(dk_project_module, settings) == 36, "dk_project_module.s
 
 /* The header and the module list of one project. */
 typedef struct dk_project_summary {
-    uint8_t slot;
-    uint8_t name_len;
-    uint8_t name[16];
-    uint8_t pad[2];
+    uint8_t slot;     /* 0 to 127 */
+    uint8_t name_len; /* the number of bytes of the name */
+    uint8_t name[16]; /* as the firmware lists it, zero padded */
+    uint8_t pad[2];   /* padding */
     uint32_t stamp;   /* the stock save stamp of the file */
     uint32_t counter; /* the write counter of the file, 0 for a project with no file */
     uint8_t
         module_count; /* the entries of `modules` that are filled (at most DK_PROJECT_MODULES_MAX) */
-    uint8_t pad2;
+    uint8_t pad2;     /* padding */
     uint16_t
         module_total; /* all the modules of the project's list; dk_project_modules gives them past the first page */
-    dk_project_module modules[DK_PROJECT_MODULES_MAX];
+    dk_project_module modules[DK_PROJECT_MODULES_MAX]; /* the first modules of the project */
 } dk_project_summary;
 _Static_assert(sizeof(dk_project_summary) == 32 + 40 * DK_PROJECT_MODULES_MAX,
                "dk_project_summary layout");
@@ -86,12 +86,12 @@ _Static_assert(offsetof(dk_project_summary, modules) == 32, "dk_project_summary.
 
 /* One saved setting of a module in a project (dk_project_settings). */
 typedef struct dk_project_setting {
-    uint8_t key_len;
+    uint8_t key_len;    /* the number of bytes of the key */
     uint8_t head_len;   /* the value bytes in `head`: the value's length, at most 64 */
     uint16_t value_len; /* the full length of the value */
     uint8_t key[47];    /* the key as the module wrote it, without its `<author>/<name>/` prefix */
-    uint8_t head[DK_PROJECT_VALUE_HEAD];
-    uint8_t pad;
+    uint8_t head[DK_PROJECT_VALUE_HEAD]; /* the first bytes of the value */
+    uint8_t pad;                         /* padding */
 } dk_project_setting;
 _Static_assert(sizeof(dk_project_setting) == 116, "dk_project_setting layout");
 _Static_assert(offsetof(dk_project_setting, value_len) == 2, "dk_project_setting.value_len");

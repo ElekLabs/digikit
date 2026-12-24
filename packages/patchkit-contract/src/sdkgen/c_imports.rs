@@ -32,14 +32,21 @@ fn handles_h(sdk: &Sdk) -> Result<String> {
     let mut s = String::from(
         "#include <stdint.h>\n\n/* Opaque handles ([handle] types): the runtime or the provider module gives one out in `init`. */\n",
     );
+    let doc = |name: &str| -> Result<&String> {
+        sdk.handle
+            .docs
+            .get(name)
+            .ok_or_else(|| err!("[handle.docs]: no doc for {name}"))
+    };
     for h in &sdk.handle.types {
-        let _ = writeln!(s, "typedef struct {h} {h};");
+        let _ = writeln!(s, "/** {} */\ntypedef struct {h} {h};", doc(h)?);
     }
     s.push_str("\n/* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */\n");
     for (n, sig) in callback_types(sdk)? {
         let _ = writeln!(
             s,
-            "typedef {};",
+            "/** {} */\ntypedef {};",
+            doc(&n)?,
             c_decl(&sig.ret, &format!("dk_{n}({})", c_args(&sig)))
         );
     }

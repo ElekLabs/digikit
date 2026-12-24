@@ -315,6 +315,8 @@ struct Handle {
     contexts: Vec<String>,
     /// The callback types of the service imports, by name (`io_step_fn`): the C type is `dk_<name>`, the Rust type `<Name>`. The names end in `_fn`.
     callbacks: BTreeMap<String, String>,
+    /// The doc comment of each type and callback, by its name in `types` or `callbacks`.
+    docs: BTreeMap<String, String>,
 }
 /// The typed C view of a contract: `[machine.c]`, `[fx.c]`. Entries are `"<type> <name> // doc"`; `fns` are `"<ret> <name>(<args>) // doc"`.
 #[derive(Deserialize)]
@@ -1877,6 +1879,16 @@ fn fx_inc(sdk: &Sdk) -> String {
     s
 }
 
+/// The doc comment of an enum type of a contract's numbers.
+fn enum_doc(ty: &str) -> &'static str {
+    match ty {
+        "dk_status" => "What the `render` call of a machine returns.",
+        "dk_param_kind" => "How a machine reads the knob word of a parameter.",
+        "dk_fx_status" => "What the `process` call of an effect returns.",
+        _ => unreachable!("an enum with no doc: {ty}"),
+    }
+}
+
 /// The C header of a contract's numbers: guarded `#define` lines, then the enums, then the byte and word offsets of the fields.
 /// `enums` lists (type name, test for the names of its members); the other constants are macros. The values are the ones of the
 /// `.inc` file; a `_MAGIC` is printed in hex and `DK_LEVEL_BOUND_BITS` also as the float `DK_LEVEL_BOUND`.
@@ -1907,7 +1919,7 @@ fn c_consts(
             // <dk/core/module.h> defines DK_OK as a macro of the same value; the enumerator below takes over.
             let _ = writeln!(s, "\n#undef {}", c.name);
         }
-        let _ = writeln!(s, "\ntypedef enum {{");
+        let _ = writeln!(s, "\n/* {} */\ntypedef enum {{", enum_doc(ty));
         for c in consts.iter().filter(|c| f(&c.name)) {
             if let Some(d) = &c.doc {
                 let _ = writeln!(s, "    /* {d} */");

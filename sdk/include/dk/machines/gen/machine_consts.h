@@ -24,6 +24,7 @@
 
 #undef DK_OK
 
+/* What the `render` call of a machine returns. */
 typedef enum {
     /* Returned by render: block written, voice continues. */
     DK_OK = 0,
@@ -31,6 +32,7 @@ typedef enum {
     DK_DONE = 1,
 } dk_status;
 
+/* How a machine reads the knob word of a parameter. */
 typedef enum {
     /* Word 0 .. 0x7f00, UI 0 .. 127. */
     DK_P_PERCENT = 0,

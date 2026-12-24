@@ -19,10 +19,10 @@
 #define DK_SINK_SPAN 1u
 #define DK_SPAN_START_TICK_VERSION 0x000b03u
 
-/* One span: the producer's owner id, elapsed cycles and the raw clock reading at the start. */
+/** One measured span, which a span sink gets. */
 typedef struct dk_span {
-    uint32_t owner;
-    uint32_t cycles;
-    uint32_t start_tick;
+    uint32_t owner;      /**< the owner id of the code that the runtime measured */
+    uint32_t cycles;     /**< the clock difference over the span */
+    uint32_t start_tick; /**< the clock reading at the start. Since runtime 0.11.3 */
 } dk_span;
 #endif

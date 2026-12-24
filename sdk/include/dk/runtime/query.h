@@ -13,10 +13,11 @@
  * number, three zero bytes. 8 bytes in the module and in the runtime; the table may start on any 2-byte boundary. The type is the one
  * `imports.h` declares (a handle type); this is its only definition. */
 struct dk_workbench_query {
-    int32_t (*call)(dk_module_ctx *, const uint8_t *in, uint32_t in_len, uint8_t *out,
-                    uint32_t *out_len);
-    uint8_t method;
-    uint8_t reserved[3];
+    int32_t (*call)(
+        dk_module_ctx *, const uint8_t *in, uint32_t in_len, uint8_t *out,
+        uint32_t *out_len); /**< decodes the request, runs the handler and writes the reply */
+    uint8_t method;         /**< the position of the method in the `service`, from 1 */
+    uint8_t reserved[3];    /**< zero */
 };
 /* The ColdFire build has 32-bit pointers; a host compile of the generated code (the codec round-trip) does not. */
 #if UINTPTR_MAX == 0xffffffffu

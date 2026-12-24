@@ -40,36 +40,46 @@
 /* dk_voice_host_v1.flags */
 #define DK_VH_STEREO 0x1u /* the host can play a stereo voice */
 
+/** The request of one `install` call. */
 typedef struct dk_voice_install {
     const void *
         payload; /* the voice object as patchkit packed it for this host; opaque to the service. NULL with payload_bytes 0: the silent voice. The host copies it during the first install call; a continuation passes NULL */
-    uint32_t payload_bytes;
+    uint32_t payload_bytes;          /* the number of bytes of `payload` */
     int32_t range_min[DK_VH_RANGES]; /* the machine's [[param]] ranges, for the host's clamp */
-    int32_t range_max[DK_VH_RANGES];
+    int32_t range_max[DK_VH_RANGES]; /* the highest values, as range_min */
     uint32_t cost; /* dsp_cost_voice from the module's [uses], per voice and block */
     uint32_t
         owner; /* the consumer id (module record id) that installs the type; valid while the type is installed; 0: none (a silent or placeholder type of the service) */
 } dk_voice_install;
 
+/** The load counters of one voice type. The times are in ticks of the host's timer. Only `faults` counts while the counters are off. */
 typedef struct dk_voice_stats {
-    uint32_t calls, sum, max_call, max_block, overruns, faults;
+    uint32_t calls;     /**< the number of note_on and render calls */
+    uint32_t sum;       /**< the time of all calls */
+    uint32_t max_call;  /**< the time of the longest call */
+    uint32_t max_block; /**< the most time that one block spent on the type */
+    uint32_t overruns;  /**< the blocks above the host's time limit */
+    uint32_t faults;    /**< the number of voice faults */
 } dk_voice_stats;
 
+/** The voice table of a platform host, version 1. The rules of each call are at the top of this file. */
 typedef struct dk_voice_host_v1 {
-    uint32_t magic;        /* DK_VH_MAGIC */
-    uint16_t major, minor; /* DK_VH_MAJOR, DK_VH_MINOR */
-    uint32_t size;         /* bytes of this table */
-    uint16_t tracks;       /* tracks the host can play a digikit voice on */
-    uint16_t types_max;    /* voice types installed at once */
-    uint32_t payload_bytes_max;
-    uint32_t state_bytes_max; /* per voice */
-    uint32_t budget;          /* cost units per block the host admits (device data) */
-    uint32_t flags;           /* DK_VH_STEREO, ... */
-    void *ctx;                /* the first argument of every call */
+    uint32_t magic;             /* DK_VH_MAGIC */
+    uint16_t major, minor;      /* DK_VH_MAJOR, DK_VH_MINOR */
+    uint32_t size;              /* bytes of this table */
+    uint16_t tracks;            /* tracks the host can play a digikit voice on */
+    uint16_t types_max;         /* voice types installed at once */
+    uint32_t payload_bytes_max; /* the largest payload */
+    uint32_t state_bytes_max;   /* per voice */
+    uint32_t budget;            /* cost units per block the host admits (device data) */
+    uint32_t flags;             /* DK_VH_STEREO, ... */
+    void *ctx;                  /* the first argument of every call */
     /* type_out is in and out: non-zero on entry is the type requested (used exactly or refused), zero lets the host choose and write it. On DK_VH_LOADING a non-zero value is the type the request occupies: continue with it and a NULL payload; 0 means not accepted yet. */
     int32_t (*install)(void *ctx, const dk_voice_install *req, uint32_t *type_out);
     int32_t (*bind)(void *ctx, uint32_t track, uint32_t type); /* type 0: the stock machine */
+    /** Removes an installed type. */
     int32_t (*retire)(void *ctx, uint32_t type);
+    /** Gives the load counters of a type. */
     int32_t (*stats)(void *ctx, uint32_t type, dk_voice_stats *out);
 } dk_voice_host_v1;
 

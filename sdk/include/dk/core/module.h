@@ -44,6 +44,7 @@
 #define DK_OK 0 /* success; a failure is a negative DK_E_* code (<dk/core/status.h>) */
 #endif
 
+/** The entry points of a module. Every field can be NULL. */
 typedef struct dk_module_def {
     int32_t (*init)(
         dk_module_ctx *ctx); /* declare content, open services; DK_OK or a negative DK_E_* */

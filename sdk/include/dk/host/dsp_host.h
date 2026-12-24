@@ -32,6 +32,7 @@
 #define DK_DH_KIND_SHARC 1u
 #define DK_DH_KIND_PEER 2u
 
+/** The table that a platform host publishes for its DSP, version 1. */
 typedef struct dk_dsp_host_v1 {
     uint32_t magic;                    /* DK_DH_MAGIC, written last */
     uint16_t major, minor;             /* DK_DH_MAJOR, DK_DH_MINOR */
