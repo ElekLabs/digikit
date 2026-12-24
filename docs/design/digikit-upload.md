@@ -304,11 +304,9 @@ anchor on both ports (`dkrt.fw.*`). The runtime's upload buffer is a static 16-b
 - the +Drive round trip: after an upload in the emulator, the exporter writes the store's files back to
   `plus_drive/<device>/digikit/`, so the next card build holds them.
 
-## `dk run` (runtime 4; `tools/device/dkrun.py`)
+## `dk run` (runtime 4; `wb run`, `tools/devtools/wb_run.mjs`)
 
-One command from a module id to a running module: INFO (the runtime must be 4 or newer; its device id picks the pack target), `pk_build` and
-`patchkit pack`, PUT to `modules/<name>.dkm` unless LIST shows the same file hash, SELECT with that one path, RESTART, wait for the new boot (poll LOG
-until the old boot's RESTART event is gone and BOOT_START is there; the USB port may vanish and return, the tool connects again), print MOD_LOAD and
-MOD_DSP (MOD_LOAD result 1 is LOADING, MOD_DSP result 0 the DSP part loaded), then follow the log for `--seconds`. The selection becomes this module
-only; the other store files stay. Against the emulator the same code runs (`--emu`; the scenario `menu-dkrun-pluck` proves it: upload, SELECT, RESTART,
-the next boot loads the module and the machine plays like the patched-in pluck).
+One command from a module id to a running module: INFO (the runtime must be 4 or newer; its device id picks the pack target), `patchkit pack` into a
+folder of the run, the install of Transfer (the services first, then `modules/<kind>/<author>-<name>.dkm`), SELECT (the module and `digikit/debug`
+added to the selection, or these two with `--only`), RESTART, the boot wait of Transfer, LOADS, then the log for `--seconds`. Usage and ends:
+[DEVELOPMENT.md](../DEVELOPMENT.md#run-a-module-wb-run). The scenario `menu-dkrun-pluck`, now a device test, proves SELECT and RESTART.

@@ -555,8 +555,34 @@ mise run dk:log -- --emu card [on|off|get [--out DIR]]                   # the l
 1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.
 2. Build it: `mise run module:build -- AUTHOR/NAME [--check]` (`patchkit build`: ColdFire C, assembly and Rust, and SHARC+ with Selache as a library, all in the `patchkit` binary; an object whose sources did not change is skipped). The objects of a content module are build output in the cache `out/cache/dko/<module id>/` (not committed; `core/*` objects stay in their module); `mise run module:pack` and `dk:run` build what is stale themselves, so a module goes from source to `.dkm` in one command. `patchkit dko show FILE` prints what an object holds. `module:check` fails on a stale object.
 3. Check it with the module owner's tests: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (machine modules run the conformance suite, then the module's own tests; it prints the packed size by section per device).
-4. Run it in the emulator: `mise run dk:run -- fx/NAME --emu`. An emulator must already run (`mise run workbench` or `mise run emu:serve`). It builds, packs, uploads, selects the module, restarts the guest and follows the log.
-5. Run it on the device: `mise run dk:run -- fx/NAME --port Digitakt`. The device needs the digikit runtime (version 0.1.0 or newer for the log levels): `mise run patch`, then `mise run patch:preflight` on the image before you flash it. On Linux (WSL2 included) add `--chunk 8192`: python-rtmidi's ALSA output rejects a SysEx message larger than alsa-lib's 16 KiB buffer, and the default chunk is 32 KiB.
+4. Run it in the emulator: `mise run dk:run -- AUTHOR/NAME --emu`. An emulator must already run, not paused (`mise run workbench` or `mise run emu:serve -- --free`). See [Run a module](#run-a-module-wb-run).
+5. Run it on the device: `mise run dk:run -- AUTHOR/NAME --port Digitakt`. The device needs the digikit runtime (version 0.1.0 or newer for the log levels): `mise run patch`, then `mise run patch:preflight` on the image before you flash it. On Linux (WSL2 included) `dk:run` uploads through `dkmidi`, which is not verified there: upload with `uv run --with python-rtmidi python -m tools.device.dkupload --port NAME put FILE.dkm --chunk 8192` instead, then tick the module in SETTINGS > DIGIKIT > MODULES and restart.
+
+### Run a module (`wb run`)
+
+`mise run dk:run -- AUTHOR/NAME (--port SUB | --emu [--run-dir DIR])` (`wb run`, `tools/devtools/wb_run.mjs`):
+
+1. packs the module and `digikit/debug` for the connected device, into a folder of this run (not `out/modules`);
+2. refuses a module that will not fit an empty runtime (`--force` installs it anyway);
+3. installs both with the services they need, as `wb transfer install` does;
+4. adds them to the boot selection; `--only` makes the selection these two;
+5. restarts, waits for the boot and checks that the module loaded (`--no-restart` stops after step 4, exit 0);
+6. shows the log of the new boot for `--seconds N` (default 10, emulated seconds on the emulator; 0: none) and appends it to `--out FILE`
+   (default `out/runs/device-logs/<date>.log`).
+
+It exits 0 when the module loaded. Otherwise it says how the run ended (refused with the runtime's reason, safe mode, or no boot), what is
+on the device and how to get back, and exits 1. The log check of `wb` runs around it: an unexpected error in the log also exits 1.
+From a clean checkout with a running emulator, `mise run dk:run -- digikit/pluck --emu --seconds 5` ends with lines like these:
+
+```text
+selected modules/machine/digikit-pluck.dkm, ... (what the next boot loads)
+{"the transfer events of the restart, one line each"}
+loaded digikit/pluck
+```
+
+If a module file of the same id is on the card under another path (an older `modules/<name>.dkm`), the install moves it to the module path.
+When both paths hold different files it changes neither and names them: remove one with `mise run dk:store`. The boot selection is read from
+the last boot, so two `--no-restart` runs in a row keep only the second module of the two.
 
 **A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
 (`Cargo.toml`, `src/lib.rs`, `records.rs`, `slots.rs`, `tests/records.rs`; add `src/dsp/` when the service has DSP parts) and the service file `dks/` (`module.toml` with
@@ -651,7 +677,7 @@ cargo test --offline -p dkui-host                               # menu and UI lo
 
 The MODULES list A/B (stock list against the browser view, [plan](plans/digikit-menu.md) section 5) is `node tools/devtools/menu-ab.mjs --device dt2 --report FILE`: two `dk:dev` calls on one card, a table of pixel differences and row geometry per shot and the view stack after each step.
 
-For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([module loop](#module-loop)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
+For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([run a module](#run-a-module-wb-run)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
 
 `dk:dev` builds what changed, brings a daemon it keeps per device and request to the new objects, runs the keys from the main screen and writes the frames its `shot` steps name. How it gets there depends on what changed:
 

@@ -72,7 +72,7 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
     for (const r of refused)
       console.error(
         r.result === -87
-          ? `wb: ${r.path} was not ${sub}ed: the DSP loader holds a module it could not release. Restart the device (wb transfer restart)`
+          ? `wb: ${r.path} was not ${sub}ed: the DSP loader holds a module it could not release. Restart the device (wb transfer restart, with the same target)`
           : `wb: ${r.path} was not ${sub}ed (status ${r.result}); nothing changed`,
       );
     for (const r of failed)
@@ -86,7 +86,7 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
     for (const r of refused)
       console.error(
         r.result === -87
-          ? `wb: ${r.path} was not reloaded: the DSP loader holds a module it could not release. Restart the device (wb transfer restart)`
+          ? `wb: ${r.path} was not reloaded: the DSP loader holds a module it could not release. Restart the device (wb transfer restart, with the same target)`
           : `wb: ${r.path} was not reloaded (status ${r.result}); the old module still runs`,
       );
     for (const r of failed)

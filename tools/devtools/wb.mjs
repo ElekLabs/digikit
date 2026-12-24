@@ -905,7 +905,7 @@ if (SPANS) {
         `phases prep ${tPrep.toFixed(0)} ms put ${tPut.toFixed(0)} ms commit ${tCommit.toFixed(0)} ms verify ${tVerify.toFixed(0)} ms, ${count} files ${(count / s).toFixed(2)} files/s`,
       );
       if (at.location.apply === 'restart')
-        console.log('the device uses new samples after it restarts (wb transfer restart)');
+        console.log('the device uses new samples after it restarts (wb --port NAME transfer restart)');
     })();
   } finally {
     await bulk?.close();
