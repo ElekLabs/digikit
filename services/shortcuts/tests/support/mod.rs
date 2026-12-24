@@ -70,10 +70,10 @@ pub fn core_with_table() -> FakeCore {
 }
 
 /// The loaded modules as the runtime core answers for them (`CoreApi::actions`, `bindings`, `action`, `fire`): each module's actions with their default keys, listed in module load
-/// order (the order of the records). A load or an unload moves the revision, as the directory does.
+/// order (a module loaded anew is the newest, whatever its record). A load or an unload moves the revision, as the directory does.
 #[derive(Default)]
 pub struct Modules {
-    loaded: std::collections::BTreeMap<u8, Vec<Act>>,
+    loaded: Vec<(u8, Vec<Act>)>,
     revision: u32,
 }
 
@@ -122,14 +122,15 @@ impl Modules {
     /// The module `owner` is loaded (a new load of its record) with these actions.
     pub fn load(&mut self, core: &FakeCore, owner: u8, acts: &[Act]) {
         core.load_module(owner, b"test/module");
-        self.loaded.insert(owner, acts.to_vec());
+        self.loaded.retain(|(id, _)| *id != owner);
+        self.loaded.push((owner, acts.to_vec()));
         self.publish(core);
     }
 
     /// The module `owner` is gone.
     pub fn unload(&mut self, core: &FakeCore, owner: u8) {
         core.unload_module(owner);
-        self.loaded.remove(&owner);
+        self.loaded.retain(|(id, _)| *id != owner);
         self.publish(core);
     }
 
@@ -137,7 +138,7 @@ impl Modules {
     pub fn publish(&mut self, core: &FakeCore) {
         self.revision += 1;
         let (mut actions, mut bindings) = (vec![], vec![]);
-        for (&id, acts) in &self.loaded {
+        for &(id, ref acts) in &self.loaded {
             for a in acts {
                 let mut label = ActionRow::EMPTY.label;
                 label[..a.name.len()].copy_from_slice(a.name.as_bytes());

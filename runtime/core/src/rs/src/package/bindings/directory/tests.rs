@@ -1,8 +1,9 @@
 use super::*;
 use crate::package::bindings::fixture::*;
 use crate::package::bindings::reason::{Reason, Refusal, Table};
+use crate::package::bindings::BindingList;
 use core::cell::RefCell;
-use dkrt_abi::binding::{ActionInfo, ActionRow, TargetId};
+use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
 use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::shortcuts::{MODULE_ACTIONS, MODULE_BINDINGS};
 use dkrt_test_support::FakeCore;
@@ -78,22 +79,62 @@ fn publish_and_withdraw_move_the_revision_once_and_are_safe_to_repeat() {
     assert_eq!(d.action(target(b"mod/one", "open"), &mut info), E_NOT_FOUND);
 }
 
+/// The owners of the live modules, in the directory's order.
+fn owners(d: &Directory) -> Vec<u8> {
+    d.live().map(|(owner, _)| owner.id()).collect()
+}
+
 #[test]
-fn each_goes_over_the_live_modules_in_load_order_whatever_the_order_they_were_held() {
+fn live_modules_are_in_the_order_they_were_published_whatever_their_records() {
     let core = FakeCore::new();
     let mut d = Directory::new();
-    d.hold(2, module(&core, 2, b"c", &[action("a", "A")], &[]))
-        .unwrap();
-    d.hold(0, module(&core, 0, b"a", &[action("a", "A")], &[]))
-        .unwrap();
-    d.hold(1, module(&core, 1, b"b", &[action("a", "A")], &[]))
-        .unwrap();
+    for (rec, id) in [(0, b"a"), (1, b"b"), (2, b"c")] {
+        d.hold(rec, module(&core, rec, id, &[action("a", "A")], &[]))
+            .unwrap();
+    }
     for rec in [2, 0] {
         d.publish(rec);
     }
-    let mut seen = vec![];
-    seen.extend(d.live().map(|(owner, _)| owner.id()));
-    assert_eq!(seen, [1, 3]);
+    assert_eq!(owners(&d), [3, 1]);
+}
+
+#[test]
+fn a_module_in_a_freed_low_record_comes_after_the_ones_that_were_working() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    let one = |core: &FakeCore, rec, id: &[u8]| {
+        module(core, rec, id, &[action("go", "Go")], &[key("go", 16, 22)])
+    };
+    d.hold(0, one(&core, 0, b"a")).unwrap();
+    d.publish(0);
+    d.hold(1, one(&core, 1, b"b")).unwrap();
+    d.publish(1);
+    d.withdraw(0);
+    d.hold(0, one(&core, 0, b"c")).unwrap();
+    d.publish(0);
+    // the first binding of the list keeps keys that clash, and it is still b's
+    assert_eq!(owners(&d), [2, 1]);
+    let mut rows = [BindingRow::EMPTY; 4];
+    let n = BindingList::over(&d).rows(SourceKind::KEY, 0, &mut rows);
+    let order: Vec<u8> = rows[..n].iter().map(|r| r.owner.id()).collect();
+    assert_eq!(order, [2, 1]);
+}
+
+#[test]
+fn a_module_loaded_anew_into_its_record_takes_the_last_place() {
+    let (core, mut d) = two();
+    d.publish(0);
+    d.publish(1);
+    // a second publish of a live module moves nothing
+    d.publish(0);
+    assert_eq!(owners(&d), [1, 2]);
+    d.hold(
+        0,
+        module(&core, 0, b"mod/one", &[action("open", "Open")], &[]),
+    )
+    .unwrap();
+    d.publish(0);
+    assert_eq!(owners(&d), [2, 1]);
 }
 
 #[test]
@@ -265,15 +306,15 @@ fn listed(d: &Directory, from: usize, room: usize) -> Vec<(u8, TargetId, String)
 fn actions_are_listed_in_load_order_and_paged_the_unbound_ones_too() {
     let core = FakeCore::new();
     let mut d = Directory::new();
-    // `b` is held first and sits in the later record; `solo` and `mute` have no binding
+    // `a` is held last and sits in the earlier record; `solo` and `mute` have no binding
     let b = [action("solo", "Solo")];
     d.hold(2, module(&core, 2, b"b", &b, &[])).unwrap();
     let a = [action("open", "Open"), action("mute", "Mute")];
     d.hold(0, module(&core, 0, b"a", &a, &[key("open", 16, 22)]))
         .unwrap();
     assert!(listed(&d, 0, 8).is_empty(), "held is not listed");
-    d.publish(2);
     d.publish(0);
+    d.publish(2);
     let all = [
         (1, target(b"a", "open"), "Open".to_string()),
         (1, target(b"a", "mute"), "Mute".to_string()),

@@ -151,25 +151,43 @@ fn a_press_in_a_group_fires_with_the_index_of_the_key() {
 #[test]
 fn a_clash_goes_to_the_first_module_in_load_order_and_is_logged_once() {
     let (p, core, mut s, mut m) = start();
-    // the later record loads first: load order is the order of the records, not of the loads
-    m.load(&core, 2, &[act("second", TRK, PAGE)]);
-    m.load(&core, 1, &[act("first", TRK, PAGE)]);
+    // the later record loads first and keeps the keys
+    m.load(&core, 2, &[act("first", TRK, PAGE)]);
+    m.load(&core, 1, &[act("second", TRK, PAGE)]);
     s.refresh(&core);
     assert!(!s.bindings().get(0).unwrap().clashed);
     assert!(s.bindings().get(1).unwrap().clashed);
-    let clash = (logk::SHORTCUT_CLASH, [2, 1, TRK, PAGE, 0]);
+    let clash = (logk::SHORTCUT_CLASH, [1, 2, TRK, PAGE, 0]);
     assert_eq!(logs(&core), [clash]);
     key(&mut s, &p, &core, TRK, 0);
     key(&mut s, &p, &core, PAGE, 0);
-    assert_eq!(core.fired(), [(target(1, "first"), 0, true)]);
+    assert_eq!(core.fired(), [(target(2, "first"), 0, true)]);
     // another module comes: the clash is not new, so not logged again
     m.load(&core, 3, &[unbound("other")]);
     s.refresh(&core);
     assert_eq!(logs(&core), [clash]);
     // once the first module is gone the second one's binding works
-    m.unload(&core, 1);
+    m.unload(&core, 2);
     s.refresh(&core);
     assert!(!s.bindings().get(0).unwrap().clashed);
+}
+
+#[test]
+fn a_module_loaded_into_a_freed_record_does_not_take_the_keys_of_a_working_one() {
+    let (p, core, mut s, mut m) = start();
+    m.load(&core, 1, &[act("a", TRK, PAGE)]);
+    m.load(&core, 2, &[act("b", TRK, PAGE)]);
+    s.refresh(&core);
+    m.unload(&core, 1);
+    s.refresh(&core);
+    m.load(&core, 1, &[act("c", TRK, PAGE)]);
+    key(&mut s, &p, &core, TRK, 0);
+    key(&mut s, &p, &core, PAGE, 0);
+    assert_eq!(core.fired(), [(target(2, "b"), 0, true)]);
+    assert_eq!(
+        logs(&core).last(),
+        Some(&(logk::SHORTCUT_CLASH, [1, 2, TRK, PAGE, 0]))
+    );
 }
 
 #[test]
@@ -275,11 +293,12 @@ fn the_list_holds_max_actions_and_logs_the_rest() {
 #[test]
 fn an_active_press_survives_a_rebuild_and_ends_without_off_when_its_module_was_loaded_anew() {
     let (p, core, mut s, mut m) = start();
+    m.load(&core, 1, &[act("other", TRK, YES)]);
     m.load(&core, 2, &[act("held", TRK, PAGE)]);
     key(&mut s, &p, &core, TRK, 0);
     key(&mut s, &p, &core, PAGE, 0);
-    // a module in an earlier record comes: the binding moves in the table and stays active
-    m.load(&core, 1, &[act("other", TRK, YES)]);
+    // an older module goes: the binding moves in the table and stays active
+    m.unload(&core, 1);
     s.refresh(&core);
     assert_eq!(s.active().map(|b| b.owner), Some(2));
     // the module is loaded anew with the same action: the old press is not the new file's

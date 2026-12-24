@@ -3,6 +3,7 @@
 //!
 //! - `module_bindings`: [`ModuleBindings`], a checked view of one module's actions and default bindings in its own image. Only `ModuleBindings::parse` makes one.
 //! - `directory`: [`Directory`], the views the loader published and the one place that runs an action as its module.
+//! - `load_order`: `LoadOrder`, the records of the live modules, the first loaded first: who keeps keys that clash.
 //! - `binding_list`: [`BindingList`], the pure resolver of `rows` over the directory.
 //! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `module_tables`: the generic reads of the tables in a module's image.
 //!
@@ -13,6 +14,7 @@
 
 mod binding_list;
 mod directory;
+mod load_order;
 mod module_bindings;
 mod module_tables;
 mod reason;

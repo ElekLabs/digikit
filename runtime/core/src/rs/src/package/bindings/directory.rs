@@ -1,6 +1,6 @@
 //! `Directory`: the published views of the loaded modules' tables (docs/plans/extensible-architecture.md 4.4) and the one place that runs a module's action. It holds one view
-//! (`ModuleBindings`) for each module record, so every module that can load fits, and it keeps no rows: a service asks, copies out what it needs and keeps its own table under the
-//! revision.
+//! (`ModuleBindings`) for each module record, and it keeps no rows: a service asks, copies out what it needs and keeps its own table under the
+//! revision. It owns the load order (`LoadOrder`): a module takes the last place when it is published and gives it up when it is withdrawn, so a module loaded anew is the newest.
 //!
 //! The lifecycle has three verbs, all run by the loader's task: `hold` (after the module is placed and before its `init`, so a damaged table refuses the load and a module id that another
 //! loaded module has is refused), `publish` (when the module goes live: readers see it and the revision moves) and `withdraw` (when the load fails or the module goes: the view goes and,
@@ -11,6 +11,7 @@
 //! (`fail` and `release_record`), and the directory is the UI task's alone (`bindings`), so no read is under way when `withdraw` runs.
 //! `fire` copies the callback out of the view, with the load generation of its module, lets the directory go and runs it.
 
+use super::load_order::LoadOrder;
 use super::module_bindings::{Action, ModuleBindings};
 use super::reason::{Reason, Refusal, Table};
 use core::cell::RefCell;
@@ -24,7 +25,8 @@ use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
 pub(crate) struct Directory {
     /// The view of the module in each record, from `hold` to `withdraw`. All zero is empty, so the static is `.bss`.
     held: [Option<ModuleBindings>; PROVIDER_BASE],
-    live: [bool; PROVIDER_BASE],
+    /// The records that are live, in the order their modules were published.
+    order: LoadOrder,
     revision: u32,
 }
 
@@ -32,7 +34,7 @@ impl Directory {
     pub(crate) const fn new() -> Directory {
         Directory {
             held: [None; PROVIDER_BASE],
-            live: [false; PROVIDER_BASE],
+            order: LoadOrder::new(),
             revision: 0,
         }
     }
@@ -58,15 +60,16 @@ impl Directory {
 
     /// The module in record `rec` is live: what it holds is read from now on. Nothing is done for a record that holds nothing or is live already.
     pub(crate) fn publish(&mut self, rec: usize) {
-        if let Some(held) = self.held[rec].filter(|_| !self.live[rec]) {
-            self.live[rec] = true;
-            self.moved_by(&held);
+        if let Some(held) = self.held[rec] {
+            if self.order.append(rec) {
+                self.moved_by(&held);
+            }
         }
     }
 
     /// The module in record `rec` is gone, or its load failed: what it held is dropped. The revision moves when it was live.
     pub(crate) fn withdraw(&mut self, rec: usize) {
-        let was_live = core::mem::replace(&mut self.live[rec], false);
+        let was_live = self.order.remove(rec);
         if let Some(held) = self.held[rec].take().filter(|_| was_live) {
             self.moved_by(&held);
         }
@@ -79,13 +82,11 @@ impl Directory {
         }
     }
 
-    /// The live records with their views, in load order (the order of the records).
+    /// The live records with their views, in load order.
     pub(super) fn live(&self) -> impl Iterator<Item = (ModuleOwner, &ModuleBindings)> {
-        self.held
-            .iter()
-            .enumerate()
-            .filter(|(rec, _)| self.live[*rec])
-            .filter_map(|(rec, held)| Some((ModuleOwner::of_record(rec)?, held.as_ref()?)))
+        self.order
+            .records()
+            .filter_map(|rec| Some((ModuleOwner::of_record(rec)?, self.held[rec].as_ref()?)))
     }
 
     /// Copy the actions of the live modules into `out`, starting at the `from`th, in load order and table order: how many were copied (fewer than `out.len()` at the end). The work:
