@@ -1,10 +1,19 @@
 //! [`Selection`]: the one owner of what the MODULES list has ticked, what is saved and what is loaded, one byte per module of the scan (in entry order). Every rule about a check mark and a pending change
 //! is decided here; the menu reads the answers and makes the runtime calls.
+//!
+//! The saved selection is the store's path list, not these bytes: a scan may not show all of it (more files than it holds, a path too long for a row), so [`Selection::save`] writes the list it
+//! reads with the user's edits applied, and drops a path only when a whole scan shows that its file is gone.
 
 use crate::{Mismatch, Pending, MAX_ENTRIES};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
+
+mod saved_list;
+mod scan;
+
+pub use saved_list::SavedList;
+pub use scan::Scan;
 
 /// What leaving the list with NO does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,54 +26,52 @@ pub enum Leave {
     AskRestart(u32),
 }
 
+/// What YES on an unticked module did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Toggle {
+    Done,
+    /// It does not fit next to the ticked ones.
+    DoesNotFit,
+    /// Its store path does not fit a path of the selection, so it could never be saved.
+    PathTooLong,
+}
+
 pub struct Selection {
-    /// Read from a complete scan: only then may it replace the saved selection.
-    complete: bool,
+    /// The card and the saved selection were read: only then is anything saved.
+    read: bool,
+    /// The scan held every module file of the store: only then is a saved path with no row a file that is gone.
+    whole: bool,
     count: usize,
     /// The pending selection: 1 for a ticked module.
     ticked: [u8; MAX_ENTRIES],
     saved: [u8; MAX_ENTRIES],
     /// 1 when the runtime has the module loaded, 2 while its DSP part still loads.
     loaded: [u8; MAX_ENTRIES],
+    /// 1 when the module's store path is too long to be saved.
+    unsavable: [u8; MAX_ENTRIES],
 }
 
 impl Selection {
     pub const fn new() -> Selection {
         Selection {
-            complete: false,
+            read: false,
+            whole: false,
             count: 0,
             ticked: [0; MAX_ENTRIES],
             saved: [0; MAX_ENTRIES],
             loaded: [0; MAX_ENTRIES],
+            unsavable: [0; MAX_ENTRIES],
         }
     }
 
-    /// The card or the saved selection could not be read: the list holds nothing, and nothing of it is saved.
+    /// The card or the saved selection could not be read: the list holds nothing, and nothing is saved.
     pub fn unread(&mut self) {
-        self.load(0, |_| false, |_| 0);
-        self.complete = false;
+        *self = Selection::new();
     }
 
-    /// Whether the ticks may be written as the saved selection. False without a complete scan, whose ticks would drop modules that are saved.
+    /// Whether [`Selection::save`] writes: false until a scan and the saved selection were read.
     pub fn savable(&self) -> bool {
-        self.complete
-    }
-
-    /// The state of a fresh scan: `count` modules (at most [`MAX_ENTRIES`]), `saved(i)` the saved selection, `loaded(i)` 0, 1 or 2 (loading). The ticks start as the saved ones.
-    pub fn load(
-        &mut self,
-        count: usize,
-        saved: impl Fn(usize) -> bool,
-        loaded: impl Fn(usize) -> u8,
-    ) {
-        self.complete = true;
-        self.count = count.min(MAX_ENTRIES);
-        for i in 0..MAX_ENTRIES {
-            let on = i < self.count;
-            self.saved[i] = u8::from(on && saved(i));
-            self.ticked[i] = self.saved[i];
-            self.loaded[i] = if on { loaded(i) } else { 0 };
-        }
+        self.read
     }
 
     fn is(&self, flags: &[u8; MAX_ENTRIES], i: usize) -> bool {
@@ -112,22 +119,25 @@ impl Selection {
         }
     }
 
-    /// Checks or unchecks module `i`. A module that is checked is unchecked (a saved one that is not loaded counts as unchecked for its mark, so YES unticks it). Ticking asks `fits` with the
-    /// ticks as they would be; a `false` leaves the state as it was and returns `false`.
-    pub fn toggle(&mut self, i: usize, fits: impl FnOnce(*const u8) -> bool) -> bool {
+    /// Checks or unchecks module `i`. A module that is checked is unchecked (a saved one that is not loaded counts as unchecked for its mark, so YES unticks it). Ticking is refused for a path
+    /// that could not be saved, then asks `fits` with the ticks as they would be; a refusal leaves the state as it was.
+    pub fn toggle(&mut self, i: usize, fits: impl FnOnce(*const u8) -> bool) -> Toggle {
         if i >= self.count {
-            return true;
+            return Toggle::Done;
         }
         if self.ticked[i] != 0 {
             self.ticked[i] = 0;
-            return true;
+            return Toggle::Done;
+        }
+        if self.unsavable[i] != 0 {
+            return Toggle::PathTooLong;
         }
         self.ticked[i] = 1;
         if fits(self.ticked.as_ptr()) {
-            return true;
+            return Toggle::Done;
         }
         self.ticked[i] = 0;
-        false
+        Toggle::DoesNotFit
     }
 
     /// The modules whose tick differs from the saved selection.
@@ -158,7 +168,7 @@ impl Selection {
         self.saved = self.ticked;
     }
 
-    /// Ticked and saved modules, in entry order: what the menu writes as the selection.
+    /// Whether module `i` is ticked.
     pub fn is_ticked(&self, i: usize) -> bool {
         self.is(&self.ticked, i)
     }

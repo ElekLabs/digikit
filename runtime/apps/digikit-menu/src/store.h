@@ -30,9 +30,11 @@ int wont(int i);
 uint32_t entry_state(int i, dkm_entry *e);
 /* YES on a row: ticks or unticks it, or says why it cannot. */
 void set_tick(int row);
+/* 1 when the store holds more module files than the scan: the list would be cut. */
+int store_cut(void);
 /* The store path of row i, for dkm_apply_plan. */
 const uint8_t *path_of(void *ctx, uint32_t i);
-/* Writes the ticked modules as the saved selection. */
+/* Writes the saved selection with the edits applied. */
 int32_t write_selection(void);
 
 #endif

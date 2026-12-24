@@ -123,6 +123,10 @@ static void open_modules(void)
     read_boot();
     scan_store();
     refit();
+    if (store_cut()) { /* a cut list is never shown */
+        say("MODULES", "TOO MANY MODULES", 0);
+        return;
+    }
     const browser_source src = {browser_count,
                                 browser_entry,
                                 browser_toggle,

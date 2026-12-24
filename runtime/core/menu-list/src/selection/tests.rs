@@ -1,12 +1,29 @@
-use super::{Leave, Selection};
+extern crate std;
+
+use super::saved_list::tests::Card;
+use super::{Leave, Selection, Toggle};
 use crate::{Mismatch, Pending};
+use dkrt_sdk::OK;
+
+/// A scan of rows `a`, `b`, ... with these loaded states, over a saved list that holds the paths of the `saved` rows.
+pub(crate) fn loaded(
+    count: usize,
+    saved: impl Fn(usize) -> bool,
+    loaded: impl Fn(usize) -> u8,
+) -> Selection {
+    let mut card = Card::new(count);
+    card.loaded = (0..count).map(&loaded).collect();
+    card.saved = (0..count).filter(|&i| saved(i)).map(Card::name).collect();
+    let mut s = Selection::new();
+    assert_eq!(s.load(&card.scan(), &mut card), OK);
+    s
+}
 
 /// A selection of one module in the state (ticked, saved, loaded).
-fn one(ticked: bool, saved: bool, loaded: bool) -> Selection {
-    let mut s = Selection::new();
-    s.load(1, |_| saved, |_| u8::from(loaded));
+fn one(ticked: bool, saved: bool, is_loaded: bool) -> Selection {
+    let mut s = loaded(1, |_| saved, |_| u8::from(is_loaded));
     if ticked != saved {
-        assert!(s.toggle(0, |_| true));
+        assert_eq!(s.toggle(0, |_| true), Toggle::Done);
     }
     s
 }
@@ -36,14 +53,13 @@ fn every_mix_of_ticked_saved_and_loaded_has_its_mark_pending_and_mismatch() {
 #[test]
 fn a_module_that_does_not_fit_stays_unticked() {
     let mut s = one(false, false, false);
-    assert!(!s.toggle(0, |_| false));
+    assert_eq!(s.toggle(0, |_| false), Toggle::DoesNotFit);
     assert_eq!((s.checked(0), s.changes()), (false, 0));
 }
 
 #[test]
 fn the_fit_question_sees_the_ticks_with_the_new_one() {
-    let mut s = Selection::new();
-    s.load(2, |i| i == 0, |i| u8::from(i == 0));
+    let mut s = loaded(2, |i| i == 0, |i| u8::from(i == 0));
     let mut seen = [0u8; 2];
     s.toggle(1, |p| {
         // SAFETY: the pointer is the ticks array of at least two bytes
@@ -77,18 +93,19 @@ fn discard_drops_the_ticks_and_saved_keeps_them() {
 #[test]
 fn a_rescan_replaces_the_ticks_and_a_row_past_the_end_is_nothing() {
     let mut s = one(true, false, false);
-    s.load(1, |_| false, |_| 2);
+    assert_eq!(s.changes(), 1);
+    s = loaded(1, |_| false, |_| 2);
     assert_eq!(s.changes(), 0);
     assert!(s.is_loaded(0));
     assert!(!s.checked(5));
-    assert!(s.toggle(5, |_| false));
+    assert_eq!(s.toggle(5, |_| false), Toggle::Done);
 }
 
 #[test]
-fn only_a_complete_scan_may_be_saved() {
+fn only_what_was_read_may_be_saved() {
     let mut s = Selection::new();
     assert!(!s.savable());
-    s.load(1, |_| true, |_| 0);
+    s = loaded(1, |_| true, |_| 0);
     assert!(s.savable());
     s.unread();
     assert_eq!(

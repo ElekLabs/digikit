@@ -2,7 +2,11 @@
 //! links them owns ([`export_c_api!`](crate::export_c_api)).
 
 use super::CEntry;
-use crate::{ApplyRun, ApplyStep, Busy, Jobs, Leave, Mismatch, Pending, Plan, Selection, PATH_LEN};
+use crate::{
+    ApplyRun, ApplyStep, Busy, Jobs, Leave, Mismatch, Pending, Plan, SavedList, Scan, Selection,
+    Toggle, PATH_LEN,
+};
+use dkrt_sdk::SEL_PATH;
 
 #[cfg(test)]
 mod tests;
@@ -53,15 +57,108 @@ impl Jobs for &CJobs {
     }
 }
 
-/// `dkm_selection_load`.
-///
-/// # Safety
-/// `s` is live; `saved` and `loaded` point at `n` bytes.
-pub unsafe fn load(s: *mut Selection, n: u32, saved: *const u8, loaded: *const u8) {
-    (*s).load(n as usize, |i| *saved.add(i) != 0, |i| *loaded.add(i));
+/// `DKM_TOTAL_UNKNOWN` of the header: the value `dkrt_scan_total` has for a store it could not count.
+pub const TOTAL_UNKNOWN: u32 = u32::MAX;
+
+/// `DKM_TOGGLE_*` of the header.
+pub mod toggle_result {
+    pub const DOES_NOT_FIT: u32 = 0;
+    pub const DONE: u32 = 1;
+    pub const PATH_TOO_LONG: u32 = 2;
 }
 
-/// `dkm_selection_toggle`: 0 when the module did not fit and nothing changed.
+/// The menu's last scan (`dkm_scan` of the header).
+#[repr(C)]
+pub struct CScan {
+    pub count: u32,
+    pub total: u32,
+    /// The NUL ended store path of row `i`, at most [`PATH_LEN`] bytes with the NUL.
+    pub path: unsafe extern "C" fn(ctx: *mut u8, i: u32) -> *const u8,
+    /// One byte per row: 0, 1 loaded or 2 loading. Read by the load only.
+    pub loaded: *const u8,
+    pub ctx: *mut u8,
+}
+
+/// The bytes of the NUL ended path at `p`, at most `PATH_LEN - 1`.
+unsafe fn path_bytes<'a>(p: *const u8) -> &'a [u8] {
+    let mut n = 0;
+    while n < PATH_LEN - 1 && *p.add(n) != 0 {
+        n += 1;
+    }
+    core::slice::from_raw_parts(p, n)
+}
+
+impl Scan for &CScan {
+    fn count(&self) -> usize {
+        self.count as usize
+    }
+
+    fn total(&self) -> Option<usize> {
+        (self.total != TOTAL_UNKNOWN).then_some(self.total as usize)
+    }
+
+    fn path(&self, i: usize) -> &[u8] {
+        // SAFETY: the C function takes the ctx it came with and gives a NUL ended path that stays valid while the scan does
+        unsafe { path_bytes((self.path)(self.ctx, i as u32)) }
+    }
+
+    fn loaded(&self, i: usize) -> u8 {
+        // SAFETY: one byte per row
+        unsafe { *self.loaded.add(i) }
+    }
+}
+
+/// The menu's saved selection (`dkm_saved_list` of the header).
+#[repr(C)]
+pub struct CSavedList {
+    pub count: unsafe extern "C" fn(ctx: *mut u8) -> i32,
+    pub path: unsafe extern "C" fn(ctx: *mut u8, k: u32, out: *mut u8) -> i32,
+    pub begin: unsafe extern "C" fn(ctx: *mut u8) -> i32,
+    pub add: unsafe extern "C" fn(ctx: *mut u8, path: *const u8) -> i32,
+    pub commit: unsafe extern "C" fn(ctx: *mut u8) -> i32,
+    pub ctx: *mut u8,
+}
+
+// SAFETY of each call: the C functions take the ctx they came with; `out` and `path` are SEL_PATH bytes
+impl SavedList for &CSavedList {
+    fn count(&mut self) -> i32 {
+        unsafe { (self.count)(self.ctx) }
+    }
+
+    fn path(&mut self, k: u32, out: &mut [u8; SEL_PATH]) -> i32 {
+        unsafe { (self.path)(self.ctx, k, out.as_mut_ptr()) }
+    }
+
+    fn begin(&mut self) -> i32 {
+        unsafe { (self.begin)(self.ctx) }
+    }
+
+    fn add(&mut self, path: &[u8; SEL_PATH]) -> i32 {
+        unsafe { (self.add)(self.ctx, path.as_ptr()) }
+    }
+
+    fn commit(&mut self) -> i32 {
+        unsafe { (self.commit)(self.ctx) }
+    }
+}
+
+/// `dkm_selection_load`: `OK` or the error of the saved list.
+///
+/// # Safety
+/// `s`, `scan` and `list` are live.
+pub unsafe fn load(s: *mut Selection, scan: *const CScan, list: *const CSavedList) -> i32 {
+    (*s).load(&&*scan, &mut &*list)
+}
+
+/// `dkm_selection_save`: `OK` or the first error.
+///
+/// # Safety
+/// As [`load`].
+pub unsafe fn save(s: *const Selection, scan: *const CScan, list: *const CSavedList) -> i32 {
+    (*s).save(&&*scan, &mut &*list)
+}
+
+/// `dkm_selection_toggle`: a `DKM_TOGGLE_*`; a refusal changed nothing.
 ///
 /// # Safety
 /// `s` is live; `fits` takes `ctx` and the ticks.
@@ -71,7 +168,15 @@ pub unsafe fn toggle(
     fits: unsafe extern "C" fn(*mut u8, *const u8) -> i32,
     ctx: *mut u8,
 ) -> u32 {
-    u32::from((*s).toggle(i as usize, |ticked| fits(ctx, ticked) != 0))
+    let done = (*s).toggle(i as usize, |ticked| fits(ctx, ticked) != 0);
+    // compares, not a `match`: see [`super`]
+    if done == Toggle::Done {
+        toggle_result::DONE
+    } else if done == Toggle::PathTooLong {
+        toggle_result::PATH_TOO_LONG
+    } else {
+        toggle_result::DOES_NOT_FIT
+    }
 }
 
 /// `dkm_selection_entry`: what the selection and the run know of module `i` at `path`, into `out`; returns its check mark.
@@ -157,14 +262,7 @@ pub unsafe fn plan(
     path: unsafe extern "C" fn(*mut u8, u32) -> *const u8,
     ctx: *mut u8,
 ) -> u32 {
-    let plan = (*run).plan(&*s, safe != 0, |i| {
-        let p = path(ctx, i as u32);
-        let mut n = 0;
-        while n < PATH_LEN - 1 && *p.add(n) != 0 {
-            n += 1;
-        }
-        core::slice::from_raw_parts(p, n)
-    });
+    let plan = (*run).plan(&*s, safe != 0, |i| path_bytes(path(ctx, i as u32)));
     if plan == Plan::Restart {
         plan_result::RESTART
     } else if plan == Plan::Nothing {

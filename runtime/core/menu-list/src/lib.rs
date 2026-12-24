@@ -38,7 +38,7 @@ pub use module_list::{ModuleList, MAX_ENTRIES};
 pub use page::{Page, PageAnswer, PageKind};
 pub use row::Row;
 pub use row_text::{RowText, TextOut};
-pub use selection::{Leave, Selection};
+pub use selection::{Leave, SavedList, Scan, Selection, Toggle};
 pub use sort::SortKey;
 pub use status::Status;
 pub use text_page::{TextPage, TextStep};

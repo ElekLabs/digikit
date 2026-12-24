@@ -1,4 +1,5 @@
 use super::{ApplyRun, ApplyStep, Busy, Jobs, Plan, BUSY_PASSES, PATH_LEN};
+use crate::selection::tests::loaded;
 use crate::{Pending, Selection};
 use dkrt_sdk::{E_BUSY, LIVE_LOAD, LIVE_UNLOAD, OK};
 extern crate std;
@@ -39,8 +40,7 @@ impl Jobs for Fake {
 
 /// `a` is to load, `c` to unload, `b` unchanged.
 fn changed() -> Selection {
-    let mut s = Selection::new();
-    s.load(3, |i| i > 0, |i| u8::from(i > 0));
+    let mut s = loaded(3, |i| i > 0, |i| u8::from(i > 0));
     s.toggle(0, |_| true);
     s.toggle(2, |_| true);
     s
@@ -139,8 +139,7 @@ fn safe_mode_restarts_and_an_unchanged_load_state_is_nothing_to_do() {
         run.plan(&changed(), true, |i| PATHS[i].as_bytes()),
         Plan::Restart
     );
-    let mut s = Selection::new();
-    s.load(1, |_| true, |_| 0);
+    let mut s = loaded(1, |_| true, |_| 0);
     s.toggle(0, |_| true);
     assert_eq!(
         run.plan(&s, false, |i| PATHS[i].as_bytes()),

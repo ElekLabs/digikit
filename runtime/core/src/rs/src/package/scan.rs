@@ -4,6 +4,7 @@
 
 use card_providers::CardProviders;
 mod card_providers;
+mod total;
 use crate::package::lifecycle::PlatformSet;
 use crate::package::loader::card_listing::{ListingBuf, CAND_MAX};
 use crate::package::loader::RealImages;
@@ -14,6 +15,7 @@ use crate::package::resident::store;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
 use dkheader::{listing_of, Bytes};
 use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::ui_task::UiTask;
 use dkrt_abi::REC_CEIL;
 use dkrt_fit as fit;
 use dkrt_sdk::*;
@@ -29,6 +31,9 @@ static mut SECT: *mut u8 = core::ptr::null_mut();
 
 /// The sector reads the last scan made to read the needs.
 static mut READS: u32 = 0;
+
+/// The count of the store's module files. UI task.
+static TOTAL: UiTask<total::ModuleTotal> = UiTask::new(total::ModuleTotal::new());
 
 const DKM_MAGIC: u32 = dkheader::MAGIC;
 
@@ -181,10 +186,18 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
     // the services of the card first (the list is reused for the modules): what a need can be met by besides the runtime
     let providers = CardProviders::read(&mut RealImages, &mut *(list as *mut ListingBuf));
     let core = PlatformSet::read(&PLATFORM);
+    TOTAL.get().forget();
     let n = store::list(b"modules/\0".as_ptr(), list, SCAN_MAX as u32);
     if n < 0 {
         return n;
     }
+    let found = (0..n as usize)
+        .filter(|&e| is_dkm(&(*list.add(e)).path))
+        .count();
+    // the list came back full: there may be more than it says
+    TOTAL
+        .get()
+        .settle(&PLATFORM, (n as usize != SCAN_MAX).then_some(found as u32));
     let dev = device();
     write_volatile(addr_of_mut!(READS), 0);
     let mut count = 0usize;
@@ -263,6 +276,13 @@ pub unsafe fn store_find(dir: &[u8], name: &[u8], out: &mut [u8; 64]) -> i32 {
 /// `dkrt_scan_reads()`: the sector reads the last `dkrt_scan` made to read the needs.
 pub unsafe extern "C" fn dkrt_scan_reads() -> u32 {
     core::ptr::read_volatile(addr_of!(READS))
+}
+
+/// `dkm_scan_total()`: the `.dkm` files under `modules/` the last `dkrt_scan` found in the store, including those past what it could give; `u32::MAX` when that is not known (the scan failed, or a
+/// read error during the count). For the DIGIKIT menu (`dkm_apply.h`), not part of the runtime's ABI.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_scan_total() -> u32 {
+    TOTAL.get().get()
 }
 
 /// The most pools a `dkrt_fit` holds: the ledger's `MAX_POOLS` (`POOL_MAX` of runtime/core/abi.toml), the one bound of every pool list: the core pools and the pools the entries

@@ -136,11 +136,11 @@ static void live_poll(void)
         on_step[step](code);
 }
 
-/* Saves the selection, unless it was not read from a complete scan: then the saved one stays as it is. Leaving safe mode restarts (dkrt_restart returns only when it refuses); every other change runs live: the unloads, then the loads, polled from the UI loop. */
+/* Saves the selection, unless it was not read: then the saved one stays as it is. Leaving safe mode restarts (dkrt_restart returns only when it refuses); every other change runs live: the unloads, then the loads, polled from the UI loop. */
 static void apply(void)
 {
     dkm_selection *sel = dkm_selection_get();
-    int32_t r = dkm_selection_savable(sel) ? write_selection() : DKRT_OK;
+    int32_t r = write_selection();
     if (r != DKRT_OK) {
         fail_text("NOT SAVED", r);
         return;

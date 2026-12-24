@@ -42,9 +42,57 @@ static struct {
     const uint8_t *job;
 } menu_fake;
 
+static const uint8_t *menu_path_of(void *ctx, uint32_t i)
+{
+    (void)ctx;
+    return (const uint8_t *)menu_fake.card->module[i].path;
+}
+
+/* the card's saved list: the paths of the modules marked saved */
+static int32_t menu_saved_count(void *ctx)
+{
+    int32_t n = 0;
+    (void)ctx;
+    for (uint32_t i = 0; i < menu_fake.count; i++)
+        n += menu_fake.saved[i];
+    return n;
+}
+
+static int32_t menu_saved_path(void *ctx, uint32_t k, uint8_t *out)
+{
+    (void)ctx;
+    for (uint32_t i = 0; i < menu_fake.count; i++) {
+        if (menu_fake.saved[i] && !k--) {
+            const uint8_t *p = menu_path_of(0, i);
+            uint32_t n = 0;
+            for (; p[n]; n++)
+                out[n] = p[n];
+            out[n] = 0;
+            return DKRT_OK;
+        }
+    }
+    return DKRT_E_NOT_FOUND;
+}
+
+/* a story marks what is saved itself (menu_apply) */
+static int32_t menu_saved_done(void *ctx)
+{
+    (void)ctx;
+    return DKRT_OK;
+}
+
+static int32_t menu_saved_add(void *ctx, const uint8_t *path)
+{
+    (void)path;
+    return menu_saved_done(ctx);
+}
+
 static void menu_scan(void)
 {
-    dkm_selection_load(dkm_selection_get(), menu_fake.count, menu_fake.saved, menu_fake.loaded);
+    static const dkm_saved_list saved = {menu_saved_count, menu_saved_path, menu_saved_done,
+                                         menu_saved_add,   menu_saved_done, 0};
+    const dkm_scan scan = {menu_fake.count, menu_fake.count, menu_path_of, menu_fake.loaded, 0};
+    dkm_selection_load(dkm_selection_get(), &scan, &saved);
 }
 
 static uint32_t menu_len(const char *s)
@@ -161,12 +209,6 @@ static int32_t menu_job_finished(void *ctx, int32_t *result)
         return 0;
     *result = menu_fake.result;
     return 1;
-}
-
-static const uint8_t *menu_path_of(void *ctx, uint32_t i)
-{
-    (void)ctx;
-    return (const uint8_t *)menu_fake.card->module[i].path;
 }
 
 static void menu_pass(void)
