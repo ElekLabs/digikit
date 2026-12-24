@@ -341,7 +341,7 @@ A new service or runtime mechanism adds an assembly case before its first device
 | machines `machine-pcm` | `core/services/machines-voice-tests` |
 | `settings/settings-api` | `core/runtime-settings-tests` |
 | `safe-mode` | `core/runtime-boot-tests` |
-| `transfer-live` | `core/runtime-transfer-tests` |
+| `transfer-live` | `workbench-core-transfer-tests` |
 | digikit-menu `zero/menu` | `core/digikit-menu-zero-tests` |
 
 ```text
@@ -776,7 +776,7 @@ A module keeps its tests in its own `tests/` folder. Content modules use `module
 - `*.test.ts`: Vitest project `module-tests` (`vitest.host/module-tests.json`) (`pnpm test:host`), found recursively under the module roots.
 - `*.device.test.ts`: device tests, registered in the owner's `project.json` (`metadata.runtimeAcceptance`, files relative to that
   project root) and run by Vitest's `runtime` project. Runtime acceptance is split by concern: `core/runtime-reload-tests` (reload, live, missing; `runtime/core/tests/reload/project.json`),
-  `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`,
+  `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`, `workbench-core-transfer-tests` (`packages/workbench-core/tests/transfer/project.json`: `wb transfer`, beside the host code it proves),
   `core/runtime-storage-tests` and `core/services/samples-tests` (each in the folder of that name), the emulator checks in
   `emulator-checkpoint-tests`, `emulator-reply-tests` and `emulator-sharc-tests` (`packages/emulator/tests/<concern>/project.json`), with CF-only service commands and settings in nested
   `core/runtime-service-tests` and `core/runtime-settings-tests` (`service-commands/project.json` and

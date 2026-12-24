@@ -198,7 +198,7 @@ description = "Prepare the card builder and runtime packs for an emulator refere
 
 ["wb:device-inputs"]
 hide = true
-depends = ["dkmidi:build", "dkbulk:build", "services:pack"]
+depends = ["dkmidi:build", "dkbulk:build", "services:pack", "ports:pack", "wasm:patchkit"]
 description = "Prepare the MIDI and USB bridges and Transfer service packs for device-facing wb:cli commands"
 
 ["bootscreen"]
@@ -641,9 +641,25 @@ run = "pnpm nx:pilot run-many -t pack -p tag:release-service --output-style=stre
 description = "Pack the services (dist/modules/<device>/*.dks) from the committed objects; Transfer and wb:cli read them there"
 
 [transfer]
-depends = ["dkmidi:build", "services:pack"]
+depends = ["dkmidi:build", "services:pack", "ports:pack", "wasm:patchkit"]
 run = "node tools/devtools/wb.mjs transfer"
 description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME, default Digitakt, or --emu [--run-dir DIR]; the services a module needs go on the card as built, with the port file of the device's firmware)"
+
+["ports:pack"]
+hide = true
+run = "pnpm nx:pilot run patchkit:ports"
+description = "Build the port files (dist/ports/<device>-<version>.dkport) a service install needs; Transfer and wb flash read them there"
+
+["flash:inputs"]
+hide = true
+depends = ["wasm:patchkit", "ports:pack"]
+run = "pnpm nx:pilot run-many -t pack -p digikit/debug,digikit/remote --output-style=stream"
+description = "Pack the default modules from this checkout (dist/modules/<device>/*.dkm); wb flash installs them, never an older build"
+
+[flash]
+env = { DIGI_WB_MISE = "1" } # wb.mjs prepares the device tools and, when modules will be installed, packs them (flash:inputs)
+run = "node tools/devtools/wb.mjs flash"
+description = "Flash a device or the emulator and set it up like the workbench (wb flash): mise run flash -- FIRMWARE (--port NAME | --emu [--run-dir DIR]) [--set NAME] [--restore] [--yes] [--dry-run] [--modules ID,...] [--library DIR]; packs the services and (unless --dry-run or --restore) the default modules from this checkout first, then flashes, installs them, restarts once and confirms they load. Modules named with --modules need their own pack (nx run ID:pack)"
 
 ["dk:store"]
 depends = ["dkmidi:build"]

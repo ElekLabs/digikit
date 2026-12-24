@@ -161,12 +161,16 @@ export interface LogMemory {
 /** What the log check needs of the runtime: INFO and the log pages. */
 export interface LogCheckSource extends LogPageSource {
   info(quick?: Quick): Promise<DkInfoFull>;
+  /** How many RESTARTs of this source the runtime accepted so far; the check compares the start and the end of its command. */
+  readonly restartsAsked?: number;
 }
 
 /** What happened in one span of the log: since the last command, or during this one. */
 export interface LogSpan {
   /** The runtime restarted in this span (a new boot began). */
   restarted: boolean;
+  /** The command itself asked for that restart (`LogCheckSource.restartsAsked`): no warning. */
+  asked?: boolean;
   /** The events the ring dropped before they were read. */
   lost: number;
   events: number;
@@ -195,7 +199,7 @@ export function reportLines(report: LogReport): string[] {
   const out: string[] = [];
   const gap = (label: string, s: LogSpan | null) => {
     if (!s) return;
-    if (s.restarted) out.push(`warning ${label}: the runtime restarted`);
+    if (s.restarted && !s.asked) out.push(`warning ${label}: the runtime restarted`);
     if (s.lost > 0) out.push(`warning ${label}: the log ring lost ${s.lost} events before they were read`);
     for (const f of s.findings)
       out.push(
@@ -236,6 +240,8 @@ export function mergeReports(earlier: LogReport, later: LogReport): LogReport {
     since: earlier.since ?? later.since,
     during: {
       restarted: earlier.during.restarted || later.during.restarted,
+      // asked only when no part of the command had a restart that nobody asked for
+      asked: [earlier.during, later.during].every((s) => !s.restarted || s.asked),
       lost: earlier.during.lost + later.during.lost,
       events: earlier.during.events + later.during.events,
       findings: [...earlier.during.findings, ...later.during.findings],
@@ -258,6 +264,7 @@ export class LogCheck {
   private sinceEvents: DkLogEvent[] = [];
   private startedLoaded = false;
   private started = false;
+  private askedBefore = 0;
   /** The start knew where the log was: a kept position (the span since), the newest event, or the start of a boot. Without it `end` reports what it reads as since. */
   private anchored = false;
   private notes: string[] = [];
@@ -288,6 +295,7 @@ export class LogCheck {
 
   async begin({ fromBoot = false }: { fromBoot?: boolean } = {}): Promise<void> {
     this.started = true;
+    this.askedBefore = this.o.source.restartsAsked ?? 0;
     try {
       const info = await this.info();
       if (fromBoot) {
@@ -337,7 +345,10 @@ export class LogCheck {
         const r = await this.cursor.read();
         if (this.anchored) {
           events = r.events;
-          during = await this.span(events, r.newBoot, r.lost);
+          during = {
+            ...(await this.span(events, r.newBoot, r.lost)),
+            asked: (this.o.source.restartsAsked ?? 0) > this.askedBefore,
+          };
         } else {
           // the start could not anchor: these events may be older than the command
           sinceEvents = r.events;
