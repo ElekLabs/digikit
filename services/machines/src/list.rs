@@ -37,15 +37,15 @@ pub fn order(stock: &[u32], positions: &[u32], first: u32, list: &mut [u32]) -> 
 /// module has given them a name.
 #[derive(Clone, Copy)]
 pub struct Registry {
-    pub stock: u32,
-    pub first: u32,
-    pub count: u32,
-    pub rows: u32,
-    pub row_size: u32,
-    pub o_pos: u32,
-    pub dyn0: u32,
-    pub dyn_n: u32,
-    pub o_name: u32,
+    stock: u32,
+    first: u32,
+    count: u32,
+    rows: u32,
+    row_size: u32,
+    o_pos: u32,
+    dyn0: u32,
+    dyn_n: u32,
+    o_name: u32,
 }
 
 impl Registry {

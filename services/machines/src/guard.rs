@@ -12,10 +12,10 @@ pub const GUARD_TYPES: usize = 32;
 /// What `diag` has seen: the fault and disabled counts of the last block, the faults counted per machine type since the boot and the types switched off (bit `t`).
 #[repr(C)]
 pub struct Guard {
-    pub faults_seen: u32,
-    pub disabled_seen: u32,
-    pub faults: [u32; GUARD_TYPES],
-    pub off: u32,
+    faults_seen: u32,
+    disabled_seen: u32,
+    faults: [u32; GUARD_TYPES],
+    off: u32,
 }
 
 #[no_mangle]
