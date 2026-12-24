@@ -4,9 +4,7 @@ Status: proposed 2026-12-25, waits for Em. Nothing is built. Rules: [architectur
 
 ## 1. What this step leaves alone
 
-Em agreed a design for loading samples in the background on 2026-12-21 (#1347, not merged, not started). It gives the entries of the pool one owner, `Entries`, and replaces the state that now lies in `table.rs`, `store_pool` and `tracks.rs`, how a load starts, and the seam to the pool adapter (`backing.rs`, `pool.rs`). Restructuring those first would be thrown away. They keep their files and names here.
-
-What is left is small: the waveform windows, the import loops, and the tests.
+Em agreed a design for loading samples in the background on 2026-12-21 (#1347, not merged, not started). It gives the entries of the pool one owner, `Entries`, and replaces the state that now lies in `table.rs`, `store_pool` and `tracks.rs`, how a load starts, and the seam to the pool adapter (`backing.rs`, `pool.rs`). Their inside is not touched here. They do move into the folder of their concept, so that the service has the shape of the others now and #1347 finds its place ready.
 
 ## 2. Today
 
@@ -20,13 +18,33 @@ What is left is small: the waveform windows, the import loops, and the tests.
 
 ```text
 services/samples/src/
-  samples.rs           the owner, with samples/reentry.rs: what it does with an event
-  pool_size.rs         clients and entries: the constants both backings and the table share
-  peak_windows.rs      PeakWindows: the waveform windows a page asks for, and their cache
-  peak_windows/        peak_job, window_ask, window_request, window_source, extrema
+  samples.rs           the owner: checks the caller, asks a part; samples/reentry.rs: what it does with an event
+  peak_windows/        the waveform a page asks for: peak_windows, peak_job, window_ask
+  pool/                which samples are loaded and where they are read: table, the two backings (tracks, store_pool/),
+                       backing, adapter (pool.rs), entry, pool_size, window_source, window_target
+  dsp/                 the DSP section of a module: check, claim, admit
+  writes.rs            the queue of table writes over the DSP link
+  extrema.rs           the arithmetic of a peak: pure
   events.rs            PoolEvent, the type only
-  table, tracks, store_pool, backing, pool, writes, entry, files, dsp   unchanged
+  files.rs             sample paths
+services/samples/dks/src/
+  exports.rs           the nine calls (glue.rs today)
 ```
+
+| Owner | Owns | Verbs |
+| --- | --- | --- |
+| `Samples` | the parts, the lifecycle | the verbs of the exports |
+| `PeakWindows` | the window cache and the one job in flight | window, overview, finish, reset |
+| `Writes` | the queue of table writes to the DSP | publish, pump, drained, close |
+| `PoolTable`, `Tracks`, `StorePool` | the entries and their loads, until `Entries` of #1347 | unchanged |
+
+**Boundaries, one direction only:** `samples` -> `peak_windows` -> `pool` -> `writes`, `extrema`, `files`; `dsp` -> `pool`. Read from today's imports, five places break this and are cut:
+
+1. The shared constants go to `pool/pool_size.rs` (two loops).
+2. `Tracks` is one of the two backings of the pool, not a table of the DSP: it lies in `pool/`.
+3. `Fold` is used by the store and by the windows: `extrema.rs` stays at the top.
+4. `Backing::peaks` gets the whole `PeakWindows` to ask for an overview. It answers "ask for this target" instead, and `Samples` asks. `Target` and `WindowSource` say where samples are read, so they lie in `pool/`.
+5. `PeakJob::end` builds a `PoolEvent` itself; the end routine in the service file posts it.
 
 ```rust
 // before: twelve arguments
@@ -46,16 +64,18 @@ The pool limits in the ledger (3c), background loading (#1347), and any change o
 
 ## 5. Tests
 
-- **Unit:** the 103 tests stay with their part; the window tests build `PeakWindows` with plain arguments, so the test-only methods go.
+- **Unit (most):** the 103 tests move with their part. `PeakWindows` is tested with a made-up `Target` and a buffer: cache hit, a newer question while a job runs, a job that fails, a reset, a buffer that is too small. No service start and no test-only method.
 - **Contract:** the standard service suite, on all three devices.
-- **Device:** the two files of this service prove how samples are stored on the card, not the pool; unchanged.
+- **Integration (one, new):** through the built file's exports: add an entry, ask for a window, run the job, take the columns; then unload the module and ask again. Real code from the call to the columns, only the store is made up. Today only SHOT's device tests see this path.
+- **Device:** the two files of this service prove how samples are stored on the card; unchanged.
 
 ## 6. One PR
 
 | Step | Content | Proof |
 | --- | --- | --- |
-| 1 | Constants, the event's two halves, moves into `peak_windows/` | same bytes; no import loop |
-| 2 | `window` with four arguments, names, test-only methods gone | host tests; size |
-| 3 | The standard suite | tests only |
+| 1 | The five cuts | host tests; no import loop, between folders too |
+| 2 | Moves into the folders | same bytes; moved-lines check |
+| 3 | `window` with four arguments, names, test-only methods gone | host tests; size |
+| 4 | The standard suite and the integration test | tests only |
 
-Device run for step 2: SHOT's waveform on each device (`wave-playhead` on the Digitakt II and Digitone II, `wave-detail` on the Syntakt), about 15 minutes [estimate]. No more memory; the code should shrink.
+Device run after step 3: SHOT's waveform on each device (`wave-playhead` on the Digitakt II and Digitone II, `syntakt/wave-detail`), about 15 minutes [estimate]. No more memory; the code should shrink.
