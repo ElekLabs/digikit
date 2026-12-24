@@ -9,7 +9,7 @@ use crate::project_work::queue::Work;
 use crate::project_work::writer::JobPoll;
 
 impl ProjectWork {
-    /// Finish a job that ended, then advance the stage: ask the queue, poll the listing or post the next task. Never blocks: a listing is polled, a write is a job. When a piece of work
+    /// Finish a job that ended, then advance the stage: ask the queue and poll the listing it started, poll the listing, or post the next task. Never blocks: a listing is polled, a write is a job. When a piece of work
     /// ended that changes what the Project Manager shows, the outcome says what. `room` is what a module list recorded by a save may fill.
     pub fn step<'a, E: Env + ?Sized>(
         &'a mut self,
@@ -24,7 +24,11 @@ impl ProjectWork {
         if self.stage == Stage::Idle {
             self.retry_failed_load(env, current);
             self.start_next_work(env, current, job);
-            None
+            if self.stage != Stage::Listing {
+                return None;
+            }
+            // the listing starts in the pass that started the work
+            self.advance_scan(env, current, job, room)
         } else if self.stage == Stage::Listing {
             self.advance_scan(env, current, job, room)
         } else {
@@ -50,12 +54,12 @@ impl ProjectWork {
     }
 
     /// A failed load is asked again every `LOAD_RETRY_MS`, when no live operation stages.
-    fn retry_failed_load<E: Env + ?Sized>(&mut self, env: &E, current: &mut CurrentProject) {
+    fn retry_failed_load<E: Env + ?Sized>(&mut self, env: &mut E, current: &mut CurrentProject) {
         if env.live_op() != 0 {
             return;
         }
         if let Some(slot) = current.load_retry(env.now_ms()) {
-            self.queue.add_retry(slot);
+            self.queue.add_retry(slot, env);
         }
     }
 
@@ -72,11 +76,18 @@ impl ProjectWork {
         let Some(work) = self.queue.next(current, env) else {
             return;
         };
-        if let Some((scan_for, slot)) = work.scan() {
+        if let Work::Save(fact) = work {
+            self.scan.begin_save(fact);
+            self.stage = Stage::Listing;
+        } else if let Some((scan_for, slot)) = work.scan() {
             self.scan.begin(scan_for, slot);
             self.stage = Stage::Listing;
         } else if let Work::Leave { setter_value } = work {
+            self.run.begin();
             current.leave(env, job.lend(), setter_value);
+            if !self.run.finished() {
+                self.stage = Stage::Running;
+            }
         }
     }
 }

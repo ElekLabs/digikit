@@ -20,5 +20,8 @@ pub use exports::{
 };
 pub use files::{io_done, io_step, DK_JOB};
 pub use host::{DkHost, Owner};
-pub use part::{dk_project_part_bytes, dk_project_part_register, dk_project_part_splice, tick};
+pub use part::{
+    dk_project_part_bytes, dk_project_part_register, dk_project_part_reserve,
+    dk_project_part_splice, tick,
+};
 pub use scope::SCOPE;

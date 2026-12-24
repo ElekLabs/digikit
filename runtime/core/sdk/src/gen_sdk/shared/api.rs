@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 196] = [
+pub const IMPORT_NAMES: [&str; 206] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -235,13 +235,23 @@ pub const IMPORT_NAMES: [&str; 196] = [
     "dk_search_bar_advance",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
+    "dk_machine_param_set_bound",
+    "dk_machine_page_set_turn_scale",
     "dk_project_part_register",
     "dk_project_part_bytes",
     "dk_project_part_splice",
+    "dk_project_part_reserve",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 95] = [
+pub const BUILTIN_NAMES: [&str; 102] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -337,10 +347,17 @@ pub const BUILTIN_NAMES: [&str; 95] = [
     "dk_search_bar_advance",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 53] = [
+pub const PROVIDED: [(&str, &str); 56] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -391,7 +408,10 @@ pub const PROVIDED: [(&str, &str); 53] = [
     ("sequencer", "dk_sequencer_trigs"),
     ("sequencer", "dk_sequencer_edit_trigs"),
     ("sequencer", "dk_sequencer_freeze_rests"),
+    ("machines", "dk_machine_param_set_bound"),
+    ("machines", "dk_machine_page_set_turn_scale"),
     ("project", "dk_project_part_register"),
     ("project", "dk_project_part_bytes"),
     ("project", "dk_project_part_splice"),
+    ("project", "dk_project_part_reserve"),
 ];

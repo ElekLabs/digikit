@@ -79,6 +79,17 @@ message FxDisabled {
   uint32 faults = 2;
 }
 
+// A call of the machines service that a module made wrongly at run time was refused (error level, docs/plans/syntakt-pages.md "Waveform page, all devices"). `call`: 1 `dk_machine_page_set_turn_scale`
+// (`word` is its slot, `value` its raw_per_step), 2 a turn held against a bound whose partner the firmware has no object for (`track`, `word` the partner's code). `status`: the code the call answered (DK_PARAM_E_ARG).
+message ParamRefused {
+  option (dk.log_id) = 79;
+  uint32 call = 1;
+  uint32 status = 2;
+  uint32 track = 3;
+  uint32 word = 4;
+  uint32 value = 5;
+}
+
 // The part of the project that holds the module values of fx (docs/design/digikit-project.md section 9) could not be used. `reason` 1: the values of the effect with the key in `detail` were not
 // kept, the part has no room; 2: the same, the part is not one this code reads (it is kept as it is); 3: the part cannot be read at an install or a save, the kits got the defaults;
 // 4: the project service refused the registration (`detail` is its status; fx keeps no values in any project until it is registered, and asks again at each pass). A toast tells the user

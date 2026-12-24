@@ -5,6 +5,8 @@ use dkrt_svc_project::*;
 /// The service, its hooks' record and the fake: `tick` and the I/O task by hand.
 pub(crate) struct Rig {
     pub(crate) p: Box<ProjectService<Fake>>,
+    /// The test names the live project's record itself (`live`); otherwise a stock save gives the live mirror the slot's record, as the save does.
+    live_named: bool,
 }
 
 impl Rig {
@@ -20,6 +22,7 @@ impl Rig {
         );
         Rig {
             p: Box::new(ProjectService::new(f)),
+            live_named: false,
         }
     }
     /// A new service starts over the same card, as at the boot or after a power cut: the old service, its write job and the hooks' record are gone, `import_state` has nothing
@@ -61,7 +64,27 @@ impl Rig {
             p.slot_flag = 1;
         });
     }
+    /// The live project's record (the mirror, slot 0x80): its name and the live stamp. A load gives the project a new one; the slot has it after a stock save.
+    pub(crate) fn live(&mut self, name: &[u8], stamp: u32) {
+        self.live_named = true;
+        self.rec(0x80, name, stamp);
+    }
+    /// A project whose live stamp is its slot's: no stamp changed at its load, and a stock save finds the live record as the slot's.
+    pub(crate) fn rec_live(&mut self, slot: u32, name: &[u8], stamp: u32) {
+        self.rec(slot, name, stamp);
+        self.live(name, stamp);
+    }
+    /// The firmware's list has no live record.
+    pub(crate) fn live_gone(&mut self) {
+        self.live_named = true;
+        self.f().recs.remove(&0x80);
+    }
     pub(crate) fn hook_save(&mut self, s: u32) {
+        if !self.live_named {
+            if let Some(record) = self.fr().recs.get(&s).copied() {
+                self.f().recs.insert(0x80, record);
+            }
+        }
         self.edit(|p| {
             p.save_slot = s;
             p.save_flag = 1;

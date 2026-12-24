@@ -3189,7 +3189,7 @@
       "devices": [
         "st"
       ],
-      "doc": "Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row.",
+      "doc": "Syntakt 1.42: a 132-byte (33-word) table per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row. [C] It is not a page map: its readers are `TrigModListView`'s (0x4004e47e and 0x4004eb46), so it is the per-type list of mute destinations (finding 177 corrected).",
       "file": "devices/fw/machine.toml",
       "kind": "data",
       "mark": "V",
@@ -3321,6 +3321,12 @@
             "addr": "0x4005f6bc",
             "len": 6
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40030622",
+            "len": 6
+          }
         ]
       },
       "bindings": {
@@ -3329,15 +3335,21 @@
       },
       "cpu": "cf",
       "devices": [
-        "dt2"
+        "dt2",
+        "st"
       ],
-      "doc": "DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it.",
+      "doc": "DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it. Syntakt 1.42 (0x40030622, called by `MachineParameterPageView::vfunc_4`): the machine type of the view's selected sound (the browser's when `view+0x6c` says so, else the track's at `view+0x74`/`+0x78`), -1 without one (`FUN_400249ce` reads the byte at +0xa2 of the sound record).",
       "file": "devices/fw/machine.toml",
       "kind": "fn",
       "mark": "D",
       "name": "cf.machine.fn.current_track_type",
       "rule": {
         "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 6,
           "offset": 0
@@ -9886,6 +9898,12 @@
             "addr": "0x4006b18c",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4003a340",
+            "len": 4
+          }
         ]
       },
       "bindings": {
@@ -9893,7 +9911,7 @@
         "rust": "dkfw::page::NATIVE_FONT_OPERAND"
       },
       "cpu": "cf",
-      "doc": "Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text.",
+      "doc": "Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text. Syntakt 1.42: the operand (0x443db230) of the `pea` before the label `draw_fmt` call of `ParameterPageView::vfunc_4` (0x4003a244, +0xfa).",
       "file": "devices/fw/page.toml",
       "kind": "data",
       "mark": "D",
@@ -9908,6 +9926,11 @@
           "kind": "cf_func",
           "len": 4,
           "offset": 220
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 252
         }
       },
       "subsystem": "page",
@@ -10200,6 +10223,12 @@
             "addr": "0x40017cd4",
             "len": 8
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40044c54",
+            "len": 8
+          }
         ]
       },
       "bindings": {
@@ -10207,7 +10236,7 @@
         "rust": "dkfw::page::source_code"
       },
       "cpu": "cf",
-      "doc": "Native source-page encoder-to-parameter-code entry (vtable slot 47), stack (view, encoder). Callback page PARAM bindings return an existing code; page zero and stock mappings resume unchanged.",
+      "doc": "Native source-page encoder-to-parameter-code entry (vtable slot 47), stack (view, encoder). Callback page PARAM bindings return an existing code; page zero and stock mappings resume unchanged. On the Syntakt (1.42, 0x40044c54, `SourcePageView::vfunc_47`; `lea -0x14(SP),SP; movem.l ...`, 8 bytes) every code of a knob comes from it (turn, held-trig p-lock, value readout, knob draw; finding 220), and it ignores the page index: the service answers for the pages after the first.",
       "file": "devices/fw/page.toml",
       "kind": "fn",
       "mark": "D",
@@ -10222,11 +10251,17 @@
           "kind": "cf_func",
           "len": 8,
           "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
         }
       },
       "subsystem": "page",
       "users": [
-        "core/rows"
+        "core/rows",
+        "core/services/machines"
       ],
       "was": []
     },
@@ -10249,6 +10284,12 @@
             "addr": "0x40016eac",
             "len": 8
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40030b84",
+            "len": 8
+          }
         ]
       },
       "bindings": {
@@ -10256,7 +10297,7 @@
         "rust": "dkfw::page::source_draw"
       },
       "cpu": "cf",
-      "doc": "Native source-page draw entry, stack (view, Bitmap*). A callback page may draw and return before the displaced prologue; ordinary pages resume unchanged.",
+      "doc": "Native source-page draw entry, stack (view, Bitmap*). A callback page may draw and return before the displaced prologue; ordinary pages resume unchanged. On the Syntakt (1.42, 0x40030b84; `lea -0x20(SP),SP; movem.l ...`, 8 bytes) it is `MachineParameterPageView::vfunc_4`, which `SourcePageView`, `MidiParameterPageView` and (called from `AmpPageView::vfunc_4`) the AMP page all reach: it draws the stock page through `ParameterPageView::vfunc_4` and then the badge; the service answers only for the view whose vtable slot 2 is `cf.page.fn.source_key` (the SRC page).",
       "file": "devices/fw/page.toml",
       "kind": "fn",
       "mark": "D",
@@ -10268,6 +10309,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 8,
           "offset": 0
@@ -10311,7 +10357,7 @@
         "rust": "dkfw::page::source_key"
       },
       "cpu": "cf",
-      "doc": "Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions).",
+      "doc": "Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Its address is also the word of slot 2 in the vtable of the SRC page's view, which is how the machines service tells that view from the AMP and MIDI views that share the draw and turn routines. Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions).",
       "file": "devices/fw/page.toml",
       "kind": "fn",
       "mark": "D",
@@ -10334,9 +10380,46 @@
           "offset": 0
         }
       },
+      "sig": "void (u8 *view, u8 *event)",
       "subsystem": "page",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40038dae",
+            "len": 8
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_page_source_multi_code",
+        "rust": "dkfw::page::source_multi_code"
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt 1.42 (0x40038dae, `ParameterPageView` slot 28): `u32 f(view, track, fallback, knob)`, the code of knob `knob` for the multi-track edit of track `track`. It reads the track's machine row directly (`FUN_4007ba62(FUN_4000f692(view+0x78, track))`, index = knob) and returns `fallback` when its first check (`FUN_400a61f0(fallback)`) is zero. Entry `link.w A6,-0x3c; movem.l ...`, 8 bytes.",
+      "file": "devices/fw/page.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.page.fn.source_multi_code",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
       ],
       "was": []
     },
@@ -10945,12 +11028,18 @@
           {
             "addr": "0x40017cd4"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40044c54"
+          }
         ]
       },
       "cpu": "cf",
       "devices": [
         "dt2",
-        "dn2"
+        "dn2",
+        "st"
       ],
       "doc": "Encoder code entry: opt-in page returns its declarative code (zero for LOCAL/unused); other mappings resume unchanged.",
       "file": "devices/fw/page.toml",
@@ -10991,12 +11080,18 @@
           {
             "addr": "0x40016eac"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40030b84"
+          }
         ]
       },
       "cpu": "cf",
       "devices": [
         "dt2",
-        "dn2"
+        "dn2",
+        "st"
       ],
       "doc": "Draw entry: opt-in page returns directly after bounded callback rendering; every other page resumes its prologue.",
       "file": "devices/fw/page.toml",
@@ -11062,6 +11157,70 @@
         "in": []
       },
       "site": "cf.page.fn.source_key",
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40038dae"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Entry of the multi-track edit's code lookup: for a page after the first of a module's machine the hook answers the code of that page for the other track (a stock track resumes the stock lookup).",
+      "file": "devices/fw/page.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.page.hook.source_multi",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.page.fn.source_multi_code",
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400356bf"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "A patch site of one byte: the capacity of the SRC view's page vector. The service writes the most pages a machine can have (its native page pair); the loader restores the stock byte at unload.",
+      "file": "devices/fw/page.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.page.hook.source_pages.capacity",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.page.site.source_pages.capacity",
       "subsystem": "page",
       "users": [
         "core/services/machines"
@@ -11590,6 +11749,42 @@
         },
         "st": {
           "kind": "cf_vtable_word"
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400356bf",
+            "len": 1
+          }
+        ]
+      },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_page_source_pages_capacity",
+        "rust": "dkfw::page::SOURCE_PAGES_CAPACITY"
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 220), so the count is capacity only.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.source_pages.capacity",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 1,
+          "offset": 1221
         }
       },
       "subsystem": "page",
@@ -16869,7 +17064,8 @@
       "sig": "i32 (u32 kit, i32 track)",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/machines"
       ],
       "was": [
         "dkrt.fw.track_type"
@@ -31133,7 +31329,7 @@
       "name": "midi"
     },
     {
-      "count": 38,
+      "count": 42,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",

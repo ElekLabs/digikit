@@ -1,0 +1,181 @@
+//! A save is a fact of the moment of the stock save's exit (docs/design/digikit-project.md section 9, "Save order"): the slot, the live stamp, the name and the clock are those of the
+//! exit, and the image written is the one of the project that was current then, whatever the user loaded since and whatever held the queue.
+use crate::*;
+use dkrt_sdk::logk::{PROJECT_IGNORED, PROJECT_LOADED, PROJECT_SAVED};
+use dkrt_svc_project::dkp::{self, Ignore, TOAST_SAVE_FAILED};
+
+const SONG: u32 = 12;
+const OTHER: u32 = 5;
+/// The stamp of `SONG`'s file, the live stamp the load gave it, and the live stamp of the project loaded after it.
+const T: u32 = 0x9;
+const L: u32 = 0x4d;
+const L_OTHER: u32 = 0x31;
+
+fn value_of(r: &Rig, p: &[u8]) -> Vec<u8> {
+    let mut image = vec![0u8; dkp::AREA];
+    let bytes = &r.fr().store[p];
+    image[..bytes.len()].copy_from_slice(bytes);
+    let mut out = [0u8; 64];
+    let n = dkp::get(&image, OWNER, b"k", &mut out);
+    out[..n as usize].to_vec()
+}
+
+fn archived(r: &Rig) -> Vec<Vec<u8>> {
+    r.fr()
+        .store
+        .keys()
+        .filter(|p| p.starts_with(b"projects/archive/"))
+        .cloned()
+        .collect()
+}
+
+/// `SONG` is loaded from its file and edited while a busy store holds the queue: whatever is queued waits for the store.
+fn song_edited_with_the_queue_held() -> Rig {
+    let mut r = Rig::new();
+    r.rec(SONG, b"SONG", T);
+    r.f().store.insert(
+        path(SONG, b"SONG"),
+        file_bytes(SONG as u8, b"SONG", T, 3, &[(b"test/owner/k", b"c0")]),
+    );
+    r.rec(OTHER, b"OTHER", 0x20);
+    r.f().store.insert(
+        path(OTHER, b"OTHER"),
+        file_bytes(
+            OTHER as u8,
+            b"OTHER",
+            0x20,
+            2,
+            &[(b"test/owner/k", b"other")],
+        ),
+    );
+    r.live(b"SONG", L);
+    r.f().busy = true;
+    r.hook_slot(SONG);
+    while r.f().count(PROJECT_LOADED) == 0 {
+        r.pass();
+    }
+    r.pass();
+    r.pass();
+    r.put(b"k", b"c1");
+    r
+}
+
+/// The store is free again after it answered busy to the write: the service has taken that answer by then, and its retry time has passed.
+fn free_the_store(r: &mut Rig) {
+    r.pass();
+    r.pass();
+    r.f().busy = false;
+    r.f().now += 5000;
+    r.settle();
+}
+
+/// The user saves `SONG` and loads `OTHER` before the service wrote: the store is free again after that.
+fn save_then_load_other(r: &mut Rig) {
+    r.hook_save(SONG);
+    r.pass();
+    r.live(b"OTHER", L_OTHER);
+    r.hook_slot(OTHER);
+    r.pass();
+    free_the_store(r);
+}
+
+#[test]
+fn a_project_loaded_after_a_save_does_not_take_the_saves_slot_or_image() {
+    let mut r = song_edited_with_the_queue_held();
+    save_then_load_other(&mut r);
+    // the save went first: its slot, name, stamp and image are those of the exit
+    let h = dkp::check(&r.fr().store[&path(SONG, b"SONG")], DEV).unwrap();
+    assert_eq!((h.slot, h.stamp, h.name), (SONG as u8, L, n16(b"SONG")));
+    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c1");
+    assert!(archived(&r).is_empty(), "{:?}", archived(&r));
+    // and the load came after it
+    assert_eq!(r.get(b"k"), b"other");
+}
+
+#[test]
+fn the_time_of_a_save_runs_from_its_own_exit_and_a_newer_save_replaces_an_older_one() {
+    let mut r = song_edited_with_the_queue_held();
+    r.hook_save(SONG);
+    r.pass();
+    r.f().now += 300;
+    r.put(b"k", b"c2");
+    r.hook_save(SONG);
+    r.pass();
+    let exit = r.f().now;
+    free_the_store(&mut r);
+    let saved = r.f().last(PROJECT_SAVED);
+    assert_eq!(saved[4], r.f().now - exit);
+    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c2");
+}
+
+fn ignored(r: &mut Rig, reason: Ignore) -> Vec<[u32; 5]> {
+    r.f()
+        .logs
+        .iter()
+        .filter(|(kind, args)| *kind == PROJECT_IGNORED && args[1] == reason as u32)
+        .map(|(_, args)| *args)
+        .collect()
+}
+
+#[test]
+fn a_save_of_another_slot_does_not_replace_a_queued_save_and_both_write() {
+    let mut r = song_edited_with_the_queue_held();
+    r.hook_save(SONG);
+    r.pass();
+    r.hook_save(30);
+    r.pass();
+    free_the_store(&mut r);
+    // no put between the two saves: one image serves both
+    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c1");
+    assert_eq!(value_of(&r, &path(30, b"SONG")), b"c1");
+}
+
+#[test]
+fn two_saves_with_an_edit_between_them_both_write_the_live_project_as_it_is_then() {
+    let mut r = song_edited_with_the_queue_held();
+    r.hook_save(SONG);
+    r.pass();
+    r.put(b"k", b"c2");
+    r.hook_save(30);
+    r.pass();
+    free_the_store(&mut r);
+    // no load came between the saves: both are saves of the one live project, and both files hold what it is when they are written
+    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c2");
+    assert_eq!(value_of(&r, &path(30, b"SONG")), b"c2");
+    for slot in [SONG, 30] {
+        let h = dkp::check(&r.fr().store[&path(slot, b"SONG")], DEV).unwrap();
+        assert_eq!((h.slot, h.stamp), (slot as u8, L), "slot {slot}");
+    }
+}
+
+#[test]
+fn a_full_queue_says_which_event_it_dropped() {
+    let mut r = song_edited_with_the_queue_held();
+    // the first save is running against the busy store; the next seven fill the queue and push the oldest out
+    r.hook_save(20);
+    for _ in 0..4 {
+        r.pass();
+    }
+    for slot in 21..=27 {
+        r.hook_save(slot);
+        r.pass();
+    }
+    assert_eq!(ignored(&mut r, Ignore::QueueFull), [[21, 10, 0, 0, 0]]);
+}
+
+#[test]
+fn a_save_and_a_load_of_another_slot_in_one_pass_write_nothing_for_the_save_and_say_so() {
+    let mut r = song_edited_with_the_queue_held();
+    r.f().busy = false;
+    r.hook_save(SONG);
+    r.live(b"OTHER", L_OTHER);
+    r.hook_slot(OTHER);
+    r.settle();
+    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c0");
+    assert_eq!(
+        ignored(&mut r, Ignore::SaveNoRecord),
+        [[SONG, 7, OTHER, 0, 0]]
+    );
+    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "the user is told");
+    assert_eq!(r.get(b"k"), b"other");
+}

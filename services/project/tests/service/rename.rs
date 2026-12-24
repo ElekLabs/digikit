@@ -6,14 +6,14 @@ use dkrt_svc_project::{ST_DIRTY, ST_FILE};
 #[test]
 fn a_stock_rename_writes_the_new_name_first_and_removes_the_old_file_after() {
     let mut r = Rig::new();
-    r.rec(12, b"OLD", 9);
+    r.rec_live(12, b"OLD", 9);
     r.f().store.insert(
         path(12, b"OLD"),
         file_bytes(12, b"OLD", 9, 4, &[(b"test/owner/k", b"v")]),
     );
     r.load(12);
     // the stock rename keeps the stamp
-    r.rec(12, b"NEW", 9);
+    r.rec_live(12, b"NEW", 9);
     r.hook_save(12);
     r.settle();
     assert_eq!(
@@ -32,14 +32,14 @@ fn a_stock_rename_writes_the_new_name_first_and_removes_the_old_file_after() {
 #[test]
 fn a_rename_of_the_current_project_with_a_new_stamp_replaces_the_bound_file_unarchived() {
     let mut r = Rig::new();
-    r.rec(1, b"A", 9);
+    r.rec_live(1, b"A", 9);
     r.f().store.insert(
         path(1, b"A"),
         file_bytes(1, b"A", 9, 4, &[(b"test/owner/k", b"v")]),
     );
     r.load(1);
     // the stock rename of the current project gives it a new name and a new stamp
-    r.rec(1, b"B", 77);
+    r.rec_live(1, b"B", 77);
     r.hook_save(1);
     r.settle();
     assert_eq!(r.f().ops, [('w', path(1, b"B")), ('d', path(1, b"A"))]);
@@ -53,7 +53,7 @@ fn a_rename_of_the_current_project_with_a_new_stamp_replaces_the_bound_file_unar
 #[test]
 fn a_file_of_the_slot_with_another_stamp_that_was_not_bound_is_still_archived() {
     let mut r = Rig::new();
-    r.rec(1, b"A", 9);
+    r.rec_live(1, b"A", 9);
     r.f().store.insert(
         path(1, b"A"),
         file_bytes(1, b"A", 9, 4, &[(b"test/owner/k", b"v")]),
@@ -72,7 +72,7 @@ fn a_file_of_the_slot_with_another_stamp_that_was_not_bound_is_still_archived() 
 #[test]
 fn a_cut_between_the_new_name_and_the_removal_leaves_two_files_and_the_higher_counter_wins() {
     let mut r = Rig::new();
-    r.rec(12, b"NEW", 9);
+    r.rec_live(12, b"NEW", 9);
     r.f().store.insert(
         path(12, b"OLD"),
         file_bytes(12, b"OLD", 9, 4, &[(b"test/owner/k", b"old")]),
@@ -89,9 +89,9 @@ fn a_cut_between_the_new_name_and_the_removal_leaves_two_files_and_the_higher_co
         "the loser is removed, a superseded copy of the same project"
     );
     assert!(r.f().toasts.is_empty());
-    // the same with the old name at the higher counter: the file is renamed on load
+    // the same with the old name at the higher counter: it wins and the other is removed
     let mut r = Rig::new();
-    r.rec(12, b"NEW", 9);
+    r.rec_live(12, b"NEW", 9);
     r.f().store.insert(
         path(12, b"OLD"),
         file_bytes(12, b"OLD", 9, 8, &[(b"test/owner/k", b"old")]),
@@ -102,48 +102,45 @@ fn a_cut_between_the_new_name_and_the_removal_leaves_two_files_and_the_higher_co
     );
     r.load(12);
     assert_eq!(r.get(b"k"), b"old");
-    assert_eq!(
-        r.f().ops,
-        [
-            ('d', path(12, b"NEW")),
-            ('w', path(12, b"NEW")),
-            ('d', path(12, b"OLD"))
-        ]
-    );
-    assert_eq!(dkp::head_of(&r.f().store[&path(12, b"NEW")]).counter, 9);
+    assert_eq!(r.f().ops, [('d', path(12, b"NEW"))]);
+    assert_eq!(dkp::head_of(&r.f().store[&path(12, b"OLD")]).counter, 8);
     assert_eq!(r.f().store.len(), 1);
 }
 
 #[test]
-fn a_load_renames_a_file_whose_project_was_renamed_outside_digikit() {
+fn a_load_keeps_the_name_of_the_file_and_the_next_save_writes_the_new_name() {
+    // a load matches the slot and the stamp, never the name: no write at the load
     let mut r = Rig::new();
-    r.rec(12, b"NEW", 9);
+    r.rec_live(12, b"NEW", 9);
     r.f().store.insert(
         path(12, b"OLD"),
         file_bytes(12, b"OLD", 9, 2, &[(b"test/owner/k", b"v")]),
     );
     r.load(12);
     assert_eq!(r.get(b"k"), b"v");
+    assert!(r.f().ops.is_empty());
+    assert!(r.f().toasts.is_empty());
+    r.hook_save(12);
+    r.settle();
     assert_eq!(
         r.f().ops,
         [('w', path(12, b"NEW")), ('d', path(12, b"OLD"))]
     );
     assert_eq!(r.f().store.len(), 1);
-    assert!(r.f().toasts.is_empty());
 }
 
 #[test]
 fn a_failed_delete_of_the_old_copy_leaves_the_project_unsaved_and_the_next_save_writes_and_deletes()
 {
     let mut r = Rig::new();
-    r.rec(12, b"OLD", 9);
+    r.rec_live(12, b"OLD", 9);
     r.f().store.insert(
         path(12, b"OLD"),
         file_bytes(12, b"OLD", 9, 4, &[(b"test/owner/k", b"v")]),
     );
     r.load(12);
     r.put(b"k", b"w");
-    r.rec(12, b"NEW", 9);
+    r.rec_live(12, b"NEW", 9);
     r.f().fail_delete = Some(dkrt_sdk::proto::E_WRITE);
     r.hook_save(12);
     r.settle();
@@ -151,6 +148,7 @@ fn a_failed_delete_of_the_old_copy_leaves_the_project_unsaved_and_the_next_save_
     assert_eq!(r.f().ops, [('w', path(12, b"NEW"))]);
     assert_ne!(r.p.status() & ST_DIRTY, 0);
     assert_eq!(r.f().store.len(), 2);
+    assert_eq!(r.f().toasts.len(), 1, "the user is told");
     // the next save writes the project again and removes the old copy
     r.f().fail_delete = None;
     r.hook_save(12);
@@ -172,13 +170,13 @@ fn a_failed_delete_of_the_old_copy_leaves_the_project_unsaved_and_the_next_save_
 #[test]
 fn a_rename_with_a_new_stamp_whose_delete_fails_is_saved_again_and_the_old_file_goes_unarchived() {
     let mut r = Rig::new();
-    r.rec(1, b"A", 9);
+    r.rec_live(1, b"A", 9);
     r.f().store.insert(
         path(1, b"A"),
         file_bytes(1, b"A", 9, 4, &[(b"test/owner/k", b"v")]),
     );
     r.load(1);
-    r.rec(1, b"B", 77);
+    r.rec_live(1, b"B", 77);
     r.f().fail_delete = Some(dkrt_sdk::proto::E_WRITE);
     r.hook_save(1);
     r.settle();

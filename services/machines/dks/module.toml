@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.13.2"
+version = "0.13.3"
 name = "machines service"
 category = "core"
 role = "service"
@@ -131,12 +131,23 @@ devices = ["dt2", "dn2"]
 [[hook]]
 name = "cf.page.hook.source_draw"
 entry = "mf_draw_hook"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[hook]]
 name = "cf.page.hook.source_code"
 entry = "mf_code_hook"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
+
+# A source view that serves every track with one page vector (finding 220): the page count is written live (`SourcePages`), the vector is built with room for the most
+# pages a machine has (the capacity patch) and the multi-track edit asks the code of the page for each track.
+[[patch]]
+name = "cf.page.hook.source_pages.capacity"
+devices = ["st"]
+
+[[hook]]
+name = "cf.page.hook.source_multi"
+entry = "mf_multi_hook"
+devices = ["st"]
 
 # The knob method of the Sound class (finding 189): the vtable word of `ParameterSet` slot 24 takes the address of the service's method, which draws a glyph for the codes of its own parameters and
 # calls the stock function for every other code. A patch of four bytes (`dk_service_declare_patch` in `init`, the stock word back before `stop`): the class that the machine parameters reach covers the stock paint
@@ -248,6 +259,7 @@ place = "cf.expansion"
 mf_stock_draw = "hook.cf.page.hook.source_draw.stock"
 mf_ret_draw = "hook.cf.page.hook.source_draw.ret"
 mf_ret_code = "hook.cf.page.hook.source_code.ret"
+mf_ret_multi = "hook.cf.page.hook.source_multi.ret"
 mf_ret_turn = "hook.cf.page.hook.source_turn.ret"
 mf_x_c5_ne = "hook.cf.machine.hook.clone.5.exit.1"
 mf_x_c5_eq = "hook.cf.machine.hook.clone.5.exit.2"
@@ -280,6 +292,10 @@ place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
 
-# The peer file takes the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
+# The peer file takes the page click (hooks-click.s) and the page draw (hooks-draw.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
 [object.externs]
+mf_stock_draw = "hook.cf.page.hook.source_draw.stock"
+mf_ret_draw = "hook.cf.page.hook.source_draw.ret"
+mf_ret_code = "hook.cf.page.hook.source_code.ret"
+mf_ret_multi = "hook.cf.page.hook.source_multi.ret"
 mf_ret_turn = "hook.cf.page.hook.source_turn.ret"

@@ -9,9 +9,10 @@ impl<H: Host> ProjectService<H> {
     /// 2. The hooks' record is taken, with interrupts masked and cleared in the same section.
     /// 3. `work.add`: the stock setter's slot is bound by the current project (it says whether its file must be read) and what the hooks recorded joins the queue.
     ///    A stock save that was recorded makes the part's `before_freeze` due; the pass then stops here (the file fires the call before the next pass, outside the borrow), so the
-    ///    part's bytes are in the image before the wait for the firmware's record starts.
+    ///    part's bytes are in the image before the save's listing starts.
     /// 4. `restore.step`: a new project replaces the list of modules to restore (and starts nothing in this pass); otherwise the next module of the list.
-    /// 5. `work.step`: a job that ended is taken, then the stage advances: the queue is asked, the listing polled or the next task posted. A piece of work that changes what
+    /// 5. `work.step`: a job that ended is taken, then the stage advances: when it is idle the queue is asked and the listing of the work it gave is started and polled in the same pass; a listing that ends posts the first task in
+    ///    that pass; a run posts its next task. A piece of work that changes what
     ///    the Project Manager shows says so, and the browser is told in the same pass.
     /// 6. An image that became current makes the part's `installed` due (`RecordPart::image_installed`).
     /// 7. The state bits are published for `dk_project_status`.
@@ -19,8 +20,8 @@ impl<H: Host> ProjectService<H> {
         self.host.begin_pass();
         let job = self.host.job();
         let asked = self.host.hook_record().take(&self.host);
-        self.work.add(&asked, &mut self.current, &self.host);
-        if asked.saved_slot.is_some() && self.current.is_bound() {
+        self.work.add(&asked, &mut self.current, &mut self.host);
+        if asked.saved.is_some() && self.current.is_bound() {
             self.part.save_recorded();
         }
         if self.part.holds_pass() {

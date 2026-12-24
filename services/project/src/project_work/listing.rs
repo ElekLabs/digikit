@@ -1,7 +1,7 @@
 //! `ProjectWork` while a listing runs: the scan, the plan of what it found, and a refused listing.
 use super::{ProjectWork, Stage};
 use crate::current_project::{Applied, CurrentProject};
-use crate::dkp::{Ignore, Room};
+use crate::dkp::{Ignore, Room, TOAST_SAVE_FAILED};
 use crate::env::Env;
 use crate::project_work::clock::{is_busy, BusyVerdict};
 use crate::project_work::job::StoreJob;
@@ -54,6 +54,13 @@ impl ProjectWork {
         }
         let plan = plan::plan(&result, &current.view(), &mut self.run);
         self.stage = Stage::Idle;
+        if result.scan_for() == ScanFor::Save && plan.is_none() {
+            // the firmware's list has no live record: nothing is written, the file the slot has stays the one that matches
+            env.log(
+                logk::PROJECT_IGNORED,
+                [slot, Ignore::SaveNoRecord as u32, 0, 0, 0],
+            );
+        }
         let plan = plan?;
         if let Some(effect) = plan.effect {
             let applied = current.apply(env, job.lend(), effect);
@@ -68,8 +75,9 @@ impl ProjectWork {
                 });
             }
         }
+        // the plan is made: its first task is posted in this pass
         self.stage = Stage::Running;
-        None
+        self.advance_run(env, current, job)
     }
 
     /// The scan for a read of another project ended: no plan, no task; the result goes to the Project Manager.
@@ -118,7 +126,7 @@ impl ProjectWork {
         let repeat = load && current.failed_load() == Some(slot);
         if is_busy(status) {
             let BusyVerdict::GiveUp { waited, first } = self.clock.note_busy(env.now_ms()) else {
-                self.queue.requeue(&self.scan);
+                self.queue.requeue(&self.scan, env);
                 return None;
             };
             if first {
@@ -134,6 +142,10 @@ impl ProjectWork {
             );
         }
         self.clock.answered();
+        if self.scan.scan_for() == ScanFor::Save {
+            // the save is given up: the project stays unsaved, and a load after this may replace it
+            env.toast(TOAST_SAVE_FAILED);
+        }
         if load {
             let now = env.now_ms();
             current.fail_load(env, job.lend(), slot, now);

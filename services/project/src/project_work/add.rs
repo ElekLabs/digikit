@@ -10,11 +10,11 @@ impl ProjectWork {
         &mut self,
         records: &HookRecords,
         current: &mut CurrentProject,
-        env: &E,
+        env: &mut E,
     ) {
         if let Some(slot) = current.start_slot(env, records.slot_set) {
-            self.queue.add_load(slot);
+            self.queue.add_load(slot, env);
         }
-        self.queue.add(records);
+        self.queue.add(records, env);
     }
 }

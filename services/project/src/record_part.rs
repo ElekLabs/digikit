@@ -3,7 +3,7 @@
 //!
 //! It also owns the reserve: the bytes of the image the part keeps free for itself, given out as the `Room` that the module list and the settings write within.
 //!
-//! Lifecycle: `register` (a service gives its tag, its reserve and its callback; it is called once when a project is current already), `installed` calls after each image that became current (the epoch moved),
+//! Lifecycle: `register` (a service gives its tag and its callback; it is called once when a project is current already), `reserve` (the bytes the part keeps free; it changes nothing that is due), `installed` calls after each image that became current (the epoch moved),
 //! a `before_freeze` call after a stock save was recorded, and a callback the core refuses because its module left (`fired`: the part is forgotten). The calls are values (`PartCall`) that the
 //! file fires outside the owner's borrow, so the part may call back into the service.
 use crate::dkp::Room;
@@ -69,16 +69,9 @@ impl RecordPart {
         }
     }
 
-    /// Register the part `tag` with `callback`, keeping `reserve` bytes of the image free for it. `E_RANGE` for a tag the file's own sections use (below 3), `E_BUSY` while another tag is registered. The same tag again replaces the callback and the reserve; what is due stays.
-    /// A project that is current (`bound`, at `epoch`) installs for the part once.
-    pub fn register(
-        &mut self,
-        tag: u8,
-        reserve: u32,
-        callback: ModuleCallback,
-        epoch: u32,
-        bound: bool,
-    ) -> i32 {
+    /// Register the part `tag` with `callback`. `E_RANGE` for a tag the file's own sections use (below 3), `E_BUSY` while another tag is registered. The same tag again replaces the callback and keeps the reserve.
+    /// A project that is current (`bound`, at `epoch`) installs for the part once, each time it registers (a reloaded service needs it).
+    pub fn register(&mut self, tag: u8, callback: ModuleCallback, epoch: u32, bound: bool) -> i32 {
         if tag < crate::dkp::TAG_PART_FIRST {
             return E_RANGE;
         }
@@ -92,8 +85,16 @@ impl RecordPart {
             callback,
         });
         self.told_epoch = epoch;
-        self.reserve = reserve;
         self.installed_due = bound;
+        0
+    }
+
+    /// Keep `bytes` of the image free for the part `tag` (0: none). Nothing becomes due and nothing that is due is taken back. `E_NOT_FOUND` when `tag` is not the registered part.
+    pub fn reserve(&mut self, tag: u8, bytes: u32) -> i32 {
+        if !self.holds(tag) {
+            return E_NOT_FOUND;
+        }
+        self.reserve = bytes;
         0
     }
 

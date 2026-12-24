@@ -22,7 +22,6 @@ fn tag_of(tag: u32) -> Option<u8> {
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_project_part_register(
     tag: u32,
-    reserve: u32,
     f: Option<PartFn>,
     arg: *mut u8,
 ) -> i32 {
@@ -35,8 +34,19 @@ pub unsafe extern "C" fn dk_project_part_register(
         return E_CONTEXT;
     };
     DK_SVC_OWNER
-        .with(|p| p.part_register(tag, reserve, callback))
+        .with(|p| p.part_register(tag, callback))
         .unwrap_or(E_BUSY)
+}
+
+/// `dk_project_part_reserve` (export of the file): the bytes of the image the part `tag` keeps free; no call becomes due.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub extern "C" fn dk_project_part_reserve(tag: u32, bytes: u32) -> i32 {
+    let Some(tag) = tag_of(tag) else {
+        return dkrt_sdk::E_NOT_FOUND;
+    };
+    DK_SVC_OWNER
+        .with(|p| p.part_reserve(tag, bytes))
+        .unwrap_or(dkrt_sdk::E_NOT_FOUND)
 }
 
 /// `dk_project_part_bytes` (export of the file): the count of the part's bytes, and where they are in `*out`.

@@ -57,14 +57,15 @@ impl CurrentProject {
             self.install(env, buffer);
             self.file = None;
             self.dirty = false;
-        } else if let Effect::AdoptForSave { slot } = effect {
+        } else if let Effect::AdoptForSave { slot, live_stamp } = effect {
             let adopted = self.view().adopted_for_save(slot);
             if let Some(index) = adopted.slot.index() {
                 self.binding = Binding::Bound(index);
             }
             self.file = adopted.file;
             self.dirty = adopted.dirty;
-            self.remember_live_stamp(env);
+            // the live project is the one the save named, whatever the mirror says by now
+            self.live_stamp = Some(live_stamp);
         }
         Applied::Done
     }

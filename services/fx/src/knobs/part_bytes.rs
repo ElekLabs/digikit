@@ -150,11 +150,6 @@ impl<'a> Entry<'a> {
         })
     }
 
-    /// Kit `kit` as listed: its mask and values.
-    pub(crate) fn kit(&self, kit: usize) -> Option<(u8, &'a [u8])> {
-        self.kits().find(|k| k.0 == kit).map(|k| (k.1, k.2))
-    }
-
     /// The words of a listed kit: the saved value where the mask has the bit, else `defaults[w]` (the caller's, which it takes once for all words).
     pub(crate) fn values(mask: u8, values: &[u8], defaults: &Words) -> Words {
         let mut out = *defaults;

@@ -38,12 +38,13 @@ doc = "The page descriptor accessor `row = f(int page)`: entry `moveq N,D1; move
 [[fn]]
 name = "cf.page.fn.source_key"
 cpu = "cf"
+sig = "void (u8 *view, u8 *event)"
 rule.dt2 = { kind = "cf_func", hash = "ad9ba58a44b65973c8df406df251a462", offset = 0x0, len = 8 }
 rule.dn2 = { kind = "cf_func", hash = "31077f691362b318983bb20482d9b46f", offset = 0x0, len = 8 }
 rule.st = { kind = "cf_vtable_slot", class = "SourcePageView", slot = 2, offset = 0x0, len = 6, mark = "V" }
 mark = "D"
-users = ["core/runtime"]
-doc = "Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions)."
+users = ["core/runtime", "core/services/machines"]
+doc = "Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Its address is also the word of slot 2 in the vtable of the SRC page's view, which is how the machines service tells that view from the AMP and MIDI views that share the draw and turn routines. Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions)."
 
 [[fn]]
 name = "cf.page.fn.source_turn"
@@ -303,18 +304,20 @@ name = "cf.page.fn.source_draw"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "cbe8bf9e6b77989b0032eba45c39a8f2", offset = 0, len = 8 }
 rule.dn2 = { kind = "cf_func", hash = "f17e974be13fbdb831879bfc866600c8", offset = 0, len = 8 }
+rule.st = { kind = "cf_func", hash = "62bcb69596b4fc926f7eee390e8afeaf", offset = 0, len = 8 }
 mark = "D"
 users = ["core/rows"]
-doc = "Native source-page draw entry, stack (view, Bitmap*). A callback page may draw and return before the displaced prologue; ordinary pages resume unchanged."
+doc = "Native source-page draw entry, stack (view, Bitmap*). A callback page may draw and return before the displaced prologue; ordinary pages resume unchanged. On the Syntakt (1.42, 0x40030b84; `lea -0x20(SP),SP; movem.l ...`, 8 bytes) it is `MachineParameterPageView::vfunc_4`, which `SourcePageView`, `MidiParameterPageView` and (called from `AmpPageView::vfunc_4`) the AMP page all reach: it draws the stock page through `ParameterPageView::vfunc_4` and then the badge; the service answers only for the view whose vtable slot 2 is `cf.page.fn.source_key` (the SRC page)."
 
 [[fn]]
 name = "cf.page.fn.source_code"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "f5736035a2ca339c2b0b70fbd543c4b7", offset = 0, len = 8 }
 rule.dn2 = { kind = "cf_func", hash = "57a209993d906e049bd7d59e8e451b4f", offset = 0, len = 8 }
+rule.st = { kind = "cf_func", hash = "3f5fa3a6d5ffbb487d791baa42c32b4e", offset = 0, len = 8 }
 mark = "D"
-users = ["core/rows"]
-doc = "Native source-page encoder-to-parameter-code entry (vtable slot 47), stack (view, encoder). Callback page PARAM bindings return an existing code; page zero and stock mappings resume unchanged."
+users = ["core/rows", "core/services/machines"]
+doc = "Native source-page encoder-to-parameter-code entry (vtable slot 47), stack (view, encoder). Callback page PARAM bindings return an existing code; page zero and stock mappings resume unchanged. On the Syntakt (1.42, 0x40044c54, `SourcePageView::vfunc_47`; `lea -0x14(SP),SP; movem.l ...`, 8 bytes) every code of a knob comes from it (turn, held-trig p-lock, value readout, knob draw; finding 220), and it ignores the page index: the service answers for the pages after the first."
 
 [[fn]]
 name = "cf.page.fn.native_sound_index"
@@ -352,9 +355,10 @@ name = "cf.page.data.native_font_operand"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "763528900f7319c8f10026dea9cf938c", offset = 0xdc, len = 4 }
 rule.dn2 = { kind = "cf_func", hash = "d9f47657c8c7d0976980dee490d55065", offset = 0xdc, len = 4 }
+rule.st = { kind = "cf_func", hash = "40b0aff937851b7a232e92daea86697f", offset = 0xfc, len = 4 }
 mark = "D"
 users = ["core/rows", "core/services/machines"]
-doc = "Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text."
+doc = "Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text. Syntakt 1.42: the operand (0x443db230) of the `pea` before the label `draw_fmt` call of `ParameterPageView::vfunc_4` (0x4003a244, +0xfa)."
 
 [[hook]]
 name = "cf.page.hook.source_draw"
@@ -363,7 +367,7 @@ cpu = "cf"
 mode = "replace"
 tail = true
 regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 mark = "D"
 context = "ui"
 users = ["core/services/machines"]
@@ -376,7 +380,7 @@ cpu = "cf"
 mode = "replace"
 tail = true
 regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 mark = "D"
 context = "ui"
 users = ["core/services/machines"]
@@ -441,3 +445,49 @@ mark = "D"
 context = "ui"
 users = ["core/services/fx"]
 doc = "A patch site of four bytes: the knob method of the Fx class, as for the Sound class, for the glyphs of the effect knobs of core/fx."
+
+# The pages of the machine's SRC view where the page count is set live (the Syntakt: one view serves every track, so its page vector cannot hold a count per type; finding 220).
+[[site]]
+name = "cf.page.site.source_pages.capacity"
+cpu = "cf"
+devices = ["st"]
+bind = "static"
+rule.st = { kind = "cf_func", hash = "c54fe8d34dfcbefd378e92087010c5cc", offset = 0x4c5, len = 1 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 220), so the count is capacity only."
+
+[[hook]]
+name = "cf.page.hook.source_pages.capacity"
+site = "cf.page.site.source_pages.capacity"
+cpu = "cf"
+mode = "replace"
+patch = 1
+regs = { in = [], clobbers = [] }
+devices = ["st"]
+mark = "D"
+context = "ui"
+users = ["core/services/machines"]
+doc = "A patch site of one byte: the capacity of the SRC view's page vector. The service writes the most pages a machine can have (its native page pair); the loader restores the stock byte at unload."
+
+[[fn]]
+name = "cf.page.fn.source_multi_code"
+cpu = "cf"
+devices = ["st"]
+rule.st = { kind = "cf_func", hash = "9425c20e654c2dbdb9ae8f5cca439c58", offset = 0, len = 8 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "Syntakt 1.42 (0x40038dae, `ParameterPageView` slot 28): `u32 f(view, track, fallback, knob)`, the code of knob `knob` for the multi-track edit of track `track`. It reads the track's machine row directly (`FUN_4007ba62(FUN_4000f692(view+0x78, track))`, index = knob) and returns `fallback` when its first check (`FUN_400a61f0(fallback)`) is zero. Entry `link.w A6,-0x3c; movem.l ...`, 8 bytes."
+
+[[hook]]
+name = "cf.page.hook.source_multi"
+site = "cf.page.fn.source_multi_code"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # view, track, fallback, knob at 4(sp)..16(sp)
+devices = ["st"]
+mark = "D"
+context = "ui"
+users = ["core/services/machines"]
+doc = "Entry of the multi-track edit's code lookup: for a page after the first of a module's machine the hook answers the code of that page for the other track (a stock track resumes the stock lookup)."

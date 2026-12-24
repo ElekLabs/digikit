@@ -20,10 +20,13 @@ mod rename;
 mod repeat;
 mod rig;
 mod save;
+mod save_order;
+mod save_race;
 mod scope;
 mod settings;
 mod start;
 mod write;
+mod write_failed;
 
 pub(crate) use archive::*;
 pub(crate) use failed_load::*;

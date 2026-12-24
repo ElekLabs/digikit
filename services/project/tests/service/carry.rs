@@ -113,6 +113,8 @@ fn the_retry_of_a_failed_load_counts_from_the_new_copys_clock() {
         r.f().toasts.len() == 1 && r.f().count(PROJECT_IGNORED) == 1,
         "only the refused load"
     );
+    // the new copy lists the folder once for the data bit: that is done before the retry is looked at
+    r.settle();
     // the old deadline (31000) is far past the new clock (5): the retry waits for the 30 s that were left
     r.f().refuse_list = 1;
     r.f().now = 5 + 29_000;
@@ -242,10 +244,10 @@ fn the_fixed_bytes_of_layout_3_decode_to_the_bound_project_and_the_hooks_record(
 #[test]
 fn a_new_copy_holds_no_part_until_its_service_registers_again() {
     let (mut r, bytes) = bound_5();
-    assert_eq!(r.p.part_register(3, 100, crate::record_part::callback()), 0);
+    assert_eq!(r.p.part_register(3, crate::record_part::callback()), 0);
     new_copy(&mut r, 1000, Some(&bytes));
     assert_eq!(r.p.part_bytes(3).err(), Some(dkrt_sdk::E_NOT_FOUND));
     assert!(!r.p.busy(), "nothing is due to a part that is not there");
-    assert_eq!(r.p.part_register(3, 100, crate::record_part::callback()), 0);
+    assert_eq!(r.p.part_register(3, crate::record_part::callback()), 0);
     assert!(r.p.part_bytes(3).is_ok());
 }

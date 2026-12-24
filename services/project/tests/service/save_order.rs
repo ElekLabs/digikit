@@ -1,0 +1,299 @@
+//! Save order (docs/design/digikit-project.md section 9, "Save order" and "Snapshot moment"): a file of the card never holds an edit the user did not save. The stock save is the
+//! only moment the card learns that content became saved; the service writes after its exit, with no wait for the firmware's list. A load writes nothing, so after a load the file
+//! carries the old stamp and the slot has the live one once the stock save ended: a cut between that and our write finds no match, and the project's digikit data is ignored.
+//!
+//! The states are the rows of the design's table: `C0` is the content of the file that was loaded, `C1` and `C2` the contents of the next saves. A cut is a restart over the same card
+//! with the firmware's record of the slot as the stock save left it; the value of `k` after the restart is what the user gets (`None`: the data is ignored).
+use crate::repeat::power_cut;
+use crate::*;
+use dkrt_sdk::logk::PROJECT_SAVED;
+use dkrt_svc_project::dkp;
+
+pub(crate) const SLOT: u32 = 12;
+/// The stamp of the file on the card, and of the slot's record until the stock save.
+pub(crate) const T: u32 = 0x9;
+/// The live stamp the load gave.
+pub(crate) const L: u32 = 0x4d;
+/// The live stamp after the power cycle.
+pub(crate) const L2: u32 = 0x99;
+
+pub(crate) fn data(v: &[u8]) -> Vec<(&'static [u8], Vec<u8>)> {
+    vec![(&b"test/owner/k"[..], v.to_vec())]
+}
+
+pub(crate) fn file(stamp: u32, counter: u32, v: &[u8]) -> Vec<u8> {
+    let d = data(v);
+    file_bytes(
+        SLOT as u8,
+        b"SONG",
+        stamp,
+        counter,
+        &[(d[0].0, d[0].1.as_slice())],
+    )
+}
+
+pub(crate) fn head(r: &Rig, p: &[u8]) -> dkp::Head {
+    dkp::check(&r.fr().store[p], DEV).unwrap()
+}
+
+/// Slot 12 holds `SONG` with the file `T` / `C0` at counter 3; the user loads it (the stock load gave the live stamp `L`) and the service settles.
+pub(crate) fn loaded() -> Rig {
+    let mut r = Rig::new();
+    r.rec(SLOT, b"SONG", T);
+    r.f().store.insert(path(SLOT, b"SONG"), file(T, 3, b"c0"));
+    r.live(b"SONG", L);
+    r.load(SLOT);
+    r
+}
+
+/// What the stock save leaves in the firmware's list once it refreshed: the slot has the live stamp.
+pub(crate) fn stock_saved(r: &mut Rig, stamp: u32) {
+    r.rec(SLOT, b"SONG", stamp);
+}
+
+/// The power is cut and comes back; the firmware makes a new live stamp, and the user's slot is current again. The value of `k` is what the project then holds.
+pub(crate) fn restart(r: &mut Rig) -> Option<Vec<u8>> {
+    r.live(b"SONG", L2);
+    power_cut(r, Some(SLOT));
+    let mut out = [0u8; 64];
+    let n = r.p.scope_get(OWNER, b"k", &mut out);
+    (n >= 0).then(|| out[..n as usize].to_vec())
+}
+
+pub(crate) fn value_of(r: &Rig, p: &[u8]) -> Vec<u8> {
+    let mut image = vec![0u8; dkp::AREA];
+    let bytes = &r.fr().store[p];
+    image[..bytes.len()].copy_from_slice(bytes);
+    let mut out = [0u8; 64];
+    let n = dkp::get(&image, OWNER, b"k", &mut out);
+    out[..n as usize].to_vec()
+}
+
+#[test]
+fn a_load_writes_nothing_and_a_load_that_is_repeated_leaves_the_same_files() {
+    let mut r = Rig::new();
+    r.rec(SLOT, b"SONG", T);
+    r.f().store.insert(path(SLOT, b"SONG"), file(T, 3, b"c0"));
+    r.live(b"SONG", L);
+    r.hook_slot(SLOT);
+    r.settle();
+    assert!(r.f().ops.is_empty(), "the load wrote: {:?}", r.f().ops);
+    let once = r.fr().store.clone();
+    // the same slot again is no load; another project and back is one
+    r.hook_slot(SLOT);
+    r.settle();
+    r.rec(5, b"OTHER", 0x20);
+    r.load(5);
+    r.load(SLOT);
+    assert_eq!(r.fr().store, once);
+}
+
+#[test]
+fn a_save_writes_at_once_with_no_wait_for_the_firmwares_list() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    // the firmware's list still says `T` for the slot: the stock save refreshes it seconds later
+    r.f().ops.clear();
+    r.hook_save(SLOT);
+    r.pass();
+    r.pass();
+    r.settle();
+    assert_eq!(r.f().ops, [('w', path(SLOT, b"SONG"))]);
+    let h = head(&r, &path(SLOT, b"SONG"));
+    assert_eq!(
+        (h.stamp, h.counter),
+        (L, 4),
+        "the live stamp, above the older files"
+    );
+    assert_eq!(value_of(&r, &path(SLOT, b"SONG")), b"c1");
+    assert_eq!(r.fr().store.len(), 1);
+    assert_eq!(r.p.status(), dkrt_svc_project::ST_FILE);
+}
+
+#[test]
+fn the_time_from_the_save_exit_to_the_finished_file_is_the_last_field_of_saved() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    r.hook_save(SLOT);
+    r.pass();
+    r.f().now += 40;
+    r.settle();
+    let saved = r.f().last(PROJECT_SAVED);
+    assert_eq!(saved[0], SLOT);
+    assert_eq!(saved[4], 40);
+}
+
+// ---- loaded, edits unsaved: card `S0`, file `T` / `C0` -------------------------------------------------------------------------------------
+
+#[test]
+fn loaded_a_cut_before_the_stock_save_ended_gives_the_loaded_values() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    // no hook: the stock save did not return; the record still has T
+    assert_eq!(restart(&mut r), Some(b"c0".to_vec()));
+}
+
+#[test]
+fn loaded_a_cut_after_the_stock_save_before_our_write_ignores_the_data_and_keeps_the_file() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    stock_saved(&mut r, L);
+    // the hook's record is gone with the RAM; the slot has the live stamp and the file has the old one: the gap
+    assert_eq!(restart(&mut r), None);
+    assert_eq!(head(&r, &path(SLOT, b"SONG")).stamp, T);
+    assert_eq!(value_of(&r, &path(SLOT, b"SONG")), b"c0");
+}
+
+#[test]
+fn loaded_a_cut_during_our_write_leaves_the_file_whole() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    r.hook_save(SLOT);
+    r.f().cut_before_close = true;
+    for _ in 0..6 {
+        r.pass();
+    }
+    assert!(r.f().session.is_some(), "the write is open");
+    stock_saved(&mut r, L);
+    assert_eq!(restart(&mut r), None);
+    for bytes in r.fr().store.values() {
+        assert!(dkp::check(bytes, DEV).is_ok());
+    }
+}
+
+#[test]
+fn loaded_a_cut_after_our_write_gives_the_saved_values() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    r.hook_save(SLOT);
+    r.settle();
+    stock_saved(&mut r, L);
+    assert_eq!(restart(&mut r), Some(b"c1".to_vec()));
+}
+
+#[test]
+fn loaded_a_failed_save_leaves_the_files_as_they_were_and_the_edits_in_ram() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    let before = r.fr().store.clone();
+    // the stock save failed or was refused: the exit hook records nothing
+    r.settle();
+    assert_eq!(r.fr().store, before);
+    assert_eq!(r.get(b"k"), b"c1");
+    assert_eq!(restart(&mut r), Some(b"c0".to_vec()));
+}
+
+#[test]
+fn loaded_a_failed_write_of_ours_leaves_the_files_and_the_next_save_writes() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    let before = r.fr().store.clone();
+    r.f().fail_create = Some(dkrt_sdk::proto::E_WRITE);
+    r.hook_save(SLOT);
+    r.settle();
+    assert_eq!(r.fr().store, before);
+    r.f().fail_create = None;
+    r.hook_save(SLOT);
+    r.settle();
+    stock_saved(&mut r, L);
+    assert_eq!(restart(&mut r), Some(b"c1".to_vec()));
+}
+
+#[test]
+fn loaded_a_reload_takes_the_file_of_the_record() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    r.rec(5, b"OTHER", 0x20);
+    r.load(5);
+    r.load(SLOT);
+    assert_eq!(r.get(b"k"), b"c0");
+}
+
+// ---- saved once after the load: file `L` / `C1` -----------------------------------------------------------------------------------------
+
+#[test]
+fn saved_once_the_cuts_of_the_next_save_give_the_last_saved_values() {
+    // saved again, the stamp unchanged: the file matches the record all along
+    let saved = || {
+        let mut r = loaded();
+        r.put(b"k", b"c1");
+        r.hook_save(SLOT);
+        r.settle();
+        stock_saved(&mut r, L);
+        r.put(b"k", b"c2");
+        r
+    };
+    // before the stock save ended, and after it before our write: `S2` + `C1`
+    assert_eq!(restart(&mut saved()), Some(b"c1".to_vec()));
+    // during our write
+    let mut r = saved();
+    r.hook_save(SLOT);
+    r.f().cut_before_close = true;
+    for _ in 0..6 {
+        r.pass();
+    }
+    assert_eq!(restart(&mut r), Some(b"c1".to_vec()));
+    // after our write
+    let mut r = saved();
+    r.hook_save(SLOT);
+    r.settle();
+    assert_eq!(restart(&mut r), Some(b"c2".to_vec()));
+    // a failed save writes nothing
+    let mut r = saved();
+    let before = r.fr().store.clone();
+    r.settle();
+    assert_eq!(r.fr().store, before);
+    // a save of a project nobody changed writes nothing
+    let mut r = saved();
+    r.put(b"k", b"c1");
+    r.hook_save(SLOT);
+    r.settle();
+    let commits = r.fr().commits;
+    r.hook_save(SLOT);
+    r.settle();
+    assert_eq!(r.fr().commits, commits);
+}
+
+// ---- New, save-as ---------------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn new_the_first_save_has_no_earlier_file_and_a_project_without_data_gets_none() {
+    // New gives a live stamp that no file carries; the first save is the setter with the slot and the save of it
+    let mut r = Rig::new();
+    r.live(b"NEW PROJECT", 0x421f);
+    r.rec(5, b"OTHER", 0x20);
+    r.load(5);
+    r.live(b"SONG", 0x5555);
+    r.rec(SLOT, b"SONG", 0x5555);
+    r.hook_slot(SLOT);
+    r.hook_save(SLOT);
+    r.settle();
+    assert!(r.fr().store.is_empty(), "no data, no file");
+    assert_eq!(restart(&mut r), None);
+}
+
+#[test]
+fn save_as_leaves_the_first_slots_file_and_has_none_for_the_second_until_our_write() {
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    let first = r.fr().store.clone();
+    let first_file = path(SLOT, b"SONG");
+    // the user saves as slot 30: the stamp stays, the slot has it
+    r.rec(30, b"SONG", L);
+    r.hook_slot(30);
+    r.hook_save(30);
+    r.settle();
+    // the first slot's file is as it was; the new slot has its file
+    assert_eq!(r.fr().store[&first_file], first[&first_file]);
+    assert_eq!(head(&r, &path(30, b"SONG")).stamp, L);
+    assert_eq!(value_of(&r, &path(30, b"SONG")), b"c1");
+    // a cut before our write: slot 30 has no file
+    let mut r = loaded();
+    r.put(b"k", b"c1");
+    r.rec(30, b"SONG", L);
+    r.hook_slot(30);
+    power_cut(&mut r, Some(30));
+    assert!(!r.fr().store.keys().any(|p| p.starts_with(b"projects/031-")));
+}
+
+// ---- clear, rename, paste ---------------------------------------------------------------------------------------------------------------

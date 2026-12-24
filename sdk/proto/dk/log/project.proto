@@ -26,6 +26,11 @@ message ProjectSaved {
   uint32 result = 4;
 }
 
+// A file or a piece of work of the project service was not used. `reason`: 1 bad format (crc, magic, bounds or section), 2 a file of another device, 3 a version the service does not
+// read, 4 the file's stamp is not the slot's; `status` is zero for these. 5 the store refused the listing of the slot's files (`status` is the refusal); 6 a stock save into the slot whose
+// load failed was skipped; 7 a stock save was dropped because the live project's record could not be trusted (the firmware's list had none, or a load of another slot came in the same
+// pass: `status` is that slot); 8 the state carried over a reload of the service did not parse and the project is unbound; 10 the queue of loads and saves was full and its oldest event
+// was dropped (`slot` is that event's). 9, 11 and 12 are retired: a log of an older build may carry them.
 message ProjectIgnored {
   option (dk.log_id) = 61;
   uint32 slot = 1;
@@ -50,13 +55,4 @@ message ProjectModule {
   uint32 status = 3;
   uint32 index = 4;
   uint32 id_hash = 5;
-}
-
-// The record part of a service did not fit (docs/design/digikit-project.md section 9): `wanted` bytes more were asked, `free` bytes are free in the image. The image is as it was. The toast belongs to the part's owner.
-message ProjectPartFull {
-  option (dk.log_id) = 78;
-  uint32 slot = 1;
-  uint32 tag = 2;
-  uint32 wanted = 3;
-  uint32 free = 4;
 }

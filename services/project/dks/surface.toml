@@ -24,7 +24,11 @@ sig = "i32 (u32, const u8 **)"
 
 [[import]]
 name = "dk_project_part_register"
-sig = "i32 (u32, u32, project_part_fn, void *)"
+sig = "i32 (u32, project_part_fn, void *)"
+
+[[import]]
+name = "dk_project_part_reserve"
+sig = "i32 (u32, u32)"
 
 [[import]]
 name = "dk_project_part_splice"
