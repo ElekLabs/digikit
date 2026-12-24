@@ -253,6 +253,27 @@ impl CoreApi for RealCore {
     unsafe fn job_cancel(&self, owner: u8, id: u32) -> i32 {
         worker::cancel(owner, id)
     }
+    fn bindings_revision(&self) -> u32 {
+        crate::package::bindings::revision()
+    }
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [dkrt_abi::binding::BindingRow],
+    ) -> Result<usize, i32> {
+        crate::package::bindings::rows(kind, from, out)
+    }
+    fn action(
+        &self,
+        target: dkrt_abi::binding::TargetId,
+        out: &mut dkrt_abi::binding::ActionInfo,
+    ) -> i32 {
+        crate::package::bindings::action(target, out)
+    }
+    fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
+        crate::package::bindings::fire(target, index, down)
+    }
     fn dsp(&self) -> &'static mut DspState {
         crate::package::dsp::ds()
     }

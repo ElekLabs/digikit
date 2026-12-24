@@ -11,9 +11,18 @@ name = "dkheader"
 version = "0.1.0"
 
 [[package]]
+name = "dkrt-abi"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [
+ "dkrt-abi",
  "dkrt-sdk",
 ]
 

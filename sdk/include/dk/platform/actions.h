@@ -3,22 +3,20 @@
    A module declares its actions in one const table under a standard name, the way it exports `dk_module`:
 
        static void open_page(void *arg, uint32_t index);
-       static void set_density(void *arg, uint32_t index, int32_t value);
 
        const dk_action_def dk_module_actions[] = {
            { .size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page",
              .kind = DK_ACTION_TRIGGER, .on = open_page },
-           { .size = sizeof(dk_action_def), .id = "density", .label = "Density",
-             .kind = DK_ACTION_VALUE, .min = 0, .max = 32, .set = set_density },
        };
-       const uint32_t dk_module_actions_count = 2;
+       const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
+
+   Write the count in this form, so it cannot differ from the table: `patchkit pack` checks the count times the stride against the size of the table symbol and refuses a module whose count is another number.
 
    `patchkit pack` reads the table from the built module (no code runs) and lists the table and its count as exports of the module (not header data); an input service, such as the shortcuts service, reads the table and the
    callbacks from the loaded module. An action creates no service need: a module with actions and no key bindings needs no input service. How a key triggers an action is
-   <dk/platform/key_bindings.h>.
+   <dk/platform/bindings.h>.
 
-   `id` is lower-case letters, digits, `-` and `_`, unique in the module (at most DK_MODULE_ACTIONS actions); `label` is 1 to 23 printable characters. A trigger has `on` and may have `off`; a value has `min` less than
-   `max` and `set`. The callbacks run in the UI task, short, no waiting. `index` is 0 for a single key, 0 to n-1 for a key group, and 0 for a value. `arg` is passed to every callback.
+   `id` is lower-case letters, digits, `-` and `_`, unique in the module (at most DK_MODULE_ACTIONS actions); `label` is 1 to 23 printable characters. Every action is a trigger: it has `on` and may have `off`. An action has no value: a value is a parameter (docs/plans/extensible-architecture.md 4.4). The three `reserved` fields are 0 or NULL; `patchkit pack` and the loader refuse another value. The callbacks run in the UI task, short, no waiting. `index` is 0 for a single key and 0 to n-1 for a key group. `arg` is passed to every callback.
    `size` is the byte size of the entry and the stride of the array; a later version appends fields and a reader uses what `size` covers: an entry built before `scope` (40 bytes) has none and is global.
 
    A scoped action: `.scope = page_id` names a page of this module by its view `id`. Declare the id once, as a constant, and use it in both places, so a typo cannot make a shortcut that never fires:
@@ -32,23 +30,21 @@
 #include <stdint.h>
 #include <dk/shared/limits.h>
 
-enum { DK_ACTION_TRIGGER = 1, DK_ACTION_VALUE = 2 };
+enum { DK_ACTION_TRIGGER = 1 };
 _Static_assert(DK_ACTION_TRIGGER == DK_ACTION_KIND_TRIGGER, "action kind trigger");
-_Static_assert(DK_ACTION_VALUE == DK_ACTION_KIND_VALUE, "action kind value");
 
 typedef void dk_action_trigger_fn(void *arg, uint32_t index);
-typedef void dk_action_value_fn(void *arg, uint32_t index, int32_t value);
 
 typedef struct dk_action_def {
     uint32_t size;             /* sizeof(dk_action_def) */
     const char *id;            /* the action's name */
     const char *label;         /* the text a list shows */
-    uint32_t kind;             /* DK_ACTION_TRIGGER or DK_ACTION_VALUE */
-    int32_t min;               /* a value: the least value */
-    int32_t max;               /* a value: the greatest value */
-    dk_action_trigger_fn *on;  /* a trigger: runs on the press */
-    dk_action_trigger_fn *off; /* a trigger: runs on the release (NULL: none) */
-    dk_action_value_fn *set;   /* a value: sets it */
+    uint32_t kind;             /* DK_ACTION_TRIGGER */
+    uint32_t reserved_a;       /* 0 */
+    uint32_t reserved_b;       /* 0 */
+    dk_action_trigger_fn *on;  /* runs on the press */
+    dk_action_trigger_fn *off; /* runs on the release (NULL: none) */
+    void *reserved_c;          /* NULL */
     void *arg;                 /* given to every callback (NULL: none) */
     const char *
         scope; /* NULL: a global action; else the `id` of a page this module opens (`dk_ui_view_desc.id`): the action's key bindings fire only while that page is on top. Since runtime 0.20.1 */
@@ -62,11 +58,14 @@ _Static_assert(offsetof(dk_action_def, size) == 0, "dk_action_def.size");
 _Static_assert(offsetof(dk_action_def, id) == DK_ACTION_DEF_ID, "dk_action_def.id");
 _Static_assert(offsetof(dk_action_def, label) == DK_ACTION_DEF_LABEL, "dk_action_def.label");
 _Static_assert(offsetof(dk_action_def, kind) == DK_ACTION_DEF_KIND, "dk_action_def.kind");
-_Static_assert(offsetof(dk_action_def, min) == DK_ACTION_DEF_MIN, "dk_action_def.min");
-_Static_assert(offsetof(dk_action_def, max) == DK_ACTION_DEF_MAX, "dk_action_def.max");
+_Static_assert(offsetof(dk_action_def, reserved_a) == DK_ACTION_DEF_RESERVED_A,
+               "dk_action_def.reserved_a");
+_Static_assert(offsetof(dk_action_def, reserved_b) == DK_ACTION_DEF_RESERVED_B,
+               "dk_action_def.reserved_b");
 _Static_assert(offsetof(dk_action_def, on) == DK_ACTION_DEF_ON, "dk_action_def.on");
 _Static_assert(offsetof(dk_action_def, off) == DK_ACTION_DEF_OFF, "dk_action_def.off");
-_Static_assert(offsetof(dk_action_def, set) == DK_ACTION_DEF_SET, "dk_action_def.set");
+_Static_assert(offsetof(dk_action_def, reserved_c) == DK_ACTION_DEF_RESERVED_C,
+               "dk_action_def.reserved_c");
 _Static_assert(offsetof(dk_action_def, arg) == DK_ACTION_DEF_ARG, "dk_action_def.arg");
 _Static_assert(offsetof(dk_action_def, scope) == DK_ACTION_DEF_SCOPE, "dk_action_def.scope");
 #endif

@@ -1,0 +1,248 @@
+use super::*;
+use crate::package::bindings::fixture::*;
+use crate::package::bindings::reason::{Reason, Refusal, Table};
+use core::cell::RefCell;
+use dkrt_abi::binding::{ActionInfo, TargetId};
+use dkrt_abi::PROVIDER_BASE;
+use dkrt_sdk::shortcuts::{MODULE_ACTIONS, MODULE_BINDINGS};
+use dkrt_test_support::FakeCore;
+
+/// `Directory::fire` over a cell that holds `d` for the call.
+fn fire(d: &RefCell<Directory>, core: &FakeCore, t: TargetId, index: u32, down: bool) -> i32 {
+    Directory::fire(d, core, t, index, down)
+}
+
+/// A module `id` loaded in record `rec` at its own base, with these actions and bindings, parsed as the loader parses it.
+fn module(
+    core: &FakeCore,
+    rec: usize,
+    id: &[u8],
+    actions: &[Act],
+    bindings: &[Bind],
+) -> ModuleBindings {
+    core.load_module(rec as u8 + 1, id);
+    core.fake_module_code(0x10000 * (rec as u32 + 1)..0x10000 * (rec as u32 + 1) + SIZE);
+    lay_out(0x10000 * (rec as u32 + 1), actions, bindings)
+        .parse(id)
+        .unwrap()
+}
+
+fn two() -> (FakeCore, Directory) {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    d.hold(
+        0,
+        module(
+            &core,
+            0,
+            b"mod/one",
+            &[action("open", "Open")],
+            &[key("open", 16, 22)],
+        ),
+    )
+    .unwrap();
+    d.hold(
+        1,
+        module(&core, 1, b"mod/two", &[action("solo", "Solo")], &[]),
+    )
+    .unwrap();
+    (core, d)
+}
+
+#[test]
+fn a_held_module_is_not_read_until_it_is_published() {
+    let (_, mut d) = two();
+    let mut info = ActionInfo::EMPTY;
+    assert_eq!(d.action(target(b"mod/one", "open"), &mut info), E_NOT_FOUND);
+    assert_eq!(d.revision(), 0);
+    d.publish(0);
+    assert_eq!(d.action(target(b"mod/one", "open"), &mut info), OK);
+    assert_eq!(info.label(), b"Open");
+    assert_eq!(d.revision(), 1);
+}
+
+#[test]
+fn publish_and_withdraw_move_the_revision_once_and_are_safe_to_repeat() {
+    let (_, mut d) = two();
+    d.publish(0);
+    d.publish(0);
+    assert_eq!(d.revision(), 1);
+    d.withdraw(0);
+    assert_eq!(d.revision(), 2);
+    d.withdraw(0);
+    // a module that never went live leaves no trace when its load fails
+    d.withdraw(1);
+    d.withdraw(7);
+    assert_eq!(d.revision(), 2);
+    let mut info = ActionInfo::EMPTY;
+    assert_eq!(d.action(target(b"mod/one", "open"), &mut info), E_NOT_FOUND);
+}
+
+#[test]
+fn each_goes_over_the_live_modules_in_load_order_whatever_the_order_they_were_held() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    d.hold(2, module(&core, 2, b"c", &[action("a", "A")], &[]))
+        .unwrap();
+    d.hold(0, module(&core, 0, b"a", &[action("a", "A")], &[]))
+        .unwrap();
+    d.hold(1, module(&core, 1, b"b", &[action("a", "A")], &[]))
+        .unwrap();
+    for rec in [2, 0] {
+        d.publish(rec);
+    }
+    let mut seen = vec![];
+    seen.extend(d.live().map(|(owner, _)| owner.id()));
+    assert_eq!(seen, [1, 3]);
+}
+
+#[test]
+fn holding_a_record_again_replaces_what_it_held() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    d.hold(1, module(&core, 1, b"same", &[action("a", "A")], &[]))
+        .unwrap();
+    d.publish(1);
+    d.hold(1, module(&core, 1, b"same", &[action("b", "B")], &[]))
+        .unwrap();
+    let mut info = ActionInfo::EMPTY;
+    assert_eq!(d.action(target(b"same", "a"), &mut info), E_NOT_FOUND);
+    d.publish(1);
+    assert_eq!(d.action(target(b"same", "b"), &mut info), OK);
+}
+
+#[test]
+fn an_emptied_record_answers_nothing() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    d.hold(
+        0,
+        module(&core, 0, b"m", &[action("a", "A")], &[cc("a", 1)]),
+    )
+    .unwrap();
+    d.publish(0);
+    d.hold(0, module(&core, 0, b"m", &[], &[])).unwrap();
+    d.publish(0);
+    let mut info = ActionInfo::EMPTY;
+    assert_eq!(d.action(target(b"m", "a"), &mut info), E_NOT_FOUND);
+    let d = RefCell::new(d);
+    assert_eq!(fire(&d, &core, target(b"m", "a"), 0, true), E_NOT_FOUND);
+    assert!(d
+        .borrow()
+        .live()
+        .all(|(_, module)| module.defaults().count() == 0));
+    // it came once and went once; the module with no table changes nothing a reader sees
+    assert_eq!(d.borrow().revision(), 2);
+    d.borrow_mut().withdraw(0);
+    assert_eq!(d.borrow().revision(), 2);
+}
+
+#[test]
+fn a_clash_of_module_ids_is_refused_also_with_a_module_that_has_no_table() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    let refused = Err(Refusal::of(Table::Module, None, Reason::IdClash));
+    d.hold(0, module(&core, 0, b"same", &[], &[])).unwrap();
+    assert_eq!(
+        d.hold(1, module(&core, 1, b"same", &[action("a", "A")], &[])),
+        refused
+    );
+    d.hold(2, module(&core, 2, b"other", &[action("a", "A")], &[]))
+        .unwrap();
+    assert_eq!(d.hold(3, module(&core, 3, b"other", &[], &[])), refused);
+    // the first is untouched
+    d.publish(2);
+    let mut info = ActionInfo::EMPTY;
+    assert_eq!(d.action(target(b"other", "a"), &mut info), OK);
+}
+
+#[test]
+fn every_module_record_can_hold_a_module_with_full_tables() {
+    const NAMES: [&str; 16] = [
+        "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13",
+        "a14", "a15",
+    ];
+    let actions = NAMES[..MODULE_ACTIONS as usize]
+        .iter()
+        .map(|id| action(id, id))
+        .collect::<Vec<_>>();
+    let bindings = (0..MODULE_BINDINGS as u16)
+        .map(|n| cc(NAMES[usize::from(n)], n))
+        .collect::<Vec<_>>();
+    let mut d = Directory::new();
+    for rec in 0..PROVIDER_BASE {
+        let view = lay_out(0x1_0000, &actions, &bindings)
+            .parse(&[b'm', rec as u8])
+            .unwrap();
+        d.hold(rec, view).unwrap();
+        d.publish(rec);
+    }
+    let rows: usize = d.live().map(|(_, module)| module.defaults().count()).sum();
+    assert_eq!(rows, PROVIDER_BASE * MODULE_BINDINGS as usize);
+    let mut info = ActionInfo::EMPTY;
+    let last = target(&[b'm', PROVIDER_BASE as u8 - 1], "a15");
+    assert_eq!(d.action(last, &mut info), OK);
+}
+
+#[test]
+fn fire_runs_on_for_a_press_and_off_for_a_release_as_the_module_that_owns_it() {
+    let (core, mut d) = two();
+    d.publish(0);
+    let t = target(b"mod/one", "open");
+    let d = RefCell::new(d);
+    assert_eq!(fire(&d, &core, t, 3, true), OK);
+    assert_eq!(fire(&d, &core, t, 3, false), OK);
+    // (owner, function, argument, index) of each call the core was asked to make
+    assert_eq!(
+        *core.module_calls.borrow(),
+        [
+            (1, 0x10000 + ON as usize, 0x55, 3),
+            (1, 0x10000 + OFF as usize, 0x55, 3)
+        ]
+    );
+}
+
+#[test]
+fn fire_on_a_target_that_is_gone_or_unknown_runs_nothing() {
+    let (core, mut d) = two();
+    d.publish(0);
+    d.publish(1);
+    d.withdraw(1);
+    let d = RefCell::new(d);
+    assert_eq!(
+        fire(&d, &core, target(b"mod/two", "solo"), 0, true),
+        E_NOT_FOUND
+    );
+    assert_eq!(
+        fire(&d, &core, target(b"mod/one", "ghost"), 0, true),
+        E_NOT_FOUND
+    );
+    assert!(core.module_calls.borrow().is_empty());
+}
+
+#[test]
+fn an_action_with_no_off_does_nothing_on_a_release_and_is_not_an_error() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    let one = Act {
+        off: false,
+        ..action("go", "Go")
+    };
+    d.hold(0, module(&core, 0, b"m", &[one], &[])).unwrap();
+    d.publish(0);
+    let d = RefCell::new(d);
+    assert_eq!(fire(&d, &core, target(b"m", "go"), 0, false), OK);
+    assert!(core.module_calls.borrow().is_empty());
+}
+
+#[test]
+fn a_call_resolved_before_its_module_was_reloaded_runs_nothing() {
+    let (core, mut d) = two();
+    d.publish(0);
+    let t = target(b"mod/one", "open");
+    let call = d.resolve(&core, t, true).unwrap().unwrap();
+    // another file goes into the record before the call runs
+    core.load_module(1, b"mod/next");
+    assert_eq!(call.call(&core, 0), E_NOT_FOUND);
+    assert!(core.module_calls.borrow().is_empty());
+}

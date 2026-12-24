@@ -189,6 +189,30 @@ impl CoreApi for ImportCore {
     unsafe fn job_cancel(&self, owner: u8, id: u32) -> i32 {
         dkc_job_cancel(owner, id)
     }
+    fn bindings_revision(&self) -> u32 {
+        unsafe { dkc_bindings_revision() }
+    }
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [dkrt_abi::binding::BindingRow],
+    ) -> Result<usize, i32> {
+        match unsafe { dkc_bindings(u32::from(kind), from, out.as_mut_ptr(), out.len() as u32) } {
+            n if n < 0 => Err(n),
+            n => Ok(n as usize),
+        }
+    }
+    fn action(
+        &self,
+        target: dkrt_abi::binding::TargetId,
+        out: &mut dkrt_abi::binding::ActionInfo,
+    ) -> i32 {
+        unsafe { dkc_action(target.module.0, target.item.0, out) }
+    }
+    fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
+        unsafe { dkc_fire(target.module.0, target.item.0, index, down) }
+    }
     fn dsp(&self) -> &'static mut DspState {
         unsafe { &mut *dkc_dsp() }
     }

@@ -1,4 +1,4 @@
-//! `ModuleKeyBinding`: one default key binding as the module declares it in `dk_module_key_bindings`: the hash of the action's name, the hold key and the press key or group.
+//! `ModuleKeyBinding`: one default key binding as the module declares it in `dk_module_bindings` (a key source): the hash of the action's name, the hold key and the press key or group.
 
 #[derive(Clone, Copy)]
 pub struct ModuleKeyBinding {

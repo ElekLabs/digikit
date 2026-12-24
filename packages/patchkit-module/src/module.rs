@@ -222,7 +222,7 @@ impl Manifest {
         }
         if self.shortcut_old.is_some() {
             return Err(err!(
-                "[[shortcut]] is no longer read: declare actions and default keys as the const tables `dk_module_actions` and `dk_module_key_bindings` (<dk/platform/actions.h>, <dk/platform/key_bindings.h>)"
+                "[[shortcut]] is no longer read: declare actions and default keys as the const tables `dk_module_actions` and `dk_module_bindings` (<dk/platform/actions.h>, <dk/platform/bindings.h>)"
             ));
         }
         Ok(())

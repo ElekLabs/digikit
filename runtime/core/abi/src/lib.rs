@@ -21,6 +21,7 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod binding;
 pub mod boot_path;
 pub mod boot_paths;
 pub mod command;
@@ -68,6 +69,7 @@ pub mod state;
 pub mod storage;
 pub mod store_path;
 pub mod store_reader;
+pub mod ui_task;
 pub mod version;
 
 /// The module record index ceiling (`[limits.max] modules` of sdk/sdk.toml; the device files' `[limits] modules` may not exceed it): the loader's records below it are modules.

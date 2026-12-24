@@ -278,6 +278,31 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         OK
     }
 
+    /// Parse the tables of the module in `rec` and hold them in the directory until it goes live (`go_live` publishes them, `fail` and `release_record` withdraw them). `false`: the module is
+    /// refused, and the reason is logged (`bindings::admit`).
+    unsafe fn admit_bindings(&self, rec: usize, place: &PlaceArgs) -> bool {
+        let mut exports = [0u8; dkheader::table::BOOT_TABLE_MAX];
+        let at = u32::from(self.sel_of(rec));
+        // the module's header table is kept under its selection index; a module with none has no exports
+        let n = self
+            .header_items(at, dkheader::tag::EXPORTS, &mut exports)
+            .unwrap_or(0);
+        let module = records::module(rec);
+        let name =
+            core::slice::from_raw_parts(module.name.as_ptr(), cstr_len(module.name.as_ptr(), 31));
+        // the image stays in its block until the record is released, after `fail` or `release_record` withdrew it
+        crate::package::bindings::admit(
+            &crate::package::core_api::REAL_CORE,
+            rec,
+            name,
+            core::ptr::NonNull::new_unchecked(place.mem),
+            place.base,
+            place.image_size + place.bss,
+            &exports[..n * 8],
+        )
+        .is_ok()
+    }
+
     /// The first part of `complete`: the role's place step, `init` with the builder calls collected, then the commit. A failure undoes what was done (`fail`) and is the result.
     #[allow(clippy::too_many_arguments)]
     pub(super) unsafe fn init_and_commit(
@@ -293,6 +318,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let r = (steps.place)(self, rec, &place);
         if r != OK {
             return self.fail(rec, r);
+        }
+        // a module's tables of actions and bindings are read before its code runs: a damaged table refuses this module and nothing else
+        if rec < PROVIDER_BASE && !self.admit_bindings(rec, &place) {
+            return self.fail(rec, E_FORMAT);
         }
         // the services' scratch for the builder calls comes first: a block the arena cannot give refuses the load before `init` ran or anything of the services changed
         let bytes = self.r.module_scratch_bytes(keys);
@@ -368,6 +397,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             s.loads = s.loads.wrapping_add(1);
             crate::package::resident::intro::commit(rec);
             crate::package::module_ui::publish(rec);
+            crate::package::bindings::publish(rec);
         }
     }
 
@@ -392,6 +422,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if module {
             crate::package::resident::intro::discard(rec);
             crate::package::module_ui::withdraw(rec);
+            crate::package::bindings::withdraw(rec);
         }
         let held = !retire_jobs(rec);
         let m: &Module = records::module(rec);

@@ -1,7 +1,7 @@
 # shortcuts service
 
 A service of the digikit runtime that owns the key bindings of modules' actions. A module declares what it offers in two const tables, `dk_module_actions` (an action: id, label, kind,
-callbacks; `sdk/include/dk/platform/actions.h`) and `dk_module_key_bindings` (the default keys of an action; `sdk/include/dk/platform/key_bindings.h`), and calls nothing:
+callbacks; `sdk/include/dk/platform/actions.h`) and `dk_module_bindings` (what controls an action by default, such as a key chord; `sdk/include/dk/platform/bindings.h`), and calls nothing:
 
 ```c
 static void open_page(void *arg, uint32_t index);
@@ -11,14 +11,15 @@ const dk_action_def dk_module_actions[] = {
 };
 const uint32_t dk_module_actions_count = 1;
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def), .action = "mantra", .hold = DK_KEY_TRK, .press = DK_KEY_PAGE},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def), .target = "mantra", .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_PAGE}},
 };
-const uint32_t dk_module_key_bindings_count = 1;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 ```
 
 `patchkit pack` reads both tables from the built module and lists their symbols and counts as exports in the file's header table (`dk_module_actions`, `dk_module_actions_count`,
-`dk_module_key_bindings`, `dk_module_key_bindings_count`; a table without entries has none); a non-empty key binding table gives the module a hard need on this
+`dk_module_bindings`, `dk_module_bindings_count`; a table without entries has none); a non-empty key binding table gives the module a hard need on this
 service. The core knows nothing of them: when the module attaches, the service finds the tables through the module's `EXPORTS` items (`CoreApi::header_items`: the core copies bytes and parses
 nothing; the format is `packages/dkheader`) and reads the entries, their strings and the callbacks from the module's loaded image. A damaged table (a null or unended string, an entry under the version 1 size) refuses the module. The service decides which keys trigger an action. A binding is a hold key and a press range: one logical key or a
 group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not panel codes; a key group is resolved by
@@ -127,8 +128,8 @@ Steps for a new service:
 
 How it works:
 
-- A module that attaches has its actions registered (`ActionRegistry`) and each default key binding bound (`KeyBindings`) from its tables. A value action (`DK_ACTION_VALUE`) is registered and has no
-  key binding yet. The first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log (`SHORTCUT_CLASH`) and its binding is
+- A module that attaches has its actions registered (`ActionRegistry`) and each default key binding bound (`KeyBindings`) from its tables. A binding of another source (CC, NRPN, note) is not
+  read by this service. The first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log (`SHORTCUT_CLASH`) and its binding is
   not active. A binding counts toward the table's size (`[limits.max] shortcut_bindings`), a group included; a table that is full refuses the module (`E_TABLE_FULL`). A binding that names an
   action the module does not declare, or an action that fires nothing, is no binding.
 - A binding whose key the device has no panel code for, or a key group the device lacks, is kept but inactive (`SHORTCUT_INACTIVE` is logged); it works on a device that has the key.

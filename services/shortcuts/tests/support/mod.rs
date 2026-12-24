@@ -73,9 +73,9 @@ pub fn core_with_table() -> FakeCore {
 pub mod declared {
     use dkheader::{name_hash, tag};
     use dkrt_sdk::shortcuts::{
-        ACTION_DEF_ARG, ACTION_DEF_ID, ACTION_DEF_KIND, ACTION_DEF_LABEL, ACTION_DEF_MAX,
-        ACTION_DEF_MIN, ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_DEF_SCOPE, KEY_BINDING_DEF_ACTION,
-        KEY_BINDING_DEF_HOLD, KEY_BINDING_DEF_PRESS,
+        ACTION_DEF_ARG, ACTION_DEF_ID, ACTION_DEF_KIND, ACTION_DEF_LABEL, ACTION_DEF_OFF,
+        ACTION_DEF_ON, ACTION_DEF_SCOPE, BINDING_DEF_KEY_HOLD, BINDING_DEF_KEY_PRESS,
+        BINDING_DEF_SOURCE, BINDING_DEF_TARGET,
     };
     use dkrt_test_support::FakeCore;
 
@@ -94,8 +94,6 @@ pub mod declared {
         pub label: String,
         pub at: u32,
         pub kind: u32,
-        pub min: i32,
-        pub max: i32,
         /// The text of the page id the action is for; `None`: global.
         pub scope: Option<String>,
     }
@@ -126,7 +124,7 @@ pub mod declared {
             Image {
                 base,
                 action_stride: 40,
-                binding_stride: 12,
+                binding_stride: 16,
                 count_skew: 0,
                 other_exports: true,
             }
@@ -145,8 +143,6 @@ pub mod declared {
             label: name.to_uppercase(),
             at,
             kind: 1,
-            min: 0,
-            max: 0,
             scope: None,
         }
     }
@@ -156,16 +152,6 @@ pub mod declared {
         Act {
             scope: Some(page.to_string()),
             ..act
-        }
-    }
-
-    /// A value action.
-    pub fn value(name: &str, at: u32, min: i32, max: i32) -> Act {
-        Act {
-            kind: 2,
-            min,
-            max,
-            ..trigger(name, at)
         }
     }
 
@@ -233,8 +219,6 @@ pub mod declared {
                 put32(core, at + ACTION_DEF_ID, string(&a.id));
                 put32(core, at + ACTION_DEF_LABEL, string(&a.label));
                 put32(core, at + ACTION_DEF_KIND, a.kind);
-                put32(core, at + ACTION_DEF_MIN, a.min as u32);
-                put32(core, at + ACTION_DEF_MAX, a.max as u32);
                 if let Some(page) = &a.scope {
                     put32(core, at + ACTION_DEF_SCOPE, string(page));
                 }
@@ -245,9 +229,10 @@ pub mod declared {
             for (i, b) in bindings.iter().enumerate() {
                 let at = base + first.at + image.binding_stride * i as u32;
                 put32(core, at, image.binding_stride);
-                put32(core, at + KEY_BINDING_DEF_ACTION, string(&b.action));
-                put(core, at + KEY_BINDING_DEF_HOLD, &b.hold.to_be_bytes());
-                put(core, at + KEY_BINDING_DEF_PRESS, &b.press.to_be_bytes());
+                put32(core, at + BINDING_DEF_TARGET, string(&b.action));
+                put32(core, at + BINDING_DEF_SOURCE, 1 << 24);
+                put(core, at + BINDING_DEF_KEY_HOLD, &b.hold.to_be_bytes());
+                put(core, at + BINDING_DEF_KEY_PRESS, &b.press.to_be_bytes());
             }
             put32(core, base + counts + 8, bindings.len() as u32);
         }
@@ -272,8 +257,8 @@ pub mod declared {
             exports.push((name_hash("dk_module_actions_count"), counts));
         }
         if let Some(first) = bindings.first() {
-            exports.push((name_hash("dk_module_key_bindings"), first.at));
-            exports.push((name_hash("dk_module_key_bindings_count"), counts + 8));
+            exports.push((name_hash("dk_module_bindings"), first.at));
+            exports.push((name_hash("dk_module_bindings_count"), counts + 8));
         }
         if image.other_exports {
             exports.push((name_hash("dk_other_export_2"), 0x20));

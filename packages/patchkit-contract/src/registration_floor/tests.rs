@@ -1,5 +1,5 @@
 use super::*;
-use crate::sdkgen::{minor_runtime, module_exports_runtime};
+use crate::sdkgen::{minor_runtime, module_bindings_runtime, module_exports_runtime};
 
 #[test]
 fn a_file_with_none_of_the_features_declares_no_floor() {
@@ -70,4 +70,15 @@ fn the_resident_query_floor_wins_over_service_registration_and_the_processor_par
         all.runtime(),
         resident_query_runtime().max(processor_part_runtime())
     );
+}
+
+#[test]
+fn a_module_with_default_bindings_needs_the_runtime_that_reads_them_not_just_one_with_exports() {
+    let floor = RegistrationFloor {
+        module_exports: true,
+        module_bindings: true,
+        ..Default::default()
+    };
+    assert_eq!(floor.runtime(), module_bindings_runtime());
+    assert!(floor.runtime() > module_exports_runtime());
 }

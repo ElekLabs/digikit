@@ -16,6 +16,7 @@ fn local(name: &str, section: &str, value: u64) -> PSymbol {
         section: Some(section.into()),
         value,
         global: false,
+        size: 0,
     }
 }
 
@@ -82,6 +83,7 @@ fn object(path: &str, order: &[usize]) -> Proto {
         section: None,
         value: 0,
         global: true,
+        size: 0,
     });
     proto
 }
@@ -150,6 +152,7 @@ fn exports_and_symbol_sections_keep_their_names() {
         section: Some(".text.dk_machine_add".into()),
         value: 0,
         global: true,
+        size: 0,
     });
     p.relocs.push(call(
         ".text.dk_machine_add",

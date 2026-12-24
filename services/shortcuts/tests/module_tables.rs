@@ -6,7 +6,7 @@ use dkrt_test_support::FakeCore;
 
 mod support;
 use support::declared::{
-    binding, entry, header, header_in, id, put32, scoped, trigger, value, Image, BASE, SIZE,
+    binding, entry, header, header_in, id, put32, scoped, trigger, Image, BASE, SIZE,
 };
 
 /// A consumer whose image is at `BASE` and `SIZE` bytes long, the module at selection index `sel` loading (`boot_index`).
@@ -26,7 +26,7 @@ fn both_tables_of_the_module_are_read_with_the_callbacks_of_each_trigger() {
     header(
         &core,
         1,
-        &[trigger("mantra", 0x100), value("density", 0x140, 0, 32)],
+        &[trigger("mantra", 0x100), trigger("density", 0x140)],
         &[binding("mantra", 0x200, 1, 5)],
     );
     entry(&core, 0x100, 40, 0x7000, 0x7010, 0x55);
@@ -43,12 +43,7 @@ fn both_tables_of_the_module_are_read_with_the_callbacks_of_each_trigger() {
     let (on, off) = (mantra.on().unwrap(), mantra.off().unwrap());
     assert_eq!((on.address().get(), off.address().get()), (0x7000, 0x7010));
     assert_eq!((on.arg() as usize, on.owner()), (0x55, 2));
-    assert!(!density.is_trigger());
-    assert_eq!(density.range(), (0, 32));
-    assert!(
-        density.on().is_none() && density.off().is_none(),
-        "a value action has no callback a service can run"
-    );
+    assert!(density.is_trigger());
 
     let mut bindings = vec![];
     t.key_bindings(|b| bindings.push(b)).unwrap();

@@ -813,6 +813,7 @@ fn pack_inner(
             section: Some(".text".into()),
             value: 0,
             global: true,
+            size: 0,
         }],
         relocs: vec![],
     };
@@ -926,7 +927,12 @@ fn pack_inner(
     let shortcuts = if data_only {
         ModuleShortcuts::default()
     } else {
-        ModuleShortcuts::extract(&image, &relocs, &sym)?
+        ModuleShortcuts::extract(&image, &relocs, &sym, &|n: &str| {
+            obj.symbols
+                .iter()
+                .find(|s| s.name == n && s.section.is_some())
+                .and_then(|s| u32::try_from(s.size).ok())
+        })?
     };
     if o.service.is_some() && !shortcuts.is_empty() {
         return Err(err!(
@@ -1126,6 +1132,7 @@ fn pack_inner(
             .any(|s| s.name.contains("DK_SVC_COMMAND")),
         module_exports: o.service.is_none() && !exports.is_empty(),
         module_identity: o.identity.is_some(),
+        module_bindings: !shortcuts.bindings().is_empty(),
     }
     .runtime();
     let table = table_with_needs(
@@ -1471,6 +1478,7 @@ pub(crate) mod tests {
             section: section.map(String::from),
             value,
             global: true,
+            size: 0,
         }
     }
     fn rel(section: &str, offset: u64, t: &str, symbol: &str, addend: i64) -> DkoReloc {

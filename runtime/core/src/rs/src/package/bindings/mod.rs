@@ -1,0 +1,126 @@
+//! The directory and the binding list of the system package (docs/plans/extensible-architecture.md 4.4): what the loaded modules offer and what controls it, for the services that ask
+//! through `CoreApi` (`bindings_revision`, `bindings`, `action`, `fire`). One file per noun:
+//!
+//! - `module_bindings`: [`ModuleBindings`], a checked view of one module's actions and default bindings in its own image. Only `ModuleBindings::parse` makes one.
+//! - `directory`: [`Directory`], the views the loader published and the one place that runs an action as its module.
+//! - `binding_list`: [`BindingList`], the pure resolver of `rows` over the directory.
+//! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `module_tables`: the generic reads of the tables in a module's image.
+//!
+//! The directory belongs to the UI task and no interrupt is masked for it: the loader writes it there (the boot hook, which runs in the main-OS task, the UI task itself; the live
+//! jobs and the DSP steps of the UI loop) and a service reads it there. A call of `CoreApi` from another task is refused (the resident core knows the task). `admit` (after
+//! placement, before `init`: a refusal is the load's `E_FORMAT`), `publish` (live) and `withdraw` (failed or gone) are the loader's. A service only reads. The core pushes
+//! nothing and calls no service.
+
+mod binding_list;
+mod directory;
+mod module_bindings;
+mod module_tables;
+mod reason;
+mod source;
+
+pub(crate) use binding_list::BindingList;
+pub(crate) use directory::Directory;
+pub(crate) use module_bindings::ModuleBindings;
+pub(crate) use reason::Refusal;
+
+use crate::package::core_api::REAL_CORE;
+use crate::package::resident::state::on_other_task;
+use core::cell::RefCell;
+use core::ptr::NonNull;
+use dkrt_abi::binding::{ActionInfo, BindingRow, ModuleId, SourceKind, TargetId};
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::provider::Status;
+use dkrt_abi::ui_task::UiTask;
+use dkrt_sdk::E_CONTEXT;
+
+/// The directory of the device: the UI task's alone. All zero is empty, so it is `.bss`.
+static DIRECTORY: UiTask<RefCell<Directory>> = UiTask::new(RefCell::new(Directory::new()));
+
+/// Run `f` on the directory. `f` runs no module code, so the borrow never nests.
+fn with<R>(f: impl FnOnce(&mut Directory) -> R) -> R {
+    f(&mut DIRECTORY.get().borrow_mut())
+}
+
+/// `with` for a `CoreApi` call: `E_CONTEXT` from another task than the UI task.
+fn read<R>(f: impl FnOnce(&Directory) -> R) -> Result<R, Status> {
+    if on_other_task() {
+        return Err(E_CONTEXT);
+    }
+    Ok(with(|directory| f(directory)))
+}
+
+/// Parse and hold the tables of the module in record `rec`, whose module id is `name` and whose image is the `len` bytes at `image`, placed at `base`, with the `EXPORTS` items
+/// `exports` of its header table. A refusal is logged once and returned: the loader refuses the module (`E_FORMAT`) and the rest of the card loads.
+///
+/// # Safety
+/// The image stays readable until `withdraw(rec)`.
+pub(crate) unsafe fn admit<C: CoreApi>(
+    core: &C,
+    rec: usize,
+    name: &[u8],
+    image: NonNull<u8>,
+    base: u32,
+    len: u32,
+    exports: &[u8],
+) -> Result<(), Refusal> {
+    let module = ModuleId(dkheader::name_hash_bytes(name));
+    let held = ModuleBindings::parse(module, image, base, len, exports)
+        .and_then(|b| with(|directory| directory.hold(rec, b)));
+    if let Err(refusal) = held {
+        let [table, entry, reason] = refusal.log_args();
+        // SAFETY: a log record of plain words.
+        unsafe {
+            core.log(
+                dkrt_sdk::logk::BINDINGS_REFUSED,
+                dkrt_sdk::logk::F_ERROR,
+                [rec as u32 + 1, table, entry, reason, 0],
+            )
+        };
+    }
+    held
+}
+
+/// Test only: no module published or held, as when no record is in use, and no UI task noted.
+#[cfg(test)]
+pub(crate) fn reset() {
+    crate::resident_query::reset();
+    with(|directory| *directory = Directory::new())
+}
+
+/// The module in record `rec` is live.
+pub(crate) fn publish(rec: usize) {
+    with(|directory| directory.publish(rec))
+}
+
+/// The module in record `rec` failed to load or is gone.
+pub(crate) fn withdraw(rec: usize) {
+    with(|directory| directory.withdraw(rec))
+}
+
+/// `CoreApi::bindings_revision`. 0 from another task than the UI task.
+pub(crate) fn revision() -> u32 {
+    read(Directory::revision).unwrap_or(0)
+}
+
+/// `CoreApi::bindings`.
+pub(crate) fn rows(kind: u8, from: u32, out: &mut [BindingRow]) -> Result<usize, Status> {
+    read(|directory| BindingList::over(directory).rows(SourceKind(kind), from as usize, out))
+}
+
+/// `CoreApi::action`.
+pub(crate) fn action(target: TargetId, out: &mut ActionInfo) -> i32 {
+    read(|directory| directory.action(target, out)).unwrap_or_else(|refused| refused)
+}
+
+/// `CoreApi::fire`.
+pub(crate) fn fire(target: TargetId, index: u32, down: bool) -> i32 {
+    if on_other_task() {
+        return E_CONTEXT;
+    }
+    Directory::fire(DIRECTORY.get(), &REAL_CORE, target, index, down)
+}
+
+#[cfg(test)]
+mod fixture;
+#[cfg(test)]
+mod tests;

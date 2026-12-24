@@ -7,7 +7,7 @@ use dkrt_abi::provider::shortcuts_wire::REVISION_REPLY_BYTES;
 use dkrt_abi::provider::Query;
 use dkrt_sdk::keys::{PAGE, TRIG1, TRK};
 use dkrt_sdk::shortcuts::{
-    ACTION_DEF_ID, ACTION_DEF_LABEL, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION,
+    ACTION_DEF_ID, ACTION_DEF_LABEL, ACTION_LABEL_BYTES, BINDING_DEF_TARGET,
 };
 use dkrt_sdk::{logk, E_FORMAT, E_TABLE_FULL};
 use dkrt_svc_shortcuts::chords::KeyFlags;
@@ -17,7 +17,7 @@ use dkrt_test_support::{FakeCore, ServiceCall};
 
 mod support;
 use support::declared::{
-    binding, entry, header, header_in, id, put, put32, trigger, value, Act, Bind, Image, BASE, SIZE,
+    binding, entry, header, header_in, id, put, put32, trigger, Act, Bind, Image, BASE, SIZE,
 };
 use support::session::{attach, core, detach, key};
 use support::Owner as Shortcuts;
@@ -63,12 +63,12 @@ fn attach_registers_the_actions_and_binds_the_default_keys_and_detach_drops_them
         header(
             &core,
             0,
-            &[trigger("mantra", 0x100), value("density", 0x140, 0, 32)],
+            &[trigger("mantra", 0x100), trigger("density", 0x140)],
             &[binding("mantra", 0x200, TRK as u8, PAGE as u16)],
         );
         entry(&core, 0x100, 40, 0x7000, 0x7010, 0x55);
         attach(&mut s, &core, 0, 1).unwrap();
-        // both actions are registered (a value action has no key binding), one binding is made with the callbacks and argument of the module's entry
+        // both actions are registered, one binding is made with the callbacks and argument of the module's entry
         assert_eq!(s.actions().len(), 2, "{}", p.name);
         assert!(s.actions().find(1, id("mantra")).is_some());
         assert!(s.actions().find(1, id("density")).is_some());
@@ -178,7 +178,7 @@ fn a_refused_module_leaves_the_registrations_of_another_module_alone() {
     module(&core, 1, "second", 0x7800, TRK, TRIG1 as u16);
     put32(
         &core,
-        BASE + 0x100 + 0x100 + 0x80 + KEY_BINDING_DEF_ACTION,
+        BASE + 0x100 + 0x100 + 0x80 + BINDING_DEF_TARGET,
         BASE + SIZE + 0x10,
     );
     assert_eq!(attach(&mut s, &core, 1, 2), Err(E_FORMAT));
@@ -212,18 +212,15 @@ fn a_key_group_the_device_lacks_binds_nothing_that_could_fire_and_logs_it() {
 }
 
 #[test]
-fn a_binding_of_an_action_the_module_does_not_declare_or_of_a_value_action_is_no_binding() {
+fn a_binding_of_an_action_the_module_does_not_declare_is_no_binding() {
     let p = profiles().next().unwrap();
     let core = core(&p);
     let mut s = Shortcuts::new();
     header(
         &core,
         0,
-        &[value("density", 0x140, 0, 32)],
-        &[
-            binding("density", 0x200, TRK as u8, PAGE as u16),
-            binding("ghost", 0x20c, TRK as u8, PAGE as u16),
-        ],
+        &[trigger("density", 0x140)],
+        &[binding("ghost", 0x20c, TRK as u8, PAGE as u16)],
     );
     attach(&mut s, &core, 0, 1).unwrap();
     assert_eq!((s.actions().len(), s.bindings().count()), (1, 0));
@@ -345,7 +342,7 @@ fn a_damaged_key_binding_table_behind_a_good_action_table_refuses_the_module_and
     // the good table was registered and its binding made when the second binding is found damaged
     let two = [
         keys[0].clone(),
-        binding("ok", 0x30c, TRK as u8, PAGE as u16),
+        binding("ok", 0x310, TRK as u8, PAGE as u16),
     ];
     let image = Image::at(BASE);
     refused(
@@ -353,13 +350,7 @@ fn a_damaged_key_binding_table_behind_a_good_action_table_refuses_the_module_and
         &image,
         &actions,
         &two,
-        |core| {
-            put32(
-                core,
-                BASE + 0x30c + KEY_BINDING_DEF_ACTION,
-                BASE + SIZE + 0x10,
-            )
-        },
+        |core| put32(core, BASE + 0x310 + BINDING_DEF_TARGET, BASE + SIZE + 0x10),
     );
     let stride = Image {
         binding_stride: SIZE,
@@ -428,7 +419,7 @@ fn a_table_a_pointer_a_callback_or_a_count_outside_the_image_refuses_the_module_
     let (mut odd, _) = good();
     odd[0].at = 0x101;
     refused("odd table", &image, &odd, &[], |_| {});
-    // an action that is neither a trigger nor a value
+    // an action of a kind that is not a trigger
     let mut unknown = trigger("ok", 0x100);
     unknown.kind = 3;
     refused("unknown kind", &image, &[unknown], &[], |_| {});
@@ -483,7 +474,7 @@ fn without_export(core: &FakeCore, name: &str) {
 fn a_key_binding_table_over_the_module_limit_refuses_the_module_and_nothing_of_it_stays() {
     let (actions, _) = good();
     // the action table is good and registered when the key binding table is found over the limit
-    let n = dkrt_sdk::shortcuts::MODULE_KEY_BINDINGS as usize;
+    let n = dkrt_sdk::shortcuts::MODULE_BINDINGS as usize;
     let at_limit: Vec<_> = (0..n)
         .map(|_| binding("ok", 0x300, TRK as u8, PAGE as u16))
         .collect();
@@ -512,7 +503,7 @@ fn a_table_exported_without_its_count_refuses_the_module_and_a_count_without_its
         &image,
         &actions,
         &keys,
-        |core| without_export(core, "dk_module_key_bindings_count"),
+        |core| without_export(core, "dk_module_bindings_count"),
     );
     // a count word without its table: the module declares no such table, so it has none of it
     assert_eq!(
@@ -524,7 +515,7 @@ fn a_table_exported_without_its_count_refuses_the_module_and_a_count_without_its
     );
     assert_eq!(
         attach_patched(&image, &actions, &keys, |core| {
-            without_export(core, "dk_module_key_bindings")
+            without_export(core, "dk_module_bindings")
         }),
         (Ok(()), 1, 0),
         "no key binding table"

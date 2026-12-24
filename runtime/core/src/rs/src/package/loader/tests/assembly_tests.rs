@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::string::String;
 use std::vec::Vec;
 
+mod bindings;
 mod block_clock;
 mod inferred_needs;
 mod lfo_closure_reload;
@@ -1130,7 +1131,26 @@ pub(super) unsafe fn planned(
     modules: &[&Fixture],
     services: &[Fixture],
 ) -> (Boot, Plan) {
-    let files = card_of(dev, modules, services);
+    planned_with(dev, image, modules, services, &|_, _| ())
+}
+
+/// [`planned`] with the bytes of each module file (by its leaf) changed by `damage` on the card and at the capture, as a file would be that was damaged after it was packed.
+pub(super) unsafe fn planned_with(
+    dev: Dev,
+    image: &Image,
+    modules: &[&Fixture],
+    services: &[Fixture],
+    damage: &dyn Fn(&str, &mut Vec<u8>),
+) -> (Boot, Plan) {
+    let mut files = card_of(dev, modules, services);
+    for (name, bytes) in files.iter_mut() {
+        if let Some(leaf) = name
+            .strip_prefix("modules/")
+            .and_then(|n| n.strip_suffix(".dkm"))
+        {
+            damage(leaf, bytes);
+        }
+    }
     let p = image.platform(dev);
     // the stock bytes of every hook site are live in the firmware (the check values of the port file are of them)
     for (addr, bytes) in stock_sites(dev).values() {
@@ -1145,7 +1165,9 @@ pub(super) unsafe fn planned(
     );
     l.reset_plan();
     for (k, m) in modules.iter().enumerate() {
-        l.capture(k, &packed(dev, m.leaf, "dkm", m.nx));
+        let mut bytes = packed(dev, m.leaf, "dkm", m.nx);
+        damage(m.leaf, &mut bytes);
+        l.capture(k, &bytes);
     }
     l.find_providers(modules.len());
     let np = l.found.n;
@@ -3804,7 +3826,7 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
 
 /// The `since` of every import the runtime image serves (`[[import]]` of `sdk/decl` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
 /// x.y.0 of the runtime's MINOR (the least a packed module with a runtime fact needs), and the two versions that a service-local API and a resident query raise it to.
-fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 3]) {
+fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 4]) {
     let sdk = sdk_decl();
     let pack = |s: &str| {
         let v: Vec<u32> = s.split('.').map(|n| n.parse().unwrap()).collect();
@@ -3832,6 +3854,7 @@ fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 3]) {
             rt("service_registration"),
             rt("resident_query"),
             rt("module_exports"),
+            rt("module_bindings"),
         ],
     )
 }
@@ -3843,7 +3866,7 @@ fn runtime_word_problem(
     f: &[u8],
     since: &std::collections::BTreeMap<String, u32>,
     table: u32,
-    floors: [u32; 3],
+    floors: [u32; 4],
 ) -> Option<String> {
     let word = be(f, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
     let want = import_names(f)

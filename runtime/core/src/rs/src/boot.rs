@@ -149,6 +149,8 @@ pub fn info() -> &'static mut BootSummary {
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_boot() {
     crate::state::init_once();
+    // the boot hook runs in the main-OS task, which is the UI task: what only that task may touch is guarded from here on
+    crate::resident_query::note_ui_task();
     enter(crate::dev::valid(), &RealBootEnv::new());
 }
 

@@ -59,16 +59,17 @@ Each task takes `-- --help`.
   The adapter places word w on a fixed knob (words 0 to 4 on knobs B C E F G on both devices; word 5 is H on the Digitakt II; the Digitone II puts words 5 to 7 on A, D, H). The word is the slot, so a released parameter keeps its word.
   Effect parameters take the next knob of the page, 0 to 7. No data-only machines; `clone_of` is fixed by the profile (guide 5.2, 5.3, 5.7).
 - **Components.** A canvas page draws with the SDK widgets in `<dk/ui/widgets/*.h>` and components in `<dk/ui/components/*.h>` (`<dk/ui/ui.h>` includes all tiers). Layout makes boxes and components fill the box they are given (no x or y): `dk_layout_strips`, `dk_layout_list_area`, `dk_layout_list_rows`, `dk_layout_grid`, `dk_layout_rows`/`cols`, `dk_layout_inset`, then `dk_title_bar_draw(&title.canvas, text, NULL)`, `dk_selection_row_draw(&row.canvas, icon, text, selected, NULL)`, `dk_scrollbar_draw`, `dk_hint_strip_draw`, `dk_page_dots_draw`, `dk_value_bar_draw`, `dk_param_row_draw`. Widgets take a box and a `dk_place`: `dk_value_glyph_draw`, `dk_encoder_draw`, `dk_level_draw`, `dk_tune_draw`, `dk_slot_draw`, `dk_zoom_draw`, `dk_choice_icon_draw`, `dk_indicator_draw` (pass a glyph of the module's set, `#include <dk_glyphs.h>`, e.g. `&dk_glyph_widget_knob`). The trailing `style` is NULL for the stock look; `dk_<component>_style_stock()` gives a value to change. Clear your own background first. `mise run stories` previews each one (showcase and edge cases); see `docs/design/design-system.md` (Composition).
-- **Actions and default keys** are const tables, not calls and not `module.toml` lines: export `dk_module_actions` (`<dk/platform/actions.h>`) and `dk_module_key_bindings` (`<dk/platform/key_bindings.h>`) with their `_count`, and `patchkit pack` reads them from the built module. A key binding names an action of the same module, a hold key (`DK_KEY_*`) and a press key or key group (`DK_KEYGROUP_TRACK`: the callback gets the pressed key's place as `index`). Example (track-solo):
+- **Actions and default keys** are const tables, not calls and not `module.toml` lines: export `dk_module_actions` (`<dk/platform/actions.h>`) and `dk_module_bindings` (`<dk/platform/bindings.h>`) with their `_count`, and `patchkit pack` reads them from the built module. A binding names an action of the same module (`.target`), a source (`.source = DK_SOURCE_KEY` with a hold key (`DK_KEY_*`, 0 for none) and a press key or key group in `.code.key`, or `DK_SOURCE_CC`, `DK_SOURCE_NRPN`, `DK_SOURCE_NOTE` with `.code.midi.number`; only a key makes the module need the shortcuts service)  (`DK_KEYGROUP_TRACK`: the callback gets the pressed key's place as `index`). Example (track-solo):
 
       const dk_action_def dk_module_actions[] = {
           {.size = sizeof(dk_action_def), .id = "solo", .label = "Solo track", .kind = DK_ACTION_TRIGGER, .on = on_solo},
       };
-      const uint32_t dk_module_actions_count = 1;
-      const dk_key_binding_def dk_module_key_bindings[] = {
-          {.size = sizeof(dk_key_binding_def), .action = "solo", .hold = DK_KEY_NO, .press = DK_KEYGROUP_TRACK},
+      const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
+      const dk_binding_def dk_module_bindings[] = {
+          {.size = sizeof(dk_binding_def), .target = "solo", .source = DK_SOURCE_KEY,
+           .code.key = {.hold = DK_KEY_NO, .press = DK_KEYGROUP_TRACK}},
       };
-      const uint32_t dk_module_key_bindings_count = 1;
+      const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 
   A shortcut for one page of the module names it in `.scope`; declare the page id once (`static const char page_id[] = "my-page";`) and use it as the view desc's `.id` and as the action's `.scope`: patchkit cannot see which ids a module opens, so a second spelling that does not match never fires. The page is the one that was on top when the chord's first key went down.
 

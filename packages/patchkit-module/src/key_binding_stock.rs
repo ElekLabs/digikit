@@ -44,17 +44,18 @@ impl BindingKeys {
             let hash = dkheader::name_hash(name);
             Ok(exports.iter().find(|p| p.a == hash).map(|p| p.b))
         };
-        let shortcuts = ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol)?;
+        let shortcuts = ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol, &|_| None)?;
         Ok(shortcuts
-            .key_bindings()
+            .bindings()
             .iter()
-            .map(|b| {
+            .filter_map(|b| {
+                let (hold, press) = b.keys()?;
                 let label = shortcuts
                     .actions()
                     .iter()
-                    .find(|a| a.id() == b.action())
-                    .map_or_else(|| b.action(), |a| a.label());
-                BindingKeys::new(label, b.hold(), b.press())
+                    .find(|a| a.id() == b.target())
+                    .map_or_else(|| b.target(), |a| a.label());
+                Some(BindingKeys::new(label, hold, press))
             })
             .collect())
     }

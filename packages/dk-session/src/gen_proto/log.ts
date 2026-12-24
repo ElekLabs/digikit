@@ -77,6 +77,7 @@ export const LOG_KIND = {
   KEY_CAPTURE_ABSENT: 75,
   UI_OPEN_REFUSED: 76,
   DROPPED_RELEASE_LOST: 77,
+  BINDINGS_REFUSED: 78,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -156,6 +157,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   75: ['KEY_CAPTURE_ABSENT', ['reader', 'version', '-', '-', '-']],
   76: ['UI_OPEN_REFUSED', ['owner', 'what', 'reason', '-', '-']],
   77: ['DROPPED_RELEASE_LOST', ['lost', '-', '-', '-', '-']],
+  78: ['BINDINGS_REFUSED', ['module', 'table', 'entry', 'reason', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */
