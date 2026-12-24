@@ -5,6 +5,7 @@
 #include <dk/shared/limits.h>
 #include "dkrt.h"
 #include "dkm_apply.h"
+#include "dkm_scan.h"
 #include "browser_view.h"
 #include "module_names.h"
 #include "say.h"
@@ -88,16 +89,11 @@ static int32_t saved_commit(void *ctx)
     return dkrt_selection_commit();
 }
 
-/* A lease finds the file without the staging buffer, so it is safe while a job reads a module. */
+/* The package links through the resident table, whose lookups all read through the staging buffer, as the scan does: a save runs on the UI task with no job of the menu running. */
 static int32_t saved_file(void *ctx, const uint8_t *path)
 {
     (void)ctx;
-    DkrtStoreFile f;
-    int32_t id = dkrt_store_lease(path, &f);
-    if (id < 0)
-        return id;
-    dkrt_store_unlease(id);
-    return DKRT_OK;
+    return dkm_store_has(path);
 }
 
 static const dkm_saved_list g_saved_list = {

@@ -277,6 +277,19 @@ pub unsafe fn store_find(dir: &[u8], name: &[u8], out: &mut [u8; 64]) -> i32 {
     store::find_name(prefix.as_ptr(), name, out)
 }
 
+/// `dkm_store_has(path)`: `OK` when the store has the file, `E_NOT_FOUND` when it does not, else the error of the read (`E_BUSY` while an upload holds the store). For the DIGIKIT menu (`dkm_scan.h`), not part of
+/// the runtime's ABI: the SDK's file lease is not in the resident table.
+///
+/// # Safety
+/// `path` is NUL-terminated. UI task.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_store_has(path: *const u8) -> i32 {
+    match store::find(path) {
+        Ok(_) => OK,
+        Err(e) => e,
+    }
+}
+
 /// `dkrt_scan_reads()`: the sector reads the last `dkrt_scan` made to read the needs.
 pub unsafe extern "C" fn dkrt_scan_reads() -> u32 {
     core::ptr::read_volatile(addr_of!(READS))

@@ -327,19 +327,13 @@ int32_t dkrt_scan(DkrtScan *out, uint32_t max)
     return (int32_t)n;
 }
 
-/* The store holds the files of the scan: the menu asks for a file by leasing it. */
-int32_t dkrt_store_lease(const uint8_t *path, DkrtStoreFile *out)
+/* The store holds the files of the scan. */
+int32_t dkm_store_has(const uint8_t *path)
 {
-    memset(out, 0, sizeof *out);
     for (int k = 0; k < fk.n; k++)
         if (strcmp((const char *)fk.e[k].path, (const char *)path) == 0)
-            return 1;
+            return DKRT_OK;
     return DKRT_E_NOT_FOUND;
-}
-
-void dkrt_store_unlease(int32_t id)
-{
-    (void)id;
 }
 
 uint32_t dkrt_scan_reads(void)
