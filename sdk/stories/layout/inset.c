@@ -24,7 +24,8 @@ static const dk_story inset_stories[] = {
      "a box, the box a margin in from each edge, and a deeper one with its own margins",
      DK_STORY_PAGE},
     {"inset-exceed", inset_exceed, 0,
-     "margins that exceed the box leave a box with no pixels: nothing is drawn", DK_STORY_PAGE},
+     "margins that exceed the box leave a box with no pixels: nothing is drawn",
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
 };
 
 const dk_story *dk_stories_layout_inset(unsigned *count)

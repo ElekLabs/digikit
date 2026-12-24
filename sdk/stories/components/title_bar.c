@@ -43,7 +43,7 @@ static const dk_story title_bar_stories[] = {
     {"title-bar-empty", title_bar_empty, 0, "no text: the bar only", DK_STORY_PAGE},
     {"title-bar-long", title_bar_long, 0,
      "a title wider than 120 pixels becomes \"..\" and its tail (stock); what is still wider than the box is cut",
-     DK_STORY_PAGE},
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"title-bar-style", title_bar_style, 0, "a style: left-aligned text, and a taller bar",
      DK_STORY_PAGE},
 };

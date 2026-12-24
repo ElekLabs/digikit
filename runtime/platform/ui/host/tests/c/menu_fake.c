@@ -6,6 +6,15 @@
 #include <dk/platform/ui.h>
 static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #define DK_CALL_MENU(a, c, m) (void)(c), fake_module_menu_call((a), (m))
+#include "../../../../../apps/digikit-menu/src/text_builder.c"
+#include "../../../../../apps/digikit-menu/src/result_words.c"
+#include "../../../../../apps/digikit-menu/src/module_names.c"
+#include "../../../../../apps/digikit-menu/src/say.c"
+#include "../../../../../apps/digikit-menu/src/store.c"
+#include "../../../../../apps/digikit-menu/src/page_facts.c"
+#include "../../../../../apps/digikit-menu/src/module_settings.c"
+#include "../../../../../apps/digikit-menu/src/info_facts.c"
+#include "../../../../../apps/digikit-menu/src/apply_flow.c"
 #include "../../../../../apps/digikit-menu/src/menu.c"
 #include "../../../../../apps/digikit-menu/src/menu_view.c"
 #include "../../../../../apps/digikit-menu/src/browser_view.c"
@@ -26,6 +35,7 @@ static struct {
     uint32_t arena[DKRT_SCAN_MAX]; /* bytes the entry takes in the arena */
     DkrtSelection sel;
     int scan_result, get_result;
+    uint32_t total; /* the module files of the store; 0: what the scan holds */
     DkrtBootInfo boot;
     char boot_name[DKRT_BOOT_ROWS][28]; /* the file name the runtime holds each boot index under */
     uint32_t arena_free;
@@ -321,6 +331,27 @@ uint32_t dkrt_scan_reads(void)
     return 0;
 }
 
+uint32_t dkm_scan_total(void)
+{
+    if (fk.scan_result < 0)
+        return DKM_UNKNOWN;
+    return fk.total ? fk.total : (uint32_t)fk.n;
+}
+
+void fk_total(uint32_t total)
+{
+    fk.total = total;
+}
+
+/* what the fake's last dkrt_fit took of the arena */
+static uint32_t fit_load[2] = {DKM_UNKNOWN, DKM_UNKNOWN};
+
+void dkm_fit_load(uint32_t out[2])
+{
+    out[0] = fit_load[0];
+    out[1] = fit_load[1];
+}
+
 static void kb_text(uint8_t *dst, uint32_t bytes)
 {
     char b[16];
@@ -357,9 +388,12 @@ int32_t dkrt_fit(const DkrtScan *entries, uint32_t n, const uint8_t *ticked, Dkr
             kb_text(out->rows[i].mem, fk.arena[i]);
     }
     out->count = n;
-    if (used)
-        snprintf((char *)out->line, DKRT_FIT_LINE, "DSP 0%% CPU %u%%",
-                 (unsigned)(used * 100 / fk.arena_free));
+    fit_load[0] = fit_load[1] = DKM_UNKNOWN;
+    if (used) {
+        fit_load[0] = 0;
+        fit_load[1] = used * 100 / fk.arena_free;
+        snprintf((char *)out->line, DKRT_FIT_LINE, "DSP 0%% CPU %u%%", (unsigned)fit_load[1]);
+    }
     return DKRT_OK;
 }
 

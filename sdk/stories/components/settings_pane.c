@@ -52,7 +52,7 @@ static const dk_story settings_pane_stories[] = {
      "the pane with the menu's icon at the bottom left, 1 column in and 1 row up (the stock blit at 1, 1 from the bottom)",
      DK_STORY_SCREEN},
     {"settings-pane-long", settings_pane_long, 0,
-     "a title wider than the pane is cut at the pane's edge", DK_STORY_PAGE},
+     "a title wider than the pane is cut at the pane's edge", DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"settings-pane-empty", settings_pane_empty, 0,
      "no title: nothing is drawn, not even the rule (the stock shows the pane only for a title)",
      DK_STORY_PAGE},

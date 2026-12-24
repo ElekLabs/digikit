@@ -60,6 +60,8 @@ pub struct Story {
     pub desc: String,
     /// Drawn on the whole screen (the device's `[screen]` size) and not on the machine page canvas (`dk_story.screen`).
     pub screen: bool,
+    /// Declares that it cuts a text on purpose (`DK_STORY_CUTS_TEXT`).
+    pub cuts_text: bool,
 }
 
 impl Story {
@@ -91,7 +93,8 @@ pub fn stories(width: u32, height: u32) -> Vec<Story> {
             desc: unsafe { CStr::from_ptr(s.desc) }
                 .to_string_lossy()
                 .into_owned(),
-            screen: s.canvas != 0,
+            screen: s.canvas & 1 != 0,
+            cuts_text: s.canvas & 2 != 0,
         })
         .chain(gallery(width, height))
         .collect()
@@ -116,6 +119,7 @@ fn gallery(width: u32, height: u32) -> Vec<Story> {
                 .to_string_lossy()
                 .into_owned(),
             screen: false,
+            cuts_text: false,
         })
         .collect()
 }

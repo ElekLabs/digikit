@@ -6,6 +6,31 @@
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 
+#ifdef DK_TEXT_CUT_COUNTED
+/* The host story runner's count of the characters the components leave out (sdk/stories/run.c). */
+void dk_text_cut_note(uint32_t chars);
+#endif
+
+/**
+ * A component says that it draws only the first `kept` characters of `text` and that the rest cannot be reached (nothing scrolls to it). A story that does not declare a cut then fails.
+ * The count is made in a host story build only; anywhere else this does nothing.
+ * @param text the whole text; NULL leaves nothing out
+ * @param kept the characters drawn
+ */
+static inline void dk_text_left_out(const char *text, uint32_t kept)
+{
+#ifdef DK_TEXT_CUT_COUNTED
+    uint32_t n = 0;
+    while (text && text[n])
+        n++;
+    if (n > kept)
+        dk_text_cut_note(n - kept);
+#else
+    (void)text;
+    (void)kept;
+#endif
+}
+
 /**
  * Appends the start of `text` to `out`: at most `max_chars` characters, and never past `cap` characters in all. The result is terminated.
  * @param out the buffer, `cap + 1` characters; holds `n` characters now

@@ -66,7 +66,7 @@ static const dk_story selection_row_stories[] = {
     {"selection-row-plain", selection_row_plain, 0,
      "rows without an icon: the text starts further left", DK_STORY_PAGE},
     {"selection-row-long", selection_row_long, 0,
-     "a text too long for the row is cut at the box's edge", DK_STORY_PAGE},
+     "a text too long for the row is cut at the box's edge", DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"selection-row-empty", selection_row_empty, 0, "a selected row with no text: the bar only",
      DK_STORY_PAGE},
     {"selection-row-stock-compact", selection_row_stock_compact, 0,

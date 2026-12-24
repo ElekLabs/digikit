@@ -4,7 +4,7 @@
    selected row. The state remembers its text (its length and a hash of all of it) and starts again from the start by itself when the text it is given is another: a cursor move needs
    no reset call. It reads the block clock (`dk_time_blocks`, <dk/core/time.h>) itself and keeps the last reading, so a module passes and sees no time; the first advance only starts
    the clock. `dk_scroll_text_draw` is the pure draw: the part of the text that starts at the offset and fits the box (from the start for a text the state was not advanced on). A text that
-   fits the box never moves, and a text of any length reaches its end. The cap of `DK_SUB_TEXT_MAX` (32) characters is on the visible window (what `dk_scroll_text_draw` and `dk_scroll_text_fit` copy and measure), not on the text.
+   fits the box never moves, and a text of any length reaches its end. The cap of `DK_CANVAS_TEXT_MAX` (32) characters is on the visible window (what `dk_scroll_text_draw` and `dk_scroll_text_fit` copy and measure), not on the text.
    The box is the canvas the component is given, at the text's origin; the box's width is the room. Stateless apart from the value the caller holds: no allocation, no static
    state, no macro. A host test or a story shows a text at a chosen moment with `dk_scroll_text_wind`, which gives the next advance time that did not pass. */
 #ifndef DK_UI_COMPONENTS_SCROLL_TEXT_H
@@ -133,8 +133,8 @@ static inline void dk_scroll_text_wind(dk_scroll_text *s, int32_t ms)
 static inline uint32_t dk_scroll_text_fit_in(const dk_canvas *c, dk_font font, const char *text,
                                              int32_t room)
 {
-    char line[DK_SUB_TEXT_MAX + 1];
-    uint32_t n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
+    char line[DK_CANVAS_TEXT_MAX + 1];
+    uint32_t n = dk_text_fit_append(line, 0, DK_CANVAS_TEXT_MAX, text, DK_CANVAS_TEXT_MAX);
     return c ? dk_text_fit_in(c, font, line, n, room) : n;
 }
 
@@ -269,7 +269,7 @@ static inline uint32_t dk_scroll_text_offset(const dk_scroll_text *s, const char
 static inline void dk_scroll_text_draw_in(const dk_canvas *c, dk_font font, const char *text,
                                           const dk_scroll_text *s)
 {
-    char line[DK_SUB_TEXT_MAX + 1];
+    char line[DK_CANVAS_TEXT_MAX + 1];
     uint32_t n, skip = dk_scroll_text_offset(s, text);
     if (!c || !c->text_in || !text)
         return;
@@ -277,8 +277,10 @@ static inline void dk_scroll_text_draw_in(const dk_canvas *c, dk_font font, cons
         text++;
         skip--;
     }
-    n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
-    dk_text_fit_in(c, font, line, n, (int32_t)c->width);
+    n = dk_text_fit_append(line, 0, DK_CANVAS_TEXT_MAX, text, DK_CANVAS_TEXT_MAX);
+    n = dk_text_fit_in(c, font, line, n, (int32_t)c->width);
+    if (!s)
+        dk_text_left_out(text, n);
     c->text_in(c, 0, 0, font, line);
 }
 
@@ -291,7 +293,7 @@ static inline void dk_scroll_text_draw_in(const dk_canvas *c, dk_font font, cons
 static inline void dk_scroll_text_draw(const dk_canvas *c, const char *text,
                                        const dk_scroll_text *s)
 {
-    char line[DK_SUB_TEXT_MAX + 1];
+    char line[DK_CANVAS_TEXT_MAX + 1];
     uint32_t n, skip = dk_scroll_text_offset(s, text);
     if (!c || !c->text || !text)
         return;
@@ -299,8 +301,10 @@ static inline void dk_scroll_text_draw(const dk_canvas *c, const char *text,
         text++;
         skip--;
     }
-    n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
-    dk_text_fit(c, line, n, (int32_t)c->width);
+    n = dk_text_fit_append(line, 0, DK_CANVAS_TEXT_MAX, text, DK_CANVAS_TEXT_MAX);
+    n = dk_text_fit(c, line, n, (int32_t)c->width);
+    if (!s)
+        dk_text_left_out(text, n);
     c->text(c, 0, 0, line);
 }
 #endif

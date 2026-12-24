@@ -54,6 +54,9 @@
 #include <stdint.h>
 #include <dk/design/glyph.h>
 
+/** The most characters a canvas draws or measures per call; it ignores the rest. */
+enum { DK_CANVAS_TEXT_MAX = 32 };
+
 /** The fonts of `text_in` and `text_width_in`. */
 typedef enum dk_font {
     DK_FONT_SMALL = 0, /**< the stock UI font, the font of `text` */

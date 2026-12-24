@@ -109,7 +109,7 @@ static const dk_story track_grid_stories[] = {
      "two cells, no title or subtitle: the rest is empty places; a span past the first row and a reversed span are left out",
      DK_STORY_SCREEN},
     {"track-grid-long-title", track_grid_long_title, 0, "a title wider than the bar is shortened",
-     DK_STORY_SCREEN},
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
     {"track-grid-style", track_grid_style, 0,
      "a style: 4 columns, so the second row of cells sits under the first four", DK_STORY_SCREEN},
 };

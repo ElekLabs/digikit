@@ -20,8 +20,11 @@
      screen, as a side panel at the screen's edge or a search bar on its last rows, is a screen story: the host runner draws it on the whole screen of the device's `[screen]` size and the device viewer opens it on its full-screen canvas,
      so its coordinates are the screen's (finding 207). Every other story draws on the machine page canvas (99 x 53), where its layout fills the box it is given. */
 typedef enum dk_story_canvas {
-    DK_STORY_PAGE = 0,  /**< the machine page canvas, 99 x 53 */
-    DK_STORY_SCREEN = 1 /**< the whole screen of the device */
+    DK_STORY_PAGE = 0,   /**< the machine page canvas, 99 x 53 */
+    DK_STORY_SCREEN = 1, /**< the whole screen of the device */
+    /** Or'ed to either: the story cuts a text on purpose (a long name or label); `DK_STORY_PAGE | DK_STORY_CUTS_TEXT`. A story without it fails stories:check when a component or a box
+        leaves characters out of a text. */
+    DK_STORY_CUTS_TEXT = 2
 } dk_story_canvas;
 
 typedef struct dk_story {
@@ -29,11 +32,17 @@ typedef struct dk_story {
     void (*draw)(const dk_canvas *canvas);
     const char *contract;
     const char *desc;
-    int32_t canvas; /**< a `dk_story_canvas` */
+    int32_t
+        canvas; /**< a `dk_story_canvas`, with `DK_STORY_CUTS_TEXT` for a story that cuts a text on purpose */
 } dk_story;
 
 /* Draws `draw` on `page` in a counted box (<dk/platform/sub_canvas.h>): what the page edge and every box inside it cut off is added to `cut`. The runner's one entry into a story: stories/run.c. */
 void dk_story_run(void (*draw)(const dk_canvas *), const dk_canvas *page, dk_clip_count *cut);
+
+#ifdef DK_TEXT_CUT_COUNTED
+/* Where what the components of the story in hand leave out of a text is counted; NULL: nowhere (stories/run.c). */
+void dk_story_count_cuts(dk_clip_count *cut);
+#endif
 
 /* The glyph of the default set with this id (for example "widget/knob"), or NULL: the runner builds it from the set. */
 const dk_glyph *dk_story_glyph(const char *id);

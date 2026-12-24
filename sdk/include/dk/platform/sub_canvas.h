@@ -71,7 +71,7 @@ struct dk_sub_canvas {
 };
 
 /* Limits of the box code. The largest coordinate used as given is DK_SUB_COORD_LIMIT: the arithmetic below cannot overflow with it. */
-enum { DK_SUB_COORD_LIMIT = 1 << 20, DK_SUB_TEXT_MAX = 32, DK_SUB_BLIT_CHUNK = 64 };
+enum { DK_SUB_COORD_LIMIT = 1 << 20, DK_SUB_BLIT_CHUNK = 64 };
 
 /**
  * Limits a coordinate to -DK_SUB_COORD_LIMIT..DK_SUB_COORD_LIMIT, so that the box arithmetic cannot overflow.

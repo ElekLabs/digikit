@@ -135,7 +135,8 @@ fn go() -> Result<bool, String> {
             .iter()
             .filter(|s| a.only.as_ref().is_none_or(|o| *o == s.name))
         {
-            let (actual, clipped) = render::render(s.draw, s.screen, &fonts, *width, *height)?;
+            let (actual, cut) = render::render(s.draw, s.screen, &fonts, *width, *height)?;
+            let clipped = cut.clipped();
             let file = format!("{}.png", s.name);
             let golden_path = a.golden.join(device).join(&file);
             let actual_path = a.out.join(device).join(format!("{}.actual.png", s.name));
@@ -157,10 +158,12 @@ fn go() -> Result<bool, String> {
                     }
                 },
             };
-            // a showcase draws nothing outside its canvas; an edge case may clip on purpose
+            // a showcase draws nothing outside its canvas; an edge case may clip on purpose, and one that cuts a text declares it
             let differs = status == "fail";
             let status = if s.is_showcase() && clipped > 0 {
                 "clipped"
+            } else if cut.text() > 0 && !s.cuts_text {
+                "cuts-text"
             } else {
                 status
             };
@@ -168,7 +171,7 @@ fn go() -> Result<bool, String> {
                 all_ok = false;
             }
             println!("{device} {} {status}", s.name);
-            entries.push(json!({ "name": s.name, "status": status, "contract": s.contract, "desc": s.desc, "showcase": s.is_showcase(), "screen": s.screen, "clipped": clipped, "golden": golden_path.exists(), "diff": differs }));
+            entries.push(json!({ "name": s.name, "status": status, "contract": s.contract, "desc": s.desc, "showcase": s.is_showcase(), "screen": s.screen, "clipped": clipped, "textCut": cut.text(), "golden": golden_path.exists(), "diff": differs }));
         }
         // a golden whose story is gone (removed or renamed) is a failure too; only a full run knows them all
         if a.only.is_none() {

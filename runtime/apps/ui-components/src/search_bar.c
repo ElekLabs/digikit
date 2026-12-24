@@ -5,7 +5,7 @@
 void dk_search_bar_draw(const dk_canvas *c, const char *value, const dk_search_bar_style *style)
 {
     dk_search_bar_style stock;
-    char line[33];
+    char line[DK_CANVAS_TEXT_MAX + 1];
     uint32_t n = 0, room;
     if (!c || !c->fill_rect || !c->text || !c->text_width)
         return;
@@ -15,13 +15,16 @@ void dk_search_bar_draw(const dk_canvas *c, const char *value, const dk_search_b
         return;
     style = &stock;
     dk_search_bar_chrome(c, style);
-    n = dk_text_fit_append(line, 0, 32, style->label, 32);
+    n = dk_text_fit_append(line, 0, DK_CANVAS_TEXT_MAX, style->label, DK_CANVAS_TEXT_MAX);
     if (style->quoted)
-        n = dk_text_fit_append(line, n, 32, "\"", 1);
+        n = dk_text_fit_append(line, n, DK_CANVAS_TEXT_MAX, "\"", 1);
     room = style->max_chars < 0 ? 0 : (uint32_t)style->max_chars;
-    n = dk_text_fit_append(line, n, style->quoted ? 31 : 32, value, room);
+    const uint32_t before = n;
+    n = dk_text_fit_append(line, n, style->quoted ? DK_CANVAS_TEXT_MAX - 1 : DK_CANVAS_TEXT_MAX,
+                           value, room);
+    dk_text_left_out(value, n - before);
     if (style->quoted)
-        n = dk_text_fit_append(line, n, 32, "\"", 1);
+        n = dk_text_fit_append(line, n, DK_CANVAS_TEXT_MAX, "\"", 1);
     c->text(c, style->text_x, style->text_y, line);
     dk_search_bar_hint(c, style);
 }

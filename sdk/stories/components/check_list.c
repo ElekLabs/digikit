@@ -65,7 +65,7 @@ static const dk_story check_list_stories[] = {
      "every row checked, the first selected: a dark mark on the lit bar", DK_STORY_PAGE},
     {"check-list-none", check_list_none, 0, "no row checked: the indent only", DK_STORY_PAGE},
     {"check-list-long", check_list_long, 0, "a text too long for the row is cut at the box's edge",
-     DK_STORY_PAGE},
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
 };
 
 const dk_story *dk_stories_components_check_list(unsigned *count)

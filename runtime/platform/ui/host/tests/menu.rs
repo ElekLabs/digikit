@@ -10,6 +10,7 @@ extern "C" {
     fn fk_add(path: *const c_char, flags: u32, arena: u32, fx_slots: u32, machines: u32);
     fn fk_select(path: *const c_char);
     fn fk_scan_result(r: c_int);
+    fn fk_total(total: u32);
     fn fk_selection_get_result(r: c_int);
     fn fk_boot_safe();
     fn bf_system_close();
@@ -315,6 +316,38 @@ fn a_module_that_does_not_fit_is_refused_with_a_message() {
     assert!(dialog().is_none());
     leave();
     assert!(!view_open(), "no changes pending: NO went back at once");
+}
+
+#[test]
+fn a_module_whose_path_cannot_be_saved_is_refused_when_ticked() {
+    let _g = digikit();
+    add(
+        "modules/a-name-that-does-not-fit-a-path-of-the-selection.dkm",
+        OK,
+        10,
+        0,
+        1,
+    );
+    open_modules();
+    yes_on("A-NAME-THAT-DOES-NOT-FIT-A-PATH-OF-THE-SELECTION");
+    assert_eq!(unsafe { fk_tick(0) }, 0);
+    let (_, _, text, _) = dialog().expect("a dialog");
+    assert_eq!(text, "PATH TOO LONG");
+}
+
+#[test]
+fn a_store_with_more_modules_than_the_list_holds_does_not_open_it() {
+    let _g = digikit();
+    store_of_three();
+    unsafe { fk_total(129) };
+    open_digikit();
+    pick_root(MODULES);
+    assert!(!view_open());
+    let (_, title, text, _) = dialog().expect("a dialog");
+    assert_eq!(
+        (title.as_str(), text.as_str()),
+        ("MODULES", "TOO MANY MODULES")
+    );
 }
 
 #[test]

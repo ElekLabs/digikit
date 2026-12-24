@@ -14,8 +14,8 @@
 #define VIEW_ID "modules" /* the view's identity for this module (dk_ui_view_desc.id) */
 #define NAME_BYTES 64     /* a module name: a store path holds 63 characters at most */
 #define PANEL_MAX 16 /* the rows of a panel page the view draws (the model's pages are 8 at most) */
-#define PANEL_TEXT 32 /* a panel row's text, as the side panel cuts it */
-#define BAR_TEXT 64   /* the filter bar's text: the kinds in the filter and `+n HIDDEN` */
+#define PANEL_TEXT DK_CANVAS_TEXT_MAX /* a panel row's text, as the side panel cuts it */
+#define BAR_TEXT 64 /* the filter bar's text: the kinds in the filter and `+n HIDDEN` */
 
 typedef struct browser_state {
     menu_view view;

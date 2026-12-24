@@ -79,7 +79,7 @@ static const dk_story search_bar_stories[] = {
      "digikit's filter bar: FILTER and the value, no hint (the stock has no filter indicator)",
      DK_STORY_SCREEN},
     {"search-bar-long", search_bar_long, 0, "a search text of more than 12 characters is cut at 12",
-     DK_STORY_SCREEN},
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
     {"search-bar-empty", search_bar_empty, 0, "an empty search: the quotes only", DK_STORY_SCREEN},
     {"search-bar-scrolling", search_bar_scrolling, 0,
      "a value too long for its room scrolls in the filter bar (the stock quoted value does not): at its start, and 18 steps on",

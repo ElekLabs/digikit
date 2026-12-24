@@ -139,6 +139,8 @@ fn main() {
         .include(root.join("include"))
         .include(root.join("../runtime/core/include"))
         .include(&dir)
+        // the components say what they cut out of a text, and the runner counts it (<dk/ui/layout/text_fit.h>)
+        .define("DK_TEXT_CUT_COUNTED", None)
         .warnings(true)
         .warnings_into_errors(true)
         .std("c11");

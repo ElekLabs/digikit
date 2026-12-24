@@ -410,7 +410,7 @@ static const dk_story menu_proposed_stories[] = {
      DK_STORY_SCREEN},
     {"menu-proposed-long-name", menu_proposed_long_name, 0,
      "proposed: a module name wider than its compact row is cut where the kind tag starts",
-     DK_STORY_SCREEN},
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
     {"menu-proposed-long-name-start", menu_proposed_long_name_start, 0,
      "proposed: the tall block scrolls a name that does not fit (digikit's choice; the stock cuts it): at the start, where it waits 0.9 s (finding 209)",
      DK_STORY_SCREEN},

@@ -39,7 +39,8 @@ static const dk_story hint_strip_stories[] = {
      DK_STORY_PAGE},
     {"hint-strip-empty", hint_strip_empty, 0, "no text: the rule only", DK_STORY_PAGE},
     {"hint-strip-long", hint_strip_long, 0,
-     "a line wider than the strip starts at its left edge and is cut at the right", DK_STORY_PAGE},
+     "a line wider than the strip starts at its left edge and is cut at the right",
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"hint-strip-style", hint_strip_style, 0, "a style: the rule at every fourth pixel",
      DK_STORY_PAGE},
 };
