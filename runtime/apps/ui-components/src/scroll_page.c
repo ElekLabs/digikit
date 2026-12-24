@@ -5,7 +5,8 @@
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/layout/list_area.h>
 
-enum { PAGE_PITCH = 8, PAGE_ROW_MAX = 63 };
+/* a row is drawn through a sub canvas, which draws at most DK_SUB_TEXT_MAX characters (the NUL not counted): a longer row would lose its end */
+enum { PAGE_PITCH = 8, PAGE_ROW_MAX = DK_SUB_TEXT_MAX };
 
 uint32_t dk_page_row(const dk_canvas *c, const char *text, uint32_t *pos, int32_t room)
 {
