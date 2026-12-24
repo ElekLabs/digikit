@@ -459,3 +459,208 @@ fn a_load_makes_progress_while_a_window_is_counted() {
     }
     panic!("the load or the window did not finish");
 }
+
+// ---- the order in which a call is refused -----------------------------------------------------------------------------------------
+
+/// Where the columns of a refused call would go.
+#[derive(Clone, Copy)]
+enum Out {
+    Null,
+    Odd,
+    Good,
+}
+
+/// Each row has more than one thing wrong: the answer says which one is checked first.
+#[test]
+fn a_window_call_checks_the_entry_then_the_arguments_then_the_range() {
+    let mut f = store(&[("a.nat", 1000, 2)]);
+    let (h, t) = (f.handle, f.tokens[0]);
+    let mut buf = [0i16; 400];
+    let mut ask = |s: &mut Store, handle, token, first, frames, columns, out, capacity| {
+        let p = buf.as_mut_ptr().cast::<u8>();
+        let p = match out {
+            Out::Null => core::ptr::null_mut(),
+            Out::Odd => unsafe { p.add(1) },
+            Out::Good => p,
+        };
+        let entry = Entry::new(handle, 0, token);
+        s.refusal(WindowAsk::new(entry, first, frames, columns), p, capacity)
+    };
+    use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_RANGE};
+    let rows = [
+        (
+            "handle before buffer",
+            9,
+            t,
+            0,
+            10,
+            4,
+            Out::Null,
+            0,
+            E_NOT_FOUND,
+        ),
+        (
+            "token before columns",
+            h,
+            t + 1,
+            0,
+            10,
+            0,
+            Out::Good,
+            16,
+            E_CHANGED,
+        ),
+        (
+            "columns 0 before range",
+            h,
+            t,
+            999,
+            10,
+            0,
+            Out::Good,
+            16,
+            E_CONTRACT,
+        ),
+        (
+            "columns 129 before range",
+            h,
+            t,
+            999,
+            10,
+            129,
+            Out::Good,
+            800,
+            E_CONTRACT,
+        ),
+        (
+            "no frames before range",
+            h,
+            t,
+            2000,
+            0,
+            4,
+            Out::Good,
+            16,
+            E_CONTRACT,
+        ),
+        (
+            "null before range",
+            h,
+            t,
+            999,
+            10,
+            4,
+            Out::Null,
+            16,
+            E_CONTRACT,
+        ),
+        (
+            "odd before range",
+            h,
+            t,
+            999,
+            10,
+            4,
+            Out::Odd,
+            16,
+            E_CONTRACT,
+        ),
+        (
+            "short before range",
+            h,
+            t,
+            999,
+            10,
+            4,
+            Out::Good,
+            15,
+            E_CONTRACT,
+        ),
+        ("range", h, t, 999, 10, 4, Out::Good, 16, E_RANGE),
+        ("accepted", h, t, 990, 10, 4, Out::Good, 16, 0),
+    ];
+    for (name, handle, token, first, frames, columns, out, capacity, want) in rows {
+        let got = ask(&mut f, handle, token, first, frames, columns, out, capacity);
+        assert_eq!(got, want, "{name}");
+    }
+}
+
+#[test]
+fn an_overview_call_checks_the_entry_then_whether_it_is_counted_then_the_buffer() {
+    use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
+    let mut f = store(&[("a.nat", 1000, 2), ("b.nat", 1000, 2)]);
+    let (h, t) = (f.handle, f.tokens[0]);
+    let null = core::ptr::null_mut();
+    assert_eq!(
+        f.refusal_overview(9, 0, t, null, 0),
+        E_NOT_FOUND,
+        "handle first"
+    );
+    assert_eq!(
+        f.refusal_overview(h, 0, t + 1, null, 0),
+        E_CHANGED,
+        "then the token"
+    );
+    assert_eq!(
+        f.refusal_overview(h, 0, t, null, 0),
+        E_CHANGED,
+        "not counted before the buffer"
+    );
+    f.until_overview(0, t);
+    assert_eq!(f.refusal_overview(h, 0, t, null, 2048), E_CONTRACT, "null");
+    let mut buf = [0i16; 1024];
+    let p = buf.as_mut_ptr().cast::<u8>();
+    assert_eq!(f.refusal_overview(h, 0, t, p, 3), E_CONTRACT, "short");
+    // the store's copy is by bytes: an odd address is taken
+    assert!(f.refusal_overview(h, 0, t, unsafe { p.add(1) }, 2000) > 0);
+}
+
+/// On the card backing: the handle before the adapter, and both before the buffer.
+#[test]
+fn the_card_backing_checks_the_handle_then_the_adapter_or_the_buffer() {
+    use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
+    let core = FakeCore::new();
+    let t = table();
+    let mut s = Box::new(Samples::new(Pool::none(), t));
+    assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
+    let mut store = Store {
+        core,
+        s,
+        jobs: Box::new(PeakJobs::new()),
+        handle: 1,
+        tokens: Vec::new(),
+    };
+    let null = core::ptr::null_mut();
+    let ask = |handle| WindowAsk::new(Entry::new(handle, 0, 1), 0, 10, 0);
+    assert_eq!(store.refusal(ask(9), null, 0), E_NOT_FOUND);
+    assert_eq!(store.refusal(ask(1), null, 0), E_CONTRACT, "no adapter");
+    assert_eq!(store.refusal_overview(9, 0, 1, null, 0), E_NOT_FOUND);
+    assert_eq!(store.refusal_overview(1, 0, 1, null, 0), E_CONTRACT);
+    store.s.pool = Pool::new(Some(crate::pool::refusing()));
+    // with an adapter the empty entry is named before the columns
+    assert_eq!(store.refusal(ask(1), null, 0), E_NOT_FOUND);
+}
+
+impl Store {
+    fn refusal(&mut self, ask: WindowAsk, out: *mut u8, capacity: u32) -> i32 {
+        unsafe {
+            self.s
+                .peaks_window(&self.core, &self.jobs, done, ask, out, capacity)
+        }
+    }
+
+    fn refusal_overview(
+        &mut self,
+        handle: u32,
+        index: u32,
+        token: u32,
+        out: *mut u8,
+        capacity: u32,
+    ) -> i32 {
+        unsafe {
+            self.s.peaks(
+                &self.core, &self.jobs, done, handle, index, token, out, capacity,
+            )
+        }
+    }
+}
