@@ -9,7 +9,7 @@
 //! `validate`), `dsp/` (the `DspPart` and the voice rows' loader steps), `apply` (`attach` and the per-record `apply`: the rows of a module), `check/` (the load check),
 //! `carry` (the bytes a reload hands to the next copy), `unload` and `parking` (give rows back; absent numbers), `registry` (the registry state), `slots/` (the click state; host tests in `slots/tests.rs`), `build/` (the builder
 //! calls and their commit), `assign` (sticky type numbers), `guard` (the machine guard's diagnostics), `modules` (the MODULES reply), `validate` (the record rules), `rows` (the
-//! voice rows), `info` (the image table), `device_profile` (the device's profile), `click_ids` (the click id of encoder A for each device, generated), `machine_tracks` (the tracks that can hold one of our machines, generated), `held_keys` (the mode and step keys held during a turn), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`. Tests that cross the
+//! voice rows), `info` (the image table), `device_profile` (the device's profile), `click_ids` (the click id of encoder A for each device, generated), `machine_tracks` (the tracks that can hold one of our machines, generated), `row_gate` and `track_machine` (what a turn and a page may do on a track past that count), `held_keys` (the mode and step keys held during a turn), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`. Tests that cross the
 //! crate are in `tests/`.
 #![no_std]
 #[cfg(test)]
@@ -40,11 +40,13 @@ mod peer_voices;
 pub mod records;
 pub use records::validate;
 pub mod registry;
+pub mod row_gate;
 pub mod rows;
 pub mod selection_view;
 pub mod slots;
 pub mod source_pages;
 pub mod steps;
+pub mod track_machine;
 mod type_tables;
 pub mod unload;
 pub mod validate;

@@ -3,11 +3,14 @@
 //! firmware's side only: the view's fields, the capacity patch and the hook entries. Where the port has no capacity anchor (the device keeps a page count of its own in page
 //! rows) nothing here runs.
 use crate::native::{
-    is_source_page, machine_type, word, VIEW_PAGE, VIEW_PAGES_BEGIN, VIEW_PAGES_END, VIEW_SOUNDS,
+    is_source_page, machine_type, track_machine, word, VIEW_PAGE, VIEW_PAGES_BEGIN, VIEW_PAGES_END,
+    VIEW_SOUNDS,
 };
 use core::ptr::write_volatile;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::source_pages::{PageCursor, SourcePages};
+use dkrt_svc_machines::track_machine::TrackMachine;
+use dkrt_svc_rt::ImportCore;
 
 /// Does this firmware have the live count? The port binds the capacity anchor (`cf.page.site.source_pages.capacity`) only where the view's page vector is built once for every track.
 #[cfg(target_arch = "m68k")]
@@ -80,7 +83,7 @@ pub unsafe fn sync(view: *const u8) {
 }
 
 /// The code of knob `knob` of the source view (`mf_code_hook`): the page's own code after the first page, -1 (the stock mapper) on the first page, on a type without the page and on
-/// a view that is not the source page.
+/// a view that is not the source page; `SourcePages::SKIP` (no parameter) on a barred track (`TrackMachine::knob_code`).
 ///
 /// # Safety
 /// `view` is the firmware view the hook was called with, on the UI task.
@@ -89,16 +92,16 @@ pub unsafe fn code(view: *const u8, knob: u32) -> i32 {
         return -1;
     }
     sync(view);
-    let ty = machine_type(view);
     let page = word(view, VIEW_PAGE);
-    crate::DK_SVC_OWNER
-        .with(|m| SourcePages::new(m.pages()).code(ty, page, knob))
-        .flatten()
-        .unwrap_or(-1)
+    track_machine(view).knob_code(|ty| {
+        crate::DK_SVC_OWNER
+            .with(|m| SourcePages::new(m.pages()).code(ty, page, knob))
+            .flatten()
+    })
 }
 
 /// The code of knob `knob` for the multi-track edit of track `track` (`mf_multi_hook`): -1 resumes the stock lookup (a view that is not the source page, or a first page the track's type has no overlay for). On a
-/// later page the track gets that page's code of its own machine type; a track whose type has no such page gets `SourcePages::SKIP` (0): the firmware's multi-track loop (FUN_4003b016, `tst`/`beq` at 0x4003b0ee after its slot-28 call) skips a track whose code is 0.
+/// later page the track gets that page's code of its own machine type; a track whose type has no such page, and a barred track on any page, gets `SourcePages::SKIP` (0): the firmware's multi-track loop (FUN_4003b016, `tst`/`beq` at 0x4003b0ee after its slot-28 call) skips a track whose code is 0.
 ///
 /// # Safety
 /// `view` is the firmware view the hook was called with, on the UI task.
@@ -114,14 +117,9 @@ pub unsafe extern "C" fn dks_multi_code(
     }
     let page = word(view, VIEW_PAGE);
     let ty = track_type(word(view, VIEW_SOUNDS), track);
-    if page == 0 {
-        // the first page: a track whose module declares an overlay page 0 takes its bindings, any other track resumes the stock lookup
-        return crate::DK_SVC_OWNER
-            .with(|m| SourcePages::new(m.pages()).code(ty, 0, knob))
+    TrackMachine::of(&ImportCore, track, ty).multi_code(page, |ty| {
+        crate::DK_SVC_OWNER
+            .with(|m| SourcePages::new(m.pages()).code(ty, page, knob))
             .flatten()
-            .unwrap_or(-1);
-    }
-    crate::DK_SVC_OWNER
-        .with(|m| SourcePages::new(m.pages()).multi_code(ty, page, knob))
-        .unwrap_or(SourcePages::SKIP)
+    })
 }
