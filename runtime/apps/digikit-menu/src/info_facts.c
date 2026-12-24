@@ -77,6 +77,7 @@ void info_gather(int i, info_facts *f)
     percent_text(&f->dsp, load[0]);
     percent_text(&f->cpu, load[1]);
     /* does it fit next to the checked ones */
+    f->fit_unknown = (uint8_t)dkm_selection_fit_unknown(dkm_selection_get(), (uint32_t)i);
     const uint8_t *ticked = dkm_selection_ticked(dkm_selection_get());
     for (uint32_t k = 0; k < MAX_ENT; k++)
         only[k] = ticked[k] || (int)k == i;

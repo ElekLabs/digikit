@@ -90,6 +90,7 @@ static void browser_info(void *ctx, uint32_t i, dkm_info *out)
     out->version = f.version;
     out->has_version = f.has_version;
     out->fit = f.fit;
+    out->fit_unknown = f.fit_unknown;
     out->traced = f.traced;
     out->result = f.result.b;
 }

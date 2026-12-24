@@ -482,6 +482,32 @@ fn info_shows_the_facts_of_a_module() {
 }
 
 #[test]
+fn info_says_unknown_when_the_fit_rule_did_not_count_every_module() {
+    let _g = digikit();
+    store_of_three();
+    add("modules/unread.dkm", COMPAT, 10, 0, 0);
+    select("modules/gone.dkm"); // saved, and the list has no row for it
+    let fits = |name: &str| {
+        choose(name, "INFO");
+        let r = info_rows();
+        tap_key(keys::NO); // back to the list
+        r.into_iter().find(|r| r.starts_with("FITS")).unwrap()
+    };
+    // a complete list: the file is gone, and takes nothing
+    open_modules();
+    assert_eq!(fits("TOOL"), "FITS YES");
+    assert_eq!(fits("UNREAD"), "FITS UNKNOWN");
+    yes_on("UNREAD");
+    assert_eq!(fits("TOOL"), "FITS UNKNOWN");
+    leave();
+    answer_confirm(false);
+    unsafe { fk_full(1) };
+    open_modules();
+    assert_eq!(fits("TOOL"), "FITS UNKNOWN");
+    assert_eq!(fits("HUGE"), "FITS NO: CPU 900K > 512K FREE");
+}
+
+#[test]
 fn an_effects_unload_is_one_change() {
     let _g = digikit();
     store_of_three();

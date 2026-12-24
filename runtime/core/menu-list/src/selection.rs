@@ -13,6 +13,11 @@ pub(crate) mod tests;
 mod saved_list;
 mod scan;
 
+/// A bit of [`Selection`]'s row flags: the module's store path is too long to be saved.
+const UNSAVABLE: u8 = 1;
+/// A bit of the row flags: [`Scan::needs_unread`].
+const NEEDS_UNREAD: u8 = 2;
+
 pub use saved_list::SavedList;
 pub use scan::Scan;
 
@@ -46,8 +51,10 @@ pub struct Selection {
     saved: [u8; MAX_ENTRIES],
     /// 1 when the runtime has the module loaded, 2 while its DSP part still loads.
     loaded: [u8; MAX_ENTRIES],
-    /// 1 when the module's store path is too long to be saved.
-    unsavable: [u8; MAX_ENTRIES],
+    /// [`UNSAVABLE`] and [`NEEDS_UNREAD`].
+    flags: [u8; MAX_ENTRIES],
+    /// A saved path has no row, on a cut list.
+    hidden: bool,
     /// The saved paths of [`Selection::read`], the first `stored_count`, held until [`Selection::load`] marks their rows; `None` otherwise.
     stored: [[u8; SEL_PATH]; SEL_CEIL],
     stored_count: Option<usize>,
@@ -61,7 +68,8 @@ impl Selection {
             ticked: [0; MAX_ENTRIES],
             saved: [0; MAX_ENTRIES],
             loaded: [0; MAX_ENTRIES],
-            unsavable: [0; MAX_ENTRIES],
+            flags: [0; MAX_ENTRIES],
+            hidden: false,
             stored: [[0; SEL_PATH]; SEL_CEIL],
             stored_count: None,
         }
@@ -132,7 +140,7 @@ impl Selection {
             self.ticked[i] = 0;
             return Toggle::Done;
         }
-        if self.unsavable[i] != 0 {
+        if self.flags[i] & UNSAVABLE != 0 {
             return Toggle::PathTooLong;
         }
         self.ticked[i] = 1;
@@ -141,6 +149,14 @@ impl Selection {
         }
         self.ticked[i] = 0;
         Toggle::DoesNotFit
+    }
+
+    /// Whether a "fits" of module `i` next to the ticked ones is not to be trusted: the fit rule judges the listed rows whose needs it has, and a saved module without a row on a cut list, a
+    /// ticked one or `i` with unread needs takes nothing from the limits there. A "does not fit" stays true.
+    pub fn fit_unknown(&self, i: usize) -> bool {
+        self.hidden
+            || (0..self.count)
+                .any(|k| (k == i || self.ticked[k] != 0) && self.flags[k] & NEEDS_UNREAD != 0)
     }
 
     /// The modules whose tick differs from the saved selection.

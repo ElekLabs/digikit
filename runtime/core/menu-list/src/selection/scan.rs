@@ -8,4 +8,8 @@ pub trait Scan {
     fn path(&self, i: usize) -> &[u8];
     /// 0 not loaded, 1 loaded, 2 still loading.
     fn loaded(&self, i: usize) -> u8;
+    /// Row `i` is loadable, but its needs could not be read: the fit rule does not count it.
+    fn needs_unread(&self, i: usize) -> bool;
+    /// The card may hold modules that the scan does not show.
+    fn cut(&self) -> bool;
 }

@@ -82,8 +82,9 @@ typedef struct dkm_info {
     uint8_t has_version;
     uint8_t
         fit; /* 0 fits next to the checked ones, 1 it does not (reason), 2 not compatible with this device */
-    uint8_t traced;     /* the file is a --trace build */
-    const char *result; /* what the boot said of the module, or NULL */
+    uint8_t fit_unknown; /* dkm_selection_fit_unknown: the page says UNKNOWN for a fit of 0 */
+    uint8_t traced;      /* the file is a --trace build */
+    const char *result;  /* what the boot said of the module, or NULL */
 } dkm_info;
 
 /* The INFO page of entry `e` (the cursor's, from DKM_INPUT_INFO) with its facts. It takes the keys until NO closes it; the list and the cursor stay as they were. Opening again replaces the page. */

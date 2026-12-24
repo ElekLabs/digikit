@@ -30,14 +30,15 @@ enum {
     MENU_PASS,        /* one UI pass of the run */
     MENU_JOB_OK,      /* the queued job ends well, and a pass sees it */
     MENU_JOB_FAILS,   /* the queued job is refused */
-    MENU_PARTIAL      /* the store's list came back full */
+    MENU_PARTIAL,     /* the store's list came back full */
+    MENU_UNREAD       /* a scan that could not read the needs of the card's first module */
 };
 
 static struct {
     const menu_card *card;
     uint32_t count;
     uint8_t saved[DKRT_SCAN_MAX], loaded[DKRT_SCAN_MAX];
-    int taken, partial;
+    int taken, partial, unread;
     int32_t result; /* what the queued job answers: 1 while it runs */
     uint32_t op;
     const uint8_t *job;
@@ -109,6 +110,12 @@ static int menu_partial(void *ctx)
     return menu_fake.partial;
 }
 
+static uint32_t menu_needs_unread(void *ctx, uint32_t i)
+{
+    (void)ctx;
+    return menu_fake.unread && i == 0;
+}
+
 static void menu_scan(void)
 {
     static const dkm_saved_list saved = {menu_saved_count,
@@ -118,7 +125,8 @@ static void menu_scan(void)
                                          menu_saved_done,
                                          menu_saved_file,
                                          0};
-    const dkm_scan scan = {menu_fake.count, menu_path_of, menu_fake.loaded, 0};
+    const dkm_scan scan = {menu_fake.count,   menu_path_of,      menu_fake.loaded,
+                           menu_needs_unread, menu_fake.partial, 0};
     dkm_selection_read(dkm_selection_get(), &saved);
     dkm_selection_load(dkm_selection_get(), &scan);
 }
@@ -184,6 +192,7 @@ static void menu_info(void *ctx, uint32_t i, dkm_info *out)
     out->version = 0x000100;
     out->has_version = 1;
     out->fit = m->too_big;
+    out->fit_unknown = (uint8_t)dkm_selection_fit_unknown(dkm_selection_get(), i);
 }
 
 static void menu_settings(void *ctx, uint32_t i)
@@ -292,6 +301,7 @@ static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t 
     menu_fake.count = 0;
     menu_fake.taken = 0;
     menu_fake.partial = 0;
+    menu_fake.unread = 0;
     for (uint32_t i = 0; card->module[i].path; i++, menu_fake.count++) {
         menu_fake.saved[i] = card->module[i].saved;
         menu_fake.loaded[i] = card->module[i].loaded;
@@ -307,6 +317,9 @@ static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t 
         else if (*steps == MENU_PARTIAL) {
             menu_fake.partial = 1;
             browser_view_refresh();
+        } else if (*steps == MENU_UNREAD) {
+            menu_fake.unread = 1;
+            menu_scan();
         } else if (*steps == MENU_PASS)
             menu_pass();
         else if (*steps == MENU_JOB_OK)
@@ -379,6 +392,9 @@ MENU_FRAME(menu_info_loaded, card_loaded, DK_KEY_RIGHT, DK_KEY_DOWN, DK_KEY_DOWN
 MENU_FRAME(menu_info_needs, card_not_loaded, DK_KEY_RIGHT, DK_KEY_DOWN, DK_KEY_YES, DK_KEY_DOWN,
            DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN)
 
+MENU_FRAME(menu_info_fit_unknown, card_unticked, MENU_UNREAD, DK_KEY_RIGHT, DK_KEY_DOWN, DK_KEY_YES,
+           DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN)
+
 static const dk_story menu_stories[] = {
     {"menu-status-loaded", menu_loaded, 0, "MODULES: a loaded module", DK_STORY_SCREEN},
     {"menu-status-will-load", menu_will_load, 0, "MODULES: YES on a module that is not loaded",
@@ -421,6 +437,8 @@ static const dk_story menu_stories[] = {
     {"menu-info", menu_info_loaded, 0, "MODULES: INFO of a loaded module", DK_STORY_SCREEN},
     {"menu-info-needs", menu_info_needs, 0,
      "MODULES: INFO of a module that did not load, scrolled to what it needs", DK_STORY_SCREEN},
+    {"menu-info-fit-unknown", menu_info_fit_unknown, 0,
+     "MODULES: INFO of a module whose fit cannot be said", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_scenarios_menu(unsigned *count)
