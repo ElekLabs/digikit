@@ -104,9 +104,8 @@ static void leave_browser(void)
 }
 
 /* The system closed the view (a page key): nothing is listed any more. */
-static void on_closed(void *arg)
+static void on_closed(void)
 {
-    (void)arg;
     stop_listing();
 }
 
@@ -187,7 +186,7 @@ static void list_panel(void *arg, uint32_t row)
 
 static const dk_chooser_rows g_list_rows = {sizeof(dk_chooser_rows), list_count, list_cells, 0, 0};
 static const dk_chooser_events g_list_events = {
-    sizeof(dk_chooser_events), list_picked, list_back, list_panel, panel_action, 0, on_closed, 0};
+    sizeof(dk_chooser_events), list_picked, list_back, list_panel, panel_action, 0, 0};
 
 /* ---- the folder browser ---- */
 
@@ -477,7 +476,6 @@ static const dk_chooser_events g_browser_events = {sizeof(dk_chooser_events),
                                                    browser_panel,
                                                    panel_action,
                                                    browser_walk,
-                                                   on_closed,
                                                    0};
 
 /* The browser for `slot`. A slot with a stored file (desc.start) opens in the file's folder, the cursor on the file once the listing is complete; any other slot opens
@@ -524,7 +522,7 @@ int32_t dk_chooser_open(const dk_chooser_desc *d, int32_t current)
     g_n = g_more = 0;
     g_state = ST_IDLE;
     seek_end();
-    rc = dk_chooser_screen_open(g_ui, d->title);
+    rc = dk_chooser_screen_open(g_ui, d->title, on_closed);
     if (rc != DK_OK)
         return rc;
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_SLOTS, &g_list_rows, &g_list_events);

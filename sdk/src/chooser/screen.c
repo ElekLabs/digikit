@@ -7,6 +7,7 @@ static dk_ui_view *g_view;
 /* The pool closes a view that a key press asked to close when that key is released, so the view can outlive `close`: its `closed` call comes later, after a new view may be open. Each view carries a
    number (its `arg`), so a late `closed` tells its view from the next one. */
 static uintptr_t g_open_id, g_last_id;
+static void (*g_system_closed)(void); /* what `open` was given, for a view that the system closes */
 
 /* The one owner of a close that waits for its view to go. It holds at most one `then`, which is run or cancelled, never overwritten. */
 static struct pending_close {
@@ -54,24 +55,23 @@ static void closed(void *arg)
         return;
     }
     if (id == g_open_id && g_view) {
-        const dk_chooser_events *ev =
-            dk_chooser_screen_state.lv[dk_chooser_screen_state.shown].events;
         g_view = 0;
-        if (ev && ev->closed)
-            ev->closed(ev->arg);
+        if (g_system_closed)
+            g_system_closed();
     }
 }
 
 static dk_ui_view_desc view_desc = {
     sizeof(dk_ui_view_desc), "sdk.chooser", 0, draw, input, closed, 0, 0, 0};
 
-int32_t dk_chooser_screen_open(dk_ui *ui, const char *title)
+int32_t dk_chooser_screen_open(dk_ui *ui, const char *title, void (*system_closed)(void))
 {
     int32_t rc;
     if (!ui)
         return DK_E_MISSING;
     if (g_view)
         return DK_OK;
+    g_system_closed = system_closed;
     g_open_id = ++g_last_id;
     view_desc.arg = (void *)g_open_id;
     g_view = dk_ui_view_open(ui, &view_desc);

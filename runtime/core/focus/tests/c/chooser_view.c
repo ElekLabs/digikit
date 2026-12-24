@@ -157,7 +157,7 @@ int chooser_view_c_run(void)
     dk_chooser_rows rows = {sizeof(dk_chooser_rows), rows_count, rows_cells, 0, 0};
     dk_chooser_rows small_rows = {4, rows_count, rows_cells, 0, 0};
     dk_chooser_events ev = {
-        sizeof(dk_chooser_events), on_picked, on_back, on_panel_open, on_action, 0, 0, v};
+        sizeof(dk_chooser_events), on_picked, on_back, on_panel_open, on_action, 0, v};
     memset(&slot, 0, sizeof slot);
     /* a header smaller than the runtime's state is refused before anything is written, and every verb then does nothing */
     memset(slot.block, 0xA5, sizeof slot.block);

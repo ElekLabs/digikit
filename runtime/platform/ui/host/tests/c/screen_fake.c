@@ -61,8 +61,9 @@ static uint32_t pull(int level)
     return n;
 }
 
-int32_t dk_chooser_screen_open(dk_ui *ui, const char *title)
+int32_t dk_chooser_screen_open(dk_ui *ui, const char *title, void (*system_closed)(void))
 {
+    (void)system_closed;
     (void)ui;
     if (F.open)
         return DK_OK;

@@ -14,8 +14,10 @@
 /** The component's state, the module's (statics of screen.c). */
 extern dk_chooser_view dk_chooser_screen_state;
 
-/* Opens the view (a second call gives the view that is open) with the title of the slot list, level SLOTS. DK_OK, or a negative DK_E_* code (no view: DK_E_NOMEM). */
-int32_t dk_chooser_screen_open(dk_ui *ui, const char *title);
+/** Opens the view (a second call keeps the view that is open) with the title of the slot list, at level SLOTS. `system_closed` (or 0) is called when the system closes the view, for example for a
+ *  page key; `dk_chooser_screen_close` does not call it.
+ *  @return DK_OK, or a negative DK_E_* code (no view: DK_E_NOMEM) */
+int32_t dk_chooser_screen_open(dk_ui *ui, const char *title, void (*system_closed)(void));
 /** What a close tells once the view is gone: the `arg` and the `result` that the `dk_chooser_screen_close` call was given. */
 typedef void dk_chooser_screen_then(const void *arg, int32_t result);
 /** Closes the view. It is safe to repeat and calls no event of the flow. The pool closes a view that a key press asked to close only when the key is released, so the view can stay after this

@@ -65,10 +65,7 @@ typedef struct dk_chooser_events {
             item); /**< YES on item `item` of the panel opened for `row`; the panel is closed already */
     void (*walk)(void *arg,
                  int32_t direction); /**< FUNC with LEFT (-1) or RIGHT (1) in the browser */
-    void (*closed)(
-        void *
-            arg); /**< the system closed the view: kept for the module's glue, the component never calls it */
-    void *arg; /**< passed to every call */
+    void *arg;                       /**< passed to every call */
 } dk_chooser_events;
 
 /** The lines of the INFO page, pulled on every draw: no copy, no size limit. The flow fills it and keeps it (static); the text of `line` stays valid until the next call of `line`.

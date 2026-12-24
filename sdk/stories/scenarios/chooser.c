@@ -119,9 +119,9 @@ static void story_action(void *arg, uint32_t row, uint32_t item)
 static const dk_chooser_rows slots_rows = {sizeof(dk_chooser_rows), slots_count, slots_cells, 0, 0};
 static const dk_chooser_rows files_rows = {sizeof(dk_chooser_rows), files_count, files_cells, 0, 0};
 static const dk_chooser_events slots_events = {
-    sizeof(dk_chooser_events), story_picked_row, 0, story_panel, story_action, 0, 0, 0};
+    sizeof(dk_chooser_events), story_picked_row, 0, story_panel, story_action, 0, 0};
 static const dk_chooser_events files_events = {
-    sizeof(dk_chooser_events), story_picked_row, 0, story_panel, story_action, 0, 0, 0};
+    sizeof(dk_chooser_events), story_picked_row, 0, story_panel, story_action, 0, 0};
 
 /* ---- a frame: the screen opened, the keys of `script`, one draw ---- */
 typedef struct chooser_key {
@@ -150,7 +150,7 @@ static void chooser_frame(const dk_canvas *c, int32_t level, const chooser_key *
 {
     ch_files_now = 1 + CH_FILES;
     dk_chooser_screen_close(0, 0, 0);
-    dk_chooser_screen_open((dk_ui *)&story_view, "SAMPLES");
+    dk_chooser_screen_open((dk_ui *)&story_view, "SAMPLES", 0);
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_SLOTS, &slots_rows, &slots_events);
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_BROWSER, &files_rows, &files_events);
     dk_chooser_screen_set_folder(text);
@@ -211,7 +211,7 @@ static void chooser_browser_late_select(const dk_canvas *c)
 {
     ch_files_now = 0;
     dk_chooser_screen_close(0, 0, 0);
-    dk_chooser_screen_open((dk_ui *)&story_view, "SAMPLES");
+    dk_chooser_screen_open((dk_ui *)&story_view, "SAMPLES", 0);
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_SLOTS, &slots_rows, &slots_events);
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_BROWSER, &files_rows, &files_events);
     dk_chooser_screen_set_folder("/KITS");
