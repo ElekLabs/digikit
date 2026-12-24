@@ -104,9 +104,9 @@ impl WorkQueue {
         let load =
             change.and_then(|(change, before)| Self::load_of(change).map(|slot| (slot, before)));
         if let (Some((slot, before)), Some(fact)) = (load, records.saved) {
-            let of_old = before.is_some_and(|before| {
-                before.slot().is_some() && fact.stamp() != 0 && before.stamp() == fact.stamp()
-            });
+            // the stamp alone says it: a project in no slot that is saved and left in one pass is the old one too
+            let of_old =
+                before.is_some_and(|before| fact.stamp() != 0 && before.stamp() == fact.stamp());
             if of_old {
                 self.push(Event::Save(fact.named_by_its_slot(env)), env);
                 self.push(Event::Load(slot), env);

@@ -75,3 +75,23 @@ fn a_new_project_leaves_the_open_one_and_its_first_save_binds_the_slot_without_a
         "the open project's file is untouched"
     );
 }
+
+#[test]
+fn a_project_in_no_slot_that_is_saved_and_left_in_one_pass_is_not_written_from_the_loaded_one() {
+    let mut r = loaded();
+    r.live(b"NEW PROJECT", 0x70);
+    r.hook_slot(u32::MAX);
+    r.settle();
+    r.rec(20, b"NEW PROJECT", 0x70);
+    // the save and the load of another project before the next pass; the live mirror does not show the load yet
+    r.hook_save(20);
+    r.live(b"SONG", L2);
+    r.hook_slot(SLOT);
+    r.live(b"NEW PROJECT", 0x70);
+    r.settle();
+    assert_eq!(r.p.slot(), SLOT as i32);
+    assert!(
+        !r.fr().store.contains_key(&path(20, b"NEW PROJECT")),
+        "the new project held no data: nothing of the loaded one is written under its slot"
+    );
+}
