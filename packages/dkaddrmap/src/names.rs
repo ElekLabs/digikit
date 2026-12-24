@@ -2,7 +2,7 @@
 //!
 //! The map of a pack is made from a canonical Rust object (`patchkit-build`'s `canon`): the functions the compiler named are `@<hash>`
 //! there, so moving or renaming code gives the same map, and the map can be an input of a test key. The sidecar keeps what the compiler
-//! called them (`dkrt_svc_machines::rows::vrows`), for the tools that show names to people (crash report, profile, sizes, coverage). It is
+//! called them (`dkrt_svc_machines::voices::rows::vrows`), for the tools that show names to people (crash report, profile, sizes, coverage). It is
 //! tied to the map it was made for by the SHA-256 of the map's text, and never part of a key.
 
 use crate::AddrMap;

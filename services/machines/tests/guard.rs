@@ -11,7 +11,7 @@ use dkrt_abi::service::TableFault;
 use dkrt_sdk::fault::{DIAG_WORDS, SITE_FX_MASTER, SITE_VOICE};
 use dkrt_sdk::logk;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::rows::{self, vrows};
+use dkrt_svc_machines::voices::rows::{self, vrows};
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
@@ -94,9 +94,9 @@ fn a_new_fault_logs_once_with_the_type_and_a_second_equal_block_logs_nothing() {
             [17, 2 | 5 << 8, 0xa, 0xb, 0xc]
         )
     );
-    assert_eq!(dkrt_svc_machines::guard::faults(17), 5);
-    assert_eq!(dkrt_svc_machines::guard::faults(18), 0);
-    assert!(!dkrt_svc_machines::guard::disabled(17));
+    assert_eq!(dkrt_svc_machines::voices::guard::faults(17), 5);
+    assert_eq!(dkrt_svc_machines::voices::guard::faults(18), 0);
+    assert!(!dkrt_svc_machines::voices::guard::disabled(17));
 }
 
 #[test]
@@ -109,8 +109,8 @@ fn a_type_the_guard_switches_off_logs_machine_disabled_once_and_is_marked() {
         l[1],
         (logk::MACHINE_DISABLED, logk::F_ERROR, [17, 1, 8, 0, 0])
     );
-    assert!(dkrt_svc_machines::guard::disabled(17));
-    assert!(!dkrt_svc_machines::guard::disabled(16));
+    assert!(dkrt_svc_machines::voices::guard::disabled(17));
+    assert!(!dkrt_svc_machines::voices::guard::disabled(16));
     diag(&core, &words(8, 1, 1, 17, 17));
     assert_eq!(logs(&core).len(), 2, "nothing new");
     // the DSP restarted: a count that changed is an event, to 0 too (as the runtime's own guard logging was)
@@ -125,8 +125,8 @@ fn a_type_past_the_counted_range_logs_but_is_counted_for_no_type() {
     let (_g, core) = core();
     diag(&core, &words(1, 0, 1, 40, 40));
     assert_eq!(logs(&core).len(), 2);
-    assert_eq!(dkrt_svc_machines::guard::faults(40), 0);
-    assert!(!dkrt_svc_machines::guard::disabled(40));
+    assert_eq!(dkrt_svc_machines::voices::guard::faults(40), 0);
+    assert!(!dkrt_svc_machines::voices::guard::disabled(40));
 }
 
 #[test]
@@ -318,10 +318,10 @@ fn the_section_check_adds_the_state_blocks_of_the_voices_rounded_to_eight_and_co
 fn a_reset_of_the_service_clears_the_rows_and_the_guard_memory() {
     let (_g, core) = core();
     diag(&core, &words(3, 1, 1, 17, 17));
-    assert!(dkrt_svc_machines::guard::disabled(17));
+    assert!(dkrt_svc_machines::voices::guard::disabled(17));
     rows::reset();
-    assert!(!dkrt_svc_machines::guard::disabled(17));
-    assert_eq!(dkrt_svc_machines::guard::faults(17), 0);
+    assert!(!dkrt_svc_machines::voices::guard::disabled(17));
+    assert_eq!(dkrt_svc_machines::voices::guard::faults(17), 0);
     // the guard has seen nothing again: the same block logs again
     let before = logs(&core).len();
     diag(&core, &words(3, 1, 1, 17, 17));
@@ -337,8 +337,8 @@ fn without_the_table_of_the_dsp_the_service_has_no_voice_rows_and_the_table_stil
     rows::reset();
     let core = FakeCore::new();
     unsafe {
-        assert!(dkrt_svc_machines::dsp::dyndsp(&core).is_null());
-        assert_eq!(dkrt_svc_machines::dsp::rows_counts(&core), (0, 0));
+        assert!(dkrt_svc_machines::voices::dsp::dyndsp(&core).is_null());
+        assert_eq!(dkrt_svc_machines::voices::dsp::rows_counts(&core), (0, 0));
     }
     assert_eq!(check(&core, &RecordMask::EMPTY).0, 0);
     // a table of another kind of image (no magic) is no table
@@ -346,6 +346,6 @@ fn without_the_table_of_the_dsp_the_service_has_no_voice_rows_and_the_table_stil
     other
         .info_tables
         .push((dkheader::name_hash("dyndsp_info"), vec![0u32; 16]));
-    unsafe { assert!(dkrt_svc_machines::dsp::dyndsp(&other).is_null()) };
+    unsafe { assert!(dkrt_svc_machines::voices::dsp::dyndsp(&other).is_null()) };
     drop(lock);
 }

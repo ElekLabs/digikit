@@ -11,9 +11,9 @@ use dkrt_abi::provider::{
 use dkrt_abi::service::*;
 use dkrt_sdk::records::*;
 use dkrt_sdk::*;
+use dkrt_svc_machines::controls::slots;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::records::*;
-use dkrt_svc_machines::slots;
+use dkrt_svc_machines::module_records::records::*;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rows::{RowTable, MACHINE};
 use dkrt_test_support::contract::locked;
@@ -96,7 +96,7 @@ fn own(core: &FakeCore, types: &RowTable, k: usize, owner: u8) {
             .add_at(core, at, owner, at, &[0u8; 64])
             .expect("a free machine row");
     }
-    dkrt_svc_machines::records::publish(core, types);
+    dkrt_svc_machines::module_records::records::publish(core, types);
 }
 
 /// The first run-time machine type of the device the fake core stands for.
@@ -525,18 +525,18 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
     let types = types(&core);
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::rows::reset();
     let first = first_type();
     // module record 1 (owner 2) has a machine row (type first + 3) and a voice row of another type (a DSP-only machine) and one of the type of its machine row
     own(&core, &types, 3, 2);
-    let v = dkrt_svc_machines::rows::vrows();
+    let v = dkrt_svc_machines::voices::rows::vrows();
     for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
         v.row_owner[k] = 2;
         v.row_type[k] = t;
     }
     v.mod_rows[1] = 0b11;
-    dkrt_svc_machines::records::publish(&core, &types);
-    let m = dkrt_svc_machines::records::module_info(&core, 2);
+    dkrt_svc_machines::module_records::records::publish(&core, &types);
+    let m = dkrt_svc_machines::module_records::records::module_info(&core, 2);
     assert_eq!(
         (m.rows, m.nt, m.types[0], m.types[1]),
         (0b11, 2, first as u8 + 3, 0x1e),
@@ -544,7 +544,7 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     );
     // a module with neither
     assert_eq!(
-        dkrt_svc_machines::records::module_info(&core, 5),
+        dkrt_svc_machines::module_records::records::module_info(&core, 5),
         Default::default()
     );
     // the guard's counts of its types
@@ -553,16 +553,19 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     w[18] = 0x1e;
     w[23] = 0x1e;
     DspPart::diag(&mut Machines::new(), &core, &w);
-    let m = dkrt_svc_machines::records::module_info(&core, 2);
+    let m = dkrt_svc_machines::module_records::records::module_info(&core, 2);
     assert_eq!((m.faults, m.guard_off), (3, 1));
     // at most 8 types
     for k in 0..8 {
         v.row_owner[k] = 2;
         v.row_type[k] = 0x40 + k as u32;
     }
-    dkrt_svc_machines::records::publish(&core, &types);
-    assert_eq!(dkrt_svc_machines::records::module_info(&core, 2).nt, 8);
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::module_records::records::publish(&core, &types);
+    assert_eq!(
+        dkrt_svc_machines::module_records::records::module_info(&core, 2).nt,
+        8
+    );
+    dkrt_svc_machines::voices::rows::reset();
 }
 
 /// The five describe words of a module (what the MODULES reply carries for the machines service): the voice rows, the guard's faults, `nt` with the guard-off flag in bit 8, the
@@ -574,7 +577,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
     let types = types(&core);
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::rows::reset();
     let first = first_type();
     let words = |who: u8| {
         let mut buf = [0u32; 8];
@@ -585,13 +588,13 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     assert_eq!(words(2), Vec::<u32>::new(), "nothing loaded: no word");
     // module record 1 (owner 2): a machine row (type first + 3), a voice row of another type and one of the machine row's type
     own(&core, &types, 3, 2);
-    let v = dkrt_svc_machines::rows::vrows();
+    let v = dkrt_svc_machines::voices::rows::vrows();
     for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
         v.row_owner[k] = 2;
         v.row_type[k] = t;
     }
     v.mod_rows[1] = 0b11;
-    dkrt_svc_machines::records::publish(&core, &types);
+    dkrt_svc_machines::module_records::records::publish(&core, &types);
     assert_eq!(
         words(2),
         std::vec![0b11, 0, 2, (first + 3) | 0x1e << 8, 0],
@@ -612,7 +615,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
         v.row_owner[k] = 2;
         v.row_type[k] = 0x40 + k as u32;
     }
-    dkrt_svc_machines::records::publish(&core, &types);
+    dkrt_svc_machines::module_records::records::publish(&core, &types);
     let w = words(2);
     assert_eq!(
         (w[2] & 0xff, w[3], w[4]),
@@ -625,7 +628,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     // another module and a record past the table have none
     assert_eq!(words(5), Vec::<u32>::new());
     assert_eq!(words(200), Vec::<u32>::new());
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::rows::reset();
 }
 
 /// A stopped service leaves no row pointing into its memory (docs/plans/extensibility.md decision H): the parameter rows hold the table's vacant row, whose words are the image's.
@@ -732,23 +735,23 @@ fn module_info_is_one_state_when_the_rows_change_between_its_reads() {
     let _lock = dkrt_test_support::contract::locked();
     let first = first_type();
     let before = |core: &FakeCore| {
-        dkrt_svc_machines::rows::reset();
+        dkrt_svc_machines::voices::rows::reset();
         own(core, &types(core), 3, 2);
-        let v = dkrt_svc_machines::rows::vrows();
+        let v = dkrt_svc_machines::voices::rows::vrows();
         v.row_owner[0] = 2;
         v.row_type[0] = 0x1e;
         v.mod_rows[1] = 0b1;
-        dkrt_svc_machines::records::publish(core, &types(core));
+        dkrt_svc_machines::module_records::records::publish(core, &types(core));
     };
     // the module's machine row and voice row go away together (the table of a core that never leased the row: it is free)
     let after = || {
         let core = core();
         let types = types(&core);
-        let v = dkrt_svc_machines::rows::vrows();
+        let v = dkrt_svc_machines::voices::rows::vrows();
         v.row_owner[0] = 0;
         v.row_type[0] = dkrt_abi::dsp::FREE_TYPE;
         v.mod_rows[1] = 0;
-        dkrt_svc_machines::records::publish(&core, &types);
+        dkrt_svc_machines::module_records::records::publish(&core, &types);
     };
     let mut seen = 0;
     for at in 1..=6 {
@@ -770,7 +773,7 @@ fn module_info_is_one_state_when_the_rows_change_between_its_reads() {
             got.1
         );
         seen += 1;
-        dkrt_svc_machines::rows::reset();
+        dkrt_svc_machines::voices::rows::reset();
     }
     assert_eq!(seen, 6);
 }
@@ -782,15 +785,15 @@ fn reset_forgets_the_published_machines_of_a_module() {
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
     let types = types(&core);
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::rows::reset();
     own(&core, &types, 3, 2);
-    let v = dkrt_svc_machines::rows::vrows();
+    let v = dkrt_svc_machines::voices::rows::vrows();
     v.row_owner[0] = 2;
     v.row_type[0] = 0x1e;
     v.mod_rows[1] = 0b1;
-    dkrt_svc_machines::records::publish(&core, &types);
+    dkrt_svc_machines::module_records::records::publish(&core, &types);
     assert_eq!(module_info(&core, 2).rows, 0b1, "published");
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::rows::reset();
     let m = module_info(&core, 2);
     assert_eq!((m.rows, m.nt), (0, 0), "reset forgot the published entry");
 }
@@ -825,7 +828,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
     for (slot, raw) in [(8, 16), (0, 0), (0, 257)] {
         assert_eq!(
             unsafe { owner.set_page_turn_scale(&core, slot, raw) },
-            dkrt_svc_machines::paramapi::E_ARG
+            dkrt_svc_machines::controls::paramapi::E_ARG
         );
     }
     let refused = core

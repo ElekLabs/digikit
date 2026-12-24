@@ -5,9 +5,9 @@ use core::ptr::{null, null_mut};
 use core::sync::atomic::Ordering::SeqCst;
 use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_sdk::E_NO_REGISTRY;
+use dkrt_svc_machines::controls::paramapi::E_STATE;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::paramapi::E_STATE;
-use dkrt_svc_machines::source_pages::SourcePages;
+use dkrt_svc_machines::native_page::source_pages::SourcePages;
 use dkrt_svc_rows::RowTable;
 
 // the service file's source, as the ColdFire build has it: the builder calls reach the owner as `crate::DK_SVC_OWNER`
@@ -168,10 +168,10 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
     .unwrap();
     let core =
         &dkrt_svc_rt::ImportCore as *const dkrt_svc_rt::ImportCore as *const core::ffi::c_void;
-    dkrt_svc_machines::rows::reset();
-    dkrt_svc_machines::rows::vrows().mod_rows[1] = 0b101;
+    dkrt_svc_machines::voices::rows::reset();
+    dkrt_svc_machines::voices::rows::vrows().mod_rows[1] = 0b101;
     let types = DK_SVC_OWNER.with(|m| m.reg().types).unwrap();
-    dkrt_svc_machines::records::publish(&dkrt_svc_rt::ImportCore, &types);
+    dkrt_svc_machines::module_records::records::publish(&dkrt_svc_rt::ImportCore, &types);
     let ask = || {
         let mut w = [0u32; 8];
         // SAFETY: `core` is the file's `ImportCore`, a zero-sized value
@@ -193,7 +193,7 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
         ask()
     });
     assert_eq!(busy, Some(idle));
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::rows::reset();
 }
 
 /// A page whose every firmware read and write enters the owner as a hook of the firmware does (the page's code hook, the hooks a setter fires): the call is answered when the
@@ -376,7 +376,7 @@ fn param_set_stores_while_the_owner_is_idle() {
     let none = unsafe { param_get(|_| fw.clone(), 3, dkrt_sdk::limits::PARAM_ROWS as u32) };
     assert_eq!(
         none,
-        dkrt_svc_machines::paramapi::E_ARG,
+        dkrt_svc_machines::controls::paramapi::E_ARG,
         "a word the module lacks"
     );
 }
@@ -396,7 +396,7 @@ fn the_param_calls_refuse_an_analog_track_of_the_syntakt_untouched() {
     assert_eq!(fw.stored.get().map(|s| s.3), Some(7));
     let calls = fw.calls.get();
     fw.stored.set(None);
-    let refused = dkrt_svc_machines::paramapi::E_ARG;
+    let refused = dkrt_svc_machines::controls::paramapi::E_ARG;
     assert_eq!((get(8), set(8)), (refused, refused));
     assert_eq!(fw.calls.get(), calls, "no firmware call for track 8");
     assert_eq!(fw.stored.get(), None);

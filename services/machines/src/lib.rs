@@ -15,42 +15,19 @@
 #[cfg(test)]
 extern crate std;
 
-pub mod apply;
-pub mod assign;
 pub mod build;
-pub mod carry;
-pub mod check;
-pub mod declared;
-pub mod device_profile;
-pub mod dsp;
-pub mod guard;
-pub mod held_keys;
-pub mod info;
-pub mod key_capture;
-pub mod list;
-pub mod machine_tracks;
+pub mod controls;
+pub mod device;
+pub mod machine_list;
 pub mod machines;
+pub mod module_records;
 pub mod modules;
 pub mod native_page;
-pub mod paramapi;
-pub mod parking;
-#[cfg(any(feature = "peer-audio", test))]
-mod peer_voices;
-pub mod records;
-pub use records::validate;
 mod published;
 pub mod registry;
-pub mod row_gate;
-pub mod rows;
-pub mod selection_view;
-mod service_device;
-pub mod slots;
-pub mod source_knob;
-pub mod source_pages;
-pub mod steps;
-pub mod track_machine;
-mod type_tables;
-pub mod unload;
-pub mod validate;
+pub mod type_numbers;
+pub mod voices;
 
-pub(crate) use device_profile::profile;
+pub use module_records::records::validate;
+
+pub(crate) use device::device_profile::profile;

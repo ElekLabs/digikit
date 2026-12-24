@@ -4,10 +4,10 @@
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
 use dkrt_abi::fw::Fw;
-use dkrt_svc_machines::held_keys::HeldKeys;
-use dkrt_svc_machines::paramapi;
-use dkrt_svc_machines::row_gate::RowGate;
-use dkrt_svc_machines::slots::{Click, Slots};
+use dkrt_svc_machines::controls::held_keys::HeldKeys;
+use dkrt_svc_machines::controls::paramapi;
+use dkrt_svc_machines::controls::row_gate::RowGate;
+use dkrt_svc_machines::controls::slots::{Click, Slots};
 use dkrt_svc_rt::{ImportCore, Outside};
 
 /// The firmware's parameter page. Made from the [`Outside`] token that `Owner::step` gives its `act` phase and nothing else gives, so no code inside the owner can hold one: a
@@ -280,7 +280,7 @@ pub unsafe fn row_turn<F: Fw>(
 /// firmware's allocator `cf.mem.fn.new`, and leaves the stock builder, its static vector, the sort and the copy unrun. It reads the registry words bound by `start` and needs no owner.
 #[no_mangle]
 pub unsafe extern "C" fn dks_list_getter(slot: u32) {
-    dkrt_svc_machines::list::Registry::bound()
+    dkrt_svc_machines::machine_list::list::Registry::bound()
         .vector(&ImportCore, slot, |bytes| native::alloc(bytes));
 }
 

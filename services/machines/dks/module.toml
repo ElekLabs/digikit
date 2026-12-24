@@ -343,7 +343,7 @@ path = "build/gen/adapter-{dev}.inc"
 
 [[gen]]
 kind = "rust-service-device"
-path = "../src/service_device/tables.rs"
+path = "../src/device/service_device/tables.rs"
 
 [[gen]]
 kind = "rust-feel-rows"

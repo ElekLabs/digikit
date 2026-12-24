@@ -3,15 +3,19 @@
 //! rows and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `assign::DKRT_ASSIGN`, `rows::DKRT_VROWS`, `guard::DKRT_GUARD`), and the image table the
 //! assembler hooks read is `info::DKRT_MF_TAB`: README.md names the reader of each.
 //! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `machines/records_part.rs` and `machines/dsp_part.rs` hold the other two (`impl` blocks of the owner in its folder: the parts of the service import no owner).
-use crate::apply::Applied;
 use crate::build::Builder;
-use crate::carry::Carry;
-use crate::declared::Declared;
+use crate::controls::slots::Slots;
+use crate::controls::steps::Steps;
+use crate::machine_list::{info, selection_view};
+use crate::module_records::apply::Applied;
+use crate::module_records::parking::Parking;
+use crate::module_records::unload;
 use crate::native_page::PageTable;
-use crate::parking::Parking;
-use crate::slots::Slots;
-use crate::steps::Steps;
-use crate::{assign, dsp, info, registry, selection_view, unload};
+use crate::registry;
+use crate::type_numbers::assign;
+use crate::type_numbers::carry::Carry;
+use crate::voices::declared::Declared;
+use crate::voices::dsp;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::WordSink;
@@ -53,7 +57,7 @@ pub struct Machines {
     pages: PageTable,
     /// The types in the machine list `start` built (`list`).
     #[cfg(feature = "peer-audio")]
-    peer_voices: crate::peer_voices::PeerVoices,
+    peer_voices: crate::voices::peer_voices::PeerVoices,
 }
 
 impl Machines {
@@ -72,7 +76,7 @@ impl Machines {
             carry: Carry::new(),
             pages: PageTable::new(0),
             #[cfg(feature = "peer-audio")]
-            peer_voices: crate::peer_voices::PeerVoices::absent(),
+            peer_voices: crate::voices::peer_voices::PeerVoices::absent(),
         }
     }
 
@@ -115,7 +119,7 @@ impl Machines {
         core: &C,
         track: u32,
         word: u32,
-    ) -> Result<crate::paramapi::Target, i32> {
+    ) -> Result<crate::controls::paramapi::Target, i32> {
         self.clicks.param_target(
             core,
             &self
@@ -235,9 +239,9 @@ impl Machines {
         core.log(
             dkrt_sdk::logk::PARAM_REFUSED,
             dkrt_sdk::logk::F_ERROR,
-            [1, crate::paramapi::E_ARG as u32, 0, slot, raw],
+            [1, crate::controls::paramapi::E_ARG as u32, 0, slot, raw],
         );
-        crate::paramapi::E_ARG
+        crate::controls::paramapi::E_ARG
     }
 
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
@@ -246,7 +250,7 @@ impl Machines {
     }
 
     /// The click that waits for the UI pass, taken (the owner half of the file's tick; the file runs it outside, `Click::run`). Detach has dropped a click of an unloaded module.
-    pub fn take_click<C: CoreApi>(&mut self, core: &C) -> Option<crate::slots::Click> {
+    pub fn take_click<C: CoreApi>(&mut self, core: &C) -> Option<crate::controls::slots::Click> {
         // SAFETY: reads the core's parameter rows
         unsafe {
             self.clicks.take_click(
@@ -345,13 +349,13 @@ impl<C: CoreApi> Provider<C> for Machines {
         let types = RowTable::open(core, TYPE_TABLE)?;
         // the image gives a stock order of the list and a registry that fits it (the getter's hook builds the list from the rows when it is called)
         #[cfg(not(feature = "peer-audio"))]
-        if !unsafe { crate::list::Registry::bound() }.usable() {
+        if !unsafe { crate::machine_list::list::Registry::bound() }.usable() {
             return Err(E_NO_REGISTRY);
         }
         #[cfg(feature = "peer-audio")]
         let voices =
             // SAFETY: as in `start_in`
-            unsafe { crate::peer_voices::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast()) }
+            unsafe { crate::voices::peer_voices::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast()) }
                 .ok_or(dkrt_sdk::E_NO_DSP)?;
         let at = slot.as_mut_ptr();
         // SAFETY: every field of `Machines` is valid as zero bytes (integers, `None`, closed flags) once `init` has written the words that are not zero
@@ -368,7 +372,7 @@ impl<C: CoreApi> Provider<C> for Machines {
             (*at).clicks.bind_device(core);
             #[cfg(feature = "peer-audio")]
             // made in the slot, field by field: its payload buffers (66 KiB) must never be built or moved on the task's stack
-            crate::peer_voices::PeerVoices::init_in(
+            crate::voices::peer_voices::PeerVoices::init_in(
                 core::ptr::addr_of_mut!((*at).peer_voices),
                 voices,
             );
@@ -517,7 +521,7 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
         key: u32,
         bytes: &[u8],
     ) -> Result<(), Status> {
-        let ty = crate::peer_voices::machine_type(core, key)?;
+        let ty = crate::voices::peer_voices::machine_type(core, key)?;
         self.peer_voices.stage(owner, key, ty, bytes)
     }
 

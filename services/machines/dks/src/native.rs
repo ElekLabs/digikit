@@ -9,14 +9,14 @@ use core::ptr::{addr_of, addr_of_mut, read_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
-use dkrt_svc_machines::info::{w, DKRT_MF_TAB};
-use dkrt_svc_machines::machine_tracks;
+use dkrt_svc_machines::device::machine_tracks;
+use dkrt_svc_machines::machine_list::info::{w, DKRT_MF_TAB};
+use dkrt_svc_machines::native_page::track_machine::TrackMachine;
 use dkrt_svc_machines::native_page::{
     draw_page, overlay_page, target, turn_page, Bitmap, CCanvas, Canvas, Clipped, Content, Draw,
     Event, InputEvent, NativePage, State, Stock, Surface, View, FLAG_PLAYHEAD, FONT_LARGE,
     INPUT_EVENT_BYTES, STATE_BYTES,
 };
-use dkrt_svc_machines::track_machine::TrackMachine;
 use dkrt_svc_rt::{ImportCore, Outside};
 
 /// Offsets in the machine page's view (the same on both devices): the selected page, the browser's sounds, the track reference and the sounds of the kit.
@@ -537,7 +537,7 @@ pub unsafe fn turn(view: *const u8, ev: *const u8) -> u32 {
         delta: word(ev, EV_DELTA) as i32,
         coarse: *ev.add(EV_COARSE) != 0,
         // the firmware's event has no FUNC bit: core/input's capture says whether FUNC is down
-        func: dkrt_svc_machines::key_capture::func_held(&ImportCore),
+        func: dkrt_svc_machines::controls::key_capture::func_held(&ImportCore),
     };
     turn_page(&page, &v, &event, &mut FwContent)
 }

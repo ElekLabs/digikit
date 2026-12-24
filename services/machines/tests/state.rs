@@ -2,7 +2,7 @@
 //! whatever the slot held), and what a new owner holds (nothing collected, the gate closed, no action armed, nothing parked).
 use core::mem::MaybeUninit;
 use dkrt_sdk::E_NO_REGISTRY;
-use dkrt_svc_machines::info::{self, w, DKRT_MF_TAB};
+use dkrt_svc_machines::machine_list::info::{self, w, DKRT_MF_TAB};
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w as r;
 use dkrt_test_support::{start_boxed, start_in_as_service, FakeCore, OwnerBox, SERVICE_PACKAGE};
@@ -149,7 +149,7 @@ fn start_binds_the_registry_the_getter_builds_the_list_from() {
     }
     let _m = started(&core).unwrap();
     // SAFETY: the test holds the turn; nothing else reads the table
-    let registry = unsafe { dkrt_svc_machines::list::Registry::bound() };
+    let registry = unsafe { dkrt_svc_machines::machine_list::list::Registry::bound() };
     let n = unsafe { registry.list(&core, 0x4900_0000) };
     let list: Vec<u32> = (0..n)
         .map(|i| core.mem.borrow()[&(0x4900_0000 + 4 * i)])

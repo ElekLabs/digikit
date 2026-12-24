@@ -17,7 +17,7 @@ const CLAIM_PROCESS: u32 = 0xc000;
 /// Back to the start state (all rows free) of the services that hold DSP rows: the machines service's voice rows and the fx service's published describe table. The fx service's rows
 /// are its owner's (`LoadedFx::new` makes a new owner, so they start free).
 pub(crate) fn reset_rows() {
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::rows::reset();
     // a new owner of the describe table starts it empty: `Fx::new` makes it as the start does
     drop(dkrt_svc_fx::fx::Fx::new());
 }

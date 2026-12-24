@@ -11,10 +11,10 @@ use dkrt_abi::profiles::{DN2, DT2};
 use dkrt_abi::provider::Provider;
 use dkrt_sdk::limits;
 use dkrt_sdk::records::{KINDS_MACHINES, KIND_MACHINE, SERVICE_MACHINE};
-use dkrt_svc_machines::dsp::dyndsp;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::records::{mach_owner, types_of};
-use dkrt_svc_machines::rows::{self, vrows, VoiceRows};
+use dkrt_svc_machines::module_records::records::{mach_owner, types_of};
+use dkrt_svc_machines::voices::dsp::dyndsp;
+use dkrt_svc_machines::voices::rows::{self, vrows, VoiceRows};
 use dkrt_svc_rows::rows_info::{w, RegState};
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Lifecycle, Module, Rows};
 use dkrt_test_support::{
@@ -485,7 +485,7 @@ fn kept_rows(_core: &FakeCore, off: usize, value: u8) -> bool {
     }
     if let Some((r, i)) = row_of(offset_of!(VoiceRows, row_type), 4) {
         return d.row_owner[r] == PLACEHOLDER_OWNER
-            && dkrt_svc_machines::assign::holds(d.row_type[r])
+            && dkrt_svc_machines::type_numbers::assign::holds(d.row_type[r])
             && value == d.row_type[r].to_ne_bytes()[i];
     }
     if let Some((r, i)) = row_of(offset_of!(VoiceRows, row_pc), 4) {
@@ -576,7 +576,7 @@ fn absent_rows(core: &FakeCore) -> (usize, usize) {
     let d = vrows();
     let rows = rows_owned_by(core, dkrt_abi::dsp::PLACEHOLDER_OWNER).len();
     let held = (0..dkrt_sdk::sel::MAP_N)
-        .map(dkrt_svc_machines::assign::number_at)
+        .map(dkrt_svc_machines::type_numbers::assign::number_at)
         .filter(|t| {
             *t != 0
                 && !(0..dkrt_abi::dsp::MAX_ROWS).any(|k| {
@@ -687,7 +687,7 @@ fn forget_numbers_but(l: &Lifecycle<Provided<MachinesRecipe>>, mods: &[&Module])
     l.core
         .settings
         .borrow_mut()
-        .retain(|(k, _)| k.as_slice() != dkrt_svc_machines::assign::SETTING);
+        .retain(|(k, _)| k.as_slice() != dkrt_svc_machines::type_numbers::assign::SETTING);
     l.settle_over(mods);
 }
 
@@ -726,7 +726,7 @@ fn a_voice_row_of_an_absent_module_is_a_disabled_placeholder_that_keeps_its_type
         assert_eq!(voice_row_word(&l.core, row, 1), Some(PLACEHOLDER_PC));
         // a placeholder row is no row in use in the CAPACITY figure (it gives way to a real load, so the planner counts it free): the device test reads that figure against the row masks
         let used = |l: &Lifecycle<Provided<MachinesRecipe>>| unsafe {
-            dkrt_svc_machines::dsp::rows_counts(&l.core).1
+            dkrt_svc_machines::voices::dsp::rows_counts(&l.core).1
         };
         assert_eq!(
             (used(&l), vrows().mod_rows[0]),
@@ -828,7 +828,7 @@ fn a_number_in_the_map_that_no_module_has_reads_missing_and_is_parked_once_the_l
         let rows = rows_owned_by(&l.core, PLACEHOLDER_OWNER);
         assert_eq!(
             rows.len() as u32,
-            dkrt_svc_machines::assign::map_used(),
+            dkrt_svc_machines::type_numbers::assign::map_used(),
             "dev {dev}: one parked row for each absent number"
         );
         let d = vrows();
@@ -911,7 +911,7 @@ fn a_removal_writes_missing_only_when_a_voice_row_is_parked_and_a_busy_loader_is
     tick();
     assert_eq!(
         whys().iter().filter(|w| **w == 4).count() as u32,
-        dkrt_svc_machines::assign::map_used(),
+        dkrt_svc_machines::type_numbers::assign::map_used(),
         "one event for each held number, logged once"
     );
     assert!(!missing_row(&l.core).2);
@@ -921,7 +921,7 @@ fn a_removal_writes_missing_only_when_a_voice_row_is_parked_and_a_busy_loader_is
     assert!(missing_row(&l.core).2);
     assert_eq!(
         rows_owned_by(&l.core, PLACEHOLDER_OWNER).len() as u32,
-        dkrt_svc_machines::assign::map_used()
+        dkrt_svc_machines::type_numbers::assign::map_used()
     );
 }
 
@@ -964,7 +964,7 @@ fn a_real_load_takes_the_row_of_a_placeholder_and_the_number_is_parked_again_whe
     let tick = || unsafe { l.driver.tick(&l.core, tick_phase::LAST) };
     // every row is a placeholder: the boot's numbers (A, B and the refused module) are absent
     tick();
-    let held = dkrt_svc_machines::assign::map_used() as usize;
+    let held = dkrt_svc_machines::type_numbers::assign::map_used() as usize;
     assert_eq!(rows_owned_by(&l.core, PLACEHOLDER_OWNER).len(), held);
     let free = unsafe { dkrt_abi::mem::iw(dyndsp(&l.core), I_VFREE) } as usize;
     // modules of numbers that have no row (pinned, in no map entry) load until the rows are full: a placeholder gives way to a real load, never the other way
@@ -1101,7 +1101,7 @@ fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_ru
             })
             .collect::<Vec<_>>()
     };
-    let held = dkrt_svc_machines::assign::map_used() as usize;
+    let held = dkrt_svc_machines::type_numbers::assign::map_used() as usize;
     assert_eq!(
         events().len(),
         held - 1,
@@ -1124,7 +1124,7 @@ fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_ru
     tick();
     assert_eq!(
         rows_owned_by(&l.core, PLACEHOLDER_OWNER).len() as u32,
-        dkrt_svc_machines::assign::map_used()
+        dkrt_svc_machines::type_numbers::assign::map_used()
     );
 }
 
@@ -1189,7 +1189,7 @@ fn many_types_loaded_and_reloaded_do_not_use_up_the_voice_rows() {
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
     let used = |l: &Lifecycle<Provided<MachinesRecipe>>| unsafe {
-        dkrt_svc_machines::dsp::rows_counts(&l.core).1
+        dkrt_svc_machines::voices::dsp::rows_counts(&l.core).1
     };
     for round in 0..24 {
         for (rec, m) in [(0usize, &f.a), (1, &f.b)] {

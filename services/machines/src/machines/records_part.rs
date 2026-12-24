@@ -1,9 +1,9 @@
 //! The `Records` part (interface B) of the owner `Machines`, as an `impl` block of the owner in its folder: the machine, parameter, page, click-action and native-page records of
-//! the `register` section. `begin` and `commit` are the builder calls' side (`build::Builder`), `check` the seven steps over the block the services wrote (`crate::check`), `apply`
+//! the `register` section. `begin` and `commit` are the builder calls' side (`build::Builder`), `check` the seven steps over the block the services wrote (`crate::module_records::check`), `apply`
 //! one native page record of a consumer that came up (the rows came up in `Provider::attach`, `machines.rs`). A consumer that goes down is `Provider::detach`.
 use super::{status, Machines};
 use crate::build::CollectionSize;
-use crate::check::{
+use crate::module_records::check::{
     ck_actions, ck_counts, ck_device, ck_native, ck_owners, ck_records, ck_rows, counts_of, fits,
     Ctx,
 };
@@ -16,7 +16,7 @@ use dkrt_sdk::*;
 
 impl<C: CoreApi> Records<C> for Machines {
     fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
-        crate::validate::records(kind, bodies, report)
+        crate::module_records::validate::records(kind, bodies, report)
     }
 
     fn scratch_bytes(&self, _core: &C, keys: &KeysCopy) -> usize {

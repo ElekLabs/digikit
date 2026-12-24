@@ -1,6 +1,7 @@
 //! The commit (`Records::commit`) of the collection.
 use super::*;
-use crate::{assign, dsp};
+use crate::type_numbers::assign;
+use crate::voices::dsp;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
@@ -15,7 +16,7 @@ impl Builder {
         reg: &dkrt_svc_rows::rows_info::RegState,
         rec: usize,
         c: &ModuleCommitCtx,
-        declared: &mut crate::declared::Declared,
+        declared: &mut crate::voices::declared::Declared,
     ) -> i32 {
         let b = &self.build;
         if !b.gate.is_open_for(rec) {

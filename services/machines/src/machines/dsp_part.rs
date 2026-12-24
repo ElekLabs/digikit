@@ -1,6 +1,6 @@
-//! The `DspPart` of the owner `Machines` (an `impl` block of the owner, in its folder: the loader's steps themselves are `crate::dsp`): the steps of the DSP loader that name the voice rows (`dsp/*`), the voice type's attribution and the machine guard's diagnostics.
+//! The `DspPart` of the owner `Machines` (an `impl` block of the owner, in its folder: the loader's steps themselves are `crate::voices::dsp`): the steps of the DSP loader that name the voice rows (`dsp/*`), the voice type's attribution and the machine guard's diagnostics.
 use super::{status, Machines};
-use crate::dsp;
+use crate::voices::dsp;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::provider::{DspPart, Status};
@@ -73,6 +73,6 @@ impl<C: CoreApi> DspPart<C> for Machines {
 
     fn diag(&mut self, core: &C, words: &[u32; DIAG_WORDS]) {
         // SAFETY: the guard's memory is this crate's table
-        unsafe { crate::guard::diag(core, words) }
+        unsafe { crate::voices::guard::diag(core, words) }
     }
 }

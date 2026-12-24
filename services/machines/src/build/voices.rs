@@ -1,6 +1,7 @@
 //! The voice rows of the collected machines: their declared ranges and whether a module has one.
 use super::*;
-use crate::{assign, dsp};
+use crate::type_numbers::assign;
+use crate::voices::dsp;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::keys::KeysCopy;
 
