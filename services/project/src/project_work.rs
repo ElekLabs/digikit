@@ -1,7 +1,7 @@
 //! The work on the card: what the hooks asked for, how it is listed, planned and done (docs/design/digikit-project.md sections 2 to 6, docs/design/project-structure.md).
 //!
 //! - [`ProjectWork`] (here; `add.rs`, `listing.rs`, `run.rs`, `step.rs`): the owner of the rest; one step of the work in a pass, which says what happened ([`Outcome`]).
-//! - [`HookRecord`] (`pending.rs`): what the five hooks of the stock project paths recorded since the last tick.
+//! - [`HookRecord`] (`pending.rs`): what the six hooks of the stock project paths recorded since the last tick.
 //! - [`SaveFact`] (`save_fact.rs`): a stock save as it was at its exit; [`Events`](events::Events) (`events.rs`): the loads and saves in the order they happened.
 //! - [`WorkQueue`] (`queue.rs`): the work the hooks asked for, in the order the tick starts it.
 //! - [`SlotScan`] (`scan.rs`): the listing of the store for the files of one slot; it ends in a [`ScanResult`].
@@ -56,6 +56,14 @@ enum Stage {
     Running,
 }
 
+/// A stock save that started and whose project's parts are not asked yet.
+#[repr(u8)] // an explicit tag, so that `None` is all zero
+#[derive(Clone, Copy)]
+enum Start {
+    None,
+    Seen(SaveFact),
+}
+
 /// The queue of work the hooks asked for, the listing and the plan of the piece being done, its tasks and the clock of a busy store. It drives them from the root's pass (UI task); the
 /// I/O task only runs the posted job's step. All zero is the initial state.
 pub struct ProjectWork {
@@ -64,6 +72,11 @@ pub struct ProjectWork {
     scan: SlotScan,
     run: TaskRun,
     clock: BusyClock,
+    start: Start,
+    /// The live stamp of the project whose data the image holds, kept while a load that was recorded has not replaced it.
+    image_stamp: u32,
+    /// The live stamp of the save the record part was last asked for: the save that writes must be that one.
+    asked_stamp: u32,
 }
 
 impl ProjectWork {
@@ -74,6 +87,9 @@ impl ProjectWork {
             scan: SlotScan::new(),
             run: TaskRun::new(),
             clock: BusyClock::new(),
+            start: Start::None,
+            image_stamp: 0,
+            asked_stamp: 0,
         }
     }
 
@@ -95,6 +111,12 @@ impl ProjectWork {
     /// Is the work in a state that a copy can take over: no stage runs, no job is posted and nothing waits in the queue?
     pub fn can_carry(&self, job: &StoreJob) -> bool {
         self.stage == Stage::Idle && !job.is_posted() && self.queue.is_empty()
+    }
+
+    /// Has a load that was recorded not yet replaced the image?
+    fn load_pending(&self) -> bool {
+        self.queue.has_load()
+            || (self.stage == Stage::Listing && self.scan.scan_for() == scan::ScanFor::Load)
     }
 
     /// Is there work in progress (a stage that is not idle, or a job that was not taken)? For a host test that drives the service by hand.

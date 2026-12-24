@@ -1,7 +1,7 @@
 //! `ProjectService<H>`: the owner of the service (docs/design/digikit-project.md sections 2 to 6, docs/design/project-structure.md). It holds the parts and the host, runs one UI pass,
 //! and is the `Provider` of the service file (the file's cell `DK_SVC_OWNER` holds the one instance; `start` makes it in `init`, `stop` ends it in `fini`).
 //!
-//! The five hooks of the stock project paths (`hooks.s` of the service file) only record into [`HookRecord`]; [`ProjectService::pass`] takes what they recorded and does the work.
+//! The six hooks of the stock project paths (`hooks.s` of the service file) only record into [`HookRecord`]; [`ProjectService::pass`] takes what they recorded and does the work.
 //! Each part owns its state and does its own work:
 //!
 //! - [`CurrentProject`] (`current_project/`): the current project, its live image, its file; it binds, unbinds, freezes and marks itself written.

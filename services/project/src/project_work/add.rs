@@ -1,5 +1,5 @@
 //! `ProjectWork::add`: what the hooks recorded becomes work.
-use super::ProjectWork;
+use super::{ProjectWork, Start};
 use crate::current_project::CurrentProject;
 use crate::env::Env;
 use crate::open_project::Pair;
@@ -15,6 +15,13 @@ impl ProjectWork {
         current: &mut CurrentProject,
         env: &mut E,
     ) {
+        // the image is the project of the pair known so far, unless a load is on its way
+        if !self.load_pending() {
+            self.image_stamp = current.open().known().map_or(0, |pair| pair.stamp());
+        }
+        if let Some(start) = records.starting {
+            self.start = Start::Seen(start);
+        }
         let mut change = records.slot_set.map(|pair| current.open().recorded(pair));
         if change.is_none() && current.open().wants_start_pair() {
             if let Some(pair) = Self::firmware_pair(env) {

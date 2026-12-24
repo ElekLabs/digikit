@@ -30,6 +30,10 @@ name = "cf.project.hook.slot_set"
 entry = "project_hook_slot"
 
 [[hook]]
+name = "cf.project.hook.save_entry"
+entry = "project_hook_start"
+
+[[hook]]
 name = "cf.project.hook.save_exit"
 entry = "project_hook_save"
 
@@ -55,6 +59,7 @@ place = "cf.expansion"
 [object.externs]
 project_t_slot = "hook.cf.project.hook.slot_set.tail"
 project_t_save = "hook.cf.project.hook.save_exit.tail"
+project_t_start = "hook.cf.project.hook.save_entry.tail"
 project_t_clear_one = "hook.cf.project.hook.clear_one_exit.tail"
 project_t_clear_many = "hook.cf.project.hook.clear_many_exit.tail"
 project_t_paste = "hook.cf.project.hook.paste_exit.tail"

@@ -17263,6 +17263,47 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40040190"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40040190"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40043a30"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001a6e6"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "A stock save of a slot 0 to 127 starts: it records the slot and the live stamp, so the project service can ask the parts before stock can load another project over the kits.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.save_entry",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.project.site.save_entry",
+      "subsystem": "project",
+      "users": [
+        "core/services/project"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x4004027e"
           }
         ],
@@ -17533,6 +17574,62 @@
           "kind": "cf_call",
           "len": 8,
           "offset": 284
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/project"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40040190",
+            "len": 8
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40040190",
+            "len": 8
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40043a30",
+            "len": 8
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001a6e6",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "DT2 0x40043a30, DN2 0x40040190, Syntakt 0x4001a6e6: the entry of the stock project save `int save(Project *, int slot, progress)` (slot at 8(SP); 0x80 is the live mirror): `lea -0x34(SP),SP; movem.l D2-D4/A2-A6,(SP)` (8 bytes, a plain copy).",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.save_entry",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
         }
       },
       "subsystem": "project",
@@ -31354,7 +31451,7 @@
       "name": "peer"
     },
     {
-      "count": 19,
+      "count": 21,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",

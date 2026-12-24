@@ -111,6 +111,10 @@ impl RecordPart {
         };
     }
 
+    pub fn is_registered(&self) -> bool {
+        self.registration.is_some()
+    }
+
     /// Is `tag` the registered part? (The window is for it alone.)
     pub fn holds(&self, tag: u8) -> bool {
         self.registration.is_some_and(|r| r.tag == tag)

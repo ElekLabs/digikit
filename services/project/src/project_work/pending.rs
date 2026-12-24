@@ -1,4 +1,4 @@
-//! The hooks' record: what the five hooks of the stock project paths wrote since the last tick, and how the tick takes it.
+//! The hooks' record: what the six hooks of the stock project paths wrote since the last tick, and how the tick takes it.
 use super::save_fact::SaveFact;
 use crate::env::Env;
 use crate::open_project::Pair;
@@ -18,6 +18,9 @@ pub struct Pending {
     pub paste: [u8; 16],
     pub slot_stamp: u32,
     pub save_stamp: u32,
+    pub start_slot: u32,
+    pub start_flag: u32,
+    pub start_stamp: u32,
 }
 
 impl Pending {
@@ -31,6 +34,9 @@ impl Pending {
             paste: [0; 16],
             slot_stamp: 0,
             save_stamp: 0,
+            start_slot: 0,
+            start_flag: 0,
+            start_stamp: 0,
         }
     }
 }
@@ -45,6 +51,8 @@ impl Default for Pending {
 pub struct HookRecords {
     /// The slot the stock setter was called with, and the live stamp of that moment.
     pub slot_set: Option<Pair>,
+    /// A stock save started, as it was at the entry.
+    pub starting: Option<SaveFact>,
     /// A successful stock save, as it was at the exit (see [`SaveFact`]).
     pub saved: Option<SaveFact>,
     /// One bit per cleared slot.
@@ -86,6 +94,18 @@ impl HookRecord {
                 core::ptr::addr_of_mut!((*hooks).save_stamp),
                 from.save_stamp,
             );
+            core::ptr::write_volatile(
+                core::ptr::addr_of_mut!((*hooks).start_slot),
+                from.start_slot,
+            );
+            core::ptr::write_volatile(
+                core::ptr::addr_of_mut!((*hooks).start_flag),
+                from.start_flag,
+            );
+            core::ptr::write_volatile(
+                core::ptr::addr_of_mut!((*hooks).start_stamp),
+                from.start_stamp,
+            );
         }
         env.irq_restore(sr);
     }
@@ -105,6 +125,9 @@ impl HookRecord {
                 paste: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).paste)),
                 slot_stamp: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).slot_stamp)),
                 save_stamp: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).save_stamp)),
+                start_slot: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).start_slot)),
+                start_flag: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).start_flag)),
+                start_stamp: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).start_stamp)),
             }
         };
         env.irq_restore(sr);
@@ -116,7 +139,16 @@ impl HookRecord {
         let sr = env.irq_mask();
         let hooks = self.0.get();
         // SAFETY: as in `put_back`; the flags and bitmaps are cleared in the same masked section as they are read.
-        let (mut records, saved) = unsafe {
+        let (mut records, saved, starting) = unsafe {
+            let starting =
+                if core::ptr::read_volatile(core::ptr::addr_of!((*hooks).start_flag)) != 0 {
+                    Some(Pair::new(
+                        core::ptr::read_volatile(core::ptr::addr_of!((*hooks).start_slot)),
+                        core::ptr::read_volatile(core::ptr::addr_of!((*hooks).start_stamp)),
+                    ))
+                } else {
+                    None
+                };
             let saved = if core::ptr::read_volatile(core::ptr::addr_of!((*hooks).save_flag)) != 0 {
                 Some(Pair::new(
                     core::ptr::read_volatile(core::ptr::addr_of!((*hooks).save_slot)),
@@ -135,19 +167,25 @@ impl HookRecord {
                 } else {
                     None
                 },
+                starting: None,
                 saved: None,
                 cleared: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).clear)),
                 pasted: core::ptr::read_volatile(core::ptr::addr_of!((*hooks).paste)),
             };
             core::ptr::write_volatile(core::ptr::addr_of_mut!((*hooks).slot_flag), 0);
             core::ptr::write_volatile(core::ptr::addr_of_mut!((*hooks).save_flag), 0);
+            core::ptr::write_volatile(core::ptr::addr_of_mut!((*hooks).start_flag), 0);
             core::ptr::write_volatile(core::ptr::addr_of_mut!((*hooks).clear), [0; 16]);
             core::ptr::write_volatile(core::ptr::addr_of_mut!((*hooks).paste), [0; 16]);
-            (records, saved)
+            (records, saved, starting)
         };
         env.irq_restore(sr);
         // the save's facts are read here, in the pass that takes the record, before anything else of this pass can change the live mirror
         records.saved = saved.map(|pair| SaveFact::taken(env, pair));
+        // the mirror's own save (slot 0x80, which a load makes) is no save of a project: the hook skips it, and so does a slot that is none
+        records.starting = starting
+            .filter(|pair| pair.slot().is_some())
+            .map(|pair| SaveFact::taken(env, pair));
         records
     }
 }

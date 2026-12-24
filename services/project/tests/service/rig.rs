@@ -100,7 +100,23 @@ impl Rig {
         self.live_named = true;
         self.f().recs.remove(&0x80);
     }
+    /// The entry of the stock save of `s`, with the live stamp of this moment.
+    pub(crate) fn hook_start(&mut self, s: u32) {
+        self.mirror_follows(s);
+        let stamp = self.live_stamp();
+        self.edit(|p| {
+            p.start_slot = s;
+            p.start_stamp = stamp;
+            p.start_flag = u32::from(s <= 127);
+        });
+    }
+    /// A whole stock save as the hooks see it, entry and exit between two passes.
     pub(crate) fn hook_save(&mut self, s: u32) {
+        self.hook_start(s);
+        self.hook_exit(s);
+    }
+    /// The exit of a save that wrote its slot.
+    pub(crate) fn hook_exit(&mut self, s: u32) {
         self.mirror_follows(s);
         let stamp = self.live_stamp();
         self.edit(|p| {

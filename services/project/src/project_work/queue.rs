@@ -224,19 +224,9 @@ impl WorkQueue {
         }
     }
 
-    /// The first queued save of the live image (no load or clear is ahead of it) that the record part was not asked for. The queue is settled first, so a save that is dropped is none.
-    pub fn save_to_ask<E: Env + ?Sized>(
-        &mut self,
-        bound: &CurrentProject,
-        env: &mut E,
-    ) -> Option<SaveFact> {
-        self.settle(bound, env);
-        self.events.unasked_save()
-    }
-
-    /// The record part was asked for the save that `save_to_ask` gave.
-    pub fn asked(&mut self) {
-        self.events.mark_asked();
+    /// Does a load wait in the queue? The image is then still the project before it.
+    pub fn has_load(&self) -> bool {
+        self.events.has_load()
     }
 
     /// Is the next work a save (which freezes the live image)?

@@ -2,7 +2,7 @@
 
 A service of the digikit runtime that keeps the digikit data of one Elektron project in a `.dkp` file of the store (`projects/<number>-<name>.dkp`), reads it when a project becomes
 current and writes it at the next successful stock save. The runtime's settings overlay makes module settings per project through it (`docs/design/digikit-project.md`).
-It owns no record kind and takes five hooks on the stock project paths. The layout follows `services/shortcuts` (the template); this README lists the differences.
+It owns no record kind and takes six hooks on the stock project paths. The layout follows `services/shortcuts` (the template); this README lists the differences.
 
 ## The five answers
 
@@ -41,9 +41,9 @@ project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. 
 
 ### Firmware
 
-Which project is open is one owner, `OpenProject` (`open_project.rs`): the pair of the slot and the live stamp the image belongs to. The setter's hook and the save exit's hook record (slot, live stamp) at their moment; `compare` says what a recorded pair means (nothing, a load also of the open slot, New, a save of the live project into another or a first slot). A carry keeps the pair; a start without a carry reads the firmware's pair once, also when no slot is current.
+Which project is open is one owner, `OpenProject` (`open_project.rs`): the pair of the slot and the live stamp the image belongs to. The setter's hook and the save exit's hook record (slot, live stamp) at their moment; the save entry's hook records the same at the start of a save, which is when the record part is asked; `compare` says what a recorded pair means (nothing, a load also of the open slot, New, a save of the live project into another or a first slot). A carry keeps the pair; a start without a carry reads the firmware's pair once, also when no slot is current.
 
-Five hooks on the stock project paths (`ports/fw/project.toml`): the setter of the current slot, the end of a save, the end of a clear of one
+Six hooks on the stock project paths (`ports/fw/project.toml`): the setter of the current slot, the start and the end of a save, the end of a clear of one
 slot and of many, and the end of a paste. They only record into `HookRecord`. It reads the firmware's slot byte once at a live start, and the firmware's project records
 (`ListingLayout`) with no lock. It writes no firmware state.
 
@@ -70,7 +70,7 @@ src/listing_layout.rs   where the firmware's project listing keeps a slot record
 src/dkp.rs, dkp/        the file format over the record codec, the RAM image and the project scope's get, put and remove
 src/store_name.rs       the file names of the store from the stock project names, and `SLOTS`
 src/bytes_equal.rs      byte slices are equal (a loop, not `memcmp`, on the ColdFire)
-dks/                    the service file: `lib.rs` (the `service!` call), `hooks.rs` and `hooks.s` (the five hooks), `glue/` (`host.rs` the `DkHost` state, `env.rs` and `files.rs` its
+dks/                    the service file: `lib.rs` (the `service!` call), `hooks.rs` and `hooks.s` (the six hooks), `glue/` (`host.rs` the `DkHost` state, `env.rs` and `files.rs` its
                         `Env` and `Files` over the SDK, `scope.rs` the overlay table, `exports.rs`, `sdk_imports.rs`), `gen_exports.rs` (generated: never edit)
 tests/                  `service/` (the service over fakes, by behaviour; `repeat.rs` runs each piece of work twice and cuts it after every step), `contract.rs` (the shared suite through
                         `provider_contract` on every device with a DSP), `state.rs` (start and stop over a `FakeCore`), `carry.rs` (the reload bytes), `file.rs` (the file's entries over

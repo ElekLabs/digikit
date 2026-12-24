@@ -5,7 +5,8 @@
 | `jmp` to its tail (`project_t_*`, `[object.externs]` of module.toml): the displaced instructions of the site, then the rest of the stock code.
 |
 | Pending: +0 slot_val, +4 slot_flag, +8 save_slot, +12 save_flag (longs; a flag is written after its slot and its stamp), +16 clear bitmap and +32 paste bitmap (16 bytes each, byte slot/8, bit slot%8),
-| +48 slot_stamp and +52 save_stamp (longs: the live project's stamp at that moment of the setter and of the save exit; 0 when the project is not there yet).
+| +48 slot_stamp and +52 save_stamp (longs: the live project's stamp at that moment of the setter and of the save exit; 0 when the project is not there yet),
+| +56 start_slot, +60 start_flag and +64 start_stamp (the save entry).
 | Registers (tools/coldfire/liveness.py, strict): every routine saves the registers it uses and the condition codes: strict liveness proves none of them dead (it assumes all live at a return and
 | at a call), and a few instructions cost less than a wrong assumption.
 
@@ -64,6 +65,22 @@ project_hook_slot:
     move.l  %d1,DKRT_PROJECT_PENDING+4
     project_restore
     jmp     project_t_slot
+
+| The entry of the save `int save(Project *, int slot, progress)`: 8(sp) = slot. Only a slot 0 to 127 is recorded, with the live stamp of this moment (a load saves the mirror,
+| slot 0x80, after it has set the new stamp: that save is not the user's). Stock reads the kits from RAM during the save, so this is the moment the parts are asked.
+    .globl project_hook_start
+project_hook_start:
+    project_save
+    move.l  32(%sp),%d1                 | 8 + 24 of the frame
+    cmpi.l  #127,%d1
+    bhi.b   1f
+    move.l  %d1,DKRT_PROJECT_PENDING+56
+    project_stamp
+    move.l  %d0,DKRT_PROJECT_PENDING+64
+    moveq   #1,%d1
+    move.l  %d1,DKRT_PROJECT_PENDING+60
+1:  project_restore
+    jmp     project_t_start
 
 | The save exit, before the rts of the save. D0.b is nonzero when the card write succeeded, D3 = the slot (0x80 on the mirror save). Only a
 | successful save of a slot 0 to 127 is recorded. D0 and D3 are untouched.

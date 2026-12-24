@@ -465,3 +465,87 @@ fn a_load_forgets_a_parked_effect_and_the_kit_hooks_no_longer_give_its_defaults(
     w.cleared_kit(5);
     assert_eq!(w.word(5, 0, 0), 0x7000, "stock's own word stays");
 }
+
+impl World {
+    /// The entry of the stock save of `slot`, and its exit.
+    fn save_starts(&self, slot: u32) {
+        self.seam.rig.borrow_mut().hook_start(slot);
+    }
+
+    fn save_ends(&self, slot: u32) {
+        self.seam.rig.borrow_mut().hook_exit(slot);
+    }
+}
+
+#[test]
+fn one_pass_during_a_save_is_enough_for_the_load_that_follows_it() {
+    let _g = locked();
+    let w = saved_then_turned();
+    w.save_starts(SLOT);
+    w.ui_pass();
+    w.ui_pass();
+    w.save_ends(SLOT);
+    w.stock_loads_the_other();
+    assert_eq!(not_saved(&w), 0);
+    assert_eq!(w.load_it_again(), NEW);
+    w.unload(0);
+}
+
+#[test]
+fn an_edit_during_the_save_is_not_in_the_file_which_has_the_values_of_its_start() {
+    let _g = locked();
+    let w = saved_then_turned();
+    w.save_starts(SLOT);
+    w.settle();
+    w.turn((0x0111, 0x0222));
+    w.save_ends(SLOT);
+    w.settle();
+    assert_eq!(w.load_it_again(), NEW);
+    w.unload(0);
+}
+
+#[test]
+fn a_save_that_fails_writes_nothing_and_leaves_the_live_values() {
+    let _g = locked();
+    let w = saved_then_turned();
+    w.save_starts(SLOT);
+    w.settle();
+    assert_eq!(kept(&w), NEW);
+    // no exit hook: stock's write failed
+    assert_eq!(
+        w.load_it_again(),
+        OLD,
+        "the file is the one of the save before"
+    );
+    w.unload(0);
+}
+
+#[test]
+fn of_two_saves_in_a_row_the_file_has_the_second() {
+    let _g = locked();
+    let w = saved_then_turned();
+    for values in [NEW, (0x0111, 0x0222)] {
+        w.turn(values);
+        w.save_starts(SLOT);
+        w.settle();
+        w.save_ends(SLOT);
+        w.settle();
+    }
+    w.turn(OLD);
+    assert_eq!(w.load_it_again(), (0x0111, 0x0222));
+    w.unload(0);
+}
+
+/// A load saves the mirror (slot 0x80) after it has set the new stamp: noting it would ask the part for the loaded kits.
+#[test]
+fn the_mirror_save_of_a_load_asks_nothing() {
+    let _g = locked();
+    let w = saved_then_turned();
+    w.seam.rig.borrow_mut().live(b"OTHER", LIVE + 1);
+    w.firmware_decode();
+    w.save_starts(0x80);
+    w.seam.rig.borrow_mut().hook_slot(SLOT + 1);
+    w.settle();
+    assert_eq!(w.load_it_again(), OLD);
+    w.unload(0);
+}

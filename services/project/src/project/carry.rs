@@ -18,11 +18,11 @@ use crate::project_work::Pending;
 use dkrt_sdk::logk;
 
 /// The layout of the carried bytes.
-pub const VERSION: u16 = 4;
+pub const VERSION: u16 = 5;
 
 /// The most bytes `export` writes.
 pub const EXPORT_MAX: usize =
-    CurrentProject::EXPORT_MAX + ModuleRestore::EXPORT_MAX + 1 + 6 * 4 + 32;
+    CurrentProject::EXPORT_MAX + ModuleRestore::EXPORT_MAX + 1 + 9 * 4 + 32;
 
 impl<H: Host> ProjectService<H> {
     /// Write the state and the host's hooks' record into `out` (at least `EXPORT_MAX`): the count written.
@@ -41,6 +41,9 @@ impl<H: Host> ProjectService<H> {
         w.bytes(&hooks.paste);
         w.u32(hooks.slot_stamp);
         w.u32(hooks.save_stamp);
+        w.u32(hooks.start_slot);
+        w.u32(hooks.start_flag);
+        w.u32(hooks.start_stamp);
         w.finish()
     }
 
@@ -79,6 +82,9 @@ impl<H: Host> ProjectService<H> {
             paste: r.bytes(16)?.try_into().ok()?,
             slot_stamp: r.u32()?,
             save_stamp: r.u32()?,
+            start_slot: r.u32()?,
+            start_flag: r.u32()?,
+            start_stamp: r.u32()?,
         };
         if !r.is_done() {
             return None;

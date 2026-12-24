@@ -291,7 +291,8 @@ fn two_projects_hold_their_own_bytes_and_a_save_as_takes_them_along() {
             b"\x01one".to_vec()
         ]
     );
-    // save-as into slot 9: the image of slot 4 is adopted, and the file of slot 9 holds its part
+    // save-as into slot 9: stock keeps the live stamp; the image of slot 4 is adopted, and the file of slot 9 holds its part
+    r.live(b"COPY", 1);
     r.hook_save(9);
     r.settle_with(&mut part);
     assert_eq!(dkp::part(&r.stored(9, b"COPY"), TAG), b"\x01one");

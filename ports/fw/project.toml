@@ -177,6 +177,28 @@ users = ["core/services/project"]
 doc = "Records the slot the setter was called with and the live stamp of that moment (the setter is the last write of a load of the card, so the pair is the loaded project's; also a call with the current slot: the setter ignores it, the service decides) and runs the displaced `mvs.b` in the tail. The hook keeps every register and the flags."
 
 [[site]]
+name = "cf.project.site.save_entry"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0x0, len = 8 }
+rule.dn2 = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0x0, len = 8 }
+rule.st = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0x0, len = 8 }
+mark = "D"
+users = ["core/services/project"]
+doc = "DT2 0x40043a30, DN2 0x40040190, Syntakt 0x4001a6e6: the entry of the stock project save `int save(Project *, int slot, progress)` (slot at 8(SP); 0x80 is the live mirror): `lea -0x34(SP),SP; movem.l D2-D4/A2-A6,(SP)` (8 bytes, a plain copy)."
+
+[[hook]]
+name = "cf.project.hook.save_entry"
+site = "cf.project.site.save_entry"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = [] }
+mark = "D"
+context = "task"
+users = ["core/services/project"]
+doc = "A stock save of a slot 0 to 127 starts: it records the slot and the live stamp, so the project service can ask the parts before stock can load another project over the kits."
+
+[[site]]
 name = "cf.project.site.save_exit"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0xee, len = 8 }

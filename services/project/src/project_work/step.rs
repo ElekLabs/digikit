@@ -1,10 +1,12 @@
 //! `ProjectWork::step`: one step of the work in a pass.
-use super::{ProjectWork, Stage};
+use super::{ProjectWork, Stage, Start};
 use crate::current_project::CurrentProject;
+use crate::dkp::Ignore;
 use crate::env::Env;
 use crate::project_work::job::StoreJob;
 use crate::project_work::outcome::Outcome;
 use crate::project_work::queue::Work;
+use crate::project_work::save_fact;
 use crate::project_work::scan::ScanFor;
 use crate::project_work::writer::JobPoll;
 use crate::record_part::RecordPart;
@@ -56,24 +58,36 @@ impl ProjectWork {
         true
     }
 
-    /// A queued save of the live image: the part is asked in the first pass that sees it, not when its turn comes, for stock may load another project while the save waits (a busy
-    /// store, a longer queue) and the kits are then that project's. A project in no slot is bound to the save's slot first. While a load runs the image is not the save's yet.
+    /// A stock save started: the parts are asked for the project whose pair the entry recorded, as soon as the image is that project's (after a load that was recorded before the save
+    /// has run). Stock is writing its own kits from RAM then, so this is before anything can replace them. A project in no slot is bound to the save's slot first, as stock has
+    /// set its slot by then.
     fn ask_for_save<E: Env + ?Sized>(
         &mut self,
         env: &mut E,
         current: &mut CurrentProject,
         part: &mut RecordPart,
     ) {
-        if self.stage == Stage::Listing && self.scan.scan_for() == ScanFor::Load {
-            return;
-        }
-        let Some(fact) = self.queue.save_to_ask(current, env) else {
+        let Start::Seen(start) = self.start else {
             return;
         };
-        current.adopt_unbound(env, &fact);
+        let image = if self.load_pending() {
+            self.image_stamp
+        } else {
+            current.open().known().map_or(0, |pair| pair.stamp())
+        };
+        if start.stamp() != 0 && start.stamp() != image {
+            return;
+        }
+        // a save into the slot whose load failed is skipped (it has no image of that project): nothing to ask
+        if current.failed_load() == Some(start.slot()) {
+            self.start = Start::None;
+            return;
+        }
+        current.adopt_unbound(env, &start);
         if current.is_bound() {
             part.ask_freeze();
-            self.queue.asked();
+            self.asked_stamp = start.stamp();
+            self.start = Start::None;
         }
     }
 
@@ -98,7 +112,7 @@ impl ProjectWork {
         if self.clock.must_wait(env.now_ms()) {
             return;
         }
-        // a save that starts freezes the live image: it waits for the call that `ask_for_save` made due
+        // a save freezes the live image: it waits for the call that `ask_for_save` made due
         if part.freeze_is_due() && self.queue.save_is_next(current, env) {
             return;
         }
@@ -106,6 +120,11 @@ impl ProjectWork {
             return;
         };
         if let Work::Save(fact) = work {
+            // the part's bytes are those of the save that asked: another save's file would hold the values of before it
+            if part.is_registered() && fact.stamp() != 0 && fact.stamp() != self.asked_stamp {
+                save_fact::refuse(env, fact.slot(), Ignore::SaveSkipped, 0);
+                return;
+            }
             self.scan.begin_save(fact);
             self.stage = Stage::Listing;
         } else if let Some((scan_for, slot)) = work.scan() {

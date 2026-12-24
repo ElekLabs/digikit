@@ -22,8 +22,6 @@ pub struct SaveFact {
     stamp: u32,
     record: Option<SlotRecord>,
     since: u32,
-    /// The record part was asked to bring its bytes up to date for this save.
-    asked: bool,
 }
 
 impl SaveFact {
@@ -38,7 +36,6 @@ impl SaveFact {
                 .slot_record(LIVE_MIRROR)
                 .filter(|mirror| stamp == 0 || mirror.stamp == stamp),
             since: env.now_ms(),
-            asked: false,
         }
     }
     /// The live stamp at the exit of the save (0: unknown).
@@ -65,12 +62,6 @@ impl SaveFact {
                 .map(|listed| SlotRecord { stamp, ..listed });
         }
         self
-    }
-    pub fn is_asked(&self) -> bool {
-        self.asked
-    }
-    pub fn set_asked(&mut self) {
-        self.asked = true;
     }
     pub fn since(&self) -> u32 {
         self.since
