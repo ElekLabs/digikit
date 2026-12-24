@@ -94,7 +94,8 @@ int focus_c_run(void)
     CHECK(8, dk_focus_peeked_cell(focus, page_id, p.count) == DK_FOCUS_NONE);
 
     /* RIGHT moves the page, PAGE is the module's */
-    CHECK(9, dk_focus_cells_page(focus, page_id, p.count) == 0);
+    CHECK(9, dk_focus_cells_page(focus, page_id, p.count) == 0 &&
+                 dk_focus_cells_pages(p.count) == 2 && dk_focus_cells_pages(0) == 1);
     dk_focus_route(focus, &right_down, &src, &out);
     CHECK(10, out.handled == 1 && out.action == DK_FOCUS_CELLS_PAGE_CHANGED);
     CHECK(11, dk_focus_cells_page(focus, page_id, p.count) == 1);

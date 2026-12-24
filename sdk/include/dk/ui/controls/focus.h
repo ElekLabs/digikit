@@ -209,6 +209,9 @@ int32_t dk_focus_peeked_cell(dk_focus *focus, dk_component component, uint32_t c
 /** The page of cells a cells component shows (0 for the first), for the `count` cells there are now (pulled back when the cells shrank, even with no event since). Call it in `draw`. */
 uint32_t dk_focus_cells_page(dk_focus *focus, dk_component component, uint32_t count);
 
+/** The pages `count` cells make, at least 1: what `dk_page_dots_draw` takes beside `dk_focus_cells_page`. */
+uint32_t dk_focus_cells_pages(uint32_t count);
+
 /**
  * Draws the list that a focus serves (`dk_focus_add_list`) in `c`. The cursor is the focus's: the draw reads it, so the module sets no `cursor`. The draw tells the focus how many rows the box holds, and
  * a FUNC move steps by that number. Call it in `draw`. An import of the system package.
