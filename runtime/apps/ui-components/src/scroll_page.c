@@ -5,7 +5,8 @@
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/layout/list_area.h>
 
-enum { PAGE_PITCH = 8, PAGE_ROW_MAX = 63 };
+/* a row is drawn through a sub canvas, which draws at most DK_SUB_TEXT_MAX characters (the NUL not counted): a longer row would lose its end */
+enum { PAGE_PITCH = 8, PAGE_ROW_MAX = DK_SUB_TEXT_MAX };
 
 /* The next row of the line `text` from `*pos`: its length. A line breaks at the last space or after the last '/' that fits, else where the text stops fitting (at least one character per row). `*pos` moves
    to the start of the next row: past the spaces of the break; it is the length of the line when the line is done. */
@@ -14,12 +15,14 @@ static uint32_t page_row(const dk_canvas *c, const char *text, uint32_t *pos, in
     uint32_t start = *pos, len = 0, cut, brk = 0;
     int32_t used = 0;
     char one[2] = {0, 0};
+    /* a width is the glyphs plus the font's spacing between neighbours, so a row summed character by character adds that spacing itself */
+    const int32_t gap = c->text_width(c, "..") - 2 * c->text_width(c, ".");
     while (text[start + len] && len < PAGE_ROW_MAX) {
         int32_t w;
         if (len > 0 && (text[start + len] == ' ' || text[start + len - 1] == '/'))
             brk = len;
         one[0] = text[start + len];
-        w = c->text_width(c, one);
+        w = c->text_width(c, one) + (len > 0 ? gap : 0);
         if (used + w > room && len > 0)
             break;
         used += w;
