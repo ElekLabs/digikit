@@ -2,6 +2,13 @@ import { buildCHarness } from '@digi/test-support/c-harness';
 import { it } from 'vitest';
 import { small } from '../design/sets/digikit/fonts/metrics.mjs';
 
+/** What the wrap test reads of a font of metrics.mjs: a width digit per character and the pixels between neighbours. */
+interface FontWidths {
+  widths: string;
+  spacing: number;
+}
+const smallFont = small as FontWidths;
+
 // the C of the components that the system package serves to modules (runtime/apps/ui-components): the host tests compile the same files as the device
 const paramComponents = ['sub_canvas', 'param_row', 'param_page'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
 const subCanvas = 'runtime/apps/ui-components/src/sub_canvas.c';
@@ -59,7 +66,7 @@ it('wraps a text page so that its rows give back every character, measured with 
   buildCHarness({
     sources: ['sdk/tests/ui/scroll_page_wrap.c', ...listComponents, `${dir}/scroll_page.c`],
     includes: ['sdk/include', dir],
-    defines: [`SMALL_WIDTHS="${small.widths}"`, `SMALL_SPACING=${small.spacing}`],
+    defines: [`SMALL_WIDTHS="${smallFont.widths}"`, `SMALL_SPACING=${smallFont.spacing}`],
   }).run({ timeoutMs: 10_000 });
 }, 40_000);
 
