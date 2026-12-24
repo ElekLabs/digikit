@@ -1,56 +1,57 @@
-/* <dk/platform/table.h>: the descriptor of a platform table (docs/plans/extensibility.md, section 3.3). Hand-written; the layout is the runtime's (`dkrt-tables`, `TableDesc::parse`).
-
-   A platform module declares each table it has with `[[table]]` in its module.toml; `patchkit apply` writes one `dk_table_desc` per table, the columns behind it and the
-   zeroed row-state reserve (`capacity * 12` bytes) into the image, and lists the descriptors in the info entry `tables` (the words: the count, then the address of each descriptor).
-   The runtime binds every descriptor at boot. All numbers are big endian, as flashed. A platform module does not write descriptors by hand. */
+/**
+ * @file dk/platform/table.h
+ *
+ * A table descriptor tells the runtime where the rows of a platform table are in the firmware.
+ *
+ * A platform module declares its tables with `[[table]]` in its module.toml. `patchkit apply` then writes the descriptors into the image, and the runtime reads them at boot. A module does not write a descriptor by hand.
+ * All numbers are big-endian. */
 #ifndef DK_PLATFORM_TABLE_H
 #define DK_PLATFORM_TABLE_H
+/* For maintainers: docs/plans/extensibility.md section 3.3; the layout is the runtime's (`dkrt-tables`, `TableDesc::parse`). patchkit writes one `dk_table_desc` per table, its columns and the zeroed row-state reserve
+   (`capacity * 12` bytes), and lists the descriptors in the info entry `tables` (words: the count, then each address). */
 #include <stdint.h>
 
-#define DK_TABLE_MAGIC 0x444b5054u /* 'DKPT' */
+#define DK_TABLE_MAGIC 0x444b5054u /**< 'DKPT' */
 
-/* The tasks that read the rows while the UI task writes them (the `CTX_*` classes of the hook contexts). */
+/** The tasks that read the rows while the UI task writes them. */
 enum {
     DK_READ_TASK =
-        1, /* a task below the UI task: a preempted read may hold a row pointer into a service, so a service's rows wait the grace */
-    DK_READ_UI = 2,       /* the UI task: the writer runs in it, so no read is in progress */
-    DK_READ_ABOVE_UI = 4, /* a task above the UI task: the row is written with interrupts masked */
-    DK_READ_IRQ = 8       /* an interrupt handler: the same */
+        1, /**< a task below the UI task: an interrupted read can still hold a row of a service, so those rows are freed later */
+    DK_READ_UI = 2,       /**< the UI task: the writer runs in it, so no read is in progress */
+    DK_READ_ABOVE_UI = 4, /**< a task above the UI task: a row is written with interrupts off */
+    DK_READ_IRQ = 8       /**< an interrupt handler: a row is written with interrupts off */
 };
 
-enum { DK_TABLE_SHARED = 1 }; /* several services claim rows of the table */
+enum { DK_TABLE_SHARED = 1 }; /**< more than one service uses rows of the table */
 
-/* One column: a firmware array indexed by the firmware's number of the row. */
+/** One column: a firmware array with one value for each row. */
 typedef struct dk_table_column {
     void *
-        base; /* the address of row 0 of the table (the row of number `first`); 0: the column has no memory of its own (the table's fill and vacate functions write it) */
-    uint16_t stride; /* bytes of one row in the column */
+        base; /**< the address of row 0, or 0 when the column has no memory and the `fill` and `vacate` functions write it */
+    uint16_t stride; /**< the bytes of one row */
     uint16_t
-        vacant_row; /* rows from row 0 to the row of the array that holds the vacant value (the gap, template or fallback row of the image), as a signed halfword:
-                            below the table it is negative. 0x8000: no such row, the vacant value is `vacant_word` repeated through the column's bytes */
-    uint32_t vacant_word; /* the vacant value, when `vacant_row` is 0x8000 */
+        vacant_row; /**< the signed distance in rows from row 0 to the row that holds the value of an empty row (negative: before the table); 0x8000: there is no such row, and `vacant_word` is repeated */
+    uint32_t vacant_word; /**< the value of an empty row, when `vacant_row` is 0x8000 */
 } dk_table_column;        /* 12 bytes */
 
 typedef struct dk_table_desc {
-    uint32_t magic; /* DK_TABLE_MAGIC */
-    uint32_t
-        name; /* the hash of the table's name, e.g. "key_subscribers" (`dkheader::keys::name_hash`) */
-    uint16_t capacity; /* rows: the device's `[limits]` value, which patchkit writes */
-    uint16_t first;    /* the firmware's number of row 0 */
-    uint8_t readers;   /* DK_READ_* */
+    uint32_t magic;    /**< DK_TABLE_MAGIC */
+    uint32_t name;     /**< the hash of the name of the table, for example "key_subscribers" */
+    uint16_t capacity; /**< the number of rows, from the device's limits */
+    uint16_t first;    /**< the firmware's number of row 0 */
+    uint8_t readers;   /**< DK_READ_* bits */
     uint8_t
-        ncolumns; /* a fill writes the content and publishes last (the columns backwards: the first column is the one the firmware reads to find the row); a vacate
-                          unpublishes first and then clears (the columns forwards) */
-    uint8_t flags; /* DK_TABLE_SHARED */
+        ncolumns; /**< the number of columns. The first column is the one that the firmware reads to find a row: a fill writes it last and a vacate clears it first */
+    uint8_t flags; /**< DK_TABLE_SHARED or 0 */
     uint8_t
-        grace; /* UI passes between a service's `remove_owner` and the free of its rows; 0 with no task reader */
+        grace; /**< the number of UI passes before the rows of a removed service are freed; 0 when no task reads them */
     int32_t (*fill)(
         uint32_t number,
         const void *
-            bytes); /* 0: the runtime copies the columns. Else one call writes the whole row: 0 or a negative status */
-    void (*vacate)(uint32_t number); /* 0: the runtime copies the vacant values */
-    const dk_table_column *columns;  /* `ncolumns` columns */
-    void *state; /* capacity * 12 bytes of zeroed RAM for the row states, reserved by patchkit */
+            bytes); /**< 0: the runtime copies the columns; else this call writes the whole row and returns 0 or a negative error */
+    void (*vacate)(uint32_t number); /**< 0: the runtime copies the empty values */
+    const dk_table_column *columns;  /**< `ncolumns` columns */
+    void *state; /**< capacity * 12 bytes of zeroed RAM for the state of the rows */
 } dk_table_desc; /* 32 bytes, then 12 for each column */
 
 #endif

@@ -1,12 +1,15 @@
-/* <dk/platform/files.h>: The file functions list the folders of the digikit store and of the samples, and write and delete files.
-
-   Use them to let the user browse files, or to save a file from your module. Call `dk_files_open` in `init`, then give the `dk_files` handle to each `dk_files_*` call (<dk/runtime/gen/imports.h>).
-   There are two roots. `DK_FILES_STORE` is the digikit store. `DK_FILES_SAMPLES` holds the samples: the `samples/` folder of the store on the Digitone II, and the +Drive on the Digitakt II.
-
-   To list a folder, call `dk_files_list`, then call `dk_files_poll` for one entry at a time. These calls run in the UI task and do not wait for the card.
-   To write a file, call `dk_files_create`, `dk_files_write` and `dk_files_close` in an I/O step (`dk_io_post`). The new file is in the store only after `dk_files_close` returns 0.
-
-   Limits: there is one write session at a time, for all modules and for file uploads from the computer. There are at most two folder listings at a time, for all modules. */
+/**
+ * @file dk/platform/files.h
+ *
+ * The file functions list the folders of the digikit store and of the samples, and write and delete files.
+ *
+ * Use them to let the user browse files, or to save a file from your module. Call `dk_files_open` in `init`, then give the `dk_files` handle to each `dk_files_*` call (<dk/runtime/gen/imports.h>).
+ * There are two roots. `DK_FILES_STORE` is the digikit store. `DK_FILES_SAMPLES` holds the samples: the `samples/` folder of the store on the Digitone II, and the +Drive on the Digitakt II.
+ *
+ * To list a folder, call `dk_files_list`, then call `dk_files_poll` for one entry at a time. These calls run in the UI task and do not wait for the card.
+ * To write a file, call `dk_files_create`, `dk_files_write` and `dk_files_close` in an I/O step (`dk_io_post`). The new file is in the store only after `dk_files_close` returns 0.
+ *
+ * Limits: there is one write session at a time, for all modules and for file uploads from the computer. There are at most two folder listings at a time, for all modules. */
 #ifndef DK_FILES_H
 #define DK_FILES_H
 #include <dk/core/module.h>
@@ -45,10 +48,10 @@ _Static_assert(__builtin_offsetof(dk_file_entry, path) == 48, "dk_file_entry pat
 /* The write calls ignore the handle today: the runtime takes the owner from the I/O job. Listing ticket numbers that run out give -13 until a restart. */
 #include <dk/core/status.h>
 
-#define DK_FILE_REPLACE 1u /* dk_files_create flag: replace an existing file atomically */
-/* dk_files_create flag: check the file at dk_files_close, name it in the store later (see "Deferred files") */
+#define DK_FILE_REPLACE 1u /**< dk_files_create flag: replace an existing file atomically */
+/** dk_files_create flag: check the file at dk_files_close, name it in the store later (see "Deferred files") */
 #define DK_FILE_DEFER 2u
-/* pending files at most; with 16 MiB of pending data, the limit that makes dk_files_close commit them all */
+/** pending files at most; with 16 MiB of pending data, the limit that makes dk_files_close commit them all */
 #define DK_FILE_PENDING_MAX 16u
 #define DK_FILE_E_BUSY DK_E_BUSY
 #define DK_FILE_E_EXISTS DK_E_EXISTS

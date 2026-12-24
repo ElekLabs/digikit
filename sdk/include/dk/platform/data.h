@@ -1,19 +1,25 @@
-/* <dk/platform/data.h>: the files a module owns. A module's own files live under `data/<module id>/`, not next to the `.dkm`: the `modules/` list is
-   capped at 32 entries. A module reads them with `dk_files_read` in `init`, or lists them with the `dk_files_*` calls (<dk/platform/files.h>, root
-   DK_FILES_STORE). For now only the host writes them.
-
-   Rules of dk_files_read here: one call at a time, and in `init` only (the read uses the runtime's staging buffer). The buffer you give it is
-   yours: allocate it with dk_alloc and keep it until you no longer need the file.
-   Errors: E_NOT_FOUND (missing file or a folder), E_SEL_PATH (empty path), E_TOO_BIG (path over 159 bytes, or the file is larger than the buffer). */
+/**
+ * @file dk/platform/data.h
+ *
+ * The data folder `data/<module id>/` in the digikit store holds the files of your module.
+ *
+ * Use `dk_data_path` to make the path of a file. Read the file with `dk_files_read`, or list the folder with `dk_files_list` and the root DK_FILES_STORE (<dk/platform/files.h>).
+ * For `dk_files_read`, you give the buffer. Get it from `dk_alloc` and keep it as long as you need the data.
+ *
+ * Limits: the path has at most 159 bytes. */
 #ifndef DK_DATA_H
 #define DK_DATA_H
+/* For maintainers: the folder is not next to the .dkm because the modules/ list is capped at 32 entries. For now only the host writes the files. dk_files_read reads through the runtime's staging buffer. */
 #include <dk/core/module.h>
 
-#define DK_DATA_E_PATH                                                                             \
-    (-1) /* dk_data_path: the path does not fit, or `name` is empty or breaks the rules */
+#define DK_DATA_E_PATH (-1) /**< the error of `dk_data_path` */
 
-/* Writes "data/<module_id>/<name>" into `out` (`cap` bytes, NUL included) and returns its length, or DK_DATA_E_PATH when it does not fit, or
-   when `name` is empty, holds '/' or holds "..". */
+/** Writes "data/<module_id>/<name>" into `out`.
+    @param out receives the path, ended by NUL
+    @param cap the size of `out` in bytes, the NUL included
+    @param module_id the id of your module
+    @param name the file name; not empty, without "/" and ".."
+    @return the length of the path, or DK_DATA_E_PATH when an argument is NULL, the name is not allowed or the path does not fit */
 static inline int32_t dk_data_path(char *out, uint32_t cap, const char *module_id, const char *name)
 {
     static const char prefix[] = "data/";
