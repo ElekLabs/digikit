@@ -103,7 +103,20 @@ impl WorkQueue {
     ) {
         let load =
             change.and_then(|(change, before)| Self::load_of(change).map(|slot| (slot, before)));
-        if let (Some((slot, before)), Some(fact)) = (load, records.saved) {
+        // a save whose stamp is neither the pair's before nor the one recorded since is of a project that was loaded and left between two passes: its image was never here
+        let mut saved = records.saved;
+        if let (Some((change, Some(before))), Some(fact)) = (change, saved) {
+            let now = records.slot_set.map_or(before.stamp(), |pair| pair.stamp());
+            if change != Change::Nothing
+                && fact.stamp() != 0
+                && fact.stamp() != before.stamp()
+                && fact.stamp() != now
+            {
+                save_fact::refuse(env, fact.slot(), Ignore::SaveNoRecord, 0);
+                saved = None;
+            }
+        }
+        if let (Some((slot, before)), Some(fact)) = (load, saved) {
             // the stamp alone says it: a project in no slot that is saved and left in one pass is the old one too
             let of_old =
                 before.is_some_and(|before| fact.stamp() != 0 && before.stamp() == fact.stamp());
@@ -116,7 +129,7 @@ impl WorkQueue {
             }
         } else if let Some((slot, _)) = load {
             self.push(Event::Load(slot), env);
-        } else if let Some(fact) = records.saved {
+        } else if let Some(fact) = saved {
             self.push(Event::Save(fact), env);
         }
         let cleared = SlotSet::of_bits(records.cleared);

@@ -265,3 +265,45 @@ fn a_clear_of_ten_slots_on_a_free_card_behind_a_queued_save_loses_nothing() {
     free_the_store(&mut r);
     assert_ten_cleared_and_song_saved(&r);
 }
+
+#[test]
+fn a_full_queue_keeps_the_load_that_a_save_behind_it_belongs_to() {
+    let mut r = song_edited_with_the_queue_held();
+    another_save_holds_the_queue(&mut r);
+    // the other project is loaded and saved, then events that do not merge fill the queue past its end
+    r.live(b"OTHER", L_OTHER);
+    r.hook_slot(OTHER);
+    r.pass();
+    r.hook_save(OTHER);
+    r.pass();
+    for at in 0..5 {
+        if at % 2 == 0 {
+            r.hook_clear(60 + at);
+        } else {
+            r.hook_save(30 + at);
+        }
+        r.pass();
+    }
+    free_the_store(&mut r);
+    assert_eq!(value_of(&r, &path(OTHER, b"OTHER")), b"other");
+}
+
+#[test]
+fn a_save_of_a_project_that_was_loaded_and_left_between_two_passes_writes_nothing() {
+    let mut r = song_edited_with_the_queue_held();
+    r.f().busy = false;
+    r.settle();
+    let before = r.f().store[&path(OTHER, b"OTHER")].clone();
+    r.f().toasts.clear();
+    // load OTHER, save it, load a third project, all before a pass; the live mirror still shows OTHER
+    r.live(b"OTHER", L_OTHER);
+    r.hook_save(OTHER);
+    r.rec(30, b"THIRD", 0x55);
+    r.live(b"THIRD", 0x55);
+    r.hook_slot(30);
+    r.live(b"OTHER", L_OTHER);
+    r.settle();
+    assert_eq!(r.f().store[&path(OTHER, b"OTHER")], before);
+    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED]);
+    assert_eq!(r.p.slot(), 30);
+}

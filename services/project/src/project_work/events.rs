@@ -59,8 +59,11 @@ impl Event {
 /// (a dropped save also shows the toast).
 pub const EVENTS_MAX: usize = 6;
 
-/// The events in the order they arrived (a clear or a paste is work like a save, and keeps its place among them): a save goes before a load that came after it, so the image it freezes is that of the project that was current at the save. When it is full the
-/// oldest event is dropped and given back, so that the caller says so.
+/// A full queue never drops a load: a save queued behind one is of the project it loads, and without it would take the image before it. Two loads in a row are one, so there is
+/// always another event to drop.
+///
+/// The events in the order they arrived (a clear or a paste is work like a save, and keeps its place among them): a save goes before a load that came after it, so the image it freezes is that of the project that was current at the save. When it is full an
+/// event is dropped and given back, so that the caller says so.
 pub struct Events {
     items: [Event; EVENTS_MAX],
     len: usize,
@@ -102,14 +105,22 @@ impl Events {
         slot
     }
     pub fn pop_front(&mut self) {
-        let mut at = 1;
-        while at < self.len {
-            self.items[at - 1] = self.items[at];
-            at += 1;
+        if self.len > 0 {
+            self.remove(0);
         }
-        self.len = self.len.saturating_sub(1);
     }
-    /// An event that just happened: after all the others, or in place of the last when that is replaced by it. When the queue is full the oldest event is dropped and returned.
+    /// Take the entry at `at` (below `len`) out; those behind it move up.
+    fn remove(&mut self, at: usize) -> Event {
+        let event = self.items[at];
+        let mut next = at + 1;
+        while next < self.len {
+            self.items[next - 1] = self.items[next];
+            next += 1;
+        }
+        self.len -= 1;
+        event
+    }
+    /// An event that just happened: after all the others, or in place of the last when that is replaced by it. When the queue is full the oldest event that is no load is dropped and returned.
     pub fn push_back(&mut self, event: Event) -> Option<Event> {
         if self.len > 0 && self.items[self.len - 1].absorb(&event) {
             return None;
@@ -120,14 +131,17 @@ impl Events {
         }
         let mut dropped = None;
         if self.len == EVENTS_MAX {
-            dropped = self.front();
-            self.pop_front();
+            let mut at = 0;
+            while at + 1 < self.len && matches!(self.items[at], Event::Load(_)) {
+                at += 1;
+            }
+            dropped = Some(self.remove(at));
         }
         self.items[self.len] = event;
         self.len += 1;
         dropped
     }
-    /// An event that was started and put back: first again, unless a newer one that replaces it is first already. When the queue is full the newest event is dropped and returned.
+    /// An event that was started and put back: first again, unless a newer one that replaces it is first already. When the queue is full the newest event that is no load is dropped and returned.
     pub fn push_front(&mut self, event: Event) -> Option<Event> {
         if self.len > 0 && self.items[0].absorb(&event) {
             return None;
@@ -137,8 +151,11 @@ impl Events {
         }
         let mut dropped = None;
         if self.len == EVENTS_MAX {
-            self.len -= 1;
-            dropped = Some(self.items[self.len]);
+            let mut at = self.len - 1;
+            while at > 0 && matches!(self.items[at], Event::Load(_)) {
+                at -= 1;
+            }
+            dropped = Some(self.remove(at));
         }
         let mut at = self.len;
         while at > 0 {
@@ -150,3 +167,6 @@ impl Events {
         dropped
     }
 }
+
+#[cfg(test)]
+mod tests;
