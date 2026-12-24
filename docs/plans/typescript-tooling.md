@@ -1,6 +1,6 @@
 # Dev tooling in TypeScript
 
-Status: the decision and the scope are agreed (Em, 2026-12-23); step 1a is next. Not started. Owner: unassigned.
+Status: the decision and the scope are agreed (Em, 2026-12-23); step 1a1 (`wb store`) is in review. Owner: unassigned.
 
 Em's rule: all dev tooling is TypeScript (or Rust where a crate already owns the concern). Python stays only for reverse
 engineering (RE) and firmware analysis: `tools/coldfire`, `tools/sharc_dev`, `fw.py` and the analysis tools next to them.
@@ -103,7 +103,7 @@ Each PR deletes what it replaces and runs `mise run test:changed` (and `mise run
 
 ### Step 1a: device CLIs (about 4 days, three PRs)
 
-1. **`dk:store` to `wb store`.** Design below. 1 day.
+1. **`dk:store` to `wb store`.** Design below. In review.
 2. **`dk:log` to `wb log`.** `follow`, `peek ADDR LEN`, `crash`, `level`, `info` over `runtime-log.ts` and `log-names.ts`;
    `dklog_kinds.py` (generated) goes once nothing uses it (see the catch below). Proof: the same saved crash capture decoded by both gives the same text; one device
    `follow`. 1.5 days.
@@ -131,7 +131,7 @@ they do not import. Em decides before 1a3 (open questions). Steps 1a1 and 1a2 do
 
 For Em to OK before code.
 
-- **Owners.** The store protocol stays on `DkClient` (`packages/dk-session/src/dkupload-core.ts`). The commands move to a new
+- **Owners.** The store protocol stays on `DkSession` (`packages/dk-session/src/dkupload-core.ts`). The commands move to a new
   `tools/devtools/wb_store.mjs`, beside `wb_transfer.mjs`. `wb.mjs` keeps one dispatch line, as for `transferCommand`
   (`wb.mjs:1015`).
 - **Before.** `wb.mjs:1017-1042` holds `store ls|put|rm`. `dk:store` (mise-tasks.toml:649) runs `tools/device/dkupload.py`.
@@ -149,6 +149,7 @@ For Em to OK before code.
   first. `remote` is documented (docs/PATCHING.md:319), and the client already has its calls (`:2033-2060`).
 - **Linux.** Uploads need `--chunk 8192` there today (docs/DEVELOPMENT.md). If the ALSA question below is still open, this PR
   keeps the Python command for Linux in the docs.
+- **Memory.** `put` reads the whole file, where the Python streamed it. A very large file can fail before the device is opened.
 - **Deleted in this PR.** The inline commands in `wb.mjs` and the Python command of the `dk:store` task. The docs that call
   `tools.device.dkupload` for these commands (docs/PATCHING.md) change to `dk:store`.
 - **Proof.** On the emulator, `info`, `ls` and `modules` from both tools on the same card show the same fields; the comparison goes in

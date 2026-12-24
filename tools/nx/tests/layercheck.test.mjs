@@ -649,6 +649,7 @@ describe('objects', () => {
   it('reads the undefined symbols of a built object and lets declared imports through', () => {
     const root = tree({
       'sdk/decl/imports/runtime.toml': '[[import]]\nname = "dk_known"\n',
+      'sdk/decl/imports/order.toml': 'order = ["dk_known"]\n',
       'modules/fx/a/b/module.toml': manifest('a/b', '[[object]]\npath = "build/o.dko.json"\n'),
       'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({
         symbols: [sym('dk_known'), sym('dkrt_x'), sym('cf.anchor'), sym('mystery'), sym('defined', '.text')],
@@ -663,9 +664,34 @@ describe('objects', () => {
   });
 });
 
+describe('objects: a copy of a function the system package serves', () => {
+  const tree1 = (symbols) =>
+    tree({
+      'sdk/decl/imports/order.toml': 'order = ["dk_text_len", "dk_other"]\n',
+      'sdk/decl/imports/runtime.toml':
+        '[[import]]\nname = "dk_text_len"\nservice = "runtime"\n[[import]]\nname = "dk_other"\nservice = "fx"\n',
+      'modules/fx/a/b/module.toml': manifest('a/b', '[[object]]\npath = "build/o.dko.json"\n'),
+      'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({ symbols }),
+    });
+  it('flags a content module that defines a function of the package', () => {
+    const root = tree1([{ name: 'dk_text_len', section: '.text' }]);
+    expect(checkObjects(root, loadModules(root)).map((v) => v.text)).toEqual([
+      expect.stringContaining('the object of a/b defines dk_text_len, which the system package serves as an import'),
+    ]);
+  });
+  it('passes a module that calls the import, and one that defines a function of another service', () => {
+    const root = tree1([
+      { name: 'dk_text_len', section: null },
+      { name: 'dk_other', section: '.text' },
+    ]);
+    expect(checkObjects(root, loadModules(root))).toEqual([]);
+  });
+});
+
 describe('objects of a service', () => {
   it('lets a service module call the core tables sdk/decl/services.toml declares', () => {
     const root = tree({
+      'sdk/decl/imports/order.toml': 'order = []\n',
       'sdk/decl/services.toml': '[[core_table]]\nname = "dkc_table_add"\nargs = ""\n',
       'modules/fx/a/b/module.toml': manifest('a/b', 'role = "service"\n[[object]]\npath = "build/o.dko.json"\n'),
       'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({

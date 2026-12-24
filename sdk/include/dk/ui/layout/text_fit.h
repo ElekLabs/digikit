@@ -15,8 +15,8 @@
  * @param max_chars the most characters of `text` to take
  * @return the characters in `out` after the append
  */
-static inline uint32_t dk_text_append(char *out, uint32_t n, uint32_t cap, const char *text,
-                                      uint32_t max_chars)
+static inline uint32_t dk_text_fit_append(char *out, uint32_t n, uint32_t cap, const char *text,
+                                          uint32_t max_chars)
 {
     for (const char *p = text; p && *p && max_chars && n < cap; p++, max_chars--)
         out[n++] = *p;
