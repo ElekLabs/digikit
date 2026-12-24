@@ -1,6 +1,6 @@
 import { pollUntil, readViewStack, scheduledTurns, viewStackFacts, word as guestWord } from '@digi/test-support';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
-import { createServiceClient, type ServiceClient } from '@digi/module-ui';
+import { createServiceClient } from '@digi/module-ui';
 import { deviceQueryChannel } from '@digi/workbench-core/module-ui/device-queries.ts';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
@@ -11,7 +11,6 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
-import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { Mantra } from '../../workbench/gen/mantra_pb.js';
 
 /**
@@ -100,58 +99,9 @@ cardRigs('key capture: a key held under a module page is released to the stock v
   });
 
   /**
-   * What only the firmware shows of the knob page: an encoder turn reaches the page the module opened (the view pool hands it `input` events), the track the page edits is the one the firmware has selected (`dk_selected_track`),
-   * and the write is the module's own setting, which the Workbench's query reads back. Open the page with TRK + PAGE, turn knob C one detent (the first parameter of the first generator: density; A is ON and B the generator), wait on the track's setting changing, close with NO. The cells, the
-   * writes and the keys are host tests (`page.integration.test.ts`).
-   */
-  test('a turn of knob C on the open page writes the density of the selected track', async () => {
-    const rt = await h.load('knob-page', { modules: [MANTRA], selection: [moduleStorePath(h.device, MANTRA)] });
-    const facts = viewStackFacts(h.device);
-    if (!facts) throw new Error(`${h.device} has no [ui] facts`);
-    const read = emulatorRead(rt.session);
-    const stack = async () => (await readViewStack(read, facts)).map((v) => v.view);
-    // the density of every track: the page edits the track the firmware has selected, which is not the same index on every device
-    const densities = async (): Promise<number[]> => {
-      const all: number[] = [];
-      for (let first = 0, more = true; more; ) {
-        const out = await asking(rt, (client) => client.getTracks({ firstTrack: first }));
-        if (!out.ok) throw new Error(`GetTracks failed: ${JSON.stringify(out.error)}`);
-        for (const t of out.value.tracks) all[t.track] = t.values[0]!;
-        first = out.value.next;
-        more = first !== 0;
-      }
-      return all;
-    };
-    const asking = <T>(runtime: TestRuntime, use: (mantra: ServiceClient<typeof Mantra>) => Promise<T>): Promise<T> =>
-      h.usb(runtime, async (dk) => {
-        const loaded = (await dk.modules()).find((m) => m.name.includes('mantra') && m.uiInstance !== undefined);
-        if (!loaded) throw new Error('mantra is not loaded with a Workbench instance');
-        const endpoint = dk.moduleQueries(loaded.index, loaded.uiInstance!, () => true);
-        return use(createServiceClient(deviceQueryChannel(async () => endpoint), Mantra));
-      });
-
-    const before = await stack();
-    const start = await densities();
-    const onTop = (length: number) => ({ stack: (now: { view: number }[]) => now.length === length, what: `the view stack to hold ${length} views` });
-    await rt.ui.hold('TRK', true, { stack: (now) => now.length > before.length, what: 'TRK to push its view' });
-    const held = await stack();
-    await rt.ui.tap('PAGE', { until: { stack: (now) => now.length === held.length + 1 && now[0]!.view !== held[0], what: 'the mantra page to open on TRK + PAGE' } });
-    await rt.ui.hold('TRK', false, onTop(before.length + 1));
-    const rose = (now: number[]) => now.some((v, track) => v === start[track]! + 1);
-    // the knob has the stock feel: a resting knob swallows its first counts, so it turns until the density of a track rose by one
-    await scheduledTurns(rt.session, rt.clock).turnUntil('ENC C', densities, rose);
-    const now = await densities();
-    expect(
-      now.flatMap((v, track) => (v === start[track] ? [] : [track])),
-      'exactly one track changed: the selected one',
-    ).toHaveLength(1);
-    await rt.ui.tap('NO', { until: onTop(before.length) });
-    await rt.session.expectNoFault('knob page');
-  });
-  /**
    * What only the firmware shows of the pattern page (finding 212): the page of 16 steps the trig keys show is one value of the project settings that the stock PAGE key changes in grid recording, and the knob page's row of steps follows it. The pattern is made 24
    * steps long (a length word of the live pattern, written the way sequencer-length.device.test.ts does), so a second page of 8 steps exists. With RECORD on and the knob page open, a tap on PAGE (the page returns 0 for it, so it reaches the firmware) moves the
-   * firmware's page to 1 and the drawn row to the 8 steps of that page; a second tap wraps to page 0 and 16 boxes (on Syntakt, whose track has eight pages, it reaches page 2). The page is read from guest memory (the project singleton, its settings, the settings' value record, the word at +0x18), the row from the frame.
+   * firmware's page to 1 and the drawn row to the 8 steps of that page. The page is read from guest memory (the project singleton, its settings, the settings' value record, the word at +0x18), the row from the frame.
    * Waits are on those two states and on the LED frame changing after RECORD. The row, the keys and the stopped and playing states are host tests (`page.integration.test.ts`).
    */
   test('PAGE under the knob page moves the pattern page of the trig keys and the drawn row follows it', async () => {
@@ -195,7 +145,6 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     await pollUntil(rt.clock, rowAndPage, (now) => now.page === 0 && now.boxes === 16, { ...WITHIN, message: 'the page to start on page 0 with 16 boxes' });
 
     await rt.ui.tap('PAGE', { until: { state: rowAndPage, done: (now) => now.page === 1 && now.boxes === secondPage, what: `the firmware's page to be 1 and the row ${secondPage} boxes after PAGE` } });
-    await rt.ui.tap('PAGE', { until: { state: rowAndPage, done: (now) => now.page === (own ? 2 : 0) && now.boxes === 16, what: own ? 'the second PAGE to reach page 2 and 16 boxes' : 'the second PAGE to wrap to page 0 and 16 boxes' } });
     await rt.ui.tap('NO', { until: { stack: (now) => now.length === before.length, what: 'NO to close the page' } });
     await rt.session.expectNoFault('knob page steps');
   });

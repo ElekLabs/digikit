@@ -24,18 +24,16 @@ import { stackChanged } from '@digi/regression/runtime/ui.ts';
  * - after the reload the page opens again;
  * - the page (a stock menu) opens over the MODULES view (ours) and NO gives that view back: only the firmware's view stack shows it.
  *
- * The hold of an open settings page of a module that only adds rows (`dkrt_menu_release`): `digikit/debug`'s page only adds rows (`dk_ui_menu_add_toggle`, `dk_ui_menu_add_text`). While its
- * page is open the DIGIKIT menu holds the module (`dkrt_menu_built`), so a reload is refused; after the page is left the hold is given back and the reload goes through. The logic is unit
- * tested (`menu.rs` `an_open_settings_page_holds_its_module_and_leaving_it_gives_the_hold_back`, `spans_tests.rs` `an_open_page_holds_the_module_and_the_release_lets_it_go`); the device step
- * shows the real DIGIKIT menu taking and giving back the hold.
+ * The hold of an open settings page (`dkrt_menu_release`): while the page is open the DIGIKIT menu holds the module (`dkrt_menu_built`), so a reload is refused; after the page is left the hold is given
+ * back and the reload goes through. The logic, also for a page that only adds rows, is unit tested (`menu.rs` `an_open_settings_page_holds_its_module_and_leaving_it_gives_the_hold_back`,
+ * `spans_tests.rs` `an_open_page_holds_the_module_and_the_release_lets_it_go`); the device step shows the real DIGIKIT menu taking and giving back the hold.
  *
  * Key path (dk:dev screenshots): `openDigikitMenu` (SETTINGS, eight rows down is DIGIKIT), three rows down is MODULES; the MODULES view lists DEBUG then ENTRY-DEMO; RIGHT opens the row's side
  * panel (UNLOAD or LOAD, SETTINGS..., INFO); one row down is SETTINGS...
  */
 const MENU_ID = 'test/entry-demo';
 const E_RELOAD_MENUS = loadCode('E_RELOAD_MENUS');
-/** The rows of MODULES with `digikit/debug` and `test/entry-demo` selected. */
-const DEBUG_ROW = 0;
+/** The row of `test/entry-demo` in MODULES: `digikit/debug`, selected too, is the row above it. */
 const MENU_ROW = 1;
 
 const tapOf = (rt: TestRuntime) => (key: string) => rt.ui.tap(key, { until: { drained: true } });
@@ -88,21 +86,13 @@ async function expectMenuDetach(rt: TestRuntime): Promise<void> {
   const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_INDEX']), 'DKRT_INDEX');
   const before = (await rt.dk.modules()).map((m) => m.name).toSorted();
   expect(before, 'the menu module is loaded').toContain(MENU_ID);
-  // a rows-only settings page: digikit/debug's page holds its module while open, and gives the hold back when left
-  const debugPath = moduleStorePath(device, DEBUG_MODULE);
-  expect(await menuObjects(rt, objs), 'no hold before any page is opened').toBe(0);
-  await openModuleSettings(rt, DEBUG_ROW, { objs, done: (n) => n === 1, what: 'the DEBUG page holds its module' });
-  expect(await menuObjects(rt, objs), 'the open DEBUG settings page holds its module: if this is 0 the key path is misaligned').toBe(1);
-  expect(await rt.dk.reloadAndWait(debugPath), 'RELOAD of debug while its settings page is open').toEqual({ result: E_RELOAD_MENUS, unloaded: false });
-  await leaveMenus(rt, { objs, done: (n) => n === 0, what: 'leaving the DEBUG page gave the hold back' });
-  expect(await menuObjects(rt, objs), 'leaving the page gave the hold back').toBe(0);
-  expect(await rt.dk.reloadAndWait(debugPath), 'RELOAD of debug after its settings page was left').toEqual({ result: 0, unloaded: true });
   // no menu object yet (the count is the proof; a reload would also reset it): a reload goes through
   expect(await menuObjects(rt, objs), 'no menu object before the settings page is opened').toBe(0);
   expect(await rt.dk.reloadAndWait(path), 'before the settings page is opened').toEqual({ result: 0, unloaded: true });
   // entry-demo's page builds a menu object of its own (dk_ui_menu_new): core/ui detaches it at the unload, so it is no hold, and the module reloads live
   const modulesView = await openModuleSettings(rt, MENU_ROW, { objs, done: (n) => n === 1, what: 'the entry-demo page holds its module while open' });
   expect(await menuObjects(rt, objs), 'only the open page holds the module, the menu object it built holds nothing: if this is 0 the key path of openModuleSettings is misaligned').toBe(1);
+  expect(await rt.dk.reloadAndWait(path), 'RELOAD while its settings page is open').toEqual({ result: E_RELOAD_MENUS, unloaded: false });
   expect((await rt.ui.stack())[0]?.view, 'the page is over the MODULES view').not.toBe(modulesView);
   await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.view === modulesView, what: 'NO gives the MODULES view back' } });
   await leaveMenus(rt, { objs, done: (n) => n === 0, what: 'leaving the entry-demo page gave the hold back' });
