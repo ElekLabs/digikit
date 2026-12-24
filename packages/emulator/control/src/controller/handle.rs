@@ -77,3 +77,6 @@ pub fn spawn(config: Config) -> (Handle, thread::JoinHandle<()>) {
         join,
     )
 }
+
+#[cfg(test)]
+mod tests;
