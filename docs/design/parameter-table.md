@@ -1,0 +1,105 @@
+# The parameter table (plan step 3d, second half)
+
+Status: agreed with Em, 2026-12-24, all four recommendations. Nothing is built. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
+
+## Decisions (Em, 2026-12-24: yes to all four)
+
+1. **The tab of a made knob page shows the machine's short name.** On the Digitone II `pluck`'s tab changes from "PLUCK" to "PLK". Nothing else visible changes. Recommended.
+2. **Every module must be rebuilt.** The 18 builder calls go, so a module built with the old SDK is refused with a clear message. Both ways work side by side for two PRs, only so that our own modules move in between. Recommended while there are few modules.
+3. **We do not wait for the common module test suite.** The plan wanted its steps 0 to 4 first; they are not finished. The proof used instead: every module's rows are compared, old way against new way, before its builder calls are deleted. Recommended.
+4. **An LFO may move a parameter unless the module says no.** Recommended.
+
+## 1. Today
+
+A module describes its machine by calling functions in `init`: add a machine, add a page, add a parameter, set its glyph, set its range. 8 modules, 2 templates and about 31 test modules do this, `shot` with 21 calls beyond its parameters. Three things follow:
+
+- The order of the calls is the order of the DSP words, which only a comment says. Projects save by position, so swapping two calls silently gives saved values to the wrong knob.
+- Nothing outside the device can know a module's parameters without running it. The workbench, MIDI, snapshots and bindings all need that list.
+- `machines` and `fx` each carry a collection and a builder for it.
+
+## 2. After
+
+```c
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def), .id = "pluck", .label = "Pluck", .short_label = "PLK"},
+};
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def), .id = "decay", .unit = "pluck",
+     .label = "Decay", .short_label = "DECAY", .max = 127 << 8, .def = 64 << 8, .glyph = &dk_glyph_env_decay},
+};
+```
+
+`pluck` then needs no `init`. There is one table per kind of thing: machines, effects, parameters, custom pages. A module has only the ones it needs.
+
+**Fields of a parameter:** id, unit, two labels, glyph; min, max, default; knob feel, tune role, latched; for an effect the decimal range its DSP reads; "stays above" another parameter with a least gap (#1220); click handler; no-LFO flag; scope, only for a parameter without a unit.
+
+**Rules the packer enforces, before anything reaches a device:**
+
+- An id is never removed, renamed or reordered. Each module commits a list of its ids beside `module_ids.h`; a change that breaks saved projects fails the build. Adding at the end is allowed.
+- A field that makes no sense for its kind is refused (a route on a machine, a word range on an effect knob).
+- The rows a module needs (`[uses]`) are counted from the table; today they are measured by running `init` in the emulator.
+
+## 3. Who owns what
+
+| Piece | Owner |
+| --- | --- |
+| Layout and limits of the tables | `sdk/decl`, which generates the C asserts and the Rust constants |
+| Reading a table from a module, every access checked, no module code run | a new crate `packages/module-tables` (`no_std`), taken from the reader the runtime's loader gets with the shared binding list (`feat/binding-model`); the loader, the packer, `machines` and `fx` use the same one |
+| Checking a whole declaration | one function in that crate, called by the packer |
+| Building rows | `machines` and `fx`, from the declaration; the row bytes as today |
+
+**No row word is copied from a stock template without a reason.** Issue #1464 came from such a copy: a knob's look brought another knob's LFO permission with it. PR 3 lists all 15 words of a row with what sets each: the declaration, the device profile, or the template on purpose, with the reason. Known copies to settle: the value class (which gates p-locks), +0x18 and +0x1c (CC and NRPN) and +0x20 (meaning not traced).
+
+The builder collections of both services and the packer's second decoder of action tables go.
+
+## 4. Pull requests
+
+| PR | Content | Proof |
+| --- | --- | --- |
+| 1 | The shared reader crate, after `feat/binding-model` is on main; the loader and the packer move onto it | no behaviour change; host tests; bytes compared |
+| 2 | Table layouts in `sdk/decl`, headers, packer checks, id lists | packs of existing modules identical |
+| 3 | `machines` and `fx` also read the tables | rows equal for the same module declared both ways, on all three devices; one device run |
+| 4 | Our modules, templates and fixtures move, each compared with its old rows | rows equal on all three devices; no device run |
+| 5 | The builder calls, their imports, code, docs and skill text go | the last device run |
+
+The shortcuts session agreed (2026-12-24): PR 1 waits for its binding branch, whose loader reader is the crate's core. PRs 3 to 5 share device runs where they can; the list comes to Em first.
+
+## 5. Tests
+
+The work is split so that each step is a function from data to data: bytes to a declaration, a declaration to a verdict, a declaration and a device profile to rows. None needs a device, a running service or a global.
+
+```text
+module bytes -> read -> Declaration -> check -> problems
+                             |
+                             +-> lower(profile of the device) -> rows
+```
+
+| Level | What it tests | How |
+| --- | --- | --- |
+| Unit | `read`: a good table; a count too large, a pointer outside the module, an odd callback, a shorter entry of an older SDK | made-up bytes behind one memory trait, no built module |
+| Unit | `check`: one case per rule, and an id removed, renamed or reordered | made-up declarations |
+| Unit | `lower`: ranges, roles, word order, LFO flag, per device | the three real device profiles as data |
+| Contract | what every reader of a declaration must do | one suite, run by `machines` and by `fx` over a fake core: rows appear on load and are gone after unload; a refused declaration leaves nothing behind; a second load gives the same rows; an unknown unit is refused by name |
+| Contract | what every module must fulfil | found by convention: each folder with a `module.toml` gets the same cases (its table reads, passes the check, matches its id list, lowers on each device it targets). A new module gets them with no test to write |
+| Integration | packer and service read the same built module the same way; the loader starts a module that has no `init` | real built files, no firmware (the runtime's assembly tests) |
+| Device | only what the firmware shows: the stock page draws a table-declared knob, a turn reaches the sound, a kit keeps it over save and load, the LFO list offers it | at most two test files per device, reusing the machine and effect tests that exist |
+
+- **Old against new.** While both ways exist, a host test lowers every module both ways on all three devices and compares every row. Equal rows mean the firmware cannot see a difference, so moving a module needs no device run of its own. The test is deleted with the builder in PR 5.
+- **No new device test per module or per field.** A rule that the unit or contract tests can see is not repeated on a device.
+- **Device runs:** none for PR 2, and none for PR 1 if the bytes of `shortcuts` stay. One small run after PR 3 (a declared machine and a declared effect on each device that has them), one at the end of PR 5. Each list and its time go to Em first. The gate will ask for more, because the build tool changes; the byte and row comparison answers for the rest.
+
+## 6. Size
+
+On the device the reader is estimated at a few KB in each service, against the builder code that goes; measured in PR 3 and PR 5. A module gets smaller: `init` code becomes constant data. If a service ends up more than 1 KB larger after PR 5, the PR says why.
+
+## 7. Risks
+
+- **`shot`** has everything unusual: click handlers, two drawn pages, knobs shared between them. The host probe covered it; it moves last, alone.
+- **A module that has both** a table and builder calls (between PR 3 and PR 5) is refused, so there is never a question which wins.
+- **A loader run with no `init`** is accepted by reading the code, not yet by running it: the first test of PR 3.
+
+- **Open, to answer before PR 3: a module that is already live and is refused later.** The packer checks every table, but on the device only `machines` or `fx` checks its own, when a module attaches. If that service is reloaded and refuses a module the user is playing, what do they see and hear? Rule to aim for: the module is taken out as if it had been unloaded, with a named reason in the list and the log, and never stays half there. First read how a failed attach is handled today; a contract case for both services pins the answer.
+
+## 8. Not in this step
+
+List, read and set by id (3e, which uses this table), bindings and MIDI, offsets, and new names for the other SDK calls.

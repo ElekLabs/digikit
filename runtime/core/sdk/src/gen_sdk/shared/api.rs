@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 223] = [
+pub const IMPORT_NAMES: [&str; 246] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -265,10 +265,33 @@ pub const IMPORT_NAMES: [&str; 223] = [
     "dk_range_markers_draw",
     "dk_peaks_draw",
     "dk_waveform_draw",
+    "dk_chooser_view_attach_sized",
+    "dk_chooser_view_set_level",
+    "dk_chooser_view_show",
+    "dk_chooser_view_set_folder",
+    "dk_chooser_view_select",
+    "dk_chooser_view_selected",
+    "dk_chooser_view_set_panel",
+    "dk_chooser_view_set_info",
+    "dk_chooser_view_draw",
+    "dk_chooser_view_input",
+    "dk_chooser_row_insert",
+    "dk_path_split",
+    "dk_chooser_row_find",
+    "dk_chooser_dir_gone",
+    "dk_sample_slot_selectable",
+    "dk_sample_slot_replaceable",
+    "dk_sample_slot_err_info",
+    "dk_sample_slot_fail_text",
+    "dk_sample_slot_cell",
+    "dk_sample_slot_info_count",
+    "dk_sample_slot_info_line",
+    "dk_sample_file_info_count",
+    "dk_sample_file_info_line",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 123] = [
+pub const BUILTIN_NAMES: [&str; 146] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -392,6 +415,29 @@ pub const BUILTIN_NAMES: [&str; 123] = [
     "dk_range_markers_draw",
     "dk_peaks_draw",
     "dk_waveform_draw",
+    "dk_chooser_view_attach_sized",
+    "dk_chooser_view_set_level",
+    "dk_chooser_view_show",
+    "dk_chooser_view_set_folder",
+    "dk_chooser_view_select",
+    "dk_chooser_view_selected",
+    "dk_chooser_view_set_panel",
+    "dk_chooser_view_set_info",
+    "dk_chooser_view_draw",
+    "dk_chooser_view_input",
+    "dk_chooser_row_insert",
+    "dk_path_split",
+    "dk_chooser_row_find",
+    "dk_chooser_dir_gone",
+    "dk_sample_slot_selectable",
+    "dk_sample_slot_replaceable",
+    "dk_sample_slot_err_info",
+    "dk_sample_slot_fail_text",
+    "dk_sample_slot_cell",
+    "dk_sample_slot_info_count",
+    "dk_sample_slot_info_line",
+    "dk_sample_file_info_count",
+    "dk_sample_file_info_line",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.

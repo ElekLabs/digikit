@@ -17,7 +17,7 @@ Stock reference: the Digitakt II pool list (manual 9.7). YES selects the sample 
 
 ## The chooser component (SDK)
 
-A reusable list-and-browse component built on dk/platform/ui.h. It is generalised from the sample picker (sdk/src/sample/picker.c, logic.c).
+A reusable list-and-browse component built on the chooser view of the system package (`<dk/ui/controls/chooser_view.h>`). It is generalised from the sample picker (sdk/src/sample/picker.c, and the rules and texts of the system package, runtime/apps/ui-components/src/row_sort.c and sample_text.c).
 
 - Slot-list mode (`<dk/chooser/chooser.h>`): a list of numbered slots with a title, one row per slot (an empty slot has a row too, for example `-`), a marked current slot, an optional side panel per slot, and a browser level (folder browser on the SDK file listing).
 - YES on a slot that `selectable(ctx, slot)` names selects it: `done(ctx, slot)` runs and the flow closes, `fill` is not called. YES on any other slot opens the browser for that slot. YES on a file calls `fill(ctx, slot, path)`: the module loads the file into that slot (a filled slot is replaced) and returns the slot, or a negative error.
@@ -25,8 +25,8 @@ A reusable list-and-browse component built on dk/platform/ui.h. It is generalise
 - Result callback: `done(ctx, slot)` is called once after `fill` succeeded. It is not called on NO or on an error.
 - "YES closes the flow": after `fill`, the chooser closes all its levels in one step, then runs `done`.
 - NO in the browser goes up one folder, and out of the browser at the root, back to the slot list with the cursor on the same slot. NO in the slot list closes the flow. RIGHT on a slot opens the side panel (`panel` callback).
-- An error from `fill` closes the flow and shows its text as a toast on the page; `done` is not called.
-- The list refreshes while items load (dk_ui_tick).
+- An error from `fill` closes the flow and shows its text in a message on the page; `done` is not called.
+- The list shows a load as it goes: the view pulls the rows at every frame, with no refresh and no timer.
 
 Users: SHOT's SMP slot list now. Later, any module with slots that files are loaded into, and the DIGIKIT > MODULES list after a separate review against these rules.
 
@@ -98,7 +98,7 @@ turn SMP           -> chooses between the loaded slots (p-lockable), as before
   - Only the module's own parameter words.
   - Track 0..15.
   - The page view must still be the one clicked.
-  - While a trig key is held, set refuses, so a click never records a p-lock.
+  - While TRK, FUNC or PAGE is held, set refuses. A held step key is not refused: the picker is a full-screen view that stops the TRIG press, so the sequencer never sees it.
 
 ## Open questions
 

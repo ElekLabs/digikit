@@ -118,7 +118,7 @@ static void smp_pick(void *arg, int32_t index)
     (void)arg;
     rc = dk_machine_param_set(click_track, SHOT_P_SMP, index << 8);
     if (rc == DK_PARAM_E_HELD)
-        dk_ui_toast(g_ui, "RELEASE TRIG TO SET SMP");
+        dk_ui_toast(g_ui, "RELEASE KEY TO SET SMP");
     else if (rc < 0)
         dk_ui_toast(g_ui, "SMP NOT SET");
 }
