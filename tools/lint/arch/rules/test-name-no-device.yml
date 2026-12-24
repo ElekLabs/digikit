@@ -4,8 +4,9 @@ id: test-name-no-device
 language: TypeScript
 severity: error
 message: A device id or name does not belong in a test file name; put the fact in the test's record (docs/TESTING.md).
+# The device list is written out here: add a new device of devices/*.toml to this glob too.
 files:
-  - '**/*{dt2,dn2,digitakt,digitone,syntakt}*.test.{ts,tsx,mjs}'
+  - { glob: '**/*{dt2,dn2,digitakt,digitone,syntakt}*.test.{ts,tsx,mjs}', caseInsensitive: true }
 ignores:
   - 'modules/machine/*/shot/tests/syntakt/**'
   - 'tests/regression/dt2/**'
