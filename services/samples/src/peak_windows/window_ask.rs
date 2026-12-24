@@ -1,6 +1,6 @@
 //! `WindowAsk`: what a call of `dk_sample_pool_peaks_window` asks for, apart from where the answer goes: an entry and the frames to fold into columns.
 
-use crate::entry::Entry;
+use crate::pool::entry::Entry;
 
 /// The frames `[first, first + frames)` of `entry`, folded into `columns` columns.
 #[derive(Clone, Copy)]

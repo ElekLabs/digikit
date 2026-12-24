@@ -1,5 +1,5 @@
 //! `Target`: what a backing resolves a call of a module to, the entry and the source that reads its windows.
-use crate::window_source::WindowSource;
+use crate::pool::window_source::WindowSource;
 use dkrt_sdk::sample_tracks::{Handle, PATH};
 
 /// What a backing resolves a call of a module to: the client, the entry's handle (its frame count is the range the window may take), the NUL-terminated path of its

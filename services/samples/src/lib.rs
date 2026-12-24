@@ -18,20 +18,14 @@
 #![no_std]
 #[cfg(test)]
 extern crate std;
-mod backing;
 pub mod dsp;
-pub mod entry;
 pub mod events;
 mod extrema;
 mod files;
-pub mod peakwin;
+pub mod peak_windows;
 pub mod pool;
 mod pool_size;
 pub mod samples;
-mod store_pool;
-pub mod table;
-mod tracks;
-pub mod window_ask;
-mod window_source;
-mod window_target;
 mod writes;
+pub use peak_windows::window_ask;
+pub use pool::{entry, table};

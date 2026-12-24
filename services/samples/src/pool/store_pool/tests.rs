@@ -1,6 +1,6 @@
 //! The pool of a module over a fake SampleStore and a fake file reader: which store calls a module's request ends in, for which owner and index.
 use super::*;
-use crate::table::{pool_add, pool_clear, pool_info, pool_set, pool_status, PoolTable};
+use crate::pool::table::{pool_add, pool_clear, pool_info, pool_set, pool_status, PoolTable};
 use core::ffi::{c_void, CStr};
 use dkrt_sdk::sample::RATE;
 use dkrt_sdk::sample_tracks::{LOADING, READY, UNUSED};

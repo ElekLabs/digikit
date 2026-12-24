@@ -4,13 +4,13 @@
 //!
 //! `Samples` calls one method for each moment the backings differ in, and holds no test of which backing it has.
 
-use crate::entry::Entry;
+use crate::pool::entry::Entry;
+use crate::pool::store_pool::{Counted, Overviews, StorePool};
+use crate::pool::table::PoolCell;
+use crate::pool::tracks::Tracks;
+use crate::pool::window_source::WindowSource;
+use crate::pool::window_target::Target;
 use crate::pool::Pool;
-use crate::store_pool::{Counted, Overviews, StorePool};
-use crate::table::PoolCell;
-use crate::tracks::Tracks;
-use crate::window_source::WindowSource;
-use crate::window_target::Target;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::sample_tracks::{Handle, PATH};

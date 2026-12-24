@@ -1,9 +1,9 @@
 use super::*;
 use crate::events::PoolEvent;
 use crate::extrema::tests::brute;
-use crate::peakwin::PeakJob;
-use crate::store_pool::tests::{add_file, native, rig, Rig, HOST};
-use crate::table::{pool_clear, pool_status, PoolTable};
+use crate::peak_windows::PeakJob;
+use crate::pool::store_pool::tests::{add_file, native, rig, Rig, HOST};
+use crate::pool::table::{pool_clear, pool_status, PoolTable};
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 use std::cell::RefCell;

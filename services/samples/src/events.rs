@@ -2,7 +2,7 @@
 //!
 //! The adapter's `dkpool_tick` (called first in `Tracks::tick`, which holds `&mut Samples`) fires `pool_done` and `pool_lost`. They reach the owner through the file's cell
 //! as events (`Owner::post`): inside the tick they are queued and run after it returns, with the owner free again; outside a call they run at once.
-use crate::peakwin::PeakJob;
+use crate::peak_windows::PeakJob;
 
 /// One pool event, as the adapter gave it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

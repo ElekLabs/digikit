@@ -17,9 +17,9 @@
 //! The calls of a module do not touch this state: they change the pool table (`table.rs`) and leave a request that `intake` applies at the start of the tick, so a call from the MIDI
 //! task never interleaves with a step of a track.
 use crate::files::{files_in_store, probe};
+use crate::pool::table::{PoolCell, Req, Snap};
 use crate::pool::Pool;
 use crate::pool_size::{CLIENTS, ENTRIES};
-use crate::table::{PoolCell, Req, Snap};
 use crate::writes::Writes;
 use core::mem::MaybeUninit;
 use core::ptr::{addr_of_mut, write_volatile};

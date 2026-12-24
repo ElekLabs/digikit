@@ -10,8 +10,8 @@ mod load;
 mod overview;
 mod window;
 
+use crate::pool::table::{PoolCell, Req};
 use crate::pool_size::{ENTRIES, STORE_CLIENTS};
-use crate::table::{PoolCell, Req};
 use core::ffi::CStr;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::store_reader::{Sector, StoreReader};

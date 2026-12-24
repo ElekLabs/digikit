@@ -6,17 +6,17 @@
 //! step of every track in the early phase of the UI pass). It owns no record kind of the `register` section.
 mod reentry;
 
-use crate::backing::Backing;
 use crate::dsp;
-use crate::entry::Entry;
-use crate::peakwin::{PeakJob, PeakJobs, PeakWindows};
-use crate::pool::Pool;
-use crate::store_pool::Overviews;
+use crate::peak_windows::window_ask::WindowAsk;
+use crate::peak_windows::{PeakJob, PeakJobs, PeakWindows};
+use crate::pool::backing::Backing;
+use crate::pool::entry::Entry;
+use crate::pool::store_pool::Overviews;
 #[cfg(test)]
-use crate::store_pool::StorePool;
-use crate::table::{PoolCell, PoolTable, POOL_TABLE};
-use crate::tracks::Tracks;
-use crate::window_ask::WindowAsk;
+use crate::pool::store_pool::StorePool;
+use crate::pool::table::{PoolCell, PoolTable, POOL_TABLE};
+use crate::pool::tracks::Tracks;
+use crate::pool::Pool;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
