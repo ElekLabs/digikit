@@ -179,11 +179,15 @@ static uint32_t slot_walk(const dk_sample_slot_info *in, uint32_t want, char *ou
         info_put(&w, "STATE");
         info_put(&w, text);
     } else {
-        info_put_parts(&w, "STATE ",
-                       s.status == DK_SAMPLE_QUEUED    ? "QUEUED"
-                       : s.status == DK_SAMPLE_LOADING ? "LOADING"
-                                                       : "READY",
-                       "");
+        const char *state = s.status == DK_SAMPLE_QUEUED    ? "QUEUED"
+                            : s.status == DK_SAMPLE_LOADING ? "LOADING"
+                            : s.status == DK_SAMPLE_READY   ? "READY"
+                                                            : 0;
+        if (!state) { /* a status this runtime does not know shows its number */
+            dk_text_utoa(num, (uint32_t)s.status);
+            state = num;
+        }
+        info_put_parts(&w, "STATE ", state, "");
     }
     return w.n;
 }

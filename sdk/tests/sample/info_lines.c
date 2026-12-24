@@ -57,6 +57,8 @@ static void test_slot_lines_of_every_status(void)
             "SAMPLE 3\nM\nM\nMONO 48000 HZ\n48000 FRAMES\nLENGTH 1.0s\nSTATE READY\n");
     /* a ready slot whose format could not be read has no format lines */
     slot_is(slot(3, DK_SAMPLE_READY, "M", 0, 0, 0), "SAMPLE 3\nM\nM\nSTATE READY\n");
+    /* a status this runtime does not know shows its number */
+    slot_is(slot(2, 7, NULL, 0, 0, 0), "SAMPLE 2\nSTATE 7\n");
     /* an error: the state line and the reason */
     slot_is(slot(4, DK_SAMPLE_E_FORMAT, "X/BAD", 0, 0, 0),
             "SAMPLE 4\nBAD\nX/BAD\nSTATE\nNEEDS PCM16 48K WAV\n");
