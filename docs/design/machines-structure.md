@@ -8,15 +8,15 @@ Status: agreed with Em, 2026-12-24, all three recommendations. **Built: steps 1 
 2. **Calls into a module's page code go through the core** (plan decision 21), which checks that the module is still loaded. This adds one entry to the runtime interface. Recommended.
 3. **The builder and the native pages stay where they are.** The parameter table (rest of 3d) deletes the builder, and the parameter page work replaces the pages. Restructuring them first would be thrown away.
 
-## 1. Today
+## 1. Before steps 1 to 4
 
-`machines` already has one owner (`Machines`, `machines.rs`) with private parts. What is wrong is around it:
+`machines` already had one owner (`Machines`, `machines.rs`) with private parts. What was wrong was around it:
 
-- 27 public modules lie flat in `src/`; nothing shows which belong together.
+- 27 public modules lay flat in `src/`; nothing showed which belonged together.
 - Five import loops: owner with `records`/`apply`/`dsp`; `slots`-`records`-owner; `parking`-`unload`; `modules`-`rows`; `build`-`declared`.
 - Eleven test-only methods, one fixed `TRACKS = 16`, three safe methods that read a caller's pointer.
-- 16 firmware functions are skipped without a word when their address is missing (`call_if_bound`).
-- One file serves two devices, so every device difference is a run-time check.
+- 16 firmware functions were skipped without a word when their address was missing (`call_if_bound`; still so until step 5).
+- One file served two devices, so every device difference was a run-time check.
 
 ## 2. After
 
@@ -39,16 +39,13 @@ services/machines/dks/src/
     dt2.rs  dn2.rs  st.rs
 ```
 
-The owners below are the target; `MachineList` is one already, the other three are not yet (section 2.1).
-
-The owners below are the target; `MachineList` is one already, the other three are not yet (section 2.1).
+The owners below are the target; `MachineList` is one already, the other two are not yet (section 2.1). Agreed on 2026-12-25: two owners, `TypeNumbers` and `Voices`, and no `Controls` wrapper over the parts in `controls/` (design: `docs/design/machines-owners.md`).
 
 | Owner | Owns | Verbs |
 | --- | --- | --- |
 | `TypeNumbers` | the number of each machine, what is parked, the map carried over a reload | plan, park, take back, carry |
 | `MachineList` | the entries and their order | build, find, refresh |
 | `Voices` | the voice rows, claims, placeholders | claim, place, release |
-| `Controls` | queued presses, held keys, step motion | press, turn, drain |
 
 Parts take what they need as arguments and never import the owner; that removes the loops. Tables that assembly or tools read by address (`DKRT_MF_TAB`, `DKRT_VROWS`, `DKRT_ASSIGN`) stay at fixed places behind their owner.
 
@@ -80,7 +77,7 @@ Names that assembly or tools read (`DKRT_*`), exports and log kinds do not chang
 
 ### 2.1 What the first PR leaves out
 
-- **The owner objects `TypeNumbers`, `Voices` and `Controls`.** Numbers and voice rows are still changed by free functions over fixed tables (`type_numbers.rs`, `voices/dsp/`, `voice_faults`). They are a step of their own: a second PR before step 5, after lane `pair-gate`, which edits the same files.
+- **The owner objects `TypeNumbers` and `Voices`** (`docs/design/machines-owners.md`). Numbers and voice rows are still changed by free functions over fixed tables (`type_numbers.rs`, `voices/dsp/`, `voice_faults`). They are a step of their own: a second PR before step 5, after lane `pair-gate`, which edits the same files.
 - **The machine contract and `machine-minimal`** (section 5). They move to the parameter table (Em, 2026-12-25): a module's rows exist only after its ColdFire `init` has run.
 - **SHOT's device tests.** They are sorted, and none can go whole. Four pairs with the same setup become one file each, in a small PR of its own (Em, 2026-12-25).
 - **Test-only methods that stay,** each behind `cfg(any(test, feature = "test-support"))`:
@@ -107,7 +104,7 @@ pub trait VoiceHostFacet { type Host: VoiceHost; }
 
 `dks/src/device/<device>.rs` implements them; `lib.rs` picks one by the build's device feature. Then `call_if_bound` goes: a function every device has is called directly, one that only some have lives in that device's file, and a missing address stops the build (3d PR B). The 19 firmware names that nothing uses leave the manifest.
 
-**The fixed 16 tracks are wrong on the Syntakt (found 2026-12-24, read, not run).** `paramapi.rs` refuses a track above 15 when a module sets a knob. The Syntakt has 12 tracks, and only the first 8 are digital, so a module that names track 8 to 11 would reach the sound of an analog track. No module does: SHOT names the clicked track, which plays SHOT and so is digital. `DeviceProfile` gets `machine_tracks` (16, 16 and 8; from `[digikit] tracks`, or `[adapter.peer_audio] digital_tracks` where the device file has it), `target` takes it as an argument, and a host test on every device's profile checks the first refused track. Nothing of ours writes to an analog track (Em's rule).
+**The track limit is per device (#1495).** The Syntakt has 12 tracks, and only the first 8 are digital. `controls/parameter_access.rs`, `controls/row_gate.rs`, `controls/click_queue.rs` and `native_page/track_machine.rs` ask `device/machine_tracks.rs`, which refuses a track that can hold none of our machines. The count (16, 16 and 8) is in the service's own device table (`device/service_device.rs`, generated from the device files), not in `DeviceProfile`. Nothing of ours writes to an analog track (Em's rule).
 
 **Files of step 5.** The questions are traits in `services/machines/src/` (`machine_type_facet.rs`, `source_pages_facet.rs`, `voice_host_facet.rs`), beside the code that asks. The answers are in `services/machines/dks/src/device/{dt2,dn2,st}.rs`, one file per device with all its answers; `device.rs` picks one by the build's feature. `MachineTypeFacet` is written so that it can move out for the filters without a change to its callers: it takes the page and gives a value, and holds no state. How and when it moves: plan 4.6.
 
@@ -121,7 +118,7 @@ The steps below, in this order, in **three PRs**: steps 1 to 4 are the first (bu
 | 2 | Loops cut, `_for_test` methods gone, fields private | same bytes; host tests |
 | 3 | Moves into the folders of section 2 | same bytes; moved-lines check |
 | 4 | The standard service suite replaces the old contract tests and part of `state` and `file` tests; the machine contract of section 5 moved to the parameter table (section 2.1) | tests only |
-| 5 | One file per device, the facets, `call_if_bound` gone, tracks from the device profile, the three methods `unsafe` | device run |
+| 5 | One file per device, the facets, `call_if_bound` gone, the three methods `unsafe` | device run |
 | 6 | Page calls through the core | device run, shared with 5 |
 
 Two fixes went ahead of these steps as PRs of their own: machine knobs are LFO destinations again (#1489, [finding 237](../findings/237-lfo-destination-list.md)), and nothing of ours writes to an analog track of the Syntakt (#1495). An LFO's depth is not scaled to a knob's range; that comes with our own LFO (Phase 4).
