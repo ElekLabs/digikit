@@ -62,7 +62,7 @@ impl ServiceFixture for FxFixture {
     /// - the entries of the page list buffer at or past the count in the count cell: the buffer is not cleared, the count says how many entries are in it.
     fn kept(core: &FakeCore, addr: u32, value: u32) -> Option<&'static str> {
         kept(core, addr, value).then_some(
-            "a page row's strings point to the empty string, and the list buffer past its count is not cleared",
+            "a page row's strings point to the empty string, the list buffer past its count is not cleared, and the kit hooks keep the id and defaults of a parked row",
         )
     }
 

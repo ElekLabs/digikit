@@ -1,4 +1,4 @@
-//! The defaults the kit hooks read (`DKRT_FXP_DEFS`, `DKRT_FXP_IDS`): empty after an unload, and in the chain order of the rows.
+//! The defaults the kit hooks read (`DKRT_FXP_DEFS`, `DKRT_FXP_IDS`): kept after an unload, and in the chain order of the rows.
 mod fixture;
 use core::ptr::addr_of;
 use dkrt_abi::dev_addr::DevAddr;
@@ -12,10 +12,10 @@ pub use fixture::file::{builder, DK_SVC_OWNER};
 use fixture::probe::*;
 use fixture::*;
 
-/// The kit hooks read the default raw values of each effect row from `DKRT_FXP_DEFS`: after the unload of an effect the row's defaults are 0, not the defaults of the
-/// effect that left (found by the contract suite: `remove` published the table before it cleared the defaults).
+/// The kit hooks read the default raw values of each effect row from `DKRT_FXP_DEFS`: after the unload of an effect they stay, so that a kit the firmware makes while the effect
+/// is away gets them (what forgets them is an install: `tests/project_seam`).
 #[test]
-fn an_unloaded_effect_leaves_no_defaults_in_the_table_of_the_kit_hooks() {
+fn an_unloaded_effect_keeps_its_defaults_for_the_kit_hooks() {
     let _g = locked();
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
@@ -27,15 +27,13 @@ fn an_unloaded_effect_leaves_no_defaults_in_the_table_of_the_kit_hooks() {
             .collect()
     };
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
+    let placed = defs();
     assert!(
-        defs().iter().any(|d| *d != 0),
+        placed.iter().any(|d| *d != 0),
         "the effect's defaults are in the table"
     );
     l.unload(0);
-    assert!(
-        defs().iter().all(|d| *d == 0),
-        "the defaults of the unloaded effect are gone"
-    );
+    assert_eq!(defs(), placed);
 }
 
 /// The kit hooks seed a kit that holds no values of an effect from `DKRT_FXP_DEFS`, and match the stored effect ids with `DKRT_FXP_IDS`; both tables follow the chain order of
@@ -82,7 +80,6 @@ fn the_defaults_table_holds_the_defaults_of_each_row_in_chain_order_and_follows_
     near(defs(), table(a, b));
     l.unload(1);
     l.unload(0);
-    assert_eq!(ids(), [0, 0, 0]);
     assert_eq!(l.load(0, &f.b), dkrt_sdk::OK);
     assert_eq!(l.load(1, &f.a), dkrt_sdk::OK);
     assert_eq!(ids(), [ID_B as i32, ID_A as i32, 0], "B then A");

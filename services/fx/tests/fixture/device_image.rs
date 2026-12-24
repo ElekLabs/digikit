@@ -21,6 +21,14 @@ pub const ENABLE: [(u32, u32, u32); 4] = [
 /// - the entries of the page list buffer at or past the count in the count cell: the buffer is not cleared, the count says how many entries are in it (the test
 ///   image has no stock entries, so the cell holds the number of entries).
 pub fn kept(core: &FakeCore, addr: u32, _value: u32) -> bool {
+    // the words the kit hooks read for a parked row: the fake names a memory word by its address rounded down to four bytes
+    let ids = DevAddr::of_static(addr_of!(image::DKRT_FXP_IDS)).get();
+    let defs = DevAddr::of_static(addr_of!(image::DKRT_FXP_DEFS)).get();
+    if (ids & !3..ids + 2 * MAX_FX as u32).contains(&addr)
+        || (defs & !3..defs + 16 * MAX_FX as u32).contains(&addr)
+    {
+        return true;
+    }
     let rows = DevAddr::of_static(addr_of!(image::DKRT_FXP_ROWS)).get();
     if addr >= rows && addr < rows + 0x2c * MAX_FX as u32 && matches!((addr - rows) % 0x2c, 0 | 4) {
         return true;

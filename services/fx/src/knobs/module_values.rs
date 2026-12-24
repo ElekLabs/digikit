@@ -237,6 +237,7 @@ impl Knobs {
                 Ok(()) => self.told &= !IGNORED_TOLD,
                 Err(Foreign) => self.ignored(core, &mut notices),
             }
+            self.unpublish_forgotten(core, inf);
         } else if loaded.any() {
             self.values.reloaded(&win, &mut kits, &|k| loaded.has(k));
         }

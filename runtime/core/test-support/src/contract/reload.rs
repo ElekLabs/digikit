@@ -43,6 +43,7 @@ pub fn reload_equivalence<S: Subject>(f: &Fixture) {
     } else {
         let lost = after_b.by_type(&f.rows).lost_in(
             &l.snapshot().by_type(&f.rows),
+            &|a, v| (f.kept)(&l.core, a, v),
             &|o, v| (f.kept_dsp)(&l.core, o, v),
             &|o, v| (f.rows.kept)(&l.core, o, v),
         );

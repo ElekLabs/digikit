@@ -4,8 +4,9 @@ use crate::fixture::probe::pass;
 use crate::fixture::*;
 use crate::rig::Rig;
 use core::cell::{Cell, RefCell};
-use core::ptr::{addr_of_mut, write_volatile};
+use core::ptr::{addr_of, addr_of_mut, write_volatile};
 use dkrt_abi::core_api::ModuleFn;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_svc_fx::image::{self, KitAnchors};
@@ -105,8 +106,6 @@ pub struct World {
     pub f: &'static Fixture,
     pub l: Lifecycle<'static, Provided<FxRecipe>>,
     pub seam: &'static Seam,
-    /// The words of each placed row as the effect gave them (what the init hook writes into a kit).
-    defaults: RefCell<Vec<(usize, Vec<i32>)>>,
 }
 
 impl World {
@@ -133,12 +132,7 @@ impl World {
         seam.callback.set(cb);
         let status = l.driver.with_instance(|fx| fx.use_project(&l.core, seam));
         assert_eq!(status, 0, "the project service takes the registration");
-        World {
-            f,
-            l,
-            seam,
-            defaults: RefCell::new(vec![]),
-        }
+        World { f, l, seam }
     }
 
     /// One UI pass in the order of `TICK_STEPS` (`runtime/core/src/rs/src/tick.rs`): LATE (the fx pass, which works off the events), LAST (the project pass), then MODULES (the file's
@@ -169,8 +163,6 @@ impl World {
     pub fn effect(&self, row: usize, m: &dkrt_test_support::contract::Module) {
         assert_eq!(self.l.load(row, m), dkrt_sdk::OK);
         self.ui_pass();
-        let words = (0..8).map(|w| self.word(0, row, w)).collect();
-        self.defaults.borrow_mut().push((row, words));
     }
 
     pub fn word(&self, kit: usize, row: usize, w: usize) -> i32 {
@@ -181,18 +173,38 @@ impl World {
         unsafe { self.l.core.wr16(word_at(kit, row, w), v) }
     }
 
-    /// The firmware makes kit `k`: the init hook writes the effects' defaults into it, and the loader hook notes it (`DKRT_FXP_KITS`).
+    /// The firmware makes kit `k` from a file: the init hook, then the loader hook notes the kit (`DKRT_FXP_KITS`).
     pub fn firmware_kit(&self, k: usize) {
-        for (row, words) in self.defaults.borrow().iter() {
-            for (w, v) in words.iter().enumerate() {
-                self.set(k, *row, w, *v);
-            }
-        }
+        self.cleared_kit(k);
         // SAFETY: the test holds the lock of the suite
         unsafe {
             let at = addr_of_mut!(image::DKRT_FXP_KITS) as *mut u8;
             let b = at.add(k / 8);
             write_volatile(b, *b | 1 << (k % 8));
+        }
+    }
+
+    /// The firmware clears kit `k`: stock's own init leaves its words in the first row (Digitakt II), the init hook (`fxp_fill`) writes over them the defaults of each row that
+    /// `DKRT_FXP_IDS` names, from `DKRT_FXP_DEFS`.
+    pub fn cleared_kit(&self, k: usize) {
+        for (w, v) in [0x7000, 0x100, 0x4000].into_iter().enumerate() {
+            self.set(k, 0, w, v);
+        }
+        // SAFETY: the statics are only named by address; their words are read through the fake core, as the service writes them
+        let (ids, defs) = unsafe {
+            (
+                DevAddr::of_static(addr_of!(image::DKRT_FXP_IDS)).get(),
+                DevAddr::of_static(addr_of!(image::DKRT_FXP_DEFS)).get(),
+            )
+        };
+        for row in 0..3u32 {
+            // SAFETY: inside the two tables
+            if unsafe { self.l.core.rd16(ids + 2 * row) } != 0 {
+                for w in 0..8 {
+                    let v = unsafe { self.l.core.rd16(defs + 2 * (8 * row + w)) };
+                    self.set(k, row as usize, w as usize, v);
+                }
+            }
         }
     }
 

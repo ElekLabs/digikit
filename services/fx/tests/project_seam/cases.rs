@@ -428,3 +428,40 @@ fn not_saved(w: &World) -> usize {
         .filter(|c| matches!(c, ServiceCall::Log { kind, args, .. } if *kind == logk::FX_PART && args[0] == 5))
         .count()
 }
+
+#[test]
+fn a_kit_the_firmware_makes_while_the_effect_is_parked_gets_the_effects_defaults() {
+    let _g = locked();
+    let w = unsaved_project();
+    let default = w.word(5, 0, 0);
+    w.turn((0x1234, 0x0456));
+    w.unload(0);
+    w.ui_pass();
+    // a kit clear: stock's init, then the init hook
+    w.cleared_kit(5);
+    w.first_save();
+    w.effect(0, &w.f.a2);
+    w.settle();
+    w.seam.rig.borrow_mut().live(NAME, LIVE);
+    w.load_project();
+    assert_eq!(
+        kept(&w),
+        (default, 0x0456),
+        "kit 5 was cleared, kit 77 keeps its value"
+    );
+    w.unload(0);
+}
+
+#[test]
+fn a_load_forgets_a_parked_effect_and_the_kit_hooks_no_longer_give_its_defaults() {
+    let _g = locked();
+    let w = World::start(card_with_project());
+    w.ui_pass();
+    w.load_project();
+    w.effect(0, &w.f.a2);
+    w.unload(0);
+    w.seam.rig.borrow_mut().live(NAME, LIVE);
+    w.load_project();
+    w.cleared_kit(5);
+    assert_eq!(w.word(5, 0, 0), 0x7000, "stock's own word stays");
+}
