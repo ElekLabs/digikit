@@ -1,6 +1,6 @@
 # 109. DT2 1.17: a module can borrow the stock sample pool
 
-Trigger: the sampler needs PCM backing on DT2. This finding checks whether a module can place its own samples in the stock sample pool. Static results are read once from the DT2 1.17 image. The reset callers in section 2 were checked a second time against the image bytes on 2026-12-23. Emulator results are marked separately. Marks: **[V]** verified against image bytes by a second agent, **[D]** measured or read once, **[C]** corrects an earlier claim, **[O]** open.
+Trigger: the sampler needs PCM backing on DT2. This finding checks whether a module can place its own samples in the stock sample pool. Static results are read once from the DT2 1.17 image. The reset callers in section 2 were checked a second time against the image bytes on 2026-12-23, and the names of the project functions on 2026-12-24. Emulator results are marked separately. Marks: **[V]** verified against image bytes by a second agent, **[D]** measured or read once, **[C]** corrects an earlier claim, **[O]** open.
 
 ## 1. Tables and records **[D]**
 
@@ -46,16 +46,22 @@ Reset `0x40154634` clears slots 0..0x3ff. Its only caller is `ProjectSettings::R
 | `0x400110ca`, `0x4001190a`, `0x40011b40` | — | card repair confirm windows **[D]** |
 | `0x40030d04` | `0x40030ce8`, queued in `FUN_400311d0`, job name "Load all samples" (`0x4023aaa6`) | boot load of all samples **[V]** (that it runs at boot is **[D]**) |
 | `0x40030fe2` | `0x40030fc6`, queued in the received-SysEx handler `FUN_40031ec2` | settings dump (type 0x54, "Received SETTINGS") received over SysEx; job name "Reload all samples due to settings change" (`0x4023aba0`) **[V]** **[C]** |
-| `0x400461a6` | `0x4004618c`, queued by `0x400465e2` | project load or switch; job name "ReloadAllSamples" (`0x4023c04e`) **[V]** |
-| `0x400461cc` | `0x400461b2`, queued by `0x40043f74` | project load or switch; job name "ReloadAllSamples" **[V]** |
-| `0x400461f2` | `0x400461d8`, queued by `0x40046906` | project load or switch; job name "ReloadAllSamples" **[V]** |
+| `0x400461a6` | `0x4004618c`, queued by `Project::initializeNewProject` `0x400465e2` | new project; job name "ReloadAllSamples" (`0x4023c04e`) **[V]** |
+| `0x400461cc` | `0x400461b2`, queued by `Project::loadProjectFromMemory` `0x40043f74` | project load from memory; job name "ReloadAllSamples" **[V]** |
+| `0x400461f2` | `0x400461d8`, queued by `Project::loadProjectFromMmc` `0x40046906` | project load from the card; job name "ReloadAllSamples" **[V]** |
 | `0x4004eaf0` | `0x4004eae4`, queued by `0x4004e8be` itself | the function queues itself on the sample loader thread when another task calls it; not a new trigger **[D]** |
 
 **[C]** An earlier version of this finding named `0x40030fe2` "kit or preset received over SysEx". That is not correct. `FUN_40031ec2` (called from `0x4003420c` in `FUN_40033fda`) handles received KIT, PRESET, PATTERN, SEQ and SETTINGS dumps. Only the SETTINGS case queues the reload. A received kit or preset does not clear the pool **[V]**. Which action on the unit sends a settings dump is **[O]**.
 
-**[C]** The earlier names "project new", "loadProjectFromMemory" and "loadProjectFromMmc" for `0x400461a6`, `0x400461cc` and `0x400461f2` have no evidence in the image. All three are project load or switch jobs; which one is which is **[O]**.
+The names of the three project functions come from the type name of each job's lambda. The job function and its manager go into the same `std::function`; the manager returns the typeinfo object, which points to the name **[V]**. The names agree with [finding 110](110-project-identity.md) section 1.
 
-So every path that clears the pool is a project-level event: boot, project load or switch, a received settings dump, or card repair.
+| Job function | Manager | Typeinfo | Name string |
+| --- | --- | --- | --- |
+| `0x4004618c` | `0x400416e6` | `0x401f436c` | `0x401f4145` `Project::initializeNewProject(int)` lambda |
+| `0x400461b2` | `0x400417f6` | `0x401f4354` | `0x401f4215` `Project::loadProjectFromMemory(...)` lambda |
+| `0x400461d8` | `0x4004189a` | `0x401f4344` | `0x401f42a2` `Project::loadProjectFromMmc(...)` lambda |
+
+So every path that clears the pool is a project-level event: boot, a new project, a project load, a received settings dump, or card repair.
 
 Purge `FUN_40043d9a` loops over slots 1..0x3ff and removes only slots with a project entry.
 
