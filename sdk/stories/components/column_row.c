@@ -111,11 +111,13 @@ static void column_row_marks(const dk_canvas *c)
     static const char *const keys[COLUMN_ROWS] = {"FUNC+UP", "FLTR", "TRIG+3", "YES"};
     static const dk_column_mark marks[COLUMN_ROWS] = {DK_COLUMN_MARK_CLASH, DK_COLUMN_MARK_STOCK,
                                                       DK_COLUMN_MARK_PAGE, DK_COLUMN_MARK_NONE};
+    /* the list box and the column gaps of the SHORTCUTS page (shortcuts_draw.c) */
     const dk_column_spec spec[3] = {
-        {DK_COLUMN_FLEX, 0, COLUMN_GAP},
-        dk_column_mark_spec(c, COLUMN_GAP),
+        {DK_COLUMN_FLEX, 0, 2},
+        dk_column_mark_spec(c, 4),
         {DK_COLUMN_FIXED, dk_layout_widest_text(c, keys, COLUMN_ROWS), 0}};
-    dk_sub_canvas area = column_area(c), row[COLUMN_ROWS];
+    dk_sub_canvas area, bar, row[COLUMN_ROWS];
+    dk_layout_list_area(c, &area, &bar);
     dk_layout_list_rows(&area.canvas, DK_LIST_COMPACT_PITCH, COLUMN_ROWS, row);
     for (int i = 0; i < COLUMN_ROWS; i++) {
         const dk_column_cell cell[3] = {{names[i], DK_ALIGN_LEFT},
@@ -129,7 +131,7 @@ static void column_row_marks(const dk_canvas *c)
 static const dk_story column_row_stories[] = {
     {"column-row-marks", column_row_marks, 0,
      "a list of shortcuts: label, a one character mark (clash, stock, page-only, changed) and the keys; the mark column has one width for every row, the row with no mark leaves it empty",
-     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
+     DK_STORY_SCREEN},
     {"column-row-wide-right", column_row_wide_right, 0,
      "a wide right column keeps its width: the first row's label is cut to the room left and the selected rows scroll it (at its start, part-way and at its end), the value never moving",
      DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
