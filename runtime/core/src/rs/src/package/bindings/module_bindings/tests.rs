@@ -222,7 +222,7 @@ fn an_empty_page_id_and_a_name_or_label_past_its_limit_are_refused() {
         let r = refused(&lay_out(BASE, &[act], &[]));
         assert_eq!(r, Refusal::of(Table::Actions, Some(0), reason));
     };
-    bad(scoped(""), Reason::BadId);
+    bad(scoped(""), Reason::EmptyPage);
     let long = |n: usize| -> &'static str { "i".repeat(n).leak() };
     // the longest ones are taken
     let longest = action(long(64), long(dkrt_sdk::shortcuts::ACTION_LABEL_BYTES - 1));

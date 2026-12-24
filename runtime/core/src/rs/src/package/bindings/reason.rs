@@ -37,6 +37,8 @@ pub(crate) enum Reason {
     Replaced = 10,
     /// The loaded modules and this one declare more actions, or more default key bindings, than the shortcuts hold (`Refusal::limit`).
     Full = 11,
+    /// An action is for a page whose id is the empty string, which names no page.
+    EmptyPage = 12,
 }
 
 /// A refusal: the table, the entry that is wrong (`None`: the table as a whole) and why.

@@ -52,7 +52,7 @@ impl ModuleBindings {
             0 => 0,
             _ => match self.string(&entry, ACTION_DEF_SCOPE, outside)? {
                 // an empty page id names nothing
-                (_, 0) => return Err(bad(Reason::BadId)),
+                (_, 0) => return Err(bad(Reason::EmptyPage)),
                 (name, n) => name_hash_bytes(&name[..n]),
             },
         };
