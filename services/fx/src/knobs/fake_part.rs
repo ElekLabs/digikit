@@ -1,7 +1,7 @@
 //! Fakes of the kits' words and of the project's window, for the tests of the rules over the part.
 use super::identity::Identity;
 use super::kit_words::{KitWords, ALL_KITS};
-use super::part_window::{Full, PartWindow, Window};
+use super::part_window::{Full, PartWindow};
 use crate::image::WORDS;
 use dkrt_abi::dsp::MAX_FX;
 use std::vec::Vec;
@@ -30,7 +30,7 @@ impl PartWindow for VecWindow {
     fn bytes(&self) -> &[u8] {
         &self.bytes
     }
-    fn replace(&mut self, at: usize, remove: usize, insert: usize) -> Result<Window<'_>, Full> {
+    fn replace(&mut self, at: usize, remove: usize, insert: usize) -> Result<&mut [u8], Full> {
         let call = self.calls;
         self.calls += 1;
         // a replacement that does not grow the part is never refused (the contract of the window)
@@ -40,11 +40,7 @@ impl PartWindow for VecWindow {
             return Err(Full);
         }
         self.bytes.splice(at..at + remove, std::vec![0; insert]);
-        let (head, behind) = self.bytes.split_at_mut(at + insert);
-        Ok(Window {
-            new: &mut head[at..],
-            behind,
-        })
+        Ok(&mut self.bytes[at..at + insert])
     }
 }
 

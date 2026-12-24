@@ -101,7 +101,7 @@ impl Fx {
     /// # Safety
     /// The UI task runs it.
     pub(crate) unsafe fn tick_values<C: CoreApi>(&mut self, core: &C) {
-        let notices = self.knobs.project_pass(core, self.project, &self.effects);
+        let notices = self.knobs.project_pass(core, self.project);
         self.show(notices);
         let live = self.dsp.live_rows(core);
         self.knobs.tick(core, &self.effects, live);

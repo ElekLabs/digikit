@@ -8,8 +8,12 @@ use dkrt_abi::core_api::CoreApi;
 pub(crate) struct KitSet([u8; 17]);
 
 impl KitSet {
-    pub(crate) fn kits(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..ALL_KITS).filter(|k| self.0[k / 8] & (1 << (k % 8)) != 0)
+    pub(crate) fn any(&self) -> bool {
+        self.0.iter().any(|b| *b != 0)
+    }
+
+    pub(crate) fn has(&self, kit: usize) -> bool {
+        kit < ALL_KITS && self.0[kit / 8] & (1 << (kit % 8)) != 0
     }
 }
 

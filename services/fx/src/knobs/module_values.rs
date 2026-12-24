@@ -12,17 +12,30 @@ use super::part_entry::Refusal;
 use super::project_link::{self, ProjectLink, ProjectWindow, BEFORE_FREEZE, INSTALLED, TAG};
 use super::row_values::NotKept;
 use super::Knobs;
-use crate::effects::Effects;
 use crate::image::*;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
-use dkrt_abi::mem::{iw, rd32};
+use dkrt_abi::mem::rd32;
 use dkrt_sdk::{logk, E_BUSY};
 
 /// The bytes of the image the part keeps free for each placed effect: its entry with every kit turned (`1 + 4 + 1 + 1 + 16 + 128 * (1 + 1 + 16)` less the version byte).
 pub(crate) const ENTRY_RESERVE: u32 = 2326;
 /// The characters of an effect's name a toast shows.
 pub(crate) const NAME_MAX: usize = 12;
+
+/// The `reason` of the one log kind of the part (`FX_PART`, `sdk/proto/dk/log/machine.proto`).
+mod reason {
+    /// The values of the effect with the key in the second word were not kept: the part has no room.
+    pub(super) const FULL: u32 = 1;
+    /// The same: the part is not one this code reads (it is kept as it is).
+    pub(super) const FOREIGN: u32 = 2;
+    /// The part cannot be read at an install or a save: the kits got the defaults.
+    pub(super) const UNREADABLE: u32 = 3;
+    /// The project service refused the registration (its status in the second word).
+    pub(super) const REFUSED: u32 = 4;
+}
+/// The bit of `told` for a part that cannot be read (the bits below are the effect rows).
+const IGNORED_TOLD: u8 = 1 << 7;
 
 /// What the user is to be told: the values of an effect were not kept (its name), or the part of the project is not readable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,31 +113,35 @@ impl Knobs {
             .map_or([0; NAME_MAX], |(_, n)| *n)
     }
 
-    fn note(
-        &mut self,
-        mut dropped: impl Iterator<Item = NotKept>,
-        core: &impl CoreApi,
-        out: &mut Notices,
-    ) {
-        for lost in dropped.by_ref() {
-            self.not_kept(core, lost, out);
+    /// Tell the user, and the log, that the values of the effect in `row` were not kept. Once for each row until its state changes (`told`).
+    fn not_kept<C: CoreApi>(&mut self, core: &C, lost: NotKept, out: &mut Notices) {
+        if self.told & (1 << lost.row) != 0 {
+            return;
         }
-    }
-
-    fn not_kept<C: CoreApi>(&self, core: &C, lost: NotKept, out: &mut Notices) {
+        self.told |= 1 << lost.row;
         let why = match lost.why {
-            Refusal::Full => 1,
-            Refusal::Foreign => 2,
+            Refusal::Full => reason::FULL,
+            Refusal::Foreign => reason::FOREIGN,
         };
         // SAFETY: logging
-        unsafe {
-            core.log(
-                logk::FX_VALUES_NOT_KEPT,
-                logk::F_ERROR,
-                [lost.key, why, 0, 0, 0],
-            )
-        };
+        unsafe { core.log(logk::FX_PART, logk::F_ERROR, [why, lost.key, 0, 0, 0]) };
         out.push(Notice::NotKept(self.name_of(lost.key)));
+    }
+
+    /// The part cannot be read: said once until a save or an install reads it again.
+    fn ignored<C: CoreApi>(&mut self, core: &C, out: &mut Notices) {
+        if self.told & IGNORED_TOLD == 0 {
+            self.told |= IGNORED_TOLD;
+            // SAFETY: logging
+            unsafe {
+                core.log(
+                    logk::FX_PART,
+                    logk::F_ERROR,
+                    [reason::UNREADABLE, 0, 0, 0, 0],
+                )
+            };
+            out.push(Notice::Ignored);
+        }
     }
 
     /// The effect record `b` of module `owner` is placed in row `k`: its knob count, and the effect ID and the defaults handed to the kit hooks (the defaults first, then the ID, so a
@@ -147,13 +164,16 @@ impl Knobs {
         self.publish_row(core, inf, k, id);
         let (identity, short) = self.identity(core, owner, k, b);
         let mut notices = Notices::none();
+        self.told &= !(1 << k);
         if let Some(mut kits) = KitArrays::of(core, inf, link) {
             let mut win = ProjectWindow(link);
             let present = link.bytes(TAG).is_ok();
             let dropped = self.values.arrive(&mut win, &mut kits, k, identity);
             // nothing can be kept when no project is current: the values are the defaults of the next project
             if present {
-                self.note(dropped.into_iter().flatten(), core, &mut notices);
+                for lost in dropped.into_iter().flatten() {
+                    self.not_kept(core, lost, &mut notices);
+                }
             }
         } else {
             self.values.place_only(k, identity);
@@ -165,101 +185,107 @@ impl Knobs {
         notices
     }
 
-    /// The pass of the project: register the part when the reserve changed, then work off what the project service and the stock loader told since the last pass, in this order: an image
-    /// was installed (every placed effect gets its values in all kits, and the set of loaded kits is dropped: the install covers them), else the kits the loader ran on get their saved
-    /// values, then the part is brought up to date when a save happened. The notices say what could not be kept.
+    /// The pass of the project: register the part and its reserve, then, when the kits can be reached, work off what the project service and the stock loader told since the last pass, in
+    /// this order: an image was installed (every placed effect gets its values in all kits, and the set of loaded kits is dropped: the install covers them), else the kits the loader ran on
+    /// get their saved values, then the part is brought up to date when a save happened. What cannot be worked off yet (no project in the firmware) stays noted. The notices say what could
+    /// not be kept.
     ///
     /// # Safety
     /// The UI task runs it.
-    pub unsafe fn project_pass<C: CoreApi>(
-        &mut self,
-        core: &C,
-        link: &dyn ProjectLink,
-        effects: &Effects,
-    ) -> Notices {
+    pub unsafe fn project_pass<C: CoreApi>(&mut self, core: &C, link: &dyn ProjectLink) -> Notices {
         let mut notices = Notices::none();
         let inf = info(core);
         if inf.is_null() {
             return notices;
         }
         self.register(core, link);
-        let events = project_link::take_events();
-        let installed = events & (1 << INSTALLED) != 0 || self.install_due;
-        let freeze = events & (1 << BEFORE_FREEZE) != 0;
-        let loaded = kits_loaded::take(core);
         let Some(mut kits) = KitArrays::of(core, inf, link) else {
             return notices;
         };
+        let events = project_link::take_events();
+        let loaded = kits_loaded::take(core);
+        let installed = events & (1 << INSTALLED) != 0 || self.install_due;
         let mut win = ProjectWindow(link);
-        let placed = self.placed(core, effects);
         if installed {
             self.install_due = false;
-            if self.values.installed(&win, &mut kits, &placed).is_err() {
-                core.log(logk::FX_PART_IGNORED, logk::F_ERROR, [0; 5]);
-                notices.push(Notice::Ignored);
+            match self.values.installed(&win, &mut kits) {
+                Ok(()) => self.told &= !IGNORED_TOLD,
+                Err(Foreign) => self.ignored(core, &mut notices),
             }
-        } else {
-            for kit in loaded.kits() {
-                self.values.reloaded(&win, &mut kits, kit);
-            }
+        } else if loaded.any() {
+            self.values.reloaded(&win, &mut kits, &|k| loaded.has(k));
         }
-        if freeze {
-            match self.values.collect(&mut win, &kits) {
-                Ok(unsaved) => self.note(unsaved.into_iter().flatten(), core, &mut notices),
-                Err(Foreign) => {
-                    core.log(logk::FX_PART_IGNORED, logk::F_ERROR, [0; 5]);
-                    notices.push(Notice::Ignored);
-                }
-            }
+        if events & (1 << BEFORE_FREEZE) != 0 {
+            self.collect(core, &mut win, &kits, &mut notices);
         }
         notices
     }
 
-    /// The identities of the placed effects, by row: what an install gives values to.
-    unsafe fn placed<C: CoreApi>(&self, core: &C, effects: &Effects) -> [Option<Identity>; MAX_FX] {
-        let mut placed = [None; MAX_FX];
-        for (k, p) in placed.iter_mut().enumerate() {
-            if effects.is_loaded(k) && self.id[k] != 0 {
-                let mut defaults: Words = [0; WORDS];
-                for (j, d) in defaults.iter_mut().enumerate() {
-                    *d = self.def[k][j] as u16;
+    /// Before a save, and when the service goes: the values of every row into the part.
+    fn collect<C: CoreApi>(
+        &mut self,
+        core: &C,
+        win: &mut ProjectWindow<'_>,
+        kits: &KitArrays<C>,
+        out: &mut Notices,
+    ) {
+        match self.values.collect(win, kits) {
+            Ok(unsaved) => {
+                self.told &= !IGNORED_TOLD;
+                for (row, lost) in unsaved.into_iter().enumerate() {
+                    match lost {
+                        Some(lost) => self.not_kept(core, lost, out),
+                        None => self.told &= !(1 << row),
+                    }
                 }
-                *p = Some(Identity {
-                    key: self.names[k].0,
-                    nknob: self.nknob[k],
-                    defaults,
-                });
             }
+            Err(Foreign) => self.ignored(core, out),
         }
-        let _ = core;
-        placed
     }
 
-    /// Tell the project service the reserve the placed effects need (one full entry each): at the first pass and whenever the number changes. A refusal other than busy is logged once
-    /// for each new reserve and asked again at the next pass.
-    unsafe fn register<C: CoreApi>(&mut self, core: &C, link: &dyn ProjectLink) {
-        let want =
-            self.values.placed() as u32 * ENTRY_RESERVE + u32::from(self.values.placed() > 0);
-        if self.registered && self.told_reserve == want {
+    /// The service goes (a reload of fx, or of the project service that takes it down): the values of every row, placed or parked, go into the part first, so the next start finds them.
+    /// Safe to repeat.
+    ///
+    /// # Safety
+    /// The UI task runs it.
+    pub unsafe fn save<C: CoreApi>(&mut self, core: &C, link: &dyn ProjectLink) {
+        let inf = info(core);
+        if inf.is_null() || link.bytes(TAG).is_err() {
             return;
         }
-        match link.register(TAG, want) {
-            0 => {
-                self.registered = true;
-                self.told_reserve = want;
-                self.refusal_logged = false;
-            }
-            E_BUSY => {}
-            status => {
-                if !self.refusal_logged {
-                    self.refusal_logged = true;
-                    core.log(
-                        logk::FX_PART_REFUSED,
-                        logk::F_ERROR,
-                        [status as u32, 0, 0, 0, 0],
-                    );
+        if let Some(kits) = KitArrays::of(core, inf, link) {
+            let mut notices = Notices::none();
+            self.collect(core, &mut ProjectWindow(link), &kits, &mut notices);
+        }
+    }
+
+    /// Register the part once, then tell the project service the reserve the placed effects need (one full entry each) whenever the number changes. Registering makes an install due, so
+    /// a change of the reserve alone never does. A refusal other than busy is logged once and asked again at the next pass.
+    unsafe fn register<C: CoreApi>(&mut self, core: &C, link: &dyn ProjectLink) {
+        if !self.registered {
+            match link.register(TAG) {
+                0 => {
+                    self.registered = true;
+                    self.refusal_logged = false;
+                }
+                E_BUSY => return,
+                status => {
+                    if !self.refusal_logged {
+                        self.refusal_logged = true;
+                        core.log(
+                            logk::FX_PART,
+                            logk::F_ERROR,
+                            [reason::REFUSED, status as u32, 0, 0, 0],
+                        );
+                    }
+                    return;
                 }
             }
+        }
+        let want =
+            self.values.placed() as u32 * ENTRY_RESERVE + u32::from(self.values.placed() > 0);
+        if want != self.told_reserve && link.reserve(TAG, want) == 0 {
+            self.told_reserve = want;
         }
     }
 
@@ -268,15 +294,8 @@ impl Knobs {
         self.values.leave(k);
     }
 
-    /// The reserve the placed effects ask for, as the last registration said (0: none, or not registered yet).
+    /// The reserve the placed effects ask for, as the last call said (0: none, or not told yet).
     pub fn told_reserve(&self) -> u32 {
         self.told_reserve
-    }
-
-    /// Row `k`'s effect id `iw` helper for tests of the table words.
-    #[allow(dead_code)]
-    fn table_word(&self, inf: *const u32, word: usize) -> u32 {
-        // SAFETY: `inf` is the bound table
-        unsafe { iw(inf, word) }
     }
 }

@@ -194,6 +194,8 @@ for (const device of DEVICES) {
         expect((await values()).slice(0, 8)).not.toEqual(saved.slice(0, 8));
         expect(Math.abs((await stock()) - stockSaved)).toBeLessThanOrEqual(0x40);
         noZero('kit', loaded.seen);
+        // leave the KIT menu through the effect page: one NO leaves the menu open under its "KIT LOADED" toast, and the next Load Kit would close it instead of opening it
+        await page('fx-page4-loaded');
         await mainPage(runtime);
         const stockLoaded = await ui().loadKit(1, 'k1b');
         const defaults = await values();

@@ -36,6 +36,13 @@ impl<C: CoreApi> Provider<C> for Fx {
         Ok(())
     }
 
+    /// The file goes (a reload of fx, or of the project service, which takes fx down first): the values of every row go into the project's part, or the next start would install the
+    /// part's older bytes over them. The effect modules are down by then: their rows hold their values parked.
+    fn stop(&mut self, core: &C) {
+        // SAFETY: the UI task runs `stop`
+        unsafe { self.knobs.save(core, self.project) };
+    }
+
     // An effect module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the row's pc to "free" first, so the chain skips it at once: the
     // master chain passes the signal dry, a send bus returns nothing) and `detach` (page, list, send cell, defaults) are the teardown, whatever route the effect runs on. The route and
     // the send amounts are settings keyed by the module id, so the next load of the module gets them back; the knob values stay in the kit's array (`pages::apply`).
