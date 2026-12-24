@@ -152,10 +152,14 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
 
 /// The suite builds the row from the parts it finds in it, so a part that the `service!` call drops would go unnoticed there.
 #[test]
-fn the_file_adopts_records_dsp_tick_and_describe_and_no_query() {
+fn the_file_adopts_the_parts_its_service_call_lists() {
     let row = dkrt_service_suite::RowParts::of(file::dk_svc_row());
-    assert!(row.records() && row.dsp() && row.tick() && row.describe());
-    assert!(!row.query());
+    assert!(row.records() && row.tick() && row.describe() && row.state());
+    assert!(!row.query() && !row.payloads());
+    // the peer-audio call lists `Processor` in place of `Dsp`; `unknown` is the suite's probe for the processor part
+    let peer = cfg!(feature = "peer-audio");
+    assert_eq!(row.dsp(), !peer);
+    assert_eq!(row.unknown(), peer);
 }
 
 /// The MODULES reply asks `Describe` on the command handler's task, which may run while the UI task is inside a call of the owner (a tick, a hook, a window): the words are
