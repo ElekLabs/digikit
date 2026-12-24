@@ -4,7 +4,7 @@
     "test-host": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The story goldens (`mise run stories:check`): renders every story of sdk/stories on the host reference canvas for each device with a screen and compares the pixels with sdk/stories/golden. Cached on the stories, the SDK headers the screen sources of the menu and the modules that the stories include (the build fails on a `*_screen.c` no story draws), the renderer and the canvas code it links.",
+      "description": "The story goldens (`mise run stories:check`): renders every story of sdk/stories on the host reference canvas for each device with a screen and compares the pixels with sdk/stories/golden. Cached on the stories, the SDK headers, the folders that hold screen files (tools/lint/ui-layers/screen-dirs.txt; the check fails a `*_screen.c` that no story draws), the renderer and the canvas code it links.",
       "inputs": [
         "hostTests",
         "jsToolchain",
@@ -14,10 +14,10 @@
         "{workspaceRoot}/runtime/apps/ui-components/{src,focus,stories}/**/*",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/design/**/*",
-        "{workspaceRoot}/runtime/apps/digikit-menu/src/{browser_screen,browser_view,menu_view,root_screen,rows_screen,shortcuts_draw}.{c,h}",
-        "{workspaceRoot}/runtime/apps/digikit-menu/src/{dkm_apply,dkm_browser,dkm_pages,dkm_row,dkm_scan,dkm_wrap,dksp_page}.h",
+        "{workspaceRoot}/runtime/apps/digikit-menu/src/**/*.{c,h}",
         "{workspaceRoot}/runtime/core/include/dkrt.h",
-        "{workspaceRoot}/modules/*/*/*/src/c/*.{c,h}",
+        "{workspaceRoot}/modules/*/*/*/src/c/**/*.{c,h}",
+        "{workspaceRoot}/tools/lint/ui-layers/screen-dirs.txt",
         "{workspaceRoot}/sdk/src/chooser/screen.{c,h}",
         "{workspaceRoot}/tests/fixtures/modules/{demo-fx,demo-machine}/src/*.{c,h}",
         "{workspaceRoot}/runtime/core/menu-list/{src,Cargo.toml}/**/*",

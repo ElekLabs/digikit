@@ -99,6 +99,25 @@ fn index(mut lists: Vec<String>) -> String {
     out
 }
 
+/// The C that records which screens drew: `-finstrument-functions` calls the hook on every function entry, and `dk_story_undrawn` names each screen whose draw, `<file name>_draw`, has not
+/// run. So a story that includes a screen and does not draw it fails the check.
+fn drawn_screens(repo: &Path, screens: &[PathBuf]) -> String {
+    let count = screens.len();
+    let mut out = String::from("#define DK_NO_PROBE __attribute__((no_instrument_function))\nstatic const struct {\n    void (*draw)(void);\n    const char *file;\n} dk_screens[] = {\n");
+    for screen in screens {
+        let stem = screen.file_stem().and_then(|n| n.to_str()).expect("a name");
+        out += &format!(
+            "    {{(void (*)(void)){stem}_draw, \"{}\"}},\n",
+            screen.strip_prefix(repo).unwrap_or(screen).display()
+        );
+    }
+    out += &format!("}};\nstatic unsigned char dk_screen_ran[{count}];\n");
+    out += &format!("DK_NO_PROBE void __cyg_profile_func_enter(void *fn, void *site)\n{{\n    (void)site;\n    for (unsigned i = 0; i < {count}; i++)\n        if (fn == (void *)dk_screens[i].draw)\n            dk_screen_ran[i] = 1;\n}}\n");
+    out += "DK_NO_PROBE void __cyg_profile_func_exit(void *fn, void *site)\n{\n    (void)fn;\n    (void)site;\n}\n";
+    out += &format!("const char *dk_story_undrawn(unsigned n)\n{{\n    for (unsigned i = 0; i < {count}; i++)\n        if (!dk_screen_ran[i] && !n--)\n            return dk_screens[i].file;\n    return 0;\n}}\n");
+    out
+}
+
 /// Every component has a story file, or stands in `NO_STORY`: the SDK's widgets and components (`sdk/include/dk/ui/<tier>/<name>.h`, the story `stories/<tier>/<name>.c`) and the package's own
 /// sources (`ui-components/{src,focus}/<name>.c` or `.h`, the story `ui-components/stories/<name>.c` or the SDK's of that name).
 fn check_components(sdk: &Path, package: &Path) {
@@ -155,34 +174,58 @@ fn check_components(sdk: &Path, package: &Path) {
     );
 }
 
-/// Every screen file is drawn by a story. A `*_screen.c` of the menu or of a module (`modules/<kind>/<author>/<name>/src/c`) runs no device test (`hostProven` of
-/// tools/nx/runtime-areas.json), so its story's goldens are what proves it: `compiled`, the files the story build reads, must hold each one.
-fn check_screens(repo: &Path, compiled: &[PathBuf]) {
-    let modules = repo.join("modules");
-    println!("cargo:rerun-if-changed={}", modules.display());
-    let mut dirs = vec![repo.join("runtime/apps/digikit-menu/src")];
+/// The screen files of the tree: every `*_screen.c` under a folder of tools/lint/ui-layers/screen-dirs.txt. Has cargo rebuild when one of those folders, or the list, changes.
+fn screen_files(repo: &Path) -> Vec<PathBuf> {
+    let list = repo.join("tools/lint/ui-layers/screen-dirs.txt");
+    println!("cargo:rerun-if-changed={}", list.display());
     let children = |dir: &Path| -> Vec<PathBuf> {
         std::fs::read_dir(dir)
             .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
             .unwrap_or_default()
     };
-    for kind in children(&modules) {
-        for author in children(&kind) {
-            dirs.extend(children(&author).into_iter().map(|m| m.join("src/c")));
+    let mut found = Vec::new();
+    for line in std::fs::read_to_string(&list)
+        .expect("the screen folders")
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
+        // the folders before the first `*` hold every match, so cargo watches them (a new module too)
+        let fixed = line.split("/*").next().unwrap_or(line);
+        println!("cargo:rerun-if-changed={}", repo.join(fixed).display());
+        let mut dirs = vec![repo.to_path_buf()];
+        for part in line.split('/') {
+            dirs = if part == "*" {
+                dirs.iter().flat_map(|d| children(d)).collect()
+            } else {
+                dirs.iter().map(|d| d.join(part)).collect()
+            };
+        }
+        while let Some(dir) = dirs.pop() {
+            for child in children(&dir) {
+                if child.is_dir() {
+                    dirs.push(child);
+                } else if child.to_str().is_some_and(|n| n.ends_with("_screen.c")) {
+                    found.push(child);
+                }
+            }
         }
     }
+    found.sort();
+    found
+}
+
+/// Every screen file is in the story build. A `*_screen.c` runs no device test (`hostProven` of tools/nx/runtime-areas.json), so its story's goldens are what proves it: `compiled`,
+/// the files the story build reads, must hold each one. That each one also draws is checked when the stories run (`drawn_screens`).
+fn check_screens(repo: &Path, screens: &[PathBuf], compiled: &[PathBuf]) {
     let compiled: HashSet<PathBuf> = compiled
         .iter()
         .filter_map(|p| p.canonicalize().ok())
         .collect();
-    let mut missing: Vec<String> = dirs
+    let missing: Vec<String> = screens
         .iter()
-        .flat_map(|d| children(d))
-        .filter(|f| f.to_str().is_some_and(|n| n.ends_with("_screen.c")))
         .filter(|f| !f.canonicalize().is_ok_and(|f| compiled.contains(&f)))
-        .map(|f| f.strip_prefix(repo).unwrap_or(&f).display().to_string())
+        .map(|f| f.strip_prefix(repo).unwrap_or(f).display().to_string())
         .collect();
-    missing.sort();
     assert!(
         missing.is_empty(),
         "a screen file that no story draws (include it in a story of sdk/stories/scenarios and draw each of its states):\n{}",
@@ -230,6 +273,8 @@ fn main() {
         .define("DK_TEXT_CUT_COUNTED", None)
         .warnings(true)
         .warnings_into_errors(true)
+        // the hook of `drawn_screens`
+        .flag("-finstrument-functions")
         .std("c11");
     let mut sources = Vec::new();
     collect(&dir, &mut sources);
@@ -266,7 +311,15 @@ fn main() {
         .map(|s| format!("#include \"{}\"\n", s.display()))
         .collect();
     unity += &index(lists);
+    let repo = root.join("..");
+    let screens = screen_files(&repo);
+    // the dependency list is taken before the table of screens is written: a screen that no story includes is named by `check_screens`, not by the C compiler
+    let unity_only = Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("stories_only.c");
+    std::fs::write(&unity_only, &unity).expect("write stories_only.c");
     let unity_path = Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("stories.c");
+    let compiled = watch_includes(&build, &[&unity_only, &root.join("src/chooser/screen.c")]);
+    check_screens(&repo, &screens, &compiled);
+    unity += &drawn_screens(&repo, &screens);
     std::fs::write(&unity_path, unity).expect("write stories.c");
     build.file(&unity_path);
     println!("cargo:rerun-if-changed={}", dir.display());
@@ -274,7 +327,5 @@ fn main() {
     // the chooser screen is a module's own source (sdk/src/chooser/screen.c), built as a unit of its own: the chooser stories drive it through the view pool's callbacks
     let screen = root.join("src/chooser/screen.c");
     build.file(&screen);
-    let compiled = watch_includes(&build, &[&unity_path, &screen]);
-    check_screens(&root.join(".."), &compiled);
     build.compile("dkstories_c");
 }

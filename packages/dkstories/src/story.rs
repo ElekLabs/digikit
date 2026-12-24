@@ -25,6 +25,7 @@ pub struct CGallery {
 
 extern "C" {
     fn dk_story_list(count: *mut u32) -> *const CStory;
+    fn dk_story_undrawn(n: u32) -> *const std::ffi::c_char;
     fn dk_story_run(draw: extern "C" fn(*const CCanvas), page: *const c_void, cut: *mut CClipCount);
     fn dk_gallery_list(width: u32, height: u32, count: *mut u32) -> *const CGallery;
     fn dk_gallery_run(story: *const CGallery, page: *const c_void, cut: *mut CClipCount);
@@ -69,6 +70,15 @@ impl Story {
     pub fn is_showcase(&self) -> bool {
         self.name.ends_with("-showcase") || self.name.starts_with("contexts-")
     }
+}
+
+/// The screen files whose draw has not run since the start (build.rs `drawn_screens`). Read it after every story is rendered.
+pub fn undrawn_screens() -> Vec<String> {
+    (0..)
+        .map(|n| unsafe { dk_story_undrawn(n) })
+        .take_while(|p| !p.is_null())
+        .map(|p| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
+        .collect()
 }
 
 /// The stories of the tables and the pages of the Contexts gallery for a `width` x `height` screen.

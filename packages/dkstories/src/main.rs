@@ -184,6 +184,13 @@ fn go() -> Result<bool, String> {
         }
         devices.push(json!({ "id": device, "width": width, "height": height, "stories": entries }));
     }
+    // a story that includes a screen file proves nothing until it draws it; only a full run draws every story
+    if a.only.is_none() {
+        for screen in story::undrawn_screens() {
+            println!("{screen} not-drawn: no story calls its draw (sdk/stories/scenarios)");
+            all_ok = false;
+        }
+    }
     let manifest: Value = json!({ "devices": devices });
     std::fs::create_dir_all(&a.out).map_err(|e| e.to_string())?;
     std::fs::write(a.out.join("manifest.json"), manifest.to_string()).map_err(|e| e.to_string())?;
