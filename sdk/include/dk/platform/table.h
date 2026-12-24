@@ -34,6 +34,7 @@ typedef struct dk_table_column {
     uint32_t vacant_word; /**< the value of an empty row, when `vacant_row` is 0x8000 */
 } dk_table_column;        /* 12 bytes */
 
+/** The description of a table: its name, its size and the columns that hold its rows. */
 typedef struct dk_table_desc {
     uint32_t magic;    /**< DK_TABLE_MAGIC */
     uint32_t name;     /**< the hash of the name of the table, for example "key_subscribers" */

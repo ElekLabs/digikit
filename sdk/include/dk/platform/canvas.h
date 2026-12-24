@@ -46,12 +46,13 @@ typedef enum dk_font {
     DK_FONT_LARGE = 1, /**< the large font, 15 rows high */
 } dk_font;
 
-typedef struct dk_canvas dk_canvas; /* also declared by <dk/shared/imports.h> */
+typedef struct dk_canvas dk_canvas; /**< The canvas type. */
 /**
  * The drawing surface. Do not copy it.
  */
 struct dk_canvas {
-    uint32_t width, height; /**< the width and the height in pixels */
+    /** the width and the height in pixels */
+    uint32_t width, height;
     /** Draws `text` in the small font. x is the left edge and y is the top row. It draws only the lit pixels. NULL draws nothing. */
     void (*text)(const dk_canvas *self, int32_t x, int32_t y, const char *text);
     /** Sets (`color` 1) or clears (`color` 0) the pixels of the rectangle, corners included. */

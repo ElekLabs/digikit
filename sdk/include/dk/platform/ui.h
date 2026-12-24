@@ -184,10 +184,10 @@ typedef struct dk_chord {
 int32_t dk_ui_view_set_chords(dk_ui_view *view, const dk_chord *chords, uint32_t count,
                               uint32_t modal);
 
-/* The firmware's popup and progress windows are `dk_ui_popup_open` and `dk_ui_progress_open` (<dk/ui/gen/imports.h>). All modules share DK_UI_WINDOWS of them. */
+/** The firmware's popup and progress windows are `dk_ui_popup_open` and `dk_ui_progress_open` (<dk/ui/gen/imports.h>). All modules share DK_UI_WINDOWS of them. */
 #define DK_UI_WINDOWS 4
 
-/* A row in SETTINGS: `dk_ui_settings_row` (<dk/ui/gen/imports.h>). There are DK_UI_SETTINGS_ROWS rows for all modules. */
+/** A row in SETTINGS: `dk_ui_settings_row` (<dk/ui/gen/imports.h>). There are DK_UI_SETTINGS_ROWS rows for all modules. */
 #define DK_UI_SETTINGS_ROWS 4
 
 /** The largest number of characters of the naming screen. */

@@ -32,8 +32,9 @@
 
 /** The table of a DSP host, version 1. */
 typedef struct dk_dsp_host_v1 {
-    uint32_t magic;                    /**< `DK_DH_MAGIC`; the host writes it last */
-    uint16_t major, minor;             /**< `DK_DH_MAJOR` and `DK_DH_MINOR` */
+    uint32_t magic; /**< `DK_DH_MAGIC`; the host writes it last */
+    /** `DK_DH_MAJOR` and `DK_DH_MINOR` */
+    uint16_t major, minor;
     uint32_t size;                     /**< the size of this table in bytes */
     uint32_t kind;                     /**< `DK_DH_KIND_*`, for logs only */
     const dk_voice_host_v1 *voices;    /**< the voice table, or NULL */

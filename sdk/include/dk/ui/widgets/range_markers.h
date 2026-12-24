@@ -51,12 +51,12 @@ static inline dk_range_markers_view dk_range_markers_view_make(void)
 typedef struct dk_range_markers_style {
     uint32_t
         size; /**< the size of this struct in bytes; `dk_range_markers_style_stock` sets it; do not change it */
-    int32_t flag_w, flag_h, window_w,
-        window_h;      /**< the width and height of the flag, and of the dark window in it */
+    /** the width and height of the flag (`flag_w`, `flag_h`), and of the dark window in it (`window_w`, `window_h`) */
+    int32_t flag_w, flag_h, window_w, window_h;
     int32_t dot_pitch; /**< the rows from one dot to the next on the dotted line */
     int32_t halo;      /**< the clear pixels around each mark */
-    int32_t arrow_w,
-        arrow_h; /**< the width and height of the arrow of a marker outside the window */
+    /** the width and height of the arrow of a marker outside the window */
+    int32_t arrow_w, arrow_h;
 } dk_range_markers_style;
 
 /**

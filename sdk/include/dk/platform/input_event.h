@@ -15,7 +15,7 @@
 /* The kinds, the flag bits and the number of the level encoder are in <dk/input/gen/input_consts.h>. */
 #include <dk/input/gen/input_consts.h>
 
-typedef struct dk_input_event dk_input_event; /* also declared by <dk/shared/imports.h> */
+typedef struct dk_input_event dk_input_event; /**< The input event type. */
 /** One key event or encoder turn. */
 struct dk_input_event {
     uint32_t kind; /**< DK_INPUT_KEY or DK_INPUT_ENCODER */

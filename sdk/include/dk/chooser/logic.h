@@ -106,8 +106,9 @@ typedef struct dk_sample_slot_state {
     uint32_t size; /**< the size of this struct in bytes; do not change it */
     int32_t
         status; /**< the pool status: 0 unused, 1 queued, 2 loading, 3 ready, below 0 an error */
-    const char *name;                /**< the file name of the entry; may be "" or NULL */
-    uint32_t frames, rate, channels; /**< the format of a ready entry */
+    const char *name; /**< the file name of the entry; may be "" or NULL */
+    /** `frames`, `rate` and `channels`: the format of a ready entry */
+    uint32_t frames, rate, channels;
 } dk_sample_slot_state;
 
 /**

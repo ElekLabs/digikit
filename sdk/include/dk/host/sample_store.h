@@ -52,8 +52,9 @@ typedef struct dk_voice_pool {
 
 /** The sample store of a DSP host, version 1. */
 typedef struct dk_sample_store_v1 {
-    uint32_t magic;        /**< `DK_SS_MAGIC` */
-    uint16_t major, minor; /**< `DK_SS_MAJOR` and `DK_SS_MINOR` */
+    uint32_t magic; /**< `DK_SS_MAGIC` */
+    /** `DK_SS_MAJOR` and `DK_SS_MINOR` */
+    uint16_t major, minor;
     uint32_t size;         /**< the size of this table in bytes */
     uint16_t entries;      /**< the number of pool entries of each voice type */
     uint16_t flags;        /**< `DK_SS_STEREO` */

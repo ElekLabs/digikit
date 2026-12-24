@@ -64,8 +64,8 @@ struct dk_param_cell {
     const dk_glyph
         *glyph;    /**< the knob picture; NULL for the default knob that the draw call gets */
     int32_t value; /**< the value, in the units of the range */
-    int32_t min,
-        max; /**< the lowest and highest value; `max` not above `min` counts as a range of one step */
+    /** the lowest and highest value; `max` not above `min` counts as a range of one step */
+    int32_t min, max;
     uint32_t selected;         /**< not 0: the cell is inverted and shows `value_text` */
     dk_param_cell_state state; /**< the kind of cell; `DK_CELL_NORMAL` (0) for a usual cell */
 };

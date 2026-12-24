@@ -47,8 +47,9 @@ typedef struct dk_clip_count {
 struct dk_sub_canvas {
     dk_canvas canvas;        /**< the canvas of the box; pass its address to each call */
     const dk_canvas *parent; /**< the canvas that the box draws on; you keep it alive */
-    int32_t x, y;            /**< the top-left pixel of the box, in the coordinates of the parent */
-    dk_clip_count *cut;      /**< where the box counts what it cuts, or NULL; you keep it alive */
+    /** the top-left pixel of the box, in the coordinates of the parent */
+    int32_t x, y;
+    dk_clip_count *cut; /**< where the box counts what it cuts, or NULL; you keep it alive */
 };
 
 /** The limit of a coordinate, and the number of columns that a box blits at one time. */

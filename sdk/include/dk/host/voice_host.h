@@ -60,8 +60,9 @@ typedef struct dk_voice_stats {
 
 /** The voice table of a DSP host, version 1. */
 typedef struct dk_voice_host_v1 {
-    uint32_t magic;             /**< `DK_VH_MAGIC` */
-    uint16_t major, minor;      /**< `DK_VH_MAJOR` and `DK_VH_MINOR` */
+    uint32_t magic; /**< `DK_VH_MAGIC` */
+    /** `DK_VH_MAJOR` and `DK_VH_MINOR` */
+    uint16_t major, minor;
     uint32_t size;              /**< the size of this table in bytes */
     uint16_t tracks;            /**< the number of tracks that can play a voice */
     uint16_t types_max;         /**< the most voice types at one time */

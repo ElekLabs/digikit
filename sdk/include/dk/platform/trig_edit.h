@@ -10,16 +10,16 @@
 /* For maintainers: sdk/decl declares calls and handles, not structs. No version or size field: the owner of a surface adds a field only with a new floor of the call that takes it. */
 #include <stdint.h>
 
-/* What `dk_sequencer_trigs` writes. */
-typedef struct dk_trig_state dk_trig_state; /* also declared by <dk/shared/imports.h> */
+/** What `dk_sequencer_trigs` writes. */
+typedef struct dk_trig_state dk_trig_state;
 /** The trigs of a track. */
 struct dk_trig_state {
     uint8_t trig[16];  /**< the steps that have a trig */
     uint8_t muted[16]; /**< the steps with a muted trig */
 };
 
-/* What `dk_sequencer_edit_trigs` takes. */
-typedef struct dk_trig_edit dk_trig_edit; /* also declared by <dk/shared/imports.h> */
+/** What `dk_sequencer_edit_trigs` takes. */
+typedef struct dk_trig_edit dk_trig_edit;
 /** The changes to the trigs of a track. A step must not be in two of the masks. */
 struct dk_trig_edit {
     uint8_t set[16];   /**< the steps that get a trig; a muted trig is unmuted */
