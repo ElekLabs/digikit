@@ -1,4 +1,5 @@
 id: device-test-beside-its-code
+# no valid example: a rule test gives code without a file path, so the rule's `files` and `ignores` are not tested here
 valid: []
 invalid:
   - |
