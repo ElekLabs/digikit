@@ -1,5 +1,5 @@
 /* A fake of the chooser screen (sdk/src/chooser/screen.h) for the host test of the picker (picker_fake.c, picker.rs). It stands for the real screen the way the contract needs it: it
-   pulls `count` and `cells` as the screen does (rows by index, never a pushed table), keeps one cursor per level and clamps it to the rows there are NOW (so a state change shows at the
+   pulls `count` and `cell` as the screen does (rows by index, never a pushed table), keeps one cursor per level and clamps it to the rows there are NOW (so a state change shows at the
    next pull and a row that does not exist gives the last one), applies `select` at the next pull, and reports the keys to the flow's events as the real screen does. The tests press keys
    through the ps_* functions (the Rust side wraps them as press_yes, press_right and the like). The real screen is proved by its stories and the device seams. */
 #include <stdint.h>
@@ -202,7 +202,7 @@ void ps_row(uint32_t i, char *out, uint32_t cap)
     }
     memset(&cell, 0, sizeof cell);
     F.cell_calls++;
-    F.rows[F.shown]->cells(F.rows[F.shown]->arg, i, 1, &cell);
+    F.rows[F.shown]->cell(F.rows[F.shown]->arg, i, &cell);
     /* "00 KICK808 S 1.2s": the number, '>' or a blank, the name, the tail */
     snprintf(out, cap, "%s%s%s%s%s", cell.left, strlen(cell.left) == 2 ? " " : "", cell.name,
              cell.right[0] ? " " : "", cell.right);

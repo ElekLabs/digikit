@@ -78,13 +78,10 @@ static uint32_t rows_count(void *arg)
     (void)arg;
     return 3;
 }
-static void rows_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *out)
+static void rows_cell(void *arg, uint32_t row, dk_chooser_cell *out)
 {
     (void)arg;
-    for (uint32_t k = 0; k < n; k++) {
-        memset(&out[k], 0, sizeof out[k]);
-        out[k].name[0] = (char)('A' + first + k);
-    }
+    out->name[0] = (char)('A' + row);
 }
 static void on_picked(void *arg, uint32_t row)
 {
@@ -154,8 +151,8 @@ int chooser_view_c_run(void)
         uint8_t block[sizeof(dk_chooser_view) + 64];
     } slot;
     dk_chooser_view *v = &slot.v;
-    dk_chooser_rows rows = {sizeof(dk_chooser_rows), rows_count, rows_cells, 0, 0};
-    dk_chooser_rows small_rows = {4, rows_count, rows_cells, 0, 0};
+    dk_chooser_rows rows = {sizeof(dk_chooser_rows), rows_count, rows_cell, 0, 0};
+    dk_chooser_rows small_rows = {4, rows_count, rows_cell, 0, 0};
     dk_chooser_events ev = {
         sizeof(dk_chooser_events), on_picked, on_back, on_panel_open, on_action, 0, v};
     memset(&slot, 0, sizeof slot);

@@ -1,6 +1,6 @@
 /* The chooser flow (sdk/include/dk/chooser/chooser.h, docs/design/ui-rules.md): a list of slots, a folder browser and a file INFO page. The flow owns the rows and what each key means; the screen (screen.h)
    shows them and owns the cursors, the windows, the side panel and the INFO page. The logic that needs no API (sort, text, paths) is in logic.c. Everything here runs in the UI task: the screen's events and
-   the listing-notify callback, so the statics need no lock. The screen pulls `count` and `cells` each frame; nothing is pushed. */
+   the listing-notify callback, so the statics need no lock. The screen pulls `count` and `cell` each frame; nothing is pushed. */
 #include <dk/chooser/chooser.h>
 #include <dk/platform/files.h>
 #include <dk/chooser/logic.h>
@@ -145,11 +145,11 @@ static uint32_t list_count(void *arg)
     return g_d ? (uint32_t)g_d->count : 0;
 }
 
-static void list_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *out)
+static void list_cell(void *arg, uint32_t row, dk_chooser_cell *out)
 {
     (void)arg;
-    for (uint32_t k = 0; k < n && g_d; k++)
-        g_d->cell(g_d->arg, (int32_t)(first + k), (int32_t)(first + k) == g_cur, &out[k]);
+    if (g_d)
+        g_d->cell(g_d->arg, (int32_t)row, (int32_t)row == g_cur, out);
 }
 
 static void browse(int32_t slot);
@@ -184,7 +184,7 @@ static void list_panel(void *arg, uint32_t row)
     show_panel();
 }
 
-static const dk_chooser_rows g_list_rows = {sizeof(dk_chooser_rows), list_count, list_cells, 0, 0};
+static const dk_chooser_rows g_list_rows = {sizeof(dk_chooser_rows), list_count, list_cell, 0, 0};
 static const dk_chooser_events g_list_events = {
     sizeof(dk_chooser_events), list_picked, list_back, list_panel, panel_action, 0, 0};
 
@@ -305,46 +305,42 @@ static void text_cell(dk_chooser_cell *out, const char *name)
     dk_text_trunc(out->name, name, DK_CHOOSER_NAME - 1);
 }
 
-static void browser_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *out)
+static void browser_cell(void *arg, uint32_t i, dk_chooser_cell *c)
 {
     (void)arg;
-    for (uint32_t k = 0; k < n; k++) {
-        uint32_t i = first + k;
-        dk_chooser_cell *c = &out[k];
-        if (i == 0) {
-            char dir[DK_CHOOSER_TEXT + 1];
-            text_cell(c, "..");
-            dk_text_cat(dir, sizeof dir, "/", g_dir);
-            dk_text_trunc(c->right, dir, sizeof c->right - 1);
-        } else if (g_state == ST_ERROR) {
-            char num[12], text[DK_CHOOSER_TEXT + 1];
-            dk_text_utoa(num, (uint32_t)(g_err < 0 ? -g_err : g_err));
-            dk_text_cat(text, sizeof text, "LIST ERROR -", num);
+    if (i == 0) {
+        char dir[DK_CHOOSER_TEXT + 1];
+        text_cell(c, "..");
+        dk_text_cat(dir, sizeof dir, "/", g_dir);
+        dk_text_trunc(c->right, dir, sizeof c->right - 1);
+    } else if (g_state == ST_ERROR) {
+        char num[12], text[DK_CHOOSER_TEXT + 1];
+        dk_text_utoa(num, (uint32_t)(g_err < 0 ? -g_err : g_err));
+        dk_text_cat(text, sizeof text, "LIST ERROR -", num);
+        text_cell(c, text);
+    } else if (g_n == 0 && i == 1) {
+        text_cell(c, "NO SAMPLES HERE");
+    } else if (i <= (uint32_t)g_n) {
+        const dk_chooser_row *r = &g_rows[g_idx[i - 1]];
+        if (r->dir) {
+            char text[DK_CHOOSER_NAME + 2];
+            dk_text_cat(text, sizeof text, "> ", r->name);
             text_cell(c, text);
-        } else if (g_n == 0 && i == 1) {
-            text_cell(c, "NO SAMPLES HERE");
-        } else if (i <= (uint32_t)g_n) {
-            const dk_chooser_row *r = &g_rows[g_idx[i - 1]];
-            if (r->dir) {
-                char text[DK_CHOOSER_NAME + 2];
-                dk_text_cat(text, sizeof text, "> ", r->name);
-                text_cell(c, text);
-            } else {
-                text_cell(c, r->name);
-                if (r->size)
-                    dk_text_size(c->right, r->size);
-            }
         } else {
-            char num[12], text[DK_CHOOSER_TEXT + 1], tmp[DK_CHOOSER_TEXT + 1];
-            dk_text_utoa(num, (uint32_t)g_more);
-            dk_text_cat(tmp, sizeof tmp, "+", num);
-            dk_text_cat(text, sizeof text, tmp, " MORE");
-            text_cell(c, text);
+            text_cell(c, r->name);
+            if (r->size)
+                dk_text_size(c->right, r->size);
         }
+    } else {
+        char num[12], text[DK_CHOOSER_TEXT + 1], tmp[DK_CHOOSER_TEXT + 1];
+        dk_text_utoa(num, (uint32_t)g_more);
+        dk_text_cat(tmp, sizeof tmp, "+", num);
+        dk_text_cat(text, sizeof text, tmp, " MORE");
+        text_cell(c, text);
     }
 }
 
-static dk_chooser_rows g_browser_rows = {sizeof(dk_chooser_rows), browser_count, browser_cells, 0,
+static dk_chooser_rows g_browser_rows = {sizeof(dk_chooser_rows), browser_count, browser_cell, 0,
                                          0};
 
 /* The text shown while the browser has no rows: the listing is still running. */

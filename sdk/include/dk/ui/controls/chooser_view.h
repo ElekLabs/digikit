@@ -5,7 +5,7 @@
 
    The module's glue is the view's three callbacks (`draw` and `input` call `dk_chooser_view_draw` and `dk_chooser_view_input`) and the flow that decides what a key means (sdk/src/chooser/chooser.c).
 
-   The component pulls: each frame it asks `count` and then `cells` for the rows of its window only. The flow owns every row index (the ".." row, the status rows and "+N MORE" are rows of the flow).
+   The component pulls: each frame it asks `count` and then `cell` for each row of its window only. The flow owns every row index (the ".." row, the status rows and "+N MORE" are rows of the flow).
    Two levels, each with its own cursor (a return to the slot list restores the slot you came from):
      slot list       the rows as a list with a tall cursor block (`dk_focus_list_draw`), the title bar over them;
      file browser    the stock sample browser's look and keys (finding 234): a folder bar, plain rows at pitch 8, the window follows the cursor, FUNC pages by 7, the level knob does nothing,
@@ -42,10 +42,10 @@ enum { DK_CHOOSER_FOCUS_ROOM = sizeof(dk_focus) };
 typedef struct dk_chooser_rows {
     uint32_t size;                /**< `sizeof (dk_chooser_rows)` */
     uint32_t (*count)(void *arg); /**< the rows now; 0 while they are not known */
-    void (*cells)(
-        void *arg, uint32_t first, uint32_t n,
+    void (*cell)(
+        void *arg, uint32_t row,
         dk_chooser_cell *
-            out); /**< rows `first` to `first + n - 1` into `out[0]` to `out[n - 1]`; the flow may use one scratch for its paths */
+            out); /**< writes row `row` into `out`, whose three texts are empty; the flow may use one scratch for its paths */
     const char *empty; /**< NULL, or the text shown centred when `count` is 0 */
     void *arg;         /**< passed to both calls */
 } dk_chooser_rows;

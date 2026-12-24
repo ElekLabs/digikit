@@ -51,17 +51,13 @@ static uint32_t slots_count(void *arg)
     (void)arg;
     return CH_SLOTS;
 }
-static void slots_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *out)
+static void slots_cell(void *arg, uint32_t i, dk_chooser_cell *out)
 {
     (void)arg;
-    for (uint32_t k = 0; k < n; k++) {
-        uint32_t i = first + k;
-        char left[4] = {(char)('0' + i / 10), (char)('0' + i % 10), i == 1 ? '>' : 0, 0};
-        memset(&out[k], 0, sizeof out[k]);
-        chooser_put(out[k].left, sizeof out[k].left, left);
-        chooser_put(out[k].name, sizeof out[k].name, i < 5 ? slot_names[i] : "-");
-        chooser_put(out[k].right, sizeof out[k].right, i < 5 ? slot_tails[i] : "");
-    }
+    char left[4] = {(char)('0' + i / 10), (char)('0' + i % 10), i == 1 ? '>' : 0, 0};
+    chooser_put(out->left, sizeof out->left, left);
+    chooser_put(out->name, sizeof out->name, i < 5 ? slot_names[i] : "-");
+    chooser_put(out->right, sizeof out->right, i < 5 ? slot_tails[i] : "");
 }
 /* the rows of the browser the story's flow has now: the listing's count (0 while it reads) */
 static uint32_t ch_files_now = 1 + CH_FILES;
@@ -70,19 +66,15 @@ static uint32_t files_count(void *arg)
     (void)arg;
     return ch_files_now;
 }
-static void files_cells(void *arg, uint32_t first, uint32_t n, dk_chooser_cell *out)
+static void files_cell(void *arg, uint32_t i, dk_chooser_cell *out)
 {
     (void)arg;
-    for (uint32_t k = 0; k < n; k++) {
-        uint32_t i = first + k;
-        memset(&out[k], 0, sizeof out[k]);
-        if (i == 0) {
-            chooser_put(out[k].name, sizeof out[k].name, "..");
-            chooser_put(out[k].right, sizeof out[k].right, "/KITS");
-        } else {
-            chooser_put(out[k].name, sizeof out[k].name, file_names[i - 1]);
-            chooser_put(out[k].right, sizeof out[k].right, file_sizes[i - 1]);
-        }
+    if (i == 0) {
+        chooser_put(out->name, sizeof out->name, "..");
+        chooser_put(out->right, sizeof out->right, "/KITS");
+    } else {
+        chooser_put(out->name, sizeof out->name, file_names[i - 1]);
+        chooser_put(out->right, sizeof out->right, file_sizes[i - 1]);
     }
 }
 static void story_picked_row(void *arg, uint32_t row)
@@ -116,8 +108,8 @@ static void story_action(void *arg, uint32_t row, uint32_t item)
     if (item == 1)
         dk_chooser_screen_set_info(&info_lines);
 }
-static const dk_chooser_rows slots_rows = {sizeof(dk_chooser_rows), slots_count, slots_cells, 0, 0};
-static const dk_chooser_rows files_rows = {sizeof(dk_chooser_rows), files_count, files_cells, 0, 0};
+static const dk_chooser_rows slots_rows = {sizeof(dk_chooser_rows), slots_count, slots_cell, 0, 0};
+static const dk_chooser_rows files_rows = {sizeof(dk_chooser_rows), files_count, files_cell, 0, 0};
 static const dk_chooser_events slots_events = {
     sizeof(dk_chooser_events), story_picked_row, 0, story_panel, story_action, 0, 0};
 static const dk_chooser_events files_events = {

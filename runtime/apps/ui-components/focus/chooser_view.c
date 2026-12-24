@@ -56,7 +56,7 @@ static void row_fn(void *arg, uint32_t index, dk_browser_item *out)
     const row_source *src = (const row_source *)arg;
     dk_chooser_cell *cell = src->cell;
     cell->left[0] = cell->name[0] = cell->right[0] = 0;
-    src->lv->rows->cells(src->lv->rows->arg, index, 1, cell);
+    src->lv->rows->cell(src->lv->rows->arg, index, cell);
     *out = dk_browser_item_make(cell->left[0] ? cell->left : 0, cell->name,
                                 cell->right[0] ? cell->right : 0, 0, 0);
 }
