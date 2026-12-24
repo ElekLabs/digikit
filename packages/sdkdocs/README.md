@@ -102,16 +102,18 @@ comment belongs to which declaration), `doc-comment-parse.ts`, `extract-header.t
 
 ## On the site
 
-`apps/web` renders these pages at `/docs/sdk/` (the Docs item of the site navigation; `/docs/` has the menu). An Astro content collection (`sdkDocs`, `apps/web/src/content.config.ts`)
-reads `SDK_DOCS_DIR` (`dist/sdk-docs`, from `@digi/sdkdocs`) with the glob loader, and the web `build`, `dev` and `check` targets depend on `@digi/sdkdocs:docs`, so the pages exist before the site reads them. Astro's own Markdown
-processor (Sätteri) renders them; one mdast plugin (`apps/web/src/docs/remark-sdk-links.mjs`) turns the relative `.md` links (kept for GitHub) into routes and keeps the anchors. A page is at
-`docs/sdk/<path without .md>/` (a folder index is `.../<folder>/index/`; the root page is `docs/sdk/`). `DocsLayout.astro` builds the left menu (the design system, then the groups; areas, tiers, pages, each in `order`) from the front
-matter and lists the page's headings under "On this page". A header page has a "Copy" button beside its include line (a small script in `DocsLayout.astro`). The layout also gives the search the header's file name, so a search for `title_bar.h` finds its page. Search is Pagefind: `pnpm --filter @digi/web build` runs `pagefind --site dist --glob 'docs/**/*.html'` after `astro build`, and the
-search box (`DocsSearch.tsx`, the only Solid island of the docs) loads `pagefind/pagefind.js` from the built site.
+The docs section of `apps/web` (`/docs/`) is [Starlight](https://starlight.astro.build) (a trial), extended only at its documented points: component overrides
+(`apps/web/src/docs/starlight/`), `customCss` (the site's token files and `src/docs/starlight.css`) and the config in `astro.config.mjs`. The pages here are its `docs`
+content collection (`src/content.config.ts`): a glob loader reads `SDK_DOCS_DIR` (`dist/sdk-docs`), and the web `build`, `dev` and `check` targets depend on
+`@digi/sdkdocs:docs`. A page is at `docs/sdk/<path>.h/` (a folder index at `docs/sdk/<folder>/`; the root page at `docs/sdk/`). One mdast plugin
+(`src/docs/remark-sdk-links.mjs`) turns the relative `.md` links into routes and drops the page's title and breadcrumb lines, which Starlight and the menu give. The menu
+is built from the front matter (`src/docs/sidebar.ts`). Hand-written pages are Markdown in `src/pages/docs/` with the layout `StarlightMarkdown.astro`; add each to the
+menu in `sidebar.ts`. Search is Starlight's Pagefind dialog (Ctrl K or ⌘K).
 
 ```sh
-mise run sdk:docs:view                    # regenerates the pages and opens the site dev server at /docs/sdk/ (add -- --port 4400 for another port)
-pnpm --filter @digi/web build             # the whole site into apps/web/dist, docs/ as static HTML plus pagefind/ (search works there, e.g. astro preview)
+mise run sdk:docs:view                    # regenerates the pages and opens the site dev server at /docs/sdk/ (add -- --port 4500 for another port)
+pnpm --filter @digi/web build             # the whole site into apps/web/dist, with the search index
+pnpm --filter @digi/web exec astro preview --port 4500   # the built site: search works here
 ```
 
 The dev server has no search index.

@@ -6,9 +6,10 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/silkscreen/400.css';
 import '@digi/workbench-core/ui/styles/site.css';
-import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 import favicon from '@digi/workbench-core/ui/brand/digikit.svg?url';
 import { SHOW_EMULATOR } from '../../site.config.mjs';
+import SiteFoot from '../components/SiteFoot.astro';
+import SiteNav from '../components/SiteNav.astro';
 interface Props {
   title: string;
   description?: string;
@@ -18,9 +19,6 @@ interface Props {
 }
 const { title, description, active, fill = false } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const current = (page: Props['active']) => (active === page ? 'page' : undefined);
-// The commit this site was built from. Actions sets GITHUB_SHA; local builds have none and show no footer.
-const commit = process.env.GITHUB_SHA;
 // Open Graph and Twitter cards. An og:image must be an absolute address, so the tags need Astro.site (the Pages build sets DIGI_SITE_ORIGIN).
 const summary = description ?? 'New machines and effects for your Digitakt II and Digitone II.';
 const cardImage = Astro.site ? new URL(`${base}images/social-preview.png`, Astro.site).href : undefined;
@@ -50,53 +48,8 @@ const cardAlt = 'digikit: new machines and effects for your Digitakt II and Digi
     {SHOW_EMULATOR && <script is:inline src={`${base}coi-serviceworker.js`}></script>}
   </head>
   <body class:list={{ fill }}>
-    <header class="sitenav">
-      <div class="wrap">
-        <a class="brand" href={base}>
-          <span class="brand-mark" aria-hidden="true" set:html={mark} />
-          digikit
-        </a>
-        <nav class="nav-links" aria-label="Main">
-          <a href={`${base}firmware/`} aria-current={current('firmware')}>
-            Firmware
-          </a>
-          {SHOW_EMULATOR && (
-            <a href={`${base}emulator/`} aria-current={current('emulator')}>
-              Emulator
-            </a>
-          )}
-          <a href={`${base}modules/`} aria-current={current('modules')}>
-            Modules
-          </a>
-          <a href={`${base}transfer/`} aria-current={current('transfer')}>
-            Transfer
-          </a>
-          <a href={`${base}docs/`} aria-current={current('docs')}>
-            Docs
-          </a>
-        </nav>
-        <a class="nav-source" href="https://github.com/ElekLabs/digikit">
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d="M5.5 4.5L2 8L5.5 11.5M10.5 4.5L14 8L10.5 11.5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ></path>
-          </svg>
-          <span>Source</span>
-        </a>
-      </div>
-    </header>
+    <SiteNav active={active} />
     <slot />
-    {commit && !fill && (
-      <footer class="sitefoot">
-        <div class="wrap">
-          Built from <a href={`https://github.com/ElekLabs/digikit/commit/${commit}`}>{commit.slice(0, 8)}</a>
-        </div>
-      </footer>
-    )}
+    {!fill && <SiteFoot />}
   </body>
 </html>

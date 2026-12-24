@@ -1,0 +1,11 @@
+---
+// The site's own top bar on the docs pages, with Starlight's search button in it.
+import Search from '@astrojs/starlight/components/Search.astro';
+import SiteNav from '../../components/SiteNav.astro';
+---
+
+<SiteNav active="docs">
+  <div class="docs-search-slot">
+    <Search />
+  </div>
+</SiteNav>
