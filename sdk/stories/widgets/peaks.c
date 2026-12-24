@@ -7,7 +7,7 @@ enum { PEAKS_FRAMES = 48000, PEAKS_COLS = 95 };
 /* the whole sample over the 95 column plot box, the overview as the source */
 static dk_peaks_view peaks_whole(const dk_sample_peak *overview)
 {
-    dk_peaks_view v = {0};
+    dk_peaks_view v = dk_peaks_view_make();
     v.frames = PEAKS_FRAMES;
     v.window.span = PEAKS_FRAMES;
     v.window.columns = PEAKS_COLS;
