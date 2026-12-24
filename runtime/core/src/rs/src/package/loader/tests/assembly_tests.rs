@@ -2419,8 +2419,8 @@ fn a_project_user_loads_with_the_project_service_file_and_takes_its_hooks() {
                     .is_some_and(|s| s.flags & dkheader::FLAG_ABSENT == 0)
             })
             .count();
-        assert_eq!(keys.count(tag::HOOKS), 5, "{}", dev.name);
-        assert_eq!(present, 5, "{}: every hook has a site", dev.name);
+        assert_eq!(keys.count(tag::HOOKS), 6, "{}", dev.name);
+        assert_eq!(present, 6, "{}: every hook has a site", dev.name);
         // the functions the service gives modules: current, status, list, get, modules, settings, read, and the four of the record part
         assert_eq!(keys.count(tag::EXPORTS), 11, "{}", dev.name);
     }
