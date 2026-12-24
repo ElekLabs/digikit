@@ -175,8 +175,10 @@ uint32_t dk_browser_list_draw_resolved(const dk_canvas *c, const dk_browser_view
     above_fit = dk_layout_browser_above_fit(s->above_y, s->row.pitch, text_h);
     below_fit = dk_layout_browser_below_fit(s->below_y, s->row.pitch, (int32_t)c->height);
     win = dk_layout_browser_window(v->count, v->cursor, above_fit, below_fit);
-    /* the rows that fit, not the rows drawn: the stock's thumb keeps its size at every cursor (finding 210 section 3) */
-    dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit, v->count, &s->scrollbar);
+    /* the rows that fit, not the rows drawn: the stock's thumb keeps its size at every cursor (finding 210 section 3). The stock counts one row more than it shows:
+       8 rows for the 7 of its screen, on both devices (finding 210 section 5). */
+    dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit + 1, v->count,
+                      &s->scrollbar);
     /* the rows above and below the block that fit (at most DK_BROWSER_ROWS_MAX of them) are the module's rows to build */
     if (win.above > DK_BROWSER_ROWS_MAX)
         win.above = DK_BROWSER_ROWS_MAX;
