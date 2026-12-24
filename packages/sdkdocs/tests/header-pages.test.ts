@@ -9,6 +9,7 @@ import {
   extractHeader,
   groupOfFolder,
   folderName,
+  headerName,
   folderTree,
   readableName,
   renderSite,
@@ -226,6 +227,10 @@ describe('names and signatures', () => {
   it('reads a header or folder name as words', () => {
     expect(['title_bar', 'usb_bulk', 'ui'].map(readableName)).toEqual(['Title bar', 'USB bulk', 'UI']);
     expect(folderName('dk/ui')).toBe('Design system');
+    expect(['dk/machines/gen/imports.h', 'dk/ui/gen/imports.h'].map(headerName)).toEqual([
+      'Machines functions',
+      'Design system functions',
+    ]);
   });
 
   it('gives a first word a capital and leaves an identifier', () => {

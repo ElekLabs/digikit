@@ -26,7 +26,7 @@ export { checkLinks, checkSiteLinks, type BrokenLink } from './check-links.ts';
 export { SymbolIndex } from './symbol-index.ts';
 export { renderFolderIndex, renderRootIndex } from './site-index.ts';
 export { folderTree, type Folder } from './folder-tree.ts';
-export { folderName, pageNoun, readableName, sentenceCase } from './readable-name.ts';
+export { folderName, headerName, pageNoun, readableName, sentenceCase } from './readable-name.ts';
 export { type Skipped } from './skipped.ts';
 export type { StoryEntry, StoryManifest } from './story-manifest.ts';
 export { groupOfFolder, groupRank, shownFolder } from './folder-groups.ts';

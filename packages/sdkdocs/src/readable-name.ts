@@ -4,10 +4,18 @@ const acronyms = new Set(['dsp', 'fx', 'lfo', 'pcm', 'sdhc', 'ui', 'usb']);
 const folderNames: Record<string, string> = { ui: 'Design system', gen: 'Generated' };
 
 /** Headers whose file name does not say what they are. */
-export const headerNames: Record<string, string> = {
+const headerNames: Record<string, string> = {
   'dk/design/glyph.h': 'Glyph type',
   'dk/ui/ui.h': 'Design system include',
 };
+/** A header's page title. A generated `gen/imports.h` is named after its folder: its own name says nothing to a reader. */
+export function headerName(path: string): string {
+  const parts = path.split('/');
+  const file = (parts.at(-1) ?? path).replace(/\.h$/, '');
+  if (file === 'imports' && parts.at(-2) === 'gen') return `${folderName(parts.slice(0, -2).join('/'))} functions`;
+  return headerNames[path] ?? readableName(file);
+}
+
 /** Folders whose name is the plural of what their pages document. */
 const nouns: Record<string, string> = {
   components: 'component',

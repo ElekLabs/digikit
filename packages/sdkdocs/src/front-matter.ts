@@ -9,7 +9,7 @@ export interface PageMeta {
   area?: string;
   /** The folder under the area (`gen/imports` is area `gen`, tier `imports`), when there is one. */
   tier?: string;
-  /** The menu group of the area; none for the design system. */
+  /** The menu group of the area. */
   group?: string;
   /** A generated page: the menu lists it after the hand-written pages of its folder. */
   generated?: boolean;

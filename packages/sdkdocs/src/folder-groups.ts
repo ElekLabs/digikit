@@ -1,5 +1,6 @@
-/** The menu groups of the SDK's areas, in menu order. The design system (`dk/ui`) stands above them, with no group. */
+/** The menu groups of the SDK's areas, in menu order. The design system is the first. */
 const groups: [name: string, areas: string[]][] = [
+  ['Design system', ['ui']],
   ['Sound and machines', ['machines', 'fx', 'sample', 'host', 'dsp_link']],
   ['Sequencer and project', ['sequencer', 'project']],
   ['Screen and input', ['page', 'input', 'chooser', 'settings']],
@@ -10,10 +11,10 @@ const groups: [name: string, areas: string[]][] = [
 /** The group of an area that the table does not have. */
 const OTHER = 'Other';
 
-/** The group of a folder's area; none for the design system and for headers directly in `dk/`. */
+/** The group of a folder's area; none for headers directly in `dk/`. */
 export function groupOfFolder(folder: string): string | undefined {
   const area = folder.split('/')[1];
-  if (area === undefined || area === 'ui') return undefined;
+  if (area === undefined) return undefined;
   return groups.find(([, areas]) => areas.includes(area))?.[0] ?? OTHER;
 }
 
