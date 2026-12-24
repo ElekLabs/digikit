@@ -3,7 +3,6 @@ import { decodeFault, readSettingsRecord, settingsValue } from '@digi/dk-session
 import { CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
-import { openSafeAbout } from '@digi/regression/runtime/flows/menu.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { setTrackMachine } from '@digi/regression/runtime/panel-waits.ts';
@@ -67,11 +66,6 @@ async function expectFxHang(runtime: TestRuntime): Promise<void> {
     'safe mode loads no module',
   ).toEqual([]);
 
-  const rows = await openSafeAbout(runtime, plan);
-  expect(rows).toEqual(
-    expect.arrayContaining(['SAFE: DSP STOPPED', 'FAULT: DSP STOP', 'IN DYN-FX-HANG', 'FX SEND STEP 2']),
-  );
-  for (const row of rows) expect(row.length, row).toBeLessThanOrEqual(22);
   await session.expectNoFault('fx hang');
 }
 
@@ -109,7 +103,7 @@ async function expectFxFaultEvents(runtime: TestRuntime): Promise<void> {
   await session.expectNoFault('fx fault events');
 }
 
-/** A panic of the runtime (CMD_FAULT, a failed bounds check) writes a panic record and resets: the next boot is safe mode and ABOUT, dk/fault and the log name it. */
+/** A panic of the runtime (CMD_FAULT, a failed bounds check) writes a panic record and resets: the next boot is safe mode and dk/fault and the log name it (ABOUT's fault rows are host-tested: `dkrt-sdk` `fault/tests.rs`, `dkrt-menu-list` `about/tests.rs`). */
 async function expectRuntimePanic(runtime: TestRuntime): Promise<void> {
   const { session, dk } = runtime;
   await expectRuntimeReady(session);
@@ -136,9 +130,6 @@ async function expectRuntimePanic(runtime: TestRuntime): Promise<void> {
   expect(log.filter((e) => e.kind === LOG_KIND.SAFE).map((e) => e.args[0])).toEqual([SAFE_PANIC]);
   expect((await readCrashSeen(session, plan)).panic, 'the boot found a panic record').toBe(1);
 
-  const rows = await openSafeAbout(runtime, plan);
-  expect(rows).toEqual(expect.arrayContaining(['SAFE: CPU PANIC', 'FAULT: CPU PANIC', 'IN RUNTIME']));
-  for (const row of rows) expect(row.length, row).toBeLessThanOrEqual(22);
   await session.expectNoFault('runtime panic');
 }
 

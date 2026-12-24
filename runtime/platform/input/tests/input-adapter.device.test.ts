@@ -3,15 +3,14 @@ import { deviceKeys, Input, type Clock, type Device } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { timePhase, timingContext } from '@digi/regression/timing.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { openDigikitMenu, openRuntimeAbout } from '@digi/regression/runtime/flows/menu.ts';
-import { meaningfulAboutRows } from '@digi/regression/runtime/runtime-menu.ts';
+import { openAbout, openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
-import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { expectPollEmulated, pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /** The runtime's input probe (request 0x38 [code, down]) as a remote-shaped path: the reply status must be 0, and it cannot turn. */
 function probeInput(
@@ -38,7 +37,7 @@ function probeInput(
 async function expectInputAdapter(device: Device): Promise<void> {
   // Probe DKM preparation is separate; the exact-image symbol plan uses the existing patch CLI below.
   const bytes = fs.readFileSync(moduleArtifact(device, 'test/input-probe'));
-  const results: { frames: Record<string, string>; rows: string[] }[] = [];
+  const results: { frames: Record<string, string> }[] = [];
   for (const source of ['panel', 'probe'] as const) {
     const runtime = await runtimeRig(device, `input adapter ${source}`, {
       lifecycle: 'fresh',
@@ -52,7 +51,6 @@ async function expectInputAdapter(device: Device): Promise<void> {
     const frames: Record<string, string> = {};
     const answers: number[] = [];
     const statuses: unknown[] = [];
-    let rows: string[] = [];
     let refusals: number[] = [];
     try {
       await timePhase(
@@ -99,24 +97,26 @@ async function expectInputAdapter(device: Device): Promise<void> {
             frames[name] = frame.sha256!;
             record(artifacts, `${source}-${name}`, frame);
           } });
-          rows = await openRuntimeAbout(flowRt, plan, artifacts, keyOpts);
+          const main = await session.frameHash();
+          await openAbout(flowRt, keyOpts);
+          // the page is drawn on the UI pass after the view is on the stack
+          frames.about = await pollEmulated(session, () => session.frameHash(), (hash) => hash !== main, { emulatedMs: 10_000, message: 'ABOUT is drawn' });
           if (source === 'probe') {
             refusals = [
               (await protocol.request(0x38, Uint8Array.of(200, 1))).status,
               (await protocol.request(0x39, Uint8Array.of(99, 1))).status,
             ];
             expect(refusals, 'invalid key and encoder are refused').toEqual([-1, -1]);
-            expect(frames, 'known SETTINGS/DIGIKIT menu frames match the panel').toEqual(results[0]!.frames);
-            expect(meaningfulAboutRows(rows), 'ABOUT identity and boot rows match the panel').toEqual(results[0]!.rows);
+            expect(frames, 'the SETTINGS, DIGIKIT and ABOUT frames match the panel').toEqual(results[0]!.frames);
           }
           await session.expectNoFault(`input adapter ${source}`);
-          results.push({ frames, rows: meaningfulAboutRows(rows) });
+          results.push({ frames });
         },
         timingContext(session),
       );
     } finally {
       try {
-        record(artifacts, source, { frames, rows, answers, refusals, statuses });
+        record(artifacts, source, { frames, answers, refusals, statuses });
       } finally {
         protocol.cancelPending();
         await runtime.close();

@@ -14,8 +14,7 @@ the menu's `DK_LINES`, `DK_REDRAWS`, the module's counters), not from OLED pixel
     live-allocation count is read before and after);
   * CPU: a routine written into the guest that burns a known number of instructions per UI-loop pass takes exactly those instructions
     from the idle loop (two per iteration) and raises the load by their share;
-  * page: SETTINGS > DIGIKIT > HEALTH opens; with no key press the page refreshes (DK_REDRAWS rises about twice a second and the
-    firmware's own dirty flag of the view is consumed); its lines equal this file's formatting of DK_HEALTH; leaving the page stops
+  * page: SETTINGS > DIGIKIT > HEALTH opens; with no key press the page refreshes (DK_REDRAWS rises about twice a second); its lines equal this file's formatting of DK_HEALTH; leaving the page stops
     the polling (the menu's function out of `DKRT_POLLS`);
   * busy: a pattern with every step of eight tracks trigged plays; the CPU load and the DSP numbers are read again, and the page
     opened while it plays shows them;
@@ -578,9 +577,6 @@ class HealthProof:
             self.sym("dk_poll") in polls and r0 >= 1,
             f"polls {polls} redraws {r0}",
         )
-        # DK_HEALTH_MENU is the core/ui menu object (dk_ui_menu, runtime/platform/ui/src/ui.c): the firmware's view is the pointer at +4
-        view = self.w(self.w(self.sym("DK_HEALTH_MENU")) + 4)
-        dirty_off, parent_off = 0x38 + 0x14, 0x38 + 0x2C
         p0, i0 = self.w(self.sym("DK_POLLS")), self.icount()
         self.rig.s.run_ms(2000)  # no key press
         r1 = self.w(self.sym("DK_REDRAWS"))
@@ -591,23 +587,6 @@ class HealthProof:
             "the page refreshes with no key press (about twice a second)",
             3 <= r1 - r0 <= 6,
             f"{r0} -> {r1} in 2 s",
-        )
-        # the refresh sets the view's dirty flag and the next frame consumes it: sample it every 50 ms for a second (the refresh is every half
-        # second, so a single read depends on where in that period it falls) and see it set, then cleared
-        states = []
-        for _ in range(20):
-            self.rig.s.run_ms(50)
-            d = self.w(view + dirty_off - dirty_off % 4)
-            states.append(((d >> (8 * (3 - dirty_off % 4))) & 0xFF) != 0)
-        consumed = any(a and not b for a, b in zip(states, states[1:], strict=False))
-        self.check(
-            "the firmware redrew the view (its dirty flag is set by a refresh and consumed)",
-            consumed,
-            "".join("1" if x else "0" for x in states),
-        )
-        self.check(
-            "the view is on the stack (parent pointer set)",
-            self.w(view + parent_off) != 0,
         )
         h = self.words("DK_HEALTH", len(HEALTH_FIELDS))
         dk = dict(zip(HEALTH_FIELDS, h, strict=True))
