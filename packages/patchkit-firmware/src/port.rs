@@ -64,8 +64,9 @@ impl TakeKind {
         }
     }
 
-    /// What to do about a name a port lacks, with the lines to add for the devices that have it.
-    fn declare_action(self, name: &str, having: &[String]) -> String {
+    /// What to do about a name a port lacks, with the devices that have it: the lines to add, or for a name that is `declared` the change to the `devices` of its entry (a second
+    /// entry would be a name declared twice).
+    fn declare_action(self, name: &str, having: &[String], declared: bool) -> String {
         let list = having
             .iter()
             .map(|d| format!("\"{d}\""))
@@ -76,6 +77,9 @@ impl TakeKind {
                 "limit the hook to the devices that have it with `devices = [{list}]` in its [[hook]] (or [[patch]]) entry in the module's module.toml (`optional` is for a difference between firmware versions of one device)"
             ),
             (TakeKind::Hook, true) => "no checked port has this hook: check its name (`optional` is for a difference between firmware versions of one device)".to_string(),
+            (TakeKind::Name, false) if declared => format!(
+                "correct `devices` of its [[firmware]] entry in the module's module.toml to the devices that have it: `devices = [{list}]`"
+            ),
             (TakeKind::Name, false) => format!(
                 "declare it in the module's module.toml, and guard the use on the other devices:\n[[firmware]]\nname = \"{name}\"\ndevices = [{list}]"
             ),
@@ -204,7 +208,8 @@ pub fn takes_missing_on_ports(
                     && !kind.on(p, name)
             })
             .collect();
-        if !lacking.is_empty() {
+        let lacking_none = lacking.is_empty();
+        if !lacking_none {
             // the devices whose every checked port has the name: where the use stays
             let having: Vec<String> = module_devices
                 .iter()
@@ -214,7 +219,7 @@ pub fn takes_missing_on_ports(
                 })
                 .cloned()
                 .collect();
-            let action = kind.declare_action(name, &having);
+            let action = kind.declare_action(name, &having, !devices.is_empty());
             for p in lacking {
                 out.push(format!(
                     "{w} `{name}` has no address on the port {}: {action}",
@@ -222,7 +227,8 @@ pub fn takes_missing_on_ports(
                 ));
             }
         }
-        if !devices.is_empty() {
+        // a declaration whose own devices lack the name has its line above: to say that it is stale too would give a second, contrary action
+        if !devices.is_empty() && lacking_none {
             let others: Vec<&Port> = module_devices
                 .iter()
                 .filter(|d| !devices.contains(d))

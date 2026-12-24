@@ -659,6 +659,17 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   A `[[fill]]` of a ColdFire slot with `devices` works the same way: the `SLOTS` item keeps the device set in bits 16 to 23 of its flags (bit `id - 1` for the device with `[digikit] id` `id`;
   0: every device), and the loader skips an item whose mask lacks its own device before it looks the slot up, and leaves it out of the table copy that it compares with the declarations of `init`.
   An unmasked slot that the image lacks still refuses the file (`E_FORMAT`). A DSP fill is built from the DSP object of its device, so the packer leaves the DSP fills of other devices out.
+- **A name that a device lacks.** A service that uses a firmware name which a port of one of its devices does not have does not build. When one file serves several devices and only some
+  of them may make the call, name the devices that have it in the service `module.toml`, and guard the use in the code on the others:
+
+  ```toml
+  [[firmware]]
+  name = "cf.page.fn.native_library_sound"
+  devices = ["dn2"]
+  ```
+
+  A name that every device of the module has needs no entry. When the ports gain the name on all the other devices, the build refuses the entry until you remove it. When only some of them
+  gain it, add those to `devices`; the build does not ask for this.
 - **Sections copied from the image.** `[[section]]` copies bytes of the user's image at patch time (a stock table),
   may append one row per registry entry, and places the result. This is how a framework extends a firmware table
   without storing it.

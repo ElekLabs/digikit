@@ -67,6 +67,22 @@ fn a_duplicate_and_a_declaration_for_every_device_are_lines() {
     );
 }
 
+/// A name that is declared for a device that lacks it has one line, which says to correct the entry that is there and names the devices that have the name.
+#[test]
+fn a_declaration_for_a_device_that_lacks_the_name_says_to_correct_it() {
+    let m = manifest(
+        "service",
+        "[[firmware]]\nname = \"cf.page.fn.native_library_sound\"\ndevices = [\"dt2\"]\n",
+    );
+    let takes = ServiceTakes::of(&m).unwrap().unwrap();
+    assert_eq!(
+        takes.missing_on_ports(&committed_ports(), []),
+        [
+            "core/services/t: firmware name `cf.page.fn.native_library_sound` has no address on the port dt2-1.17: correct `devices` of its [[firmware]] entry in the module's module.toml to the devices that have it: `devices = [\"dn2\"]`"
+        ]
+    );
+}
+
 /// A `when` filter is limited to the devices the module is built for, so a capability that another device has does not put that device outside the targets; a `devices`
 /// list is kept as written.
 #[test]
