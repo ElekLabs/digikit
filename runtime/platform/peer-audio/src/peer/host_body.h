@@ -55,6 +55,7 @@ static PEER_TEXT void end_voices(PeerVoiceHost *host, uint32_t type)
         if (host->bound[track] == type) {
             host->bound[track] = 0; /* the next frame reads the track's type again */
             host->voice[track].running = 0;
+            host->voice[track].pending = 0;
         }
     }
 }
@@ -353,16 +354,24 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     uint32_t spent = 0;
     for (uint32_t i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i)
         lane[i] = 0; /* the stock machine of a bound track is replaced */
-    if (stock->kill & bit)
+    /* A start opens the new sound in the block after it, as the stock machines do: the stock amp spends the block of the start fading the old sound, and the class code reads the start
+     * copy (voice + 0x38) that the machine stage sets at the end of that block (findings 173, 197). `pending` holds the start of the block before; the voice starts when it is set, and
+     * the note, the velocity and the knobs are those of the opening block, as the class code reads them live in every block. The old voice, if one runs, renders in the block of the start. */
+    uint32_t open = v->pending;
+    uint32_t start = stock->start & bit;
+    v->pending = 0;
+    if (stock->kill & bit) {
         v->running = 0;
+        open = start = 0; /* a kill ends the old sound and cancels a start that waits */
+    }
     if (t->disabled || t->silent) {
         v->running = 0;
         return 0;
     }
     if (stock->release & bit)
         v->gate = 0;
-    uint32_t start = (stock->start & bit);
-    if (!start && !v->running)
+    v->pending = start;
+    if (!open && !v->running)
         return 0;
 
     const PeerVoiceWords *words = &stock->voice[track];
@@ -390,7 +399,7 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     uint8_t *state = voice_state(arena, type, t, track);
     const uint8_t *code = slot_base(arena, type) + t->header_bytes;
     int32_t status = 0;
-    if (start) {
+    if (open) {
         for (uint32_t i = 0; i < t->state_clear_bytes; ++i)
             state[i] = 0;
         v->running = 1;
@@ -415,6 +424,9 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
             v->running = 0;
             return spent;
         }
+        /* A release of this block ends the voice that opens now, also with a new start in the same block: that start takes over in the next block. */
+        if (stock->release & bit)
+            v->gate = in.gate = 0;
     }
     uint32_t before = counting ? *timer : 0;
     status = ((peer_voice_render_fn *)peer_voice_entry(code, t->render))(state, &in, params);
@@ -466,6 +478,7 @@ static inline __attribute__((always_inline)) void bind_tracks(PeerVoiceHost *hos
         if (host->bound[track] != slot) {
             host->bound[track] = (uint8_t)slot;
             host->voice[track].running = 0;
+            host->voice[track].pending = 0;
         }
     }
 }
