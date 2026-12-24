@@ -61,9 +61,7 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
           (async () => {
             const report = watch!.afterClose();
             if (!config.savesProject) return expectSafetyReport(report);
-            const cards = await Promise.all(
-              Object.keys(config.presets).map((name) => reusable.baseline(name).cardImage),
-            );
+            const cards = Object.keys(config.presets).map((name) => reusable.baseline(name).cardImage);
             expectProjectSaveReport(report, await fileSectors(cards, device));
           })(),
           (async () => record(artifacts, 'rendered-shots', renderShots(artifacts)))(),
