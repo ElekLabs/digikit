@@ -172,6 +172,17 @@ int main(void)
     dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 12, 12, 0);
     dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 20, 12, 0);
     assert(lit() == 0);
+    /* the preset browser's bar of a list that fits (finding 210 section 5): as many rows as shown draws the whole outline, fewer a thumb that runs off the bottom, so no bottom edge */
+    dk_scrollbar_style browser_bar = dk_scrollbar_style_stock();
+    browser_bar.when_fits = 1;
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 8, 8, &browser_bar);
+    assert(lit_in(5, 48, 9, 48) == 5 && lit_in(5, 5, 9, 5) == 5 && lit_in(6, 6, 8, 47) == 0);
+    assert(lit() == 2 * 5 + 2 * 42);
+    memset(pixels, 0, sizeof pixels);
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 8, 7, &browser_bar);
+    assert(lit_in(6, 48, 8, 48) == 0 && pixels[48][5] && pixels[48][9]);
+    assert(lit() == 5 + 2 * 43);
+    memset(pixels, 0, sizeof pixels);
     dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, DK_LIST_SCROLL_MIN_H), 0, 1, 4, 0);
     assert(lit() > 0);
     memset(pixels, 0, sizeof pixels);

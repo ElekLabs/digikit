@@ -1,7 +1,8 @@
 /* <dk/ui/components/scrollbar.h>: a vertical scroll bar of the lists, as the stock firmware draws it (finding 203 section 5 [V]). It fills the height of the box it is given, `style->width`
    (stock 5) columns wide from its left edge: the strip is cleared, the inner columns are a dithered track (a checkerboard, the first inner column lit on the rows an even number above the
    bottom), and the thumb is a rectangle of the full width, cleared and outlined. `offset` is the first visible row, `visible` the rows that fit and `count` the rows in all. Nothing is
-   drawn when `count` is not above `visible` (nothing to scroll; with `style->when_fits` the thumb is then the whole strip with no bottom edge, as the preset browser draws it, finding 210), or the box is lower than `style->min_height` (stock 3). The thumb is `visible / count` of the strip and sits at `offset /
+   drawn when `count` is not above `visible` (nothing to scroll), or the box is lower than `style->min_height` (stock 3). With `style->when_fits` a list that fits is drawn as the preset browser draws it (finding 210):
+   the thumb is the whole strip, outlined, when `count` equals `visible`; with fewer rows it runs off the bottom, so it has no bottom edge. The thumb is `visible / count` of the strip and sits at `offset /
    count`, both rounded half up, with no minimum: a thumb that rounds to 0 rows draws 2, one of 1 row draws 1; an `offset` past the last page uses the last one. The box is the bar strip of
    `dk_layout_list_area` (<dk/ui/layout/list_area.h>). */
 #ifndef DK_UI_COMPONENTS_SCROLLBAR_H
