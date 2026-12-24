@@ -1,6 +1,6 @@
 # Limits a module can run into
 
-Status: proposed 2026-12-25, for Em (plan step 3c). `samples` part after #1503; `shortcuts` part after that session's service PRs.
+Status: agreed with Em 2026-12-25, not built (plan step 3c). `samples` part after #1503; `shortcuts` part after that session's service PRs.
 
 ## Today
 
