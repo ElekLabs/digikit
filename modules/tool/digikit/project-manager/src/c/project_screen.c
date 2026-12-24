@@ -3,7 +3,8 @@
 
 #include <dk/ui/ui.h>
 
-static void row(const dk_canvas *canvas, uint32_t line, const char *label, const char *value)
+static void project_row(const dk_canvas *canvas, uint32_t line, const char *label,
+                        const char *value)
 {
     /* a label beside its value in a column as wide as the longest label; a text with no value takes the row */
     const dk_column_spec spec[2] = {{value ? DK_COLUMN_FIXED : DK_COLUMN_FLEX,
@@ -23,7 +24,7 @@ void project_screen_draw(const dk_canvas *canvas, const project_screen *screen)
     const dk_sub_canvas top = dk_canvas_sub(canvas, 0, 0, (int32_t)canvas->width, DK_STRIP_TITLE_H);
     dk_title_bar_draw(&top.canvas, "PROJECT", 0);
     if (!screen->have) {
-        row(canvas, 0, project_text_none(), 0);
+        project_row(canvas, 0, project_text_none(), 0);
         return;
     }
     /* "NNN NAME": the number and the name are two rows */
@@ -31,10 +32,10 @@ void project_screen_draw(const dk_canvas *canvas, const project_screen *screen)
     project_text_title(title, screen->slot, screen->name);
     const char *name = title[3] ? title + 4 : "";
     title[3] = 0;
-    row(canvas, 0, "SLOT", title);
-    row(canvas, 1, "NAME", name);
-    row(canvas, 2, "STATE", project_text_state(screen->status));
+    project_row(canvas, 0, "SLOT", title);
+    project_row(canvas, 1, "NAME", name);
+    project_row(canvas, 2, "STATE", project_text_state(screen->status));
     const char *data = project_text_data(screen->status);
     if (data[0])
-        row(canvas, 3, data, 0);
+        project_row(canvas, 3, data, 0);
 }
