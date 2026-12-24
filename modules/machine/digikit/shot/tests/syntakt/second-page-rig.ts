@@ -17,7 +17,7 @@ import { enc, overlayAt } from './overlay-screen.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 
-// The set-up the second-page tests share: a Syntakt booted with SHOT on one or two tracks. SHOT's wave page is the second page of its SRC view (the module's second native page);
+// The set-up the second-page and SMP turn tests share: a Syntakt booted with SHOT on one or two tracks. SHOT's wave page is the second page of its SRC view (the module's second native page);
 // the page logic (count per track, codes per page) is a host test of `SourcePages`, and only the firmware shows that the page key, the knob codes of the view and the multi-track
 // edit follow it, so these tests read the screen and the stored knob words.
 
@@ -67,10 +67,11 @@ export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'col
     },
   }).fresh();
 
-  /** Boots, gives SHOT to `tracks` and runs `body` with the view observer. */
+  /** Boots, gives SHOT to `tracks` and runs `body` with the view observer. `initSounds: false` keeps the boot's own track sounds. */
   async function withShot(
     tracks: number[],
     body: (ctx: { rt: typeof handle.runtime; events: RuntimeEvents; watch: ViewWatch; base: Parameters<Parameters<typeof withViewObserver>[2]>[0]; word: (track: number, position: number) => Promise<number> }) => Promise<void>,
+    { initSounds = true }: { initSounds?: boolean } = {},
   ) {
     const rt = handle.runtime;
     const { dk, session } = rt;
@@ -87,9 +88,11 @@ export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'col
     });
     // A known sound first: the factory project's track 3 carries a random LFO on the SMP word, which moves the entry the voice plays every ~250 ms, so the voice sometimes plays entry 1 while the
     // page shows entry 0 and draws no line (measured: stored SMP 0, the peer's playhead word named entry 1). INIT TRACK SOUND clears the LFOs; the machine change below sets SHOT's defaults.
-    await withViewObserver(dk, events, async (base, generation) => {
-      await initTrackSounds(rt, device, viewWatch(dk, generation), base, tracks);
-    });
+    if (initSounds) {
+      await withViewObserver(dk, events, async (base, generation) => {
+        await initTrackSounds(rt, device, viewWatch(dk, generation), base, tracks);
+      });
+    }
     for (const track of tracks) await setup.setMachine(track - 1, assigned.args[1]!);
     await withViewObserver(dk, events, async (base, generation) => {
       await body({
