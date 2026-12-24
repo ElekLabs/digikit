@@ -73,8 +73,8 @@ export function deviceState(stage, { target, path, selection, before }) {
   const text = {
     untouched: ['Nothing on the device changed.'],
     installing: [
-      'The device still runs the same modules. Some files of this run may be on the card (each one whole), and the next boot loads the new build',
-      'of a file that was already selected. Run the command again to finish.',
+      'The device still runs the same modules, and this run added nothing to the boot selection. Files of this run may be on the card (each',
+      'one whole); the next boot loads the new build of a file that was already selected.',
       remove,
     ],
     selected: [
@@ -167,7 +167,16 @@ export async function runModule(
       return stop('safe', `the device came up in safe mode, no module loaded: ${outcome.reason}`);
     if (outcome.end === 'refused') return stop('refused', `${module.id} did not load: ${outcome.reason}`);
     log(`loaded ${module.id}`);
-    if (seconds > 0) await follow(seconds);
+    if (seconds > 0) {
+      try {
+        await follow(seconds);
+      } catch (e) {
+        // the module is in: nothing to undo, only the log is missing
+        const reason = `${module.id} loaded, but its log could not be followed: ${errorText(e)}`;
+        error(`error: ${reason}`);
+        return { end: 'failed', reason };
+      }
+    }
     return outcome;
   } catch (e) {
     return stop('failed', errorText(e));
