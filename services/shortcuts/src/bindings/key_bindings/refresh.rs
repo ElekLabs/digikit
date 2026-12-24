@@ -34,7 +34,7 @@ impl KeyBindings {
         let Ok(n) = core.bindings(SourceKind::KEY.0, 0, &mut rows) else {
             return false;
         };
-        let before = core::mem::replace(self, KeyBindings::new());
+        let before = core::mem::take(self);
         for row in rows.iter().take(n) {
             let mut info = ActionInfo::EMPTY;
             if core.action(row.target, &mut info) != OK {

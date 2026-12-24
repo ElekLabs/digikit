@@ -5,7 +5,7 @@ use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
 use dkrt_abi::provider::shortcuts_wire::REVISION_REPLY_BYTES;
 use dkrt_abi::provider::{Command, Query};
-use dkrt_sdk::keys::{NO, PAGE, TRK, YES};
+use dkrt_sdk::keys::{PAGE, TRK, YES};
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::{logk, E_CONTEXT};
 use dkrt_svc_shortcuts::chords::KeyFlags;
