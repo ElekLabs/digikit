@@ -15,6 +15,11 @@ fn log<C: CoreApi>(core: &C, kind: u16, args: [u32; 5]) {
 }
 
 impl KeyBindings {
+    /// Has the core's list moved since the table was read?
+    pub fn is_behind<C: CoreApi>(&self, core: &C) -> bool {
+        core.bindings_revision() != self.revision
+    }
+
     /// Read the table again when the core's revision is not the table's; `true` when it was. A list the core refuses leaves the table as it was, to be read at the next call.
     ///
     /// The rows are taken in the core's order (module load order), so the first owner of clashing keys keeps them. A row whose action is gone is no binding. A key the device lacks

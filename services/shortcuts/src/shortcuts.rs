@@ -90,6 +90,10 @@ impl<R: KeyRoutine> Shortcuts<R> {
     /// Read the table again when the core's binding list moved (a module came or went), and drop what belonged to what is gone: the active press ends without `off` and a capture for
     /// an action that is gone, or loaded anew, ends.
     pub fn refresh<C: CoreApi>(&mut self, core: &C) {
+        // a tick or a key with nothing moved costs the revision read alone
+        if !self.bindings.is_behind(core) {
+            return;
+        }
         let active = self.chords.active(&self.bindings).copied();
         let profile = DeviceProfile::by_id(core.device_id());
         if !self.bindings.refresh(core, profile.as_ref()) {
