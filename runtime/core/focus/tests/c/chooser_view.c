@@ -1,7 +1,10 @@
 /* The chooser view of the system package (runtime/apps/ui-components/focus/chooser_view.c) over the real focus glue (c_seam.rs): the size rule, the refusals, the key routing and the INFO text. The draws
    are stubs: what they draw is the stories' business. `chooser_view_c_run` returns 0, or the number of the first check that failed. */
 #include "../../../../apps/ui-components/focus/chooser_view.c"
+#include <signal.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 /* the draws of the package that the view calls */
 void dk_canvas_sub_into(dk_sub_canvas *out, const dk_canvas *parent, int32_t x, int32_t y,
@@ -123,7 +126,31 @@ static const char *info_line(void *arg, uint32_t i)
     return path;
 }
 static const dk_chooser_lines info = {sizeof(dk_chooser_lines), info_count, info_line, 0};
-static const dk_chooser_lines small_info = {4, info_count, info_line, 0};
+static const dk_chooser_lines small_info = {DK_CHOOSER_LINES_SIZE_V1 - 1, info_count, info_line, 0};
+
+/* A struct below its first version is refused loudly: an abort in a hosted build (dk_ui_style_load), so each refusal runs in a child. 1 when the child aborted. */
+static int refused_rows(dk_chooser_view *v, const dk_chooser_rows *rows)
+{
+    int status = 0;
+    pid_t child = fork();
+    if (child == 0) {
+        dk_chooser_view_set_level(v, DK_CHOOSER_LEVEL_SLOTS, rows, 0);
+        _exit(0);
+    }
+    return waitpid(child, &status, 0) == child && WIFSIGNALED(status) &&
+           WTERMSIG(status) == SIGABRT;
+}
+static int refused_lines(dk_chooser_view *v, const dk_chooser_lines *lines)
+{
+    int status = 0;
+    pid_t child = fork();
+    if (child == 0) {
+        dk_chooser_view_set_info(v, lines);
+        _exit(0);
+    }
+    return waitpid(child, &status, 0) == child && WIFSIGNALED(status) &&
+           WTERMSIG(status) == SIGABRT;
+}
 
 static dk_input_event key(uint32_t control, uint32_t flags)
 {
@@ -152,7 +179,12 @@ int chooser_view_c_run(void)
     } slot;
     dk_chooser_view *v = &slot.v;
     dk_chooser_rows rows = {sizeof(dk_chooser_rows), rows_count, rows_cell, 0, 0};
-    dk_chooser_rows small_rows = {4, rows_count, rows_cell, 0, 0};
+    dk_chooser_rows small_rows = {DK_CHOOSER_ROWS_SIZE_V1 - 1, rows_count, rows_cell, 0, 0};
+    /* a flow built against a later header: the fields the package does not know are left alone */
+    static struct {
+        dk_chooser_rows rows;
+        void *later[2];
+    } bigger = {{sizeof bigger, rows_count, rows_cell, 0, 0}, {0, 0}};
     dk_chooser_events ev = {
         sizeof(dk_chooser_events), on_picked, on_back, on_panel_open, on_action, 0, v};
     memset(&slot, 0, sizeof slot);
@@ -169,9 +201,12 @@ int chooser_view_c_run(void)
     CHECK(6, v->size == sizeof slot && slot.block[sizeof slot - 1] == 0);
     memset(&slot, 0, sizeof slot);
     CHECK(7, dk_chooser_view_attach(v, 0, "T") == DK_OK && v->size == sizeof *v);
-    /* a row source smaller than the first version is refused: the level keeps no rows */
-    dk_chooser_view_set_level(v, DK_CHOOSER_LEVEL_SLOTS, &small_rows, &ev);
-    CHECK(8, v->lv[DK_CHOOSER_LEVEL_SLOTS].rows == 0);
+    /* a row source smaller than the first version is refused */
+    CHECK(8, refused_rows(v, &small_rows));
+    dk_chooser_view_set_level(v, DK_CHOOSER_LEVEL_SLOTS, &bigger.rows, &ev);
+    dk_chooser_view_show(v, DK_CHOOSER_LEVEL_SLOTS);
+    CHECK(21, dk_chooser_view_selected(v, DK_CHOOSER_LEVEL_SLOTS) == 0 &&
+                  v->lv[DK_CHOOSER_LEVEL_SLOTS].rows == &bigger.rows);
     dk_chooser_view_set_level(v, DK_CHOOSER_LEVEL_SLOTS, &rows, &ev);
     dk_chooser_view_show(v, DK_CHOOSER_LEVEL_SLOTS);
     /* DOWN then YES picks row 1; NO calls back */
@@ -204,7 +239,6 @@ int chooser_view_c_run(void)
     }
     CHECK(17, tap(v, DK_KEY_NO) == 1 && dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
     /* lines that are smaller than the first version are refused: the page stays shut */
-    dk_chooser_view_set_info(v, &small_info);
-    CHECK(18, dk_focus_focused(&v->lv[0].focus) == v->lv[0].list);
+    CHECK(18, refused_lines(v, &small_info));
     return 0;
 }

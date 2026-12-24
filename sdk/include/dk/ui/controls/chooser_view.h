@@ -14,6 +14,7 @@
    Hand-written; no allocation. Flashed code never includes it. */
 #ifndef DK_UI_CONTROLS_CHOOSER_VIEW_H
 #define DK_UI_CONTROLS_CHOOSER_VIEW_H
+#include <stddef.h>
 #include <stdint.h>
 #include <dk/chooser/cell.h>
 #include <dk/platform/input_event.h>
@@ -50,6 +51,10 @@ typedef struct dk_chooser_rows {
     void *arg;         /**< passed to both calls */
 } dk_chooser_rows;
 
+/** The size of the first version of `dk_chooser_rows`: the least `size` the rows may have. Never changes. A field added later reads as absent for an older module. */
+#define DK_CHOOSER_ROWS_SIZE_V1                                                                    \
+    (offsetof(dk_chooser_rows, arg) + sizeof(((dk_chooser_rows *)0)->arg))
+
 /** What the keys mean: the flow's decisions. Every call is optional (NULL is "nothing"). The view's state is settled before each call. */
 typedef struct dk_chooser_events {
     uint32_t size;                           /**< `sizeof (dk_chooser_events)` */
@@ -68,6 +73,10 @@ typedef struct dk_chooser_events {
     void *arg;                       /**< passed to every call */
 } dk_chooser_events;
 
+/** The size of the first version of `dk_chooser_events`, as `DK_CHOOSER_ROWS_SIZE_V1`. Never changes. */
+#define DK_CHOOSER_EVENTS_SIZE_V1                                                                  \
+    (offsetof(dk_chooser_events, arg) + sizeof(((dk_chooser_events *)0)->arg))
+
 /** The lines of the INFO page, pulled on every draw: no copy, no size limit. The flow fills it and keeps it (static); the text of `line` stays valid until the next call of `line`.
  *  Every draw calls `count` before it calls `line` (the page measures its rows first, then draws them, and each of the two starts with `count`), so `count` may rebuild what `line` reads. A key (a scroll) calls neither: it moves by the size the last draw found. */
 typedef struct dk_chooser_lines {
@@ -78,6 +87,10 @@ typedef struct dk_chooser_lines {
         uint32_t i); /**< line `i`, below `count`, without a newline; the page wraps it by width */
     void *arg;       /**< passed to both calls */
 } dk_chooser_lines;
+
+/** The size of the first version of `dk_chooser_lines`, as `DK_CHOOSER_ROWS_SIZE_V1`. Never changes. */
+#define DK_CHOOSER_LINES_SIZE_V1                                                                   \
+    (offsetof(dk_chooser_lines, arg) + sizeof(((dk_chooser_lines *)0)->arg))
 
 /** One level of the state (private). */
 typedef struct dk_chooser_level {

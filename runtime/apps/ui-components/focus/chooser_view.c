@@ -45,9 +45,33 @@ static int32_t level_ok(int32_t level)
     return level >= 0 && level < DK_CHOOSER_LEVELS;
 }
 
-/* The row function's argument: the level and the cell the function builds the item from, a pair of pointers on the stack of the call that built the view. */
+/* The flow's structs as this runtime reads them, the one rule of the structs the package only reads: a field past the caller's `size` stays zero, so it reads as absent; a `size` below the first
+   version is refused. 1 when `out` can be used. */
+static int32_t rows_load(const dk_chooser_rows *in, dk_chooser_rows *out)
+{
+    const dk_chooser_rows none = {0};
+    *out = none;
+    return in && dk_ui_style_load(out, sizeof *out, in, DK_CHOOSER_ROWS_SIZE_V1, "chooser_rows");
+}
+
+static int32_t events_load(const dk_chooser_events *in, dk_chooser_events *out)
+{
+    const dk_chooser_events none = {0};
+    *out = none;
+    return in &&
+           dk_ui_style_load(out, sizeof *out, in, DK_CHOOSER_EVENTS_SIZE_V1, "chooser_events");
+}
+
+static int32_t lines_load(const dk_chooser_lines *in, dk_chooser_lines *out)
+{
+    const dk_chooser_lines none = {0};
+    *out = none;
+    return in && dk_ui_style_load(out, sizeof *out, in, DK_CHOOSER_LINES_SIZE_V1, "chooser_lines");
+}
+
+/* The row function's argument: the level's rows and the cell the function builds the item from, on the stack of the call that built the view. */
 typedef struct row_source {
-    const dk_chooser_level *lv;
+    dk_chooser_rows rows;
     dk_chooser_cell *cell;
 } row_source;
 
@@ -56,7 +80,8 @@ static void row_fn(void *arg, uint32_t index, dk_browser_item *out)
     const row_source *src = (const row_source *)arg;
     dk_chooser_cell *cell = src->cell;
     cell->left[0] = cell->name[0] = cell->right[0] = 0;
-    src->lv->rows->cell(src->lv->rows->arg, index, cell);
+    if (src->rows.cell)
+        src->rows.cell(src->rows.arg, index, cell);
     *out = dk_browser_item_make(cell->left[0] ? cell->left : 0, cell->name,
                                 cell->right[0] ? cell->right : 0, 0, 0);
 }
@@ -64,12 +89,13 @@ static void row_fn(void *arg, uint32_t index, dk_browser_item *out)
 /* The rows of `lv` as the list reads them: the count of this moment and the row function. `src` must outlive the call. */
 static dk_browser_view rows_of(dk_chooser_view *v, dk_chooser_level *lv, row_source *src)
 {
-    dk_browser_view view = dk_browser_view_make(0, lv->rows ? lv->rows->count(lv->rows->arg) : 0);
-    src->lv = lv;
+    int32_t ok = rows_load(lv->rows, &src->rows);
+    dk_browser_view view =
+        dk_browser_view_make(0, ok && src->rows.count ? src->rows.count(src->rows.arg) : 0);
     src->cell = &v->cell;
     view.item = row_fn;
     view.arg = src;
-    view.empty = lv->rows ? lv->rows->empty : 0;
+    view.empty = src->rows.empty;
     return view;
 }
 
@@ -118,11 +144,10 @@ void dk_chooser_view_set_level(dk_chooser_view *v, int32_t level, const dk_choos
 {
     if (!view_ok(v) || !level_ok(level))
         return;
-    if ((rows && rows->size < (uint32_t)sizeof *rows) ||
-        (events && events->size < (uint32_t)sizeof *events)) {
-        refuse("chooser_view level", rows ? rows->size : 0);
+    dk_chooser_rows r;
+    dk_chooser_events ev;
+    if ((rows && !rows_load(rows, &r)) || (events && !events_load(events, &ev)))
         return;
-    }
     v->lv[level].rows = rows;
     v->lv[level].events = events;
 }
@@ -178,12 +203,9 @@ void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uin
 void dk_chooser_view_set_info(dk_chooser_view *v, const dk_chooser_lines *lines)
 {
     dk_chooser_level *lv;
-    if (!view_ok(v) || !lines)
+    dk_chooser_lines l;
+    if (!view_ok(v) || !lines_load(lines, &l))
         return;
-    if (lines->size < (uint32_t)sizeof *lines) {
-        refuse("chooser_view lines", lines->size);
-        return;
-    }
     lv = &v->lv[v->shown];
     v->info = lines;
     dk_focus_scroll_to_top(&lv->focus, lv->info);
@@ -210,8 +232,9 @@ void dk_chooser_view_draw(dk_chooser_view *v, const dk_canvas *c)
     list = dk_layout_inset(c, 0, TITLE_ROWS, 0, 0);
     if (focused == lv->info) {
         dk_title_bar_draw(&title.canvas, "INFO", 0);
-        if (v->info) {
-            dk_page_lines page = {v->info->count, v->info->line, v->info->arg};
+        dk_chooser_lines l;
+        if (lines_load(v->info, &l)) {
+            dk_page_lines page = {l.count, l.line, l.arg};
             dk_focus_scroll_page_draw(&list.canvas, &lv->focus, lv->info, &page);
         }
         return;
@@ -232,10 +255,11 @@ void dk_chooser_view_draw(dk_chooser_view *v, const dk_canvas *c)
 static void route_list(dk_chooser_view *v, dk_chooser_level *lv, const dk_input_event *e,
                        const dk_route *r)
 {
-    const dk_chooser_events *ev = lv->events;
+    dk_chooser_events loaded;
+    const dk_chooser_events *ev = &loaded;
     row_source src;
     dk_browser_view rows = rows_of(v, lv, &src);
-    if (!ev)
+    if (!events_load(lv->events, &loaded))
         return;
     if (r->action == DK_FOCUS_LIST_PICKED && ev->picked)
         ev->picked(ev->arg, (uint32_t)r->arg0);
@@ -283,9 +307,10 @@ int32_t dk_chooser_view_input(dk_chooser_view *v, const dk_input_event *e)
             to_list(v, lv);
         else if (r.action == DK_FOCUS_PANEL_PICKED) {
             uint32_t row = dk_focus_list_selected(&lv->focus, lv->list, &rows);
+            dk_chooser_events ev;
             to_list(v, lv);
-            if (lv->events && lv->events->action)
-                lv->events->action(lv->events->arg, row, (uint32_t)r.arg0);
+            if (events_load(lv->events, &ev) && ev.action)
+                ev.action(ev.arg, row, (uint32_t)r.arg0);
         }
     } else if (r.kind == DK_COMPONENT_SCROLL && r.action == DK_FOCUS_SCROLL_BACK)
         dk_focus_set(&lv->focus, lv->list);
