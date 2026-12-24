@@ -23,6 +23,30 @@ const named = (name: string) => {
 };
 
 describe('extractHeader', () => {
+  it('reads the page text of a Doxygen @file comment and leaves out the note for maintainers', () => {
+    const h = extractHeader(
+      parser,
+      'dk/demo/lamp.h',
+      `/**
+ * @file dk/demo/lamp.h
+ * The lamp shows one state.
+ *
+ * Use it for a value that is on or off.
+ * - on: lit
+ */
+/* For maintainers: measured on one device. */
+#ifndef DK_LAMP_H
+#define DK_LAMP_H
+/** Draws the lamp. */
+void dk_lamp_draw(void);
+#endif
+`,
+    );
+    expect(h.summary).toBe('The lamp shows one state');
+    expect(h.doc?.description).toBe('The lamp shows one state.\n\nUse it for a value that is on or off.\n- on: lit');
+    expect(h.doc?.notes).toEqual([]);
+  });
+
   it('reads the file comment and its summary', () => {
     const h = header();
     expect(h.summary).toBe('a widget that draws a box');

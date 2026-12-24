@@ -1,12 +1,14 @@
-/* <dk/ui/components/side_panel.h>: a side panel of a list, drawn over the list box and covering it (the list is not shifted), as the stock menus draw theirs (finding 207 section 1 [V]). The box is the
-   list box (the screen's, 128 wide in the stock); the panel places itself at the box's left or right edge. An OPEN panel clears its columns over the box's full height and the 4 columns past them, draws the
-   separator (the second of those) and the tab on it, then its items as compact rows (<dk/ui/components/selection_row.h>, the selected row inverted) at pitch 8, 8 rows, with the scroll bar when
-   there are more items than rows; with `checked` the rows are check rows (<dk/ui/components/check_list.h>). An item's text is cut to the row's width less 2 (less 7 with checks), as the stock does. A CLOSED panel
-   is its edge tab only (choice: a state of this component, `open` 0, not a component of its own, so one contract covers both): the edge column lit but for the notch, the column beside it clear, the 2 x 5 notch with
-   a 1 pixel apex and a 3 pixel base. The tab is the sign that a panel exists; a list without a panel on that side draws nothing. Behaviour (which panel is open, the cursor, the first row) is not here: it lives
-   in dkcontrols' SidePanel and ListCursor, and these are their views. */
+/**
+ * @file dk/ui/components/side_panel.h
+ * A side panel is a narrow menu at the left or right edge of a list. It covers a part of the list.
+ *
+ * Use it for a list with options such as view, sort and filter. Give `dk_side_panel_draw` the box of the list and what the panel shows. An open panel shows its items; a closed panel shows only a small tab at the edge.
+ *
+ * The call only draws. You keep the open panel, the cursor and the first row, for example with `SidePanel` and `ListCursor` of the dkcontrols crate.
+ */
 #ifndef DK_UI_COMPONENTS_SIDE_PANEL_H
 #define DK_UI_COMPONENTS_SIDE_PANEL_H
+/* For maintainers: the stock side panels are finding 207 section 1. The drawing is in runtime/apps/ui-components/src/side_panel.c, in the system package. */
 #include <dk/platform/sub_canvas.h>
 #include <dk/ui/components/check_list.h>
 #include <dk/ui/components/scrollbar.h>
@@ -15,42 +17,44 @@
 #include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/side_panel.h>
 
-/** The side of the box a panel is on. */
+/** The edge of the list box where the panel stands. */
 typedef enum dk_panel_side {
-    DK_PANEL_SIDE_LEFT = 0, /**< the left edge of the box */
-    DK_PANEL_SIDE_RIGHT = 1 /**< the right edge of the box */
+    DK_PANEL_SIDE_LEFT = 0, /**< the left edge */
+    DK_PANEL_SIDE_RIGHT = 1 /**< the right edge */
 } dk_panel_side;
 
 /** What a panel shows. */
 typedef struct dk_side_panel_view {
-    dk_panel_side side;       /**< the box edge the panel is on */
-    int32_t open;             /**< nonzero: the panel with its items; 0: only its edge tab */
-    const char *const *items; /**< the item texts; unused when closed */
-    uint32_t count;           /**< the items in all */
-    const uint8_t
-        *checked;      /**< NULL: plain rows; else one flag per item and the rows are check rows */
-    uint32_t first;    /**< the first visible item; past the last page it uses the last one */
-    uint32_t selected; /**< the highlighted item; one that is not visible shows no highlight */
+    dk_panel_side side;       /**< the edge where the panel stands */
+    int32_t open;             /**< not 0: the panel with its items; 0: only its tab */
+    const char *const *items; /**< the texts of the items; not used by a closed panel */
+    uint32_t count;           /**< the number of items */
+    const uint8_t *
+        checked; /**< NULL for usual rows; else one flag for each item, and the rows are check list rows */
+    uint32_t
+        first; /**< the first visible item; a value after the last page counts as the last page. A panel that shows all items starts at 0 */
+    uint32_t selected; /**< the selected item; no row is inverted when it is not visible */
 } dk_side_panel_view;
 
-/** The size of the first version of `dk_side_panel_style`: the least `size` a style may have. Never changes. */
+/** The smallest `size` that a `dk_side_panel_style` can have. It never changes. */
 enum { DK_SIDE_PANEL_STYLE_SIZE_V1 = 80 };
 
-/** The measurements of a panel. Plain data: copy the stock value, change a field, pass it. It crosses into the system package, so `size` comes first (the growth rule is on `dk_param_row_style`). */
+/** The measurements of a side panel. Get the stock values with `dk_side_panel_style_stock`, change the fields that you need, and give the struct to `dk_side_panel_draw`. */
 typedef struct dk_side_panel_style {
-    uint32_t size;   /**< bytes of this struct, written by `dk_side_panel_style_stock` */
-    int32_t left_w;  /**< columns of a left panel */
-    int32_t right_w; /**< columns of a right panel */
-    int32_t gap;     /**< clear columns past the inner edge, the separator among them */
-    int32_t sep; /**< the separator's place among them, from the panel's edge (0 is the first) */
-    int32_t text_trim;            /**< columns a text's room is shorter than the row */
-    dk_selection_row_style row;   /**< the row style of the items */
-    dk_scrollbar_style scrollbar; /**< the scroll bar's style */
+    uint32_t
+        size; /**< the size of this struct in bytes; `dk_side_panel_style_stock` sets it; do not change it */
+    int32_t left_w;  /**< the width of a left panel */
+    int32_t right_w; /**< the width of a right panel */
+    int32_t gap;     /**< the clear columns at the inner edge of the panel; the line is in them */
+    int32_t sep; /**< which of the clear columns has the line; 0 is the column next to the panel */
+    int32_t text_trim; /**< the text of an item is cut to the width of the row less this value */
+    dk_selection_row_style row;   /**< the style of the item rows */
+    dk_scrollbar_style scrollbar; /**< the style of the scroll bar */
 } dk_side_panel_style;
 
 /**
- * The stock style (finding 207 section 1 [V], <dk/ui/metrics/side_panel.h>): panels 44 and 61 wide, 4 clear columns with the separator second, the compact row style and the stock scroll bar.
- * @return the measurements
+ * Returns the style of the stock side panel: 44 columns at the left or 61 at the right.
+ * @return the style
  */
 static inline dk_side_panel_style dk_side_panel_style_stock(void)
 {
@@ -67,11 +71,12 @@ static inline dk_side_panel_style dk_side_panel_style_stock(void)
 }
 
 /**
- * Draws a side panel in `c`, which is the list box it covers. An import of the system package.
- * @param c the list box; NULL or a canvas without the calls draws nothing
+ * Draws a side panel in `c`, the box of the list that it covers. A scroll bar shows when there are more items than rows.
+ * @param c the box of the list; the call draws nothing when `c` is NULL, is empty or has no `fill_rect`, `invert_rect` or `text` call
  * @param view what the panel shows; NULL draws nothing
- * @param style the measurements, made by `dk_side_panel_style_stock`; NULL for the stock style
- * @return the item rows an open panel holds (the page of its cursor); 0 for a closed panel or when nothing was drawn
+ * @param style the measurements; NULL for the stock style. When `style->size` is too small, the call logs a warning and draws nothing
+ * @return the number of item rows of an open panel, for the page size of your cursor; 0 for a closed panel, or when nothing was drawn
+ * @since runtime 0.20.4
  */
 uint32_t dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_view *view,
                             const dk_side_panel_style *style);

@@ -1,20 +1,24 @@
-/* <dk/ui/layout/strips.h>: a screen as a title strip on top, a hint strip at the bottom and the body between. The stock title takes 8 rows from the list: 7 rows of title bar plus a 1 row
-   separator (the compact menu constructor sets the title height to 7; finding 188 section 3.1, with the addresses). DK_STRIP_TITLE_H is those 8 rows.
-   The stock UI has no hint or footer strip (none found; finding 188): the hint strip is a digikit choice, not a stock fact, and mirrors the title at 8 rows. A screen that needs
-   other heights takes `dk_layout_rows_sized` (<dk/ui/layout/split.h>). A box shorter than the two strips gives the title and hint what it has, in that order, and no body.
-   Stateless plain C; no allocation, no static state, no macro. */
+/**
+ * @file dk/ui/layout/strips.h
+ * The strip functions split a screen into a title strip, a body and a hint strip.
+ *
+ * Use them to lay out your own screen. Call `dk_layout_strips`, then draw `dk_title_bar_draw` in the title strip and `dk_hint_strip_draw` in the hint strip. Each strip is 8 rows high.
+ *
+ * Limits: in a box with fewer than 16 rows, the title strip gets its rows first and the body is empty.
+ */
 #ifndef DK_UI_LAYOUT_STRIPS_H
 #define DK_UI_LAYOUT_STRIPS_H
+/* For maintainers: the stock title is 8 rows (finding 188 section 3.1). The stock has no hint strip; it is the choice of digikit. For other heights use `dk_layout_rows_sized`. */
 #include <stdint.h>
 #include <dk/ui/layout/split.h>
 #include <dk/ui/metrics/strips.h>
 
 /**
- * Splits `box` into the title strip (top), the body (the rest) and the hint strip (bottom), all as wide as `box`, with no gap.
- * @param box the box to split
- * @param title written: the title strip; NULL to skip
- * @param body written: the body; NULL to skip
- * @param hint written: the hint strip; NULL to skip
+ * Splits `box` into the title strip at the top, the body and the hint strip at the bottom. All are as wide as `box`.
+ * @param box the box to split; NULL writes nothing
+ * @param title receives the title strip; NULL to skip
+ * @param body receives the body; NULL to skip
+ * @param hint receives the hint strip; NULL to skip
  */
 static inline void dk_layout_strips(const dk_canvas *box, dk_sub_canvas *title, dk_sub_canvas *body,
                                     dk_sub_canvas *hint)

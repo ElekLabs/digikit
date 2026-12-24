@@ -35,13 +35,13 @@ static void hint_strip_style(const dk_canvas *c)
 
 static const dk_story hint_strip_stories[] = {
     {"hint-strip-showcase", hint_strip_showcase, 0,
-     "the hint strip at the bottom of a screen: the dotted rule and one centred line",
+     "the hint strip at the bottom of a screen: a dotted line and one text in the centre",
      DK_STORY_PAGE},
-    {"hint-strip-empty", hint_strip_empty, 0, "no text: the rule only", DK_STORY_PAGE},
+    {"hint-strip-empty", hint_strip_empty, 0, "no text: the dotted line only", DK_STORY_PAGE},
     {"hint-strip-long", hint_strip_long, 0,
-     "a line wider than the strip starts at its left edge and is cut at the right",
+     "a text wider than the strip starts at the left edge and is cut at the right edge",
      DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
-    {"hint-strip-style", hint_strip_style, 0, "a style: the rule at every fourth pixel",
+    {"hint-strip-style", hint_strip_style, 0, "a changed style: a dot on every fourth column",
      DK_STORY_PAGE},
 };
 
