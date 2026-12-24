@@ -312,7 +312,7 @@ fn a_module_that_leaves_stops_its_window_and_the_slot_gives_none_to_the_next() {
     let token = f.tokens[0];
     assert_eq!(f.window(0, token, 0, 40000, 95).0, 0);
     f.pump();
-    f.s.backing.detach(&f.core, f.s.table, &mut f.s.peaks, 5);
+    Provider::detach(&mut *f.s, &f.core, dkrt_abi::provider::ConsumerId::new(5));
     assert!(
         f.s.peaks.abandoned(f.handle as usize - 1),
         "the window of the freed client is stopped"

@@ -5,7 +5,7 @@
 //! `Samples` calls one method for each moment the backings differ in, and holds no test of which backing it has.
 
 use crate::entry::Entry;
-use crate::peakwin::{Counted, PeakWindows, Target};
+use crate::peakwin::{Counted, Target};
 use crate::pool::Pool;
 use crate::store_pool::{Overviews, StorePool};
 use crate::table::PoolCell;
@@ -187,40 +187,35 @@ impl Backing {
         }
     }
 
-    /// The module with consumer id `consumer` is detached from the service: a store's pool closes, and its peak window is stopped before the slot is free.
+    /// The module with consumer id `consumer` is detached from the service: a store's pool closes. The answer is the client slot it had, whose peak window the caller stops.
     pub(crate) fn detach<C: CoreApi>(
         &mut self,
         core: &C,
         table: &PoolCell,
-        peaks: &mut PeakWindows,
         consumer: u8,
-    ) {
+    ) -> Option<usize> {
         match self {
-            Backing::Card => {}
-            Backing::Store(pool) => {
-                if let Some(client) = pool.release(core, table, consumer) {
-                    peaks.reset(core, client);
-                }
-            }
+            Backing::Card => None,
+            Backing::Store(pool) => pool.release(core, table, consumer),
         }
     }
 
-    /// Give back what module record `module` holds: its tracks, pool references and peak window.
+    /// Give back what module record `module` holds: its tracks and pool references. `stop_window(client)` is called for each client given back, to stop its peak window.
     pub(crate) fn release<C: CoreApi>(
         &mut self,
         core: &C,
         table: &PoolCell,
         tracks: &mut Tracks,
         pool: &Pool,
-        peaks: &mut PeakWindows,
         module: usize,
+        stop_window: impl FnMut(usize),
     ) {
         match self {
             // a store's module is given back by `detach`
             Backing::Store(_) => {}
             Backing::Card => {
                 // the window of each client is stopped in the walk of its teardown, before its slot is free (as the old `remove` did)
-                tracks.release(core, pool, module, |client| peaks.reset(core, client));
+                tracks.release(core, pool, module, stop_window);
                 tracks.mirror(core, table);
             }
         }

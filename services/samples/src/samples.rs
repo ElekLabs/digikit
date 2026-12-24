@@ -208,8 +208,9 @@ impl<C: CoreApi> Provider<C> for Samples {
         Ok(())
     }
     fn detach(&mut self, core: &C, consumer: dkrt_abi::provider::ConsumerId) {
-        self.backing
-            .detach(core, self.table, &mut self.peaks, consumer.get());
+        if let Some(client) = self.backing.detach(core, self.table, consumer.get()) {
+            self.peaks.reset(core, client);
+        }
     }
 }
 
@@ -236,8 +237,8 @@ impl<C: CoreApi> DspPart<C> for Samples {
             self.table,
             &mut self.tracks,
             &self.pool,
-            &mut self.peaks,
             module,
+            |client| self.peaks.reset(core, client),
         );
     }
 
