@@ -183,10 +183,11 @@ fn a_read_error_during_the_save_leaves_the_saved_list() {
     let mut card = Card::new(2);
     card.save_as(&["modules/0.dkm", "modules/1.dkm"]);
     let (mut s, seen) = read(&mut card);
-    s.toggle(0, |_| true);
+    s.toggle(1, |_| true);
     card.bad_path = Some(1);
     assert_eq!(s.save(&seen, &mut card), E_READ);
     assert_eq!((card.commits, card.saved.len()), (0, 2));
+    assert!(card.draft.is_empty(), "the draft is given back");
 }
 
 #[test]

@@ -10,7 +10,7 @@ pub trait SavedList {
     fn count(&mut self) -> i32;
     /// Path `k` into `out`: `OK` or the error.
     fn path(&mut self, k: u32, out: &mut [u8; SEL_PATH]) -> i32;
-    /// A new draft, which `commit` makes the saved selection; a draft that is not committed changes nothing.
+    /// A new draft, which `commit` makes the saved selection; a draft that is not committed changes nothing. A draft that was open is dropped, and a draft of no path holds no memory.
     fn begin(&mut self) -> i32;
     fn add(&mut self, path: &[u8; SEL_PATH]) -> i32;
     fn commit(&mut self) -> i32;
@@ -75,8 +75,23 @@ impl Selection {
             return saved;
         }
         let mut r = list.begin();
+        if r != OK {
+            return r;
+        }
+        r = self.fill(scan, list, saved as u32);
+        if r == OK {
+            return list.commit();
+        }
+        // a draft that will not be committed gives its memory back
+        list.begin();
+        r
+    }
+
+    /// Adds to the open draft the `saved` paths of the list that stay, then the newly ticked ones: `OK` or the first error.
+    fn fill(&self, scan: &impl Scan, list: &mut impl SavedList, saved: u32) -> i32 {
+        let mut r = OK;
         let mut listed = [false; MAX_ENTRIES];
-        for k in 0..saved as u32 {
+        for k in 0..saved {
             if r != OK {
                 return r;
             }
@@ -108,9 +123,6 @@ impl Selection {
                 path[..n].copy_from_slice(&from[..n]);
                 r = list.add(&path);
             }
-        }
-        if r == OK {
-            r = list.commit();
         }
         r
     }

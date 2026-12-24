@@ -21,7 +21,7 @@ typedef struct dkm_scan {
 } dkm_scan;
 
 /* The saved selection as the runtime keeps it (dkrt_selection_*): the paged list. A draft that is not committed changes nothing. `file`: DKRT_OK when the store holds a file at `path`,
-   DKRT_E_NOT_FOUND when it does not, else why it cannot say. */
+   DKRT_E_NOT_FOUND when it does not, else why it cannot say. `begin` drops a draft that is open and holds no memory until a path is added. */
 typedef struct dkm_saved_list {
     int32_t (*count)(void *ctx);
     int32_t (*path)(void *ctx, uint32_t k, uint8_t *out);
