@@ -47,22 +47,8 @@ struct Doc {
     panel: Option<PanelDoc>,
     fx: Option<FxDoc>,
     rows: Option<RowsDoc>,
-    sequencer: Option<SequencerDoc>,
     #[serde(default)]
     patch_sets: BTreeMap<String, Vec<String>>,
-}
-/// `[sequencer]`: the facts of the sequencer service.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SequencerDoc {
-    trig_led: TrigLedDoc,
-}
-/// `[sequencer.trig_led]`: the LED values of the grid's trig keys, for a trig that plays and for one a step mask rests (finding 205 section 1).
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(deny_unknown_fields)]
-struct TrigLedDoc {
-    plain: u64,
-    rested: u64,
 }
 /// `[rows]`: the reservation of the parameter table (`runtime/platform/rows`): `ROWS_BLOCKS` numbered blocks, the recipe of a row (`ROWS_RECIPE_WORDS`
 /// words) and the `[limits]` keys whose values are the capacity words of the table (`caps`, the words at the end of `rows_info`).
@@ -605,8 +591,6 @@ struct Entry {
     keys: BTreeMap<String, u64>,
     /// The key id of encoder A's push (`[input.click] first_encoder`); 0: the device names none.
     click_first: u64,
-    /// `[sequencer.trig_led]`; `None`: the device has no sequencer facts.
-    trig_led: Option<TrigLedDoc>,
     fx: FxF,
     rows: RowsF,
     profile: ProfileF,
@@ -1138,7 +1122,6 @@ impl Facts {
                         input,
                         keys,
                         click_first,
-                        trig_led: d.sequencer.map(|s| s.trig_led),
                         fx,
                         rows,
                         profile: profile_facts(&short, models.by_device.get(&short))?,
@@ -3125,27 +3108,6 @@ fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
     )
 }
 
-/// The sequencer service's trig-key LED values of each device (`[sequencer.trig_led]`). A device that gives none has no entry, so the service does not build for it.
-fn rust_trig_look(module: &str, facts: &Facts, devs: &[&String]) -> String {
-    let mut body = String::new();
-    let mut n = 0;
-    for dev in devs {
-        let e = &facts.docs[*dev];
-        let Some(led) = e.trig_led else {
-            continue;
-        };
-        let _ = writeln!(
-            body,
-            "    TrigLook {{\n        device: {},\n        plain: {},\n        rested: {},\n    }},",
-            e.digikit.id, led.plain, led.rested
-        );
-        n += 1;
-    }
-    format!(
-        "// {module}: {NOTE}.\n// The LED values of the trig keys, for each device ([sequencer.trig_led] of the device files).\n\nuse super::TrigLook;\n\n/// Every device file's entry.\npub(super) const DEVICES: [TrigLook; {n}] = [\n{body}];\n"
-    )
-}
-
 /// The machines service's turn table: for each device the feel of every role of a module parameter (`[modules.feel.roles]`), in the order of the `DK_ROW_*` values.
 fn rust_feel_rows(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let part = |p: patchkit_module::feel_model::FeelPart| {
@@ -3595,14 +3557,6 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
                 out.push((g.path.clone(), rust_click_ids(module, facts, &devs)));
-            }
-            "rust-trig-look" => {
-                if g.path.contains("{dev}") {
-                    return Err(err!(
-                        "{module}: a `rust-trig-look` gen is one file for all devices"
-                    ));
-                }
-                out.push((g.path.clone(), rust_trig_look(module, facts, &devs)));
             }
             "rust-feel-rows" => {
                 if g.path.contains("{dev}") {

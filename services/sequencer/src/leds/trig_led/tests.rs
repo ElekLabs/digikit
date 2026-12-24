@@ -3,11 +3,10 @@ use crate::firmware::pass_counters::fake::FakePasses;
 use crate::firmware::transport::fake::FakeTransport;
 use crate::pattern::fields::fake::FakeTrigs;
 use crate::TURN;
-use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_test_support::FakeCore;
 
 const PASS: u32 = 5;
-const DT2_LOOK: TrigLook = TrigLook::of(DT2.id);
+const DT2_LOOK: TrigLook = TrigLook::new(0x11, 0x1a);
 
 /// A mask that plays steps 0 and 8 and rests the others, in force for `PASS` of track 1.
 fn rest_all_but_two(core: &FakeCore) {
@@ -79,9 +78,8 @@ fn table(look: TrigLook) {
 
 #[test]
 fn the_decision_table_on_every_device() {
-    table(TrigLook::of(DT2.id));
-    table(TrigLook::of(DN2.id));
-    table(TrigLook::of(ST.id));
+    table(DT2_LOOK);
+    table(TrigLook::new(3, 4));
 }
 
 #[test]

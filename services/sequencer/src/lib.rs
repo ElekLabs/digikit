@@ -14,7 +14,7 @@
 //! - [`SkipClaims`]: which module wants which tracks skipped; the mask is their union.
 //! - [`TrackLength`]: how many steps a track plays before it wraps, by the firmware's rule, over [`PatternFields`] (the firmware's pattern fields, a seam).
 //! - [`pattern_in_use`] and [`Layout`]: which of the firmware's two pattern records a track plays, and how its four fields are read (a byte at a time; plain code over numbers and bytes).
-//! - [`TrigLook`]: the LED values of the trig keys, a fact of each device. The track count is the profile's too.
+//! - [`TrigLook`]: the LED values of the trig keys, given by the service file for its device. The track count is the profile's.
 //! - [`Playhead`]: the step a track plays now, as the mask indexes it, over [`CurrentSteps`] (the firmware's counter), [`TrackLength`] and [`Transport`]; [`ViewPage`]: the page of 16 steps the trig keys show (the project settings' one value, a seam).
 //! - [`sequencer::Sequencer`]: the owner of the service (it holds the claims and is the only writer of the mask).
 #![no_std]

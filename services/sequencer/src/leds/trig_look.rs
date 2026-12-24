@@ -1,26 +1,16 @@
 //! `TrigLook`: the LED values of the trig keys that differ between devices (finding 205 section 1).
 //!
-//! They are facts of each device (`[sequencer.trig_led]` of `devices/*.toml`), written into `tables.rs` by `patchkit gen`; the code that uses them is the same on every device.
-mod tables;
+//! The service file gives the two values of its device (`TRIG_LOOK` of `dks/src/device_profile.rs`); the code that uses them is the same on every device.
 
 #[derive(Clone, Copy)]
 pub struct TrigLook {
-    device: u32,
     plain: u32,
     rested: u32,
 }
 
 impl TrigLook {
-    /// The look of the device with id `device`. For a constant: a device whose file gives no look does not compile there.
-    pub const fn of(device: u32) -> TrigLook {
-        let mut i = 0;
-        while i < tables::DEVICES.len() {
-            if tables::DEVICES[i].device == device {
-                return tables::DEVICES[i];
-            }
-            i += 1;
-        }
-        panic!("no trig look for this device")
+    pub const fn new(plain: u32, rested: u32) -> TrigLook {
+        TrigLook { plain, rested }
     }
 
     /// The value (the LED setter's last argument) the grid's step loop gives a programmed trig that plays, in the layer of the trig keys. The device's firmware chooses it.

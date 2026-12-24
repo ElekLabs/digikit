@@ -27,7 +27,7 @@ services/sequencer/src/
   pattern/           the firmware's pattern: fields, record, trigs, step_set, step_flags, trig_edit, track_length, playhead
   firmware/          the seams: pass_counters, current_steps, transport, view_page
 services/sequencer/dks/src/
-  exports.rs  hooks.rs  gen_hooks.rs  firmware/  device.rs
+  exports.rs  hooks.rs  gen_hooks.rs  firmware/  device_profile.rs
 ```
 
 | Owner | Owns | Verbs |
@@ -63,7 +63,7 @@ The masked sections stay as short as today: one table each, never all four at on
 - `Repeat`, `Create` and `Change` go; the pipeline has the two stages that exist. A new stage is added when it has a user.
 - The pass counter and the transport test become required names. A port without one fails the build (3d PR B), so the "read 0 when absent" path is deleted.
 - `Taken` becomes `ClaimConflict`.
-- `TracksFacet` goes: it only returns the track count, which is a fact of `DeviceProfile`. The trig look is two numbers per device and becomes a fact too (from the device files), so no facet is left; `dks/src/device.rs` holds only the choice of the profile.
+- `TracksFacet` goes: it only returns the track count, which is a fact of `DeviceProfile`. The trig look is two numbers per device with one reader, so it is a constant per device in the service file (`TRIG_LOOK`, `dks/src/device_profile.rs`), not a device fact: `plain` is what the stock step loop writes (finding 205), `rested` is our choice. No facet is left; a device without the constant does not compile.
 
 ## 3. Not in this step
 

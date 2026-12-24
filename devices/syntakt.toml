@@ -546,12 +546,6 @@ bits = 24
 sample_rate = 48000
 frame_samples = 32
 
-# The values the LED setter gets for a trig key of the grid (finding 205 section 1): `plain` is what the step loop gives a programmed trig that plays, `rested` is the look the sequencer service gives a trig
-# that a module's step mask rests.
-[sequencer.trig_led]
-plain = 3
-rested = 4
-
 # The input backend core/input uses (the panel MCU's UART packets decoded by the firmware's own key and encoder decoders; anchors by hash in the
 # port file). The key code layout is [panel] below.
 [input]

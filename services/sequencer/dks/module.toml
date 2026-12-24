@@ -32,11 +32,6 @@ name = "cf.sequencer.hook.grid_trig_led"
 entry = "grid_trig_led"
 devices = ["dt2", "dn2", "st"]
 
-# The trig keys' LED values of each device (`[sequencer.trig_led]`), a table of the service: no field of the shared device profile.
-[[gen]]
-kind = "rust-trig-look"
-path = "../src/leds/trig_look/tables.rs"
-
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/sequencer`): the file is `sequencer.dks`.
 # One object a device: the cargo feature picks the device's profile (`src/device_profile.rs`); the externs are the same on each.
 

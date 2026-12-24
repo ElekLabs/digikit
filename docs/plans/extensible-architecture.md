@@ -371,7 +371,7 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 ### 4.7 Device differences
 
 - What a device is, such as its tracks and limits, is data in `devices/*.toml`, read through the generated `DeviceProfile`. An address is data in `ports/`.
-- Different behaviour is a facet: a trait with one implementation per device and no default methods. A missing one fails the build. `TrigLook` in `sequencer` shows the pattern.
+- Different behaviour is a facet: a trait with one implementation per device and no default methods. A missing one fails the build.
 - Facets are small, one per concern, and the choice is fixed when the service is built. A run-time choice is only for tools and the emulator host (Em, 2026-12-15).
 - A device that lacks a required firmware address fails the build. An unknown device ID fails at start, in services and in tests (Em, 2026-12-15).
 - Something a device cannot do is declared, and using it returns a named refusal.

@@ -8,7 +8,7 @@ use dkrt_abi::site_frame::{CONSUMED, CONTINUE, FRAME_BYTES};
 use dkrt_sdk::{E_BUSY, E_CLAIMED, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_sequencer::MASK_BITS;
 use dkrt_svc_sequencer::MASK_BYTES;
-use dkrt_svc_sequencer::{PatternFields, Silence, StepMasks, TrackFields, TrigBuild, TrigLook};
+use dkrt_svc_sequencer::{PatternFields, Silence, StepMasks, TrackFields, TrigBuild};
 use dkrt_test_support::contract::{locked, Dsp, Fixture, Init, Lifecycle, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Provided, Recipe, RowBuilder};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -36,9 +36,6 @@ type Owned<const DEVICE: u32> =
     dkrt_svc_sequencer::Sequencer<firmware::passes::FirmwarePasses, DEVICE>;
 /// The device this file is built for.
 use device_profile::PROFILE;
-
-/// The trig keys' look on that device.
-const LOOK: TrigLook = TrigLook::of(PROFILE.id);
 
 /// The parts the file adopts: none. `DEVICE` is the device id: the file builds for one, the contract runs the owner over each.
 struct SequencerRecipe<const DEVICE: u32>;
@@ -398,7 +395,10 @@ fn led_write(track: u32, step: u32, layer: u32, value: u32) -> (u32, u32) {
 #[test]
 fn the_grid_hook_recolours_only_a_plain_trig_on_a_rested_step() {
     let _t = locked();
-    let (plain, rested) = (LOOK.plain(), LOOK.rested());
+    let (plain, rested) = (
+        device_profile::TRIG_LOOK.plain(),
+        device_profile::TRIG_LOOK.rested(),
+    );
     // host build: the pass counter reads 0, so the mask for pass 0 is the one that rules
     let mut mask = [0u8; MASK_BYTES];
     mask[0] = 1;

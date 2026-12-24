@@ -1,13 +1,10 @@
 //! The hooks of the file. A relay hook is a plain Rust `extern "C"` function: the relay stub calls it as `fn(frame, arg) -> action` (docs/plans/site-relay.md), so no assembler entry is needed.
-use crate::device_profile::PROFILE;
+use crate::device_profile::TRIG_LOOK;
 use crate::firmware::passes::FirmwarePasses;
 use crate::firmware::pattern::FirmwarePattern;
 use crate::firmware::transport::FirmwareTransport;
 use dkrt_svc_rt::{Action, ImportCore, SiteFrame};
-use dkrt_svc_sequencer::{LedWrite, PassCounters, TrigBuild, TrigLed, TrigLook, TrigPipeline};
-
-/// The trig keys' LED values on the device of this file.
-const LOOK: TrigLook = TrigLook::of(PROFILE.id);
+use dkrt_svc_sequencer::{LedWrite, PassCounters, TrigBuild, TrigLed, TrigPipeline};
 
 /// The call of the audio-track trig builder in the per-tick interrupt (`cf.sequencer.hook.isr_build_trig_call`): the call decoded from the frame, the pipeline's verdict, the action word.
 ///
@@ -35,7 +32,7 @@ pub unsafe extern "C" fn grid_trig_led(frame: *mut u32, _arg: u32) -> u32 {
     if let Some(value) = TrigLed::recolour::<_, FirmwarePasses, FirmwareTransport, FirmwarePattern>(
         &ImportCore,
         &write,
-        LOOK,
+        TRIG_LOOK,
     ) {
         LedWrite::put(frame, value);
     }
