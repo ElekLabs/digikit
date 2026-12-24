@@ -1,6 +1,6 @@
 /* <dk/chooser/chooser.h>: the slot list, a chooser for a module with numbered slots that files are loaded into (docs/design/ui-rules.md, "The
-   chooser component"). Shared source, not a runtime call: the packer links sdk/src/chooser/chooser.c, screen.c, logic.c and the core text and path
-   sources when the module calls them. The screen (sdk/src/chooser/screen.h) is one view on the components of <dk/ui/ui.h> and the focus of
+   chooser component"). Shared source, not a runtime call: the packer links sdk/src/chooser/chooser.c and screen.c when the module
+   calls them; the sort, text and path functions are imports of the system package (<dk/chooser/logic.h>). The screen (sdk/src/chooser/screen.h) is one view on the components of <dk/ui/ui.h> and the focus of
    <dk/ui/controls/focus.h>; the flow here uses the listing of <dk/platform/files.h>.
 
    The flow (every slot is a row, an empty slot too):
@@ -21,7 +21,7 @@
      - fill's error closes the flow and shows its text in a message (the list title and the text); done is not called;
      - the list is drawn from the cell callback on every frame, so a row that changes by itself (a load) shows at once, with no refresh and no timer.
 
-   One chooser exists at a time (statics); a second open reuses it. Its menus are built on the first open, so the title of the first open stays.
+   One chooser exists at a time (statics); a second open reuses it.
 
      init:       dk_files_open(ctx, &files); dk_ui_open(ctx, &ui); dk_chooser_init(files, ui);
      click:      dk_chooser_open(&desc, current);     desc is static (kept)

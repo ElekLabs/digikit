@@ -1,5 +1,5 @@
 //! The sample picker (sdk/src/sample/picker.c) on the fake <dk/platform/ui.h> and fakes of the listing and pool imports: the SMP pool list, the browser, the INFO page, keys
-//! and texts. The pure functions (sdk/src/chooser/logic.c, core/text.c, core/path.c) have their own tests at the end.
+//! and texts. The pure functions of the system package (row_sort.c, sample_text.c, text.c, path.c of runtime/apps/ui-components) have their own tests at the end.
 use dkui_host::driver::{advance_ms, dialog, dismiss_message, tick_periods};
 use dkui_host::*;
 use std::ffi::{c_char, c_int, CStr, CString};

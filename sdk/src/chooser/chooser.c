@@ -1,5 +1,5 @@
 /* The chooser flow (sdk/include/dk/chooser/chooser.h, docs/design/ui-rules.md): a list of slots, a folder browser and a file INFO page. The flow owns the rows and what each key means; the screen (screen.h)
-   shows them and owns the cursors, the windows, the side panel and the INFO page. The logic that needs no API (sort, text, paths) is in logic.c. Everything here runs in the UI task: the screen's events and
+   shows them and owns the cursors, the windows, the side panel and the INFO page. The logic that needs no API (sort, text, paths) is the system package's (<dk/chooser/logic.h>). Everything here runs in the UI task: the screen's events and
    the listing-notify callback, so the statics need no lock. The screen pulls `count` and `cell` each frame; nothing is pushed. */
 #include <dk/chooser/chooser.h>
 #include <dk/platform/files.h>

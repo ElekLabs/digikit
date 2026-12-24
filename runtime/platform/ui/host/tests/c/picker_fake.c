@@ -1,6 +1,6 @@
 /* Host test of the sample picker (sdk/src/sample/picker.c): its own source, compiled here against fakes of the imports (a listing provider and
    a 16-entry sample pool) and the fake <dk/platform/ui.h> (src/lib.rs). picker.rs presses the keys. The source is included, not linked, so
-   that pf_reset can clear its statics between tests. The pure functions (logic.c) are linked. */
+   that pf_reset can clear its statics between tests. The pure functions of the system package (<dk/chooser/logic.h>) are linked. */
 #include <stdint.h>
 #include <string.h>
 #include "../../../../../../sdk/src/chooser/screen.h"

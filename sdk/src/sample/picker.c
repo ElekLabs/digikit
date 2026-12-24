@@ -1,5 +1,5 @@
 /* The on-device sample picker (docs/design/sample-picker.md): the chooser (sdk/src/chooser/chooser.c) filled with the 16 entries of a sampler
-   machine's sample pool as a slot list, plus the pool's side panel (CLEAR, INFO) and the INFO page of an entry. The pure functions are in logic.c.
+   machine's sample pool as a slot list, plus the pool's side panel (CLEAR, INFO) and the INFO page of an entry. The sort, text and path functions are imports of the system package (<dk/chooser/logic.h>).
    Everything here runs in the UI task, so the statics need no lock. */
 #include <dk/chooser/chooser.h>
 #include <dk/platform/files.h>
