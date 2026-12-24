@@ -17,7 +17,7 @@ pub enum RowGate {
 impl RowGate {
     /// The gate of a turn on `track` of the device `core` runs on. The track is judged first, so a held key never hands a refused track to the stock code.
     pub fn of<C: CoreApi>(core: &C, fw: &impl Fw, track: u32) -> RowGate {
-        if track >= crate::machine_tracks::of(core.device_id()) {
+        if !crate::machine_tracks::holds(core, track) {
             RowGate::Refused
         } else if fw.leaves_turn_to_stock() {
             RowGate::Stock

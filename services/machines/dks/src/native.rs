@@ -6,7 +6,6 @@
 //! for a UI stack). A host build has no firmware: the firmware calls are no-ops.
 use crate::fw::DkFw;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
-use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
@@ -425,11 +424,6 @@ pub fn selected(view: &impl View) -> Option<NativePage> {
     with_page(t, |_| view, |_, page| page).flatten()
 }
 
-/// Can `track` hold one of our machines, so that a voice of ours may play on it?
-fn holds_ours(track: u32) -> bool {
-    track < machine_tracks::of(ImportCore.device_id())
-}
-
 /// The draw hook (`mf_draw_hook`): 0 resumes the stock draw, 1 the page is drawn, 2 asks for the stock draw first and `dks_native_overlay` after it.
 #[no_mangle]
 pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u32 {
@@ -443,7 +437,8 @@ pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u3
     let track = v.track();
     crate::playhead::drawn(
         view as usize,
-        (page.flags() & FLAG_PLAYHEAD != 0 && holds_ours(track)).then_some(track),
+        (page.flags() & FLAG_PLAYHEAD != 0 && machine_tracks::holds(&ImportCore, track))
+            .then_some(track),
     );
     let vptr = word(canvas, 0);
     draw_page(
@@ -460,7 +455,8 @@ pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u3
 pub fn asked_track(view: *const u8) -> Option<u32> {
     let (v, page) = fw_page(view)?;
     let track = v.track();
-    (page?.flags() & FLAG_PLAYHEAD != 0 && holds_ours(track)).then_some(track)
+    (page?.flags() & FLAG_PLAYHEAD != 0 && machine_tracks::holds(&ImportCore, track))
+        .then_some(track)
 }
 
 /// Asks the firmware to draw `view` again.

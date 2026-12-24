@@ -7,6 +7,7 @@ use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::paramapi::E_STATE;
+use dkrt_svc_machines::source_pages::SourcePages;
 use dkrt_svc_rows::RowTable;
 
 // the service file's source, as the ColdFire build has it: the builder calls reach the owner as `crate::DK_SVC_OWNER`
@@ -211,6 +212,8 @@ struct ReentrantFw {
     partner: std::rc::Rc<std::cell::Cell<i32>>,
     /// The page's track.
     track: std::rc::Rc<std::cell::Cell<u32>>,
+    /// The reads and writes of a parameter the firmware was asked for.
+    calls: std::rc::Rc<std::cell::Cell<u32>>,
 }
 
 impl ReentrantFw {
@@ -223,9 +226,13 @@ impl ReentrantFw {
             code: Default::default(),
             partner: Default::default(),
             track: std::rc::Rc::new(std::cell::Cell::new(5)),
+            calls: Default::default(),
         }
     }
     /// The owner is entered, as a hook of the firmware does it: `Some` when it was idle.
+    fn count(&self) {
+        self.calls.set(self.calls.get() + 1);
+    }
     fn enter(&self) -> Option<()> {
         let r = DK_SVC_OWNER.with(|_| ());
         if r.is_none() {
@@ -244,6 +251,7 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
     }
     fn page_value(&self, _: usize, code: u32) -> i32 {
         // the page's value of a code: the partner's word for the partner row (row 4 of the stub image, code 3), the turned row's for any other
+        self.count();
         self.enter().map_or(-7, |()| {
             if code == 3 {
                 self.partner.get()
@@ -253,12 +261,15 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
         })
     }
     fn object(&self, _: usize, _: u32, _: u32) -> usize {
+        self.count();
         0x77
     }
     fn object_value(&self, _: usize, _: u32) -> i32 {
+        self.count();
         self.partner.get()
     }
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32) {
+        self.count();
         if self.enter().is_some() {
             self.stored.set(Some((obj, code, raw, track)));
         }
@@ -347,6 +358,33 @@ fn param_set_stores_while_the_owner_is_idle() {
         dkrt_svc_machines::paramapi::E_ARG,
         "a word the module lacks"
     );
+}
+
+/// On the Syntakt `dk_machine_param_get` and `dk_machine_param_set` serve the last digital track and refuse the first analog one without a firmware call.
+#[test]
+fn the_param_calls_refuse_an_analog_track_of_the_syntakt_untouched() {
+    let _t = dkrt_test_support::contract::locked();
+    let _o = Started::new();
+    stubs::DEVICE.store(ST.id, SeqCst);
+    open_flow();
+    let fw = ReentrantFw::new();
+    let get = |track| unsafe { param_get(|_| fw.clone(), track, 0) };
+    let set = |track| unsafe { param_set(|_| fw.clone(), track, 0, 0x2a00) };
+    assert_eq!(get(7), fw.partner.get(), "the object of track 7 is read");
+    assert_eq!(set(7), 0);
+    assert_eq!(fw.stored.get().map(|s| s.3), Some(7));
+    let calls = fw.calls.get();
+    fw.stored.set(None);
+    let refused = dkrt_svc_machines::paramapi::E_ARG;
+    assert_eq!((get(8), set(8)), (refused, refused));
+    assert_eq!(fw.calls.get(), calls, "no firmware call for track 8");
+    assert_eq!(fw.stored.get(), None);
+    // the exports themselves refuse it before they reach the firmware
+    // SAFETY: a refused call reaches no firmware
+    unsafe {
+        assert_eq!(dk_machine_param_get(8, 0), refused);
+        assert_eq!(dk_machine_param_set(8, 0, 0x2a00), refused);
+    }
 }
 
 /// A module's click callback (SHOT's open-picker) reads the page with `dk_machine_param_get`: the click runs outside the owner, so the call is answered, not refused with `E_STATE`.
@@ -583,10 +621,10 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     assert_eq!(fw.stored.get(), None);
 }
 
-/// On the first track that can hold none of our machines a turn on a module's row is consumed and nothing is stored, a held step key too (the stock page would record a
-/// p-lock); on the track before it the row is stepped and stored.
+/// On the first track that can hold none of our machines a turn stores nothing, a held step key too (the stock page would record a p-lock). The source page of such a
+/// track gives no code (`SourcePages::SKIP`); a turn that does name a module's row there is consumed. On the track before it the row is stepped and stored.
 #[test]
-fn a_turn_past_the_devices_tracks_is_consumed_without_a_store() {
+fn a_turn_past_the_devices_tracks_stores_nothing() {
     let _t = dkrt_test_support::contract::locked();
     for (device, tracks) in [(DT2.id, 16), (DN2.id, 16), (ST.id, 8)] {
         let _o = Started::new();
@@ -605,7 +643,12 @@ fn a_turn_past_the_devices_tracks_is_consumed_without_a_store() {
         fw.track.set(tracks);
         for held in [false, true] {
             fw.step_held.set(held);
-            assert!(turned(&fw), "device {device}: the turn is consumed");
+            // what the source page of a barred track answers; the stock turn returns at once on that code
+            fw.code.set(Some(SourcePages::SKIP));
+            turned(&fw);
+            assert_eq!(fw.stored.get(), None, "device {device}: nothing stored");
+            fw.code.set(None);
+            assert!(turned(&fw), "device {device}: a module's row is consumed");
             assert_eq!(fw.stored.get(), None, "device {device}: nothing stored");
         }
         fw.step_held.set(false);

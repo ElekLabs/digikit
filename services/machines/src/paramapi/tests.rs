@@ -25,33 +25,33 @@ fn the_flow_of_a_click_ends_with_the_next_input_of_the_page() {
     let mut h = Held::new();
     let f = FakeFw::default();
     assert_eq!(
-        get(&f, h.ctx(), &OWNERS, FIRST, 16, 4, 0),
+        get(&f, h.ctx(), &OWNERS, FIRST, true, 4, 0),
         E_STATE,
         "no click yet"
     );
     h.begin(CTX.unwrap());
     // the callback has returned and a list is open: the flow is still ours
-    assert_eq!(set(&f, h.ctx(), &OWNERS, FIRST, 16, (4, 0), 0x100), 0);
+    assert_eq!(set(&f, h.ctx(), &OWNERS, FIRST, true, (4, 0), 0x100), 0);
     h.input();
     assert_eq!(
-        set(&f, h.ctx(), &OWNERS, FIRST, 16, (4, 0), 0x100),
+        set(&f, h.ctx(), &OWNERS, FIRST, true, (4, 0), 0x100),
         E_STATE,
         "the page got a key"
     );
-    assert_eq!(get(&f, h.ctx(), &OWNERS, FIRST, 16, 4, 0), E_STATE);
+    assert_eq!(get(&f, h.ctx(), &OWNERS, FIRST, true, 4, 0), E_STATE);
     // a second click starts again
     h.begin(Ctx {
         track: 7,
         ..CTX.unwrap()
     });
-    assert_eq!(get(&f, h.ctx(), &OWNERS, FIRST, 16, 7, 0), 0x0500);
+    assert_eq!(get(&f, h.ctx(), &OWNERS, FIRST, true, 7, 0), 0x0500);
 }
 
 #[test]
 fn get_and_set_refuse_outside_a_callback() {
     let f = FakeFw::default();
-    assert_eq!(get(&f, None, &OWNERS, FIRST, 16, 4, 0), E_STATE);
-    assert_eq!(set(&f, None, &OWNERS, FIRST, 16, (4, 0), 0x100), E_STATE);
+    assert_eq!(get(&f, None, &OWNERS, FIRST, true, 4, 0), E_STATE);
+    assert_eq!(set(&f, None, &OWNERS, FIRST, true, (4, 0), 0x100), E_STATE);
     assert!(f.calls().is_empty());
 }
 
@@ -59,19 +59,19 @@ fn get_and_set_refuse_outside_a_callback() {
 fn a_foreign_word_or_a_bad_track_is_refused_without_a_call() {
     let f = FakeFw::default();
     assert_eq!(
-        get(&f, CTX, &OWNERS, FIRST, 16, 4, 3),
+        get(&f, CTX, &OWNERS, FIRST, true, 4, 3),
         E_ARG,
         "module 2 has three words"
     );
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (4, 9), 0), E_ARG);
-    assert_eq!(get(&f, CTX, &OWNERS, FIRST, 16, 16, 0), E_ARG);
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (99, 0), 0), E_ARG);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, true, (4, 9), 0), E_ARG);
+    assert_eq!(get(&f, CTX, &OWNERS, FIRST, false, 16, 0), E_ARG);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, false, (99, 0), 0), E_ARG);
     let other = Some(Ctx {
         owner: 7,
         ..CTX.unwrap()
     });
     assert_eq!(
-        get(&f, other, &OWNERS, FIRST, 16, 4, 0),
+        get(&f, other, &OWNERS, FIRST, true, 4, 0),
         E_ARG,
         "a module without rows"
     );
@@ -81,7 +81,7 @@ fn a_foreign_word_or_a_bad_track_is_refused_without_a_call() {
 #[test]
 fn get_of_the_page_track_uses_the_page_getter() {
     let f = FakeFw::default();
-    assert_eq!(get(&f, CTX, &OWNERS, FIRST, 16, 4, 1), 0x0500);
+    assert_eq!(get(&f, CTX, &OWNERS, FIRST, true, 4, 1), 0x0500);
     assert_eq!(
         f.calls(),
         [FwCall::PageValue {
@@ -94,7 +94,7 @@ fn get_of_the_page_track_uses_the_page_getter() {
 #[test]
 fn get_of_another_track_reads_its_object_and_sign_extends() {
     let f = FakeFw::default();
-    assert_eq!(get(&f, CTX, &OWNERS, FIRST, 16, 9, 2), -0x800);
+    assert_eq!(get(&f, CTX, &OWNERS, FIRST, true, 9, 2), -0x800);
     assert_eq!(
         f.calls(),
         [
@@ -113,13 +113,13 @@ fn get_of_another_track_reads_its_object_and_sign_extends() {
         no_object: true,
         ..FakeFw::default()
     };
-    assert_eq!(get(&g, CTX, &OWNERS, FIRST, 16, 9, 0), E_ARG);
+    assert_eq!(get(&g, CTX, &OWNERS, FIRST, true, 9, 0), E_ARG);
 }
 
 #[test]
 fn set_gets_the_object_of_the_view_and_calls_the_setter_with_the_code_and_track() {
     let f = FakeFw::default();
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (4, 0), 5 << 8), 0);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, true, (4, 0), 5 << 8), 0);
     assert_eq!(
         f.calls(),
         [
@@ -137,7 +137,7 @@ fn set_gets_the_object_of_the_view_and_calls_the_setter_with_the_code_and_track(
         ]
     );
     let f = FakeFw::default();
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (15, 2), -256), 0);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, true, (15, 2), -256), 0);
     assert_eq!(
         f.calls(),
         [
@@ -162,9 +162,9 @@ fn set_refuses_while_a_mode_key_is_held_but_get_still_reads() {
         held: true,
         ..FakeFw::default()
     };
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (4, 0), 0x100), E_HELD);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, true, (4, 0), 0x100), E_HELD);
     assert!(f.calls().is_empty(), "nothing is written");
-    assert_eq!(get(&f, CTX, &OWNERS, FIRST, 16, 4, 0), 0x0500);
+    assert_eq!(get(&f, CTX, &OWNERS, FIRST, true, 4, 0), 0x0500);
 }
 
 #[test]
@@ -173,44 +173,15 @@ fn set_without_an_object_writes_nothing() {
         no_object: true,
         ..FakeFw::default()
     };
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (4, 0), 0x100), E_ARG);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, true, (4, 0), 0x100), E_ARG);
     assert!(!f.calls().iter().any(|c| matches!(c, FwCall::Store { .. })));
 }
 
-/// The last track the device can hold a machine on is served and the next one is refused with no firmware call, for get and set. Analog tracks of the Syntakt are
-/// never reached.
+/// A track that can hold no machine of ours (`machine_tracks::holds`) is refused with no firmware call, for get and set.
 #[test]
-fn the_first_track_past_the_device_machine_tracks_is_refused_untouched() {
-    for (device, tracks) in [(1, 16), (2, 16), (3, 8)] {
-        assert_eq!(crate::machine_tracks::of(device), tracks, "device {device}");
-        let ctx = Some(Ctx {
-            track: tracks - 1,
-            ..CTX.unwrap()
-        });
-        let ok = FakeFw::default();
-        assert!(
-            get(&ok, ctx, &OWNERS, FIRST, tracks, tracks - 1, 0) >= -0x8000,
-            "device {device}"
-        );
-        assert_eq!(
-            set(&ok, ctx, &OWNERS, FIRST, tracks, (tracks - 1, 0), 0x100),
-            0
-        );
-        let f = FakeFw::default();
-        assert_eq!(get(&f, ctx, &OWNERS, FIRST, tracks, tracks, 0), E_ARG);
-        assert_eq!(
-            set(&f, ctx, &OWNERS, FIRST, tracks, (tracks, 0), 0x100),
-            E_ARG
-        );
-        assert!(f.calls().is_empty(), "device {device}");
-    }
-}
-
-#[test]
-fn a_device_without_machine_tracks_refuses_every_track() {
-    assert_eq!(crate::machine_tracks::of(0), 0);
+fn a_track_that_holds_no_machine_of_ours_is_refused_untouched() {
     let f = FakeFw::default();
-    assert_eq!(get(&f, CTX, &OWNERS, FIRST, 0, 0, 0), E_ARG);
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 0, (0, 0), 0x100), E_ARG);
+    assert_eq!(get(&f, CTX, &OWNERS, FIRST, false, 4, 0), E_ARG);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, false, (4, 0), 0x100), E_ARG);
     assert!(f.calls().is_empty());
 }

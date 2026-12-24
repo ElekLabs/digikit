@@ -62,17 +62,17 @@ pub struct Target {
     track: u32,
 }
 
-/// Decide a call: the target, or the status to answer (no flow, a track the device has no machine for, a word the module does not have). No firmware access.
+/// Decide a call (`holds`: can `track` hold one of our machines, `machine_tracks::holds`): the target, or the status to answer (no flow, a track the device has no machine for, a word the module does not have). No firmware access.
 pub fn target(
     ctx: Option<Ctx>,
     owners: &[u8],
     first: u32,
-    tracks: u32,
+    holds: bool,
     track: u32,
     word: u32,
 ) -> Result<Target, i32> {
     let ctx = ctx.ok_or(E_STATE)?;
-    if track >= tracks {
+    if !holds {
         return Err(E_ARG);
     }
     let k = row_of_word(owners, ctx.owner, word).ok_or(E_ARG)?;
@@ -116,11 +116,11 @@ pub fn get(
     ctx: Option<Ctx>,
     owners: &[u8],
     first: u32,
-    tracks: u32,
+    holds: bool,
     track: u32,
     word: u32,
 ) -> i32 {
-    match target(ctx, owners, first, tracks, track, word) {
+    match target(ctx, owners, first, holds, track, word) {
         Ok(t) => read(fw, &t),
         Err(e) => e,
     }
@@ -132,11 +132,11 @@ pub fn set(
     ctx: Option<Ctx>,
     owners: &[u8],
     first: u32,
-    tracks: u32,
+    holds: bool,
     (track, word): (u32, u32),
     raw: i32,
 ) -> i32 {
-    match target(ctx, owners, first, tracks, track, word) {
+    match target(ctx, owners, first, holds, track, word) {
         Ok(t) => write(fw, &t, raw),
         Err(e) => e,
     }

@@ -8,6 +8,7 @@ use crate::native::{
 };
 use core::ptr::write_volatile;
 use dkrt_svc_machines::machines::Machines;
+use dkrt_svc_machines::source_knob::{SourceKnob, SourceView};
 use dkrt_svc_machines::source_pages::{PageCursor, SourcePages};
 use dkrt_svc_machines::track_machine::TrackMachine;
 use dkrt_svc_rt::ImportCore;
@@ -82,26 +83,41 @@ pub unsafe fn sync(view: *const u8) {
     crate::DK_SVC_OWNER.with(|m| SourcePages::new(m.pages()).sync(ty, &FwCursor(view)));
 }
 
-/// The code of knob `knob` of the source view (`mf_code_hook`): the page's own code after the first page, -1 (the stock mapper) on the first page, on a type without the page and on
-/// a view that is not the source page; `SourcePages::SKIP` (no parameter) on a barred track (`TrackMachine::knob_code`).
+/// The firmware view as the knob hooks read it.
+struct FwView(*const u8);
+impl SourceView for FwView {
+    fn served(&self) -> bool {
+        // SAFETY: made only from the view a hook was called with
+        live() && unsafe { is_source_page(self.0) }
+    }
+    fn page(&self) -> u32 {
+        unsafe { word(self.0, VIEW_PAGE) }
+    }
+    fn machine(&self) -> TrackMachine {
+        unsafe { track_machine(self.0) }
+    }
+    fn track_type(&self, track: u32) -> i32 {
+        unsafe { track_type(word(self.0, VIEW_SOUNDS), track) }
+    }
+}
+
+/// The code the page `page` of type `ty` has for knob `knob`, from the owner's page table.
+fn page_code(ty: i32, page: u32, knob: u32) -> Option<i32> {
+    crate::DK_SVC_OWNER
+        .with(|m| SourcePages::new(m.pages()).code(ty, page, knob))
+        .flatten()
+}
+
+/// The code of knob `knob` of the source view (`mf_code_hook`): `SourceKnob::code`.
 ///
 /// # Safety
 /// `view` is the firmware view the hook was called with, on the UI task.
 pub unsafe fn code(view: *const u8, knob: u32) -> i32 {
-    if !is_source_page(view) {
-        return -1;
-    }
     sync(view);
-    let page = word(view, VIEW_PAGE);
-    track_machine(view).knob_code(|ty| {
-        crate::DK_SVC_OWNER
-            .with(|m| SourcePages::new(m.pages()).code(ty, page, knob))
-            .flatten()
-    })
+    SourceKnob::code(&FwView(view), |ty, page| page_code(ty, page, knob))
 }
 
-/// The code of knob `knob` for the multi-track edit of track `track` (`mf_multi_hook`): -1 resumes the stock lookup (a view that is not the source page, or a first page the track's type has no overlay for). On a
-/// later page the track gets that page's code of its own machine type; a track whose type has no such page, and a barred track on any page, gets `SourcePages::SKIP` (0): the firmware's multi-track loop (FUN_4003b016, `tst`/`beq` at 0x4003b0ee after its slot-28 call) skips a track whose code is 0.
+/// The code of knob `knob` for the multi-track edit of track `track` (`mf_multi_hook`): `SourceKnob::multi_code`. The firmware's multi-track loop (FUN_4003b016, `tst`/`beq` at 0x4003b0ee after its slot-28 call) skips a track whose code is 0; -1 resumes the stock lookup.
 ///
 /// # Safety
 /// `view` is the firmware view the hook was called with, on the UI task.
@@ -112,14 +128,7 @@ pub unsafe extern "C" fn dks_multi_code(
     _first: u32,
     knob: u32,
 ) -> i32 {
-    if !live() || !is_source_page(view) {
-        return -1;
-    }
-    let page = word(view, VIEW_PAGE);
-    let ty = track_type(word(view, VIEW_SOUNDS), track);
-    TrackMachine::of(&ImportCore, track, ty).multi_code(page, |ty| {
-        crate::DK_SVC_OWNER
-            .with(|m| SourcePages::new(m.pages()).code(ty, page, knob))
-            .flatten()
+    SourceKnob::multi_code(&ImportCore, &FwView(view), track, |ty, page| {
+        page_code(ty, page, knob)
     })
 }

@@ -21,7 +21,7 @@ impl TrackMachine {
     pub fn of<C: CoreApi>(core: &C, track: u32, ty: i32) -> TrackMachine {
         let ours =
             u32::try_from(ty).is_ok_and(|t| crate::profile(core).is_some_and(|p| p.is_dyn_type(t)));
-        if ours && track >= crate::machine_tracks::of(core.device_id()) {
+        if ours && !crate::machine_tracks::holds(core, track) {
             TrackMachine::Barred
         } else {
             TrackMachine::Usable(ty)
