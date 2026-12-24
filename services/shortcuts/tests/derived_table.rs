@@ -1,6 +1,7 @@
 //! The table the service derives from the core's lists (`Shortcuts::refresh`): what it holds after modules come and go, what it logs, what does not fit, and what a rebuild does to a
 //! press or a capture that is under way. The core is a `FakeCore` that lists the modules of `support::Modules`.
 use dkrt_abi::binding::{BindingRow, SourceKind};
+use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
 use dkrt_abi::provider::shortcuts_wire::REVISION_REPLY_BYTES;
@@ -51,6 +52,22 @@ fn revision(s: &Shortcuts, core: &FakeCore) -> u32 {
     let n = Query::query(s, core, Q_REVISION, &[], &mut reply).unwrap();
     assert_eq!(n, REVISION_REPLY_BYTES);
     u32::from_be_bytes(reply)
+}
+
+#[test]
+fn a_replaced_service_answers_a_revision_an_open_page_does_not_hold() {
+    let (_, core, mut old, mut m) = start();
+    m.load(&core, 1, &[act("mantra", TRK, PAGE)]);
+    old.refresh(&core);
+    let held = revision(&old, &core);
+    // a reload of the service's file takes its consumers down and up again (a module with a key binding needs the service), and the new instance has counted nothing itself
+    m.unload(&core, 1);
+    m.load(&core, 1, &[act("mantra", TRK, PAGE)]);
+    let mut new = Shortcuts::new();
+    assert_ne!(revision(&new, &core), held, "before its first pass");
+    tick(&mut new, &core);
+    assert_eq!(revision(&new, &core), core.bindings_revision());
+    assert_ne!(revision(&new, &core), held);
 }
 
 #[test]

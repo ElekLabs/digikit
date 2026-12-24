@@ -6,7 +6,8 @@
 //! declares it. Its body is big-endian: the action id hash, the label (NUL padded), the hash of the page the action is for (0: global), the binding's hold key, first press key and press count
 //! (all 0 for an unbound action), the flags, the action kind, and the binding that keeps the keys when this one is clashed (its owner and action; 0 when none).
 //!
-//! The revision (`Q_REVISION`) is a u32, big-endian: it moves when the list `Q_LIST` gives may have changed, so a page reads the list again only then.
+//! The revision (`Q_REVISION`) is a u32, big-endian: it moves when the list `Q_LIST` gives may have changed, so a page reads the list again only then. It is the core's bindings revision as the service last read it (0 before
+//! its first read), never a count of the service's own: a reload of the service's file takes its consumers down and up again, so the number cannot repeat across instances.
 //!
 //! The capture report (`Q_CAPTURE`) is 20 bytes, big-endian: the phase, the module and the action id hash the capture is for, the chord's hold key, first press key and press count (all 0 unless
 //! the phase is `Captured`), the flags, and the binding that has the chord's keys already (its owner and action; 0 when none).
