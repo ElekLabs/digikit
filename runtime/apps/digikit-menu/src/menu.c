@@ -478,8 +478,13 @@ static void load_selection(uint8_t *saved)
     }
     for (uint32_t k = 0; k < (uint32_t)count; k++) {
         uint8_t p[DKRT_SEL_PATH];
-        if (dkrt_selection_path(k, p) != DKRT_OK)
-            continue;
+        int32_t r = dkrt_selection_path(k, p);
+        if (r !=
+            DKRT_OK) { /* a part of the selection is as bad as none: a save would drop the rest */
+            g_selection_error = r;
+            STORE = 3;
+            return;
+        }
         int l = path_len(p, DKRT_SEL_PATH - 1);
         for (uint32_t i = 0; i < NENT; i++) {
             const uint8_t *q = g_ent[i].path;
@@ -551,7 +556,7 @@ static void scan_store(void)
     int32_t n = dkrt_scan(g_ent, MAX_ENT);
     if (n < 0) {
         STORE = n == DKRT_E_NOT_FOUND ? 2 : n == DKRT_E_READ ? 3 : 4;
-        dkm_selection_load(sel, 0, saved, loaded);
+        dkm_selection_unread(sel);
         return;
     }
     NENT = (uint32_t)n;
@@ -567,7 +572,10 @@ static void scan_store(void)
     }
     DK_NEEDS_READS = dkrt_scan_reads();
     load_selection(saved);
-    dkm_selection_load(sel, NENT, saved, loaded);
+    if (g_selection_error == DKRT_OK)
+        dkm_selection_load(sel, NENT, saved, loaded);
+    else
+        dkm_selection_unread(sel);
     map_boot_names();
 }
 
@@ -1301,19 +1309,15 @@ static int32_t write_selection(void)
     return r;
 }
 
-/* Saves the selection. Leaving safe mode restarts (dkrt_restart returns only when it refuses); every other change runs live: the unloads, then the loads, polled from the UI loop. */
+/* Saves the selection, unless it was not read from a complete scan: then the saved one stays as it is. Leaving safe mode restarts (dkrt_restart returns only when it refuses); every other change runs live: the unloads, then the loads, polled from the UI loop. */
 static void apply(void)
 {
-    if (g_selection_error != DKRT_OK) {
-        fail_text("NOT SAVED", g_selection_error);
-        return;
-    }
-    int32_t r = write_selection();
+    dkm_selection *sel = dkm_selection_get();
+    int32_t r = dkm_selection_savable(sel) ? write_selection() : DKRT_OK;
     if (r != DKRT_OK) {
         fail_text("NOT SAVED", r);
         return;
     }
-    dkm_selection *sel = dkm_selection_get();
     dkm_apply *run = dkm_apply_get();
     uint32_t plan = dkm_apply_plan(run, sel, g_boot.safe != 0, path_of, 0);
     dkm_selection_saved(sel);

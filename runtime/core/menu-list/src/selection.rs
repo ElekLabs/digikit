@@ -18,6 +18,8 @@ pub enum Leave {
 }
 
 pub struct Selection {
+    /// Read from a complete scan: only then may it replace the saved selection.
+    complete: bool,
     count: usize,
     /// The pending selection: 1 for a ticked module.
     ticked: [u8; MAX_ENTRIES],
@@ -29,11 +31,23 @@ pub struct Selection {
 impl Selection {
     pub const fn new() -> Selection {
         Selection {
+            complete: false,
             count: 0,
             ticked: [0; MAX_ENTRIES],
             saved: [0; MAX_ENTRIES],
             loaded: [0; MAX_ENTRIES],
         }
+    }
+
+    /// The card or the saved selection could not be read: the list holds nothing, and nothing of it is saved.
+    pub fn unread(&mut self) {
+        self.load(0, |_| false, |_| 0);
+        self.complete = false;
+    }
+
+    /// Whether the ticks may be written as the saved selection. False without a complete scan, whose ticks would drop modules that are saved.
+    pub fn savable(&self) -> bool {
+        self.complete
     }
 
     /// The state of a fresh scan: `count` modules (at most [`MAX_ENTRIES`]), `saved(i)` the saved selection, `loaded(i)` 0, 1 or 2 (loading). The ticks start as the saved ones.
@@ -43,6 +57,7 @@ impl Selection {
         saved: impl Fn(usize) -> bool,
         loaded: impl Fn(usize) -> u8,
     ) {
+        self.complete = true;
         self.count = count.min(MAX_ENTRIES);
         for i in 0..MAX_ENTRIES {
             let on = i < self.count;

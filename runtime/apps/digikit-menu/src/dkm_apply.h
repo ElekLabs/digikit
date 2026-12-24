@@ -13,6 +13,10 @@ dkm_apply *dkm_apply_get(void);
 
 /* A fresh scan: `n` modules, `saved[i]` non-zero for one in the saved selection, `loaded[i]` 0, 1 loaded or 2 still loading. The ticks start as the saved ones. */
 void dkm_selection_load(dkm_selection *s, uint32_t n, const uint8_t *saved, const uint8_t *loaded);
+/* The card or the saved selection could not be read: the selection holds nothing and is not savable. */
+void dkm_selection_unread(dkm_selection *s);
+/* 1 when it was read from a complete scan; only then may its ticks replace the saved selection. */
+uint32_t dkm_selection_savable(const dkm_selection *s);
 /* YES on module `i`: unticks a checked one, else ticks it if `fits(ctx, ticked)` (the ticks with the new one) says so. 0: it did not fit and nothing changed. */
 uint32_t dkm_selection_toggle(dkm_selection *s, uint32_t i,
                               int32_t (*fits)(void *ctx, const uint8_t *ticked), void *ctx);

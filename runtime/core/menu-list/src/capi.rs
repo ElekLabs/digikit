@@ -393,6 +393,14 @@ macro_rules! export_c_api {
             $crate::capi::apply::load(s, n, saved, loaded)
         }
         #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_unread(s: *mut $crate::Selection) {
+            (*s).unread()
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_savable(s: *const $crate::Selection) -> u32 {
+            u32::from((*s).savable())
+        }
+        #[no_mangle]
         pub unsafe extern "C" fn dkm_selection_toggle(
             s: *mut $crate::Selection,
             i: u32,

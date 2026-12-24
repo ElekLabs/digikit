@@ -83,3 +83,17 @@ fn a_rescan_replaces_the_ticks_and_a_row_past_the_end_is_nothing() {
     assert!(!s.checked(5));
     assert!(s.toggle(5, |_| false));
 }
+
+#[test]
+fn only_a_complete_scan_may_be_saved() {
+    let mut s = Selection::new();
+    assert!(!s.savable());
+    s.load(1, |_| true, |_| 0);
+    assert!(s.savable());
+    s.unread();
+    assert_eq!(
+        (s.savable(), s.changes(), s.is_ticked(0)),
+        (false, 0, false)
+    );
+    assert_eq!(s.leave(true), Leave::AskRestart(0));
+}

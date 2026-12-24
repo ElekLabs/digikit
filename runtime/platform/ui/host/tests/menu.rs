@@ -689,6 +689,35 @@ fn leaving_safe_mode_restarts_directly() {
     );
 }
 
+/// NO at MODULES in safe mode with a card `broken` that cannot be read, then YES on the question: the device restarts and the saved selection is not written.
+fn leave_safe_mode_over_an_unread_card(broken: impl Fn()) {
+    let _g = digikit();
+    add("modules/tool.dkm", OK, 20, 0, 0);
+    select("modules/tool.dkm");
+    unsafe { fk_boot_safe() };
+    broken();
+    open_digikit();
+    dismiss_message(); // the safe-mode notice
+    pick_root(MODULES + 1);
+    leave();
+    assert_eq!(dialog().unwrap().2, "LEAVES SAFE MODE");
+    answer_confirm(true);
+    assert_eq!(
+        (unsafe { fk_restarts() }, unsafe { fk_selection_sets() }),
+        (1, 0)
+    );
+}
+
+#[test]
+fn leaving_safe_mode_after_a_failed_scan_keeps_the_saved_selection() {
+    leave_safe_mode_over_an_unread_card(|| unsafe { fk_scan_result(-3) });
+}
+
+#[test]
+fn leaving_safe_mode_with_an_unreadable_selection_keeps_it() {
+    leave_safe_mode_over_an_unread_card(|| unsafe { fk_selection_get_result(-3) });
+}
+
 #[test]
 fn boot_results_follow_the_boot_selection_after_a_live_save() {
     let _g = digikit();
