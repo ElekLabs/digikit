@@ -4,27 +4,42 @@ For people who build a screen for the device. It gives the layers, how to choose
 
 The screen of the device is 128 x 64 pixels, one bit for each pixel. All UI code draws through `const dk_canvas *`.
 
+## A page is two files
+
+- `name_view.c` is the view. It opens the page, takes the keys, moves the focus, reads settings and services, and fills the view struct. It uses the controls and the firmware services.
+- `name_screen.c` is the screen. It only draws the view struct, texts included. It uses components. It never uses controls. It keeps no state.
+
+The view calls the screen. The screen calls nothing above the components:
+
+```text
+name_view.c    -> controls, firmware services   (keys, focus, data)
+     |
+     |  fills the view struct and calls name_screen_draw
+     v
+name_screen.c  -> components -> widgets -> layout -> values -> canvas -> metrics
+```
+
+The stories call the same screen with their own view struct. When the view and a story must fill the struct in the same way, a small `name_fill.h` does it. [`modules/tool/digikit/track-manager`](../modules/tool/digikit/track-manager/src/c) is a small example.
+
 ## Layers
 
-Each layer uses only the layers below it.
+An error of the check gives the name of a layer. A file of a layer includes only its own layer and the layers in the last column.
 
-| Layer | Contents | Folder |
-| --- | --- | --- |
-| Screens | One whole page. It draws a view struct. | `*_screen.c` |
-| Controls | Keys and focus: which component gets a key. | `sdk/include/dk/ui/controls`, `runtime/apps/ui-components/focus` |
-| Components | Title bar, lists, rows, track grid and so on. | `sdk/include/dk/ui/components`, `runtime/apps/ui-components/src` |
-| Widgets | One value in a box: an icon, a level, a track cell. | `sdk/include/dk/ui/widgets` |
-| Layout | Splits a box into smaller boxes. | `sdk/include/dk/ui/layout` |
-| Metrics | Numbers only: the stock measurements. | `sdk/include/dk/ui/metrics` |
+| Name | Contents | Where | May include |
+| --- | --- | --- | --- |
+| `metrics` | Numbers only: the stock measurements. | `sdk/include/dk/ui/metrics` | |
+| `canvas` | The draw calls and the glyphs. | `sdk/include/dk/platform/canvas.h`, `dk/design` | `metrics` |
+| `values` | Plain types and text functions of the SDK. | for example `sdk/include/dk/core/text.h` | `metrics`, `canvas` |
+| `layout` | Splits a box into smaller boxes. | `sdk/include/dk/ui/layout` | `metrics`, `canvas`, `values` |
+| `widgets` | One value in a box: an icon, a level, a track cell. | `sdk/include/dk/ui/widgets` | those above |
+| `components` | Title bar, lists, rows, track grid and so on. | `sdk/include/dk/ui/components`, `runtime/apps/ui-components/src` | those above |
+| `types` | Plain types and text functions of the menu. Each file is named in the map. | `dkm_row.h`, `dkm_wrap.h` | `metrics`, `canvas`, `values` |
+| `screen` | A screen and its header. | `*_screen.c`, `*_screen.h` | `metrics` to `components`, `types` |
+| `keys` | Key names and input events. | `sdk/include/dk/platform/input_event.h`, `dk/input` | `values` |
+| `controls` | Keys and focus: which component gets a key. | `sdk/include/dk/ui/controls`, `runtime/apps/ui-components/focus` | `metrics` to `components`, `keys`, `system` |
+| `system` | Firmware services: views, dialogs, settings, imports. | the other headers of `sdk/include/dk` | not checked |
 
-Below all layers is the canvas. The drawing layers (components and below) know no keys. The behaviour of a component (cursor, scroll, choice) is Rust code in `packages/dkcontrols`, and it draws nothing.
-
-A page is two files:
-
-- `name_screen.c` draws. The caller gives it all data in a view struct. It keeps no state.
-- `name_view.c` opens the view, takes the keys, reads settings and services, and fills the view struct.
-
-[`modules/tool/digikit/track-manager`](../modules/tool/digikit/track-manager/src/c) is a small example.
+A view (`*_view.c`) has no layer: the check does not limit what it includes. Components know no keys. The behaviour of a component (cursor, scroll, choice) is Rust code in `packages/dkcontrols`, and it draws nothing.
 
 ## How to choose what to draw with
 
@@ -43,23 +58,27 @@ The stock menus and dialogs are different: the firmware draws them. Ask for them
 
 The build and `patchkit:repo-check` name each missing file. [dkstories](../packages/dkstories/README.md) has the details.
 
-A screen needs stories too: `sdk/stories/scenarios/<module_name>.c` includes the module's `*_screen.c` and draws each state. A change to a `*_screen.c` runs no device test, because these pictures prove it.
+A screen needs stories too: `sdk/stories/scenarios/<module_name>.c` includes the module's `*_screen.c` and calls its draw, `<file name>_draw`, for each state. A change to a `*_screen.c` runs no device test, because these pictures prove it.
 
 ## Rules that the checks enforce
 
 | Rule | Check |
 | --- | --- |
-| A layer includes only the layers below it. A screen includes no key, settings, files, focus or view header. | `ui-layers` (Clang, part of lint) |
-| A `*_screen.c` has no state, no view, focus, settings, files or service call, and no `DK_KEY_` name. | ast-grep rule `screen-draws-only` |
+| A file includes only what its layer may include (the table above). | `ui-layers` (Clang, part of lint) |
+| A `*_screen.c` or `*_screen.h` compiles against what its includes declare. A call that they do not declare fails. | `ui-layers` |
+| Screen files are in the folders of [`screen-dirs.txt`](../tools/lint/ui-layers/screen-dirs.txt). | `ui-layers` |
+| A screen file has no variable that can change, at file scope or `static`. It declares no function except a screen draw. | ast-grep rule `screen-draws-only` |
+| A `*_screen.h` has no function body and no macro that calls. | ast-grep rule `screen-header-declares-only` |
 | A story draws each `*_screen.c`. | `mise run stories:check` |
 | `packages/dkcontrols` depends on no crate that draws. | `mise run check:layers` |
 
-To run the first check: `node tools/lint/ui-layers/check.mjs` (it needs `clang`). The layers and their folders are the table in [`tools/lint/ui-layers/map.mjs`](../tools/lint/ui-layers/map.mjs). An exception goes in that file with its reason.
+To run the first checks: `node tools/lint/ui-layers/check.mjs` (it needs `clang`). The files of each layer are in [`tools/lint/ui-layers/map.mjs`](../tools/lint/ui-layers/map.mjs). An exception goes in that file with its reason.
 
-Example error:
+Example errors:
 
 ```text
-sdk/include/dk/ui/widgets/trig_hint.h:7: ui-layers: the widgets layer includes dk/ui/components/title_bar.h (components layer). Instead: move the shared part down into widgets, layout or metrics.
+modules/tool/digikit/track-manager/src/c/hint_screen.c:13: ui-layers: the screen layer includes dk/core/module.h (system layer). Instead: a screen file includes only the drawing layers and other *_screen.h files: put everything else it shows, texts included, in its view struct, and let the view fill it.
+runtime/apps/digikit-menu/src/probe_screen.c not-drawn: no story calls its draw (sdk/stories/scenarios)
 ```
 
 ## Screens from the stories

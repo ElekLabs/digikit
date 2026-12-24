@@ -4,18 +4,15 @@ Status (2026-12-23): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milesto
 
 ## UI layers
 
-The layers, the folders and the checked rules are in [docs/DESIGN-SYSTEM.md](../DESIGN-SYSTEM.md); the module map that the check reads is `tools/lint/ui-layers/map.mjs`. From top to bottom: screens, controls (keys and focus), components, widgets, layout, metrics. The drawing layers know no keys.
+[docs/DESIGN-SYSTEM.md](../DESIGN-SYSTEM.md) describes the layers, the two files of a page and the checked rules. The reasons:
 
-The reasons:
-
-- **A screen only draws.** It composes components from a view struct. Its view file owns the view, the keys and the data. So the stories on the host prove a screen, and a change to it runs no device test.
-- **Controls** decide which component gets each key (`dk_focus`, dkcontrols `Focus`). **Composites** sit in this layer: a composite joins the focus and the drawing components for one role and lives once in the system package (`runtime/apps/ui-components/focus/`: the draws that read a focus, and the chooser view). It holds no module data.
+- **A screen only draws**, so the stories on the host prove it, and a change to it runs no device test.
+- **One composite for each role.** A composite joins the focus and the drawing components and lives once in the system package (`runtime/apps/ui-components/focus/`: the draws that read a focus, and the chooser view). It holds no module data.
 - **A component has two halves that never mix.** The behaviour half is Rust in `packages/dkcontrols` (`ListCursor`, `ScrollView`, `SidePanel`, `CellPage`, `Dialog`, `TextField`, `TrackToggle`) with no canvas. The drawing half is C in `sdk/include/dk/ui/components` and the `ui-components` part of the system package, with no key or input event. `stock` wraps the firmware windows, which carry their own keys.
-- **Widgets, layout and metrics** are small and plain. They use no component. Only the canvas below them touches the firmware screen.
 
 Generic code lives once. Code that the SDK provides, or that more than one module uses, is in the system package and a module calls it as an import (`dk_text_*`, `dk_path_*`, `dk_waveform_*`, `dk_param_*`). A module holds only its own data and flow. Two checks keep this: the arch rule `no-fat-inline` (`tools/lint/arch/rules`, run by the pre-commit hook and CI) fails a `static` function (inline or not) of more than one statement, or of one statement that is a loop, a branch or a switch, in a UI or sample header, and the layer check `objects` (`check:layers`) fails a content module whose object defines a function that the system package serves as an import. No file is exempt: the small layout and widget arithmetic that is still inline is counted in the baseline with the other offenders. The offenders that were here before the rule are in `config/arch-rules-baseline.json` and leave with step 2 of section 16.
 
-The components are listed in [the component catalogue](#17-component-catalogue-em-2026-12-22-audited-the-same-day). The layer check is the `ui-layers` target; a known break is an entry of `EXCEPTIONS` in its map, with its reason.
+The components are listed in [the component catalogue](#17-component-catalogue-em-2026-12-22-audited-the-same-day).
 
 ## 1. Goal
 
