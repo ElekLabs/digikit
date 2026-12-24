@@ -62,13 +62,13 @@ describe('indexes', () => {
     const at = (text: string) => root.indexOf(text);
     expect(at('(dk/page/index.md)')).toBeLessThan(at('(dk/platform/index.md)'));
     expect(at('(dk/platform/index.md)')).toBeLessThan(at('(dk/ui/index.md)'));
-    expect(root).toContain('- [dk/ui/menu.h](dk/ui/menu.md): menus');
+    expect(root).toContain('**[menu.h](dk/ui/menu.md)**\n\n  menus');
   });
 
   it('lists a folder index with links relative to the folder and back to the root', () => {
     const page = file('dk/ui/index.md');
     expect(page).toContain('[SDK](../../index.md)');
-    expect(page).toContain('- [dk/ui/menu.h](menu.md): menus');
+    expect(page).toContain('**[menu.h](menu.md)**\n\n  menus');
   });
 });
 

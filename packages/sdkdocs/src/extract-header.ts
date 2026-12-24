@@ -200,10 +200,25 @@ function leadPattern(path: string): RegExp {
   return new RegExp(`^(?:<${p}>|(?:sdk/include/)?${p})\\s*(?::|--|\u2014)\\s*`);
 }
 
+/** The text without its parentheticals, however they nest; a code span is kept as it is. */
+function withoutParentheses(text: string): string {
+  let depth = 0;
+  let code = false;
+  let out = '';
+  for (const c of text) {
+    if (c === '`') code = !code;
+    if (!code && c === '(') depth++;
+    if (depth === 0) out += c;
+    if (!code && c === ')' && depth > 0) depth--;
+  }
+  return squash(out).replace(/ ([,.:;])/g, '$1');
+}
+
+/** The one-line summary: the first sentence without its parentheticals, up to the first colon or semicolon. */
 function summaryOf(description: string): string {
-  const first = description.split(/\n\s*\n/)[0] ?? '';
-  const sentence = /^(.*?\.)(?:\s|$)/s.exec(squash(first));
-  return squash(sentence?.[1] ?? first).replace(/\.$/, '');
+  const first = withoutParentheses(squash(description.split(/\n\s*\n/)[0] ?? ''));
+  const sentence = /^(.*?\.)(?:\s|$)/.exec(first)?.[1] ?? first;
+  return (sentence.split(/[:;](?=\s)/)[0] ?? '').replace(/\.$/, '');
 }
 
 /** The comments at the top of a file as one doc (the lead `<path>:` removed) and the summary of the one that names the header. */

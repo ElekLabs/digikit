@@ -16,8 +16,10 @@ interface Props {
   /** The id of the SDK page shown; none on the landing page. */
   current?: string;
   headings?: MarkdownHeading[];
+  /** The kind of the SDK page: an overview shows its lists as galleries. */
+  kind?: 'index' | 'header' | 'overview';
 }
-const { title, description, current, headings = [] } = Astro.props;
+const { title, description, current, headings = [], kind } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const sdk = sdkHref(base, 'index');
 const menu = sdkMenu(await getCollection('sdkDocs'));
@@ -54,7 +56,7 @@ const outline = headings.filter((h) => h.depth === 2 || h.depth === 3);
       </div>
     </aside>
     <main class="docs-body">
-      <article data-pagefind-body>
+      <article data-pagefind-body class:list={{ 'docs-gallery': kind === 'index' || kind === 'overview' }}>
         <slot />
       </article>
     </main>

@@ -153,10 +153,14 @@ function bodyNodes(header: HeaderDoc, l: Linker, shots?: Shots): RootContent[] {
   const placed = new Set(
     [header.doc, ...header.symbols.map((s) => s.doc)].flatMap((d) => d?.images.map((i) => i.story) ?? []),
   );
-  const gallery = (found?.gallery ?? []).filter((g) => !placed.has(g.name));
+  const unplaced = (found?.examples ?? []).filter((g) => !placed.has(g.name));
+  const contract = found?.contract && !placed.has(found.contract.name) ? found.contract : undefined;
+  // the example at the top; a header with a contract story only shows that one there
+  const [first = contract, ...gallery] = unplaced;
+  const test = first === contract ? undefined : contract;
   const out: RootContent[] = [
     { type: 'heading', depth: 1, children: [code(titleOf(header))] },
-    ...(shots && found?.contract && !placed.has(found.contract.name) ? figure(found.contract, shots, from) : []),
+    ...(shots && first ? figure(first, shots, from) : []),
     ...(header.doc && header.doc.description !== '' ? l.blocks(header.doc.description, []) : []),
     ...explicitImages(header.doc, shots, from),
   ];
@@ -175,6 +179,8 @@ function bodyNodes(header: HeaderDoc, l: Linker, shots?: Shots): RootContent[] {
       { type: 'heading', depth: 2, children: [text('Types')] },
       ...types.flatMap((s) => symbolNodes(s, l, shots, from)),
     );
+  if (shots && test)
+    out.push({ type: 'heading', depth: 2, children: [text('Test picture')] }, ...figure(test, shots, from));
   return out;
 }
 

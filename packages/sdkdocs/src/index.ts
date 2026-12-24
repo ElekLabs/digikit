@@ -14,6 +14,7 @@ export type { Callable, Param } from './callable.ts';
 export type { DocComment, ImageRef, ParamDoc } from './doc-comment.ts';
 export { flatten, type AnySymbol, type DocSymbol } from './doc-symbol.ts';
 export { extractHeader } from './extract-header.ts';
+export { storiesOfHeader, type HeaderStories } from './header-stories.ts';
 export { areaTierOf, frontMatter, pageOrders, type PageMeta } from './front-matter.ts';
 export type { HeaderDoc } from './header-doc.ts';
 export { readHeaders } from './header-files.ts';

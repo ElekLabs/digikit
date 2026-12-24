@@ -26,9 +26,11 @@ export function renderSite(headers: readonly HeaderDoc[], title: string, summary
     files.set(pagePath(h), page.markdown);
     links += page.links;
   }
-  files.set('index.md', renderRootIndex(headers, title, summary));
-  for (const [folder, pages] of groupByFolder(headers))
-    files.set(`${folder}/index.md`, renderFolderIndex(folder, pages, orders.folders.get(folder)));
+  const overview = { index, stories };
+  files.set('index.md', renderRootIndex(headers, title, summary, overview));
+  const groups = groupByFolder(headers);
+  for (const folder of groups.keys())
+    files.set(`${folder}/index.md`, renderFolderIndex(folder, groups, orders.folders.get(folder), overview));
   files.set('llms.txt', renderLlmsTxt(headers, title, summary));
   files.set('llms-full.txt', renderLlmsFull(headers, stories));
   return { files, assets: stories?.assets() ?? new Map<string, Uint8Array>(), links };

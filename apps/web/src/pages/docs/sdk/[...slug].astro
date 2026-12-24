@@ -14,6 +14,11 @@ const { entry } = Astro.props;
 const { Content, headings } = await render(entry);
 ---
 
-<DocsLayout title={`${entry.data.title} · SDK documentation · digikit`} current={entry.id} headings={headings}>
+<DocsLayout
+  title={`${entry.data.title} · SDK documentation · digikit`}
+  current={entry.id}
+  headings={headings}
+  kind={entry.data.kind}
+>
   <Content />
 </DocsLayout>

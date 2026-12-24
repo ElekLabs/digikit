@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { storiesOfHeader, type HeaderStories } from './header-stories.ts';
 import { scalePng } from './scale-png.ts';
 import type { StoryEntry, StoryManifest } from './story-manifest.ts';
 
@@ -13,8 +14,8 @@ export interface StoryImage {
 }
 
 /**
- * The story images of the docs. A component's page shows its contract story at the top and its other stories as a gallery (showcase first); a Doxygen
- * `@image html <story-name>` places one story where the comment is. A story shows as one image when every device's golden is the same, else as one per
+ * The story images of the docs. A page shows the first example of its header at the top, the other examples in a gallery and the contract story last;
+ * a Doxygen `@image html <story-name>` places one story where the comment is. A story shows as one image when every device's golden is the same, else as one per
  * device side by side; the first device of the manifest is the default.
  */
 export class StoryImages {
@@ -26,7 +27,8 @@ export class StoryImages {
   private constructor(manifest: StoryManifest, goldens: ReadonlyMap<string, { raw: Buffer; scaled: Buffer }>) {
     this.manifest = manifest;
     this.goldens = goldens;
-    for (const s of manifest.stories) this.stories.set(s.name, s);
+    for (const s of manifest.stories)
+      this.stories.set(s.name, { ...s, caption: s.caption.replace(/\\(["\\])/g, '$1') });
   }
 
   /** Reads and scales every golden of the manifest (decoding is asynchronous in the PNG library); `repo` is the repository root the golden paths start at. */
@@ -46,15 +48,9 @@ export class StoryImages {
     return s;
   }
 
-  /** The stories of the component whose header is `dk/ui/<tier>/<component>.h`: the contract story and the others, showcase first. */
-  forHeader(headerPath: string): { contract: StoryEntry | undefined; gallery: StoryEntry[] } {
-    const m = /^dk\/ui\/([^/]+)\/([^/]+)\.h$/.exec(headerPath);
-    const mine = m ? this.manifest.stories.filter((s) => s.section === m[1] && s.component === m[2]) : [];
-    const rest = mine.filter((s) => !s.contract);
-    return {
-      contract: mine.find((s) => s.contract),
-      gallery: [...rest.filter((s) => s.showcase), ...rest.filter((s) => !s.showcase)],
-    };
+  /** The stories a header's page shows, by the name rule of `header-stories.ts`. */
+  forHeader(headerPath: string): HeaderStories {
+    return storiesOfHeader([...this.stories.values()], headerPath);
   }
 
   /** The images to show for a story, and the scaled PNGs registered as assets: one image when the devices' goldens are byte for byte the same. */

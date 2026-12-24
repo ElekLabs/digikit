@@ -29,11 +29,17 @@ Cross-links: a known SDK name links to its page and anchor with a relative path 
 backticked name), in parameter, member and return text, and in `@see` (shown as a "See also" list). A signature sits in a code block, which cannot hold
 links, so the SDK types it mentions are linked on a `Types:` line under it. A symbol never links to itself, `@code` blocks and unknown names stay as written.
 
-Screenshots: a component header (`dk/ui/<tier>/<component>.h`) shows its stories (`packages/dkstories`) from the story manifest (`dist/stories/manifest.json`, the
-`@digi/dkstories:manifest` target; the `docs` target depends on it): the contract story's golden under the title, then a "Gallery" of the component's other stories, showcase first, each
-with its caption. A Doxygen `@image html <story-name> "caption"` in a header comment places that story's image after the comment's text instead (the story then leaves the gallery; a name
-the manifest does not have fails the run). Images are the goldens scaled 4x with nearest-neighbour sampling (`@napi-rs/canvas`) into `assets/<story>.png`; the devices' goldens are compared byte for byte, and
-when they differ the page shows one image per device side by side (`assets/<story>-<device>.png`; the first device of devices/*.toml is the default). `llms-full.txt` has the captions as text, no images.
+Screenshots: a header page shows the stories (`packages/dkstories`) that the name rule gives it (`src/header-stories.ts`), from the story manifest (`dist/stories/manifest.json`, the
+`@digi/dkstories:manifest` target; the `docs` target depends on it). A component header (`dk/ui/<tier>/<component>.h`) takes its component's stories. Another header takes the
+scenario stories of the story file with its name (`chooser.c` for `chooser.h` and `chooser_view.h`) and the stories named `<folder>-<header>-...`. The page shows the showcase story
+(else a `-start` story) under the title, then a "Gallery" of the others, each with its caption, and the contract story last under "Test picture". A Doxygen
+`@image html <story-name> "caption"` in a header comment places that story's image after the comment's text instead (the story then leaves the gallery; a name the manifest does not
+have fails the run). Images are the goldens scaled 4x with nearest-neighbour sampling (`@napi-rs/canvas`) into `assets/<story>.png`; the devices' goldens are compared byte for byte,
+and when they differ the page shows one image per device side by side (`assets/<story>-<device>.png`; the first device of devices/*.toml is the default). `llms-full.txt` has the
+captions as text, no images.
+
+Overviews (`index.md`) are galleries: one item per subfolder and page, with the first example picture, the linked name and the one-line summary. The summary of a header is the first
+sentence of its file comment without parentheticals, up to the first colon or semicolon. A `<dk/...h>` in any description becomes a link when that header has a page, else code.
 
 The run checks every generated relative link with `remark-validate-links` (images included) through `unified-engine` (which makes it check headings in other files) and exits
 non-zero on a broken one; it prints the page, cross-link and broken-link counts.
@@ -87,7 +93,7 @@ Before and after, from `dk/ui/layout/align.h` and `dk/platform/canvas.h`:
 One file per concept in `src/`: `c-parser.ts` (the parser), `declarator.ts` (names and parameters from declarators), `comment-attach.ts` (which
 comment belongs to which declaration), `doc-comment-parse.ts`, `extract-header.ts` (a header to a `HeaderDoc`), one symbol type per kind
 (`function-symbol.ts`, `struct-symbol.ts`, `enum-symbol.ts`, `typedef-symbol.ts`, with `member-symbol.ts` and `enumerator-symbol.ts`),
-`markdown-page.ts` (a page as mdast), `linker.ts` (names to links), `symbol-index.ts` (name to page and slug), `page-layout.ts`, `page-folder.ts`, `site-index.ts`,
+`markdown-page.ts` (a page as mdast), `header-stories.ts` (the name rule), `linker.ts` (names to links), `symbol-index.ts` (name to page and slug), `page-layout.ts`, `page-folder.ts`, `site-index.ts`,
 `render-site.ts`, `check-links.ts`, `llms-index.ts`, `check-docs.ts`. Tests: `mise run test:changed`, or `pnpm exec vitest run --config vitest.host.config.ts --project sdkdocs`.
 
 ## On the site

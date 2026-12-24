@@ -169,3 +169,47 @@
   height: auto;
   image-rendering: pixelated;
 }
+
+/* an overview: its lists are galleries of cards (picture, name, one line). The name's link covers the whole card. */
+.docs-gallery ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 284px), 1fr));
+  gap: var(--t-sm);
+  padding: 0;
+  list-style: none;
+}
+.docs-gallery li {
+  position: relative;
+  min-width: 0;
+  padding: 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+}
+.docs-gallery li:hover {
+  border-color: var(--line-2);
+}
+.docs-gallery li p {
+  margin: 0;
+}
+/* 2x of the 128 x 64 screen: a whole number, so every pixel stays square */
+.docs-gallery li img {
+  display: block;
+  width: 256px;
+  margin: 0 auto 10px;
+  border: 1px solid var(--line-2);
+}
+.docs-gallery li strong a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+/* the summary under the name; its own links stay above the card's link */
+.docs-gallery li p:not(:has(> strong, > img)) {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.docs-gallery li p:not(:has(> strong)) a {
+  position: relative;
+  z-index: 1;
+}
