@@ -263,7 +263,7 @@ fn the_text_of_an_empty_card_and_of_each_store_error() {
         }
         open_modules();
         assert_eq!(empty_text(), want, "scan {scan}, selection {selection}");
-        // a read error may have cut the list short; no store or a bad one has nothing to leave out
+        // a read error may have cut the list short; no store and a bad one are states of their own
         assert_eq!(drew("MAY NOT SHOW ALL"), scan == -3, "scan {scan}");
         leave();
         assert!(!view_open());
@@ -1180,17 +1180,30 @@ fn every_screen_takes_its_own_keys_and_leaves_the_rest() {
     );
 }
 
-/// A list that may not hold every module shows no file gone: ABOUT names none as missing.
+/// Only a list that came back full, or that a read error ended, may leave a module out: it says so, and ABOUT names no boot module as missing.
 #[test]
-fn about_names_no_missing_module_when_the_list_came_back_full() {
-    let _g = digikit();
-    add("modules/a.dkm", OK, 20, 0, 0);
-    let gone = CString::new("gone.dkm").unwrap();
-    unsafe {
-        fk_boot_rename(0, gone.as_ptr());
-        fk_boot_count(1);
-        fk_full(1);
+fn each_store_state_says_whether_the_list_may_leave_modules_out() {
+    for (state, scan, full, partial) in [
+        ("good", 0, 0, false),
+        ("full", 0, 1, true),
+        ("read error", -3, 0, true),
+        ("no store", -1, 0, false),
+        ("bad store", -2, 0, false),
+    ] {
+        let _g = digikit();
+        add("modules/a.dkm", OK, 20, 0, 0);
+        let gone = CString::new("gone.dkm").unwrap();
+        unsafe {
+            fk_boot_rename(0, gone.as_ptr());
+            fk_boot_count(1);
+            fk_scan_result(scan);
+            fk_full(full);
+        }
+        open_modules();
+        assert_eq!(drew("MAY NOT SHOW ALL"), partial, "{state}");
+        leave();
+        let rows = about();
+        let named = rows.iter().any(|s| s.starts_with("GONE.DKM"));
+        assert_eq!(named, !partial, "{state}: {rows:?}");
     }
-    let rows = about();
-    assert!(!rows.iter().any(|s| s.starts_with("GONE.DKM")), "{rows:?}");
 }

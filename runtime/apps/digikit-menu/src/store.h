@@ -30,7 +30,7 @@ int wont(int i);
 uint32_t entry_state(int i, dkm_entry *e);
 /* YES on a row: ticks or unticks it, or says why it cannot. */
 void set_tick(int row);
-/* Whether the rows of the last scan may not be every module of the card: the store's list came back full, or the scan failed. */
+/* Whether the rows of the last scan may not be every module of the card: the store's list came back full, or a read error ended it. 0 with no store or a bad one (see STORE). */
 int store_partial(void);
 /* The store path of row i, for dkm_apply_plan. */
 const uint8_t *path_of(void *ctx, uint32_t i);

@@ -29,7 +29,7 @@ static int8_t g_sel_of
 static int32_t g_selection_error;
 /* The last scan as the selection reads it. */
 static dkm_scan g_scan;
-/* The last scan may not have every module: the store's list came back full, or the scan failed. */
+/* The last scan may not have every module: the store's list came back full, or a read error ended it. No store and a bad store are states of STORE, not a cut list. */
 static uint8_t g_partial;
 
 const DkrtBootInfo *store_boot(void)
@@ -134,7 +134,7 @@ void scan_store(void)
     g_selection_error = dkm_selection_read(sel, &g_saved_list);
     int32_t n = dkrt_scan(g_ent, MAX_ENT);
     g_scan.count = 0;
-    g_partial = n < 0 || dkm_scan_full() != 0;
+    g_partial = n == DKRT_E_READ || (n >= 0 && dkm_scan_full() != 0);
     if (n < 0) {
         STORE = n == DKRT_E_NOT_FOUND ? 2 : n == DKRT_E_READ ? 3 : 4;
         dkm_selection_unread(sel);

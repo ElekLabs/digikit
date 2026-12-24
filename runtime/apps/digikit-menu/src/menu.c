@@ -122,8 +122,7 @@ static int browser_safe(void *ctx)
 static int browser_partial(void *ctx)
 {
     (void)ctx;
-    /* with no store, or a bad one, there is nothing the list could leave out */
-    return (STORE == 1 || STORE == 3) && store_partial();
+    return store_partial();
 }
 
 static void open_modules(void)
