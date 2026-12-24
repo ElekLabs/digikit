@@ -47,7 +47,7 @@ const fn voice_tracks(device: u32) -> u32 {
     panic!("no profile for this device")
 }
 
-/// `P` is what the file gives the owner: where the firmware's pass counters are read (`PassCounters`) and where the `TrigState` is (`TrigStateHome`); port values and the file's instance, fakes in the tests. `DEVICE` is the runtime id of the device the file is built for: its profile gives the voice tracks a claim may name, as `dk_passes_track_count` reports.
+/// `P` is what the file gives the owner: where the firmware's pass counters are read (`PassCounters`) and where the `TrigState` is (`TrigStateHome`); port values and the file's instance, fakes in the tests. `DEVICE` is the runtime id of the device the file is built for: its profile gives the voice tracks a claim may name, as `dk_device_track_count` reports.
 pub struct Sequencer<P: PassCounters + TrigStateHome, const DEVICE: u32> {
     skips: TrackSkips,
     _passes: PhantomData<P>,

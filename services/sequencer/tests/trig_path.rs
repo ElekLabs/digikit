@@ -1,6 +1,6 @@
-//! The step-to-trig path on the host, for each device: a module loads and unloads through the suite's lifecycle, and a builder frame goes through the service file's relay hook over the file's
-//! state. The hook is the Rust function of the file built for the host, not the packed object (the host cannot run ColdFire code); the owner is the file's for the device of the run.
-use dkrt_abi::profiles::{DN2, DT2, ST};
+//! The step-to-trig path on the host: a module loads and unloads through the suite's lifecycle, and a builder frame goes through the service file's relay hook over the file's state. The hook is the
+//! Rust function of the file built for the host with the default feature (DT2), not the packed object (the host cannot run ColdFire code). It proves that a module's skip and mask reach the hook's answer
+//! and are gone after the unload; it says nothing about the DN2 or Syntakt build.
 use dkrt_abi::site_frame::{CONSUMED, CONTINUE, FRAME_BYTES};
 use dkrt_service_suite::{manifest_of, OwnerGuard, Recipe, RowBuilder, ServiceRun, Wiring};
 use dkrt_svc_sequencer::TrigBuild;
@@ -8,6 +8,7 @@ use dkrt_test_support::contract::{locked, Lifecycle};
 use dkrt_test_support::Provided;
 
 mod fixture;
+use file::device_profile::PROFILE;
 pub use fixture::file::*;
 use fixture::{file, ByDevice, SequencerFixture, A_RESTS, A_SHAPES};
 
@@ -38,7 +39,8 @@ fn plays(track: u32, step: u32) -> bool {
     }
 }
 
-fn the_hook_follows_a_modules_claims(device: u32) {
+#[test]
+fn the_hook_skips_and_rests_what_a_module_claims_until_it_unloads() {
     let _lock = locked();
     let manifest = manifest_of(env!("CARGO_MANIFEST_DIR"));
     let wiring = Wiring {
@@ -51,7 +53,7 @@ fn the_hook_follows_a_modules_claims(device: u32) {
             refused: || unreachable!(),
         },
     };
-    let run = ServiceRun::of::<SequencerFixture>(&manifest, device, wiring);
+    let run = ServiceRun::of::<SequencerFixture>(&manifest, PROFILE.id, wiring);
     let service = Lifecycle::<Provided<Service>>::new(&run.f);
     // track 0 is skipped by the module, step `A_RESTS` of `A_SHAPES` rests, track 1 is nobody's
     let trigs = || {
@@ -67,19 +69,4 @@ fn the_hook_follows_a_modules_claims(device: u32) {
     assert_eq!(trigs(), [false, false, true, true], "with the claims");
     service.unload(0);
     assert_eq!(trigs(), [true; 4], "after the unload");
-}
-
-#[test]
-fn the_hook_skips_what_a_module_claims_on_dt2() {
-    the_hook_follows_a_modules_claims(DT2.id);
-}
-
-#[test]
-fn the_hook_skips_what_a_module_claims_on_dn2() {
-    the_hook_follows_a_modules_claims(DN2.id);
-}
-
-#[test]
-fn the_hook_skips_what_a_module_claims_on_st() {
-    the_hook_follows_a_modules_claims(ST.id);
 }
