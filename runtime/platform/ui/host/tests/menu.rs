@@ -1021,3 +1021,68 @@ fn a_failed_boot_load_counts_on_about_and_names_the_missing_module_on_info() {
     assert!(info.contains(&"NEEDS USB-BULK".to_string()), "{info:?}");
     assert!(!info.iter().any(|r| r.starts_with("RESULT")), "{info:?}");
 }
+
+/// The keys the top view takes, each on a screen opened anew. A key it does not take goes to the pool's key default (dkrt-ui-views, `key_default.rs`, tested there): a plain TRIG stops, PLAY, STOP, TRK,
+/// FUNC and TEMPO go on to the firmware (TRK + TRIG is the TRK overlay's above the page).
+fn keys_taken(open: impl Fn()) -> Vec<u32> {
+    (1..=dkrt_sdk::keys::LEVEL_PUSH)
+        .filter(|&key| {
+            unsafe { fk_reset() };
+            open();
+            tap_key(key)
+        })
+        .collect()
+}
+
+#[test]
+fn every_screen_takes_its_own_keys_and_leaves_the_rest() {
+    use dkrt_sdk::keys as k;
+    let _g = session();
+    let list: Vec<u32> = [k::YES, k::UP, k::NO, k::LEFT, k::DOWN, k::RIGHT]
+        .into_iter()
+        .chain(k::ENC1..=k::LEVEL_PUSH)
+        .collect();
+    let scroll = vec![k::UP, k::NO, k::DOWN];
+    let card = || {
+        store_of_three();
+        open_modules();
+    };
+    assert_eq!(keys_taken(card), list, "the list");
+    for side in [keys::LEFT, keys::RIGHT] {
+        let panel = || {
+            card();
+            tap_key(side);
+        };
+        assert_eq!(keys_taken(panel), list, "a side panel");
+    }
+    let info = || {
+        store_of_three();
+        open_modules();
+        choose("TOOL", "INFO");
+        assert!(!info_rows().is_empty());
+    };
+    assert_eq!(keys_taken(info), list, "INFO is modal over the list");
+    assert_eq!(keys_taken(open_digikit), list, "the root, a stock list");
+    for row in 0..MODULES {
+        let page = || {
+            open_digikit();
+            pick_root(row);
+        };
+        assert_eq!(keys_taken(page), scroll, "ABOUT, HEALTH and MEMORY");
+    }
+    let applying = || {
+        store_of_three();
+        unsafe { fk_live_waits(1) };
+        open_modules();
+        yes_on("TOOL");
+        leave();
+        answer_confirm(true);
+        unsafe { fk_poll() };
+        assert_eq!(row_of("TOOL"), "* TOOL|LOADING|LOADING");
+    };
+    assert_eq!(
+        keys_taken(applying),
+        list,
+        "an apply holds the list's keys only"
+    );
+}
