@@ -20,8 +20,9 @@
 //!
 //! The UI task touches a cell only in `Idle` and `Done`, the worker task only in `Posted` and `Running`; each phase is one aligned word store through a [`Handoff`] (a volatile `u32` with a release fence before the store and an acquire fence after a read). A new key while a
 //! job runs goes to `next`; the old job is cancelled and, when its end arrives as a `PeakDone` event (`Samples::peak_done`), the job for `next` starts. So there are never two jobs.
-use crate::store_pool::{Cut, BINS};
+use crate::store_pool::{Counted, Cut, BINS};
 use crate::window_source::WindowSource;
+use crate::window_target::Target;
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
@@ -290,16 +291,6 @@ pub(crate) struct Link {
     pub(crate) done: JobDoneFn,
 }
 
-/// What a backing resolves a call of a module to: the client, the entry's handle (its frame count is the range the window may take), the NUL-terminated path of its
-/// card file, the content hash of that file as the entry was loaded (0 where the source does not check it), and the source that reads it.
-pub(crate) struct Target {
-    pub(crate) client: usize,
-    pub(crate) handle: Handle,
-    pub(crate) path: [u8; PATH + 1],
-    pub(crate) stamp: u32,
-    pub(crate) source: WindowSource,
-}
-
 /// Zero the result, set the cursor and post the job for `req`. 0, or the error of `job_post` (the state is Idle then).
 fn start<C: CoreApi>(core: &C, cell: &PeakJob, w: &mut Window, req: &Req, link: Link) -> i32 {
     debug_assert!(
@@ -401,16 +392,6 @@ unsafe fn lookup<C: CoreApi>(
         }
     }
     start(core, cell, w, req, link)
-}
-
-/// The columns of an overview a job counted, for the client's overview.
-pub(crate) struct Counted<'a> {
-    pub(crate) client: usize,
-    pub(crate) index: u32,
-    pub(crate) token: u32,
-    pub(crate) frames: u32,
-    pub(crate) width: u32,
-    pub(crate) pairs: &'a [[i16; 2]],
 }
 
 /// The client's module went away: stop its job; no result is kept.

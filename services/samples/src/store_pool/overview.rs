@@ -99,6 +99,16 @@ impl Overview {
     }
 }
 
+/// The columns of an overview a job counted, for the client's overview.
+pub(crate) struct Counted<'a> {
+    pub(crate) client: usize,
+    pub(crate) index: u32,
+    pub(crate) token: u32,
+    pub(crate) frames: u32,
+    pub(crate) width: u32,
+    pub(crate) pairs: &'a [[i16; 2]],
+}
+
 /// The overview of the entry on screen, and which entry that is.
 pub(crate) struct Overviews {
     shown: Overview,

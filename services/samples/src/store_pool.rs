@@ -23,7 +23,7 @@ use dkrt_sdk::{
     logk, E_BUSY, E_CHANGED, E_CONTRACT, E_NOMEM, E_NOT_FOUND, E_POOL, E_SEL_PATH, E_TOO_BIG,
 };
 use load::Load;
-pub(crate) use overview::{Overviews, BINS};
+pub(crate) use overview::{Counted, Overviews, BINS};
 pub(crate) use window::{step as window_step, Cut};
 
 // A job is the one thing in flight and lives in the owner: there is no allocator to box the load.
