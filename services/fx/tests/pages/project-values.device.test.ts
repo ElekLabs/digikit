@@ -116,7 +116,7 @@ cardRigs(
           held: 'PTN',
           until: {
             state: () => word(rt.session, fx.kit_ptr),
-            done: (kit) => kit === firstKit + (n - 1) * stride,
+            done: (live) => live === firstKit + (n - 1) * stride,
             what: `the kit of pattern A0${n}`,
           },
         });

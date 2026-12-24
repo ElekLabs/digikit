@@ -570,7 +570,7 @@
   "sdk/templates/machine/tests/rig.rig.test.ts: typescript/no-unsafe-call": 1,
   "sdk/tests/dsp/rbank.rig.test.ts: typescript/no-unnecessary-condition": 1,
   "services/fx/tests/pages/effect-pages-suite.ts: vitest/no-conditional-expect": 26,
-  "services/fx/tests/pages/kit-persistence.device.test.ts: vitest/no-conditional-expect": 7,
+  "services/fx/tests/pages/kit-persistence.device.test.ts: vitest/no-conditional-expect": 6,
   "services/fx/tests/pages/signed-knob.device.test.ts: vitest/no-conditional-expect": 3,
   "services/fx/tests/routes/route-persistence.device.test.ts: vitest/no-conditional-expect": 1,
   "services/fx/tests/send/send-bus-chord.ts: typescript/no-unsafe-assignment": 2,
