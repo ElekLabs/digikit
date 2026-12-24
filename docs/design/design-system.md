@@ -336,7 +336,7 @@ Gaps left:
 - Order (Em): PR B (the `dk_focus` list component, panels and INFO into `Focus`), then a small follow-up with the panel and scroll C verbs, then the sample chooser screen (split and four conditions in the menu plan, step 9). Components step 2 (ten components into the package, one PR) follows PR B and can run beside the chooser.
 - Menu step 5 part 2 (retire the stock INFO page and the duplicate formatting) and step 6 (key routing: the pool stops unused TRIG and passes transport): done with the menu's own views (menu plan).
 - Mantra onto the shared parameter page (the mantra session; request pending). The track-manager grid does not move onto `TrackToggle`: it picks one track with a cursor, and `TrackToggle` has none (2026-12-24).
-- Generated constants (`focus.h` key codes; name length 16 against 15) and the stock checks (DN2 font capture for finding 210).
+- The stock checks (DN2 font capture for finding 210).
 - Doc comments in Simplified Technical English for the rest of the SDK headers (`sdk:docs:check`: 223 of 1105 missing on 2026-12-22).
 - The measured jump-table flag PR (parked) and the Syntakt hardware check at the end of the milestone.
 
@@ -649,7 +649,7 @@ The pool must decide a key on its press alone, so the focus tells the pool its s
 - the push (init and every focus change), the modal flag and the effect that makes it testable: [`ChordSink`](../../packages/dkcontrols/src/chord_sink.rs) and [`focus.h`](../../sdk/include/dk/ui/controls/focus.h) (`dk_ui_view_set_chords`, a core/ui call declared in `<dk/platform/ui.h>` since runtime 0.20.1; the shortcuts service reads the list at a press, `docs/plans/shortcuts.md` 8.6a);
 - the release the pool synthesizes when a page closes with a key held (no TAP bit, so no component treats it as a tap): `focus.h` and the walker test of each behaviour.
 
-What is decided here: the focus supplies only the innermost scope (the matcher keeps the one precedence rule of section 15), and `CellPage::with_page_keys(own)` names its one page key exactly. **Size:** one fact, `FOCUS_WORDS` in `focus.rs` (133 words, 532 bytes on a 32-bit target; four places and one text field, a text field lives beside the places). The C header takes it from a generated include, and the `lint` gate (the `focus-words` target) builds the crate for wasm32, where a compile-time assert checks it against the real layout (`tools/nx/check-focus-words.mjs`). The C state adds the view it pushes to (540 bytes on ColdFire).
+What is decided here: the focus supplies only the innermost scope (the matcher keeps the one precedence rule of section 15), and `CellPage::with_page_keys(own)` names its one page key exactly. **Size:** one number, `DK_FOCUS_WORDS` in `[focus]` of `sdk/decl/ui.toml` (133 words, 532 bytes on a 32-bit target; four places and one text field, a text field lives beside the places). `patchkit gen` writes it to C and Rust, and the `dkcontrols:check-wasm` task builds the crate for wasm32, where a compile-time assert checks it against the real layout. The codes of `dk_focus` (kinds, actions, the stepped feel) are declared in the same section. The C state adds the view it pushes to (540 bytes on ColdFire).
 
 The `flags` word of `dk_input_event` is built (#1336); the glue maps it and the logical key to a `ControlEvent` (`Control::from_key`, `from_encoder`). `delta` is in encoder counts; `<dk/platform/input_event.h>` says so once.
 

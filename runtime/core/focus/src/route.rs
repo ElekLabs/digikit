@@ -5,6 +5,7 @@ use dkcontrols::{
     CellAction, Control, ControlEvent, EventFlags, ListAction, PanelAction, PeekAction,
     ScrollAction,
 };
+use dkrt_sdk::focus::{COMPONENT_CELLS, COMPONENT_LIST, COMPONENT_PANEL, COMPONENT_SCROLL, FOCUS_CELLS_CHANGED, FOCUS_CELLS_CONSUMED, FOCUS_CELLS_PAGE_CHANGED, FOCUS_CELLS_PAGE_KEY, FOCUS_LIST_ADJUSTED, FOCUS_LIST_BACK, FOCUS_LIST_CONSUMED, FOCUS_LIST_MOVED, FOCUS_LIST_PICKED, FOCUS_PANEL_CONSUMED, FOCUS_PANEL_LEAVE, FOCUS_PANEL_MOVED, FOCUS_PANEL_PICKED, FOCUS_SCROLL_BACK, FOCUS_SCROLL_CONSUMED, FOCUS_SCROLL_MOVED};
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_KEY};
 
 /// `dk_input_event` of <dk/platform/input_event.h>.
@@ -48,32 +49,6 @@ pub struct CRoute {
     pub(crate) arg1: i32,
 }
 
-/// `DK_COMPONENT_CELLS` and `DK_COMPONENT_LIST` of focus.h.
-const KIND_CELLS: u32 = 1;
-const KIND_LIST: u32 = 2;
-/// `DK_COMPONENT_PANEL` and `DK_COMPONENT_SCROLL` of focus.h.
-const KIND_PANEL: u32 = 3;
-const KIND_SCROLL: u32 = 4;
-/// `DK_FOCUS_LIST_*` of focus.h, the actions of a list component.
-const LIST_MOVED: u32 = 5;
-const LIST_PICKED: u32 = 6;
-const LIST_BACK: u32 = 7;
-const LIST_CONSUMED: u32 = 8;
-const LIST_ADJUSTED: u32 = 9;
-/// `DK_FOCUS_PANEL_*` of focus.h, the actions of a panel component.
-const PANEL_MOVED: u32 = 10;
-const PANEL_PICKED: u32 = 11;
-const PANEL_LEAVE: u32 = 12;
-const PANEL_CONSUMED: u32 = 13;
-/// `DK_FOCUS_SCROLL_*` of focus.h, the actions of a scroll component.
-const SCROLL_MOVED: u32 = 14;
-const SCROLL_BACK: u32 = 15;
-const SCROLL_CONSUMED: u32 = 16;
-/// `DK_FOCUS_CELLS_*` of focus.h, the actions of a cells component.
-const CELLS_CHANGED: u32 = 1;
-const CELLS_PAGE_CHANGED: u32 = 2;
-const CELLS_PAGE_KEY: u32 = 3;
-const CELLS_CONSUMED: u32 = 4;
 /// `arg0` of `DK_FOCUS_CELLS_PAGE_KEY`.
 const KEY_NEXT_PAGE: i32 = 1;
 const KEY_PEEK_START: i32 = 2;
@@ -85,22 +60,22 @@ impl CRoute {
     pub(crate) fn list(component: usize, action: ListAction, first_press: bool) -> Option<CRoute> {
         // if-let chains, not a `match`: see `CRoute::cells`
         let (action, arg0) = if action == ListAction::Moved {
-            (LIST_MOVED, 0)
+            (FOCUS_LIST_MOVED, 0)
         } else if let ListAction::Picked(row) = action {
-            (LIST_PICKED, row as i32)
+            (FOCUS_LIST_PICKED, row as i32)
         } else if action == ListAction::Back {
-            (LIST_BACK, 0)
+            (FOCUS_LIST_BACK, 0)
         } else if action == ListAction::Unhandled {
             return None;
         } else if let (ListAction::Adjusted(by), true) = (action, first_press) {
-            (LIST_ADJUSTED, by)
+            (FOCUS_LIST_ADJUSTED, by)
         } else {
-            (LIST_CONSUMED, 0)
+            (FOCUS_LIST_CONSUMED, 0)
         };
         Some(CRoute {
             handled: 1,
             component: component as i32,
-            kind: KIND_LIST,
+            kind: COMPONENT_LIST,
             action,
             arg0,
             arg1: 0,
@@ -110,20 +85,20 @@ impl CRoute {
     /// What a panel component reported for `component`; `Unhandled` is `unhandled()`.
     pub(crate) fn panel(component: usize, action: PanelAction) -> Option<CRoute> {
         let (action, arg0) = if action == PanelAction::Moved {
-            (PANEL_MOVED, 0)
+            (FOCUS_PANEL_MOVED, 0)
         } else if let PanelAction::Picked(row) = action {
-            (PANEL_PICKED, row as i32)
+            (FOCUS_PANEL_PICKED, row as i32)
         } else if action == PanelAction::Leave {
-            (PANEL_LEAVE, 0)
+            (FOCUS_PANEL_LEAVE, 0)
         } else if action == PanelAction::Unhandled {
             return None;
         } else {
-            (PANEL_CONSUMED, 0)
+            (FOCUS_PANEL_CONSUMED, 0)
         };
         Some(CRoute {
             handled: 1,
             component: component as i32,
-            kind: KIND_PANEL,
+            kind: COMPONENT_PANEL,
             action,
             arg0,
             arg1: 0,
@@ -133,18 +108,18 @@ impl CRoute {
     /// What a scroll component reported for `component`; `Unhandled` is `unhandled()`.
     pub(crate) fn scroll(component: usize, action: ScrollAction) -> Option<CRoute> {
         let action = if action == ScrollAction::Moved {
-            SCROLL_MOVED
+            FOCUS_SCROLL_MOVED
         } else if action == ScrollAction::Back {
-            SCROLL_BACK
+            FOCUS_SCROLL_BACK
         } else if action == ScrollAction::Unhandled {
             return None;
         } else {
-            SCROLL_CONSUMED
+            FOCUS_SCROLL_CONSUMED
         };
         Some(CRoute {
             handled: 1,
             component: component as i32,
-            kind: KIND_SCROLL,
+            kind: COMPONENT_SCROLL,
             action,
             arg0: 0,
             arg1: 0,
@@ -160,24 +135,24 @@ impl CRoute {
     pub(crate) fn cells(component: usize, action: CellAction) -> Option<CRoute> {
         // if-let chains, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
         let (action, arg0, arg1) = if let CellAction::Changed { cell, value } = action {
-            (CELLS_CHANGED, cell as i32, value)
+            (FOCUS_CELLS_CHANGED, cell as i32, value)
         } else if let CellAction::PageChanged = action {
-            (CELLS_PAGE_CHANGED, 0, 0)
+            (FOCUS_CELLS_PAGE_CHANGED, 0, 0)
         } else if let CellAction::PageKey(PeekAction::NextPage) = action {
-            (CELLS_PAGE_KEY, KEY_NEXT_PAGE, 0)
+            (FOCUS_CELLS_PAGE_KEY, KEY_NEXT_PAGE, 0)
         } else if let CellAction::PageKey(PeekAction::PeekStart) = action {
-            (CELLS_PAGE_KEY, KEY_PEEK_START, 0)
+            (FOCUS_CELLS_PAGE_KEY, KEY_PEEK_START, 0)
         } else if let CellAction::PageKey(PeekAction::PeekEnd) = action {
-            (CELLS_PAGE_KEY, KEY_PEEK_END, 0)
+            (FOCUS_CELLS_PAGE_KEY, KEY_PEEK_END, 0)
         } else if let CellAction::PageKey(PeekAction::None) | CellAction::Consumed = action {
-            (CELLS_CONSUMED, 0, 0)
+            (FOCUS_CELLS_CONSUMED, 0, 0)
         } else {
             return None;
         };
         Some(CRoute {
             handled: 1,
             component: component as i32,
-            kind: KIND_CELLS,
+            kind: COMPONENT_CELLS,
             action,
             arg0,
             arg1,

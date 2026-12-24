@@ -59,7 +59,7 @@ pub fn curve(device: u32, row: u32) -> Option<TurnCurve> {
 }
 
 /// `DK_FEEL_STEPPED` of <dk/ui/controls/focus.h>: the stock stepped feel over a value in plain integers.
-pub const FEEL_STEPPED: u32 = 0x103;
+pub const FEEL_STEPPED: u32 = dkrt_sdk::focus::FEEL_STEPPED;
 
 /// The stock stepped feel of `device` (class D of finding 201, the class of its on/off and small stepped parameters) over a value in plain integers. It is read from the
 /// `DK_ROW_ONOFF` row of the feel table, so its numbers have one source.

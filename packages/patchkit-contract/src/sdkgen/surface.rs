@@ -8,12 +8,6 @@ use std::path::Path;
 /// The folder of what serves no single surface.
 pub(super) const SHARED: &str = "shared";
 
-/// Generated files of a `gen` folder that another generator writes (not `render`): never orphans.
-pub(super) const OTHER_GENERATORS: [&str; 1] = [
-    // tools/nx/check-focus-words.mjs, from FOCUS_WORDS in packages/dkcontrols/src/focus.rs
-    "sdk/include/dk/ui/gen/focus_words.h",
-];
-
 /// The C folder of the generated headers of `surface`; `shared` has them directly, since it holds nothing hand-written.
 pub(super) fn c_dir(surface: &str) -> String {
     if surface == SHARED {

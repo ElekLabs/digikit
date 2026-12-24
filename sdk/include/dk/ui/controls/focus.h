@@ -30,26 +30,21 @@
 #include <dk/page/gen/page_consts.h>
 #include <dk/platform/input_event.h>
 #include <dk/platform/ui.h>
-#include <dk/ui/gen/focus_words.h>
+#include <dk/ui/gen/focus_consts.h>
 #include <stdint.h>
 
 /* The types of the list draws below, made by <dk/ui/components/browser_list.h>. */
 struct dk_browser_view;
 struct dk_browser_list_style;
 
-/** Limits of the focus chain, fixed by the Rust owner. */
+/** The page key of `dk_focus_add_cells` for a page that handles no page key. */
 enum {
-    DK_FOCUS_VERSION = 1,   /**< the version of `dk_focus` this header describes */
-    DK_FOCUS_PAGE_KEYS = 6, /**< the parameter page keys (the Rust `PAGE_KEYS`) */
     DK_FOCUS_NO_PAGE_KEY =
         DK_FOCUS_PAGE_KEYS, /**< `own_page_key` of `dk_focus_add_cells` for a page that handles no page key */
 };
 
-/** What a call returns for a component or cell that is not there, and for a refused call. */
-enum { DK_FOCUS_NONE = -1 };
-
-/** The state of one view's focus chain. Caller-owned, opaque: initialise with `dk_focus_init`, then only through the verbs. It is the Rust `Focus` (`DK_FOCUS_WORDS` words, generated into
-    <dk/ui/gen/focus_words.h> from `FOCUS_WORDS` in packages/dkcontrols/src/focus.rs and checked against the 32-bit layout by `tools/nx/check-focus-words.mjs`) and the view it was given: 540 bytes on ColdFire. */
+/** The state of one view's focus chain. Caller-owned, opaque: initialise with `dk_focus_init`, then only through the verbs. It is the Rust `Focus` (`DK_FOCUS_WORDS` words, declared in
+    sdk/decl/ui.toml and checked against the 32-bit layout by a `const` assert in packages/dkcontrols/src/focus.rs) and the view it was given: 540 bytes on ColdFire. */
 typedef struct dk_focus {
     uint16_t
         size; /**< written by `dk_focus_init`: the bytes of this struct the glue uses (the Rust state; `dk_focus_init` refuses a struct smaller than that, so it is no more than `sizeof (dk_focus)`) */
@@ -60,22 +55,6 @@ typedef struct dk_focus {
 
 /** One component of a focus, by the order it was added (0 for the first). */
 typedef int32_t dk_component;
-
-/** The kind of a component, and so of the action it reports. */
-typedef enum dk_component_kind {
-    DK_COMPONENT_CELLS = 1,
-    DK_COMPONENT_LIST = 2,
-    DK_COMPONENT_PANEL = 3, /**< a side panel: rows beside a list (the file menu, an action list) */
-    DK_COMPONENT_SCROLL = 4, /**< a read-only page that is taller than the screen (INFO text) */
-} dk_component_kind;
-
-/** The feel of a cell's encoder, beside the stock `DK_ROW_*` roles (<dk/page/gen/page_consts.h>): the stock stepped feel over a plain integer, for an on/off cell, a choice or a small number.
-    The units of a cell follow its feel (one rule, so the two cannot be mixed): a `DK_ROW_*` role keeps `min`, `max` and `value` in module words (the knob unit times 256, as the stock rows do); `DK_FEEL_STEPPED` keeps them
-    in plain integers. Every feel is stock: a role takes its curve from the device's feel table, the one the machine rows use, and the stepped feel is that table's on/off row (class D of finding 201):
-    6 counts a step, 4 units for 6 counts while pushed, and the stock slow start (a resting knob swallows its first counts, and a step locks the knob for up to 16 counts). */
-enum {
-    DK_FEEL_STEPPED = 0x103, /**< the stock stepped feel in plain integers. Since runtime 0.20.8 */
-};
 
 /** One cell of a parameter page as the module shows it now. The module owns `value`; the behaviour only proposes a new one. */
 typedef struct dk_cell {
@@ -97,31 +76,6 @@ typedef struct dk_cells {
     uint32_t (*count)(void *arg);                          /**< how many cells there are now */
     void (*cell)(void *arg, uint32_t index, dk_cell *out); /**< fills cell `index`, below `count` */
 } dk_cells;
-
-/** What a component reported, one code per variant of the Rust action enums of the dkcontrols crate (`Unhandled` is `dk_route.handled == 0`). Payload in `arg0` and `arg1`. Codes are appended, never changed. */
-typedef enum dk_focus_action {
-    DK_FOCUS_NO_ACTION = 0,
-    DK_FOCUS_CELLS_CHANGED =
-        1, /**< cells: `arg0` the cell, `arg1` its new value (the module writes it, and may refuse) */
-    DK_FOCUS_CELLS_PAGE_CHANGED = 2,
-    DK_FOCUS_CELLS_PAGE_KEY = 3, /**< cells: `arg0` 1 next page, 2 peek start, 3 peek end */
-    DK_FOCUS_CELLS_CONSUMED = 4,
-    DK_FOCUS_LIST_MOVED = 5,  /**< list: the cursor moved to another row; draw to show it */
-    DK_FOCUS_LIST_PICKED = 6, /**< list: YES or the level push on a row; `arg0` is the row */
-    DK_FOCUS_LIST_BACK = 7,   /**< list: NO on a tap; the module closes the view */
-    DK_FOCUS_LIST_CONSUMED =
-        8, /**< list: the list took the key and nothing changed (an end of the list, a repeat or a release, LEFT or RIGHT that repeats) */
-    DK_FOCUS_LIST_ADJUSTED =
-        9, /**< list: LEFT or RIGHT pressed on a row; `arg0` is the signed amount (below 0 for LEFT, above 0 for RIGHT). Open a panel on it */
-    DK_FOCUS_PANEL_MOVED = 10,  /**< panel: the cursor moved to another row; draw to show it */
-    DK_FOCUS_PANEL_PICKED = 11, /**< panel: YES or the level push on a row; `arg0` is the row */
-    DK_FOCUS_PANEL_LEAVE =
-        12, /**< panel: it asks to close (NO, or the arrow that points back to the list); give the focus back to the list */
-    DK_FOCUS_PANEL_CONSUMED = 13, /**< panel: the panel took the key and nothing changed */
-    DK_FOCUS_SCROLL_MOVED = 14,   /**< scroll: the page moved; draw to show it */
-    DK_FOCUS_SCROLL_BACK = 15, /**< scroll: NO on a tap; close the page and give the focus back */
-    DK_FOCUS_SCROLL_CONSUMED = 16, /**< scroll: the page took the key and nothing changed */
-} dk_focus_action;
 
 /** What `dk_focus_route` did with an event. */
 typedef struct dk_route {

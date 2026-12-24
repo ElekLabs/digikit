@@ -10,7 +10,7 @@ use dkcontrols::{
 };
 
 /// What `dk_focus_add_cells`, `dk_focus_peeked_cell` and the like return for a refused call or nothing to report (`DK_FOCUS_NONE`).
-const NONE: i32 = -1;
+const NONE: i32 = dkrt_sdk::focus::FOCUS_NONE;
 /// `own_page_key` of `dk_focus_add_cells`: the page handles no page key (`DK_FOCUS_NO_PAGE_KEY`, the count of the page keys).
 const NO_PAGE_KEY: u32 = dkcontrols::PAGE_KEYS as u32;
 
