@@ -37,7 +37,7 @@ static const dk_story text_fit_stories[] = {
      "one text in boxes of 60, 30 and 0 pixels: whole, cut by whole characters, and nothing",
      DK_STORY_PAGE},
     {"text-fit-screen-edge", text_fit_screen_edge, 0,
-     "a text 0 to 5 rows below its box: in a box inside the screen refused whole, in a box at the screen bottom cut by the bitmap's edge (clips on purpose)",
+     "a text below its box: not drawn when the box ends inside the screen, cut when the box ends at the bottom of the screen",
      DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
 };
 
