@@ -16,13 +16,21 @@ fn the_table_keeps_the_order_of_the_manifest() {
     assert_eq!(t.entries, ["second", "first"]);
     assert_eq!(
         t.words,
-        [("b.site".into(), "second".into()), ("a.site".into(), "first".into())]
+        [
+            ("b.site".into(), "second".into()),
+            ("a.site".into(), "first".into())
+        ]
     );
 }
 
 #[test]
 fn hooks_that_share_an_entry_declare_it_once() {
-    let t = table(&[hook("a.site", "shared"), hook("b.site", "other"), hook("c.site", "shared")]).unwrap();
+    let t = table(&[
+        hook("a.site", "shared"),
+        hook("b.site", "other"),
+        hook("c.site", "shared"),
+    ])
+    .unwrap();
     assert_eq!(t.entries, ["shared", "other"]);
     assert_eq!(t.words.len(), 3);
 }
@@ -33,7 +41,10 @@ fn optional_and_devices_do_not_change_the_table() {
     a.optional = true;
     let mut b = hook("b.site", "f");
     b.devices = vec!["dn2".into()];
-    assert_eq!(table(&[a, b]).unwrap(), table(&[hook("a.site", "e"), hook("b.site", "f")]).unwrap());
+    assert_eq!(
+        table(&[a, b]).unwrap(),
+        table(&[hook("a.site", "e"), hook("b.site", "f")]).unwrap()
+    );
 }
 
 #[test]

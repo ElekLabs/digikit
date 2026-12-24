@@ -4,17 +4,17 @@
    Hand-written; no allocation. Flashed code never includes it.
 
    Built now: the parameter page component (`dk_focus_add_cells`, the first user: tests/fixtures/modules/focus-page; mantra's knob page adopts it later) and the list component (`dk_focus_add_list`; its draw is
-   `dk_focus_list_draw` below). The other components of the dkcontrols crate (dialog, text field, side panel, scroll view, track toggle) join the same state and `dk_focus_route`
-   with their own `dk_focus_add_*` import and their own kind and action codes, appended to the ones below. The DIGIKIT menu already uses the side panel and the scroll view through the same dkcontrols `Focus`;
-   a C verb for them comes with the first module that needs one.
+   `dk_focus_list_draw` below). The other components of the dkcontrols crate (dialog, text field, track toggle) join the same state and `dk_focus_route` with their own `dk_focus_add_*` import and their own kind
+   and action codes, appended to the ones below. The side panel and the scroll view are used by the chooser view of the system package (<dk/ui/controls/chooser_view.h>) inside the package: they have no
+   import of their own until a second module needs one.
 
    Order of handling (section 16): the focused component's behaviour (`dk_focus_route`), then the module's own handler, then the view pool's defaults.
 
    - State: the caller owns a fixed-size `dk_focus`; `dk_focus_init` writes its `size` and `version` and the behaviour's empty state; every other call checks both and refuses a state that `dk_focus_init` did not write.
-   - Growth rule: the state is the Rust `Focus` and may grow (a `FOCUS_WORDS` that grows changes `DK_FOCUS_WORDS` and so `sizeof (dk_focus)`). A module is built with the struct of its header, and the header's
-     `dk_focus_init` passes that size to the runtime (`dk_focus_init_sized`), which writes nothing and logs `dk_focus size` when it is smaller than the state it needs. A change of `FOCUS_WORDS` must
-     also raise the `since` of every `dk_focus_*` import in sdk/decl/imports/runtime.toml, so an older module on a newer runtime (the one whose struct is too small) is refused at load and the init refusal is only
-     the net under it; a newer module on an older runtime is refused at load for the same `since`. The assembly seam test checks the floor (`a_focus_that_grows_raises_the_since_of_every_dk_focus_import`).
+   - Growth rule: the state is the Rust `Focus`, and the module owns it while the package writes it. It can grow (a `FOCUS_WORDS` that grows changes `DK_FOCUS_WORDS` and so `sizeof (dk_focus)`), but
+     only with a MINOR of the runtime: a module of an older PATCH loads on a newer runtime of the same MINOR, whatever the `since` of its imports, and its struct would be too small. The header's
+     `dk_focus_init` passes its size to the runtime (`dk_focus_init_sized`), which writes nothing and logs `dk_focus size` when it is smaller than the state it needs. That check is the net under the rule,
+     not the mechanism.
    - Refusal: a null pointer, a state that was not initialised, a bad argument, or a cell the behaviour cannot step is logged as a warning event of the module (`dk_focus ...`, with a detail value) and changes nothing: the
      call returns `DK_FOCUS_NONE`, 0 or "not handled". There is no silent no-op: it is in the log. A refusal inside `dk_focus_peeked_cell` or `dk_focus_cells_page`, which a module calls in `draw`, is logged once
      per draw (the view pool redraws every pass): a module that sees it fixes the state it passed; the log is not rate limited (the same as `dk_ui_style_refused` of the style structs).
@@ -32,6 +32,10 @@
 #include <dk/platform/ui.h>
 #include <dk/ui/gen/focus_words.h>
 #include <stdint.h>
+
+/* The types of the list draws below, made by <dk/ui/components/browser_list.h>. */
+struct dk_browser_view;
+struct dk_browser_list_style;
 
 /** Limits of the focus chain, fixed by the Rust owner. */
 enum {
@@ -61,6 +65,8 @@ typedef int32_t dk_component;
 typedef enum dk_component_kind {
     DK_COMPONENT_CELLS = 1,
     DK_COMPONENT_LIST = 2,
+    DK_COMPONENT_PANEL = 3, /**< a side panel: rows beside a list (the file menu, an action list) */
+    DK_COMPONENT_SCROLL = 4, /**< a read-only page that is taller than the screen (INFO text) */
 } dk_component_kind;
 
 /** The feel of a cell's encoder, beside the stock `DK_ROW_*` roles (<dk/page/gen/page_consts.h>): three digikit defaults that have no stock role yet (design-system.md section 16, item 3).
@@ -108,7 +114,17 @@ typedef enum dk_focus_action {
     DK_FOCUS_LIST_PICKED = 6, /**< list: YES or the level push on a row; `arg0` is the row */
     DK_FOCUS_LIST_BACK = 7,   /**< list: NO on a tap; the module closes the view */
     DK_FOCUS_LIST_CONSUMED =
-        8, /**< list: the list took the key and nothing changed (an end of the list, LEFT, RIGHT, a repeat or a release) */
+        8, /**< list: the list took the key and nothing changed (an end of the list, a repeat or a release, LEFT or RIGHT that repeats) */
+    DK_FOCUS_LIST_ADJUSTED =
+        9, /**< list: LEFT or RIGHT pressed on a row; `arg0` is the signed amount (below 0 for LEFT, above 0 for RIGHT). Open a panel on it */
+    DK_FOCUS_PANEL_MOVED = 10,  /**< panel: the cursor moved to another row; draw to show it */
+    DK_FOCUS_PANEL_PICKED = 11, /**< panel: YES or the level push on a row; `arg0` is the row */
+    DK_FOCUS_PANEL_LEAVE =
+        12, /**< panel: it asks to close (NO, or the arrow that points back to the list); give the focus back to the list */
+    DK_FOCUS_PANEL_CONSUMED = 13, /**< panel: the panel took the key and nothing changed */
+    DK_FOCUS_SCROLL_MOVED = 14,   /**< scroll: the page moved; draw to show it */
+    DK_FOCUS_SCROLL_BACK = 15, /**< scroll: NO on a tap; close the page and give the focus back */
+    DK_FOCUS_SCROLL_CONSUMED = 16, /**< scroll: the page took the key and nothing changed */
 } dk_focus_action;
 
 /** What `dk_focus_route` did with an event. */
@@ -210,4 +226,5 @@ uint32_t dk_focus_cells_page(dk_focus *focus, dk_component component, uint32_t c
 uint32_t dk_focus_list_draw(const dk_canvas *c, dk_focus *focus, dk_component list,
                             const struct dk_browser_view *rows,
                             const struct dk_browser_list_style *style);
+
 #endif

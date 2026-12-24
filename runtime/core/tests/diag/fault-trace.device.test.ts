@@ -1,16 +1,20 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { emulatorClock, waitClock } from '@digi/test-support';
 import { decodeFault, readSettingsRecord, settingsValue } from '@digi/dk-session';
 import { CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
 import { openSafeAbout } from '@digi/regression/runtime/flows/menu.ts';
-import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
+import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { setTrackMachine } from '@digi/regression/runtime/panel-waits.ts';
+import { frames, runToFrame } from '@digi/regression/runtime/dsp-state.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { readCrashSeen, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
-import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
+import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { expectNoDebugModule, waitForSafeMode, waitForSafeUi } from './fault-trace-support.ts';
 
 const SOURCE_SHIFT = 8;
@@ -162,6 +166,107 @@ async function expectVoiceHang(runtime: TestRuntime): Promise<void> {
   await session.expectNoFault('voice hang');
 }
 
+/** The marks around the word the fixture waits on (`_hg_mark`, `_hg_gate`, `_hg_mark2` in test/dyn-dsp-hang), and the L2 range its code and data are placed in. */
+const GATE_MARK = Buffer.from([0x54, 0x4c, 0x47, 0x48, 0, 0, 0, 0, 0x55, 0x4c, 0x47, 0x48]);
+const L2_FROM = 0x2000_0000;
+const L2_TO = 0x200f_a000;
+const PEEK_BYTES = 0x1_0000;
+/** The DSP's stop is polled this often (blocks) while the emulator is stepped; the release follows the poll that saw the stop. */
+const STOP_POLL_BLOCKS = 20;
+/** The watch's grace period after a stop (blocks); a unit whose DSP stays stopped past it resets. */
+const GRACE_BLOCKS = 1500;
+/** Emulated blocks past the end of the grace period that the test keeps watching. */
+const MARGIN_BLOCKS = 600;
+
+/** The DSP byte address of the fixture's gate word: the word between the two marks, found by reading the L2 range (it is loaded where the allocator puts it). */
+async function findGate(session: PatchedSession['session']): Promise<number> {
+  for (let at = L2_FROM; at < L2_TO; at += PEEK_BYTES) {
+    const { hex } = await rpc<{ hex: string }>(session, 'dsp.peek', { addr: at, len: Math.min(PEEK_BYTES, L2_TO - at) });
+    const found = Buffer.from(hex.replaceAll('??', '00'), 'hex').indexOf(GATE_MARK);
+    if (found >= 0) return at + found + 4;
+  }
+  throw new Error('the gate word of test/dyn-dsp-hang is not in DSP memory');
+}
+
+/** The RMS of one WAV capture (two channels of float32, as `pcm.tap` writes it). */
+function rmsOf(file: string): number {
+  const data = fs.readFileSync(file).subarray(44);
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4) sum += data.readFloatLE(i) ** 2;
+  return Math.sqrt(sum / Math.max(1, data.length / 4));
+}
+
+/**
+ * A machine whose render freezes the DSP long enough for the watch to declare a stop, then goes on inside the grace period: the unit does not reset (the
+ * watch judges the recovery on the block clock, every pass). The emulator is paused and stepped, so the poll that sees the stop (`DKRT_DSP_STOPPED`) and
+ * the release of the DSP (a write of the word it waits on) are a few blocks apart; the blocks of each span are in the failure message.
+ */
+async function expectVoiceFreezeRecovers(runtime: TestRuntime): Promise<void> {
+  const { session, dk } = runtime;
+  await expectRuntimeReady(session);
+  const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'fault-trace'), ['DKRT_BOOT', 'DKRT_DSP_STOPPED']);
+  await installWithDebug(runtime, 'test/dyn-dsp-hang');
+  const events = await runtime.listen({ fromBoot: true });
+  await setTrackMachine(runtime, 1, 'test/dyn-dsp-hang');
+  await events.until('MACHINE_CHANGE', (e) => e.fields.track === 1 && e.fields.new_type !== null && Number(e.fields.new_type) >= 7, { withinMs: 180_000 });
+  const gate = await findGate(session);
+  const boot = (await dk.readLog()).find((e) => e.kind === LOG_KIND.BOOT_START);
+  expect(boot, 'the boot is in the log').toBeDefined();
+
+  // paused: the next steps are the only time that passes
+  await rpc(session, 'run.mode', { mode: 'paused' });
+  const stoppedAddr = planSymbol(plan, 'DKRT_DSP_STOPPED');
+  const pressed = await frames(session);
+  await session.client.inputButton(session.key('TRIG 1'), true); // the render freezes on the third block of the note
+  let at = pressed;
+  while ((await session.client.memPeek(stoppedAddr)) !== 1) {
+    at += STOP_POLL_BLOCKS;
+    expect(at - pressed, 'the watch declares the stop (4500 blocks without a beat)').toBeLessThan(3 * GRACE_BLOCKS + 3000);
+    await runToFrame(session, at);
+  }
+  const stopSeen = await frames(session);
+  await rpc(session, 'dsp.patch', { text: `DM ${gate.toString(16)} 00000001` }); // the DSP leaves its wait
+  const released = await frames(session);
+  const span = `pressed at block ${pressed}, stop seen at ${stopSeen - pressed} blocks after the press, released ${released - stopSeen} blocks after that`;
+  expect(released - stopSeen, `released inside the grace period (${span})`).toBeLessThan(GRACE_BLOCKS / 3);
+  await session.client.inputButton(session.key('TRIG 1'), false);
+  await rpc(session, 'run.mode', { mode: 'free' });
+
+  // the watch sees the DSP run again: an event with the resumed flag; no hang, no reset
+  const resumed = await events.until('DSP_STOPPED', (e) => e.args[4] === 1, { withinMs: 180_000 });
+  const resumedAt = await frames(session);
+  // keep watching until well past the grace period counted from the stop (the reset would have come 1500 blocks after it)
+  await waitFrames(runtime, Math.max(0, stopSeen + GRACE_BLOCKS + MARGIN_BLOCKS - resumedAt));
+  const log = await dk.readLog();
+  const note = `${span}; resumed event seen ${resumedAt - stopSeen} blocks after the stop, checked ${(await frames(session)) - stopSeen} blocks after it`;
+  record(session.runDir, 'freeze-recover-timing', {
+    pressed,
+    pressToStop: stopSeen - pressed,
+    stopToRelease: released - stopSeen,
+    stopToResumedSeen: resumedAt - stopSeen,
+    stopToCheck: (await frames(session)) - stopSeen,
+    resumedArgs: resumed.args,
+  });
+  expect(resumed.args[4], note).toBe(1);
+  expect(log.filter((e) => e.kind === LOG_KIND.DSP_STOPPED && e.args[4] === 1).length, note).toBeGreaterThanOrEqual(1);
+  expect(log.filter((e) => e.kind === LOG_KIND.FAULT_FOUND), `no hang record (${note})`).toEqual([]);
+  expect(log.filter((e) => e.kind === LOG_KIND.SAFE), `no safe mode (${note})`).toEqual([]);
+  expect(log.find((e) => e.kind === LOG_KIND.BOOT_START)?.seq, `the same boot runs (${note})`).toBe(boot!.seq);
+  expect(await session.client.memPeek(stoppedAddr), 'dsp_stopped is 0 again').toBe(0);
+  expect((await dk.info()).safe_mode, 'no safe mode').toBe(false);
+
+  // the DSP renders again: a new note is not silent
+  const file = path.join(session.runDir, 'freeze-recover.wav');
+  await rpc(session, 'pcm.tap', { action: 'start' });
+  await rpc(session, 'pcm.tap', { action: 'capture', path: file });
+  await session.client.inputButton(session.key('TRIG 1'), true);
+  await waitFrames(runtime, 300);
+  await rpc(session, 'pcm.tap', { action: 'capture_stop' });
+  await session.client.inputButton(session.key('TRIG 1'), false);
+  expect(rmsOf(file), 'a note after the recovery is not silent').toBeGreaterThan(1e-3);
+  await session.expectNoFault('freeze and recover');
+}
+
 runtimeTests('an effect that stops the DSP gives safe mode and names the module, site and step', expectFxHang, { dsp: 'sharc',
 });
 runtimeTests('effect faults are logged with the module as source and are no stop', expectFxFaultEvents, { dsp: 'sharc' });
@@ -169,3 +274,4 @@ runtimeTests('effect faults are logged with the module as source and are no stop
 runtimeTests('a panic of the runtime gives safe mode and names the runtime', expectRuntimePanic);
 // the machine module of the test is a Digitakt II port; the CPU crash record of the same file in the dt2 half is crash-capture.device.test.ts
 runtimeTests('a machine that stops the DSP gives safe mode and names the module and the voice site', expectVoiceHang, { dsp: 'sharc', devices: ['dt2'] });
+runtimeTests('a DSP that freezes and recovers does not reset the unit', expectVoiceFreezeRecovers, { dsp: 'sharc', devices: ['dt2'] });
