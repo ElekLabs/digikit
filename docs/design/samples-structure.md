@@ -1,6 +1,6 @@
 # The `samples` service by concept (plan step 3h, second half)
 
-Status: proposed 2026-12-25, waits for Em. Nothing is built. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
+Status: agreed with Em, 2026-12-25. In work. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
 
 ## 1. What this step leaves alone
 

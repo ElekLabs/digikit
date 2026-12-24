@@ -686,7 +686,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half): built and reviewed, device tests running.
 - **Being built:** 3b `machines`: steps 1 and 2 of 6 done, the file moves (3) in work, then the machine contract (4), then a second PR with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
-- **Proposed, waits for Em:** [samples by concept](../design/samples-structure.md) (3h, second half).
+- **Agreed, in work:** [samples by concept](../design/samples-structure.md) (3h, second half).
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Not started:** 3c, 3e, the nine general tests of T3, S8, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
