@@ -37,6 +37,7 @@ class FakeRuntime {
     while (this.events.length > this.ring) this.events.shift();
   }
   boots = 0;
+  restartAsked = false;
   restart(): void {
     this.events = [];
     this.next = 1;
@@ -135,6 +136,21 @@ test('the next command reports what happened since the last one, and a restart i
   );
   assert.equal(failed(report), false, 'what happened between two commands is reported and does not fail this one');
   assert.match(reportLines(report)[0]!, /since the last command: the runtime restarted/);
+});
+
+test('a restart the command asked for is no warning, and one it did not ask for is', async () => {
+  const lines = async (asked: boolean) => {
+    const rt = new FakeRuntime();
+    rt.restart();
+    const report = await run(rt, new Memory(), () => {
+      rt.restartAsked = asked;
+      rt.restart();
+    });
+    assert.equal(report.during.restarted, true);
+    return reportLines(report);
+  };
+  assert.deepEqual(await lines(true), []);
+  assert.deepEqual(await lines(false), ['warning during the command: the runtime restarted']);
 });
 
 test('lost events between two commands are reported', async () => {
