@@ -1,8 +1,19 @@
 use super::*;
 use crate::package::bindings;
-use dkrt_abi::binding::{ActionInfo, BindingRow, SourceKind, TargetId};
+use crate::package::boot_idx;
+use crate::package::lifecycle::Rt;
+use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
+use dkrt_abi::boot_paths::BootPaths;
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::platform::DeviceProfile;
+use dkrt_abi::service::tick_phase;
+use dkrt_sdk::keys::{PAGE, TRK, YES};
 use dkrt_sdk::shortcuts::binding_source;
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
+use dkrt_svc_shortcuts::page::TopPage;
+use dkrt_svc_shortcuts::shortcuts::Shortcuts;
+use dkrt_svc_shortcuts::subscription::KeyRoutine;
+use dkrt_test_support::FakeCore;
 
 /// A compiled module with two trigger actions (`page`, with an `off`, and `density`) and three default bindings: two key chords of `page` (one of a key group) and a CC of `density`.
 const ACTION_TABLES: Fixture = Fixture {
@@ -127,6 +138,89 @@ fn a_module_with_a_damaged_table_is_refused_and_leaves_nothing_published() {
                 "{}",
                 dev.name
             );
+        }
+        let _ = clean_state();
+    }
+}
+
+struct NoPage;
+
+impl KeyRoutine for NoPage {
+    fn address() -> u32 {
+        0
+    }
+
+    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
+        None
+    }
+}
+
+/// `core` answers as the real directory does now.
+fn answer_from_the_directory(core: &FakeCore) {
+    let mut actions = [ActionRow::EMPTY; 16];
+    let n = bindings::actions(0, &mut actions).unwrap();
+    core.set_actions(&actions[..n]);
+    let keys: Vec<(u8, BindingRow)> = rows(binding_source::KEY)
+        .into_iter()
+        .map(|r| (binding_source::KEY, r))
+        .collect();
+    core.set_bindings(bindings::revision(), &keys, None);
+}
+
+/// TRK held, `press` tapped, both released, and the UI pass: what the service asked the core to fire.
+fn tap(
+    s: &mut Shortcuts<NoPage>,
+    core: &FakeCore,
+    p: &DeviceProfile,
+    press: u32,
+) -> Vec<(TargetId, u32, bool)> {
+    let before = core.fired().len();
+    let down = 1 << p.key_flags.press;
+    for (key, flags) in [(TRK, down), (press, down), (press, 0), (TRK, 0)] {
+        s.dispatch(core, p.key_code(key), flags);
+    }
+    dkrt_abi::provider::Ticker::tick(s, core, tick_phase::EARLY);
+    core.fired()[before..].to_vec()
+}
+
+/// The shortcuts service over the tables of two packed modules as the loader published them: a key fires the action its own module binds, and once a module unloads its key stops.
+/// The service's core is a `FakeCore` given what the real directory lists, because the host runs no module code, so `fire` is recorded there.
+#[test]
+fn a_key_fires_the_action_of_its_module_and_stops_when_the_module_unloads() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        let p = dev.profile;
+        unsafe {
+            let both = [&SHORTCUT_DEMO, &ACTION_TABLES];
+            let (mut l, _plan) = planned(*dev, &image, &both, &SERVICES[5..6]);
+            let record = boot_record(&["shortcut-demo", "action-tables"]);
+            let mut rt = Box::new(Rt::new(&mut l as *mut _));
+            rt.boot(&BootPaths::of_head(&record));
+            boot_idx::set(u32::MAX);
+            let mut core = FakeCore::new();
+            core.device = p.id;
+            core.load_module(1, b"demo");
+            core.load_module(2, b"tables");
+            answer_from_the_directory(&core);
+            let mut s = Shortcuts::<NoPage>::new();
+            let (hint, page) = (target(0, "hint"), target(1, "page"));
+            assert_eq!(
+                tap(&mut s, &core, &p, YES),
+                [(hint, 0, true), (hint, 0, false)],
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                tap(&mut s, &core, &p, PAGE),
+                [(page, 0, true), (page, 0, false)],
+                "{}",
+                dev.name
+            );
+            assert_eq!(rt.unload(1), OK, "{}", dev.name);
+            answer_from_the_directory(&core);
+            assert!(tap(&mut s, &core, &p, PAGE).is_empty(), "{}", dev.name);
+            assert_eq!(tap(&mut s, &core, &p, YES).len(), 2, "{}", dev.name);
         }
         let _ = clean_state();
     }

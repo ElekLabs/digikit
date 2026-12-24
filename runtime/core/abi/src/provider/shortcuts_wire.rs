@@ -31,6 +31,17 @@ pub const C_CANCEL_CAPTURE: u32 = Q_OWN + 1;
 /// Bytes of the request of `C_CAPTURE_NEXT`: `[owner u8, 3 reserved, action u32 BE]`.
 pub const CAPTURE_NEXT_REQUEST_BYTES: usize = 8;
 
+/// Flag: the module binds keys to the action and the service's table has no room for them: nothing is bound, the binding fields are 0.
+pub const FLAG_UNFITTED: u8 = 16;
+
+/// What did not fit, the `what` of a `SHORTCUT_FULL` log record.
+pub mod full {
+    /// Key bindings past the service's table.
+    pub const BINDINGS: u32 = 0;
+    /// Actions past what `Q_LIST` lists (`MAX_ACTIONS`).
+    pub const ACTIONS: u32 = 1;
+}
+
 /// The kind of the items `Q_LIST` gives: an action. It replaced the binding kind (1) of runtime 0.20.1; a reader of the old format asks for kind 1 and gets nothing.
 pub const LIST_KIND_ACTION: u16 = 2;
 

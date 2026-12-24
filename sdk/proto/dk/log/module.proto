@@ -89,6 +89,15 @@ message ShortcutClash {
   uint32 key1 = 4;
 }
 
+// the shortcuts service had no room (warn level): the record index + 1 of the first module that did not fit, what did not fit (0: key bindings of its table, 1: actions of its list,
+// `shortcuts_wire::full`) and how many are left out.
+message ShortcutFull {
+  option (dk.log_id) = 79;
+  uint32 module = 1;
+  uint32 what = 2;
+  uint32 left = 3;
+}
+
 // a shortcut was added disabled because a key of it has no panel code on this device (warn level; it never keeps its key pair from another module's binding): the module's record
 // index + 1 and the two logical keys (`dk_key`).
 message ShortcutInactive {

@@ -1,19 +1,16 @@
-//! `KeyBindings`: the key bindings of all modules, and the layers that decide which keys each action has. A binding is a hold key, a range of press keys (one key or a group) and the module's callbacks. The first owner of a key pair keeps
-//! its binding; a later binding that clashes with it (the same hold key, a shared press key) stays in the table but `clashed`, so `unbind(owner)` of the first owner lets the next one
-//! take over.
-use super::BindingLayers;
+//! `KeyBindings`: the key bindings of the loaded modules, the one table the service derives from the core (`refresh`) so that a key press is matched without asking. A binding is a hold key, a range of press keys (one key or a group) and the action it fires.
+//! The first owner of a key pair keeps its binding (the list is in module load order); a later binding that clashes with it (the same hold key, a shared press key) stays in the table but `clashed`.
+mod refresh;
+
 use crate::chords::Precedence;
 use crate::key_pair::KeyPair;
 use crate::key_range::KeyRange;
-use dkrt_abi::module_callback::ModuleCallback;
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::KEY_GROUP_BASE;
 
 /// Bindings the table holds, all modules together (`[limits.max] shortcut_bindings` of sdk/sdk.toml).
 pub const MAX_BINDINGS: usize = dkrt_sdk::limits::SHORTCUT_BINDINGS;
-/// Bytes of a label.
-pub const LABEL_BYTES: usize = 24;
-
 /// One binding of the table.
 #[derive(Clone, Copy)]
 pub struct Binding {
@@ -25,15 +22,12 @@ pub struct Binding {
     pub clashed: bool,
     /// A key of the binding has no panel code on this device. Such a binding does nothing for good and is never the keeper of its keys.
     pub inactive: bool,
-    /// `on` and `off` of the shortcut: they get the index of the press key in the binding's range (0 for a single key) and run as their module (`ModuleCallback::call`). Both belong to `owner`.
-    pub on: Option<ModuleCallback>,
-    pub off: Option<ModuleCallback>,
+    /// The load generation of the file in the owner's record when the table was built: a module loaded anew is another module.
+    pub generation: u16,
     /// The hash of the id of the page the binding is for (the action's `scope`); 0 for a global binding.
     pub scope: u32,
-    /// The action's id hash (`name_hash` of the id in the module's `[[shortcut]]`): for a later list and for overrides.
-    pub action: u32,
-    /// NUL padded: for a later list and help page.
-    pub label: [u8; LABEL_BYTES],
+    /// The action the binding fires.
+    pub target: TargetId,
 }
 
 impl Binding {
@@ -42,17 +36,28 @@ impl Binding {
         self.owner != 0 && !self.clashed && !self.inactive
     }
 
+    /// The action's id hash.
+    pub const fn action(&self) -> u32 {
+        self.target.item.0
+    }
+
+    /// The same binding of the same load of its module: what a press that is active follows across a rebuild of the table.
+    pub fn same_as(&self, other: &Binding) -> bool {
+        self.owner == other.owner
+            && self.generation == other.generation
+            && self.target == other.target
+            && self.keys == other.keys
+    }
+
     pub const fn free() -> Binding {
         Binding {
             owner: 0,
             keys: KeyPair::none(),
             clashed: false,
             inactive: false,
-            on: None,
-            off: None,
+            generation: 0,
             scope: 0,
-            action: 0,
-            label: [0; LABEL_BYTES],
+            target: TargetId::new(0, 0),
         }
     }
 }
@@ -84,23 +89,28 @@ pub enum Added {
     Full,
 }
 
-/// The bindings, in the order they were added, and the layers that resolve an action's keys. All-zero bytes are the empty table.
+/// The bindings, in the order they were added, and the revision of the core's list they were read at. All-zero bytes are the empty table of revision 0.
 pub struct KeyBindings {
     items: [Binding; MAX_BINDINGS],
-    layers: BindingLayers,
+    revision: u32,
 }
 
 impl KeyBindings {
     pub const fn new() -> KeyBindings {
         KeyBindings {
             items: [Binding::free(); MAX_BINDINGS],
-            layers: BindingLayers::new(),
+            revision: 0,
         }
     }
 
-    /// The keys of `action`, whose module declares `declared`: the layers decide (today the module's default alone).
-    pub fn resolve(&self, action: u32, declared: KeyPair) -> KeyPair {
-        self.layers.resolve(action, declared)
+    /// The revision of the core's list the table holds.
+    pub fn revision(&self) -> u32 {
+        self.revision
+    }
+
+    /// The place of the binding that is the same as `b` (`Binding::same_as`).
+    pub fn position(&self, b: &Binding) -> Option<usize> {
+        self.items.iter().position(|i| i.owner != 0 && i.same_as(b))
     }
 
     /// The keys a default key binding names on the device of `profile`: `hold` is a logical key, `press` a logical key or a key group, whose keys the profile gives. A group the
@@ -133,7 +143,7 @@ impl KeyBindings {
         while i < MAX_BINDINGS {
             let b = &self.items[i];
             let same_scope = b.scope == scope && (scope == 0 || b.owner == owner);
-            let moving = except == Some((b.owner, b.action));
+            let moving = except == Some((b.owner, b.action()));
             if b.is_live() && same_scope && !moving && b.keys.clashes(&keys) {
                 return Some(i);
             }
@@ -146,7 +156,7 @@ impl KeyBindings {
     pub fn of_action(&self, owner: u8, action: u32) -> Option<(usize, &Binding)> {
         (0..MAX_BINDINGS)
             .filter_map(|i| self.get(i).map(|b| (i, b)))
-            .find(|(_, b)| b.owner == owner && b.action == action)
+            .find(|(_, b)| b.owner == owner && b.action() == action)
     }
 
     /// The live binding that keeps the keys of the `clashed` binding at `index`: its owner and action. `None` for a binding that is not clashed.
@@ -154,7 +164,7 @@ impl KeyBindings {
         let b = self.get(index).filter(|b| b.clashed)?;
         self.keeper(b.keys, b.owner, b.scope).map(|k| Clash {
             owner: self.items[k].owner,
-            action: self.items[k].action,
+            action: self.items[k].action(),
         })
     }
 
@@ -175,7 +185,7 @@ impl KeyBindings {
             self.keeper_but(keys, owner, scope, Some((owner, action)))
                 .map(|k| Clash {
                     owner: self.items[k].owner,
-                    action: self.items[k].action,
+                    action: self.items[k].action(),
                 })
         };
         ChordCheck { inactive, clash }
@@ -220,28 +230,6 @@ impl KeyBindings {
             i += 1;
         }
         Added::Full
-    }
-
-    /// Drop every binding of `owner`. A clashed binding whose keeper is gone becomes live (the earliest one of each clash).
-    pub fn unbind(&mut self, owner: u8) {
-        let mut i = 0;
-        while i < MAX_BINDINGS {
-            if self.items[i].owner == owner {
-                self.items[i] = Binding::free();
-            }
-            i += 1;
-        }
-        i = 0;
-        while i < MAX_BINDINGS {
-            if self.items[i].owner != 0 && self.items[i].clashed {
-                let (keys, owner, scope) =
-                    (self.items[i].keys, self.items[i].owner, self.items[i].scope);
-                if self.keeper(keys, owner, scope).is_none() {
-                    self.items[i].clashed = false;
-                }
-            }
-            i += 1;
-        }
     }
 
     /// Whether a live binding has `key` as its hold key: a press of it can begin a chord.
@@ -307,22 +295,6 @@ impl KeyBindings {
         let mut i = 0;
         while i < MAX_BINDINGS {
             if self.items[i].owner != 0 {
-                n += 1;
-            }
-            i += 1;
-        }
-        n
-    }
-
-    /// Bindings of `owner` (0 is no owner: a free entry is no binding).
-    pub fn count_of(&self, owner: u8) -> usize {
-        if owner == 0 {
-            return 0;
-        }
-        let mut n = 0;
-        let mut i = 0;
-        while i < MAX_BINDINGS {
-            if self.items[i].owner == owner {
                 n += 1;
             }
             i += 1;

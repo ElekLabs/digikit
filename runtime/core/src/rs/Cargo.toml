@@ -37,6 +37,7 @@ dkrt-svc-lfo = { path = "../../../../services/lfo" }
 dkrt-svc-fx = { path = "../../../../services/fx" }
 dkrt-svc-rows = { path = "../../../../services/rows" }
 dkrt-svc-machines = { path = "../../../../services/machines" }
+dkrt-svc-shortcuts = { path = "../../../../services/shortcuts" }
 dkrt-svc-machines-dks = { path = "../../../../services/machines/dks" }
 dkrt-svc-fx-dks = { path = "../../../../services/fx/dks" }
 dkrt-svc-lfo-dks = { path = "../../../../services/lfo/dks" }

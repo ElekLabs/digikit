@@ -13,8 +13,8 @@ pub use capture::{
 };
 pub use list::{
     ACTION_ID, ACTION_KIND, ACTION_LABEL, ACTION_SCOPE, BODY_BYTES, FLAGS, FLAG_BOUND,
-    FLAG_CLASHED, FLAG_INACTIVE, FLAG_SHADOWS, HOLD, KEEPER_ACTION, KEEPER_OWNER, LIST_KIND_ACTION,
-    PRESS_COUNT, PRESS_FIRST,
+    FLAG_CLASHED, FLAG_INACTIVE, FLAG_SHADOWS, FLAG_UNFITTED, HOLD, KEEPER_ACTION, KEEPER_OWNER,
+    LIST_KIND_ACTION, PRESS_COUNT, PRESS_FIRST,
 };
 
 use crate::shortcuts::Shortcuts;
@@ -30,7 +30,7 @@ pub use dkrt_abi::provider::shortcuts_wire::{Q_CAPTURE, Q_REVISION};
 impl<C: CoreApi, R: KeyRoutine> Query<C> for Shortcuts<R> {
     fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
         match op {
-            Q_LIST => list::list(self, req, reply),
+            Q_LIST => list::list(core, self, req, reply),
             Q_REVISION => {
                 let out = reply.get_mut(..REVISION_REPLY_BYTES).ok_or(E_TOO_BIG)?;
                 out.copy_from_slice(&self.revision().to_be_bytes());
