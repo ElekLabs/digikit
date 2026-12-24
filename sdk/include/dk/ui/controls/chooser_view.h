@@ -1,4 +1,4 @@
-/* <dk/ui/controls/chooser_view.h>: the sample chooser's view, a composite component of the system package (runtime/apps/ui-components/src/chooser_view.c) that a module reaches through the imports
+/* <dk/ui/controls/chooser_view.h>: the sample chooser's view, a composite component of the system package (runtime/apps/ui-components/focus/chooser_view.c) that a module reaches through the imports
    declared below (`kind = "helper"` in sdk/decl/imports/runtime.toml: a module that calls one carries the runtime version that serves it). It composes the focus (<dk/ui/controls/focus.h>) and the
    drawing components: two levels, each with its own list focus, a right side panel and an INFO text page, the routing of every key and the drawing of the screen. The module owns the state
    (`dk_chooser_view`, a struct it keeps) and gives the component its rows and its events; the component keeps no state of its own (immediate mode).
@@ -27,8 +27,6 @@ enum { DK_CHOOSER_LEVEL_SLOTS = 0, DK_CHOOSER_LEVEL_BROWSER = 1, DK_CHOOSER_LEVE
 enum {
     DK_CHOOSER_PANEL_ROWS = 4,  /**< the rows of the side panel, the most */
     DK_CHOOSER_PANEL_TEXT = 16, /**< a panel row, NUL included */
-    DK_CHOOSER_INFO_TEXT =
-        512, /**< the text of the INFO page, NUL included: the lines as `dk_chooser_view_set_info` copies them */
     DK_CHOOSER_TITLE_TEXT = 32, /**< the title, NUL included */
     DK_CHOOSER_FOLDER_TEXT = 40 /**< the folder bar, NUL included */
 };
