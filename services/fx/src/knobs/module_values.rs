@@ -33,6 +33,8 @@ mod reason {
     pub(super) const UNREADABLE: u32 = 3;
     /// The project service refused the registration (its status in the second word).
     pub(super) const REFUSED: u32 = 4;
+    /// A save found kits that the stock loader ran on since (another project's): their values are not taken, the part keeps what it has.
+    pub(super) const LOADED_SINCE: u32 = 5;
 }
 /// The bit of `told` for a part that cannot be read (the bits below are the effect rows).
 const IGNORED_TOLD: u8 = 1 << 7;
@@ -43,6 +45,8 @@ pub enum Notice {
     None,
     NotKept([u8; NAME_MAX]),
     Ignored,
+    /// The values changed since the save before are not in this save.
+    NotSaved,
 }
 
 /// The notices of one verb: at most one for each effect row, and the unreadable part.
@@ -224,6 +228,8 @@ impl Knobs {
         let events = project_link::take_events();
         let loaded = kits_loaded::take(core);
         let installed = events & (1 << INSTALLED) != 0 || self.install_due;
+        let loaded_since = !installed && (loaded.any() || self.loaded_before);
+        self.loaded_before = !installed && loaded.any();
         let mut win = ProjectWindow(link);
         if installed {
             self.install_due = false;
@@ -235,7 +241,20 @@ impl Knobs {
             self.values.reloaded(&win, &mut kits, &|k| loaded.has(k));
         }
         if events & (1 << BEFORE_FREEZE) != 0 {
-            self.collect(core, &mut win, &kits, &mut notices);
+            if loaded_since {
+                // stock loaded kits between the save and this pass: they are not the saved project's
+                // SAFETY: logging
+                unsafe {
+                    core.log(
+                        logk::FX_PART,
+                        logk::F_ERROR,
+                        [reason::LOADED_SINCE, 0, 0, 0, 0],
+                    )
+                };
+                notices.push(Notice::NotSaved);
+            } else {
+                self.collect(core, &mut win, &kits, &mut notices);
+            }
         }
         notices
     }

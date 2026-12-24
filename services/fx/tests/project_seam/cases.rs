@@ -2,8 +2,10 @@
 use crate::files::{file_bytes, path};
 use crate::rig::Rig;
 use crate::seam::World;
+use dkrt_sdk::logk;
 use dkrt_svc_project::dkp;
 use dkrt_test_support::contract::locked;
+use dkrt_test_support::ServiceCall;
 
 const SLOT: u32 = 12;
 const NAME: &[u8] = b"SONG";
@@ -341,4 +343,88 @@ fn a_load_of_another_project_after_the_first_save_and_back_gives_each_its_values
     w.load_project();
     assert_eq!(kept(&w), (0x1234, 0x0456));
     w.unload(0);
+}
+
+/// Project `NAME` in `SLOT`, saved once with `OLD` and turned to `NEW` since; its slot's record shows the live stamp.
+fn saved_then_turned() -> World {
+    let w = World::start(card_with_project());
+    w.ui_pass();
+    w.seam.rig.borrow_mut().live(NAME, LIVE);
+    w.seam.rig.borrow_mut().hook_slot(SLOT);
+    w.firmware_decode();
+    w.settle();
+    w.effect(0, &w.f.a2);
+    w.turn(OLD);
+    w.save_project();
+    w.seam.rig.borrow_mut().rec(SLOT, NAME, LIVE);
+    w.turn(NEW);
+    w
+}
+
+const OLD: (i32, i32) = (0x1234, 0x0456);
+const NEW: (i32, i32) = (0x2222, 0x3333);
+
+impl World {
+    /// Stock makes the kits of the project in `SLOT + 1` and names it: the rest of a "save before loading".
+    fn stock_loads_the_other(&self) {
+        {
+            let mut r = self.seam.rig.borrow_mut();
+            r.rec(SLOT + 1, b"OTHER", LIVE + 9);
+            r.live(b"OTHER", LIVE + 1);
+        }
+        self.firmware_decode();
+        self.seam.rig.borrow_mut().hook_slot(SLOT + 1);
+        self.settle();
+    }
+
+    /// The values of the project in `SLOT` when it is loaded again.
+    fn load_it_again(&self) -> (i32, i32) {
+        self.seam.rig.borrow_mut().live(NAME, LIVE + 2);
+        self.load_project();
+        kept(self)
+    }
+}
+
+#[test]
+fn a_load_that_comes_before_any_pass_after_the_save_keeps_the_saved_values_and_says_so() {
+    let _g = locked();
+    let w = saved_then_turned();
+    w.seam.rig.borrow_mut().hook_save(SLOT);
+    w.stock_loads_the_other();
+    assert_eq!(not_saved(&w), 1, "the user is told");
+    assert_eq!(w.load_it_again(), OLD, "never the other project's values");
+    w.unload(0);
+}
+
+#[test]
+fn a_load_while_the_store_is_busy_leaves_the_saved_project_its_values() {
+    let _g = locked();
+    let w = saved_then_turned();
+    {
+        let mut r = w.seam.rig.borrow_mut();
+        r.f().refuse_list = 3;
+        r.hook_save(SLOT);
+    }
+    for _ in 0..6 {
+        w.ui_pass();
+    }
+    w.seam.rig.borrow_mut().live(b"OTHER", LIVE + 1);
+    w.firmware_decode();
+    w.seam.rig.borrow_mut().hook_slot(SLOT + 1);
+    for _ in 0..8 {
+        w.seam.rig.borrow_mut().f().now += 2000;
+        w.settle();
+    }
+    assert_eq!(not_saved(&w), 0);
+    assert_eq!(w.load_it_again(), NEW);
+    w.unload(0);
+}
+
+/// The `FX_PART` logs that say a save could not take the kits' values (reason 5).
+fn not_saved(w: &World) -> usize {
+    w.l.core
+        .calls()
+        .iter()
+        .filter(|c| matches!(c, ServiceCall::Log { kind, args, .. } if *kind == logk::FX_PART && args[0] == 5))
+        .count()
 }

@@ -79,6 +79,30 @@ impl Events {
     pub fn front(&self) -> Option<Event> {
         (self.len > 0).then(|| self.items[0])
     }
+    /// The first save whose image is the live one now (no load and no clear, which make another image, is ahead of it) and that is not marked as asked.
+    pub fn unasked_save(&self) -> Option<SaveFact> {
+        for event in &self.items[..self.len] {
+            if let Event::Save(fact) = *event {
+                if !fact.is_asked() {
+                    return Some(fact);
+                }
+            } else if let Event::Load(_) | Event::Clear(_) = event {
+                return None;
+            }
+        }
+        None
+    }
+    /// Mark the save that `unasked_save` gives.
+    pub fn mark_asked(&mut self) {
+        for event in &mut self.items[..self.len] {
+            if let Event::Save(fact) = event {
+                if !fact.is_asked() {
+                    fact.set_asked();
+                    return;
+                }
+            }
+        }
+    }
     pub fn has_load(&self) -> bool {
         self.items[..self.len]
             .iter()

@@ -67,6 +67,8 @@ pub struct Knobs {
     registered: bool,
     /// What the user was told and is not told again until the state changes: bit `k` the values of the effect in row `k` were not kept, bit 7 the part cannot be read.
     told: u8,
+    /// The last pass found kits that the stock loader ran on. The save's call comes one pass after the project service saw the save, so a load that stock made in between is this.
+    loaded_before: bool,
     /// An effect arrived while the kits could not be reached (no project yet): the next pass that can reach them installs the values of all placed effects, as an `installed` event does.
     install_due: bool,
     /// The platform table of the effects' knob rows, opened in `start_in`. A row is leased to the module whose effect it is, so the table says who has it; all-zero bytes are a

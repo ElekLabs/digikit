@@ -53,32 +53,23 @@ fn an_install_is_told_once_however_often_it_is_seen() {
 }
 
 #[test]
-fn a_save_waits_for_the_call_and_the_answer_is_used_once() {
+fn a_save_waits_until_the_call_it_asked_for_is_made() {
     let mut part = RecordPart::new();
     part.register(3, callback(), 0, false);
-    assert!(!part.may_freeze(1));
-    assert!(!part.may_freeze(1), "asking again changes nothing");
-    assert_eq!(events(&mut part), [PART_BEFORE_FREEZE]);
-    assert!(part.may_freeze(1));
-    assert!(!part.may_freeze(1), "the next save asks again");
+    assert!(!part.freeze_is_due());
+    part.ask_freeze();
+    part.ask_freeze();
+    assert!(part.freeze_is_due());
+    assert_eq!(events(&mut part), [PART_BEFORE_FREEZE], "one call");
+    assert!(!part.freeze_is_due());
 }
 
 #[test]
-fn a_call_made_for_another_image_does_not_let_a_save_freeze() {
-    let mut part = RecordPart::new();
-    part.register(3, callback(), 0, false);
-    assert!(!part.may_freeze(1));
-    assert_eq!(events(&mut part), [PART_BEFORE_FREEZE]);
-    assert!(!part.may_freeze(2));
-    assert_eq!(events(&mut part), [PART_BEFORE_FREEZE]);
-    assert!(part.may_freeze(2));
-}
-
-#[test]
-fn with_no_part_a_save_freezes_and_nothing_is_due() {
+fn with_no_part_a_save_waits_for_nothing() {
     let mut part = RecordPart::new();
     part.image_installed(9);
-    assert!(part.may_freeze(9));
+    part.ask_freeze();
+    assert!(!part.freeze_is_due());
     assert!(!part.is_due() && part.take_call().is_none());
 }
 
@@ -86,7 +77,7 @@ fn with_no_part_a_save_freezes_and_nothing_is_due() {
 fn an_install_comes_before_a_freeze() {
     let mut part = RecordPart::new();
     part.register(3, callback(), 0, false);
-    part.may_freeze(1);
+    part.ask_freeze();
     part.image_installed(1);
     assert_eq!(events(&mut part), [PART_INSTALLED, PART_BEFORE_FREEZE]);
 }
@@ -127,7 +118,7 @@ fn a_failed_call_of_an_old_registration_does_not_drop_a_new_one() {
 fn registering_the_same_tag_again_keeps_a_due_freeze() {
     let mut part = RecordPart::new();
     part.register(3, callback(), 0, false);
-    part.may_freeze(1);
+    part.ask_freeze();
     assert_eq!(part.register(3, callback_with(8 as *mut u8), 0, false), 0);
     assert!(part.is_due());
     assert_eq!(events(&mut part), [PART_BEFORE_FREEZE]);
@@ -169,7 +160,7 @@ fn a_changed_reserve_makes_nothing_due_and_keeps_what_is_due_and_a_new_registrat
     assert_eq!(part.reserve(3, 50), 0);
     assert!(!part.is_due() && part.take_call().is_none());
     // what is due stays due
-    part.may_freeze(5);
+    part.ask_freeze();
     assert_eq!(part.reserve(3, 300), 0);
     assert!(part.is_due());
     assert_eq!(events(&mut part), [PART_BEFORE_FREEZE]);

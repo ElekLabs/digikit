@@ -103,6 +103,7 @@ impl Fx {
             let line = match notice {
                 Notice::NotKept(name) => crate::route_menu::not_kept_line(&name),
                 Notice::Ignored => crate::route_menu::part_ignored_line(),
+                Notice::NotSaved => crate::route_menu::not_saved_line(),
                 Notice::None => continue,
             };
             crate::route_menu::toast(self.ui, &line);

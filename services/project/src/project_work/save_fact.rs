@@ -22,6 +22,8 @@ pub struct SaveFact {
     stamp: u32,
     record: Option<SlotRecord>,
     since: u32,
+    /// The record part was asked to bring its bytes up to date for this save.
+    asked: bool,
 }
 
 impl SaveFact {
@@ -36,6 +38,7 @@ impl SaveFact {
                 .slot_record(LIVE_MIRROR)
                 .filter(|mirror| stamp == 0 || mirror.stamp == stamp),
             since: env.now_ms(),
+            asked: false,
         }
     }
     /// The live stamp at the exit of the save (0: unknown).
@@ -51,6 +54,23 @@ impl SaveFact {
     }
     pub fn record(&self) -> Option<SlotRecord> {
         self.record
+    }
+    /// The fact of a save of the image's project that stock has already left (its load is behind the save in the queue): the live mirror is the other project's, so the name
+    /// comes from the slot's record (which may still hold the name of before the save).
+    pub fn named_by_its_slot<E: Env + ?Sized>(mut self, env: &E) -> SaveFact {
+        if self.record.is_none() {
+            let stamp = self.stamp;
+            self.record = env
+                .slot_record(self.slot)
+                .map(|listed| SlotRecord { stamp, ..listed });
+        }
+        self
+    }
+    pub fn is_asked(&self) -> bool {
+        self.asked
+    }
+    pub fn set_asked(&mut self) {
+        self.asked = true;
     }
     pub fn since(&self) -> u32 {
         self.since

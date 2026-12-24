@@ -165,16 +165,15 @@ fn a_full_queue_says_which_event_it_dropped() {
 }
 
 #[test]
-fn a_save_and_a_load_of_another_slot_in_one_pass_write_nothing_for_the_save_and_say_so() {
+fn a_save_and_a_load_of_another_slot_in_one_pass_write_the_saved_project_under_its_slots_name() {
     let mut r = song_edited_with_the_queue_held();
     r.f().busy = false;
     r.hook_save(SONG);
     r.live(b"OTHER", L_OTHER);
     r.hook_slot(OTHER);
     r.settle();
-    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c0");
-    assert_eq!(ignored(&mut r, Ignore::SaveNoRecord), [[SONG, 7, 0, 0, 0]]);
-    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "the user is told");
+    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c1");
+    assert!(r.f().toasts.is_empty());
     assert_eq!(r.get(b"k"), b"other");
 }
 

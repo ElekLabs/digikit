@@ -123,6 +123,11 @@ pub(crate) fn part_ignored_line() -> Line {
     Line::of("PROJECT DATA IGNORED")
 }
 
+/// The toast when a save could not take the values: stock had loaded another project's kits already.
+pub(crate) fn not_saved_line() -> Line {
+    Line::of("FX DATA NOT SAVED")
+}
+
 pub(crate) fn route_text(route: Route) -> &'static [u8] {
     ROUTE_TEXT[route.wire() as usize]
 }

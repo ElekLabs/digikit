@@ -94,6 +94,7 @@ impl WorkQueue {
     /// first (it freezes the image the load is about to replace); otherwise it is of the loaded project (a New project saved into its slot) and goes after the load. A save before a clear
     /// archives the file it wrote; a save before a paste is the file the paste may copy or archive; a clear before a paste of the same slot leaves the copy. When a load came before this
     /// pass, the live mirror is the other project's: the fact keeps no record then (`SaveFact::taken`) and the save writes nothing.
+    /// Stock's "save before loading" (YES) is one stock flow that saves and then loads: on the emulator a pass ran between the two, so the save's fact had its record (finding 168).
     pub fn add<E: Env + ?Sized>(
         &mut self,
         records: &HookRecords,
@@ -107,7 +108,7 @@ impl WorkQueue {
                 before.slot().is_some() && fact.stamp() != 0 && before.stamp() == fact.stamp()
             });
             if of_old {
-                self.push(Event::Save(fact), env);
+                self.push(Event::Save(fact.named_by_its_slot(env)), env);
                 self.push(Event::Load(slot), env);
             } else {
                 self.push(Event::Load(slot), env);
@@ -223,17 +224,25 @@ impl WorkQueue {
         }
     }
 
-    /// The save that starts next, whose work freezes the live image. The queue is settled first, so a save that is dropped is no freeze.
-    pub fn freezes_next<E: Env + ?Sized>(
+    /// The first queued save of the live image (no load or clear is ahead of it) that the record part was not asked for. The queue is settled first, so a save that is dropped is none.
+    pub fn save_to_ask<E: Env + ?Sized>(
         &mut self,
         bound: &CurrentProject,
         env: &mut E,
     ) -> Option<SaveFact> {
         self.settle(bound, env);
-        if let Some(Event::Save(fact)) = self.events.front() {
-            return Some(fact);
-        }
-        None
+        self.events.unasked_save()
+    }
+
+    /// The record part was asked for the save that `save_to_ask` gave.
+    pub fn asked(&mut self) {
+        self.events.mark_asked();
+    }
+
+    /// Is the next work a save (which freezes the live image)?
+    pub fn save_is_next<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) -> bool {
+        self.settle(bound, env);
+        matches!(self.events.front(), Some(Event::Save(_)))
     }
 
     /// The next piece of work, or `None` when there is none yet: the events in the order they happened, then the reads of the Project Manager.

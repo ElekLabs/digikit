@@ -4,7 +4,7 @@
 //! It also owns the reserve: the bytes of the image the part keeps free for itself, given out as the `Room` that the module list and the settings write within.
 //!
 //! Lifecycle: `register` (a service gives its tag and its callback; it is called once when a project is current already), `reserve` (the bytes the part keeps free; it changes nothing that is due), `installed` calls after each image that became current (the epoch moved),
-//! a `before_freeze` call before a stock save freezes the image (`may_freeze`), and a callback the core refuses because its module left (`fired`: the part is forgotten). The calls are values (`PartCall`) that the
+//! a `before_freeze` call before a stock save freezes the image (`ask_freeze`), and a callback the core refuses because its module left (`fired`: the part is forgotten). The calls are values (`PartCall`) that the
 //! file fires outside the owner's borrow, so the part may call back into the service.
 use crate::dkp::Room;
 use dkrt_abi::core_api::CoreApi;
@@ -36,17 +36,6 @@ impl PartCall {
     }
 }
 
-/// Where the `before_freeze` call of a save is, for the image of one epoch.
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[repr(u8)] // an explicit tag, so that `Idle` is all zero (the service is a bss static)
-enum Freeze {
-    Idle,
-    /// A save waits for the call.
-    Due(u32),
-    /// The call was taken: the save may freeze the image of this epoch.
-    Called(u32),
-}
-
 #[derive(Clone, Copy)]
 struct Registration {
     tag: u8,
@@ -63,7 +52,7 @@ pub struct RecordPart {
     /// The epoch of the last image the part was told about (or is to be told about).
     told_epoch: u32,
     installed_due: bool,
-    freeze: Freeze,
+    freeze_due: bool,
     /// The bytes the part keeps free in the image (0: none); the one fact behind `room`.
     reserve: u32,
 }
@@ -75,7 +64,7 @@ impl RecordPart {
             registered: 0,
             told_epoch: 0,
             installed_due: false,
-            freeze: Freeze::Idle,
+            freeze_due: false,
             reserve: 0,
         }
     }
@@ -135,24 +124,19 @@ impl RecordPart {
         }
     }
 
-    /// A stock save is next and would freeze the image of `epoch`: may it? `true` with no part, or when the part was called for this image since the last time (that answer is used once).
-    /// Otherwise `false` and a `before_freeze` call is due; ask again after the file fired it. The call is made for the image that is current when the save starts, never for one that
-    /// a queued load has yet to install.
-    pub fn may_freeze(&mut self, epoch: u32) -> bool {
-        if self.registration.is_none() {
-            return true;
-        }
-        if self.freeze == Freeze::Called(epoch) {
-            self.freeze = Freeze::Idle;
-            return true;
-        }
-        self.freeze = Freeze::Due(epoch);
-        false
+    /// A save of the live image waits: a `before_freeze` call is due (with no part nothing is). A save asks once, as soon as no load is ahead of it.
+    pub fn ask_freeze(&mut self) {
+        self.freeze_due = self.registration.is_some();
+    }
+
+    /// Is the `before_freeze` call still to be made? A save does not freeze the image before it.
+    pub fn freeze_is_due(&self) -> bool {
+        self.registration.is_some() && self.freeze_due
     }
 
     /// Is a call due (for a host test that drives the service by hand)?
     pub fn is_due(&self) -> bool {
-        self.registration.is_some() && (self.installed_due || matches!(self.freeze, Freeze::Due(_)))
+        self.registration.is_some() && (self.installed_due || self.freeze_due)
     }
 
     /// The next call that is due, and it is not due any more: an install first, then a `before_freeze`.
@@ -161,8 +145,8 @@ impl RecordPart {
         let event = if self.installed_due {
             self.installed_due = false;
             PART_INSTALLED
-        } else if let Freeze::Due(epoch) = self.freeze {
-            self.freeze = Freeze::Called(epoch);
+        } else if self.freeze_due {
+            self.freeze_due = false;
             PART_BEFORE_FREEZE
         } else {
             return None;

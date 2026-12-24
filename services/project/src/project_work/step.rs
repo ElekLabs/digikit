@@ -5,6 +5,7 @@ use crate::env::Env;
 use crate::project_work::job::StoreJob;
 use crate::project_work::outcome::Outcome;
 use crate::project_work::queue::Work;
+use crate::project_work::scan::ScanFor;
 use crate::project_work::writer::JobPoll;
 use crate::record_part::RecordPart;
 
@@ -19,6 +20,7 @@ impl ProjectWork {
         part: &mut RecordPart,
     ) -> Option<Outcome<'a>> {
         let room = part.room();
+        self.ask_for_save(env, current, part);
         if !self.take_job_end(env, current, job) {
             return None;
         }
@@ -54,6 +56,27 @@ impl ProjectWork {
         true
     }
 
+    /// A queued save of the live image: the part is asked in the first pass that sees it, not when its turn comes, for stock may load another project while the save waits (a busy
+    /// store, a longer queue) and the kits are then that project's. A project in no slot is bound to the save's slot first. While a load runs the image is not the save's yet.
+    fn ask_for_save<E: Env + ?Sized>(
+        &mut self,
+        env: &mut E,
+        current: &mut CurrentProject,
+        part: &mut RecordPart,
+    ) {
+        if self.stage == Stage::Listing && self.scan.scan_for() == ScanFor::Load {
+            return;
+        }
+        let Some(fact) = self.queue.save_to_ask(current, env) else {
+            return;
+        };
+        current.adopt_unbound(env, &fact);
+        if current.is_bound() {
+            part.ask_freeze();
+            self.queue.asked();
+        }
+    }
+
     /// A failed load is asked again every `LOAD_RETRY_MS`, when no live operation stages.
     fn retry_failed_load<E: Env + ?Sized>(&mut self, env: &mut E, current: &mut CurrentProject) {
         if env.live_op() != 0 {
@@ -75,12 +98,9 @@ impl ProjectWork {
         if self.clock.must_wait(env.now_ms()) {
             return;
         }
-        // a save that starts freezes the live image: a project in no slot is bound to the save's slot first, then the part brings its bytes up to date, and the save waits for that
-        if let Some(fact) = self.queue.freezes_next(current, env) {
-            current.adopt_unbound(env, &fact);
-            if current.is_bound() && !part.may_freeze(current.epoch()) {
-                return;
-            }
+        // a save that starts freezes the live image: it waits for the call that `ask_for_save` made due
+        if part.freeze_is_due() && self.queue.save_is_next(current, env) {
+            return;
         }
         let Some(work) = self.queue.next(current, env) else {
             return;
