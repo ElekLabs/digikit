@@ -66,7 +66,11 @@ devices = ["dt2", "dn2"]
 name = "cf.machine.fn.list.entry"
 devices = ["dt2", "dn2"]
 
-# Only the Syntakt has it.
+# Only the Syntakt has them.
+[[firmware]]
+name = "cf.page.fn.source_multi_code"
+devices = ["st"]
+
 [[firmware]]
 name = "cf.page.site.source_pages.capacity"
 devices = ["st"]
