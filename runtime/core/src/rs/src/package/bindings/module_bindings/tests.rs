@@ -51,6 +51,23 @@ fn a_good_table_is_read_whole_with_its_ids_labels_scopes_callbacks_and_sources()
 }
 
 #[test]
+fn a_field_an_older_shorter_entry_does_not_have_reads_0() {
+    let act = Act {
+        scope: Some("page"),
+        ..action("show", "Show page")
+    };
+    let mut image = lay_out(BASE, &[act], &[]);
+    // an entry built before `scope`: the word after it is still in the image and is no part of the entry
+    image.put32(
+        image.action_field(0, 0),
+        dkrt_sdk::shortcuts::ACTION_DEF_BYTES_V1,
+    );
+    let m = image.parse(b"m").unwrap();
+    let a: Vec<_> = m.actions().collect();
+    assert_eq!((a[0].scope, a[0].arg), (0, 0x55));
+}
+
+#[test]
 fn a_module_with_no_table_or_an_empty_one_gives_an_empty_value() {
     assert!(lay_out(BASE, &[], &[]).parse(b"m").unwrap().is_empty());
     // a count of 0 with its export
