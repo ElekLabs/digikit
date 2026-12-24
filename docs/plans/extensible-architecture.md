@@ -407,7 +407,7 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`), and the inst
 ### 4.7 Device differences
 
 - What a device is, such as its tracks and limits, is data in `devices/*.toml`, read through the generated `DeviceProfile`. An address is data in `ports/`.
-- Different behaviour is a facet: a trait with one implementation per device and no default methods. A missing one fails the build. `TrigLook` in `sequencer` shows the pattern.
+- Different behaviour is a facet: a trait with one implementation per device and no default methods. A missing one fails the build.
 - Facets are small, one per concern, and the choice is fixed when the service is built. A run-time choice is only for tools and the emulator host (Em, 2026-12-15).
 - A device that lacks a required firmware address fails the build. An unknown device ID fails at start, in services and in tests (Em, 2026-12-15).
 - Something a device cannot do is declared, and using it returns a named refusal.
@@ -683,7 +683,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 ### Where it stands (2026-12-25)
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
-- **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half): built and reviewed, device tests running.
+- **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500).
 - **Being built:** 3b `machines`: steps 1 and 2 of 6 done, the file moves (3) in work, then the machine contract (4), then a second PR with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Next design for Em:** `samples` (3h, second half).
@@ -870,10 +870,10 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 *Proof:* host tests that record today's behaviour first, then one device run that saves, loads and switches a project. Saved files stay the same byte for byte.
 
-**PR 3h, `samples` and `sequencer` by concept**
+**PR 3h, `samples` and `sequencer` by concept.** *Status: `sequencer` is built ([design](../design/sequencer-structure.md)); `samples` is open and gets its own design.*
 
 1. `samples`: streaming, the pool table and peak windows each get an owner. One request type replaces the lists of up to 13 arguments.
-2. `sequencer`: skipping trigs and shaping trigs are two owners. It returns a named refusal when a device has no pass counter.
+2. `sequencer`: skipping trigs and shaping trigs are two owners. A port with no pass counter is refused by the build (#1494), so no refusal at run time is needed.
 3. The unused core methods go (4.9).
 
 **Read on 2026-12-24 [D], for the design to come:**
