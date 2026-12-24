@@ -5,6 +5,7 @@ import {
   classifyTopView,
   readCheckPending,
   readTopView,
+  readViewStack,
   settleBootWindow,
   viewStackFactsOf,
   type BootWindowFacts,
@@ -408,4 +409,45 @@ test('viewStackFactsOf: the named views are [ui.views] and the machine list clas
     () => viewStackFactsOf({ ui: { ...ui, views: { settings: -1 } } }),
     /settings must be a non-negative integer/,
   );
+});
+
+const garbageOnce = (m: Memory, addr: number) => {
+  let garbage = true;
+  return async (a: number, length: number) => {
+    if (a === addr && garbage) {
+      garbage = false;
+      return Uint8Array.from([0xff, 0xff, 0xff, 0xfc]);
+    }
+    return m.read(a, length);
+  };
+};
+
+test('readViewStack: a list that changes during a walk is read again', async () => {
+  const m = new Memory();
+  m.stack([{ vptr: 0xa0 }, { vptr: 0xb0 }]);
+  // the next pointer of the top node is a freed node's garbage in the first walk only
+  const racing = garbageOnce(m, NODE + 0x100 + facts.listPrevOff);
+  assert.deepEqual(await readViewStack(racing, facts), [
+    { view: VIEW + 0x100, vptr: 0xb0, opaque: 0 },
+    { view: VIEW, vptr: 0xa0, opaque: 0 },
+  ]);
+});
+
+test('readViewStack: a list that never settles is an error', async () => {
+  const m = new Memory();
+  m.stack([{ vptr: 0xa0 }, { vptr: 0xb0 }]);
+  // a pointer outside the guest in each walk: the failure is thrown, not hidden
+  const top = NODE + 0x100 + facts.listPrevOff;
+  const broken = async (addr: number, length: number) => {
+    if (addr === top) throw new Error('addr is a 32-bit byte address');
+    return m.read(addr, length);
+  };
+  await assert.rejects(readViewStack(broken, facts), /32-bit/);
+  // every walk gives a different valid list
+  let walks = 0;
+  const changing = async (addr: number, length: number) => {
+    if (addr === facts.brainPtr) m.stack([{ vptr: 0xa0 + walks++ }]);
+    return m.read(addr, length);
+  };
+  await assert.rejects(readViewStack(changing, facts), /changed in each of 8 walks/);
 });

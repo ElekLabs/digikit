@@ -37,6 +37,7 @@ test('the half of a test file is the target whose command runs that file; the co
 
 function fakeTestIo() {
   const calls: string[] = [];
+  const logged: string[] = [];
   let locked = false;
   const io: TestRunIo = {
     projectOf: () => 'digikit/usb-fast',
@@ -45,14 +46,15 @@ function fakeTestIo() {
     vitest: async (script, file, env) => (calls.push(`vitest ${script} ${file} kept=${env.DIGI_KEPT_TEST}`), 0),
     lock: async () => ((locked = true), () => (locked = false)),
     stop: async () => [],
-    log: () => {},
+    watchLog: async () => ({ finish: async () => ({ lines: [] }) }),
+    log: (line) => void logged.push(line),
   };
-  return { io, calls, locked: () => locked };
+  return { io, calls, logged, locked: () => locked };
 }
 
 test('--test builds the half first, then runs its vitest on the kept daemon and gives the lock back', async () => {
   const t = fakeTestIo();
-  assert.equal(await runTest({ file: FILE, device: A, stop: false }, t.io), 0);
+  assert.equal(await runTest({ file: FILE, device: A, stop: false, expect: new Set() }, t.io), 0);
   assert.deepEqual(t.calls, [
     `build digikit/usb-fast:test-device--usb-fast-mode--${A}`,
     `vitest test:runtime ${FILE} kept=1`,
@@ -60,10 +62,19 @@ test('--test builds the half first, then runs its vitest on the kept daemon and 
   assert.equal(t.locked(), false);
 });
 
+test("--test prints the log lines at its end and the test's own result is the exit code", async () => {
+  const t = fakeTestIo();
+  t.io.watchLog = async () => ({ finish: async () => ({ lines: ['error   #4 MOD_LOAD'], file: '/out/test-log.txt' }) });
+  assert.equal(await runTest({ file: FILE, device: A, stop: false, expect: new Set() }, t.io), 0);
+  assert.deepEqual(t.logged.slice(-2), ['error   #4 MOD_LOAD', 'log /out/test-log.txt']);
+  t.io.vitest = async () => 3;
+  assert.equal(await runTest({ file: FILE, device: A, stop: false, expect: new Set() }, t.io), 3);
+});
+
 test('--test runs nothing when the dependencies fail to build', async () => {
   const t = fakeTestIo();
   t.io.build = async () => 1;
-  await assert.rejects(runTest({ file: FILE, device: A, stop: false }, t.io), /failed to build/);
+  await assert.rejects(runTest({ file: FILE, device: A, stop: false, expect: new Set() }, t.io), /failed to build/);
   assert.deepEqual(t.calls, []);
 });
 

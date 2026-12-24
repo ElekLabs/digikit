@@ -18,6 +18,10 @@ services/**/build/*.dko.prov.json
 venv/
 __pycache__/
 *.pyc
+# Each tool ignores its own cache through a file it writes inside it; until that exists the objects store reads the cache as changed sources
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
 vendor/
 # Firmware-derived data, never committed; it lives under out/ (sections, snapshots).
 *.snap

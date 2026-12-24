@@ -12,24 +12,3 @@ global_asm!(include_str!("hooks.s"));
 /// What the hooks wrote since the last tick.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub static DKRT_PROJECT_PENDING: HookRecord = HookRecord::new(Pending::new());
-
-macro_rules! entries {
-    ($($name:ident,)*) => {
-        $(
-            #[cfg(target_arch = "m68k")]
-            extern "C" {
-                pub fn $name();
-            }
-            #[cfg(not(target_arch = "m68k"))]
-            pub extern "C" fn $name() {}
-        )*
-    };
-}
-
-entries! {
-    project_hook_slot,
-    project_hook_save,
-    project_hook_clear_one,
-    project_hook_clear_many,
-    project_hook_paste,
-}

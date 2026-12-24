@@ -195,4 +195,13 @@ order = [
     "dk_search_bar_advance",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
+    "dk_machine_param_set_bound",
+    "dk_machine_page_set_turn_scale",
 ]

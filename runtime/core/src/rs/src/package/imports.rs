@@ -4,7 +4,7 @@
 //! A name is either the package's own function (`own`) or a row of the resident table (`row`: the resident core serves it, `dkrt_abi::resident::ImportRows`).
 
 use crate::package::resident::table;
-use crate::package::{collect, entry};
+use crate::package::{collect, entry, playhead, viewport};
 use core::mem::offset_of;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::cstr_eq;
@@ -202,6 +202,13 @@ import_table! {
     ("dk_search_bar_advance", own super::ui_components::dk_search_bar_advance),
     ("dk_canvas_sub_into", own super::ui_components::dk_canvas_sub_into),
     ("dk_canvas_sub_counted_into", own super::ui_components::dk_canvas_sub_counted_into),
+    ("dk_sample_viewport_init", own viewport::dk_sample_viewport_init),
+    ("dk_sample_viewport_enter", own viewport::dk_sample_viewport_enter),
+    ("dk_sample_viewport_sync", own viewport::dk_sample_viewport_sync),
+    ("dk_sample_viewport_zoom", own viewport::dk_sample_viewport_zoom),
+    ("dk_frame_window_frame_of_word", own viewport::dk_frame_window_frame_of_word),
+    ("dk_playhead_position", own playhead::dk_playhead_position),
+    ("dk_playhead_select", own playhead::dk_playhead_select),
 }
 
 const _: () = assert!(
@@ -233,6 +240,13 @@ const _: dkrt_sdk::api::DkFilesAbortFn = entry::dk_files_abort;
 const _: dkrt_sdk::api::DkFilesDeleteFn = entry::dk_files_delete;
 const _: dkrt_sdk::api::DkFilesCommitFn = entry::dk_files_commit;
 const _: dkrt_sdk::api::DkFilesPendingFn = entry::dk_files_pending;
+const _: dkrt_sdk::api::DkSampleViewportInitFn = viewport::dk_sample_viewport_init;
+const _: dkrt_sdk::api::DkSampleViewportEnterFn = viewport::dk_sample_viewport_enter;
+const _: dkrt_sdk::api::DkSampleViewportSyncFn = viewport::dk_sample_viewport_sync;
+const _: dkrt_sdk::api::DkSampleViewportZoomFn = viewport::dk_sample_viewport_zoom;
+const _: dkrt_sdk::api::DkFrameWindowFrameOfWordFn = viewport::dk_frame_window_frame_of_word;
+const _: dkrt_sdk::api::DkPlayheadPositionFn = playhead::dk_playhead_position;
+const _: dkrt_sdk::api::DkPlayheadSelectFn = playhead::dk_playhead_select;
 const _: dkrt_sdk::api::DkRecordAddFn = collect::dk_record_add;
 const _: dkrt_sdk::api::DkServiceDeclareKindFn = collect::dk_service_declare_kind;
 const _: dkrt_sdk::api::DkServiceDeclareSlotFn = collect::dk_service_declare_slot;

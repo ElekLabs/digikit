@@ -11,7 +11,7 @@ import { parseBootReport, type DkBootReport } from './boot-report.ts';
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
 import { decodePoolPage, poolOf, type PoolEntry } from './pools.ts';
-import { decodeModulesPage, MODULES_FLAG, OLD_MODULES } from './modules-reply.ts';
+import { decodeModulesPage, MODULES_FLAG, OLD_MODULES, type ModuleSpace } from './modules-reply.ts';
 import {
   CAP as GCAP,
   CMD as GCMD,
@@ -659,6 +659,9 @@ export interface DkInfoFull extends DkInfo {
   fw_id: string | null;
   /** The boot report when the resident core supplies it. */
   boot?: DkBootReport;
+  /** The range of the debug log as runtime 3 reported it; later runtimes send zeros (the LOG command has the range). */
+  log_oldest?: number;
+  log_newest?: number;
 }
 
 /** The LOGCFG state: the default log level, the level of each module record (0xff: the default), and whether the debug module is loaded (it always answers 1). */
@@ -1365,6 +1368,8 @@ export class DkSession {
       card_read_only: (flags & 4) !== 0,
       log_sink: (flags & 8) !== 0,
       fault_found: (flags & 16) !== 0,
+      log_oldest: b.length >= at + 9 + 8 ? u32(b, at + 9) : 0,
+      log_newest: b.length >= at + 9 + 8 ? u32(b, at + 13) : 0,
     };
     this.fileHashOk = hasCap(info, 'FILEHASH');
     this.lastCaps = caps;
@@ -1421,47 +1426,44 @@ export class DkSession {
   /** The loaded modules with their ranges, needed runtime versions and faults (MODULES, runtime 0.2.0, capability MODULES), every page. */
   async modules(quick: Quick = false): Promise<DkModule[]> {
     const caps = this.lastCaps !== undefined ? this.lastCaps : (await this.info(quick)).caps;
-    if (caps === null || ((caps >>> GCAP.MODULE_SECTIONS) & 1) === 0)
-      throw new DkError({ error: OLD_MODULES, kind: 'request' });
-    // a device with PAGED_LISTS has more than eight module records: ask for the kinds form, which lists all of them (the old form stops at eight)
-    const kinds = ((caps >>> GCAP.PAGED_LISTS) & 1) !== 0;
-    const flags = kinds ? MODULES_FLAG.KINDS : 0;
-    const out: DkModule[] = [];
-    let start = 0;
-    for (;;) {
-      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, flags), quick);
-      const { total, modules } = decodeModulesPage(b, caps, kinds);
-      for (const m of modules) {
-        out.push(m);
-        start = m.index + 1;
-      }
-      const n = modules.length;
-      if (out.length >= total || n === 0) return out;
-    }
+    return (await this.modulePages(caps, 0, quick)).modules;
   }
 
   /**
    * The loaded modules and the loaded services (MODULES with the services flag, capability SERVICE_LIST). `services` is `null` when the runtime does not list them: a host
-   * then cannot tell what runs. Every page is read.
+   * then cannot tell what runs. `total` is the number of listed records and `space` the free space the reply names. Every page is read.
    */
-  async loaded(quick: Quick = false): Promise<{ modules: DkModule[]; services: DkService[] | null }> {
+  async loaded(quick: Quick = false): Promise<{
+    modules: DkModule[];
+    services: DkService[] | null;
+    total: number;
+    space: ModuleSpace;
+  }> {
     const caps = this.lastCaps !== undefined ? this.lastCaps : (await this.info(quick)).caps;
-    if (caps === null || ((caps >>> GCAP.SERVICE_LIST) & 1) === 0)
-      return { modules: await this.modules(quick), services: null };
+    const listed = caps !== null && ((caps >>> GCAP.SERVICE_LIST) & 1) === 1;
+    const all = await this.modulePages(caps, listed ? MODULES_FLAG.SERVICES : 0, quick);
+    return listed ? all : { ...all, services: null };
+  }
+
+  /** Every page of MODULES; `flags` without the kinds bit, which this adds for a device with PAGED_LISTS. */
+  private async modulePages(caps: number | null, flags: number, quick: Quick) {
+    if (caps === null || ((caps >>> GCAP.MODULE_SECTIONS) & 1) === 0)
+      throw new DkError({ error: OLD_MODULES, kind: 'request' });
+    // a device with PAGED_LISTS has more than eight module records: ask for the kinds form, which lists all of them (the old form stops at eight)
     const kinds = ((caps >>> GCAP.PAGED_LISTS) & 1) !== 0;
-    const flags = MODULES_FLAG.SERVICES | (kinds ? MODULES_FLAG.KINDS : 0);
+    const bits = flags | (kinds ? MODULES_FLAG.KINDS : 0);
     const modules: DkModule[] = [];
     const services: DkService[] = [];
     let start = 0;
     for (;;) {
-      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, flags), quick);
+      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, bits), quick);
       const page = decodeModulesPage(b, caps, kinds);
       modules.push(...page.modules);
       services.push(...page.services);
       const last = [...page.modules, ...page.services].at(-1);
-      if (!last) return { modules, services };
+      if (!last || modules.length + services.length >= page.total)
+        return { modules, services, total: page.total, space: page.space };
       start = last.index + 1;
-      if (modules.length + services.length >= page.total) return { modules, services };
     }
   }
 

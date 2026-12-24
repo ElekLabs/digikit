@@ -31,33 +31,6 @@ extern "C" {
     static DKRT_FXP_FW: [u32; 2];
 }
 
-macro_rules! entries {
-    ($($name:ident,)*) => {
-        $(
-            #[cfg(target_arch = "m68k")]
-            extern "C" {
-                /// An entry (a label of the assembler below): the runtime writes a jump to it at its stock site.
-                pub fn $name();
-            }
-            // a host build (the assembly test of the runtime runs the declarations of `service!`) has an empty function, so that the entry address exists
-            #[cfg(not(target_arch = "m68k"))]
-            pub extern "C" fn $name() {}
-        )*
-    };
-}
-
-entries! {
-    fxp_acc,
-    fxp_label,
-    fxp_graph,
-    fxp_list,
-    fxp_load,
-    fxp_save,
-    fxp_init,
-    fxp_keylist,
-    fxp_sound,
-}
-
 #[cfg(target_arch = "m68k")]
 global_asm!(
     r#"
