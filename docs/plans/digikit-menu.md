@@ -222,7 +222,7 @@ Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4
 
 **The nine files of the split:** text builder, result words, module names, messages (Say), store and selection glue, page facts, module settings, INFO facts, apply flow.
 
-**As built (step 18).** The scan total is package-internal (`dkm_scan_total`, `dkm_scan.h`), not part of the runtime's ABI: the resident list stops at 128 entries of any file, so the package walks `modules/` only when the list came back full. A read error in that walk is "unknown", and then nothing is dropped. A saved path is dropped only when it was saved when the list was opened and a whole scan found no file for it, so a path another writer saves meanwhile stays. A path too long to be saved (56 characters or more) is refused when ticked. A story declares a cut with `DK_STORY_CUTS_TEXT`. Open: the PLAY mark (`sample_view`) has no story; the device runs.
+**As built (step 18).** The scan total is package-internal (`dkm_scan_total`, `dkm_scan.h`), not part of the runtime's ABI: the resident list stops at 128 entries of any file, so the package walks `modules/` only when the list came back full. A read error in that walk is "unknown", and then nothing is dropped. A saved path the user did not untick is dropped only when its file is absent at the moment of saving (`dkrt_store_lease`; any other answer counts as present), and the saved list is read before the scan. A path too long to be saved (56 characters or more) is refused when ticked. A story declares a cut with `DK_STORY_CUTS_TEXT`. Open: the PLAY mark (`sample_view`) has no story; the device runs.
 
 ## 5. A/B and wrapper retirement
 

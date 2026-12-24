@@ -2,7 +2,7 @@
 //! is decided here; the menu reads the answers and makes the runtime calls.
 //!
 //! The saved selection is the store's path list, not these bytes: a scan may not show all of it (more files than it holds, a path too long for a row), so [`Selection::save`] writes the list it
-//! reads with the user's edits applied, and drops a path only when it was saved at the scan and that scan, holding every file, had none for it: a path another writer saved after the scan stays.
+//! reads with the user's edits applied. Beside an unticked module, it drops a path only when the store says at that moment that the file is not there.
 
 use crate::{Mismatch, Pending, MAX_ENTRIES};
 use dkrt_sdk::{SEL_CEIL, SEL_PATH};
@@ -48,9 +48,9 @@ pub struct Selection {
     loaded: [u8; MAX_ENTRIES],
     /// 1 when the module's store path is too long to be saved.
     unsavable: [u8; MAX_ENTRIES],
-    /// The saved paths of the load that a whole scan had no file for, the first `gone_count`: what a save may drop.
-    gone: [[u8; SEL_PATH]; SEL_CEIL],
-    gone_count: usize,
+    /// The saved paths of [`Selection::read`], the first `stored_count`, held until [`Selection::load`] marks their rows; `None` otherwise.
+    stored: [[u8; SEL_PATH]; SEL_CEIL],
+    stored_count: Option<usize>,
 }
 
 impl Selection {
@@ -62,8 +62,8 @@ impl Selection {
             saved: [0; MAX_ENTRIES],
             loaded: [0; MAX_ENTRIES],
             unsavable: [0; MAX_ENTRIES],
-            gone: [[0; SEL_PATH]; SEL_CEIL],
-            gone_count: 0,
+            stored: [[0; SEL_PATH]; SEL_CEIL],
+            stored_count: None,
         }
     }
 
@@ -169,7 +169,6 @@ impl Selection {
     /// The ticks are now the saved selection (the menu wrote them).
     pub fn saved(&mut self) {
         self.saved = self.ticked;
-        self.gone_count = 0;
     }
 
     /// Whether module `i` is ticked.

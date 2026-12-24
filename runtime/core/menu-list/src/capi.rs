@@ -391,12 +391,18 @@ macro_rules! export_c_api {
             $run()
         }
         #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_read(
+            s: *mut $crate::Selection,
+            list: *const $crate::capi::apply::CSavedList,
+        ) -> i32 {
+            $crate::capi::apply::read(s, list)
+        }
+        #[no_mangle]
         pub unsafe extern "C" fn dkm_selection_load(
             s: *mut $crate::Selection,
             scan: *const $crate::capi::apply::CScan,
-            list: *const $crate::capi::apply::CSavedList,
-        ) -> i32 {
-            $crate::capi::apply::load(s, scan, list)
+        ) {
+            $crate::capi::apply::load(s, scan)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_selection_save(

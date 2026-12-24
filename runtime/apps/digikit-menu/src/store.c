@@ -28,6 +28,8 @@ static int8_t g_sel_of
 static int32_t g_selection_error;
 /* The last scan as the selection reads it. */
 static dkm_scan g_scan;
+/* The module files the store held at the last scan (dkm_scan_total). */
+static uint32_t g_total;
 
 const DkrtBootInfo *store_boot(void)
 {
@@ -85,8 +87,20 @@ static int32_t saved_commit(void *ctx)
     return dkrt_selection_commit();
 }
 
-static const dkm_saved_list g_saved_list = {saved_count, saved_path,   saved_begin,
-                                            saved_add,   saved_commit, 0};
+/* A lease finds the file without the staging buffer, so it is safe while a job reads a module. */
+static int32_t saved_file(void *ctx, const uint8_t *path)
+{
+    (void)ctx;
+    DkrtStoreFile f;
+    int32_t id = dkrt_store_lease(path, &f);
+    if (id < 0)
+        return id;
+    dkrt_store_unlease(id);
+    return DKRT_OK;
+}
+
+static const dkm_saved_list g_saved_list = {
+    saved_count, saved_path, saved_begin, saved_add, saved_commit, saved_file, 0};
 
 /* The store path of row i, for the selection and the apply run. */
 const uint8_t *path_of(void *ctx, uint32_t i)
@@ -121,9 +135,10 @@ void scan_store(void)
         loaded[i] = 0;
         NOK[i] = 0;
     }
+    g_selection_error = dkm_selection_read(sel, &g_saved_list);
     int32_t n = dkrt_scan(g_ent, MAX_ENT);
     g_scan.count = 0;
-    g_scan.total = dkm_scan_total();
+    g_total = dkm_scan_total();
     if (n < 0) {
         STORE = n == DKRT_E_NOT_FOUND ? 2 : n == DKRT_E_READ ? 3 : 4;
         dkm_selection_unread(sel);
@@ -144,7 +159,7 @@ void scan_store(void)
     g_scan.count = NENT;
     g_scan.path = path_of;
     g_scan.loaded = loaded;
-    g_selection_error = dkm_selection_load(sel, &g_scan, &g_saved_list);
+    dkm_selection_load(sel, &g_scan);
     if (g_selection_error != DKRT_OK)
         STORE = 3;
     map_boot_names();
@@ -152,7 +167,7 @@ void scan_store(void)
 
 int store_cut(void)
 {
-    return STORE == 1 && g_scan.total != DKM_UNKNOWN && g_scan.total > NENT;
+    return STORE == 1 && g_total != DKM_UNKNOWN && g_total > NENT;
 }
 
 /* The runtime judges which of the entries fit next to the `ticked` ones. A refused plan (more pools than the ledger holds) leaves no verdict of an earlier call: every row is

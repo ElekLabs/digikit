@@ -1,8 +1,8 @@
-//! [`SavedList`]: the store's list of saved paths, the effect [`Selection::load`] reads and [`Selection::save`] rewrites.
+//! [`SavedList`]: the store's list of saved paths, the effect [`Selection::read`] reads and [`Selection::save`] rewrites.
 
 use super::{Scan, Selection};
 use crate::MAX_ENTRIES;
-use dkrt_sdk::{OK, SEL_CEIL, SEL_PATH};
+use dkrt_sdk::{E_NOT_FOUND, OK, SEL_CEIL, SEL_PATH};
 
 /// The saved selection as the runtime keeps it (`dkrt_selection_*`): the paths are NUL ended; a negative code is a refusal.
 pub trait SavedList {
@@ -14,6 +14,8 @@ pub trait SavedList {
     fn begin(&mut self) -> i32;
     fn add(&mut self, path: &[u8; SEL_PATH]) -> i32;
     fn commit(&mut self) -> i32;
+    /// Is there a file at `path`: `OK`, `E_NOT_FOUND`, or the error that kept the store from saying.
+    fn file(&mut self, path: &[u8; SEL_PATH]) -> i32;
 }
 
 /// The row of `scan` (of its first `count`) whose store path is the NUL ended `path`.
@@ -23,30 +25,34 @@ fn row_of(scan: &impl Scan, count: usize, path: &[u8; SEL_PATH]) -> Option<usize
 }
 
 impl Selection {
-    /// The state of a fresh scan: the ticks start as the saved ones. `OK`, or the error of the saved list, after which nothing is held and nothing is saved.
-    pub fn load(&mut self, scan: &impl Scan, list: &mut impl SavedList) -> i32 {
+    /// Reads the saved list, before the scan that [`Selection::load`] takes: a path saved while the scan runs is then not taken as one of its modules. Drops what was held. `OK`, or the error of
+    /// the list, after which nothing is held and nothing is saved.
+    pub fn read(&mut self, list: &mut impl SavedList) -> i32 {
         *self = Selection::new();
-        let count = scan.count().min(MAX_ENTRIES);
         let saved = list.count();
         if saved < 0 {
             return saved;
         }
-        let whole = scan.total().is_some_and(|total| total <= count);
-        for k in 0..saved as u32 {
-            let mut path = [0; SEL_PATH];
-            let r = list.path(k, &mut path);
+        let saved = (saved as usize).min(SEL_CEIL);
+        for k in 0..saved {
+            let r = list.path(k as u32, &mut self.stored[k]);
             if r != OK {
-                self.unread();
                 return r;
             }
-            match row_of(scan, count, &path) {
-                Some(i) => self.saved[i] = 1,
-                // a path past the store's own ceiling is not recorded, so a save keeps it
-                None if whole && self.gone_count < SEL_CEIL => {
-                    self.gone[self.gone_count] = path;
-                    self.gone_count += 1;
-                }
-                None => {}
+        }
+        self.stored_count = Some(saved);
+        OK
+    }
+
+    /// The state of a fresh scan: the ticks start as the saved ones. Holds nothing without a [`Selection::read`] that worked.
+    pub fn load(&mut self, scan: &impl Scan) {
+        let Some(saved) = self.stored_count.take() else {
+            return;
+        };
+        let count = scan.count().min(MAX_ENTRIES);
+        for k in 0..saved {
+            if let Some(i) = row_of(scan, count, &self.stored[k]) {
+                self.saved[i] = 1;
             }
         }
         self.read = true;
@@ -56,11 +62,10 @@ impl Selection {
             self.loaded[i] = scan.loaded(i);
             self.unsavable[i] = u8::from(scan.path(i).len() >= SEL_PATH);
         }
-        OK
     }
 
-    /// Writes the saved selection: the list as the store has it now, without the modules the user unticked and without the files that were gone at the load; then the ones the user ticked,
-    /// in entry order. `scan` is the one given to [`Selection::load`]. `OK` (also when nothing was read, and nothing is written), or the first error, after which the saved list is as it was.
+    /// Writes the saved selection: the list as the store has it now, without the modules the user unticked and without the paths that have no file now (a store that cannot say keeps the
+    /// path); then the ones the user ticked, in entry order. `scan` is the one given to [`Selection::load`]. `OK` (also when nothing was read, and nothing is written), or the first error, after which the saved list is as it was.
     pub fn save(&self, scan: &impl Scan, list: &mut impl SavedList) -> i32 {
         if !self.read {
             return OK;
@@ -85,7 +90,7 @@ impl Selection {
                     listed[i] = true;
                     self.saved[i] == 0 || self.ticked[i] != 0
                 }
-                None => !self.gone[..self.gone_count].contains(&path),
+                None => list.file(&path) != E_NOT_FOUND,
             };
             if keep {
                 r = list.add(&path);

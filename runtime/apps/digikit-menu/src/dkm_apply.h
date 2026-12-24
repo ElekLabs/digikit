@@ -12,28 +12,31 @@ typedef struct dkm_apply dkm_apply;
 dkm_selection *dkm_selection_get(void);
 dkm_apply *dkm_apply_get(void);
 
-/* The menu's last scan. `total`: the module files the store holds (dkm_scan_total of dkm_scan.h), more than `count` when the scan could not hold them all, DKM_UNKNOWN when it is not known.
-   `path` gives the NUL ended store path of row `i`; `loaded` has one byte per row (0, 1 loaded or 2 still loading) and is read by the load only. */
+/* The menu's last scan. `path` gives the NUL ended store path of row `i`; `loaded` has one byte per row (0, 1 loaded or 2 still loading) and is read by the load only. */
 typedef struct dkm_scan {
-    uint32_t count, total;
+    uint32_t count;
     const uint8_t *(*path)(void *ctx, uint32_t i);
     const uint8_t *loaded;
     void *ctx;
 } dkm_scan;
 
-/* The saved selection as the runtime keeps it (dkrt_selection_*): the paged list. A draft that is not committed changes nothing. */
+/* The saved selection as the runtime keeps it (dkrt_selection_*): the paged list. A draft that is not committed changes nothing. `file`: DKRT_OK when the store holds a file at `path`,
+   DKRT_E_NOT_FOUND when it does not, else why it cannot say. */
 typedef struct dkm_saved_list {
     int32_t (*count)(void *ctx);
     int32_t (*path)(void *ctx, uint32_t k, uint8_t *out);
     int32_t (*begin)(void *ctx);
     int32_t (*add)(void *ctx, const uint8_t *path);
     int32_t (*commit)(void *ctx);
+    int32_t (*file)(void *ctx, const uint8_t *path);
     void *ctx;
 } dkm_saved_list;
 
-/* A fresh scan: the ticks start as the saved ones. OK, or the error of the saved list, after which the selection holds nothing and is not savable. */
-int32_t dkm_selection_load(dkm_selection *s, const dkm_scan *scan, const dkm_saved_list *list);
-/* Writes the saved list with the user's edits applied: it drops only what was unticked, and a path that was saved at the load and had no file in a whole scan; one saved since stays. `scan` is the one of the load. OK (also when
+/* Reads the saved list, before the scan that dkm_selection_load takes. OK, or the error of the saved list, after which the selection holds nothing and is not savable. */
+int32_t dkm_selection_read(dkm_selection *s, const dkm_saved_list *list);
+/* A fresh scan after dkm_selection_read: the ticks start as the saved ones. */
+void dkm_selection_load(dkm_selection *s, const dkm_scan *scan);
+/* Writes the saved list with the user's edits applied: it drops only what was unticked, and a path that has no file at this moment. `scan` is the one of the load. OK (also when
    nothing was read, and nothing is written) or the first error, after which the saved list is as it was. */
 int32_t dkm_selection_save(const dkm_selection *s, const dkm_scan *scan,
                            const dkm_saved_list *list);

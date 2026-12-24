@@ -15,7 +15,8 @@ pub(crate) fn loaded(
     card.loaded = (0..count).map(&loaded).collect();
     card.saved = (0..count).filter(|&i| saved(i)).map(Card::name).collect();
     let mut s = Selection::new();
-    assert_eq!(s.load(&card.scan(), &mut card), OK);
+    assert_eq!(s.read(&mut card), OK);
+    s.load(&card.scan());
     s
 }
 

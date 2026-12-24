@@ -2,7 +2,7 @@ extern crate std;
 
 use super::{SavedList, Scan, Selection};
 use crate::selection::Toggle;
-use dkrt_sdk::{E_READ, E_SEL_PATH, OK, SEL_PATH};
+use dkrt_sdk::{E_NOT_FOUND, E_READ, E_SEL_PATH, OK, SEL_PATH};
 use std::string::{String, ToString};
 use std::vec::Vec;
 
@@ -10,29 +10,26 @@ use std::vec::Vec;
 pub(crate) struct Card {
     pub(crate) rows: Vec<String>,
     pub(crate) loaded: Vec<u8>,
-    /// The files the store holds; none when it could not be counted.
-    pub(crate) total: Option<usize>,
     pub(crate) saved: Vec<String>,
+    /// Files the store holds beside `rows`: the scan does not show them.
+    unshown: Vec<String>,
     draft: Vec<String>,
     /// Reading the saved path at this index fails.
     bad_path: Option<u32>,
     commits: u32,
+    /// The error the store answers when it is asked for a file.
+    lost: Option<i32>,
 }
 
 /// What [`Card::scan`] shows: a copy, so that the card can change after it.
 pub(crate) struct Seen {
     rows: Vec<String>,
     loaded: Vec<u8>,
-    total: Option<usize>,
 }
 
 impl Scan for Seen {
     fn count(&self) -> usize {
         self.rows.len()
-    }
-
-    fn total(&self) -> Option<usize> {
-        self.total
     }
 
     fn path(&self, i: usize) -> &[u8] {
@@ -54,11 +51,12 @@ impl Card {
         Card {
             rows: (0..count).map(Card::name).collect(),
             loaded: std::vec![0; count],
-            total: Some(count),
             saved: Vec::new(),
+            unshown: Vec::new(),
             draft: Vec::new(),
             bad_path: None,
             commits: 0,
+            lost: None,
         }
     }
 
@@ -66,7 +64,6 @@ impl Card {
         Seen {
             rows: self.rows.clone(),
             loaded: self.loaded.clone(),
-            total: self.total,
         }
     }
 
@@ -109,11 +106,23 @@ impl SavedList for Card {
         self.commits += 1;
         OK
     }
+
+    fn file(&mut self, path: &[u8; SEL_PATH]) -> i32 {
+        let n = path.iter().position(|&b| b == 0).unwrap_or(SEL_PATH);
+        let held = |p: &String| p.as_bytes() == &path[..n];
+        match self.lost {
+            Some(e) => e,
+            None if self.rows.iter().chain(&self.unshown).any(held) => OK,
+            None => E_NOT_FOUND,
+        }
+    }
 }
 
 fn read(card: &mut Card) -> (Selection, Seen) {
-    let (mut s, seen) = (Selection::new(), card.scan());
-    assert_eq!(s.load(&seen, card), OK);
+    let mut s = Selection::new();
+    assert_eq!(s.read(card), OK);
+    let seen = card.scan();
+    s.load(&seen);
     (s, seen)
 }
 
@@ -129,7 +138,7 @@ fn apply(card: &mut Card, s: &mut Selection, seen: &Seen, rows: &[usize]) {
 #[test]
 fn a_saved_file_past_what_the_scan_holds_is_kept() {
     let mut card = Card::new(128);
-    card.total = Some(130);
+    card.unshown = std::vec![Card::name(129)];
     card.save_as(&["modules/129.dkm", "modules/0.dkm"]);
     let (mut s, seen) = read(&mut card);
     apply(&mut card, &mut s, &seen, &[0, 5]);
@@ -137,17 +146,17 @@ fn a_saved_file_past_what_the_scan_holds_is_kept() {
 }
 
 #[test]
-fn a_scan_that_could_not_be_counted_drops_nothing() {
+fn a_store_that_cannot_say_whether_the_file_is_there_keeps_the_path() {
     let mut card = Card::new(2);
-    card.total = None;
     card.save_as(&["modules/gone.dkm"]);
     let (mut s, seen) = read(&mut card);
+    card.lost = Some(E_READ);
     apply(&mut card, &mut s, &seen, &[1]);
     assert_eq!(card.saved, ["modules/gone.dkm", "modules/1.dkm"]);
 }
 
 #[test]
-fn a_file_that_a_whole_scan_does_not_show_is_dropped_by_apply() {
+fn a_path_with_no_file_is_dropped_by_apply() {
     let mut card = Card::new(2);
     card.save_as(&["modules/gone.dkm", "modules/0.dkm"]);
     let (mut s, seen) = read(&mut card);
@@ -162,7 +171,8 @@ fn a_read_error_half_way_holds_nothing_and_saves_nothing() {
     card.save_as(&["modules/0.dkm", "modules/1.dkm", "modules/2.dkm"]);
     card.bad_path = Some(1);
     let (mut s, seen) = (Selection::new(), card.scan());
-    assert_eq!(s.load(&seen, &mut card), E_READ);
+    assert_eq!(s.read(&mut card), E_READ);
+    s.load(&seen);
     assert!(!s.savable());
     assert_eq!(s.save(&seen, &mut card), OK);
     assert_eq!((card.commits, card.saved.len()), (0, 3));
@@ -228,6 +238,7 @@ fn a_path_saved_after_the_scan_is_kept_with_the_users_edits() {
     card.save_as(&["modules/0.dkm"]);
     let (mut s, seen) = read(&mut card);
     // the workbench uploads a module and selects it while MODULES is open: the scan has no row for it
+    card.unshown.push("modules/new.dkm".to_string());
     card.save_as(&["modules/0.dkm", "modules/new.dkm"]);
     apply(&mut card, &mut s, &seen, &[0, 1]);
     assert_eq!(card.saved, ["modules/new.dkm", "modules/1.dkm"]);
@@ -244,16 +255,26 @@ fn a_path_removed_after_the_scan_stays_removed_unless_the_user_ticked_it() {
 }
 
 #[test]
-fn a_gone_file_is_dropped_once_and_the_same_path_saved_again_is_kept() {
+fn a_file_that_is_there_again_at_the_save_is_kept() {
     let mut card = Card::new(2);
     card.save_as(&["modules/new.dkm"]);
     let (mut s, seen) = read(&mut card);
+    // installed while MODULES is open: the scan has no row for it
+    card.unshown.push("modules/new.dkm".to_string());
     apply(&mut card, &mut s, &seen, &[0]);
-    assert_eq!(card.saved, ["modules/0.dkm"]);
-    card.save_as(&["modules/0.dkm", "modules/new.dkm"]);
-    apply(&mut card, &mut s, &seen, &[1]);
-    assert_eq!(
-        card.saved,
-        ["modules/0.dkm", "modules/new.dkm", "modules/1.dkm"]
-    );
+    assert_eq!(card.saved, ["modules/new.dkm", "modules/0.dkm"]);
+}
+
+#[test]
+fn a_module_uploaded_and_selected_between_the_read_and_the_scan_is_kept() {
+    let mut card = Card::new(1);
+    let mut s = Selection::new();
+    assert_eq!(s.read(&mut card), OK);
+    card.rows.push("modules/new.dkm".to_string());
+    card.loaded.push(0);
+    card.save_as(&["modules/new.dkm"]);
+    let seen = card.scan();
+    s.load(&seen);
+    apply(&mut card, &mut s, &seen, &[0]);
+    assert_eq!(card.saved, ["modules/new.dkm", "modules/0.dkm"]);
 }

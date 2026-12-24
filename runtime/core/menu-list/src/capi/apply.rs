@@ -57,9 +57,6 @@ impl Jobs for &CJobs {
     }
 }
 
-/// `DKM_UNKNOWN` of `dkm_scan.h`: the value `dkm_scan_total` has for a store it could not count.
-pub const TOTAL_UNKNOWN: u32 = u32::MAX;
-
 /// `DKM_TOGGLE_*` of the header.
 pub mod toggle_result {
     pub const DOES_NOT_FIT: u32 = 0;
@@ -71,7 +68,6 @@ pub mod toggle_result {
 #[repr(C)]
 pub struct CScan {
     pub count: u32,
-    pub total: u32,
     /// The NUL ended store path of row `i`, at most [`PATH_LEN`] bytes with the NUL.
     pub path: unsafe extern "C" fn(ctx: *mut u8, i: u32) -> *const u8,
     /// One byte per row: 0, 1 loaded or 2 loading. Read by the load only.
@@ -93,10 +89,6 @@ impl Scan for &CScan {
         self.count as usize
     }
 
-    fn total(&self) -> Option<usize> {
-        (self.total != TOTAL_UNKNOWN).then_some(self.total as usize)
-    }
-
     fn path(&self, i: usize) -> &[u8] {
         // SAFETY: the C function takes the ctx it came with and gives a NUL ended path that stays valid while the scan does
         unsafe { path_bytes((self.path)(self.ctx, i as u32)) }
@@ -116,6 +108,7 @@ pub struct CSavedList {
     pub begin: unsafe extern "C" fn(ctx: *mut u8) -> i32,
     pub add: unsafe extern "C" fn(ctx: *mut u8, path: *const u8) -> i32,
     pub commit: unsafe extern "C" fn(ctx: *mut u8) -> i32,
+    pub file: unsafe extern "C" fn(ctx: *mut u8, path: *const u8) -> i32,
     pub ctx: *mut u8,
 }
 
@@ -140,14 +133,26 @@ impl SavedList for &CSavedList {
     fn commit(&mut self) -> i32 {
         unsafe { (self.commit)(self.ctx) }
     }
+
+    fn file(&mut self, path: &[u8; SEL_PATH]) -> i32 {
+        unsafe { (self.file)(self.ctx, path.as_ptr()) }
+    }
 }
 
-/// `dkm_selection_load`: `OK` or the error of the saved list.
+/// `dkm_selection_read`: `OK` or the error of the saved list.
 ///
 /// # Safety
-/// `s`, `scan` and `list` are live.
-pub unsafe fn load(s: *mut Selection, scan: *const CScan, list: *const CSavedList) -> i32 {
-    (*s).load(&&*scan, &mut &*list)
+/// `s` and `list` are live.
+pub unsafe fn read(s: *mut Selection, list: *const CSavedList) -> i32 {
+    (*s).read(&mut &*list)
+}
+
+/// `dkm_selection_load`.
+///
+/// # Safety
+/// `s` and `scan` are live.
+pub unsafe fn load(s: *mut Selection, scan: *const CScan) {
+    (*s).load(&&*scan)
 }
 
 /// `dkm_selection_save`: `OK` or the first error.
