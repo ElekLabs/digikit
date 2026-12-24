@@ -2,7 +2,7 @@ extern crate std;
 
 use super::{SavedList, Scan, Selection};
 use crate::selection::Toggle;
-use dkrt_sdk::{E_NOT_FOUND, E_READ, E_SEL_PATH, OK, SEL_PATH};
+use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_READ, E_SEL_PATH, OK, SEL_PATH};
 use std::string::{String, ToString};
 use std::vec::Vec;
 
@@ -19,6 +19,8 @@ pub(crate) struct Card {
     commits: u32,
     /// The error the store answers when it is asked for a file.
     lost: Option<i32>,
+    /// How often it was asked.
+    asked: u32,
 }
 
 /// What [`Card::scan`] shows: a copy, so that the card can change after it.
@@ -57,6 +59,7 @@ impl Card {
             bad_path: None,
             commits: 0,
             lost: None,
+            asked: 0,
         }
     }
 
@@ -110,6 +113,7 @@ impl SavedList for Card {
     fn file(&mut self, path: &[u8; SEL_PATH]) -> i32 {
         let n = path.iter().position(|&b| b == 0).unwrap_or(SEL_PATH);
         let held = |p: &String| p.as_bytes() == &path[..n];
+        self.asked += 1;
         match self.lost {
             Some(e) => e,
             None if self.rows.iter().chain(&self.unshown).any(held) => OK,
@@ -153,6 +157,18 @@ fn a_store_that_cannot_say_whether_the_file_is_there_keeps_the_path() {
     card.lost = Some(E_READ);
     apply(&mut card, &mut s, &seen, &[1]);
     assert_eq!(card.saved, ["modules/gone.dkm", "modules/1.dkm"]);
+}
+
+#[test]
+fn a_store_that_could_not_say_once_is_not_asked_again() {
+    let mut card = Card::new(2);
+    let gone = ["modules/a.dkm", "modules/b.dkm", "modules/c.dkm"];
+    card.save_as(&gone);
+    let (mut s, seen) = read(&mut card);
+    card.lost = Some(E_BUSY);
+    apply(&mut card, &mut s, &seen, &[1]);
+    assert_eq!(card.asked, 1);
+    assert_eq!(card.saved, [gone[0], gone[1], gone[2], "modules/1.dkm"]);
 }
 
 #[test]

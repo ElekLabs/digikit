@@ -65,7 +65,7 @@ impl Selection {
     }
 
     /// Writes the saved selection: the list as the store has it now, without the modules the user unticked and without the paths that have no file now (a store that cannot say keeps the
-    /// path); then the ones the user ticked, in entry order. `scan` is the one given to [`Selection::load`]. `OK` (also when nothing was read, and nothing is written), or the first error, after which the saved list is as it was.
+    /// path, and is not asked about the ones after it); then the ones the user ticked, in entry order. `scan` is the one given to [`Selection::load`]. `OK` (also when nothing was read, and nothing is written), or the first error, after which the saved list is as it was.
     pub fn save(&self, scan: &impl Scan, list: &mut impl SavedList) -> i32 {
         if !self.read {
             return OK;
@@ -91,6 +91,8 @@ impl Selection {
     fn fill(&self, scan: &impl Scan, list: &mut impl SavedList, saved: u32) -> i32 {
         let mut r = OK;
         let mut listed = [false; MAX_ENTRIES];
+        // the store could not say once (a busy lock waits 3 s): every unlisted path from then on stays, unasked
+        let mut unknown = false;
         for k in 0..saved {
             if r != OK {
                 return r;
@@ -105,7 +107,12 @@ impl Selection {
                     listed[i] = true;
                     self.saved[i] == 0 || self.ticked[i] != 0
                 }
-                None => list.file(&path) != E_NOT_FOUND,
+                None if unknown => true,
+                None => {
+                    let there = list.file(&path);
+                    unknown = there != OK && there != E_NOT_FOUND;
+                    there != E_NOT_FOUND
+                }
             };
             if keep {
                 r = list.add(&path);
