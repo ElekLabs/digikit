@@ -117,35 +117,33 @@ describeOn('st', 'SHOT note start on the Syntakt', () => {
 
     /** A note's start, from the left plane of a capture: the pulse train found from frame `from` on, and whether the right plane is the same. */
     function noteStart(note: Awaited<ReturnType<typeof playNote>>, from: number) {
-      const st = note.stereo as Float32Array;
+      const st = note.stereo;
       const frames = Math.floor(st.length / note.channels);
       const l = Float32Array.from({ length: frames }, (_, i) => st[i * note.channels]!);
       const r = Float32Array.from({ length: frames }, (_, i) => st[i * note.channels + (note.channels > 1 ? 1 : 0)]!);
       const left = startChannel(l, START_LEFT, from);
       const right = startChannel(r, START_LEFT, from);
       let differ = 0;
-      for (let i = left.origin; i < left.origin + START_FRAMES; i++) if (l[i] !== r[i]) differ++;
+      for (let i = left.origin; i < left.origin + START_FRAMES; i++) differ = Math.max(differ, Math.abs(l[i]! - r[i]!));
       return { l, left, right, differ };
     }
 
-    // The filter is the stock one (finding 197) and starts from zero in the opening block: it may round the first edge, so the first pulse may be up to FILTER_FRAMES frames narrower or wider than a later one,
-    // and the mean of its first four frames may sit below the plateau. Nothing else may: the pulse is the same in the following 60 frames.
-    const FILTER_FRAMES = 3;
+    // The two outputs of the captured converter rest a few 24-bit steps apart, in silence as under a note (about 3.6e-7 measured): a difference above that is in the signal.
+    const CHANNEL_OFFSET = 2 ** -20;
+    // The first 64 frames against the plateau of a later pulse: the output's high pass makes a flat pulse sag, 1.034 to 0.997 measured, in every pulse alike.
+    const SAG = 0.05;
     function expectStartsInPlace(name: string, s: ReturnType<typeof noteStart>) {
       const { left, right } = s;
-      const later = left.widths.slice(1);
       const text = `${name}: ${JSON.stringify(left)}`;
       expect(left.firstLate, `the first pulse sits at file frame 0; ${text}`).toBe(0);
-      expect(left.starts.length, `${START_LEFT.length} pulses; ${text}`).toBe(START_LEFT.length);
-      expect(later.every((w) => w === PULSE), `later pulses are ${PULSE} frames wide; ${text}`).toBe(true);
-      expect(Math.abs(left.widths[0]! - PULSE), `the first pulse is as wide as a later one, within the filter's ${FILTER_FRAMES} frames; ${text}`).toBeLessThanOrEqual(FILTER_FRAMES);
-      expect(left.level[0]!, `no fall: the first four frames are on their way up at most through the filter; ${text}`).toBeGreaterThan(0.5);
-      for (let k = 1; k < left.level.length; k++) expect(Math.abs(left.level[k]! - 1), `no fall: frames ${4 * k} to ${4 * k + 3} are at the plateau; ${text}`).toBeLessThan(0.06);
+      expect(left.starts, `the pulses of the file; ${text}`).toEqual(START_LEFT);
+      expect(left.widths, `every pulse, the first one included, is ${PULSE} frames wide; ${text}`).toEqual(START_LEFT.map(() => PULSE));
+      for (const [k, level] of left.level.entries()) expect(Math.abs(level - 1), `no fall: frames ${4 * k} to ${4 * k + 3} are at the plateau; ${text}`).toBeLessThan(SAG);
       expect(right, `L equals R: the right plane is the left one; ${name}`).toEqual(left);
-      expect(s.differ, `L equals R sample for sample; ${name}`).toBe(0);
+      expect(s.differ, `L equals R sample for sample but for the outputs' constant offsets; ${name}`).toBeLessThanOrEqual(CHANNEL_OFFSET);
     }
 
-    test('the start of a note: first, repeat and retrigger open at file frame 0 with no fall, and the amp is in its declick state in the block of the start', async () => {
+    test('the start of a note: first, repeat and retrigger open at file frame 0 with no fall, and the amp takes the start in its declick in the block of the start', async () => {
       const rt = handle.runtime;
       const { dk } = rt;
       await expectRuntimeBoot(rt);
@@ -193,27 +191,23 @@ describeOn('st', 'SHOT note start on the Syntakt', () => {
       fs.writeFileSync(path.join(dump, 'note-start.json'), JSON.stringify(report));
       await handle.runtime.session.expectNoFault('note start');
 
-      // The amp in the block of a start (finding 173: FUN_40001476 takes the start as its declick state 5 and opens in the next block). The run steps paused, 4000 base instructions at a time (a block of the peer is about 88,000),
-      // and reads the amp's state, counter and level of the voice of the track (0x800049e0 + 0xc * voice) after each step, from the press until the state has left 5. The note is a second one: no capture is taken.
+      // The amp in the block of a start (finding 197: with the AMP word AENR set, FUN_40001476 takes a start as its declick state 5, ramps the old sound to 0 over the block and leaves state 2 at the end of the same call, so the new
+      // sound opens in the next block). State 5 begins and ends inside one call, so between blocks the read is AENR and the state 2 of the block of the start. The run steps paused, 4000 base instructions at a time (32 steps are
+      // about a block of the peer), and reads the amp's state of the voice of the track (0x800049e0 + 0xc * voice) from the press until the state 2 shows.
       const { client } = handle.runtime.session;
-      const amp = 0x800049e0 + 0xc * (SHOT_TRACK - 1);
-      const read = async () => {
-        const hex = (await client.call<{ hex: string }>('mem.peer.peek', { addr: amp, len: 12 })).hex;
-        return [0, 1, 2].map((i) => Number.parseInt(hex.slice(8 * i, 8 * i + 8), 16) >>> 0);
-      };
+      const peek = async (addr: number, len: number) => (await client.call<{ hex: string }>('mem.peer.peek', { addr, len })).hex;
+      const state = async () => Number.parseInt(await peek(0x800049e0 + 0xc * (SHOT_TRACK - 1), 4), 16);
+      // The AENR word of the track in the peer's copy of the frame (finding 173: 0xe0 + 0xe * voice, the seventh AMP word).
+      expect(Number.parseInt(await peek(0x80008000 + 0xe0 + 0xe * (SHOT_TRACK - 1) + 0xc, 2), 16), 'AENR is set').not.toBe(0);
       await client.call('run.mode', { mode: 'paused' });
       await client.inputTap(handle.runtime.session.key(`TRIG ${SHOT_TRACK}`), 3_000_000);
-      const rows: { at: number; state: number; counter: number; level: number }[] = [];
-      let left = false;
-      for (let at = 0; at < 3000 && !left; at++) {
+      const states: number[] = [];
+      for (let at = 0; at < 400 && states.at(-1) !== 2; at++) {
         await client.step(4000);
-        const [state, counter, level] = await read();
-        if (!rows.length || rows.at(-1)!.state !== state || rows.at(-1)!.counter !== counter || rows.at(-1)!.level !== level) rows.push({ at, state: state!, counter: counter!, level: level! });
-        left = rows.some((r) => r.state === 5) && state !== 5;
+        const now = await state();
+        if (states.at(-1) !== now) states.push(now);
       }
-      const five = rows.filter((r) => r.state === 5);
-      console.info('AMPB0', JSON.stringify({ rows: rows.slice(0, 60), levelQ31: five.map((r) => +(r.level | 0) / 2 ** 31) }));
-      expect(five.length, `the amp is in state 5 in the block of a start; rows ${JSON.stringify(rows.slice(0, 40))}`).toBeGreaterThan(0);
+      expect(states.at(-1), `the block of the start leaves the amp in state 2; states ${states.join(',')}`).toBe(2);
     });
   }
 });
