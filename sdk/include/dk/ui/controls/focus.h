@@ -1,10 +1,14 @@
-/* <dk/ui/controls/focus.h>: A focus gives the key and encoder events of a view to one component, and keeps the state of that component.
-
-   Use it for a view with a page of parameter cells or with a list. You give the memory for a `dk_focus`, add the component, and give your cells or rows with each event.
-   For each event, call `dk_focus_route` first. When `handled` is 0, handle the event in your module.
-
-   Limits: the component that you add first gets all events, and a module cannot move the focus to another component. A view has at most one list.
-   While a component has the focus, the shortcuts do not use the keys that the component uses. A refused call changes nothing and logs a `dk_focus` or `dk_cell` warning with a value. */
+/**
+ * @file dk/ui/controls/focus.h
+ *
+ * A focus gives the key and encoder events of a view to one component, and keeps the state of that component.
+ *
+ * Use it for a view with a page of parameter cells or with a list. You give the memory for a `dk_focus`, add the component, and give your cells or rows with each event.
+ * For each event, call `dk_focus_route` first. When `handled` is 0, handle the event in your module.
+ *
+ * Limits: the component that you add first gets all events, and a module cannot move the focus to another component. A view has at most one list.
+ * While a component has the focus, the shortcuts do not use the keys that the component uses. A refused call changes nothing and logs a `dk_focus` or `dk_cell` warning with a value.
+ */
 #ifndef DK_UI_CONTROLS_FOCUS_H
 #define DK_UI_CONTROLS_FOCUS_H
 /* For maintainers: the design is docs/design/design-system.md, "Focus". The behaviour is the dkcontrols crate (`Focus`, `CellPage`, `ListCursor`), linked once into the system package through the
@@ -80,10 +84,12 @@ typedef struct dk_focus_sources {
         *rows; /**< your rows, for a list component; NULL if you have none */
 } dk_focus_sources;
 
-/** Returns a `dk_focus_sources` with these pointers. Pass NULL for the one that your component does not use.
-    @param cells your cells, or NULL
-    @param rows your rows, or NULL
-    @return the sources */
+/**
+ * Returns a `dk_focus_sources` with these pointers. Pass NULL for the one that your component does not use.
+ * @param cells your cells, or NULL
+ * @param rows your rows, or NULL
+ * @return the sources
+ */
 static inline dk_focus_sources dk_focus_sources_make(const dk_cells *cells,
                                                      const struct dk_browser_view *rows)
 {
@@ -96,93 +102,113 @@ static inline dk_focus_sources dk_focus_sources_make(const dk_cells *cells,
 
 /* `dk_chord` is in <dk/platform/ui.h> with `dk_ui_view_set_chords`. */
 
-/** The function behind `dk_focus_init`. Call `dk_focus_init`, which passes the correct size.
-    @param focus your memory
-    @param view the view of the focus
-    @param size the size of your `dk_focus` in bytes
-    @since runtime 0.20.3 */
+/**
+ * The function behind `dk_focus_init`. Call `dk_focus_init`, which passes the correct size.
+ * @param focus your memory
+ * @param view the view of the focus
+ * @param size the size of your `dk_focus` in bytes
+ * @since runtime 0.20.3
+ */
 void dk_focus_init_sized(dk_focus *focus, dk_ui_view *view, uint32_t size);
 
-/** Makes `focus` an empty focus for `view`. Call it after the view is open and before the other `dk_focus_*` calls. A second call removes all components.
-    The call is refused when `focus` is NULL, or when your `dk_focus` is smaller than the runtime needs. In the second case, build your module again with the new headers.
-    @param focus your memory
-    @param view the view of the focus
-    @since runtime 0.20.3 */
+/**
+ * Makes `focus` an empty focus for `view`. Call it after the view is open and before the other `dk_focus_*` calls. A second call removes all components.
+ * The call is refused when `focus` is NULL, or when your `dk_focus` is smaller than the runtime needs. In the second case, build your module again with the new headers.
+ * @param focus your memory
+ * @param view the view of the focus
+ * @since runtime 0.20.3
+ */
 static inline void dk_focus_init(dk_focus *focus, dk_ui_view *view)
 {
     dk_focus_init_sized(focus, view, (uint32_t)sizeof(dk_focus));
 }
 
-/** Adds a parameter page of cells. Encoders A to D turn the four cells of a page. When there is more than one page, LEFT and RIGHT change the page.
-    With `own_page_key` below `DK_FOCUS_PAGE_KEYS`, the component also reports that parameter page key: a tap asks for the next page, and a hold starts a peek.
-    With `DK_FOCUS_NO_PAGE_KEY`, the parameter page keys close the view and go to the screen below.
-    The call checks the cells at once. It is refused when the focus is full, when `cells` or one of its functions is NULL, when `own_page_key` is too large, or when a cell is not valid. The log gives the number of the cell.
-    @param focus the focus of the view
-    @param own_page_key the parameter page key of this page (0 to 5), or `DK_FOCUS_NO_PAGE_KEY`
-    @param cells your cells; give them again with each `dk_focus_route` call
-    @return the component, or `DK_FOCUS_NONE` when the call is refused
-    @since runtime 0.20.3 */
+/**
+ * Adds a parameter page of cells. Encoders A to D turn the four cells of a page. When there is more than one page, LEFT and RIGHT change the page.
+ * With `own_page_key` below `DK_FOCUS_PAGE_KEYS`, the component also reports that parameter page key: a tap asks for the next page, and a hold starts a peek.
+ * With `DK_FOCUS_NO_PAGE_KEY`, the parameter page keys close the view and go to the screen below.
+ * The call checks the cells at once. It is refused when the focus is full, when `cells` or one of its functions is NULL, when `own_page_key` is too large, or when a cell is not valid. The log gives the number of the cell.
+ * @param focus the focus of the view
+ * @param own_page_key the parameter page key of this page (0 to 5), or `DK_FOCUS_NO_PAGE_KEY`
+ * @param cells your cells; give them again with each `dk_focus_route` call
+ * @return the component, or `DK_FOCUS_NONE` when the call is refused
+ * @since runtime 0.20.3
+ */
 dk_component dk_focus_add_cells(dk_focus *focus, uint32_t own_page_key, const dk_cells *cells);
 
-/** Gives `event` to the component that has the focus. Call it first for each event.
-
-    Cells: encoders A to D turn cells and E to H do nothing. LEFT and RIGHT change the page when there is more than one. YES, NO and PAGE are not handled.
-
-    List: UP, DOWN and the level encoder move the cursor. FUNC with UP or DOWN moves it by the rows that the box holds. YES or a level push selects the row, and NO goes back. LEFT and RIGHT report `DK_FOCUS_LIST_ADJUSTED`.
-
-    The call does not handle the event when it is refused: for example when `sources` has no data for the component, or when a cell is not valid.
-    @param focus the focus of the view
-    @param event the event
-    @param sources your cells or rows, from `dk_focus_sources_make`
-    @param out receives the result; the call fills it each time
-    @since runtime 0.20.3 */
+/**
+ * Gives `event` to the component that has the focus. Call it first for each event.
+ *
+ * Cells: encoders A to D turn cells and E to H do nothing. LEFT and RIGHT change the page when there is more than one. YES, NO and PAGE are not handled.
+ *
+ * List: UP, DOWN and the level encoder move the cursor. FUNC with UP or DOWN moves it by the rows that the box holds. YES or a level push selects the row, and NO goes back. LEFT and RIGHT report `DK_FOCUS_LIST_ADJUSTED`.
+ *
+ * The call does not handle the event when it is refused: for example when `sources` has no data for the component, or when a cell is not valid.
+ * @param focus the focus of the view
+ * @param event the event
+ * @param sources your cells or rows, from `dk_focus_sources_make`
+ * @param out receives the result; the call fills it each time
+ * @since runtime 0.20.3
+ */
 void dk_focus_route(dk_focus *focus, const dk_input_event *event, const dk_focus_sources *sources,
                     dk_route *out);
 
-/** Adds the list of the view. The focus keeps the cursor and the scroll position. Your rows come with each call. A second list is refused.
-    @param focus the focus of the view
-    @return the component, or `DK_FOCUS_NONE` when the call is refused
-    @since runtime 0.20.4 */
+/**
+ * Adds the list of the view. The focus keeps the cursor and the scroll position. Your rows come with each call. A second list is refused.
+ * @param focus the focus of the view
+ * @return the component, or `DK_FOCUS_NONE` when the call is refused
+ * @since runtime 0.20.4
+ */
 dk_component dk_focus_add_list(dk_focus *focus);
 
-/** Returns the row of the cursor. The call first fits the cursor to `rows`: a cursor past the last row goes to the last row, and a cursor on a header goes to the nearest row that is not a header.
-    @param focus the focus of the view
-    @param list the list component
-    @param rows your rows now, from `dk_browser_view_make`
-    @return the row, or 0 when the call is refused or there are no rows
-    @since runtime 0.20.4 */
+/**
+ * Returns the row of the cursor. The call first fits the cursor to `rows`: a cursor past the last row goes to the last row, and a cursor on a header goes to the nearest row that is not a header.
+ * @param focus the focus of the view
+ * @param list the list component
+ * @param rows your rows now, from `dk_browser_view_make`
+ * @return the row, or 0 when the call is refused or there are no rows
+ * @since runtime 0.20.4
+ */
 uint32_t dk_focus_list_selected(dk_focus *focus, dk_component list,
                                 const struct dk_browser_view *rows);
 
-/** Moves the cursor to `row`, and scrolls the list so that the row shows. Call it when your rows change and the cursor must stay on one item, for example after a sort.
-    @param focus the focus of the view
-    @param list the list component
-    @param rows your rows now, from `dk_browser_view_make`
-    @param row the new row; a row past the end gives the last row, and a header gives the nearest row that is not a header
-    @since runtime 0.20.4 */
+/**
+ * Moves the cursor to `row`, and scrolls the list so that the row shows. Call it when your rows change and the cursor must stay on one item, for example after a sort.
+ * @param focus the focus of the view
+ * @param list the list component
+ * @param rows your rows now, from `dk_browser_view_make`
+ * @param row the new row; a row past the end gives the last row, and a header gives the nearest row that is not a header
+ * @since runtime 0.20.4
+ */
 void dk_focus_list_select(dk_focus *focus, dk_component list, const struct dk_browser_view *rows,
                           uint32_t row);
 
-/** Returns the cell that shows its value instead of its label. This is the cell that the user turned last, until 4 seconds after the turn ends. Call it in `draw`.
-    @param focus the focus of the view
-    @param component the cells component
-    @param count the number of cells now
-    @return the cell, or `DK_FOCUS_NONE` when no cell shows its value or the call is refused
-    @since runtime 0.20.3 */
+/**
+ * Returns the cell that shows its value instead of its label. This is the cell that the user turned last, until 4 seconds after the turn ends. Call it in `draw`.
+ * @param focus the focus of the view
+ * @param component the cells component
+ * @param count the number of cells now
+ * @return the cell, or `DK_FOCUS_NONE` when no cell shows its value or the call is refused
+ * @since runtime 0.20.3
+ */
 int32_t dk_focus_peeked_cell(dk_focus *focus, dk_component component, uint32_t count);
 
-/** Returns the page of cells to show. The first page is 0. Call it in `draw`.
-    @param focus the focus of the view
-    @param component the cells component
-    @param count the number of cells now
-    @return the page, or 0 when the call is refused
-    @since runtime 0.20.3 */
+/**
+ * Returns the page of cells to show. The first page is 0. Call it in `draw`.
+ * @param focus the focus of the view
+ * @param component the cells component
+ * @param count the number of cells now
+ * @return the page, or 0 when the call is refused
+ * @since runtime 0.20.3
+ */
 uint32_t dk_focus_cells_page(dk_focus *focus, dk_component component, uint32_t count);
 
-/** Returns the number of pages of four cells. Use it with `dk_focus_cells_page` for `dk_page_dots_draw`.
-    @param count the number of cells
-    @return the number of pages, at least 1
-    @since runtime 0.20.10 */
+/**
+ * Returns the number of pages of four cells. Use it with `dk_focus_cells_page` for `dk_page_dots_draw`.
+ * @param count the number of cells
+ * @return the number of pages, at least 1
+ * @since runtime 0.20.10
+ */
 uint32_t dk_focus_cells_pages(uint32_t count);
 
 /**
