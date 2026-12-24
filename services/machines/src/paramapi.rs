@@ -9,7 +9,7 @@ use dkrt_abi::fw::Fw;
 pub const E_STATE: i32 = -0x10001;
 /// A track that cannot hold one of our machines (above the device's count: 15 on the Digitakt II and Digitone II, 7 on the Syntakt), or a word the calling module does not have.
 pub const E_ARG: i32 = -0x10002;
-/// A mode key (TRIG, FUNC, ...) is held: the stock page would record a p-lock instead of changing the base value.
+/// A mode key (TRK, FUNC or PAGE) is held: nothing is written.
 pub const E_HELD: i32 = -0x10003;
 
 /// The click that is being served: the clicked view, the page's track and the module that owns the clicked parameter row.

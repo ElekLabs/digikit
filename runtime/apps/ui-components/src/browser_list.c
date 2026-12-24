@@ -77,7 +77,7 @@ static void browser_list_row(const dk_canvas *c, const dk_browser_item *it, int3
 }
 
 /* Row `i` of `view` into `out`, whichever source the module gave: the row function, or the array at its stride (the module's header sizeof). A field the module's struct lacks stays zero. */
-static void browser_list_item(const dk_browser_view *view, uint32_t i, dk_browser_item *out)
+void dk_browser_list_item(const dk_browser_view *view, uint32_t i, dk_browser_item *out)
 {
     *out = dk_browser_item_make(0, 0, 0, 0, 0);
     if (view->item) {
@@ -126,7 +126,7 @@ void dk_browser_list_advance(const dk_canvas *c, const dk_browser_view *view, dk
     block = dk_canvas_sub(&list.canvas, s.block_x, s.block_y,
                           (int32_t)list.canvas.width - s.block_x, s.block_h);
     cursor = v.cursor < v.count ? v.cursor : v.count - 1;
-    browser_list_item(&v, cursor, &at);
+    dk_browser_list_item(&v, cursor, &at);
     dk_selection_block_advance(&block.canvas, at.name, state, &s.block);
 }
 
@@ -143,7 +143,7 @@ static void browser_list_widths(const dk_canvas *list, const dk_browser_view *v,
     for (uint32_t i = from; i <= to; i++) {
         const char *left, *tag;
         int32_t w;
-        browser_list_item(v, i, &it);
+        dk_browser_list_item(v, i, &it);
         left = browser_list_column(it.left, &it);
         tag = browser_list_column(it.tag, &it);
         w = left ? list->text_width(list, left) : 0;
@@ -196,19 +196,19 @@ uint32_t dk_browser_list_draw_resolved(const dk_canvas *c, const dk_browser_view
         dk_sub_canvas row =
             dk_canvas_sub(&list.canvas, 0, s->above_y - (int32_t)(k - 1) * s->row.pitch,
                           (int32_t)list.canvas.width, s->row.height);
-        browser_list_item(v, win.cursor - k, &it);
+        dk_browser_list_item(v, win.cursor - k, &it);
         browser_list_row(&row.canvas, &it, left_w, tag_w, s);
     }
     for (k = 1; k <= win.below; k++) {
         dk_sub_canvas row =
             dk_canvas_sub(&list.canvas, 0, s->below_y + (int32_t)(k - 1) * s->row.pitch,
                           (int32_t)list.canvas.width, s->row.height);
-        browser_list_item(v, win.cursor + k, &it);
+        dk_browser_list_item(v, win.cursor + k, &it);
         browser_list_row(&row.canvas, &it, left_w, tag_w, s);
     }
     block = dk_canvas_sub(&list.canvas, s->block_x, s->block_y,
                           (int32_t)list.canvas.width - s->block_x, s->block_h);
-    browser_list_item(v, win.cursor, &it);
+    dk_browser_list_item(v, win.cursor, &it);
     dk_selection_block_draw(&block.canvas, it.left, it.right, it.name, v->scroll, &s->block);
     return above_fit + 1 + below_fit;
 }

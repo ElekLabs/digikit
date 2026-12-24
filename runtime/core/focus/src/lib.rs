@@ -12,15 +12,21 @@
 mod c_api;
 mod cells;
 mod chord_push;
+mod focus_move;
 mod host;
 mod list;
+mod panel;
 mod route;
+mod scroll;
 mod state;
 mod verbs;
 
 pub use cells::{CCell, CCells};
+pub use focus_move::{focused, set_focus};
 pub use host::Host;
-pub use list::{add_list, list_select, list_selected, list_shown, CBrowserView};
+pub use list::{add_list, list_select, list_selected, list_shown, list_top, CBrowserView};
+pub use panel::{add_panel, panel_selected, panel_show, panel_shown, panel_top};
 pub use route::{CEvent, CRoute, Sources as CSources};
+pub use scroll::{add_scroll, scroll_set, scroll_to_top, scroll_top};
 pub use state::FocusState;
 pub use verbs::{add_cells, cells_page, init, peeked_cell, route};

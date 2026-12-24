@@ -19,6 +19,90 @@ macro_rules! components {
     };
 }
 
+// The functions that write text: the stand-in of a build without the package writes an empty text (or an empty cell), never the caller's old bytes.
+#[cfg(feature = "package-image")]
+extern "C" {
+    pub fn dk_sample_slot_err_info(out: *mut u8, code: i32);
+    pub fn dk_sample_slot_fail_text(out: *mut u8, code: i32, need_bytes: u32, free_frames: i32);
+    pub fn dk_sample_slot_cell(out: *mut u8, index: i32, current: i32, state: *const u8);
+    pub fn dk_sample_slot_info_line(info: *const u8, i: u32, out: *mut u8, cap: u32);
+    pub fn dk_sample_file_info_line(
+        entry: *const u8,
+        dir: *const u8,
+        i: u32,
+        out: *mut u8,
+        cap: u32,
+    );
+}
+/// Size of a `dk_chooser_cell`: left 4, name 48, right 16. The layout is frozen (<dk/chooser/cell.h> asserts the same number).
+#[cfg(not(feature = "package-image"))]
+const CHOOSER_CELL_SIZE: usize = 68;
+/// # Safety
+/// `out` is null or valid for a write of a byte.
+#[cfg(not(feature = "package-image"))]
+unsafe fn write_empty_text(out: *mut u8) {
+    if !out.is_null() {
+        out.write(0);
+    }
+}
+/// # Safety
+/// `out` is null or valid for a write of a byte.
+#[cfg(not(feature = "package-image"))]
+pub unsafe extern "C" fn dk_sample_slot_err_info(out: *mut u8, _code: i32) {
+    write_empty_text(out);
+}
+/// # Safety
+/// `out` is null or valid for a write of a byte.
+#[cfg(not(feature = "package-image"))]
+pub unsafe extern "C" fn dk_sample_slot_fail_text(
+    out: *mut u8,
+    _code: i32,
+    _need_bytes: u32,
+    _free_frames: i32,
+) {
+    write_empty_text(out);
+}
+/// # Safety
+/// `out` is null or valid for a write of a `dk_chooser_cell`.
+#[cfg(not(feature = "package-image"))]
+pub unsafe extern "C" fn dk_sample_slot_cell(
+    out: *mut u8,
+    _index: i32,
+    _current: i32,
+    _state: *const u8,
+) {
+    if !out.is_null() {
+        out.write_bytes(0, CHOOSER_CELL_SIZE);
+    }
+}
+/// # Safety
+/// `out` is null or valid for a write of a byte when `cap` is above 0.
+#[cfg(not(feature = "package-image"))]
+pub unsafe extern "C" fn dk_sample_slot_info_line(
+    _info: *const u8,
+    _i: u32,
+    out: *mut u8,
+    cap: u32,
+) {
+    if cap > 0 {
+        write_empty_text(out);
+    }
+}
+/// # Safety
+/// `out` is null or valid for a write of a byte when `cap` is above 0.
+#[cfg(not(feature = "package-image"))]
+pub unsafe extern "C" fn dk_sample_file_info_line(
+    _entry: *const u8,
+    _dir: *const u8,
+    _i: u32,
+    out: *mut u8,
+    cap: u32,
+) {
+    if cap > 0 {
+        write_empty_text(out);
+    }
+}
+
 components! {
     dk_param_text: fn(c: *const u8, y: i32, text: *const u8);
     dk_param_cell_draw_picture: fn(c: *const u8, cell: *const u8, picture: *const u8, picture_arg: *const u8, knob: *const u8, style: *const u8);
@@ -59,6 +143,24 @@ components! {
     dk_range_markers_draw: fn(c: *const u8, view: *const u8, style: *const u8);
     dk_peaks_draw: fn(c: *const u8, view: *const u8, style: *const u8);
     dk_waveform_draw: fn(c: *const u8, view: *const u8, style: *const u8);
+    dk_chooser_view_attach_sized: fn(v: *mut u8, view: *mut u8, title: *const u8, size: u32) -> i32 = 0;
+    dk_chooser_view_set_level: fn(v: *mut u8, level: i32, rows: *const u8, events: *const u8);
+    dk_chooser_view_show: fn(v: *mut u8, level: i32);
+    dk_chooser_view_set_folder: fn(v: *mut u8, text: *const u8);
+    dk_chooser_view_select: fn(v: *mut u8, level: i32, row: u32);
+    dk_chooser_view_selected: fn(v: *mut u8, level: i32) -> u32 = 0;
+    dk_chooser_view_set_panel: fn(v: *mut u8, texts: *const u8, n: u32);
+    dk_chooser_view_set_info: fn(v: *mut u8, lines: *const u8);
+    dk_chooser_view_draw: fn(v: *mut u8, canvas: *const u8);
+    dk_chooser_view_input: fn(v: *mut u8, event: *const u8) -> i32 = 0;
+    dk_chooser_row_insert: fn(rows: *mut u8, idx: *mut u8, n: *mut u8, cap: i32, r: *const u8) -> i32 = 0;
+    dk_path_split: fn(path: *const u8, dir: *mut u8, dir_cap: u32, leaf: *mut u8, leaf_cap: u32) -> i32 = 0;
+    dk_chooser_row_find: fn(rows: *const u8, idx: *const u8, n: i32, name: *const u8) -> i32 = -1;
+    dk_chooser_dir_gone: fn(code: i32) -> i32 = 0;
+    dk_sample_slot_selectable: fn(status: i32) -> i32 = 0;
+    dk_sample_slot_replaceable: fn(status: i32) -> i32 = 0;
+    dk_sample_slot_info_count: fn(info: *const u8) -> u32 = 0;
+    dk_sample_file_info_count: fn(entry: *const u8) -> u32 = 0;
 }
 
 /// The one symbol the C of the components needs from the package: a style struct that is smaller than the first version of its struct is logged (a warning event, `what` cut to 16 bytes) and the call draws
