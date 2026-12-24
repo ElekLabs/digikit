@@ -85,7 +85,7 @@ pub trait VoiceHostFacet { type Host: VoiceHost; }
 
 `dks/src/device/<device>.rs` implements them; `lib.rs` picks one by the build's device feature. Then `call_if_bound` goes: a function every device has is called directly, one that only some have lives in that device's file, and a missing address stops the build (3d PR B). The 19 firmware names that nothing uses leave the manifest.
 
-**The fixed 16 tracks are wrong on the Syntakt (found 2026-12-24, read, not run).** `paramapi.rs` refuses a track above 15 when a module sets a knob. The Syntakt has 12 tracks, and only the first 8 are digital, so a module that names track 8 to 11 would reach the sound of an analog track. No module does: SHOT names the clicked track, which plays SHOT and so is digital. `DeviceProfile` gets `machine_tracks` (16, 16 and 8; from `[digikit] tracks`, or `[capabilities]` `digital_tracks` where the device file has it), `target` takes it as an argument, and a host test on every device's profile checks the first refused track. Nothing of ours writes to an analog track (Em's rule).
+**The fixed 16 tracks are wrong on the Syntakt (found 2026-12-24, read, not run).** `paramapi.rs` refuses a track above 15 when a module sets a knob. The Syntakt has 12 tracks, and only the first 8 are digital, so a module that names track 8 to 11 would reach the sound of an analog track. No module does: SHOT names the clicked track, which plays SHOT and so is digital. `DeviceProfile` gets `machine_tracks` (16, 16 and 8; from `[digikit] tracks`, or `[adapter.peer_audio] digital_tracks` where the device file has it), `target` takes it as an argument, and a host test on every device's profile checks the first refused track. Nothing of ours writes to an analog track (Em's rule).
 
 ## 4. Pull requests
 
