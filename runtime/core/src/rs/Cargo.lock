@@ -198,6 +198,9 @@ version = "0.1.0"
 [[package]]
 name = "dkrt-svc-bitmap"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkrt-svc-fx"

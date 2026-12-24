@@ -1412,6 +1412,7 @@ name = "dkrt-svc-bitmap"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
+ "dkrt-sdk",
  "dkrt-test-support",
 ]
 

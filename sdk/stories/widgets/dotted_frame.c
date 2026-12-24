@@ -9,11 +9,10 @@ static void dotted_frame_showcase(const dk_canvas *c)
     dk_sub_canvas row[2], knob, cell;
     dk_layout_cols(c, 2, 0, row);
     const dk_canvas *left = &row[0].canvas, *right = &row[1].canvas;
-    knob =
-        dk_layout_place(left, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    knob = dk_layout_place(left, DK_KNOB_BOX_W, DK_KNOB_BOX_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
     cell = dk_layout_place(right, DK_TRACK_GRID_CELL_W, DK_TRACK_GRID_CELL_H, DK_ALIGN_CENTER,
                            DK_ALIGN_MIDDLE);
-    dk_dotted_frame_draw(&knob.canvas, 0, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H);
+    dk_dotted_frame_draw(&knob.canvas, 0, 0, DK_KNOB_BOX_W, DK_KNOB_BOX_H);
     dk_dotted_frame_draw(&cell.canvas, 0, 0, DK_TRACK_GRID_CELL_W, DK_TRACK_GRID_CELL_H);
 }
 /* an even width and a rectangle: the dots keep to the odd columns and rows, the far edge may stay bare; a size under 3 draws no dots on the long edges */

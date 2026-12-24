@@ -63,6 +63,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             input(sdk),
         ),
         file(
+            "ui",
+            "knob_box",
+            "The stock knob box in a parameter cell (`[knob_box]`): the names of <dk/ui/gen/knob_box.h> without `DK_`.",
+            knob_box(sdk),
+        ),
+        file(
             "sample",
             "sample_pool",
             "The sample pool layout (`[sample]`): entries, word offsets of an entry and of a control set.",
@@ -95,6 +101,7 @@ fn barrel() -> String {
     for (vis, name, surface, file) in [
         ("pub ", "api", SHARED, "api"),
         ("pub ", "keys", SHARED, "keys"),
+        ("pub ", "knob_box", "ui", "knob_box"),
         ("pub ", "limits", SHARED, "limits"),
         ("pub ", "load", SHARED, "load"),
         ("pub ", "input", "input", "input"),
@@ -238,6 +245,22 @@ fn input(sdk: &Sdk) -> String {
             let _ = writeln!(s, "/// {d}");
         }
         let _ = writeln!(s, "pub const {name}: u32 = {};", c.value);
+    }
+    s
+}
+
+/// The stock knob box (`[knob_box]`), as `i32` pixel counts.
+fn knob_box(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for c in &sdk.knob_box.consts {
+        let name = c
+            .name
+            .strip_prefix("DK_")
+            .expect("a [knob_box] name starts with DK_");
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "/// {d}");
+        }
+        let _ = writeln!(s, "pub const {name}: i32 = {};", c.value);
     }
     s
 }

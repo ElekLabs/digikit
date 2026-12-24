@@ -4,6 +4,8 @@
 pub mod api;
 #[path = "gen_sdk/shared/keys.rs"]
 pub mod keys;
+#[path = "gen_sdk/ui/knob_box.rs"]
+pub mod knob_box;
 #[path = "gen_sdk/shared/limits.rs"]
 pub mod limits;
 #[path = "gen_sdk/shared/load.rs"]
