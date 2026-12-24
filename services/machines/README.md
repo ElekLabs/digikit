@@ -11,35 +11,51 @@ Two crates:
 
 ## The crate
 
-The owner is `Machines` (`machines.rs`): private parts, and `Provider`, `Ticker` and `Describe`. Its fields are `reg` (RegState), `builder`, `clicks` (Slots), `glyphs`, `steps`, `declared`, `parking`, `applied`, `carry`, `pages` (PageTable) and, with `peer-audio`, `peer_voices`.
+The owner is `Machines` (`machines.rs`): private parts, and `Provider`, `Ticker` and `Describe`. Its fields are `reg` (RegState), `builder`, `clicks` (ClickQueue), `glyphs`, `steps`, `declared`, `parking`, `applied`, `carry`, `pages` (PageTable) and, with `peer-audio`, `peer_voices`.
+
+Each concept has a folder; the parts that most others read stay at the top. Why the folders are these: [machines structure](../../docs/design/machines-structure.md).
 
 ```text
 machines.rs      the owner; machines/ holds its `impl` blocks: carry.rs exports and imports its state over a reload, records_part.rs the `Records` part (begin, commit, check, apply), dsp_part.rs the `DspPart`
-records.rs       the free `validate` and the record exports (`publish`, `module_info`, `mach_owner`, `param_first`)
-apply.rs         `attach` (the rows of a module) and the walk's state `Applied`
-check.rs         the load check (check/)
-validate.rs      the record rules
+registry.rs      the registry helpers (`mach_owner`) and the glyph table type of the parameter rows
+published.rs     what the MODULES reply reads, published by whoever changes a machine or voice row
+module_report.rs the MODULES reply: the voice rows a module owns, the guard's fault count, the types
 build.rs         the builder calls (build/: `Builder`, the collection and its gate, `lower`, the commit)
-assign.rs        the sticky type numbers (DKRT_ASSIGN)
-declared.rs      the declared range of each machine's words, for the peer voice host
-type_tables.rs   the whole row of `machine_types` for a type, and the per-type tables behind it
-parking.rs       the placeholder of an absent number (park, hold, release)
-unload.rs        what a module's stop gives back
-registry.rs      the registry helpers (`mach_owner`) and the glyph table type of the parameter rows; published.rs what the MODULES reply reads; rows.rs the voice rows (DKRT_VROWS); guard.rs the machine guard (DKRT_GUARD)
-dsp/             the voice-row steps of the DSP loader (admit, claim, lookup, placeholder, check)
-peer_voices.rs   the voice host of a peer-CPU device (peer-audio, and host tests)
-slots.rs         the click state of the machine page (slots/: detector, action)
-held_keys.rs     the mode and step keys held during a turn; key_capture.rs the key capture
-steps.rs         the turn of a module's parameter row by its declared range
-click_ids.rs     the click id of encoder A of each device (click_ids/tables.rs is generated)
-paramapi.rs      dk_machine_param_get and dk_machine_param_set over `TRACKS` tracks
-source_pages.rs  the page count of the source view (finding 220)
-list.rs          the machine list the firmware's list getter returns, and the rank pairs; selection_view.rs the machine selection view
-info.rs          the registry words of the image's `rows_info` (core/rows), bound into DKRT_MF_TAB
-modules.rs       the MODULES reply: the voice rows a module owns, the guard's fault count, the types
+type_numbers.rs  the sticky type numbers (DKRT_ASSIGN); type_numbers/:
+  carry.rs         the bytes a reload hands to the next copy
+  type_tables.rs   the whole row of `machine_types` for a type, and the per-type tables behind it
+machine_list.rs  the machine list the firmware's list getter returns (`MachineList`); machine_list/:
+  image_table.rs   the registry words of the image's `rows_info` (core/rows), bound into DKRT_MF_TAB
+  selection_view.rs  the machine selection view
+module_records/  a module's records arrive and leave
+  records.rs       the free `validate` and the record exports (`publish`, `module_info`, `mach_owner`, `param_first`)
+  check.rs         the load check (check/)
+  record_rules.rs  the record rules
+  apply.rs         `attach` (the rows of a module) and the walk's state `Applied`
+  unload.rs        what a module's stop gives back
+  parking.rs       the placeholder of an absent number (park, hold, release)
+voices/          what the DSP or the peer CPU plays
+  voice_rows.rs    the voice rows (DKRT_VROWS)
+  voice_ranges.rs  the declared range of each machine's words, for the peer voice host
+  voice_faults.rs  the machine guard (DKRT_GUARD)
+  dsp/             the voice-row steps of the DSP loader (admit, claim, lookup, placeholder, check)
+  peer_voices.rs   the voice host of a peer-CPU device (peer-audio, and host tests)
+controls/        what the user does with keys and encoders
+  click_queue.rs   the click state of the machine page (click_queue/: detector, action)
+  held_keys.rs     the mode and step keys held during a turn
+  key_capture.rs   the key capture
+  knob_turns.rs    the turn of a module's parameter row by its declared range
+  parameter_access.rs  dk_machine_param_get and dk_machine_param_set over `TRACKS` tracks
+  row_gate.rs      what a turn may do on a track past the machine tracks
+device/          facts of the device the service is built for
+  device_profile.rs  the device's profile
+  service_device.rs  the click id of encoder A and the track count of each device (service_device/tables.rs is generated)
+  machine_tracks.rs  the tracks that can hold one of our machines
 native_page/     the native callback pages: `PageTable`, the frame, the clipped canvas, the dots, draw, overlay and turn;
                  firmware only through the traits `View`, `Surface`, `Stock` and `Content` (fake_firmware.rs)
-device_profile.rs  the device's profile
+  source_pages.rs  the page count of the source view (finding 220)
+  source_knob.rs   the parameter code of a source view's knob
+  track_machine.rs what a page may do on a track past the machine tracks
 ```
 
 Unit tests sit beside the code (`<file>/tests.rs`). `tests/` holds the tests that cross the crate: `state.rs` (the owner), `records.rs`, `build.rs`, `assign.rs`, `guard.rs`, `key_capture.rs`,
@@ -50,12 +66,12 @@ Four tables stay named statics of the crate, each with its reader:
 
 | Static | Reader |
 | --- | --- |
-| `DKRT_ASSIGN` (`assign.rs`) | device tests by symbol (`machines-kit`, `fx-evidence`); the sticky map |
-| `DKRT_VROWS` (`rows.rs`) | the runtime's DSP code (`abi/dsp.rs`); the voice rows; `Describe` on the MODULES task |
-| `DKRT_GUARD` (`guard.rs`) | the MODULES reply (`Describe`), on another task than the poll that writes it |
-| `DKRT_MF_TAB` (`info.rs`) | the assembler hooks (the `T_*` offsets of `hooks-*.s`) |
+| `DKRT_ASSIGN` (`type_numbers.rs`) | device tests by symbol (`machines-kit`, `fx-evidence`); the sticky map |
+| `DKRT_VROWS` (`voice_rows.rs`) | the runtime's DSP code (`abi/dsp.rs`); the voice rows; `Describe` on the MODULES task |
+| `DKRT_GUARD` (`voice_faults.rs`) | the MODULES reply (`Describe`), on another task than the poll that writes it |
+| `DKRT_MF_TAB` (`image_table.rs`) | the assembler hooks (the `T_*` offsets of `hooks-*.s`) |
 
-`Describe::describe` (`modules::describe`) gives the five words of the MODULES reply for a module record. It has no `&self` and never enters the owner, because the command handler may ask
+`Describe::describe` (`module_report::describe`) gives the five words of the MODULES reply for a module record. It has no `&self` and never enters the owner, because the command handler may ask
 while the UI task is inside a call of the owner. It reads the view that the owner publishes (`published::publish`), `DKRT_VROWS` and `DKRT_GUARD`. A module with no voice row, no type and no fault gets no word.
 
 Without an owner (before `init` made it, after `fini`) the file's calls answer the neutral way: a builder call returns null or does nothing, `dk_machine_param_get` and `dk_machine_param_set`

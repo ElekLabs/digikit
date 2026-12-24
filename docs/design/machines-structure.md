@@ -22,51 +22,57 @@ Status: agreed with Em, 2026-12-24, all three recommendations. Nothing is built.
 
 ```text
 services/machines/src/
-  machines.rs          the owner: holds the parts, decides nothing itself
-  type_numbers/        which number each machine has: assign, parking, unload, carry, declared, type_tables
-  machine_list/        the list the user picks from: list, selection_view, info
-  voices/              what the DSP or the peer CPU plays: dsp/, rows, peer_voices/
-  controls/            what the user does with keys and encoders: slots, held_keys, key_capture, steps, click_ids, parameter access
-  report/              what the workbench reads: modules, guard, validate
-  native_page/         unchanged (decision 3), with source_pages
-  build/               unchanged (decision 3)
+  machines.rs       the owner: holds the parts, decides nothing itself
+  registry.rs       the row counts and the owner of each machine row, which most parts read
+  published.rs      what the MODULES reply reads, written by whoever changes a machine or voice row
+  module_report.rs  the MODULES reply of one module record
+  type_numbers.rs   which number each machine has; type_numbers/: carry, type_tables
+  machine_list.rs   the list the user picks from; machine_list/: image_table, selection_view
+  module_records/   a module's records arrive and leave: records, check, record_rules, apply, unload, parking
+  voices/           what the DSP or the peer CPU plays: voice_rows, voice_ranges, voice_faults, dsp/, peer_voices/
+  controls/         what the user does with keys and encoders: click_queue, held_keys, key_capture, knob_turns, parameter_access, row_gate
+  device/           facts of the device the service is built for: device_profile, service_device, machine_tracks
+  native_page/      unchanged (decision 3), with source_pages, source_knob, track_machine
+  build/            unchanged (decision 3)
 services/machines/dks/src/
-  device/              the per-device part, one implementation picked once
+  device/           the per-device part, one implementation picked once
     dt2.rs  dn2.rs  st.rs
 ```
 
 | Owner | Owns | Verbs |
 | --- | --- | --- |
-| `TypeNumbers` | the number of each machine, what is parked, the map carried over a reload | plan, park, take back, carry |
+| `TypeNumbers` | the number of each machine, the map carried over a reload | plan, carry |
 | `MachineList` | the entries and their order | build, find, refresh |
-| `Voices` | the voice rows, claims, placeholders | claim, place, release |
-| `Controls` | queued presses, held keys, step motion | press, turn, drain |
+| `Voices` | the voice rows, claims, placeholders, faults | claim, place, release |
+| `Controls` | queued presses, held keys, knob turns | press, turn, drain |
 
 Parts take what they need as arguments and never import the owner; that removes the loops. Tables that assembly or tools read by address (`DKRT_MF_TAB`, `DKRT_VROWS`, `DKRT_ASSIGN`) stay at fixed places behind their owner.
 
-### Folder and file names, corrected (agreed with Em, 2026-12-24; applies to step 3)
+### Folders, and why these (step 3)
 
-Read from `services/machines/src` on main after #1220. The table above missed one concept and put three files in the wrong place.
+The layout first agreed made folders import each other both ways (`tools/nx/layercheck/service-loops.mjs` counts the top-level modules). The layout above has no loop:
 
-- **New folder `module_records/`:** what a loading module declares, checked and then filled into the reserved rows. `records`, `check`, `validate`, `apply` and `registry` had no home in the layout above.
-- **No `report/` folder.** `guard` keeps the faults the DSP reports per voice, so it goes to `voices/`. `validate` is a load rule, so it goes to `module_records/`. Only `modules` is a report; it stays one file.
-- **`declared` goes to `voices/`,** not `type_numbers/`: it keeps the ranges a voice reads its words in.
+- **`module_records/` holds `parking` and `unload`,** not `type_numbers/`. A module's records arrive and leave here; parking keeps the place of an absent module.
+- **`registry` stays at the top.** It holds the row counts and owners that most parts read.
+- **`published` stays at the top and reads no voice data itself.** The voice rows come from the caller, so `voices` can publish without an import of the report.
+- **No `report/` folder.** `voice_faults` keeps what the DSP reports per voice, `record_rules` is a load rule, and only `module_report` is a report: one file.
+- **`voice_ranges` is in `voices/`:** it keeps the ranges a voice reads its words in.
 
-| Today | After |
+| Before | After |
 | --- | --- |
-| `assign.rs` | `type_numbers/type_numbers.rs` |
+| `assign.rs` | `type_numbers.rs` |
 | `declared.rs` (`Declared`) | `voices/voice_ranges.rs` (`VoiceRanges`) |
 | `rows.rs` (`VoiceRows`) | `voices/voice_rows.rs` |
 | `guard.rs` (`Guard`) | `voices/voice_faults.rs` (`VoiceFaults`) |
 | `slots.rs` (`Slots`) | `controls/click_queue.rs` (`ClickQueue`) |
 | `steps.rs` (`Steps`) | `controls/knob_turns.rs` (`KnobTurns`) |
 | `paramapi.rs` | `controls/parameter_access.rs` |
-| `list.rs` | `machine_list/machine_list.rs` (`MachineList`) |
+| `list.rs` | `machine_list.rs` (`MachineList`) |
 | `info.rs` | `machine_list/image_table.rs` |
 | `validate.rs` | `module_records/record_rules.rs` |
 | `modules.rs` | `module_report.rs` |
 
-Names that assembly or tools read (`DKRT_*`) do not change. A renamed type is a commit of its own, after the pure moves.
+Names that assembly or tools read (`DKRT_*`), exports and log kinds do not change.
 
 ## 3. What differs by device
 
