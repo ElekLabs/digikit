@@ -47,8 +47,9 @@ _Static_assert(sizeof(dk_project_entry) == 19, "dk_project_entry layout");
 _Static_assert(offsetof(dk_project_entry, name) == 3, "dk_project_entry.name");
 
 /** The values of dk_project_module.state. */
-#define DK_PROJECT_MODULE_UNKNOWN 0u /**< not known: the card was not read */
-#define DK_PROJECT_MODULE_LOADED 1u  /**< the module is loaded now */
+#define DK_PROJECT_MODULE_UNKNOWN                                                                  \
+    0u /**< not loaded now; the calls do not say if the card has the module */
+#define DK_PROJECT_MODULE_LOADED 1u /**< the module is loaded now */
 
 /** The number of modules that a summary holds (`dk_project_modules` gives all of them), and the longest module id. */
 #define DK_PROJECT_MODULES_MAX 8

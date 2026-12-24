@@ -12,7 +12,7 @@
 /* For maintainers: see docs/design/ui-rules.md. */
 
 #define DK_PARAM_E_STATE                                                                           \
-    (-0x10001) /**< called too late: the page got a key or a turn after the click */
+    (-0x10001) /**< called outside a click, or too late: the page got a key or a turn after the click */
 #define DK_PARAM_E_ARG                                                                             \
     (-0x10002) /**< a track above 15, or a parameter that the module does not have */
 #define DK_PARAM_E_HELD (-0x10003) /**< TRK, FUNC or PAGE is held: nothing was written */

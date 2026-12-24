@@ -26,7 +26,7 @@ enum {
         12 /**< the smallest `size` that a `dk_param_row_style` can have; it never changes */
 };
 
-/** The measurements of a parameter cell. Get the stock values with `dk_param_row_style_stock`, change the fields that you need, and give the struct to `the draw calls`. */
+/** The measurements of a parameter cell. Get the stock values with `dk_param_row_style_stock`, change the fields that you need, and give the struct to the draw calls. */
 typedef struct dk_param_row_style {
     uint32_t
         size; /**< the size of this struct in bytes; `dk_param_row_style_stock` sets it; do not change it */
@@ -91,7 +91,7 @@ static inline dk_param_cell dk_param_cell_make(const char *label, const dk_glyph
     return cell;
 }
 
-/** A function of yours that draws the picture of a cell, in place of a knob. It gets the box of the knob and your `arg`. */
+/** A function of yours that draws the picture of a cell, in place of a knob. It gets a box as wide as the cell and `knob_h` rows high, and your `arg`. */
 typedef void dk_param_picture_fn(const dk_canvas *box, const void *arg);
 
 /**

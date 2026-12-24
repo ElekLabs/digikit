@@ -1,13 +1,11 @@
 /**
  * @file dk/host/voice_defaults.h
  *
- * Voice defaults are the values that the parameters of a peer voice start from.
+ * Voice defaults are the default values that the build packs into the voice of a peer machine.
  *
- * Use it when your machine must start from its defaults. Export the global const `<prefix>_defaults`, a `dk_voice_defaults`, with the same numbers as your `dk_machine_page_add_param` calls.
+ * The host does not read them. The parameters that `dk_machine_page_add_param` declares hold the defaults, and the firmware applies them when the user chooses the machine.
+ * You can export the global const `<prefix>_defaults`, a `dk_voice_defaults`, and the build checks it.
  * `<prefix>` is the `dsp` name of your `[[machine]]`, else its id with `-` changed to `_`.
- *
- * The voice uses a default until the knob of the track changes from its value at the time the machine was chosen.
- * This matters on a device that keeps the knob values of the previous machine. A voice without the export reads the knob values from the start.
  */
 #ifndef DK_HOST_VOICE_DEFAULTS_H
 #define DK_HOST_VOICE_DEFAULTS_H
@@ -16,7 +14,7 @@
 
 #include <stdint.h>
 
-#define DK_VOICE_NO_DEFAULT (-1) /**< the parameter reads its knob value from the start */
+#define DK_VOICE_NO_DEFAULT (-1) /**< no default for this parameter */
 #define DK_VOICE_DEFAULT_MAX 255 /**< the highest default */
 
 /** The default values of the parameters of a voice. */

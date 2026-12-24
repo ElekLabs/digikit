@@ -39,7 +39,8 @@
 #define DK_RECORD_KIND_PARAM_V2 7 /**< the number of the kind in its service */ /* not generic: a builder writes it */
 #define DK_RECORD_LEN_PARAM_V2 84 /**< with the 8-byte record header */
 
-/** Declare one `lfo_shape` record: 80 bytes less its 8-byte header (dk_record_add with the service and the kind of the record). */
+/** Declares one `lfo_shape` record. Call it in `init`. `bytes` is the record without its 8-byte header, and `len` is 72.
+ * Returns 0, DK_E_CONTEXT, DK_E_FORMAT or DK_E_DECL_FULL. */
 static inline int32_t dk_lfo_shape_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)
 {
     return dk_record_add(ctx, DK_RECORD_SERVICE_LFO_SHAPE, DK_RECORD_KIND_LFO_SHAPE, bytes, len);

@@ -32,7 +32,7 @@ context = "ui"
 sig = "i32 (u32 slot, u32 raw_per_step)"
 doc = "Makes an encoder of the page on the screen change its value in smaller steps, for example when your page is zoomed in. Call it in your `draw` function, each time: the next draw sets it back. The feel of the knob stays the same, only the size of a step changes. It does not apply to a turn that sets a p-lock."
 params = { slot = "the encoder, 0 to 7", raw_per_step = "the size of one step in raw units, from 1 to the usual step of the parameter (256 for whole units)" }
-returns = "0, or DK_PARAM_E_ARG when the encoder has no parameter on the page or `raw_per_step` is out of range; the runtime also logs PARAM_REFUSED"
+returns = "0, or DK_PARAM_E_ARG when `slot` is above 7 or `raw_per_step` is not 1 to 256; the runtime also logs PARAM_REFUSED"
 
 [[import]]
 name = "dk_machine_add"
@@ -42,9 +42,9 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "dk_machine *(dk_module_ctx *ctx, u32 index, const char *name, const char *short_name)"
-doc = "Declares a machine of your module. Call it in `init`. The DSP functions have the names `_<id>_render` and `_<id>_note_on`. The error of a refused call is reported when `init` returns."
+doc = "Declares a machine of your module. Call it in `init`. The DSP functions have the names `_<x>_render` and `_<x>_note_on`; `<x>` is the `dsp` name of the `[[machine]]`, else its id with `-` changed to `_`. The error of a refused call is reported when `init` returns."
 params = { ctx = "the context of your module", index = "the `DK_MACHINE_ID_<ID>` of the machine, from build/gen/module_ids.h; a wrong number refuses the module", name = "the long name, 1 to 23 characters", short_name = "the short name, 1 to 23 characters" }
-returns = "the machine. The call gives a placeholder, which the other calls ignore, when you do not call it in `init`, the module declares too many machines or a name is NULL, empty or too long"
+returns = "the machine. The call gives a placeholder, which the other calls ignore, in three cases. You did not call it in `init`, the module declares too many machines, or a name is wrong"
 
 [[import]]
 name = "dk_machine_add_page"
@@ -54,7 +54,7 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "dk_page *(dk_machine *m, const char *name, const char *short_name)"
-doc = "Adds a parameter page to a machine, after the pages that it has."
+doc = "Adds a parameter page to a machine, after the pages that it has. A machine has at most one page that is not a canvas page: a second one refuses the module. A canvas page takes no `dk_machine_page_add_param`."
 params = { m = "the machine, from `dk_machine_add`", name = "the title of the page, 1 to 23 characters", short_name = "the label of the tab, 1 to 23 characters; used on a device with rows of knobs" }
 returns = "the page. A placeholder when `m` is not your machine, the module declares too many pages or a name is wrong"
 
@@ -67,7 +67,7 @@ since = "0.13.0"
 context = "init"
 sig = "dk_param *(dk_page *p, const char *name, const char *short_name, u32 def)"
 doc = "Adds a parameter to a page, on the next knob. Its range is 0 to 127 until you call `dk_machine_param_set_range`. More parameters than the page has knobs refuses the module."
-params = { p = "the page, from `dk_machine_add_page`", name = "the name, 1 to 31 characters", short_name = "the short name, 1 to 15 characters", def = "the default value in the unit of the knob; it is not limited to the range" }
+params = { p = "the page, from `dk_machine_add_page`", name = "the name, 1 to 31 characters", short_name = "the short name, 1 to 15 characters", def = "the default value in the unit of the knob; the runtime limits it to the range" }
 returns = "the parameter. A placeholder when `p` is not your page, the module declares too many parameters or a name is wrong"
 
 [[import]]
@@ -111,7 +111,7 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_param *prm)"
-doc = "Makes a parameter keep, during a note, the value that it had at the start of the note."
+doc = "Makes a parameter keep, during a note, the value that it had at the start of the note. On the Syntakt this call has no effect: the voice reads the live value."
 params = { prm = "the parameter, from `dk_machine_page_add_param`" }
 
 [[import]]
@@ -133,7 +133,7 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_param *prm, u32 role)"
-doc = "Sets the role of a parameter. With DK_ROLE_TUNE, the parameter is the pitch offset of the machine. A device with a TUNE knob on its machine page shows it on that knob. Other devices show it on its own knob."
+doc = "Sets the role of a parameter. With DK_ROLE_TUNE, the parameter is the pitch offset of the machine. A device with a TUNE knob on its machine page shows it on that knob. Other devices show it on its own knob. On the TUNE knob, the range is that of the knob and one unit is one semitone. Elsewhere one unit is 3/8 of a semitone."
 params = { prm = "the parameter, from `dk_machine_page_add_param`", role = "a `DK_ROLE_*` value of <dk/page/gen/page_consts.h>" }
 
 [[import]]

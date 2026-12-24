@@ -5,10 +5,10 @@
  *
  * Use it for a sampler machine. Call `dk_sample_pool_open` in `init` to get the pool handle. Then load a file into an index with `dk_sample_pool_add` or `dk_sample_pool_set`.
  * Call these functions in `init` or in the UI task. The index is also the record number that the DSP reads, so your machine selects a sample with a parameter.
- * The runtime owns the sample memory.
+ * The runtime owns the sample memory. A host that plays mono (Syntakt) mixes a stereo file to mono, and `channels` is then 1.
  *
  * The status of an index is `DK_SAMPLE_UNUSED`, `QUEUED`, `LOADING`, `READY`, `UNAVAILABLE`, or a negative `DK_SAMPLE_E_*` error. An error stays until you add the file again or clear the index.
- * `UNAVAILABLE` means that the device has fewer entries than 16. An index that is not `READY` makes no sound.
+ * `UNAVAILABLE` means that the device has fewer entries than this index. An index that is not `READY` makes no sound.
  *
  * An index never moves: `dk_sample_pool_clear` leaves a hole, so a value in a saved sound or a parameter lock keeps its meaning.
  * `dk_sample_pool_add` uses the first unused index, and `DK_SAMPLE_E_POOL` means that the pool is full. A file that is in the pool already keeps its index.
@@ -23,6 +23,7 @@
  * The pool is not saved. Save your paths in your settings, or use <dk/sample/picker.h>, which does this.
  *
  * Limits: a runtime without sample memory refuses `dk_sample_pool_add` and `dk_sample_pool_set` with `DK_SAMPLE_E_CONTRACT`.
+ * On the Digitakt II and Digitone II, at most 2 loaded modules can have a sample pool. A third one does not load.
  */
 #ifndef DK_SAMPLE_POOL_H
 #define DK_SAMPLE_POOL_H
@@ -40,7 +41,7 @@
 #define DK_SAMPLE_QUEUED 1
 #define DK_SAMPLE_LOADING 2
 #define DK_SAMPLE_READY 3
-#define DK_SAMPLE_UNAVAILABLE 4 /**< the active backing has fewer entries */
+#define DK_SAMPLE_UNAVAILABLE 4 /**< the device has fewer entries than this index */
 /** The sample errors are the runtime status codes of <dk/core/status.h>. */
 #define DK_SAMPLE_E_NOT_FOUND DK_E_NOT_FOUND
 #define DK_SAMPLE_E_READ DK_E_READ
@@ -56,8 +57,7 @@
     DK_E_SEL_PATH /**< a bad path, or `dk_sample_pool_path`: the buffer is too small */
 #define DK_SAMPLE_E_CONTRACT DK_E_CONTRACT
 
-#define DK_SAMPLE_E_LOST                                                                           \
-    DK_E_LOST /**< the backing was lost (DT2 stock reset) and the reload failed */
+#define DK_SAMPLE_E_LOST DK_E_LOST       /**< the sample memory was reset and the reload failed */
 #define DK_SAMPLE_E_POOL DK_E_POOL       /**< the pool is full */
 #define DK_SAMPLE_E_CHANGED DK_E_CHANGED /**< the file differs from the selection snapshot */
 
@@ -75,9 +75,10 @@ typedef struct dk_sample_pool_entry {
     uint32_t rate;     /**< Hz */
     uint32_t channels; /**< 1 or 2 */
     uint32_t fmt;      /**< DK_SAMPLE_POOL_FMT_PCM16 */
-    uint32_t base_l;   /**< the DSP normal-word address of the left channel */
     uint32_t
-        base_r; /**< the DSP address of the right channel; equal to `base_l` for a mono sample */
+        base_l; /**< the address of the left channel: a DSP normal-word address on a SHARC+ device, a byte address in a peer voice */
+    uint32_t
+        base_r; /**< the address of the right channel, as `base_l`; equal to `base_l` for a mono sample */
 } dk_sample_pool_entry;
 _Static_assert(sizeof(dk_sample_pool_entry) == DK_SAMPLE_POOL_ENTRY_WORDS * 4u,
                "dk_sample_pool_entry layout");
@@ -117,9 +118,10 @@ _Static_assert(sizeof(dk_sample_info) == 16, "dk_sample_info layout");
  * A ready sample can have no overview.
  *
  * `dk_sample_pool_peaks_window` writes `columns` pairs for the frames `first` to `first + frames - 1`. The runtime computes them in the background.
- * It returns `columns` when the buffer has them, 0 while it works (call again from your draw function with the same arguments), or a negative error.
+ * It returns `columns` when the buffer has them, 0 while it works, or a negative error. After 0, call again from your draw function with the same arguments.
  * `columns` is 1 to `DK_SAMPLE_WINDOW_MAX`, the buffer holds `columns * 4` bytes on a 2-byte boundary, and `frames` is at least 1.
- * A module has one window: a call with other arguments replaces it. Call both functions from the UI task.
+ * All modules share one window: a call with other arguments, also from another module, replaces it. The frames must be inside the sample, else `DK_E_RANGE`.
+ * Call both functions from the UI task.
  */
 typedef struct dk_sample_peak {
     int16_t min; /**< the lowest sample of the bin or column */

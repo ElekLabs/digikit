@@ -2,7 +2,7 @@
  * @file dk/ui/widgets/range_markers.h
  * The range markers are the START and END lines of a part of a sample, over its waveform.
  *
- * Use them on a screen that edits a part of a sample; `dk_waveform_draw` also draws them. Give `dk_range_markers_draw` the box of the plot, the visible frames and the two frames. A marker outside the window shows as an arrow at that side. A line at the bottom joins the two markers.
+ * Use them on a screen that edits a part of a sample; `dk_waveform_draw` also draws them. Give `dk_range_markers_draw` the box of the plot, the visible frames and the two frames. A marker outside the window shows as an arrow at that side. A line at the bottom joins the two markers when END is not before START.
  *
  * Limits: the window must have at least 2 columns, and the box must be at least 8 rows high.
  */

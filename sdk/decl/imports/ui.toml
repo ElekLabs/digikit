@@ -19,7 +19,7 @@ context = "ui"
 sig = "i32 (dk_ui *ui, const char *title, const char *text, ui_confirm_fn done, void *arg)"
 doc = "Shows a YES or NO dialog. `done(arg, yes)` runs after it closes. While another dialog is open, the question does not show: `done(arg, 0)` runs on the next UI pass, so your module gets the answer \"no\"."
 params = { ui = "the screen handle, from `dk_ui_open`", title = "the title, cut to 80 characters", text = "the question, cut to 80 characters", done = "gets `yes` 1 for YES and 0 for NO; not called when your module is unloaded first", arg = "given to `done`" }
-returns = "0 when the dialog shows, or when the answer \"no\" is waiting; DK_E_BUSY when another dialog is open and `done` is NULL or the answer cannot wait; DK_E_NOMEM when memory is full or the dialog cannot show"
+returns = "0 when the dialog shows, or when the answer \"no\" waits. DK_E_BUSY when another dialog is open and no answer can wait, or `done` is NULL. DK_E_NOMEM when memory is full or the dialog cannot show"
 requires = "core/ui"
 absent = "-1"
 
@@ -81,7 +81,7 @@ context = "init"
 sig = "i32 (dk_ui *ui, const char *text, ui_settings_open_fn open, void *arg)"
 doc = "Adds a row at the end of the SETTINGS list. `open(arg)` runs in the UI task when the user presses YES on it. The row goes away when your module is unloaded. Call it in `init`."
 params = { ui = "the screen handle, from `dk_ui_open`", text = "the text of the row, cut to 23 characters", open = "the function", arg = "given to `open`" }
-returns = "0, or a negative error: DK_E_CONTEXT (not in `init`), DK_E_CONTRACT (`text` or `open` is NULL, or the handle is not from your module) or DK_E_NOMEM (all 4 rows are in use)"
+returns = "0, or a negative error. DK_E_CONTEXT: not in `init`. DK_E_CONTRACT: `text` or `open` is NULL, or the handle is not from your module. DK_E_NOMEM: all 4 rows are in use."
 requires = "core/ui"
 absent = "-1"
 
@@ -177,7 +177,7 @@ context = "ui"
 sig = "i32 (dk_ui_menu *m)"
 doc = "Fills a menu and shows it on top of the screen."
 params = { m = "the menu, from `dk_ui_menu_new`" }
-returns = "0 when the menu is open, also when it was open already; -1 when `m` is NULL, a side panel or closed by an unload, or it cannot show"
+returns = "0 when the menu is open, also when it was open already. -1 when `m` is NULL, a side panel or closed by an unload, or it cannot show"
 requires = "core/ui"
 absent = "missing"
 
@@ -266,7 +266,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m, const char *text, i32 *value, ui_action_fn changed, void *arg)"
 doc = "Adds an ON/OFF row."
-params = { m = "the menu that your fill function adds rows to", text = "the text of the row, cut to 23 characters", value = "the flag that the row shows and changes: 0 is OFF, another value is ON. A change writes 0 or 1. Keep it in static memory", changed = "called as `changed(arg, value)` after a change, or NULL", arg = "given to `changed`" }
+params = { m = "the menu that your fill function adds rows to", text = "the text of the row, cut to 23 characters. In a list (DK_UI_LIST or DK_UI_WIDE) it is cut to 16 characters when OFF and 17 when ON", value = "the flag that the row shows and changes: 0 is OFF, another value is ON. A change writes 0 or 1. Keep it in static memory", changed = "called as `changed(arg, value)` after a change, or NULL", arg = "given to `changed`" }
 requires = "core/ui"
 absent = "void"
 
@@ -277,7 +277,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m, const char *text, i32 *value, i32 min, i32 max, ui_action_fn changed, void *arg)"
 doc = "Adds a number row that the encoder changes."
-params = { m = "the menu that your fill function adds rows to", text = "the text of the row, cut to 23 characters", value = "the number that the row shows and changes; keep it in static memory", min = "the lowest value", max = "the highest value", changed = "called as `changed(arg, value)` after a turn that changed the value, or NULL", arg = "given to `changed`" }
+params = { m = "the menu that your fill function adds rows to", text = "the text of the row, cut to 23 characters (16 in a list). A list row shows values from -99 to 999 only", value = "the number that the row shows and changes; keep it in static memory", min = "the lowest value", max = "the highest value", changed = "called as `changed(arg, value)` after a turn that changed the value, or NULL", arg = "given to `changed`" }
 requires = "core/ui"
 absent = "void"
 

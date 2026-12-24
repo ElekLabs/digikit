@@ -18,7 +18,7 @@ context = "ui"
 sig = "i32 (dk_input *inp, u32 code, u32 down)"
 doc = "Presses or releases a key of the device."
 params = { inp = "the handle, from `dk_input_open`", code = "the key code of the device", down = "1 presses, 0 releases" }
-returns = "0, or a negative error"
+returns = "0, or -1 (not a key of the device), -2 (the event queue is full: call again later) or -3 (no support for this device). These are not DK_E_* codes"
 requires = "core/input"
 absent = "missing"
 
@@ -29,8 +29,8 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_input *inp, u32 encoder, i32 delta)"
 doc = "Turns an encoder of the device."
-params = { inp = "the handle, from `dk_input_open`", encoder = "the encoder number of the device", delta = "the number of steps, with its sign" }
-returns = "0, or a negative error"
+params = { inp = "the handle, from `dk_input_open`", encoder = "the encoder number of the device, from 1", delta = "the number of steps, with its sign. The firmware cuts more than 30 in one of its ticks, so send a large turn in parts" }
+returns = "0, or -1 (not an encoder of the device), -2 (the event queue is full: call again later) or -3 (no support for this device). These are not DK_E_* codes"
 requires = "core/input"
 absent = "missing"
 

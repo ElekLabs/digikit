@@ -6,7 +6,7 @@
 #ifndef DK_GEN_LOG_KINDS_H
 #define DK_GEN_LOG_KINDS_H
 
-/** flags bit 4 of dk_log_event: the event is kept in the small ring (the log's `f_keep`). */
+/** A flag of `dk_log_event`: the log keeps the event also when debug is off. */
 #define DK_LOG_F_KEEP 16
 
 enum {

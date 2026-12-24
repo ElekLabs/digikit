@@ -22,7 +22,7 @@
 #define DK_ROW_SLOT 6
 /** Parameter role: an ordinary knob. This is the default. */
 #define DK_ROLE_NONE 0
-/** Parameter role: the pitch offset of the machine in semitones, around 64. A device with a TUNE knob on its machine page shows the parameter on that knob. The voice gets 3/8 of a semitone for each unit, with 64 as no offset. A page gets the display step of the parameter in `word_steps`: 8 on the TUNE knob and 3 on its own knob, in eighths of a semitone. Other devices show an ordinary knob. */
+/** Parameter role: the pitch offset of the machine, around 64. A device with a TUNE knob on its machine page shows the parameter on that knob. There the voice reads the default value, and the TUNE value is part of the note: set the default to 64. On other devices the parameter has its own knob, and the voice gets 3/8 of a semitone for each unit. In `word_steps` a page gets 8 for the TUNE knob and 3 for its own knob, in eighths of a semitone. */
 #define DK_ROLE_TUNE 1
 /** A knob that shows 0 to 127. This is the default. */
 #define DK_PERCENT 1

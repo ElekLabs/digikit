@@ -20,7 +20,7 @@ context = "ui"
 sig = "i32 (dk_sample_pool *p, const char *path)"
 doc = "Adds a sample file to the pool. It copies the path and does not wait for the card. See <dk/sample/pool.h>."
 params = { p = "the pool, from `dk_sample_pool_open`", path = "the path of the file in the samples folder" }
-returns = "the entry, 0 to 15: the first free one, or the one that has this path already. Or a negative error: DK_E_POOL (all 16 are in use) or DK_E_SEL_PATH (empty or too long path)"
+returns = "the entry, 0 to 15: the first free one, or the one that has this path already. Or a negative error: DK_E_POOL (all 16 are in use), DK_E_SEL_PATH (empty or too long path) or DK_E_CONTRACT (no sample memory)"
 
 [[import]]
 name = "dk_sample_pool_clear"
@@ -44,7 +44,7 @@ context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index)"
 doc = "Returns the state of an entry. An error stays until you add the sample again or clear the entry."
 params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15" }
-returns = "DK_SAMPLE_UNUSED, DK_SAMPLE_QUEUED, DK_SAMPLE_LOADING, DK_SAMPLE_READY, or a negative error"
+returns = "DK_SAMPLE_UNUSED, DK_SAMPLE_QUEUED, DK_SAMPLE_LOADING, DK_SAMPLE_READY, DK_SAMPLE_UNAVAILABLE, or a negative error"
 
 [[import]]
 name = "dk_sample_pool_info"
@@ -78,9 +78,9 @@ wrapper = "glue"
 since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, const char *path)"
-doc = "Loads a sample file into one entry, in place of the sample there. The other entries do not move."
+doc = "Loads a sample file into one entry, in place of the sample there. The other entries do not move. It copies the path and does not wait for the card: read the result with `dk_sample_pool_status`."
 params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", path = "the path of the file" }
-returns = "0, or a negative error"
+returns = "0, or a negative error: DK_E_POOL (the device does not have the entry) among others"
 
 [[import]]
 name = "dk_sample_pool_free"
@@ -103,7 +103,7 @@ since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, u32 token, void *out, u32 capacity)"
 doc = "Copies the overview of a sample that is ready: the lowest and highest 16-bit value of each part."
-params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", token = "the token from `dk_sample_pool_info`", out = "receives the pairs; not changed on an error", capacity = "the size of `out` in bytes" }
+params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", token = "the token from `dk_sample_pool_info`", out = "receives the pairs, on a 2-byte boundary; not changed on an error", capacity = "the size of `out` in bytes: give 2048" }
 returns = "the number of pairs, 1 to 512, or a negative error"
 
 [[import]]
@@ -115,6 +115,6 @@ since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, u32 token, u32 first, u32 frames, u32 columns, void *out, u32 capacity)"
 doc = "Gives the lowest and highest value of `columns` equal parts of a range of a sample. The runtime computes them in the background: call it from your draw function until they are ready."
-params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", token = "the token from `dk_sample_pool_info`", first = "the first frame of the range", frames = "the number of frames", columns = "the number of parts", out = "receives the pairs", capacity = "the size of `out` in bytes" }
+params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", token = "the token from `dk_sample_pool_info`", first = "the first frame of the range", frames = "the number of frames; the range must be inside the sample", columns = "the number of parts, 1 to 128", out = "receives the pairs, on a 2-byte boundary", capacity = "the size of `out` in bytes, at least `columns` * 4" }
 returns = "`columns` when ready, 0 while they are computed, or a negative error"
 

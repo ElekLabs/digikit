@@ -26,9 +26,9 @@
 #define DK_INPUT_FLAG_LONG_HOLD 64u
 /** The `control` of a turn of the level encoder. The encoders A to H are 0 to 7. */
 #define DK_INPUT_ENCODER_LEVEL 8u
-/** The press bit of the key flags inside core/ui. A module gets DK_INPUT_FLAG_DOWN. */
+/** Do not use. The system uses this bit for itself. A module gets DK_INPUT_FLAG_DOWN. */
 #define DK_UI_KEY_DOWN 1u
-/** A bit inside core/ui: a release that the system made because the screen closed. A module gets this release without flags. */
+/** Do not use. The system uses this bit for itself. */
 #define DK_UI_KEY_SYNTHETIC 0x80000000u
 /** Flag of `dk_ui_view_desc.flags`: the view is drawn over the firmware screen, and each key goes to the screen below. */
 #define DK_UI_VIEW_OVERLAY 1u

@@ -19,7 +19,7 @@
    Sources publish through <dk/host/playhead.h>. */
 
 #define DK_PLAYHEAD_NO_SOURCE (-1) /**< this device cannot give a position */
-#define DK_PLAYHEAD_BAD_TRACK (-2) /**< the track is above 15 */
+#define DK_PLAYHEAD_BAD_TRACK (-2) /**< not used: a track above 15 gives DK_PLAYHEAD_NOT_SELECTED */
 #define DK_PLAYHEAD_NOT_SELECTED                                                                   \
     (-3) /**< the position is not published for this track: the page has no DK_PAGE_PLAYHEAD or is not on the screen */
 #define DK_PLAYHEAD_RANGE                                                                          \

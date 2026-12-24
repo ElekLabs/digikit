@@ -8,7 +8,7 @@ context = "init"
 sig = "i32 (dk_module_ctx *ctx, dk_sequencer **out)"
 doc = "Gives the sequencer handle of your module. Call it in `init`. Each call gives the same handle. The claims of your module end when it is unloaded."
 params = { ctx = "the context of your module", out = "receives the handle; not changed on an error" }
-returns = "0, or a negative error: DK_E_CONTEXT (`ctx` is not the module that runs now), DK_E_CONTRACT (`out` is NULL), DK_E_DECL_FULL (too many modules have a handle) or DK_E_BUSY (the service is busy or not running: call again)"
+returns = "0, or a negative error. DK_E_CONTEXT: `ctx` is not the module that runs now. DK_E_CONTRACT: `out` is NULL. DK_E_DECL_FULL: too many modules have a handle. DK_E_BUSY: the service is busy or not running. Call again."
 
 [[import]]
 name = "dk_sequencer_skip_tracks"
@@ -20,7 +20,7 @@ context = "ui"
 sig = "i32 (dk_sequencer *seq, u32 mask)"
 doc = "Sets the voice tracks that do not play their trigs, from the next step. The mask replaces the mask that your module set before. A track plays only when no module skips it."
 params = { seq = "the handle, from `dk_sequencer_open`", mask = "bit `t` is voice track `t`; 0 skips no track. An FX track cannot be skipped" }
-returns = "0, or a negative error: DK_E_RANGE (a bit above the last voice track), DK_E_CONTEXT (`seq` belongs to another module), DK_E_CONTRACT (`seq` is not a handle of `dk_sequencer_open`) or DK_E_BUSY (the service is busy or not running: call again)"
+returns = "0, or a negative error. DK_E_RANGE: a bit above the last voice track. DK_E_CONTEXT: `seq` belongs to another module. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`. DK_E_BUSY: the service is busy or not running. Call again."
 
 [[import]]
 name = "dk_sequencer_on_pass"
@@ -30,9 +30,9 @@ wrapper = "builder"
 since = "0.16.1"
 context = "init"
 sig = "i32 (dk_sequencer *seq, sequencer_pass_fn fn, void *arg)"
-doc = "Calls your function when a track that your module claimed starts a new pass. It runs in the UI task, one time when the track is first seen and then each time it wraps, at most one time in each UI pass. A second call replaces the function. Call it in `init`."
+doc = "Calls your function when a track that your module claimed starts a new pass. It runs in the UI task when the track is first seen, and then each time it wraps. It runs at most one time in each UI pass. A second call replaces the function. Call it in `init`."
 params = { seq = "the handle, from `dk_sequencer_open`", fn = "called as `fn(arg, event)`; `event` is `pass << 4 | track`, with the pass count of the track", arg = "given to `fn`" }
-returns = "0, or a negative error: DK_E_FORMAT (`fn` is NULL), DK_E_DECL_FULL (too many modules have a pass function), DK_E_CONTEXT (`seq` belongs to another module), DK_E_CONTRACT (`seq` is not a handle of `dk_sequencer_open`) or DK_E_BUSY (the service is busy or not running: call again)"
+returns = "0, or a negative error. DK_E_FORMAT: `fn` is NULL. DK_E_DECL_FULL: too many modules have a pass function. DK_E_CONTEXT: `seq` belongs to another module. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`. DK_E_BUSY: the service is busy or not running. Call again."
 
 [[import]]
 name = "dk_sequencer_shape_claim"
@@ -44,7 +44,7 @@ context = "ui"
 sig = "i32 (dk_sequencer *seq, u32 tracks)"
 doc = "Claims voice tracks, so that only your module can set their step masks. The pass function runs for these tracks. A second claim of your own track is allowed. The claim ends with `dk_sequencer_shape_release` or when your module is unloaded."
 params = { seq = "the handle, from `dk_sequencer_open`", tracks = "bit `t` is voice track `t`" }
-returns = "0, or a negative error: DK_E_RANGE (a bit above the last voice track), DK_E_CLAIMED (another module has a track: no track is claimed), DK_E_CONTEXT (`seq` belongs to another module), DK_E_CONTRACT (`seq` is not a handle of `dk_sequencer_open`) or DK_E_BUSY (the service is busy or not running: call again)"
+returns = "0, or a negative error. DK_E_RANGE: a bit above the last voice track. DK_E_CLAIMED: another module has a track. No track is claimed. DK_E_CONTEXT: `seq` belongs to another module. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`. DK_E_BUSY: the service is busy or not running. Call again."
 
 [[import]]
 name = "dk_sequencer_shape_mask"
@@ -54,9 +54,9 @@ wrapper = "builder"
 since = "0.16.1"
 context = "ui"
 sig = "i32 (dk_sequencer *seq, u32 track, u32 pass, const u8 *mask)"
-doc = "Sets the step mask of a track that you claimed, for one pass. In that pass, a trig on a step whose bit is 0 does not play. The pattern does not change. Set the mask of the next pass from the pass function: its number is the pass of the event plus 1. A mask for a pass that has started is too late and is ignored. Pass 0 is the first pass after each PLAY or CONTINUE, and its mask stays until you replace it or release the track. Set it when you claim the track, each time its source changes and again after each start."
+doc = "Sets the step mask of a track that you claimed, from one pass on. From that pass, a trig on a step whose bit is 0 does not play. The mask stays until a later mask replaces it or you release the track. The pattern does not change. Set the mask of the next pass from the pass function: its number is the pass of the event plus 1. A mask for the pass that runs now applies to the steps that are still to come. A mask for an earlier pass is ignored. Pass 0 is the first pass after each PLAY or CONTINUE, and its mask stays until you replace it or release the track. Set it when you claim the track, each time its source changes and again after each start."
 params = { seq = "the handle, from `dk_sequencer_open`", track = "the voice track, from 0", pass = "the number of the pass", mask = "16 bytes: bit `s % 8` of byte `s / 8` is step `s`, 0 to 127" }
-returns = "0, or a negative error: DK_E_RANGE (wrong track), DK_E_CLAIMED (your module did not claim it), DK_E_FORMAT (`mask` is NULL), DK_E_CONTEXT (`seq` belongs to another module), DK_E_CONTRACT (`seq` is not a handle of `dk_sequencer_open`) or DK_E_BUSY (the service is busy or not running: call again)"
+returns = "0, or a negative error. DK_E_RANGE: wrong track. DK_E_CLAIMED: your module did not claim it. DK_E_FORMAT: `mask` is NULL. DK_E_CONTEXT: `seq` belongs to another module. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`. DK_E_BUSY: the service is busy or not running. Call again."
 
 [[import]]
 name = "dk_sequencer_shape_release"
@@ -68,7 +68,7 @@ context = "ui"
 sig = "i32 (dk_sequencer *seq, u32 track)"
 doc = "Releases a track that you claimed. Its mask is cleared at once, so all its trigs play, and another module can claim it. A track that you did not claim does not change."
 params = { seq = "the handle, from `dk_sequencer_open`", track = "the voice track, from 0" }
-returns = "0, or a negative error: DK_E_RANGE (wrong track), DK_E_CONTEXT (`seq` belongs to another module), DK_E_CONTRACT (`seq` is not a handle of `dk_sequencer_open`) or DK_E_BUSY (the service is busy or not running: call again)"
+returns = "0, or a negative error. DK_E_RANGE: wrong track. DK_E_CONTEXT: `seq` belongs to another module. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`. DK_E_BUSY: the service is busy or not running. Call again."
 
 [[import]]
 name = "dk_sequencer_track_owner"
@@ -80,7 +80,7 @@ context = "ui"
 sig = "i32 (dk_sequencer *seq, u32 track, u32 *owner)"
 doc = "Tells which module claimed a track."
 params = { seq = "the handle, from `dk_sequencer_open`", track = "the voice track, from 0", owner = "receives the record number of the module plus 1, or 0 when no module has the track; not changed on an error" }
-returns = "0, or a negative error: DK_E_RANGE (wrong track), DK_E_CONTRACT (`owner` is NULL or wrong handle) or DK_E_BUSY (the service is busy or not running: call again)"
+returns = "0, or a negative error. DK_E_RANGE: wrong track. DK_E_CONTRACT: `owner` is NULL or wrong handle. DK_E_BUSY: the service is busy or not running. Call again."
 
 
 [[import]]
@@ -93,7 +93,7 @@ context = "ui"
 sig = "i32 (dk_sequencer *seq, u32 track, u32 *len)"
 doc = "Gives the number of steps that a track plays before it starts again. It reads the current pattern at each call."
 params = { seq = "the handle, from `dk_sequencer_open`", track = "the voice track, from 0", len = "receives the length, 1 to 128; not changed on an error" }
-returns = "0, or a negative error: DK_E_RANGE (wrong track, or the pattern is changing: ask again), DK_E_BUSY (the service is busy, or no pattern: call again), DK_E_NOT_FOUND (not supported on this firmware) or DK_E_CONTRACT (`len` is NULL or wrong handle)"
+returns = "0, or a negative error. DK_E_RANGE: wrong track, or the pattern is changing. Ask again. DK_E_BUSY: the service is busy, or no pattern. Call again. DK_E_NOT_FOUND: not supported on this firmware. DK_E_CONTRACT: `len` is NULL or wrong handle."
 
 [[import]]
 name = "dk_sequencer_page"
@@ -105,7 +105,7 @@ context = "ui"
 sig = "i32 (dk_sequencer *seq)"
 doc = "Tells which page of 16 steps the trig keys show: steps 16 * page to 16 * page + 15 of the selected track. PAGE and the arrow keys move it in grid recording. It is one value for all tracks, saved with the project. It does not follow the playhead, and it can be after the end of a track that was made shorter."
 params = { seq = "the handle, from `dk_sequencer_open`" }
-returns = "the page, from 0, or a negative error: DK_E_BUSY (no project yet, or the service is busy), DK_E_NOT_FOUND (not supported on this firmware) or DK_E_CONTRACT (`seq` is not a handle of `dk_sequencer_open`)"
+returns = "the page, from 0, or a negative error. DK_E_BUSY: no project yet, or the service is busy. DK_E_NOT_FOUND: not supported on this firmware. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`."
 
 [[import]]
 name = "dk_sequencer_position"
@@ -117,7 +117,7 @@ context = "ui"
 sig = "i32 (dk_sequencer *seq, u32 track, u32 *step)"
 doc = "Gives the step that a track plays now. While the transport is paused, it is the step where the track stands."
 params = { seq = "the handle, from `dk_sequencer_open`", track = "the voice track, from 0", step = "receives the step, from 0 to the length of the track - 1, as the mask of `dk_sequencer_shape_mask` counts; not changed on an error" }
-returns = "0, or a negative error: DK_E_STATE (the transport is stopped), DK_E_RANGE (wrong track, or the pattern is changing), DK_E_BUSY (the service is busy, or no pattern), DK_E_NOT_FOUND (not supported on this firmware) or DK_E_CONTRACT (`step` is NULL or wrong handle)"
+returns = "0, or a negative error. DK_E_STATE: the transport is stopped. DK_E_RANGE: wrong track, or the pattern is changing. DK_E_BUSY: the service is busy, or no pattern. DK_E_NOT_FOUND: not supported on this firmware. DK_E_CONTRACT: `step` is NULL or wrong handle."
 
 [[import]]
 name = "dk_sequencer_trigs"
@@ -127,9 +127,9 @@ wrapper = "builder"
 since = "0.16.4"
 context = "any"
 sig = "i32 (dk_sequencer *seq, u32 track, dk_trig_state *out)"
-doc = "Reads which steps of a track have a trig, and which of those trigs are muted, in the pattern that the track plays. A muted trig keeps its notes and locks but does not sound. Each module can read each track."
+doc = "Reads which steps of a track have a trig, and which of those trigs are muted, in the pattern that the track plays. A muted trig keeps its notes and locks but does not sound. Each module can read each track. Steps after the length of the track read as 0."
 params = { seq = "the handle, from `dk_sequencer_open`", track = "the voice track, from 0", out = "receives the two step masks; not changed on an error. See <dk/platform/trig_edit.h>" }
-returns = "0, or a negative error: DK_E_RANGE (wrong track), DK_E_BUSY (the service is busy, or no pattern: call again), DK_E_NOT_FOUND (not supported on this firmware) or DK_E_CONTRACT (`out` is NULL or wrong handle)"
+returns = "0, or a negative error. DK_E_RANGE: wrong track. DK_E_BUSY: the service is busy, or no pattern. Call again. DK_E_NOT_FOUND: not supported on this firmware. DK_E_CONTRACT: `out` is NULL or wrong handle."
 
 [[import]]
 name = "dk_sequencer_edit_trigs"
@@ -141,7 +141,7 @@ context = "ui"
 sig = "i32 (dk_sequencer *seq, u32 track, const dk_trig_edit *edit)"
 doc = "Changes the trigs of a track that you claimed, in the pattern that it plays. SET adds a trig with the defaults of the track. On a muted trig it unmutes it and keeps its notes and locks; on another trig it does nothing. CLEAR removes the trig with its notes and locks. MUTE keeps the trig but makes it silent. All steps go to the pattern that played when the call began. The same call again changes nothing. It takes about 1 to 4 ms in the UI task for each step that changes. Call it only for an action of the user, for one track at a time, never from a timer or on each pass. There is no undo, and the project counts as changed. Call it only from a UI callback: the runtime cannot check the task. See <dk/platform/trig_edit.h>."
 params = { seq = "the handle, from `dk_sequencer_open`", track = "the voice track, from 0", edit = "the three step masks" }
-returns = "0, or a negative error that changes nothing: DK_E_RANGE (wrong track, or a step after the length of the track or of the pattern), DK_E_FORMAT (`edit` is NULL, or a step is in two masks), DK_E_CLAIMED (your module did not claim the track), DK_E_CONTEXT (`seq` belongs to another module), DK_E_CONTRACT (`seq` is not a handle of `dk_sequencer_open`), DK_E_NOT_FOUND (not supported on this firmware) or DK_E_BUSY (the service is busy, no pattern, or the track plays a pattern that cannot be edited now, for example before a queued pattern change: call again)"
+returns = "0, or a negative error that changes nothing. DK_E_RANGE: wrong track, or a step after the length of the track or of the pattern. DK_E_FORMAT: `edit` is NULL, or a step is in two masks. DK_E_CLAIMED: your module did not claim the track. DK_E_CONTEXT: `seq` belongs to another module. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`. DK_E_NOT_FOUND: not supported on this firmware. DK_E_BUSY: the service is busy, no pattern, or the track plays a pattern that cannot be edited now, for example before a queued pattern change. Call again."
 
 [[import]]
 name = "dk_sequencer_freeze_rests"
@@ -151,6 +151,6 @@ wrapper = "builder"
 since = "0.16.5"
 context = "ui"
 sig = "i32 (dk_sequencer *seq, u32 track)"
-doc = "Mutes the trigs that the step mask of a track does not play, and leaves the other trigs. The mask is the one of the current pass, or the mask of pass 0 while the transport is stopped. The muted trigs keep their notes and locks. The same call again changes nothing. The call does not release the track. It takes about 1 to 4 ms in the UI task for each step that changes. Call it only for an action of the user, for one track at a time, never from a timer or on each pass. There is no undo, and the project counts as changed."
+doc = "Mutes the trigs that the step mask of a track does not play, and leaves the other trigs. The mask is the one of the current pass, or the mask of pass 0 while the transport is stopped. The muted trigs keep their notes and locks. The same call again changes nothing. Steps after the length that the firmware can edit are left as they are. The call does not release the track. It takes about 1 to 4 ms in the UI task for each step that changes. Call it only for an action of the user, for one track at a time, never from a timer or on each pass. There is no undo, and the project counts as changed."
 params = { seq = "the handle, from `dk_sequencer_open`", track = "a voice track that you claimed" }
-returns = "0, or a negative error that changes nothing: DK_E_RANGE (wrong track, or a step after the length that the firmware can edit), DK_E_CLAIMED (your module did not claim the track), DK_E_STATE (there is no mask for this pass), DK_E_CONTEXT (`seq` belongs to another module), DK_E_CONTRACT (`seq` is not a handle of `dk_sequencer_open`), DK_E_NOT_FOUND (not supported on this firmware) or DK_E_BUSY (the service is busy, no pattern, or the pattern cannot be edited now: call again)"
+returns = "0, or a negative error that changes nothing. DK_E_RANGE: wrong track, or the pattern is changing. DK_E_CLAIMED: your module did not claim the track. DK_E_STATE: there is no mask for this pass. DK_E_CONTEXT: `seq` belongs to another module. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`. DK_E_NOT_FOUND: not supported on this firmware. DK_E_BUSY: the service is busy, no pattern, or the pattern cannot be edited now. Call again."

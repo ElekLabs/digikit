@@ -42,7 +42,7 @@ typedef struct dk_check_list_style {
 } dk_check_list_style;
 
 /**
- * Returns a check list style for a list with the row style `row`: the mark at the text column of the row, and the text 5 columns to the right.
+ * Returns a check list style for a list with the row style `row`: the mark is at the text column of the row. The text is 5 columns to the right.
  * @param row the style of the rows; not NULL
  * @return the style
  */

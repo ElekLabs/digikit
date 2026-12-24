@@ -66,16 +66,17 @@ typedef struct dk_trig_state dk_trig_state;
 typedef struct dk_trig_edit dk_trig_edit;
 
 /* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */
-/** Tells the module that a listing request (`dk_files_list`) can be ready. It runs later in the
-    UI task. Read `request` with `dk_files_poll`. One call can report more than one change. */
+/** Tells the module that a listing (`dk_files_list`) can be ready. It runs later in the UI task.
+    `request` is the ticket: read it with `dk_files_poll`. `state` is 1 for an entry, 2 for the
+    end, or a negative error. One call can report more than one change. */
 typedef void dk_files_event_fn(uint32_t client, uint32_t request, int32_t state, void *arg);
 /** A function that the helper task of the runtime runs once (`dk_helper_run`). Use only the
     memory of the module, call no import and do not wait. */
 typedef void dk_helper_fn(void *arg);
 /** A host command handler (`dk_host_register`). It runs in the firmware's MIDI task, so it must
     be short and must not wait. `body` is the request body of `len` bytes, at most 160. It writes
-    the reply body to `out`, at most 879 bytes, and returns the number of reply bytes (status ok)
-    or a negative status, which the reply carries with no body. */
+    the reply body to `out`, at most 879 bytes. It returns the number of reply bytes (status ok)
+    or a negative status. The reply carries that status with no body. */
 typedef int32_t dk_host_cmd_fn(uint32_t cmd, uint32_t seq, const void *body, uint32_t len, void *out);
 /** The end of a boot animation. It runs once in the UI task, at the first UI pass. */
 typedef void dk_intro_done_fn(void *arg);
@@ -86,10 +87,10 @@ typedef const uint8_t *dk_intro_frame_fn(uint32_t tick, void *arg);
 /** The end of an I/O job. It runs once in the UI task. `status` is the result of the last step,
     or DK_IO_E_CANCELLED. */
 typedef void dk_io_done_fn(void *arg, int32_t status);
-/** One step of an I/O job (`dk_io_post`). It runs in the I/O task of the runtime, so it can wait
-    and can call the file write functions of <dk/platform/files.h> (`dk_files_create` and the
-    others). Return DK_IO_MORE (1) to run again, DK_IO_WAIT (2) to sleep until `dk_io_wake`, 0
-    when the job is complete, or a negative error. */
+/** One step of an I/O job (`dk_io_post`). It runs in the I/O task of the runtime, so it can
+    wait. It can call the file write functions of <dk/platform/files.h> (`dk_files_create` and
+    the others). Return DK_IO_MORE (1) to run again, DK_IO_WAIT (2) to sleep until `dk_io_wake`,
+    0 when the job is complete, or a negative error. */
 typedef int32_t dk_io_step_fn(void *arg);
 /** The end of a background job. It runs once in the UI task. `status` is the result of the last
     step, or DK_JOB_E_CANCELLED. */
@@ -109,10 +110,11 @@ typedef void dk_page_input_fn(void *arg, const dk_input_event *event, const dk_p
     turn, on the page of the machine. It runs in the UI task. `arg` is the pointer that the
     module gave and `track` is the track of the page. */
 typedef void dk_param_click_fn(void *arg, uint32_t track);
-/** The pass callback of the module (`dk_sequencer_on_pass`). It runs in the UI task when the
-    runtime first sees a track that the module claimed (`dk_sequencer_shape_claim`), and each
-    time the pass counter of the track changes. It runs at most once for a track in each UI pass.
-    `event` is `pass << 4 | track`: the track is below 16 and `pass` is the pass counter now. */
+/** The pass callback of the module (`dk_sequencer_on_pass`). It runs in the UI task for each
+    track that the module claimed (`dk_sequencer_shape_claim`). It runs when the runtime first
+    sees the track, and each time its pass counter changes. It runs at most once for a track in
+    each UI pass. `event` is `pass << 4 | track`: the track is below 16 and `pass` is the pass
+    counter now. */
 typedef void dk_sequencer_pass_fn(void *arg, uint32_t event);
 /** The action or change of a menu row (`dk_ui_menu_add_action`, `dk_ui_menu_add_toggle`,
     `dk_ui_menu_add_value`). It runs in the UI task. `arg` is the pointer of the row. `value` is
@@ -133,8 +135,8 @@ typedef void dk_ui_settings_open_fn(void *arg);
 typedef void dk_ui_tick_fn(void *arg);
 /** The input of a module screen (`input` of a `dk_ui_view_desc`). It runs in the UI task with a
     key or an encoder turn of a full-screen view. An overlay gets no events. Return 1 when the
-    screen used the key, or 0 when it did not. For a key that the screen did not use, NO and the
-    page keys close the screen, some other keys stop, and the others go to the screen below
+    screen used the key, or 0 when it did not. A key that the screen did not use can go on. NO
+    and the page keys close the screen, and some other keys stop. The rest go to the screen below
     (<dk/platform/ui.h>). A full-screen view takes every encoder turn. */
 typedef int32_t dk_ui_view_input_fn(void *arg, const dk_input_event *event);
 

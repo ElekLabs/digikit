@@ -47,7 +47,7 @@ static inline dk_selection_block_style dk_selection_block_style_scrolling(void)
     return s;
 }
 
-/** Internal: returns the box of the name in the block. */
+/** Used by `dk_selection_block_draw`. Returns the box of the name in the block. */
 static inline dk_sub_canvas dk_selection_block_name_box(const dk_canvas *c,
                                                         const dk_selection_block_style *style)
 {

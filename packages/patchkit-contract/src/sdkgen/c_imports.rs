@@ -95,7 +95,7 @@ fn service_h(svc: &str, imps: &[(&Import, Option<Sig>)]) -> Option<String> {
     Some(header(
         &include_path(svc),
         &format!(
-            "These are the functions of the {svc} service. Each function says where you can call it and which version added it."
+            "These are the functions of the {svc} service. Each function says where you can call it and which version added it. Context \"init\": only in `init`. \"ui\": the UI task. \"io-step\": only in an I/O step. \"any\": any task, but not an interrupt. \"isr\": also an interrupt."
         ),
         &guard(svc),
         &s,

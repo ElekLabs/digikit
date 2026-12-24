@@ -2,7 +2,7 @@
  * @file dk/ui/widgets/indicator.h
  * An indicator shows a status as a glyph: busy, load, progress, health or an LED.
  *
- * Use it to show the state of an operation. Give `dk_indicator_draw` the box, the status glyph and the value. For a busy glyph, you advance the value to make it turn.
+ * Use it to show the state of an operation. Give `dk_indicator_draw` the box, the status glyph and the value. For a busy glyph, advance the value from 0 to `max`, then start again at 0.
  */
 #ifndef DK_UI_WIDGETS_INDICATOR_H
 #define DK_UI_WIDGETS_INDICATOR_H

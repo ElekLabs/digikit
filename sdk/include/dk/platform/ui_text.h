@@ -3,7 +3,7 @@
  *
  * These functions measure and pad the text of a list in pixels.
  *
- * Use them to line up columns in a list. The list font has a different width for each character: a letter or digit takes 4 pixels, a space 3, "." 2 and "~" 5.
+ * Use them to line up columns in a list. The list font has a different width for each character: most letters and all digits take 4 pixels. "f", "j" and "t" take 3. "i", "l" and "." take 2. A space takes 3 and "~" takes 5.
  * A character outside 0x20 to 0x7e draws nothing and takes 4 pixels. DK_UI_PAD is such a character. */
 #ifndef DK_UI_TEXT_H
 #define DK_UI_TEXT_H

@@ -19,7 +19,7 @@ since = "0.13.6"
 context = "ui"
 sig = "u32 ()"
 doc = "Gives the state of the project service."
-returns = "bits. Bit 0: the file of the current project is loaded. Bit 1: there are changes that the next successful save of the project writes. Bit 2: a write waits because the store was busy for 30 s. Bit 3: a file of the slot was not used, because its stamp, device, version or checksum does not match"
+returns = "bits. Bit 0: the file of the current project is loaded. Bit 1: there are changes that the next successful save of the project writes. Bit 2: the service gave up a write because the store was busy for 30 s; the next save writes it. Bit 3: a file of the slot was not used, because its stamp, device, version or checksum does not match"
 
 [[import]]
 name = "dk_project_list"
@@ -53,7 +53,7 @@ wrapper = "glue"
 since = "0.13.7"
 context = "ui"
 sig = "i32 (u32 slot, u32 start, void *out, u32 max)"
-doc = "Gives all the modules of a project, one page at a time. The summary holds only the first 8, and `module_total` of the summary gives the number. The order is the same. For a project that is not current, the runtime first reads its file, and one read keeps at most 4 modules."
+doc = "Gives all the modules of a project, one page at a time. The summary holds only the first 8, and `module_total` of the summary gives the number. The order is the same. One call gives at most 16 entries. For a project that is not current, the runtime first reads its file, and one read keeps at most 4 modules."
 params = { slot = "the project slot", start = "the first module, from 0; then `start` plus the number written, until the result is 0", out = "receives an array of `dk_project_module` (<dk/platform/project.h>)", max = "the number of entries in `out`" }
 returns = "the number written (0 after the last), DK_E_AGAIN (call again), DK_E_NOT_FOUND or DK_E_RANGE (`out` is NULL or `max` is 0)"
 
@@ -65,9 +65,9 @@ wrapper = "glue"
 since = "0.13.6"
 context = "ui"
 sig = "i32 (u32 slot, const u8 *module_id, u32 id_len, u32 version, u32 cursor, void *out, u32 max, u32 *next)"
-doc = "Gives the saved settings of one module in a project, one page at a time. For a project that is not current, the runtime first reads its file, and one read keeps at most 4 entries."
+doc = "Gives the saved settings of one module in a project, one page at a time. One call gives at most 16 entries. For a project that is not current, the runtime first reads its file, and one read keeps at most 4 entries."
 params = { slot = "the project slot", module_id = "the module, `<author>/<name>`", id_len = "the length of `module_id`, 1 to 31", version = "the write counter of the project, from `dk_project_get`", cursor = "0 for the first page, then the value of `next`", out = "receives an array of `dk_project_setting` (<dk/platform/project.h>)", max = "the number of entries in `out`", next = "receives the cursor of the next page, 0 after the last; can be NULL" }
-returns = "the number written, or a negative error: DK_E_CHANGED (the project changed: read the summary again), DK_E_AGAIN (call again), DK_E_NOT_FOUND (no file, no project or no such module) or DK_E_RANGE (a NULL pointer, `max` 0 or a wrong `id_len`)"
+returns = "the number written, or a negative error. DK_E_CHANGED: the project changed. Read the summary again. DK_E_AGAIN. Call again. DK_E_NOT_FOUND: no file, no project or no such module. DK_E_RANGE: a NULL pointer, `max` 0 or a wrong `id_len`."
 
 [[import]]
 name = "dk_project_read"
@@ -77,7 +77,7 @@ wrapper = "glue"
 since = "0.13.6"
 context = "ui"
 sig = "i32 (u32 slot, u32 version, u32 offset, u8 *out, u32 max, u32 *total)"
-doc = "Reads the bytes of the `.dkp` file of a project. It reads the file on the card, also for the current project, so it does not have the changes that are not saved. The runtime first reads the file: call again while the result is DK_E_AGAIN. One read keeps at most 4096 bytes, so a call can give less than `max`."
+doc = "Reads the bytes of the `.dkp` file of a project. It reads the file on the card, also for the current project, so it does not have the changes that are not saved. The runtime first reads the file: call again while the result is DK_E_AGAIN. One call gives at most 768 bytes, so a call can give less than `max`."
 params = { slot = "the project slot", version = "the write counter of the project, from `dk_project_get`", offset = "the first byte", out = "receives the bytes", max = "the size of `out`", total = "receives the length of the whole file; can be NULL" }
-returns = "the number of bytes written (0 at the end), or a negative error: DK_E_CHANGED (the project changed: read the summary again), DK_E_AGAIN, DK_E_NOT_FOUND or DK_E_RANGE (`out` is NULL or `max` is 0)"
+returns = "the number of bytes written (0 at the end), or a negative error. DK_E_CHANGED: the project changed. Read the summary again. Also DK_E_AGAIN or DK_E_NOT_FOUND. DK_E_RANGE: `out` is NULL or `max` is 0."
 

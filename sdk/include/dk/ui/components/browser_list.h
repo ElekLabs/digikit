@@ -2,7 +2,7 @@
  * @file dk/ui/components/browser_list.h
  * The browser list shows the item at the cursor in a large block, like the stock preset browser.
  *
- * Use it to let the user select one item from a long list. You give the box, usually the screen below the title bar, and the items: an array, or a function that builds one item at a time.
+ * Use it to let the user select one item from a long list. You give the box, usually the screen below the title bar, and the items. The items are an array, or a function that builds one item at a time.
  * The block does not move. The items before and after the cursor show in one-line rows above and below it. Near the start or the end of the list, rows stay empty.
  *
  * Limits: the list shows at most 16 rows above the block and 16 rows below it. It does not read keys: set `cursor` yourself, or use a focus (`dk_focus_add_list`). It does not draw the title bar.
@@ -27,7 +27,7 @@
     The list does not keep the texts. */
 typedef struct dk_browser_item {
     const char *
-        left; /**< the left text of the top line of the block (the stock browser shows bank and slot); a one-line row shows it before the name; NULL for none */
+        left; /**< the left text of the top line of the block (the stock browser shows bank and slot). A one-line row shows it before the name. NULL for none */
     const char *name; /**< the name */
     const char *
         right; /**< the right text of the top line of the block (the stock browser shows the category); one-line rows do not show it; NULL for none */
@@ -173,7 +173,7 @@ static inline dk_browser_list_style dk_browser_list_style_stock(void)
 }
 
 /**
- * Returns a style for a list with check marks. A one-line row shows the mark, the name and the tag, but not `left`. The name in the block scrolls when it does not fit.
+ * Returns a style for a list with check marks. A one-line row shows the mark, the name and the tag, but not `left`. The name in the block scrolls when it does not fit, if you set `view->scroll` and call `dk_browser_list_advance`.
  * @return the style
  */
 static inline dk_browser_list_style dk_browser_list_style_checks(void)
@@ -209,7 +209,7 @@ void dk_browser_list_advance(const dk_canvas *c, const dk_browser_view *view, dk
  * @param c the box; NULL or a canvas without `fill_rect` and `text` calls draws nothing
  * @param view what the list shows, from `dk_browser_view_make`; NULL draws nothing
  * @param style the measurements; NULL for the stock style
- * @return the number of rows that the box holds (above the block, the block and below it), also when the list is shorter; 0 for an empty list or when nothing is drawn
+ * @return the number of rows that the box holds (above the block, the block and below it), also when the list is shorter. 0 for an empty list or when nothing is drawn
  * @since runtime 0.20.4
  */
 uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,

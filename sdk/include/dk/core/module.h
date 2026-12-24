@@ -7,7 +7,7 @@
  * The runtime gives your functions a `dk_module_ctx`. You pass it back to the `_open` calls of the services.
  *
  * Open your services in `init` (`dk_*_open`).
- * A service that another module provides (screen, input, USB, DSP link) can be absent: its `_open` then returns `DK_E_MISSING`, and your module decides if it can run without it.
+ * A service that another module provides (screen, input, USB, DSP link) can be absent: its `_open` then returns `DK_E_MISSING`. Your module decides if it can run without it.
  */
 #ifndef DK_MODULE_H
 #define DK_MODULE_H

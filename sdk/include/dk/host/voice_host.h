@@ -30,9 +30,8 @@
 #define DK_VH_MAGIC 0x444b5648u /**< 'DKVH' */
 #define DK_VH_MAJOR 1
 #define DK_VH_MINOR 0
-#define DK_VH_LOADING                                                                              \
-    1 /**< the status of a call that is not finished (the value of DKRT_LOADING in <dkrt.h>) */
-#define DK_VH_RANGES 8 /**< range entries of an install: DK_MAX_PARAMS */
+#define DK_VH_LOADING 1 /**< the status of a call that is not finished */
+#define DK_VH_RANGES 8  /**< range entries of an install: DK_MAX_PARAMS */
 
 #define DK_VH_STEREO 0x1u /**< the host can play a stereo voice */
 
@@ -42,14 +41,14 @@ typedef struct dk_voice_install {
         payload; /**< the voice code as the build packed it for this host; NULL with `payload_bytes` 0 installs the silent voice */
     uint32_t payload_bytes; /**< the size of `payload` in bytes */
     int32_t range_min
-        [DK_VH_RANGES]; /**< the lowest values of the parameters of the machine; the host limits values to them */
+        [DK_VH_RANGES]; /**< the lowest value of each parameter as a knob word (the value times 256), 0 to 0xffff; the host limits values to it */
     int32_t range_max[DK_VH_RANGES]; /**< the highest values, as `range_min` */
     uint32_t cost; /**< the cost of one voice for each block (`dsp_cost_voice` of the module) */
     uint32_t
-        owner; /**< the id of the module that installs the type, valid while it is installed; 0 for a silent or placeholder type of the service */
+        owner; /**< the id of the module that installs the type, valid while it is installed; one id owns one type. 0 for a silent or placeholder type of the service. */
 } dk_voice_install;
 
-/** The load counters of one voice type, in ticks of the host timer. Only `faults` counts while the counters are off. */
+/** The load counters of one voice type, in ticks of the host timer. This table has no call that turns the counters on, so only `faults` counts. */
 typedef struct dk_voice_stats {
     uint32_t calls;     /**< the number of note_on and render calls */
     uint32_t sum;       /**< the time of all calls */
@@ -67,20 +66,23 @@ typedef struct dk_voice_host_v1 {
     uint16_t tracks;            /**< the number of tracks that can play a voice */
     uint16_t types_max;         /**< the most voice types at one time */
     uint32_t payload_bytes_max; /**< the largest payload in bytes */
-    uint32_t state_bytes_max;   /**< the largest state of one voice in bytes */
-    uint32_t budget;            /**< the cost that the host accepts in each block */
-    uint32_t flags;             /**< `DK_VH_STEREO` */
-    void *ctx;                  /**< the first argument of each call */
+    uint32_t
+        state_bytes_max; /**< the largest state of one voice type in bytes: `state_bytes` times its voices */
+    uint32_t
+        budget; /**< the largest cost of one voice type in each block: `cost` times its voices */
+    uint32_t flags; /**< `DK_VH_STEREO` */
+    void *ctx;      /**< the first argument of each call */
     /**
      * Installs a voice type. On entry, `*type_out` is the machine type that you want (the host uses it or refuses), or 0 to let the host choose.
      * A host that reads the machine type of each track itself (the peer) refuses 0 with `DK_E_TYPE_RANGE`.
-     * The host copies the payload during the first call. It refuses with `DK_E_NOMEM` when `cost` times the voices does not fit `budget`, or when a limit of this table is passed.
+     * The host copies the payload in the call that accepts the request. It refuses a bad payload or range with `DK_E_FORMAT`.
+     * It refuses with `DK_E_TYPE_USED` a payload for a type that has code, and an `owner` that has another type. It refuses with `DK_E_NOMEM` when `cost` times the voices does not fit `budget`, or when a limit of this table is passed.
      * On `DK_VH_LOADING` with `*type_out` not 0, the request is accepted: call again with that type and a NULL payload.
-     * With `*type_out` 0, another install is in progress: send your full request again later. The host has one install at a time; it ends with `DK_OK`, an error, or `retire` of its type.
-     * A NULL payload of 0 bytes installs a silent voice: it reserves the type, or stops the code of an installed type and keeps the number. A later payload takes the type over.
+     * With `*type_out` 0, the host did not accept the request: it is busy or not ready. Send your full request again later. The host has one install at a time; it ends with `DK_OK`, an error, or `retire` of its type.
+     * A NULL payload of 0 bytes installs a silent voice. It reserves the type, or stops the code of an installed type and keeps the number. A later payload takes the type over.
      */
     int32_t (*install)(void *ctx, const dk_voice_install *req, uint32_t *type_out);
-    /** Tells the host that the machine of a track changed. Type 0 is the stock machine. Call it on each change; some hosts only check the arguments. */
+    /** Tells the host that the machine of a track changed. Type 0 is the stock machine. Call it on each change; some hosts only check the arguments. Returns `DK_E_NOT_FOUND` for a type that is not installed, and `DK_E_FORMAT` for a track that the type cannot play. */
     int32_t (*bind)(void *ctx, uint32_t track, uint32_t type);
     /** Removes a type; call again while it returns `DK_VH_LOADING`. Meanwhile its tracks play silence. The host frees the code and state only when it returns `DK_OK`. */
     int32_t (*retire)(void *ctx, uint32_t type);

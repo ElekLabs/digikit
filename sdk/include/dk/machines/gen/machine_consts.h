@@ -16,7 +16,7 @@
 #define DK_MAX_VOICES 16
 /** Added to the result of `render` by a stereo machine that wrote `out_r` in this block (DK_OK | DK_STEREO, DK_DONE | DK_STEREO). Without it, the left channel is copied to the right. Needs machines 0.8.2. */
 #define DK_STEREO 2
-/** Added to `dk_machine_desc.contract` by a stereo machine. The low byte stays DK_MACHINE_V1. Needs machines 0.8.2. */
+/** Added to `dk_machine_desc.contract` by a stereo machine. The low byte stays DK_MACHINE_V1. A peer voice (Syntakt) cannot be stereo: the host refuses it. Needs machines 0.8.2. */
 #define DK_MACHINE_STEREO 256
 /** Added to `dk_machine_desc.contract` by a machine that reads `gate` in `dk_voice_in`. Needs machines 0.8.2. */
 #define DK_MACHINE_GATE 512

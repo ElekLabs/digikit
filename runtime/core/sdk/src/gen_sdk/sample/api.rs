@@ -21,7 +21,7 @@ pub type DkSamplePoolInfoFn = unsafe extern "C" fn(p: *mut u8, index: u32, out: 
 /// `dk_sample_pool_path`: Copies the path of an entry, from the root of the samples.
 pub type DkSamplePoolPathFn = unsafe extern "C" fn(p: *mut u8, index: u32, buf: *mut u8, cap: u32) -> i32;
 
-/// `dk_sample_pool_set`: Loads a sample file into one entry, in place of the sample there. The other entries do not move.
+/// `dk_sample_pool_set`: Loads a sample file into one entry, in place of the sample there. The other entries do not move. It copies the path and does not wait for the card: read the result with `dk_sample_pool_status`.
 pub type DkSamplePoolSetFn = unsafe extern "C" fn(p: *mut u8, index: u32, path: *const u8) -> i32;
 
 /// `dk_sample_pool_free`: Returns the largest sample that the pool memory can take now. A stereo sample needs two mono frames for each of its frames. The total free memory can be larger.

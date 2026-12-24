@@ -123,7 +123,7 @@ static inline dk_sample_slot_state dk_sample_slot_state_init(void)
 
 /**
  * Writes the chooser row of a pool slot. An unused slot shows the number and "-". The text at the right is "QUEUED", "LOADING...", "S 1.2s" (stereo),
- * "M 1.2s" (mono) or a short error text.
+ * "M 1.2s" (mono) or a short error text. `DK_SAMPLE_UNAVAILABLE` shows no text at the right.
  * @param out the row to write
  * @param index the slot, 0 to 15
  * @param current not 0 when your machine uses this slot: the row shows '>' after the number
@@ -164,7 +164,7 @@ static inline dk_sample_slot_info dk_sample_slot_info_init(void)
 }
 
 /**
- * Counts the INFO lines of a slot: the slot number, then "EMPTY" for an unused slot, else the name and path, the format and length of a ready sample, and the state or error.
+ * Counts the INFO lines of a slot. The first line is the slot number. An unused slot then has "EMPTY". Another slot has its name and path, the format and length of a ready sample, and its state or error.
  * @param info the slot, from `dk_sample_slot_info_init`
  * @return the number of lines; 0 when `info` is NULL or its `size` is too small
  * @since 0.20.7

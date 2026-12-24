@@ -1,6 +1,6 @@
 /**
  * @file dk/ui/widgets/trig_hint.h
- * The TRIG hint is the line at the bottom of a screen that says which TRIG keys you can use: "TRG 1-16" and a small picture of the keys.
+ * The TRIG hint is the line at the bottom of a screen that says which TRIG keys you can use. It shows "TRG 1-16" and a small picture of the keys.
  *
  * Use it on a screen where the TRIG keys do something. Give `dk_trig_hint_draw` the box of the whole screen and the last key. It stands at a fixed place, not in the centre.
  */

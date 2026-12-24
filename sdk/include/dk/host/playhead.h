@@ -35,7 +35,7 @@ typedef struct dk_voice_playhead {
 } dk_voice_playhead;
 
 /**
- * Returns the word of a voice that plays a slot. A frame past `DK_PLAYHEAD_FRAME_MAX` is stored as that value, and the page then shows no playhead.
+ * Returns the word of a voice that plays a slot. A frame of `DK_PLAYHEAD_FRAME_MAX` or more is stored as that value, and the page then shows no playhead.
  * @param slot your sample number, 0 to 15
  * @param frame the frame in the sample
  * @return the word; 0 when `slot` is 16 or more

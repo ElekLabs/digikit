@@ -46,7 +46,8 @@ typedef struct {
     @param n the number of bytes */
 void dk_wire_reader_init(dk_wire_reader *r, const uint8_t *p, uint32_t n);
 /** Reads a varint of up to 10 bytes and keeps the low 32 bits.
-    @param r the reader */
+    @param r the reader
+    @return the number; 0, with `err` set, past the end or after 10 bytes */
 uint32_t dk_wire_get_varint(dk_wire_reader *r);
 /** Reads the key of the next field.
     @param r the reader

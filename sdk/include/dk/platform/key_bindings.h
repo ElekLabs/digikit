@@ -12,7 +12,7 @@
  *   const uint32_t dk_module_key_bindings_count = 1;
  *
  * While the user holds `hold`, a press of `press` triggers the action (<dk/platform/actions.h>). The user can change the keys, but not the action.
- * A module with bindings needs the shortcuts service. The module file loads it.
+ * A module with bindings needs the shortcuts service. The device loads the service with your module.
  *
  * Limits: a module has at most DK_MODULE_KEY_BINDINGS bindings. */
 #ifndef DK_PLATFORM_KEY_BINDINGS_H

@@ -7,6 +7,7 @@
  * Call `dk_sample_picker_init` in `init`, `dk_sample_picker_open_pool` when the user clicks the sample knob, and `dk_sample_picker_fini` in `fini`.
  *
  * The picker is source code in the SDK: the module build links it into your module. Limits: a pool has at most 16 slots, and a module has one picker. The picker cannot write a parameter: your function does that.
+ * The picker uses the chooser of your module. Do not use <dk/chooser/chooser.h> in the same module.
  */
 #ifndef DK_SAMPLE_PICKER_H
 #define DK_SAMPLE_PICKER_H
@@ -18,16 +19,16 @@
 #include <dk/platform/settings.h>
 #include <dk/platform/ui.h>
 
-/** Your function that sets the slot of your machine. The picker calls it in the UI task, after its screens close, when the user selects a slot with a sample or loads a file into a slot. The sample can still be loading. */
+/** Your function that sets the slot of your machine. The picker calls it in the UI task, after its screens close, when the user selects a slot with a sample. It also calls it when the user loads a file into a slot. The sample can still be loading. */
 typedef void dk_sample_picker_pick_fn(void *arg, int32_t index);
 
 /**
  * Sets up the picker. Call it in `init`.
  *
- * When `settings` is not NULL, the picker saves the path of each file that it loads in your settings (keys "pool.0" to "pool.15"), and this call restores the pool: it loads each saved file and empties the other slots.
+ * When `settings` is not NULL, the picker saves the path of each file that it loads in your settings (keys "pool.0" to "pool.15"). This call also restores the pool. It loads each saved file and empties the other slots.
  * So the picker does not save a sample that your module sets with `dk_sample_pool_set`. With the `project` service, the settings are for each project: a project change loads your module again.
  *
- * When a path cannot be saved, the slot keeps its sample only until the module is loaded again. A full settings store shows "SETTINGS FULL". When the user clears a slot and the change cannot be saved, the old sample comes back.
+ * When a path cannot be saved, the slot keeps its sample only until the module is loaded again. A full settings store shows "SETTINGS FULL". When the user clears a slot and the change cannot be saved, the old sample comes back at the next load of the module.
  * @param pool your sample pool, from `dk_sample_pool_open`
  * @param files your file handle, from `dk_files_open`
  * @param ui your screen handle, from `dk_ui_open`
@@ -57,7 +58,7 @@ int32_t dk_sample_picker_init_slots(dk_sample_pool *pool, dk_files *files, dk_ui
  * - RIGHT on a slot shows REPLACE (not for an empty slot), CLEAR and INFO. RIGHT on a file shows SELECT and INFO.
  * - NO goes up one folder, then back to the list, then closes the picker.
  *
- * When the load of a file is refused at once, the picker closes and shows the reason in a "SAMPLES" message, and does not call `pick`.
+ * When the load of a file is refused at once, the picker closes and shows the reason in a "SAMPLES" message. It does not call `pick`.
  * When the load fails later, a "LOAD FAILED" message shows the reason one time.
  * @param current the slot of your machine now, 0 to 15; the list marks it and puts the cursor on it. -1 for none
  * @param pick your function, or NULL to only load files

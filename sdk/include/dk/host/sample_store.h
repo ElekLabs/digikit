@@ -10,7 +10,8 @@
  * Rules for all calls:
  * - Call them in the UI task. They do not block.
  * - A call returns `DK_OK`, `DK_SS_LOADING`, or a negative `DK_E_*` code. On `DK_SS_LOADING`, call again with the same arguments.
- * - The host has one command in flight, shared with other traffic. A call during another command returns `DK_SS_LOADING` and changes nothing.
+ * - The host has one command in flight, shared with other traffic. A call during another command returns `DK_SS_LOADING`: call again.
+ *   `reserve` and `clear` drop the queued writes of their entry at once.
  * - `owner` is the id that installed the voice type (`dk_voice_install.owner`). 0 is refused with `DK_E_FORMAT`, and an unknown owner with `DK_E_NOT_FOUND`.
  * - While the type installs, calls return `DK_SS_LOADING`. After `retire` of the type, the owner is unknown.
  * - A caller that stops to call again does not block other calls.
@@ -31,8 +32,7 @@
 #define DK_SS_MAGIC 0x444b5353u /**< 'DKSS' */
 #define DK_SS_MAJOR 1
 #define DK_SS_MINOR 2
-#define DK_SS_LOADING                                                                              \
-    1 /**< the status of a call that is not finished (the value of DKRT_LOADING in <dkrt.h>) */
+#define DK_SS_LOADING 1 /**< the status of a call that is not finished */
 
 #define DK_SS_STEREO 0x1u /**< the host keeps stereo; without it, a write mixes stereo to mono */
 
@@ -63,7 +63,7 @@ typedef struct dk_sample_store_v1 {
     /**
      * Claims memory for a sample and writes its token. The token is not 0 and is new on each call; it is the `token` of the pool record.
      * `channels` is 1 or 2, the layout of the data that you write. An entry in use is hidden at once, and the new sample replaces it.
-     * `DK_E_NOMEM`: no free block is large enough, even when the total free space is. `DK_E_FORMAT`: a type without a pool, an index past the pool, or 0 frames or rate.
+     * `DK_E_NOMEM`: no free block is large enough, even when the total free space is. It can also remove the sample that was in the entry. `DK_E_FORMAT`: a type without a pool, an index past the pool, or 0 frames or rate.
      */
     int32_t (*reserve)(void *ctx, uint32_t owner, uint32_t index, uint32_t frames, uint32_t rate,
                        uint32_t channels, uint32_t *token_out);

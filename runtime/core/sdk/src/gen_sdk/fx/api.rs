@@ -3,7 +3,7 @@
 #[allow(unused_imports)]
 use super::*;
 
-/// `dk_fx_add`: Declares an effect of your module. Call it in `init`. The DSP function has the name `_<id>_process`.
+/// `dk_fx_add`: Declares an effect of your module. Call it in `init`. The DSP function has the name `_<x>_process`; `<x>` is the `dsp` name of the `[[fx]]`, else its id with `-` changed to `_`. An effect needs a page from `dk_fx_add_page`: without one, it does not appear.
 pub type DkFxAddFn = unsafe extern "C" fn(ctx: *mut u8, index: u32, name: *const u8, short_name: *const u8) -> *mut u8;
 
 /// `dk_fx_add_page`: Adds the page of an effect.
@@ -12,7 +12,7 @@ pub type DkFxAddPageFn = unsafe extern "C" fn(fx: *mut u8, name: *const u8, shor
 /// `dk_fx_param_set_glyph`: Draws a glyph in the cell of an effect parameter in place of the knob, as `dk_machine_param_set_glyph` does.
 pub type DkFxParamSetGlyphFn = unsafe extern "C" fn(prm: *mut u8, glyph: *const u8);
 
-/// `dk_fx_page_add_param`: Adds a parameter to the page of an effect, on the next knob.
+/// `dk_fx_page_add_param`: Adds a parameter to the page of an effect, on the next knob. A page has at most 7 parameters. A call that breaks a rule refuses the module.
 pub type DkFxPageAddParamFn = unsafe extern "C" fn(p: *mut u8, name: *const u8, short_name: *const u8, kind: u32, min: f32, max: f32, def: f32) -> *mut u8;
 
 /// `dk_fx_set_routes`: Sets where the effect can run, and where it runs by default.

@@ -33,7 +33,7 @@ typedef struct dk_selection_row_style {
 } dk_selection_row_style;
 
 /**
- * Returns the style of the stock settings list: rows 13 pixels apart, a highlight of 11 rows with dark corners, and a value column at column 61. A NULL style means this one.
+ * Returns the style of the stock settings list: rows 13 pixels apart and a highlight of 11 rows with dark corners. The value column is at column 61. A NULL style means this one.
  * The stock list has no icons; digikit puts an icon at column 1, row 1.
  * @return the style
  */

@@ -30,7 +30,7 @@ typedef struct dk_table_column {
         base; /**< the address of row 0, or 0 when the column has no memory and the `fill` and `vacate` functions write it */
     uint16_t stride; /**< the bytes of one row */
     uint16_t
-        vacant_row; /**< the signed distance in rows from row 0 to the row that holds the value of an empty row (negative: before the table); 0x8000: there is no such row, and `vacant_word` is repeated */
+        vacant_row; /**< the signed distance in rows from row 0 to the row that holds the value of an empty row. Negative: before the table. 0x8000: there is no such row, and `vacant_word` is repeated */
     uint32_t vacant_word; /**< the value of an empty row, when `vacant_row` is 0x8000 */
 } dk_table_column;        /* 12 bytes */
 

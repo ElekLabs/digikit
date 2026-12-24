@@ -72,7 +72,7 @@ pub type DkModuleCtxDeviceFn = unsafe extern "C" fn(ctx: *mut u8) -> u32;
 /// `dk_module_ctx_runtime_version`: Returns the version of the runtime.
 pub type DkModuleCtxRuntimeVersionFn = unsafe extern "C" fn(ctx: *mut u8) -> u32;
 
-/// `dk_workbench_register`: Registers the settings of your module for the Workbench. Call it one time in `init`. The runtime copies the description. Version 1 holds text and file name settings. Version 2 also holds integer, boolean and choice settings, and needs runtime 0.13.4. The module authoring guide shows the format. While a settings overlay is installed, the Workbench can only read the settings: change them in the device menu.
+/// `dk_workbench_register`: Registers the settings of your module for the Workbench. Call it one time in `init`. The runtime copies the description. Version 1 holds text and file name settings. Version 2 also holds integer, boolean and choice settings, and needs runtime 0.13.4. The module authoring guide shows the format. While project settings are active, the Workbench can only read the settings: change them in the device menu.
 pub type DkWorkbenchRegisterFn = unsafe extern "C" fn(ctx: *mut u8, descriptor: *const u8, size: u32) -> i32;
 
 /// `dk_workbench_register_queries`: Registers the queries that the Workbench can send to your module. Call it one time in `init`, after `dk_workbench_register`. The runtime does not copy the table: it must stay valid while the module is loaded. See <dk/runtime/query.h>.
@@ -117,7 +117,7 @@ pub type DkFilesAbortFn = unsafe extern "C" fn(f: *mut u8, h: i32) -> i32;
 /// `dk_files_delete`: Deletes a file or an empty folder. Call it in an I/O step, when no write session is open.
 pub type DkFilesDeleteFn = unsafe extern "C" fn(f: *mut u8, root: u32, path: *const u8) -> i32;
 
-/// `dk_files_commit`: Puts all pending files of your module in the store in one step. A power cut leaves all of them or none. Call it in an I/O step. The runtime also does this 1 second after your last file call, when the job ends and when the module is unloaded. A pending file that replaces a file that is being read stays pending. For samples on the Digitakt II, this call also completes the update of the +Drive file table.
+/// `dk_files_commit`: Puts all pending files of your module in the store in one step. A power cut leaves all of them or none. Call it in an I/O step. The runtime also does this 1 second after the last file call of any module, when the job ends and when the module is unloaded. A pending file that replaces a file that is being read stays pending. For samples on the Digitakt II, this call also completes the update of the +Drive file table.
 pub type DkFilesCommitFn = unsafe extern "C" fn(f: *mut u8) -> i32;
 
 /// `dk_files_pending`: Returns the number of pending files of your module. Call it in an I/O step. Sample files on the Digitakt II are never pending.

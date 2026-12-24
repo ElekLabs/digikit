@@ -24,11 +24,11 @@ pub type DkUsbBulkSendFn = unsafe extern "C" fn(ub: *mut u8, buf: *const u8, len
 /// `dk_usb_bulk_state`: Gives the state of the interface. See the DK_USB_BULK_* bits in <dk/platform/usb_bulk.h>.
 pub type DkUsbBulkStateFn = unsafe extern "C" fn(ub: *mut u8) -> u32;
 
-/// `dk_usb_bulk_takeover`: Not used any more. The interface works in USB AUDIO/MIDI without it.
+/// `dk_usb_bulk_takeover`: Not used any more. In USB AUDIO/MIDI, core/usb-bulk-audio gives the interface, for data from the computer only.
 pub type DkUsbBulkTakeoverFn = unsafe extern "C" fn(ub: *mut u8) -> i32;
 
 /// `dk_usb_bulk_giveback`: Not used any more.
 pub type DkUsbBulkGivebackFn = unsafe extern "C" fn(ub: *mut u8) -> i32;
 
-/// `dk_usb_bulk_ring`: Reads or sets the receive ring: up to 60 buffers of 16 KiB, so that the computer can send while your job writes the card. Without the ring there are 8 small slots. The ring is on by default. A change applies at the next allocation of the buffers. Read the result with the DK_USB_BULK_RING_* macros.
+/// `dk_usb_bulk_ring`: Reads or sets the receive ring: up to 60 buffers of 16 KiB, so that the computer can send while your job writes the card. Without the ring there are 8 buffers. The ring is on by default. A change applies at the next allocation of the buffers. Read the result with the DK_USB_BULK_RING_* macros.
 pub type DkUsbBulkRingFn = unsafe extern "C" fn(ub: *mut u8, set: i32) -> i32;

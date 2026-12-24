@@ -28,7 +28,7 @@
  * - Do not copy a `dk_canvas`. A call on a copy reads memory that is not its state. Always pass the pointer that you got.
  * - A component that draws on a `const dk_canvas *` works on a screen, on a page and in a box.
  *
- * Versions: a canvas has no version field. `blit`, `glyph` and the `self` argument need `dk_ui_view_open` 0.18.1 of the runtime, or `dk_machine_page_set_canvas` 0.13.0 of machines. The module loader checks this. */
+ * Versions: a canvas has no version field. `dk_ui_view_open` needs ui 0.20.0, and `dk_machine_page_set_canvas` needs machines 0.13.0. Both give the full canvas. The module loader checks this. */
 #ifndef DK_CANVAS_H
 #define DK_CANVAS_H
 /* For maintainers: sdk/decl declares calls and handles, not structs. The layout is fixed: width, height, then ten calls (48 bytes on the ColdFire); the provider's state follows.

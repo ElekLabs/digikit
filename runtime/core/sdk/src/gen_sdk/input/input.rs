@@ -22,9 +22,9 @@ pub const INPUT_FLAG_HOLD: u32 = 32;
 pub const INPUT_FLAG_LONG_HOLD: u32 = 64;
 /// The `control` of a turn of the level encoder. The encoders A to H are 0 to 7.
 pub const INPUT_ENCODER_LEVEL: u32 = 8;
-/// The press bit of the key flags inside core/ui. A module gets DK_INPUT_FLAG_DOWN.
+/// Do not use. The system uses this bit for itself. A module gets DK_INPUT_FLAG_DOWN.
 pub const UI_KEY_DOWN: u32 = 1;
-/// A bit inside core/ui: a release that the system made because the screen closed. A module gets this release without flags.
+/// Do not use. The system uses this bit for itself.
 pub const UI_KEY_SYNTHETIC: u32 = 2147483648;
 /// Flag of `dk_ui_view_desc.flags`: the view is drawn over the firmware screen, and each key goes to the screen below.
 pub const UI_VIEW_OVERLAY: u32 = 1;

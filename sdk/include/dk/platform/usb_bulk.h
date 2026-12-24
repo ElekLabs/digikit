@@ -15,14 +15,15 @@
  * `dk_usb_bulk_enable` adds the interface (vendor class 0xFF, endpoint 2, 512-byte packets). In USB MIDI mode the device then connects to the computer again, one time.
  *
  * Data from the computer comes in buffers of up to 16 KiB. A buffer ends when it is full, or with a packet shorter than 512 bytes. So the computer must send an empty packet after a length that is a multiple of 512.
- * There are four buffers. When none is free, the computer waits. One message can use more than one buffer, so your protocol must join them.
+ * The adapter has 60, 28 or 8 receive buffers, as memory permits. When none is free, the computer waits. One message can use more than one buffer, so your protocol must join them.
  *
  * `dk_usb_bulk_send` copies up to 16 KiB into one of two send buffers and returns at once.
+ * It returns DK_E_BUSY when both send buffers are in use: wait to be woken. `dk_usb_bulk_enable` returns DK_E_BUSY when another job owns the interface.
  *
  * The job is also woken about four times a second while the interface is on, and when the bus is reset.
  * A bus reset or a disconnect drops the queued transfers and the full buffers that you did not take. The reset count of the state word changes. Then stop each transfer that was in progress. A buffer that you took stays yours.
  *
- * Memory: the buffers use 256 KiB of firmware memory from `dk_usb_bulk_enable` to `dk_usb_bulk_disable`. A disconnect does not free them.
+ * Memory: from `dk_usb_bulk_enable` to `dk_usb_bulk_disable`, the buffers use a block of 1 MiB, 512 KiB or 256 KiB of firmware memory. A disconnect does not free them.
  *
  * Limits: it needs core/usb-bulk; without it, `dk_usb_bulk_open` returns DK_E_MISSING. One job owns the interface. Call `dk_usb_bulk_disable` in `fini`. */
 #ifndef DK_USB_BULK_H
@@ -50,7 +51,7 @@
     (((st) >> 24) & 0xffu) /**< changes with each bus reset or disconnect */
 
 #define DK_USB_BULK_E_STATE                                                                        \
-    DK_E_STATE /**< `dk_usb_bulk_enable`: the device is not in USB MIDI mode (USB CONFIG), or is changing mode; call it again later */
+    DK_E_STATE /**< `dk_usb_bulk_enable`: the USB mode has no bulk interface, or the device changes the mode. Call it again later. */
 #define DK_USB_BULK_E_NOMEM DK_E_NOMEM /**< `dk_usb_bulk_enable`: no memory */
 #define DK_USB_BULK_E_AGAIN                                                                        \
     DK_E_AGAIN /**< `dk_usb_bulk_send`: the send did not start; wait to be woken and call again */
@@ -60,7 +61,7 @@
 #define DK_USB_BULK_RING_HAVE(r) (((r) >> 1) & 1) /**< 0: there is no ring */
 #define DK_USB_BULK_RING_WINDOW(r)                                                                 \
     (((r) >> 8) &                                                                                  \
-     0xff) /**< the number of 64 KiB blocks that the buffers can receive now; 0: two buffers */
+     0xff) /**< the number of 64 KiB blocks that the buffers can receive now. 0: no buffers, or the old window, so keep at most 2 blocks in flight. */
 
 #define DK_USB_BULK_RX_BYTES 16384u /**< the largest buffer that `dk_usb_bulk_take` gives */
 #define DK_USB_BULK_TX_BYTES 16384u /**< the largest length of one `dk_usb_bulk_send` */

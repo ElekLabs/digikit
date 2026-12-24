@@ -33,7 +33,7 @@ enum { DK_SETTINGS_RESTART = 1 }; /**< a flag: the value applies at the next res
 /** One field of a settings page. */
 typedef struct dk_settings_field {
     const char *
-        key; /**< the key: 1 to 31 printable ASCII characters, no space, "/" or ".."; one for each field */
+        key; /**< the key: 1 to 31 printable ASCII characters, no space, "/" or ".."; one for each field. The module name, "/" and the key have at most 47 characters; `dk_settings_page_init` does not check this. */
     const char *label; /**< the text of the row, in capitals */
     uint8_t kind;      /**< `DK_SETTINGS_BOOL`, `DK_SETTINGS_INT` or `DK_SETTINGS_ENUM` */
     uint8_t
@@ -62,8 +62,8 @@ typedef struct dk_settings_page_desc {
  * @param desc the page description
  * @param settings your settings, from `dk_settings_open`
  * @param ui your screen handle, from `dk_ui_open`; NULL is allowed when no field is an ENUM
- * @return `DK_OK`; `DK_E_MISSING` for a missing argument; `DK_E_FORMAT` for a bad table (a bad key, kind, range, label or count, or a key used two times);
- * `DK_E_EXISTS` when the page is set up already (nothing changes)
+ * @return `DK_OK`, or an error. `DK_E_MISSING`: an argument is missing. `DK_E_FORMAT`: a bad key, kind, range, label or count, or a key used two times.
+ * `DK_E_EXISTS`: the page is set up already, and nothing changes.
  */
 int32_t dk_settings_page_init(const dk_settings_page_desc *desc, dk_settings *settings, dk_ui *ui);
 /** Adds the rows of the page to the menu. Call it from the `menu` function of your module. Without a set up page, it adds the row NO SETTINGS. */

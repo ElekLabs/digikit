@@ -3,7 +3,7 @@
  *
  * The DSP host table is the one table that a platform host publishes for the DSP that it offers.
  *
- * Use it in a service that needs voices or a sample store on the DSP. Find the table with `CoreApi::info(name_hash("dsp_host"))`.
+ * Use it in a service that needs voices or a sample store on the DSP. The table is the info table `DK_DSP_HOST_NAME`; in Rust, call `CoreApi::info(name_hash("dsp_host"))`.
  * The table has one part for voices (<dk/host/voice_host.h>) and one for samples (<dk/host/sample_store.h>). A part is NULL when the host does not offer it.
  * Check the magic, the major version and the size of this table. Then check each part that you use; treat a part that fails as absent.
  * When the magic is 0, there is no host yet.

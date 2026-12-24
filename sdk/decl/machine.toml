@@ -9,7 +9,7 @@ consts = [
     { name = "DK_OK", value = 0, doc = "`render` wrote the block, and the voice continues." },
     { name = "DK_DONE", value = 1, doc = "`render` wrote the block, which can be silent, and the voice has ended." },
     { name = "DK_STEREO", value = 2, doc = "Added to the result of `render` by a stereo machine that wrote `out_r` in this block (DK_OK | DK_STEREO, DK_DONE | DK_STEREO). Without it, the left channel is copied to the right. Needs machines 0.8.2." },
-    { name = "DK_MACHINE_STEREO", value = 256, doc = "Added to `dk_machine_desc.contract` by a stereo machine. The low byte stays DK_MACHINE_V1. Needs machines 0.8.2." },
+    { name = "DK_MACHINE_STEREO", value = 256, doc = "Added to `dk_machine_desc.contract` by a stereo machine. The low byte stays DK_MACHINE_V1. A peer voice (Syntakt) cannot be stereo: the host refuses it. Needs machines 0.8.2." },
     { name = "DK_MACHINE_GATE", value = 512, doc = "Added to `dk_machine_desc.contract` by a machine that reads `gate` in `dk_voice_in`. Needs machines 0.8.2." },
     { name = "DK_P_PERCENT", value = 0, doc = "The parameter word is 0 to 0x7f00, shown as 0 to 127." },
     { name = "DK_P_BIPOLAR", value = 1, doc = "The parameter word is 0x4000 at rest, shown as -64 to +63." },
@@ -27,8 +27,8 @@ desc = [
 # The typed C view that `patchkit gen` writes sdk/include/dk/machines/gen/machine.h from: `"<type> <name> // doc"` per field (4 bytes each; the names must equal
 # `voice_in` and `desc` above, in order) and `"<ret> <name>(<args>) // doc"` per entry point. Types: u32 i32 float, pointers, `const`.
 [machine.c]
-intro = "Use it to write the DSP code of a machine in SHARC+ assembly. The constants are in <dk/machines/gen/machine_consts.h>, and in sdk/dsp/contract/dk_machine.inc for assembly."
-desc_doc = "The description of a machine. Each module has one, in read-only data, under the symbol that module.toml names. It has no function pointers: module.toml names the entry points."
+intro = "Use it to write the DSP code of a machine in SHARC+ assembly, or in C for a peer voice on the Syntakt. The constants are in <dk/machines/gen/machine_consts.h>, and in sdk/dsp/contract/dk_machine.inc for assembly."
+desc_doc = "The description of a machine, in read-only data, under the symbol `<x>_desc` (`_<x>_desc` in assembly). It has no function pointers. `<x>` is the `dsp` name of the `[[machine]]`, else its id."
 rules = '''Entry points (symbols named in the manifest). SHARC+ assembly, v1: the adapter enters with `I13 = return address;
    JUMP (M13, I12)` and the module returns with `JUMP (M13, I13)`. Arguments R4 = state, R8 = in, R12 = params; result R0.'''
 voice_in = [
@@ -43,9 +43,9 @@ voice_in = [
 desc = [
     "u32 magic // DK_MAGIC",
     "u32 contract // DK_MACHINE_V1, plus DK_MACHINE_STEREO and DK_MACHINE_GATE when the machine uses them",
-    "u32 n_params // the number of parameters, 0 to DK_MAX_PARAMS, in the order of `params` in module.toml",
+    "u32 n_params // the number of parameters, 0 to DK_MAX_PARAMS, in the order of the `dk_machine_page_add_param` calls",
     "u32 voices // the number of voices that the module supports, 1 to DK_MAX_VOICES",
-    "u32 state_bytes // the state of one voice in bytes, a multiple of 4; it is zeroed when the track first plays a note after the module load",
+    "u32 state_bytes // the state of one voice in bytes, a multiple of 4; it is zeroed when the track first plays a note after the module load. On the Syntakt only `state_clear_bytes` are sure to be zero: set the rest in your code",
     "u32 state_clear_bytes // the number of bytes at the start of the state that are zeroed at each note-on, at most `state_bytes`",
     "u32 max_call_depth // the number of nested CALLs of the module",
     "u32 stack_bytes // the number of bytes of data stack of the module",

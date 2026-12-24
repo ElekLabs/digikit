@@ -3,7 +3,7 @@
  *
  * The page state is the data that the draw and input functions of your own parameter page get.
  *
- * Use it when you draw a page yourself with `dk_machine_page_set_canvas`. Build the page in `init` with `dk_machine_add_page` or `dk_fx_add_page`.
+ * Use it when you draw a page yourself with `dk_machine_page_set_canvas`. Build the page in `init` with `dk_machine_add_page`. An effect page cannot have your own draw function.
  *
  * The draw function is `void draw(void *arg, const dk_canvas *canvas, const dk_page_state *state)`. The canvas is the area of the page only.
  * The input function is `void input(void *arg, const dk_input_event *event, const dk_page_state *state)`, for the knobs that you bind with `dk_machine_page_bind_local`.
@@ -11,7 +11,7 @@
  * Both run in the UI task. Do not keep the canvas, the state or the event, and draw only in the draw function.
  *
  * Page flags: `DK_PAGE_STOCK_OVERLAY` draws the stock page first, then your function; only the rectangles that you fill cover it. The canvas is 99 x 53 pixels.
- * `DK_PAGE_WIDE_CANVAS` makes the canvas of the first page 107 x 53 pixels. Do not use it with `DK_PAGE_STOCK_OVERLAY`.
+ * `DK_PAGE_WIDE_CANVAS` makes the canvas of the second page 107 x 53 pixels. The first page cannot use it. `DK_PAGE_STOCK_OVERLAY` is for the first page only.
  * `DK_PAGE_PLAYHEAD` redraws the page about 20 times a second while the voice of its track sounds, and one time after it ends (<dk/platform/playhead.h>). It needs machines 0.13.3.
  *
  * The route and row constants are in <dk/page/gen/page_consts.h>.
@@ -46,7 +46,7 @@ struct dk_page_state {
 
 /** The page is drawn over the stock page: only the rectangles that you fill cover it. The canvas is 99 x 53 pixels. */
 #define DK_PAGE_STOCK_OVERLAY 1u
-/** The first page is 107 x 53 pixels wide. Not with DK_PAGE_STOCK_OVERLAY. */
+/** The second page is 107 x 53 pixels. Not with DK_PAGE_STOCK_OVERLAY. */
 #define DK_PAGE_WIDE_CANVAS 2u
 /** The page shows where the voice of its track plays (<dk/platform/playhead.h>). Needs machines 0.13.3. */
 #define DK_PAGE_PLAYHEAD 4u

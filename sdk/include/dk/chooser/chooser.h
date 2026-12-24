@@ -76,7 +76,7 @@ void dk_chooser_browse(int32_t slot);
 /**
  * Adds a row to the side panel. Call it from your `panel` function. A panel has at most 4 rows; more are dropped.
  * @param panel the panel that your `panel` function got
- * @param label the text of the row, 15 characters at most; it must stay valid until your `panel` function returns
+ * @param label the text of the row, 15 characters at most; the call copies it
  * @param fn runs on YES on the row, after the panel closed; can be NULL
  * @param arg given to `fn`
  * @param slot given to `fn`

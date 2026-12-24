@@ -67,7 +67,7 @@ typedef struct dk_ui_menu_desc {
     uint32_t flags;      /**< DK_UI_* flags */
     dk_ui_fill_fn *fill; /**< adds the rows */
     void *arg;           /**< given to `fill`, `panel`, `check` and `back` */
-    /** The next members are for DK_UI_LIST only. Each can be 0. */
+    /** The next members are for DK_UI_LIST. DK_UI_WIDE also uses `empty` and `back`. Each can be 0. */
     const char *empty; /**< the text of a list without rows */
     void (*panel)(
         dk_ui_menu *panel, int32_t row,
@@ -179,7 +179,7 @@ typedef struct dk_chord {
     @param chords the list; it is not copied, so keep it in static memory
     @param count the number of entries, 0 to 64; 0 empties the list
     @param modal not 0: no page or global shortcut works while the page is on top, for example for a confirm window
-    @return 0; DK_E_NOT_FOUND when `view` is not open; DK_E_CONTRACT when `chords` is NULL with a `count` above 0, is not on a 2-byte boundary or `count` is above 64. On an error the view keeps its list
+    @return 0, or an error. DK_E_NOT_FOUND: `view` is not open. DK_E_CONTRACT: `chords` is NULL with a `count` above 0 or not on a 2-byte boundary, or `count` is above 64. On an error the view keeps its list
     @since 0.20.1 */
 int32_t dk_ui_view_set_chords(dk_ui_view *view, const dk_chord *chords, uint32_t count,
                               uint32_t modal);
@@ -207,7 +207,7 @@ typedef struct dk_ui_text_input_desc {
 /** Opens the naming screen of the firmware. NO closes it and does not call `done`. Only one can be open. Call it from the UI task.
     @param ui the handle from `dk_ui_open`
     @param desc the description of the screen
-    @return 0 when it is shown, or when it opens after the release of the key (from a key callback); DK_E_CONTRACT for a wrong description; DK_E_BUSY when a naming screen is open; or another negative code
+    @return 0 when it is shown, or when it opens after the release of the key (from a key callback). DK_E_CONTRACT: a wrong description. DK_E_BUSY: a naming screen is open. Or another negative code
     @since 0.10.5 */
 int32_t dk_ui_text_input(dk_ui *ui, const dk_ui_text_input_desc *desc);
 

@@ -61,7 +61,7 @@ typedef struct dk_chooser_rows {
 /** The functions that run on a key. Each one can be NULL. Keep the struct in static memory. */
 typedef struct dk_chooser_events {
     uint32_t size;                           /**< `sizeof (dk_chooser_events)` */
-    void (*picked)(void *arg, uint32_t row); /**< YES on `row` */
+    void (*picked)(void *arg, uint32_t row); /**< YES or the level push on `row` */
     void (*back)(void *arg);                 /**< NO on the list */
     /** RIGHT on `row`: call `dk_chooser_view_set_panel` here to open the side panel; no call, no panel */
     void (*panel_open)(void *arg, uint32_t row);
@@ -82,8 +82,8 @@ typedef struct dk_chooser_events {
  */
 typedef struct dk_chooser_lines {
     uint32_t size;                /**< `sizeof (dk_chooser_lines)` */
-    uint32_t (*count)(void *arg); /**< returns the number of lines now */
-    /** returns line `i`, without a newline; the text must stay valid until the next call of `line`; the page wraps it */
+    uint32_t (*count)(void *arg); /**< returns the number of lines now; required, not NULL */
+    /** returns line `i`, without a newline, never NULL; required. The text must stay valid until the next call of `line`; the page wraps it */
     const char *(*line)(void *arg, uint32_t i);
     void *arg; /**< passed to both calls */
 } dk_chooser_lines;
@@ -131,6 +131,7 @@ typedef struct dk_chooser_view {
  * @param title the title of the slot list; the call copies it (31 characters at most)
  * @param size the size of your `dk_chooser_view` in bytes
  * @return 0; `DK_E_MISSING` when `v` is NULL; `DK_E_CONTRACT` when `size` is too small; `DK_E_NOMEM` when the cursor state cannot be made. The runtime logs a failure, and the other calls then do nothing
+ * @since runtime 0.20.7
  */
 int32_t dk_chooser_view_attach_sized(dk_chooser_view *v, dk_ui_view *view, const char *title,
                                      uint32_t size);
@@ -141,6 +142,7 @@ int32_t dk_chooser_view_attach_sized(dk_chooser_view *v, dk_ui_view *view, const
  * @param view your open screen, from `dk_ui_view_open`
  * @param title the title of the slot list; the call copies it (31 characters at most)
  * @return 0, or a negative `DK_E_*` code (see `dk_chooser_view_attach_sized`)
+ * @since runtime 0.20.7
  */
 static inline int32_t dk_chooser_view_attach(dk_chooser_view *v, dk_ui_view *view,
                                              const char *title)
@@ -150,32 +152,51 @@ static inline int32_t dk_chooser_view_attach(dk_chooser_view *v, dk_ui_view *vie
 /**
  * Gives a level its rows and functions. The view keeps the pointers, so both structs must be in static memory. The cursor of the level stays.
  * When the `size` of `rows` or `events` is too small, the call logs it and changes nothing.
+ * @since runtime 0.20.7
  */
 void dk_chooser_view_set_level(dk_chooser_view *v, int32_t level, const dk_chooser_rows *rows,
                                const dk_chooser_events *events);
-/** Shows a level with its cursor. The side panel and the INFO page close. */
+/**
+ * Shows a level with its cursor. The side panel and the INFO page close.
+ * @since runtime 0.20.7
+ */
 void dk_chooser_view_show(dk_chooser_view *v, int32_t level);
-/** Sets the folder bar of the browser level. The call copies the text (39 characters at most). */
+/**
+ * Sets the folder bar of the browser level. The call copies the text (39 characters at most).
+ * @since runtime 0.20.7
+ */
 void dk_chooser_view_set_folder(dk_chooser_view *v, const char *text);
-/** Puts the cursor of a level on a row. It happens at the next draw. A row past the end gives the last row. */
+/**
+ * Puts the cursor of a level on a row. It happens at the next draw. A row past the end gives the last row.
+ * @since runtime 0.20.7
+ */
 void dk_chooser_view_select(dk_chooser_view *v, int32_t level, uint32_t row);
-/** Returns the row of the cursor of a level, or 0 when there is none. */
+/**
+ * Returns the row of the cursor of a level, or 0 when there is none.
+ * @since runtime 0.20.7
+ */
 uint32_t dk_chooser_view_selected(dk_chooser_view *v, int32_t level);
 /**
  * Sets the rows of the side panel and so opens it. Call it from the `panel_open` function. The call copies the texts.
  * At most `DK_CHOOSER_PANEL_ROWS` rows of 15 characters; more is cut. `n` 0 opens no panel.
+ * @since runtime 0.20.7
  */
 void dk_chooser_view_set_panel(dk_chooser_view *v, const char *const *texts, uint32_t n);
 /**
  * Opens the INFO page. The view keeps the pointer, so `lines` must be in static memory. NO closes the page.
  * When the `size` of `lines` is too small, the call logs it and does nothing.
+ * @since runtime 0.20.7
  */
 void dk_chooser_view_set_info(dk_chooser_view *v, const dk_chooser_lines *lines);
-/** Draws the view into `canvas`. Call it from the `draw` callback of your screen. */
+/**
+ * Draws the view into `canvas`. Call it from the `draw` callback of your screen.
+ * @since runtime 0.20.7
+ */
 void dk_chooser_view_draw(dk_chooser_view *v, const dk_canvas *canvas);
 /**
  * Gives a key or knob event to the view. Call it from the `input` callback of your screen.
  * @return 1 when the view used the event, else 0
+ * @since runtime 0.20.7
  */
 int32_t dk_chooser_view_input(dk_chooser_view *v, const dk_input_event *event);
 #endif

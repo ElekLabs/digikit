@@ -42,9 +42,9 @@ struct dk_glyph {
     uint16_t state_count;   /**< states glyph: the number of states, else 0 */
     uint16_t reserved;      /**< 0 */
     const uint32_t *frames; /**< `frame_count * w` columns */
-    /**< value glyph: the frame for each step of the range; else NULL */
+    /** value glyph: the frame for each step of the range; else NULL */
     const uint16_t *value_map;
-    /**< states glyph: the names; state i is frame i; else NULL */
+    /** states glyph: the names; state i is frame i; else NULL */
     const char *const *state_names;
 };
 

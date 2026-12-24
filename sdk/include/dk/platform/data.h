@@ -6,7 +6,7 @@
  * Use `dk_data_path` to make the path of a file. Read the file with `dk_files_read`, or list the folder with `dk_files_list` and the root DK_FILES_STORE (<dk/platform/files.h>).
  * For `dk_files_read`, you give the buffer. Get it from `dk_alloc` and keep it as long as you need the data.
  *
- * Limits: the path has at most 159 bytes. */
+ * Limits: the file functions take at most 159 bytes of path. `dk_data_path` does not check this limit. */
 #ifndef DK_DATA_H
 #define DK_DATA_H
 /* For maintainers: the folder is not next to the .dkm because the modules/ list is capped at 32 entries. For now only the host writes the files. dk_files_read reads through the runtime's staging buffer. */

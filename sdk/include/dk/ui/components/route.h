@@ -32,7 +32,7 @@ static inline dk_route_style dk_route_style_stock(void)
     return s;
 }
 
-/** Internal: draws one tag at column `x` and row `y`, and returns the column after it. */
+/** Used by `dk_route_draw`. Draws one tag at column `x` and row `y`, and returns the column after it. */
 static inline int32_t dk_route_tag_draw_(const dk_canvas *c, int32_t x, int32_t y, const char *text,
                                          int active, const dk_route_style *style)
 {

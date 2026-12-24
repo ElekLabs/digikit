@@ -12,7 +12,7 @@
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/page_dots.h>
 
-/** The current page and the number of pages of a screen. `dk_focus_toggle_paging` fills it for a track toggle screen. */
+/** The current page and the number of pages of a screen. Set both members yourself. */
 typedef struct dk_paging {
     uint32_t page;  /**< the page shown, from 0 */
     uint32_t pages; /**< the number of pages; 2 or more shows the dots */

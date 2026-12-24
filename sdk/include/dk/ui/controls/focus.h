@@ -6,7 +6,7 @@
  * Use it for a view with a page of parameter cells or with a list. You give the memory for a `dk_focus`, add the component, and give your cells or rows with each event.
  * For each event, call `dk_focus_route` first. When `handled` is 0, handle the event in your module.
  *
- * Limits: the component that you add first gets all events, and a module cannot move the focus to another component. A view has at most one list.
+ * Limits: the component that you add first gets all events, and a module cannot move the focus to another component. A focus has at most 4 components and one list.
  * While a component has the focus, the shortcuts do not use the keys that the component uses. A refused call changes nothing and logs a `dk_focus` or `dk_cell` warning with a value.
  */
 #ifndef DK_UI_CONTROLS_FOCUS_H
@@ -127,7 +127,7 @@ static inline void dk_focus_init(dk_focus *focus, dk_ui_view *view)
  * Adds a parameter page of cells. Encoders A to D turn the four cells of a page. When there is more than one page, LEFT and RIGHT change the page.
  * With `own_page_key` below `DK_FOCUS_PAGE_KEYS`, the component also reports that parameter page key: a tap asks for the next page, and a hold starts a peek.
  * With `DK_FOCUS_NO_PAGE_KEY`, the parameter page keys close the view and go to the screen below.
- * The call checks the cells at once. It is refused when the focus is full, when `cells` or one of its functions is NULL, when `own_page_key` is too large, or when a cell is not valid. The log gives the number of the cell.
+ * The call checks the cells at once. It is refused when the focus is full or a cell is not valid. It is also refused when `own_page_key` is too large, or when `cells` or one of its functions is NULL. The log gives the number of the cell.
  * @param focus the focus of the view
  * @param own_page_key the parameter page key of this page (0 to 5), or `DK_FOCUS_NO_PAGE_KEY`
  * @param cells your cells; give them again with each `dk_focus_route` call
@@ -143,7 +143,7 @@ dk_component dk_focus_add_cells(dk_focus *focus, uint32_t own_page_key, const dk
  *
  * List: UP, DOWN and the level encoder move the cursor. FUNC with UP or DOWN moves it by the rows that the box holds. YES or a level push selects the row, and NO goes back. LEFT and RIGHT report `DK_FOCUS_LIST_ADJUSTED`.
  *
- * The call does not handle the event when it is refused: for example when `sources` has no data for the component, or when a cell is not valid.
+ * A refused call does not handle the event. For example, `sources` has no data for the component, or a cell is not valid.
  * @param focus the focus of the view
  * @param event the event
  * @param sources your cells or rows, from `dk_focus_sources_make`
@@ -162,7 +162,7 @@ void dk_focus_route(dk_focus *focus, const dk_input_event *event, const dk_focus
 dk_component dk_focus_add_list(dk_focus *focus);
 
 /**
- * Returns the row of the cursor. The call first fits the cursor to `rows`: a cursor past the last row goes to the last row, and a cursor on a header goes to the nearest row that is not a header.
+ * Returns the row of the cursor. The call first fits the cursor to `rows`. A cursor past the last row goes to the last row. A cursor on a header goes to the nearest other row.
  * @param focus the focus of the view
  * @param list the list component
  * @param rows your rows now, from `dk_browser_view_make`

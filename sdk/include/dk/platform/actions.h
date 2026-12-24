@@ -36,7 +36,7 @@ _Static_assert(DK_ACTION_VALUE == DK_ACTION_KIND_VALUE, "action kind value");
 
 /** Runs a trigger action, at the press or at the release.
     @param arg the `arg` of the action
-    @param index 0 for one key, or the number of the key in its key group */
+    @param index 0 for one key, or the position of the key in its key group, from 0 */
 typedef void dk_action_trigger_fn(void *arg, uint32_t index);
 /** Sets the value of a value action. No service calls it yet.
     @param arg the `arg` of the action

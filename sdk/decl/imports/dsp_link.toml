@@ -17,7 +17,7 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_dsp_link *dl, u8 *cb)"
 doc = "Sets the function that runs on each audio block with a copy of the last DSP reply. There is one for all modules. See <dk/platform/dsp_link.h>."
-params = { dl = "the handle, from `dk_dsp_link_open`", cb = "`void cb(const volatile u16 *rec)`, or 0 to turn it off; it runs in the block interrupt" }
+params = { dl = "the handle, from `dk_dsp_link_open`", cb = "a `void cb(const volatile uint16_t *rec)` cast to `uint8_t *`, or 0 to turn it off; it runs in the block interrupt" }
 returns = "0, or DK_E_MISSING without core/dsp-link"
 requires = "core/dsp-link"
 absent = "missing"

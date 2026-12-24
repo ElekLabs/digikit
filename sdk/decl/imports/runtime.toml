@@ -101,7 +101,7 @@ context = "ui"
 sig = "i32 (dk_files *files, const char *path, void *buf, u32 cap)"
 doc = "Reads a file of the digikit store into your buffer. The call waits for the card. Call it from `init` or the UI task."
 params = { files = "the file handle, from `dk_files_open`", path = "the path of the file in the store", buf = "receives the file", cap = "the size of `buf` in bytes" }
-returns = "the size of the file, or a negative error: DK_E_NOT_FOUND (no file, or a folder), DK_E_SEL_PATH (empty path), DK_E_TOO_BIG (path over 159 bytes, or the file is larger than `buf`), DK_E_BUSY (the store is in use: try again) or DK_E_SHA (the file data is damaged)"
+returns = "the size of the file, or a negative error. DK_E_NOT_FOUND: no file, or a folder. DK_E_SEL_PATH: empty path. DK_E_TOO_BIG: path over 159 bytes, or the file is larger than `buf`. DK_E_BUSY: the store is in use. Try again. DK_E_SHA: the file data is damaged."
 
 [[import]]
 name = "dk_host_register"
@@ -121,7 +121,7 @@ context = "any"
 sig = "u32 (dk_module_ctx *ctx)"
 doc = "Returns which device the module runs on."
 params = { ctx = "the context of your module" }
-returns = "the device number (DT2 or DN2), or 0 when `ctx` is not a context"
+returns = "the device number: 1 (Digitakt II), 2 (Digitone II) or 3 (Syntakt), or 0 when `ctx` is not a context"
 
 [[import]]
 name = "dk_module_ctx_runtime_version"
@@ -139,7 +139,7 @@ service = "runtime"
 since = "0.11.4"
 context = "init"
 sig = "i32 (dk_module_ctx *ctx, const u8 *descriptor, u32 size)"
-doc = "Registers the settings of your module for the Workbench. Call it one time in `init`. The runtime copies the description. Version 1 holds text and file name settings. Version 2 also holds integer, boolean and choice settings, and needs runtime 0.13.4. The module authoring guide shows the format. While a settings overlay is installed, the Workbench can only read the settings: change them in the device menu."
+doc = "Registers the settings of your module for the Workbench. Call it one time in `init`. The runtime copies the description. Version 1 holds text and file name settings. Version 2 also holds integer, boolean and choice settings, and needs runtime 0.13.4. The module authoring guide shows the format. While project settings are active, the Workbench can only read the settings: change them in the device menu."
 params = { ctx = "the context of your module", descriptor = "the description of the settings", size = "the size of the description in bytes, at most 512" }
 returns = "0, or a negative error: DK_E_CONTEXT (not your own context, or not in `init`), DK_E_FORMAT (wrong description) or DK_E_STATE (registered already)"
 
@@ -151,7 +151,7 @@ context = "init"
 sig = "i32 (dk_module_ctx *ctx, const dk_workbench_query *table, u32 count)"
 doc = "Registers the queries that the Workbench can send to your module. Call it one time in `init`, after `dk_workbench_register`. The runtime does not copy the table: it must stay valid while the module is loaded. See <dk/runtime/query.h>."
 params = { ctx = "the context of your module", table = "the query table: `count` entries of `dk_workbench_query`, on a 2-byte boundary, with `method` in rising order from 1. Each `call` runs in the UI task", count = "the number of entries, 1 to 16" }
-returns = "0, or a negative error: DK_E_CONTEXT (not your own context, or not in `init`), DK_E_FORMAT (wrong table) or DK_E_STATE (registered already, or no settings are registered)"
+returns = "0, or a negative error. DK_E_CONTEXT: not your own context, or not in `init`. DK_E_FORMAT: wrong table. DK_E_STATE: registered already, or no settings are registered."
 
 [[import]]
 name = "dk_settings_open"
@@ -171,7 +171,7 @@ context = "ui"
 sig = "i32 (dk_settings *s, const char *key, void *out, u32 cap)"
 doc = "Reads the value of a key. With the `project` service, you get the value of the current project when the project has one."
 params = { s = "the settings handle, from `dk_settings_open`", key = "the key, ended by NUL", out = "receives the value", cap = "the size of `out` in bytes" }
-returns = "the length of the value (0 is possible), or a negative error: DK_E_SET_NOKEY (no value), DK_E_SET_VALUE (`out` is too small, and nothing is written), DK_E_SET_KEY (wrong handle or key) or DK_E_SET_OFF (no settings store on this card)"
+returns = "the length of the value (0 is possible), or a negative error. DK_E_SET_NOKEY: no value. DK_E_SET_VALUE: `out` is too small, and nothing is written. DK_E_SET_KEY: wrong handle or key. DK_E_SET_OFF: no settings store on this card."
 
 [[import]]
 name = "dk_settings_put"
@@ -201,7 +201,7 @@ context = "init"
 sig = "i32 (dk_module_ctx *ctx, dk_files **out)"
 doc = "Gives the file handle of your module. Call it in `init`. Each call gives the same handle."
 params = { ctx = "the context of your module", out = "receives the handle; not changed on an error" }
-returns = "0, or DK_E_NOT_FOUND when you do not call it in `init`"
+returns = "0, or a negative error: DK_E_NOT_FOUND (not in `init`) or DK_E_CONTRACT (wrong context, or `out` is NULL)"
 
 [[import]]
 name = "dk_files_list"
@@ -210,8 +210,8 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_files *f, u32 root, const char *path, files_event_fn notify, void *arg)"
 doc = "Starts a listing of the folder `path`. It copies the request and does not wait for the card. A new call ends the listing that the handle had before. Get the entries with `dk_files_poll`."
-params = { f = "the file handle, from `dk_files_open`", root = "DK_FILES_STORE or DK_FILES_SAMPLES", path = "the folder from the root, \"\" for the root; no \"/\" at the start or end, no empty, \".\" or \"..\" part, no control character. At most 159 bytes in the store, 254 for samples on the Digitakt II and 151 on the Digitone II", notify = "NULL, or a function that the UI task calls later when entries can be ready; one call can stand for more than one entry", arg = "given to `notify`; it must stay valid until the listing ends" }
-returns = "a ticket above 0, or a negative error: DK_E_SEL_PATH (bad path), DK_E_TOO_BIG (path too long), DK_E_FORMAT (unknown root), DK_E_NOT_FOUND (bad handle), DK_E_BUSY (two listings are open), DK_E_NOMEM"
+params = { f = "the file handle, from `dk_files_open`", root = "DK_FILES_STORE or DK_FILES_SAMPLES", path = "the folder from the root, \"\" for the root; no \"/\" at the start or end, no empty, \".\" or \"..\" part, no control character. At most 159 bytes in the store, 254 for samples on the Digitakt II, and 151 on the Digitone II and the Syntakt", notify = "NULL, or a function that the UI task calls later when entries can be ready; one call can stand for more than one entry", arg = "given to `notify`; it must stay valid until the listing ends" }
+returns = "a ticket above 0, or a negative error. DK_E_SEL_PATH: bad path. DK_E_TOO_BIG: path too long. DK_E_FORMAT: unknown root. DK_E_NOT_FOUND: bad handle. DK_E_BUSY: two listings are open. Also DK_E_NOMEM."
 
 [[import]]
 name = "dk_files_poll"
@@ -221,7 +221,7 @@ context = "ui"
 sig = "i32 (dk_files *f, u32 ticket, void *out, u32 capacity)"
 doc = "Gets the next entry of a listing. It does not wait. The listing is released when you do not poll it for 10 seconds."
 params = { f = "the file handle, from `dk_files_open`", ticket = "the ticket from `dk_files_list`", out = "receives one `dk_file_entry`; changed only when the call returns DK_FILES_ROW", capacity = "the size of `out` in bytes, at least 304" }
-returns = "DK_FILES_PENDING (try again later), DK_FILES_ROW (one entry), DK_FILES_END, or a negative error: DK_E_FORMAT (`out` is NULL or too small), DK_E_NOT_FOUND (old ticket), DK_E_LOST (released after 10 seconds), or an error from the listing of the folder"
+returns = "DK_FILES_PENDING (try again later), DK_FILES_ROW (one entry), DK_FILES_END, or a negative error. DK_E_FORMAT: `out` is NULL or too small. DK_E_NOT_FOUND: old ticket. DK_E_LOST: released after 10 seconds. Also an error from the listing of the folder."
 
 [[import]]
 name = "dk_files_cancel"
@@ -240,8 +240,8 @@ since = "0.7.0"
 context = "io-step"
 sig = "i32 (dk_files *f, u32 root, const char *path, u32 size, const void *hash4, u32 flags)"
 doc = "Opens the write session for a new file. Call it in an I/O step. The session belongs to your module. The runtime aborts it when the job ends, when the module is unloaded, or after 20 seconds with no write. With DK_FILE_REPLACE, the old file stays complete and readable until `dk_files_close` puts the new file in its place. Do not delete it first. With DK_FILE_DEFER, the closed file is pending: it is not listed and cannot be read until `dk_files_commit`, or until the runtime commits it. A power cut loses pending files only. When 16 files or 16 MiB are pending, this call commits them first. For samples on the Digitakt II, `size` and `hash4` differ: see the parameters. The call creates missing folders, and ignores DK_FILE_DEFER."
-params = { f = "the file handle, from `dk_files_open`", root = "DK_FILES_STORE or DK_FILES_SAMPLES", path = "the path of the file from the root", size = "the size of the file in bytes; for samples on the Digitakt II, without the 16 zero bytes that the firmware stores after each file", hash4 = "NULL, or the file hash that you expect, 4 bytes, high byte first; `dk_files_close` checks it. For samples on the Digitakt II, it is the hash of the data and the 16 zero bytes", flags = "0, DK_FILE_REPLACE, DK_FILE_DEFER or both" }
-returns = "a handle above 0, or a negative error: DK_E_BUSY (a write session is open or the store is in use: try again), DK_E_EXISTS (the file exists and DK_FILE_REPLACE is not set), DK_E_FILE_IN_USE (the old file is being read: try again later), DK_E_PATH, DK_E_FULL, DK_E_CONTRACT (unknown root or flag, or no +Drive write support), DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE, DK_E_CONTEXT (not in an I/O step)"
+params = { f = "the file handle, from `dk_files_open`", root = "DK_FILES_STORE or DK_FILES_SAMPLES", path = "the path of the file from the root, at most 159 bytes; for samples on the Digitone II and the Syntakt at most 151", size = "the size of the file in bytes; for samples on the Digitakt II, without the 16 zero bytes that the firmware stores after each file", hash4 = "NULL, or the file hash that you expect, 4 bytes, high byte first; `dk_files_close` checks it. For samples on the Digitakt II, it is the hash of the data and the 16 zero bytes", flags = "0, DK_FILE_REPLACE, DK_FILE_DEFER or both" }
+returns = "a handle above 0, or a negative error. DK_E_BUSY: a write session is open or the store is in use. Try again. DK_E_EXISTS: the file exists and DK_FILE_REPLACE is not set. DK_E_FILE_IN_USE: the old file is being read. Try again later. Also DK_E_PATH or DK_E_FULL. DK_E_CONTRACT: unknown root or flag, or no +Drive write support. Also DK_E_NOSTORE, DK_E_INUSE or DK_E_WRITE. DK_E_CONTEXT: not in an I/O step."
 
 [[import]]
 name = "dk_files_write"
@@ -251,7 +251,7 @@ context = "io-step"
 sig = "i32 (dk_files *f, i32 h, u32 offset, const void *buf, u32 len)"
 doc = "Writes the next part of the file. Call it in an I/O step. You can use `buf` again when the call returns."
 params = { f = "the file handle, from `dk_files_open`", h = "the handle from `dk_files_create`", offset = "the position in the file: the number of bytes written before this call", buf = "the data, on a 16-byte boundary", len = "the number of bytes: a multiple of 512, except for the last part of the file" }
-returns = "0, or a negative error: DK_E_BUSY (nothing was written: return DK_IO_MORE and call again with the same arguments), DK_E_STATE (no such session), DK_E_OFFSET, DK_E_LENGTH (bad `len`, or more than `size` bytes), DK_E_CONTRACT (`buf` not on a 16-byte boundary), DK_E_WRITE, DK_E_CONTEXT"
+returns = "0, or a negative error. DK_E_BUSY: nothing was written. Return DK_IO_MORE and call again with the same arguments. DK_E_STATE: no such session. Also DK_E_OFFSET. DK_E_LENGTH: bad `len`, or more than `size` bytes. DK_E_CONTRACT: `buf` not on a 16-byte boundary. Also DK_E_WRITE or DK_E_CONTEXT."
 
 [[import]]
 name = "dk_files_close"
@@ -261,7 +261,7 @@ context = "io-step"
 sig = "i32 (dk_files *f, i32 h, void *hash_out)"
 doc = "Completes the file. It checks that `size` bytes were written, reads the file back to check it, and then puts it in the store. A file from DK_FILE_DEFER becomes pending instead. A power cut before the call returns 0 leaves the old state. A large sample file on the Digitakt II can take seconds."
 params = { f = "the file handle, from `dk_files_open`", h = "the handle from `dk_files_create`", hash_out = "NULL, or 4 bytes that receive the file hash of the data; also set on DK_E_HASH" }
-returns = "0, or a negative error: DK_E_LENGTH (fewer than `size` bytes), DK_E_HASH (the data does not match `hash4`, or the card read does not match), DK_E_FILE_IN_USE (the old file is being read), DK_E_STATE (no such session), DK_E_WRITE, DK_E_CONTEXT, DK_E_BUSY. The session ends on each result except DK_E_BUSY"
+returns = "0, or a negative error. DK_E_LENGTH: fewer than `size` bytes. DK_E_HASH: the data does not match `hash4`, or the card read does not match. DK_E_FILE_IN_USE: the old file is being read. DK_E_STATE: no such session. Also DK_E_WRITE, DK_E_FULL, DK_E_NOSTORE, DK_E_INUSE, DK_E_CONTEXT or DK_E_BUSY. The session ends on each result except DK_E_BUSY, DK_E_CONTEXT and DK_E_STATE."
 
 [[import]]
 name = "dk_files_abort"
@@ -281,7 +281,7 @@ context = "io-step"
 sig = "i32 (dk_files *f, u32 root, const char *path)"
 doc = "Deletes a file or an empty folder. Call it in an I/O step, when no write session is open."
 params = { f = "the file handle, from `dk_files_open`", root = "DK_FILES_STORE or DK_FILES_SAMPLES", path = "the path from the root" }
-returns = "0, or a negative error: DK_E_NOFILE, DK_E_BUSY (a write session is open or the store is in use), DK_E_FILE_IN_USE (the file is being read: try again later), DK_E_PATH, DK_E_CONTRACT (unknown root or no +Drive write support), DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE, DK_E_CONTEXT"
+returns = "0, or a negative error. DK_E_NOFILE: no such file. DK_E_BUSY: a write session is open or the store is in use. DK_E_FILE_IN_USE: the file is being read. Try again later. Also DK_E_PATH. DK_E_CONTRACT: unknown root or no +Drive write support. Also DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE or DK_E_CONTEXT."
 
 [[import]]
 name = "dk_files_commit"
@@ -289,7 +289,7 @@ service = "runtime"
 since = "0.8.3"
 context = "io-step"
 sig = "i32 (dk_files *f)"
-doc = "Puts all pending files of your module in the store in one step. A power cut leaves all of them or none. Call it in an I/O step. The runtime also does this 1 second after your last file call, when the job ends and when the module is unloaded. A pending file that replaces a file that is being read stays pending. For samples on the Digitakt II, this call also completes the update of the +Drive file table."
+doc = "Puts all pending files of your module in the store in one step. A power cut leaves all of them or none. Call it in an I/O step. The runtime also does this 1 second after the last file call of any module, when the job ends and when the module is unloaded. A pending file that replaces a file that is being read stays pending. For samples on the Digitakt II, this call also completes the update of the +Drive file table."
 params = { f = "the file handle, from `dk_files_open`" }
 returns = "0, or a negative error: DK_E_BUSY (try again), DK_E_FILE_IN_USE (no pending file could be committed), DK_E_FULL, DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE, DK_E_CONTEXT. Files stay pending after an error"
 
@@ -311,7 +311,7 @@ context = "any"
 sig = "i32 (io_step_fn step, io_done_fn done, void *arg)"
 doc = "Starts an I/O job. `step(arg)` runs on the I/O task until it returns 0 or a negative error. `done(arg, status)` then runs one time in the UI task. Call it from task code, not from an interrupt. See <dk/platform/io.h>."
 params = { step = "the step function; it returns DK_IO_MORE, DK_IO_WAIT, 0 or a negative error", done = "called with the result, or NULL", arg = "given to `step` and `done`" }
-returns = "the job id, above 0, or a negative error: DK_E_CONTRACT (no `step`), DK_E_BUSY (all 8 jobs are in use) or DK_E_NOT_FOUND (the I/O task cannot start)"
+returns = "the job id, above 0, or a negative error. DK_E_CONTRACT: no `step`. DK_E_BUSY: all 8 jobs are in use. DK_E_NOT_FOUND: the I/O task cannot start."
 
 [[import]]
 name = "dk_io_cancel"
@@ -340,7 +340,7 @@ context = "io-step"
 sig = "i32 (helper_fn work, void *arg)"
 doc = "Runs `work(arg)` on the helper task, while your I/O step does something that waits, such as `dk_files_write`. `work` only computes: it calls no import, does not wait and uses at most 4 KiB of stack. There is one run at a time. Call `dk_helper_wait` in the same step. The runtime waits for a run that the step did not collect. See <dk/platform/io.h>."
 params = { work = "the function to run", arg = "given to `work`" }
-returns = "0, or a negative error: DK_E_BUSY (a run is in progress: call `work` yourself), DK_E_NOT_FOUND (no helper task: call `work` yourself), DK_E_CONTRACT (no function) or DK_E_CONTEXT (not in an I/O step)"
+returns = "0, or a negative error. DK_E_BUSY: a run is in progress. Call `work` yourself. DK_E_NOT_FOUND: no helper task. Call `work` yourself. DK_E_CONTRACT: no function. DK_E_CONTEXT: not in an I/O step."
 
 [[import]]
 name = "dk_helper_wait"
@@ -359,7 +359,7 @@ context = "ui"
 sig = "i32 (job_step_fn step, job_done_fn done, void *arg)"
 doc = "Starts a background job. `step(arg)` runs on a background task until it returns 0 or a negative error. `done(arg, status)` then runs one time in the UI task. See <dk/platform/job.h>."
 params = { step = "the step function; it returns DK_JOB_MORE (run again), 0 or a negative error", done = "called with the result, or NULL", arg = "given to `step` and `done`" }
-returns = "the job id, above 0, or a negative error: DK_E_BUSY (all 8 jobs are in use) or DK_E_CONTRACT (no `step`)"
+returns = "the job id, above 0, or a negative error. DK_E_BUSY: all 24 job entries are in use; all modules and the runtime share them. DK_E_CONTRACT: no `step`."
 
 [[import]]
 name = "dk_job_cancel"
@@ -407,7 +407,7 @@ context = "init"
 sig = "i32 (intro_frame_fn frame, intro_done_fn done, void *arg, u32 ticks)"
 doc = "Replaces the boot animation of the firmware with yours. Call it in `init`. See <dk/platform/intro.h>."
 params = { frame = "returns the 1024-byte bitmap of a tick, or NULL to end the animation", done = "runs one time after the animation, or NULL", arg = "given to `frame` and `done`", ticks = "the number of ticks, 1 to 300; 30 ticks are 1 second" }
-returns = "0, or a negative error: DK_E_NOT_FOUND (not in `init`), DK_E_CONTRACT (no `frame`, or wrong `ticks`), DK_E_BUSY (another module has the animation) or DK_E_BOOT_ONLY (the animation is over)"
+returns = "0, or a negative error. DK_E_NOT_FOUND: not in `init`. DK_E_CONTRACT: no `frame`, or wrong `ticks`. DK_E_BUSY: another module has the animation. DK_E_BOOT_ONLY: the animation is over."
 
 [[import]]
 name = "dk_record_add"
@@ -497,7 +497,7 @@ context = "any"
 sig = "u32 (u32 slot, u32 *out_fn)"
 doc = "Returns the owner of one of the poll functions of the runtime, for a profiler."
 params = { slot = "the poll slot, 0 to 3", out_fn = "receives the address of the function when the slot is used, or NULL" }
-returns = "0 for an empty or wrong slot, 1 + the record number of the module that holds the function, or 0xff for a function of the firmware image"
+returns = "0 for an empty or wrong slot. 1 + the record number of the module that holds the function, or 0xff for a function of the firmware image"
 
 [[import]]
 name = "dk_dsp_stats_ctl"
@@ -576,8 +576,8 @@ since = "0.10.4"
 context = "ui"
 sig = "i32 (u32 op, u32 track, u32 ty)"
 doc = "Sets the machine type or the filter type of a track of the active kit, as a choice on the device does. Only the debug module uses it. Call it from the UI task. See <dk/platform/debug.h>."
-params = { op = "1: set the machine type. 2: set the filter type", track = "the track, 0 to 15", ty = "the type: a machine type of the firmware or of a loaded module, or a filter type from 0 to 5" }
-returns = "0 when the firmware has the new type, DK_E_RANGE (wrong `op`, `track` or `ty`) or DK_E_STATE (no project yet, not supported, or the firmware kept the old type)"
+params = { op = "1: set the machine type. 2: set the filter type", track = "the track, 0 to 15", ty = "the type: a machine type of the firmware or of a loaded module, or a filter type from 0 to 5. The call does not check that a module loaded the type: such a type plays as type 0" }
+returns = "0 when the firmware has the new type, or an error. DK_E_RANGE: wrong `op`, `track` or `ty`. DK_E_STATE: no project yet, not supported, or the firmware kept the old type"
 
 [[import]]
 name = "dk_device_track_count"
@@ -961,7 +961,7 @@ context = "ui"
 sig = "i32 (u32 track, u32 *frame, u32 *slot)"
 doc = "Reads where the voice of a track plays now. Only a page with DK_PAGE_PLAYHEAD on the screen gets a position. See <dk/platform/playhead.h>."
 params = { track = "the track, 0 to 15", frame = "receives the position in the sample, or 0 when silent; can be NULL. Not written on an error", slot = "receives the sample number that the voice plays, as your module gave it (0 to 15), or 0 when silent; can be NULL. Not written on an error" }
-returns = "1 while a voice sounds, 0 when silent, or a negative status that the runtime logs one time: DK_PLAYHEAD_NO_SOURCE (-1, this device cannot give a position), DK_PLAYHEAD_BAD_TRACK (-2, not used), DK_PLAYHEAD_NOT_SELECTED (-3, no position is published for this track) or DK_PLAYHEAD_RANGE (-4, the position is after frame 33,554,431)"
+returns = "1 while a voice sounds, 0 when silent, or a negative status that the runtime logs one time. DK_PLAYHEAD_NO_SOURCE (-1): this device cannot give a position. DK_PLAYHEAD_BAD_TRACK (-2): not used. DK_PLAYHEAD_NOT_SELECTED (-3): no position is published for this track. DK_PLAYHEAD_RANGE (-4): the position is after frame 33,554,431."
 
 [[import]]
 name = "dk_playhead_select"

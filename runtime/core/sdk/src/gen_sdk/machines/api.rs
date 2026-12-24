@@ -18,10 +18,10 @@ pub type DkMachineParamGetFn = unsafe extern "C" fn(track: u32, word: u32) -> i3
 /// `dk_machine_param_set`: Sets the value of a parameter of your machine on a track, as a turn of its knob does. It works only after a click of a knob, as `dk_machine_param_get`.
 pub type DkMachineParamSetFn = unsafe extern "C" fn(track: u32, word: u32, raw: i32) -> i32;
 
-/// `dk_machine_add`: Declares a machine of your module. Call it in `init`. The DSP functions have the names `_<id>_render` and `_<id>_note_on`. The error of a refused call is reported when `init` returns.
+/// `dk_machine_add`: Declares a machine of your module. Call it in `init`. The DSP functions have the names `_<x>_render` and `_<x>_note_on`; `<x>` is the `dsp` name of the `[[machine]]`, else its id with `-` changed to `_`. The error of a refused call is reported when `init` returns.
 pub type DkMachineAddFn = unsafe extern "C" fn(ctx: *mut u8, index: u32, name: *const u8, short_name: *const u8) -> *mut u8;
 
-/// `dk_machine_add_page`: Adds a parameter page to a machine, after the pages that it has.
+/// `dk_machine_add_page`: Adds a parameter page to a machine, after the pages that it has. A machine has at most one page that is not a canvas page: a second one refuses the module. A canvas page takes no `dk_machine_page_add_param`.
 pub type DkMachineAddPageFn = unsafe extern "C" fn(m: *mut u8, name: *const u8, short_name: *const u8) -> *mut u8;
 
 /// `dk_machine_page_add_param`: Adds a parameter to a page, on the next knob. Its range is 0 to 127 until you call `dk_machine_param_set_range`. More parameters than the page has knobs refuses the module.
@@ -36,10 +36,10 @@ pub type DkMachineParamSetRowFn = unsafe extern "C" fn(prm: *mut u8, row: u32);
 /// `dk_machine_param_set_glyph`: Draws a glyph in the cell of a parameter, in place of the knob. The frame of the glyph follows the value. The text, the value and the highlight do not change.
 pub type DkMachineParamSetGlyphFn = unsafe extern "C" fn(prm: *mut u8, glyph: *const u8);
 
-/// `dk_machine_param_set_latched`: Makes a parameter keep, during a note, the value that it had at the start of the note.
+/// `dk_machine_param_set_latched`: Makes a parameter keep, during a note, the value that it had at the start of the note. On the Syntakt this call has no effect: the voice reads the live value.
 pub type DkMachineParamSetLatchedFn = unsafe extern "C" fn(prm: *mut u8);
 
-/// `dk_machine_param_set_role`: Sets the role of a parameter. With DK_ROLE_TUNE, the parameter is the pitch offset of the machine. A device with a TUNE knob on its machine page shows it on that knob. Other devices show it on its own knob.
+/// `dk_machine_param_set_role`: Sets the role of a parameter. With DK_ROLE_TUNE, the parameter is the pitch offset of the machine. A device with a TUNE knob on its machine page shows it on that knob. Other devices show it on its own knob. On the TUNE knob, the range is that of the knob and one unit is one semitone. Elsewhere one unit is 3/8 of a semitone.
 pub type DkMachineParamSetRoleFn = unsafe extern "C" fn(prm: *mut u8, role: u32);
 
 /// `dk_machine_param_on_click`: Calls your function when the user clicks the knob of a parameter on the page of the machine.

@@ -15,11 +15,11 @@ pub type DkProjectListFn = unsafe extern "C" fn(first_slot: u32, out: *mut u8, m
 /// `dk_project_get`: Gives the summary of a project: its name, save data and modules. The current project is answered at once. For another slot, the runtime first reads its file: call again while the result is DK_E_AGAIN. The service keeps one summary at a time. A module has the state DK_PROJECT_MODULE_LOADED or DK_PROJECT_MODULE_UNKNOWN.
 pub type DkProjectGetFn = unsafe extern "C" fn(slot: u32, out: *mut u8) -> i32;
 
-/// `dk_project_modules`: Gives all the modules of a project, one page at a time. The summary holds only the first 8, and `module_total` of the summary gives the number. The order is the same. For a project that is not current, the runtime first reads its file, and one read keeps at most 4 modules.
+/// `dk_project_modules`: Gives all the modules of a project, one page at a time. The summary holds only the first 8, and `module_total` of the summary gives the number. The order is the same. One call gives at most 16 entries. For a project that is not current, the runtime first reads its file, and one read keeps at most 4 modules.
 pub type DkProjectModulesFn = unsafe extern "C" fn(slot: u32, start: u32, out: *mut u8, max: u32) -> i32;
 
-/// `dk_project_settings`: Gives the saved settings of one module in a project, one page at a time. For a project that is not current, the runtime first reads its file, and one read keeps at most 4 entries.
+/// `dk_project_settings`: Gives the saved settings of one module in a project, one page at a time. One call gives at most 16 entries. For a project that is not current, the runtime first reads its file, and one read keeps at most 4 entries.
 pub type DkProjectSettingsFn = unsafe extern "C" fn(slot: u32, module_id: *const u8, id_len: u32, version: u32, cursor: u32, out: *mut u8, max: u32, next: *mut u32) -> i32;
 
-/// `dk_project_read`: Reads the bytes of the `.dkp` file of a project. It reads the file on the card, also for the current project, so it does not have the changes that are not saved. The runtime first reads the file: call again while the result is DK_E_AGAIN. One read keeps at most 4096 bytes, so a call can give less than `max`.
+/// `dk_project_read`: Reads the bytes of the `.dkp` file of a project. It reads the file on the card, also for the current project, so it does not have the changes that are not saved. The runtime first reads the file: call again while the result is DK_E_AGAIN. One call gives at most 768 bytes, so a call can give less than `max`.
 pub type DkProjectReadFn = unsafe extern "C" fn(slot: u32, version: u32, offset: u32, out: *mut u8, max: u32, total: *mut u32) -> i32;

@@ -18,8 +18,8 @@ desc = [
 
 # The typed C view of sdk/include/dk/fx/gen/fx.h (as [machine.c]).
 [fx.c]
-intro = "An effect processes the final stereo block of the device, the master, before it goes to USB and to the outputs. Use it to write that code in SHARC+ assembly. The constants are in <dk/fx/gen/fx_consts.h> and sdk/dsp/contract/dk_fx.inc. Do not include dk_fx.inc and dk_machine.inc in one assembly file: both define DK_BLOCK and DK_LEVEL_BOUND_BITS."
-desc_doc = "The description of an effect. Each module has one, in read-only data. It has no function pointers. `process` gets 8 parameter words, p0 to p7, and `n_params` says how many the effect reads. A word is 0 unless the effect gives a default."
+intro = "An effect processes one stereo block: the final block of the device (the master), or the send bus, as its route says. Use it to write that code in SHARC+ assembly. The constants are in <dk/fx/gen/fx_consts.h> and sdk/dsp/contract/dk_fx.inc. Do not include dk_fx.inc and dk_machine.inc in one assembly file: both define DK_BLOCK and DK_LEVEL_BOUND_BITS."
+desc_doc = "The description of an effect. Each module has one, in read-only data. It has no function pointers. `process` gets 8 parameter words, p0 to p7, and `n_params` says how many the effect reads. A word is 0 unless the effect gives a default. Each parameter word holds a float in the unit of the parameter."
 rules = '''Entry point. SHARC+ assembly, v1: the adapter enters with `I13 = return address; JUMP (M13, I12)` and the module returns with
    `JUMP (M13, I13)`. Arguments R4 = state, R8 = in (dk_fx_in), R12 = params; result R0.'''
 fx_in = [

@@ -8,10 +8,11 @@
  * Call `dk_sample_viewport_init` one time for each state. Call `dk_sample_viewport_enter` when the page opens, and `dk_sample_viewport_sync` in each draw.
  * Call `dk_sample_viewport_zoom` when the user turns the zoom knob. Make a marker frame from a stored START or END word with `dk_frame_window_frame_of_word`.
  *
- * The zoom goes from the whole sample to one frame for each column, and 8 steps double it. The view follows the active marker: the marker that changed last, or START at the start.
+ * The zoom goes from the whole sample to one frame for each column, and 8 steps double it. The view follows the active marker: START after `dk_sample_viewport_enter`, then the marker that changed last.
  * A new sample length or plot width shows the whole sample again.
  *
- * Each call returns 0, or a negative `DK_SAMPLE_VIEWPORT_E_*` code and changes nothing. The calls allocate no memory.
+ * Each call returns 0, or a negative `DK_SAMPLE_VIEWPORT_E_*` code. The calls allocate no memory.
+ * A call that fails changes nothing. But `dk_sample_viewport_sync` with a NULL `out` still takes the markers.
  */
 #ifndef DK_UI_CONTROLS_SAMPLE_VIEWPORT_H
 #define DK_UI_CONTROLS_SAMPLE_VIEWPORT_H

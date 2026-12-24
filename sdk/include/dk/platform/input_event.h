@@ -1,7 +1,7 @@
 /**
  * @file dk/platform/input_event.h
  *
- * An input event is one key event or encoder turn on a screen or a canvas page of a module.
+ * An input event is one key event or encoder turn on a module screen, or one encoder turn on a canvas page.
  *
  * Use it in the `input` function of a module screen (<dk/platform/ui.h>) or of a canvas page (<dk/page/page.h>).
  * `kind` says which members are set. The other members are 0. The event is valid only during the call, which runs in the UI task.

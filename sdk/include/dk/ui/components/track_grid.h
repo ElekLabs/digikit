@@ -2,7 +2,7 @@
  * @file dk/ui/components/track_grid.h
  * The track grid is a screen with 16 cells in two rows, one for each track, that the TRIG keys switch.
  *
- * Use it for a screen where the user selects tracks. Give `dk_track_grid_draw` the title, the cells and, when you need them, labels over groups of cells and page dots. The screen takes no input: you keep the state of each cell, for example with `TrackToggle` of the dkcontrols crate.
+ * Use it for a screen where the user selects tracks. Give `dk_track_grid_draw` the title, the cells and, when you need them, labels over groups of cells and page dots. The screen takes no input: you read the TRIG keys and keep the state of each cell.
  */
 #ifndef DK_UI_COMPONENTS_TRACK_GRID_H
 #define DK_UI_COMPONENTS_TRACK_GRID_H
@@ -34,7 +34,7 @@ typedef struct dk_track_grid {
     const dk_track_span *spans; /**< the labels over groups of cells, or NULL */
     uint32_t span_count;        /**< the number of labels */
     const dk_paging *
-        paging; /**< the current page and the number of pages, for the page dots, for example from `dk_focus_toggle_paging`; NULL for no dots */
+        paging; /**< the current page and the number of pages, for the page dots; NULL for no dots */
     uint32_t trigs; /**< the last TRIG key that the footer names; 0 is 16 */
 } dk_track_grid;
 
@@ -111,7 +111,7 @@ static inline const char *dk_track_cell_number(uint32_t k, char out[4])
 }
 
 /**
- * Draws the screen in the box `c`: it clears the box, then draws the title bar, the grid, the labels, the page dots and the footer. An on or off cell with no label shows its number.
+ * Draws the screen in the box `c`: it clears the box. Then it draws the title bar, the grid, the labels, the page dots and the footer. An on or off cell with no label shows its number.
  * @param c the box of the screen; the call draws nothing when `c` is NULL or has no `fill_rect`, `text` or `text_width` call
  * @param grid what to show; NULL draws nothing
  * @param style the measurements; NULL for the stock style

@@ -6,8 +6,8 @@ wrapper = "builder"
 since = "0.10.0"
 context = "init"
 sig = "dk_fx *(dk_module_ctx *ctx, u32 index, const char *name, const char *short_name)"
-doc = "Declares an effect of your module. Call it in `init`. The DSP function has the name `_<id>_process`."
-params = { ctx = "the context of your module", index = "the `DK_FX_ID_<ID>` of the effect, from build/gen/module_ids.h", name = "the long name", short_name = "the short name" }
+doc = "Declares an effect of your module. Call it in `init`. The DSP function has the name `_<x>_process`; `<x>` is the `dsp` name of the `[[fx]]`, else its id with `-` changed to `_`. An effect needs a page from `dk_fx_add_page`: without one, it does not appear."
+params = { ctx = "the context of your module", index = "the `DK_FX_ID_<ID>` of the effect, from build/gen/module_ids.h", name = "the long name, 1 to 23 characters", short_name = "the short name, 1 to 3 characters; a longer text refuses the module" }
 returns = "the effect. On an error, a placeholder; the error is reported when `init` returns"
 
 [[import]]
@@ -41,8 +41,8 @@ wrapper = "builder"
 since = "0.10.0"
 context = "init"
 sig = "dk_param *(dk_page *p, const char *name, const char *short_name, u32 kind, float min, float max, float def)"
-doc = "Adds a parameter to the page of an effect, on the next knob."
-params = { p = "the page, from `dk_fx_add_page`", name = "the name", short_name = "the short name", kind = "how the value shows: DK_PERCENT or DK_BIPOLAR", min = "the lowest value, in the unit of the parameter", max = "the highest value", def = "the default value" }
+doc = "Adds a parameter to the page of an effect, on the next knob. A page has at most 7 parameters. A call that breaks a rule refuses the module."
+params = { p = "the page, from `dk_fx_add_page`", name = "the name, 1 to 23 characters", short_name = "the short name, 1 to 6 characters", kind = "how the value shows: DK_PERCENT or DK_BIPOLAR", min = "the lowest value, in the unit of the parameter; below `max`", max = "the highest value", def = "the default value, from `min` to `max`" }
 returns = "the parameter, or a placeholder on an error"
 
 [[import]]

@@ -3132,7 +3132,7 @@ fn log_kinds_h(sdk: &Sdk) -> String {
     );
     let _ = writeln!(
         s,
-        "/** flags bit 4 of dk_log_event: the event is kept in the small ring (the log's `f_keep`). */\n#define DK_LOG_F_KEEP {}\n",
+        "/** A flag of `dk_log_event`: the log keeps the event also when debug is off. */\n#define DK_LOG_F_KEEP {}\n",
         sdk.log.f_keep
     );
     s.push_str("enum {\n");
@@ -3193,9 +3193,9 @@ fn records_h(sdk: &Sdk) -> String {
     for (n, k) in kinds.iter().filter(|(_, k)| k.generic) {
         let _ = write!(
             s,
-            "\n/** Declare one `{lower}` record: {len} bytes less its 8-byte header (dk_record_add with the service and the kind of the record). */\nstatic inline int32_t dk_{lower}_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)\n{{\n    return dk_record_add(ctx, DK_RECORD_SERVICE_{n}, DK_RECORD_KIND_{n}, bytes, len);\n}}\n",
+            "\n/** Declares one `{lower}` record. Call it in `init`. `bytes` is the record without its 8-byte header, and `len` is {body}.\n * Returns 0, DK_E_CONTEXT, DK_E_FORMAT or DK_E_DECL_FULL. */\nstatic inline int32_t dk_{lower}_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)\n{{\n    return dk_record_add(ctx, DK_RECORD_SERVICE_{n}, DK_RECORD_KIND_{n}, bytes, len);\n}}\n",
             lower = n.to_lowercase(),
-            len = k.len
+            body = k.len - 8
         );
     }
     s.push_str("\n#endif /* DK_GEN_RECORDS_H */\n");

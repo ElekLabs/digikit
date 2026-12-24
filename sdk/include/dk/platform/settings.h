@@ -10,7 +10,7 @@
  *   dk_settings_put(settings, "volume", &v, 1);         // in the UI task
  *
  * The runtime stores a key with the name of your module in front, so each module has its own keys.
- * A key is not empty and does not contain "/" or "..". It has only printable ASCII characters without spaces. The module name and the key together have at most 47 characters.
+ * A key is not empty and does not contain "/" or "..". It has only printable ASCII characters without spaces. The module name, "/" and the key together have at most 47 characters.
  *
  * You define the format of your values. Put a version byte first, and then read old values or reset them.
  * The runtime writes to the card about 2 s after the last change, and before a restart.

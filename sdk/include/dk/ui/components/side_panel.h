@@ -72,10 +72,10 @@ static inline dk_side_panel_style dk_side_panel_style_stock(void)
 
 /**
  * Draws a side panel in `c`, the box of the list that it covers. A scroll bar shows when there are more items than rows.
- * @param c the box of the list; the call draws nothing when `c` is NULL, is empty or has no `fill_rect`, `invert_rect` or `text` call
+ * @param c the box of the list; the call draws nothing when `c` is NULL, is empty or has no `fill_rect` or `text` call. Without `invert_rect` it draws no item rows
  * @param view what the panel shows; NULL draws nothing
  * @param style the measurements; NULL for the stock style. When `style->size` is too small, the call logs a warning and draws nothing
- * @return the number of item rows of an open panel, for the page size of your cursor; 0 for a closed panel, or when nothing was drawn
+ * @return the number of item rows of an open panel, for the page size of your cursor. 0 for a closed panel, or when nothing was drawn
  * @since runtime 0.20.4
  */
 uint32_t dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_view *view,

@@ -93,7 +93,7 @@ static inline dk_waveform_style dk_waveform_style_stock(void)
  * Draws the waveform over the whole box `c`.
  * @param c the plot box; NULL, or a canvas without a `fill_rect` call, draws nothing
  * @param view what to show; NULL draws nothing
- * @param style the measurements; NULL for the stock style. When the `size` of the view or of a style is too small, the call logs a warning
+ * @param style the measurements; NULL for the stock style. When the `size` of the view or of `style` is too small, the call logs a warning and draws nothing
  * @since runtime 0.20.6
  */
 void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *view,

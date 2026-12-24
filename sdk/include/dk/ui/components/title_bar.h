@@ -32,7 +32,7 @@ typedef struct dk_title_bar_style {
     int32_t text_y; /**< the top row of the text */
     int32_t round;  /**< not 0: the four corner pixels of the bar stay dark */
     int32_t
-        shorten_px; /**< a title wider than this many pixels becomes ".." and the end of the title, with as many characters as fit in this width from the start of the title; 0 or less: never shorten */
+        shorten_px; /**< a title wider than this many pixels is shortened to ".." and its end. The result has as many characters as fit this width from the start of the title. 0 or less: never shorten */
 } dk_title_bar_style;
 
 /**
