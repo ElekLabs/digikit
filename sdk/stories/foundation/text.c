@@ -1,5 +1,5 @@
 /* Stories of the canvas text: a specimen of each digikit font, and the measure against the drawn width. */
-#include "stories.h"
+#include "../stories.h"
 
 static void small_font(const dk_canvas *c)
 {
@@ -33,7 +33,7 @@ static const dk_story text_stories[] = {
      DK_STORY_PAGE},
 };
 
-const dk_story *dk_stories_text(unsigned *count)
+const dk_story *dk_stories_foundation_text(unsigned *count)
 {
     *count = (unsigned)(sizeof text_stories / sizeof text_stories[0]);
     return text_stories;

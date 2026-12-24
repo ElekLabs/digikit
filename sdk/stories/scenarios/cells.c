@@ -108,7 +108,7 @@ static void cells_pages_scenario_5(const dk_canvas *c)
     cells_frame(c, &cells_paging_script, 5);
 }
 
-static const dk_story peek_stories[] = {
+static const dk_story cells_stories[] = {
     {"cells-peek-scenario-1-start", cells_peek_scenario_1, 0,
      "scenario, step 1: the page as it opens: every cell shows its label", DK_STORY_PAGE},
     {"cells-peek-scenario-2-turn", cells_peek_scenario_2, 0,
@@ -123,9 +123,6 @@ static const dk_story peek_stories[] = {
     {"cells-peek-scenario-5-turn-a", cells_peek_scenario_5, 0,
      "scenario, step 5, encoder A -3: another cell turned (encoder A, -3): its value is shown, the first cell's changed",
      DK_STORY_PAGE},
-};
-
-static const dk_story paging_stories[] = {
     {"cells-pages-scenario-1-start", cells_pages_scenario_1, 0,
      "scenario, step 1: page 1: the first four cells", DK_STORY_PAGE},
     {"cells-pages-scenario-2-right", cells_pages_scenario_2, 0,
@@ -142,14 +139,8 @@ static const dk_story paging_stories[] = {
      DK_STORY_PAGE},
 };
 
-const dk_story *dk_stories_scenarios_cells_peek(unsigned *count)
+const dk_story *dk_stories_scenarios_cells(unsigned *count)
 {
-    *count = (unsigned)(sizeof peek_stories / sizeof peek_stories[0]);
-    return peek_stories;
-}
-
-const dk_story *dk_stories_scenarios_cells_pages(unsigned *count)
-{
-    *count = (unsigned)(sizeof paging_stories / sizeof paging_stories[0]);
-    return paging_stories;
+    *count = (unsigned)(sizeof cells_stories / sizeof cells_stories[0]);
+    return cells_stories;
 }

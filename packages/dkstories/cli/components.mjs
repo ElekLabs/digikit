@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * The sections of the catalogue, in order: Foundation (the glyph sheets, generated from the set and not stories: serve.mjs, and the text specimens, the story file text.c), the tiers of
+ * The sections of the catalogue, in order: Foundation (the glyph sheets, generated from the set and not stories: serve.mjs, and the text specimens, the story file foundation/text.c), the tiers of
  * dk/ui that have public components, the Contexts gallery (generated pages: sdk/stories/host/contexts.c) and the Scenarios (user flows, none yet). A story is a static snapshot; a scenario
  * is a flow.
  */
@@ -85,6 +85,6 @@ export function classify(name, file, components) {
     .replace(/\.c$/, '')
     .split('/');
   return parts.length === 1
-    ? { section: parts[0] === 'text' ? 'foundation' : parts[0], component: parts[0] }
+    ? { section: parts[0], component: parts[0] }
     : { section: parts[0], component: parts.slice(1).join('/') };
 }

@@ -6,6 +6,7 @@ mod focus_host;
 mod font;
 mod glyph_set;
 mod image;
+mod menu_story;
 mod render;
 mod screen;
 mod script;
@@ -119,6 +120,14 @@ fn go() -> Result<bool, String> {
         }
     }
     let mut all_ok = true;
+    // every status word of the MODULES list has its picture
+    for status in dkrt_menu_list::Status::ALL {
+        let name = menu_story::story_of(status);
+        if !stories.iter().any(|s| s.name == name) {
+            println!("{name} missing: no story of the status {}", status.word());
+            all_ok = false;
+        }
+    }
     let mut devices = vec![];
     for (device, width, height) in &a.devices {
         let mut entries = vec![];

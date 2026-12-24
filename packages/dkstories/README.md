@@ -23,6 +23,13 @@ changes (the renderer's output is in the terminal), and a golden change reloads 
 The page is a catalogue by tier, with an index of the sections and their components beside it. Per story it shows one image, the current one, at the chosen scale; the golden and a difference image (blue lit only in the golden,
 red lit only in the current image) appear beside it when the story differs from its golden or has none, or for every story with the "compare" button. Buttons: device, scale, "changed only" (stories that differ), "compare".
 
+### Adding a story file
+
+Nothing is registered by hand. `packages/dkstories/build.rs` compiles every `.c` under `sdk/stories` and `runtime/apps/ui-components/stories` and writes the index from the same list:
+`sdk/stories/<tier>/<name>.c` exports `dk_stories_<tier>_<name>`, and `runtime/apps/ui-components/stories/<name>.c` exports `dk_stories_components_<name>` (a file without its function does not
+link). The contract stories come first, then the others by tier and name. The build fails, naming the header, when a drawn component has no story file: `sdk/include/dk/ui/{widgets,components}/<name>.h`,
+or a header of the package's own in `runtime/apps/ui-components/{src,focus}`. An exception is one line with its reason in `NO_STORY` of `build.rs`.
+
 ### Sections
 
 The sections are, in order: Foundation (the glyph sheets and the text specimens; the metrics follow), Widgets, Components, Layout, Contexts, Scenarios. A story is a static snapshot; a scenario is a flow (screen sequences driven by key scripts, routed through the real behaviours: [Key-script stories](#key-script-stories)). `sdk/stories/scenarios/<fixture>.c` holds one per demo fixture: it includes the fixture's own page sources, so its stories are the module's pages; the first is `test/demo-machine` (`tests/fixtures/modules/demo-machine`, its README). A scenario's frames are stories named `<fixture>-scenario-<n>-<key>`, the key in the caption. Nothing is listed by hand; `cli/components.mjs` derives them from the tree
@@ -30,7 +37,7 @@ The sections are, in order: Foundation (the glyph sheets and the text specimens;
 
 - A story's component is the leading component name of the story name (`title-bar-long` is `title_bar`; the longest match wins). The components are the headers `sdk/include/dk/ui/{widgets,components,layout}/<name>.h`
   by base name, and the section is the header's tier folder.
-- A story whose name starts with no header (`text-*`) takes the place of its source: `sdk/stories/text.c` is the text subsection of Foundation.
+- A story whose name starts with no header (`text-*`) takes the place of its source: `sdk/stories/foundation/text.c` is the text subsection of Foundation.
 - **Contexts** is generated, not declared: `sdk/stories/host/contexts.c` (host only: not a contract story, not in the device viewer, outside `check-stories`'s source list) lays out a few standard contexts (a parameter cell, a list row, a settings row, a title bar, a hint strip) as tiny layouts over the stock styles, each with a slot for a widget. The samples come from the glyph set (the first value glyph and the first states glyph of each category, the first icon family of three or more glyphs for `choice_icon`, a status glyph for `indicator`, the slot and the zoom). A sample goes into a context when its extent (the glyph's size; the slot and zoom from their metrics) is not larger than the context's slot, so nothing is declared by the widgets and a context whose slot is too small for every sample (the 7 row title bar, the 8 row hint strip with 9x9 glyphs) has no page. Pages are `contexts-<context>-<n>` (as many as the tiles need) with goldens per device; each is held to the clip guard like a showcase.
 - **Glyphs are not stories.** The Glyphs section is generated from the glyph set (`sdk/design/sets/digikit`): `cli/glyph_set.mjs` serves the set as the glyph tool's own export (`packages/dkglyph` `setJson`: kind, size, frames) in `stories.json`, and
   the preview draws each glyph as its own tile per category, crisp at the page's scale (`preview/glyph-tile.ts`, drawing with the glyph preview's `bitmap.ts`). At rest a glyph shows its default frame (the middle value frame of a value glyph, else the first);
@@ -77,7 +84,7 @@ is a value or a text, never geometry (docs/design/design-system.md "Composition"
 - Names are the header's base name with hyphens, then the state (letters, digits, '-').
 
 Then `mise run stories:update` and look at the new PNGs. A story gets a glyph with `dk_story_glyph("widget/knob")` (any glyph of the default set on the host). The device viewer links only the glyphs its sources name, so a
-glyph a story draws needs a row in the table of `dk_story_glyph_list` in the `section.c` of its section, and a new contract file is listed in the `module.toml` of its section (`tests/fixtures/modules/design-stories-<tier>`: the section compiles the tier's contract files, its `contracts.c`, `run.c` and `gather.c` only), its glyphs in that section's `section.c`, and in the tier's `contracts.c`, any other new story file in `index.c`; `tools/nx/check-stories.mjs`
+glyph a story draws needs a row in the table of `dk_story_glyph_list` in the `section.c` of its section, and a new contract file is listed in the `module.toml` of its section (`tests/fixtures/modules/design-stories-<tier>`: the section compiles the tier's contract files, its `contracts.c`, `run.c` and `gather.c` only), its glyphs in that section's `section.c`, and in the tier's `contracts.c`; `tools/nx/check-stories.mjs`
 fails (the cross-file rules: one contract file and one contract story per component, the viewer's sources and the lists equal to the files, a glyph row that is missing or that no contract story draws) a missing row, file, showcase or contract, and an empty caption. `check` also fails on a `--story` that names no story, on a golden whose story is gone, and on an image of another size than its golden.
 
 ### Guards
@@ -123,7 +130,7 @@ static void frame(const dk_canvas *c, const dk_story_script *script, uint32_t n)
 }
 ```
 
-Declare one `dk_story` per frame (`"cells-peek-scenario-2-turn"`, a caption that names the key), add the file's list to `index.c` and `stories.h`, then `mise run stories:update`. Unity build: file statics and enumerators are prefixed with the file's name. The cell feels of a script are `DK_FEEL_DETENT`, `DK_FEEL_CHOICE` and `DK_FEEL_SWITCH`, resolved by `dkcontrols::curve_of_feel` (the one map; the demo scenarios use the detent feel, one step a count, not the stock role feel of the device, so their values follow the counts); a stock role needs the device's feel tables and panics the runner. The player handles the browser, a page of cells and a side panel; a component with no behaviour in `dkcontrols` has none to script.
+Declare one `dk_story` per frame (`"cells-peek-scenario-2-turn"`, a caption that names the key), export the file's list as `dk_stories_scenarios_<file>` (nothing else registers it), then `mise run stories:update`. Unity build: file statics and enumerators are prefixed with the file's name. The cell feels of a script are `DK_FEEL_DETENT`, `DK_FEEL_CHOICE` and `DK_FEEL_SWITCH`, resolved by `dkcontrols::curve_of_feel` (the one map; the demo scenarios use the detent feel, one step a count, not the stock role feel of the device, so their values follow the counts); a stock role needs the device's feel tables and panics the runner. The player handles the browser, a page of cells and a side panel; a component with no behaviour in `dkcontrols` has none to script.
 
 ## On the device
 

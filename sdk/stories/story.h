@@ -45,7 +45,7 @@ typedef struct dk_story_glyph_entry {
 } dk_story_glyph_entry;
 const dk_story_glyph_entry *dk_story_glyph_list(unsigned *count);
 
-/* Every story of the host runner and its count: sdk/stories/index.c. */
+/* Every story of the host runner and its count: written by packages/dkstories/build.rs from the story files. */
 const dk_story *dk_story_list(unsigned *count);
 
 /* The contract stories of the section the viewer module is built for (`<tier>/contracts.c`, linked by that module's `section.c`): what the device viewer shows. */

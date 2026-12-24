@@ -30,7 +30,7 @@ extern "C" {
     fn dk_gallery_run(story: *const CGallery, page: *const c_void, cut: *mut CClipCount);
 }
 
-/// How a story is drawn: a story of the tables (index.c), or a page of the Contexts gallery (host/contexts.c).
+/// How a story is drawn: a story of the tables (the index that build.rs writes), or a page of the Contexts gallery (host/contexts.c).
 #[derive(Clone, Copy)]
 pub enum Draw {
     Table(extern "C" fn(*const CCanvas)),
@@ -72,7 +72,7 @@ impl Story {
 /// The stories of the tables and the pages of the Contexts gallery for a `width` x `height` screen.
 pub fn stories(width: u32, height: u32) -> Vec<Story> {
     let mut count = 0u32;
-    // SAFETY: the table of sdk/stories/index.c: `count` entries, static
+    // SAFETY: the table of the generated index: `count` entries, static
     let list = unsafe { std::slice::from_raw_parts(dk_story_list(&mut count), count as usize) };
     list.iter()
         .map(|s| Story {
