@@ -346,7 +346,7 @@ fn work_goes_to_the_working_folder_and_the_saved_folder_does_not_change_until_a_
 }
 
 #[test]
-fn a_quit_asks_only_for_the_overlay_and_ends_by_its_deadline() {
+fn a_quit_asks_only_for_the_overlay() {
     let app = App::new();
     let folder = fixture();
     let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
