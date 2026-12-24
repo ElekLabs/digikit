@@ -68,7 +68,8 @@ pub unsafe fn head(f: *const u8, size: u32) -> Result<Head, i32> {
     }
     let name = f.add(dkheader::H_NAME as usize);
     let nlen = cstr_len(name, dkheader::NAME_LEN as usize);
-    if nlen == 0 || nlen == dkheader::NAME_LEN as usize {
+    // a name with no NUL fills the field, which the rule refuses
+    if !dkheader::valid_module_name(core::slice::from_raw_parts(name, nlen)) {
         return Err(E_FORMAT);
     }
     let image_off = rd32(f.add(dkheader::H_IMAGE_OFF as usize));

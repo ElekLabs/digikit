@@ -16,49 +16,21 @@
 // the one whose FW item equals the device's `fw_id`; with none, a module that needs a service is refused (this firmware version is not supported yet).
 // `--restart` then adds the installed modules to the device's boot selection (the modules already selected stay; `--replace-selection` makes the selection exactly these), restarts the device, waits for the boot and checks that MODULES lists them (exit 1 when
 // one is missing). `restart` alone restarts with the selection the device has. `--library DIR` reads the `.dkm` files from DIR/<device>/ instead of out/modules/<device>/. One JSON object per event, like the pane's progress (`--format text` prints the pane's lines).
-import { fileHashHex } from '../../packages/dk-session/src/index.ts';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
-import { RUNTIME_SERVICE_NAMES } from '../../packages/dk-session/src/gen_proto.ts';
 import {
-  PORT_EXT,
-  SERVICE_EXT,
   deleteFiles,
   install,
-  libraryModule,
   liveModules,
   reloadModules,
   restartDevice,
 } from '../../packages/workbench-core/src/modules/dktransfer.ts';
-import { nameHash, portFileOf, serviceFileOf } from '../../packages/workbench-core/src/modules/services.ts';
+import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
 import {
   addToBootSelection,
   currentSelection,
   mergeSelection,
 } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
-
-/** The library of a device: the built modules, the services as built and the port files (the files the Transfer pane lists). */
-async function loadLibrary(host, device, needs) {
-  const modules = [];
-  const services = [];
-  const ports = [];
-  for (const f of await host.library.scan(device)) {
-    const bytes = new Uint8Array(await host.library.read(device, f.path));
-    if (f.path.endsWith(SERVICE_EXT)) {
-      const stem = (f.path.split('/').pop() ?? f.path).slice(0, -SERVICE_EXT.length);
-      const s = serviceFileOf(needs, stem, bytes, fileHashHex(bytes));
-      if (s) services.push(s);
-    } else if (f.path.endsWith(PORT_EXT)) {
-      const stem = (f.path.split('/').pop() ?? f.path).slice(0, -PORT_EXT.length);
-      const p = portFileOf(needs, stem, bytes, fileHashHex(bytes));
-      if (p) ports.push(p);
-    } else {
-      const m = await libraryModule(needs, bytes, (b) => needs.of(b));
-      if (m) modules.push(m);
-    }
-  }
-  return { modules, services, ports };
-}
 
 export async function transferCommand({ host, session, sub, rest, opts, fail }) {
   // an emulator on a busy host boots slowly in real time (DN2 more than DT2)
@@ -114,14 +86,9 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
   const info = await session.info();
   const wasm = new Uint8Array(await host.firmware.patchkitWasm());
   const needs = await DkNeeds.create(wasm);
-  const { modules, services, ports } = await loadLibrary(host, info.port, needs);
-  const deps = {
-    services,
-    ports,
-    runtimeIdentity: (i) => ({ version: i.runtime, fingerprint: i.svc_abi, fw: i.fw_id }),
-    runtimeServices: new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
-    needsOf: (b) => needs.of(b),
-  };
+  const library = await loadHostLibrary(host.library, info.port, needs);
+  const { modules } = library;
+  const deps = hostInstallDeps(library, needs);
   const refusedAll = (r) => r.refused?.length && r.uploaded.length === 0 && rest.length === r.refused.length;
   const r = await install(session, needs, rest, modules, emit, deps);
   if (!opts.restart && !opts.reload) return refusedAll(r) ? 1 : 0;

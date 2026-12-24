@@ -26,7 +26,7 @@ use crate::error::*;
 use crate::fwgen::{HookDecl, service_decls, service_decls_with};
 use crate::fwnames::{FwRef, eval_exit_with, parse_import};
 pub use crate::fwnames::{PORT_SERVICE, PORT_VERSION};
-use crate::port::{Hook, Port, Registry};
+use crate::port::{Hook, Port, Registry, anchors_of};
 use crate::prim;
 use crate::relocator::Relocator;
 use crate::tail_text::recipe_of_text;
@@ -35,6 +35,7 @@ use dkheader::{
     SITE_RAW, SITE_STOCK, SITE_TAIL, SiteRec, Table, TailRec, TailRecipe, name_hash, site_context,
     table_size, write_table,
 };
+use patchkit_module::service_takes::ServiceTakes;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
@@ -227,20 +228,6 @@ fn fw_id_of(port: &Port) -> Result<[u8; 8]> {
         .map_err(|_| err!("port {}: syx_sha256 is not a sha256", port.id()))
 }
 
-/// The anchors of `port` that a declared name stands for: the name itself or, for a multi-site rule, `name.<n>`.
-fn anchors_of<'a>(port: &'a Port, decl: &str) -> Vec<&'a str> {
-    port.anchor
-        .iter()
-        .map(|a| a.name.as_str())
-        .filter(|n| {
-            *n == decl
-                || n.strip_prefix(decl)
-                    .and_then(|r| r.strip_prefix('.'))
-                    .is_some_and(|r| !r.is_empty() && r.bytes().all(|c| c.is_ascii_digit()))
-        })
-        .collect()
-}
-
 fn to32(v: u64, what: &str) -> Result<u32> {
     u32::try_from(v).map_err(|_| err!("{what}: {v:#x} is not 32 bits"))
 }
@@ -273,8 +260,9 @@ fn unported_only(reg: &Registry, devices: &[String]) -> bool {
             .all(|d| !reg.ports.iter().any(|p| p.port.device == *d))
 }
 
-/// The data of the port file of `port`, from the committed ports `reg` and the declarations `decls`. `test_hooks`: the port file of the test image, which also lists the hooks of
-/// the test fixture service (a production port file lists none).
+/// The data of the port file of `port`, from the committed ports `reg` and the declarations `decls`. The rule of the missing address is not checked here: it is one check for
+/// the whole build ([`check_decls`]), not one for each port.
+/// `test_hooks`: the port file of the test image, which also lists the hooks of the test fixture service (a production port file lists none).
 pub fn build_data(
     reg: &Registry,
     port: &Port,
@@ -283,6 +271,44 @@ pub fn build_data(
 ) -> Result<PortData> {
     let (names, hooks) = service_decls_with(decls, test_hooks)?;
     build_from(reg, port, &names, &hooks)
+}
+
+/// The rule of the missing address over the declarations `decls` ([`check_takes`]), once for a build of any number of ports: a firmware name or hook that a service uses and that a
+/// device it targets lacks is an error unless the service declares it (`[[firmware]]` or `[[hook]]` with `devices`, or `optional` for a hook between versions).
+pub fn check_decls(
+    reg: &Registry,
+    decls: &[&str],
+    takes: &[ServiceTakes],
+    test_hooks: bool,
+) -> Result<()> {
+    let (names, _) = service_decls_with(decls, test_hooks)?;
+    check_takes(reg, &names, takes, test_hooks)
+}
+
+/// The rule of the missing address for every service (a module with `role = "service"`): its names (the `ports/fw` entries that list it in `users`, and its `[[firmware]]`
+/// declarations), its `[[hook]]` and `[[patch]]` entries against the committed ports of its `[targets]`, by `ServiceTakes::missing_on_ports`, the rule `patchkit pack` shares.
+/// The takes of a test fixture count only for the port file of the test image (`test_hooks`). One error with a line for each fault.
+pub fn check_takes(
+    reg: &Registry,
+    names: &[crate::fwgen::NameDecl],
+    takes: &[ServiceTakes],
+    test_hooks: bool,
+) -> Result<()> {
+    let counts = |id: &str| test_hooks || !crate::fwgen::TEST_SERVICE_USERS.contains(&id);
+    let mut lines = vec![];
+    for t in takes.iter().filter(|t| counts(&t.id)) {
+        // a name declared only for devices without a committed port has nothing to check yet
+        let used = names
+            .iter()
+            .filter(|n| n.users.contains(&t.id) && !unported_only(reg, &n.devices))
+            .map(|n| n.name.as_str());
+        lines.extend(t.missing_on_ports(reg, used));
+    }
+    if lines.is_empty() {
+        Ok(())
+    } else {
+        Err(err!("{}", lines.join("\n")))
+    }
 }
 
 /// [`build_data`] over the parsed declarations.
@@ -726,6 +752,7 @@ fn outside_imports(imports: &[String], data: &PortData) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::fwgen::image_hooks;
+    use crate::port::Take;
     use dkheader::TailStep;
 
     fn data() -> PortData {
@@ -845,6 +872,45 @@ mod tests {
             on_b.exit(h, 2)
                 .is_some_and(|x| !x.absent && x.addr == 0x4000_020a)
         );
+    }
+
+    /// A name that a service uses and one of its target devices lacks stops the build with the service, the name and the port, until the service declares it with `devices`.
+    #[test]
+    fn a_service_name_a_target_lacks_is_an_error_until_declared() {
+        let hex = "a".repeat(64);
+        let port = |dev: &str, name: &str| {
+            Port::parse(&format!(
+                "[port]\ndevice=\"{dev}\"\nversion=\"1\"\nsyx_sha256=\"{hex}\"\nmain_sha256=\"{hex}\"\nresolved_by=\"t\"\n[limits]\ncontainer_max=1\nmain_staged_max=1\n{name}"
+            ))
+            .unwrap()
+        };
+        let has = format!(
+            "[[anchor]]\nname=\"cf.x.fn.f\"\ncpu=\"cf\"\naddr=0x4000_0200\nlen=6\nsha256=\"{hex}\"\nmark=\"D\"\nrule=\"r\"\n"
+        );
+        let reg = Registry {
+            ports: vec![port("a", &has), port("b", "")],
+        };
+        let names = [crate::fwgen::NameDecl {
+            name: "cf.x.fn.f".into(),
+            devices: vec![],
+            users: vec!["core/services/s".into()],
+        }];
+        let service = |firmware: Vec<Take>| ServiceTakes {
+            id: "core/services/s".into(),
+            target_ids: vec!["a-1".into(), "b-1".into()],
+            firmware,
+            hooks: vec![],
+            patches: vec![],
+        };
+        let e = check_takes(&reg, &names, &[service(vec![])], false)
+            .unwrap_err()
+            .0;
+        assert!(
+            e.contains("core/services/s") && e.contains("cf.x.fn.f") && e.contains("b-1"),
+            "{e}"
+        );
+        let declared = service(vec![Take::new("cf.x.fn.f", vec!["a".into()], false)]);
+        assert!(check_takes(&reg, &names, &[declared], false).is_ok());
     }
 
     #[test]
@@ -1187,6 +1253,13 @@ mod tests {
         );
     }
 
+    fn service_takes() -> Vec<ServiceTakes> {
+        patchkit_module::service_takes::read(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        )
+        .unwrap()
+    }
+
     fn committed() -> (Registry, Vec<String>) {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let reg = Registry::from_dir(&root.join("ports")).unwrap();
@@ -1217,6 +1290,7 @@ mod tests {
             Some(&[]),
         )
         .unwrap();
+        check_decls(&reg, &decls, &service_takes(), false).unwrap();
         let test_hook = name_hash("cf.menu.hook.settings_list.test");
         let mut with_sites = 0;
         for p in &reg.ports {
@@ -1281,6 +1355,7 @@ mod tests {
     fn the_committed_ports_build_a_port_file_without_firmware() {
         let (reg, texts) = committed();
         let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
+        check_decls(&reg, &decls, &service_takes(), false).unwrap();
         let built: Vec<(&Port, PortData)> = reg
             .ports
             .iter()

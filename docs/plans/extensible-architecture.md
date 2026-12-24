@@ -623,7 +623,7 @@ Looks like duplication but is not: the commit phases and DSP rows of `machines` 
 7. **Offer it** with one entry in `sdk/decl/imports/<service>.toml`. Headers, exports and docs are generated.
 8. **Test it:** rules on the host, loading in assembly, and one device test for what only the firmware shows.
 
-PR 3d removes what is left of the repeats in steps 3 and 5. Design, agreed: [how a service is wired to the firmware](../design/firmware-wiring.md). A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
+PR 3d removes what is left of the repeats in steps 3 and 5. Design, agreed: [how a service is wired to the firmware](../design/firmware-wiring.md). A missing value becomes a build failure unless it is declared optional. Today it arrives as 0. **Status:** the one list in `module.toml` (PR A) and the missing-address rule (PR B, `[[firmware]]` and `devices`) are built; the facet and the end of `call_if_bound` follow with 3b.
 
 ### 6.2 Locality targets
 
@@ -724,11 +724,13 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 **The rest of section 3.4** is done with the restructure of each service, so that a file is opened once: `machines` in 3b, `sequencer` in 3h, the dropped shortcut call with the shared binding list, and the generated lists in 3d.
 
-**PR 2b, one settings interface.** After page-scopes. Before the shared binding list, its first new user.
+**PR 2b, one settings interface.** After page-scopes. Before the shared binding list, its first new user. Split in two: 2b-1 is the package side (built; no version of its own; no service and no `SVC_ABI` change), 2b-2 is the services and `CoreApi` (next).
 
-1. Add `Settings` with `Scope` (4.9) over the project layer and the device record.
-2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same.
-3. Remove the paths it replaces from `CoreApi`.
+1. Add `Settings` with `Scope` (4.9) over the project layer and the device record. *2b-1 built:* `Scope`, `Owner` (module, service, bindings) and a typed `Refusal` in `dkrt-abi`; `Settings` in `package/settings.rs` over two ports, the overlay's `Provider` and the resident record (only `package::settings` can make that wrapper, and the table's settings slots ask for it). Two statuses: `E_SET_NO_PROJECT` (a project write with no project; it never falls back to the device) and `E_SET_SCOPE`.
+2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same. *2b-1 built:* the module calls (`dk_settings_get`, `put_with_card_copy`, `remove_with_card_copy`), the workbench edits, the `CoreApi` settings calls and the capacity read. Host tests recorded the record bytes, the layer calls and the save timing of each caller first and pass unchanged. *2b-2:* the services' own calls (`fx`, `machines`, `lfo`) name their `Owner` and scope.
+3. Remove the paths it replaces from `CoreApi`. *2b-2.*
+
+*Open in 2b-1:* the resident table has no remove that leaves the project layer alone (`module_remove` also removes the project's key), so `Settings::remove` in the device scope answers `E_SET_SCOPE` for every owner until the Phase 5 flash, and the device port has no remove. The bindings' keys are spelled like a module's with the id `~b` (no `/` in the key part): the shared binding list names its keys to fit that.
 
 *Proof:* host tests that record where each caller saves today, then pass unchanged, and tests for each scope with and without a project. One device run that saves, switches project and reloads.
 

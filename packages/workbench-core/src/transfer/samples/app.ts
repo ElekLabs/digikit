@@ -271,6 +271,9 @@ export function createSamplesApp({
       await asked(async () => {
         try {
           await restartDevice(session, scope.check);
+          // the runtime answers before the stock firmware does: the next sample step needs the stock RPC
+          await session.stockRpcReady();
+          scope.check();
         } catch (e) {
           scope.check();
           throw e;

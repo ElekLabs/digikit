@@ -55,6 +55,9 @@ pub mod registry;
 pub mod reload;
 pub(crate) mod resident;
 pub mod scan;
+pub(crate) mod settings;
+#[cfg(test)]
+mod settings_callers_tests;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
 #[cfg(feature = "package-image")]
