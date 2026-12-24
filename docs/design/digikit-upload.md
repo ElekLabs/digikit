@@ -208,7 +208,7 @@ a device without it with "Update the firmware: this runtime lists modules in an 
 alone is not the gate: the bit is, like the other layout-changing capabilities (`FILEHASH` for the store format, `SVC_ABI`, `FW_ID`).
 
 Runtime 0.11.4 and earlier ended a record with `u32 rows`, `u8 n_types`, the type bytes, `u32 faults` and `u8 flags` instead (71 + `n_types` bytes); the hosts read only the new layout and refuse the old one (`packages/dk-session/src/modules-reply.ts`,
-`tools/device/modules_reply.py`; both test against `tests/fixtures/protocol/modules-reply.json`, which the encoder test of the runtime writes). `dkupload --port NAME modules` (`mise run dk:store -- --port NAME modules`) prints a header with the free space and one line per module.
+`tools/device/modules_reply.py`; both test against `tests/fixtures/protocol/modules-reply.json`, which the encoder test of the runtime writes). `mise run dk:store -- --port NAME modules` prints a header with the free space and one line per module.
 
 ### The loaded services (`SERVICE_LIST`)
 

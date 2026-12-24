@@ -149,6 +149,10 @@
         "{workspaceRoot}/tools/devtools/wb*.mjs",
         "{workspaceRoot}/tools/devtools/tests/*",
         "{workspaceRoot}/packages/workbench-core/src/audition/heavy-samples.ts",
+        "{workspaceRoot}/packages/workbench-core/src/gen_resources.ts",
+        "{workspaceRoot}/packages/dk-session/src/**/*.ts",
+        "{workspaceRoot}/packages/error-text/src/**/*.ts",
+        "{workspaceRoot}/tests/fixtures/protocol/modules-reply*.json",
         "jsToolchain",
         "{workspaceRoot}/vitest.host.config.ts",
         {
