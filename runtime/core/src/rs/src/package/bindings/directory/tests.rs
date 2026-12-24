@@ -2,7 +2,7 @@ use super::*;
 use crate::package::bindings::fixture::*;
 use crate::package::bindings::reason::{Reason, Refusal, Table};
 use core::cell::RefCell;
-use dkrt_abi::binding::{ActionInfo, TargetId};
+use dkrt_abi::binding::{ActionInfo, ActionRow, TargetId};
 use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::shortcuts::{MODULE_ACTIONS, MODULE_BINDINGS};
 use dkrt_test_support::FakeCore;
@@ -245,4 +245,58 @@ fn a_call_resolved_before_its_module_was_reloaded_runs_nothing() {
     core.load_module(1, b"mod/next");
     assert_eq!(call.call(&core, 0), E_NOT_FOUND);
     assert!(core.module_calls.borrow().is_empty());
+}
+
+/// The actions from the `from`th on, at most `room`: each row's record, target and label.
+fn listed(d: &Directory, from: usize, room: usize) -> Vec<(u8, TargetId, String)> {
+    let mut out = vec![ActionRow::EMPTY; room];
+    let n = d.actions(from, &mut out);
+    out[..n]
+        .iter()
+        .map(|r| {
+            let end = r.label.iter().position(|&b| b == 0).unwrap();
+            let label = String::from_utf8(r.label[..end].to_vec()).unwrap();
+            (r.owner.id(), r.target, label)
+        })
+        .collect()
+}
+
+#[test]
+fn actions_are_listed_in_load_order_and_paged_the_unbound_ones_too() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    // `b` is held first and sits in the later record; `solo` and `mute` have no binding
+    let b = [action("solo", "Solo")];
+    d.hold(2, module(&core, 2, b"b", &b, &[])).unwrap();
+    let a = [action("open", "Open"), action("mute", "Mute")];
+    d.hold(0, module(&core, 0, b"a", &a, &[key("open", 16, 22)]))
+        .unwrap();
+    assert!(listed(&d, 0, 8).is_empty(), "held is not listed");
+    d.publish(2);
+    d.publish(0);
+    let all = [
+        (1, target(b"a", "open"), "Open".to_string()),
+        (1, target(b"a", "mute"), "Mute".to_string()),
+        (3, target(b"b", "solo"), "Solo".to_string()),
+    ];
+    assert_eq!(listed(&d, 0, 8), all);
+    // pages of two, across the module boundary, and past the end
+    assert_eq!(listed(&d, 0, 2), all[..2]);
+    assert_eq!(listed(&d, 2, 2), all[2..]);
+    assert_eq!(listed(&d, 1, 2), all[1..]);
+    assert!(listed(&d, 3, 2).is_empty());
+    assert!(listed(&d, 0, 0).is_empty());
+}
+
+#[test]
+fn a_withdrawn_module_s_actions_are_no_longer_listed() {
+    let (_, mut d) = two();
+    d.publish(0);
+    d.publish(1);
+    assert_eq!(listed(&d, 0, 8).len(), 2);
+    d.withdraw(0);
+    assert_eq!(
+        listed(&d, 0, 8),
+        [(2, target(b"mod/two", "solo"), "Solo".to_string())]
+    );
 }

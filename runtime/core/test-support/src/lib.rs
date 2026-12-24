@@ -249,7 +249,7 @@ pub struct FakeCore {
     generations: RefCell<Vec<u16>>,
     /// The store files `CoreApi::store_find` searches, by path.
     pub store_files: RefCell<Vec<Vec<u8>>>,
-    /// What `CoreApi::bindings_revision`, `bindings`, `action` and `fire` serve: set with `set_bindings` and `set_action`, read back with `fired`.
+    /// What `CoreApi::bindings_revision`, `bindings`, `actions`, `action` and `fire` serve: set with `set_bindings` and `set_actions`, read back with `fired`.
     binding_list: RefCell<FakeBindings>,
     jobs: RefCell<Vec<FakeJob>>,
     next_job: Cell<u32>,
@@ -263,7 +263,7 @@ struct FakeBindings {
     revision: u32,
     rows: Vec<(u8, dkrt_abi::binding::BindingRow)>,
     refusal: Option<i32>,
-    actions: Vec<(dkrt_abi::binding::TargetId, dkrt_abi::binding::ActionInfo)>,
+    actions: Vec<dkrt_abi::binding::ActionRow>,
     fired: Vec<(dkrt_abi::binding::TargetId, u32, bool)>,
 }
 
@@ -522,15 +522,9 @@ impl FakeCore {
         b.refusal = refusal;
     }
 
-    /// The module of `target` declares an action with this `info` (`CoreApi::action`, and `fire` runs it); a target not set is gone.
-    pub fn set_action(
-        &self,
-        target: dkrt_abi::binding::TargetId,
-        info: dkrt_abi::binding::ActionInfo,
-    ) {
-        let mut b = self.binding_list.borrow_mut();
-        b.actions.retain(|(t, _)| *t != target);
-        b.actions.push((target, info));
+    /// The actions of the loaded modules, in load order, as `CoreApi::actions` and `action` serve them and `fire` runs them: a target not listed is gone. Replaces the actions so far.
+    pub fn set_actions(&self, rows: &[dkrt_abi::binding::ActionRow]) {
+        self.binding_list.borrow_mut().actions = rows.to_vec();
     }
 
     /// What `CoreApi::fire` ran, in order: the target, the index and whether it was a press.
@@ -1075,6 +1069,15 @@ impl CoreApi for FakeCore {
         }
         Ok(n)
     }
+    fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        let b = self.binding_list.borrow();
+        let mut n = 0;
+        for (slot, row) in out.iter_mut().zip(b.actions.iter().skip(from as usize)) {
+            *slot = *row;
+            n += 1;
+        }
+        Ok(n)
+    }
     fn action(
         &self,
         target: dkrt_abi::binding::TargetId,
@@ -1085,10 +1088,13 @@ impl CoreApi for FakeCore {
             .borrow()
             .actions
             .iter()
-            .find(|(t, _)| *t == target)
+            .find(|a| a.target == target)
         {
-            Some((_, info)) => {
-                *out = *info;
+            Some(a) => {
+                *out = dkrt_abi::binding::ActionInfo {
+                    scope: a.scope,
+                    label: a.label,
+                };
                 dkrt_sdk::OK
             }
             None => dkrt_sdk::E_NOT_FOUND,
@@ -1096,7 +1102,7 @@ impl CoreApi for FakeCore {
     }
     fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
         let mut b = self.binding_list.borrow_mut();
-        if !b.actions.iter().any(|(t, _)| *t == target) {
+        if !b.actions.iter().any(|a| a.target == target) {
             return dkrt_sdk::E_NOT_FOUND;
         }
         b.fired.push((target, index, down));

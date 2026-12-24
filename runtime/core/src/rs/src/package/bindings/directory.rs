@@ -14,7 +14,7 @@
 use super::module_bindings::{Action, ModuleBindings};
 use super::reason::{Reason, Refusal, Table};
 use core::cell::RefCell;
-use dkrt_abi::binding::{ActionInfo, TargetId};
+use dkrt_abi::binding::{ActionInfo, ActionRow, TargetId};
 use dkrt_abi::core_api::{CoreApi, ModuleFn};
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::PROVIDER_BASE;
@@ -86,6 +86,29 @@ impl Directory {
             .enumerate()
             .filter(|(rec, _)| self.live[*rec])
             .filter_map(|(rec, held)| Some((ModuleOwner::of_record(rec)?, held.as_ref()?)))
+    }
+
+    /// Copy the actions of the live modules into `out`, starting at the `from`th, in load order and table order: how many were copied (fewer than `out.len()` at the end). The work:
+    /// each action up to the last one copied is read, at most one per module record times `MODULE_ACTIONS`.
+    pub(crate) fn actions(&self, from: usize, out: &mut [ActionRow]) -> usize {
+        let all = self.live().flat_map(|(owner, held)| {
+            let module = held.module();
+            held.actions().map(move |a| ActionRow {
+                target: TargetId {
+                    module,
+                    item: a.item,
+                },
+                owner,
+                scope: a.scope,
+                label: a.label,
+            })
+        });
+        let mut copied = 0;
+        for (slot, row) in out.iter_mut().zip(all.skip(from)) {
+            *slot = row;
+            copied += 1;
+        }
+        copied
     }
 
     /// The live action `target` names, read from its module's image, with the record the module is loaded in.

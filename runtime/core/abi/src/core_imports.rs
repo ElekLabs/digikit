@@ -93,6 +93,8 @@ macro_rules! core_imports {
             fn dkc_bindings(kind: u32, from: u32, out: *mut $crate::binding::BindingRow, cap: u32) -> i32;
             fn dkc_action(module: u32, item: u32, out: *mut $crate::binding::ActionInfo) -> i32;
             fn dkc_fire(module: u32, item: u32, index: u32, down: bool) -> i32;
+            // ---- appended: `CoreApi::actions`. `out` points at `cap` rows; the count copied, or a negative status.
+            fn dkc_actions(from: u32, out: *mut $crate::binding::ActionRow, cap: u32) -> i32;
             // Called in `init` after `Provider::start`, beside `dk_service_declare_hook`: a patch the service takes, `len` (1, 2 or 4) bytes of `value` (big-endian, the low bytes) at the
             // patch site `site` (the `name_hash` of the `[[patch]]` name). The values are run-time facts (table addresses, counts), so they come from `start`, not from the file. A status.
             fn dk_service_declare_patch(ctx: *mut u8, site: u32, value: u32, len: u32) -> i32;

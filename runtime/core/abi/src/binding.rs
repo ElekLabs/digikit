@@ -1,5 +1,5 @@
-//! The shapes of the bindings a service reads through `CoreApi` (`bindings_revision`, `bindings`, `action`, `fire`; docs/plans/extensible-architecture.md 4.4): a target named by the
-//! stable ids of its module and its item, a source as a kind and four bytes, and the two rows the core copies out. All of them are plain data in C layout: the core copies them into the
+//! The shapes of the bindings a service reads through `CoreApi` (`bindings_revision`, `bindings`, `actions`, `action`, `fire`; docs/plans/extensible-architecture.md 4.4): a target named by the
+//! stable ids of its module and its item, a source as a kind and four bytes, and the rows the core copies out. All of them are plain data in C layout: the core copies them into the
 //! caller's buffers and never hands out a pointer into a module.
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::shortcuts::{binding_source, ACTION_LABEL_BYTES};
@@ -74,6 +74,26 @@ impl BindingRow {
             None => unreachable!(),
         },
         layer: layer::MODULE_DEFAULT,
+    };
+}
+
+/// One action as `CoreApi::actions` lists it: the target that names it, the loaded module that declares it, the page it is for (0: global) and its label, NUL padded.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(C)]
+pub struct ActionRow {
+    pub target: TargetId,
+    pub owner: ModuleOwner,
+    pub scope: u32,
+    pub label: [u8; ACTION_LABEL_BYTES],
+}
+
+impl ActionRow {
+    /// A row to size a buffer with; `actions` overwrites the rows it counts.
+    pub const EMPTY: ActionRow = ActionRow {
+        target: TargetId::new(0, 0),
+        owner: BindingRow::EMPTY.owner,
+        scope: 0,
+        label: [0; ACTION_LABEL_BYTES],
     };
 }
 

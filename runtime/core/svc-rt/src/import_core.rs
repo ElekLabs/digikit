@@ -203,6 +203,12 @@ impl CoreApi for ImportCore {
             n => Ok(n as usize),
         }
     }
+    fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        match unsafe { dkc_actions(from, out.as_mut_ptr(), out.len() as u32) } {
+            n if n < 0 => Err(n),
+            n => Ok(n as usize),
+        }
+    }
     fn action(
         &self,
         target: dkrt_abi::binding::TargetId,

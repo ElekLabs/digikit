@@ -264,6 +264,9 @@ impl CoreApi for RealCore {
     ) -> Result<usize, i32> {
         crate::package::bindings::rows(kind, from, out)
     }
+    fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        crate::package::bindings::actions(from, out)
+    }
     fn action(
         &self,
         target: dkrt_abi::binding::TargetId,

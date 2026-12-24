@@ -1,5 +1,5 @@
 //! The directory and the binding list of the system package (docs/plans/extensible-architecture.md 4.4): what the loaded modules offer and what controls it, for the services that ask
-//! through `CoreApi` (`bindings_revision`, `bindings`, `action`, `fire`). One file per noun:
+//! through `CoreApi` (`bindings_revision`, `bindings`, `actions`, `action`, `fire`). One file per noun:
 //!
 //! - `module_bindings`: [`ModuleBindings`], a checked view of one module's actions and default bindings in its own image. Only `ModuleBindings::parse` makes one.
 //! - `directory`: [`Directory`], the views the loader published and the one place that runs an action as its module.
@@ -27,7 +27,7 @@ use crate::package::core_api::REAL_CORE;
 use crate::package::resident::state::on_other_task;
 use core::cell::RefCell;
 use core::ptr::NonNull;
-use dkrt_abi::binding::{ActionInfo, BindingRow, ModuleId, SourceKind, TargetId};
+use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, ModuleId, SourceKind, TargetId};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
 use dkrt_abi::ui_task::UiTask;
@@ -105,6 +105,11 @@ pub(crate) fn revision() -> u32 {
 /// `CoreApi::bindings`.
 pub(crate) fn rows(kind: u8, from: u32, out: &mut [BindingRow]) -> Result<usize, Status> {
     read(|directory| BindingList::over(directory).rows(SourceKind(kind), from as usize, out))
+}
+
+/// `CoreApi::actions`.
+pub(crate) fn actions(from: u32, out: &mut [ActionRow]) -> Result<usize, Status> {
+    read(|directory| directory.actions(from as usize, out))
 }
 
 /// `CoreApi::action`.

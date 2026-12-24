@@ -186,7 +186,7 @@ pub trait CoreApi: crate::mem::FwMem {
     // ---- the directory and the binding list of the system package (docs/plans/extensible-architecture.md 4.4) ---------------------------
     // What the loaded modules offer and what controls it by default, read by an input service. The core holds the published values and never calls a service: a service asks, keeps what it
     // derives under the revision and asks again when the revision has moved. Nothing here hands out a pointer into a module.
-    // All four are UI task only: the directory belongs to that task and masks no interrupt. A call from another task is refused (`E_CONTEXT`; the revision reads 0) and nothing runs.
+    // All five are UI task only: the directory belongs to that task and masks no interrupt. A call from another task is refused (`E_CONTEXT`; the revision reads 0) and nothing runs.
     /// A number that moves whenever a module's actions and bindings were published or withdrawn: a counter read, no work.
     fn bindings_revision(&self) -> u32;
     /// Copy the bindings whose source is of `kind` (`dkrt_sdk::shortcuts::binding_source`) into `out`, starting at the `from`th of that kind, in module load order, each with the layer that
@@ -196,6 +196,13 @@ pub trait CoreApi: crate::mem::FwMem {
         kind: u8,
         from: u32,
         out: &mut [crate::binding::BindingRow],
+    ) -> Result<usize, crate::provider::Status>;
+    /// Copy the actions of the loaded modules into `out`, starting at the `from`th, in module load order and in the order each module declares them: how many were copied (fewer than
+    /// `out.len()` at the end). Every action is listed, whether or not a binding names it.
+    fn actions(
+        &self,
+        from: u32,
+        out: &mut [crate::binding::ActionRow],
     ) -> Result<usize, crate::provider::Status>;
     /// What the loaded module of `target` declares of its action: the page it is for and its label. `OK`, or `E_NOT_FOUND` for a module that is not loaded or an action it does not declare.
     fn action(&self, target: crate::binding::TargetId, out: &mut crate::binding::ActionInfo)
