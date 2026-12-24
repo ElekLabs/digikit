@@ -59,6 +59,7 @@ export const SOURCE_GLOBS = [
   'packages/emulator/**',
   'packages/dkaddrmap/**',
   'packages/dkports/**',
+  'packages/dkpatchrecord/**',
   'packages/dksharc/**',
   'packages/dkheader/**',
   'packages/dkdecl/**',

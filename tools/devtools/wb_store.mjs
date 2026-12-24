@@ -18,6 +18,7 @@ import { fmtVersion, hasCap, limitKindName, storePath } from '../../packages/dk-
 import { CAP } from '../../packages/dk-session/src/gen_proto.ts';
 import { poolByHash } from '../../packages/workbench-core/src/gen_resources.ts';
 import { errorText } from '../../packages/error-text/src/index.ts';
+import { targetError } from './wb_target.mjs';
 
 /** The words of each command: the fewest and the most. */
 const ARGS = {
@@ -148,9 +149,8 @@ export async function storeCommand({
   error = console.error,
 }) {
   if (!Object.hasOwn(ARGS, sub ?? '') || rest.length < ARGS[sub][0] || rest.length > ARGS[sub][1]) fail(USAGE);
-  if (opts.emu && portGiven) fail('store commands take one target: --port or --emu, not both');
-  if (!opts.emu && !(portGiven && opts.port.trim()))
-    fail('store commands need a target: --port SUB (a part of the MIDI port name) or --emu [--run-dir DIR]');
+  const refused = targetError('store commands', opts, portGiven);
+  if (refused) fail(refused);
   const report = (e) => {
     error(`error: ${errorText(e)}`);
     setStatus(1);
