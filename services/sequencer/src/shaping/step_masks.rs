@@ -10,13 +10,10 @@
 //! Pass 0 is the first pass of every start: the firmware zeroes the pass counter at PLAY and at CONTINUE (finding 196 section 16), so a mask published for pass 0 is kept apart (`first`), used at each
 //! start and not used up, until it is replaced or the track is released. A track with no `first` mask plays its first pass after each start as programmed (the mask of the last run used to stay in force there). `admits` and `rests` read the same `ruling` mask. A stopped transport shows `first` on the trig keys and in a freeze (`shown`).
 use crate::shaping::pass_number::PassNumber;
+use crate::shaping::step_mask::{StepMask, MASK_BYTES};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
 
-/// Bytes of one mask.
-pub const MASK_BYTES: usize = 16;
-/// Steps a mask covers; a step at or above it is always admitted.
-pub const STEPS: u32 = (MASK_BYTES * 8) as u32;
 /// The tracks the table covers (the width of the owners' claim).
 const TRACKS: usize = crate::shaping::track_owners::TRACKS;
 
@@ -25,24 +22,20 @@ struct Mask {
     held: bool,
     /// The pass number the mask is for (the pending mask) or came in force at (the mask in force).
     pass: u32,
-    bits: [u8; MASK_BYTES],
-    /// The step-list count of the track when the mask was published (1 to 128), 0 for a track with no list. The builder's step runs to the track length, not the list count, so the bit index is
-    /// `step % list`, the position in the pass, as the firmware's builder reduces it. When the count does not divide the length, the position restarts where the step wraps, as it does in the firmware.
-    list: u8,
+    mask: StepMask,
 }
 
 impl Mask {
-    /// Whether `step` plays under this mask: no mask plays everything; otherwise the shared rule of [`crate::shaping::mask_bits::plays`] (the bit index is `step % list` when the mask came with a list count).
+    /// Whether `step` plays under this mask: no mask plays everything.
     fn plays(&self, step: u32) -> bool {
-        !self.held || crate::shaping::mask_bits::plays(&self.bits, self.list, step)
+        !self.held || self.mask.plays(step)
     }
 }
 
 const NONE: Mask = Mask {
     held: false,
     pass: 0,
-    bits: [0; MASK_BYTES],
-    list: 0,
+    mask: StepMask::new([0; MASK_BYTES], 0),
 };
 
 struct Table {
@@ -72,8 +65,7 @@ impl Table {
                 *slot = Mask {
                     held: true,
                     pass,
-                    bits,
-                    list,
+                    mask: StepMask::new(bits, list),
                 };
             }
             return;
@@ -90,8 +82,7 @@ impl Table {
             *slot = Mask {
                 held: true,
                 pass,
-                bits,
-                list,
+                mask: StepMask::new(bits, list),
             };
         }
     }
@@ -185,16 +176,10 @@ impl StepMasks {
         DKRT_SEQ_MASKS.with(core, |t| t.rests(track as usize, step, pass, stopped))
     }
 
-    /// The step mask and the step-list count (0 for none) of the mask [`StepMasks::rests`] goes by, for a freeze to turn into mutes with the same rule. `None` when the track has no such mask.
-    pub fn shown<C: CoreApi>(
-        core: &C,
-        track: u32,
-        pass: u32,
-        stopped: bool,
-    ) -> Option<([u8; MASK_BYTES], u8)> {
+    /// The step mask (with its step-list count) that [`StepMasks::rests`] goes by, for a freeze to turn into mutes with the same rule. `None` when the track has no such mask.
+    pub fn shown<C: CoreApi>(core: &C, track: u32, pass: u32, stopped: bool) -> Option<StepMask> {
         DKRT_SEQ_MASKS.with(core, |t| {
-            t.shown(track as usize, pass, stopped)
-                .map(|m| (m.bits, m.list))
+            t.shown(track as usize, pass, stopped).map(|m| m.mask)
         })
     }
 

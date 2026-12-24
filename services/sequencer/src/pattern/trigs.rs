@@ -1,9 +1,9 @@
 //! `PatternTrigs`: the trigs of a track in the firmware's pattern, read and changed one step at a time (finding 213 section 3).
 //!
-//! The crate is neutral: the service file implements the trait over the firmware's setters (`dks/src/pattern_trigs.rs`) and the tests over a table, so [`crate::sequencer::Sequencer`]'s two verbs are host-tested with no firmware. A
+//! The crate is neutral: the service file implements the trait over the firmware's setters (`dks/src/firmware/pattern/trigs.rs`) and the tests over a table, so [`crate::sequencer::Sequencer`]'s two verbs are host-tested with no firmware. A
 //! change goes through the firmware's own per-step setters, never a write of the flag word: they keep the note records and the locks right, tell the UI, and mark the project as changed. They run in the UI task and take 1 to 3 ms a step.
 use crate::pattern::step_set::StepSet;
-use crate::shaping::step_masks::MASK_BYTES;
+use crate::shaping::step_mask::MASK_BYTES;
 use dkrt_abi::provider::Status;
 use dkrt_sdk::E_BUSY;
 

@@ -21,7 +21,7 @@ fn a_second_module_cannot_take_a_track_and_gets_none_of_its_claim() {
     t.claim(1, 0b0010).unwrap();
     assert_eq!(
         t.claim(2, 0b0110),
-        Err(Taken::new(1, 1)),
+        Err(ClaimConflict::new(1, 1)),
         "the refusal names the track and its owner"
     );
     assert_eq!(

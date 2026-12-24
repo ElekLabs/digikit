@@ -1,9 +1,9 @@
 //! `PassCounters`: where the firmware's per-track pass counter is read (`cf.sequencer.value.pass_counter`).
 //!
-//! The crate is neutral: it names no address. The service file implements the trait over the port's value (`dks/src/passes.rs`) and the crate's tests over an array, so the clock and the
+//! The crate is neutral: it names no address. The service file implements the trait over the port's value (`dks/src/firmware/passes.rs`) and the crate's tests over an array, so the clock and the
 //! pipeline are host-tested with no firmware. A counter is a plain read of one word, safe in the interrupt and in a task.
 pub trait PassCounters {
-    /// The pass number of `track`: the firmware bumps it when the track wraps (finding 194). 0 when the port has no such value or the track is outside the table.
+    /// The pass number of `track`: the firmware bumps it when the track wraps (finding 194). 0 for a track outside the table. A port without the value fails the build.
     fn pass(track: u32) -> u32;
 }
 

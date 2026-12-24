@@ -1,6 +1,6 @@
 //! `CurrentSteps`: where the firmware's per-track current step is read (`cf.sequencer.value.current_step`, a byte for each track).
 //!
-//! The crate is neutral: it names no address. The service file implements the trait over the port's value (`dks/src/steps.rs`) and the crate's tests over an array. A plain read of one byte.
+//! The crate is neutral: it names no address. The service file implements the trait over the port's value (`dks/src/firmware/steps.rs`) and the crate's tests over an array. A plain read of one byte.
 use dkrt_abi::provider::Status;
 
 pub trait CurrentSteps {

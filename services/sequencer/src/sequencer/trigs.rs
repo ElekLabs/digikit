@@ -4,7 +4,7 @@ use crate::pattern::trig_edit::{Op, TrigEdit};
 use crate::pattern::trigs::{PatternTrigs, TrackTrigs};
 use dkrt_sdk::proto::E_STATE;
 
-impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
+impl<P: PassCounters, const DEVICE: u32> Sequencer<P, DEVICE> {
     /// Which steps of `track` carry a trig and which are muted, in the pattern the track plays now. Any module may read; the steps are those of the track's length. `E_RANGE` for a track the device lacks, the errors of [`PatternTrigs::read`] otherwise.
     pub fn trigs<F: PatternFields, G: PatternTrigs>(
         &self,
@@ -34,7 +34,7 @@ impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
     }
 
     /// Mute the trigs of `track` that its step mask rests, the Freeze of docs/plans/sequencer-change.md 12.10: the mask the trig keys show (`StepMasks::shown`: the one in force in the pass playing now, the first
-    /// mask while the transport is stopped `X`), read by the one rule of [`mask_bits::plays`] in [`TrigEdit::mute_rested`]; the trigs that play are untouched. The checks, the target and the cost are those of
+    /// mask while the transport is stopped `X`), read by the one rule of `StepMask::plays` in [`TrigEdit::mute_rested`]; the trigs that play are untouched. The checks, the target and the cost are those of
     /// [`Sequencer::edit_trigs`]; a track with no such mask has nothing to freeze, `E_STATE`, and nothing changes. Made twice it does nothing the second time.
     pub fn freeze_rests<C: CoreApi, F: PatternFields, G: PatternTrigs, X: Transport>(
         &mut self,
@@ -43,9 +43,9 @@ impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
         track: u32,
     ) -> Result<(), Status> {
         self.change_trigs::<C, F, G>(core, consumer, track, |limit| {
-            let (mask, list) =
+            let mask =
                 StepMasks::shown(core, track, P::pass(track), X::stopped()).ok_or(E_STATE)?;
-            Ok(TrigEdit::mute_rested(&mask, list, limit))
+            Ok(TrigEdit::mute_rested(&mask, limit))
         })
     }
 

@@ -1,6 +1,6 @@
 //! `PatternFields`: where the fields that decide a track's length are read from the firmware's live pattern (`cf.sequencer.value.pattern_ptr` and the offsets beside it).
 //!
-//! The crate is neutral: it names no address. The service file implements the trait over the port's values (`dks/src/pattern.rs`) and the crate's tests over a table, so
+//! The crate is neutral: it names no address. The service file implements the trait over the port's values (`dks/src/firmware/pattern.rs`) and the crate's tests over a table, so
 //! [`crate::pattern::track_length::TrackLength`] is host-tested with no firmware. One [`PatternFields::read`] takes the pattern pointer once and all four fields from that one record, so a pattern swap
 //! between two reads cannot give a torn answer. The widths and signs are the firmware's own (the wrap test of the per-tick handler): see [`TrackFields`].
 use dkrt_abi::provider::Status;

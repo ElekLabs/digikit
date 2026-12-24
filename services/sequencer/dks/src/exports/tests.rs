@@ -1,9 +1,9 @@
 use super::*;
-use crate::device_tracks::DeviceTracks;
+use crate::device_profile::PROFILE;
 use dkrt_sdk::{E_CLAIMED, E_DECL_FULL, E_RANGE};
 use dkrt_svc_rt::dkrt_abi::provider::{ConsumerId, Provider};
 use dkrt_svc_sequencer::HOLDERS;
-use dkrt_svc_sequencer::{Silence, StepMasks, TracksFacet};
+use dkrt_svc_sequencer::{Silence, StepMasks};
 use dkrt_test_support::FakeCore;
 use std::mem::MaybeUninit;
 use std::sync::Mutex;
@@ -43,7 +43,7 @@ fn silenced(core: &FakeCore) -> Vec<u32> {
 #[test]
 fn open_gives_the_running_module_its_handle_and_skip_sets_its_claim() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     let ctx = core::ptr::null();
     let mut seq: *mut u8 = core::ptr::null_mut();
@@ -79,7 +79,7 @@ fn open_gives_the_running_module_its_handle_and_skip_sets_its_claim() {
 #[test]
 fn another_modules_handle_is_refused_and_changes_nothing() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     let first = open_as(&mut s, &core, 1);
     let _second = open_as(&mut s, &core, 2);
@@ -98,7 +98,7 @@ fn another_modules_handle_is_refused_and_changes_nothing() {
 #[test]
 fn a_handle_that_was_never_given_out_or_was_closed_is_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     run_as(&core, 5);
     assert_eq!(
@@ -125,7 +125,7 @@ fn a_handle_that_was_never_given_out_or_was_closed_is_refused() {
 #[test]
 fn a_module_that_opens_again_with_a_full_table_gets_its_row_and_a_new_one_is_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     let handles: Vec<_> = (1..=HOLDERS as u8)
         .map(|r| open_as(&mut s, &core, r))
@@ -153,7 +153,7 @@ fn a_module_that_opens_again_with_a_full_table_gets_its_row_and_a_new_one_is_ref
 #[test]
 fn a_module_that_opens_after_its_detach_starts_with_no_tracks_skipped() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     let handle = open_as(&mut s, &core, 4);
     assert_eq!(skip_tracks_call(&mut s, &core, handle, 0b1001), 0);
@@ -171,7 +171,7 @@ unsafe extern "C" fn heard(_arg: *mut u8, _event: u32) {}
 #[test]
 fn the_shaping_calls_belong_to_the_module_of_the_handle() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     let first = open_as(&mut s, &core, 1);
     let second = open_as(&mut s, &core, 2);
@@ -240,7 +240,7 @@ fn the_shaping_calls_belong_to_the_module_of_the_handle() {
 #[test]
 fn the_pass_callback_is_the_running_modules_own() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     let handle = open_as(&mut s, &core, 3);
     core.load_module(3, b"test/mantra");
@@ -270,7 +270,7 @@ fn the_pass_callback_is_the_running_modules_own() {
 fn track_length_call_checks_its_arguments_before_it_reads_the_firmware() {
     use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     let handle = open_as(&mut s, &core, 3);
     let mut len = 77u32;
@@ -295,7 +295,7 @@ fn track_length_call_checks_its_arguments_before_it_reads_the_firmware() {
 fn page_call_checks_the_handle_and_reports_no_project_as_busy() {
     use dkrt_sdk::{E_BUSY, E_CONTRACT};
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     let handle = open_as(&mut s, &core, 3);
     assert_eq!(page_call(&s, core::ptr::null()), E_CONTRACT);
@@ -307,7 +307,7 @@ fn page_call_checks_the_handle_and_reports_no_project_as_busy() {
 fn position_call_checks_its_arguments_before_it_reads_the_firmware() {
     use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let core = FakeCore::on_device(PROFILE.id);
     let mut s = started(&core);
     let handle = open_as(&mut s, &core, 3);
     let mut step = 77u32;

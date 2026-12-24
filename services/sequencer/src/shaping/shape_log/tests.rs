@@ -24,7 +24,7 @@ fn text(words: &[u32]) -> std::string::String {
 fn a_refused_claim_names_the_track_and_the_owner_from_the_claimer() {
     let core = FakeCore::new();
     core.load_module(1, b"acme/shaper-and-more");
-    ShapeLog::claim_refused(&core, 2, &Taken::new(5, 1));
+    ShapeLog::claim_refused(&core, 2, &ClaimConflict::new(5, 1));
     let [(kind, flags, args)] = logs(&core)[..] else {
         panic!("one record")
     };

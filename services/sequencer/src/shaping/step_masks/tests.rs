@@ -1,5 +1,6 @@
 //! The logic is the private `Table`: no static, no lock.
 use super::*;
+use crate::shaping::step_mask::{StepMask, STEPS};
 use std::vec::Vec;
 
 /// A mask with the steps of `steps` set.
@@ -311,14 +312,17 @@ fn shown_gives_the_first_mask_when_stopped_and_the_ruling_one_otherwise() {
     assert!(t.shown(0, 1, false).is_none(), "no mask");
     t.publish(0, 0, mask(&[1]), 0);
     t.publish(0, 1, mask(&[2]), 8);
-    assert_eq!(t.shown(0, 0, false).map(|m| m.bits), Some(mask(&[1])));
     assert_eq!(
-        t.shown(0, 1, false).map(|m| (m.bits, m.list)),
-        Some((mask(&[2]), 8))
+        t.shown(0, 0, false).map(|m| m.mask),
+        Some(StepMask::new(mask(&[1]), 0))
     );
     assert_eq!(
-        t.shown(0, 1, true).map(|m| m.bits),
-        Some(mask(&[1])),
+        t.shown(0, 1, false).map(|m| m.mask),
+        Some(StepMask::new(mask(&[2]), 8))
+    );
+    assert_eq!(
+        t.shown(0, 1, true).map(|m| m.mask),
+        Some(StepMask::new(mask(&[1]), 0)),
         "stopped: the first"
     );
     assert!(t.shown(99, 1, false).is_none());

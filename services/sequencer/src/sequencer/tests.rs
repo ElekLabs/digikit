@@ -1,21 +1,26 @@
 use super::*;
 use crate::firmware::pass_counters::fake::FakePasses;
 use crate::skipping::silence::{Silence, MASK_BITS};
-use crate::tracks_facet::{Dn2Tracks, Dt2Tracks, StTracks};
 use crate::TURN;
-use dkrt_abi::profiles::{DN2, ST};
+use dkrt_abi::platform::DeviceProfile;
+use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_sdk::{E_CLAIMED, E_DECL_FULL, E_REG_DEVICE};
 use dkrt_test_support::{FakeCore, ServiceCall};
 
-type Sequencer = super::Sequencer<FakePasses, Dn2Tracks>;
+type Sequencer = super::Sequencer<FakePasses, { DN2.id }>;
 
-fn started(core: &FakeCore) -> Sequencer {
-    started_as::<Dn2Tracks>(core)
+/// The voice tracks of the device `id`, from its profile.
+fn tracks_of(id: u32) -> u32 {
+    DeviceProfile::by_id(id).expect("a profile").tracks
 }
 
-fn started_as<T: TracksFacet>(core: &FakeCore) -> super::Sequencer<FakePasses, T> {
+fn started(core: &FakeCore) -> Sequencer {
+    started_as::<{ DN2.id }>(core)
+}
+
+fn started_as<const DEVICE: u32>(core: &FakeCore) -> super::Sequencer<FakePasses, DEVICE> {
     let mut slot = MaybeUninit::uninit();
-    super::Sequencer::<FakePasses, T>::start_in(core, &mut slot).expect("start");
+    super::Sequencer::<FakePasses, DEVICE>::start_in(core, &mut slot).expect("start");
     // SAFETY: start_in wrote it
     unsafe { slot.assume_init() }
 }
@@ -46,11 +51,11 @@ fn the_claims_of_two_modules_add_up_and_each_replaces_its_own() {
     Provider::<FakeCore>::stop(&mut s, &core);
 }
 
-/// A claim names the tracks of the device the facet is for, and no other.
-fn refuses_a_bit_at_or_above_the_count<T: TracksFacet>() {
-    let count = T::count();
-    let core = FakeCore::on_device(T::device_id());
-    let mut s = started_as::<T>(&core);
+/// A claim names the tracks of the device the owner is for, and no other.
+fn refuses_a_bit_at_or_above_the_count<const DEVICE: u32>() {
+    let count = tracks_of(DEVICE);
+    let core = FakeCore::on_device(DEVICE);
+    let mut s = started_as::<DEVICE>(&core);
     s.open(1).unwrap();
     assert_eq!(s.skip_tracks(&core, 1, 1 << count), Err(E_RANGE));
     assert_eq!(silenced(&core), [], "a refused call changes nothing");
@@ -62,13 +67,13 @@ fn refuses_a_bit_at_or_above_the_count<T: TracksFacet>() {
 #[test]
 fn a_bit_at_or_above_the_track_count_is_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    refuses_a_bit_at_or_above_the_count::<Dt2Tracks>();
-    refuses_a_bit_at_or_above_the_count::<Dn2Tracks>();
-    refuses_a_bit_at_or_above_the_count::<StTracks>();
+    refuses_a_bit_at_or_above_the_count::<{ DT2.id }>();
+    refuses_a_bit_at_or_above_the_count::<{ DN2.id }>();
+    refuses_a_bit_at_or_above_the_count::<{ ST.id }>();
 }
 
 #[test]
-fn an_owner_starts_only_on_the_device_its_facet_is_for() {
+fn an_owner_starts_only_on_the_device_it_is_built_for() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     for core in [
         FakeCore::new(),
@@ -136,11 +141,11 @@ fn mask_of(steps: &[u32]) -> [u8; MASK_BYTES] {
     m
 }
 
-fn only_the_owner_publishes_and_the_track_is_the_devices<T: TracksFacet>() {
+fn only_the_owner_publishes_and_the_track_is_the_devices<const DEVICE: u32>() {
     {
-        let core = FakeCore::on_device(T::device_id());
-        let beyond = T::count();
-        let mut s = started_as::<T>(&core);
+        let core = FakeCore::on_device(DEVICE);
+        let beyond = tracks_of(DEVICE);
+        let mut s = started_as::<DEVICE>(&core);
         core.load_module(1, b"test/first-owner");
         s.shape_claim(&core, 1, 1 << 2).unwrap();
         assert_eq!(
@@ -222,9 +227,9 @@ fn only_the_owner_publishes_and_the_track_is_the_devices<T: TracksFacet>() {
 #[test]
 fn only_the_owner_of_a_track_publishes_its_mask_and_the_track_is_the_devices() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    only_the_owner_publishes_and_the_track_is_the_devices::<Dt2Tracks>();
-    only_the_owner_publishes_and_the_track_is_the_devices::<Dn2Tracks>();
-    only_the_owner_publishes_and_the_track_is_the_devices::<StTracks>();
+    only_the_owner_publishes_and_the_track_is_the_devices::<{ DT2.id }>();
+    only_the_owner_publishes_and_the_track_is_the_devices::<{ DN2.id }>();
+    only_the_owner_publishes_and_the_track_is_the_devices::<{ ST.id }>();
 }
 
 #[test]
@@ -308,7 +313,7 @@ fn track_length_refuses_a_track_the_device_lacks_and_reads_the_firmware_for_the_
     use dkrt_sdk::E_RANGE;
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(ST.id);
-    let s = started_as::<StTracks>(&core);
+    let s = started_as::<{ ST.id }>(&core);
     FakePattern::set(0, 24);
     assert_eq!(s.track_length::<FakePattern>(0), Ok(24));
     assert_eq!(s.track_length::<FakePattern>(ST.tracks), Err(E_RANGE));
@@ -382,7 +387,7 @@ fn position_refuses_a_track_the_device_lacks_and_answers_the_step_the_track_play
     use dkrt_sdk::E_RANGE;
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(ST.id);
-    let s = started_as::<StTracks>(&core);
+    let s = started_as::<{ ST.id }>(&core);
     FakeTransport::set(false);
     FakePattern::set(0, 16);
     FakeSteps::set(2, 7);

@@ -3,14 +3,12 @@
 //! The call lists below stand for the fixture `tests/fixtures/modules/sequencer-skip`: its `init` opens the service and claims tracks. The service owns no record kind and no part, so
 //! the contract drives the owner's verbs (what the file's exports call) and shows the claims through the silence mask the trig builder hook reads.
 use dkrt_abi::keys::KeysCopy;
+use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_abi::site_frame::{CONSUMED, CONTINUE, FRAME_BYTES};
 use dkrt_sdk::{E_BUSY, E_CLAIMED, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_sequencer::MASK_BITS;
 use dkrt_svc_sequencer::MASK_BYTES;
-use dkrt_svc_sequencer::{
-    Dn2Tracks, Dt2Tracks, PatternFields, Silence, StTracks, StepMasks, TrackFields, TracksFacet,
-    TrigBuild, TrigLook,
-};
+use dkrt_svc_sequencer::{PatternFields, Silence, StepMasks, TrackFields, TrigBuild, TrigLook};
 use dkrt_test_support::contract::{locked, Dsp, Fixture, Init, Lifecycle, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Provided, Recipe, RowBuilder};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -29,21 +27,24 @@ compile_error!("the service file is compiled into this test with the `as-service
 #[path = "../dks/src/lib.rs"]
 pub mod file;
 // the file's own paths (`crate::Owner`, `crate::passes`) name the root of this test
-pub use file::{device_tracks, exports, firmware, Owner, DK_SVC_OWNER};
+pub use file::{device_profile, exports, firmware, Owner, DK_SVC_OWNER};
 
 /// The owner as the service file builds it.
 type Sequencer = Owner;
 /// The owner for the device `T`.
-type Owned<T> = dkrt_svc_sequencer::Sequencer<firmware::passes::FirmwarePasses, T>;
+type Owned<const DEVICE: u32> =
+    dkrt_svc_sequencer::Sequencer<firmware::passes::FirmwarePasses, DEVICE>;
 /// The device this file is built for.
-type Device = device_tracks::DeviceTracks;
-type Look = device_tracks::DeviceTrigLook;
+use device_profile::PROFILE;
 
-/// The parts the file adopts: none. `T` is the device's tracks: the file builds for one, the contract runs the owner over each.
-struct SequencerRecipe<T = file::device_tracks::DeviceTracks>(std::marker::PhantomData<T>);
+/// The trig keys' look on that device.
+const LOOK: TrigLook = TrigLook::of(PROFILE.id);
 
-impl<T: TracksFacet + 'static> Recipe for SequencerRecipe<T> {
-    type P = dkrt_svc_sequencer::Sequencer<firmware::passes::FirmwarePasses, T>;
+/// The parts the file adopts: none. `DEVICE` is the device id: the file builds for one, the contract runs the owner over each.
+struct SequencerRecipe<const DEVICE: u32>;
+
+impl<const DEVICE: u32> Recipe for SequencerRecipe<DEVICE> {
+    type P = Owned<DEVICE>;
     const NAME: &'static str = "sequencer";
     fn parts(b: RowBuilder<Self::P>) -> RowBuilder<Self::P> {
         b
@@ -51,23 +52,23 @@ impl<T: TracksFacet + 'static> Recipe for SequencerRecipe<T> {
 }
 
 /// The module whose `init` runs claims `mask` for its own record (the handle is record + 1).
-fn claim<T: TracksFacet + 'static>(init: &mut Init, mask: u32) {
+fn claim<const DEVICE: u32>(init: &mut Init, mask: u32) {
     let consumer = init.rec as u8 + 1;
     let core = init.core;
-    subject::<Owned<T>, _>(|s| {
+    subject::<Owned<DEVICE>, _>(|s| {
         s.open(consumer).expect("open");
         s.skip_tracks(core, consumer, mask).expect("skip");
     });
 }
-fn a<T: TracksFacet + 'static>(init: &mut Init) {
-    claim::<T>(init, 0b0101);
+fn a<const DEVICE: u32>(init: &mut Init) {
+    claim::<DEVICE>(init, 0b0101);
 }
-fn b<T: TracksFacet + 'static>(init: &mut Init) {
-    claim::<T>(init, 0b0010);
+fn b<const DEVICE: u32>(init: &mut Init) {
+    claim::<DEVICE>(init, 0b0010);
 }
 /// The keys of `a` with another claim.
-fn a2<T: TracksFacet + 'static>(init: &mut Init) {
-    claim::<T>(init, 0b1000);
+fn a2<const DEVICE: u32>(init: &mut Init) {
+    claim::<DEVICE>(init, 0b1000);
 }
 /// A record of a kind no service owns: the commit refuses it, and the claim of the module (none made) stays out.
 fn stray_record(init: &mut Init) {
@@ -91,17 +92,17 @@ fn module(sel: u32, init: fn(&mut Init)) -> Module {
     }
 }
 
-fn fixture<T: TracksFacet + 'static>() -> Fixture {
+fn fixture<const DEVICE: u32>() -> Fixture {
     Fixture {
         name: "sequencer-skip",
-        device: T::device_id(),
+        device: DEVICE,
         service: 0,
         kinds: &[],
         image: |_| {},
         state,
-        a: module(0, a::<T>),
-        b: module(1, b::<T>),
-        a2: module(0, a2::<T>),
+        a: module(0, a::<DEVICE>),
+        b: module(1, b::<DEVICE>),
+        a2: module(0, a2::<DEVICE>),
         enable: &[],
         parks_rows: false,
         kept: |_, _, _| false,
@@ -131,15 +132,15 @@ fn fixture<T: TracksFacet + 'static>() -> Fixture {
 #[test]
 fn the_sequencer_service_passes_the_contract_on_every_profile() {
     // the owner is built for one device: each impl runs on its own profile (and the file's own is one of them)
-    provider_contract::<SequencerRecipe<Dt2Tracks>>(&fixture::<Dt2Tracks>());
-    provider_contract::<SequencerRecipe<Dn2Tracks>>(&fixture::<Dn2Tracks>());
-    provider_contract::<SequencerRecipe<StTracks>>(&fixture::<StTracks>());
+    provider_contract::<SequencerRecipe<{ DT2.id }>>(&fixture::<{ DT2.id }>());
+    provider_contract::<SequencerRecipe<{ DN2.id }>>(&fixture::<{ DN2.id }>());
+    provider_contract::<SequencerRecipe<{ ST.id }>>(&fixture::<{ ST.id }>());
 }
 
 /// The id of the device the file is built for: its profile has the voice tracks the claims name (tracks 0 to 3).
 fn with_tracks() -> u32 {
-    assert!(Device::count() > 3);
-    Device::device_id()
+    assert!(PROFILE.tracks > 3);
+    PROFILE.id
 }
 
 /// A builder frame for `track`, as the relay stub hands it to the hook.
@@ -235,17 +236,19 @@ fn masks_a_track_it_lacks(init: &mut Init) {
 }
 
 /// The ownership cases run on the first profile that has track 1.
-fn ownership<R>(case: impl FnOnce(&Fixture, &Lifecycle<'_, Provided<SequencerRecipe>>) -> R) -> R {
+fn ownership<R>(
+    case: impl FnOnce(&Fixture, &Lifecycle<'_, Provided<SequencerRecipe<{ PROFILE.id }>>>) -> R,
+) -> R {
     let _g = locked();
-    let mut f = fixture::<Device>();
+    let mut f = fixture::<{ PROFILE.id }>();
     f.a = module(0, owns_track_1);
     f.b = module(1, masks_a_track_it_lacks);
-    let lc = Lifecycle::<Provided<SequencerRecipe>>::new(&f);
+    let lc = Lifecycle::<Provided<SequencerRecipe<{ PROFILE.id }>>>::new(&f);
     ANSWER.store(i32::MIN, Ordering::SeqCst);
     case(&f, &lc)
 }
 
-fn owner_of(lc: &Lifecycle<'_, Provided<SequencerRecipe>>, track: u32) -> u8 {
+fn owner_of(lc: &Lifecycle<'_, Provided<SequencerRecipe<{ PROFILE.id }>>>, track: u32) -> u8 {
     let core = &lc.core;
     subject::<Sequencer, _>(|s| s.track_owner(core, track)).expect("track in range")
 }
@@ -395,7 +398,7 @@ fn led_write(track: u32, step: u32, layer: u32, value: u32) -> (u32, u32) {
 #[test]
 fn the_grid_hook_recolours_only_a_plain_trig_on_a_rested_step() {
     let _t = locked();
-    let (plain, rested) = (Look::plain(), Look::rested());
+    let (plain, rested) = (LOOK.plain(), LOOK.rested());
     // host build: the pass counter reads 0, so the mask for pass 0 is the one that rules
     let mut mask = [0u8; MASK_BYTES];
     mask[0] = 1;

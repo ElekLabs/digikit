@@ -1,7 +1,7 @@
 //! `StepSet`: a set of the 128 steps of a track, 16 bytes (bit `s % 8` of byte `s / 8`, the order of the SDK's masks).
 //!
 //! It is a plain byte array and not a `u128`: the ColdFire has no 128-bit integers, and the service file's build of them fails at run time (a wild return from the first call that moved one).
-use crate::shaping::step_masks::{MASK_BYTES, STEPS};
+use crate::shaping::step_mask::{MASK_BYTES, STEPS};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StepSet([u8; MASK_BYTES]);

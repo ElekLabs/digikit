@@ -5,15 +5,15 @@ use crate::pattern::fields::fake::FakePattern;
 use crate::pattern::step_set::StepSet;
 use crate::pattern::trig_edit::Op;
 use crate::pattern::trigs::fake::FakeTrigs;
-use crate::shaping::step_masks::{StepMasks, MASK_BYTES};
-use crate::tracks_facet::Dn2Tracks;
+use crate::shaping::step_mask::MASK_BYTES;
+use crate::shaping::step_masks::StepMasks;
 use crate::TURN;
 use dkrt_abi::profiles::DN2;
 use dkrt_sdk::proto::E_STATE;
 use dkrt_sdk::{E_BUSY, E_CLAIMED, E_RANGE};
 use dkrt_test_support::FakeCore;
 
-type Sequencer = super::Sequencer<FakePasses, Dn2Tracks>;
+type Sequencer = super::Sequencer<FakePasses, { DN2.id }>;
 
 fn steps(list: &[u32]) -> StepSet {
     list.iter().fold(StepSet::default(), |all, &s| all.with(s))

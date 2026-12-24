@@ -1,6 +1,6 @@
 //! `Transport`: whether the firmware's transport is stopped, the one fact the trig-key LEDs need besides the pass counter (finding 205).
 //!
-//! The crate is neutral: the service file implements the trait over the port's function (`cf.project.fn.transport_state`, `dks/src/transport.rs`) and the crate's tests over a flag. A stopped
+//! The crate is neutral: the service file implements the trait over the port's function (`cf.project.fn.transport_state`, `dks/src/firmware/transport.rs`) and the crate's tests over a flag. A stopped
 //! transport shows the keys of the first pass the next start plays; a paused one (the counter stands where it was) keeps showing the pass that is paused.
 pub trait Transport {
     /// The transport is stopped: neither playing nor paused. The firmware's two play words are 0, so the next PLAY starts the pass counters over.

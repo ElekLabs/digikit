@@ -407,6 +407,12 @@ device-introblank = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/
 # Same roots as `emulator`; the name stays for the per-track sample tests (API 1.5).
 sample-tracks = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool"]
 
+# The values the LED setter gets for a trig key of the grid (finding 205 section 1): `plain` is what the step loop gives a programmed trig that plays, `rested` is the look the sequencer service gives a trig
+# that a module's step mask rests.
+[sequencer.trig_led]
+plain = 0x11
+rested = 0x1a
+
 # The input backend core/input uses to press keys and turn encoders from software (docs/plans/remote-control.md). The profile chooses; `panel-uart`: the panel
 # MCU's UART packets are decoded by the firmware's own key and encoder decoders, which core/input calls (anchors by hash in the port files).
 [input]

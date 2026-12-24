@@ -1,6 +1,7 @@
 use super::{Op, Refusal, TrigEdit};
 use crate::pattern::step_set::StepSet;
 use crate::pattern::trigs::TrackTrigs;
+use crate::shaping::step_mask::StepMask;
 
 fn steps(list: &[u32]) -> StepSet {
     list.iter().fold(StepSet::default(), |all, &s| all.with(s))
@@ -111,10 +112,10 @@ fn mute_rested_takes_the_steps_the_mask_rests_below_the_length() {
     let mut mask = [0xffu8; 16];
     mask[0] = 0b1111_0110; // steps 0 and 3 rest
     mask[1] = 0b1111_1110; // step 8 rests
-    let edit = TrigEdit::mute_rested(&mask, 0, 16);
+    let edit = TrigEdit::mute_rested(&StepMask::new(mask, 0), 16);
     assert_eq!(ops(&edit), [(0, Op::Mute), (3, Op::Mute), (8, Op::Mute)]);
     assert_eq!(
-        ops(&TrigEdit::mute_rested(&mask, 0, 8)),
+        ops(&TrigEdit::mute_rested(&StepMask::new(mask, 0), 8)),
         [(0, Op::Mute), (3, Op::Mute)],
         "no step past the length"
     );
@@ -124,7 +125,7 @@ fn mute_rested_takes_the_steps_the_mask_rests_below_the_length() {
 fn mute_rested_indexes_the_mask_by_step_modulo_the_list_as_the_step_masks_do() {
     let mut mask = [0xffu8; 16];
     mask[0] = 0b1111_1110; // position 0 rests
-    let edit = TrigEdit::mute_rested(&mask, 4, 16);
+    let edit = TrigEdit::mute_rested(&StepMask::new(mask, 4), 16);
     assert_eq!(
         ops(&edit),
         [(0, Op::Mute), (4, Op::Mute), (8, Op::Mute), (12, Op::Mute)]
@@ -134,7 +135,7 @@ fn mute_rested_indexes_the_mask_by_step_modulo_the_list_as_the_step_masks_do() {
 
 #[test]
 fn mute_rested_of_a_full_track_covers_all_128_steps() {
-    let edit = TrigEdit::mute_rested(&[0; 16], 0, 128);
+    let edit = TrigEdit::mute_rested(&StepMask::new([0; 16], 0), 128);
     assert_eq!(edit.ops().count(), 128);
     assert_eq!(edit.within(128), Ok(()));
 }

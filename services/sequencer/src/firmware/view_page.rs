@@ -1,6 +1,6 @@
 //! `ViewPage`: the page of 16 steps the firmware's trig keys show, the one value of the project's settings that the PAGE and arrow keys move (finding 212).
 //!
-//! The crate is neutral: it names no address. The service file implements the trait over the port's functions (`dks/src/view_page.rs`) and the crate's tests over a cell. It is one value for every
+//! The crate is neutral: it names no address. The service file implements the trait over the port's functions (`dks/src/firmware/view_page.rs`) and the crate's tests over a cell. It is one value for every
 //! track, kept in the project settings (not in a view), and read in the UI task.
 use dkrt_abi::provider::Status;
 

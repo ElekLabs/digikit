@@ -1,9 +1,9 @@
-//! `TrackOwners`: which module owns which track for trig shaping, the one table for the Change and Create stages (docs/plans/sequencer-change.md section 4).
+//! `TrackOwners`: which module owns which track for trig shaping, the one table of trig shaping (docs/plans/sequencer-change.md section 4).
 //!
-//! A track has at most one owner: a second claim on an owned track is refused (`Taken`, which the service reports as `E_CLAIMED`) and changes nothing. The table sits in a `Shared` static beside this type: the pass clock reads
+//! A track has at most one owner: a second claim on an owned track is refused (`ClaimConflict`, which the service reports as `E_CLAIMED`) and changes nothing. The table sits in a `Shared` static beside this type: the pass clock reads
 //! it in the UI pass, before the service's owner is entered, so it cannot be a field of the owner. The state is the private `Table`; the verbs are the associated functions, each one
 //! masked section.
-use crate::shaping::taken::Taken;
+use crate::shaping::claim_conflict::ClaimConflict;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
 
@@ -20,13 +20,13 @@ impl Table {
         Table { owner: [0; TRACKS] }
     }
 
-    fn claim(&mut self, consumer: u8, tracks: u16) -> Result<(), Taken> {
+    fn claim(&mut self, consumer: u8, tracks: u16) -> Result<(), ClaimConflict> {
         let named = (0..TRACKS).filter(|t| tracks >> t & 1 != 0);
-        let taken = named
+        let held = named
             .clone()
             .find(|&t| consumer == 0 || (self.owner[t] != 0 && self.owner[t] != consumer));
-        if let Some(t) = taken {
-            return Err(Taken::new(t as u32, self.owner[t]));
+        if let Some(t) = held {
+            return Err(ClaimConflict::new(t as u32, self.owner[t]));
         }
         for t in named {
             self.owner[t] = consumer;
@@ -53,8 +53,8 @@ static DKRT_SEQ_OWNERS: Shared<Table> = Shared::new(Table::new());
 pub struct TrackOwners;
 
 impl TrackOwners {
-    /// `consumer` owns the tracks of `tracks` (bit `t`: track `t`), all or none: `Taken` (the lowest track and its owner) when another module owns one of them. A track it owns already stays its own.
-    pub fn claim<C: CoreApi>(core: &C, consumer: u8, tracks: u16) -> Result<(), Taken> {
+    /// `consumer` owns the tracks of `tracks` (bit `t`: track `t`), all or none: `ClaimConflict` (the lowest track and its owner) when another module owns one of them. A track it owns already stays its own.
+    pub fn claim<C: CoreApi>(core: &C, consumer: u8, tracks: u16) -> Result<(), ClaimConflict> {
         DKRT_SEQ_OWNERS.with(core, |t| t.claim(consumer, tracks))
     }
 

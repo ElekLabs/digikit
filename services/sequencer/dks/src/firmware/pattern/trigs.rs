@@ -12,11 +12,11 @@ pub struct FirmwareTrigs;
 
 #[cfg(target_arch = "m68k")]
 mod calls {
-    use crate::device_tracks::DeviceTracks;
+    use crate::device_profile::PROFILE;
     use dkrt_sdk::{E_BUSY, E_RANGE};
     use dkrt_svc_rt::dkrt_abi::provider::Status;
     use dkrt_svc_sequencer::same_record;
-    use dkrt_svc_sequencer::{TrackTrigs, TracksFacet};
+    use dkrt_svc_sequencer::TrackTrigs;
 
     extern "C" {
         fn seq_edit_project() -> u32;
@@ -31,7 +31,7 @@ mod calls {
 
     /// The Track object of `track` in the selected pattern, or `E_BUSY` while the project is not there.
     fn object(track: u32) -> Result<u32, Status> {
-        if track >= DeviceTracks::count() {
+        if track >= PROFILE.tracks {
             return Err(E_RANGE);
         }
         // SAFETY: the port resolves the symbols to the firmware's accessors: the project singleton getter (no argument), and two pure accessors of the selected pattern and of its track object

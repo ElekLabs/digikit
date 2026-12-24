@@ -15,9 +15,9 @@ pub use trigs::FirmwareTrigs;
 #[cfg(target_arch = "m68k")]
 mod live {
     use super::*;
-    use crate::device_tracks::DeviceTracks;
+    use crate::device_profile::PROFILE;
     use dkrt_sdk::E_RANGE;
-    use dkrt_svc_sequencer::{pattern_in_use, Bytes, Layout, TrackTrigs, TracksFacet};
+    use dkrt_svc_sequencer::{pattern_in_use, Bytes, Layout, TrackTrigs};
 
     extern "C" {
         static seq_pattern_ptr: u32;
@@ -50,7 +50,7 @@ mod live {
 
     /// The pattern record `track` plays now (`pattern_in_use` over the live and previous pointers and the track's flag byte).
     pub(super) fn pattern(track: u32) -> Result<usize, Status> {
-        if track >= DeviceTracks::count() {
+        if track >= PROFILE.tracks {
             return Err(E_RANGE);
         }
         let live = number(core::ptr::addr_of!(seq_pattern_ptr).cast())?;

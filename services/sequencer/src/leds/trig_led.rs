@@ -22,18 +22,19 @@ pub struct TrigLed;
 
 impl TrigLed {
     /// A write that may be a plain trig: the value the loop gives a programmed trig that plays and is neither muted nor edited, in layer 2, or in layer 3 where a lock alone writes it too.
-    fn may_be_plain_trig<L: TrigLook>(write: &LedWrite) -> bool {
-        matches!(write.layer(), LAYER_TRIG | LAYER_LOCKED) && write.value() == L::plain()
+    fn may_be_plain_trig(write: &LedWrite, look: TrigLook) -> bool {
+        matches!(write.layer(), LAYER_TRIG | LAYER_LOCKED) && write.value() == look.plain()
     }
 
     /// The value to give the setter instead of the loop's, when `write` is a plain trig the track's mask rests in the pass its counter shows. `None` leaves the write as it is. The pass is read
     /// from the firmware's counter of the track (`P`), as the trig builder's hook reads it. With the transport stopped (`X`) the next start plays the track's first mask, so the keys show that
     /// one (none rested without it); a paused transport keeps showing the pass that is paused.
-    pub fn recolour<C: CoreApi, P: PassCounters, X: Transport, T: StepTrigs, L: TrigLook>(
+    pub fn recolour<C: CoreApi, P: PassCounters, X: Transport, T: StepTrigs>(
         core: &C,
         write: &LedWrite,
+        look: TrigLook,
     ) -> Option<u32> {
-        if !Self::may_be_plain_trig::<L>(write) {
+        if !Self::may_be_plain_trig(write, look) {
             return None;
         }
         let rests = StepMasks::rests(
@@ -49,7 +50,7 @@ impl TrigLed {
         // a layer 3 write is a trig only with its trig bit; a pattern that cannot be read claims nothing
         let is_trig = write.layer() == LAYER_TRIG
             || T::has_trig(write.track(), write.step()).unwrap_or(false);
-        is_trig.then(L::rested)
+        is_trig.then_some(look.rested())
     }
 }
 

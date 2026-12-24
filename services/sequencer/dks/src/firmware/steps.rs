@@ -13,9 +13,8 @@ pub struct FirmwareSteps;
 #[cfg(target_arch = "m68k")]
 impl CurrentSteps for FirmwareSteps {
     fn step(track: u32) -> Result<u32, Status> {
-        use crate::device_tracks::DeviceTracks;
+        use crate::device_profile::PROFILE;
         use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
-        use dkrt_svc_sequencer::TracksFacet;
         extern "C" {
             static seq_current_step: u8;
         }
@@ -26,7 +25,7 @@ impl CurrentSteps for FirmwareSteps {
             );
             if base == 0 {
                 Err(E_NOT_FOUND)
-            } else if track >= DeviceTracks::count() {
+            } else if track >= PROFILE.tracks {
                 Err(E_RANGE)
             } else {
                 Ok(u32::from(core::ptr::read_volatile(

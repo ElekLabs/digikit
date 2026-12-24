@@ -5,8 +5,7 @@
 //! an edit made twice does nothing the second time.
 use crate::pattern::step_set::StepSet;
 use crate::pattern::trigs::TrackTrigs;
-use crate::shaping::mask_bits;
-use crate::shaping::step_masks::{MASK_BYTES, STEPS};
+use crate::shaping::step_mask::{StepMask, MASK_BYTES, STEPS};
 
 /// Why an edit is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,10 +54,10 @@ impl TrigEdit {
         )
     }
 
-    /// Mute every step of the first `length` that `mask` rests, indexed as the step masks are (`step % list`, [`mask_bits::plays`]). A step with no trig, or muted already, drops out in [`TrigEdit::changing`].
-    pub fn mute_rested(mask: &[u8; MASK_BYTES], list: u8, length: u32) -> TrigEdit {
+    /// Mute every step of the first `length` that `mask` rests, indexed as the step masks are ([`StepMask::plays`]). A step with no trig, or muted already, drops out in [`TrigEdit::changing`].
+    pub fn mute_rested(mask: &StepMask, length: u32) -> TrigEdit {
         let mute = (0..length.min(STEPS))
-            .filter(|&step| !mask_bits::plays(mask, list, step))
+            .filter(|&step| !mask.plays(step))
             .fold(StepSet::default(), StepSet::with);
         TrigEdit {
             set: StepSet::default(),

@@ -2,7 +2,7 @@
 //! module by the first 12 characters of its id in three words, as `MOD_LOAD` does, so `dklog` shows the name.
 //!
 //! Both records come from task context (the UI pass, a module's call), never from the interrupt.
-use crate::shaping::taken::Taken;
+use crate::shaping::claim_conflict::ClaimConflict;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::logk;
 
@@ -12,15 +12,15 @@ const NAME_BYTES: usize = 12;
 pub struct ShapeLog;
 
 impl ShapeLog {
-    /// `claimer` asked for a track that `taken` says another module owns (`E_CLAIMED`): `SEQ_CLAIM_REFUSED` with the track, the owner's record and its name, from the claimer (error level).
-    pub fn claim_refused<C: CoreApi>(core: &C, claimer: u8, taken: &Taken) {
-        let [a, b, c] = Self::name_words(core, taken.owner());
+    /// `claimer` asked for a track that `conflict` says another module owns (`E_CLAIMED`): `SEQ_CLAIM_REFUSED` with the track, the owner's record and its name, from the claimer (error level).
+    pub fn claim_refused<C: CoreApi>(core: &C, claimer: u8, conflict: &ClaimConflict) {
+        let [a, b, c] = Self::name_words(core, conflict.owner());
         // SAFETY: a plain log call with a registered kind
         unsafe {
             core.log(
                 logk::SEQ_CLAIM_REFUSED,
                 logk::F_ERROR | Self::source(claimer),
-                [taken.track(), u32::from(taken.owner()), a, b, c],
+                [conflict.track(), u32::from(conflict.owner()), a, b, c],
             )
         }
     }
