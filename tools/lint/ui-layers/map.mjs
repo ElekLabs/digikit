@@ -1,6 +1,8 @@
 // The module map of the UI layers (docs/DESIGN-SYSTEM.md "Layers"). check.mjs writes a Clang module map from this table and has Clang check every include of every file in it.
 // A file is in the first entry that matches it. An entry may include the files of the entries it `uses`; nothing else.
 
+import { readFileSync } from 'node:fs';
+
 const UI = 'sdk/include/dk/ui';
 const PACKAGE = 'runtime/apps/ui-components';
 
@@ -10,8 +12,10 @@ export const INCLUDE_DIRS = ['sdk/include', 'runtime/core/include'];
 /** Every header here is in the map: one that no entry names is in `system`. */
 export const HEADER_ROOT = 'sdk/include/dk';
 
-/** The folders of the code that has screens: a `*_screen.c` or `*_screen.h` there is a screen, a `*_view.h` belongs to the system layer, and another header a screen includes is its data. */
-export const SCREEN_DIRS = ['runtime/apps/digikit-menu/src', 'modules/*/*/*/src/c'];
+/** The folders of the code that has screens (screen-dirs.txt). A `*_screen.c` or `*_screen.h` there is a file of the `screen` layer. */
+export const SCREEN_DIRS = readFileSync(new URL('screen-dirs.txt', import.meta.url), 'utf8')
+  .split('\n')
+  .filter((line) => line && !line.startsWith('#'));
 
 const DRAWING = ['metrics', 'canvas', 'values'];
 
@@ -78,25 +82,21 @@ export const LAYERS = [
     instead: 'move the shared part down into a component or a widget',
   },
   {
-    name: 'screens',
-    uses: [...DRAWING, 'layout', 'widgets', 'components', 'data'],
-    instead:
-      'a screen file only draws: put keys, settings, files, focus and view calls in its *_view.c and pass what they give in the view struct',
+    name: 'types',
+    // the package's own plain types and text helpers that a screen of the menu may use: each is named here
+    files: ['runtime/apps/digikit-menu/src/{dkm_row,dkm_wrap}.h'],
+    uses: DRAWING,
+    instead: 'keep this header to plain types and text helpers',
   },
   {
-    name: 'data',
-    uses: DRAWING,
-    instead: 'a header that a screen includes holds plain data and pure functions',
+    name: 'screen',
+    uses: [...DRAWING, 'layout', 'widgets', 'components', 'types'],
+    instead:
+      'a screen file includes only the drawing layers and other *_screen.h files: put everything else it shows, texts included, in its view struct, and let the view fill it',
   },
   // the firmware services: the view pool, dialogs, settings, the stock tier and the generated imports. Its includes are not checked.
   { name: 'system', unchecked: true, uses: [] },
 ];
 
-/** A known break: `file` includes `include`. `why` is the reason it stands and what removes it. */
-export const EXCEPTIONS = [
-  {
-    file: 'sdk/include/dk/core/time.h',
-    include: 'dk/core/module.h',
-    why: 'dk_time_blocks is an import, and the generated import prototypes are only reached through core/module.h; it goes when patchkit gen writes the core imports as a header that includes nothing else',
-  },
-];
+/** A known break, as `{ file, include, why }`: `why` is the reason it stands and what removes it. */
+export const EXCEPTIONS = [];

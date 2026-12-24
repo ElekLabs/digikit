@@ -61,6 +61,8 @@
         "{workspaceRoot}/runtime/apps/ui-components/**/*.{c,h}",
         "{workspaceRoot}/runtime/apps/digikit-menu/src/**/*.{c,h}",
         "{workspaceRoot}/modules/*/*/*/src/c/**/*.{c,h}",
+        "{workspaceRoot}/**/*_screen.{c,h}",
+        "{workspaceRoot}/packages/dkstories/project.json",
         { "runtime": "clang --version" }
       ],
       "outputs": [],
@@ -68,7 +70,7 @@
         "command": "node tools/lint/ui-layers/check.mjs",
         "cwd": "."
       },
-      "description": "The UI layers (docs/DESIGN-SYSTEM.md), checked by Clang's `-fmodules-decluse` over the module map of tools/lint/ui-layers/map.mjs: an include of a layer that is not below fails with file, line and what to do; a `*_screen.c` includes no key, settings, files, focus or view header. Needs clang (CI installs it); `lint` depends on it."
+      "description": "The UI layers (docs/DESIGN-SYSTEM.md), checked by Clang's `-fmodules-decluse` over the module map of tools/lint/ui-layers/map.mjs: an include of a layer that is not below fails with file, line and what to do; a `*_screen.c` or `*_screen.h` includes only the drawing layers and screen headers, and compiles against what they declare. Needs clang (CI installs it); `lint` depends on it."
     },
     "test-contract": {
       "executor": "nx:run-commands",
@@ -109,7 +111,7 @@
         "{workspaceRoot}/**/*.tsx",
         "{workspaceRoot}/**/*.mjs",
         "{workspaceRoot}/sdk/include/**/*.h",
-        "{workspaceRoot}/**/*_screen.c",
+        "{workspaceRoot}/**/*_screen.{c,h}",
         { "externalDependencies": ["@ast-grep/cli", "oxlint", "smol-toml"] }
       ],
       "outputs": [],
