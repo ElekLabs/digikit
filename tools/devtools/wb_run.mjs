@@ -40,12 +40,12 @@ export function bootSelection({ before, moved, add }) {
   );
 }
 
-/** How the boot ended for the module at `path`, from INFO and LOADS. A safe boot loads nothing, whatever LOADS says. */
-export function bootOutcome(info, loads, path) {
+/** How the boot ended for the module at `file` (its card path), from INFO and LOADS. A safe boot loads nothing, whatever LOADS says. */
+export function bootOutcome(info, loads, file) {
   const safe = describeSafeBoot(info);
   if (safe) return { end: 'safe', reason: safe.summary };
   // LOADS names a selected module by the first 27 characters of its file name
-  const name = path.slice(path.lastIndexOf('/') + 1).slice(0, 27);
+  const name = file.slice(file.lastIndexOf('/') + 1).slice(0, 27);
   const state = loads.find((m) => m.name === name);
   if (!state) return { end: 'refused', reason: 'Not in the boot selection.' };
   if (state.result >= 0) return { end: 'loaded' };
@@ -65,11 +65,11 @@ function fitRefusal(module, pools) {
  * What is on the device after a run that stopped at `stage`, and the way back. `target` is the target words of the command line, `before` the
  * selection of before (empty with --only or when it was not read).
  */
-export function deviceState(stage, { target, path, selection, before }) {
+export function deviceState(stage, { target, file, selection, before }) {
   const was = before.length ? `The selection before was: ${before.join(', ')}.` : '';
   const safeBoot =
     'To start without modules, hold RECORD at power-on; then untick the module in SETTINGS > DIGIKIT > MODULES and restart.';
-  const remove = `To remove the file: mise run dk:store -- ${target} rm ${path}`;
+  const remove = `To remove the file: mise run dk:store -- ${target} rm ${file}`;
   const text = {
     untouched: ['Nothing on the device changed.'],
     installing: [
@@ -88,9 +88,9 @@ export function deviceState(stage, { target, path, selection, before }) {
       'Power-cycle the device.',
       safeBoot,
     ],
-    booted: [`${path} is on the card and selected.`, was, safeBoot, remove],
+    booted: [`${file} is on the card and selected.`, was, safeBoot, remove],
     safe: [
-      `${path} is on the card and selected; the selection is kept and nothing runs until a restart. Two restarts within 30 s of their boots`,
+      `${file} is on the card and selected; the selection is kept and nothing runs until a restart. Two restarts within 30 s of their boots`,
       'give a safe boot too: then a restart is all it needs. If it comes up safe again, untick the module in SETTINGS > DIGIKIT > MODULES.',
       was,
       remove,
@@ -112,7 +112,7 @@ export async function runModule(
   { target, only = false, restart = true, force = false, seconds = 10, limits = {} },
 ) {
   let stage = 'untouched';
-  const state = { target, path: '', selection: [], before: [] };
+  const state = { target, file: '', selection: [], before: [] };
   const stop = (end, reason) => {
     error(`error: ${reason}`);
     error(deviceState(stage, state));
@@ -122,7 +122,7 @@ export async function runModule(
     const info = await session.info();
     requireRuntime(info);
     const { module, debug, migrate, install: installId } = await prepare(info.port);
-    state.path = module.path;
+    state.file = module.path;
     const pools = hasCap(info, 'POOLS') ? await session.capacity().catch(() => null) : null;
     const why = fitRefusal(module, pools);
     if (why && !force)
@@ -153,6 +153,7 @@ export async function runModule(
     }
     await session.select(state.selection);
     stage = 'selected';
+    if (state.before.length) log(`the selection before: ${state.before.join(', ')}`);
     log(`selected ${state.selection.join(', ')} (what the next boot loads)`);
     if (!restart) {
       log('not restarted: it loads at the next restart');

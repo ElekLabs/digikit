@@ -8,7 +8,7 @@ const fail = (message) => {
   throw new Error(message);
 };
 
-const MODULE = { id: 'digikit/pluck', path: 'modules/machine/digikit-pluck.dkm', needs: {} };
+const MODULE = { id: 'test/voice', path: 'modules/machine/test-voice.dkm', needs: {} };
 const DEBUG = { id: 'digikit/debug', path: 'modules/tool/digikit-debug.dkm', needs: {} };
 const OTHER = 'modules/fx/other.dkm';
 
@@ -31,7 +31,7 @@ function fakeDevice({ after = {}, restart } = {}) {
       booted
         ? (after.loads ?? [
             { name: 'digikit-debug.dkm', result: 0 },
-            { name: 'digikit-pluck.dkm', result: 0 },
+            { name: 'test-voice.dkm', result: 0 },
           ])
         : [{ name: 'other.dkm', result: 0 }],
     select: vi.fn(),
@@ -95,9 +95,9 @@ describe('wb run', () => {
   it('keeps a selected module once when its file moved to the module path', () => {
     expect(
       bootSelection({
-        before: ['modules/pluck.dkm', 'modules/x.dkm'],
+        before: ['modules/voice.dkm', 'modules/x.dkm'],
         moved: [
-          ['modules/pluck.dkm', MODULE.path],
+          ['modules/voice.dkm', MODULE.path],
           ['modules/x.dkm', 'modules/tool/a-x.dkm'],
         ],
         add: [DEBUG.path, MODULE.path],
@@ -124,7 +124,7 @@ describe('wb run', () => {
   });
 
   it("ends refused with the runtime's reason when the boot did not load the module", async () => {
-    const loads = [{ name: 'digikit-pluck.dkm', result: -73 }];
+    const loads = [{ name: 'test-voice.dkm', result: -73 }];
     const r = await run(fakeDevice({ after: { loads } }));
     expect(r.end).toBe('refused');
     expect(r.reason).toContain('did not load: ');
