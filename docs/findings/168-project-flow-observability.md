@@ -64,6 +64,17 @@ before the load. The test is `services/fx/tests/pages/project-values.device.test
 - The save wrapper `0x40043b78` saves the slot, then the mirror (slot 0x80, call at `0x40043bea`). The load job calls `0x40046c38`, which calls
   `loadProjectFromMmc` `0x40046906` (the new project's kits are decoded there), saves the mirror (`0x40046c84`) and calls the slot setter.
 - Which job the dialog's YES queues was not traced **[O]**, and whether the UI loop waits on anything the job holds was not traced **[O]**.
+- **[D] UI passes of the project service around a stock save** (emulator, 2026-12-25, a write watch on the service's hook record and fx's kit marks during
+  `services/fx/tests/pages/project-values.device.test.ts`; DN2 1.12 / DT2 1.17):
+
+  | Save | Passes from the save's entry to its exit | Passes from the exit to the next project's first kit |
+  | --- | --- | --- |
+  | First save (SAVE PROJECT) | 14 / 15 | no load follows |
+  | Save-as, a load later | 15 / 15 | 115 / 116 |
+  | "Save before loading", YES | 15 / 13 | 30 / 32 (about 100 million instructions) |
+
+  So the UI loop does pass during a stock save: finding 236 section 9's "a UI pass cannot run between the entry and the exit" (**[O]** there) does not
+  hold. A real card changes these numbers in both directions.
 - So digikit does not count UI passes between a save's end and the next project's kits. The project service asks its record parts at the **entry** of the save
   (`cf.project.hook.save_entry`): stock reads its own kits from RAM for the whole save, so nothing can have replaced them then (docs/design/digikit-project.md section 9).
 

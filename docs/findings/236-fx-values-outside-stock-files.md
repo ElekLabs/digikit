@@ -128,7 +128,7 @@ records at `MmcFs + 0x10 + slot * 0x1c`, stamp `+0x18` (the live stamp read just
 - **Two slots hold the same stamp**: save-as keeps the stamp, so slot 0 and slot 1 both read `56650daa`. The stamp alone does not name a project; the slot number is part of the identity.
 - **Earliest point for the service** (read, not run): the stamp is known at any time (at New and at a load it changes, the service sees it in a tick). The **slot** is known at the entry of the stock save `0x40043a30` (DT2) /
   `0x40040190` (DN2; its second argument), for a save into the bound slot also earlier. The stock save runs on the main loop and takes about 3.2 s of emulated time without a heartbeat (the helper `withSaveStall`
-  measured it), so a UI pass of the service cannot run between the entry and the exit **[O]**: only work done in the hook itself, or on a thread the save does not block, can write a file before the stock write. A
+  measured it), so a UI pass of the service cannot run between the entry and the exit **[O]** (**[C]** finding 168: 13 to 15 passes were counted between them): only work done in the hook itself, or on a thread the save does not block, can write a file before the stock write. A
   tick can write ahead only when the destination slot is already known at that tick (a loaded project's own slot).
 - The keys of the panel used: copy `FUNC` + `RECORD`, paste `FUNC` + `STOP`, clear `FUNC` + `PLAY`, undo `FUNC` + `NO` (finding 110 section 5 names `0x40043b28` and `0x40043b78` as the wrappers that call `0x40043a30`).
 
