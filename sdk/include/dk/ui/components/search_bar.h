@@ -108,8 +108,8 @@ void dk_search_bar_draw(const dk_canvas *c, const char *value, const dk_search_b
 static inline int32_t dk_search_bar_value_x(const dk_canvas *c, const dk_search_bar_style *style)
 {
     char probe[34];
-    uint32_t n = dk_text_append(probe, 0, 32, style->label, 32);
-    dk_text_append(probe, n, 33, "I", 1);
+    uint32_t n = dk_text_fit_append(probe, 0, 32, style->label, 32);
+    dk_text_fit_append(probe, n, 33, "I", 1);
     return style->text_x + c->text_width(c, probe) - c->text_width(c, "I");
 }
 

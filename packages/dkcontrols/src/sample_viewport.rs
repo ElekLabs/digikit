@@ -236,8 +236,8 @@ fn ratio_q8(z: u32) -> u32 {
 
 /// `value * n / d`, rounded down, exact, without a 64-bit product (`d >= 1`; the result is taken modulo 2^32, which the callers keep it under). The whole quotient `q = value / d` and the
 /// remainder `r = value % d` are taken apart: `q * n` is one product, and `r * n / d` is built bit by bit of `n` from the top, doubling a quotient and a remainder that both stay below `d`
-/// (a doubling that would pass 2^32 is compared as `rem >= d - rem`). It is the algorithm of `dk_frame_window_scale` of `<dk/sample/frame_window.h>`, step for step: one rule, two
-/// spellings (the C header cannot call into this crate), and the tests of both compare it with the 64-bit product. One copy here: every caller reaches it by a call.
+/// (a doubling that would pass 2^32 is compared as `rem >= d - rem`). It is the algorithm of the private `scale` in `runtime/apps/ui-components/src/frame_window.c`, step for step: one rule, two
+/// spellings (the C file cannot call into this crate), and the tests of both compare it with the 64-bit product. One copy here: every caller reaches it by a call.
 #[inline(never)]
 fn fraction(value: u32, n: u32, d: u32) -> u32 {
     let (q, r) = (value / d, value % d);

@@ -63,8 +63,8 @@ static void scroll_text_one_over(const dk_canvas *c)
     char text[33];
     dk_layout_list_rows(&area.canvas, DK_LIST_COMPACT_PITCH, 2, row);
     room = row_room(&row[0].canvas);
-    dk_text_append(text, 0, 32, alphabet,
-                   dk_scroll_text_fit(&room.canvas, alphabet, (int32_t)room.canvas.width) + 1);
+    dk_text_fit_append(text, 0, 32, alphabet,
+                       dk_scroll_text_fit(&room.canvas, alphabet, (int32_t)room.canvas.width) + 1);
     scroll_row(&row[0].canvas, text, 0);
     scroll_row(&row[1].canvas, text, 12);
 }

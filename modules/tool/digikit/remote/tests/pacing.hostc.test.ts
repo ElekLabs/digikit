@@ -18,7 +18,7 @@ beforeAll(() => {
     '-I',
     path.join(import.meta.dirname, '../../../../../sdk/include'),
     path.join(import.meta.dirname, 'remote-pacing.c'),
-    path.join(import.meta.dirname, '../../../../../sdk/src/core/text.c'),
+    path.join(import.meta.dirname, '../../../../../runtime/apps/ui-components/src/text.c'),
     '-o',
     binary,
   ]);

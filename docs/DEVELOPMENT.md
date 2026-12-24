@@ -429,6 +429,8 @@ Usage of the port file (`patchkit port build|check`, `patchkit:ports`): [PATCHIN
 Services and the port file (no binding step; `patchkit port build|check|stock`): [PATCHING.md](PATCHING.md#services-and-the-port-file). Which services a module needs (`patchkit services`): [PATCHING.md](PATCHING.md#which-services-a-module-needs).
 The log check of `dk:dev` and `wb` commands (every warning and error of the runtime's log, since the last command, the exit code, `--expect-log`): [TESTING.md](TESTING.md#the-log-check-of-a-command).
 Usage of Transfer install, restart and delete with services (`mise run transfer`, `wb transfer install --restart`, `wb transfer delete`): [MODULES.md](MODULES.md#install-with-services-from-the-command-line).
+Flash and set up a device or the emulator in one command (`wb flash`: the patchkit flash, then the services and the default modules, one restart, and the new boot confirmed): [PATCHING.md](PATCHING.md#flash-and-set-up-from-the-command-line-wb-flash).
+
 
 Core library store (`verify_build cores`, `tools/devtools/store.py`, shared with the daemon store): [README](../packages/emulator/README.md#core-library-store).
 Owner hashes of the runtime object (`patchkit owners`, `objdiff --owners`, `runtime/core/owners.toml`): [PATCHING.md](PATCHING.md#owner-hashes-patchkit-owners).
@@ -505,6 +507,26 @@ The desktop app and the site compile an imported `.dkmod` with the module toolch
 
 The desktop app keeps the modules the user imports (`.dkmod` and `.dkm`) in one folder, below the app data folder or one chosen under Settings, "Imported modules" (`apps/desktop/src-tauri/src/imported.rs`). The build feature `repo-modules` (on by default: the developer edition) makes Transfer list the repository's modules besides the imported ones; a packaged app builds with `--no-default-features`. The page asks `app_edition` and never a device.
 
+## The module store on the card
+
+`mise run dk:store` (`wb store`, `tools/devtools/wb_store.mjs`) reads and changes the store of an emulator or a device. Every command needs a
+target: `--emu [--run-dir DIR]` (a running emulator) or `--port NAME` (a part of the MIDI port name).
+
+```sh
+mise run dk:store -- --emu info                         # INFO as `key: value`, then one `capacity` line per pool
+mise run dk:store -- --emu ls [PREFIX]                  # path, size, hash
+mise run dk:store -- --emu modules                      # free space, the loaded modules and services
+mise run dk:store -- --emu put out/patch/x.dkm [PATH]   # PATH: modules/x.dkm; prints `PATH: N bytes in S s (hash checked on the device)`
+mise run dk:store -- --emu mkdir data/x
+mise run dk:store -- --emu mv data/x data/y
+mise run dk:store -- --emu rm data/y
+mise run dk:store -- --emu clear                        # empties the store
+```
+
+The emulator must be running, not paused. On Linux (WSL2 included) upload large files with
+`uv run --with python-rtmidi python -m tools.device.dkupload --port NAME put FILE --chunk 8192`. `settings`, `read`, `remote` and `cmd` are
+still on that Python module.
+
 ## Module loop
 
 1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.
@@ -540,7 +562,7 @@ A boot screen is a script `x.mjs` that exports `ticks` and `draw(ctx, t)` and dr
 0. `mise run bootscreen` (no arguments): opens a gallery of `modules/tool/tools/bootscreen/examples/*.mjs` in a browser. Click a tile to zoom it in; Esc closes. Tiles update when any file in the folder changes; `--no-open` skips the browser.
 1. `mise run bootscreen -- dev x.mjs`: packs the script and opens a browser preview that reloads when the file changes.
 2. `mise run bootscreen -- sheet x.mjs`: writes a contact sheet PNG of up to 24 ticks to `out/bootscreens/` (a way to see the result without a browser).
-3. `mise run bootscreen -- put x.mjs [--port Digitakt]`: packs the script and uploads it to `data/tools/bootscreen/x.dkbs` on the device (`wb store put`, verified after the upload).
+3. `mise run bootscreen -- put x.mjs --port Digitakt`: packs the script and uploads it to `data/tools/bootscreen/x.dkbs` on the device (`wb store put`, verified after the upload).
 4. Install the Boot screen module in Transfer and restart the target to load it. Open **Modules → Boot screen** in the Workbench sidebar to choose or drop `.dkbs` files, preview them, then send or delete them on the selected target. The preview starts with Boot screen loaded on its simulated card.
 
 On runtime 0.11.4 with the matching Boot screen module, **Animation** lets you save an uploaded file or restore **Stock**. The choice applies on the next restart. With a project settings overlay active, choose the animation in the device menu.

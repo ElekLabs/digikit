@@ -81,15 +81,15 @@
         },
         {
           "projects": [
-            "core/runtime-transfer-tests"
+            "workbench-core-transfer-tests"
           ],
-          "target": "test-device--transfer-live--dt2"
+          "target": "test-device--dt2"
         },
         {
           "projects": [
-            "core/runtime-transfer-tests"
+            "workbench-core-transfer-tests"
           ],
-          "target": "test-device--transfer-live--dn2"
+          "target": "test-device--dn2"
         },
         {
           "projects": [
@@ -123,9 +123,9 @@
         },
         {
           "projects": [
-            "core/runtime-transfer-tests"
+            "workbench-core-transfer-tests"
           ],
-          "target": "test-device--transfer-live--dn2"
+          "target": "test-device--dn2"
         },
         {
           "projects": [
@@ -267,9 +267,9 @@
       "dependsOn": [
         {
           "projects": [
-            "core/runtime-transfer-tests"
+            "workbench-core-transfer-tests"
           ],
-          "target": "test-device--transfer-live--dn2"
+          "target": "test-device--dn2"
         },
         {
           "projects": [

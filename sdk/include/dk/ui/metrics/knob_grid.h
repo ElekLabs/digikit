@@ -4,6 +4,8 @@
 #ifndef DK_UI_METRICS_KNOB_GRID_H
 #define DK_UI_METRICS_KNOB_GRID_H
 
+#include <dk/ui/gen/knob_box.h> /* DK_KNOB_BOX_X, _W, _H: the knob box in the cell, generated from sdk/decl/ui.toml */
+
 enum {
     DK_PARAM_CELL_PITCH = 26, /* from the left edge of one cell to the next */
     DK_PARAM_ROW_PITCH = 27,  /* from the top edge of one row of cells to the next */
@@ -19,10 +21,6 @@ enum {
      * section 7; digikit's design choice, not stock). The drawing components refuse a shorter box in host and story builds.
      */
     DK_PARAM_ROW_H = 26,
-    DK_PARAM_KNOB_X =
-        3, /* the knob box's left column in the cell's box: x' - 3 is the highlight's left edge (finding 203 section 7) */
-    DK_PARAM_KNOB_H = 17, /* the knob box */
-    DK_PARAM_KNOB_W = 17, /* the default knob drawn by a cell without a glyph */
     DK_PARAM_TEXT_Y = 19, /* the top row of the text, from the top of the cell */
     DK_PARAM_PAGE_COLS =
         4, /* the stock parameter page: 4 columns of cells (finding 203 section 7 [V]) */

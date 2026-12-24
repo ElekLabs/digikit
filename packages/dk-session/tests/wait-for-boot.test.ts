@@ -17,7 +17,7 @@ const reply = (cmd: number, seq: number, status: number, body: number[] = []) =>
     Uint8Array.of(0xf7),
   );
 
-type BootEvent = { kind: number; a0?: number };
+type BootEvent = { kind: number; a0?: number; a1?: number; flags?: number };
 
 /** A device whose INFO has, while `debug` is set, the LOG capability and a log. */
 class Device {
@@ -29,6 +29,8 @@ class Device {
     old: [number, number, number?, number?, number?];
     fresh: [number, number, number?, number?, number?];
   } | null = null;
+  /** The old boot's log holds a RESTART request the runtime refused (status 5). */
+  staleRefusal = false;
   /** The log of the new boot (a test sets a shorter one for an older runtime). */
   bootLog: BootEvent[] = [{ kind: LOG_KIND.BOOT_START }, { kind: LOG_KIND.UI_FIRST }, { kind: LOG_KIND.FW_READY }];
   queue: Uint8Array[] = [];
@@ -66,7 +68,9 @@ class Device {
       const body = decode8in7(msg.subarray(7, msg.length - 1));
       const from = new DataView(body.buffer, body.byteOffset).getUint32(0);
       // the log: a RESTART request of the old boot, or the events of the new one
-      const log: BootEvent[] = this.rebooted ? this.bootLog : [{ kind: LOG_KIND.UPLOAD, a0: GCMD.RESTART }];
+      const log: BootEvent[] = this.rebooted
+        ? this.bootLog
+        : [{ kind: LOG_KIND.UPLOAD, a0: GCMD.RESTART, ...(this.staleRefusal ? { a1: 5, flags: 1 } : {}) }];
       const evs = log.map((e, i) => ({ seq: i + 1, ...e })).filter((e) => e.seq >= from);
       const bytes = evs.flatMap((e) => [
         ...be32(e.seq),
@@ -74,9 +78,9 @@ class Device {
         e.kind >> 8,
         e.kind & 255,
         0,
-        0,
+        e.flags ?? 0,
         ...be32(e.a0 ?? 0),
-        ...be32(0),
+        ...be32(e.a1 ?? 0),
         ...be32(0),
         ...be32(0),
         ...be32(0),
@@ -108,7 +112,7 @@ test('a dropped INFO probe does not prove a fresh boot when boot evidence is req
   });
   const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
   await s.restart();
-  await assert.rejects(s.waitForBoot(2500, { requireBootEvidence: true }), /no new boot.*without a boot log/);
+  await assert.rejects(s.waitForBoot(2500, { requireBootEvidence: true }), /no new boot.*without a boot report/);
 });
 
 test('without the debug module a new boot report after a silent spell is boot evidence', async () => {
@@ -160,16 +164,32 @@ test('a change of selected or loaded modules alone is not a boot (a live module 
   await assert.rejects(s.waitForBoot(2500, { requireBootEvidence: true }), /no new boot.*did not change/);
 });
 
-test('with the debug module the log shows the new boot: BOOT_START, no RESTART request, then FW_READY', async () => {
+test('with the debug module a refused RESTART left in the old boot log does not decide: the changed boot report does', async () => {
   const dev = new Device();
   dev.debug = true;
+  dev.staleRefusal = true;
+  dev.report = { old: [0, 1], fresh: [0, 0] };
   const clock = new FakeClock((n) => {
-    dev.rebooted = n >= 3; // the old boot's log holds the RESTART request; after more rounds the log is the new boot's
+    dev.rebooted = n >= 3;
   });
   const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
   await s.restart();
   await s.waitForBoot(5000, { requireBootEvidence: true });
-  assert.equal(clock.pauses.length, 3);
+});
+
+test('with the debug module an unchanged boot report is no new boot, whatever the log shows', async () => {
+  const dev = new Device();
+  dev.debug = true;
+  dev.report = { old: [0, 1], fresh: [0, 1] };
+  const clock = new FakeClock((n) => {
+    dev.rebooted = n >= 3;
+  });
+  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
+  await s.restart();
+  await assert.rejects(
+    s.waitForBoot(2500, { requireBootEvidence: true }),
+    /no new boot.*the boot report did not change/,
+  );
 });
 
 test('after the first round the log is read from the cursor, not from the start', async () => {
