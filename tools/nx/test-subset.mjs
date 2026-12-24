@@ -970,14 +970,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           try {
             const blobs = (rev) =>
               Object.fromEntries(Object.entries(objectsIndex(root, rev).objects).map(([p, e]) => [p, e.object_blob]));
-            maps = { before: blobs(reproveFrom), after: blobs() };
+            maps = {
+              ownBuilder: defaultGit(root, 'diff', '--name-only', 'origin/main...HEAD').some(isBuilderFile),
+              before: blobs(reproveFrom),
+              after: blobs(),
+            };
           } catch (e) {
             maps = { unreadable: String(e.message).split('\n')[0] };
           }
         const builder = builderMoved({
           files: sinceFiles,
           ...maps,
-          ownBuilder: defaultGit(root, 'diff', '--name-only', 'origin/main...HEAD').some(isBuilderFile),
         });
         if (builder) console.log(`test:subset: re-proof waives nothing: ${builder}`);
         const split = splitReprove({
