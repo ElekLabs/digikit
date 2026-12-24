@@ -231,6 +231,27 @@ fn knob_values_survive_a_save_and_a_change_of_project_and_back() {
     r.l.unload(0);
 }
 
+/// A signed knob's value is a raw halfword whose default, 0x4000, is its zero: a value on either side of it goes through the part and back unchanged.
+#[test]
+fn a_signed_knobs_values_either_side_of_its_middle_go_through_the_part_unchanged() {
+    let _g = locked();
+    let r = run(fixture_with_project());
+    pass(&r.l);
+    assert_eq!(r.l.load(0, &r.f.a2), dkrt_sdk::OK);
+    for (kit, raw) in [(5, 0x1800), (6, 0x6800)] {
+        set_word(&r.l.core, kit, 0, 0, raw);
+    }
+    r.tell(BEFORE_FREEZE);
+    let saved = r.project.bytes_now();
+    r.project.set(&[]);
+    r.tell(INSTALLED);
+    r.project.set(&saved);
+    r.tell(INSTALLED);
+    assert_eq!(word(&r.l.core, 5, 0, 0), 0x1800);
+    assert_eq!(word(&r.l.core, 6, 0, 0), 0x6800);
+    r.l.unload(0);
+}
+
 /// The undo of a paste and Reload kit: the stock loader runs in place on a kit and does not write our words; the next pass gives the kit the values of the saved image.
 #[test]
 fn a_kit_the_stock_loader_ran_on_gets_the_saved_values_back() {
