@@ -4,6 +4,8 @@
 //!
 //! It implements `Provider` (start), `DspPart` (the track-table record of a module's DSP section: `check_sections`, `admit`, `claim`, `loaded`, `release`) and `Ticker` (one
 //! step of every track in the early phase of the UI pass). It owns no record kind of the `register` section.
+mod reentry;
+
 use crate::backing::Backing;
 use crate::dsp;
 use crate::entry::Entry;
@@ -262,7 +264,7 @@ impl Samples {
     }
 
     /// The adapter's `dkpool_tick` of one pass, over `pool`: in the early phase only. The adapter delivers completions and finds a stock reset here, before the tracks step. It fires
-    /// `pool_done` and `pool_lost`, which reach the owner as events (`events.rs`).
+    /// `pool_done` and `pool_lost`, which reach the owner as events (`samples/reentry.rs`).
     pub fn pre_tick_with(pool: &Pool, phase: u32) {
         if phase == tick_phase::EARLY {
             // SAFETY: the adapter's call
