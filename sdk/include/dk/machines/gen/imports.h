@@ -32,8 +32,8 @@ int32_t dk_machine_param_get(uint32_t track, uint32_t word);
  * @param raw the new value, unit * 256; the stock setter clamps it to the parameter's range
  * @return 0 when written; DK_PARAM_E_STATE outside the flow of a click; DK_PARAM_E_ARG when track
  * is not one of the device's machine tracks (above 15, on the Syntakt above 7), the module has no
- * such word, or the firmware has no parameter object for it; DK_PARAM_E_HELD while a mode key
- * (TRIG, FUNC) is held
+ * such word, or the firmware has no parameter object for it; DK_PARAM_E_HELD while a mode key (TRK,
+ * FUNC or PAGE) is held
  * @since machines 0.13.0
  * @note Context: ui.
  */

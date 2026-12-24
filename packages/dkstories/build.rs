@@ -33,9 +33,18 @@ fn main() {
     let components = root.join("../runtime/apps/ui-components/src");
     println!("cargo:rerun-if-changed={}", components.display());
     collect(&components, &mut sources);
+    // the focus connectors of the package (the draws that read the module's focus, and the chooser view) sit beside the drawing sources
+    let focus = root.join("../runtime/apps/ui-components/focus");
+    println!("cargo:rerun-if-changed={}", focus.display());
+    collect(&focus, &mut sources);
+    // the stories of the package's own components (no module calls them: their sources sit beside them)
+    let own = root.join("../runtime/apps/ui-components/stories");
+    println!("cargo:rerun-if-changed={}", own.display());
+    collect(&own, &mut sources);
     sources.sort();
     // one translation unit: a box finds the count of its parent by the address of the box functions, which every unit would otherwise have a copy of
     build.include(&components);
+    build.include(&focus);
     let unity: String = sources
         .iter()
         .map(|s| format!("#include \"{}\"\n", s.display()))
@@ -62,5 +71,13 @@ fn main() {
     }
     println!("cargo:rerun-if-changed={}", dir.display());
     println!("cargo:rerun-if-changed={}", root.join("include").display());
+    // the chooser screen is a module's own source (sdk/src/chooser/screen.c), built as a unit of its own: the chooser stories drive it through the view pool's callbacks
+    let screen = root.join("src/chooser/screen.c");
+    println!("cargo:rerun-if-changed={}", screen.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        root.join("src/chooser/screen.h").display()
+    );
+    build.file(&screen);
     build.compile("dkstories_c");
 }

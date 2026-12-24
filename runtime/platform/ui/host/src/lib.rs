@@ -6,6 +6,7 @@ pub mod driver;
 mod browser_heap;
 mod caps;
 mod dialog;
+mod focus_host;
 mod key_capture;
 mod limits;
 mod menu;

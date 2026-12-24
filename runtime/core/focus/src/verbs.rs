@@ -140,7 +140,19 @@ pub unsafe fn route<H: Host>(
         return;
     };
     if let ComponentAction::List(action) = action {
-        if let Some(done) = CRoute::list(id.index(), action) {
+        if let Some(done) = CRoute::list(id.index(), action, event.first_press()) {
+            *out = done;
+        }
+        return;
+    }
+    if let ComponentAction::Panel(action) = action {
+        if let Some(done) = CRoute::panel(id.index(), action) {
+            *out = done;
+        }
+        return;
+    }
+    if let ComponentAction::Scroll(action) = action {
+        if let Some(done) = CRoute::scroll(id.index(), action) {
             *out = done;
         }
         return;

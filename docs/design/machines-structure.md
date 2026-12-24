@@ -1,6 +1,6 @@
 # The `machines` service by concept (plan step 3b)
 
-Status: agreed with Em, 2026-12-24, all three recommendations. **Built: steps 1 to 4** of section 4 (the generated hook list, the import loops cut, the folders and names, the standard service suite); section 2.1 lists what this PR leaves out. Steps 5 and 6 are not built. Facts were read from PR #1220 (`feat/st-second-page`), the base. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
+Status: agreed with Em, 2026-12-24, all three recommendations. **Built: steps 1 to 4** of section 4 (the generated hook list, the import loops cut, the folders and names, the standard service suite), on 2026-12-25; section 2.1 lists what the first PR leaves out. Steps 5 and 6 are not built. Facts were read from PR #1220 (`feat/st-second-page`), the base. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
 
 ## Decisions (Em, 2026-12-24: yes to all three)
 
@@ -41,12 +41,14 @@ services/machines/dks/src/
 
 The owners below are the target; `MachineList` is one already, the other three are not yet (section 2.1).
 
+The owners below are the target; `MachineList` is one already, the other three are not yet (section 2.1).
+
 | Owner | Owns | Verbs |
 | --- | --- | --- |
-| `TypeNumbers` | the number of each machine, the map carried over a reload | plan, carry |
+| `TypeNumbers` | the number of each machine, what is parked, the map carried over a reload | plan, park, take back, carry |
 | `MachineList` | the entries and their order | build, find, refresh |
-| `Voices` | the voice rows, claims, placeholders, faults | claim, place, release |
-| `Controls` | queued presses, held keys, knob turns | press, turn, drain |
+| `Voices` | the voice rows, claims, placeholders | claim, place, release |
+| `Controls` | queued presses, held keys, step motion | press, turn, drain |
 
 Parts take what they need as arguments and never import the owner; that removes the loops. Tables that assembly or tools read by address (`DKRT_MF_TAB`, `DKRT_VROWS`, `DKRT_ASSIGN`) stay at fixed places behind their owner.
 
@@ -122,13 +124,7 @@ The steps below, in this order, in **three PRs**: steps 1 to 4 are the first (bu
 | 5 | One file per device, the facets, `call_if_bound` gone, tracks from the device profile, the three methods `unsafe` | device run |
 | 6 | Page calls through the core | device run, shared with 5 |
 
-**Before step 1, a small PR of its own: module knobs are LFO destinations again** (Em, 2026-12-24: by default, machine knobs only; [finding 237](../findings/237-lfo-destination-list.md), issue #1464).
-
-- `services/machines/src/apply.rs` sets the row's destination word itself, right after `lower_param_row`. Effect and send rows, `services/rows` and the flashed image do not change.
-- The value comes from the device profile: all LFOs of the device. No template decides it any more.
-- Values stay safe without new code: an LFO adds to the raw word and ignores the knob's range, but the voice adapter clamps every word to the machine's declared range before the machine reads it (`MODULE-AUTHORING.md`), and the Syntakt's voice host does too. Only ColdFire code that reads the live word itself (SHOT's drawing and sample picker) is checked.
-- Not scaled: the LFO's depth is in raw knob units, as for stock knobs. On a knob of 0 to 15 a full-depth LFO therefore sits at the ends most of the time. Scaling the depth to a knob's range would be ours to add, and is not part of this fix.
-- Tests: a host test that every knob kind on every device has the word; the SHOT case on the Digitakt II is enabled again; one Digitone II case with an on/off knob. Device run: the machine tests on both, listed first.
+Two fixes went ahead of these steps as PRs of their own: machine knobs are LFO destinations again (#1489, [finding 237](../findings/237-lfo-destination-list.md)), and nothing of ours writes to an analog track of the Syntakt (#1495). An LFO's depth is not scaled to a knob's range; that comes with our own LFO (Phase 4).
 
 Step 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. Steps 5 and 6 share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any step: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
 
@@ -154,7 +150,7 @@ Memory: no growth. Card: three files instead of two; each should be smaller than
 ## 7. Risks
 
 - **Page calls through the core cost time** inside a drawing hook. Step 6 measures a full page redraw before and after; if it is visible, the exception is written down instead.
-- **#1220 changes until it merges.** Its merged version is read again before step 1.
+- **#1220 changes until it merges.** Its merged version was read again before step 1.
 - **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before step 3, the one that moves files.
 
 - **Known fault, fixed after the moves in a PR of its own:** with a step key held, a turn locks the step, but a press on the same knob (and the sample pick it opens) changes the track's own value. Two sessions reported it (2026-12-24). `HeldKeys` in `controls/` gets the one rule for both, `slots` and the parameter setter ask it. It changes behaviour, so Em sees it first.

@@ -20,7 +20,7 @@ context = "ui"
 sig = "i32 (u32 track, u32 word, i32 raw)"
 doc = "Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get."
 params = { track = "track number, 0 to the device's machine tracks minus 1: 15 on the Digitakt II and Digitone II, 7 on the Syntakt (its tracks 8 to 11 are analog)", word = "the word-th DK_PARAM row of the calling module, in declaration order, from 0", raw = "the new value, unit * 256; the stock setter clamps it to the parameter's range" }
-returns = "0 when written; DK_PARAM_E_STATE outside the flow of a click; DK_PARAM_E_ARG when track is not one of the device's machine tracks (above 15, on the Syntakt above 7), the module has no such word, or the firmware has no parameter object for it; DK_PARAM_E_HELD while a mode key (TRIG, FUNC) is held"
+returns = "0 when written; DK_PARAM_E_STATE outside the flow of a click; DK_PARAM_E_ARG when track is not one of the device's machine tracks (above 15, on the Syntakt above 7), the module has no such word, or the firmware has no parameter object for it; DK_PARAM_E_HELD while a mode key (TRK, FUNC or PAGE) is held"
 
 [[import]]
 name = "dk_machine_page_set_turn_scale"

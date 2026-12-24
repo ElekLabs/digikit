@@ -306,7 +306,7 @@ fn a_content_c_object_links_only_the_sdk_functions_it_uses() {
     let d = build_dir("sdk-prune");
     std::fs::write(
         d.join("t.c"),
-        "#include <dk/chooser/logic.h>\nint f(dk_chooser_row *rows, uint8_t *idx, int *n, const dk_chooser_row *r) { return dk_chooser_row_insert(rows, idx, n, 4, r); }\n",
+        "#include <stdint.h>\nstruct dk_settings_field;\nint32_t dk_settings_field_clamp(const struct dk_settings_field *f, int32_t value);\nint32_t f(const struct dk_settings_field *x) { return dk_settings_field_clamp(x, 5); }\n",
     )
     .unwrap();
     let inc = [root().join("sdk/include")];
@@ -321,24 +321,20 @@ fn a_content_c_object_links_only_the_sdk_functions_it_uses() {
     };
     let without = defined(false);
     assert!(
-        !without.iter().any(|n| n.contains("dk_chooser_")),
+        !without.iter().any(|n| n.contains("dk_settings_")),
         "{without:?}"
     );
     let with = defined(true);
-    // the function it calls, and its callee in the SDK
+    // the function it calls
     assert!(
-        with.iter().any(|n| n.ends_with("dk_chooser_row_insert")),
-        "{with:?}"
-    );
-    assert!(
-        with.iter().any(|n| n.ends_with("dk_chooser_row_before")),
+        with.iter().any(|n| n.ends_with("dk_settings_field_clamp")),
         "{with:?}"
     );
     // an SDK function nothing reaches is not there
     for unused in [
-        "dk_chooser_split",
-        "dk_chooser_dir_gone",
-        "dk_sample_pool_fail_text",
+        "dk_settings_fields_check",
+        "dk_settings_field_encode",
+        "dk_settings_field_row",
     ] {
         assert!(
             !with.iter().any(|n| n.ends_with(unused)),

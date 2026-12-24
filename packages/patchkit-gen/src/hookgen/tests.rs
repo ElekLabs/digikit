@@ -38,13 +38,21 @@ fn the_table_keeps_the_order_of_the_manifest() {
     assert_eq!(t.entries, ["second", "first"]);
     assert_eq!(
         t.variants[0].words,
-        [("b.site".into(), "second".into()), ("a.site".into(), "first".into())]
+        [
+            ("b.site".into(), "second".into()),
+            ("a.site".into(), "first".into())
+        ]
     );
 }
 
 #[test]
 fn hooks_that_share_an_entry_declare_it_once() {
-    let t = table_of(&[hook("a.site", "shared"), hook("b.site", "other"), hook("c.site", "shared")]).unwrap();
+    let t = table_of(&[
+        hook("a.site", "shared"),
+        hook("b.site", "other"),
+        hook("c.site", "shared"),
+    ])
+    .unwrap();
     assert_eq!(t.entries, ["shared", "other"]);
     assert_eq!(t.variants[0].words.len(), 3);
 }
@@ -55,7 +63,10 @@ fn optional_and_devices_do_not_change_the_table() {
     a.optional = true;
     let mut b = hook("b.site", "f");
     b.devices = vec!["dn2".into()];
-    assert_eq!(table_of(&[a, b]).unwrap(), table_of(&[hook("a.site", "e"), hook("b.site", "f")]).unwrap());
+    assert_eq!(
+        table_of(&[a, b]).unwrap(),
+        table_of(&[hook("a.site", "e"), hook("b.site", "f")]).unwrap()
+    );
 }
 
 #[test]
@@ -104,7 +115,9 @@ fn a_feature_built_object_takes_the_hooks_of_its_devices() {
 
 #[test]
 fn a_feature_built_object_must_name_its_devices() {
-    let e = table(&[hook("a.site", "e")], &[built(&["peer"], &[])]).unwrap_err().to_string();
+    let e = table(&[hook("a.site", "e")], &[built(&["peer"], &[])])
+        .unwrap_err()
+        .to_string();
     assert!(e.contains("devices"), "{e}");
 }
 
@@ -113,7 +126,10 @@ fn the_variants_are_selected_by_cfg() {
     let hooks = [on("a.site", "e", &["dt2"]), on("b.site", "f", &["st"])];
     let text = render(&hooks, &[built(&["peer"], &["st"])]).unwrap();
     assert!(text.contains("#[cfg(feature = \"peer\")]"), "{text}");
-    assert!(text.contains("#[cfg(not(any(feature = \"peer\")))]"), "{text}");
+    assert!(
+        text.contains("#[cfg(not(any(feature = \"peer\")))]"),
+        "{text}"
+    );
     assert_eq!(text.matches("pub fn hook_words").count(), 2);
 }
 
