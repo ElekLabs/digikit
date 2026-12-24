@@ -150,6 +150,14 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
     );
 }
 
+/// The suite builds the row from the parts it finds in it, so a part that the `service!` call drops would go unnoticed there.
+#[test]
+fn the_file_adopts_records_dsp_tick_and_describe_and_no_query() {
+    let row = dkrt_service_suite::RowParts::of(file::dk_svc_row());
+    assert!(row.records() && row.dsp() && row.tick() && row.describe());
+    assert!(!row.query());
+}
+
 /// The MODULES reply asks `Describe` on the command handler's task, which may run while the UI task is inside a call of the owner (a tick, a hook, a window): the words are
 /// answered at once, from the cells outside the owner, and the owner's guard is never asked.
 #[test]

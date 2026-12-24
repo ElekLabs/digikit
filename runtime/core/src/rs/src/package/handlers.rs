@@ -60,7 +60,7 @@ pub(crate) mod test_seams {
             Some(m) => {
                 dkrt_svc_machines::voices::voice_rows::vrows().mod_rows[rec] = m;
                 // what a DSP load does when it is complete: the MODULES reply reads the published entry
-                dkrt_svc_machines::module_records::records::publish(
+                dkrt_svc_machines::voices::voice_rows::vrows().publish(
                     &dkrt_test_support::FakeCore::new(),
                     &dkrt_svc_rows::RowTable::CLOSED,
                 );
