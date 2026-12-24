@@ -4,7 +4,7 @@ Called by `generate` of rig_refs_gen.py (run it through tools/devtools/rig_refs.
 ramp of marker values, noise of the shared seeds), never a real sample. Four groups, each for both rig devices (DT2 renders a left and a right channel,
 DN2 the left channel after a silent trig edge block):
 
-  pitch   a pure tone played at a note and a fine tune: the output frequency is the tone's times 2^((note - 60 + (PITCH - neutral) * 3 / 2048) / 12)
+  pitch   a pure tone played at a note and a fine tune: the output frequency is the tone's times 2^((note - 60 + (PITCH - neutral) * unit) / 12); the unit is 3/2048 semitone (DN2) or 1/256 (DT2)
   end     the sample is followed in memory by a marker; at a raised pitch the cursor and the interpolation must never read it
   level   a constant and a tone at velocity 127 come out as the file amplitude times the stock gain; mono is centred; the channels keep their balance
   pair    a second note on a voice that played another sample (mono or stereo, mid-note or after the end) starts at frame 0 on both channels
@@ -42,10 +42,6 @@ def tone(frames: int = TONE_FRAMES) -> np.ndarray:
 
 def stereo(left: np.ndarray, right: np.ndarray) -> bytes:
     return np.concatenate([left, right]).astype("<i2").tobytes()
-
-
-def semitones(note: int, pitch: int) -> float:
-    return note - 60 + (pitch - NEUTRAL) * PITCH_UNIT
 
 
 def rate(note: int, pitch: int, unit: float = PITCH_UNIT) -> float:
