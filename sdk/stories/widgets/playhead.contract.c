@@ -8,7 +8,7 @@ static void playhead_contract(const dk_canvas *c)
     static dk_sample_peak overview[DK_STORY_WAVE_BINS];
     dk_sub_canvas box = dk_story_waveform_box(c);
     dk_frame_window w = {0, 48000, 95};
-    dk_peaks_view p = {0};
+    dk_peaks_view p = dk_peaks_view_make();
     dk_story_waveform_peaks(overview, 0);
     p.frames = 48000;
     p.window = w;

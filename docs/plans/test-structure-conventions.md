@@ -77,7 +77,7 @@ Each move is a pure move, merged on static proof: the moved-lines check and the 
 object's bytes do not change, so `objects-check` stays green and nothing is flashed. When an area is laid out as an owner folder with its
 tests (the existing rule "location: the owner of the behaviour"), its `runtime-areas.json` entry is deleted, and folder placement selects
 its tests. Section 4.1 of the extensible architecture plan ("Where something belongs") is about where new code goes; this step only moves
-code that exists.
+code that exists. Sessions place tests as they work in an area (AGENTS.md, "Checks"); the selection rules stay with the plan's owner.
 
 Order, agreed with the Extensible architecture session. That session reviews each area for fit and order, and each move PR updates the
 paths in its plan:
