@@ -3,15 +3,11 @@ use super::events::{Event, Events};
 use super::pending::HookRecords;
 use super::save_fact::{self, SaveFact};
 use super::scan::{ScanFor, SlotScan};
+use super::slot_set::SlotSet;
 use crate::current_project::CurrentProject;
 use crate::dkp::Ignore;
 use crate::env::Env;
 use dkrt_sdk::logk;
-
-/// The slots of a hooks' bitmap (byte `slot / 8`, bit `slot % 8`), lowest first.
-fn slots_of(bits: &[u8; 16]) -> impl Iterator<Item = u32> + '_ {
-    (0..128u32).filter(move |slot| bits[(slot / 8) as usize] & (1 << (slot % 8)) != 0)
-}
 
 /// A piece of work to start, with the slot it is for.
 #[derive(Clone, Copy)]
@@ -112,11 +108,13 @@ impl WorkQueue {
         if let Some(fact) = saved {
             self.push(Event::Save(fact), env);
         }
-        for slot in slots_of(&records.cleared) {
-            self.push(Event::Clear(slot), env);
+        let cleared = SlotSet::of_bits(records.cleared);
+        if !cleared.is_empty() {
+            self.push(Event::Clear(cleared), env);
         }
-        for slot in slots_of(&records.pasted) {
-            self.push(Event::Paste(slot), env);
+        let pasted = SlotSet::of_bits(records.pasted);
+        if !pasted.is_empty() {
+            self.push(Event::Paste(pasted), env);
         }
     }
 
@@ -142,9 +140,9 @@ impl WorkQueue {
     pub fn requeue<E: Env + ?Sized>(&mut self, scan: &SlotScan, env: &mut E) {
         let (scan_for, slot) = (scan.scan_for(), scan.slot());
         if scan_for == ScanFor::Clear {
-            self.push_front(Event::Clear(slot), env);
+            self.push_front(Event::Clear(SlotSet::one(slot)), env);
         } else if scan_for == ScanFor::Paste {
-            self.push_front(Event::Paste(slot), env);
+            self.push_front(Event::Paste(SlotSet::one(slot)), env);
         } else if let (ScanFor::Save, Some(fact)) = (scan_for, scan.save_fact()) {
             self.push_front(Event::Save(fact), env);
         } else if scan_for == ScanFor::Peek {
@@ -243,15 +241,15 @@ impl WorkQueue {
                 }
                 return Some(Work::Load(slot));
             }
+            if let Event::Clear(_) = event {
+                return self.events.take_slot().map(Work::Clear);
+            }
+            if let Event::Paste(_) = event {
+                return self.events.take_slot().map(Work::Paste);
+            }
             self.events.pop_front();
             if let Event::Save(fact) = event {
                 return Some(Work::Save(fact));
-            }
-            if let Event::Clear(slot) = event {
-                return Some(Work::Clear(slot));
-            }
-            if let Event::Paste(slot) = event {
-                return Some(Work::Paste(slot));
             }
         }
         // the Project Manager's reads wait for the work of the project; the listing for the data bit comes when nothing else is queued

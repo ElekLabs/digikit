@@ -104,6 +104,27 @@ fn a_clear_of_several_slots_archives_each_one() {
 }
 
 #[test]
+fn a_clear_of_ten_slots_in_one_pass_archives_all_ten() {
+    let mut r = Rig::new();
+    for s in 50..60u32 {
+        r.rec(s, b"P", 100 + s);
+        r.f().store.insert(
+            path(s, b"P"),
+            file_bytes(s as u8, b"P", 100 + s, 1, &[(b"test/owner/k", b"v")]),
+        );
+        r.hook_clear(s);
+    }
+    r.settle();
+    for s in 50..60u32 {
+        assert!(!r.f().store.contains_key(&path(s, b"P")), "slot {s}");
+        assert!(
+            r.f().store.contains_key(&archive(b"P", 100 + s)),
+            "slot {s}"
+        );
+    }
+}
+
+#[test]
 fn two_archives_of_the_same_name_and_stamp_keep_both_files() {
     let mut r = Rig::new();
     // a paste copies the name and the stamp: two slots hold a project of the same name and stamp (different data)

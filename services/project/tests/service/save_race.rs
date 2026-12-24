@@ -224,3 +224,48 @@ fn a_clear_after_a_queued_save_leaves_no_file_for_the_slot() {
         "the saved file was cleared with the slot"
     );
 }
+
+/// Ten other projects, each with a file, are cleared in one pass.
+fn clear_ten_slots(r: &mut Rig) {
+    for s in 50..60u32 {
+        r.f().store.insert(
+            path(s, b"P"),
+            file_bytes(s as u8, b"P", 100 + s, 1, &[(b"test/owner/k", b"v")]),
+        );
+        r.hook_clear(s);
+    }
+    r.pass();
+}
+
+fn assert_ten_cleared_and_song_saved(r: &Rig) {
+    assert_eq!(value_of(r, &path(SONG, b"SONG")), b"c1");
+    for s in 50..60u32 {
+        assert!(!r.fr().store.contains_key(&path(s, b"P")), "slot {s}");
+    }
+    let of_p = archived(r)
+        .iter()
+        .filter(|p| p.starts_with(b"projects/archive/P-"))
+        .count();
+    assert_eq!(of_p, 10);
+}
+
+#[test]
+fn a_queued_save_and_a_clear_of_ten_other_slots_both_happen() {
+    let mut r = song_edited_with_the_queue_held();
+    another_save_holds_the_queue(&mut r);
+    r.hook_save(SONG);
+    r.pass();
+    clear_ten_slots(&mut r);
+    free_the_store(&mut r);
+    assert_ten_cleared_and_song_saved(&r);
+}
+
+#[test]
+fn a_clear_of_ten_slots_on_a_free_card_behind_a_queued_save_loses_nothing() {
+    let mut r = song_edited_with_the_queue_held();
+    r.hook_save(SONG);
+    r.pass();
+    clear_ten_slots(&mut r);
+    free_the_store(&mut r);
+    assert_ten_cleared_and_song_saved(&r);
+}

@@ -192,7 +192,7 @@ Device tests wait on LOADED and SAVED, not on fixed times.
 ## 8. Open items
 
 1. Does a stock rename keep the save stamp? **Answered**: yes, for the current project and for another one (finding 229). The service handles a name change with the same stamp (write the new name, remove the old file); no hook on the rename callback.
-2. RAM, measured: packed `project.dks` 55264 bytes (DT2 and DN2 alike), bss 43262 bytes in the built object (`project.dko.json`: state 26544, the second image 16656, the hooks' record 48, 14 more; text 71680). Fallback 8 KiB files if that is too much.
+2. RAM, measured: packed `project.dks` 55264 bytes (DT2 and DN2 alike), bss 43262 bytes in the built object (`project.dko.json`: state 26544, the second image 16656, the hooks' record 48, 14 more; text 72588). Fallback 8 KiB files if that is too much.
 3. Done: `dk_files_read` has `context = "ui"` (it already ignored the context; the tick reads).
 4. Gone: modules get no event (decision: modules stay unaware of projects).
 5. Done: no wait. The save is planned from the live mirror's record read at the pass that takes the save's exit (section 9 "Save order"), not from the slot's record, which stock refreshes seconds later (finding 236 section 7). Open: read the mirror in the hook itself (see the `SaveFact` row, section 3).
