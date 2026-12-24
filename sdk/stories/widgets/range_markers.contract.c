@@ -6,7 +6,7 @@
 static void range_markers_contract(const dk_canvas *c)
 {
     dk_sub_canvas box = dk_story_waveform_box(c);
-    dk_range_markers_view v = {0};
+    dk_range_markers_view v = dk_range_markers_view_make();
     v.window.span = 48000;
     v.window.columns = 95;
     v.start_frame = 4800;
