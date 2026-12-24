@@ -7,10 +7,25 @@ use dkrt_abi::service::{tick_phase, Claim};
 use dkrt_sdk::*;
 use dkrt_svc_rt::{Events, Owner, Post};
 use dkrt_svc_samples::events::PoolEvent;
+use dkrt_svc_samples::job_link::{JobFile, JobLink};
+use dkrt_svc_samples::peak_windows::PeakJobs;
 use dkrt_svc_samples::pool::{self, Pool};
 use dkrt_svc_samples::samples::Samples;
 use dkrt_svc_samples::table::{PoolCell, PoolTable};
 use dkrt_test_support::FakeCore;
+
+/// The file of the test: jobs of its own, whose end does nothing (no window is asked for here).
+struct TestFile;
+
+unsafe extern "C" fn ignore_end(_: *mut u8, _: i32) {}
+
+impl JobFile for TestFile {
+    fn job_link() -> JobLink {
+        JobLink::new(Box::leak(Box::new(PeakJobs::new())), ignore_end)
+    }
+}
+
+type Sut = Samples<TestFile>;
 
 /// A pool table of the test's own (the service file's is a static shared by the whole process).
 fn table() -> &'static PoolCell {
@@ -34,7 +49,7 @@ fn job(bank: Option<&[u8; 32]>) -> Job {
     j
 }
 
-fn claim(s: &mut Samples, core: &FakeCore, rec: usize, j: &Job) {
+fn claim(s: &mut Sut, core: &FakeCore, rec: usize, j: &Job) {
     let mut c = Claim {
         rec,
         job: j,
@@ -45,14 +60,14 @@ fn claim(s: &mut Samples, core: &FakeCore, rec: usize, j: &Job) {
     DspPart::<FakeCore>::claim(s, core, &mut c);
 }
 
-fn admit(s: &mut Samples, core: &FakeCore, j: &Job) -> Result<(), i32> {
+fn admit(s: &mut Sut, core: &FakeCore, j: &Job) -> Result<(), i32> {
     DspPart::<FakeCore>::admit(s, core, j)
 }
 
 #[test]
 fn a_module_without_a_track_table_is_not_the_services_business() {
     let core = FakeCore::new();
-    let mut s = Samples::new(Pool::none(), table());
+    let mut s = Sut::new(Pool::none(), table(), TestFile::job_link());
     assert_eq!(admit(&mut s, &core, &job(None)), Ok(()));
     let mut other = bank(1);
     other[0] = 3; // another record kind
@@ -73,7 +88,7 @@ fn a_module_without_a_track_table_is_not_the_services_business() {
 #[test]
 fn a_track_table_is_admitted_claimed_loaded_and_released() {
     let core = FakeCore::new();
-    let mut s = Samples::new(Pool::none(), table());
+    let mut s = Sut::new(Pool::none(), table(), TestFile::job_link());
     let (b0, b1, b2) = (bank(1), bank(1), bank(1));
     assert_eq!(admit(&mut s, &core, &job(Some(&b0))), Ok(()));
     claim(&mut s, &core, 4, &job(Some(&b0)));
@@ -100,8 +115,8 @@ fn a_track_table_is_admitted_claimed_loaded_and_released() {
 #[test]
 fn two_owners_do_not_share_their_tracks() {
     let core = FakeCore::new();
-    let mut a = Samples::new(Pool::none(), table());
-    let b = Samples::new(Pool::none(), table());
+    let mut a = Sut::new(Pool::none(), table(), TestFile::job_link());
+    let b = Sut::new(Pool::none(), table(), TestFile::job_link());
     let table = bank(1);
     claim(&mut a, &core, 4, &job(Some(&table)));
     assert!(a.has_table(4) && !b.has_table(4));
@@ -121,16 +136,16 @@ fn the_adapter_tick_is_early_only_and_needs_the_pool_adapter() {
     ADAPTER_TICKS.with(|n| n.set(0));
     let ticks = || ADAPTER_TICKS.with(|n| n.get());
     // no sample-pool adapter in the image: nothing runs
-    Samples::pre_tick_with(&Pool::none(), tick_phase::EARLY);
+    Sut::pre_tick_with(&Pool::none(), tick_phase::EARLY);
     assert_eq!(ticks(), 0);
     // with the adapter: the early phase runs the adapter's tick, a late pass is not the service's
     let pool = Pool::new(Some(pool::PoolFns {
         tick: counting_tick,
         ..pool::refusing()
     }));
-    Samples::pre_tick_with(&pool, tick_phase::LATE);
+    Sut::pre_tick_with(&pool, tick_phase::LATE);
     assert_eq!(ticks(), 0);
-    Samples::pre_tick_with(&pool, tick_phase::EARLY);
+    Sut::pre_tick_with(&pool, tick_phase::EARLY);
     assert_eq!(ticks(), 1);
 }
 
@@ -138,15 +153,16 @@ fn the_adapter_tick_is_early_only_and_needs_the_pool_adapter() {
 fn the_tick_needs_the_pool_adapter_and_runs_no_adapter_call_itself() {
     let core = FakeCore::new();
     ADAPTER_TICKS.with(|n| n.set(0));
-    let mut s = Samples::new(Pool::none(), table());
+    let mut s = Sut::new(Pool::none(), table(), TestFile::job_link());
     Ticker::<FakeCore>::tick(&mut s, &core, tick_phase::EARLY);
     // with the adapter the tick steps the tracks, and the adapter's own tick is the pre-tick step's (before the owner is entered), not this call's
-    let mut s = Samples::new(
+    let mut s = Sut::new(
         Pool::new(Some(pool::PoolFns {
             tick: counting_tick,
             ..pool::refusing()
         })),
         table(),
+        TestFile::job_link(),
     );
     Ticker::<FakeCore>::tick(&mut s, &core, tick_phase::EARLY);
     Ticker::<FakeCore>::tick(&mut s, &core, tick_phase::LATE);
@@ -159,7 +175,7 @@ fn the_tick_needs_the_pool_adapter_and_runs_no_adapter_call_itself() {
 #[test]
 fn the_owner_made_in_a_dirty_slot_is_the_owner_made_by_new() {
     let core = FakeCore::new();
-    let mut slot = std::mem::MaybeUninit::<Samples>::uninit();
+    let mut slot = std::mem::MaybeUninit::<Sut>::uninit();
     // a dirty slot: `start_in` must not read what was there
     unsafe { slot.as_mut_ptr().write_bytes(0xa5, 1) };
     Provider::<FakeCore>::start_in(&core, &mut slot).expect("start");
@@ -174,7 +190,7 @@ fn the_owner_made_in_a_dirty_slot_is_the_owner_made_by_new() {
     assert_eq!(admit(&mut s, &core, &job(Some(&b2))), Ok(()));
 }
 
-type Cell = Owner<Samples, TestEvents, { <Samples as Reentry<FakeCore>>::QUEUE }>;
+type Cell = Owner<Sut, TestEvents, { <Sut as Reentry<FakeCore>>::QUEUE }>;
 
 std::thread_local! {
     /// The owner under test, for the adapter's tick to post to as the service file's event slots do through the cell.
@@ -185,9 +201,9 @@ std::thread_local! {
 /// What the file's `service!` hands the owner: the event reaches the object with the file's core.
 struct TestEvents;
 
-impl Events<Samples> for TestEvents {
+impl Events<Sut> for TestEvents {
     type Event = PoolEvent;
-    fn apply(s: &mut Samples, e: PoolEvent) {
+    fn apply(s: &mut Sut, e: PoolEvent) {
         // SAFETY: the test keeps the core alive across the tick
         Reentry::<FakeCore>::apply(s, unsafe { &*CORE.with(|c| c.get()) }, e)
     }
@@ -211,13 +227,13 @@ fn the_adapters_events_apply_before_the_tick_of_the_pass() {
         ..pool::refusing()
     }));
     cell.start(|slot| {
-        slot.write(Samples::new(pool, table()));
+        slot.write(Sut::new(pool, table(), TestFile::job_link()));
         Ok(())
     })
     .unwrap();
     OWNER.with(|o| o.set(&cell as *const Cell));
     // the pre-tick step, as the table's tick function calls it outside the guard
-    Samples::pre_tick_with(&pool, tick_phase::EARLY);
+    Sut::pre_tick_with(&pool, tick_phase::EARLY);
     assert_eq!(
         core.calls().len(),
         1,

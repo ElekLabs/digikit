@@ -10,7 +10,9 @@ mod load;
 mod overview;
 mod window;
 
-use crate::pool::table::{PoolCell, Req};
+use crate::pool::answer::Answer;
+use crate::pool::entry::Entry;
+use crate::pool::table::{PoolCell, PoolRequest};
 use crate::pool_size::{ENTRIES, STORE_CLIENTS};
 use core::ffi::CStr;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
@@ -19,9 +21,7 @@ use dkrt_sdk::dsp_host::{self, DspHost};
 use dkrt_sdk::sample_store::SampleStore;
 use dkrt_sdk::sample_tracks::{Info, PATH};
 use dkrt_sdk::voice_host::Step;
-use dkrt_sdk::{
-    logk, E_BUSY, E_CHANGED, E_CONTRACT, E_NOMEM, E_NOT_FOUND, E_POOL, E_SEL_PATH, E_TOO_BIG,
-};
+use dkrt_sdk::{logk, E_BUSY, E_CHANGED, E_NOMEM, E_NOT_FOUND, E_POOL, E_SEL_PATH, E_TOO_BIG};
 use load::Load;
 pub(crate) use overview::{Counted, Overviews, BINS};
 pub(crate) use window::{step as window_step, Cut};
@@ -132,25 +132,16 @@ impl StorePool {
 
     /// `dk_sample_pool_peaks`: the overview of entry `index` of client `c` (the caller has checked that the entry is READY with `token`); `E_CHANGED` when the overview is not the
     /// one of that token.
-    ///
-    /// # Safety
-    /// `out` is null or writable for `capacity` bytes.
-    pub(crate) unsafe fn peaks(
-        overviews: &Overviews,
-        c: usize,
-        index: u32,
-        token: u32,
-        out: *mut u8,
-        capacity: u32,
-    ) -> i32 {
-        let Some(bins) = overviews.bins(c, index as usize, token) else {
+    pub(crate) fn peaks(overviews: &Overviews, c: usize, entry: Entry, answer: Answer) -> i32 {
+        let Some(bins) = overviews.bins(c, entry.index() as usize, entry.token()) else {
             return E_CHANGED;
         };
         let bytes = core::mem::size_of_val(bins);
-        if out.is_null() || (capacity as usize) < bytes {
-            return E_CONTRACT;
+        if let Err(e) = answer.holds(bytes) {
+            return e;
         }
-        core::ptr::copy_nonoverlapping(bins.as_ptr().cast::<u8>(), out, bytes);
+        // SAFETY: the buffer holds the bytes of the bins
+        unsafe { answer.take(bins.as_ptr().cast(), bytes) };
         bins.len() as i32
     }
 
@@ -174,8 +165,12 @@ impl StorePool {
         let mut path = [0u8; PATH];
         let request = table.with(core, |t| t.take_request(&mut path));
         match request {
-            Some((c, k, Req::Select, len)) => self.start_load(core, table, c, k, &path[..=len]),
-            Some((c, k, Req::Unbind, _)) if self.owner[c] != 0 && self.held[c] & (1 << k) != 0 => {
+            Some((c, k, PoolRequest::Select, len)) => {
+                self.start_load(core, table, c, k, &path[..=len])
+            }
+            Some((c, k, PoolRequest::Unbind, _))
+                if self.owner[c] != 0 && self.held[c] & (1 << k) != 0 =>
+            {
                 self.job = Some(Job::Clear { c, k });
             }
             Some(_) => {}

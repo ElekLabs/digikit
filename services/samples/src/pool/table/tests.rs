@@ -321,7 +321,7 @@ fn a_reset_empties_the_table_in_short_sections_never_one_over_the_whole_table() 
     c.with(&core, |t| {
         t.open[1] = true;
         t.slots[1][5].status = 3;
-        t.slots[1][5].req = Req::Select;
+        t.slots[1][5].req = PoolRequest::Select;
     });
     let before = core.host.masks_taken.get();
     PoolTable::reset(c, &core, false);
@@ -332,7 +332,7 @@ fn a_reset_empties_the_table_in_short_sections_never_one_over_the_whole_table() 
     );
     c.with(&core, |t| {
         assert!(!t.backed && !t.open[1]);
-        assert!(t.slots[1][5].status == UNUSED && t.slots[1][5].req == Req::None);
+        assert!(t.slots[1][5].status == UNUSED && t.slots[1][5].req == PoolRequest::None);
     });
     PoolTable::reset(c, &core, true);
     c.with(&core, |t| assert!(t.backed));
@@ -347,14 +347,23 @@ fn a_store_pool_has_the_entries_of_the_store_and_a_late_result_leaves_its_new_re
     assert_eq!(table.add(0, 2, b"samples/second"), 1);
     assert_eq!(table.add(0, 3, b"samples/third"), E_POOL);
     let mut path = [0; PATH];
-    assert_eq!(table.take_request(&mut path), Some((0, 0, Req::Select, 13)));
+    assert_eq!(
+        table.take_request(&mut path),
+        Some((0, 0, PoolRequest::Select, 13))
+    );
     assert!(table.has_request(0, 1) && !table.has_request(0, 0));
     assert_eq!(table.set(0, 0, 2, b"samples/next"), 0);
     table.finish(0, 0, Err(E_CONTRACT));
     assert_eq!(table.status(0, 0), dkrt_sdk::sample_tracks::QUEUED);
-    assert_eq!(table.take_request(&mut path), Some((0, 0, Req::Select, 12)));
+    assert_eq!(
+        table.take_request(&mut path),
+        Some((0, 0, PoolRequest::Select, 12))
+    );
     table.retry(0, 0);
-    assert_eq!(table.take_request(&mut path), Some((0, 0, Req::Select, 12)));
+    assert_eq!(
+        table.take_request(&mut path),
+        Some((0, 0, PoolRequest::Select, 12))
+    );
     assert_eq!(&path[..12], b"samples/next");
     table.close_client(0);
     assert_eq!(table.client(1), Err(E_NOT_FOUND));

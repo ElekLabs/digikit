@@ -10,8 +10,11 @@ use dkrt_svc_samples::samples::Samples;
 mod gen_exports;
 pub mod exports;
 
+/// The owner, told which file it is in.
+pub type Owner = Samples<exports::File>;
+
 dkrt_svc_rt::service!(
-    Samples,
+    Owner,
     "samples",
     // the service owns no record kind of the `register` section
     &[],

@@ -22,7 +22,7 @@ use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_POOL, E_SEL_PATH};
 
 /// What the owner still has to do for an entry (the last request wins).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Req {
+pub(crate) enum PoolRequest {
     None,
     /// Queue a load of the stored path (`select`).
     Select,
@@ -33,7 +33,7 @@ pub(crate) enum Req {
 #[derive(Clone, Copy)]
 struct Slot {
     status: i32,
-    req: Req,
+    req: PoolRequest,
     /// The table's `epoch` when the request was left: which UI pass the module's call was made in (see `take_request`).
     asked: u32,
     key: u32,
@@ -46,7 +46,7 @@ struct Slot {
 
 const SLOT0: Slot = Slot {
     status: UNUSED,
-    req: Req::None,
+    req: PoolRequest::None,
     asked: 0,
     key: 0,
     plen: 0,
@@ -124,7 +124,7 @@ impl PoolTable {
         self.open[c] = false;
         for s in self.slots[c].iter_mut() {
             s.status = UNUSED;
-            s.req = Req::None;
+            s.req = PoolRequest::None;
             s.plen = 0;
             s.key = 0;
         }
@@ -132,7 +132,7 @@ impl PoolTable {
 
     /// Is a request waiting for entry `k` of client `c`?
     pub(crate) fn has_request(&self, c: usize, k: usize) -> bool {
-        self.slots[c][k].req != Req::None
+        self.slots[c][k].req != PoolRequest::None
     }
 
     /// The host started again and holds nothing: every entry that has a file (loading, queued or ready) is selected again from it, in slot order, as a request of the current epoch. The
@@ -147,9 +147,9 @@ impl PoolTable {
                 let held = s.status == READY
                     || s.status == dkrt_sdk::sample_tracks::LOADING
                     || s.status == dkrt_sdk::sample_tracks::QUEUED;
-                if held && s.plen > 0 && s.req != Req::Unbind {
+                if held && s.plen > 0 && s.req != PoolRequest::Unbind {
                     s.status = dkrt_sdk::sample_tracks::QUEUED;
-                    s.req = Req::Select;
+                    s.req = PoolRequest::Select;
                     s.asked = self.epoch;
                 }
             }
@@ -159,14 +159,17 @@ impl PoolTable {
     /// Try the same selection again after a temporary backing refusal. A request that arrived meanwhile already owns the entry.
     pub(crate) fn retry(&mut self, c: usize, k: usize) {
         let slot = &mut self.slots[c][k];
-        if self.open[c] && slot.req == Req::None && slot.status == dkrt_sdk::sample_tracks::QUEUED {
-            slot.req = Req::Select;
+        if self.open[c]
+            && slot.req == PoolRequest::None
+            && slot.status == dkrt_sdk::sample_tracks::QUEUED
+        {
+            slot.req = PoolRequest::Select;
         }
     }
 
     pub(crate) fn loading(&mut self, c: usize, k: usize) {
         let slot = &mut self.slots[c][k];
-        if self.open[c] && slot.req == Req::None {
+        if self.open[c] && slot.req == PoolRequest::None {
             slot.status = dkrt_sdk::sample_tracks::LOADING;
         }
     }
@@ -203,7 +206,7 @@ impl PoolTable {
     /// The load of entry `k` of client `c` ended with `result`; a newer request for the entry stays as it is.
     pub(crate) fn finish(&mut self, c: usize, k: usize, result: Result<(Info, u32), i32>) {
         let slot = &mut self.slots[c][k];
-        if !self.open[c] || slot.req != Req::None {
+        if !self.open[c] || slot.req != PoolRequest::None {
             return;
         }
         match result {
@@ -223,7 +226,7 @@ impl PoolTable {
         s.plen = path.len();
         s.key = key;
         s.status = dkrt_sdk::sample_tracks::QUEUED;
-        s.req = Req::Select;
+        s.req = PoolRequest::Select;
         s.asked = self.epoch;
     }
 
@@ -268,7 +271,7 @@ impl PoolTable {
         }
         let s = &mut self.slots[c][index as usize];
         s.status = UNUSED;
-        s.req = Req::Unbind;
+        s.req = PoolRequest::Unbind;
         0
     }
 
@@ -316,12 +319,12 @@ impl PoolTable {
     pub(crate) fn take_request(
         &mut self,
         out: &mut [u8; PATH],
-    ) -> Option<(usize, usize, Req, usize)> {
+    ) -> Option<(usize, usize, PoolRequest, usize)> {
         let mut first: Option<(usize, usize)> = None;
         for c in 0..POOL_CLIENTS {
             for k in 0..ENTRIES {
                 let s = &self.slots[c][k];
-                if s.req == Req::None {
+                if s.req == PoolRequest::None {
                     continue;
                 }
                 let newer = match first {
@@ -336,8 +339,8 @@ impl PoolTable {
         let (c, k) = first?;
         let s = &mut self.slots[c][k];
         let req = s.req;
-        s.req = Req::None;
-        if req == Req::Select {
+        s.req = PoolRequest::None;
+        if req == PoolRequest::Select {
             out[..s.plen].copy_from_slice(&s.path[..s.plen]);
         }
         Some((c, k, req, s.plen))
@@ -352,8 +355,8 @@ impl PoolTable {
                 let s = &mut self.slots[c][k];
                 if !open[c] {
                     s.status = UNUSED;
-                    s.req = Req::None;
-                } else if s.req == Req::None {
+                    s.req = PoolRequest::None;
+                } else if s.req == PoolRequest::None {
                     s.status = snap[c][k].status;
                     s.info = snap[c][k].info;
                 }
@@ -374,7 +377,7 @@ impl PoolTable {
         });
         for c in 0..POOL_CLIENTS {
             for k in 0..ENTRIES {
-                // SAFETY: all-zero bytes are the empty slot (`SLOT0`): integers, `Req::None` is the first variant.
+                // SAFETY: all-zero bytes are the empty slot (`SLOT0`): integers, `PoolRequest::None` is the first variant.
                 cell.with(core, |t| unsafe {
                     (&mut t.slots[c][k] as *mut Slot).write_bytes(0, 1)
                 });

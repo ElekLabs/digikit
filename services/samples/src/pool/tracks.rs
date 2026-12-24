@@ -17,7 +17,9 @@
 //! The calls of a module do not touch this state: they change the pool table (`table.rs`) and leave a request that `intake` applies at the start of the tick, so a call from the MIDI
 //! task never interleaves with a step of a track.
 use crate::files::{files_in_store, probe};
-use crate::pool::table::{PoolCell, Req, Snap};
+use crate::pool::answer::Answer;
+use crate::pool::entry::Entry;
+use crate::pool::table::{PoolCell, PoolRequest, Snap};
 use crate::pool::Pool;
 use crate::pool_size::{CLIENTS, ENTRIES};
 use crate::writes::Writes;
@@ -230,7 +232,7 @@ impl Tracks {
     pub(crate) fn intake<C: CoreApi>(&mut self, core: &C, table: &PoolCell) {
         let mut path = [0u8; PATH];
         while let Some((c, k, req, len)) = table.with(core, |t| t.take_request(&mut path)) {
-            if req == Req::Select {
+            if req == PoolRequest::Select {
                 self.core.select(c, k, &path[..len]);
             } else {
                 self.core.unbind(c, k);
@@ -266,27 +268,23 @@ impl Tracks {
     }
 
     /// Bounded overview copy; no file or PCM access in the UI task.
-    ///
-    /// # Safety
-    /// `out` is null or writable for `capacity` bytes.
-    pub(crate) unsafe fn peaks(
-        &self,
-        pool: &Pool,
-        handle: u32,
-        track: u32,
-        token: u32,
-        out: *mut u8,
-        capacity: u32,
-    ) -> i32 {
-        let c = match self.client(handle) {
+    pub(crate) fn peaks(&self, pool: &Pool, entry: Entry, answer: Answer) -> i32 {
+        let c = match self.client(entry.handle()) {
             Ok(c) => c,
             Err(e) => return e,
         };
-        if out.is_null() || (out as usize & 1) != 0 || capacity < 2048 || !pool.peaks_present() {
+        if answer.holds_samples(2048).is_err() || !pool.peaks_present() {
             return E_CONTRACT;
         }
-        match self.core.peak_handle(c, track as usize, token) {
-            Ok(h) => pool.peaks(&h, out, capacity),
+        match self
+            .core
+            .peak_handle(c, entry.index() as usize, entry.token())
+        {
+            Ok(h) => {
+                let (out, capacity) = answer.parts();
+                // SAFETY: the adapter's call, with a buffer of `capacity` bytes (`Answer::new`)
+                unsafe { pool.peaks(&h, out, capacity) }
+            }
             Err(e) => e,
         }
     }

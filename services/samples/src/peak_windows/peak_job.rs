@@ -8,14 +8,13 @@
 //! ```
 //!
 //! The UI task touches a cell only in `Idle` and `Done`, the worker task only in `Posted` and `Running`; each phase is one aligned word store through a [`Handoff`] (a volatile `u32` with a release fence before the store and an acquire fence after a read). A new key while a
-//! job runs goes to `next`; the old job is cancelled and, when its end arrives as a `PeakDone` event (`Samples::peak_done`), the job for `next` starts. So there are never two jobs.
+//! job runs goes to `next`; the old job is cancelled and, when its end arrives as a `PeakDone` event (`PeakWindows::finish`), the job for `next` starts. So there are never two jobs.
 use crate::pool::store_pool::{Cut, BINS};
 use crate::pool::window_source::WindowSource;
 use core::cell::UnsafeCell;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::handoff::Handoff;
 use dkrt_abi::store_reader::Run;
-use dkrt_sdk::api::JobDoneFn;
 use dkrt_sdk::sample_tracks::{Handle, PATH};
 use dkrt_sdk::{E_BUSY, E_CONTRACT};
 
@@ -42,7 +41,7 @@ impl Key {
 
 /// A request: the key, a copy of the backing handle, the NUL-terminated path the adapter gets and the content hash of the file the entry was loaded from.
 #[derive(Clone, Copy)]
-pub(crate) struct Req {
+pub(crate) struct WindowRequest {
     pub(super) key: Key,
     pub(super) handle: Handle,
     pub(super) path: [u8; PATH + 1],
@@ -59,7 +58,7 @@ pub(super) const KEY0: Key = Key {
     width: 0,
 };
 
-pub(super) const REQ0: Req = Req {
+pub(super) const WINDOW_REQUEST0: WindowRequest = WindowRequest {
     key: KEY0,
     handle: Handle {
         id: 0,
@@ -94,8 +93,6 @@ pub(super) struct JobData {
     pub(super) stamp: u32,
     /// What reads the frames (`None` only in a cell that never ran a job).
     pub(super) source: Option<WindowSource>,
-    /// The job-end entry, kept for the job that follows this one on the same window.
-    pub(super) done: Option<JobDoneFn>,
     /// `columns` pairs of int16 min, max; written by the worker.
     pub(super) result: [i16; 2 * COLUMNS_MAX],
     /// The sectors of the file's reads; the worker's.
@@ -123,11 +120,10 @@ impl PeakJob {
             phase: Handoff::new(),
             data: UnsafeCell::new(JobData {
                 key: KEY0,
-                handle: REQ0.handle,
+                handle: WINDOW_REQUEST0.handle,
                 path: [0; PATH + 1],
                 stamp: 0,
                 source: None,
-                done: None,
                 result: [0; 2 * COLUMNS_MAX],
                 run: Run::zeroed(),
                 cursor: 0,
@@ -137,23 +133,16 @@ impl PeakJob {
         }
     }
 
-    /// The job ended (the runtime calls the job-end entry in the UI task): the status is kept, the UI task owns the cell again, and the job that ended is returned. The file's entry
-    /// posts it to the owner as `PoolEvent::PeakDone` (`Owner::post`), so the window changes under the owner's guard.
+    /// The job ended (the runtime calls the job-end entry in the UI task): the status is kept and the UI task owns the cell again. The file's entry then posts
+    /// `PoolEvent::PeakDone` to the owner (`Owner::post`), so the window changes under the owner's guard.
     ///
     /// # Safety
     /// `ctx` is the pointer the job was posted with (a `PeakJob`).
-    pub unsafe fn end(ctx: *mut u8, status: i32) -> *const PeakJob {
+    pub unsafe fn end(ctx: *mut u8, status: i32) {
         let job = &*(ctx as *const PeakJob);
         // the job ended, so the worker does not touch the data any more
         write_volatile(addr_of_mut!((*job.data.get()).status), status);
         job.phase.publish(DONE);
-        job
-    }
-
-    /// Test support: the phase.
-    #[cfg(test)]
-    pub(crate) fn phase_of(&self) -> u32 {
-        self.phase.phase()
     }
 }
 

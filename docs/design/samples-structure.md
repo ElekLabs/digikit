@@ -1,6 +1,6 @@
 # The `samples` service by concept (plan step 3h, second half)
 
-Status: agreed with Em, 2026-12-25. In work: steps 1 and 2 of section 6 are built. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
+Status: agreed with Em, 2026-12-25. In work: steps 1 to 3 of section 6 are built. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
 
 ## 1. What this step leaves alone
 
@@ -10,7 +10,7 @@ Em agreed a design for loading samples in the background on 2026-12-21 (#1347, n
 
 - **Four import loops.** Two exist only because constants (`CLIENTS`, `ENTRIES`, `STORE_CLIENTS`) live in a file that also needs their reader. One exists because `events.rs` holds both the event type and what the owner does with it.
 - **`PeakWindows::window` takes twelve arguments.** Two never vary (the job cells and the job's end routine), one says where the samples are, four are the question (`WindowAsk` holds them already and is taken apart before the call), two say where the answer goes.
-- Two types are named `Req`; one is a pool request, the other a window request.
+- Two types are named `Req`; one is a pool request, the other a window request. (Step 3: `PoolRequest` and `WindowRequest`.)
 - Three test-only methods in the window code.
 - The old contract tests, not the standard suite.
 
@@ -19,9 +19,10 @@ Em agreed a design for loading samples in the background on 2026-12-21 (#1347, n
 ```text
 services/samples/src/
   samples.rs           the owner: checks the caller, asks a part; samples/reentry.rs: what it does with an event
-  peak_windows/        the waveform a page asks for: peak_windows, peak_job, window_ask
+  peak_windows.rs      the waveform a page asks for: PeakWindows
+  peak_windows/        peak_job, window_ask, job_link
   pool/                which samples are loaded and where they are read: table, the two backings (tracks, store_pool/),
-                       backing, adapter (pool.rs before), entry, window_source, window_target
+                       backing, adapter (pool.rs before), entry, answer, window_source, window_target
   pool_size.rs         client slots and entries of each backing: the pool and writes.rs read it
   dsp/                 the DSP section of a module: check, claim, admit
   writes.rs            the queue of table writes over the DSP link
@@ -68,7 +69,7 @@ self.peaks.window(core, jobs, done, target, index, token, first, frames, columns
 self.peaks.window(core, target, &ask, answer)
 ```
 
-`PeakWindows` gets the job cells and the end routine once, when the service starts. `answer` is the caller's buffer with its size, checked in one place.
+`PeakWindows` gets the job cells and the end routine once, when the service starts. Both belong to the service file, so the owner type names its file (`Samples<File>`, `JobFile::job_link`), as the sequencer names its firmware seams; `Provider::start_in` has no argument for it. `answer` is the caller's buffer with its size, checked in one place. The owner file is `peak_windows.rs` beside `peak_windows/`, so no module has the name of its parent.
 
 **Not changed: the calls that do nothing without a pool adapter.** Read on 2026-12-25: a service without its adapter is refused at the start, `add` and `set` refuse already, and a refusal in `tick` or `release` would break the clean-up of a module. So this is no silent failure that a user can meet. A comment at the adapter says so.
 

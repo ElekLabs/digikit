@@ -15,7 +15,7 @@ use file::exports::{
     dk_sample_pool_set, dk_sample_pool_status, pool_done_fill, pool_lost_fill,
 };
 use file::{dk_svc_start, dk_svc_stop};
-pub use file::{exports, DK_SVC_OWNER};
+pub use file::{exports, Owner, DK_SVC_OWNER};
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]

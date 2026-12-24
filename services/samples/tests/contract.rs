@@ -4,7 +4,6 @@
 //! commit after the DSP rows were claimed, so the suite exercises the release of the track table.
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
-use dkrt_svc_samples::samples::Samples;
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
 
@@ -16,15 +15,15 @@ mod stubs;
 // the service file's source: its `service!` call is the one place that lists the parts
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-pub use file::{exports, DK_SVC_OWNER};
+pub use file::{exports, Owner, DK_SVC_OWNER};
 
 /// The parts the file adopts, read from the row its `service!` call declares.
 struct SamplesRecipe;
 
 impl Recipe for SamplesRecipe {
-    type P = Samples;
+    type P = Owner;
     const NAME: &'static str = "samples";
-    fn parts(b: RowBuilder<Samples>) -> RowBuilder<Samples> {
+    fn parts(b: RowBuilder<Owner>) -> RowBuilder<Owner> {
         use dkrt_abi::provider::{
             check, PartLookup, DESCRIBE_NEWEST, DSP_NEWEST, PART_DESCRIBE, PART_DSP, PART_QUERY,
             PART_RECORDS, PART_TICK, QUERY_NEWEST, RECORDS_NEWEST, TICK_NEWEST,
@@ -78,7 +77,7 @@ fn module(sel: u32, local: u32, init: fn(&mut Init)) -> Module {
 
 /// The service's own view: which module records hold a track table, and the handle each local id of a record has.
 fn state(core: &FakeCore) -> Vec<u32> {
-    subject::<Samples, _>(|s| {
+    subject::<Owner, _>(|s| {
         let mut v = Vec::new();
         for rec in 0..4 {
             v.push(s.has_table(rec) as u32);

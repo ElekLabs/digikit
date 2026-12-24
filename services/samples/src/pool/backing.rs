@@ -4,6 +4,7 @@
 //!
 //! `Samples` calls one method for each moment the backings differ in, and holds no test of which backing it has.
 
+use crate::pool::answer::Answer;
 use crate::pool::entry::Entry;
 use crate::pool::store_pool::{Counted, Overviews, StorePool};
 use crate::pool::table::PoolCell;
@@ -51,27 +52,22 @@ impl Backing {
     }
 
     /// `dk_sample_pool_peaks`.
-    ///
-    /// # Safety
-    /// `out` is null or writable for `capacity` bytes.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) unsafe fn peaks<C: CoreApi>(
+    pub(crate) fn peaks<C: CoreApi>(
         &self,
         core: &C,
         table: &PoolCell,
         tracks: &Tracks,
         pool: &Pool,
         overviews: &Overviews,
-        handle: u32,
-        index: u32,
-        token: u32,
-        out: *mut u8,
-        capacity: u32,
+        entry: Entry,
+        answer: Answer,
     ) -> i32 {
+        let (handle, index, token) = (entry.handle(), entry.index(), entry.token());
         match self {
-            Backing::Card => tracks.peaks(pool, handle, index, token, out, capacity),
+            Backing::Card => tracks.peaks(pool, entry, answer),
             Backing::Store(_) => match table.with(core, |t| t.peak_info(handle, index, token)) {
-                Ok(c) => StorePool::peaks(overviews, c, index, token, out, capacity),
+                Ok(c) => StorePool::peaks(overviews, c, entry, answer),
                 Err(error) => error,
             },
         }

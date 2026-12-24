@@ -1,10 +1,11 @@
+use super::window_ask::WINDOW_MAX;
 use super::*;
 use crate::events::PoolEvent;
 use crate::peak_windows::peak_job::{BUSY_STEPS_MAX, RUNNING};
-use crate::pool::tracks::TrackCore;
 use core::cell::{Cell, RefCell};
 use dkrt_abi::core_api::CoreApi;
-use dkrt_sdk::sample_tracks::{Env, FileId, Handle, Inspect, Load, Strack};
+use dkrt_sdk::sample_tracks::{Handle, PATH};
+use dkrt_sdk::{E_CONTRACT, E_RANGE};
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 use std::vec::Vec;
@@ -36,88 +37,56 @@ unsafe extern "C" fn test_hook(
     HOOK_END.with(|e| e.get())
 }
 
-/// An environment where every file is 1000 frames long, every load is done at once and every write lands.
-struct Ready;
-impl Env for Ready {
-    fn inspect(&mut self, _p: &[u8]) -> Result<Inspect, i32> {
-        Ok(Inspect {
-            id: FileId::empty(),
-            frames: 1000,
-            rate: 48000,
-            channels: 2,
-        })
-    }
-    fn stat(&mut self, _p: &[u8]) -> Result<FileId, i32> {
-        Ok(FileId::empty())
-    }
-    fn load(&mut self, _req: u32, _i: &FileId, _p: &[u8], out: &mut Handle) -> Load {
-        *out = Handle {
+/// The job-end entry of the tests: the cell takes the end, and the event waits for the test to apply it (the file's entry posts it to the owner).
+unsafe extern "C" fn test_done(ctx: *mut u8, status: i32) {
+    PeakJob::end(ctx, status);
+    ENDED.with(|e| e.borrow_mut().push(PoolEvent::PeakDone));
+}
+
+/// The token of the made-up entry.
+const TOKEN: u32 = 1;
+
+/// The made-up entry of client 0: 2000 frames, read by the test adapter.
+fn target() -> Target {
+    Target {
+        client: 0,
+        handle: Handle {
             id: 1,
             token: 7,
             base_l: 0x1000,
             base_r: 0x2000,
-            frames: 1000,
+            frames: 2000,
             rate: 48000,
             channels: 2,
-        };
-        Load::Done
-    }
-    fn release(&mut self, _h: &Handle) {}
-    fn check(&mut self, _h: &Handle) -> i32 {
-        0
-    }
-    fn free_frames(&mut self) -> u32 {
-        100_000
-    }
-    fn close(&mut self, _c: usize, _k: usize) {}
-    fn drained(&mut self, _c: usize, _k: usize) -> bool {
-        true
-    }
-    fn publish(&mut self, _c: usize, _k: usize, _r: &Strack) {}
-    fn published(&mut self, _c: usize, _k: usize) -> i32 {
-        1
+        },
+        path: [0; PATH + 1],
+        stamp: 0,
+        source: WindowSource::Adapter(test_hook),
     }
 }
 
-/// The job-end entry of the tests: the cell takes the end, and the event waits for the test to apply it (the file's entry posts it to the owner).
-unsafe extern "C" fn test_done(ctx: *mut u8, status: i32) {
-    let event = PoolEvent::PeakDone {
-        job: PeakJob::end(ctx, status),
-    };
-    ENDED.with(|e| e.borrow_mut().push(event));
+/// The question for 1000 frames from `first` of entry 0, in 4 columns.
+fn ask(first: u32) -> WindowAsk {
+    WindowAsk::new(Entry::new(1, 0, TOKEN), first, 1000, 4)
 }
 
-/// The public token of the first publication of a fresh core (the backing's own token is another number).
-const TOKEN: u32 = 1;
-
-/// A track core where client 0 has a READY entry 0 (token `TOKEN`), the windows of the owner over it with the test adapter, and the jobs' cells outside them.
+/// The windows of the owner, with the jobs' cells outside them, over a made-up entry.
 struct Fixture {
     core: FakeCore,
-    tracks: Box<TrackCore>,
     pw: Box<PeakWindows>,
-    jobs: Box<PeakJobs>,
-    /// The overviews the ends of jobs handed over: the entry and its columns.
-    delivered: Vec<(u32, Vec<[i16; 2]>)>,
+    /// The entry holds another load now.
+    gone: bool,
 }
 
 fn fixture() -> Fixture {
     HOOK_MORE.with(|m| m.set(0));
     HOOK_END.with(|e| e.set(0));
     ENDED.with(|e| e.borrow_mut().clear());
-    let mut tracks = Box::new(TrackCore::zeroed());
-    tracks.start();
-    assert!(tracks.open(0));
-    assert_eq!(tracks.pool_add(0, b"SND/A"), 0);
-    for _ in 0..10 {
-        tracks.tick(&mut Ready);
-    }
-    assert_eq!(tracks.peak_handle(0, 0, TOKEN).map(|h| h.frames), Ok(1000));
+    let jobs: &'static PeakJobs = Box::leak(Box::new(PeakJobs::new()));
     Fixture {
         core: FakeCore::new(),
-        tracks,
-        pw: Box::new(PeakWindows::new()),
-        jobs: Box::new(PeakJobs::new()),
-        delivered: Vec::new(),
+        pw: Box::new(PeakWindows::new(JobLink::new(jobs, test_done))),
+        gone: false,
     }
 }
 
@@ -133,33 +102,13 @@ fn key(first: u32) -> Key {
     }
 }
 
-fn req(first: u32) -> Req {
-    let mut r = REQ0;
-    r.key = key(first);
-    r
-}
-
 impl Fixture {
-    fn link() -> Link {
-        Link {
-            source: WindowSource::Adapter(test_hook),
-            done: test_done,
-        }
-    }
-
     /// One call of `sample_pool_peaks_window` with a valid request.
-    fn lookup(&mut self, first: u32, out: &mut [u8; 16]) -> i32 {
-        let w = &mut self.pw.win;
-        unsafe {
-            lookup(
-                &self.core,
-                &self.jobs.job,
-                w,
-                &req(first),
-                Self::link(),
-                out.as_mut_ptr(),
-            )
-        }
+    fn lookup(&mut self, first: u32, out: &mut [i16; 8]) -> i32 {
+        // SAFETY: the buffer is a local of the caller
+        let answer = unsafe { Answer::new(out.as_mut_ptr().cast(), 16) };
+        self.pw
+            .window(&self.core, Ok(target()), &ask(first), answer)
     }
 
     /// One pass of the job task. The ends of jobs are events: they are applied by `apply_ends`, as the owner does after the call they arrived in.
@@ -171,16 +120,13 @@ impl Fixture {
     fn apply_ends(&mut self) {
         let events: Vec<PoolEvent> = ENDED.with(|e| e.borrow_mut().drain(..).collect());
         for event in events {
-            let PoolEvent::PeakDone { job } = event else {
-                panic!("a peak-window end is a PeakDone");
-            };
-            let tracks = &self.tracks;
+            assert_eq!(event, PoolEvent::PeakDone);
+            let gone = self.gone;
             self.pw.finish(
                 &self.core,
-                |c, i, t| tracks.peak_handle(c, i as usize, t).is_ok(),
-                |counted| self.delivered.push((counted.index, counted.pairs.to_vec())),
-                unsafe { &*job },
                 Some(WindowSource::Adapter(test_hook)),
+                |_, _, _| !gone,
+                |_| {},
             );
         }
     }
@@ -190,7 +136,11 @@ impl Fixture {
     }
 
     fn cell(&self) -> &PeakJob {
-        &self.jobs.job
+        &self.pw.link.cells().job
+    }
+
+    fn phase(&self) -> u32 {
+        self.cell().phase.phase()
     }
 
     fn cursor(&self) -> u32 {
@@ -198,30 +148,51 @@ impl Fixture {
     }
 }
 
+/// A call with a fault is refused and posts no job: the entry first, then the arguments and the buffer, then the range.
 #[test]
-fn argument_errors() {
-    let mut buf = [0i16; 8];
-    let p = buf.as_mut_ptr() as *const u8;
-    assert_eq!(check_args(p, 10, 4, 16), Ok(()));
-    assert_eq!(check_args(core::ptr::null(), 10, 4, 16), Err(E_CONTRACT));
-    assert_eq!(check_args(unsafe { p.add(1) }, 10, 4, 16), Err(E_CONTRACT));
-    assert_eq!(check_args(p, 10, 0, 16), Err(E_CONTRACT));
+fn a_refused_call_posts_no_job() {
+    let mut f = fixture();
+    let mut buf = [0i16; 600];
+    let p = buf.as_mut_ptr().cast::<u8>();
+    let max = WINDOW_MAX as u32;
+    // SAFETY: the buffer outlives the calls; the sizes are within it
+    let (good, null, odd, short, big) = unsafe {
+        (
+            Answer::new(p, 16),
+            Answer::new(core::ptr::null_mut(), 16),
+            Answer::new(p.add(1), 16),
+            Answer::new(p, 15),
+            Answer::new(p, max * 4),
+        )
+    };
+    let of =
+        |first, frames, columns| WindowAsk::new(Entry::new(1, 0, TOKEN), first, frames, columns);
+    let rows = [
+        (of(0, 10, 4), null, E_CONTRACT),
+        (of(0, 10, 4), odd, E_CONTRACT),
+        (of(0, 10, 4), short, E_CONTRACT),
+        (of(0, 10, 0), good, E_CONTRACT),
+        (of(0, 200, max + 1), big, E_CONTRACT),
+        (of(0, 0, 4), good, E_CONTRACT),
+        (of(1991, 10, 4), good, E_RANGE),
+    ];
+    for (i, (ask, answer, want)) in rows.into_iter().enumerate() {
+        let got = f.pw.window(&f.core, Ok(target()), &ask, answer);
+        assert_eq!(got, want, "row {i}");
+    }
+    assert_eq!(f.pw.window(&f.core, Err(-7), &of(0, 0, 0), null), -7);
+    assert_eq!(f.core.jobs_queued(), 0);
+    // the widest window of the last frames is taken
     assert_eq!(
-        check_args(p, 10, WINDOW_MAX as u32 + 1, 4096),
-        Err(E_CONTRACT)
-    );
-    assert_eq!(check_args(p, 10, 4, 15), Err(E_CONTRACT));
-    assert_eq!(check_args(p, 0, 4, 16), Err(E_CONTRACT));
-    assert_eq!(
-        check_args(p, 10, WINDOW_MAX as u32, WINDOW_MAX as u32 * 4),
-        Ok(())
+        f.pw.window(&f.core, Ok(target()), &of(1800, 200, max), big),
+        0
     );
 }
 
 #[test]
 fn new_key_posts_a_job_and_same_key_waits() {
     let mut f = fixture();
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     assert_eq!(f.lookup(0, &mut out), 0);
     assert_eq!(f.state(), State::Pending);
     let job = f.pw.win.job;
@@ -234,7 +205,7 @@ fn new_key_posts_a_job_and_same_key_waits() {
 fn steps_then_the_end_event_make_it_ready_and_copy() {
     let mut f = fixture();
     HOOK_MORE.with(|m| m.set(2));
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     f.lookup(0, &mut out);
     f.pump();
     f.pump();
@@ -245,15 +216,14 @@ fn steps_then_the_end_event_make_it_ready_and_copy() {
     assert_eq!(f.state(), State::Ready);
     assert_eq!(f.cursor(), 1000);
     assert_eq!(f.lookup(0, &mut out), 4);
-    assert_eq!(&out[..2], &(-5i16).to_ne_bytes());
-    assert_eq!(&out[2..4], &7i16.to_ne_bytes());
+    assert_eq!(out[..2], [-5, 7]);
 }
 
 #[test]
 fn key_change_while_pending_cancels_and_restarts() {
     let mut f = fixture();
     HOOK_MORE.with(|m| m.set(100));
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     f.lookup(0, &mut out);
     let first_job = f.pw.win.job;
     f.pump();
@@ -278,7 +248,7 @@ fn key_change_while_pending_cancels_and_restarts() {
 fn failed_status_stays_until_the_key_changes() {
     let mut f = fixture();
     HOOK_END.with(|e| e.set(-3));
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     f.lookup(0, &mut out);
     f.pump();
     f.pump();
@@ -295,7 +265,7 @@ fn failed_status_stays_until_the_key_changes() {
 #[test]
 fn cancelled_job_goes_idle() {
     let mut f = fixture();
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     f.lookup(0, &mut out);
     assert_eq!(unsafe { f.core.job_cancel(0, f.pw.win.job) }, 0);
     f.pump();
@@ -306,10 +276,10 @@ fn cancelled_job_goes_idle() {
 #[test]
 fn a_reloaded_slot_goes_idle() {
     let mut f = fixture();
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     f.lookup(0, &mut out);
-    // the entry is cleared and so holds no load of the key's token any more
-    assert_eq!(f.tracks.unbind(0, 0), 0);
+    // the entry holds no load of the key's token any more
+    f.gone = true;
     f.pump();
     f.pump();
     f.apply_ends();
@@ -320,7 +290,7 @@ fn a_reloaded_slot_goes_idle() {
 fn reset_while_pending_ends_idle_after_the_job() {
     let mut f = fixture();
     HOOK_MORE.with(|m| m.set(100));
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     f.lookup(0, &mut out);
     f.pump();
     f.pw.reset(&f.core, 0);
@@ -335,38 +305,38 @@ fn reset_while_pending_ends_idle_after_the_job() {
 fn the_phase_hands_the_cell_between_the_tasks() {
     let mut f = fixture();
     HOOK_MORE.with(|m| m.set(1));
-    let mut out = [0u8; 16];
-    assert_eq!(f.cell().phase_of(), IDLE);
+    let mut out = [0i16; 8];
+    assert_eq!(f.phase(), IDLE);
     f.lookup(0, &mut out);
-    assert_eq!(f.cell().phase_of(), POSTED, "posted: the worker's");
+    assert_eq!(f.phase(), POSTED, "posted: the worker's");
     f.pump();
-    assert_eq!(f.cell().phase_of(), RUNNING, "the first step took it");
+    assert_eq!(f.phase(), RUNNING, "the first step took it");
     f.pump();
     assert_eq!(
-        f.cell().phase_of(),
+        f.phase(),
         RUNNING,
         "the last step ended; the runtime has not ended the job"
     );
     f.pump();
-    assert_eq!(f.cell().phase_of(), DONE, "the end of the job gave it back");
+    assert_eq!(f.phase(), DONE, "the end of the job gave it back");
     // the end changed the cell and nothing in the owner: the window waits for the event
     assert_eq!(f.state(), State::Pending);
     f.apply_ends();
     assert_eq!(f.state(), State::Ready);
-    assert_eq!(f.cell().phase_of(), DONE, "the UI task may read the result");
+    assert_eq!(f.phase(), DONE, "the UI task may read the result");
     // another key starts the next job in the same cell
     f.lookup(500, &mut out);
-    assert_eq!(f.cell().phase_of(), POSTED);
+    assert_eq!(f.phase(), POSTED);
 }
 
 #[test]
 fn the_end_of_a_job_touches_no_window_state_and_a_step_outside_a_job_does_nothing() {
     let mut f = fixture();
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     f.lookup(0, &mut out);
     f.pump();
     f.pump();
-    assert_eq!(f.cell().phase_of(), DONE);
+    assert_eq!(f.phase(), DONE);
     // the end changed the cell and nothing in the owner: the window waits for its event
     assert_eq!(f.state(), State::Pending);
     // a late step in a finished job's cell (the hook is still set) is refused and writes nothing
@@ -375,18 +345,18 @@ fn the_end_of_a_job_touches_no_window_state_and_a_step_outside_a_job_does_nothin
         assert_eq!(step(f.cell() as *const PeakJob as *mut u8), E_CONTRACT);
         assert_eq!((*f.cell().data.get()).result[0], 0);
     }
-    assert_eq!(f.cell().phase_of(), DONE);
+    assert_eq!(f.phase(), DONE);
     // the same for a cell that never had a job
     let fresh = PeakJobs::new();
     unsafe { assert_eq!(step(&fresh.job as *const PeakJob as *mut u8), E_CONTRACT) };
-    assert_eq!(fresh.job.phase_of(), IDLE);
+    assert_eq!(fresh.job.phase.phase(), IDLE);
 }
 
 #[test]
 fn a_store_that_stays_busy_ends_the_job_with_busy_and_the_next_ask_starts_another() {
     let mut f = fixture();
     HOOK_END.with(|e| e.set(dkrt_sdk::E_BUSY));
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     f.lookup(0, &mut out);
     for _ in 0..BUSY_STEPS_MAX {
         f.pump();
@@ -417,7 +387,7 @@ fn a_store_that_stays_busy_ends_the_job_with_busy_and_the_next_ask_starts_anothe
 #[test]
 fn a_busy_step_between_working_ones_does_not_add_up() {
     let mut f = fixture();
-    let mut out = [0u8; 16];
+    let mut out = [0i16; 8];
     f.lookup(0, &mut out);
     // the counter of the cell starts over after every step that did not find the store busy
     unsafe { (*f.cell().data.get()).busy = BUSY_STEPS_MAX };

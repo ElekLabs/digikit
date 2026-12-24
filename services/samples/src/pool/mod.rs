@@ -1,5 +1,6 @@
 //! Which samples are loaded and where they are read: the pool table, the two backings, the adapter and what a call names.
 mod adapter;
+pub mod answer;
 pub(crate) mod backing;
 pub mod entry;
 pub(crate) mod store_pool;

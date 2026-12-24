@@ -11,18 +11,24 @@
 //!   Failed  the job of a window ended with an error; it is returned until the key changes (no retry), except `E_BUSY` (the store stayed busy for `BUSY_STEPS_MAX` steps): the next ask starts a new job
 //! A newer window request (of any client) cancels the running window. An overview is bounded and never cancelled by a request: the newer request waits in `next` and starts when it ends.
 //!
-//! The job and its data cell are in `peak_job.rs`.
-use super::peak_job::{step, Key, PeakJob, PeakJobs, Req, DONE, IDLE, KEY0, POSTED, REQ0};
+//! The job and its data cell are in `peak_job.rs`, what a call asks for in `window_ask.rs` and what the service file gives at its start in `job_link.rs`.
+pub mod job_link;
+mod peak_job;
+pub mod window_ask;
+
+use crate::pool::answer::Answer;
+use crate::pool::entry::Entry;
 use crate::pool::store_pool::{Counted, BINS};
 use crate::pool::window_source::WindowSource;
 use crate::pool::window_target::Target;
 use core::mem::MaybeUninit;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
 use dkrt_abi::core_api::{CoreApi, JOB_E_CANCELLED};
-use dkrt_sdk::api::JobDoneFn;
-use dkrt_sdk::{logk, E_BUSY, E_CONTRACT, E_RANGE};
-
-pub const WINDOW_MAX: usize = 128;
+use dkrt_sdk::{logk, E_BUSY};
+use job_link::JobLink;
+use peak_job::{step, Key, WindowRequest, DONE, IDLE, KEY0, POSTED, WINDOW_REQUEST0};
+pub use peak_job::{PeakJob, PeakJobs};
+use window_ask::WindowAsk;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum State {
@@ -37,7 +43,7 @@ pub(crate) struct Window {
     state: State,
     job: u32,
     cur: Key,
-    next: Req,
+    next: WindowRequest,
     has_next: bool,
     /// The client went away while Pending: the end of the job ends in Idle.
     abandon: bool,
@@ -49,42 +55,29 @@ const WINDOW0: Window = Window {
     state: State::Idle,
     job: 0,
     cur: KEY0,
-    next: REQ0,
+    next: WINDOW_REQUEST0,
     has_next: false,
     abandon: false,
     cancelled: false,
 };
 
-/// The peak window of the owner.
+/// The peak window of the owner and the file's side of its jobs.
 pub(crate) struct PeakWindows {
     win: Window,
+    link: JobLink,
 }
 
 // ---- state machine ----------------------------------------------------------------------------------------------------------------
 
-/// The arguments that need no slot: `out` aligned, `columns` in range, enough capacity, a non-empty range.
-fn check_args(out: *const u8, frames: u32, columns: u32, capacity: u32) -> Result<(), i32> {
-    if out.is_null()
-        || (out as usize & 1) != 0
-        || columns < 1
-        || columns as usize > WINDOW_MAX
-        || capacity < columns * 4
-        || frames < 1
-    {
-        return Err(E_CONTRACT);
-    }
-    Ok(())
-}
-
-/// What `start` needs besides the request: the backing's window source and the job-end entry (the file's: it posts the end to the owner).
-#[derive(Clone, Copy)]
-pub(crate) struct Link {
-    pub(crate) source: WindowSource,
-    pub(crate) done: JobDoneFn,
-}
-
 /// Zero the result, set the cursor and post the job for `req`. 0, or the error of `job_post` (the state is Idle then).
-fn start<C: CoreApi>(core: &C, cell: &PeakJob, w: &mut Window, req: &Req, link: Link) -> i32 {
+fn start<C: CoreApi>(
+    core: &C,
+    link: JobLink,
+    w: &mut Window,
+    req: &WindowRequest,
+    source: WindowSource,
+) -> i32 {
+    let cell = &link.cells().job;
     debug_assert!(
         matches!(cell.phase.phase(), IDLE | DONE),
         "a job runs in this cell"
@@ -99,8 +92,7 @@ fn start<C: CoreApi>(core: &C, cell: &PeakJob, w: &mut Window, req: &Req, link: 
         (*d).handle = req.handle;
         (*d).path = req.path;
         (*d).stamp = req.stamp;
-        (*d).source = Some(link.source);
-        (*d).done = Some(link.done);
+        (*d).source = Some(source);
         addr_of_mut!((*d).result)
             .cast::<i16>()
             .write_bytes(0, 2 * req.key.columns as usize);
@@ -114,7 +106,7 @@ fn start<C: CoreApi>(core: &C, cell: &PeakJob, w: &mut Window, req: &Req, link: 
         core.job_post(
             0,
             Some(step),
-            Some(link.done),
+            Some(link.done()),
             cell as *const PeakJob as *mut u8,
         )
     };
@@ -141,14 +133,14 @@ fn cancel<C: CoreApi>(core: &C, w: &mut Window) {
 /// The key logic of one call with a valid request: the columns when ready (copied to `out`, windows only), 0 while pending, or an error.
 ///
 /// # Safety
-/// `out` is writable for the columns of the request (4 bytes each) unless the request is an overview (`out` is not used).
+/// `out` holds the columns of the request (4 bytes each), or there is none (an overview).
 unsafe fn lookup<C: CoreApi>(
     core: &C,
-    cell: &PeakJob,
+    link: JobLink,
     w: &mut Window,
-    req: &Req,
-    link: Link,
-    out: *mut u8,
+    req: &WindowRequest,
+    source: WindowSource,
+    out: Option<Answer>,
 ) -> i32 {
     let key = req.key;
     let state = w.state;
@@ -166,12 +158,11 @@ unsafe fn lookup<C: CoreApi>(
         w.abandon = false;
         return 0;
     }
-    if w.cur == key && key.is_window() {
+    if let (true, Some(out)) = (w.cur == key, out) {
         if state == State::Ready {
             // in `Done` (or `Idle`) the cell is the UI task's
-            core::ptr::copy_nonoverlapping(
-                addr_of!((*cell.data.get()).result) as *const u8,
-                out,
+            out.take(
+                addr_of!((*link.cells().job.data.get()).result) as *const u8,
                 key.columns as usize * 4,
             );
             return key.columns as i32;
@@ -183,7 +174,7 @@ unsafe fn lookup<C: CoreApi>(
             }
         }
     }
-    start(core, cell, w, req, link)
+    start(core, link, w, req, source)
 }
 
 /// The client's module went away: stop its job; no result is kept.
@@ -202,15 +193,18 @@ fn reset_window<C: CoreApi>(core: &C, w: &mut Window, client: u32) {
 }
 
 impl PeakWindows {
-    pub(crate) const fn new() -> PeakWindows {
-        PeakWindows { win: WINDOW0 }
+    pub(crate) const fn new(link: JobLink) -> PeakWindows {
+        PeakWindows { win: WINDOW0, link }
     }
 
     /// Make the window in `slot` (the initial state is not all-zero bytes: `State` is written one by one).
-    pub(crate) fn init(slot: &mut MaybeUninit<PeakWindows>) {
+    pub(crate) fn init(slot: &mut MaybeUninit<PeakWindows>, link: JobLink) {
         let p = slot.as_mut_ptr();
-        // SAFETY: `p` is the slot; the window is written whole, without reading the old bytes.
-        unsafe { addr_of_mut!((*p).win).write(WINDOW0) };
+        // SAFETY: `p` is the slot; each field is written whole, without reading the old bytes.
+        unsafe {
+            addr_of_mut!((*p).win).write(WINDOW0);
+            addr_of_mut!((*p).link).write(link);
+        }
     }
 
     /// Client teardown (`Samples::release`).
@@ -225,23 +219,18 @@ impl PeakWindows {
     pub(crate) fn finish<C: CoreApi>(
         &mut self,
         core: &C,
+        source: Option<WindowSource>,
         alive: impl Fn(usize, u32, u32) -> bool,
         deliver: impl FnOnce(Counted<'_>),
-        cell: &PeakJob,
-        source: Option<WindowSource>,
     ) {
+        let link = self.link;
+        let cell = &link.cells().job;
         // the phase first: only in `DONE` is the cell the UI task's
         if cell.phase.phase() != DONE {
             return;
         }
         // SAFETY: the job ended (`DONE`): the cell is the UI task's
-        let (status, done) = unsafe {
-            let d = cell.data.get();
-            (
-                read_volatile(addr_of!((*d).status)),
-                read_volatile(addr_of!((*d).done)),
-            )
-        };
+        let status = unsafe { read_volatile(addr_of!((*cell.data.get()).status)) };
         let w = &mut self.win;
         if w.state != State::Pending {
             return;
@@ -287,8 +276,8 @@ impl PeakWindows {
         if w.has_next {
             w.has_next = false;
             let req = w.next;
-            if let (Some(source), Some(done)) = (source, done) {
-                start(core, cell, w, &req, Link { source, done });
+            if let Some(source) = source {
+                start(core, link, w, &req, source);
             } else {
                 w.state = State::Idle;
             }
@@ -306,58 +295,42 @@ impl PeakWindows {
         };
     }
 
-    /// `sample_pool_peaks_window`, UI task. `target` is what the backing made of the call (`Backing::window_target`).
-    ///
-    /// # Safety
-    /// `out` is null or writable for `capacity` bytes.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) unsafe fn window<C: CoreApi>(
+    /// `sample_pool_peaks_window`, UI task. `target` is what the backing made of the call (`Backing::window_target`). A call is refused for its entry first (`target`),
+    /// then for its arguments and its buffer, then for the range.
+    pub(crate) fn window<C: CoreApi>(
         &mut self,
         core: &C,
-        jobs: &PeakJobs,
-        done: JobDoneFn,
         target: Result<Target, i32>,
-        index: u32,
-        token: u32,
-        first: u32,
-        frames: u32,
-        columns: u32,
-        out: *mut u8,
-        capacity: u32,
+        ask: &WindowAsk,
+        answer: Answer,
     ) -> i32 {
         let target = match target {
             Ok(t) => t,
             Err(e) => return e,
         };
-        if let Err(e) = check_args(out, frames, columns, capacity) {
+        let checked = ask
+            .check()
+            .and_then(|()| answer.holds_samples(ask.bytes()))
+            .and_then(|()| ask.within(target.handle.frames));
+        if let Err(e) = checked {
             return e;
-        }
-        if first as u64 + frames as u64 > target.handle.frames as u64 {
-            return E_RANGE;
         }
         let key = Key {
             client: target.client as u32,
-            index,
-            token,
-            first,
-            frames,
-            columns,
+            index: ask.entry().index(),
+            token: ask.entry().token(),
+            first: ask.first(),
+            frames: ask.frames(),
+            columns: ask.columns(),
             width: 0,
         };
-        self.ask(core, jobs, done, target, key, out)
+        // SAFETY: the buffer holds the columns (`holds_samples`)
+        unsafe { self.ask(core, target, key, Some(answer)) }
     }
 
-    /// Ask for the overview of the entry of `target` (a store backing's, when the client's overview is another entry's): the same job over the whole entry in columns of equal
+    /// Ask for the overview of `entry`, which `target` is (a store backing's, when the client's overview is another entry's): the same job over the whole entry in columns of equal
     /// width. The caller answers "not ready" until the overview is in; the call is repeated while it is not.
-    pub(crate) fn overview<C: CoreApi>(
-        &mut self,
-        core: &C,
-        jobs: &PeakJobs,
-        done: JobDoneFn,
-        target: Target,
-        index: u32,
-        token: u32,
-    ) {
+    pub(crate) fn overview<C: CoreApi>(&mut self, core: &C, target: Target, entry: Entry) {
         let frames = target.handle.frames;
         if frames == 0 {
             return;
@@ -365,15 +338,15 @@ impl PeakWindows {
         let width = frames.div_ceil(BINS as u32);
         let key = Key {
             client: target.client as u32,
-            index,
-            token,
+            index: entry.index(),
+            token: entry.token(),
             first: 0,
             frames,
             columns: frames.div_ceil(width),
             width,
         };
         // SAFETY: an overview copies nothing to the caller
-        unsafe { self.ask(core, jobs, done, target, key, core::ptr::null_mut()) };
+        unsafe { self.ask(core, target, key, None) };
     }
 
     /// # Safety
@@ -381,35 +354,16 @@ impl PeakWindows {
     unsafe fn ask<C: CoreApi>(
         &mut self,
         core: &C,
-        jobs: &PeakJobs,
-        done: JobDoneFn,
         target: Target,
         key: Key,
-        out: *mut u8,
+        out: Option<Answer>,
     ) -> i32 {
-        let mut req = REQ0;
+        let mut req = WINDOW_REQUEST0;
         req.key = key;
         req.handle = target.handle;
         req.path = target.path;
         req.stamp = target.stamp;
-        let link = Link {
-            source: target.source,
-            done,
-        };
-        lookup(core, &jobs.job, &mut self.win, &req, link, out)
-    }
-
-    /// Test support: put the window of `client` in the Pending state as a started job would.
-    #[cfg(test)]
-    pub(crate) fn set_pending(&mut self, client: usize) {
-        self.win.cur.client = client as u32;
-        self.win.state = State::Pending;
-    }
-
-    /// Test support: was the pending window of `client` stopped by a reset?
-    #[cfg(test)]
-    pub(crate) fn abandoned(&self, _client: usize) -> bool {
-        self.win.abandon
+        lookup(core, self.link, &mut self.win, &req, target.source, out)
     }
 }
 
