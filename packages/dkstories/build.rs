@@ -101,6 +101,30 @@ fn check_components(sdk: &Path, package: &Path) {
     );
 }
 
+/// Has cargo rebuild when a file that goes into `units` changes: the compiler's own dependency list of them, so no include is listed by hand. A generated unit of `OUT_DIR` is left out: it
+/// is written by this script.
+fn watch_includes(build: &cc::Build, units: &[&Path]) {
+    let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR");
+    let deps = build
+        .get_compiler()
+        .to_command()
+        .arg("-MM")
+        .args(units)
+        .output()
+        .expect("the C compiler's dependency list");
+    assert!(
+        deps.status.success(),
+        "cc -MM: {}",
+        String::from_utf8_lossy(&deps.stderr)
+    );
+    // make rules: `target: file file \` over lines
+    for word in String::from_utf8_lossy(&deps.stdout).split_whitespace() {
+        if word != "\\" && !word.ends_with(':') && !word.starts_with(&out_dir) {
+            println!("cargo:rerun-if-changed={word}");
+        }
+    }
+}
+
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk");
     let dir = root.join("stories");
@@ -150,39 +174,11 @@ fn main() {
     let unity_path = Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("stories.c");
     std::fs::write(&unity_path, unity).expect("write stories.c");
     build.file(&unity_path);
-    for s in &sources {
-        println!("cargo:rerun-if-changed={}", s.display());
-    }
-    // sources outside sdk/stories that the stories include (the MODULES browser's screen, drawn by the view and by the menu stories)
-    for f in [
-        "browser_screen.c",
-        "browser_screen.h",
-        "rows_screen.c",
-        "menu_view.c",
-        "menu_view.h",
-        "rows_screen.h",
-        "dkm_wrap.h",
-        "browser_view.c",
-        "browser_view.h",
-        "dkm_apply.h",
-        "dkm_browser.h",
-    ] {
-        println!(
-            "cargo:rerun-if-changed={}",
-            root.join("../runtime/apps/digikit-menu/src")
-                .join(f)
-                .display()
-        );
-    }
     println!("cargo:rerun-if-changed={}", dir.display());
     println!("cargo:rerun-if-changed={}", root.join("include").display());
     // the chooser screen is a module's own source (sdk/src/chooser/screen.c), built as a unit of its own: the chooser stories drive it through the view pool's callbacks
     let screen = root.join("src/chooser/screen.c");
-    println!("cargo:rerun-if-changed={}", screen.display());
-    println!(
-        "cargo:rerun-if-changed={}",
-        root.join("src/chooser/screen.h").display()
-    );
     build.file(&screen);
+    watch_includes(&build, &[&unity_path, &screen]);
     build.compile("dkstories_c");
 }
