@@ -366,7 +366,9 @@ void dk_sample_picker_open_pool(int32_t current, dk_sample_picker_pick_fn *pick,
         return;
     g_pick = pick;
     g_pick_arg = arg;
-    dk_chooser_open(&pool_desc, current);
+    if (dk_chooser_open(&pool_desc, current) !=
+        DK_OK) /* the click must not be silent: the log says why */
+        (void)dk_ui_toast(g_ui, "SMP NOT SET");
 }
 
 void dk_sample_picker_fini(void)

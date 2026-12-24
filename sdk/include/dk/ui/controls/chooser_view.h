@@ -97,7 +97,9 @@ typedef struct dk_chooser_level {
     int32_t has_pending;             /**< private: 1 while `pending` waits for the next draw */
 } dk_chooser_level;
 
-/** The state of the view. Caller-owned and opaque: make it with `dk_chooser_view_attach`, then use only the verbs. Private fields. */
+/** The state of the view. Caller-owned and opaque: make it with `dk_chooser_view_attach`, then use only the verbs. Private fields.
+ *  The module owns this struct and the package writes it, so it can grow only with a MINOR of the runtime: a module of an older PATCH loads on a newer runtime of the same MINOR. The size check of
+ *  `dk_chooser_view_attach_sized` is the net under that rule, not the mechanism. The structs that the package only reads (the rows, the events and the lines) can grow with a PATCH. */
 typedef struct dk_chooser_view {
     uint32_t
         size; /**< written by `dk_chooser_view_attach`: `sizeof (dk_chooser_view)` of the header the module was built with */
@@ -116,8 +118,7 @@ typedef struct dk_chooser_view {
 
 /** The import behind `dk_chooser_view_attach`: `size` is the bytes of the caller's `dk_chooser_view` (what its header was built with). Makes `v` the state of the module's open view `view`: clears the first `size`
  *  bytes, makes a focus for each level (a list, a right panel and a text page) and keeps `title` (the slot list's title bar, copied). The level SLOTS is shown. A NULL `v`, a `size` below what the runtime's
- *  state needs (a module built against an older, smaller header: the module is refused at load by the `since` of every `dk_chooser_view` import, and this is the net under it) or a focus that cannot be
- *  made is refused and logged: nothing is left half made, `v->size` stays 0, and every other verb then does nothing.
+ *  state needs or a focus that cannot be made is refused and logged: nothing is left half made, `v->size` stays 0, and every other verb then does nothing. The log names both sizes.
  *  @return 0, or a negative DK_E_* code */
 int32_t dk_chooser_view_attach_sized(dk_chooser_view *v, dk_ui_view *view, const char *title,
                                      uint32_t size);

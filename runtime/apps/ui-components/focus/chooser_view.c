@@ -88,7 +88,8 @@ int32_t dk_chooser_view_attach_sized(dk_chooser_view *v, dk_ui_view *view, const
         return DK_E_MISSING;
     }
     if (size < (uint32_t)sizeof *v) {
-        refuse("chooser_view size", size);
+        refuse("chooser_view got", size);
+        refuse("chooser_view need", (uint32_t)sizeof *v);
         return DK_E_CONTRACT;
     }
     for (uint32_t i = 0; i < size; i++)

@@ -281,6 +281,7 @@ fn nothing_opens_without_a_handle_a_client_or_lists() {
         pf_open_pool(0, 1);
     }
     assert_eq!(depth(), 0, "the view pool refuses the view");
+    assert_eq!(toasts(), vec!["SMP NOT SET"], "the click is not silent");
 }
 
 #[test]
