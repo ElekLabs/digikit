@@ -971,8 +971,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
             const blobs = (rev) =>
               Object.fromEntries(Object.entries(objectsIndex(root, rev).objects).map(([p, e]) => [p, e.object_blob]));
             maps = {
-              ownBuilder: defaultGit(root, 'diff', '--name-only', 'origin/main...HEAD').some(isBuilderFile),
-              before: blobs(reproveFrom),
+              // the branch's own builder change since the gate: its commits outside main, which no index holds
+              ownBuilder: defaultGit(
+                root,
+                'log',
+                '--format=',
+                '--name-only',
+                `${reproveFrom}..HEAD`,
+                '^origin/main',
+              ).some(isBuilderFile),
+              // main against main: the gated head is a branch commit with no index of its own
+              before: blobs(defaultGit(root, 'merge-base', reproveFrom, 'origin/main')[0]),
               after: blobs(),
             };
           } catch (e) {
