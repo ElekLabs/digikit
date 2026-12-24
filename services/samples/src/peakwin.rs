@@ -20,7 +20,6 @@
 //!
 //! The UI task touches a cell only in `Idle` and `Done`, the worker task only in `Posted` and `Running`; each phase is one aligned word store through a [`Handoff`] (a volatile `u32` with a release fence before the store and an acquire fence after a read). A new key while a
 //! job runs goes to `next`; the old job is cancelled and, when its end arrives as a `PeakDone` event (`Samples::peak_done`), the job for `next` starts. So there are never two jobs.
-use crate::events::PoolEvent;
 use crate::store_pool::{Cut, BINS};
 use crate::window_source::WindowSource;
 use core::cell::UnsafeCell;
@@ -189,19 +188,17 @@ impl PeakJob {
         }
     }
 
-    /// The job ended (the runtime calls the job-end entry in the UI task): the status is kept, the UI task owns the cell again, and the event that carries the end to the owner is
-    /// returned. The file's entry posts it to its cell (`Owner::post`), so the window changes under the owner's guard.
+    /// The job ended (the runtime calls the job-end entry in the UI task): the status is kept, the UI task owns the cell again, and the job that ended is returned. The file's entry
+    /// posts it to the owner as `PoolEvent::PeakDone` (`Owner::post`), so the window changes under the owner's guard.
     ///
     /// # Safety
     /// `ctx` is the pointer the job was posted with (a `PeakJob`).
-    pub unsafe fn end(ctx: *mut u8, status: i32) -> PoolEvent {
+    pub unsafe fn end(ctx: *mut u8, status: i32) -> *const PeakJob {
         let job = &*(ctx as *const PeakJob);
         // the job ended, so the worker does not touch the data any more
         write_volatile(addr_of_mut!((*job.data.get()).status), status);
         job.phase.publish(DONE);
-        PoolEvent::PeakDone {
-            job: job as *const PeakJob,
-        }
+        job
     }
 
     /// Test support: the phase.

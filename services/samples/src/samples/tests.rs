@@ -69,7 +69,9 @@ std::thread_local! {
 }
 
 unsafe extern "C" fn done(ctx: *mut u8, status: i32) {
-    let event = crate::peakwin::PeakJob::end(ctx, status);
+    let event = PoolEvent::PeakDone {
+        job: crate::peakwin::PeakJob::end(ctx, status),
+    };
     ENDED.with(|e| e.borrow_mut().push(event));
 }
 

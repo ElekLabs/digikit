@@ -1,4 +1,5 @@
 use super::*;
+use crate::events::PoolEvent;
 use crate::tracks::TrackCore;
 use core::cell::{Cell, RefCell};
 use dkrt_abi::core_api::CoreApi;
@@ -79,7 +80,9 @@ impl Env for Ready {
 
 /// The job-end entry of the tests: the cell takes the end, and the event waits for the test to apply it (the file's entry posts it to the owner).
 unsafe extern "C" fn test_done(ctx: *mut u8, status: i32) {
-    let event = PeakJob::end(ctx, status);
+    let event = PoolEvent::PeakDone {
+        job: PeakJob::end(ctx, status),
+    };
     ENDED.with(|e| e.borrow_mut().push(event));
 }
 

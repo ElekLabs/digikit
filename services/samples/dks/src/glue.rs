@@ -20,8 +20,8 @@ pub static DK_PEAK_JOBS: PeakJobs = PeakJobs::new();
 /// The job-end entry of a peak-window job (the runtime calls it in the UI task): the cell takes the status, and the end goes to the owner as an event, so the window changes under the
 /// owner's guard (idle: at once; inside a call: after it).
 pub unsafe extern "C" fn peak_done(ctx: *mut u8, status: i32) {
-    let event = PeakJob::end(ctx, status);
-    let _ = crate::DK_SVC_OWNER.post(event);
+    let job = PeakJob::end(ctx, status);
+    let _ = crate::DK_SVC_OWNER.post(PoolEvent::PeakDone { job });
 }
 
 /// The client of a call: the handle the module passed, as the address it has in the device's space.
