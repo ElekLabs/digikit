@@ -272,6 +272,7 @@ pub unsafe fn store_find(dir: &[u8], name: &[u8], out: &mut [u8; 64]) -> i32 {
 
 /// `dkm_store_has(path)`: `OK` when the store has the file, `E_NOT_FOUND` when it does not, else the error of the read (`E_BUSY` while an upload holds the store). For the DIGIKIT menu (`dkm_scan.h`), not part of
 /// the runtime's ABI: the SDK's file lease is not in the resident table.
+/// It reads through the shared stage buffer and is called only on the UI task, like the scan.
 ///
 /// # Safety
 /// `path` is NUL-terminated. UI task.
