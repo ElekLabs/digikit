@@ -287,6 +287,8 @@ static void the_playhead_follows_the_cursor_and_ends_with_the_voice(void)
     stock.start = (uint8_t)(1u << TRACK);
     frame();
     stock.start = 0;
+    assert(wire.playhead == ANSWER(2, 0)); /* the voice opens in the block after the start */
+    frame();
     assert(wire.playhead == ANSWER(2, dk_playhead_pack(ENTRY, PEER_AUDIO_BLOCK_FRAMES)));
     uint32_t last = wire.playhead;
     unsigned frames = 1;
@@ -310,6 +312,7 @@ static void the_playhead_follows_the_cursor_and_ends_with_the_voice(void)
     stock.start = (uint8_t)(3u << TRACK);
     frame();
     stock.start = 0;
+    frame(); /* the voices open in the block after the start */
     assert(wire.playhead == ANSWER(2, dk_playhead_pack(ENTRY, PEER_AUDIO_BLOCK_FRAMES)));
     wire.playhead_select = SELECT(TRACK + 1, 3);
     frame();
