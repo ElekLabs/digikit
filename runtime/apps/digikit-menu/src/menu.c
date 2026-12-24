@@ -1465,26 +1465,53 @@ static int32_t job_finished(void *ctx, int32_t *result)
     return 1;
 }
 
+/* What a pass of the run asks of the menu, by dkm_apply_poll's step. */
+static void step_idle(int32_t code)
+{
+    (void)code;
+    dkrt_poll_remove((uintptr_t)live_poll);
+}
+
+static void step_changed(int32_t code)
+{
+    (void)code;
+    browser_view_refresh(); /* the module reads WAITING, LOADING or UNLOADING */
+}
+
+static void step_next(int32_t code)
+{
+    (void)code;
+    live_rescan();
+}
+
+static void step_done(int32_t code)
+{
+    (void)code;
+    dkrt_poll_remove((uintptr_t)live_poll);
+    live_rescan();
+    browser_view_close();
+}
+
+static void step_failed(int32_t code)
+{
+    live_stop(dkm_apply_path(dkm_apply_get()), code);
+}
+
+/* A table, not a chain of compares: the compiler turns those into a jump table in the code, which the ColdFire image check refuses. */
+static void (*const on_step[DKM_STEP_FAILED + 1])(int32_t) = {[DKM_STEP_IDLE] = step_idle,
+                                                              [DKM_STEP_CHANGED] = step_changed,
+                                                              [DKM_STEP_NEXT] = step_next,
+                                                              [DKM_STEP_DONE] = step_done,
+                                                              [DKM_STEP_FAILED] = step_failed};
+
 /* The UI loop's per-pass call while a run is on: one job at a time (the runtime has one). It does not need the view: the run and its last dialog go on when a page key closed it. */
 static void live_poll(void)
 {
     const dkm_jobs jobs = {job_start, job_finished, 0};
-    dkm_apply *run = dkm_apply_get();
     int32_t code;
-    uint32_t step = dkm_apply_poll(run, &jobs, &code);
-    if (step == DKM_STEP_CHANGED) {
-        browser_view_refresh(); /* the module reads WAITING, LOADING or UNLOADING */
-    } else if (step == DKM_STEP_NEXT) {
-        live_rescan();
-    } else if (step == DKM_STEP_DONE) {
-        dkrt_poll_remove((uintptr_t)live_poll);
-        live_rescan();
-        browser_view_close();
-    } else if (step == DKM_STEP_FAILED) {
-        live_stop(dkm_apply_path(run), code);
-    } else if (step == DKM_STEP_IDLE) {
-        dkrt_poll_remove((uintptr_t)live_poll);
-    }
+    uint32_t step = dkm_apply_poll(dkm_apply_get(), &jobs, &code);
+    if (step <= DKM_STEP_FAILED && on_step[step])
+        on_step[step](code);
 }
 
 static const uint8_t *path_of(void *ctx, uint32_t i)
