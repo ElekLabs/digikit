@@ -3,7 +3,7 @@
    so a module that calls one carries the runtime version that serves it (`since` of its import: an older runtime refuses the module at load). This header holds the state, the types and the docs.
    Hand-written; no allocation. Flashed code never includes it.
 
-   Built now: the parameter page component (`dk_focus_add_cells`, the first user: tests/fixtures/modules/focus-page; mantra's knob page adopts it later) and the list component (`dk_focus_add_list`; its draw is
+   Built now: the parameter page component (`dk_focus_add_cells`, the first user: mantra's knob page, and tests/fixtures/modules/focus-page) and the list component (`dk_focus_add_list`; its draw is
    `dk_focus_list_draw` below). The other components of the dkcontrols crate (dialog, text field, track toggle) join the same state and `dk_focus_route` with their own `dk_focus_add_*` import and their own kind
    and action codes, appended to the ones below. The side panel and the scroll view are used by the chooser view of the system package (<dk/ui/controls/chooser_view.h>) inside the package: they have no
    import of their own until a second module needs one.

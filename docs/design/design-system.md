@@ -710,7 +710,7 @@ Screens are built from a catalogue of components, one per role, following the co
 | **Side panel** (`SidePanel`, one per side) | a short set of actions sits beside a list (LOAD, INFO; SORT, FILTER) | the list reports LEFT or RIGHT and the screen's owner gives the panel the focus; in the panel UP, DOWN, the level encoder and YES are its row cursor, the arrow back to the list and NO leave, the other arrow does nothing. Which panel is open is which component has the focus | stops at both ends | `side_panel/` (the owner says how many rows: `show`; the draw says how many fit) | MODULES browser |
 | **Dialog** (`DialogResult`) | a decision or notice blocks the screen | confirm: YES and NO; choice: arrows and YES | a choice stops at its ends | `dialog_result/` | none yet (unit tests only) |
 | **Text entry** (`TextField`) | the user types a name | level encoder picks the character, arrows move the caret | stops | `text_field/` (`char_set.rs`) | none yet (stories and tests only) |
-| **Parameter page** (`CellPage`, `Cells`) | a grid of values the knobs turn | each encoder turns its cell by its feel; the page key cycles and peeks (`PagePeek`) | values clamp; LEFT and RIGHT stop at the first and last page (the page key's cycle is `PagePeek`'s, applied by the module) | `cell_page/`, `cells/`, `page_peek/` | none yet (mantra hand-rolls its cells) |
+| **Parameter page** (`CellPage`, `Cells`) | a grid of values the knobs turn | each encoder turns its cell by its feel; the page key cycles and peeks (`PagePeek`) | values clamp; LEFT and RIGHT stop at the first and last page (the page key's cycle is `PagePeek`'s, applied by the module) | `cell_page/`, `cells/`, `page_peek/` | mantra's page, through `dk_focus_add_cells` |
 | **Toggle grid** (`TrackToggle`) | on/off cells over tracks | TRIG keys switch cells; UP and DOWN change page | stops | `track_toggle/` | none yet |
 
 ### Drawing components (`sdk/include/dk/ui/components`)
@@ -743,7 +743,6 @@ Screens are built from a catalogue of components, one per role, following the co
 | Deviation | Where | Fix |
 | --- | --- | --- |
 | The text page is a firmware list with the cursor hidden: UP and DOWN spend presses on a hidden cursor (dead zone) | ABOUT, HEALTH, MEMORY, stock INFO | text-page fix, next |
-| Mantra turns its cells by hand: no feel (`CellPage` gives each cell its role's feel; its LEFT and RIGHT stop at the first and last page, the page key's cycle is the module's through `PagePeek`) | `modules/tool/digikit/mantra` | move to `CellPage` |
 | The track-manager grid wraps on the four arrows, `TrackToggle` stops | track manager | decide with the stock check |
 | Until the first draw, a list pages by the stock rows (`ListCursor::STOCK_VISIBLE` 5, `SidePanel::STOCK_VISIBLE` 8); every draw then reports the real number | `dkcontrols`, the menu | none: the key-script stories play without a draw |
 

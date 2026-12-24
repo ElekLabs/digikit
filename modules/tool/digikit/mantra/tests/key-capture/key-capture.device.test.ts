@@ -173,7 +173,7 @@ cardRigs('key capture: a key held under a module page is released to the stock v
 
     // the project's settings value record: project pointer, settings at +0x30, the record at settings + 0x10, the page word at record + 0x18
     const pageOf = async () => guestWord(rt.session, (await guestWord(rt.session, (await guestWord(rt.session, decl('cf.project.value.project_ptr'))) + SETTINGS + RECORD)) + PAGE_WORD);
-    // the boxes of the knob page's row of steps (layout of page_view.c): the top-left pixel of each of the 16 is lit when the step is drawn
+    // the boxes of the knob page's row of steps (layout of mantra_steps.c): the top-left pixel of each of the 16 is lit when the step is drawn
     const boxes = async () => {
       const got = await rt.session.client.framebufferGet({ data: true });
       const frame = new Uint8Array(Buffer.from(got.data_b64!, 'base64'));

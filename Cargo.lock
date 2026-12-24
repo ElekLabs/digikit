@@ -3183,6 +3183,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mantra-page-host"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkrt-focus",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.39.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

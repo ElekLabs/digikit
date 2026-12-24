@@ -1,7 +1,9 @@
-/* Host driver for the device page of digikit/mantra: mantra_page.c with the page model and view and the module's own policy (mantra.c, the track settings) over fake imports: a fake view pool that keeps the page's
- * callbacks and calls them as the pool does, the fake settings store and sequencer service of the lifecycle driver, and a fake canvas that counts lit pixels. The table of generators is made up (a generator of two
- * parameters and one of four), so the second page is reached. It checks what a user does: open and close, YES, NO, LEFT and RIGHT, a turn that writes the track's setting, a stale revision, a track that changes between frames, no
- * project, a track another module owns, a generator this build lacks, the row of 16 steps (its page, its length, the playhead, stopped and paused), and the keys the page does not use. Aborts on the first failure. */
+/* Host driver for the device page of digikit/mantra: mantra_page.c with its cells, title and row of steps and the module's own policy (mantra.c, the track settings), over the REAL `dk_focus` glue
+ * (page-host/tests/page.rs links the dkrt-focus crate that the system package serves, with a block clock the driver sets) and over fake imports: a fake view pool that keeps the page's callbacks and calls them
+ * as the pool does, the fake settings store and sequencer service of the lifecycle driver, and a fake canvas that counts lit pixels. The table of generators is made up (a generator of two parameters and one
+ * of four), so the second page is reached. It checks what a user does: open and close, YES, NO, LEFT and RIGHT, a turn that writes the track's setting, the value shown after a turn, a stale revision, a track
+ * that changes between frames, no project, a track another module owns, a generator this build lacks, the row of 16 steps (its page, its length, the playhead, stopped and paused), and the keys the page does
+ * not use. The knobs have the stock feel: a resting knob swallows its first counts, and how many counts make a step is dkcontrols' to test. Aborts on the first failure. */
 #include "fake-settings.h"
 
 #include <dk/shared/keys.h>
@@ -60,6 +62,9 @@ const dk_glyph dk_glyph_widget_knob = {.w = 17, .h = 17, .frame_count = 1, .fram
 const dk_glyph dk_glyph_widget_switch = {.w = 17, .h = 17, .frame_count = 1, .frames = knob_frame};
 
 /* ---- the fake view pool: the callbacks of the open view, which the driver calls as the pool does ---- */
+/* page.rs: the block clock the focus reads (1500 a second). */
+void test_set_now(uint32_t blocks);
+
 static int selected_track;
 static dk_ui_view_desc view_desc;
 static fake_input_fn *view_input;
@@ -93,6 +98,7 @@ static dk_ui *const ui_token = (dk_ui *)&view_token;
 
 static void begin(void)
 {
+    test_set_now(0);
     fake_settings_reset();
     fake_settings_after_get = 0;
     track_settings_init(&fake_settings, TRACKS);
@@ -143,6 +149,43 @@ static void turn_func(uint32_t encoder, int32_t delta, uint32_t coarse)
     assert(fake_input_turn_func(view_input, view_desc.arg, encoder, delta, coarse) == 1 &&
            "a turn is always used");
     mantra_sync();
+}
+
+/* One event of 8 counts on a resting knob: the stock bucket swallows it whole, and the knob's next event steps. */
+static void wake(uint32_t encoder, int32_t direction)
+{
+    turn(encoder, 8 * direction, 0);
+}
+
+/* Single counts until the store is written: one step of the cell. */
+static void nudge(uint32_t encoder, int32_t direction)
+{
+    const uint32_t puts = fake_settings.puts;
+    for (uint32_t n = 0; n < 40u && fake_settings.puts == puts; ++n)
+        turn(encoder, direction, 0);
+    assert(fake_settings.puts != puts && "the knob stepped");
+}
+
+/* 22 single counts: at most one step of a stepped cell whatever the knob did before (up to 16 counts of the lockout, then 6 for the step), for a turn that may store nothing. */
+static void click_func(uint32_t encoder, int32_t direction, uint32_t func)
+{
+    for (uint32_t n = 0; n < 22u; ++n) {
+        if (func)
+            turn_func(encoder, direction, 0);
+        else
+            turn(encoder, direction, 0);
+    }
+}
+static void click(uint32_t encoder, int32_t direction)
+{
+    click_func(encoder, direction, 0);
+}
+
+/* A long pushed turn: two events, as the first may be swallowed. */
+static void spin(uint32_t encoder, int32_t direction)
+{
+    turn(encoder, 200 * direction, 1);
+    turn(encoder, 200 * direction, 1);
 }
 
 static track_setting stored(uint32_t track)
@@ -226,13 +269,13 @@ static void the_page_shows_the_selected_track(void)
 static void the_on_cell_switches_the_track_on_and_off_and_yes_is_not_used(void)
 {
     begin();
-    turn(0, 1, 0);
+    nudge(0, 1);
     assert(stored(0).on && stored(0).generator && owned == 1u && "on: stored, claimed");
     frame();
     assert(fake_has_text(&canvas, "ON") && "the cell shows its value when turned");
-    turn(0, 3, 1);
+    spin(0, 1);
     assert(stored(0).on && claims == 1u && "more to the right does nothing");
-    turn(0, -1, 0);
+    nudge(0, -1);
     assert(!stored(0).on && owned == 0 && releases == 1u && "off: stored, released");
     assert(stored(0).generator == &dk_generators[0] && "the generator stays");
     frame();
@@ -240,6 +283,18 @@ static void the_on_cell_switches_the_track_on_and_off_and_yes_is_not_used(void)
     assert(key(DK_KEY_YES, 1) == 0 && key(DK_KEY_YES, 0) == 0 && !stored(0).on &&
            "YES is not used: one way to do it");
 }
+static void the_value_of_a_turned_cell_gives_way_to_its_label(void)
+{
+    begin();
+    nudge(2, 1);
+    frame();
+    assert(fake_has_text(&canvas, "5") && !fake_has_text(&canvas, "Dens"));
+    test_set_now(5u * 1500u);
+    frame();
+    assert(fake_has_text(&canvas, "Dens") && !fake_has_text(&canvas, "5") &&
+           "5 s after the turn the label is back, with no event");
+}
+
 static uint32_t probe_on_at_freeze;
 static uint32_t probe_owned_at_freeze;
 static void probe_the_settings(void)
@@ -253,38 +308,38 @@ static void func_with_on_turned_left_switches_off_then_freezes(void)
 {
     begin();
     selected_track = 2;
-    turn(0, 1, 0);
+    nudge(0, 1);
     assert(stored(2).on && owned == 4u && freeze_calls == 0);
     probe_on_at_freeze = 1;
     freeze_probe = probe_the_settings;
-    turn_func(0, -1, 0);
+    click_func(0, -1, 1);
     assert(freeze_calls == 1u && freeze_track == 2u && "the Freeze of the selected track");
     assert(probe_on_at_freeze == 0 && probe_owned_at_freeze == 4u &&
            "off was written before the call, and the track was still driven during it");
     assert(!stored(2).on && owned == 0 && "then released");
-    turn_func(0, -1, 0);
+    click_func(0, -1, 1);
     assert(freeze_calls == 1u && "already off: nothing to freeze, no second call");
 }
 
 static void a_refused_mute_leaves_the_track_off(void)
 {
     begin();
-    turn(0, 1, 0);
+    nudge(0, 1);
     freeze_result = DK_E_BUSY;
-    turn_func(0, -1, 0);
+    click_func(0, -1, 1);
     assert(freeze_calls == 1u && "asked");
     assert(!stored(0).on && owned == 0 && "refused: off, as ON turned left without FUNC");
     freeze_result = 0;
-    turn_func(0, -1, 0);
+    click_func(0, -1, 1);
     assert(freeze_calls == 1u && "the track is off now: the same turn does nothing");
 }
 
 static void a_failed_store_mutes_nothing(void)
 {
     begin();
-    turn(0, 1, 0);
+    nudge(0, 1);
     fake_settings_put_result = DK_E_BUSY;
-    turn_func(0, -1, 0);
+    click_func(0, -1, 1);
     assert(freeze_calls == 0 && "the store failed: no Freeze call");
     fake_settings_put_result = 0;
     assert(stored(0).on && owned == 1u && "and mantra stays on");
@@ -293,13 +348,13 @@ static void a_failed_store_mutes_nothing(void)
 static void without_func_or_on_another_cell_there_is_no_freeze(void)
 {
     begin();
-    turn(0, 1, 0);
-    turn(0, -1, 0);
+    nudge(0, 1);
+    nudge(0, -1);
     assert(!stored(0).on && freeze_calls == 0 && "ON left without FUNC only switches off");
-    turn(0, 1, 0);
-    turn_func(2, 1, 0);
-    turn_func(1, 1, 0);
-    turn_func(0, 1, 0);
+    nudge(0, 1);
+    click_func(2, 1, 1);
+    click_func(1, 1, 1);
+    click_func(0, 1, 1);
     assert(freeze_calls == 0 && stored(0).on && "FUNC with another cell or direction");
 }
 
@@ -307,9 +362,9 @@ static void a_track_mantra_does_not_drive_is_not_frozen(void)
 {
     begin();
     owner_other = 1;
-    turn(0, 1, 0);
+    nudge(0, 1);
     assert(stored(0).on && !owned && "on, but another module owns the track");
-    turn_func(0, -1, 0);
+    click_func(0, -1, 1);
     assert(freeze_calls == 0 && !stored(0).on && "a plain off: no call");
 }
 
@@ -324,11 +379,11 @@ static void a_turn_writes_the_setting_of_a_track_that_is_off(void)
 {
     begin();
     selected_track = 3;
-    turn(2, 1, 0);
+    nudge(2, 1);
     assert(stored(3).values[0] == 5 && !stored(3).on && "density 4 to 5; still off");
-    turn(2, -2, 1);
-    assert(stored(3).values[0] == 0 && "a coarse turn clamps at 0");
-    turn(3, 1, 0);
+    spin(2, -1);
+    assert(stored(3).values[0] == 0 && "a long coarse turn clamps at 0");
+    nudge(3, 1);
     assert(stored(3).values[1] == 1 && "the choice");
     frame();
     assert(
@@ -336,9 +391,9 @@ static void a_turn_writes_the_setting_of_a_track_that_is_off(void)
         "the cell turned last shows its value in capitals, as the stock cells do (no descender runs out of the cell)");
     assert(stored(0).values[0] == 4 && "another track is as it was");
     const uint32_t puts = fake_settings.puts;
-    turn(3, 1, 0);
+    click(3, 1);
     assert(fake_settings.puts == puts && "at the end of the range nothing is written");
-    turn(7, 1, 0);
+    spin(7, 1);
     assert(fake_settings.puts == puts && "an encoder with no cell");
 }
 
@@ -346,7 +401,7 @@ static void a_turn_writes_the_setting_of_a_track_that_is_off(void)
 static void a_turn_stores_only_the_turned_value(void)
 {
     begin();
-    turn(3, 1, 0);
+    nudge(3, 1);
     uint8_t v[TRACK_VALUE_MAX];
     const int32_t n = dk_settings_get(&fake_settings, "t0", v, sizeof v);
     int32_t got;
@@ -358,9 +413,9 @@ static void a_turn_stores_only_the_turned_value(void)
 static void a_turn_on_a_track_that_is_on_publishes_at_once(void)
 {
     begin();
-    turn(0, 1, 0);
+    nudge(0, 1);
     const uint32_t first = first_calls;
-    turn(2, 1, 0);
+    nudge(2, 1);
     assert(stored(0).on && stored(0).values[0] == 5);
     assert(first_calls > first && "the first pass is published again with the new settings");
 }
@@ -368,19 +423,21 @@ static void a_turn_on_a_track_that_is_on_publishes_at_once(void)
 static void knob_b_steps_through_the_generators_and_keeps_each_ones_values(void)
 {
     begin();
-    turn(2, 5, 0);
+    for (uint32_t n = 0; n < 5u; ++n)
+        nudge(2, 1);
     assert(stored(0).values[0] == 9);
-    turn(1, 1, 0);
+    nudge(1, 1);
     assert(stored(0).generator == &dk_generators[1] && stored(0).values[0] == 1 &&
            "quad shows its own default a");
-    turn(2, 3, 0);
+    for (uint32_t n = 0; n < 3u; ++n)
+        nudge(2, 1);
     assert(stored(0).values[0] == 4);
-    turn(1, 1, 0);
+    click(1, 1);
     assert(stored(0).generator == &dk_generators[1] && "the last generator is the end");
-    turn(1, -1, 0);
+    nudge(1, -1);
     assert(stored(0).generator == &dk_generators[0] && stored(0).values[0] == 9 &&
            "duo has the density it was given");
-    turn(1, 1, 0);
+    nudge(1, 1);
     assert(stored(0).values[0] == 4 && "and quad its a");
     frame();
     assert(fake_has_text(&canvas, "QUAD") && !fake_has_text(&canvas, "Quad"));
@@ -402,7 +459,7 @@ static void parameters_three_and_four_are_on_a_second_page(void)
            "a generator of two parameters has no second page: the keys are not used");
     frame();
     assert(dots_lit() == 0 && "no page dots");
-    turn(1, 1, 0);
+    nudge(1, 1);
     assert(key(DK_KEY_LEFT, 1) == 1 && key(DK_KEY_LEFT, 0) == 1 && "the first page is the end");
     frame();
     assert(fake_has_text(&canvas, "Aa") && fake_has_text(&canvas, "Bb") &&
@@ -414,12 +471,12 @@ static void parameters_three_and_four_are_on_a_second_page(void)
            !fake_has_text(&canvas, "On") && "nothing of the first page is repeated");
     assert(dots_lit() > 0 && "the page dots, at the right edge");
     assert(canvas.glyph_count == 2 && "two cells: the third and fourth parameter");
-    turn(1, 1, 0);
+    nudge(1, 1);
     assert(stored(0).values[3] == 6 && stored(0).values[0] == 1 &&
            "B is the fourth parameter on the second page");
-    turn(0, 1, 0);
+    nudge(0, 1);
     assert(stored(0).values[2] == 1 && "A is the third");
-    turn(2, 1, 0);
+    spin(2, 1);
     assert(stored(0).values[3] == 6 && stored(0).values[1] == 2 && "C is empty");
     assert(key(DK_KEY_RIGHT, 1) == 1 && "the last page is the end");
     frame();
@@ -427,14 +484,14 @@ static void parameters_three_and_four_are_on_a_second_page(void)
     assert(key(DK_KEY_LEFT, 1) == 1);
     frame();
     assert(fake_has_text(&canvas, "Aa") && "LEFT moves back");
-    turn(1, -1, 0);
+    nudge(1, -1);
     assert(key(DK_KEY_RIGHT, 1) == 0 && "and a generator with one page is back where it was");
 }
 
 static void the_knobs_are_where_the_stock_parameter_page_has_them(void)
 {
     begin();
-    turn(0, 1, 0);
+    nudge(0, 1);
     frame();
     assert(canvas.glyph_count == 4);
     for (uint32_t c = 0; c < 4; ++c)
@@ -463,11 +520,13 @@ static void rival_writes_density_ten_staying_on(void)
 static void a_freeze_from_older_settings_writes_and_mutes_nothing(void)
 {
     begin();
-    turn(0, 1, 0);
-    assert(stored(0).on);
+    set_on(0, 1, "duo");
+    mantra_sync();
+    assert(stored(0).on && owned == 1u);
+    wake(0, -1);
     fake_settings_after_get = rival_writes_density_ten_staying_on;
     const uint32_t puts_before = fake_settings.puts;
-    turn_func(0, -1, 0);
+    turn_func(0, -6, 0);
     assert(freeze_calls == 0 && "a stale revision: no Freeze call");
     assert(stored(0).on && owned == 1u && fake_settings.puts == puts_before + 1u &&
            "only the other writer wrote, and mantra stays on");
@@ -477,12 +536,13 @@ static void a_stale_revision_writes_nothing(void)
 {
     begin();
     set_on(0, 0, "duo");
+    wake(2, 1);
     fake_settings_after_get = rival_writes_density_ten;
     const uint32_t puts_before = fake_settings.puts;
-    turn(2, 1, 0);
+    turn(2, 3, 0);
     assert(stored(0).values[0] == 10 && fake_settings.puts == puts_before + 1u &&
            "only the other writer wrote: the turn was made from older settings");
-    turn(2, 1, 0);
+    nudge(2, 1);
     assert(stored(0).values[0] == 11 && "the next turn is made from what the store holds");
 }
 
@@ -493,7 +553,7 @@ static void the_track_can_change_between_frames(void)
     frame();
     assert(fake_has_text(&canvas, "T2 DUO"));
     selected_track = 3;
-    turn(2, 1, 0);
+    nudge(2, 1);
     assert(stored(3).values[0] == 5 && stored(1).values[0] == 4 &&
            "the turn is for the track selected now");
     frame();
@@ -508,9 +568,9 @@ static void with_no_project_nothing_is_edited(void)
     assert(fake_has_text(&canvas, "NO TRACK") && canvas.glyph_count == 0);
     assert(fake_lit_from(&canvas, STEPS_TOP) == 0);
     const uint32_t puts = fake_settings.puts;
-    turn(0, 1, 0);
-    turn(1, 1, 0);
-    turn(2, 1, 0);
+    spin(0, 1);
+    spin(1, 1);
+    spin(2, 1);
     assert(fake_settings.puts == puts && "nothing written");
     selected_track = 20;
     frame();
@@ -522,11 +582,11 @@ static void a_track_another_module_owns_says_so_and_can_be_edited(void)
 {
     begin();
     owner_other = 1;
-    turn(0, 1, 0);
+    nudge(0, 1);
     assert(mantra_blocked() == 1u);
     frame();
     assert(fake_has_text(&canvas, "T1 DUO TAKEN"));
-    turn(2, 1, 0);
+    nudge(2, 1);
     assert(stored(0).values[0] == 5 && stored(0).on);
 }
 
@@ -537,19 +597,19 @@ static void a_generator_this_build_lacks_says_so_and_a_turn_chooses_one(void)
     fake_settings_plant("t0", gone, sizeof gone);
     frame();
     assert(fake_has_text(&canvas, "T1 NO GENERATOR"));
-    turn(2, 1, 0);
+    spin(2, 1);
     assert(stored(0).generator == 0 && "no parameter to turn");
-    turn(0, -1, 0);
+    nudge(0, -1);
     assert(!stored(0).on && stored(0).gone &&
            "ON still switches it off and keeps the stored generator");
-    turn(1, -1, 0);
+    nudge(1, -1);
     assert(stored(0).generator == &dk_generators[0] && "B chooses the first generator");
 }
 
 static void the_row_is_the_steps_the_trig_keys_show(void)
 {
     begin();
-    turn(0, 1, 0);
+    nudge(0, 1);
     frame();
     /* nothing is playing: the first pass, what the next PLAY plays: every fourth step */
     position_result = DK_E_STATE;
@@ -665,11 +725,12 @@ static void a_key_the_page_does_not_use_goes_on(void)
     assert(view_is_open && fake_settings.puts == 0);
 }
 
-int main(void)
+int mantra_page_c_run(void)
 {
     the_shortcut_toggles_the_page();
     the_page_shows_the_selected_track();
     the_on_cell_switches_the_track_on_and_off_and_yes_is_not_used();
+    the_value_of_a_turned_cell_gives_way_to_its_label();
     func_with_on_turned_left_switches_off_then_freezes();
     a_refused_mute_leaves_the_track_off();
     a_failed_store_mutes_nothing();

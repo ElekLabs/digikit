@@ -457,6 +457,14 @@ export const HERMETIC = {
   'dkrt-link': [],
   'dkrt-svc-rt': [],
   'dkrt-test-support': CC_ENV,
+  // build.rs compiles the module's page, the driver beside it and the components it draws with.
+  'mantra-page-host': [
+    '{workspaceRoot}/modules/tool/digikit/mantra/{src/c,generators,workbench/gen}/**/*',
+    '{workspaceRoot}/modules/tool/digikit/mantra/tests/{page-driver.c,*.h,stubs/**/*}',
+    '{workspaceRoot}/sdk/include/**/*',
+    '{workspaceRoot}/runtime/apps/ui-components/src/**/*',
+    ...CC_ENV,
+  ],
   // build.rs compiles tests/c/*.c against these headers and sources.
   'dkui-host': [
     '{workspaceRoot}/sdk/include/**/*',
