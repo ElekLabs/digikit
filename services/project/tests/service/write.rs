@@ -3,7 +3,7 @@ use crate::*;
 use dkrt_sdk::logk::{PROJECT_DEFERRED, PROJECT_IGNORED, PROJECT_SAVED};
 use dkrt_sdk::proto::E_SET_NOKEY;
 use dkrt_sdk::E_BUSY;
-use dkrt_svc_project::dkp::{self, Ignore};
+use dkrt_svc_project::dkp::{self, Ignore, TOAST_SAVE_FAILED};
 use dkrt_svc_project::*;
 
 #[test]
@@ -259,6 +259,7 @@ fn a_save_does_not_wait_for_the_firmwares_record_of_its_slot() {
         [7, Ignore::SaveNoRecord as u32, 0, 0, 0],
         "the dropped save is logged"
     );
+    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "and told");
 }
 
 #[test]

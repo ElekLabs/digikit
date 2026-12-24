@@ -73,18 +73,6 @@ pub(super) fn differed_before<E: Env + ?Sized>(
 impl CurrentProject {
     // ---- bind and unbind (the tick) --------------------------------------------------------------------------------------------------
 
-    /// Is the live project still the one the image belongs to? True also when the firmware's live stamp cannot be read.
-    pub fn image_matches_live<E: Env + ?Sized>(&self, env: &E) -> bool {
-        match (self.live_stamp, env.slot_record(LIVE_MIRROR)) {
-            (Some(stamp), Some(mirror)) => stamp == mirror.stamp,
-            _ => true,
-        }
-    }
-
-    pub(super) fn remember_live_stamp<E: Env + ?Sized>(&mut self, env: &E) {
-        self.live_stamp = env.slot_record(LIVE_MIRROR).map(|mirror| mirror.stamp);
-    }
-
     /// The new project's image is in `frozen`: tell the runtime which modules' settings it changes, then it becomes the live image. A module sees the effective value of a key:
     /// the project's, else the settings record's. So a key differs between two images when both hold it with other values, or one holds it with a value other than the record's
     /// and the other does not hold it. (No current project before: the old image counts as empty.)

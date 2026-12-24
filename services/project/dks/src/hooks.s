@@ -4,9 +4,10 @@
 | only RECORDS into `DKRT_PROJECT_PENDING` (`dkrt_svc_project::engine::Pending`, offsets below); the service acts in its tick, in the UI task. None calls anything or waits. Each leaves by
 | `jmp` to its tail (`project_t_*`, `[object.externs]` of module.toml): the displaced instructions of the site, then the rest of the stock code.
 |
-| Pending: +0 slot_val, +4 slot_flag, +8 save_slot, +12 save_flag (longs; a flag is written after its slot), +16 clear bitmap and +32 paste bitmap (16 bytes each, byte slot/8, bit slot%8).
-| Registers (tools/coldfire/liveness.py, strict): the setter's first instruction writes D1 and the flags, so the hook may change them. Every other routine saves the registers it uses and the
-| condition codes: strict liveness proves none of them dead (it assumes all live at a return and at a call), and a few instructions cost less than a wrong assumption.
+| Pending: +0 slot_val, +4 slot_flag, +8 save_slot, +12 save_flag (longs; a flag is written after its slot and its stamp), +16 clear bitmap and +32 paste bitmap (16 bytes each, byte slot/8, bit slot%8),
+| +48 slot_stamp and +52 save_stamp (longs: the live project's stamp at that moment of the setter and of the save exit; 0 when the project is not there yet).
+| Registers (tools/coldfire/liveness.py, strict): every routine saves the registers it uses and the condition codes: strict liveness proves none of them dead (it assumes all live at a return and
+| at a call), and a few instructions cost less than a wrong assumption.
 
     .text
     .balignw 4, 0x4e71
@@ -36,14 +37,32 @@
     lea     24(%sp),%sp
     .endm
 
-| The slot setter `void set(int slot)` (sites and check values: ports/fw/project.toml). 4(sp) = slot (-1: no project). The displaced `mvs.b (slot byte).l,D1` writes D1 and the flags first. The
-| call with the slot that is current is recorded too: the stock setter ignores it, the service does.
+| D0 = the live project's stamp: `*(*(*project_ptr + 0x10) + 8)` (`Value<project_t>::vfunc_10` is `return *(this + 0x10)`; the stamp is the word the stamp writer sets, finding 229), 0 when a
+| pointer on the way is null. Uses D0 and A0 (saved by `project_save`).
+    .macro project_stamp
+    moveq   #0,%d0
+    movea.l project_project_ptr,%a0
+    move.l  %a0,%d0
+    beq.b   9f
+    movea.l 0x10(%a0),%a0
+    move.l  %a0,%d0
+    beq.b   9f
+    move.l  8(%a0),%d0
+9:
+    .endm
+
+| The slot setter `void set(int slot)` (sites and check values: ports/fw/project.toml). 4(sp) = slot (-1: no project). It records the slot and the live stamp of that moment: the setter is the last
+| write of a load of the card, so the pair is the loaded project's. The call with the slot that is current is recorded too: the stock setter ignores it, the service does not.
     .globl project_hook_slot
 project_hook_slot:
-    move.l  4(%sp),%d1
+    project_save
+    move.l  28(%sp),%d1                 | 4 + 24 of the frame
     move.l  %d1,DKRT_PROJECT_PENDING
+    project_stamp
+    move.l  %d0,DKRT_PROJECT_PENDING+48
     moveq   #1,%d1
     move.l  %d1,DKRT_PROJECT_PENDING+4
+    project_restore
     jmp     project_t_slot
 
 | The save exit, before the rts of the save. D0.b is nonzero when the card write succeeded, D3 = the slot (0x80 on the mirror save). Only a
@@ -56,6 +75,8 @@ project_hook_save:
     cmpi.l  #127,%d3
     bhi.b   1f
     move.l  %d3,DKRT_PROJECT_PENDING+8
+    project_stamp
+    move.l  %d0,DKRT_PROJECT_PENDING+52
     moveq   #1,%d1
     move.l  %d1,DKRT_PROJECT_PENDING+12
 1:  project_restore

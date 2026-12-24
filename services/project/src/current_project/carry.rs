@@ -16,7 +16,7 @@ impl CurrentProject {
         out.u8(tag);
         out.u32(slot);
         out.deadline(now, if tag == 2 { retry_at } else { now });
-        out.opt_u32(self.live_stamp);
+        self.open.export(out);
         out.u8(self.file.is_some() as u8);
         let file = self.file.unwrap_or(SourceFile {
             head: dkp::Head {
@@ -44,7 +44,6 @@ impl CurrentProject {
         out.u32(self.generation);
         out.u8(self.ignored as u8);
         out.u32(self.frozen_generation);
-        out.u8(matches!(self.start, StartBind::Named) as u8);
         out.u32(self.epoch);
         out.bytes(&self.live.0);
     }
@@ -64,7 +63,7 @@ impl CurrentProject {
             2 => Binding::LoadFailed { slot, retry_at },
             _ => return None,
         };
-        self.live_stamp = from.opt_u32()?;
+        self.open.import(from)?;
         let has_file = from.flag()?;
         let head = dkp::Head {
             device: from.u16()?,
@@ -92,38 +91,35 @@ impl CurrentProject {
         self.generation = from.u32()?;
         self.ignored = from.flag()?;
         self.frozen_generation = from.u32()?;
-        self.start = if from.flag()? {
-            StartBind::Named
-        } else {
-            StartBind::Unnamed
-        };
         self.epoch = from.u32()?;
         self.live.0.copy_from_slice(from.bytes(dkp::AREA)?);
         let empty = self.live.0.iter().all(|&b| b == 0);
         (empty || dkp::image_ok(&self.live.0)).then_some(())
     }
 
-    /// No project is current and the start is named: module writes go to the settings record until the setter names a project. The image is empty.
+    /// No project is current and none is waited for: module writes go to the settings record until the setter names a project. The image is empty.
     pub(crate) fn start_unbound(&mut self) {
-        self.start_with(StartBind::Named);
+        self.start_with(false);
     }
 
-    /// A first start in a live bring-up: no project is bound yet and the start stays unnamed, so the tick binds the project the firmware has current (its slot byte) once the
-    /// slot's record is listed. A setter call before that names it instead.
+    /// A first start in a live bring-up: no project is bound yet and the firmware's pair is read once, when the slot's record is listed (`OpenProject::wait_for_start_pair`). A setter
+    /// call before that names the project instead.
     pub(crate) fn start_live(&mut self) {
-        self.start_with(StartBind::Unnamed);
+        self.start_with(true);
     }
 
-    fn start_with(&mut self, start: StartBind) {
+    fn start_with(&mut self, read_pair: bool) {
         self.live.0.fill(0);
         self.binding = Binding::None;
-        self.live_stamp = None;
+        self.open.forget();
+        if read_pair {
+            self.open.wait_for_start_pair();
+        }
         self.file = None;
         self.dirty = false;
         self.generation = 0;
         self.ignored = false;
         self.frozen_generation = 0;
-        self.start = start;
         self.epoch = 0;
     }
 }

@@ -235,10 +235,7 @@ fn plan_save(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Optio
         since: result.since(),
     });
     Some(Plan {
-        effect: Some(Effect::AdoptForSave {
-            slot,
-            live_stamp: record.stamp,
-        }),
+        effect: Some(Effect::AdoptForSave { slot }),
     })
 }
 

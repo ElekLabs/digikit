@@ -1,51 +1,14 @@
 //! The work the hooks asked for and the tick has not started yet. UI task only.
 use super::events::{Event, Events};
 use super::pending::HookRecords;
-use super::save_fact::SaveFact;
+use super::save_fact::{self, SaveFact};
 use super::scan::{ScanFor, SlotScan};
+use super::slot_set::SlotSet;
 use crate::current_project::CurrentProject;
-use crate::dkp::{Ignore, TOAST_SAVE_FAILED};
+use crate::dkp::Ignore;
 use crate::env::Env;
+use crate::open_project::{Change, Pair};
 use dkrt_sdk::logk;
-
-/// One bit per slot 0 to 127 (byte `slot / 8`, bit `slot % 8`), the layout of the hooks' bitmaps.
-#[derive(Clone, Copy)]
-pub struct SlotSet([u8; 16]);
-
-impl SlotSet {
-    pub const fn new() -> SlotSet {
-        SlotSet([0; 16])
-    }
-    fn is_empty(&self) -> bool {
-        self.0 == [0; 16]
-    }
-    fn merge(&mut self, bits: &[u8; 16]) {
-        let mut at = 0;
-        while at < 16 {
-            self.0[at] |= bits[at];
-            at += 1;
-        }
-    }
-    fn insert(&mut self, slot: u32) {
-        self.0[(slot / 8) as usize] |= 1 << (slot % 8);
-    }
-    /// Remove and return the lowest slot of the set.
-    fn take_first(&mut self) -> Option<u32> {
-        let mut at = 0;
-        while at < 16 {
-            if self.0[at] != 0 {
-                let mut bit = 0;
-                while self.0[at] & (1 << bit) == 0 {
-                    bit += 1;
-                }
-                self.0[at] &= !(1 << bit);
-                return Some(at as u32 * 8 + bit);
-            }
-            at += 1;
-        }
-        None
-    }
-}
 
 /// A piece of work to start, with the slot it is for.
 #[derive(Clone, Copy)]
@@ -87,12 +50,9 @@ impl Work {
     }
 }
 
-/// What the hooks asked for and the tick has not started: the loads and saves in the order they happened ([`Events`]), the slots cleared and pasted over, and the reads of the Project
-/// Manager. `ProjectService::tick` (UI task) fills it from the hooks and takes the next [`Work`] when the stage is idle.
+/// What the hooks asked for and the tick has not started: the loads, saves, clears and pastes in the order they happened ([`Events`]), and the reads of the Project Manager. `ProjectService::tick` (UI task) fills it from the hooks and takes the next [`Work`] when the stage is idle.
 pub struct WorkQueue {
     events: Events,
-    cleared: SlotSet,
-    pasted: SlotSet,
     /// The slot whose summary `dk_project_get` asked for: the latest request replaces an earlier one that was not started.
     peek: Option<u32>,
     /// The listing for the data bit: not started yet (zero: it starts when nothing else waits), started, or refused and waiting for its retry time.
@@ -116,8 +76,6 @@ impl WorkQueue {
     pub const fn new() -> WorkQueue {
         WorkQueue {
             events: Events::new(),
-            cleared: SlotSet::new(),
-            pasted: SlotSet::new(),
             peek: None,
             index: IndexAsk::NotStarted,
             index_retry_at: 0,
@@ -127,34 +85,56 @@ impl WorkQueue {
     /// Does nothing wait to start? A read for the Project Manager is no work a reload must wait for: it is not carried, and its `get`
     /// asks again.
     pub fn is_empty(&self) -> bool {
-        self.events.is_empty() && self.cleared.is_empty() && self.pasted.is_empty()
+        self.events.is_empty()
     }
 
-    /// Queue what the hooks recorded. Both a load and a save in one record: when they are of the same slot the load came first (the setter's call and the save of the same project: a
-    /// New project, or a save-as, `next` tells them apart). When they are of two slots the order is not known, and the live record, which the save's fact read after both, may be
-    /// the other project's: the save writes nothing (one IGNORED event and a toast) and the load goes on. Stock never does this in one go (finding 110 section 5: its New and save-as
-    /// flows call the setter with the saved slot only), so a load of another slot needs a user action after the save and a UI pass before it [O: not proved on the image]; the guard
-    /// is here for the case it does happen.
-    pub fn add<E: Env + ?Sized>(&mut self, records: &HookRecords, env: &mut E) {
-        let mut saved = records.saved;
-        if let (Some(slot), Some(fact)) = (records.slot_set, saved) {
-            if !fact.is_of(slot) {
-                env.log(
-                    logk::PROJECT_IGNORED,
-                    [fact.slot(), Ignore::SaveNoRecord as u32, slot, 0, 0],
-                );
-                env.toast(TOAST_SAVE_FAILED);
-                saved = None;
+    /// Queue what the hooks recorded. `change` is what the setter's pair meant against the pair the image belongs to (`OpenProject`), with the pair it replaced. The record has no order
+    /// between its kinds, so one pass queues them in the order that never loses or mixes data: the load and the save by their stamps, then the clears (lowest slot first), then the pastes.
+    /// The save carries the stamp of the project it saved (the hook read it at the exit): when that is the stamp of the image before the load (and an image was open), the save is of the old project and goes
+    /// first (it freezes the image the load is about to replace); otherwise it is of the loaded project (a New project saved into its slot) and goes after the load. A save before a clear
+    /// archives the file it wrote; a save before a paste is the file the paste may copy or archive; a clear before a paste of the same slot leaves the copy. When a load came before this
+    /// pass, the live mirror is the other project's: the fact keeps no record then (`SaveFact::taken`) and the save writes nothing.
+    pub fn add<E: Env + ?Sized>(
+        &mut self,
+        records: &HookRecords,
+        change: Option<(Change, Option<Pair>)>,
+        env: &mut E,
+    ) {
+        let load =
+            change.and_then(|(change, before)| Self::load_of(change).map(|slot| (slot, before)));
+        if let (Some((slot, before)), Some(fact)) = (load, records.saved) {
+            let of_old = before.is_some_and(|before| {
+                before.slot().is_some() && fact.stamp() != 0 && before.stamp() == fact.stamp()
+            });
+            if of_old {
+                self.push(Event::Save(fact), env);
+                self.push(Event::Load(slot), env);
+            } else {
+                self.push(Event::Load(slot), env);
+                self.push(Event::Save(fact), env);
             }
-        }
-        if let Some(slot) = records.slot_set {
+        } else if let Some((slot, _)) = load {
             self.push(Event::Load(slot), env);
-        }
-        if let Some(fact) = saved {
+        } else if let Some(fact) = records.saved {
             self.push(Event::Save(fact), env);
         }
-        self.cleared.merge(&records.cleared);
-        self.pasted.merge(&records.pasted);
+        let cleared = SlotSet::of_bits(records.cleared);
+        if !cleared.is_empty() {
+            self.push(Event::Clear(cleared), env);
+        }
+        let pasted = SlotSet::of_bits(records.pasted);
+        if !pasted.is_empty() {
+            self.push(Event::Paste(pasted), env);
+        }
+    }
+
+    /// The setter's value of the load that a change asks for (`u32::MAX` leaves the project).
+    fn load_of(change: Change) -> Option<u32> {
+        if let Change::Loaded(pair) | Change::Left(pair) = change {
+            Some(pair.slot_value())
+        } else {
+            None
+        }
     }
 
     /// An event that happened: last in the queue. A full queue drops its oldest event, and says so (the slot of the event that was lost).
@@ -165,19 +145,23 @@ impl WorkQueue {
     }
 
     fn lost<E: Env + ?Sized>(event: Event, env: &mut E) {
-        env.log(
-            logk::PROJECT_IGNORED,
-            [event.slot(), Ignore::QueueFull as u32, 0, 0, 0],
-        );
+        if let Event::Save(fact) = event {
+            save_fact::refuse(env, fact.slot(), Ignore::QueueFull, 0);
+        } else {
+            env.log(
+                logk::PROJECT_IGNORED,
+                [event.slot(), Ignore::QueueFull as u32, 0, 0, 0],
+            );
+        }
     }
 
     /// Put work back whose scan was refused: it is the next to start again, unless newer work of its kind came in meanwhile.
     pub fn requeue<E: Env + ?Sized>(&mut self, scan: &SlotScan, env: &mut E) {
         let (scan_for, slot) = (scan.scan_for(), scan.slot());
         if scan_for == ScanFor::Clear {
-            self.cleared.insert(slot);
+            self.push_front(Event::Clear(SlotSet::one(slot)), env);
         } else if scan_for == ScanFor::Paste {
-            self.pasted.insert(slot);
+            self.push_front(Event::Paste(SlotSet::one(slot)), env);
         } else if let (ScanFor::Save, Some(fact)) = (scan_for, scan.save_fact()) {
             self.push_front(Event::Save(fact), env);
         } else if scan_for == ScanFor::Peek {
@@ -193,11 +177,6 @@ impl WorkQueue {
         if let Some(lost) = self.events.push_front(event) {
             Self::lost(lost, env);
         }
-    }
-
-    /// Queue a load of `slot` (no hook asked for it).
-    pub fn add_load<E: Env + ?Sized>(&mut self, slot: u32, env: &mut E) {
-        self.push(Event::Load(slot), env);
     }
 
     /// The store refused the listing for the data bit at `now`: it is asked again after `INDEX_RETRY_MS`.
@@ -218,28 +197,43 @@ impl WorkQueue {
         }
     }
 
-    /// The next piece of work, or `None` when there is none yet: first the files of cleared and pasted slots, then the loads and saves in the order they happened.
-    pub fn next<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) -> Option<Work> {
-        if let Some(slot) = self.cleared.take_first() {
-            return Some(Work::Clear(slot));
-        }
-        if let Some(slot) = self.pasted.take_first() {
-            return Some(Work::Paste(slot));
-        }
+    /// Drop what is not work any more, from the front: a save with no slot, a save into the slot whose
+    /// load failed (it has no image to write and must not archive the slot's file: one IGNORED event and a toast, and the load goes again). Afterwards the front is a load, a save,
+    /// a clear or a paste that `next` gives out, or the queue is empty. Safe to repeat.
+    fn settle<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) {
         while let Some(event) = self.events.front() {
-            if let Event::Load(slot) = event {
-                // the stock setter writes only on a change: a call with the slot that is current is no load
-                if slot as i32 == bound.slot().as_i32() {
+            if let Event::Load(_) = event {
+                return;
+            }
+            if let Event::Save(fact) = event {
+                if fact.slot() > 127 {
                     self.events.pop_front();
                     continue;
                 }
-                // a load and the save of the same slot: a save-as keeps the data, a New project does not (`image_matches_live`)
-                if let Some(Event::Save(fact)) = self.events.second() {
-                    if fact.is_of(slot) && bound.is_bound() && bound.image_matches_live(&*env) {
-                        self.events.pop_front();
-                        continue;
+                if bound.failed_load() == Some(fact.slot()) {
+                    self.events.pop_front();
+                    save_fact::refuse(env, fact.slot(), Ignore::SaveSkipped, 0);
+                    if !self.events.has_load() {
+                        self.events.push_front(Event::Load(fact.slot()));
                     }
+                    continue;
                 }
+            }
+            return;
+        }
+    }
+
+    /// Does the next work freeze the bound project's image (a save that starts)? The queue is settled first, so a save that is dropped is no freeze.
+    pub fn freezes_next<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) -> bool {
+        self.settle(bound, env);
+        matches!(self.events.front(), Some(Event::Save(_)))
+    }
+
+    /// The next piece of work, or `None` when there is none yet: the events in the order they happened, then the reads of the Project Manager.
+    pub fn next<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) -> Option<Work> {
+        self.settle(bound, env);
+        if let Some(event) = self.events.front() {
+            if let Event::Load(slot) = event {
                 if env.live_op() != 0 {
                     return None;
                 }
@@ -249,25 +243,16 @@ impl WorkQueue {
                 }
                 return Some(Work::Load(slot));
             }
-            if let Event::Save(fact) = event {
-                self.events.pop_front();
-                if fact.slot() > 127 {
-                    continue;
-                }
-                // a save into the slot whose load failed has no image to write and must not archive the slot's file: it is skipped (one IGNORED event) and the load goes again
-                if bound.failed_load() == Some(fact.slot()) {
-                    env.log(
-                        logk::PROJECT_IGNORED,
-                        [fact.slot(), Ignore::SaveSkipped as u32, 0, 0, 0],
-                    );
-                    if !self.events.has_load() {
-                        self.events.push_front(Event::Load(fact.slot()));
-                    }
-                    continue;
-                }
-                return Some(Work::Save(fact));
+            if let Event::Clear(_) = event {
+                return self.events.take_slot().map(Work::Clear);
+            }
+            if let Event::Paste(_) = event {
+                return self.events.take_slot().map(Work::Paste);
             }
             self.events.pop_front();
+            if let Event::Save(fact) = event {
+                return Some(Work::Save(fact));
+            }
         }
         // the Project Manager's reads wait for the work of the project; the listing for the data bit comes when nothing else is queued
         if let Some(slot) = self.peek {

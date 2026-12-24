@@ -19,6 +19,7 @@ pub mod dkp;
 mod env;
 mod listing_layout;
 mod module_restore;
+mod open_project;
 mod project;
 mod project_browser;
 mod project_work;
@@ -31,6 +32,7 @@ pub use env::{
 };
 pub use listing_layout::ListingLayout;
 pub use module_restore::{Event, CARD_TRIES_MAX, CARD_WAIT_MS, PLAY_WAIT_MS};
+pub use open_project::{Change, OpenProject, Pair};
 pub use project::{
     Host, ProjectService, CARRY_MAX, CARRY_VERSION, ST_DEFERRED, ST_DIRTY, ST_FILE, ST_IGNORED,
 };

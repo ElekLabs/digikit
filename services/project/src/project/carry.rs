@@ -1,7 +1,7 @@
 //! `ProjectService` over a reload of the service file (the `State` part of the owner): what the old copy hands the new one and the rule for when it may.
 //!
 //! The service may be taken down when nothing is in flight: its stage is idle, no store job is posted and the hooks' work is started (`can_carry`). Then the state is the bound
-//! project (live image, binding, file, dirty flag, generation, epoch, start flag), the restore of the module list, the deferred flag and the hooks' record. The hooks' record is
+//! project (live image, binding, the pair the image belongs to, file, dirty flag, generation, epoch), the restore of the module list, the deferred flag and the hooks' record. The hooks' record is
 //! outside the engine (the file's static, written by the hooks until they are restored), so the owner passes it in. Unsaved edits stay in RAM: nothing is written to the store.
 //! A listing, a task run or an unstarted queue is not carried: the stage is idle and the queue empty by the rule above, and the clock's hold and busy time are fresh.
 //!
@@ -18,11 +18,11 @@ use crate::project_work::Pending;
 use dkrt_sdk::logk;
 
 /// The layout of the carried bytes.
-pub const VERSION: u16 = 3;
+pub const VERSION: u16 = 4;
 
 /// The most bytes `export` writes.
 pub const EXPORT_MAX: usize =
-    CurrentProject::EXPORT_MAX + ModuleRestore::EXPORT_MAX + 1 + 4 * 4 + 32;
+    CurrentProject::EXPORT_MAX + ModuleRestore::EXPORT_MAX + 1 + 6 * 4 + 32;
 
 impl<H: Host> ProjectService<H> {
     /// Write the state and the host's hooks' record into `out` (at least `EXPORT_MAX`): the count written.
@@ -39,6 +39,8 @@ impl<H: Host> ProjectService<H> {
         w.u32(hooks.save_flag);
         w.bytes(&hooks.clear);
         w.bytes(&hooks.paste);
+        w.u32(hooks.slot_stamp);
+        w.u32(hooks.save_stamp);
         w.finish()
     }
 
@@ -81,6 +83,8 @@ impl<H: Host> ProjectService<H> {
             save_flag: r.u32()?,
             clear: r.bytes(16)?.try_into().ok()?,
             paste: r.bytes(16)?.try_into().ok()?,
+            slot_stamp: r.u32()?,
+            save_stamp: r.u32()?,
         };
         if !r.is_done() {
             return None;

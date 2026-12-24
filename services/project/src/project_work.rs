@@ -25,6 +25,7 @@ mod queue;
 mod run;
 mod save_fact;
 mod scan;
+mod slot_set;
 mod step;
 mod task;
 mod writer;

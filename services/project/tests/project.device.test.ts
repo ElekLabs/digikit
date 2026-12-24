@@ -242,6 +242,15 @@ cardRigs(
         expectNoIgnored(log, sinceF, 'F');
 
         await rt.session.expectNoFault('after case F');
+        // I: load the open project again (slot 2, saved by F): the stock load gives it a new live stamp with the same slot, so the service reads its file again: the value put since
+        // the save is gone and the saved one is back
+        await putValue(rt, VALUE_A);
+        await expectSeen(rt, VALUE_A, 'I: the unsaved value is seen');
+        const loadedI = await loadProject(rt, SLOT_SECOND, { events: log, from: SLOT_SECOND, saved: [SLOT_FIRST, SLOT_SECOND] });
+        expect(loadedI!.args[0], 'I: slot 2 was loaded again').toBe(SLOT_SECOND);
+        await expectSeen(rt, VALUE_B, 'I: the saved value is back');
+
+        await rt.session.expectNoFault('after case I');
         // E: copy slot 1 to slot 3: a file with the same sections; clear slot 3: its file moves to the archive
         await copyPasteProject(rt, SLOT_FIRST, SLOT_COPY);
         const copyPath = (

@@ -1,10 +1,10 @@
 //! `ProjectService` and its record part: the calls of the part's exports, and the calls the service makes to it.
 use super::{Host, ProjectService};
-use crate::dkp::Refused;
+use crate::dkp::{Ignore, Refused};
 use crate::record_part::PartCall;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_OFF};
-use dkrt_sdk::{E_NOT_FOUND, E_RANGE};
+use dkrt_sdk::{logk, E_NOT_FOUND, E_RANGE, OK};
 
 impl<H: Host> ProjectService<H> {
     /// `dk_project_part_register`: the part `tag` of the calling service, with its callback. See `RecordPart::register`; a project that is current installs for it once.
@@ -50,13 +50,18 @@ impl<H: Host> ProjectService<H> {
 
     /// The call ended with `status`: a part whose module is gone is forgotten (with its reserve).
     pub fn part_fired(&mut self, call: &PartCall, status: i32) {
-        self.part.fired(call, status);
+        if !self.part.fired(call, status) && status != OK && status != E_NOT_FOUND {
+            self.host.log(
+                logk::PROJECT_IGNORED,
+                [call.event(), Ignore::PartFailed as u32, status as u32, 0, 0],
+            );
+        }
     }
 }
 
 fn status_of(refused: Refused) -> i32 {
     match refused {
-        Refused::Full { .. } => E_SET_FULL,
+        Refused::Full => E_SET_FULL,
         Refused::Range => E_RANGE,
         Refused::Off => E_SET_OFF,
     }

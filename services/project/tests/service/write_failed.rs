@@ -48,7 +48,7 @@ fn a_save_the_store_refused_for_good_is_told_and_a_load_after_it_touches_no_othe
     r.f().refuse_status = E_WRITE;
     r.hook_save(SLOT);
     r.settle();
-    r.load(5);
+    r.load_as(5, b"OTHER", 0x21);
     assert_eq!(r.f().toasts.len(), 1, "the user is told once");
     assert_eq!(r.fr().store, before);
     assert_eq!(r.get(b"k"), b"other");

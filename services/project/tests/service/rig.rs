@@ -58,11 +58,32 @@ impl Rig {
         change(&mut record);
         hooks.put_back(self.fr(), &record);
     }
+    /// The stamp of the live project now (the live mirror's record).
+    fn live_stamp(&self) -> u32 {
+        self.fr().recs.get(&0x80).map_or(0, |record| record.stamp)
+    }
+    /// The stock setter ran for `s`, and the live stamp is read in the hook: when the test named no live record, the loaded project is the slot's own (its stamp is the slot's).
     pub(crate) fn hook_slot(&mut self, s: u32) {
+        self.mirror_follows(s);
+        let stamp = self.live_stamp();
         self.edit(|p| {
             p.slot_val = s;
+            p.slot_stamp = stamp;
             p.slot_flag = 1;
         });
+    }
+    /// Without a named live record the mirror is the record of the slot that the hook is about.
+    fn mirror_follows(&mut self, s: u32) {
+        if !self.live_named {
+            if let Some(record) = self.fr().recs.get(&s).copied() {
+                self.f().recs.insert(0x80, record);
+            }
+        }
+    }
+    /// The user loads `slot`, and the stock load gives the project this name and a new live stamp (the live stamp changes at every load).
+    pub(crate) fn load_as(&mut self, slot: u32, name: &[u8], stamp: u32) {
+        self.live(name, stamp);
+        self.load(slot);
     }
     /// The live project's record (the mirror, slot 0x80): its name and the live stamp. A load gives the project a new one; the slot has it after a stock save.
     pub(crate) fn live(&mut self, name: &[u8], stamp: u32) {
@@ -80,13 +101,11 @@ impl Rig {
         self.f().recs.remove(&0x80);
     }
     pub(crate) fn hook_save(&mut self, s: u32) {
-        if !self.live_named {
-            if let Some(record) = self.fr().recs.get(&s).copied() {
-                self.f().recs.insert(0x80, record);
-            }
-        }
+        self.mirror_follows(s);
+        let stamp = self.live_stamp();
         self.edit(|p| {
             p.save_slot = s;
+            p.save_stamp = stamp;
             p.save_flag = 1;
         });
     }

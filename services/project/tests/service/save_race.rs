@@ -161,6 +161,7 @@ fn a_full_queue_says_which_event_it_dropped() {
         r.pass();
     }
     assert_eq!(ignored(&mut r, Ignore::QueueFull), [[21, 10, 0, 0, 0]]);
+    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "a dropped save is told");
 }
 
 #[test]
@@ -172,10 +173,96 @@ fn a_save_and_a_load_of_another_slot_in_one_pass_write_nothing_for_the_save_and_
     r.hook_slot(OTHER);
     r.settle();
     assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c0");
-    assert_eq!(
-        ignored(&mut r, Ignore::SaveNoRecord),
-        [[SONG, 7, OTHER, 0, 0]]
-    );
+    assert_eq!(ignored(&mut r, Ignore::SaveNoRecord), [[SONG, 7, 0, 0, 0]]);
     assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "the user is told");
     assert_eq!(r.get(b"k"), b"other");
+}
+
+const COPY: u32 = 4;
+
+/// A save of slot 20 runs against the busy store, so that what comes after it waits in the queue; the live project is `SONG` again then.
+fn another_save_holds_the_queue(r: &mut Rig) {
+    r.live(b"BLOCK", 0x70);
+    r.hook_save(20);
+    for _ in 0..4 {
+        r.pass();
+    }
+    r.live(b"SONG", L);
+    r.rec(SONG, b"SONG", L);
+}
+
+#[test]
+fn a_paste_after_a_queued_save_copies_what_the_save_wrote() {
+    let mut r = song_edited_with_the_queue_held();
+    another_save_holds_the_queue(&mut r);
+    // the paste's destination has the record of the slot that was saved
+    r.rec(COPY, b"SONG", L);
+    r.hook_save(SONG);
+    r.pass();
+    r.hook_paste(COPY);
+    r.pass();
+    free_the_store(&mut r);
+    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c1");
+    assert_eq!(value_of(&r, &path(COPY, b"SONG")), b"c1");
+}
+
+#[test]
+fn a_clear_after_a_queued_save_leaves_no_file_for_the_slot() {
+    let mut r = song_edited_with_the_queue_held();
+    another_save_holds_the_queue(&mut r);
+    r.hook_save(SONG);
+    r.pass();
+    r.f().recs.remove(&SONG);
+    r.hook_clear(SONG);
+    r.pass();
+    free_the_store(&mut r);
+    assert!(
+        !r.fr().store.contains_key(&path(SONG, b"SONG")),
+        "the saved file was cleared with the slot"
+    );
+}
+
+/// Ten other projects, each with a file, are cleared in one pass.
+fn clear_ten_slots(r: &mut Rig) {
+    for s in 50..60u32 {
+        r.f().store.insert(
+            path(s, b"P"),
+            file_bytes(s as u8, b"P", 100 + s, 1, &[(b"test/owner/k", b"v")]),
+        );
+        r.hook_clear(s);
+    }
+    r.pass();
+}
+
+fn assert_ten_cleared_and_song_saved(r: &Rig) {
+    assert_eq!(value_of(r, &path(SONG, b"SONG")), b"c1");
+    for s in 50..60u32 {
+        assert!(!r.fr().store.contains_key(&path(s, b"P")), "slot {s}");
+    }
+    let of_p = archived(r)
+        .iter()
+        .filter(|p| p.starts_with(b"projects/archive/P-"))
+        .count();
+    assert_eq!(of_p, 10);
+}
+
+#[test]
+fn a_queued_save_and_a_clear_of_ten_other_slots_both_happen() {
+    let mut r = song_edited_with_the_queue_held();
+    another_save_holds_the_queue(&mut r);
+    r.hook_save(SONG);
+    r.pass();
+    clear_ten_slots(&mut r);
+    free_the_store(&mut r);
+    assert_ten_cleared_and_song_saved(&r);
+}
+
+#[test]
+fn a_clear_of_ten_slots_on_a_free_card_behind_a_queued_save_loses_nothing() {
+    let mut r = song_edited_with_the_queue_held();
+    r.hook_save(SONG);
+    r.pass();
+    clear_ten_slots(&mut r);
+    free_the_store(&mut r);
+    assert_ten_cleared_and_song_saved(&r);
 }

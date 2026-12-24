@@ -60,5 +60,7 @@ project_t_clear_many = "hook.cf.project.hook.clear_many_exit.tail"
 project_t_paste = "hook.cf.project.hook.paste_exit.tail"
 # The firmware's slot byte (ports/fw/project.toml `cf.project.value.slot_byte`), read once at the start by `firmware_slot` of `src/glue.rs`.
 project_slot_byte = "cf.project.value.slot_byte"
+# The variable that holds the Project singleton (ports/fw/project.toml `cf.project.value.project_ptr`): the setter and the save exit read the live stamp through it (`project_stamp` of `src/hooks.s`).
+project_project_ptr = "cf.project.value.project_ptr"
 # The offset of the first slot record in the firmware's MmcFs (ports/fw/project.toml `cf.project.value.rec_base`: a number, not an address), read by `firmware_listing` of `src/glue/firmware_project.rs`.
 project_rec_base = "cf.project.value.rec_base"
