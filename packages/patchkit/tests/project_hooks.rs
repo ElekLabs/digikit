@@ -1,6 +1,6 @@
-//! The five hooks of the project service (`services/project/dks/src/hooks.s`) on the ColdFire core, without firmware: each routine runs over a made-up stack and a flat RAM
-//! until it jumps to its tail, and the test reads `DKRT_PROJECT_PENDING` (48 bytes: slot_val +0, slot_flag +4, save_slot +8, save_flag +12, the clear bitmap +16 and the
-//! paste bitmap +32) and the registers. The clear of several projects walks a vector of 32-bit slots of the stock firmware, which no device test covers.
+//! The six hooks of the project service (`services/project/dks/src/hooks.s`) on the ColdFire core, without firmware: each routine runs over a made-up stack and a flat RAM
+//! until it jumps to its tail, and the test reads `DKRT_PROJECT_PENDING` (68 bytes: slot_val +0, slot_flag +4, save_slot +8, save_flag +12, the clear bitmap +16, the
+//! paste bitmap +32, slot_stamp +48, save_stamp +52, start_slot +56, start_flag +60 and start_stamp +64) and the registers. The clear of several projects walks a vector of 32-bit slots of the stock firmware, which no device test covers.
 //!
 //! The test assembles `hooks.s` with the m68k-elf toolchain and skips without it (`DIGI_REQUIRE_TOOLCHAINS=1` makes that a failure, as the gate sets it).
 
@@ -17,9 +17,15 @@ use std::sync::OnceLock;
 const LOAD: u32 = 0x1000;
 /// The record the hooks write.
 const PENDING: u32 = 0x6000;
-const PENDING_LEN: usize = 48;
+const PENDING_LEN: usize = 68;
+/// The firmware's variable that holds the Project (`project_project_ptr`), the object, its data and the live stamp at `data + 8`.
+const PROJECT_PTR: u32 = 0x6800;
+const PROJECT: u32 = 0x6900;
+const DATA: u32 = 0x6a00;
+const STAMP: u32 = 0x1234_5678;
 /// The tail of each routine (`project_t_*`): the run ends when the pc gets there.
-const TAILS: [(&str, &str, u32); 5] = [
+const TAILS: [(&str, &str, u32); 6] = [
+    ("project_hook_start", "project_t_start", 0x7050),
     ("project_hook_slot", "project_t_slot", 0x7000),
     ("project_hook_save", "project_t_save", 0x7010),
     ("project_hook_clear_one", "project_t_clear_one", 0x7020),
@@ -53,6 +59,7 @@ fn linked() -> Option<&'static Linked> {
         .unwrap();
         let mut externs: BTreeMap<String, u64> = BTreeMap::new();
         externs.insert("DKRT_PROJECT_PENDING".into(), PENDING as u64);
+        externs.insert("project_project_ptr".into(), PROJECT_PTR as u64);
         for (_, tail, at) in TAILS {
             externs.insert(tail.into(), at as u64);
         }
@@ -67,7 +74,7 @@ struct Entry {
     d: Vec<(usize, u32)>,
     /// Memory words to put before the run (address, value).
     words: Vec<(u32, u32)>,
-    /// The 48 bytes of `DKRT_PROJECT_PENDING` before the run.
+    /// The 68 bytes of `DKRT_PROJECT_PENDING` before the run.
     pending: [u8; PENDING_LEN],
 }
 
@@ -94,15 +101,21 @@ struct Done {
     pending: [u8; PENDING_LEN],
 }
 
-/// Run `routine` and check what no hook may change: the stack pointer at the tail, every register but `may_change`, the flags (unless the routine is the setter, whose first
-/// instruction writes D1 and the flags), and the words of the caller's stack above the entry's pointer.
+/// Run `routine` over a live project of `STAMP` and check what no hook may change: the stack pointer at the tail, every register, the flags, and the words of the caller's
+/// stack above the entry's pointer.
 fn run(routine: &str, e: &Entry) -> Done {
     let l = linked().expect("checked by the caller");
     let (_, _, tail) = TAILS.iter().find(|t| t.0 == routine).copied().unwrap();
-    let setter = routine == "project_hook_slot";
     let mut ram = Ram(vec![0; 0x1_0000]);
     ram.0[LOAD as usize..LOAD as usize + l.image.len()].copy_from_slice(&l.image);
     ram.0[PENDING as usize..PENDING as usize + PENDING_LEN].copy_from_slice(&e.pending);
+    for (at, v) in [
+        (PROJECT_PTR, PROJECT),
+        (PROJECT + 0x10, DATA),
+        (DATA + 8, STAMP),
+    ] {
+        ram.write32(at, v).unwrap();
+    }
     for (at, v) in &e.words {
         ram.write32(*at, *v).unwrap();
     }
@@ -133,22 +146,17 @@ fn run(routine: &str, e: &Entry) -> Done {
         "{routine}: the tail gets the entry's stack pointer"
     );
     for r in 0..8 {
-        if setter && r == 1 {
-            continue;
-        }
         assert_eq!(cpu.d[r], start.0[r], "{routine}: d{r} is kept");
     }
     for r in 0..7 {
         assert_eq!(cpu.a[r], start.1[r], "{routine}: a{r} is kept");
     }
-    if !setter {
-        assert_eq!(
-            cpu.sr & 0xff,
-            CCR,
-            "{routine}: the condition codes are kept"
-        );
-        assert_eq!(cpu.sr & 0xff00, SUPERVISOR, "{routine}: the mode is kept");
-    }
+    assert_eq!(
+        cpu.sr & 0xff,
+        CCR,
+        "{routine}: the condition codes are kept"
+    );
+    assert_eq!(cpu.sr & 0xff00, SUPERVISOR, "{routine}: the mode is kept");
     // the hook saves its registers below the entry's stack pointer: the words above it are not touched
     assert_eq!(
         &ram.0[STACK as usize..STACK as usize + 0x100],
@@ -158,10 +166,6 @@ fn run(routine: &str, e: &Entry) -> Done {
     let mut pending = [0u8; PENDING_LEN];
     pending.copy_from_slice(&ram.0[PENDING as usize..PENDING as usize + PENDING_LEN]);
     Done { pending }
-}
-
-fn long(p: &[u8; PENDING_LEN], at: usize) -> u32 {
-    u32::from_be_bytes(p[at..at + 4].try_into().unwrap())
 }
 
 /// The record with the bits `slots` set in the bitmap at `base` (16 bytes: byte slot/8, bit slot%8).
@@ -180,15 +184,37 @@ macro_rules! needs_toolchain {
     };
 }
 
+/// The record with a slot, its flag and the live stamp at those offsets.
+fn with_save(slot_at: usize, flag_at: usize, stamp_at: usize, slot: u32) -> [u8; PENDING_LEN] {
+    let mut p = [0u8; PENDING_LEN];
+    p[slot_at..slot_at + 4].copy_from_slice(&slot.to_be_bytes());
+    p[flag_at..flag_at + 4].copy_from_slice(&1u32.to_be_bytes());
+    p[stamp_at..stamp_at + 4].copy_from_slice(&STAMP.to_be_bytes());
+    p
+}
+
+/// The entry of a save records a slot 0 to 127 (at 8(sp)) with the live stamp; the mirror's own save (0x80) is none.
+#[test]
+fn the_start_of_a_save_is_recorded_for_a_slot_0_to_127() {
+    needs_toolchain!();
+    for slot in [0u32, 7, 127, 128, 0xffff_ffff] {
+        let done = run("project_hook_start", &Entry::new().word(STACK + 8, slot));
+        let want = if slot <= 127 {
+            with_save(56, 60, 64, slot)
+        } else {
+            [0; PENDING_LEN]
+        };
+        assert_eq!(done.pending, want, "slot {slot:#x}");
+    }
+}
+
 /// The setter records the slot it is given, whatever it is (-1 is "no project"), and the call that sets the current slot again too.
 #[test]
 fn the_slot_setter_records_the_slot_it_is_given() {
     needs_toolchain!();
     for slot in [0u32, 3, 127, 128, 0xffff_ffff] {
         let done = run("project_hook_slot", &Entry::new().word(STACK + 4, slot));
-        assert_eq!(long(&done.pending, 0), slot, "slot {slot:#x}");
-        assert_eq!(long(&done.pending, 4), 1, "its flag, slot {slot:#x}");
-        assert!(done.pending[8..].iter().all(|b| *b == 0), "nothing else");
+        assert_eq!(done.pending, with_save(0, 4, 48, slot), "slot {slot:#x}");
     }
 }
 
@@ -207,11 +233,11 @@ fn a_save_is_recorded_for_a_successful_write_of_a_slot_0_to_127() {
         (1, 0xffff_ffff, false),
     ] {
         let done = run("project_hook_save", &Entry::new().d(0, d0).d(3, d3));
-        let mut want = [0u8; PENDING_LEN];
-        if recorded {
-            want[8..12].copy_from_slice(&d3.to_be_bytes());
-            want[15] = 1;
-        }
+        let want = if recorded {
+            with_save(8, 12, 52, d3)
+        } else {
+            [0; PENDING_LEN]
+        };
         assert_eq!(done.pending, want, "d0 {d0:#x}, d3 {d3}");
     }
 }

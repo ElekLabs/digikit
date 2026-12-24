@@ -192,7 +192,10 @@ impl Knobs {
             let dropped = self.values.arrive(&mut win, &mut kits, k, identity);
             // nothing can be kept when no project is current: the values are the defaults of the next project
             if present {
-                for lost in dropped.into_iter().flatten() {
+                for lost in dropped {
+                    let Some(lost) = lost else {
+                        continue;
+                    };
                     self.not_kept(core, lost, &mut notices);
                 }
             }
