@@ -263,7 +263,7 @@ fn the_key_hook_halves_ask_the_firmware_between_them_and_not_inside() {
         track: 5,
         ..FakeFw::default()
     };
-    let mut slots = Slots::new();
+    let mut slots = ClickQueue::new();
     slots.bind_encoders(FIRST);
     slots.set(2, 0x4000);
     let view = [0u32; 64];
@@ -296,7 +296,7 @@ fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
     for (id, modes, base) in data {
         let mut core = FakeCore::new();
         core.device = id;
-        let mut s = Slots::new();
+        let mut s = ClickQueue::new();
         s.bind_device(&core);
         assert_eq!(s.first_encoder(), base, "device {id}");
 
@@ -340,7 +340,7 @@ fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
 fn a_device_without_a_profile_resolves_no_keys() {
     let mut core = FakeCore::new();
     core.device = 0xdead;
-    let mut s = Slots::new();
+    let mut s = ClickQueue::new();
     s.bind_device(&core);
     assert!(!HeldKeys::new(&core, |_| true).holds_mode());
     assert_eq!(s.first_encoder(), 0);
@@ -353,7 +353,7 @@ fn a_turn_on_another_view_neither_opens_a_picker_nor_cancels_a_press_on_the_src_
     let mut t = std::vec![0; 96];
     t[dkrt_svc_rows::rows_info::w::P_DYN0] = 200;
     core.set_rows_info(t);
-    let mut s = Slots::new();
+    let mut s = ClickQueue::new();
     s.bind_encoders(FIRST);
     s.set(2, 0x4000);
     let src = [0u32; 64];

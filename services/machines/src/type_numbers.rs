@@ -17,6 +17,8 @@
 //! 3. else drop the lowest-index entry whose hash is not among this boot's machines (logged), take its number, record the entry (rule 0);
 //!
 //! The keys of one boot are unique: the boot planner refuses a key that two modules provide or one module provides twice (`E_PLAN_KEY`), so the assignment has no rule for a repeat.
+pub mod carry;
+pub(crate) mod type_tables;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::service::SettleCtx;

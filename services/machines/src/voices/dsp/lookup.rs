@@ -1,5 +1,5 @@
 //! The voice rows of the DSP's registry: its table, the counts, and the row of a machine type or module.
-use crate::voices::rows::{vrows, VoiceRows};
+use crate::voices::voice_rows::{vrows, VoiceRows};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
 use dkrt_abi::mem::iw;

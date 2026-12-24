@@ -11,7 +11,7 @@ use dkrt_abi::service::TableFault;
 use dkrt_sdk::fault::{DIAG_WORDS, SITE_FX_MASTER, SITE_VOICE};
 use dkrt_sdk::logk;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::voices::rows::{self, vrows};
+use dkrt_svc_machines::voices::voice_rows::{self, vrows};
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
@@ -31,7 +31,7 @@ fn records(recs: &[usize]) -> RecordMask {
 /// A core, the service's statics at the start (rows and guard memory), and voice row 1 owned by module record `REC` with machine type 17.
 fn core() -> (MutexGuard<'static, ()>, FakeCore) {
     let lock = locked();
-    rows::reset();
+    voice_rows::reset();
     let mut core = FakeCore::new();
     core.device = dkrt_abi::profiles::DT2.id;
     core.set_dyndsp(0x10000, 2, 4);
@@ -94,9 +94,9 @@ fn a_new_fault_logs_once_with_the_type_and_a_second_equal_block_logs_nothing() {
             [17, 2 | 5 << 8, 0xa, 0xb, 0xc]
         )
     );
-    assert_eq!(dkrt_svc_machines::voices::guard::faults(17), 5);
-    assert_eq!(dkrt_svc_machines::voices::guard::faults(18), 0);
-    assert!(!dkrt_svc_machines::voices::guard::disabled(17));
+    assert_eq!(dkrt_svc_machines::voices::voice_faults::faults(17), 5);
+    assert_eq!(dkrt_svc_machines::voices::voice_faults::faults(18), 0);
+    assert!(!dkrt_svc_machines::voices::voice_faults::disabled(17));
 }
 
 #[test]
@@ -109,8 +109,8 @@ fn a_type_the_guard_switches_off_logs_machine_disabled_once_and_is_marked() {
         l[1],
         (logk::MACHINE_DISABLED, logk::F_ERROR, [17, 1, 8, 0, 0])
     );
-    assert!(dkrt_svc_machines::voices::guard::disabled(17));
-    assert!(!dkrt_svc_machines::voices::guard::disabled(16));
+    assert!(dkrt_svc_machines::voices::voice_faults::disabled(17));
+    assert!(!dkrt_svc_machines::voices::voice_faults::disabled(16));
     diag(&core, &words(8, 1, 1, 17, 17));
     assert_eq!(logs(&core).len(), 2, "nothing new");
     // the DSP restarted: a count that changed is an event, to 0 too (as the runtime's own guard logging was)
@@ -125,8 +125,8 @@ fn a_type_past_the_counted_range_logs_but_is_counted_for_no_type() {
     let (_g, core) = core();
     diag(&core, &words(1, 0, 1, 40, 40));
     assert_eq!(logs(&core).len(), 2);
-    assert_eq!(dkrt_svc_machines::voices::guard::faults(40), 0);
-    assert!(!dkrt_svc_machines::voices::guard::disabled(40));
+    assert_eq!(dkrt_svc_machines::voices::voice_faults::faults(40), 0);
+    assert!(!dkrt_svc_machines::voices::voice_faults::disabled(40));
 }
 
 #[test]
@@ -318,10 +318,10 @@ fn the_section_check_adds_the_state_blocks_of_the_voices_rounded_to_eight_and_co
 fn a_reset_of_the_service_clears_the_rows_and_the_guard_memory() {
     let (_g, core) = core();
     diag(&core, &words(3, 1, 1, 17, 17));
-    assert!(dkrt_svc_machines::voices::guard::disabled(17));
-    rows::reset();
-    assert!(!dkrt_svc_machines::voices::guard::disabled(17));
-    assert_eq!(dkrt_svc_machines::voices::guard::faults(17), 0);
+    assert!(dkrt_svc_machines::voices::voice_faults::disabled(17));
+    voice_rows::reset();
+    assert!(!dkrt_svc_machines::voices::voice_faults::disabled(17));
+    assert_eq!(dkrt_svc_machines::voices::voice_faults::faults(17), 0);
     // the guard has seen nothing again: the same block logs again
     let before = logs(&core).len();
     diag(&core, &words(3, 1, 1, 17, 17));
@@ -334,7 +334,7 @@ fn a_reset_of_the_service_clears_the_rows_and_the_guard_memory() {
 #[test]
 fn without_the_table_of_the_dsp_the_service_has_no_voice_rows_and_the_table_still_checks() {
     let lock = locked();
-    rows::reset();
+    voice_rows::reset();
     let core = FakeCore::new();
     unsafe {
         assert!(dkrt_svc_machines::voices::dsp::dyndsp(&core).is_null());

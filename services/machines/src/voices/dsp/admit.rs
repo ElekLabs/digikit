@@ -1,6 +1,6 @@
 //! `DspPart::admit`: a real load always wins a voice row.
 use super::*;
-use crate::voices::rows::vrows;
+use crate::voices::voice_rows::vrows;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
 use dkrt_abi::link::{Owner, Sequence};
@@ -19,7 +19,7 @@ pub(crate) unsafe fn make_room<C: CoreApi>(core: &C, job: &Job, gave: &mut dyn F
         let mut i = 0;
         while i < job.nvoice as usize {
             let e = job.voices.add(job.vstride as usize * i);
-            if crate::type_numbers::assign::resolve(core, rd32(e.add(VOICE_TYPE as usize))) == t {
+            if crate::type_numbers::resolve(core, rd32(e.add(VOICE_TYPE as usize))) == t {
                 return true;
             }
             i += 1;
@@ -30,7 +30,7 @@ pub(crate) unsafe fn make_room<C: CoreApi>(core: &C, job: &Job, gave: &mut dyn F
     let mut i = 0;
     while i < job.nvoice as usize {
         let e = job.voices.add(job.vstride as usize * i);
-        let t = crate::type_numbers::assign::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
+        let t = crate::type_numbers::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
         let mut have = false;
         let mut k = 0;
         while k < MAX_ROWS {

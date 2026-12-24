@@ -10,13 +10,13 @@ struct Entry {
 }
 
 /// The ranges of the machines of the loaded modules, by machine key (a later commit of the same key replaces its entry; `MAX_MACH` machines at most).
-pub struct Declared {
+pub struct VoiceRanges {
     entries: [Option<Entry>; MAX_MACH],
 }
 
-impl Declared {
+impl VoiceRanges {
     pub const fn new() -> Self {
-        Declared {
+        VoiceRanges {
             entries: [None; MAX_MACH],
         }
     }
@@ -42,9 +42,9 @@ impl Declared {
     }
 }
 
-impl Default for Declared {
+impl Default for VoiceRanges {
     fn default() -> Self {
-        Declared::new()
+        VoiceRanges::new()
     }
 }
 

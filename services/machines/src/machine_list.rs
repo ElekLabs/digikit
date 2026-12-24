@@ -4,6 +4,8 @@
 //! position above the length is the end; position `0xffff_ffff` is a gap row, a number nobody selected, which the list does not show), and a reserved row with no name (no module
 //! has filled it) left out. The service's hook builds that order from the rows when the getter is called, so the list state of the service is nothing: no buffer, no rank pairs, no
 //! patched operand. `order` is pure; `list` reads the rows and the stock order through the core's memory; `vector` fills the vector the getter returns.
+pub mod image_table;
+pub mod selection_view;
 use dkrt_abi::mem::FwMem;
 
 /// The most machine types the list holds: the registry's rows and the stock types (`[limits.max] machine_types` of sdk/sdk.toml).
@@ -36,7 +38,7 @@ pub fn order(stock: &[u32], positions: &[u32], first: u32, list: &mut [u32]) -> 
 /// `rows`, `row_size` bytes each, the position at byte `o_pos`, the name pointer at byte `o_name`) and the reserved types (`dyn0`, `dyn_n`), whose rows are in the list only once a
 /// module has given them a name.
 #[derive(Clone, Copy)]
-pub struct Registry {
+pub struct MachineList {
     stock: u32,
     first: u32,
     count: u32,
@@ -48,24 +50,24 @@ pub struct Registry {
     o_name: u32,
 }
 
-impl Registry {
+impl MachineList {
     /// The words of the bound table `DKRT_MF_TAB`.
     ///
     /// # Safety
     /// `bind` has run.
-    pub unsafe fn bound() -> Registry {
-        let t = core::ptr::addr_of!(crate::machine_list::info::DKRT_MF_TAB) as *const u32;
+    pub unsafe fn bound() -> MachineList {
+        let t = core::ptr::addr_of!(crate::machine_list::image_table::DKRT_MF_TAB) as *const u32;
         let word = |i: usize| core::ptr::read_volatile(t.add(i));
-        Registry {
-            stock: word(crate::machine_list::info::w::LIST_STOCK),
-            first: word(crate::machine_list::info::w::FIRST),
-            count: word(crate::machine_list::info::w::COUNT),
-            rows: word(crate::machine_list::info::w::ROWS),
-            row_size: word(crate::machine_list::info::w::ROW_SIZE),
-            o_pos: word(crate::machine_list::info::w::O_POS),
-            dyn0: word(crate::machine_list::info::w::DYN0),
-            dyn_n: word(crate::machine_list::info::w::DYN_N),
-            o_name: word(crate::machine_list::info::w::O_NAME),
+        MachineList {
+            stock: word(crate::machine_list::image_table::w::LIST_STOCK),
+            first: word(crate::machine_list::image_table::w::FIRST),
+            count: word(crate::machine_list::image_table::w::COUNT),
+            rows: word(crate::machine_list::image_table::w::ROWS),
+            row_size: word(crate::machine_list::image_table::w::ROW_SIZE),
+            o_pos: word(crate::machine_list::image_table::w::O_POS),
+            dyn0: word(crate::machine_list::image_table::w::DYN0),
+            dyn_n: word(crate::machine_list::image_table::w::DYN_N),
+            o_name: word(crate::machine_list::image_table::w::O_NAME),
         }
     }
 

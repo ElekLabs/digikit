@@ -4,7 +4,7 @@ use super::Machines;
 use crate::module_records::parking::reads_missing;
 use crate::module_records::unload;
 use crate::registry::{mach_owner, MAX_MACH};
-use crate::type_numbers::assign;
+use crate::type_numbers;
 use crate::type_numbers::carry::{Carry, BYTES, VERSION};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::iw;
@@ -34,7 +34,7 @@ impl<C: CoreApi> State<C> for Machines {
                 }
             }
         }
-        Carry::encode(&assign::map_words(), held, out)
+        Carry::encode(&type_numbers::map_words(), held, out)
     }
 
     /// The map waits for the plan of numbers that follows the start; the rows that read MISSING are held again now, before any module is installed, so no load can take their

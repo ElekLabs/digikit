@@ -1,7 +1,7 @@
 //! What the DSP or the peer CPU plays.
-pub mod declared;
 pub mod dsp;
-pub mod guard;
 #[cfg(any(feature = "peer-audio", test))]
 pub(crate) mod peer_voices;
-pub mod rows;
+pub mod voice_faults;
+pub mod voice_ranges;
+pub mod voice_rows;

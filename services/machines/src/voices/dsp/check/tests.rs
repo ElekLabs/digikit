@@ -1,5 +1,5 @@
 use super::*;
-use crate::voices::rows::{reset, vrows};
+use crate::voices::voice_rows::{reset, vrows};
 use std::sync::{Mutex, MutexGuard};
 
 /// The tests set the voice rows, a static of the service: one at a time.

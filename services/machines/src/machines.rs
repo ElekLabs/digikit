@@ -1,21 +1,21 @@
 //! The owner object of the `machines` service. It holds the state that the old statics held: the collection of the builder calls (`Builder`), the click state of the machine
-//! page (`Slots`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The registry state, the sticky numbers, the voice
-//! rows and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `assign::DKRT_ASSIGN`, `rows::DKRT_VROWS`, `guard::DKRT_GUARD`), and the image table the
-//! assembler hooks read is `info::DKRT_MF_TAB`: README.md names the reader of each.
+//! page (`ClickQueue`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The registry state, the sticky numbers, the voice
+//! rows and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `type_numbers::DKRT_ASSIGN`, `voice_rows::DKRT_VROWS`, `voice_faults::DKRT_GUARD`), and the image table the
+//! assembler hooks read is `image_table::DKRT_MF_TAB`: README.md names the reader of each.
 //! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `machines/records_part.rs` and `machines/dsp_part.rs` hold the other two (`impl` blocks of the owner in its folder: the parts of the service import no owner).
 use crate::build::Builder;
-use crate::controls::slots::Slots;
-use crate::controls::steps::Steps;
-use crate::machine_list::{info, selection_view};
+use crate::controls::click_queue::ClickQueue;
+use crate::controls::knob_turns::KnobTurns;
+use crate::machine_list::{image_table, selection_view};
 use crate::module_records::apply::Applied;
 use crate::module_records::parking::Parking;
 use crate::module_records::unload;
 use crate::native_page::PageTable;
 use crate::registry;
-use crate::type_numbers::assign;
+use crate::type_numbers;
 use crate::type_numbers::carry::Carry;
-use crate::voices::declared::Declared;
 use crate::voices::dsp;
+use crate::voices::voice_ranges::VoiceRanges;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::WordSink;
@@ -41,13 +41,13 @@ pub struct Machines {
     /// The registry state only the owner reads: the parameter table, the owners of the page rows and the strings the firmware's rows point at.
     reg: RegState,
     builder: Builder,
-    clicks: Slots,
+    clicks: ClickQueue,
     /// The glyph each parameter code draws in its cell (`dkrt-svc-bitmap::glyph`): the knob method of the Sound class reads it.
     glyphs: Glyphs,
     /// The declared range of each parameter row: the turn of a module's row steps by it (`steps`).
-    steps: Steps,
+    steps: KnobTurns,
     /// The ranges the voice of each machine reads its words in (for the peer-CPU voice host).
-    declared: Declared,
+    declared: VoiceRanges,
     parking: Parking,
     applied: Applied,
     /// The sticky map the copy before a reload handed over, until the first plan of numbers takes it.
@@ -67,10 +67,10 @@ impl Machines {
             // SAFETY: all-zero bytes are the state of a registry with no row owned
             reg: unsafe { core::mem::zeroed() },
             builder: Builder::new(),
-            clicks: Slots::new(),
+            clicks: ClickQueue::new(),
             glyphs: Glyphs::new(),
-            steps: Steps::new(),
-            declared: Declared::new(),
+            steps: KnobTurns::new(),
+            declared: VoiceRanges::new(),
             parking: Parking::new(),
             applied: Applied::new(),
             carry: Carry::new(),
@@ -110,16 +110,16 @@ impl Machines {
     }
 
     /// `dk_machine_param_get` and `dk_machine_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
-    /// outside the owner (`paramapi::read`, `paramapi::write`).
+    /// outside the owner (`parameter_access::read`, `parameter_access::write`).
     ///
     /// # Safety
-    /// As `Slots::param_target`.
+    /// As `ClickQueue::param_target`.
     pub unsafe fn param_target<C: CoreApi>(
         &self,
         core: &C,
         track: u32,
         word: u32,
-    ) -> Result<crate::controls::paramapi::Target, i32> {
+    ) -> Result<crate::controls::parameter_access::Target, i32> {
         self.clicks.param_target(
             core,
             &self
@@ -154,7 +154,7 @@ impl Machines {
 
     /// The range, feel and bounds of the parameter rows, for a test that declares one without a commit (`apply` writes them in the service).
     #[cfg(any(test, feature = "test-support"))]
-    pub fn steps(&mut self) -> &mut Steps {
+    pub fn steps(&mut self) -> &mut KnobTurns {
         &mut self.steps
     }
 
@@ -239,18 +239,27 @@ impl Machines {
         core.log(
             dkrt_sdk::logk::PARAM_REFUSED,
             dkrt_sdk::logk::F_ERROR,
-            [1, crate::controls::paramapi::E_ARG as u32, 0, slot, raw],
+            [
+                1,
+                crate::controls::parameter_access::E_ARG as u32,
+                0,
+                slot,
+                raw,
+            ],
         );
-        crate::controls::paramapi::E_ARG
+        crate::controls::parameter_access::E_ARG
     }
 
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
-    pub fn clicks(&mut self) -> &mut Slots {
+    pub fn clicks(&mut self) -> &mut ClickQueue {
         &mut self.clicks
     }
 
     /// The click that waits for the UI pass, taken (the owner half of the file's tick; the file runs it outside, `Click::run`). Detach has dropped a click of an unloaded module.
-    pub fn take_click<C: CoreApi>(&mut self, core: &C) -> Option<crate::controls::slots::Click> {
+    pub fn take_click<C: CoreApi>(
+        &mut self,
+        core: &C,
+    ) -> Option<crate::controls::click_queue::Click> {
         // SAFETY: reads the core's parameter rows
         unsafe {
             self.clicks.take_click(
@@ -343,13 +352,13 @@ impl<C: CoreApi> Provider<C> for Machines {
     /// value (the detector and the held flow are not zero). The file's `init` (bind the registry words into `DKRT_MF_TAB`, the hooks read it; `E_NO_REGISTRY` when the image has no usable `core/rows`) is this function. This is a fill and a few words, and no copy of the 5 KiB collection through the stack.
     fn start_in(core: &C, slot: &mut MaybeUninit<Machines>) -> Result<(), Status> {
         // SAFETY: as in `start_in`
-        status(unsafe { info::bind(core) })?;
+        status(unsafe { image_table::bind(core) })?;
         // the table of the machines' parameter rows: its handle is issued only now, and the table is the owner of who leases each row
         let params = RowTable::open(core, PARAM_TABLE)?;
         let types = RowTable::open(core, TYPE_TABLE)?;
         // the image gives a stock order of the list and a registry that fits it (the getter's hook builds the list from the rows when it is called)
         #[cfg(not(feature = "peer-audio"))]
-        if !unsafe { crate::machine_list::list::Registry::bound() }.usable() {
+        if !unsafe { crate::machine_list::MachineList::bound() }.usable() {
             return Err(E_NO_REGISTRY);
         }
         #[cfg(feature = "peer-audio")]
@@ -362,9 +371,9 @@ impl<C: CoreApi> Provider<C> for Machines {
         unsafe {
             at.write_bytes(0, 1);
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
-            core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
+            core::ptr::addr_of_mut!((*at).clicks).write(ClickQueue::new());
             core::ptr::addr_of_mut!((*at).glyphs).write(Glyphs::new());
-            core::ptr::addr_of_mut!((*at).declared).write(Declared::new());
+            core::ptr::addr_of_mut!((*at).declared).write(VoiceRanges::new());
             (*at).reg.params = params;
             (*at).reg.types = types;
             (*at).reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
@@ -447,7 +456,7 @@ impl<C: CoreApi> Provider<C> for Machines {
         // a new plan of the numbers: the parking state of the earlier one is not carried over
         self.parking.plan_changed();
         // SAFETY: `s` is the loader's plan of the numbers
-        unsafe { assign::plan(core, s, self.carry.take()) }
+        unsafe { type_numbers::plan(core, s, self.carry.take()) }
     }
 
     fn reload_done(&mut self, core: &C) {
@@ -498,9 +507,9 @@ impl<C: CoreApi> Describe<C> for Machines {
         unsafe { dsp::table_check(used, out) }
     }
 
-    /// The five words of the MODULES reply for module record `who` - 1 (`modules::describe`); none for a module with no voice row, no machine type and no guard count.
+    /// The five words of the MODULES reply for module record `who` - 1 (`module_report::describe`); none for a module with no voice row, no machine type and no guard count.
     fn describe(core: &C, who: ConsumerId, out: &mut WordSink) {
-        crate::modules::describe(core, who.get(), out)
+        crate::module_report::describe(core, who.get(), out)
     }
 }
 

@@ -36,8 +36,8 @@ fn no_rows_leave_the_stock_order() {
 const STOCK_AT: u32 = 0x4700_0000;
 const ROWS: u32 = 0x4701_0000;
 
-fn registry() -> Registry {
-    Registry {
+fn registry() -> MachineList {
+    MachineList {
         stock: STOCK_AT,
         first: 5,
         count: 5,
@@ -107,12 +107,12 @@ fn a_vacated_reserved_row_has_the_empty_string_for_a_name_and_a_zero_name_is_lef
 #[test]
 fn a_registry_that_does_not_fit_or_no_stock_list_gives_an_empty_list() {
     let core = image([255; 5], [true; 5]);
-    let none = Registry {
+    let none = MachineList {
         stock: 0,
         ..registry()
     };
     assert_eq!(unsafe { none.list(&core, 0x4710_0000) }, 0);
-    let big = Registry {
+    let big = MachineList {
         first: 40,
         count: 30,
         ..registry()

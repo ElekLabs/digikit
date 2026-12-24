@@ -12,7 +12,7 @@
 //! that follows the release (`tick`), in the UI task, with the track number: `void fn(u32 track)`.
 //!
 //! Without any action or native page, the hooks return after their armed checks.
-use super::paramapi::{self, Ctx, Held};
+use super::parameter_access::{self, Ctx, Held};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::limits;
@@ -36,7 +36,7 @@ pub struct Pending {
     pub view: usize,
     pub code: u32,
 }
-/// A click taken from the queue (`Slots::take_click`): what the file runs outside the owner.
+/// A click taken from the queue (`ClickQueue::take_click`): what the file runs outside the owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Click {
     callback: u32,
@@ -72,7 +72,7 @@ const NO_CLICK: Pending = Pending {
 
 /// The state of the page's clicks, in the owner: the detector, the action and argument of each parameter row, the click that waits for the next pass and the flow that
 /// `param_get` and `param_set` may serve.
-pub struct Slots {
+pub struct ClickQueue {
     det: Detector,
     actions: [u32; limits::PARAM_ROWS],
     /// The `arg` of an action registered through `dk_machine_param_on_click` : such a callback is `void fn(void *arg, u32 track)`.
@@ -84,15 +84,15 @@ pub struct Slots {
     held: Held,
 }
 
-impl Default for Slots {
-    fn default() -> Slots {
-        Slots::new()
+impl Default for ClickQueue {
+    fn default() -> ClickQueue {
+        ClickQueue::new()
     }
 }
 
-impl Slots {
-    pub const fn new() -> Slots {
-        Slots {
+impl ClickQueue {
+    pub const fn new() -> ClickQueue {
+        ClickQueue {
             det: Detector::new(),
             actions: [0; limits::PARAM_ROWS],
             args: [(false, 0); limits::PARAM_ROWS],
@@ -175,7 +175,7 @@ impl Slots {
     }
 
     /// Second half: queue the action of parameter `code`, the code `view` maps the clicked encoder to, if it has one. `track` is the page's track (`view_track` of
-    /// [`Slots::track_ref`], asked of the firmware outside the owner).
+    /// [`ClickQueue::track_ref`], asked of the firmware outside the owner).
     pub unsafe fn queue_click<C: CoreApi>(
         &mut self,
         core: &C,
@@ -224,15 +224,15 @@ impl Slots {
         })
     }
 
-    /// `dk_machine_param_get` and `dk_machine_param_set`, owner half: what the call resolves to (`paramapi::target`); the firmware half (`paramapi::read`, `write`) runs outside the owner.
+    /// `dk_machine_param_get` and `dk_machine_param_set`, owner half: what the call resolves to (`parameter_access::target`); the firmware half (`parameter_access::read`, `write`) runs outside the owner.
     pub unsafe fn param_target<C: CoreApi>(
         &self,
         core: &C,
         owners: &[u8],
         track: u32,
         word: u32,
-    ) -> Result<paramapi::Target, i32> {
-        paramapi::target(
+    ) -> Result<parameter_access::Target, i32> {
+        parameter_access::target(
             self.held.ctx(),
             owners,
             crate::registry::param_first(core),

@@ -1,5 +1,5 @@
 //! What the MODULES reply reads, published as one table: the machines of each module record (`publish` writes it from the machine rows and from the voice rows its caller gives,
-//! `modules::module_info` and `describe` read it), its reset for the host tests (`rows::reset`), and the machine types the rows of a module record hold (`types_of`).
+//! `module_report::module_info` and `describe` read it), its reset for the host tests (`rows::reset`), and the machine types the rows of a module record hold (`types_of`).
 use crate::registry::{mach_owners, MAX_MACH};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_ROWS;

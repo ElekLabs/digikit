@@ -21,7 +21,7 @@ pub mod device;
 pub mod machine_list;
 pub mod machines;
 pub mod module_records;
-pub mod modules;
+pub mod module_report;
 pub mod native_page;
 mod published;
 pub mod registry;

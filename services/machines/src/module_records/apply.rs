@@ -2,10 +2,10 @@
 //! its native pages.
 
 use crate::build::ApplyArgs;
-use crate::controls::slots::Slots;
-use crate::controls::steps::Steps;
+use crate::controls::click_queue::ClickQueue;
+use crate::controls::knob_turns::KnobTurns;
 use crate::module_records::parking::Parking;
-use crate::module_records::validate::PARAM_ROLE_AT;
+use crate::module_records::record_rules::PARAM_ROLE_AT;
 use crate::native_page::record;
 use crate::native_page::PageTable;
 use crate::registry::Glyphs;
@@ -85,9 +85,9 @@ impl Applied {
         args: Option<&ApplyArgs>,
         s: &mut RegState,
         parking: &mut Parking,
-        slots: &mut Slots,
+        slots: &mut ClickQueue,
         glyphs: &mut Glyphs,
-        steps: &mut Steps,
+        steps: &mut KnobTurns,
     ) -> i32 {
         let (owner, base) = (consumer.id().get(), consumer.base());
         // a machine whose key has no run-time type number (none assigned, or one outside the range) is refused before any row is written, as `ck_rows` does at load: the rows are
@@ -96,7 +96,7 @@ impl Applied {
         for body in consumer.records(SERVICE_MACHINE, KIND_MACHINE) {
             let b = body.as_ptr();
             if refused == OK {
-                let t = crate::type_numbers::assign::resolve(core, rd32(b));
+                let t = crate::type_numbers::resolve(core, rd32(b));
                 refused = capacity::machine_type(
                     t,
                     iw(inf, w::M_DYN0),
@@ -265,7 +265,7 @@ impl Applied {
             // the page belongs to its machine from this store on
             row.set_at(
                 iw(inf, w::PGO_MACH) as usize,
-                &crate::type_numbers::assign::resolve(core, rd32(b)).to_be_bytes(),
+                &crate::type_numbers::resolve(core, rd32(b)).to_be_bytes(),
             );
             if let Err(e) = s.pages.add_at(
                 core,
@@ -281,7 +281,7 @@ impl Applied {
         let knobs = iw(inf, w::KNOBS) as usize;
         for body in consumer.records(SERVICE_MACHINE, KIND_MACHINE) {
             let b = body.as_ptr();
-            let t = crate::type_numbers::assign::resolve(core, rd32(b));
+            let t = crate::type_numbers::resolve(core, rd32(b));
             let k = (t - iw(inf, w::M_DYN0)) as usize;
             // the machine's knob words: the code of its own parameter, or the stock code or value the record names
             let mut fields = [0u32; KNOBS];
@@ -327,7 +327,7 @@ impl Applied {
             if let Err(e) = s.types.add_at(core, t, owner, t, &row) {
                 return e;
             }
-            crate::voices::rows::vrows().publish(core, &s.types);
+            crate::voices::voice_rows::vrows().publish(core, &s.types);
             parking.row_filled(k);
         }
         // what the native pages need when the walker reaches them in file order

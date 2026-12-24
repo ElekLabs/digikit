@@ -10,7 +10,7 @@ use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
 use dkrt_svc_machines::device::machine_tracks;
-use dkrt_svc_machines::machine_list::info::{w, DKRT_MF_TAB};
+use dkrt_svc_machines::machine_list::image_table::{w, DKRT_MF_TAB};
 use dkrt_svc_machines::native_page::track_machine::TrackMachine;
 use dkrt_svc_machines::native_page::{
     draw_page, overlay_page, target, turn_page, Bitmap, CCanvas, Canvas, Clipped, Content, Draw,

@@ -1,5 +1,5 @@
 //! The voice types of the loaded run-time machines on the voice host (`VoiceHost`): one installation per module with a peer voice, installed
-//! for the machine type the firmware's tables give that machine (its sticky assignment, `assign.rs`) when the module loads, retired when it
+//! for the machine type the firmware's tables give that machine (its sticky assignment, `type_numbers.rs`) when the module loads, retired when it
 //! unloads. The host reads the type of each track from the stock frame in every block and plays the voice installed for it, as the DSP host
 //! reads the voice rows (`dsp/`): the service selects no track and binds nothing. The host owns the placed code and the transport; the table
 //! owns the installation of each module and the payload until the host has taken it.
@@ -20,11 +20,11 @@ use payloads::Payloads;
 /// The installations at once: one for each run-time machine type of a device (the types its rows reserve).
 const INSTALLATIONS: usize = 8;
 
-/// The machine type that machine `key` of the module being loaded has: the number the sticky assignment gave it (`assign.rs`), the one the machine's rows and the
+/// The machine type that machine `key` of the module being loaded has: the number the sticky assignment gave it (`type_numbers.rs`), the one the machine's rows and the
 /// kit carry. `E_NOMEM` when no run-time machine type was free for it.
 pub(crate) fn machine_type<C: CoreApi>(core: &C, key: u32) -> Result<u32, Status> {
     // SAFETY: the assignment is this crate's table, filled at `settle`
-    match unsafe { crate::type_numbers::assign::resolve(core, key) } {
+    match unsafe { crate::type_numbers::resolve(core, key) } {
         0 => Err(E_NOMEM),
         ty => Ok(ty),
     }

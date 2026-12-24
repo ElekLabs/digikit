@@ -101,7 +101,7 @@ impl Parking {
             core.log(
                 dkrt_sdk::logk::MACHINE_TYPE_EVICTED,
                 dkrt_sdk::logk::F_ERROR,
-                [crate::type_numbers::assign::hash_of(t), t, why, 0, 0],
+                [crate::type_numbers::hash_of(t), t, why, 0, 0],
             );
         }
     }
@@ -141,7 +141,7 @@ impl Parking {
         let mut failed = false;
         let mut i = 0;
         while i < dkrt_sdk::sel::MAP_N {
-            let t = crate::type_numbers::assign::number_at(i);
+            let t = crate::type_numbers::number_at(i);
             i += 1;
             let d0 = iw(inf, w::M_DYN0);
             if t < d0 || (t - d0) as usize >= MAX_MACH {

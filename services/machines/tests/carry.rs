@@ -5,8 +5,8 @@ use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::type_numbers::assign::{map_used, resolve, SETTING};
 use dkrt_svc_machines::type_numbers::carry::BYTES;
+use dkrt_svc_machines::type_numbers::{map_used, resolve, SETTING};
 use dkrt_svc_rows::rows_info::w as r;
 use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, SettleBacking};
 

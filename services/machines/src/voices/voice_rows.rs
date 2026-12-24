@@ -67,6 +67,6 @@ pub fn bytes() -> &'static [u8] {
 pub fn reset() {
     unsafe { core::ptr::write_bytes(addr_of_mut!(DKRT_VROWS), 0, 1) }
     crate::published::reset();
-    crate::voices::guard::reset();
+    crate::voices::voice_faults::reset();
     crate::controls::key_capture::reset();
 }

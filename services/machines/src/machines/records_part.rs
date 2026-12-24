@@ -16,7 +16,7 @@ use dkrt_sdk::*;
 
 impl<C: CoreApi> Records<C> for Machines {
     fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
-        crate::module_records::validate::records(kind, bodies, report)
+        crate::module_records::record_rules::records(kind, bodies, report)
     }
 
     fn scratch_bytes(&self, _core: &C, keys: &KeysCopy) -> usize {

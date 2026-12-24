@@ -21,8 +21,8 @@ pub fn module_info<C: CoreApi>(core: &C, owner: u8) -> ModuleMachines {
     let mut off = false;
     let mut j = 0;
     while j < nt {
-        faults = faults.wrapping_add(crate::voices::guard::faults(types[j] as u32));
-        off |= crate::voices::guard::disabled(types[j] as u32);
+        faults = faults.wrapping_add(crate::voices::voice_faults::faults(types[j] as u32));
+        off |= crate::voices::voice_faults::disabled(types[j] as u32);
         j += 1;
     }
     ModuleMachines {

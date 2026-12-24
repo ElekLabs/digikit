@@ -1,5 +1,5 @@
 //! The load check of a `register` section: the seven steps of `Records::check` (counts, actions, native pages, device, records, owners, rows).
-use crate::module_records::validate::{body_len, is_param, Acc};
+use crate::module_records::record_rules::{body_len, is_param, Acc};
 use crate::native_page::{record, PageSet};
 use crate::registry::{mach_owner, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use dkrt_abi::core_api::CoreApi;
@@ -235,7 +235,7 @@ pub(crate) unsafe fn ck_records<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
             }
         } else {
             // the first word is a machine key; `assign` has the number for it (0: none, which is out of range below)
-            let t = crate::type_numbers::assign::resolve(core, rd32(b));
+            let t = crate::type_numbers::resolve(core, rd32(b));
             let clone = rd32(b.add(4));
             let own = rd32(b.add(12));
             if own == 1 && !has_pages {
@@ -298,10 +298,10 @@ pub(crate) unsafe fn ck_owners<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
         if kind != KIND_PAGE || bad != OK {
             return;
         }
-        let t = crate::type_numbers::assign::resolve(core, rd32(b));
+        let t = crate::type_numbers::resolve(core, rd32(b));
         let mut found = false;
         each(reg, |k, m| {
-            found |= k == KIND_MACHINE && crate::type_numbers::assign::resolve(core, rd32(m)) == t;
+            found |= k == KIND_MACHINE && crate::type_numbers::resolve(core, rd32(m)) == t;
         });
         if !found {
             bad = E_FORMAT;

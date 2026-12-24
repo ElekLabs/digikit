@@ -27,7 +27,7 @@
 //!   machine page starts it over (`clear_page`) and the page sets it again, so a page, track or machine that changes, or a module that goes, never leaves one behind. A row whose own
 //!   step is smaller than the scale steps by its own.
 //!
-//! This file owns the per-row storage: the declared range with its bound (a row that is given up keeps what it had: the next module that takes it sets it over), the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in; a row never set has no curve and is not stepped), the
+//! This file owns the per-row storage: the declared range with its bound (a row that is given up keeps what it had: the next module that takes it sets it over), the curve resolved once when the row is applied (`KnobTurns::set`, the one place device data plugs in; a row never set has no curve and is not stepped), the
 //! knob's motion state and the scale of the page on the screen.
 use dkcontrols::{KnobMotion, TurnCurve};
 use dkrt_sdk::limits;
@@ -61,7 +61,7 @@ pub struct FeelMissing {
 
 /// The declared range, the curve and the motion of each parameter row (raw), and the turn scale of the page on the screen: set when a module's rows are applied, read by the turn. A row
 /// without an owner is never asked (the owner's table says whose it is), so a row of a vacated owner is not cleared.
-pub struct Steps {
+pub struct KnobTurns {
     limits: [Limit; limits::PARAM_ROWS],
     curves: [Option<TurnCurve>; limits::PARAM_ROWS],
     motions: [KnobMotion; limits::PARAM_ROWS],
@@ -69,9 +69,9 @@ pub struct Steps {
     page_scales: [u16; ENCODERS],
 }
 
-impl Steps {
-    pub const fn new() -> Steps {
-        Steps {
+impl KnobTurns {
+    pub const fn new() -> KnobTurns {
+        KnobTurns {
             limits: [NO_LIMIT; limits::PARAM_ROWS],
             curves: [None; limits::PARAM_ROWS],
             motions: [KnobMotion::new(); limits::PARAM_ROWS],
@@ -202,9 +202,9 @@ impl Steps {
     }
 }
 
-impl Default for Steps {
-    fn default() -> Steps {
-        Steps::new()
+impl Default for KnobTurns {
+    fn default() -> KnobTurns {
+        KnobTurns::new()
     }
 }
 

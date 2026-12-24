@@ -4,10 +4,10 @@
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
 use dkrt_abi::fw::Fw;
+use dkrt_svc_machines::controls::click_queue::{Click, ClickQueue};
 use dkrt_svc_machines::controls::held_keys::HeldKeys;
-use dkrt_svc_machines::controls::paramapi;
+use dkrt_svc_machines::controls::parameter_access;
 use dkrt_svc_machines::controls::row_gate::RowGate;
-use dkrt_svc_machines::controls::slots::{Click, Slots};
 use dkrt_svc_rt::{ImportCore, Outside};
 
 /// The firmware's parameter page. Made from the [`Outside`] token that `Owner::step` gives its `act` phase and nothing else gives, so no code inside the owner can hold one: a
@@ -144,7 +144,7 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
             enc.map(|enc| {
                 (
                     fw.param_code(view as usize, enc),
-                    fw.view_track(Slots::track_ref(view)),
+                    fw.view_track(ClickQueue::track_ref(view)),
                 )
             })
         },
@@ -215,7 +215,7 @@ pub unsafe fn row_turn<F: Fw>(
             if !has {
                 return None;
             }
-            let track = fw.view_track(Slots::track_ref(view));
+            let track = fw.view_track(ClickQueue::track_ref(view));
             let gate = RowGate::of(&ImportCore, &fw, track);
             if gate == RowGate::Stock {
                 return None;
@@ -276,11 +276,11 @@ pub unsafe fn row_turn<F: Fw>(
 }
 
 /// The machine list getter (`cf.machine.hook.list.getter`, `mf_list_getter`): the firmware's getter returns a `std::vector<int>` through the pointer it was given (the hidden result of
-/// the C++ call), which the caller frees with the firmware's operator delete. The hook builds the list from the rows and the stock order (`list::Registry::vector`) in a buffer of the
+/// the C++ call), which the caller frees with the firmware's operator delete. The hook builds the list from the rows and the stock order (`MachineList::vector`) in a buffer of the
 /// firmware's allocator `cf.mem.fn.new`, and leaves the stock builder, its static vector, the sort and the copy unrun. It reads the registry words bound by `start` and needs no owner.
 #[no_mangle]
 pub unsafe extern "C" fn dks_list_getter(slot: u32) {
-    dkrt_svc_machines::machine_list::list::Registry::bound()
+    dkrt_svc_machines::machine_list::MachineList::bound()
         .vector(&ImportCore, slot, |bytes| native::alloc(bytes));
 }
 
@@ -305,7 +305,7 @@ pub unsafe extern "C" fn dk_machine_param_set(track: u32, word: u32, raw: i32) -
 pub unsafe extern "C" fn dk_machine_page_set_turn_scale(slot: u32, raw_per_step: u32) -> i32 {
     crate::DK_SVC_OWNER
         .with(|m| m.set_page_turn_scale(&ImportCore, slot, raw_per_step))
-        .unwrap_or(paramapi::E_STATE)
+        .unwrap_or(parameter_access::E_STATE)
 }
 
 /// `dk_machine_param_get` over any `Fw` made from the token: the owner resolves the target, the page is read outside it.
@@ -315,11 +315,11 @@ pub unsafe fn param_get<F: Fw>(make: impl FnOnce(&Outside) -> F, track: u32, wor
             (track, word),
             |m, (track, word)| m.param_target(&ImportCore, track, word),
             |t, out| match t {
-                Ok(t) => paramapi::read(&make(out), &t),
+                Ok(t) => parameter_access::read(&make(out), &t),
                 Err(e) => e,
             },
         )
-        .unwrap_or(paramapi::E_STATE)
+        .unwrap_or(parameter_access::E_STATE)
 }
 
 /// `dk_machine_param_set` over any `Fw` made from the token, as `param_get`: the stock setter fires hooks, which find the owner idle.
@@ -334,9 +334,9 @@ pub unsafe fn param_set<F: Fw>(
             (track, word),
             |m, (track, word)| m.param_target(&ImportCore, track, word),
             |t, out| match t {
-                Ok(t) => paramapi::write(&make(out), &t, raw),
+                Ok(t) => parameter_access::write(&make(out), &t, raw),
                 Err(e) => e,
             },
         )
-        .unwrap_or(paramapi::E_STATE)
+        .unwrap_or(parameter_access::E_STATE)
 }

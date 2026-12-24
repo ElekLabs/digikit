@@ -1,6 +1,6 @@
 //! The voice rows of the collected machines: their declared ranges and whether a module has one.
 use super::*;
-use crate::type_numbers::assign;
+use crate::type_numbers;
 use crate::voices::dsp;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::keys::KeysCopy;
@@ -66,7 +66,7 @@ pub(super) unsafe fn voices<C: CoreApi>(
     let mut voice = [false; MAX_M];
     let mut m = 0;
     while m < b.nm {
-        let t = assign::resolve(core, machine_key(keys, &b.machines[m]));
+        let t = type_numbers::resolve(core, machine_key(keys, &b.machines[m]));
         voice[m] = dsp::voice_row(core, rec, t).is_some();
         m += 1;
     }

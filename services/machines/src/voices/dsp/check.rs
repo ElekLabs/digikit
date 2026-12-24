@@ -1,6 +1,6 @@
 //! The checks of a DSP section and of the voice table against the module records.
 use super::*;
-use crate::voices::rows::vrows;
+use crate::voices::voice_rows::vrows;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
 use dkrt_abi::mem::{iw, rd32};
@@ -65,7 +65,7 @@ pub(crate) unsafe fn check_rows<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
         let e = sec
             .s
             .add(sec.voice_off as usize + sec.vstride as usize * i as usize);
-        let t = crate::type_numbers::assign::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
+        let t = crate::type_numbers::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
         let mut k = 0;
         while k < MAX_ROWS {
             if d.row_owner[k] as u32 == core.live_op() && d.row_owner[k] != 0 && d.row_type[k] == t
@@ -98,7 +98,7 @@ pub(crate) unsafe fn check_types<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
     while i < nvoice {
         let e = s.add(voice_off as usize + vstride as usize * i as usize);
         // the voice names its machine by key (or by a pinned number): `assign` has the type
-        let t = crate::type_numbers::assign::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
+        let t = crate::type_numbers::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
         let entry = rd32(e.add(VOICE_ENTRY as usize));
         if !crate::profile(core).is_some_and(|p| p.is_dyn_type(t))
             || entry >= image_size
@@ -120,7 +120,7 @@ pub(crate) unsafe fn check_types<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
         }
         let mut j = 0;
         while j < i {
-            if crate::type_numbers::assign::resolve(
+            if crate::type_numbers::resolve(
                 core,
                 rd32(
                     s.add(voice_off as usize + vstride as usize * j as usize + VOICE_TYPE as usize),

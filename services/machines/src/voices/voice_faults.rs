@@ -11,7 +11,7 @@ pub const GUARD_TYPES: usize = 32;
 
 /// What `diag` has seen: the fault and disabled counts of the last block, the faults counted per machine type since the boot and the types switched off (bit `t`).
 #[repr(C)]
-pub struct Guard {
+pub struct VoiceFaults {
     faults_seen: u32,
     disabled_seen: u32,
     faults: [u32; GUARD_TYPES],
@@ -19,7 +19,7 @@ pub struct Guard {
 }
 
 #[no_mangle]
-pub static mut DKRT_GUARD: Guard = Guard {
+pub static mut DKRT_GUARD: VoiceFaults = VoiceFaults {
     faults_seen: 0,
     disabled_seen: 0,
     faults: [0; GUARD_TYPES],
@@ -29,7 +29,7 @@ pub static mut DKRT_GUARD: Guard = Guard {
 /// Forget everything `diag` has seen (host tests, between two cores).
 pub fn reset() {
     unsafe {
-        *addr_of_mut!(DKRT_GUARD) = Guard {
+        *addr_of_mut!(DKRT_GUARD) = VoiceFaults {
             faults_seen: 0,
             disabled_seen: 0,
             faults: [0; GUARD_TYPES],

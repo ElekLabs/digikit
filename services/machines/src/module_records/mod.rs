@@ -2,6 +2,6 @@
 pub mod apply;
 pub mod check;
 pub mod parking;
+pub mod record_rules;
 pub mod records;
 pub mod unload;
-pub mod validate;

@@ -73,6 +73,6 @@ impl<C: CoreApi> DspPart<C> for Machines {
 
     fn diag(&mut self, core: &C, words: &[u32; DIAG_WORDS]) {
         // SAFETY: the guard's memory is this crate's table
-        unsafe { crate::voices::guard::diag(core, words) }
+        unsafe { crate::voices::voice_faults::diag(core, words) }
     }
 }
