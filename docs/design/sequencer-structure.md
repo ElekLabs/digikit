@@ -1,6 +1,6 @@
 # The `sequencer` service by concept (plan step 3h, first half)
 
-Status: proposed 2026-12-24, waits for Em. Nothing is built. Read from `services/sequencer` on main after #1220. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md), [firmware wiring](firmware-wiring.md). `samples` gets its own design.
+Status: agreed with Em, 2026-12-24. Nothing is built; it starts after 3d PR B and the Syntakt track limit. Read from `services/sequencer` on main after #1220. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md), [firmware wiring](firmware-wiring.md). `samples` gets its own design.
 
 ## 1. Today
 
