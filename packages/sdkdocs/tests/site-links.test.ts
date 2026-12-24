@@ -57,24 +57,24 @@ const file = (name: string) => {
 };
 
 describe('indexes', () => {
-  it('groups pages by folder in path order, each with its summary and a relative link', () => {
+  it('groups pages by folder, the design system first, each with its summary and a relative link', () => {
     const root = file('index.md');
     const at = (text: string) => root.indexOf(text);
+    expect(at('(dk/ui/index.md)')).toBeLessThan(at('(dk/page/index.md)'));
     expect(at('(dk/page/index.md)')).toBeLessThan(at('(dk/platform/index.md)'));
-    expect(at('(dk/platform/index.md)')).toBeLessThan(at('(dk/ui/index.md)'));
-    expect(root).toContain('**[menu.h](dk/ui/menu.md)**\n\n  menus');
+    expect(root).toContain('**[Menu](dk/ui/menu.md)**\n\n  Menus');
   });
 
   it('lists a folder index with links relative to the folder and back to the root', () => {
     const page = file('dk/ui/index.md');
-    expect(page).toContain('[SDK](../../index.md)');
-    expect(page).toContain('**[menu.h](menu.md)**\n\n  menus');
+    expect(page).toContain('[SDK](../../index.md) > Design system');
+    expect(page).toContain('**[Menu](menu.md)**\n\n  Menus');
   });
 });
 
 describe('page links', () => {
   it('starts a page with a breadcrumb', () => {
-    expect(file('dk/ui/menu.md')).toContain('[SDK](../../index.md) > [ui](index.md) > menu.h\n\n# `<dk/ui/menu.h>`');
+    expect(file('dk/ui/menu.md')).toContain('[SDK](../../index.md) > [Design system](index.md) > Menu\n\n# Menu');
   });
 
   it('links a backticked name and a dk_ word with a relative path and the heading slug', () => {
@@ -104,14 +104,14 @@ describe('page links', () => {
 
   it('renders @see as a See also list of links', () => {
     expect(file('dk/ui/menu.md')).toContain(
-      '**See also**\n\n- [dk_canvas_sub](../platform/canvas.md#dk_canvas_sub)\n- [dk_canvas](../platform/canvas.md#dk_canvas)',
+      '#### See also\n\n- [dk_canvas_sub](../platform/canvas.md#dk_canvas_sub)\n- [dk_canvas](../platform/canvas.md#dk_canvas)',
     );
   });
 });
 
 describe('llms files', () => {
   it('keeps llms.txt a list of pages and llms-full.txt without links that cannot resolve', () => {
-    expect(file('llms.txt')).toContain('- [dk/ui/menu.h](dk/ui/menu.md): menus');
+    expect(file('llms.txt')).toContain('- [dk/ui/menu.h](dk/ui/menu.md): Menus');
     expect(file('llms-full.txt')).not.toMatch(/\]\(/);
   });
 });

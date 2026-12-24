@@ -1,5 +1,4 @@
-import type { HeaderDoc } from './header-doc.ts';
-import { folderOf } from './page-folder.ts';
+import type { Folder } from './folder-tree.ts';
 import { pagePath } from './page-path.ts';
 
 /** What the site needs to place a page: the menu group, the order in it and what kind of page it is. */
@@ -19,22 +18,15 @@ export function areaTierOf(folder: string): { area: string; tier?: string } {
   return rest.length > 0 ? { area, tier: rest.join('/') } : { area };
 }
 
-/** A folder's place among all folders and a header's place among its folder's pages (1-based, in path order). */
-export function pageOrders(headers: readonly HeaderDoc[]): {
+/** A folder's place among all folders (`folderTree`) and a header's place among its folder's pages (1-based, in path order). */
+export function pageOrders(folders: readonly Folder[]): {
   folders: Map<string, number>;
   pages: Map<string, number>;
 } {
-  const folders = new Map<string, number>();
-  const pages = new Map<string, number>();
-  const perFolder = new Map<string, number>();
-  for (const h of [...headers].toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
-    const folder = folderOf(h);
-    if (!folders.has(folder)) folders.set(folder, folders.size + 1);
-    const n = (perFolder.get(folder) ?? 0) + 1;
-    perFolder.set(folder, n);
-    pages.set(pagePath(h), n);
-  }
-  return { folders, pages };
+  return {
+    folders: new Map(folders.map((f, i) => [f.path, i + 1])),
+    pages: new Map(folders.flatMap((f) => f.headers.map((h, i): [string, number] => [pagePath(h), i + 1]))),
+  };
 }
 
 /** The YAML block of a page. Every value is written as JSON, which is YAML. */

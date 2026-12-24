@@ -3,10 +3,11 @@ import { createSignal, For, Show } from 'solid-js';
 interface Hit {
   url: string;
   title: string;
+  header: string | undefined;
   excerpt: string;
 }
 interface PagefindResult {
-  data(): Promise<{ url: string; excerpt: string; meta: { title?: string } }>;
+  data(): Promise<{ url: string; excerpt: string; meta: { title?: string; header?: string } }>;
 }
 interface Pagefind {
   options(options: { baseUrl: string }): Promise<void>;
@@ -36,7 +37,14 @@ export default function DocsSearch(props: { base: string }) {
     try {
       const found = await (await load()).search(query);
       const top = await Promise.all(found.results.slice(0, 8).map((r) => r.data()));
-      setHits(top.map((d) => ({ url: d.url, title: d.meta.title ?? d.url, excerpt: plain(d.excerpt) })));
+      setHits(
+        top.map((d) => ({
+          url: d.url,
+          title: d.meta.title ?? d.url,
+          header: d.meta.header,
+          excerpt: plain(d.excerpt),
+        })),
+      );
       setState('ready');
     } catch {
       pagefind = undefined;
@@ -70,6 +78,9 @@ export default function DocsSearch(props: { base: string }) {
             {(hit) => (
               <li>
                 <a href={hit.url}>{hit.title}</a>
+                <Show when={hit.header}>
+                  <code>{hit.header}</code>
+                </Show>
                 <p>{hit.excerpt}</p>
               </li>
             )}

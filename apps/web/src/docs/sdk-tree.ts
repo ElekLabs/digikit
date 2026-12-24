@@ -39,10 +39,7 @@ const byGroup = (a: MenuGroup, b: MenuGroup) =>
       : b.order === undefined
         ? -1
         : a.order - b.order || byText(a.path, b.path);
-const pageOf = (e: Entry): MenuPage => ({
-  id: e.id,
-  title: e.data.kind === 'header' ? (e.data.header ?? e.data.title).split('/').pop()! : e.data.title,
-});
+const pageOf = (e: Entry): MenuPage => ({ id: e.id, title: e.data.title });
 
 /** The menu of the SDK pages from their front matter: areas, then tiers, then pages, each level in `order` (then by path). */
 export function sdkMenu(entries: readonly Entry[]): { overview?: MenuPage; areas: MenuGroup[] } {
@@ -54,11 +51,12 @@ export function sdkMenu(entries: readonly Entry[]): { overview?: MenuPage; areas
     const area = areas.get(e.data.area) ?? areas.set(e.data.area, group(e.data.area, e.data.area)).get(e.data.area)!;
     const tier = e.data.tier;
     const target = tier
-      ? (area.groups.find((t) => t.name === tier) ??
+      ? (area.groups.find((t) => t.path === `${area.path}/${tier}`) ??
         area.groups[area.groups.push(group(tier, `${area.path}/${tier}`)) - 1])
       : area;
     if (e.data.kind === 'index') {
       target.index = pageOf(e);
+      target.name = e.data.title;
       target.order = e.data.order;
     } else target.pages.push(pageOf(e));
   }

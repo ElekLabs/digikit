@@ -4,7 +4,19 @@ import path from 'node:path';
 import { createCanvas } from '@napi-rs/canvas';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Parser } from 'web-tree-sitter';
-import { createCParser, extractHeader, renderSite, storiesOfHeader, type StoryEntry } from '../src/index.ts';
+import {
+  createCParser,
+  extractHeader,
+  folderName,
+  folderTree,
+  formatSignature,
+  readableName,
+  renderSite,
+  sentenceCase,
+  storiesOfHeader,
+  type HeaderDoc,
+  type StoryEntry,
+} from '../src/index.ts';
 import { StoryImages } from '../src/story-images.ts';
 
 const story = (name: string, section: string, component: string, more: Partial<StoryEntry> = {}): StoryEntry => ({
@@ -27,7 +39,7 @@ const stories = [
   story('chooser-slots-start', 'scenarios', 'chooser'),
   story('sample-picker-slots-down', 'scenarios', 'other'),
 ];
-const names = (path: string) => storiesOfHeader(stories, path).examples.map((s) => s.name);
+const names = (header: string) => storiesOfHeader(stories, header).examples.map((s) => s.name);
 
 describe('the name rule', () => {
   it('gives a component header its component, showcase first, the contract story apart', () => {
@@ -89,8 +101,12 @@ describe('a header page', () => {
       return i;
     };
     const order = [
+      '# Title bar',
+      'The title bar.',
+      '#include <dk/ui/components/title_bar.h>',
       'title-bar-showcase.png',
       'it fills a box',
+      '## Examples',
       'title-bar-empty.png',
       '## Functions',
       '## Test picture',
@@ -119,6 +135,47 @@ describe('header links', () => {
 
 describe('the summary line', () => {
   it('is the first sentence without parentheticals, up to a colon', () => {
-    expect(bar().summary).toBe('the title bar');
+    expect(bar().summary).toBe('The title bar');
+  });
+});
+
+const titles = (headers: HeaderDoc[]) => folderTree(headers, (h) => h.path.includes('/widgets/')).map((f) => f.path);
+const bare = (file: string) => extractHeader(parser, file, `/* <${file}>: x. */\n#ifndef X\n#define X\n#endif\n`);
+
+describe('the order of the folders', () => {
+  it('puts the design system first, its folders with pictures first, and generated folders last', () => {
+    const headers = [
+      'dk/core/log.h',
+      'dk/dsp_link/gen/imports.h',
+      'dk/ui/metrics/a.h',
+      'dk/ui/widgets/b.h',
+      'dk/ui/ui.h',
+    ].map(bare);
+    expect(titles(headers)).toEqual([
+      'dk/ui',
+      'dk/ui/widgets',
+      'dk/ui/metrics',
+      'dk/core',
+      'dk/dsp_link',
+      'dk/dsp_link/gen',
+    ]);
+  });
+});
+
+describe('names and signatures', () => {
+  it('reads a header or folder name as words', () => {
+    expect(['title_bar', 'usb_bulk', 'ui'].map(readableName)).toEqual(['Title bar', 'USB bulk', 'UI']);
+    expect(folderName('dk/ui')).toBe('Design system');
+  });
+
+  it('gives a first word a capital and leaves an identifier', () => {
+    expect(['the box', 'dk_x draws', 'size() of'].map(sentenceCase)).toEqual(['The box', 'dk_x draws', 'size() of']);
+  });
+
+  it('puts each parameter of a long signature on its own line, and keeps a short one', () => {
+    expect(formatSignature('int f(int a, int b)')).toBe('int f(int a, int b)');
+    expect(formatSignature('void dk_a_long_function_name(void (*done)(int a, int b), const char *text)')).toBe(
+      'void dk_a_long_function_name(\n    void (*done)(int a, int b),\n    const char *text)',
+    );
   });
 });

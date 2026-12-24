@@ -1,17 +1,17 @@
 import type { ListItem, PhrasingContent, RootContent } from 'mdast';
+import type { Folder } from './folder-tree.ts';
 import { areaTierOf, frontMatter } from './front-matter.ts';
 import type { HeaderDoc } from './header-doc.ts';
 import { Linker, relativeLink } from './linker.ts';
 import { printMarkdown } from './markdown-text.ts';
-import { folderLabel, folderOf } from './page-folder.ts';
+import { folderName } from './readable-name.ts';
+import { titleOf } from './page-layout.ts';
 import { pagePath } from './page-path.ts';
 import type { StoryImages } from './story-images.ts';
 import type { SymbolIndex } from './symbol-index.ts';
 
 const text = (value: string): PhrasingContent => ({ type: 'text', value });
 const link = (url: string, label: string): PhrasingContent => ({ type: 'link', url, children: [text(label)] });
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const leaf = (path: string) => path.split('/').at(-1) ?? path;
 
 /** What an overview needs besides its pages: the links of the site and the story pictures. */
 export interface Overview {
@@ -19,17 +19,10 @@ export interface Overview {
   stories: StoryImages | undefined;
 }
 
-/** The headers grouped by folder: folders and pages in path order. */
-export function groupByFolder(headers: readonly HeaderDoc[]): Map<string, HeaderDoc[]> {
-  const sorted = [...headers].toSorted((a, b) => compare(a.path, b.path));
-  const folders = [...new Set(sorted.map(folderOf))].toSorted(compare);
-  return new Map(folders.map((f) => [f, sorted.filter((h) => folderOf(h) === f)]));
-}
-
 const paragraph = (children: PhrasingContent[]): RootContent => ({ type: 'paragraph', children });
 
 /** The first example picture of a header, linked from the page `from`; none without a story. */
-function picture(from: string, h: HeaderDoc, stories: StoryImages | undefined): RootContent[] {
+function thumbnail(from: string, h: HeaderDoc, stories: StoryImages | undefined): RootContent[] {
   const found = stories?.forHeader(h.path);
   const story = found?.examples[0] ?? found?.contract;
   const image = story && stories?.images(story)[0];
@@ -52,54 +45,61 @@ function card(picture: RootContent[], url: string, name: string, summary: Phrasi
 function pageCard(from: string, h: HeaderDoc, o: Overview): ListItem {
   const linker = new Linker(o.index, from);
   const summary = h.summary ? linker.inline(h.summary, []) : [];
-  return card(picture(from, h, o.stories), relativeLink(from, pagePath(h)), leaf(h.path), summary);
+  return card(thumbnail(from, h, o.stories), relativeLink(from, pagePath(h)), titleOf(h), summary);
 }
 
-function folderCard(from: string, folder: string, pages: readonly HeaderDoc[], o: Overview): ListItem {
-  const shown = pages.map((h) => picture(from, h, o.stories)).find((p) => p.length > 0) ?? [];
-  const count = `${pages.length} ${pages.length === 1 ? 'header' : 'headers'}`;
-  return card(shown, relativeLink(from, `${folder}/index.md`), leaf(folder), [text(count)]);
+function folderCard(from: string, folder: Folder, o: Overview): ListItem {
+  const shown = folder.all.map((h) => thumbnail(from, h, o.stories)).find((p) => p.length > 0) ?? [];
+  const count = `${folder.all.length} ${folder.all.length === 1 ? 'header' : 'headers'}`;
+  return card(shown, relativeLink(from, `${folder.path}/index.md`), folderName(folder.path), [text(count)]);
 }
 
 const heading = (depth: 1 | 2, children: PhrasingContent[]): RootContent => ({ type: 'heading', depth, children });
 const gallery = (items: ListItem[]): RootContent => ({ type: 'list', ordered: false, spread: true, children: items });
 
+/** The folder names from below `dk/` to `folder`, each a link to its index, for the breadcrumb of the page `from`. */
+export function folderTrail(from: string, folder: string): PhrasingContent[] {
+  const parts = folder.split('/');
+  const folders = parts.length < 2 ? [folder] : parts.slice(1).map((_, i) => parts.slice(0, i + 2).join('/'));
+  return folders.flatMap((f) => [text(' > '), link(relativeLink(from, `${f}/index.md`), folderName(f))]);
+}
+
 /** `index.md` at the root: a gallery of the pages per folder, each folder heading linking its folder index. */
-export function renderRootIndex(headers: readonly HeaderDoc[], title: string, summary: string, o: Overview): string {
+export function renderRootIndex(folders: readonly Folder[], title: string, summary: string, o: Overview): string {
   const nodes: RootContent[] = [
     heading(1, [text(title)]),
     { type: 'blockquote', children: [{ type: 'paragraph', children: [text(summary)] }] },
   ];
-  for (const [folder, pages] of groupByFolder(headers)) {
-    nodes.push(
-      heading(2, [link(relativeLink('index.md', `${folder}/index.md`), folderLabel(folder))]),
-      gallery(pages.map((h) => pageCard('index.md', h, o))),
-    );
+  for (const folder of folders) {
+    if (folder.headers.length === 0) continue;
+    const trail = folderTrail('index.md', folder.path).slice(1);
+    nodes.push(heading(2, trail), gallery(folder.headers.map((h) => pageCard('index.md', h, o))));
   }
   return `${frontMatter({ title, order: 0, kind: 'overview' })}${printMarkdown(nodes)}`;
 }
 
 /** `<folder>/index.md`: a breadcrumb back to the root, then a gallery of the folder's subfolders and pages. */
 export function renderFolderIndex(
-  folder: string,
-  groups: ReadonlyMap<string, readonly HeaderDoc[]>,
+  folder: Folder,
+  folders: readonly Folder[],
   order: number | undefined,
   o: Overview,
 ): string {
-  const from = `${folder}/index.md`;
-  const front = frontMatter({ title: folderLabel(folder), ...areaTierOf(folder), order: order ?? 1, kind: 'index' });
-  const subfolders = [...groups].filter(
-    ([f]) => f.startsWith(`${folder}/`) && !f.slice(folder.length + 1).includes('/'),
-  );
+  const from = `${folder.path}/index.md`;
+  const name = folderName(folder.path);
+  const front = frontMatter({ title: name, ...areaTierOf(folder.path), order: order ?? 1, kind: 'index' });
+  const below = `${folder.path}/`;
+  const subfolders = folders.filter((f) => f.path.startsWith(below) && !f.path.slice(below.length).includes('/'));
   return (
     front +
     printMarkdown([
-      { type: 'paragraph', children: [link(relativeLink(from, 'index.md'), 'SDK'), text(` > ${folderLabel(folder)}`)] },
-      heading(1, [text(folderLabel(folder))]),
-      gallery([
-        ...subfolders.map(([f, pages]) => folderCard(from, f, pages, o)),
-        ...(groups.get(folder) ?? []).map((h) => pageCard(from, h, o)),
+      paragraph([
+        link(relativeLink(from, 'index.md'), 'SDK'),
+        ...folderTrail(from, folder.path).slice(0, -2),
+        text(` > ${name}`),
       ]),
+      heading(1, [text(name)]),
+      gallery([...subfolders.map((f) => folderCard(from, f, o)), ...folder.headers.map((h) => pageCard(from, h, o))]),
     ])
   );
 }

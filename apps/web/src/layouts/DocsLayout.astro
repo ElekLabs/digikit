@@ -18,8 +18,10 @@ interface Props {
   headings?: MarkdownHeading[];
   /** The kind of the SDK page: an overview shows its lists as galleries. */
   kind?: 'index' | 'header' | 'overview';
+  /** The header of a header page (`dk/platform/canvas.h`): a search result shows it under the name. */
+  header?: string;
 }
-const { title, description, current, headings = [], kind } = Astro.props;
+const { title, description, current, headings = [], kind, header } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const sdk = sdkHref(base, 'index');
 const menu = sdkMenu(await getCollection('sdkDocs'));
@@ -56,7 +58,17 @@ const outline = headings.filter((h) => h.depth === 2 || h.depth === 3);
       </div>
     </aside>
     <main class="docs-body">
-      <article data-pagefind-body class:list={{ 'docs-gallery': kind === 'index' || kind === 'overview' }}>
+      <article
+        data-pagefind-body
+        data-pagefind-meta={header && `header:${header}`}
+        class:list={{ 'docs-gallery': kind === 'index' || kind === 'overview', 'docs-header': kind === 'header' }}
+      >
+        {/* the file name, so that a search for it finds this page first */}
+        {header && (
+          <span hidden data-pagefind-weight="10">
+            {header.split('/').pop()}
+          </span>
+        )}
         <slot />
       </article>
     </main>
@@ -74,3 +86,36 @@ const outline = headings.filter((h) => h.depth === 2 || h.depth === 3);
     )}
   </div>
 </Base>
+
+<script>
+  // A copy button beside the include line of a header page. Without a clipboard there is no button.
+  import { copyToClipboard } from '@digi/workbench-core/clipboard.ts';
+
+  const include = [...document.querySelectorAll<HTMLPreElement>('.docs-header pre')].find((p) =>
+    p.textContent?.startsWith('#include <'),
+  );
+  if (include && navigator.clipboard) {
+    const row = document.createElement('div');
+    row.className = 'docs-include';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn sm quiet';
+    button.textContent = 'Copy';
+    button.setAttribute('aria-live', 'polite');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    button.addEventListener('click', () => {
+      void copyToClipboard(include.textContent?.trim() ?? '')
+        .then(
+          () => 'Copied',
+          () => 'Copy failed',
+        )
+        .then((message) => {
+          button.textContent = message;
+          clearTimeout(timer);
+          timer = setTimeout(() => (button.textContent = 'Copy'), 1500);
+        });
+    });
+    include.replaceWith(row);
+    row.append(include, button);
+  }
+</script>

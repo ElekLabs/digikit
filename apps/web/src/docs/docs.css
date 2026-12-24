@@ -28,7 +28,8 @@
   margin: 0;
   padding: 0;
 }
-.docs-menu li > ul {
+.docs-menu li ul ul,
+.docs-menu details > ul {
   padding-left: 14px;
   border-left: 1px solid var(--line);
   margin-left: 4px;
@@ -48,6 +49,10 @@
 .docs-menu a[aria-current='page'] {
   color: var(--ink);
   background: var(--panel-2);
+  box-shadow: inset 2px 0 0 var(--action);
+}
+.docs-menu summary {
+  padding-block: 2px;
 }
 .docs-sections > li > a {
   font-weight: 600;
@@ -116,14 +121,29 @@
 .docs-body code {
   font-family: var(--font-mono);
   font-size: 0.9em;
+  /* `->` stays two characters */
+  font-variant-ligatures: none;
 }
+/* inline code moves to the next line whole; it breaks only when it is longer than a line */
 .docs-body :not(pre) > code {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   background: var(--panel-2);
-  padding: 1px 5px;
+  padding: 0 5px;
   border-radius: 4px;
+}
+.docs-body a > code {
+  text-decoration: underline;
+}
+.docs-body h3 code {
+  background: none;
+  padding: 0;
 }
 .docs-body pre {
   overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   padding: 12px 14px;
   margin: 0 0 12px;
   background: var(--panel-2);
@@ -164,10 +184,13 @@
 }
 
 /* the story screenshots are 1-bit pixel art at 4x: scale them without smoothing */
+/* 2x of the 128 x 64 screen (a whole number, so every pixel stays square), with an edge: the screen is black on a dark page */
 .docs-body img {
+  width: 256px;
   max-width: 100%;
   height: auto;
   image-rendering: pixelated;
+  border: 1px solid var(--line-2);
 }
 
 /* an overview: its lists are galleries of cards (picture, name, one line). The name's link covers the whole card. */
@@ -195,9 +218,7 @@
 /* 2x of the 128 x 64 screen: a whole number, so every pixel stays square */
 .docs-gallery li img {
   display: block;
-  width: 256px;
   margin: 0 auto 10px;
-  border: 1px solid var(--line-2);
 }
 .docs-gallery li strong a::after {
   content: '';
@@ -212,4 +233,63 @@
 .docs-gallery li p:not(:has(> strong)) a {
   position: relative;
   z-index: 1;
+}
+
+/* a header page: the include line, the captions, the examples in two columns, names over their text */
+.docs-include {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.docs-include pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.docs-header p:has(> img) {
+  margin-bottom: 4px;
+}
+.docs-header p:has(> img) + p {
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+.docs-header h1 + p {
+  color: var(--ink-2);
+  font-size: var(--t-md);
+}
+.docs-header h2#examples + ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 258px), 1fr));
+  gap: 0 var(--t-md);
+  padding: 0;
+  list-style: none;
+}
+.docs-header h4 {
+  margin: 16px 0 6px;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.docs-header h4 + ul {
+  padding: 0;
+  list-style: none;
+}
+.docs-header h4 + ul > li {
+  margin-bottom: 10px;
+}
+.docs-header h4 + ul > li > p {
+  margin: 0;
+}
+.docs-header h4 + ul > li > p + p {
+  padding-left: var(--t-md);
+}
+.docs-header h2#test-picture {
+  color: var(--ink-3);
+  font-size: var(--t-md);
+}
+.docs-hits code {
+  color: var(--ink-3);
+  font-size: var(--t-xs);
 }

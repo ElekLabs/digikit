@@ -8,6 +8,7 @@ import type { DocComment } from './doc-comment.ts';
 import { parseDocComment } from './doc-comment-parse.ts';
 import type { HeaderDoc } from './header-doc.ts';
 import type { MemberSymbol } from './member-symbol.ts';
+import { sentenceCase } from './readable-name.ts';
 import { noSkipped, type Skipped } from './skipped.ts';
 import type { StructSymbol } from './struct-symbol.ts';
 
@@ -218,7 +219,7 @@ function withoutParentheses(text: string): string {
 function summaryOf(description: string): string {
   const first = withoutParentheses(squash(description.split(/\n\s*\n/)[0] ?? ''));
   const sentence = /^(.*?\.)(?:\s|$)/.exec(first)?.[1] ?? first;
-  return (sentence.split(/[:;](?=\s)/)[0] ?? '').replace(/\.$/, '');
+  return sentenceCase((sentence.split(/[:;](?=\s)/)[0] ?? '').replace(/\.$/, ''));
 }
 
 /** The comments at the top of a file as one doc (the lead `<path>:` removed) and the summary of the one that names the header. */

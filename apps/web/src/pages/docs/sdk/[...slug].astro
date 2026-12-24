@@ -19,6 +19,7 @@ const { Content, headings } = await render(entry);
   current={entry.id}
   headings={headings}
   kind={entry.data.kind}
+  header={entry.data.header}
 >
   <Content />
 </DocsLayout>

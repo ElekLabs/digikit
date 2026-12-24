@@ -40,15 +40,15 @@ describe('resolveSdkLink', () => {
 
 describe('sdkMenu', () => {
   const e = (id: string, data: object) => ({ id, data: { title: id, order: 0, ...data } }) as never;
-  it('orders totally: by index order, then folders without an index by path', () => {
+  it('orders totally: by index order, then folders without an index by path; an index names its folder', () => {
     const menu = sdkMenu([
-      e('b/index', { kind: 'index', area: 'b', order: 5 }),
+      e('b/index', { kind: 'index', area: 'b', order: 5, title: 'Area b' }),
       e('z/x', { kind: 'header', area: 'z', order: 9 }),
       e('a/x', { kind: 'header', area: 'a', order: 8 }),
       e('b/t/y', { kind: 'header', area: 'b', tier: 't2', order: 7 }),
       e('b/t/x', { kind: 'header', area: 'b', tier: 't1', order: 6 }),
     ]);
-    expect(menu.areas.map((a) => a.name)).toEqual(['b', 'a', 'z']);
+    expect(menu.areas.map((a) => a.name)).toEqual(['Area b', 'a', 'z']);
     expect(menu.areas[0].groups.map((g) => g.name)).toEqual(['t1', 't2']);
   });
 });
