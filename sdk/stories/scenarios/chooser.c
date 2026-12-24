@@ -149,7 +149,7 @@ static void chooser_frame(const dk_canvas *c, int32_t level, const chooser_key *
                           const char *text)
 {
     ch_files_now = 1 + CH_FILES;
-    dk_chooser_screen_close(0, 0);
+    dk_chooser_screen_close(0, 0, 0);
     dk_chooser_screen_open((dk_ui *)&story_view, "SAMPLES");
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_SLOTS, &slots_rows, &slots_events);
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_BROWSER, &files_rows, &files_events);
@@ -210,7 +210,7 @@ static void chooser_browser_info(const dk_canvas *c)
 static void chooser_browser_late_select(const dk_canvas *c)
 {
     ch_files_now = 0;
-    dk_chooser_screen_close(0, 0);
+    dk_chooser_screen_close(0, 0, 0);
     dk_chooser_screen_open((dk_ui *)&story_view, "SAMPLES");
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_SLOTS, &slots_rows, &slots_events);
     dk_chooser_screen_set_level(DK_CHOOSER_LEVEL_BROWSER, &files_rows, &files_events);

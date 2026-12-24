@@ -29,8 +29,9 @@ static struct {
 static int refuse_open; /* the view pool has no room: the open is refused */
 /* The pool closes a view that a key press asked to close when the key is released: with `defer_close` the `then` of a close waits for `ps_gone`, as the real screen's does. */
 static int defer_close;
-static void (*pending_then)(void *);
-static void *pending_arg;
+static dk_chooser_screen_then *pending_then;
+static const void *pending_arg;
+static int32_t pending_result;
 
 void ps_reset(void)
 {
@@ -72,11 +73,11 @@ int32_t dk_chooser_screen_open(dk_ui *ui, const char *title)
     strncpy(F.title, title ? title : "", sizeof F.title - 1);
     return DK_OK;
 }
-void dk_chooser_screen_close(void (*then)(void *arg), void *arg)
+void dk_chooser_screen_close(dk_chooser_screen_then *then, const void *arg, int32_t result)
 {
     if (!F.open) {
         if (then)
-            then(arg);
+            then(arg, result);
         return;
     }
     F.open = 0;
@@ -84,8 +85,15 @@ void dk_chooser_screen_close(void (*then)(void *arg), void *arg)
     if (defer_close) {
         pending_then = then;
         pending_arg = arg;
+        pending_result = result;
     } else if (then)
-        then(arg);
+        then(arg, result);
+}
+void dk_chooser_screen_fini(void)
+{
+    pending_then = 0;
+    dk_chooser_screen_close(0, 0, 0);
+    pending_then = 0;
 }
 void ps_defer_close(int on)
 {
@@ -94,10 +102,10 @@ void ps_defer_close(int on)
 /* The view is gone: the `then` of the close runs. */
 void ps_gone(void)
 {
-    void (*then)(void *) = pending_then;
+    dk_chooser_screen_then *then = pending_then;
     pending_then = 0;
     if (then)
-        then(pending_arg);
+        then(pending_arg, pending_result);
 }
 int32_t dk_chooser_screen_is_open(void)
 {

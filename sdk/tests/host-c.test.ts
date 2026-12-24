@@ -58,6 +58,11 @@ it('makes the INFO lines of a pool slot and of a file, cut to the buffer', () =>
   runHostC('sdk/tests/sample/info_lines.c', `${dir}/sample_text.c`, `${dir}/text.c`, `${dir}/path.c`);
 }, 40_000);
 
+it('tells the module its result when the chooser view is gone, over a pool that closes late', () => {
+  const dir = 'runtime/apps/ui-components/src';
+  runHostC('sdk/tests/chooser/screen.c', 'sdk/src/chooser/chooser.c', 'sdk/src/chooser/screen.c', ...['row_sort', 'sample_text', 'text', 'path'].map((n) => `${dir}/${n}.c`));
+}, 40_000);
+
 it('reads and writes big-endian 32-bit fields', () => {
   runHostC('sdk/tests/core/bytes.c');
 }, 40_000);

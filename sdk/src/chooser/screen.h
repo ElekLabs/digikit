@@ -16,9 +16,14 @@ extern dk_chooser_view dk_chooser_screen_state;
 
 /* Opens the view (a second call gives the view that is open) with the title of the slot list, level SLOTS. DK_OK, or a negative DK_E_* code (no view: DK_E_NOMEM). */
 int32_t dk_chooser_screen_open(dk_ui *ui, const char *title);
-/* Closes the view. Repeatable. Calls no event of the flow. `then` (or 0) is called with `arg` once the view is gone, at once when none is open: the pool closes a view that a key press asked to close
-   when the key is released, so the view can outlive this call. The next `open` is safe before that. */
-void dk_chooser_screen_close(void (*then)(void *arg), void *arg);
+/** What a close tells once the view is gone: the `arg` and the `result` that the `dk_chooser_screen_close` call was given. */
+typedef void dk_chooser_screen_then(const void *arg, int32_t result);
+/** Closes the view. It is safe to repeat and calls no event of the flow. The pool closes a view that a key press asked to close only when the key is released, so the view can stay after this
+ *  call, and `open` is safe before it goes. `then` (or 0) is called one time, when the view is gone, or at once when no view is open. It is not lost: a later `close` calls an older `then` that still
+ *  waits before it does its own work. */
+void dk_chooser_screen_close(dk_chooser_screen_then *then, const void *arg, int32_t result);
+/** Closes the view for the end of the module. A `then` that still waits is cancelled and never called. */
+void dk_chooser_screen_fini(void);
 /* 1 while the view is open. */
 int32_t dk_chooser_screen_is_open(void);
 

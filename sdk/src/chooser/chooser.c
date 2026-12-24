@@ -56,40 +56,30 @@ static void stop_listing(void)
 static void close_all(void)
 {
     stop_listing();
-    dk_chooser_screen_close(0, 0);
+    dk_chooser_screen_close(0, 0, 0);
 }
 
 /* What the flow tells its module once the screen is gone: the result, or the text of an error. The pool closes a view that a key press asked to close when the key is released, so the module is told
    from the screen's `then`, with the page on top (the stock setter that `done` may call decides by the top view whether a held key makes a p-lock). */
-static const dk_chooser_desc *g_end_d;
-static int g_end_code;
-
-static void told_done(void *arg)
+static void told_done(const void *arg, int32_t result)
 {
-    const dk_chooser_desc *d = g_end_d;
-    (void)arg;
-    g_end_d = 0;
+    const dk_chooser_desc *d = (const dk_chooser_desc *)arg;
     if (d && d->done)
-        d->done(d->arg, g_end_code);
+        d->done(d->arg, result);
 }
 
 /* The file was loaded: the flow ends with `result` (the slot). */
 static void finish(int result)
 {
     stop_listing();
-    g_end_d = g_d;
-    g_end_code = result;
-    dk_chooser_screen_close(told_done, 0);
+    dk_chooser_screen_close(told_done, g_d, result);
 }
 
 /* An error closes the flow and shows its text in a message (the list title and the text); the message waits when a dialog is still closing. */
-static void told_error(void *arg)
+static void told_error(const void *arg, int32_t code)
 {
     char text[DK_UI_TOAST], num[12];
-    const dk_chooser_desc *d = g_end_d;
-    int code = g_end_code;
-    (void)arg;
-    g_end_d = 0;
+    const dk_chooser_desc *d = (const dk_chooser_desc *)arg;
     text[0] = 0;
     if (d && d->error_text)
         d->error_text(d->arg, code, text);
@@ -103,9 +93,7 @@ static void told_error(void *arg)
 static void fail(int code)
 {
     stop_listing();
-    g_end_d = g_d;
-    g_end_code = code;
-    dk_chooser_screen_close(told_error, 0);
+    dk_chooser_screen_close(told_error, g_d, code);
 }
 
 /* NO in the browser at the root: back to the slot list, on the slot it came from (the screen keeps that cursor). */
@@ -563,7 +551,7 @@ void dk_chooser_fini(void)
 {
     if (g_files)
         stop_listing();
-    dk_chooser_screen_close(0, 0);
+    dk_chooser_screen_fini();
     g_n = g_more = 0;
     g_state = ST_IDLE;
     seek_end();

@@ -4,11 +4,34 @@
 
 dk_chooser_view dk_chooser_screen_state;
 static dk_ui_view *g_view;
-/* The view the module closed and that is not gone yet. The pool closes a view that a key press asked to close when that key is released, so the view can outlive `close`: its `closed` call comes later,
-   after a new view may be open. Each view carries a number (its `arg`), so a late `closed` tells its view from the next one. */
-static uintptr_t g_open_id, g_last_id, g_gone_id;
-static void (*g_then)(void *arg);
-static void *g_then_arg;
+/* The pool closes a view that a key press asked to close when that key is released, so the view can outlive `close`: its `closed` call comes later, after a new view may be open. Each view carries a
+   number (its `arg`), so a late `closed` tells its view from the next one. */
+static uintptr_t g_open_id, g_last_id;
+
+/* The one owner of a close that waits for its view to go. It holds at most one `then`, which is run or cancelled, never overwritten. */
+static struct pending_close {
+    uintptr_t id; /* the view that must go; 0: nothing waits */
+    dk_chooser_screen_then *then;
+    const void *arg;
+    int32_t result;
+} g_pending;
+
+static void pending_cancel(void)
+{
+    g_pending.id = 0;
+    g_pending.then = 0;
+}
+
+/* Empties the owner first: `then` may open a view and close it again. */
+static void pending_run(void)
+{
+    dk_chooser_screen_then *then = g_pending.then;
+    const void *arg = g_pending.arg;
+    int32_t result = g_pending.result;
+    pending_cancel();
+    if (then)
+        then(arg, result);
+}
 
 static void draw(void *arg, const dk_canvas *c)
 {
@@ -22,21 +45,12 @@ static int32_t input(void *arg, const dk_input_event *e)
     return dk_chooser_view_input(&dk_chooser_screen_state, e);
 }
 
-/* The view is gone. When `close` asked for it, the `then` of that call runs now; when the system closed it (a page key), the flow is told. A view that `close` closed earlier than the one open now is
-   told apart by its number: it never reaches the flow of the new one. */
+/* The view is gone. When `close` asked for it, the `then` of that call runs now; when the system closed the view that is open (a page key), the flow is told. */
 static void closed(void *arg)
 {
     uintptr_t id = (uintptr_t)arg;
-    void (*then)(void *) = 0;
-    void *then_arg = 0;
-    if (id == g_gone_id) {
-        then = g_then;
-        then_arg = g_then_arg;
-        g_then = 0;
-        g_then_arg = 0;
-        g_gone_id = 0;
-        if (then)
-            then(then_arg);
+    if (id == g_pending.id) {
+        pending_run();
         return;
     }
     if (id == g_open_id && g_view) {
@@ -64,24 +78,38 @@ int32_t dk_chooser_screen_open(dk_ui *ui, const char *title)
     if (!g_view)
         return DK_E_NOMEM;
     rc = dk_chooser_view_attach(&dk_chooser_screen_state, g_view, title);
-    if (rc != DK_OK) /* nothing half made: the view goes and the next open starts again */
-        dk_chooser_screen_close(0, 0);
+    if (rc != DK_OK) { /* nothing half made: the view goes and the next open starts again */
+        dk_ui_view *v = g_view;
+        g_view = 0;
+        dk_ui_view_close(v);
+    }
     return rc;
 }
 
-void dk_chooser_screen_close(void (*then)(void *arg), void *arg)
+void dk_chooser_screen_close(dk_chooser_screen_then *then, const void *arg, int32_t result)
 {
     dk_ui_view *v = g_view;
+    uintptr_t id = g_open_id;
+    g_view = 0;
+    while (g_pending.id) /* an older close that still waits is told now, before this one */
+        pending_run();
     if (!v) {
         if (then)
-            then(arg);
+            then(arg, result);
         return;
     }
-    g_view = 0;
-    g_gone_id = g_open_id;
-    g_then = then;
-    g_then_arg = arg;
+    g_pending.id = id;
+    g_pending.then = then;
+    g_pending.arg = arg;
+    g_pending.result = result;
     dk_ui_view_close(v); /* `closed` runs here when the view never reached the stack, or later */
+}
+
+void dk_chooser_screen_fini(void)
+{
+    pending_cancel();
+    dk_chooser_screen_close(0, 0, 0);
+    pending_cancel();
 }
 
 int32_t dk_chooser_screen_is_open(void)
