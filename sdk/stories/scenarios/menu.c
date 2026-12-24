@@ -87,12 +87,33 @@ static int32_t menu_saved_add(void *ctx, const uint8_t *path)
     return menu_saved_done(ctx);
 }
 
+/* the card holds the files of its modules */
+static int32_t menu_saved_file(void *ctx, const uint8_t *path)
+{
+    (void)ctx;
+    for (uint32_t i = 0; i < menu_fake.count; i++) {
+        const uint8_t *p = menu_path_of(0, i);
+        uint32_t k = 0;
+        while (p[k] && p[k] == path[k])
+            k++;
+        if (!p[k] && !path[k])
+            return DKRT_OK;
+    }
+    return DKRT_E_NOT_FOUND;
+}
+
 static void menu_scan(void)
 {
-    static const dkm_saved_list saved = {menu_saved_count, menu_saved_path, menu_saved_done,
-                                         menu_saved_add,   menu_saved_done, 0};
-    const dkm_scan scan = {menu_fake.count, menu_fake.count, menu_path_of, menu_fake.loaded, 0};
-    dkm_selection_load(dkm_selection_get(), &scan, &saved);
+    static const dkm_saved_list saved = {menu_saved_count,
+                                         menu_saved_path,
+                                         menu_saved_done,
+                                         menu_saved_add,
+                                         menu_saved_done,
+                                         menu_saved_file,
+                                         0};
+    const dkm_scan scan = {menu_fake.count, menu_path_of, menu_fake.loaded, 0};
+    dkm_selection_read(dkm_selection_get(), &saved);
+    dkm_selection_load(dkm_selection_get(), &scan);
 }
 
 static uint32_t menu_len(const char *s)
