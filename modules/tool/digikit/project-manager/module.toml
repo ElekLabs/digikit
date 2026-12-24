@@ -26,6 +26,7 @@ sources = [
   "src/c/project_queries.c",
   "src/c/project_query.c",
   "src/c/project_screen.c",
+  "src/c/project_view.c",
   "src/c/project_text.c",
 ]
 place = "cf.expansion"
