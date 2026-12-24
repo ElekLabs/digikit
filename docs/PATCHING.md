@@ -301,7 +301,7 @@ device, the stock base image for the card builder and the `plus_drive/<device>/`
 keeps. Then:
 
 1. Upload the module: the Transfer page of the desktop app, or
-   `uv run python -m tools.device.dkupload --emu put out/patch/pluck-dt2.dkm` (it lands in `modules/` of the store).
+   `mise run dk:store -- --emu put out/patch/pluck-dt2.dkm` (it lands in `modules/` of the store).
 2. On the emulated device: SETTINGS > DIGIKIT > MODULES, select the module, APPLY & RESTART.
 3. After the restart check the module in HEALTH and ABOUT (the same menu).
 4. Quit the emulator: the card's files, including the module store (`digikit/`), are exported back to
@@ -980,7 +980,7 @@ mise run module:pack -- digikit/pluck --device dt2           # out/patch/pluck-d
 shasum -a 256 out/patch/rungC-dt2-1.17.syx out/patch/pluck-dt2.dkm
 ```
 
-Image: 1,885,088 bytes, sha256 `fb6caf044c633db18c803b0797731fcfec78a73e9b2e30a717e45c1ecd779cbf`; module: 4,484 bytes, sha256 `e66c4660c028fda721e680f3b1aa0c3106133647f9016aa0531773c1d6e64b41`. (`pack` prints a second sha256, that of the image inside the module; the one to compare is the file's, as `shasum` and `dkupload ls` print it.) A different hash means
+Image: 1,885,088 bytes, sha256 `fb6caf044c633db18c803b0797731fcfec78a73e9b2e30a717e45c1ecd779cbf`; module: 4,484 bytes, sha256 `e66c4660c028fda721e680f3b1aa0c3106133647f9016aa0531773c1d6e64b41`. (`pack` prints a second sha256, that of the image inside the module; the one to compare is the file's, as `shasum` prints it. `dk:store ls` prints the store's own content hash, which is a different number.) A different hash means
 the sources changed since this text was written: use the printed value and the preflight result.
 
 **2. Flash it** over rung B (or over stock) the way rungs A and B were flashed: Transfer, SETTINGS > SYSTEM > OS UPGRADE, drop the `.syx`
@@ -1000,13 +1000,16 @@ a word other than a beat or a counter changes, and a `HEALTH` line every ten sec
 **4. Upload the module** (the same subcommands as in the rehearsal, `--port Digitakt` where it used `--emu --run-dir`):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info    # reads only: protocol 1, runtime 3, free_bytes about 12.5 MB
-uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt put out/patch/pluck-dt2.dkm
-uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt ls      # modules/pluck-dt2.dkm  4484  <the sha256 of the file>
+mise run dk:store -- --port Digitakt info    # reads only: protocol 1, runtime 3, free_bytes about 12.5 MB
+mise run dk:store -- --port Digitakt put out/patch/pluck-dt2.dkm
+mise run dk:store -- --port Digitakt ls      # modules/pluck-dt2.dkm  4484  <the hash of the file>
 ```
 
-`put` ends with `4484 bytes in ... (sha256 checked on the device)`. In the rehearsal the upload wrote 12 sectors, all inside the store area
-(the device's `[card.store]`: DT2 `0x2DF1000..0x2E1A000`, DN2 `0x800000` to the card end; the rehearsal ran on the older area `0x38000..0x3e000`); the firmware's own project sectors were not touched. If `put` fails, nothing else has happened: `dkupload ... clear`
+On Linux (WSL2 included) upload with `uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt put FILE.dkm --chunk 8192`
+instead: large SysEx messages through `dkmidi` are not verified there.
+
+`put` ends with `4484 bytes in ... (hash checked on the device)`. In the rehearsal the upload wrote 12 sectors, all inside the store area
+(the device's `[card.store]`: DT2 `0x2DF1000..0x2E1A000`, DN2 `0x800000` to the card end; the rehearsal ran on the older area `0x38000..0x3e000`); the firmware's own project sectors were not touched. If `put` fails, nothing else has happened: `dk:store ... clear`
 empties the store (it changes only that range).
 
 **5. Tick it and restart** (on the device): SETTINGS > DIGIKIT > MODULES. The list shows `[ ] PLUCK-DT2.DKM`. Press **YES** (it shows
@@ -1067,7 +1070,7 @@ no diagnostic block at all (the DMA did not keep sending the last record): then 
 and send it with the ABOUT screen. This is the case the whole of rung C exists to see.
 
 **Back to stock.** Remove the module without a flash: SETTINGS > DIGIKIT > MODULES, **YES** on the ticked row (`[ ]`), **DOWN** to `APPLY & RESTART`, YES, NO, YES
-as in step 5; or `dkupload --port Digitakt clear` (empties the store) and restart. To go back to the stock firmware flash `firmware/Digitakt_II_OS1.17.syx`
+as in step 5; or `mise run dk:store -- --port Digitakt clear` (empties the store) and restart. To go back to the stock firmware flash `firmware/Digitakt_II_OS1.17.syx`
 (shasum `26c22f66...`) the same way as the rungs; the bootstrap recovery in "Recovery" below is the way back from a device that does not start.
 
 **Safe mode.** If a module crashes the boot twice, the third boot is a safe boot (no module loads); a selection is kept. Holding RECORD at
@@ -1157,7 +1160,7 @@ shasum -a 256 out/patch/rungC3?-dt2-1.17.syx
 ```
 
 **Run**, for the variants in the order **a, b, c** (stop at the first that does not halt): before flashing, make sure track 1 holds a stock machine (the project with type 18 on a track halts the DSP
-at the next boot with the module loaded). Flash the image (as for rung C: "Rung C" steps 2 to 4; the module may still be on the card and selected from rung C2: `dkupload ls`, MODULES, APPLY & RESTART only if it is not),
+at the next boot with the module loaded). Flash the image (as for rung C: "Rung C" steps 2 to 4; the module may still be on the card and selected from rung C2: `dk:store ... ls`, MODULES, APPLY & RESTART only if it is not),
 choose PLUCK on track 1, hold TRIG 1 for **60 s**, keep the log (`follow --once --out out/runs/device-logs/rungC3a-1.log`) and the ABOUT screen, then flash `firmware/Digitakt_II_OS1.17.syx` back (or the next variant).
 
 **Reading the result** (full table: finding 49 section 9.6). No halt and the pluck sounds: the removed suspect was the cause (a: the delayed forms are the fix). Halt: the log's `DSP_STOPPED` names the
@@ -1254,7 +1257,7 @@ written: use the printed value and the preflight result).
 **2. Flash it** as before (Transfer, SETTINGS > SYSTEM > OS UPGRADE, drop the `.syx` on DROP). Keep the volume low. A card that already holds the store and the
 selection of rung C4 keeps both.
 
-**3. Check the runtime version** (read-only): `uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info` must print `runtime: 4`.
+**3. Check the runtime version** (read-only): `mise run dk:store -- --port Digitakt info` must print `runtime: 0.0.4 (4)`.
 
 **4. Run a module** (build, pack, upload if the sha256 differs, SELECT, RESTART, wait for the boot, then the log for 30 s; the Digitakt restarts and its USB port
 comes back, the tool connects again within 90 s):
@@ -1300,7 +1303,7 @@ Image: 1,887,392 bytes, sha256 `ced22f18eb8c1a955be440b3d6bffe8b776fd00d0ce1d200
 
 **2. Flash it** as for runtime 4 (Transfer, SETTINGS > SYSTEM > OS UPGRADE, drop the `.syx` on DROP). Keep the volume low.
 
-**3. Check** `uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info` prints `runtime: 5`. A `.dkm` packed for runtime 4 (DSP section version 1) still loads
+**3. Check** `mise run dk:store -- --port Digitakt info` prints `runtime: 0.0.5 (5)`. A `.dkm` packed for runtime 4 (DSP section version 1) still loads
 (every range undeclared, so the guard clamps to 0 .. 0x7f00), but the pluck inside it has the old arithmetic: run `dk run digikit/pluck` again so that the new file is uploaded.
 
 **4. Run the pluck with an LFO on TUNE** (`dk run` as for runtime 4, then the LFO on the TUNE knob of the SRC page, depth over the whole range, a note held on track 1):

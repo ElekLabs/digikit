@@ -208,12 +208,16 @@ export function steppedClock(
 /**
  * Bound one probe (`dk.info`, `dk.logPage`, ...) in emulated time: `run` gets `{ signal, ms }`; the signal fires `emulatedMs` of clock time after the
  * probe started (the clock only counts forward; a restart that lowers it starts the count again) and the probe then fails like a lost request.
- * A probe also ends when `closedReason` reports a closed connection, or after `unansweredLimit` readings in a row that got no answer or were rejected.
+ * A probe also ends when `closedReason` reports a closed connection, after `stalledPolls` readings in a row with no movement of the clock,
+ * or after `unansweredLimit(stalledPolls)` readings in a row that got no answer or were rejected.
  * Give the result to `DkSessionOptions.emulatedProbe`.
  */
 export function emulatedProbe(
   clock: Pick<Clock, 'now'>,
-  { closedReason }: Pick<GuardOptions, 'closedReason'> = {},
+  {
+    closedReason,
+    stalledPolls = PROBE_STALLED_READINGS,
+  }: Partial<Pick<GuardOptions, 'closedReason' | 'stalledPolls'>> = {},
 ): EmulatedProbe {
   return async <T>(run: (limit: { signal: AbortSignal; ms: number }) => Promise<T>, emulatedMs: number): Promise<T> => {
     const ctl = new AbortController();
@@ -221,7 +225,7 @@ export function emulatedProbe(
     const watch = (async () => {
       const moved = forwardMeter();
       const looks = new StallCounter();
-      const missedLimit = unansweredLimit(PROBE_STALLED_READINGS);
+      const missedLimit = unansweredLimit(stalledPolls);
       let outstanding = false;
       while (live) {
         await new Promise<void>((r) => setTimeout(r, PROBE_READ_MS));
@@ -239,7 +243,7 @@ export function emulatedProbe(
             outstanding = false;
             looks.reply();
             if (!live) return;
-            if (moved(now) >= emulatedMs || looks.look(String(now)) >= PROBE_STALLED_READINGS) ctl.abort();
+            if (moved(now) >= emulatedMs || looks.look(String(now)) >= stalledPolls) ctl.abort();
           },
           () => {
             // a rejected reading is no answer: it counts towards the unanswered limit like a reading that never returns
