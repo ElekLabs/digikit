@@ -7,7 +7,7 @@ message: A device id or name does not belong in a test file name; put the fact i
 files:
   - '**/*{dt2,dn2,digitakt,digitone,syntakt}*.test.{ts,tsx,mjs}'
 ignores:
-  - 'modules/machine/digikit/shot/tests/syntakt/**'
+  - 'modules/machine/*/shot/tests/syntakt/**'
   - 'tests/regression/dt2/**'
 rule:
   any: [{ kind: program }, { kind: ERROR }]
