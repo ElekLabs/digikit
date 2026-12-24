@@ -56,6 +56,7 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "packages/patchkit/",
             "packages/dkaddrmap/",
             "packages/dkports/",
+            "packages/dkpatchrecord/",
             "packages/dksharc/",
             "packages/dkheader/",
             "packages/dkdecl/",

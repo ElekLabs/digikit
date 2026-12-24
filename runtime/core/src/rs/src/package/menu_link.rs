@@ -70,7 +70,6 @@ resident! {
     dkrt_fx = fx: fn(index: u32, out: *mut DkrtFx) -> i32;
     dkrt_poll_add = poll_add: fn(f: usize) -> i32;
     dkrt_poll_remove = poll_remove: fn(f: usize);
-    dkrt_settings_put = settings_put: fn(key: *const u8, value: *const u8, len: u32) -> i32;
     dkrt_settings_flush = settings_flush: fn() -> i32;
     dkrt_menu_built = menu_built: fn(code: usize, data: usize);
     dkrt_menu_release = menu_release: fn(code: usize, data: usize);

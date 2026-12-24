@@ -306,6 +306,8 @@ pub struct NameDecl {
     pub name: String,
     /// The `devices` filter as written; empty: every device.
     pub devices: Vec<String>,
+    /// The `users` of the declaration (module ids).
+    pub users: Vec<String>,
 }
 
 /// A declared ColdFire hook that a service uses.
@@ -376,6 +378,7 @@ pub fn service_decls_with(
                 names.push(NameDecl {
                     name: e.name.clone(),
                     devices: e.devices.clone(),
+                    users: e.users.clone(),
                 });
             }
         }

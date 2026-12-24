@@ -527,6 +527,29 @@ The emulator must be running, not paused. On Linux (WSL2 included) upload large 
 `uv run --with python-rtmidi python -m tools.device.dkupload --port NAME put FILE --chunk 8192`. `settings`, `read`, `remote` and `cmd` are
 still on that Python module.
 
+## The runtime's log from the command line
+
+`mise run dk:log` (`wb log`, `tools/devtools/wb_log_commands.mjs`) reads the log of an emulator or a device. Every command needs a target,
+`--emu [--run-dir DIR]` or `--port NAME`, `card` included. Everything but the kept fault record needs the module `digikit/debug`.
+
+```sh
+mise run dk:log -- --port Digitakt follow [--level L] [--module NAME]   # Ctrl-C ends it
+mise run dk:log -- --emu follow --once [--from SEQ] [--out FILE]        # what the log holds now, then stop
+mise run dk:log -- --emu crash [--image out/patch/X.syx] [--module M.dkm]...
+mise run dk:log -- --emu level [debug] [--module NAME=trace]             # show or set; NAME=default clears one
+mise run dk:log -- --emu peek 0x47e8b000 64
+mise run dk:log -- --emu card [on|off|get [--out DIR]]                   # the log the debug module keeps on the card
+```
+
+- `follow` prints a line per event and appends it to `out/runs/device-logs/<date>.log`, each with the event as one JSON line after it
+  (`grep -v '^#' FILE` is a JSON-lines file). It stops, with exit 1, when the device restarts or stops answering. `--level` and `--module`
+  filter what is shown; errors always pass the level.
+- `crash` prints the newest crash, stopped-DSP or panic record of the log and the fault kept on the card. `--image` is the patched `.syx` that
+  runs (`patchkit patch` wrote its `.addrmap.json` and `.plan.json` beside it); it gives names to code addresses (docs/ADDRMAP.md).
+- `follow` and `crash` have no log check (docs/TESTING.md "The log check of a command"): they print the log themselves. The next command
+  reports from the first warning or error they did not show.
+- `dk:store -- ... info` shows the device's INFO.
+
 ## Module loop
 
 1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.

@@ -141,7 +141,7 @@ file and every device test key that holds them would change with it. `patchkit b
   C and assembly) with address and size, and canonical names (`@<hash>`) for the rest, so it is an input of the device test keys (a test looks
   up a kept name, `serviceSymbol`, and a rename of one changes the map). `<leaf>.addrmap.names.json` (`dkaddrmap::AddrNames`, tied to the map
   by the SHA-256 of its text, no input of any key) holds canonical name -> the compiler's readable name. The one reader per language joins
-  them: `AddrMap::read` (`patchkit addr`, so the Python tools: `addrnames.py`, `dklog.py`) and `tools/devtools/addrmap-file.ts` (the profile
+  them: `AddrMap::read` (`patchkit addr`, so the Python tool `addrnames.py`) and `tools/devtools/addrmap-file.ts` (the profile
   report, module cost, coverage). A map read without a matching names file shows the canonical names and says so once. The ship map of
   `apply` is written with the readable names.
 - The compiler may still produce other code after a move (inlining, merged strings); the file then differs, as it should.
@@ -650,7 +650,7 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   (a hook only some firmwares have: it installs on a device exactly when that device's port declares the hook's own site; no mask; not with `devices` or `when`); `[[fill]]` and
   `[[patch]]` take `devices` and `when`. The `service!` call lists `(name, entry)` for every device, `(name, entry, sample_pool = "ddr")` for a capability and `(name, entry, optional)` for an
   optional hook, and declares all of them at `init`: the filter is resolved by the packer into the device mask, and the commit drops the declarations of hooks, patches and fills that the table lists for another
-  device only and of `optional` hooks that the port file lists as absent. A hook that is not `optional` has a site on every committed port of the devices it is for (the module's `[targets]` devices when it names none): `patchkit pack` refuses the file otherwise, and `patchkit-tools service-check` reports the same lines (one function, `port::hooks_missing_on_ports`; a missing `ports/` folder is a refusal too). The loader refuses a required hook whose site the port lists as absent (`E_IMPORT`, before `init`). The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
+  device only and of `optional` hooks that the port file lists as absent. A hook that is not `optional` has a site on every committed port of the devices it is for (the module's `[targets]` devices when it names none): `patchkit pack` refuses the file otherwise, and `patchkit-tools service-check` reports the same lines (one function, `port::takes_missing_on_ports`; a missing `ports/` folder is a refusal too). The loader refuses a required hook whose site the port lists as absent (`E_IMPORT`, before `init`). The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
   and the top byte of the word is a device mask (bit `id - 1` of the runtime id of the device, `[digikit] id`; 0: every device), bit 23 is `HOOK_OPTIONAL` (the hook is `optional`; the entry word changed in runtime 0.14.0, so every file carries need 0.14.0 and a 0.13 runtime refuses it by version) and the low
   23 bits are the entry's image offset. A hook name may appear once per disjoint device set; the loader takes the entry for its own device (`HOOK_ENTRY_MASK`) and refuses a duplicate. The port file's `absent` flag says which hooks the firmware has, and a hook that the port
   file does not list at all refuses the service file (`E_IMPORT`).
@@ -658,6 +658,17 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   A `[[fill]]` of a ColdFire slot with `devices` works the same way: the `SLOTS` item keeps the device set in bits 16 to 23 of its flags (bit `id - 1` for the device with `[digikit] id` `id`;
   0: every device), and the loader skips an item whose mask lacks its own device before it looks the slot up, and leaves it out of the table copy that it compares with the declarations of `init`.
   An unmasked slot that the image lacks still refuses the file (`E_FORMAT`). A DSP fill is built from the DSP object of its device, so the packer leaves the DSP fills of other devices out.
+- **A name that a device lacks.** A service that uses a firmware name which a port of one of its devices does not have does not build. When one file serves several devices and only some
+  of them may make the call, name the devices that have it in the service `module.toml`, and guard the use in the code on the others:
+
+  ```toml
+  [[firmware]]
+  name = "cf.page.fn.native_library_sound"
+  devices = ["dn2"]
+  ```
+
+  A name that every device of the module has needs no entry. When the ports gain the name on all the other devices, the build refuses the entry until you remove it. When only some of them
+  gain it, add those to `devices`; the build does not ask for this.
 - **Sections copied from the image.** `[[section]]` copies bytes of the user's image at patch time (a stock table),
   may append one row per registry entry, and places the result. This is how a framework extends a firmware table
   without storing it.
@@ -1010,7 +1021,7 @@ on DROP, wait for the restart. Keep the volume low. The module store on the card
 **3. Check the log before any module** (nothing is written to the card by these commands):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt follow --once --out out/runs/device-logs/rungC-1.log
+mise run dk:log -- --port Digitakt follow --once --out out/runs/device-logs/rungC-1.log
 ```
 
 Good: `BOOT_START`, `CARD_CHECK state=blank`, `RAM_KEEP`, `UI_FIRST`, no `SAFE`; then one `DSP_DIAG` set (five events, 17 words: `count=17`,
@@ -1043,7 +1054,7 @@ restart; `kept=0` would mean it did not, which is still open on the device). HEA
 about 26 MB. Log:
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt follow --once --out out/runs/device-logs/rungC-2.log
+mise run dk:log -- --port Digitakt follow --once --out out/runs/device-logs/rungC-2.log
 ```
 
 Good: `RAM_KEEP kept=1`, `MOD_LOAD index=0 result=1 name=pluck-dt2.dk` (the CF part is in; result 1 means the DSP part follows), a moment later
@@ -1218,7 +1229,7 @@ shasum -a 256 out/patch/rungC3d?-dt2-1.17.syx
 ```
 
 **Run** d2 first (then d3 if d2 halts, d1 if the mechanism is to be shown), exactly as "Rung C3": track 1 on a stock machine before flashing, flash the image, choose PLUCK on track 1, hold TRIG 1 for **60 s**, keep the log
-(`follow --once --out out/runs/device-logs/rungC3d2-1.log`) and the ABOUT screen, flash `firmware/Digitakt_II_OS1.17.syx` back (or the next image). `dklog` names the stages 11 to 22.
+(`follow --once --out out/runs/device-logs/rungC3d2-1.log`) and the ABOUT screen, flash `firmware/Digitakt_II_OS1.17.syx` back (or the next image). `mise run dk:log` names the stages 11 to 22.
 
 **Reading the result.**
 
@@ -1328,7 +1339,7 @@ Image: 1,887,392 bytes, sha256 `ced22f18eb8c1a955be440b3d6bffe8b776fd00d0ce1d200
 (every range undeclared, so the guard clamps to 0 .. 0x7f00), but the pluck inside it has the old arithmetic: run `dk run digikit/pluck` again so that the new file is uploaded.
 
 **4. Run the pluck with an LFO on TUNE** (`dk run` as for runtime 4, then the LFO on the TUNE knob of the SRC page, depth over the whole range, a note held on track 1):
-the sound follows the pitch to the limits of the string and stays; no track goes silent. Read the log (`uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt`):
+the sound follows the pitch to the limits of the string and stays; no track goes silent. Read the log (`mise run dk:log -- --port Digitakt follow`):
 there should be **no** `MACHINE_FAULT` (the clamp in the routine prevents the cause). A `MACHINE_FAULT` names the type, the track, the kind (`nonfinite`, `overlevel`) and the knob words of the call; a
 `MACHINE_DISABLED` says the guard switched that machine off (it plays silence until the next restart). ABOUT and the `DSP_DIAG` events carry the guard's words 17 to 23 (`runtime/platform/dsp-link/README.md`).
 

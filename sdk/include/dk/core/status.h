@@ -99,6 +99,8 @@ enum {
     DK_E_MODULE_UI_SCOPE = -89, /* project settings are active; change this setting on the device */
     DK_E_MODULE_UI_METHOD = -90, /* the module has no query with this method number */
     DK_E_MODULE_UI_TOO_BIG = -91, /* the query reply does not fit the reply budget */
+    DK_E_SET_NO_PROJECT = -96, /* a project setting was written with no project to hold it; the value was not saved on the device either */
+    DK_E_SET_SCOPE = -97, /* the settings scope is not 1 (project) or 2 (device), or the owner has no such scope */
 };
 
 #endif /* DK_CORE_STATUS_H */
