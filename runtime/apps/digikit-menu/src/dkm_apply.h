@@ -36,7 +36,7 @@ typedef struct dkm_saved_list {
 
 /* A fresh scan: the ticks start as the saved ones. OK, or the error of the saved list, after which the selection holds nothing and is not savable. */
 int32_t dkm_selection_load(dkm_selection *s, const dkm_scan *scan, const dkm_saved_list *list);
-/* Writes the saved list with the user's edits applied: it keeps every saved path the scan does not show, unless a whole scan shows the file is gone. `scan` is the one of the load. OK (also when
+/* Writes the saved list with the user's edits applied: it drops only what was unticked, and a path that was saved at the load and had no file in a whole scan; one saved since stays. `scan` is the one of the load. OK (also when
    nothing was read, and nothing is written) or the first error, after which the saved list is as it was. */
 int32_t dkm_selection_save(const dkm_selection *s, const dkm_scan *scan,
                            const dkm_saved_list *list);

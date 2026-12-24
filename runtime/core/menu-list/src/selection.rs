@@ -2,9 +2,10 @@
 //! is decided here; the menu reads the answers and makes the runtime calls.
 //!
 //! The saved selection is the store's path list, not these bytes: a scan may not show all of it (more files than it holds, a path too long for a row), so [`Selection::save`] writes the list it
-//! reads with the user's edits applied, and drops a path only when a whole scan shows that its file is gone.
+//! reads with the user's edits applied, and drops a path only when it was saved at the scan and that scan, holding every file, had none for it: a path another writer saved after the scan stays.
 
 use crate::{Mismatch, Pending, MAX_ENTRIES};
+use dkrt_sdk::{SEL_CEIL, SEL_PATH};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -39,8 +40,6 @@ pub enum Toggle {
 pub struct Selection {
     /// The card and the saved selection were read: only then is anything saved.
     read: bool,
-    /// The scan held every module file of the store: only then is a saved path with no row a file that is gone.
-    whole: bool,
     count: usize,
     /// The pending selection: 1 for a ticked module.
     ticked: [u8; MAX_ENTRIES],
@@ -49,18 +48,22 @@ pub struct Selection {
     loaded: [u8; MAX_ENTRIES],
     /// 1 when the module's store path is too long to be saved.
     unsavable: [u8; MAX_ENTRIES],
+    /// The saved paths of the load that a whole scan had no file for, the first `gone_count`: what a save may drop.
+    gone: [[u8; SEL_PATH]; SEL_CEIL],
+    gone_count: usize,
 }
 
 impl Selection {
     pub const fn new() -> Selection {
         Selection {
             read: false,
-            whole: false,
             count: 0,
             ticked: [0; MAX_ENTRIES],
             saved: [0; MAX_ENTRIES],
             loaded: [0; MAX_ENTRIES],
             unsavable: [0; MAX_ENTRIES],
+            gone: [[0; SEL_PATH]; SEL_CEIL],
+            gone_count: 0,
         }
     }
 
@@ -166,6 +169,7 @@ impl Selection {
     /// The ticks are now the saved selection (the menu wrote them).
     pub fn saved(&mut self) {
         self.saved = self.ticked;
+        self.gone_count = 0;
     }
 
     /// Whether module `i` is ticked.

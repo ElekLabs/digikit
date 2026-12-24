@@ -2,7 +2,7 @@
 
 use super::{Scan, Selection};
 use crate::MAX_ENTRIES;
-use dkrt_sdk::{OK, SEL_PATH};
+use dkrt_sdk::{OK, SEL_CEIL, SEL_PATH};
 
 /// The saved selection as the runtime keeps it (`dkrt_selection_*`): the paths are NUL ended; a negative code is a refusal.
 pub trait SavedList {
@@ -31,6 +31,7 @@ impl Selection {
         if saved < 0 {
             return saved;
         }
+        let whole = scan.total().is_some_and(|total| total <= count);
         for k in 0..saved as u32 {
             let mut path = [0; SEL_PATH];
             let r = list.path(k, &mut path);
@@ -38,12 +39,17 @@ impl Selection {
                 self.unread();
                 return r;
             }
-            if let Some(i) = row_of(scan, count, &path) {
-                self.saved[i] = 1;
+            match row_of(scan, count, &path) {
+                Some(i) => self.saved[i] = 1,
+                // a path past the store's own ceiling is not recorded, so a save keeps it
+                None if whole && self.gone_count < SEL_CEIL => {
+                    self.gone[self.gone_count] = path;
+                    self.gone_count += 1;
+                }
+                None => {}
             }
         }
         self.read = true;
-        self.whole = scan.total().is_some_and(|total| total <= count);
         self.count = count;
         self.ticked = self.saved;
         for i in 0..count {
@@ -53,7 +59,7 @@ impl Selection {
         OK
     }
 
-    /// Writes the saved selection: the list as the store has it now, without the modules the user unticked and, after a whole scan, without the files that are gone; then the ones the user ticked,
+    /// Writes the saved selection: the list as the store has it now, without the modules the user unticked and without the files that were gone at the load; then the ones the user ticked,
     /// in entry order. `scan` is the one given to [`Selection::load`]. `OK` (also when nothing was read, and nothing is written), or the first error, after which the saved list is as it was.
     pub fn save(&self, scan: &impl Scan, list: &mut impl SavedList) -> i32 {
         if !self.read {
@@ -79,7 +85,7 @@ impl Selection {
                     listed[i] = true;
                     self.saved[i] == 0 || self.ticked[i] != 0
                 }
-                None => !self.whole,
+                None => !self.gone[..self.gone_count].contains(&path),
             };
             if keep {
                 r = list.add(&path);

@@ -221,3 +221,39 @@ fn safe_mode_saves_the_edits_and_keeps_what_did_not_load() {
     apply(&mut card, &mut s, &seen, &[1]);
     assert_eq!(card.saved, ["modules/0.dkm"]);
 }
+
+#[test]
+fn a_path_saved_after_the_scan_is_kept_with_the_users_edits() {
+    let mut card = Card::new(3);
+    card.save_as(&["modules/0.dkm"]);
+    let (mut s, seen) = read(&mut card);
+    // the workbench uploads a module and selects it while MODULES is open: the scan has no row for it
+    card.save_as(&["modules/0.dkm", "modules/new.dkm"]);
+    apply(&mut card, &mut s, &seen, &[0, 1]);
+    assert_eq!(card.saved, ["modules/new.dkm", "modules/1.dkm"]);
+}
+
+#[test]
+fn a_path_removed_after_the_scan_stays_removed_unless_the_user_ticked_it() {
+    let mut card = Card::new(3);
+    card.save_as(&["modules/0.dkm", "modules/1.dkm"]);
+    let (mut s, seen) = read(&mut card);
+    card.save_as(&[]);
+    apply(&mut card, &mut s, &seen, &[2]);
+    assert_eq!(card.saved, ["modules/2.dkm"]);
+}
+
+#[test]
+fn a_gone_file_is_dropped_once_and_the_same_path_saved_again_is_kept() {
+    let mut card = Card::new(2);
+    card.save_as(&["modules/new.dkm"]);
+    let (mut s, seen) = read(&mut card);
+    apply(&mut card, &mut s, &seen, &[0]);
+    assert_eq!(card.saved, ["modules/0.dkm"]);
+    card.save_as(&["modules/0.dkm", "modules/new.dkm"]);
+    apply(&mut card, &mut s, &seen, &[1]);
+    assert_eq!(
+        card.saved,
+        ["modules/0.dkm", "modules/new.dkm", "modules/1.dkm"]
+    );
+}
