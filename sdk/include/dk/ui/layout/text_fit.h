@@ -1,21 +1,23 @@
-/* <dk/ui/layout/text_fit.h>: fit a text into a width. Layout in the horizontal direction: the room is in pixels, the text is measured with the canvas (`dk_canvas.text_width`). It is
-   the one place that copies a text into a bounded buffer and cuts it by whole characters; the components that print a text in a box (parameter cell, side panel, title bar, search bar) call
-   it. Stateless plain C; no allocation, no static state, no macro. The buffer `out` holds `cap + 1` characters. */
+/**
+ * @file dk/ui/layout/text_fit.h
+ * The text fit functions cut a text by whole characters so that it fits a width in pixels.
+ *
+ * Use them before you draw a text in a small box. Copy the text with `dk_text_fit_append`, cut it with `dk_text_fit`, then draw the result. Your buffer must hold one character more than the limit that you give.
+ */
 #ifndef DK_UI_LAYOUT_TEXT_FIT_H
 #define DK_UI_LAYOUT_TEXT_FIT_H
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 
 #ifdef DK_TEXT_CUT_COUNTED
-/* The host story runner's count of the characters the components leave out (sdk/stories/run.c). */
+/** Used by the story runner on the computer to count the characters that the components leave out. */
 void dk_text_cut_note(uint32_t chars);
 #endif
 
 /**
- * A component says that it draws only the first `kept` characters of `text` and that the rest cannot be reached (nothing scrolls to it). A story that does not declare a cut then fails.
- * The count is made in a host story build only; anywhere else this does nothing.
- * @param text the whole text; NULL leaves nothing out
- * @param kept the characters drawn
+ * Records that only the first `kept` characters of `text` are drawn and that the user cannot see the rest. Only the story runner uses this; on the device it does nothing.
+ * @param text the whole text; NULL records nothing
+ * @param kept the number of characters drawn
  */
 static inline void dk_text_left_out(const char *text, uint32_t kept)
 {
@@ -32,13 +34,13 @@ static inline void dk_text_left_out(const char *text, uint32_t kept)
 }
 
 /**
- * Appends the start of `text` to `out`: at most `max_chars` characters, and never past `cap` characters in all. The result is terminated.
- * @param out the buffer, `cap + 1` characters; holds `n` characters now
- * @param n the characters in `out` now
- * @param cap the most characters `out` takes
- * @param text the text; NULL appends nothing
- * @param max_chars the most characters of `text` to take
- * @return the characters in `out` after the append
+ * Adds the start of `text` to `out`, and ends `out` with NUL.
+ * @param out the buffer, `cap + 1` characters, with `n` characters now
+ * @param n the number of characters in `out`
+ * @param cap the most characters that `out` can hold
+ * @param text the text; NULL adds nothing
+ * @param max_chars the most characters to take from `text`
+ * @return the number of characters in `out`
  */
 static inline uint32_t dk_text_fit_append(char *out, uint32_t n, uint32_t cap, const char *text,
                                           uint32_t max_chars)
@@ -50,11 +52,11 @@ static inline uint32_t dk_text_fit_append(char *out, uint32_t n, uint32_t cap, c
 }
 
 /**
- * The width of `text` in `font` on `c`: by `text_width_in`, or for the small font by `text_width` of a canvas that has no `text_width_in`; 0 when the canvas cannot measure.
- * @param c the canvas that measures
- * @param font the font the text is drawn in
+ * Returns the width of `text` in `font`.
+ * @param c the canvas that measures; not NULL
+ * @param font the font
  * @param text the text
- * @return the width in pixels
+ * @return the width in pixels; 0 when the canvas cannot measure
  */
 static inline int32_t dk_text_width_in(const dk_canvas *c, dk_font font, const char *text)
 {
@@ -64,13 +66,13 @@ static inline int32_t dk_text_width_in(const dk_canvas *c, dk_font font, const c
 }
 
 /**
- * Cuts `out` by whole characters until it is no wider than `max_px`, measured with the canvas in `font`. A canvas that cannot measure cuts nothing; a room under 1 pixel cuts all.
- * @param c the canvas that measures
- * @param font the font the text is drawn in
- * @param out the text, `n` characters; terminated again after the cut
- * @param n the characters in `out`
- * @param max_px the room in pixels
- * @return the characters left in `out`
+ * Cuts `out` by whole characters until it is not wider than `max_px` in `font`.
+ * @param c the canvas that measures; a canvas that cannot measure cuts nothing
+ * @param font the font
+ * @param out the text, `n` characters
+ * @param n the number of characters in `out`
+ * @param max_px the width in pixels; below 1 cuts all
+ * @return the number of characters left
  */
 static inline uint32_t dk_text_fit_in(const dk_canvas *c, dk_font font, char *out, uint32_t n,
                                       int32_t max_px)
@@ -84,12 +86,12 @@ static inline uint32_t dk_text_fit_in(const dk_canvas *c, dk_font font, char *ou
 }
 
 /**
- * Cuts `out` by whole characters until it is no wider than `max_px`, measured with the canvas in the small font. A canvas without `text_width` cuts nothing; a room under 1 pixel cuts all.
- * @param c the canvas that measures
- * @param out the text, `n` characters; terminated again after the cut
- * @param n the characters in `out`
- * @param max_px the room in pixels
- * @return the characters left in `out`
+ * Does the same as `dk_text_fit_in`, in the small font.
+ * @param c the canvas that measures; a canvas that cannot measure cuts nothing
+ * @param out the text, `n` characters
+ * @param n the number of characters in `out`
+ * @param max_px the width in pixels; below 1 cuts all
+ * @return the number of characters left
  */
 static inline uint32_t dk_text_fit(const dk_canvas *c, char *out, uint32_t n, int32_t max_px)
 {

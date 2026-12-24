@@ -207,8 +207,11 @@ function summaryOf(description: string): string {
 }
 
 /** The comments at the top of a file as one doc (the lead `<path>:` removed) and the summary of the one that names the header. */
-function fileDoc(path: string, comments: readonly Node[]): { doc: DocComment | undefined; summary: string } {
+function fileDoc(path: string, leading: readonly Node[]): { doc: DocComment | undefined; summary: string } {
   const lead = leadPattern(path);
+  // beside a Doxygen comment, an ordinary one is a note for maintainers
+  const doxygen = leading.filter((c) => parseDocComment(c.text).style === 'doxygen');
+  const comments = doxygen.length > 0 ? doxygen : leading;
   const docs = comments.map((c) => {
     const d = parseDocComment(c.text);
     return { ...d, description: d.description.replace(lead, '') };

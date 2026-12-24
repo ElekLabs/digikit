@@ -104,12 +104,12 @@ static void track_grid_style(const dk_canvas *c)
 
 static const dk_story track_grid_stories[] = {
     {"track-grid-showcase", track_grid_showcase, 0,
-     "CONTROL ALL CONFIG as the stock draws it: track 1 a MIDI track, tracks 3, 5 and 12 off",
+     "the track selection screen: track 1 cannot be switched, tracks 3, 5 and 12 are off",
      DK_STORY_SCREEN},
     {"track-grid-routing-tracks", track_grid_routing_tracks, 0,
-     "COMPRESSOR ROUTING, page 1 of 2: five tracks outlined, the rest lit", DK_STORY_SCREEN},
+     "page 1 of 2 of a routing screen: five tracks off, the others on", DK_STORY_SCREEN},
     {"track-grid-routing-send", track_grid_routing_send, 0,
-     "COMPRESSOR ROUTING, page 2 of 2: L and R under IN with a bracket, FX under SEND, empty places",
+     "page 2 of 2 of a routing screen: L and R under IN with a bracket, FX under SEND, empty places",
      DK_STORY_SCREEN},
     {"track-grid-all-on", track_grid_all_on, 0, "every cell on", DK_STORY_SCREEN},
     {"track-grid-all-off", track_grid_all_off, 0, "every cell off", DK_STORY_SCREEN},

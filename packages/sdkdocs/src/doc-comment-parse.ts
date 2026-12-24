@@ -81,6 +81,12 @@ export function parseDocComment(raw: string): DocComment {
       case 'since':
         out.since = text;
         break;
+      case 'file': {
+        // Doxygen: the rest of the line names the file, and the text of the page follows.
+        const page = text.split('\n').slice(1).join('\n').trim();
+        description = [description, page].filter((t) => t !== '').join('\n\n');
+        break;
+      }
       case 'brief':
         description = description === '' ? text : `${text}\n\n${description}`;
         break;

@@ -1,15 +1,19 @@
-/* <dk/ui/widgets/level.h>: a level readout as the stock LEV fader: the fader glyph (`widget/fader`, 17x17) at a value 0..127 (larger values count as 127), placed in the box it is given.
-   Display only: a level readout does not bind an encoder. A thin named use of `dk_value_glyph_draw`: it adds the range and nothing else. */
+/**
+ * @file dk/ui/widgets/level.h
+ * The level widget shows a value from 0 to 127 as a fader.
+ *
+ * Use it to show a level that the user cannot change here. Give `dk_level_draw` the box, the fader glyph and the value.
+ */
 #ifndef DK_UI_WIDGETS_LEVEL_H
 #define DK_UI_WIDGETS_LEVEL_H
 #include <dk/ui/widgets/value_glyph.h>
 
 /**
- * Draws the fader at `value` of 0..127, placed in `box`.
- * @param box the box to draw in
- * @param place where the fader sits in the box
- * @param fader the fader glyph (`&dk_glyph_widget_fader`)
- * @param value 0..127; larger values count as 127
+ * Draws the fader at `value`, in the box `box`.
+ * @param box the box to draw in; NULL or a canvas without a `glyph` call draws nothing
+ * @param place where the fader stands in the box
+ * @param fader the fader glyph, `&dk_glyph_widget_fader`; NULL draws nothing
+ * @param value 0 to 127; a larger value counts as 127
  */
 static inline void dk_level_draw(const dk_canvas *box, dk_place place, const dk_glyph *fader,
                                  uint32_t value)

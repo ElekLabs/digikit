@@ -1,19 +1,23 @@
-/* <dk/ui/components/value_bar.h>: a horizontal bar for a value 0..`max`. It fills the box it is given: a one-pixel frame round the whole box, the inside filled from the left in
-   proportion (the inside is `width - 2 * inset` pixels: 0 shows none, `max` fills it). A value above `max` counts as `max`; `max` of 0 draws the empty frame; a box with no inside draws
-   nothing. A box of DK_VALUE_BAR_HEIGHT rows (<dk/ui/metrics/value_bar.h>) gives the stock bar. */
+/**
+ * @file dk/ui/components/value_bar.h
+ * A value bar is a horizontal bar in a frame that shows a value from 0 to a maximum.
+ *
+ * Use it to show a level or a progress. Give `dk_value_bar_draw` the box, the value and the maximum. A box of `DK_VALUE_BAR_HEIGHT` rows gives the usual bar.
+ */
 #ifndef DK_UI_COMPONENTS_VALUE_BAR_H
 #define DK_UI_COMPONENTS_VALUE_BAR_H
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/value_bar.h>
 
-/** The measurements inside a value bar. Plain data: copy the stock value, change a field, pass it. */
+/** The measurements of a value bar. Get the stock values with `dk_value_bar_style_stock`, change the fields that you need, and give the struct to `dk_value_bar_draw`. */
 typedef struct dk_value_bar_style {
-    int32_t inset; /**< the frame: the fill starts this far inside the box; at least 1 */
+    int32_t
+        inset; /**< the distance from the edge of the box to the fill; a value below 1 counts as 1 */
 } dk_value_bar_style;
 
 /**
- * The stock style, from <dk/ui/metrics/value_bar.h>.
- * @return the stock measurements
+ * Returns the style of the usual value bar.
+ * @return the style
  */
 static inline dk_value_bar_style dk_value_bar_style_stock(void)
 {
@@ -22,10 +26,10 @@ static inline dk_value_bar_style dk_value_bar_style_stock(void)
 }
 
 /**
- * Draws the value bar in `c`, which is its box.
- * @param c the box; NULL or a canvas without the calls draws nothing
- * @param value the value; above `max` it counts as `max`
- * @param max the value of a full bar
+ * Draws the value bar in the box `c`: the frame, then the fill from the left.
+ * @param c the box; the call draws nothing when `c` is NULL, has no `fill_rect` or `frame_rect` call, or is too small for a fill
+ * @param value the value; a value above `max` counts as `max`
+ * @param max the value of a full bar; 0 draws the frame only
  * @param style the measurements; NULL for the stock style
  */
 static inline void dk_value_bar_draw(const dk_canvas *c, uint32_t value, uint32_t max,
