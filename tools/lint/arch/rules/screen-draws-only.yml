@@ -1,0 +1,34 @@
+# The screen files of docs/DESIGN-SYSTEM.md: `*_screen.c` only draws a view struct that its `*_view.c` fills. That is why a change to one is proven by the story goldens on the host
+# and runs no device test (tools/nx/runtime-areas.json `hostProven`). The includes are checked by Clang (the `ui-layers` target); this rule checks what an include cannot show:
+# state kept in the file, and calls that reach the device through a header that another one includes.
+id: screen-draws-only
+language: C
+severity: error
+message: 'A *_screen.c only draws (docs/DESIGN-SYSTEM.md): no state in the file, no view, focus, settings, files or service call and no DK_KEY_. Do it in the *_view.c and pass the result to the draw in the view struct.'
+files:
+  - '**/*_screen.c'
+  - '**/*_screen.h'
+rule:
+  any:
+    # state: a variable at file scope or a static one in a function that can change. Constant: `const` on the value, or on the pointer itself for a pointer.
+    - kind: declaration
+      any:
+        - inside: { any: [{ kind: translation_unit }, { kind: preproc_ifdef }, { kind: preproc_if }] }
+        - has: { kind: storage_class_specifier, regex: '^static$' }
+      not:
+        any:
+          # a prototype
+          - has: { kind: function_declarator, stopBy: end }
+          - all:
+              - has: { kind: type_qualifier, regex: '^const$' }
+              - not: { has: { kind: pointer_declarator, stopBy: end } }
+          # `T *const p`
+          - has: { kind: type_qualifier, regex: '^const$', inside: { kind: pointer_declarator }, stopBy: end }
+    # the imports of the services (the names of sdk/include/dk/*/gen/imports.h; `dk_settings_pane_draw` is a component)
+    - kind: call_expression
+      has:
+        field: function
+        kind: identifier
+        regex: '^dk_(ui|focus|settings_(open|get|put|remove)|files?|project|machines?|fx|sequencer|shortcuts|input|usb|dsp|sdhc|module|workbench|service|device|selected|time|alloc|free|log|debug|job|sample_pool|sample_viewport)(_|$)'
+    - kind: identifier
+      regex: '^DK_KEY_'

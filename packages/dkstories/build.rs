@@ -1,8 +1,9 @@
 // Compiles the story sources of sdk/stories (C, against sdk/include) into the runner, and writes the story index from the same files: nothing is registered by hand.
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 /// Every `.c` under `dir` (the stories sit in `sdk/stories/<tier>/<component>.c`); the goldens hold no source.
-fn collect(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir)
         .expect("sdk/stories")
         .filter_map(|e| e.ok())
@@ -154,9 +155,45 @@ fn check_components(sdk: &Path, package: &Path) {
     );
 }
 
+/// Every screen file is drawn by a story. A `*_screen.c` of the menu or of a module (`modules/<kind>/<author>/<name>/src/c`) runs no device test (`hostProven` of
+/// tools/nx/runtime-areas.json), so its story's goldens are what proves it: `compiled`, the files the story build reads, must hold each one.
+fn check_screens(repo: &Path, compiled: &[PathBuf]) {
+    let modules = repo.join("modules");
+    println!("cargo:rerun-if-changed={}", modules.display());
+    let mut dirs = vec![repo.join("runtime/apps/digikit-menu/src")];
+    let children = |dir: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+            .unwrap_or_default()
+    };
+    for kind in children(&modules) {
+        for author in children(&kind) {
+            dirs.extend(children(&author).into_iter().map(|m| m.join("src/c")));
+        }
+    }
+    let compiled: HashSet<PathBuf> = compiled
+        .iter()
+        .filter_map(|p| p.canonicalize().ok())
+        .collect();
+    let mut missing: Vec<String> = dirs
+        .iter()
+        .flat_map(|d| children(d))
+        .filter(|f| f.to_str().is_some_and(|n| n.ends_with("_screen.c")))
+        .filter(|f| !f.canonicalize().is_ok_and(|f| compiled.contains(&f)))
+        .map(|f| f.strip_prefix(repo).unwrap_or(&f).display().to_string())
+        .collect();
+    missing.sort();
+    assert!(
+        missing.is_empty(),
+        "a screen file that no story draws (include it in a story of sdk/stories/scenarios and draw each of its states):\n{}",
+        missing.join("\n")
+    );
+}
+
 /// Has cargo rebuild when a file that goes into `units` changes: the compiler's own dependency list of them, so no include is listed by hand. A generated unit of `OUT_DIR` is left out: it
 /// is written by this script.
-fn watch_includes(build: &cc::Build, units: &[&Path]) {
+/// Returns those files.
+fn watch_includes(build: &cc::Build, units: &[&Path]) -> Vec<PathBuf> {
     let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR");
     let deps = build
         .get_compiler()
@@ -171,11 +208,14 @@ fn watch_includes(build: &cc::Build, units: &[&Path]) {
         String::from_utf8_lossy(&deps.stderr)
     );
     // make rules: `target: file file \` over lines
+    let mut read = Vec::new();
     for word in String::from_utf8_lossy(&deps.stdout).split_whitespace() {
         if word != "\\" && !word.ends_with(':') && !word.starts_with(&out_dir) {
             println!("cargo:rerun-if-changed={word}");
+            read.push(PathBuf::from(word));
         }
     }
+    read
 }
 
 fn main() {
@@ -234,6 +274,7 @@ fn main() {
     // the chooser screen is a module's own source (sdk/src/chooser/screen.c), built as a unit of its own: the chooser stories drive it through the view pool's callbacks
     let screen = root.join("src/chooser/screen.c");
     build.file(&screen);
-    watch_includes(&build, &[&unity_path, &screen]);
+    let compiled = watch_includes(&build, &[&unity_path, &screen]);
+    check_screens(&root.join(".."), &compiled);
     build.compile("dkstories_c");
 }

@@ -1,0 +1,48 @@
+id: screen-draws-only
+valid:
+  - |
+    enum { MARGIN = 4 };
+    static const char *const words[2] = {"YES", "NO"};
+    static const int32_t margin = 4;
+    void draw_line(const dk_canvas *c, const x_screen *s);
+    static void row(const dk_canvas *c, const char *label)
+    {
+        static const uint8_t mask[2] = {1, 2};
+        char line[8];
+        dk_title_bar_draw(c, label, 0);
+        dk_settings_pane_style pane = dk_settings_pane_style_stock();
+    }
+invalid:
+  - |
+    static dk_ui *ui;
+  - |
+    static uint32_t cursor = 0;
+  - |
+    static const char *current;
+  - |
+    void x_screen_draw(const dk_canvas *c)
+    {
+        static uint32_t frames;
+        frames++;
+    }
+  - |
+    void x_screen_draw(const dk_canvas *c)
+    {
+        dk_ui_view_close(0);
+    }
+  - |
+    void x_screen_draw(const dk_canvas *c)
+    {
+        uint32_t status = dk_project_status();
+    }
+  - |
+    void x_screen_draw(const dk_canvas *c)
+    {
+        dk_settings_put(0, "names", 0, 0);
+    }
+  - |
+    void x_screen_draw(const dk_canvas *c, uint32_t key)
+    {
+        if (key == DK_KEY_YES)
+            c->text(c, 0, 0, "YES");
+    }

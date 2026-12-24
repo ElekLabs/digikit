@@ -37,7 +37,7 @@
     "sdk/include/dk/ui/metrics/**",
     "sdk/stories/**",
     "runtime/apps/ui-components/src/**",
-    "runtime/apps/digikit-menu/src/*_screen.c"
+    "{runtime/apps/digikit-menu/src,modules/*/*/*/src/c}/*_screen.c"
   ],
   "areas": {
     "live-reload": {
