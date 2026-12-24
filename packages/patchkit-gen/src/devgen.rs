@@ -3064,24 +3064,30 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
 
 /// The device facts of the effect pages as Rust statics, one `DeviceFacts` for each device that has effect pages (`[fx]`): what the fx service binds its table from
 /// (`services/fx/src/image/device_facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
-/// The machines service's own device table: the click id of encoder A of each device (the shared device profile has no such field).
-fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
+/// The machines service's own device table (the shared device profile has no such fields): for each device the click id of encoder A (`[input.click]`; 0: none) and
+/// how many tracks can hold one of our machines. On a peer device that is the digital tracks (`[adapter.peer_audio] digital_tracks`: the others are analog and
+/// nothing of ours writes to them), else `[digikit] tracks`. A device that gives neither has no entry.
+fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let mut body = String::new();
     let mut n = 0;
     for dev in devs {
         let e = &facts.docs[*dev];
-        if e.click_first == 0 {
+        let tracks = e
+            .peer_layout
+            .as_ref()
+            .map_or(e.digikit.tracks, |p| u64::from(p.digital_tracks));
+        if e.click_first == 0 && tracks == 0 {
             continue;
         }
         let _ = writeln!(
             body,
-            "    ClickIds {{\n        device: {},\n        first_encoder: {},\n    }},",
+            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n        tracks: {tracks},\n    }},",
             e.digikit.id, e.click_first
         );
         n += 1;
     }
     format!(
-        "// {module}: {NOTE}.\n// The firmware key id of encoder A's push for each device ([input.click] first_encoder of the device files); B to H follow.\n\nuse super::ClickIds;\n\n/// Every device file's click ids.\npub(super) static DEVICES: [ClickIds; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow) and the tracks that can hold one of our machines ([adapter.peer_audio] digital_tracks, else [digikit] tracks).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
     )
 }
 
@@ -3526,13 +3532,13 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                 }
                 out.push((g.path.clone(), rust_fx_tables(module, &per_dev)?));
             }
-            "rust-click-ids" => {
+            "rust-service-device" => {
                 if g.path.contains("{dev}") {
                     return Err(err!(
-                        "{module}: a `rust-click-ids` gen is one file for all devices"
+                        "{module}: a `rust-service-device` gen is one file for all devices"
                     ));
                 }
-                out.push((g.path.clone(), rust_click_ids(module, facts, &devs)));
+                out.push((g.path.clone(), rust_service_device(module, facts, &devs)));
             }
             "rust-feel-rows" => {
                 if g.path.contains("{dev}") {

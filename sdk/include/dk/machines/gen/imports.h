@@ -10,11 +10,13 @@
  * flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn). See
  * \<dk/platform/param.h\>.
  *
- * @param track track number, 0 to 15
+ * @param track track number, 0 to the device's machine tracks minus 1: 15 on the Digitakt II and
+ * Digitone II, 7 on the Syntakt (its tracks 8 to 11 are analog)
  * @param word the word-th DK_PARAM row of the calling module, in declaration order, from 0
  * @return the raw value, a halfword from -0x8000 to 0x7fff (unit * 256); DK_PARAM_E_STATE outside
- * the flow of a click; DK_PARAM_E_ARG when track is above 15, the module has no such word, or (on a
- * track other than the page's) the firmware has no parameter object for it
+ * the flow of a click; DK_PARAM_E_ARG when track is not one of the device's machine tracks (above
+ * 15, on the Syntakt above 7), the module has no such word, or (on a track other than the page's)
+ * the firmware has no parameter object for it
  * @since machines 0.13.0
  * @note Context: ui.
  */
@@ -24,12 +26,14 @@ int32_t dk_machine_param_get(uint32_t track, uint32_t word);
  * Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock
  * setter of a knob turn. Same click flow as dk_machine_param_get.
  *
- * @param track track number, 0 to 15
+ * @param track track number, 0 to the device's machine tracks minus 1: 15 on the Digitakt II and
+ * Digitone II, 7 on the Syntakt (its tracks 8 to 11 are analog)
  * @param word the word-th DK_PARAM row of the calling module, in declaration order, from 0
  * @param raw the new value, unit * 256; the stock setter clamps it to the parameter's range
  * @return 0 when written; DK_PARAM_E_STATE outside the flow of a click; DK_PARAM_E_ARG when track
- * is above 15, the module has no such word, or the firmware has no parameter object for it;
- * DK_PARAM_E_HELD while a mode key (TRIG, FUNC) is held
+ * is not one of the device's machine tracks (above 15, on the Syntakt above 7), the module has no
+ * such word, or the firmware has no parameter object for it; DK_PARAM_E_HELD while a mode key (TRK,
+ * FUNC or PAGE) is held
  * @since machines 0.13.0
  * @note Context: ui.
  */

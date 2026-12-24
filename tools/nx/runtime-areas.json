@@ -21,6 +21,7 @@
     "runtime/core/{test-support,service-suite,table-fakes,scenarios,vectors,menu-list}/**",
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",
     "runtime/core/src/rs/src/fake_platform/**",
+    "runtime/core/src/rs/src/watch/{beat,deadline,liveness,reply}.rs",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256}.rs",
     "runtime/core/abi/src/playhead.rs",
     "runtime/core/abi/src/playhead/selection.rs",
@@ -216,7 +217,11 @@
         "runtime/core/src/rs/src/storage/**",
         "runtime/core/src/rs/src/{store_cmds,settings,sdk_files}.rs",
         "runtime/core/src/rs/src/resident/{card,store,store_writer,sdk_files,settings}.rs",
-        "runtime/core/src/rs/src/package/resident/{card,store,store_writer,sdk_files,settings}.rs",
+        "runtime/core/src/rs/src/package/resident/{card,store,store_writer,sdk_files}.rs",
+        "runtime/core/src/rs/src/package/settings.rs",
+        "runtime/core/src/rs/src/package/settings/**",
+        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_scope}.rs",
+        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_scope}/**",
         "runtime/core/src/cf/*/storage.s",
         "runtime/core/abi/src/{storage,store_path}.rs",
         "runtime/core/abi/src/store_path/**",
@@ -249,9 +254,19 @@
         "core/sdhc-large:*"
       ]
     },
+    "dsp-watch": {
+      "globs": [
+        "runtime/core/src/rs/src/watch.rs",
+        "runtime/core/src/rs/src/watch/{watcher,blame,diag_link,hang_recorder,health_snapshot,reply_log}.rs"
+      ],
+      "tests": [
+        "core/runtime-diag-tests:fault-trace.device.test.ts",
+        "digikit/debug:tests/debug-periodic.device.test.ts"
+      ]
+    },
     "platform-seam": {
       "globs": [
-        "runtime/core/src/rs/src/{platform,dev,io,mailbox,arena,aux_task,level,speed,watch}.rs",
+        "runtime/core/src/rs/src/{platform,dev,io,mailbox,arena,aux_task,level,speed}.rs",
         "runtime/core/src/rs/src/{platform,level}/**",
         "runtime/core/src/rs/src/resident/{platform,io,arena,intro,dlog,fault,selection}.rs",
         "runtime/core/src/rs/src/package/resident/{platform,io,arena,intro,dlog,fault,selection}.rs",

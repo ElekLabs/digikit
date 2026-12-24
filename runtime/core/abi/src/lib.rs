@@ -57,6 +57,9 @@ pub mod resident;
 pub mod runtime_state;
 pub mod service;
 mod service_table;
+pub mod settings_owner;
+pub mod settings_refusal;
+pub mod settings_scope;
 #[cfg(test)]
 mod settle_tests;
 pub mod table_info;

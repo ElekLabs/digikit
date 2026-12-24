@@ -86,6 +86,7 @@ typedef struct PeerVoiceType {
 
 typedef struct PeerVoice {
     uint32_t running;
+    uint32_t pending; /* a start of the block before, to open in this one */
     uint32_t gate;
     uint32_t block; /* blocks since note_on */
 } PeerVoice;

@@ -1,18 +1,16 @@
 //! Read and write a digikit parameter from the flow of a click (`dk_machine_param_get`, `dk_machine_param_set`; docs/design/ui-rules.md).
 //!
 //! The firmware access goes through the `Fw` trait (`dkrt-abi`), so the rules are host-tested with a fake page: the call must come from the flow a
-//! click started (the callback, or a list it opened: `Held`), the word must belong to the module whose callback runs, the track must be 0 to 15, and
+//! click started (the callback, or a list it opened: `Held`), the word must belong to the module whose callback runs, the track must be one that can hold one of our machines (`machine_tracks`: 16, on the Syntakt the 8 digital tracks), and
 //! nothing is written while a mode key is held. The runtime's `Fw` (`fw.rs` of the runtime crate) calls the page's own functions, the same ones a knob turn uses.
 use dkrt_abi::fw::Fw;
 
 /// Called outside the flow of a click (the page the call needs is not known, or it got input since).
 pub const E_STATE: i32 = -0x10001;
-/// A track above 15, or a word the calling module does not have.
+/// A track that cannot hold one of our machines (above the device's count: 15 on the Digitakt II and Digitone II, 7 on the Syntakt), or a word the calling module does not have.
 pub const E_ARG: i32 = -0x10002;
-/// A mode key (TRIG, FUNC, ...) is held: the stock page would record a p-lock instead of changing the base value.
+/// A mode key (TRK, FUNC or PAGE) is held: nothing is written.
 pub const E_HELD: i32 = -0x10003;
-
-pub const TRACKS: u32 = 16;
 
 /// The click that is being served: the clicked view, the page's track and the module that owns the clicked parameter row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,16 +62,17 @@ pub struct Target {
     track: u32,
 }
 
-/// Decide a call: the target, or the status to answer (no flow, a track above 15, a word the module does not have). No firmware access.
+/// Decide a call (`holds`: can `track` hold one of our machines, `machine_tracks::holds`): the target, or the status to answer (no flow, a track the device has no machine for, a word the module does not have). No firmware access.
 pub fn target(
     ctx: Option<Ctx>,
     owners: &[u8],
     first: u32,
+    holds: bool,
     track: u32,
     word: u32,
 ) -> Result<Target, i32> {
     let ctx = ctx.ok_or(E_STATE)?;
-    if track >= TRACKS {
+    if !holds {
         return Err(E_ARG);
     }
     let k = row_of_word(owners, ctx.owner, word).ok_or(E_ARG)?;
@@ -117,10 +116,11 @@ pub fn get(
     ctx: Option<Ctx>,
     owners: &[u8],
     first: u32,
+    holds: bool,
     track: u32,
     word: u32,
 ) -> i32 {
-    match target(ctx, owners, first, track, word) {
+    match target(ctx, owners, first, holds, track, word) {
         Ok(t) => read(fw, &t),
         Err(e) => e,
     }
@@ -132,11 +132,11 @@ pub fn set(
     ctx: Option<Ctx>,
     owners: &[u8],
     first: u32,
-    track: u32,
-    word: u32,
+    holds: bool,
+    (track, word): (u32, u32),
     raw: i32,
 ) -> i32 {
-    match target(ctx, owners, first, track, word) {
+    match target(ctx, owners, first, holds, track, word) {
         Ok(t) => write(fw, &t, raw),
         Err(e) => e,
     }

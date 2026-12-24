@@ -283,7 +283,7 @@ fn the_key_hook_halves_ask_the_firmware_between_them_and_not_inside() {
     assert_eq!((p.callback, p.track, p.code), (0x4000, 5, 202));
 }
 
-/// The ids the service resolves, per device, are the device data's: the encoder click base from the service's own table (`click_ids`), the mode keys (TRK, FUNC, PAGE) from the
+/// The ids the service resolves, per device, are the device data's: the encoder click base from the service's own table (`service_device`), the mode keys (TRK, FUNC, PAGE) from the
 /// profile. A held mode key (the device's id of it) refuses `param_set` and cancels a click; a key that is not the device's does not.
 #[test]
 fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {

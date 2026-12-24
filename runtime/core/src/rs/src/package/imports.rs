@@ -3,7 +3,7 @@
 //!
 //! A name is either the package's own function (`own`) or a row of the resident table (`row`: the resident core serves it, `dkrt_abi::resident::ImportRows`).
 
-use crate::package::resident::table;
+use crate::package::resident::imports as resident_rows;
 use crate::package::{collect, entry, playhead, viewport};
 use core::mem::offset_of;
 use dkrt_abi::dev_addr::DevAddr;
@@ -44,8 +44,8 @@ impl Import {
             self.addr
         } else {
             unsafe {
-                *((&table().imports as *const ImportRows as *const u8).add(self.row as usize - 1)
-                    as *const *const ())
+                *((resident_rows::rows() as *const ImportRows as *const u8)
+                    .add(self.row as usize - 1) as *const *const ())
             }
         }
     }
@@ -230,6 +230,29 @@ import_table! {
     ("dk_range_markers_draw", own super::ui_components::dk_range_markers_draw),
     ("dk_peaks_draw", own super::ui_components::dk_peaks_draw),
     ("dk_waveform_draw", own super::ui_components::dk_waveform_draw),
+    ("dk_chooser_view_attach_sized", own super::ui_components::dk_chooser_view_attach_sized),
+    ("dk_chooser_view_set_level", own super::ui_components::dk_chooser_view_set_level),
+    ("dk_chooser_view_show", own super::ui_components::dk_chooser_view_show),
+    ("dk_chooser_view_set_folder", own super::ui_components::dk_chooser_view_set_folder),
+    ("dk_chooser_view_select", own super::ui_components::dk_chooser_view_select),
+    ("dk_chooser_view_selected", own super::ui_components::dk_chooser_view_selected),
+    ("dk_chooser_view_set_panel", own super::ui_components::dk_chooser_view_set_panel),
+    ("dk_chooser_view_set_info", own super::ui_components::dk_chooser_view_set_info),
+    ("dk_chooser_view_draw", own super::ui_components::dk_chooser_view_draw),
+    ("dk_chooser_view_input", own super::ui_components::dk_chooser_view_input),
+    ("dk_chooser_row_insert", own super::ui_components::dk_chooser_row_insert),
+    ("dk_path_split", own super::ui_components::dk_path_split),
+    ("dk_chooser_row_find", own super::ui_components::dk_chooser_row_find),
+    ("dk_chooser_dir_gone", own super::ui_components::dk_chooser_dir_gone),
+    ("dk_sample_slot_selectable", own super::ui_components::dk_sample_slot_selectable),
+    ("dk_sample_slot_replaceable", own super::ui_components::dk_sample_slot_replaceable),
+    ("dk_sample_slot_err_info", own super::ui_components::dk_sample_slot_err_info),
+    ("dk_sample_slot_fail_text", own super::ui_components::dk_sample_slot_fail_text),
+    ("dk_sample_slot_cell", own super::ui_components::dk_sample_slot_cell),
+    ("dk_sample_slot_info_count", own super::ui_components::dk_sample_slot_info_count),
+    ("dk_sample_slot_info_line", own super::ui_components::dk_sample_slot_info_line),
+    ("dk_sample_file_info_count", own super::ui_components::dk_sample_file_info_count),
+    ("dk_sample_file_info_line", own super::ui_components::dk_sample_file_info_line),
 }
 
 const _: () = assert!(

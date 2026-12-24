@@ -6,6 +6,7 @@ use core::ptr::read_volatile;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_machines::held_keys::HeldKeys;
 use dkrt_svc_machines::paramapi;
+use dkrt_svc_machines::row_gate::RowGate;
 use dkrt_svc_machines::slots::{Click, Slots};
 use dkrt_svc_rt::{ImportCore, Outside};
 
@@ -191,7 +192,8 @@ pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
 
 /// The turn of a module's parameter row: the service steps the value by the range the module declared (`dkcontrols`, the rule on every device) and stores it through
 /// the stock setter, so the stock encoder logic (which on a peer-audio device needs several counts per step) never edits a row of ours. The stock path keeps every other row, and a
-/// turn with a mode key or a step key held (the stock page refuses the first and records the second as a p-lock). The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
+/// turn with a mode key or a step key held (the stock page refuses the first and records the second as a p-lock). On a track that can hold none of our
+/// machines (`RowGate::Refused`) a turn on a module's row is consumed without a store, held keys or not. The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
 /// `true` when the turn was consumed.
 pub unsafe fn row_turn<F: Fw>(
     make: impl Fn(&Outside) -> F,
@@ -205,18 +207,24 @@ pub unsafe fn row_turn<F: Fw>(
     if enc >= 8 {
         return false;
     }
-    let code = crate::DK_SVC_OWNER.step(
+    let asked = crate::DK_SVC_OWNER.step(
         (),
         |m, ()| m.has_rows(&ImportCore),
         |has, out| {
             let fw = make(out);
-            if !has || fw.leaves_turn_to_stock() {
+            if !has {
                 return None;
             }
-            u32::try_from(fw.param_code(view as usize, enc)).ok()
+            let track = fw.view_track(Slots::track_ref(view));
+            let gate = RowGate::of(&ImportCore, &fw, track);
+            if gate == RowGate::Stock {
+                return None;
+            }
+            let code = u32::try_from(fw.param_code(view as usize, enc)).ok()?;
+            Some((code, track, gate))
         },
     );
-    let Some(Some(code)) = code else {
+    let Some(Some((code, track, gate))) = asked else {
         return false;
     };
     crate::DK_SVC_OWNER
@@ -228,8 +236,11 @@ pub unsafe fn row_turn<F: Fw>(
                 let Some(partner) = decided else {
                     return false;
                 };
+                // a module's row on a track that can hold none: consumed, so the stock code does not write it either
+                if gate == RowGate::Refused {
+                    return true;
+                }
                 let fw = make(out);
-                let track = fw.view_track(Slots::track_ref(view));
                 let obj = fw.object(view as usize, code, track);
                 if obj == 0 {
                     return false;

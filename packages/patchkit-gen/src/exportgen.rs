@@ -3,7 +3,7 @@
 
 use crate::devgen::GenFile;
 use crate::error::*;
-use patchkit_contract::sdkgen::{service_exports, ExportRow, ServiceExports};
+use patchkit_contract::sdkgen::{ExportRow, ServiceExports, service_exports};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use std::path::Path;
@@ -41,7 +41,10 @@ pub fn render(s: &ServiceExports) -> Result<String> {
     let doc = format!(
         " The exports of the `{service}` service file: the builder calls that are thin wrappers over `dkrt_svc_{service}::build` and the list `service!` declares\n (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`."
     );
-    let doc_lines: Vec<String> = doc.lines().map(|l| format!(" {}", l.trim_start())).collect();
+    let doc_lines: Vec<String> = doc
+        .lines()
+        .map(|l| format!(" {}", l.trim_start()))
+        .collect();
     let uses = if pure {
         quote! { use #build_crate::build; use dkrt_svc_rt::ImportCore; }
     } else {

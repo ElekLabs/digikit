@@ -51,8 +51,16 @@ fn a_record_of_a_bad_length_or_kind_is_refused() {
 
 #[test]
 fn only_a_mod_declaration_takes_the_generated_hooks() {
-    assert!(declares_generated_hooks("//! doc\nmod gen_hooks;\nmod hooks;\n"));
-    assert!(declares_generated_hooks("    pub(crate) mod gen_hooks; // the table\n"));
-    assert!(!declares_generated_hooks("// mod gen_hooks;\n//! see gen_hooks\nmod hooks;\n"));
-    assert!(!declares_generated_hooks("hooks = [(\"a\", hooks::a)]\n// gen_hooks later\n"));
+    assert!(declares_generated_hooks(
+        "//! doc\nmod gen_hooks;\nmod hooks;\n"
+    ));
+    assert!(declares_generated_hooks(
+        "    pub(crate) mod gen_hooks; // the table\n"
+    ));
+    assert!(!declares_generated_hooks(
+        "// mod gen_hooks;\n//! see gen_hooks\nmod hooks;\n"
+    ));
+    assert!(!declares_generated_hooks(
+        "hooks = [(\"a\", hooks::a)]\n// gen_hooks later\n"
+    ));
 }

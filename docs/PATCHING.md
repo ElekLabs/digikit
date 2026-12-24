@@ -651,7 +651,7 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   (a hook only some firmwares have: it installs on a device exactly when that device's port declares the hook's own site; no mask; not with `devices` or `when`); `[[fill]]` and
   `[[patch]]` take `devices` and `when`. The `service!` call lists `(name, entry)` for every device, `(name, entry, sample_pool = "ddr")` for a capability and `(name, entry, optional)` for an
   optional hook, and declares all of them at `init`: the filter is resolved by the packer into the device mask, and the commit drops the declarations of hooks, patches and fills that the table lists for another
-  device only and of `optional` hooks that the port file lists as absent. A hook that is not `optional` has a site on every committed port of the devices it is for (the module's `[targets]` devices when it names none): `patchkit pack` refuses the file otherwise, and `patchkit-tools service-check` reports the same lines (one function, `port::hooks_missing_on_ports`; a missing `ports/` folder is a refusal too). The loader refuses a required hook whose site the port lists as absent (`E_IMPORT`, before `init`). The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
+  device only and of `optional` hooks that the port file lists as absent. A hook that is not `optional` has a site on every committed port of the devices it is for (the module's `[targets]` devices when it names none): `patchkit pack` refuses the file otherwise, and `patchkit-tools service-check` reports the same lines (one function, `port::takes_missing_on_ports`; a missing `ports/` folder is a refusal too). The loader refuses a required hook whose site the port lists as absent (`E_IMPORT`, before `init`). The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
   and the top byte of the word is a device mask (bit `id - 1` of the runtime id of the device, `[digikit] id`; 0: every device), bit 23 is `HOOK_OPTIONAL` (the hook is `optional`; the entry word changed in runtime 0.14.0, so every file carries need 0.14.0 and a 0.13 runtime refuses it by version) and the low
   23 bits are the entry's image offset. A hook name may appear once per disjoint device set; the loader takes the entry for its own device (`HOOK_ENTRY_MASK`) and refuses a duplicate. The port file's `absent` flag says which hooks the firmware has, and a hook that the port
   file does not list at all refuses the service file (`E_IMPORT`).
@@ -659,6 +659,17 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   A `[[fill]]` of a ColdFire slot with `devices` works the same way: the `SLOTS` item keeps the device set in bits 16 to 23 of its flags (bit `id - 1` for the device with `[digikit] id` `id`;
   0: every device), and the loader skips an item whose mask lacks its own device before it looks the slot up, and leaves it out of the table copy that it compares with the declarations of `init`.
   An unmasked slot that the image lacks still refuses the file (`E_FORMAT`). A DSP fill is built from the DSP object of its device, so the packer leaves the DSP fills of other devices out.
+- **A name that a device lacks.** A service that uses a firmware name which a port of one of its devices does not have does not build. When one file serves several devices and only some
+  of them may make the call, name the devices that have it in the service `module.toml`, and guard the use in the code on the others:
+
+  ```toml
+  [[firmware]]
+  name = "cf.page.fn.native_library_sound"
+  devices = ["dn2"]
+  ```
+
+  A name that every device of the module has needs no entry. When the ports gain the name on all the other devices, the build refuses the entry until you remove it. When only some of them
+  gain it, add those to `devices`; the build does not ask for this.
 - **Sections copied from the image.** `[[section]]` copies bytes of the user's image at patch time (a stock table),
   may append one row per registry entry, and places the result. This is how a framework extends a firmware table
   without storing it.
