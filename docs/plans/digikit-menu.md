@@ -77,7 +77,7 @@ The list model is plain code with effects passed in, so host tests run it over a
 
 ### 4b. Remaining, in order
 
-Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Step 11 is owned elsewhere. Steps 13 to 16 are independent and run when their owner has time. Step 12 is dropped (below).
+Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Step 11 is owned elsewhere. Steps 13 to 16 are independent and run when their owner has time. Step 12 is dropped (below). Step 18 is the next step after the menu PR.
 
 **Step 8. PR B: the list component served from the package.**
 
@@ -199,6 +199,18 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 One real-Syntakt session at the end of the milestone, from the running checklist: the chooser screen on st (`smp-click`, `smp-turn` have emulator proof first), the shared components, the INFO page and scroll on a device. Owner: Em with this session. Status: waits for steps 8 to 10.
 
 Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4 needed only the existing menu device checks. A host-proven-only change selects none (section 2).
+
+**Step 18. Selection keeps what it can't show, and menu.c split by owner.** Next, its own PR after the menu PR. From the architecture review of the menu and mantra branch (2026-12-24).
+
+| Field | Content |
+| --- | --- |
+| Goal | The store's path list is the saved state. APPLY writes it with the user's edits and keeps every path that has no row: a module whose file is missing, entry 129 onward, a long path. Today `write_selection` (menu.c) writes only the checked rows of the last scan, so those paths are lost. |
+| Scan total | `dkrt_scan` reports how many `.dkm` files the store holds. Today `runtime/core/src/rs/src/package/scan.rs` (`dkrt_scan`) stops at 128 and says nothing. |
+| First commit | A pure move: the nine concepts in `runtime/apps/digikit-menu/src/menu.c`, one `.c` and `.h` pair each. |
+| Text round-trips | Remove the two places that format facts as text and read them back: `health_read` (menu.c:733-750) and the DSP and CPU parts of the fit line in `info_gather` (menu.c:1058-1067). |
+| Text cap | One name for the 32 character cap of `<dk/platform/canvas.h>`; `TEXT_MAX` (`canvas_map.c:111`) and `DK_SUB_TEXT_MAX` (`sub_canvas.h:74`) repeat it. A story fails when a text is cut. |
+| Story coverage | `packages/dkstories/build.rs` passes over a story file at the root of `sdk/stories` (line 40) and asks no story of a package component without a header (lines 75-77). |
+| At runtime 0.21.0 | Remove the 0x100 to 0x102 arm of `curve_of_feel` (`packages/dkcontrols/src/feel.rs`). A const assert beside it fails the build at 0.21.0. |
 
 **Later steps, from the chooser review (2026-12-24).**
 
