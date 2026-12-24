@@ -3,7 +3,7 @@
 //!
 //! A name is either the package's own function (`own`) or a row of the resident table (`row`: the resident core serves it, `dkrt_abi::resident::ImportRows`).
 
-use crate::package::resident::table;
+use crate::package::resident::imports as resident_rows;
 use crate::package::{collect, entry, playhead, viewport};
 use core::mem::offset_of;
 use dkrt_abi::dev_addr::DevAddr;
@@ -44,8 +44,8 @@ impl Import {
             self.addr
         } else {
             unsafe {
-                *((&table().imports as *const ImportRows as *const u8).add(self.row as usize - 1)
-                    as *const *const ())
+                *((resident_rows::rows() as *const ImportRows as *const u8)
+                    .add(self.row as usize - 1) as *const *const ())
             }
         }
     }
