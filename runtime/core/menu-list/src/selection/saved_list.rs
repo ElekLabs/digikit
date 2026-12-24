@@ -91,11 +91,11 @@ impl Selection {
                 r = list.add(&path);
             }
         }
-        for i in 0..self.count {
+        for (i, &listed) in listed.iter().enumerate().take(self.count) {
             if r != OK {
                 return r;
             }
-            if self.ticked[i] != 0 && self.saved[i] == 0 && !listed[i] {
+            if self.ticked[i] != 0 && self.saved[i] == 0 && !listed {
                 let from = scan.path(i);
                 let mut path = [0; SEL_PATH];
                 // a ticked row's path fits: toggle refuses one that does not

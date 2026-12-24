@@ -78,35 +78,28 @@ fn every_id_has_exactly_one_owner() {
 #[test]
 fn the_ids_of_the_entries_are_their_numbers_on_main() {
     use dkrt_sdk::*;
-    let pinned: [(u32, u32); 24] = [
+    let pinned: [(u32, u32); 14] = [
         (0, HOST_DSP),
         (1, HOST_PROVIDERS),
         (2, HOST_TICKS),
         (3, HOST_TABLE_BAD),
         (4, HOST_PACKAGE_LO),
         (5, HOST_PACKAGE_HI),
-        (6, HOST_MENU_LOAD),
-        (7, HOST_MENU_LOAD_N),
         (8, HOST_MENU_POPUP),
         (9, HOST_MENU_POPUP_TEXT),
         (10, HOST_MENU_POPUPS),
-        (11, HOST_MENU_ABOUT),
-        (12, HOST_MENU_ABOUT_N),
-        (13, HOST_MENU_PANEL),
-        (14, HOST_MENU_PANEL_N),
-        (15, HOST_MENU_MEM),
-        (16, HOST_MENU_MEM_N),
         (17, HOST_MENU_TICK),
-        (21, HOST_MENU_APPLIES),
         (24, HOST_MENU_LOADED),
         (26, HOST_MENU_REDRAWS),
         (27, HOST_MENU_POLLS),
         (28, HOST_MENU_HEALTH),
-        (29, HOST_MENU_HEALTH_MENU),
     ];
     for (id, now) in pinned {
         assert_eq!(now, id, "host directory id {id} moved");
     }
-    assert_eq!(HOST_REMOVED_OWNED, [18, 19, 20, 22, 23]);
+    assert_eq!(
+        HOST_REMOVED_OWNED,
+        [6, 7, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 25, 29]
+    );
     assert!(HOST_COUNT >= 30, "ids are never deleted");
 }
