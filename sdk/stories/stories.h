@@ -49,6 +49,8 @@ const dk_story *dk_stories_components_search_bar(unsigned *count);
 const dk_story *dk_stories_components_scroll_text(unsigned *count);
 const dk_story *dk_stories_components_column_row(unsigned *count);
 const dk_story *dk_stories_components_side_panel(unsigned *count);
+const dk_story *dk_stories_components_scroll_page(unsigned *count);
+const dk_story *dk_stories_components_plain_list(unsigned *count);
 const dk_story *dk_stories_components_browser_list(unsigned *count);
 const dk_story *dk_stories_components_selection_block(unsigned *count);
 const dk_story *dk_stories_components_settings_pane(unsigned *count);
@@ -81,6 +83,7 @@ const dk_story *dk_stories_scenarios_cells_pages(unsigned *count);
 const dk_story *dk_stories_scenarios_panel(unsigned *count);
 const dk_story *dk_stories_scenarios_track_toggle(unsigned *count);
 const dk_story *dk_stories_scenarios_info_page(unsigned *count);
+const dk_story *dk_stories_scenarios_chooser(unsigned *count);
 
 const dk_story *dk_stories_components_check_list_contract(unsigned *count);
 const dk_story *dk_stories_components_hint_strip_contract(unsigned *count);

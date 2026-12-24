@@ -1,5 +1,13 @@
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { it } from 'vitest';
+import { small } from '../design/sets/digikit/fonts/metrics.mjs';
+
+/** What the wrap test reads of a font of metrics.mjs: a width digit per character and the pixels between neighbours. */
+interface FontWidths {
+  widths: string;
+  spacing: number;
+}
+const smallFont = small as FontWidths;
 
 // the C of the components that the system package serves to modules (runtime/apps/ui-components): the host tests compile the same files as the device
 const paramComponents = ['sub_canvas', 'param_row', 'param_page'].map((n) => `runtime/apps/ui-components/src/${n}.c`);
@@ -51,6 +59,25 @@ it('scrolls a long text one character a step, pauses and turns at each end, and 
 
 it('splits a row into fixed and flex columns and draws their texts aligned, the flex one cut', () => {
   runHostC('sdk/tests/ui/column_row.c', ...listComponents);
+}, 40_000);
+
+it('wraps a text page so that its rows give back every character, measured with the digikit font', () => {
+  const dir = 'runtime/apps/ui-components/src';
+  buildCHarness({
+    sources: ['sdk/tests/ui/scroll_page_wrap.c', ...listComponents, `${dir}/scroll_page.c`],
+    includes: ['sdk/include', dir],
+    defines: [`SMALL_WIDTHS="${smallFont.widths}"`, `SMALL_SPACING=${smallFont.spacing}`],
+  }).run({ timeoutMs: 10_000 });
+}, 40_000);
+
+it('makes the INFO lines of a pool slot and of a file, cut to the buffer', () => {
+  const dir = 'runtime/apps/ui-components/src';
+  runHostC('sdk/tests/sample/info_lines.c', `${dir}/sample_text.c`, `${dir}/text.c`, `${dir}/path.c`);
+}, 40_000);
+
+it('tells the module its result when the chooser view is gone, over a pool that closes late', () => {
+  const dir = 'runtime/apps/ui-components/src';
+  runHostC('sdk/tests/chooser/screen.c', 'sdk/src/chooser/chooser.c', 'sdk/src/chooser/screen.c', ...['row_sort', 'sample_text', 'text', 'path'].map((n) => `${dir}/${n}.c`));
 }, 40_000);
 
 it('reads and writes big-endian 32-bit fields', () => {

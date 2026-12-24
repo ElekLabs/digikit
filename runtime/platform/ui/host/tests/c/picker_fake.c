@@ -1,8 +1,9 @@
 /* Host test of the sample picker (sdk/src/sample/picker.c): its own source, compiled here against fakes of the imports (a listing provider and
    a 16-entry sample pool) and the fake <dk/platform/ui.h> (src/lib.rs). picker.rs presses the keys. The source is included, not linked, so
-   that pf_reset can clear its statics between tests. The pure functions (logic.c) are linked. */
+   that pf_reset can clear its statics between tests. The pure functions of the system package (<dk/chooser/logic.h>) are linked. */
 #include <stdint.h>
 #include <string.h>
+#include "../../../../../../sdk/src/chooser/screen.c"
 #include "../../../../../../sdk/src/chooser/chooser.c"
 #include "../../../../../../sdk/src/sample/picker.c"
 
@@ -130,6 +131,15 @@ static void on_pick(void *arg, int32_t index)
     sm.last_pick = index;
 }
 
+void ps_reset(void);
+
+/* What a module load clears: the statics of the screen (screen.c is included above). */
+void screen_reset(void)
+{
+    g_view = 0;
+    pending_cancel();
+}
+
 /* Clears every static of the picker and the fakes. */
 void pf_reset(void)
 {
@@ -140,14 +150,14 @@ void pf_reset(void)
     g_pool = 0;
     g_ui = 0;
     g_files = 0;
-    g_list = g_browser = g_finfo = 0;
-    g_info = 0;
+    ps_reset();
     g_d = 0;
     g_watch = 0;
     g_watching = 0;
     memset(g_need, 0, sizeof g_need);
     memset(g_tries, 0, sizeof g_tries);
-    g_cur = g_slot = g_n = g_more = g_state = g_err = g_ticking = g_info_at = g_seek = 0;
+    g_cur = g_slot = g_n = g_more = g_state = g_err = g_seek = 0;
+    memset(&g_panel, 0, sizeof g_panel);
     g_focus[0] = 0;
     g_ticket = 0;
     g_dir[0] = 0;
@@ -309,13 +319,13 @@ static struct {
     dk_chooser_desc d;
 } cf;
 
-static void toy_row(void *arg, int32_t i, int32_t is_current, char *text)
+static void toy_cell(void *arg, int32_t i, int32_t is_current, dk_chooser_cell *out)
 {
     (void)arg;
-    text[0] = is_current ? '>' : ' ';
-    text[1] = 'r';
-    text[2] = (char)('0' + i);
-    text[3] = 0;
+    memset(out, 0, sizeof *out);
+    out->left[0] = is_current ? '>' : ' ';
+    out->name[0] = 'r';
+    out->name[1] = (char)('0' + i);
 }
 static int32_t toy_fill(void *arg, int32_t slot, const char *path, uint32_t size)
 {
@@ -333,11 +343,16 @@ static void toy_error(void *arg, int32_t code, char *text)
     if (cf.with_text)
         strcpy(text, "TOY FAILED");
 }
-static void toy_panel(void *arg, dk_ui_menu *p, int32_t entry)
+static void toy_one(void *arg, int32_t entry)
+{
+    (void)arg;
+    (void)entry;
+}
+static void toy_panel(void *arg, int32_t entry, dk_chooser_panel *p)
 {
     (void)arg;
     cf.panel_entry = entry;
-    dk_ui_menu_add_action(p, "ONE", 0, 0, entry);
+    dk_chooser_panel_add(p, "ONE", toy_one, 0, entry);
 }
 static void toy_done(void *arg, int32_t result)
 {
@@ -356,7 +371,7 @@ int cf_open(int current, int with_text)
     cf.with_text = with_text;
     cf.d = (dk_chooser_desc){.title = "TOY",
                              .count = 5,
-                             .row = toy_row,
+                             .cell = toy_cell,
                              .root = DK_FILES_SAMPLES,
                              .fill = toy_fill,
                              .error_text = toy_error,
@@ -367,7 +382,8 @@ int cf_open(int current, int with_text)
 int cf_open_without_fill(void)
 {
     memset(&cf, 0, sizeof cf);
-    cf.d = (dk_chooser_desc){.title = "TOY", .count = 5, .row = toy_row, .root = DK_FILES_SAMPLES};
+    cf.d =
+        (dk_chooser_desc){.title = "TOY", .count = 5, .cell = toy_cell, .root = DK_FILES_SAMPLES};
     return dk_chooser_open(&cf.d, 0);
 }
 void cf_fill_result(int rc)
