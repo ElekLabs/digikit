@@ -5,9 +5,11 @@
 
 mod entries;
 mod parse;
+mod staged;
 
 use super::module_tables::{ModuleMemory, TableAt};
 use super::source::Source;
+use super::totals::Totals;
 use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, ModuleId, SourceKind};
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
@@ -64,16 +66,15 @@ impl ModuleBindings {
         (0..self.bindings.count()).filter_map(|i| self.binding_at(i).ok())
     }
 
-    /// How many actions the module declares.
-    pub(crate) fn action_count(&self) -> usize {
-        self.actions.count() as usize
-    }
-
-    /// How many of its default bindings are of keys.
-    pub(crate) fn key_binding_count(&self) -> usize {
-        self.defaults()
-            .filter(|b| b.source().kind() == SourceKind::KEY)
-            .count()
+    /// What the module adds to the totals the shortcuts hold.
+    pub(crate) fn totals(&self) -> Totals {
+        Totals {
+            actions: self.actions.count() as usize,
+            keys: self
+                .defaults()
+                .filter(|b| b.source().kind() == SourceKind::KEY)
+                .count(),
+        }
     }
 
     /// Does the module declare neither table?

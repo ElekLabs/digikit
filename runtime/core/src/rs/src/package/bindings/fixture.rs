@@ -6,27 +6,27 @@ use core::ptr::NonNull;
 use dkheader::name_hash;
 use dkrt_abi::binding::{ModuleId, TargetId};
 
-pub(super) const SIZE: u32 = 0x1000;
-pub(super) const ACTIONS: u32 = 0x100;
-pub(super) const BINDINGS: u32 = 0x400;
-pub(super) const COUNTS: u32 = 0x700;
+pub(crate) const SIZE: u32 = 0x1000;
+pub(crate) const ACTIONS: u32 = 0x100;
+pub(crate) const BINDINGS: u32 = 0x400;
+pub(crate) const COUNTS: u32 = 0x700;
 const STRINGS: u32 = 0x800;
-pub(super) const ACTION_STRIDE: u32 = 44;
-pub(super) const BINDING_STRIDE: u32 = 16;
+pub(crate) const ACTION_STRIDE: u32 = 44;
+pub(crate) const BINDING_STRIDE: u32 = 16;
 /// The offset in the image where the module's code is (every callback of the fixture points here).
-pub(super) const ON: u32 = 0x200;
-pub(super) const OFF: u32 = 0x202;
+pub(crate) const ON: u32 = 0x200;
+pub(crate) const OFF: u32 = 0x202;
 
 /// An action of a test module: its id and label, an optional page it is for, and whether it has an `off`.
 #[derive(Clone)]
-pub(super) struct Act {
+pub(crate) struct Act {
     pub id: &'static str,
     pub label: &'static str,
     pub scope: Option<&'static str>,
     pub off: bool,
 }
 
-pub(super) fn action(id: &'static str, label: &'static str) -> Act {
+pub(crate) fn action(id: &'static str, label: &'static str) -> Act {
     Act {
         id,
         label,
@@ -37,20 +37,20 @@ pub(super) fn action(id: &'static str, label: &'static str) -> Act {
 
 /// A default binding of a test module: the target's id, the source kind and its four bytes.
 #[derive(Clone)]
-pub(super) struct Bind(pub &'static str, pub u8, pub [u8; 4]);
+pub(crate) struct Bind(pub &'static str, pub u8, pub [u8; 4]);
 
-pub(super) fn key(target: &'static str, hold: u16, press: u16) -> Bind {
+pub(crate) fn key(target: &'static str, hold: u16, press: u16) -> Bind {
     let (h, p) = (hold.to_be_bytes(), press.to_be_bytes());
     Bind(target, 1, [h[0], h[1], p[0], p[1]])
 }
 
-pub(super) fn cc(target: &'static str, number: u16) -> Bind {
+pub(crate) fn cc(target: &'static str, number: u16) -> Bind {
     let n = number.to_be_bytes();
     Bind(target, 2, [n[0], n[1], 0, 0])
 }
 
 /// The module at `base`: its image bytes and the `EXPORTS` items of its header table.
-pub(super) struct Image {
+pub(crate) struct Image {
     pub base: u32,
     pub bytes: Vec<u8>,
     pub exports: Vec<u8>,
@@ -115,7 +115,7 @@ impl Image {
 }
 
 /// The tables of a module whose image is at `base`. A table with no entries has no export.
-pub(super) fn lay_out(base: u32, actions: &[Act], bindings: &[Bind]) -> Image {
+pub(crate) fn lay_out(base: u32, actions: &[Act], bindings: &[Bind]) -> Image {
     let mut image = Image {
         base,
         bytes: vec![0; SIZE as usize],
@@ -176,6 +176,6 @@ pub(super) fn lay_out(base: u32, actions: &[Act], bindings: &[Bind]) -> Image {
     image
 }
 
-pub(super) fn target(module: &[u8], item: &str) -> TargetId {
+pub(crate) fn target(module: &[u8], item: &str) -> TargetId {
     TargetId::new(dkheader::name_hash_bytes(module), name_hash(item))
 }

@@ -19,6 +19,7 @@ mod module_bindings;
 mod module_tables;
 mod reason;
 mod source;
+mod totals;
 
 pub(crate) use binding_list::BindingList;
 pub(crate) use directory::Directory;
@@ -68,7 +69,29 @@ pub(crate) unsafe fn admit<C: CoreApi>(
     let module = ModuleId(dkheader::name_hash_bytes(name));
     let held = ModuleBindings::parse(module, image, base, len, exports)
         .and_then(|b| with(|directory| directory.hold(rec, b)));
-    if let Err(refusal) = held {
+    logged(core, rec, held)
+}
+
+/// Would the tables of a file about to replace the module in record `rec` fit the limits (`Directory::fits`)? Asked before anything is taken down, over the file's
+/// unrelocated image of `len` bytes at `image` and the `EXPORTS` items of its header table. Nothing is held or changed; a refusal is logged as a load's is.
+///
+/// # Safety
+/// The `len` bytes at `image` are readable.
+pub(crate) unsafe fn room_for<C: CoreApi>(
+    core: &C,
+    rec: usize,
+    image: NonNull<u8>,
+    len: u32,
+    exports: &[u8],
+) -> Result<(), Refusal> {
+    let totals = ModuleBindings::staged_totals(image, len, exports);
+    let room = with(|directory| directory.fits(rec, totals));
+    logged(core, rec, room)
+}
+
+/// `result`, with its refusal logged for the module in record `rec`.
+fn logged<C: CoreApi>(core: &C, rec: usize, result: Result<(), Refusal>) -> Result<(), Refusal> {
+    if let Err(refusal) = result {
         let [table, entry, reason, limit] = refusal.log_args();
         // SAFETY: a log record of plain words.
         unsafe {
@@ -79,7 +102,7 @@ pub(crate) unsafe fn admit<C: CoreApi>(
             )
         };
     }
-    held
+    result
 }
 
 /// Test only: no module published or held, as when no record is in use, and no UI task noted.
@@ -128,6 +151,6 @@ pub(crate) fn fire(target: TargetId, index: u32, down: bool) -> i32 {
 }
 
 #[cfg(test)]
-mod fixture;
+pub(crate) mod fixture;
 #[cfg(test)]
 mod tests;

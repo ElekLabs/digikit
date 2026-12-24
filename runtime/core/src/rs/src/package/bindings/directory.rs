@@ -14,6 +14,7 @@
 use super::load_order::LoadOrder;
 use super::module_bindings::{Action, ModuleBindings};
 use super::reason::{Reason, Refusal, Table};
+use super::totals::Totals;
 use core::cell::RefCell;
 use dkrt_abi::binding::{ActionInfo, ActionRow, TargetId};
 use dkrt_abi::core_api::{CoreApi, ModuleFn};
@@ -54,24 +55,25 @@ impl Directory {
         if clash {
             return Err(Refusal::of(Table::Module, None, Reason::IdClash));
         }
-        self.fits(rec, &bindings)?;
+        self.fits(rec, bindings.totals())?;
         self.withdraw(rec);
         self.held[rec] = Some(bindings);
         Ok(())
     }
 
-    /// Room for `new` beside what the records other than `rec` hold.
-    fn fits(&self, rec: usize, new: &ModuleBindings) -> Result<(), Refusal> {
+    /// Room for a module with the totals `new` in record `rec`, beside what the other records hold: what `rec` holds now is not counted, as `new` replaces it. The one rule
+    /// of the limits, for the load (`hold`) and for a reload's check before anything is taken down.
+    pub(crate) fn fits(&self, rec: usize, new: Totals) -> Result<(), Refusal> {
         let others = || {
             let held = self.held.iter().enumerate();
             held.filter_map(move |(other, h)| h.as_ref().filter(|_| other != rec))
         };
-        let actions: usize = others().map(ModuleBindings::action_count).sum();
-        if actions + new.action_count() > limits::SHORTCUT_ACTIONS {
+        let actions: usize = others().map(|h| h.totals().actions).sum();
+        if actions + new.actions > limits::SHORTCUT_ACTIONS {
             return Err(Refusal::of(Table::Actions, None, Reason::Full));
         }
-        let keys: usize = others().map(ModuleBindings::key_binding_count).sum();
-        if keys + new.key_binding_count() > limits::SHORTCUT_BINDINGS {
+        let keys: usize = others().map(|h| h.totals().keys).sum();
+        if keys + new.keys > limits::SHORTCUT_BINDINGS {
             return Err(Refusal::of(Table::Bindings, None, Reason::Full));
         }
         Ok(())

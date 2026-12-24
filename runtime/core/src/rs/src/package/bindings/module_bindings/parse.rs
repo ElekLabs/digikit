@@ -23,6 +23,35 @@ const BINDINGS_COUNT: u32 = name_hash("dk_module_bindings_count");
 /// The table `dk_module_bindings` replaced. An older packer exported it only when it had entries.
 const REPLACED: u32 = name_hash("dk_module_key_bindings");
 
+/// One table a module declares: its exports, the most entries a module may have and the least an entry is.
+pub(super) struct Declared {
+    names: (u32, u32),
+    limit: u32,
+    least: u32,
+}
+
+impl Declared {
+    /// The table in `memory` that the `exports` name (`ModuleMemory::table`).
+    pub(super) fn find(
+        &self,
+        memory: &ModuleMemory,
+        exports: &[u8],
+    ) -> Result<TableAt, TableRefusal> {
+        memory.table(exports, self.names, self.limit, self.least)
+    }
+}
+
+pub(super) const ACTION_TABLE: Declared = Declared {
+    names: (ACTIONS, ACTIONS_COUNT),
+    limit: MODULE_ACTIONS,
+    least: ACTION_DEF_BYTES_V1,
+};
+pub(super) const BINDING_TABLE: Declared = Declared {
+    names: (BINDINGS, BINDINGS_COUNT),
+    limit: MODULE_BINDINGS,
+    least: BINDING_DEF_BYTES,
+};
+
 impl From<TableRefusal> for Refusal {
     fn from(refused: TableRefusal) -> Refusal {
         let table = match refused.table() {
@@ -61,24 +90,14 @@ impl ModuleBindings {
         if view.memory.export(exports, REPLACED).is_some() {
             return Err(Refusal::of(Table::Bindings, None, Reason::Replaced));
         }
-        view.actions = view.memory.table(
-            exports,
-            (ACTIONS, ACTIONS_COUNT),
-            MODULE_ACTIONS,
-            ACTION_DEF_BYTES_V1,
-        )?;
+        view.actions = ACTION_TABLE.find(&view.memory, exports)?;
         for i in 0..view.actions.count() {
             let item = view.action_at(i)?.item;
             if (0..i).any(|j| view.action_id(j) == Some(item)) {
                 return Err(Refusal::of(Table::Actions, Some(i), Reason::BadId));
             }
         }
-        view.bindings = view.memory.table(
-            exports,
-            (BINDINGS, BINDINGS_COUNT),
-            MODULE_BINDINGS,
-            BINDING_DEF_BYTES,
-        )?;
+        view.bindings = BINDING_TABLE.find(&view.memory, exports)?;
         for i in 0..view.bindings.count() {
             let target = view.binding_at(i)?.target();
             if view.action(target).is_none() {
