@@ -57,6 +57,26 @@ impl ChordSink for Detached {
     fn set_chords(&mut self, _chords: &'static [Chord], _modal: bool) {}
 }
 
+/// Whether the list holds every module file of the card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Listing {
+    Whole,
+    /// The card has modules that the list does not hold.
+    Cut,
+}
+
+impl Listing {
+    /// What the bar says of it, empty for nothing.
+    fn notice(self) -> &'static str {
+        // compares, not a `match`: see [`crate::capi`]
+        if self == Listing::Cut {
+            "NOT ALL SHOWN"
+        } else {
+            ""
+        }
+    }
+}
+
 /// The list of modules and the stock list behaviour on it. The view draws from the browser's queries and changes it only through these verbs; the cursor is the list component of the focus (the
 /// stock feel of keys, repeats and the level encoder), and it stays on the same module when the entries or the sort and filter change. The left panel offers the sort and the filter; its choices
 /// are applied here, to the one list. The right panel offers LOAD or UNLOAD and INFO for the module under the cursor; the INFO page takes the keys while it is open.
@@ -70,6 +90,7 @@ pub struct Browser {
     locked: bool,
     /// What the bar says whether a filter is on or not (safe mode), empty for nothing.
     notice: &'static str,
+    listing: Listing,
     /// The view the chords of the focus go to (null before [`connect`](Self::connect)).
     view: *mut u8,
 }
@@ -96,6 +117,7 @@ impl Browser {
         core::ptr::addr_of_mut!((*slot).info).write(InfoPage::new());
         core::ptr::addr_of_mut!((*slot).locked).write(false);
         core::ptr::addr_of_mut!((*slot).notice).write("");
+        core::ptr::addr_of_mut!((*slot).listing).write(Listing::Whole);
         core::ptr::addr_of_mut!((*slot).view).write(core::ptr::null_mut());
     }
 
@@ -232,6 +254,11 @@ impl Browser {
     /// The text the bar at the foot shows before the filter's, empty for none.
     pub fn set_notice(&mut self, notice: &'static str) {
         self.notice = notice;
+    }
+
+    /// Whether the bar says that modules are missing from the list.
+    pub fn set_listing(&mut self, listing: Listing) {
+        self.listing = listing;
     }
 
     /// An event no component took. The INFO page is modal over the list: YES, the sides and the encoder keys are taken and do nothing.
@@ -480,23 +507,34 @@ impl Browser {
         self.list.visible(row)
     }
 
-    /// The bar's text into `out`: without a notice the filter's alone (the bar's style labels it), with one the notice and then `  FILTER: ` and the filter's (the view draws that bar with no label);
-    /// 0 bytes when there is neither and the bar is not shown.
+    /// The bar's text into `out`: without a notice the filter's alone (the bar's style labels it), with one or more the notices and then `  FILTER: ` and the filter's (the view draws that bar
+    /// with no label); 0 bytes when there is none of them and the bar is not shown.
     pub fn bar_text(&self, out: &mut [u8]) -> usize {
-        let mut n = self.notice.len().min(out.len());
-        out[..n].copy_from_slice(&self.notice.as_bytes()[..n]);
+        let mut n = 0;
+        let mut put = |part: &[u8], n: &mut usize| {
+            for &b in part {
+                if *n < out.len() {
+                    out[*n] = b;
+                    *n += 1;
+                }
+            }
+        };
+        for notice in [self.notice, self.listing.notice()] {
+            if !notice.is_empty() {
+                if n > 0 {
+                    put(b"  ", &mut n);
+                }
+                put(notice.as_bytes(), &mut n);
+            }
+        }
         if n == 0 {
             return self.list.filter_bar(out);
         }
         let mut filter = [0u8; 64];
         let len = self.list.filter_bar(&mut filter);
         if len > 0 {
-            for &b in b"  FILTER: ".iter().chain(&filter[..len]) {
-                if n < out.len() {
-                    out[n] = b;
-                    n += 1;
-                }
-            }
+            put(b"  FILTER: ", &mut n);
+            put(&filter[..len], &mut n);
         }
         n
     }

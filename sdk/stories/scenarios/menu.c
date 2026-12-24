@@ -102,6 +102,12 @@ static int32_t menu_saved_file(void *ctx, const uint8_t *path)
     return DKRT_E_NOT_FOUND;
 }
 
+static uint32_t menu_listing(void *ctx)
+{
+    (void)ctx;
+    return DKM_LIST_WHOLE;
+}
+
 static void menu_scan(void)
 {
     static const dkm_saved_list saved = {menu_saved_count,
@@ -278,9 +284,9 @@ static void menu_tap(uint32_t control)
 /* MODULES opened on `card`, the steps (0 ends them), one frame. */
 static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t *steps)
 {
-    static const browser_source source = {
-        menu_count, menu_entry, menu_toggle, menu_info, menu_settings, menu_back, menu_locked,
-        menu_empty, menu_safe,  0,           0};
+    static const browser_source source = {menu_count,    menu_entry,   menu_toggle, menu_info,
+                                          menu_settings, menu_back,    menu_locked, menu_empty,
+                                          menu_safe,     menu_listing, 0,           0};
     menu_fake.card = card;
     menu_fake.count = 0;
     menu_fake.taken = 0;
