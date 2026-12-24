@@ -57,7 +57,7 @@ impl Jobs for &CJobs {
     }
 }
 
-/// `DKM_TOTAL_UNKNOWN` of the header: the value `dkrt_scan_total` has for a store it could not count.
+/// `DKM_UNKNOWN` of `dkm_scan.h`: the value `dkm_scan_total` has for a store it could not count.
 pub const TOTAL_UNKNOWN: u32 = u32::MAX;
 
 /// `DKM_TOGGLE_*` of the header.

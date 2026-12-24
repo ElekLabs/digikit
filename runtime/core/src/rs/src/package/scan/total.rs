@@ -6,7 +6,7 @@ use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::storage::{DirEntry, EntryKind, ListStep, ROOT_STORE};
 use dkrt_sdk::E_BUSY;
 
-/// `DKM_TOTAL_UNKNOWN` of `dkm_apply.h`.
+/// `DKM_UNKNOWN` of `dkm_scan.h`.
 const UNKNOWN: u32 = u32::MAX;
 
 /// The number of module files the last scan found, and the block the walk lists with: in the firmware heap, allocated once, when a list first comes back full.

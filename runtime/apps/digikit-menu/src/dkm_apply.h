@@ -4,6 +4,7 @@
 #define DKM_APPLY_H
 #include <stdint.h>
 #include "dkm_browser.h"
+#include "dkm_scan.h"
 
 typedef struct dkm_selection dkm_selection;
 typedef struct dkm_apply dkm_apply;
@@ -11,12 +12,8 @@ typedef struct dkm_apply dkm_apply;
 dkm_selection *dkm_selection_get(void);
 dkm_apply *dkm_apply_get(void);
 
-/* The module files under modules/ that the last dkrt_scan found in the store, including those past what it could give; DKM_TOTAL_UNKNOWN when that is not known (core/runtime package/scan). */
-uint32_t dkm_scan_total(void);
-
-/* The menu's last scan. `total`: the module files the store holds (dkm_scan_total), more than `count` when the scan could not hold them all, DKM_TOTAL_UNKNOWN when it is not known.
+/* The menu's last scan. `total`: the module files the store holds (dkm_scan_total of dkm_scan.h), more than `count` when the scan could not hold them all, DKM_UNKNOWN when it is not known.
    `path` gives the NUL ended store path of row `i`; `loaded` has one byte per row (0, 1 loaded or 2 still loading) and is read by the load only. */
-#define DKM_TOTAL_UNKNOWN 0xffffffffu
 typedef struct dkm_scan {
     uint32_t count, total;
     const uint8_t *(*path)(void *ctx, uint32_t i);

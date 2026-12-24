@@ -192,8 +192,6 @@ pub const HOST_MENU_POPUPS: u32 = 10;
 pub const HOST_MENU_TICK: u32 = 17;
 /// What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order.
 pub const HOST_MENU_LOADED: u32 = 24;
-/// DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes).
-pub const HOST_MENU_LINES: u32 = 25;
 /// DK_REDRAWS of the DIGIKIT menu: how many times the HEALTH page redrew.
 pub const HOST_MENU_REDRAWS: u32 = 26;
 /// DK_POLLS of the DIGIKIT menu: how many times the HEALTH page polled the runtime.
@@ -205,11 +203,11 @@ pub const HOST_DSP_RANGES: u32 = 30;
 /// The ids of the host directory this build knows (`[[host_dir]]` of abi.toml).
 pub const HOST_COUNT: usize = 31;
 /// The ids of the host directory the package fills (`owner = "package"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
-pub const HOST_PACKAGE_OWNED: [u32; 14] = [0, 1, 2, 3, 8, 9, 10, 17, 24, 25, 26, 27, 28, 30];
+pub const HOST_PACKAGE_OWNED: [u32; 13] = [0, 1, 2, 3, 8, 9, 10, 17, 24, 26, 27, 28, 30];
 /// The ids of the host directory the core fills (`owner = "core"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
 pub const HOST_CORE_OWNED: [u32; 2] = [4, 5];
 /// The ids of the host directory the removed fills (`owner = "removed"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
-pub const HOST_REMOVED_OWNED: [u32; 15] = [6, 7, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 29];
+pub const HOST_REMOVED_OWNED: [u32; 16] = [6, 7, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 25, 29];
 /// Provider slots of the boot plan (`[limits.format] provider_max` of sdk/sdk.toml), separate from the selection.
 pub const PROVIDER_MAX: usize = 12;
 

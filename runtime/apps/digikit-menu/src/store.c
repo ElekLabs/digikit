@@ -152,7 +152,7 @@ void scan_store(void)
 
 int store_cut(void)
 {
-    return STORE == 1 && g_scan.total != DKM_TOTAL_UNKNOWN && g_scan.total > NENT;
+    return STORE == 1 && g_scan.total != DKM_UNKNOWN && g_scan.total > NENT;
 }
 
 /* The runtime judges which of the entries fit next to the `ticked` ones. A refused plan (more pools than the ledger holds) leaves no verdict of an earlier call: every row is

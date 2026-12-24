@@ -78,7 +78,7 @@ fn every_id_has_exactly_one_owner() {
 #[test]
 fn the_ids_of_the_entries_are_their_numbers_on_main() {
     use dkrt_sdk::*;
-    let pinned: [(u32, u32); 25] = [
+    let pinned: [(u32, u32); 24] = [
         (0, HOST_DSP),
         (1, HOST_PROVIDERS),
         (2, HOST_TICKS),
@@ -99,7 +99,6 @@ fn the_ids_of_the_entries_are_their_numbers_on_main() {
         (17, HOST_MENU_TICK),
         (21, HOST_MENU_APPLIES),
         (24, HOST_MENU_LOADED),
-        (25, HOST_MENU_LINES),
         (26, HOST_MENU_REDRAWS),
         (27, HOST_MENU_POLLS),
         (28, HOST_MENU_HEALTH),

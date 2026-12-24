@@ -221,8 +221,6 @@
 #define DKRT_HOST_MENU_TICK 17
 /* What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order. */
 #define DKRT_HOST_MENU_LOADED 24
-/* DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes). */
-#define DKRT_HOST_MENU_LINES 25
 /* DK_REDRAWS of the DIGIKIT menu: how many times the HEALTH page redrew. */
 #define DKRT_HOST_MENU_REDRAWS 26
 /* DK_POLLS of the DIGIKIT menu: how many times the HEALTH page polled the runtime. */

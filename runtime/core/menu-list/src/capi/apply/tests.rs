@@ -1,3 +1,5 @@
+extern crate std;
+
 use super::{leave_result, plan_result, step_result, toggle_result};
 
 /// The `DKM_*` numbers are written once, in C; the Rust answers must be the same.
@@ -34,4 +36,11 @@ fn the_answers_are_the_ones_of_the_header() {
             .unwrap();
         assert_eq!(number, value, "{name}");
     }
+}
+
+#[test]
+fn the_unknown_total_is_the_one_of_the_scans_header() {
+    let header = include_str!("../../../../../apps/digikit-menu/src/dkm_scan.h");
+    let value = std::format!("#define DKM_UNKNOWN {:#x}u", super::TOTAL_UNKNOWN);
+    assert!(header.contains(&value), "{value}");
 }

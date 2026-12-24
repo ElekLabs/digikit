@@ -28,8 +28,6 @@ pub const HOST_MENU_POPUPS: u32 = 10;
 pub const HOST_MENU_TICK: u32 = 17;
 /// What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order.
 pub const HOST_MENU_LOADED: u32 = 24;
-/// DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes).
-pub const HOST_MENU_LINES: u32 = 25;
 /// DK_REDRAWS of the DIGIKIT menu: how many times the HEALTH page redrew.
 pub const HOST_MENU_REDRAWS: u32 = 26;
 /// DK_POLLS of the DIGIKIT menu: how many times the HEALTH page polled the runtime.
@@ -66,7 +64,7 @@ pub const HOST_NAMES: [&str; HOST_COUNT] = [
     "",
     "",
     "DKRT_MENU_LOADED",
-    "DKRT_MENU_LINES",
+    "",
     "DKRT_MENU_REDRAWS",
     "DKRT_MENU_POLLS",
     "DKRT_MENU_HEALTH",

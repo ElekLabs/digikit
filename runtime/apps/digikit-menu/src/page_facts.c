@@ -2,7 +2,6 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <dk/platform/ui.h>
-#include <dk/platform/ui_text.h>
 #include <dk/shared/limits.h>
 #include "dkrt.h"
 #include "module_names.h"
@@ -14,26 +13,13 @@
 #include "store.h"
 #include "text_builder.h"
 
-/* Diagnostic previews (first 23 bytes of each label) and row counts. */
-uint8_t DK_LINES[12][24];
+/* The last health sample and the counts of the HEALTH page. */
 DkrtHealth DK_HEALTH;
 uint32_t DK_REDRAWS;
 uint32_t DK_POLLS;
 
 static uint32_t g_last, g_calls;
 static uint8_t g_health_open; /* the gauge page open is HEALTH, which refreshes */
-
-/* Copies a row's text into a 24-byte array a host reads. */
-static void keep(uint8_t *dst, const char *s)
-{
-    int n = 0;
-    while (n < 23 && s[n]) {
-        dst[n] = (uint8_t)(s[n] == DK_UI_PAD ? ' ' : s[n]);
-        n++;
-    }
-    while (n < 24)
-        dst[n++] = 0;
-}
 
 void safe_notice(void)
 {
@@ -157,23 +143,10 @@ static uint32_t health_row(void *facts, uint32_t i, dkm_row *out)
     return dkm_health_row(&DK_HEALTH, i, out);
 }
 
-/* A new health sample, and its rows as lines of text kept for the health proof. */
+/* A new health sample; the page reads it on the next draw. */
 static void health_read(void)
 {
-    dkm_row r;
     dkrt_health(&DK_HEALTH);
-    for (uint32_t i = 0; i < 12; i++) {
-        txt t;
-        t_init(&t);
-        if (i < dkm_health_row(&DK_HEALTH, i, &r)) {
-            t_s(&t, r.label);
-            if (r.value[0]) {
-                t_c(&t, ' ');
-                t_s(&t, r.value);
-            }
-        }
-        keep(DK_LINES[i], t.b);
-    }
     DK_REDRAWS++;
 }
 

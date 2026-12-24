@@ -1166,7 +1166,7 @@ sig = "u32 dkrt_ui_text_turn(u8 *slot, u32 now, i32 delta, u32 coarse)"
 doc = "A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED."
 at = "menu_exports"
 
-# The DIGIKIT menu is C code in the package; the statics its tests read are package-owned ids of the host directory (appended; the C names are the `DK_*` globals of menu.c; MENU_TICK and MENU_LOADED are the arrays of the Selection of dkrt-menu-list).
+# The DIGIKIT menu is C code in the package; the statics its tests read are package-owned ids of the host directory (appended; the C names are the `DK_*` globals of the menu; MENU_TICK and MENU_LOADED are the arrays of the Selection of dkrt-menu-list).
 
 [[host_dir]]
 name = "REMOVED_6"
@@ -1264,9 +1264,9 @@ owner = "package"
 doc = "What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order."
 
 [[host_dir]]
-name = "MENU_LINES"
-owner = "package"
-doc = "DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes)."
+name = "REMOVED_25"
+owner = "removed"
+doc = "Removed (it was DK_LINES of the DIGIKIT menu, the HEALTH page's rows as text: a host reads DK_HEALTH): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_REDRAWS"

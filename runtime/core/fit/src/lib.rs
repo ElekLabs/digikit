@@ -341,6 +341,20 @@ fn percent(used: u32, limit: u32) -> u32 {
         / limit
 }
 
+/// The percents of the DSP memory and the CPU memory of `pools`, in that order ([`load_line`]'s), none for a pool the capacity lacks or that has no limit.
+pub fn load_percents(pools: &[Pool]) -> [Option<u32>; 2] {
+    let mut out = [None; 2];
+    for (at, &(k, _)) in out.iter_mut().zip(LINE.iter()) {
+        if let Some(i) = core_at(pools, k) {
+            let c = &pools[i].row;
+            if c.limit != 0 {
+                *at = Some(percent(c.used, c.limit));
+            }
+        }
+    }
+    out
+}
+
 /// The load line of a selection (the MODULES page, above APPLY & RESTART): `DSP 52% CPU 1%`, always the DSP memory and then the CPU memory of
 /// `pools`, which are the pools once the ticked modules are taken out of an empty set (`empty`, `take`). A pool the capacity lacks or that has
 /// no limit is left out. Writes into `out` and returns the length (0 when the capacity has neither).
@@ -353,21 +367,16 @@ pub fn load_line(pools: &[Pool], out: &mut [u8; LINE_MAX]) -> usize {
         }
     };
     let mut first = true;
-    for &(k, label) in LINE.iter() {
-        let Some(i) = core_at(pools, k) else {
+    for (&(_, label), p) in LINE.iter().zip(load_percents(pools)) {
+        let Some(p) = p else {
             continue;
         };
-        let c = &pools[i].row;
-        if c.limit == 0 {
-            continue;
-        }
         if !first {
             put(b" ");
         }
         first = false;
         put(label);
         put(b" ");
-        let p = percent(c.used, c.limit);
         if p >= 100 {
             put(b"100");
         } else {
@@ -541,7 +550,13 @@ pub fn short_text(out: &mut [u8], s: &Short, compact: bool) {
 /// Which entries fit. A module set is fixed per session, so the ticked set loads at the next boot into an empty runtime: `caps` becomes the limits
 /// (nothing used), the ticked entries are taken in list order (one that no longer fits is flagged and not taken), then each unticked entry is
 /// checked against what the ticked ones leave. An entry without `SCAN_COMPAT` or `SCAN_NEEDS` has no verdict. At most `SCAN_MAX` entries.
-pub fn fit_set(pools: &mut [Pool], entries: &[DkrtScan], ticked: &[u8], out: &mut DkrtFitOut) {
+/// Returns the [`load_percents`] of the ticked set, which the load line shows; none when nothing is ticked.
+pub fn fit_set(
+    pools: &mut [Pool],
+    entries: &[DkrtScan],
+    ticked: &[u8],
+    out: &mut DkrtFitOut,
+) -> [Option<u32>; 2] {
     // SAFETY: `DkrtFitOut` is plain integers; all zero is a valid value
     unsafe { core::ptr::write_bytes(out as *mut DkrtFitOut, 0, 1) };
     let n = if entries.len() > SCAN_MAX {
@@ -563,6 +578,7 @@ pub fn fit_set(pools: &mut [Pool], entries: &[DkrtScan], ticked: &[u8], out: &mu
             size_k(&mut out.rows[i].mem, nd.arena + nd.dsp_area);
         }
     }
+    let mut load = [None; 2];
     for pass in 0..2 {
         if pass == 1 {
             // the ticked modules that fit are taken: the DSP and CPU memory of the limits they leave
@@ -574,6 +590,7 @@ pub fn fit_set(pools: &mut [Pool], entries: &[DkrtScan], ticked: &[u8], out: &mu
                 let mut buf = [0u8; LINE_MAX];
                 let len = load_line(pools, &mut buf);
                 out.line[..len].copy_from_slice(&buf[..len]);
+                load = load_percents(pools);
             }
         }
         for i in 0..n {
@@ -601,6 +618,7 @@ pub fn fit_set(pools: &mut [Pool], entries: &[DkrtScan], ticked: &[u8], out: &mu
             }
         }
     }
+    load
 }
 
 #[cfg(test)]

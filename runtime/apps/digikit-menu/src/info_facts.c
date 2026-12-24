@@ -41,6 +41,16 @@ static const uint8_t *row_needs(int i)
                : 0;
 }
 
+/* `52%`, or nothing for a share the menu does not know. */
+static void percent_text(txt *t, uint32_t percent)
+{
+    t_init(t);
+    if (percent != DKM_UNKNOWN) {
+        t_num(t, percent);
+        t_c(t, '%');
+    }
+}
+
 void info_gather(int i, info_facts *f)
 {
     const DkrtScan *e = store_row(i);
@@ -62,18 +72,10 @@ void info_gather(int i, info_facts *f)
     for (uint32_t k = 0; k < MAX_ENT; k++)
         only[k] = (int)k == i;
     fit_into(only);
-    t_init(&f->dsp);
-    t_init(&f->cpu);
-    {
-        const uint8_t *line = store_fit()->line;
-        int cut = 0;
-        while (line[cut] && !(line[cut] == ' ' && line[cut + 1] == 'C' && line[cut + 2] == 'P'))
-            cut++;
-        if (line[0]) {
-            t_b(&f->dsp, line + 4, cut > 4 ? cut - 4 : 0);                   /* after `DSP ` */
-            t_b(&f->cpu, line + (line[cut] ? cut + 5 : cut), DKRT_FIT_LINE); /* after ` CPU ` */
-        }
-    }
+    uint32_t load[2];
+    dkm_fit_load(load);
+    percent_text(&f->dsp, load[0]);
+    percent_text(&f->cpu, load[1]);
     /* does it fit next to the checked ones */
     const uint8_t *ticked = dkm_selection_ticked(dkm_selection_get());
     for (uint32_t k = 0; k < MAX_ENT; k++)

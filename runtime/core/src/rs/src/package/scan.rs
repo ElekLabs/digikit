@@ -12,6 +12,7 @@ use crate::package::records;
 use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::init_once;
 use crate::package::resident::store;
+use core::cell::Cell;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
 use dkheader::{listing_of, Bytes};
 use dkrt_abi::package_platform::PackagePlatform;
@@ -34,6 +35,9 @@ static mut READS: u32 = 0;
 
 /// The count of the store's module files. UI task.
 static TOTAL: UiTask<total::ModuleTotal> = UiTask::new(total::ModuleTotal::new());
+
+/// The DSP and CPU memory percents of the last `dkrt_fit`'s ticked set; `u32::MAX` for none. UI task.
+static LOAD: UiTask<Cell<[u32; 2]>> = UiTask::new(Cell::new([u32::MAX; 2]));
 
 const DKM_MAGIC: u32 = dkheader::MAGIC;
 
@@ -297,6 +301,7 @@ pub unsafe extern "C" fn dkrt_fit(
     out: *mut DkrtFitOut,
 ) -> i32 {
     init_once();
+    LOAD.get().set([u32::MAX; 2]);
     let n = if n as usize > SCAN_MAX {
         SCAN_MAX
     } else {
@@ -330,8 +335,18 @@ pub unsafe extern "C" fn dkrt_fit(
     let Ok(k) = crate::package::capacity::fit_pools(&mut pools, e) else {
         return E_PLAN_FIT;
     };
-    fit::fit_set(&mut pools[..k], e, t, &mut *out);
+    let load = fit::fit_set(&mut pools[..k], e, t, &mut *out);
+    LOAD.get().set(load.map(|p| p.unwrap_or(u32::MAX)));
     OK
+}
+
+/// `dkm_fit_load(out)`: the percents behind the load line of the last `dkrt_fit` (`dkm_scan.h`), not part of the runtime's ABI.
+///
+/// # Safety
+/// `out` is valid for two words.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_fit_load(out: *mut [u32; 2]) {
+    *out = LOAD.get().get();
 }
 
 #[cfg(test)]
