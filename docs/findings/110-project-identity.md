@@ -1,6 +1,6 @@
 # 110. Project identity for digikit stores (DT2 1.17, DN2 1.12)
 
-Trigger: digikit stores data per project and needs a stable project identity. Results are read once from the images. No device run. Marks: **[V]** verified here, **[D]** measured or read once, **[O]** open.
+Trigger: digikit stores data per project and needs a stable project identity. Results are read once from the images. No device run. Marks: **[V]** verified here, **[D]** measured or read once, **[C]** corrects an earlier claim, **[O]** open.
 
 ## 1. The current project slot **[D]**
 
@@ -33,7 +33,7 @@ All three call `0x400424a2`, then `0x40042522(Project*, 0)`. The DN2 addresses o
 
 digikit has no project identity and no project-change event. It has only the `devices/fw/project.toml` singleton, `active_kit`, `track_type` and `serialize`. `dkrt_track_type` returns -2 when there is no project.
 
-`ReloadAllSamples` callers are not a project signal. Most are kit, boot or repair paths ([finding 109](109-dt2-stock-pool-borrowing.md)).
+`ReloadAllSamples` callers are not a project signal: boot, a received settings dump and card repair also call it, not only a new or loaded project ([finding 109](109-dt2-stock-pool-borrowing.md)). **[C]** An earlier version said that most callers are kit, boot or repair paths; no kit path calls it.
 
 ## 4. Hook sites for the project service **[V]**
 

@@ -35,7 +35,7 @@ enum {
 
 /* The state of SampleViewport in packages/dkcontrols (eight words). Opaque: use dk_sample_viewport_*. */
 typedef struct dk_sample_viewport {
-    uint32_t state[8];
+    uint32_t state[8]; /**< the state words; opaque */
 } dk_sample_viewport;
 _Static_assert(sizeof(dk_sample_viewport) == 32, "dk_sample_viewport layout");
 

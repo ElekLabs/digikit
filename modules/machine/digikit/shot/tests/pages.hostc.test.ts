@@ -55,6 +55,10 @@ test('pages draw the region over the viewport, cache failed peak fetches per tok
         path.join(module, 'src/sample_view.c'),
         path.join(directory, 'libviewport_exports.a'),
         path.join(module, '../../../../runtime/apps/ui-components/src/sub_canvas.c'),
+        // the waveform and its parts, and the PLAY mark, are the system package's (dk_waveform_*, dk_sample_view_play_glyph): the test compiles the same C
+        ...['sample_view', 'frame_window', 'peaks', 'range_markers', 'playhead', 'waveform'].map((n) =>
+          path.join(module, `../../../../runtime/apps/ui-components/src/${n}.c`),
+        ),
         '-o',
         binary,
       ],

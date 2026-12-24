@@ -1,0 +1,11 @@
+# `<behaviour>.<level>.test.<ext>`: a name with no level is a unit test, `manual.device` ends in `.device` (docs/TESTING.md "Test names and locations").
+id: test-name-level
+language: TypeScript
+severity: error
+message: The level of a test file name is one of contract, integration, wasm, hostc, rig, device or page, or none (docs/TESTING.md).
+files:
+  - '**/*.*.test.{ts,tsx,mjs}'
+ignores:
+  - '**/*.{contract,integration,wasm,hostc,rig,device,page}.test.{ts,tsx,mjs}'
+rule:
+  any: [{ kind: program }, { kind: ERROR }]

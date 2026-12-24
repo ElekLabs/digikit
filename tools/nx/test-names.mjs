@@ -1,32 +1,14 @@
-// Test names and locations (docs/TESTING.md "Test names and locations"). Three rules; the check fails on ANY violation
-// (no baseline). `node tools/nx/test-names.mjs --report` lists them.
-//
-//   suffix     a test file `<behaviour>.<level>.test.<ext>` whose level is outside LEVELS (none, contract, integration, wasm, hostc, rig,
-//              device, manual.device, and page: a unit test on a DOM).
-//   device-id  a test file name that holds a device id or name word (the registry in devices/*.toml).
-//   owner      a test project under `runtime/core/tests/`, `services/<x>/tests/` or `runtime/platform/<x>/tests/` whose
-//              `implicitDependencies` name a service or platform module (`core/services/<y>`, `runtime/platform/<y>`) other than
-//              the one the tree belongs to, and not the tree's own project (`runtime/core` for the core tree): such a test's
-//              change trigger is another owner's code, so it belongs in that owner's tests/.
-// Only tracked files are read (`git ls-files`).
+// Test locations (docs/TESTING.md "Test names and locations"): a test project under `runtime/core/tests/`, `services/<x>/tests/` or
+// `runtime/platform/<x>/tests/` whose `implicitDependencies` name a service or platform module (`core/services/<y>`, `runtime/platform/<y>`)
+// other than the one the tree belongs to, and not the tree's own project (`runtime/core` for the core tree), fails: such a test's change
+// trigger is another owner's code, so it belongs in that owner's tests/. No baseline. Only tracked files are read (`git ls-files`).
+// The file-name rules are ast-grep rules (tools/lint/arch/rules/test-name-*.yml).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadDevices } from '../../packages/devices/src/node.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-
-/** The levels a test file name may end in (before `.test.<ext>`); a name with no level suffix is a unit test. */
-export const LEVELS = new Set(['contract', 'integration', 'wasm', 'hostc', 'rig', 'device', 'manual.device', 'page']);
-const TEST_FILE = /\.test\.(?:ts|tsx|mjs)$/;
-
-/** A device in a file name: an id of three or more characters (`st` is an ordinary word) or the first word of a name, bounded by non-alphanumerics. */
-export function deviceNameRe(registry) {
-  const ids = registry.devices.map((d) => d.id).filter((id) => id.length >= 3);
-  const words = registry.devices.map((d) => d.name.split(/\s+/)[0].toLowerCase());
-  return new RegExp(`(?<![a-z0-9])(?:${[...new Set([...ids, ...words])].join('|')})(?![a-z0-9])`, 'i');
-}
 
 /** The owner a test project dir sits in: `{ tree, own }` (the owner's project name and the name of its own whole project), or undefined. */
 export function treeOf(dir) {
@@ -57,37 +39,11 @@ export function foreignOwners(dir, project, dirs) {
   return named;
 }
 
-export function suffixOf(file) {
-  const stem = basename(file).replace(TEST_FILE, '');
-  const parts = stem.split('.');
-  if (parts.length < 2) return undefined;
-  const two = parts.slice(-2).join('.');
-  if (two === 'manual.device') return two;
-  return parts.at(-1);
-}
-
-/** The violations of the three rules over the tracked `files`; `readJson` reads a project.json. Each rule maps path to a count. */
-export function scan(files, readJson, devicePathRe) {
-  const dirs = new Map(); // project name to its dir
-  for (const f of files)
-    if (basename(f) === 'project.json') {
-      const n = readJson(f)?.name;
-      if (n) dirs.set(n, dirname(f));
-    }
-  const out = { suffix: {}, 'device-id': {}, owner: {} };
-  for (const f of files) {
-    if (TEST_FILE.test(f)) {
-      const s = suffixOf(f);
-      if (s !== undefined && !LEVELS.has(s)) out.suffix[f] = 1;
-      if (devicePathRe.test(basename(f))) out['device-id'][f] = 1;
-    }
-    if (basename(f) === 'project.json') {
-      const dir = dirname(f);
-      const j = readJson(f);
-      if (j && foreignOwners(dir, j, dirs).length > 0) out.owner[dir] = 1;
-    }
-  }
-  return out;
+/** The test project dirs among the tracked `files` that name only foreign owners; `readJson` reads a project.json. */
+export function scan(files, readJson) {
+  const projects = files.filter((f) => basename(f) === 'project.json').map((f) => [dirname(f), readJson(f)]);
+  const dirs = new Map(projects.flatMap(([dir, j]) => (j?.name ? [[j.name, dir]] : []))); // project name to its dir
+  return projects.filter(([dir, j]) => j && foreignOwners(dir, j, dirs).length > 0).map(([dir]) => dir);
 }
 
 function main() {
@@ -102,15 +58,10 @@ function main() {
       return undefined;
     }
   };
-  const found = scan(files, readJson, deviceNameRe(loadDevices()));
-  const sorted = Object.entries(found).flatMap(([rule, m]) => Object.keys(m).map((path) => ({ rule, path })));
-  console.log(
-    `test-names: ${Object.entries(found)
-      .map(([r, m]) => `${r} ${Object.keys(m).length}`)
-      .join(', ')}`,
-  );
-  if (sorted.length > 0) {
-    for (const d of sorted.toSorted((x, y) => (x.path < y.path ? -1 : 1))) console.error(`  ${d.rule}: ${d.path}`);
+  const found = scan(files, readJson).toSorted();
+  console.log(`test-names: owner ${found.length}`);
+  if (found.length > 0) {
+    for (const dir of found) console.error(`  owner: ${dir}`);
     console.error('test-names: violations. See docs/TESTING.md "Test names and locations".');
     process.exit(1);
   }

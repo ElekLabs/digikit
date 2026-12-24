@@ -1,6 +1,6 @@
 # Dev tooling in TypeScript
 
-Status: the decision and the scope are agreed (Em, 2026-12-23); step 1a is next. Not started. Owner: unassigned.
+Status: the decision and the scope are agreed (Em, 2026-12-23); step 1a1 (`wb store`) is merged (#1473); step 1a2 (`wb log`) is in review. Owner: unassigned.
 
 Em's rule: all dev tooling is TypeScript (or Rust where a crate already owns the concern). Python stays only for reverse
 engineering (RE) and firmware analysis: `tools/coldfire`, `tools/sharc_dev`, `fw.py` and the analysis tools next to them.
@@ -103,10 +103,10 @@ Each PR deletes what it replaces and runs `mise run test:changed` (and `mise run
 
 ### Step 1a: device CLIs (about 4 days, three PRs)
 
-1. **`dk:store` to `wb store`.** Design below. 1 day.
-2. **`dk:log` to `wb log`.** `follow`, `peek ADDR LEN`, `crash`, `level`, `info` over `runtime-log.ts` and `log-names.ts`;
-   `dklog_kinds.py` (generated) goes once nothing uses it (see the catch below). Proof: the same saved crash capture decoded by both gives the same text; one device
-   `follow`. 1.5 days.
+1. **`dk:store` to `wb store`.** Design below. Merged (#1473).
+2. **`dk:log` to `wb log`.** Design below. In review. `dklog.py` and `dklog_kinds.py` stay until step 1a3 (see the catch below).
+   Proof: both tools on one emulator give the same facts; one device `follow`. No saved crash capture existed, so one is recorded
+   from the emulator. 1.5 days.
 3. **`dk:run` to `dk:dev --port`.** `dk:dev` already runs in TypeScript (`tools/devtools/dk-dev.mjs`). dk-dev-typescript.md puts
    `--port` under "Later", after real-device checks; this step takes it over, checks included. It adds `--port SUB` (build, pack, install,
    restart, follow the log through `wb log`). Then delete `tools/device/dkupload.py`, `dksettings.py`, `dktiming.py`,
@@ -131,7 +131,7 @@ they do not import. Em decides before 1a3 (open questions). Steps 1a1 and 1a2 do
 
 For Em to OK before code.
 
-- **Owners.** The store protocol stays on `DkClient` (`packages/dk-session/src/dkupload-core.ts`). The commands move to a new
+- **Owners.** The store protocol stays on `DkSession` (`packages/dk-session/src/dkupload-core.ts`). The commands move to a new
   `tools/devtools/wb_store.mjs`, beside `wb_transfer.mjs`. `wb.mjs` keeps one dispatch line, as for `transferCommand`
   (`wb.mjs:1015`).
 - **Before.** `wb.mjs:1017-1042` holds `store ls|put|rm`. `dk:store` (mise-tasks.toml:649) runs `tools/device/dkupload.py`.
@@ -149,11 +149,30 @@ For Em to OK before code.
   first. `remote` is documented (docs/PATCHING.md:319), and the client already has its calls (`:2033-2060`).
 - **Linux.** Uploads need `--chunk 8192` there today (docs/DEVELOPMENT.md). If the ALSA question below is still open, this PR
   keeps the Python command for Linux in the docs.
+- **Memory.** `put` reads the whole file, where the Python streamed it. A very large file can fail before the device is opened.
 - **Deleted in this PR.** The inline commands in `wb.mjs` and the Python command of the `dk:store` task. The docs that call
   `tools.device.dkupload` for these commands (docs/PATCHING.md) change to `dk:store`.
 - **Proof.** On the emulator, `info`, `ls` and `modules` from both tools on the same card show the same fields; the comparison goes in
   the PR. One device run on DT2: `put`, `ls`, `rm` of one file. Unit tests beside the code: a command without a target is refused, and
   the `info` and `modules` text over a recorded reply in `tests/fixtures/protocol/`.
+
+### Step 1a, second PR: `dk:log` to `wb log`
+
+Approved by Em, 2026-12-24.
+
+- **Commands.** Those of `dklog.py`: `follow [--out --interval --once --from --level --module]`, `peek ADDR LEN`,
+  `crash [--image --module...]`, `level [L] [--module N=L|default]`, and `card`, which `wb` had. `info` is dropped: `dk:log info`
+  says to use `dk:store info`. The commands move to `tools/devtools/wb_log_commands.mjs` and files beside it.
+- **One wording.** Event and crash text comes from `packages/dk-session` (`runtime-log.ts`, `fault.ts`, `log-names.ts`), the code
+  the desktop app uses, so lines differ from the Python ones. What only the Python had is added there.
+- **The target is explicit.** Every `wb log` command takes exactly one of `--port` and `--emu`, `card` included, by the rule of
+  `wb store` (`wb_target.mjs`).
+- **The log check.** `follow` and `crash` print the log, so they skip the automatic check (#1304). They keep the saved position,
+  so that the next command does not report what they showed.
+- **Follow.** Ctrl-C ends it with exit 0 and keeps the file. It stops when the device restarts or stops answering; following
+  across a restart belongs to step 1a3.
+- **Proof.** Unit tests for the filters, the choice between crash records, the target rule and the skipped log check; a recorded
+  emulator crash as a fixture; both tools side by side on one emulator.
 
 ### Step 1b: agent hooks (about 1 day)
 
