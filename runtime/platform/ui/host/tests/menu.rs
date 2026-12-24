@@ -257,6 +257,7 @@ fn the_text_of_an_empty_card_and_of_each_store_error() {
         (-2, 0, "BAD STORE"),
         (E_BUSY, 0, "STORE BUSY"),
         (0, -3, "STORE READ ERROR"),
+        (0, E_BUSY, "STORE BUSY"),
     ] {
         let _g = digikit();
         unsafe {

@@ -11,7 +11,7 @@
 #include "store.h"
 #include "text_builder.h"
 
-/* 0 = not read, 1 = ok, 2 = no store, 3 = read error, 4 = bad store */
+/* 0 = not read, 1 = ok, 2 = no store, 3 = read error, 4 = bad store, 5 = busy */
 uint32_t STORE;
 uint32_t NENT;
 /* 1 when the file's header says this runtime or device cannot load it. */
@@ -166,7 +166,7 @@ void scan_store(void)
     g_scan.cut = g_partial;
     dkm_selection_load(sel, &g_scan);
     if (g_selection_error != DKRT_OK)
-        STORE = 3;
+        STORE = g_selection_error == DKRT_E_BUSY ? 5 : 3;
     map_boot_names();
 }
 
