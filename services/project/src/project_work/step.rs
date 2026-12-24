@@ -6,7 +6,6 @@ use crate::env::Env;
 use crate::project_work::job::StoreJob;
 use crate::project_work::outcome::Outcome;
 use crate::project_work::queue::Work;
-use crate::project_work::scan::ScanFor;
 use crate::project_work::writer::JobPoll;
 use crate::record_part::RecordPart;
 use dkrt_sdk::logk;
