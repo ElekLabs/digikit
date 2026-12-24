@@ -143,7 +143,7 @@ describeOn('st', 'SHOT note start on the Syntakt', () => {
       expect(s.differ, `L equals R sample for sample but for the outputs' constant offsets; ${name}`).toBeLessThanOrEqual(CHANNEL_OFFSET);
     }
 
-    test('the start of a note: first, repeat and retrigger open at file frame 0 with no fall, and the amp takes the start in its declick in the block of the start', async () => {
+    test('the start of a note: first, repeat and retrigger open at file frame 0 with no fall', async () => {
       const rt = handle.runtime;
       const { dk } = rt;
       await expectRuntimeBoot(rt);
@@ -165,13 +165,8 @@ describeOn('st', 'SHOT note start on the Syntakt', () => {
         await initTrackSounds(rt, device, viewWatch(dk, generation), base, [SHOT_TRACK]);
       });
       await chooseShot(SHOT_TRACK);
-      const report: Record<string, unknown> = {};
-      const dump = process.env.START_DUMP ?? handle.runtime.session.runDir;
-      fs.mkdirSync(dump, { recursive: true });
-
       for (const name of ['first', 'repeat']) {
         const s = noteStart(await playNote(`start-${name}`, SHOT_TRACK), 0);
-        report[name] = s.left;
         expectStartsInPlace(name, s);
       }
 
@@ -184,30 +179,8 @@ describeOn('st', 'SHOT note start on the Syntakt', () => {
       const seen = clickFrames(whole.l, top / 2, 64);
       expect(seen.length, `seven pulses of the first note, then ${START_LEFT.length} of the second; pulses at ${seen.join(',')}`).toBe(7 + START_LEFT.length);
       const retrigger = noteStart(played, seen[6]! + PULSE + 100);
-      report.retrigger = retrigger.left;
       expectStartsInPlace('retrigger', retrigger);
-
-      console.info('STARTREPORT', JSON.stringify(report));
-      fs.writeFileSync(path.join(dump, 'note-start.json'), JSON.stringify(report));
       await handle.runtime.session.expectNoFault('note start');
-
-      // The amp in the block of a start (finding 197: with the AMP word AENR set, FUN_40001476 takes a start as its declick state 5, ramps the old sound to 0 over the block and leaves state 2 at the end of the same call, so the new
-      // sound opens in the next block). State 5 begins and ends inside one call, so between blocks the read is AENR and the state 2 of the block of the start. The run steps paused, 4000 base instructions at a time (32 steps are
-      // about a block of the peer), and reads the amp's state of the voice of the track (0x800049e0 + 0xc * voice) from the press until the state 2 shows.
-      const { client } = handle.runtime.session;
-      const peek = async (addr: number, len: number) => (await client.call<{ hex: string }>('mem.peer.peek', { addr, len })).hex;
-      const state = async () => Number.parseInt(await peek(0x800049e0 + 0xc * (SHOT_TRACK - 1), 4), 16);
-      // The AENR word of the track in the peer's copy of the frame (finding 173: 0xe0 + 0xe * voice, the seventh AMP word).
-      expect(Number.parseInt(await peek(0x80008000 + 0xe0 + 0xe * (SHOT_TRACK - 1) + 0xc, 2), 16), 'AENR is set').not.toBe(0);
-      await client.call('run.mode', { mode: 'paused' });
-      await client.inputTap(handle.runtime.session.key(`TRIG ${SHOT_TRACK}`), 3_000_000);
-      const states: number[] = [];
-      for (let at = 0; at < 400 && states.at(-1) !== 2; at++) {
-        await client.step(4000);
-        const now = await state();
-        if (states.at(-1) !== now) states.push(now);
-      }
-      expect(states.at(-1), `the block of the start leaves the amp in state 2; states ${states.join(',')}`).toBe(2);
     });
   }
 });

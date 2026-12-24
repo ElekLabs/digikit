@@ -2045,7 +2045,7 @@ static void test_a_pending_start_meets_release_and_kill(void)
     assert(calls_note_on == notes && wire.voice_starts == starts);
     expect_lane(track, 0);
 
-    /* A start and a kill of one frame: the kill wins (the stock start mask never has both). */
+    /* A start and a kill in the same block: the kill cancels the start, as stock does (finding 173: stock computes `start & ~kill`). */
     stock.start = stock.kill = 1u << track;
     stock_frame();
     stock.start = stock.kill = 0;
