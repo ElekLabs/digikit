@@ -1,34 +1,14 @@
 //! The machines of one module record: the MODULES reply (`module_info`) and the machine types its rows hold (`types_of`).
+use crate::published::{View, NO_VIEW, VIEW};
 use crate::registry::{mach_owners, MAX_MACH};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::WordSink;
 use dkrt_abi::service::ModuleMachines;
-use dkrt_abi::shared::Shared;
 use dkrt_abi::REC_MAX;
 use dkrt_svc_rows::RowTable;
 
 // `describe` gives five words: the core refuses a section with more than `DESCRIBE_WORDS` words
 const _: () = assert!(5 <= dkrt_abi::DESCRIBE_WORDS);
-
-/// What `Describe` reads of one module record: its voice rows (mask), its number of machine types and the types. Copied in one masked section.
-#[derive(Clone, Copy)]
-struct View {
-    rows: u32,
-    nt: u8,
-    types: [u8; MAX_MACH],
-}
-
-const NO_VIEW: View = View {
-    rows: 0,
-    nt: 0,
-    types: [0; MAX_MACH],
-};
-
-/// The machine rows, the voice rows and the types they hold, for each module record, published as one table. `Describe` runs on the MODULES command handler's task and may
-/// preempt the task that claims, parks or frees rows, so it never reads the owners of the machine rows, `DKRT_VROWS` and the profile one field after another (a claim in between
-/// would give a mix of two states). Whoever changes these (the claim and release of voice rows, `clear_rows`, the fill and the removal of a machine row, the host tests that stand for
-/// them) calls `publish` when its change is complete; `module_info` copies one entry in one section.
-static VIEW: Shared<[View; REC_MAX]> = Shared::new([NO_VIEW; REC_MAX]);
 
 /// What the voice rows and the machine rows say of module record `owner` (1 ..) now: read in the task that changes them, with no section held.
 fn read_live<C: CoreApi>(core: &C, table: &RowTable, owner: u8) -> View {
@@ -69,12 +49,6 @@ pub fn publish<C: CoreApi>(core: &C, table: &RowTable) {
         o += 1;
     }
     VIEW.with(core, |v| *v = now);
-}
-
-/// Forget what `publish` made known (the reset of a host test; the service starts with nothing published). No task runs meanwhile.
-pub fn reset_published() {
-    // SAFETY: a host test calls it between runs; no task runs meanwhile
-    unsafe { VIEW.set_unmasked([NO_VIEW; REC_MAX]) };
 }
 
 /// What the MODULES reply says of the machines of module record `owner` (1 ..): the voice rows it owns (mask), its machine types (the machine rows of the registry, then

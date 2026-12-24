@@ -14,8 +14,8 @@ Two crates:
 The owner is `Machines` (`machines.rs`): private parts, and `Provider`, `Ticker` and `Describe`. Its fields are `reg` (RegState), `builder`, `clicks` (Slots), `glyphs`, `steps`, `declared`, `parking`, `applied`, `carry`, `pages` (PageTable) and, with `peer-audio`, `peer_voices`.
 
 ```text
-machines.rs      the owner; machines/carry.rs exports and imports its state over a reload
-records.rs       the `Records` part (begin, commit, check, apply) and the free `validate`
+machines.rs      the owner; machines/ holds its `impl` blocks: carry.rs exports and imports its state over a reload, records_part.rs the `Records` part (begin, commit, check, apply), dsp_part.rs the `DspPart`
+records.rs       the free `validate` and the record exports (`publish`, `module_info`, `mach_owner`, `param_first`)
 apply.rs         `attach` (the rows of a module) and the walk's state `Applied`
 check.rs         the load check (check/)
 validate.rs      the record rules
@@ -25,8 +25,8 @@ declared.rs      the declared range of each machine's words, for the peer voice 
 type_tables.rs   the whole row of `machine_types` for a type, and the per-type tables behind it
 parking.rs       the placeholder of an absent number (park, hold, release)
 unload.rs        what a module's stop gives back
-registry.rs      the registry helpers (`mach_owner`); rows.rs the voice rows (DKRT_VROWS); guard.rs the machine guard (DKRT_GUARD)
-dsp/             the `DspPart`: the voice-row steps (admit, claim, lookup, placeholder, check)
+registry.rs      the registry helpers (`mach_owner`) and the glyph table type of the parameter rows; published.rs what the MODULES reply reads; rows.rs the voice rows (DKRT_VROWS); guard.rs the machine guard (DKRT_GUARD)
+dsp/             the voice-row steps of the DSP loader (admit, claim, lookup, placeholder, check)
 peer_voices.rs   the voice host of a peer-CPU device (peer-audio, and host tests)
 slots.rs         the click state of the machine page (slots/: detector, action)
 held_keys.rs     the mode and step keys held during a turn; key_capture.rs the key capture

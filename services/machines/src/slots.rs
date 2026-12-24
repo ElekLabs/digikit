@@ -181,7 +181,7 @@ impl Slots {
         code: i32,
         track: u32,
     ) {
-        let first = crate::records::param_first(core);
+        let first = crate::registry::param_first(core);
         if let Some((callback, track)) = resolve(&self.actions, first, code, track) {
             self.pending = Pending {
                 callback,
@@ -218,7 +218,7 @@ impl Slots {
         self.pending = NO_CLICK;
         let ctx = click_context(core, owners, &p)?;
         self.held.begin(ctx);
-        let (with_arg, arg) = self.args[(p.code.wrapping_sub(crate::records::param_first(core)))
+        let (with_arg, arg) = self.args[(p.code.wrapping_sub(crate::registry::param_first(core)))
             as usize
             % limits::PARAM_ROWS];
         Some(Click {
@@ -239,7 +239,7 @@ impl Slots {
         paramapi::target(
             self.held.ctx(),
             owners,
-            crate::records::param_first(core),
+            crate::registry::param_first(core),
             track,
             word,
         )
@@ -277,5 +277,5 @@ pub fn context(p: &Pending, owners: &[u8], first: u32) -> Option<Ctx> {
 
 /// The context of the queued click: the owner is read from the core's parameter rows.
 pub fn click_context<C: CoreApi>(c: &C, owners: &[u8], p: &Pending) -> Option<Ctx> {
-    context(p, owners, crate::records::param_first(c))
+    context(p, owners, crate::registry::param_first(c))
 }

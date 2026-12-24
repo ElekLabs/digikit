@@ -2,7 +2,7 @@
 //! page (`Slots`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The registry state, the sticky numbers, the voice
 //! rows and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `assign::DKRT_ASSIGN`, `rows::DKRT_VROWS`, `guard::DKRT_GUARD`), and the image table the
 //! assembler hooks read is `info::DKRT_MF_TAB`: README.md names the reader of each.
-//! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `records.rs` and `dsp/part.rs` hold the other parts.
+//! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `machines/records_part.rs` and `machines/dsp_part.rs` hold the other two (`impl` blocks of the owner in its folder: the parts of the service import no owner).
 use crate::apply::Applied;
 use crate::build::Builder;
 use crate::carry::Carry;
@@ -18,10 +18,8 @@ use dkrt_abi::provider::WordSink;
 use dkrt_abi::provider::{Consumer, ConsumerId, Describe, Provider, Status, Ticker};
 use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{tick_phase, SettleCtx, TableFault};
-use dkrt_sdk::limits;
 use dkrt_sdk::records::KINDS_MACHINES;
 use dkrt_sdk::{E_NO_REGISTRY, OK};
-use dkrt_svc_bitmap::glyph::GlyphTable;
 use dkrt_svc_rows::rows_info::RegState;
 use dkrt_svc_rows::RowTable;
 
@@ -32,8 +30,7 @@ const TYPE_TABLE: &str = "machine_types";
 /// The platform table of the page rows of a device that keeps its machines' knobs in page rows (`runtime/platform/rows/module.toml`); a device without it has none.
 const PAGE_TABLE: &str = "page_rows";
 
-/// The glyph table of the machine parameters: a row of each (the codes are the rows').
-pub type Glyphs = GlyphTable<{ limits::PARAM_ROWS }>;
+pub use crate::registry::Glyphs;
 
 /// The machines service: nothing collected, no click queued, nothing parked. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Machines {
@@ -89,7 +86,7 @@ impl Machines {
         &self.reg
     }
 
-    /// The parking passes and the registry state, for the DSP part (`dsp/part.rs`): one borrow of each field.
+    /// The parking passes and the registry state, for the DSP part (`machines/dsp_part.rs`): one borrow of each field.
     pub(crate) fn parking_and_reg(&mut self) -> (&mut Parking, &mut RegState) {
         (&mut self.parking, &mut self.reg)
     }
@@ -208,7 +205,7 @@ impl Machines {
     /// The row of the module parameter row with code `code`, or `None` when no loaded module owns that row: the turn of the machine page steps such a row itself.
     unsafe fn row_of<C: CoreApi>(&self, core: &C, code: u32) -> Option<usize> {
         (self.reg.params.consumer(core, code) != 0)
-            .then_some(code.wrapping_sub(crate::records::param_first(core)) as usize)
+            .then_some(code.wrapping_sub(crate::registry::param_first(core)) as usize)
     }
 
     /// The range of the module parameter row with code `code`, or `None` when no loaded module owns that row.
@@ -227,7 +224,7 @@ impl Machines {
     pub unsafe fn row_partner<C: CoreApi>(&self, core: &C, code: u32) -> Option<u32> {
         let k = self.row_of(core, code)?;
         Some(self.steps.partner(k).map_or(0, |p| {
-            crate::records::param_first(core).wrapping_add(p as u32)
+            crate::registry::param_first(core).wrapping_add(p as u32)
         }))
     }
 
@@ -341,6 +338,8 @@ impl Machines {
 }
 
 mod carry;
+mod dsp_part;
+mod records_part;
 
 impl Default for Machines {
     fn default() -> Machines {
@@ -456,7 +455,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 core,
                 &mut self.reg,
                 consumer.get(),
-                &mut self.parking,
+                |k, hold| self.parking.row_removed(k, hold),
                 &mut self.clicks,
                 &mut self.glyphs,
                 &mut self.pages,

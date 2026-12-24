@@ -2,10 +2,10 @@
 //! its native pages.
 
 use crate::build::ApplyArgs;
-use crate::machines::Glyphs;
 use crate::native_page::record;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
+use crate::registry::Glyphs;
 use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
 use crate::slots::Slots;
 use crate::steps::Steps;

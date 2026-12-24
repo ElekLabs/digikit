@@ -1,6 +1,6 @@
 //! The ranges each machine's voice reads its words in, kept from the commit for the install of its voice on the peer CPU: the voice host clamps by word with the ranges of its install
 //! request, and the install happens after the commit that knew them.
-use crate::build::MAX_M;
+use crate::registry::MAX_MACH;
 
 /// One machine's ranges, by its machine key.
 #[derive(Clone, Copy)]
@@ -9,15 +9,15 @@ struct Entry {
     ranges: [(i32, i32); 8],
 }
 
-/// The ranges of the machines of the loaded modules, by machine key (a later commit of the same key replaces its entry; `MAX_M` machines at most).
+/// The ranges of the machines of the loaded modules, by machine key (a later commit of the same key replaces its entry; `MAX_MACH` machines at most).
 pub struct Declared {
-    entries: [Option<Entry>; MAX_M],
+    entries: [Option<Entry>; MAX_MACH],
 }
 
 impl Declared {
     pub const fn new() -> Self {
         Declared {
-            entries: [None; MAX_M],
+            entries: [None; MAX_MACH],
         }
     }
 
