@@ -115,6 +115,8 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | At most 6 arguments (TypeScript) | oxlint `max-params` in `tools/lint/arch/oxlintrc.json` | 19 |
 | At most 800 lines of code in a file (TypeScript) | oxlint `max-lines`, same file | 5 |
 | No branch on a device name | ast-grep `no-device-branch` (`tools/lint/rules`) | in its rule |
+| The level in a test file name is a known one | ast-grep `test-name-level` | 0 |
+| No device id or name in a test file name | ast-grep `test-name-no-device` | 0 |
 | Layers and import loops | `check:layers`, oxlint `import/no-cycle` | none allowed |
 | State is private; a part of a service is its own module | the compiler | none |
 | Owner, idempotence, the right name, one implementation | people: the design shown first and the review | not counted |
