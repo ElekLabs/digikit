@@ -211,3 +211,49 @@ fn a_module_built_with_the_old_key_table_is_refused_not_loaded_without_keys() {
         Err(Refusal::of(Table::Bindings, None, Reason::Replaced))
     );
 }
+
+#[test]
+fn an_empty_page_id_and_a_name_or_label_past_its_limit_are_refused() {
+    let scoped = |scope: &'static str| Act {
+        scope: Some(scope),
+        ..action("a", "A")
+    };
+    let bad = |act: Act, reason| {
+        let r = refused(&lay_out(BASE, &[act], &[]));
+        assert_eq!(r, Refusal::of(Table::Actions, Some(0), reason));
+    };
+    bad(scoped(""), Reason::BadId);
+    let long = |n: usize| -> &'static str { "i".repeat(n).leak() };
+    // the longest ones are taken
+    let longest = action(long(64), long(dkrt_sdk::shortcuts::ACTION_LABEL_BYTES - 1));
+    assert!(lay_out(BASE, &[longest], &[]).parse(b"m").is_ok());
+    bad(action(long(65), "A"), Reason::OutsideImage);
+    bad(
+        action("a", long(dkrt_sdk::shortcuts::ACTION_LABEL_BYTES)),
+        Reason::OutsideImage,
+    );
+}
+
+#[test]
+fn a_larger_entry_is_stepped_over_by_its_own_size_and_a_count_may_be_two_byte_aligned() {
+    let mut image = lay_out(BASE, &[action("a", "A"), action("b", "B")], &[]);
+    // entries of a later SDK, 8 bytes longer: the second starts that much later
+    let (second, stride) = (image.action_field(1, 0), ACTION_STRIDE + 8);
+    let at = (second - BASE) as usize;
+    let entry = image.bytes[at..at + ACTION_STRIDE as usize].to_vec();
+    image.put(BASE + ACTIONS + stride, &entry);
+    image.put32(image.action_field(0, 0), stride);
+    // the count word moves to an address that is only 2-byte aligned
+    image.put32(BASE + COUNTS + 2, 2);
+    let mut exports = image.without_export("dk_module_actions_count");
+    exports.extend(
+        [
+            name_hash("dk_module_actions_count").to_be_bytes(),
+            (COUNTS + 2).to_be_bytes(),
+        ]
+        .concat(),
+    );
+    let m = image.parse_with(b"m", &exports).unwrap();
+    let ids: Vec<_> = m.actions().map(|a| a.item).collect();
+    assert_eq!(ids, [ItemId(name_hash("a")), ItemId(name_hash("b"))]);
+}

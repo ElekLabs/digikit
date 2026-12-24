@@ -50,7 +50,11 @@ impl ModuleBindings {
         }
         let scope = match entry.pointer(&self.memory, ACTION_DEF_SCOPE)? {
             0 => 0,
-            _ => self.name(&entry, ACTION_DEF_SCOPE, outside)?,
+            _ => match self.string(&entry, ACTION_DEF_SCOPE, outside)? {
+                // an empty page id names nothing
+                (_, 0) => return Err(bad(Reason::BadId)),
+                (name, n) => name_hash_bytes(&name[..n]),
+            },
         };
         let on = self.callback(&entry, ACTION_DEF_ON, outside)?;
         let off = self.callback(&entry, ACTION_DEF_OFF, outside)?;
