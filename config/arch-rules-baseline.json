@@ -130,7 +130,6 @@
   "runtime/core/tests/storage/card-guard.device.test.ts: device-test-beside-its-code": 1,
   "runtime/core/tests/storage/card-images.device.test.ts: device-test-beside-its-code": 1,
   "runtime/core/tests/storage/storage.device.test.ts: device-test-beside-its-code": 1,
-  "runtime/core/tests/transfer/transfer-live.device.test.ts: device-test-beside-its-code": 1,
   "runtime/core/tests/transfer/upload-faults.device.test.ts: device-test-beside-its-code": 1,
   "runtime/core/tests/transfer/upload.device.test.ts: device-test-beside-its-code": 1,
   "sdk/include/dk/sample/pcm_render.h: no-fat-inline": 1,
