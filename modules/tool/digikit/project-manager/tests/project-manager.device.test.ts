@@ -15,7 +15,7 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
  */
 const MODULE = 'digikit/project-manager';
 
-cardRigs('project manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), relaxFs: true }, (h) => {
+cardRigs('project manager', { dsp: 'zero', devices: ['dn2'], symbols: CARD_SYMBOLS, initial: () => ({}), relaxFs: true }, (h) => {
   test('the PROJECT screen opens from SETTINGS and closes', async () => {
     const rt = await h.load('project-manager-screen', { modules: [MODULE], selection: [moduleStorePath(h.device, MODULE)] });
     const info = await bootInfo(rt.session, h.plan);
