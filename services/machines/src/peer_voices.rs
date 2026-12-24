@@ -3,7 +3,7 @@
 //! unloads. The host reads the type of each track from the stock frame in every block and plays the voice installed for it, as the DSP host
 //! reads the voice rows (`dsp/`): the service selects no track and binds nothing. The host owns the placed code and the transport; the table
 //! owns the installation of each module and the payload until the host has taken it.
-use dkheader::peer_voice::{valid_code_len, Header, HEADER_BYTES};
+use dkheader::peer_voice::{section_len_fits, Header};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{ConsumerId, Status};
 use dkrt_sdk::voice_host::{Step, VoiceHost};
@@ -89,11 +89,10 @@ impl<H: Host> PeerVoices<H> {
 
     /// `len` is the whole packed voice, header included.
     pub(crate) fn check(&self, len: usize) -> Result<(), Status> {
-        let code = len.saturating_sub(HEADER_BYTES);
         let Some(host) = self.host.as_ref() else {
             return Err(dkrt_sdk::E_NO_DSP);
         };
-        if valid_code_len(code) && len <= host.payload_bytes_max() as usize {
+        if section_len_fits(len) && len <= host.payload_bytes_max() as usize {
             Ok(())
         } else {
             Err(E_DSP_FORMAT)

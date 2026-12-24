@@ -274,6 +274,7 @@ fn run(a: Args) -> Result<()> {
             &a.root,
             rest,
             &patchkit::build::object_keys::BuildKeys::new(),
+            &|| patchkit::build::object_keys::core_objects(&a.root),
         )?,
         #[cfg(not(target_arch = "wasm32"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "envelope") => {
@@ -496,6 +497,8 @@ fn run(a: Args) -> Result<()> {
                 let mut files = patchkit::devgen::sdk_files(&a.root)?;
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
                 files.extend(patchkit::chaingen::generate(&a.root)?);
+                files.extend(patchkit::exportgen::generate(&a.root)?);
+                files.extend(patchkit::hookgen::generate(&a.root)?);
                 let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;

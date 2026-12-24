@@ -649,6 +649,7 @@ describe('objects', () => {
   it('reads the undefined symbols of a built object and lets declared imports through', () => {
     const root = tree({
       'sdk/decl/imports/runtime.toml': '[[import]]\nname = "dk_known"\n',
+      'sdk/decl/imports/order.toml': 'order = ["dk_known"]\n',
       'modules/fx/a/b/module.toml': manifest('a/b', '[[object]]\npath = "build/o.dko.json"\n'),
       'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({
         symbols: [sym('dk_known'), sym('dkrt_x'), sym('cf.anchor'), sym('mystery'), sym('defined', '.text')],
@@ -666,6 +667,7 @@ describe('objects', () => {
 describe('objects of a service', () => {
   it('lets a service module call the core tables sdk/decl/services.toml declares', () => {
     const root = tree({
+      'sdk/decl/imports/order.toml': 'order = []\n',
       'sdk/decl/services.toml': '[[core_table]]\nname = "dkc_table_add"\nargs = ""\n',
       'modules/fx/a/b/module.toml': manifest('a/b', 'role = "service"\n[[object]]\npath = "build/o.dko.json"\n'),
       'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({

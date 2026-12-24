@@ -49,8 +49,8 @@ impl PeerWireModel {
             word::REQUEST,
             word::RESPONSE,
             word::HEARTBEAT,
-            word::RESERVED,
-            word::RESERVED + 1,
+            word::PLAYHEAD_SELECT,
+            word::PLAYHEAD,
         ] {
             w.set_word(index, 0);
         }

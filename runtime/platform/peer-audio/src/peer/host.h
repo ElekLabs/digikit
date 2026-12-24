@@ -70,6 +70,12 @@ typedef struct PeerVoiceType {
     uint32_t pool_offset;  /* byte offset of the pool table in each voice state (payload.h) */
     uint32_t pool_entries; /* its entries: 0 for a type without a pool */
     uint32_t
+        header_bytes; /* the header of the payload in the slot: the code follows it (payload.h, per ABI) */
+    uint32_t
+        playhead_offset; /* byte offset of the playhead word in each voice state, PEER_VOICE_NO_PLAYHEAD for none (an ABI 3 payload has none) */
+    uint32_t
+        playhead_logged; /* the absence of a playhead was reported once for this install (PEER_EVENT_NO_PLAYHEAD) */
+    uint32_t
         keep_offset; /* the geometry of the pool that a retire kept for its owner's next install (0 entries: none) */
     uint32_t keep_entries;
     uint32_t window_start; /* the guard window: the frame of its first fault and the faults in it */

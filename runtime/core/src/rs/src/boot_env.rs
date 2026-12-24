@@ -6,6 +6,7 @@ use crate::hooks;
 use crate::level::PackageStatus;
 use crate::memory::{boot_memory, FirmwareHeap, MemoryRefusal};
 use crate::platform::RealPlatform;
+use crate::restart_note::Settled;
 use crate::stage1::{self, PackagePlacer, Placer, Stage1, StoreSource, PACKAGE_PATH};
 use crate::state::DKRT_STAGE;
 use core::cell::{Cell, RefCell};
@@ -24,6 +25,8 @@ pub(crate) trait BootEnv {
     fn platform(&self) -> &Self::P;
     /// The settings record into RAM.
     unsafe fn settings_load(&self);
+    /// Read the outcome of the restart the boot's record marks (`restart_note::settle`), clearing the mark in `rec`; the boot reports it once the clear is on the card.
+    unsafe fn settle_restart(&self, rec: &mut Record) -> Option<Settled>;
     /// The probe word of the keep area (RAM that survives a restart).
     unsafe fn keep_probe(&self);
     /// The keep area's crash record of the boot before: logged and cleared; true when there was one.
@@ -75,6 +78,9 @@ impl BootEnv for RealBootEnv {
     }
     unsafe fn settings_load(&self) {
         crate::settings::load()
+    }
+    unsafe fn settle_restart(&self, rec: &mut Record) -> Option<Settled> {
+        crate::restart_note::settle(&crate::platform::PLATFORM, rec)
     }
     unsafe fn keep_probe(&self) {
         fault::keep_probe()

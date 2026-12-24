@@ -24,6 +24,7 @@ sources = [
   "section.c",
   "../../../../sdk/stories/run.c",
   "../../../../sdk/stories/gather.c",
+  "../../../../sdk/stories/waveform_fixture.c",
   "../../../../sdk/stories/components/contracts.c",
   "../../../../sdk/stories/components/browser_list.contract.c",
   "../../../../sdk/stories/components/check_list.contract.c",
@@ -43,5 +44,6 @@ sources = [
   "../../../../sdk/stories/components/title_bar.contract.c",
   "../../../../sdk/stories/components/track_grid.contract.c",
   "../../../../sdk/stories/components/value_bar.contract.c",
+  "../../../../sdk/stories/components/waveform.contract.c",
 ]
 place = "cf.expansion"
