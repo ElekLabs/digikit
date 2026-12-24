@@ -50,13 +50,7 @@ impl<H: Host> ProjectService<H> {
     pub fn import_state(&mut self, from: Option<&[u8]>) -> bool {
         let taken = from.and_then(|bytes| self.take(bytes));
         if taken.is_none() {
-            // A start during a live job (the runtime's live bring-up or reload) that took no carry (none handed over, or one the checks refused) binds from the firmware's current
-            // slot: the project is already current and the stock setter does not run for it. At boot no job has run, so a start stays named and the setter's next call names the project.
-            if self.host.live_job().phase != 0 {
-                self.current.start_live();
-            } else {
-                self.current.start_unbound();
-            }
+            self.current.start_unbound();
             self.restore.start_empty();
             self.work.restore_deferred(false);
             // Carried state that was dropped is not silent: `None` is a first start (nothing was carried).

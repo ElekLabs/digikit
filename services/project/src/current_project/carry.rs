@@ -97,24 +97,13 @@ impl CurrentProject {
         (empty || dkp::image_ok(&self.live.0)).then_some(())
     }
 
-    /// No project is current and none is waited for: module writes go to the settings record until the setter names a project. The image is empty.
+    /// A start without carry: no project is bound, and the firmware's pair is read once, when its records are listed (`OpenProject::wait_for_start_pair`). A setter call before
+    /// that names the project instead.
     pub(crate) fn start_unbound(&mut self) {
-        self.start_with(false);
-    }
-
-    /// A first start in a live bring-up: no project is bound yet and the firmware's pair is read once, when the slot's record is listed (`OpenProject::wait_for_start_pair`). A setter
-    /// call before that names the project instead.
-    pub(crate) fn start_live(&mut self) {
-        self.start_with(true);
-    }
-
-    fn start_with(&mut self, read_pair: bool) {
         self.live.0.fill(0);
         self.binding = Binding::None;
-        self.open.forget();
-        if read_pair {
-            self.open.wait_for_start_pair();
-        }
+        self.open = OpenProject::new();
+        self.open.wait_for_start_pair();
         self.file = None;
         self.dirty = false;
         self.generation = 0;

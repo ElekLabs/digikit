@@ -170,12 +170,13 @@ fn a_live_bring_up_binds_the_current_project_and_finds_the_saved_values() {
 
 const LIVE: u32 = 0x4d;
 
-/// The stamps as the device makes them: the load gives the project a live stamp the slot's record does not have; the save gives the slot's record that stamp, `refresh` says when.
+/// The stamps as the device makes them: every load gives the project a new live stamp, which the setter's hook sees; the save gives the slot's record the live stamp, `refresh` says
+/// whether the record shows it before the next load.
 fn stamped_round(refresh_before_load: bool) -> World {
     let w = World::start(card_with_project());
     w.ui_pass();
-    w.seam.rig.borrow_mut().hook_slot(SLOT);
     w.seam.rig.borrow_mut().live(NAME, LIVE);
+    w.seam.rig.borrow_mut().hook_slot(SLOT);
     w.firmware_decode();
     w.settle();
     w.effect(0, &w.f.a2);
@@ -185,6 +186,7 @@ fn stamped_round(refresh_before_load: bool) -> World {
         w.seam.rig.borrow_mut().rec(SLOT, NAME, LIVE);
     }
     w.set(5, 0, 0, 0x2222);
+    w.seam.rig.borrow_mut().live(NAME, LIVE + 1);
     w.load_project();
     w
 }
@@ -230,4 +232,113 @@ fn the_effects_module_reloaded_while_a_project_loads_finds_the_saved_values() {
         );
         w.unload(0);
     }
+}
+
+/// A project that is in no slot: the live mirror has its record, no slot does.
+fn unsaved_project() -> World {
+    let mut card = Rig::new();
+    card.live(NAME, STAMP);
+    // the service starts over the card: it reads the firmware's pair, a project in no slot
+    card.restart();
+    let w = World::start(card);
+    w.ui_pass();
+    w.firmware_decode();
+    w.settle();
+    w.effect(0, &w.f.a2);
+    w
+}
+
+impl World {
+    /// The first save of the live project: the stock save gives `SLOT` the live name and stamp, calls the setter, then saves.
+    fn first_save(&self) {
+        {
+            let mut r = self.seam.rig.borrow_mut();
+            r.rec(SLOT, NAME, STAMP);
+            r.hook_slot(SLOT);
+            r.hook_save(SLOT);
+        }
+        self.settle();
+    }
+
+    fn turn(&self, values: (i32, i32)) {
+        self.set(5, 0, 0, values.0);
+        self.set(77, 0, 0, values.1);
+    }
+}
+
+/// The user turns knobs in a project that was never saved and saves it: stock calls the setter with the new slot, then saves. The values are the user's: they stay in the kits and are
+/// in the file.
+#[test]
+fn the_first_save_of_a_project_that_is_in_no_slot_keeps_the_values() {
+    let _g = locked();
+    let w = unsaved_project();
+    w.turn((0x1234, 0x0456));
+    w.first_save();
+    assert_eq!(kept(&w), (0x1234, 0x0456), "the save changes no knob");
+    assert!(!w.stored_part().is_empty(), "the file holds the part");
+    w.turn((0x2222, 0x3333));
+    w.load_project();
+    assert_eq!(kept(&w), (0x1234, 0x0456), "the file has the values");
+    w.unload(0);
+}
+
+#[test]
+fn a_new_project_turned_and_saved_for_the_first_time_keeps_the_values() {
+    let _g = locked();
+    let w = World::start(card_with_project());
+    w.ui_pass();
+    w.load_project();
+    w.effect(0, &w.f.a2);
+    w.turn((0x0111, 0x0222));
+    w.settle();
+    // New: another live stamp, the setter's -1, the kits made again
+    {
+        let mut r = w.seam.rig.borrow_mut();
+        r.live(b"NEW", LIVE);
+        r.hook_slot(u32::MAX);
+    }
+    w.firmware_decode();
+    w.settle();
+    w.turn((0x1234, 0x0456));
+    {
+        let mut r = w.seam.rig.borrow_mut();
+        r.rec(SLOT + 1, b"NEW", LIVE);
+        r.hook_slot(SLOT + 1);
+        r.hook_save(SLOT + 1);
+    }
+    w.settle();
+    assert_eq!(kept(&w), (0x1234, 0x0456), "the save changes no knob");
+    w.turn((0x2222, 0x3333));
+    w.seam.rig.borrow_mut().hook_slot(SLOT + 1);
+    w.firmware_decode();
+    w.settle();
+    // the same pair as the open one is no load: the load of the card gives a new live stamp
+    w.seam.rig.borrow_mut().live(b"NEW", LIVE + 1);
+    w.seam.rig.borrow_mut().hook_slot(SLOT + 1);
+    w.firmware_decode();
+    w.settle();
+    assert_eq!(kept(&w), (0x1234, 0x0456), "the file has the values");
+    w.unload(0);
+}
+
+#[test]
+fn a_load_of_another_project_after_the_first_save_and_back_gives_each_its_values() {
+    let _g = locked();
+    let w = unsaved_project();
+    w.turn((0x1234, 0x0456));
+    w.first_save();
+    // the other project, in SLOT + 1, has no digikit values: its kits have the effect's defaults
+    {
+        let mut r = w.seam.rig.borrow_mut();
+        r.rec(SLOT + 1, b"OTHER", LIVE);
+        r.live(b"OTHER", LIVE + 1);
+        r.hook_slot(SLOT + 1);
+    }
+    w.firmware_decode();
+    w.settle();
+    assert_ne!(kept(&w), (0x1234, 0x0456), "the other project's kits");
+    w.seam.rig.borrow_mut().live(NAME, LIVE + 2);
+    w.load_project();
+    assert_eq!(kept(&w), (0x1234, 0x0456));
+    w.unload(0);
 }

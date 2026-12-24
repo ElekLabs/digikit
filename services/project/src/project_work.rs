@@ -35,6 +35,7 @@ pub use job::StoreJob;
 pub use outcome::Outcome;
 pub use pending::{HookRecord, Pending};
 pub use queue::INDEX_RETRY_MS;
+pub(crate) use save_fact::SaveFact;
 pub use scan::ScanResult;
 pub use writer::{JobPoll, JobSpec, BUSY_RERUNS, IO_MORE};
 

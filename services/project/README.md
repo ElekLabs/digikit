@@ -41,7 +41,7 @@ project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. 
 
 ### Firmware
 
-Which project is open is one owner, `OpenProject` (`open_project.rs`): the pair of the slot and the live stamp the image belongs to. The setter's hook and the save exit's hook record (slot, live stamp) at their moment; `compare` says what a recorded pair means (nothing, a load also of the open slot, New, a save-as). A carry keeps the pair; a start without a carry reads the firmware's pair once.
+Which project is open is one owner, `OpenProject` (`open_project.rs`): the pair of the slot and the live stamp the image belongs to. The setter's hook and the save exit's hook record (slot, live stamp) at their moment; `compare` says what a recorded pair means (nothing, a load also of the open slot, New, a save of the live project into another or a first slot). A carry keeps the pair; a start without a carry reads the firmware's pair once, also when no slot is current.
 
 Five hooks on the stock project paths (`ports/fw/project.toml`): the setter of the current slot, the end of a save, the end of a clear of one
 slot and of many, and the end of a paste. They only record into `HookRecord`. It reads the firmware's slot byte once at a live start, and the firmware's project records

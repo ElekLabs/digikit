@@ -2,6 +2,7 @@
 use crate::current_project::*;
 use crate::dkp::{self, Ignore, Image, AREA};
 use crate::env::{Env, SlotRecord};
+use crate::project_work::SaveFact;
 use dkrt_sdk::logk;
 use dkrt_sdk::E_NOT_FOUND;
 
@@ -40,14 +41,39 @@ impl CurrentProject {
             self.file = None;
             self.dirty = false;
         } else if let Effect::AdoptForSave { slot } = effect {
-            let adopted = self.view().adopted_for_save(slot);
-            if let Some(index) = adopted.slot.index() {
-                self.binding = Binding::Bound(index);
-            }
-            self.file = adopted.file;
-            self.dirty = adopted.dirty;
+            self.adopt(slot);
         }
         Applied::Done
+    }
+
+    /// A save of a project that is in no slot is about to start: the live image, with what the parts and modules hold of it, is the project of the save's slot from now on. Nothing
+    /// for a bound project (a save into another slot takes the image when its files are planned) and for a save that writes nothing (no record). A start installs no image, so
+    /// one is made here: the empty project of the save's slot.
+    pub fn adopt_unbound<E: Env + ?Sized>(&mut self, env: &E, save: &SaveFact) {
+        let (false, Some(record)) = (self.is_bound(), save.record()) else {
+            return;
+        };
+        if !dkp::image_ok(&self.live.0) {
+            let slot = save.slot() as u8;
+            dkp::reset(
+                &mut self.live.0,
+                env.device(),
+                slot,
+                &record.name,
+                record.stamp,
+            );
+        }
+        self.adopt(save.slot());
+    }
+
+    /// The image goes with a save into `slot` (`BoundView::adopted_for_save`).
+    fn adopt(&mut self, slot: u32) {
+        let adopted = self.view().adopted_for_save(slot);
+        if let Some(index) = adopted.slot.index() {
+            self.binding = Binding::Bound(index);
+        }
+        self.file = adopted.file;
+        self.dirty = adopted.dirty;
     }
 
     /// The winner's bytes become the image and the project is bound to the file; LOADED follows. A read the store refuses (busy or any other status) is `Refused`: only a file

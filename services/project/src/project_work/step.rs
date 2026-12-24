@@ -75,12 +75,12 @@ impl ProjectWork {
         if self.clock.must_wait(env.now_ms()) {
             return;
         }
-        // a save that starts freezes the image of the project that is bound now: the part brings its bytes up to date first, and the save waits for that
-        if current.is_bound()
-            && self.queue.freezes_next(current, env)
-            && !part.may_freeze(current.epoch())
-        {
-            return;
+        // a save that starts freezes the live image: a project in no slot is bound to the save's slot first, then the part brings its bytes up to date, and the save waits for that
+        if let Some(fact) = self.queue.freezes_next(current, env) {
+            current.adopt_unbound(env, &fact);
+            if current.is_bound() && !part.may_freeze(current.epoch()) {
+                return;
+            }
         }
         let Some(work) = self.queue.next(current, env) else {
             return;

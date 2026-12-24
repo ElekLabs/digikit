@@ -223,10 +223,17 @@ impl WorkQueue {
         }
     }
 
-    /// Does the next work freeze the bound project's image (a save that starts)? The queue is settled first, so a save that is dropped is no freeze.
-    pub fn freezes_next<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) -> bool {
+    /// The save that starts next, whose work freezes the live image. The queue is settled first, so a save that is dropped is no freeze.
+    pub fn freezes_next<E: Env + ?Sized>(
+        &mut self,
+        bound: &CurrentProject,
+        env: &mut E,
+    ) -> Option<SaveFact> {
         self.settle(bound, env);
-        matches!(self.events.front(), Some(Event::Save(_)))
+        if let Some(Event::Save(fact)) = self.events.front() {
+            return Some(fact);
+        }
+        None
     }
 
     /// The next piece of work, or `None` when there is none yet: the events in the order they happened, then the reads of the Project Manager.

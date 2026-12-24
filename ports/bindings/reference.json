@@ -17283,7 +17283,7 @@
         ]
       },
       "cpu": "cf",
-      "doc": "Before the rts of the save: when D0.b is nonzero and D3 is not 0x80 it records the slot D3. Strict liveness leaves every register and the flags live at the return, so the routine saves D1 and the flags and keeps D0 and D3.",
+      "doc": "Before the rts of the save: when D0.b is nonzero and D3 is not 0x80 it records the slot D3 and the live stamp of that moment. Strict liveness leaves every register and the flags live at the return, so the routine saves D1 and the flags and keeps D0 and D3.",
       "file": "devices/fw/project.toml",
       "kind": "hook",
       "mark": "D",
@@ -17327,17 +17327,14 @@
         ]
       },
       "cpu": "cf",
-      "doc": "Records the slot the setter was called with (also a call with the current slot: the setter ignores it, so the service does) and runs the displaced `mvs.b` in the tail. D1 and the flags are written by that instruction first.",
+      "doc": "Records the slot the setter was called with and the live stamp of that moment (the setter is the last write of a load of the card, so the pair is the loaded project's; also a call with the current slot: the setter ignores it, the service decides) and runs the displaced `mvs.b` in the tail. The hook keeps every register and the flags.",
       "file": "devices/fw/project.toml",
       "kind": "hook",
       "mark": "D",
       "mode": "replace",
       "name": "cf.project.hook.slot_set",
       "regs": {
-        "clobbers": [
-          "d1",
-          "ccr"
-        ],
+        "clobbers": [],
         "in": []
       },
       "site": "cf.project.site.slot_set",

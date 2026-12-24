@@ -212,8 +212,8 @@ impl World {
         let rig = std::mem::replace(&mut *self.seam.rig.borrow_mut(), Rig::new());
         drop(self);
         let mut rig = rig;
-        // a live bring-up (the runtime's live job runs) binds from the firmware's current slot; at a boot the stock setter names the project
-        rig.f().firmware_slot = live_bring_up.then_some(12);
+        // the slot byte is persisted: it holds the last slot at a boot as in a live bring-up (the runtime's live job runs), and the service reads it
+        rig.f().firmware_slot = Some(12);
         rig.f().job.phase = u32::from(live_bring_up);
         rig.restart();
         rig.f().job.phase = 0;

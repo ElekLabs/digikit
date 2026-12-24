@@ -2,8 +2,8 @@
 //!
 //! The stock setter is the last write of a load, so a pair that a hook records (the setter's, and the save exit's) is that of one project at one moment. The live stamp changes at every
 //! load and at New, and never at a save, a save-as, a rename or an edit (findings 229 and 236). So one plain function ([`compare`]) says what a recorded pair means against the pair the
-//! live image belongs to (`known`): nothing, a load (also of the same slot), no project open, or a save-as. A stamp means nothing across a restart: after a start without carry the pair
-//! is read once from the firmware and goes through the same function (`start_pair`).
+//! live image belongs to (`known`): nothing, a load (also of the same slot), no project open, or a save of the live project into another slot (also its first one). A stamp means
+//! nothing across a restart: after a start without carry the pair is read once from the firmware, with or without a slot, and goes through the same function (`start_pair`).
 use crate::carry::{CarryIn, CarryOut};
 
 /// The value of a slot that is no slot (the stock setter's -1, the live mirror, anything past 127).
@@ -40,13 +40,13 @@ impl Pair {
 /// What a recorded pair means for the live image.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Change {
-    /// The same project: nothing.
+    /// The same project, or no project at the first pair: nothing.
     Nothing,
     /// The project of this pair was loaded (another stamp and a slot: also the slot that is open), or is the first one the service sees.
     Loaded(Pair),
     /// No project is open: a New project (another stamp, no slot) or the setter's -1.
     Left(Pair),
-    /// The same live project is now saved to this slot: the stamp stays, the slot is another. The save adopts the image.
+    /// The same live project is now saved to this slot: the stamp stays, the slot is another or the first one it has. The save takes the image with it.
     SavedAs(Pair),
 }
 
@@ -56,14 +56,14 @@ pub fn compare(known: Option<Pair>, recorded: Pair) -> Change {
         return if recorded.slot().is_some() {
             Change::Loaded(recorded)
         } else {
-            Change::Left(recorded)
+            Change::Nothing
         };
     };
     if recorded == known {
         Change::Nothing
     } else if recorded.slot().is_none() {
         Change::Left(recorded)
-    } else if recorded.stamp != known.stamp || known.slot().is_none() {
+    } else if recorded.stamp != known.stamp {
         Change::Loaded(recorded)
     } else {
         Change::SavedAs(recorded)
@@ -93,14 +93,12 @@ impl OpenProject {
     pub fn recorded(&mut self, pair: Pair) -> (Change, Option<Pair>) {
         let before = self.known;
         let change = compare(before, pair);
-        if change != Change::Nothing {
-            self.known = Some(pair);
-        }
+        self.known = Some(pair);
         self.start_read = false;
         (change, before)
     }
 
-    /// The start of a live bring-up has no hook call to wait for: the firmware's pair is read once (`start_pair`).
+    /// A start without carry has no hook call to wait for: the firmware's pair is read once (`start_pair`).
     pub fn wait_for_start_pair(&mut self) {
         self.start_read = true;
     }
@@ -113,11 +111,6 @@ impl OpenProject {
     /// The firmware's pair at the start, with the slot's record listed (`pair`): the same function as for a recorded pair.
     pub fn start_pair(&mut self, pair: Pair) -> Change {
         self.recorded(pair).0
-    }
-
-    /// No pair is known and none is waited for (a start at the boot: the setter's next call names the project).
-    pub fn forget(&mut self) {
-        *self = OpenProject::new();
     }
 
     pub(crate) fn export(&self, out: &mut CarryOut) {

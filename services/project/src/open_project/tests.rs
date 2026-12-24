@@ -48,10 +48,16 @@ fn a_recorded_pair_against_the_pair_the_image_belongs_to() {
             Change::Left(p(NO_SLOT, T)),
         ),
         (
-            "a slot after a New project",
+            "the first save of a project in no slot",
             known(NO_SLOT, U),
             p(A, U),
-            Change::Loaded(p(A, U)),
+            Change::SavedAs(p(A, U)),
+        ),
+        (
+            "a load from a project in no slot",
+            known(NO_SLOT, U),
+            p(A, T),
+            Change::Loaded(p(A, T)),
         ),
         (
             "none again",
@@ -69,7 +75,7 @@ fn a_recorded_pair_against_the_pair_the_image_belongs_to() {
             "the first pair, no slot",
             None,
             p(NO_SLOT, T),
-            Change::Left(p(NO_SLOT, T)),
+            Change::Nothing,
         ),
     ];
     for (what, known, recorded, expected) in cases {
@@ -93,4 +99,16 @@ fn a_repeat_of_a_recorded_pair_is_nothing_and_a_start_read_ends_with_the_first_p
     );
     assert_eq!(open.recorded(Pair::new(B, T)).0, Change::Nothing);
     assert_eq!(open.known(), Some(Pair::new(B, T)));
+}
+
+#[test]
+fn a_start_in_no_slot_knows_the_live_stamp_for_the_first_save() {
+    let mut open = OpenProject::new();
+    open.wait_for_start_pair();
+    assert_eq!(open.start_pair(Pair::new(NO_SLOT, T)), Change::Nothing);
+    assert!(!open.wants_start_pair());
+    assert_eq!(
+        open.recorded(Pair::new(A, T)).0,
+        Change::SavedAs(Pair::new(A, T))
+    );
 }
