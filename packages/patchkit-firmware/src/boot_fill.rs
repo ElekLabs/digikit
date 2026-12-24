@@ -5,10 +5,7 @@
 //! the row before the hole over it (`core/expansion`, `pk_loader`). The chain is read by [`Seg`]'s two readers, so tools that view the
 //! image as memory see the rows as the loader leaves them.
 
-/// The chain's marker for a fill record (`len` word): `[0xfffffffe][dest][row bytes][hole bytes]`.
-pub const FILL_MARK: u32 = 0xffff_fffe;
-/// The chain's end marker.
-pub const END_MARK: u32 = u32::MAX;
+pub use dkpatchrecord::chain::{END_MARK, FILL_MARK};
 
 /// A run is only worth a hole when it saves more than its two headers (a data segment's 12 bytes, a fill record's 16) and the loader work.
 const MIN_SAVING: usize = 64;

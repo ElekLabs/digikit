@@ -57,7 +57,7 @@ Two hard cases [D]:
 
 ### Step 1: declare once, name by level (now; nothing that runs changes)
 
-a) Landed: the suffix is the kind, and `node tools/nx/test-names.mjs` enforces the suffix set, no device id in a name and the owner of a
+a) Landed: the suffix is the kind; the `test-name-*` ast-grep rules hold the suffix set and no device id in a name, `test-names.mjs` the owner of a
 test project ("Test files" and "Test names and locations" in testing). Open: the level of a target is still a hand-kept table,
 `tools/nx/test-levels.mjs` (284 lines). Where a target is made from files (device tests through `tools/nx/plugins/device-targets.mjs`,
 Vitest projects) its level comes from the suffix and its entry goes. Hand-named checks, builds and special runs keep a table entry. We
@@ -77,7 +77,7 @@ Each move is a pure move, merged on static proof: the moved-lines check and the 
 object's bytes do not change, so `objects-check` stays green and nothing is flashed. When an area is laid out as an owner folder with its
 tests (the existing rule "location: the owner of the behaviour"), its `runtime-areas.json` entry is deleted, and folder placement selects
 its tests. Section 4.1 of the extensible architecture plan ("Where something belongs") is about where new code goes; this step only moves
-code that exists.
+code that exists. Sessions place tests as they work in an area (AGENTS.md, "Checks"); the selection rules stay with the plan's owner.
 
 Order, agreed with the Extensible architecture session. That session reviews each area for fit and order, and each move PR updates the
 paths in its plan:

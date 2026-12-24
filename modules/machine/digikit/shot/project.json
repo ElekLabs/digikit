@@ -34,6 +34,21 @@
         ]
       },
       {
+        "files": ["tests/shot-pool-geometry.device.test.ts"],
+        "firmwareOnly": "the DSP slot table the stock loader writes and the DSP voice reading it are firmware state",
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["digikit/shot", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      },
+      {
         "files": ["tests/shot-pool-unload.device.test.ts"],
         "firmwareOnly": "the audio of a held voice across an unload and a load with the sample pool, and the capacity counts of the real image",
         "devices": ["dt2"],

@@ -70,6 +70,6 @@ Send:
 
 - the device log: `mise run dk:log -- --port Digitakt follow` (saved under `out/runs/device-logs/`);
 - a screenshot: `mise run dk:screen -- out/runs/shots/screen.png --port Digitakt`;
-- a crash record, if there is one: `uv run python -m tools.device.dklog crash --image out/patch/digikit-dt2.syx`.
+- a crash record, if there is one: `mise run dk:log -- --port Digitakt crash --image out/patch/digikit-dt2.syx`.
 
 For the Digitone II or Syntakt, use that device's port name in `--port`.

@@ -85,6 +85,11 @@ pub struct Manifest {
     /// that handles each. Their name hashes and entry offsets go in the `HOOKS` entry of the header table; the port file gives each a trampoline.
     #[serde(default, rename = "hook")]
     pub hooks: Vec<ServiceHook>,
+    /// `[[firmware]] name = "cf.page.fn.native_library_sound"`, `devices = ["dn2"]`: a firmware function, data object or value that a service file uses and that only some
+    /// devices have. On the other devices it resolves to 0, as the port file lists it absent. A name that a target device lacks and that is not declared stops the build
+    /// (`port::takes_missing_on_ports`), and so does a declaration that is no longer needed.
+    #[serde(default, rename = "firmware")]
+    pub firmware: Vec<ServiceFirmware>,
     /// `[[patch]] name = "cf.machine.patch.list_alloc"`: a patch site of the port file (plain bytes of 1, 2 or 4, as a table pointer or a bound) that a service module writes
     /// at load with a value its `start` computes (`patches = [..]` of `service!`) and restores at unload. The name hash goes in a `HOOKS` item with the patch entry.
     #[serde(default, rename = "patch")]
@@ -672,6 +677,15 @@ pub struct ServiceHook {
     /// the site is an error (`patchkit-tools service-check`). Not with `devices` or `when`.
     #[serde(default)]
     pub optional: bool,
+}
+
+/// An entry of `[[firmware]]` of a service: a firmware name that only the listed devices have.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceFirmware {
+    pub name: String,
+    /// The devices that have the name (short names of `devices/*.toml`).
+    pub devices: Vec<String>,
 }
 
 /// An entry of `[[patch]]` of a service: the patch site of the port files (`ports/`); the bytes are the service's own, given in `init`.
@@ -1693,7 +1707,7 @@ impl Library {
     }
 
     /// The path of every `module.toml` under `root` (a module root), sorted by directory.
-    fn manifest_paths(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+    pub(crate) fn manifest_paths(root: &std::path::Path) -> Vec<std::path::PathBuf> {
         fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
             let Ok(rd) = std::fs::read_dir(dir) else {
                 return;

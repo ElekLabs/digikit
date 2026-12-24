@@ -4,7 +4,7 @@ use super::*;
 use crate::workspace::{
     bundle::tests::{Card, controller_checkpoint, document, edited},
     document::Document,
-    resume::Patience,
+    resume::{Clock, Patience},
     working_card::Controller,
 };
 use digi_control::{
@@ -13,19 +13,41 @@ use digi_control::{
 };
 use serde_json::{Value, json};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     time::{Duration, Instant},
 };
 
+/// A clock that moves only when a scripted call waits out its limit.
+struct Fake {
+    base: Instant,
+    spent: Cell<Duration>,
+}
+
+impl Fake {
+    fn new() -> Self {
+        Self {
+            base: Instant::now(),
+            spent: Cell::new(Duration::ZERO),
+        }
+    }
+}
+
+impl Clock for Fake {
+    fn now(&self) -> Instant {
+        self.base + self.spent.get()
+    }
+}
+
 /// A controller that answers from a script: `hang` methods wait out their limit and time out, as a controller that is busy would.
 #[derive(Default)]
-struct Scripted {
+struct Scripted<'a> {
+    clock: Option<&'a Fake>,
     hang: &'static [&'static str],
     fail: &'static [&'static str],
     calls: RefCell<Vec<(String, Option<Duration>)>>,
 }
 
-impl Scripted {
+impl Scripted<'_> {
     fn limit_of(&self, method: &str) -> Option<Duration> {
         self.calls
             .borrow()
@@ -35,11 +57,13 @@ impl Scripted {
     }
 }
 
-impl Controller for Scripted {
+impl Controller for Scripted<'_> {
     fn call_within(&self, method: &str, params: Value, limit: Option<Duration>) -> RpcResult {
         self.calls.borrow_mut().push((method.into(), limit));
         if self.hang.contains(&method) {
-            std::thread::sleep(limit.expect("a call that can hang is given a limit"));
+            let limit = limit.expect("a call that can hang is given a limit");
+            let clock = self.clock.expect("a call that hangs has a clock to spend");
+            clock.spent.set(clock.spent.get() + limit);
             return Err(RpcError::new(code::TIMEOUT, format!("{method} timed out")));
         }
         if self.fail.contains(&method) {
@@ -77,18 +101,26 @@ fn overlay_bytes(captured: &Capture) -> Vec<u8> {
 #[test]
 fn a_quit_with_a_hanging_checkpoint_and_a_hanging_cancel_ends_by_its_deadline_with_the_overlay_kept()
  {
+    let clock = Fake::new();
     let card = Scripted {
+        clock: Some(&clock),
         hang: &["checkpoint", "job.cancel"],
         ..Default::default()
     };
-    let started = Instant::now();
-    let captured = capture(&card, Path::new("live"), Mode::Snapshot, &pin(), Some(QUIT))
-        .unwrap()
-        .unwrap();
+    let captured = capture_on(
+        &clock,
+        &card,
+        Path::new("live"),
+        Mode::Snapshot,
+        &pin(),
+        Some(QUIT),
+    )
+    .unwrap()
+    .unwrap();
     assert!(
-        started.elapsed() < QUIT.total,
+        clock.spent.get() < QUIT.total,
         "the quit ends by its deadline, took {:?}",
-        started.elapsed()
+        clock.spent.get()
     );
     assert_eq!(
         overlay_bytes(&captured),
@@ -104,13 +136,24 @@ fn a_quit_with_a_hanging_checkpoint_and_a_hanging_cancel_ends_by_its_deadline_wi
 
 #[test]
 fn a_quit_bounds_the_read_of_the_card_by_the_same_deadline() {
+    let clock = Fake::new();
     let card = Scripted {
+        clock: Some(&clock),
         hang: &["card.overlay"],
         ..Default::default()
     };
-    let started = Instant::now();
-    assert!(capture(&card, Path::new("live"), Mode::Overlay, &pin(), Some(QUIT)).is_err());
-    assert!(started.elapsed() < QUIT.total);
+    assert!(
+        capture_on(
+            &clock,
+            &card,
+            Path::new("live"),
+            Mode::Overlay,
+            &pin(),
+            Some(QUIT)
+        )
+        .is_err()
+    );
+    assert!(clock.spent.get() < QUIT.total);
     assert!(
         card.limit_of("card.overlay").unwrap() <= QUIT.total - QUIT.reserve,
         "the read is given what the deadline has"
@@ -131,11 +174,14 @@ fn a_save_waits_for_a_late_checkpoint_to_be_stopped_and_the_card_stops_naming_it
         reserve: Duration::ZERO,
         grace: Duration::from_secs(5),
     };
+    let clock = Fake::new();
     let card = Scripted {
+        clock: Some(&clock),
         hang: &["checkpoint"],
         ..Default::default()
     };
-    let captured = capture(
+    let captured = capture_on(
+        &clock,
         &card,
         &mount.path().join("card.img"),
         Mode::Snapshot,

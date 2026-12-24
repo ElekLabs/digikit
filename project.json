@@ -5,13 +5,13 @@
     "test-names": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["{workspaceRoot}/**/*", "{workspaceRoot}/devices/*.toml", { "runtime": "git ls-files" }],
+      "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
       "outputs": [],
       "options": {
         "command": "node tools/nx/test-names.mjs",
         "cwd": "."
       },
-      "description": "Test file suffixes, device ids in test file names and tests that sit under another owner than their dependencies name fail the check (reads every tracked file: not cached; `lint` depends on it)."
+      "description": "A test project that sits under another owner than its dependencies name fails the check (reads every tracked file: not cached; `lint` depends on it)."
     },
     "env-registry": {
       "executor": "nx:run-commands",
