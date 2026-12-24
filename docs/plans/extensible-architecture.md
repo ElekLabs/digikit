@@ -353,7 +353,38 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 
 **A device difference is a fact or a facet** (Em, 2026-12-24). A number or a yes/no is a fact: it is in the device's TOML, the build turns it into `DeviceProfile` (or the chain, for the signal path), and the code is the same on every device. Only when a device needs other code is it a facet: a trait with no default methods, answered in that device's one file, so a device without an answer does not build. A facet that only returns a number is a fact in the wrong place.
 
-**A facet stays in its service until a second service asks the same question.** Then the trait and its answers move to a shared crate beside `services/rows`. They do not move to `packages/chain`: the chain is pure data and decisions about the signal path and calls no firmware. A facet may ask the chain, for example which processor runs the voice stage.
+**Facets and the chain work side by side; the service sits between them** (Em, 2026-12-24). They never call each other. The chain is pure data and decisions about the signal path and calls no firmware, so it stays testable without a device. A facet does the work that differs by device and may call firmware.
+
+| Step, for a filter picked on a track | Who | Differs by device |
+| --- | --- | --- |
+| Read what is selected | facet | yes: Elektron keeps it in another place on each |
+| Decide whether it can go there | chain (`Planner::place`) | no: same code, the device's chain data |
+| Install it | facet | yes: DSP, or the peer CPU on the Syntakt |
+
+```rust
+// in the owner of the service; names are examples
+let filter = Device::filter_type(&page);               // facet
+let place = Planner::place(&chain, &filter.wish(), &used)?;   // chain; `fx` places effects with it today
+Device::install(place, &filter)                        // facet
+```
+
+A refusal of the chain is a named `Refusal` and reaches the user before anything is installed. The facts a facet needs (which CPU runs the voice stage, the number of tracks) come from the chain or `DeviceProfile`, never from the facet itself.
+
+**When a facet moves out of its service: at the second service that asks the same question, not before.**
+
+```text
+now, only machines asks                            when filters ask too (Phase 5)
+services/machines/src/machine_type_facet.rs        services/selection/src/selected_sound.rs
+services/machines/dks/src/device/{dt2,dn2,st}.rs   services/selection/src/device/{dt2,dn2,st}.rs
+```
+
+1. The trait moves to a small shared crate beside `services/rows` (`selection` is a working name) and gets the second question: `SelectedSound` with `machine_type(page)` and `filter_type(page)`.
+2. Each device's answer moves with it. The firmware names it uses stay declared in the `module.toml` of each service that links it.
+3. `machines` and `filters` import the crate. Neither keeps a copy, and neither imports the other.
+4. The facet's shared tests move too and run for all three devices. A device that has no answer does not build.
+5. The move of `machines`' part is a commit of its own with the same built bytes. The second question comes after it.
+
+What stays in a service: a facet only it uses (`SourcePagesFacet`), and the install step, unless filters turn out to install the same way.
 
 **Five answers in every README:** what it owns, what it offers, what limits it, what firmware it touches, what it needs.
 
@@ -895,6 +926,8 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 ### Phase 5: filters, with the one flash
 
 **Goal:** prove the parameter model with a third kind. **Needs:** Phase 3 and #1043, whose own review asked for design changes first.
+
+**Before any code, a design for Em** that shows, with the real code of that day: the shared crate split out of `machines` (4.6, "When a facet moves out"), what `Planner` and `Wish` need so that a filter can be placed (they know effects and routes today), and each device's install step.
 
 **What we build.** Filters as a kind of module, with the resonant filter bank of #689 as the first and room for others.
 

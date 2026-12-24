@@ -87,6 +87,8 @@ pub trait VoiceHostFacet { type Host: VoiceHost; }
 
 **The fixed 16 tracks are wrong on the Syntakt (found 2026-12-24, read, not run).** `paramapi.rs` refuses a track above 15 when a module sets a knob. The Syntakt has 12 tracks, and only the first 8 are digital, so a module that names track 8 to 11 would reach the sound of an analog track. No module does: SHOT names the clicked track, which plays SHOT and so is digital. `DeviceProfile` gets `machine_tracks` (16, 16 and 8; from `[digikit] tracks`, or `[adapter.peer_audio] digital_tracks` where the device file has it), `target` takes it as an argument, and a host test on every device's profile checks the first refused track. Nothing of ours writes to an analog track (Em's rule).
 
+**Files of step 5.** The questions are traits in `services/machines/src/` (`machine_type_facet.rs`, `source_pages_facet.rs`, `voice_host_facet.rs`), beside the code that asks. The answers are in `services/machines/dks/src/device/{dt2,dn2,st}.rs`, one file per device with all its answers; `device.rs` picks one by the build's feature. `MachineTypeFacet` is written so that it can move out for the filters without a change to its callers: it takes the page and gives a value, and holds no state. How and when it moves: plan 4.6.
+
 ## 4. Pull requests
 
 The steps below, in this order, in **two PRs** (Em, 2026-12-24): steps 1 to 4 are one PR, steps 5 and 6 the other, built on top of the first without waiting for its merge. Each step has its own commits. The full integration tests run once per PR, at its end; between steps only the tests of the changed crates run. "Same bytes" means every built file is identical, so no device run.
