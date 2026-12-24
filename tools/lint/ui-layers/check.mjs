@@ -80,7 +80,7 @@ async function check(file, layer, map, stub, layerOf) {
     for (const line of String(error.stderr).split('\n')) {
       const m = REFUSED.exec(line);
       if (!m) {
-        if (/error:/.test(line)) found.push(`${line.replace(`${root}/`, '')}`);
+        if (line.includes('error:')) found.push(line.replace(`${root}/`, ''));
         continue;
       }
       const where = relative(root, resolve(root, m[1]));
