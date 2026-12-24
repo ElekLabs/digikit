@@ -19,7 +19,7 @@ What a missing part does:
 | a firmware function | its address is 0 on the device; `machines` guards 16 functions with `call_if_bound`, which skips the call and returns a neutral value |
 | a behaviour | only a facet fails the build, and only `sequencer` has one |
 
-**The 16 guarded functions, checked against the three port sets:** 13 exist on all three devices, so their guard can never act. Three are real differences: `current_track_type` exists only on the Digitakt II, `native_sound_index` and `native_library_sound` only on the Digitone II. One firmware value that `machines` reads, `NATIVE_FONT_OPERAND`, is missing on the Syntakt. `fx` and `project` call three firmware functions in all, and all of them exist on every device they target.
+**The 16 guarded functions, checked against the three port sets:** 13 exist on all three devices, so their guard can never act. Three are real differences: `current_track_type` exists only on the Digitakt II, `native_sound_index` and `native_library_sound` only on the Digitone II. `NATIVE_FONT_OPERAND`, a firmware value that `machines` reads, was missing on the Syntakt until its port gained `cf.page.data.native_font_operand`; it needs no declaration now. `fx` and `project` call three firmware functions in all, and all of them exist on every device they target.
 
 ## 2. One list: `module.toml`
 

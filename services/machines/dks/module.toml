@@ -21,7 +21,7 @@ conflicts = []
 
 # Firmware names that a device does not have (docs/design/firmware-wiring.md section 3): each resolves to 0 on the devices not listed, as the port file lists it absent. A name that a target
 # lacks and that is not here stops the build, and so does an entry that every target has.
-# Only the Digitakt II and Digitone II have them: ports/fw has no rule for the Syntakt (st-1.42) yet. An entry goes when a Syntakt rule is declared (the build then says so).
+# Only the Digitakt II and Digitone II have them: ports/fw has no rule for the Syntakt (st-1.42) for these names yet. An entry goes when a Syntakt rule is declared (the build then says so).
 [[firmware]]
 name = "cf.filter.fn.accessor"
 devices = ["dt2", "dn2"]
@@ -64,10 +64,6 @@ devices = ["dt2", "dn2"]
 
 [[firmware]]
 name = "cf.machine.fn.list.entry"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.page.data.native_font_operand"
 devices = ["dt2", "dn2"]
 
 # Only the Digitakt II has them.
