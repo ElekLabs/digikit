@@ -238,6 +238,7 @@ blocks = [3, 298]
 name = "pitch is a frequency ratio: fine+0.25 semitone (left)"
 devices = ["dt2"]
 context = "friendly"
+pitch_on_tune = true
 pool_ctl = "_shot_sample_ctl"
 right = false
 
@@ -252,13 +253,13 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16555 }
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16448 }
 blocks = 195
 trigger = true
 
 [[case.check]]
 kind = "pitch-hz"
-expect = 760.9304623590135
+expect = 760.9090012031428
 cents = 0.5
 blocks = [2, 195]
 
@@ -296,6 +297,7 @@ blocks = [3, 196]
 name = "pitch is a frequency ratio: fine-0.5 semitone (left)"
 devices = ["dt2"]
 context = "friendly"
+pitch_on_tune = true
 pool_ctl = "_shot_sample_ctl"
 right = false
 
@@ -310,13 +312,13 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16043 }
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16256 }
 blocks = 203
 trigger = true
 
 [[case.check]]
 kind = "pitch-hz"
-expect = 728.6695071384739
+expect = 728.6489558652044
 cents = 0.5
 blocks = [2, 203]
 
@@ -354,6 +356,7 @@ blocks = [3, 204]
 name = "pitch is a frequency ratio: note+7 with fine-0.5 semitone (left)"
 devices = ["dt2"]
 context = "friendly"
+pitch_on_tune = true
 pool_ctl = "_shot_sample_ctl"
 right = false
 
@@ -368,13 +371,13 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16043 }
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16256 }
 blocks = 135
 trigger = true
 
 [[case.check]]
 kind = "pitch-hz"
-expect = 1091.770679249819
+expect = 1091.7398871316404
 cents = 0.5
 blocks = [2, 135]
 
@@ -721,6 +724,7 @@ blocks = [4, 6]
 name = "the end of the sample at a raised pitch reads no marker: fine+0.25 semitone (left and right)"
 devices = ["dt2"]
 context = "friendly"
+pitch_on_tune = true
 pool_ctl = "_shot_sample_ctl"
 right = true
 
@@ -745,7 +749,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16555 }
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16448 }
 blocks = 10
 trigger = true
 
@@ -824,6 +828,7 @@ blocks = [9, 11]
 name = "the end of the sample at a raised pitch reads no marker: fine+0.75 semitone (left and right)"
 devices = ["dt2"]
 context = "friendly"
+pitch_on_tune = true
 pool_ctl = "_shot_sample_ctl"
 right = true
 
@@ -848,7 +853,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16896 }
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16576 }
 blocks = 10
 trigger = true
 

@@ -26,7 +26,10 @@ MARKER = 30000
 END_FRAMES = 200
 END_DC = 8192
 GAIN = float(np.uint32(0x3ECF1AA0).view(np.float32))  # DK_SAMPLE_STOCK_GAIN
-PITCH_UNIT = 3 / 2048  # semitones per PITCH word
+PITCH_UNIT = (
+    3 / 2048
+)  # semitones per PITCH word (DN2); on DT2 the word is the stock tune: TUNE_UNIT = 1/256 semitone
+TUNE_UNIT = 1 / 256
 NEUTRAL = 0x4000
 PLANE_L, PLANE_R = 0x200F0000, 0x200F8000  # the default planes of the kit
 
@@ -45,8 +48,8 @@ def semitones(note: int, pitch: int) -> float:
     return note - 60 + (pitch - NEUTRAL) * PITCH_UNIT
 
 
-def rate(note: int, pitch: int) -> float:
-    return 2 ** (semitones(note, pitch) / 12)
+def rate(note: int, pitch: int, unit: float = PITCH_UNIT) -> float:
+    return 2 ** ((note - 60 + (pitch - NEUTRAL) * unit) / 12)
 
 
 def params(sample: int = 0, pitch: int = NEUTRAL) -> str:
@@ -76,7 +79,9 @@ class Emitter:
             s += f"plane_l = 0x{plane_l:X}\nplane_r = 0x{plane_r:X}\n"
         return s
 
-    def case(self, name, pools, steps, checks, devices=("dt2", "dn2")) -> None:
+    def case(
+        self, name, pools, steps, checks, devices=("dt2", "dn2"), tune=False
+    ) -> None:
         """`steps`: (note, vel, params, blocks, trigger); `checks`: (toml lines, channel, first block, end block, triggers before it = 1); a block range is in voice blocks and None is the whole case. The right channel is checked on DT2 only."""
         for device in devices:
             lead = 1 if device == "dn2" else 0
@@ -89,12 +94,15 @@ class Emitter:
                 else "left"
             )
             t = f'[[case]]\nname = "{name} ({label})"\ndevices = ["{device}"]\ncontext = "friendly"\n'
+            if tune and device == "dt2":
+                t += "pitch_on_tune = true\n"
             t += (
                 f'pool_ctl = "_shot_sample_ctl"\nright = {"true" if right else "false"}\n\n'
                 + "\n".join(pools)
                 + "\n"
             )
             for note, vel, p, blocks, trigger in steps:
+                p = p(device) if callable(p) else p
                 t += f"[[case.step]]\nnote = {note}\nvel = {vel}\nparams = {p}\nblocks = {blocks + (lead if trigger else 0)}\n"
                 t += f"trigger = {'true' if trigger else 'false'}\n\n"
             for lines, channel, first, end, *trig in checks:
@@ -143,24 +151,44 @@ def generate_playback(out: Path, shot_model, check: bool) -> None:
     (out / "shot-playback.toml").parent.mkdir(parents=True, exist_ok=True)
     tone_file = plane("gen-tone-6400.i16", tone())
 
-    # pitch: the tone's frequency scales by 2^(semitones / 12); the cases are the octave, the fifth, and two fine tunes (units of 3/8 semitone: 171 = +0.2505, -341 = -0.4995)
-    for tag, note, pitch in (
-        ("note+12", 72, NEUTRAL),
-        ("note-12", 48, NEUTRAL),
-        ("note+7", 67, NEUTRAL),
-        ("note-7", 53, NEUTRAL),
-        ("fine+0.25 semitone", 60, NEUTRAL + 171),
-        ("fine-0.5 semitone", 60, NEUTRAL - 341),
-        ("note+7 with fine-0.5 semitone", 67, NEUTRAL - 341),
+    # pitch: the tone's frequency scales by 2^(semitones / 12); the cases are the octave, the fifth, and two fine tunes. A fine tune is the DN2 module word (units
+    # of 3/8 semitone: 171 = +0.2505, -341 = -0.4995) and on DT2 the stock tune word (256 for a semitone: +64, -128), which rides the tune knob (`pitch_on_tune`)
+    for tag, note, dn2, dt2 in (
+        ("note+12", 72, NEUTRAL, NEUTRAL),
+        ("note-12", 48, NEUTRAL, NEUTRAL),
+        ("note+7", 67, NEUTRAL, NEUTRAL),
+        ("note-7", 53, NEUTRAL, NEUTRAL),
+        ("fine+0.25 semitone", 60, NEUTRAL + 171, NEUTRAL + 64),
+        ("fine-0.5 semitone", 60, NEUTRAL - 341, NEUTRAL - 128),
+        ("note+7 with fine-0.5 semitone", 67, NEUTRAL - 341, NEUTRAL - 128),
     ):
-        r = rate(note, pitch)
-        blocks = int(TONE_FRAMES / r / 32) - 2
-        hz = TONE_HZ * r
+        rates = {"dt2": rate(note, dt2, TUNE_UNIT), "dn2": rate(note, dn2)}
+        blocks = int(TONE_FRAMES / rates["dn2"] / 32) - 2
         em.case(
             f"pitch is a frequency ratio: {tag}",
             [em.pool(0, TONE_FRAMES, tone_file)],
-            [(note, 100, params(pitch=pitch), blocks, True)],
-            [(f'kind = "pitch-hz"\nexpect = {hz!r}\ncents = 0.5', "left", 2, blocks)],
+            [
+                (
+                    note,
+                    100,
+                    lambda device, dn2=dn2, dt2=dt2: params(
+                        pitch=dt2 if device == "dt2" else dn2
+                    ),
+                    blocks,
+                    True,
+                )
+            ],
+            [
+                (
+                    lambda lead, rates=rates: (
+                        f'kind = "pitch-hz"\nexpect = {TONE_HZ * rates["dn2" if lead else "dt2"]!r}\ncents = 0.5'
+                    ),
+                    "left",
+                    2,
+                    blocks,
+                )
+            ],
+            tune=dt2 != dn2,
         )
 
     # end: the marker follows the sample in memory (a second pool entry whose planes start where the first one's end); a constant sample, so any bleed is a rise
@@ -170,12 +198,12 @@ def generate_playback(out: Path, shot_model, check: bool) -> None:
     dc_file = plane("gen-dc8192-200.i16", dc)
     marker_file = plane("gen-marker-256.i16", marker)
     want = END_DC / 32768 * GAIN
-    for tag, note, pitch in (
-        ("note+12", 72, NEUTRAL),
-        ("note+7", 67, NEUTRAL),
-        ("note+24", 84, NEUTRAL),
-        ("fine+0.25 semitone", 60, NEUTRAL + 171),
-        ("fine+0.75 semitone", 60, NEUTRAL + 512),
+    for tag, note, pitch, dt2 in (
+        ("note+12", 72, NEUTRAL, NEUTRAL),
+        ("note+7", 67, NEUTRAL, NEUTRAL),
+        ("note+24", 84, NEUTRAL, NEUTRAL),
+        ("fine+0.25 semitone", 60, NEUTRAL + 171, NEUTRAL + 64),
+        ("fine+0.75 semitone", 60, NEUTRAL + 512, NEUTRAL + 192),
     ):
         r = rate(note, pitch)
         out_frames = int(np.ceil(n / r)) + 1
@@ -196,7 +224,17 @@ def generate_playback(out: Path, shot_model, check: bool) -> None:
                     plane_r=PLANE_R + 2 * n,
                 ),
             ],
-            [(note, 100, params(pitch=pitch), blocks, True)],
+            [
+                (
+                    note,
+                    100,
+                    lambda device, pitch=pitch, dt2=dt2: params(
+                        pitch=dt2 if device == "dt2" else pitch
+                    ),
+                    blocks,
+                    True,
+                )
+            ],
             [
                 (f'kind = "peak"\nmax = {want * 1.0001!r}', "left", 0, blocks),
                 (f'kind = "peak"\nmax = {want * 1.0001!r}', "right", 0, blocks),
@@ -213,6 +251,7 @@ def generate_playback(out: Path, shot_model, check: bool) -> None:
                     None,
                 ),
             ],
+            tune=dt2 != pitch,
         )
 
     # level: the file amplitude times the stock gain, at velocity 127 (the velocity does not scale a sample voice)
