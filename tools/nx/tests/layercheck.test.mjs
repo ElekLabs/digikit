@@ -675,6 +675,15 @@ describe('self-contained', () => {
     return checkSelfContained(root, loadModules(root)).map((v) => v.where);
   };
 
+  it("lets a module's story file name its module, and no other story file", () => {
+    expect(
+      hits({
+        'sdk/stories/scenarios/b.c': '#include "../../../modules/fx/a/b/src/own.c"\n',
+        'sdk/stories/scenarios/c.c': '#include "../../../modules/fx/a/b/src/own.c"\n',
+      }),
+    ).toEqual(['sdk/stories/scenarios/c.c:1']);
+  });
+
   it('flags a name outside the own directory, except for docs, markdown, fixtures and host modules', () => {
     expect(
       hits({
