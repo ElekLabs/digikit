@@ -1,5 +1,7 @@
 # Sample loading (plan, 2026-12-15)
 
+Status (2026-12-18): the next PR after #1220 ([syntakt-pages](syntakt-pages.md)); not started. The two open questions below wait for Em.
+
 Goal: load samples from the card without stalling the UI, and decide when each device loads them. Today the digikit pass in the UI task reads and writes samples itself, so a long sample makes the UI stutter. On Syntakt an 80 s sample takes about 14 s.
 
 ## Evidence

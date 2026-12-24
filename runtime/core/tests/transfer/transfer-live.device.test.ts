@@ -43,7 +43,10 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   expect(modulePaths(emptyStore), 'CLI delete removes the module and leaves the debug module and the package').toEqual([debugPath, SYSTEM_PACKAGE_STORE_PATH].toSorted());
   // DELETE keeps the selection. Exactly one more protocol restart preserves the original
   // boot-loop history: another early restart could enter safe mode instead of trying the path.
-  await transferCommand(session, ['restart'], path.join(artifacts, 'restart.log'));
+  await transferCommand(session, ['restart'], path.join(artifacts, 'restart.log'), {
+    // the selection was deleted on purpose: the firmware logs the failed load of it
+    expectLog: ['MOD_LOAD'],
+  });
   const events = await dk.readLog();
   record(artifacts, 'missing-module-boot', events);
   expect(

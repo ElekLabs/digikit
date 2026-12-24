@@ -16,6 +16,11 @@ describe('overlap of a key pattern and an output', () => {
     expect(overlap('dist/bytes/daemon-test-*.key', 'dist/bytes/images-*.sha256')).toBe(false);
   });
 
+  it('matches two segments that both hold a `*`', () => {
+    expect(overlap('dist/bytes/images-*-set-emulator.sha256', 'dist/bytes/images-dn2-set-*.sha256')).toBe(true);
+    expect(overlap('dist/bytes/images-*-set-emulator.sha256', 'dist/bytes/images-dn2-roots.sha256')).toBe(false);
+  });
+
   it('answers `below` for a pattern under an output that is a directory', () => {
     expect(overlap('dist/bytes/imges.sha256', 'dist/bytes')).toBe('below');
     expect(overlap('dist/bytes', 'dist/bytes/x.key')).toBe(false);

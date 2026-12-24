@@ -28,7 +28,7 @@ pub(crate) const REPLIES: [(&str, &str, i64); 4] = [
 ];
 
 /// The version word: 'DPA' in the high three bytes, the wire version in the low byte.
-pub(crate) const VERSION: i64 = 0x4450_4109;
+pub(crate) const VERSION: i64 = 0x4450_410a;
 /// Frames in a chunk of `pcm[]`.
 pub(crate) const CHUNK_FRAMES: i64 = 224;
 /// The parameter ranges (minimum and maximum) that a voice install carries.

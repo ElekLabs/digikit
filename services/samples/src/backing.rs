@@ -4,13 +4,17 @@
 //!
 //! `Samples` calls one method for each moment the backings differ in, and holds no test of which backing it has.
 
-use crate::peakwin::PeakWindows;
+use crate::entry::Entry;
+use crate::peakwin::{Counted, PeakWindows, Target};
 use crate::pool::Pool;
 use crate::store_pool::{Overviews, StorePool};
 use crate::table::PoolCell;
 use crate::tracks::Tracks;
+use crate::window_source::WindowSource;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::service::tick_phase;
+use dkrt_sdk::sample_tracks::{Handle, PATH};
+use dkrt_sdk::E_CONTRACT;
 
 // One backing lives in the owner for the life of the service; there is no allocator to box the store.
 #[allow(clippy::large_enum_variant)]
@@ -91,11 +95,113 @@ impl Backing {
         }
     }
 
-    /// The module with consumer id `consumer` is detached from the service.
-    pub(crate) fn detach<C: CoreApi>(&mut self, core: &C, table: &PoolCell, consumer: u8) {
+    /// `dk_sample_pool_peaks_window`: what the call of a module resolves to (the client, the entry's handle, its card file and the source that reads it), or the error of the call:
+    /// a handle that is no client, an entry that is not READY or not the one of `token`.
+    pub(crate) fn window_target<C: CoreApi>(
+        &self,
+        core: &C,
+        table: &PoolCell,
+        tracks: &Tracks,
+        pool: &Pool,
+        entry: Entry,
+    ) -> Result<Target, i32> {
+        let (handle, index, token) = (entry.handle(), entry.index(), entry.token());
+        let mut path = [0u8; PATH + 1];
+        match self {
+            Backing::Card => {
+                let client = tracks.client(handle)?;
+                let source = WindowSource::of_pool(pool).ok_or(E_CONTRACT)?;
+                let handle = tracks.core().peak_handle(client, index as usize, token)?;
+                let stored = tracks.core().path(client, index as usize)?;
+                path[..stored.len()].copy_from_slice(stored);
+                Ok(Target {
+                    client,
+                    handle,
+                    path,
+                    stamp: 0,
+                    source,
+                })
+            }
+            Backing::Store(store) => {
+                let (client, info, stamp) =
+                    table.with(core, |t| t.window_entry(handle, index, token, &mut path))?;
+                Ok(Target {
+                    client,
+                    handle: Handle {
+                        id: 0,
+                        token,
+                        base_l: 0,
+                        base_r: 0,
+                        frames: info.frames,
+                        rate: info.rate,
+                        channels: info.channels,
+                    },
+                    path,
+                    stamp,
+                    source: WindowSource::of_store(store),
+                })
+            }
+        }
+    }
+
+    /// An overview counted by a job (`Counted`): it becomes the overview shown.
+    pub(crate) fn take_overview(&self, overviews: &mut Overviews, counted: Counted<'_>) {
+        if let Backing::Store(_) = self {
+            overviews.fill(
+                counted.client,
+                counted.index,
+                counted.token,
+                counted.frames,
+                counted.width,
+                counted.pairs,
+            );
+        }
+    }
+
+    /// The source that reads the windows of this backing (the one a queued window starts with); `None` without a backing adapter.
+    pub(crate) fn window_source(&self, pool: &Pool) -> Option<WindowSource> {
+        match self {
+            Backing::Card => WindowSource::of_pool(pool),
+            Backing::Store(store) => Some(WindowSource::of_store(store)),
+        }
+    }
+
+    /// Does entry `index` of `client` still hold the load of `token`? A window of an entry that was reloaded, cleared or unloaded is dropped.
+    pub(crate) fn window_alive<C: CoreApi>(
+        &self,
+        core: &C,
+        table: &PoolCell,
+        tracks: &Tracks,
+        client: usize,
+        index: u32,
+        token: u32,
+    ) -> bool {
+        match self {
+            Backing::Card => tracks
+                .core()
+                .peak_handle(client, index as usize, token)
+                .is_ok(),
+            Backing::Store(_) => table.with(core, |t| {
+                t.peak_info(client as u32 + 1, index, token).is_ok()
+            }),
+        }
+    }
+
+    /// The module with consumer id `consumer` is detached from the service: a store's pool closes, and its peak window is stopped before the slot is free.
+    pub(crate) fn detach<C: CoreApi>(
+        &mut self,
+        core: &C,
+        table: &PoolCell,
+        peaks: &mut PeakWindows,
+        consumer: u8,
+    ) {
         match self {
             Backing::Card => {}
-            Backing::Store(pool) => pool.release(core, table, consumer),
+            Backing::Store(pool) => {
+                if let Some(client) = pool.release(core, table, consumer) {
+                    peaks.reset(core, client);
+                }
+            }
         }
     }
 

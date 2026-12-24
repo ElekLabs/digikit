@@ -18,28 +18,6 @@ mf_list_getter:
     move.l  (%sp)+,%d0
     rts
 
-    .globl mf_draw_hook
-mf_draw_hook:
-    move.l  8(%sp),-(%sp)
-    move.l  8(%sp),-(%sp)
-    jsr     dks_native_draw
-    addq.l  #8,%sp
-    tst.l   %d0
-    beq.s   1f
-    cmpi.l  #2,%d0
-    beq.s   2f
-    jmp     mf_ret_draw
-1:  jmp     dk_tail_04bb3ae8
-2:  move.l  8(%sp),-(%sp)               | original stack: return, view, canvas; each callee sees return, view, canvas
-    move.l  8(%sp),-(%sp)
-    jsr     mf_stock_draw               | the stock function from its first instruction: called, so the stock `rts` returns here
-    addq.l  #8,%sp
-    move.l  8(%sp),-(%sp)
-    move.l  8(%sp),-(%sp)
-    jsr     dks_native_overlay
-    addq.l  #8,%sp
-    jmp     mf_ret_draw
-
     .globl mf_code_hook
 mf_code_hook:
     move.l  8(%sp),-(%sp)

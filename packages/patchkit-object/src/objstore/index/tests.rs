@@ -119,3 +119,31 @@ fn object_build_output_never_affects_objects() {
         "runtime/platform/input/build/gen/input-dn2.inc"
     ));
 }
+
+#[test]
+fn what_no_object_build_reaches_does_not_affect_objects() {
+    for p in [
+        "packages/emulator/control/src/snapshot_store/boot_lock/tests.rs",
+        "packages/emulator/engine/src/lib.rs",
+        "packages/workbench-core/src/index.ts",
+        "docs/LAYOUT.md",
+    ] {
+        assert!(!affects_objects(p), "{p}");
+    }
+}
+
+#[test]
+fn what_an_object_build_reads_affects_objects() {
+    for p in [
+        "packages/emulator/coldfire/src/lib.rs",
+        "packages/emulator/sharc-rt/src/lib.rs",
+        "packages/patchkit/src/main.rs",
+        "runtime/core/src/rs/src/hash32/tests.rs",
+        "runtime/core/lifecycle/src/tests.rs",
+        "sdk/include/dk.h",
+        "sdk/decl/runtime.toml",
+        "Cargo.lock",
+    ] {
+        assert!(affects_objects(p), "{p}");
+    }
+}

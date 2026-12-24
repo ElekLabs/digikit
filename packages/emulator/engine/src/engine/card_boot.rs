@@ -47,6 +47,7 @@ pub fn boot_card_ready(
             cold_state: None,
             dsp_patch: None,
             relax_fs_check: false,
+            after_soft_reset: false,
             reset_out: None,
             keep_ram: None,
         },

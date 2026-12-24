@@ -6,6 +6,7 @@ import { supervisor } from '@digi/control-client';
 import { repoRoot } from '../firmware-inputs.ts';
 import { KEPT_TEST_ENV, keptTestDirs, keptTestLockDir } from './kept-test.ts';
 import { lockRunDir, quitDaemon, answers } from './kept.ts';
+import { watchKeptTestLog } from './test-log.ts';
 
 const run = promisify(execFile);
 
@@ -51,15 +52,24 @@ export interface TestRunIo {
   /** Run the vitest script of tests/regression on FILE; resolves with the exit code. */
   vitest(script: string, file: string, env: Record<string, string>): Promise<number>;
   lock(device: string, onWait: () => void): Promise<() => void>;
+  /** Take the position of the log of the kept test daemon of DEVICE (when one answers) before the run; `finish` reads what the run caused. Never fails the run. */
+  watchLog(device: string, expect: ReadonlySet<string>): Promise<LogWatch>;
   /** End the kept test daemons of DEVICE; the run directories stopped. */
   stop(device: string): Promise<string[]>;
   log(line: string): void;
+}
+
+/** The log of a `--test` run: the lines of the log check (the same as a `dk:dev` call prints) and the file with the events. */
+export interface LogWatch {
+  finish(): Promise<{ lines: string[]; file?: string }>;
 }
 
 export interface TestRequest {
   file: string;
   device: string;
   stop: boolean;
+  /** `--expect-log`: log kinds whose errors are expected (they are marked in the lines; the exit code is the test's own). */
+  expect: ReadonlySet<string>;
 }
 
 /** `dk:dev --test FILE`: build what the file's half depends on (cached tasks), then run its vitest against the kept daemon of the device. Returns the exit code. */
@@ -81,7 +91,13 @@ export async function runTest(request: TestRequest, io: TestRunIo): Promise<numb
     io.log(`Waiting for another dk:dev --test on ${request.device}...`),
   );
   try {
-    return await io.vitest(half.script, request.file, { ...half.env, [KEPT_TEST_ENV]: '1' });
+    const watch = await io.watchLog(request.device, request.expect);
+    const code = await io.vitest(half.script, request.file, { ...half.env, [KEPT_TEST_ENV]: '1' });
+    // the lines of the log check end the run; the test's own result is the exit code, whatever the log says
+    const log = await watch.finish();
+    for (const line of log.lines) io.log(line);
+    if (log.file) io.log(`log ${log.file}`);
+    return code;
   } finally {
     unlock();
   }
@@ -115,6 +131,7 @@ export function realTestRunIo(root: string = repoRoot()): TestRunIo {
     build: (project, target) => child('node', ['tools/nx/nx.mjs', 'run', `${project}:${target}`, '--command=true']),
     vitest: (script, file, env) => child('pnpm', ['--filter', '@digi/regression', script, `../../${file}`], env),
     lock: (device, onWait) => lockRunDir(keptTestLockDir(device), onWait),
+    watchLog: watchKeptTestLog,
     async stop(device) {
       const stopped: string[] = [];
       for (const dir of keptTestDirs(device)) {
