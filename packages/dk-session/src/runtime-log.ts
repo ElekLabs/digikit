@@ -7,6 +7,7 @@ import { faultRows, type Fault } from './fault.ts';
 import { lifecycleFields } from './lifecycle-event.ts';
 import type { AddrCpu } from './dkprof.ts';
 import { PEER_STEP_ENTERED, peerEventFields, peerStageFields } from './peer-event.ts';
+import { recordStart } from './crash-record.ts';
 
 /** LOG time is in audio blocks of the device. */
 export const BLOCKS_PER_SECOND = 1500;
@@ -648,11 +649,7 @@ export function faultDetail(
   resolve?: AddrNamer,
 ): string {
   const lines = [...faultRows(f), '', 'kept on the card as dk/fault (survives power cycles)'];
-  const want = (e: DkLogEvent) =>
-    f.kind === 'cpu'
-      ? e.kind === LOG_KIND.CRASH_FOUND && e.args[4] !== 0xbad
-      : e.kind === LOG_KIND.FAULT_FOUND && (e.args[0]! & 0xff) === (f.kind === 'dsp' ? 2 : 3);
-  const at = events.map(want).lastIndexOf(true);
+  const at = events.map((e) => recordStart(e) === f.kind).lastIndexOf(true);
   if (at >= 0) lines.push('', ...recordLines(f.kind, events, at, names, resolve));
   return lines.join('\n');
 }

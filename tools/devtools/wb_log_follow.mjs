@@ -15,7 +15,7 @@ import {
 } from '../../packages/dk-session/src/index.ts';
 import { LOG_LEVELS } from '../../packages/dk-session/src/gen_proto.ts';
 import { errorText } from '../../packages/error-text/src/index.ts';
-import { LogMark } from './wb_log_mark.mjs';
+import { LogMark, missedLines } from './wb_log_mark.mjs';
 
 /** A request to a device that is not answered in this time, three times over, ends the follow. */
 const DEVICE_WAIT = { timeoutMs: 5000, retries: 2 };
@@ -51,11 +51,11 @@ export async function follow(session, options, { memory, signal, emulated, setSt
     log(`# ${text}`);
     write(`# ${text}`);
   };
-  const cursor = new LogCursor(session, {
-    probe: (run) => (emulated ? session.probe(run) : run(DEVICE_WAIT)),
-  });
+  const probe = (run) => (emulated ? session.probe(run) : run(DEVICE_WAIT));
+  const cursor = new LogCursor(session, { probe });
   cursor.fromBoot();
-  const mark = new LogMark(await memory.load());
+  const saved = await memory.load();
+  const mark = new LogMark(saved);
   const names = new Map();
   const filter = { level: options.level, from: options.from };
   error(`# writing ${out}`);
@@ -63,6 +63,7 @@ export async function follow(session, options, { memory, signal, emulated, setSt
   for (let first = true; ; first = false) {
     let batch;
     try {
+      if (first) for (const line of await missedLines(session, saved, probe)) note(line);
       batch = await cursor.read();
     } catch (e) {
       note(`the device stopped answering: ${errorText(e)}`);

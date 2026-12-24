@@ -15,7 +15,7 @@ import {
 } from '../../packages/dk-session/src/index.ts';
 import { LOG_KIND } from '../../packages/dk-session/src/gen_proto.ts';
 import { errorText } from '../../packages/error-text/src/index.ts';
-import { LogMark } from './wb_log_mark.mjs';
+import { LogMark, missedLines } from './wb_log_mark.mjs';
 
 const TITLE = { cpu: 'cpu crash', dsp: 'dsp stopped', panic: 'cpu panic' };
 const FAULT_KIND = { cpu: 1, dsp: 2, panic: 3 };
@@ -55,6 +55,8 @@ export async function crash(session, { names }, { memory, log, error }) {
   const hasLog = hasCap(info, 'LOG');
   const cursor = new LogCursor(session);
   cursor.fromBoot();
+  const saved = await memory.load();
+  if (hasLog) for (const line of await missedLines(session, saved)) error(line);
   const events = hasLog ? (await cursor.read()).events : [];
   let resolve;
   if (names && hasCap(info, 'PEEK')) {
@@ -83,6 +85,6 @@ export async function crash(session, { names }, { memory, log, error }) {
     error(`could not read the kept fault record: ${errorText(e)}`);
   }
   if (!hasLog) return;
-  const position = new LogMark(await memory.load()).see(events, cursor.position().boot, crashShows(events));
+  const position = new LogMark(saved).see(events, cursor.position().boot, crashShows(events));
   if (position) await memory.save(position);
 }

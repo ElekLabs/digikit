@@ -8,7 +8,7 @@ import { logCommand } from '../wb_log_commands.mjs';
 import { crashShows } from '../wb_log_crash.mjs';
 import { follow, moduleRecord, shows } from '../wb_log_follow.mjs';
 import { planSymbols } from '../wb_log_names.mjs';
-import { LogMark } from '../wb_log_mark.mjs';
+import { LogMark, missedLines } from '../wb_log_mark.mjs';
 
 const fail = (message) => {
   throw new Error(message);
@@ -114,6 +114,29 @@ describe('the saved position of follow and crash', () => {
   });
 });
 
+describe('what the saved position passes over', () => {
+  const source = (events) => ({
+    logPage: async (from) => [events[0].seq, events.at(-1).seq, events.filter((e) => e.seq >= from)],
+  });
+  const saved = { last: ev(2, 'MENU'), boot: BOOT };
+
+  it('says that the runtime restarted since the last command', async () => {
+    const lines = await missedLines(source([ev(1, 'BOOT_START', [0, 0, 0, 1]), ev(2, 'MENU', [7])]), saved);
+    expect(lines).toEqual([expect.stringContaining('since the last command: the runtime restarted')]);
+  });
+
+  it('says how many events the ring lost since the last command', async () => {
+    const lines = await missedLines(source([ev(6, 'MENU'), ev(7, 'MENU')]), saved);
+    expect(lines).toEqual([expect.stringContaining('lost 3 events')]);
+  });
+
+  it('is quiet when nothing was missed, and for the first command', async () => {
+    const log = source([BOOT, ev(2, 'MENU'), ev(3, 'MENU')]);
+    expect(await missedLines(log, saved)).toEqual([]);
+    expect(await missedLines(log, undefined)).toEqual([]);
+  });
+});
+
 describe('follow', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'wb-log-'));
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -154,6 +177,15 @@ describe('follow', () => {
     expect(written.map((l) => JSON.parse(l).seq)).toEqual([1, 2]);
     expect(memory.save).toHaveBeenLastCalledWith({ last: events[1], boot: BOOT });
     expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it('reports a restart before this command and goes on in the new boot', async () => {
+    const events = [ev(1, 'BOOT_START', [0, 0, 0, 1]), ev(2, 'MENU', [7])];
+    const saved = { last: ev(2, 'MENU', [1]), boot: BOOT };
+    const { setStatus, file, memory } = await run(() => events, { interrupted: true, saved });
+    expect(file).toContain('the runtime restarted');
+    expect(setStatus).not.toHaveBeenCalled();
+    expect(memory.save).toHaveBeenLastCalledWith({ last: events[1], boot: events[0] });
   });
 
   it('stops when the device restarts and keeps the position of the boot it showed', async () => {
