@@ -1424,7 +1424,6 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-service-suite",
  "dkrt-svc-bitmap",
- "dkrt-svc-project",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
  "dkrt-test-support",
