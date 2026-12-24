@@ -43,8 +43,6 @@ members = [
     "packages/dkbulk",
     "packages/dkstories",
     "packages/dksample",
-    # the host test of a module's page over the real dk_focus glue
-    "modules/tool/digikit/mantra/tests/page-host",
     # the digikit runtime's SDK (no_std): its tests run on the host
     "runtime/core/sdk",
     "runtime/core/abi",
@@ -52,6 +50,7 @@ members = [
     "runtime/core/view-stack",
     "runtime/core/menu-list",
     "runtime/core/focus",
+    "runtime/core/focus/host",
     "runtime/core/link",
     "runtime/core/lifecycle",
     "runtime/core/tables",

@@ -1350,6 +1350,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-focus-host"
+version = "0.1.0"
+dependencies = [
+ "dkrt-focus",
+]
+
+[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [
@@ -1615,7 +1622,7 @@ dependencies = [
  "cc",
  "dkheader",
  "dkrt-abi",
- "dkrt-focus",
+ "dkrt-focus-host",
  "dkrt-input-keys",
  "dkrt-menu-list",
  "dkrt-sdk",
@@ -3180,14 +3187,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
-]
-
-[[package]]
-name = "mantra-page-host"
-version = "0.1.0"
-dependencies = [
- "cc",
- "dkrt-focus",
 ]
 
 [[package]]

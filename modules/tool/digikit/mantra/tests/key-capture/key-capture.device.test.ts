@@ -102,7 +102,7 @@ cardRigs('key capture: a key held under a module page is released to the stock v
   /**
    * What only the firmware shows of the knob page: an encoder turn reaches the page the module opened (the view pool hands it `input` events), the track the page edits is the one the firmware has selected (`dk_selected_track`),
    * and the write is the module's own setting, which the Workbench's query reads back. Open the page with TRK + PAGE, turn knob C one detent (the first parameter of the first generator: density; A is ON and B the generator), wait on the track's setting changing, close with NO. The cells, the
-   * writes and the keys are host tests (`page-host/`).
+   * writes and the keys are host tests (`page.integration.test.ts`).
    */
   test('a turn of knob C on the open page writes the density of the selected track', async () => {
     const rt = await h.load('knob-page', { modules: [MANTRA], selection: [moduleStorePath(h.device, MANTRA)] });

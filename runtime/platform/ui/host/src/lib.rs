@@ -2,11 +2,12 @@
 //! the open dialog and the toasts. `driver` acts like the user on that model.
 //! The model is per thread; `session()` serialises tests, because the C code under test has statics.
 pub mod driver;
+// the real dk_focus glue behind the chooser view (tests/c/chooser_driver.c runs the picker over it): linked for its C symbols
+use dkrt_focus_host as _;
 
 mod browser_heap;
 mod caps;
 mod dialog;
-mod focus_host;
 mod key_capture;
 mod limits;
 mod menu;

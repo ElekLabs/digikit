@@ -1,10 +1,12 @@
 /* Host driver for the device page of digikit/mantra: mantra_page.c with its cells, title and row of steps and the module's own policy (mantra.c, the track settings), over the REAL `dk_focus` glue
- * (page-host/tests/page.rs links the dkrt-focus crate that the system package serves, with a block clock the driver sets) and over fake imports: a fake view pool that keeps the page's callbacks and calls them
+ * (the static library of dkrt-focus-host: the dkrt-focus glue that the system package serves, with a block clock the driver sets) and over fake imports: a fake view pool that keeps the page's callbacks and calls them
  * as the pool does, the fake settings store and sequencer service of the lifecycle driver, and a fake canvas that counts lit pixels. The table of generators is made up (a generator of two parameters and one
  * of four), so the second page is reached. It checks what a user does: open and close, YES, NO, LEFT and RIGHT, a turn that writes the track's setting, the value shown after a turn, a stale revision, a track
  * that changes between frames, no project, a track another module owns, a generator this build lacks, the row of 16 steps (its page, its length, the playhead, stopped and paused), and the keys the page does
  * not use. The knobs have the stock feel: a resting knob swallows its first counts, and how many counts make a step is dkcontrols' to test. Aborts on the first failure. */
 #include "fake-settings.h"
+
+#include <dk_focus_host.h>
 
 #include <dk/shared/keys.h>
 
@@ -62,9 +64,6 @@ const dk_glyph dk_glyph_widget_knob = {.w = 17, .h = 17, .frame_count = 1, .fram
 const dk_glyph dk_glyph_widget_switch = {.w = 17, .h = 17, .frame_count = 1, .frames = knob_frame};
 
 /* ---- the fake view pool: the callbacks of the open view, which the driver calls as the pool does ---- */
-/* page.rs: the block clock the focus reads (1500 a second). */
-void test_set_now(uint32_t blocks);
-
 static int selected_track;
 static dk_ui_view_desc view_desc;
 static fake_input_fn *view_input;
@@ -98,7 +97,7 @@ static dk_ui *const ui_token = (dk_ui *)&view_token;
 
 static void begin(void)
 {
-    test_set_now(0);
+    dk_focus_host_set_now(0);
     fake_settings_reset();
     fake_settings_after_get = 0;
     track_settings_init(&fake_settings, TRACKS);
@@ -289,7 +288,7 @@ static void the_value_of_a_turned_cell_gives_way_to_its_label(void)
     nudge(2, 1);
     frame();
     assert(fake_has_text(&canvas, "5") && !fake_has_text(&canvas, "Dens"));
-    test_set_now(5u * 1500u);
+    dk_focus_host_set_now(5u * 1500u);
     frame();
     assert(fake_has_text(&canvas, "Dens") && !fake_has_text(&canvas, "5") &&
            "5 s after the turn the label is back, with no event");
@@ -725,7 +724,7 @@ static void a_key_the_page_does_not_use_goes_on(void)
     assert(view_is_open && fake_settings.puts == 0);
 }
 
-int mantra_page_c_run(void)
+int main(void)
 {
     the_shortcut_toggles_the_page();
     the_page_shows_the_selected_track();
