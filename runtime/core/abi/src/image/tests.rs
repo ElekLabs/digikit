@@ -149,6 +149,11 @@ fn refuses_bad_name() {
     v[n..n + dkheader::NAME_LEN as usize].fill(b'a');
     seal(&mut v);
     assert_eq!(run(&v).unwrap_err(), E_FORMAT);
+    // the bindings' settings keys start with `~b`: no module takes that name
+    let mut v = good();
+    v[n..n + 3].copy_from_slice(b"~b\0");
+    seal(&mut v);
+    assert_eq!(run(&v).unwrap_err(), E_FORMAT);
 }
 
 #[test]
