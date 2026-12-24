@@ -683,10 +683,9 @@ A change to one idea should touch one place, plus what is generated from it. The
 ### Where it stands (2026-12-25)
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
-- **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500).
+- **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half: built, the inside of the pool follows #1347).
 - **Being built:** 3b `machines`: steps 1 and 2 of 6 done, the file moves (3) in work, then the machine contract (4), then a second PR with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
-- **Agreed, in work:** [samples by concept](../design/samples-structure.md) (3h, second half).
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Not started:** 3c, 3e, the nine general tests of T3, S8, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
@@ -870,9 +869,9 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 *Proof:* host tests that record today's behaviour first, then one device run that saves, loads and switches a project. Saved files stay the same byte for byte.
 
-**PR 3h, `samples` and `sequencer` by concept.** *Status: `sequencer` is built ([design](../design/sequencer-structure.md)); `samples` is open and gets its own design.*
+**PR 3h, `samples` and `sequencer` by concept.** *Status: `sequencer` is built ([design](../design/sequencer-structure.md)), and `samples` is built ([design](../design/samples-structure.md)).*
 
-1. `samples`: streaming, the pool table and peak windows each get an owner. One request type replaces the lists of up to 13 arguments.
+1. `samples`: streaming, the pool table and peak windows each get an owner. One request type replaces the lists of up to 13 arguments. *Done (2026-12-25) but for the inside of the pool, which follows #1347.*
 2. `sequencer`: skipping trigs and shaping trigs are two owners. A port with no pass counter is refused by the build (#1494), so no refusal at run time is needed.
 3. The unused core methods go (4.9).
 

@@ -1,10 +1,10 @@
 # The `samples` service by concept (plan step 3h, second half)
 
-Status: agreed with Em, 2026-12-25. The four steps of section 6 are built. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
+Status: built (2026-12-25), as agreed with Em. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
 
 ## 1. What this step leaves alone
 
-Em agreed a design for loading samples in the background on 2026-12-21 (#1347, not merged, not started). It gives the entries of the pool one owner, `Entries`, and replaces the state that now lies in `table.rs`, `store_pool` and `tracks.rs`, how a load starts, and the seam to the pool adapter (`backing.rs`, `pool.rs`). Their inside is not touched here. They do move into the folder of their concept, so that the service has the shape of the others now and #1347 finds its place ready.
+Em agreed a design for loading samples in the background on 2026-12-21 (#1347, not merged, not started). It gives the entries of the pool one owner, `Entries`, and replaces the state that now lies in `pool/table.rs`, `pool/store_pool/` and `pool/tracks.rs`, how a load starts, and the seam to the pool adapter (`pool/backing.rs`, `pool/adapter.rs`). Their inside is not touched here. They do move into the folder of their concept, so that the service has the shape of the others now and #1347 finds its place ready.
 
 ## 2. Today
 
@@ -30,7 +30,7 @@ services/samples/src/
   events.rs            PoolEvent, the type only
   files.rs             sample paths
 services/samples/dks/src/
-  exports.rs           the nine calls (glue.rs today)
+  exports.rs           the nine calls (`glue.rs` before)
 ```
 
 | Owner | Owns | Verbs |
@@ -77,6 +77,11 @@ self.peaks.window(core, target, &ask, answer)
 
 The pool limits in the ledger (3c), background loading (#1347), and any change of what a module calls. `Backing::peaks` (`pool/backing.rs`) still takes eight arguments: they are the parts of the pool it reads, which belong to the inside of `Backing` and wait for `Entries` of #1347. The nine `dk_sample_pool_*` calls keep names, arguments and answers.
 
+Two methods stay for tests:
+
+- `Samples::on_store` makes the owner over a given store. `Provider::start_in` finds the store in an image table of function addresses, which a 64-bit host build cannot read. It is public because the integration tests are crates of their own.
+- `Writes::table` (`cfg(test)`) gives the record and control addresses of a client slot, so a `Tracks` test sees that each slot keeps its own. The other sights of these words are the link writes of a publish, which need a ready image and a pump, and the two statics that exist for device tests.
+
 ## 5. Tests
 
 - **Unit (most):** the 103 tests move with their part. `PeakWindows` is tested with a made-up `Target` and a buffer: cache hit, a newer question while a job runs, a job that fails, a reset, a buffer that is too small. No service start and no test-only method.
@@ -90,7 +95,7 @@ The pool limits in the ledger (3c), background loading (#1347), and any change o
 | --- | --- | --- |
 | 1 | The five cuts | host tests; no import loop, between folders too |
 | 2 | Moves into the folders | same bytes; moved-lines check |
-| 3 | `window` with four arguments, names, test-only methods gone | host tests; size |
+| 3 | `window` with four arguments, names, the window's test-only methods gone | host tests; size |
 | 4 | The standard suite and the integration test | tests only |
 
 Device run after step 3: SHOT's waveform on each device (`wave-playhead` on the Digitakt II and Digitone II, `syntakt/wave-detail`), about 15 minutes [estimate]. No more memory; the code should shrink.
