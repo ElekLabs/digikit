@@ -10,7 +10,7 @@ use crate::pool::window_source::WindowSource;
 use crate::pool::window_target::Target;
 use crate::pool::WindowStepFn;
 use dkrt_sdk::sample_tracks::{Handle, PATH};
-use dkrt_test_support::FakeCore;
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::boxed::Box;
 use std::cell::RefCell;
 use std::vec::Vec;
@@ -184,6 +184,44 @@ fn a_release_while_the_job_runs_stops_it_and_starts_no_other() {
         0,
         "stopped, and no job for the newer question"
     );
+}
+
+/// Was a job told to cancel?
+fn told_to_cancel(core: &FakeCore) -> bool {
+    core.calls()
+        .iter()
+        .any(|c| matches!(c, ServiceCall::JobCancel { .. }))
+}
+
+/// One question and no newer one: the module's table is released while its job runs.
+#[test]
+fn a_release_cancels_the_running_job_and_the_next_module_of_the_slot_gets_none_of_it() {
+    let core = FakeCore::new();
+    let t = table();
+    let mut s = Box::new(samples(t));
+    s.pool = Pool::new(Some(crate::pool::PoolFns {
+        window_step: never_ends,
+        ..crate::pool::refusing()
+    }));
+    assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
+    let mut out = [0i16; 8];
+    assert_eq!(ask_window(&mut s, &core, 0, never_ends, 1000, &mut out), 0);
+    // SAFETY: the job's cells are the owner's own
+    unsafe { core.job_pump() };
+    assert_eq!(core.jobs_queued(), 1, "the job runs");
+    DspPart::<FakeCore>::release(&mut *s, &core, 4);
+    assert!(told_to_cancel(&core));
+    // SAFETY: as above
+    unsafe { core.job_pump() };
+    assert_eq!(core.jobs_queued(), 0, "the job has ended");
+    for event in ENDED.with(|e| e.borrow_mut().drain(..).collect::<Vec<_>>()) {
+        assert_eq!(event, PoolEvent::PeakDone);
+        s.peak_done(&core);
+    }
+    // the next module takes the slot and asks the same question: it starts a job of its own
+    assert!(s.tracks.reserve(&core, t, 5, 1, 0x1000, 0x2000));
+    assert_eq!(ask_window(&mut s, &core, 0, never_ends, 1000, &mut out), 0);
+    assert_eq!(core.jobs_queued(), 1);
 }
 
 // ---- the peak windows of a SampleStore backing -------------------------------------------------------------------------------------
@@ -432,6 +470,42 @@ fn a_module_that_leaves_stops_its_window_and_the_slot_gives_none_to_the_next() {
     );
     let (rc, _) = f.window(0, token, 0, 40000, 95);
     assert!(rc < 0, "the module's pool is closed: {rc}");
+}
+
+/// One question and no newer one: the module leaves while its job runs.
+#[test]
+fn a_detach_cancels_the_running_job_and_the_next_module_of_the_slot_gets_none_of_it() {
+    let mut f = store(&[("a.nat", 40000, 2)]);
+    assert_eq!(f.window(0, f.tokens[0], 0, 40000, 95).0, 0);
+    f.pump();
+    assert_eq!(f.core.jobs_queued(), 1, "the job runs");
+    Provider::detach(&mut *f.s, &f.core, dkrt_abi::provider::ConsumerId::new(5));
+    assert!(told_to_cancel(&f.core));
+    f.pump();
+    assert_eq!(f.core.jobs_queued(), 0, "the job has ended");
+    // the store clears the entries of the module that left, then the next module takes its slot
+    f.tick(10);
+    f.core.source.set(6);
+    let handle = f.s.open_first(&f.core);
+    assert_eq!(handle, f.handle as i32, "the same client slot");
+    let path = b"a.nat\0";
+    assert_eq!(
+        // SAFETY: NUL-terminated
+        unsafe { crate::pool::table::pool_set(f.s.table, &f.core, f.handle, 0, path.as_ptr()) },
+        0
+    );
+    f.tick(400);
+    let mut info = [0u8; 16];
+    assert_eq!(
+        // SAFETY: 16 bytes
+        unsafe {
+            crate::pool::table::pool_info(f.s.table, &f.core, f.handle, 0, info.as_mut_ptr())
+        },
+        0
+    );
+    let token = u32::from_be_bytes([info[12], info[13], info[14], info[15]]);
+    assert_eq!(f.window(0, token, 0, 40000, 95).0, 0, "not the old columns");
+    assert_eq!(f.core.jobs_queued(), 1, "a job of its own");
 }
 
 #[test]
