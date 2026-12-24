@@ -12,7 +12,7 @@
  */
 #ifndef DK_HOST_DSP_HOST_H
 #define DK_HOST_DSP_HOST_H
-/* For maintainers: hand-written. core/peer-audio publishes it now, the SHARC host later, as an `[[info]]` table; the Rust mirror is `dkrt_sdk::dsp_host` (runtime/core/sdk) and a host test checks
+/* For maintainers: core/peer-audio publishes it now, the SHARC host later, as an `[[info]]` table; the Rust mirror is `dkrt_sdk::dsp_host` (runtime/core/sdk) and a host test checks
    that both layouts agree. The publish is atomic: the magic stays 0 until every offered part is initialised and callable (parts initialised at link time may write it in the initialiser).
    New fields go only at the end; `size` says how many bytes the host wrote, and a consumer needs the same major and at least the minor it knows. `effects` is reserved.
    Layout, with P the size of a pointer: magic 0, major 4, minor 6, size 8, kind 12, voices 16, samples 16+P, effects 16+2P, size 16+3P. */

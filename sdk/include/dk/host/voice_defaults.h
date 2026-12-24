@@ -11,7 +11,7 @@
  */
 #ifndef DK_HOST_VOICE_DEFAULTS_H
 #define DK_HOST_VOICE_DEFAULTS_H
-/* For maintainers: hand-written. patchkit packs the values into the header of the voice (runtime/platform/peer-audio/src/peer/payload.h, DKPV 3) as value << 8, as the voice host reads a
+/* For maintainers: patchkit packs the values into the header of the voice (runtime/platform/peer-audio/src/peer/payload.h, DKPV 3) as value << 8, as the voice host reads a
    parameter. */
 
 #include <stdint.h>

@@ -13,7 +13,7 @@
  */
 #ifndef DK_HOST_PLAYHEAD_H
 #define DK_HOST_PLAYHEAD_H
-/* For maintainers: hand-written. The voice host (runtime/platform/peer-audio) copies the word of the selected track to MAIN once in each frame, only while the voice runs. The layout is
+/* For maintainers: The voice host (runtime/platform/peer-audio) copies the word of the selected track to MAIN once in each frame, only while the voice runs. The layout is
    `dkrt_abi::playhead::pack` (runtime/core/abi/src/playhead.rs) and sdk/dsp/contract/dk_playhead.inc: bit 31 active, bits 25 to 28 the slot, bits 0 to 24 the frame. Bits 29 and 30 are the
    host's (the generation of MAIN's selection), so a voice leaves them 0. patchkit packs the export into the header of the voice (payload.h, DKPV 4). A runtime test reads the numbers below
    from this file and checks that `pack` agrees. */

@@ -6,12 +6,12 @@
  * Every module defines it one time: `const dk_module_def dk_module = {.init = init};`. The build finds it by its name. Each field can be NULL.
  * The runtime gives your functions a `dk_module_ctx`. You pass it back to the `_open` calls of the services.
  *
- * Open your services in `init` (`dk_*_open`). The functions of the runtime and the services are in <dk/shared/imports.h>.
+ * Open your services in `init` (`dk_*_open`).
  * A service that another module provides (screen, input, USB, DSP link) can be absent: its `_open` then returns `DK_E_MISSING`, and your module decides if it can run without it.
  */
 #ifndef DK_MODULE_H
 #define DK_MODULE_H
-/* For maintainers: hand-written (docs/plans/sdk.md section 5). `patchkit pack` finds `dk_module` by its symbol and writes `init`, `fini`, `tick` and `menu` into the .dkm header. The imports are
+/* For maintainers: see docs/plans/sdk.md section 5. `patchkit pack` finds `dk_module` by its symbol and writes `init`, `fini`, `tick` and `menu` into the .dkm header. The imports are
    generated from sdk/sdk.toml. The services are core/ui, core/input, core/usb-bulk and core/dsp-link. A parameter that takes the module context is named `ctx`, a user-data pointer `arg`. */
 
 #include <stdint.h>

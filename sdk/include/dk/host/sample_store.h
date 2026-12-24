@@ -17,7 +17,7 @@
  */
 #ifndef DK_HOST_SAMPLE_STORE_H
 #define DK_HOST_SAMPLE_STORE_H
-/* For maintainers: hand-written. core/peer-audio is the first host (runtime/platform/peer-audio). The samples service finds the table through `dsp_host`; it is no `[[info]]` table of its own.
+/* For maintainers: core/peer-audio is the first host (runtime/platform/peer-audio). The samples service finds the table through `dsp_host`; it is no `[[info]]` table of its own.
    The Rust mirror is `dkrt_sdk::sample_store` (runtime/core/sdk), and a host test checks that both layouts agree. The pool is one table for each module, as on SHARC.
    New fields go only at the end of dk_sample_store_v1; `size` says how many bytes the host wrote, and a consumer needs the same major and at least the minor it knows.
    Layout, with P the size of a pointer: magic 0, major 4, minor 6, size 8, entries 12, flags 14, heap_bytes 16, chunk_frames 20, ctx 24, reserve 24+P, write 24+2P, publish 24+3P,

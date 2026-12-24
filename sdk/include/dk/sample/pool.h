@@ -5,7 +5,7 @@
  *
  * Use it for a sampler machine. Call `dk_sample_pool_open` in `init` to get the pool handle. Then load a file into an index with `dk_sample_pool_add` or `dk_sample_pool_set`.
  * Call these functions in `init` or in the UI task. The index is also the record number that the DSP reads, so your machine selects a sample with a parameter.
- * The runtime owns the sample memory. The functions are in <dk/sample/gen/imports.h>.
+ * The runtime owns the sample memory.
  *
  * The status of an index is `DK_SAMPLE_UNUSED`, `QUEUED`, `LOADING`, `READY`, `UNAVAILABLE`, or a negative `DK_SAMPLE_E_*` error. An error stays until you add the file again or clear the index.
  * `UNAVAILABLE` means that the device has fewer entries than 16. An index that is not `READY` makes no sound.

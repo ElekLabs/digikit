@@ -15,7 +15,7 @@
  */
 #ifndef DK_HOST_VOICE_HOST_H
 #define DK_HOST_VOICE_HOST_H
-/* For maintainers: hand-written. core/peer-audio offers this table now, core/dsp-voice later; it is no `[[info]]` table of its own. The machines service finds it through `dsp_host`. The Rust
+/* For maintainers: core/peer-audio offers this table now, core/dsp-voice later; it is no `[[info]]` table of its own. The machines service finds it through `dsp_host`. The Rust
    mirror is `dkrt_sdk::voice_host` (runtime/core/sdk), and a host test checks that both layouts agree. New fields go only at the end of dk_voice_host_v1; `size` says how many bytes the host
    wrote, and a consumer needs the same major and at least the minor it knows. patchkit writes the payload from the module's `requires`.
    Layout, with P the size of a pointer. dk_voice_install: payload 0, payload_bytes P, range_min align(P+4,4), range_max range_min+32, cost range_max+32, owner cost+4, size align(owner+4,P).

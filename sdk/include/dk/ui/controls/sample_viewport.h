@@ -16,7 +16,7 @@
 #ifndef DK_UI_CONTROLS_SAMPLE_VIEWPORT_H
 #define DK_UI_CONTROLS_SAMPLE_VIEWPORT_H
 /* For maintainers: the one implementation is `SampleViewport` of packages/dkcontrols; the runtime's wrappers log each cause once (VIEWPORT_REFUSED). This folder is where the behaviours of
-   dkcontrols that a page uses live. The calls are declared in <dk/shared/imports.h>. `dk_sample_viewport_zoom` is interim: a knob turn becomes an input event of a
+   dkcontrols that a page uses live. `dk_sample_viewport_zoom` is interim: a knob turn becomes an input event of a
    `dk_sample_viewport_handle` when the input event header has it, and zoom goes. */
 
 #include <dk/core/module.h>
