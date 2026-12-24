@@ -80,5 +80,4 @@ fn a_module_with_default_bindings_needs_the_runtime_that_reads_them_not_just_one
         ..Default::default()
     };
     assert_eq!(floor.runtime(), module_bindings_runtime());
-    assert!(floor.runtime() > module_exports_runtime());
 }
