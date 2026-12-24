@@ -22,7 +22,7 @@
 // A waiter that fails to get the lock keeps its last real decision in its ticket (status shows why it waits).
 // The lane that holds the merge slot (`<git common dir>/merge-slot.json`, its `branch`) goes first among the waiters: a
 // ticket whose lane branch matches ranks above every priority and age. A run (DIGI_RUN_DIR, one Nx launcher run) with no
-// emulator yet also ranks above the rest but the aged, so a run is never starved.
+// emulator yet ranks above the other waiters that have not aged; an aged waiter ranks above it.
 // DIGI_EMU_SLOTS=N is a fixed count with no core or order check (for an A/B).
 //
 // Lock rules are those of tests/regression/runtime/run-claim.ts: the lock file appears with the pid in it
