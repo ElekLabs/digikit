@@ -17,7 +17,7 @@ fn collect(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-/// The drawn components (header base names) that need no story file, each with its reason.
+/// The components (header or package source base names) that need no story file of their own, each with where it is drawn or why it needs none.
 const NO_STORY: &[(&str, &str)] = &[
     (
         "ui_components",
@@ -27,7 +27,36 @@ const NO_STORY: &[(&str, &str)] = &[
         "focus_internal",
         "the package's shared declarations, no component",
     ),
+    ("frame_window", "frame and column arithmetic, draws nothing"),
+    ("path", "path texts, draws nothing"),
+    ("row_sort", "the chooser's row rules, draws nothing"),
+    ("sample_text", "the chooser's texts, draws nothing"),
+    (
+        "sample_view",
+        "no story yet: the PLAY mark, whose draw calls sdk/tests/page/widgets.c checks",
+    ),
+    ("sub_canvas", "the boxes every story draws in"),
+    ("text", "text helpers, draws nothing"),
+    (
+        "chooser_view",
+        "drawn by the chooser stories (sdk/stories/scenarios/chooser.c)",
+    ),
+    (
+        "focus_panel",
+        "drawn by chooser_view, in the chooser stories",
+    ),
+    (
+        "focus_list",
+        "drawn by sdk/stories/components/browser_list.c",
+    ),
+    (
+        "focus_scroll_page",
+        "drawn by the package's stories/scroll_page.c",
+    ),
 ];
+
+/// The `.c` files at the root of sdk/stories that are no story file: the runner's own code. A story file sits in `stories/<tier>/`.
+const ROOT_HELPERS: &[&str] = &["gather", "run", "waveform_fixture"];
 
 /// The list function of a story file under `dir`: `<tier>/<name>.c` exports `dk_stories_<tier>_<name>` (a list function per file; a file without it does not link). None for a file that is no
 /// story file of its own: the helpers at the root, the host gallery and the contract files (their tier's `contracts.c` gathers them).
@@ -37,7 +66,14 @@ fn list_function(dir: &Path, source: &Path) -> Option<String> {
         .ok()?
         .to_str()?
         .strip_suffix(".c")?;
-    let (tier, name) = rel.split_once('/')?;
+    let Some((tier, name)) = rel.split_once('/') else {
+        assert!(
+            ROOT_HELPERS.contains(&rel),
+            "{}: a story file sits in sdk/stories/<tier>/ (a helper of the runner is named in ROOT_HELPERS)",
+            source.display()
+        );
+        return None;
+    };
     (tier != "host" && !name.ends_with(".contract")).then(|| format!("dk_stories_{tier}_{name}"))
 }
 
@@ -62,39 +98,50 @@ fn index(mut lists: Vec<String>) -> String {
     out
 }
 
-/// Every drawn component has a story file: the SDK's widgets and components (`sdk/include/dk/ui/<tier>/<name>.h`, the story `stories/<tier>/<name>.c`) and the package's own
-/// (`ui-components/{src,focus}/<name>.h`, the story `ui-components/stories/<name>.c`).
+/// Every component has a story file, or stands in `NO_STORY`: the SDK's widgets and components (`sdk/include/dk/ui/<tier>/<name>.h`, the story `stories/<tier>/<name>.c`) and the package's own
+/// sources (`ui-components/{src,focus}/<name>.c` or `.h`, the story `ui-components/stories/<name>.c` or the SDK's of that name).
 fn check_components(sdk: &Path, package: &Path) {
+    let tiers = ["widgets", "components"];
+    let sdk_stories: Vec<_> = tiers.iter().map(|t| sdk.join("stories").join(t)).collect();
     let mut wanted = Vec::new();
-    for tier in ["widgets", "components"] {
+    for (tier, stories) in tiers.iter().zip(&sdk_stories) {
         wanted.push((
             sdk.join("include/dk/ui").join(tier),
-            sdk.join("stories").join(tier),
+            &["h"][..],
+            vec![stories.clone()],
         ));
     }
+    let mut own = vec![package.join("stories")];
+    own.extend(sdk_stories.iter().cloned());
     for sub in ["src", "focus"] {
-        wanted.push((package.join(sub), package.join("stories")));
+        wanted.push((package.join(sub), &["c", "h"][..], own.clone()));
     }
     let mut missing = Vec::new();
-    for (headers, stories) in wanted {
-        println!("cargo:rerun-if-changed={}", headers.display());
-        println!("cargo:rerun-if-changed={}", stories.display());
-        for e in std::fs::read_dir(&headers)
-            .expect("component headers")
+    for (sources, extensions, stories) in wanted {
+        println!("cargo:rerun-if-changed={}", sources.display());
+        for dir in &stories {
+            println!("cargo:rerun-if-changed={}", dir.display());
+        }
+        for e in std::fs::read_dir(&sources)
+            .expect("component sources")
             .filter_map(|e| e.ok())
         {
-            let header = e.path();
-            let Some(name) = header.file_stem().and_then(|n| n.to_str()) else {
+            let source = e.path();
+            let Some(name) = source.file_stem().and_then(|n| n.to_str()) else {
                 continue;
             };
-            if header.extension().is_some_and(|x| x == "h")
+            if source
+                .extension()
+                .is_some_and(|x| extensions.iter().any(|w| x == *w))
                 && !NO_STORY.iter().any(|(n, _)| *n == name)
-                && !stories.join(format!("{name}.c")).is_file()
+                && !stories
+                    .iter()
+                    .any(|d| d.join(format!("{name}.c")).is_file())
             {
                 missing.push(format!(
                     "{}: no story file {}",
-                    header.display(),
-                    stories.join(format!("{name}.c")).display()
+                    source.display(),
+                    stories[0].join(format!("{name}.c")).display()
                 ));
             }
         }

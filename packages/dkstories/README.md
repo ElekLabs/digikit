@@ -27,8 +27,8 @@ red lit only in the current image) appear beside it when the story differs from 
 
 Nothing is registered by hand. `packages/dkstories/build.rs` compiles every `.c` under `sdk/stories` and `runtime/apps/ui-components/stories` and writes the index from the same list:
 `sdk/stories/<tier>/<name>.c` exports `dk_stories_<tier>_<name>`, and `runtime/apps/ui-components/stories/<name>.c` exports `dk_stories_components_<name>` (a file without its function does not
-link). The contract stories come first, then the others by tier and name. The build fails, naming the header, when a drawn component has no story file: `sdk/include/dk/ui/{widgets,components}/<name>.h`,
-or a header of the package's own in `runtime/apps/ui-components/{src,focus}`. An exception is one line with its reason in `NO_STORY` of `build.rs`.
+link). The contract stories come first, then the others by tier and name. A `.c` at the root of `sdk/stories` is one of the runner's helpers, named in `ROOT_HELPERS` of `build.rs`; any other fails the build. So does a component without a story file, named: `sdk/include/dk/ui/{widgets,components}/<name>.h`,
+or a `.c` or `.h` of the package's own in `runtime/apps/ui-components/{src,focus}`, whose story is its own or the SDK's of that name. An exception is one line with its reason in `NO_STORY` of `build.rs` (a source that draws nothing, or one another story draws).
 
 ### Sections
 
