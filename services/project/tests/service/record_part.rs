@@ -468,3 +468,25 @@ fn a_part_that_answers_an_error_other_than_not_found_is_logged_and_kept() {
     );
     assert!(r.p.part_reserve(TAG, 0) == OK, "the part stays registered");
 }
+
+#[test]
+fn a_load_of_the_open_project_gives_the_part_its_saved_bytes_again_once() {
+    let mut r = Rig::new();
+    r.rec(12, b"SONG", 7);
+    r.f().store.insert(
+        path(12, b"SONG"),
+        file_with_parts(12, b"SONG", 7, 1, &[], &[(TAG, b"\x01x")]),
+    );
+    let mut part = Part::default();
+    r.p.part_register(TAG, callback());
+    r.live(b"SONG", 0x40);
+    r.load_with(&mut part, 12);
+    // the part changes its bytes in the live image; the user loads the open project again (another live stamp)
+    r.p.part_splice(TAG, 0, 2, 4)
+        .unwrap()
+        .copy_from_slice(b"\x01zzz");
+    r.live(b"SONG", 0x41);
+    r.load_with(&mut part, 12);
+    assert_eq!(part.events, vec![PART_INSTALLED, PART_INSTALLED]);
+    assert_eq!(part.seen, vec![b"\x01x".to_vec(); 2]);
+}

@@ -20,8 +20,8 @@ pub enum Effect {
     },
     /// The current project's slot was cleared: its image is empty and its file gone.
     EmptyCurrent { slot: u32, record: SlotRecord },
-    /// A stock save into `slot` is about to write: when that is not the current slot the image goes with the save. `live_stamp` is the stamp the save's fact gave the project.
-    AdoptForSave { slot: u32, live_stamp: u32 },
+    /// A stock save into `slot` is about to write: when that is not the current slot the image goes with the save.
+    AdoptForSave { slot: u32 },
 }
 
 /// What [`CurrentProject::apply`] came to.

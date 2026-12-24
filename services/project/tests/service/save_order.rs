@@ -204,8 +204,8 @@ fn loaded_a_reload_takes_the_file_of_the_record() {
     let mut r = loaded();
     r.put(b"k", b"c1");
     r.rec(5, b"OTHER", 0x20);
-    r.load(5);
-    r.load(SLOT);
+    r.load_as(5, b"OTHER", 0x21);
+    r.load_as(SLOT, b"SONG", L2);
     assert_eq!(r.get(b"k"), b"c0");
 }
 

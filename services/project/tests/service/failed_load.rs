@@ -57,6 +57,8 @@ fn a_save_into_the_slot_whose_load_failed_keeps_its_file_and_loads_it_again() {
 #[test]
 fn a_setter_call_loads_the_slot_whose_load_failed_again() {
     let (mut r, _) = failed_load_of_5();
+    // the stock load of the slot gives the project a new stamp
+    r.live(b"PROJ", 0x99);
     r.hook_slot(5);
     r.settle();
     assert_eq!(r.p.slot(), 5);

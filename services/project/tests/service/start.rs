@@ -14,6 +14,14 @@ pub(crate) fn archived(r: &Rig) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// A first start in a live bring-up: the firmware's own pair is read once.
+fn live_start(r: &mut Rig) {
+    r.f().job.phase = 1;
+    r.restart();
+    r.f().job.phase = 0;
+    r.settle();
+}
+
 #[test]
 fn a_project_that_was_current_at_the_start_is_bound_without_a_setter_call_and_its_save_writes_it() {
     let mut r = Rig::new();
@@ -21,8 +29,8 @@ fn a_project_that_was_current_at_the_start_is_bound_without_a_setter_call_and_it
     let file = file_bytes(5, b"MY SONG", 0x777, 2, &[(b"test/owner/k", b"kept")]);
     r.f().store.insert(path(5, b"MY SONG"), file);
     r.f().firmware_slot = Some(5);
-    // no hook ran: the stock setter is not called for a project that was already current
-    r.settle();
+    // no hook ran: the stock setter is not called for a project that was already current; the live bring-up reads the firmware's pair
+    live_start(&mut r);
     assert_eq!(r.p.slot(), 5);
     assert_eq!(r.get(b"k"), b"kept");
     assert_eq!(r.p.status(), ST_FILE);
@@ -42,6 +50,9 @@ fn a_setter_call_before_the_first_read_names_the_current_project_and_the_read_st
     r.rec(5, b"A", 1);
     r.rec(6, b"B", 2);
     r.f().firmware_slot = Some(5);
+    r.f().job.phase = 1;
+    r.restart();
+    r.f().job.phase = 0;
     r.hook_slot(6);
     r.settle();
     assert_eq!(
@@ -56,7 +67,7 @@ fn a_setter_call_before_the_first_read_names_the_current_project_and_the_read_st
 fn a_project_whose_record_is_not_listed_yet_is_bound_when_the_record_appears() {
     let mut r = Rig::new();
     r.f().firmware_slot = Some(5);
-    r.settle();
+    live_start(&mut r);
     assert_eq!(r.p.slot(), -1, "no record of the slot yet");
     r.rec(5, b"LATE", 9);
     r.settle();

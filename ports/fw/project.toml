@@ -57,9 +57,9 @@ rule.dt2 = { kind = "cf_literal", hash = "ec70a039cd46fc8071a7e84112decfb1", off
 rule.dn2 = { kind = "cf_literal", hash = "e722721313b9899418dac1e1d039205c", offset = 0xa, len = 4 }
 rule.st = { kind = "cf_literal", hash = "54deb7456141c1db15b19223126a2f54", offset = 0xa, len = 4 }
 mark = "D"
-users = ["tests/regression"]
+users = ["tests/regression", "core/services/project"]
 codegen = false
-doc = "The variable that holds the Project singleton (`Project *`; the operand of the `tst.l` that `cf.project.fn.singleton` starts with): DT2 1.17 0x44f370a0, DN2 1.12 0x446488d0, ST 1.42 0x444e23f4. Its settings are at +0x30 (`cf.project.fn.settings`). Finding 212 reads the pattern page through it on the emulator."
+doc = "The variable that holds the Project singleton (`Project *`; the operand of the `tst.l` that `cf.project.fn.singleton` starts with): DT2 1.17 0x44f370a0, DN2 1.12 0x446488d0, ST 1.42 0x444e23f4. Its settings are at +0x30 (`cf.project.fn.settings`). Finding 212 reads the pattern page through it on the emulator. The project service reads the live stamp through it in the setter and save hooks: `*(*(*ptr + 0x10) + 8)` (the getter `Value<project_t>::vfunc_10` returns `*(this + 0x10)` on DT2 0x401a61ea, DN2 0x40195b5a and ST 0x401752f2 [V]; the stamp word at +8 is the one the stamp writer sets, DT2 0x40041c96 / DN2 0x4003e38c [V]; ST: the stamp writer is not checked [O])."
 
 [[fn]]
 name = "cf.project.fn.track_type"
@@ -150,11 +150,11 @@ site = "cf.project.site.slot_set"
 cpu = "cf"
 mode = "replace"
 tail = true
-regs = { in = [], clobbers = ["d1", "ccr"] }
+regs = { in = [], clobbers = [] }
 mark = "D"
 context = "task"
 users = ["core/services/project"]
-doc = "Records the slot the setter was called with (also a call with the current slot: the setter ignores it, so the service does) and runs the displaced `mvs.b` in the tail. D1 and the flags are written by that instruction first."
+doc = "Records the slot the setter was called with and the live stamp of that moment (the setter is the last write of a load of the card, so the pair is the loaded project's; also a call with the current slot: the setter ignores it, the service decides) and runs the displaced `mvs.b` in the tail. The hook keeps every register and the flags."
 
 [[site]]
 name = "cf.project.site.save_exit"
@@ -176,7 +176,7 @@ regs = { in = ["d0", "d3"], clobbers = [] }
 mark = "D"
 context = "task"
 users = ["core/services/project"]
-doc = "Before the rts of the save: when D0.b is nonzero and D3 is not 0x80 it records the slot D3. Strict liveness leaves every register and the flags live at the return, so the routine saves D1 and the flags and keeps D0 and D3."
+doc = "Before the rts of the save: when D0.b is nonzero and D3 is not 0x80 it records the slot D3 and the live stamp of that moment. Strict liveness leaves every register and the flags live at the return, so the routine saves D1 and the flags and keeps D0 and D3."
 
 [[site]]
 name = "cf.project.site.clear_one_exit"

@@ -173,10 +173,7 @@ fn a_save_and_a_load_of_another_slot_in_one_pass_write_nothing_for_the_save_and_
     r.hook_slot(OTHER);
     r.settle();
     assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c0");
-    assert_eq!(
-        ignored(&mut r, Ignore::SaveNoRecord),
-        [[SONG, 7, OTHER, 0, 0]]
-    );
+    assert_eq!(ignored(&mut r, Ignore::SaveNoRecord), [[SONG, 7, 0, 0, 0]]);
     assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "the user is told");
     assert_eq!(r.get(b"k"), b"other");
 }

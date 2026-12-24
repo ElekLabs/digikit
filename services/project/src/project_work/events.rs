@@ -79,10 +79,6 @@ impl Events {
     pub fn front(&self) -> Option<Event> {
         (self.len > 0).then(|| self.items[0])
     }
-    /// The event after the first.
-    pub fn second(&self) -> Option<Event> {
-        (self.len > 1).then(|| self.items[1])
-    }
     pub fn has_load(&self) -> bool {
         self.items[..self.len]
             .iter()

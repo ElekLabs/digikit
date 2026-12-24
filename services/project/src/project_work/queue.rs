@@ -7,6 +7,7 @@ use super::slot_set::SlotSet;
 use crate::current_project::CurrentProject;
 use crate::dkp::Ignore;
 use crate::env::Env;
+use crate::open_project::{Change, Pair};
 use dkrt_sdk::logk;
 
 /// A piece of work to start, with the slot it is for.
@@ -87,25 +88,34 @@ impl WorkQueue {
         self.events.is_empty()
     }
 
-    /// Queue what the hooks recorded. The record has no order between its kinds, so one pass queues them in the order that never loses or mixes data: the load, the save, the clears (lowest slot
-    /// first), then the pastes. A save before a clear archives the file it wrote; a save before a paste is the file the paste may copy or archive; a clear before a paste of the same slot
-    /// leaves the copy. Both a load and a save in one record: when they are of the same slot the load came first (the setter's call and the save of the same project: a
-    /// New project, or a save-as, `next` tells them apart). When they are of two slots the order is not known, and the live record, which the save's fact read after both, may be
-    /// the other project's: the save writes nothing (one IGNORED event and a toast) and the load goes on. Stock never does this in one go (finding 110 section 5: its New and save-as
-    /// flows call the setter with the saved slot only), so a load of another slot needs a user action after the save and a UI pass before it [O: not proved on the image]; the guard
-    /// is here for the case it does happen.
-    pub fn add<E: Env + ?Sized>(&mut self, records: &HookRecords, env: &mut E) {
-        let mut saved = records.saved;
-        if let (Some(slot), Some(fact)) = (records.slot_set, saved) {
-            if !fact.is_of(slot) {
-                save_fact::refuse(env, fact.slot(), Ignore::SaveNoRecord, slot);
-                saved = None;
+    /// Queue what the hooks recorded. `change` is what the setter's pair meant against the pair the image belongs to (`OpenProject`), with the pair it replaced. The record has no order
+    /// between its kinds, so one pass queues them in the order that never loses or mixes data: the load and the save by their stamps, then the clears (lowest slot first), then the pastes.
+    /// The save carries the stamp of the project it saved (the hook read it at the exit): when that is the stamp of the image before the load (and an image was open), the save is of the old project and goes
+    /// first (it freezes the image the load is about to replace); otherwise it is of the loaded project (a New project saved into its slot) and goes after the load. A save before a clear
+    /// archives the file it wrote; a save before a paste is the file the paste may copy or archive; a clear before a paste of the same slot leaves the copy. When a load came before this
+    /// pass, the live mirror is the other project's: the fact keeps no record then (`SaveFact::taken`) and the save writes nothing.
+    pub fn add<E: Env + ?Sized>(
+        &mut self,
+        records: &HookRecords,
+        change: Option<(Change, Option<Pair>)>,
+        env: &mut E,
+    ) {
+        let load =
+            change.and_then(|(change, before)| Self::load_of(change).map(|slot| (slot, before)));
+        if let (Some((slot, before)), Some(fact)) = (load, records.saved) {
+            let of_old = before.is_some_and(|before| {
+                before.slot().is_some() && fact.stamp() != 0 && before.stamp() == fact.stamp()
+            });
+            if of_old {
+                self.push(Event::Save(fact), env);
+                self.push(Event::Load(slot), env);
+            } else {
+                self.push(Event::Load(slot), env);
+                self.push(Event::Save(fact), env);
             }
-        }
-        if let Some(slot) = records.slot_set {
+        } else if let Some((slot, _)) = load {
             self.push(Event::Load(slot), env);
-        }
-        if let Some(fact) = saved {
+        } else if let Some(fact) = records.saved {
             self.push(Event::Save(fact), env);
         }
         let cleared = SlotSet::of_bits(records.cleared);
@@ -115,6 +125,15 @@ impl WorkQueue {
         let pasted = SlotSet::of_bits(records.pasted);
         if !pasted.is_empty() {
             self.push(Event::Paste(pasted), env);
+        }
+    }
+
+    /// The setter's value of the load that a change asks for (`u32::MAX` leaves the project).
+    fn load_of(change: Change) -> Option<u32> {
+        if let Change::Loaded(pair) | Change::Left(pair) = change {
+            Some(pair.slot_value())
+        } else {
+            None
         }
     }
 
@@ -160,11 +179,6 @@ impl WorkQueue {
         }
     }
 
-    /// Queue a load of `slot` (no hook asked for it).
-    pub fn add_load<E: Env + ?Sized>(&mut self, slot: u32, env: &mut E) {
-        self.push(Event::Load(slot), env);
-    }
-
     /// The store refused the listing for the data bit at `now`: it is asked again after `INDEX_RETRY_MS`.
     pub fn index_refused(&mut self, now: u32) {
         self.index = IndexAsk::Refused;
@@ -183,24 +197,12 @@ impl WorkQueue {
         }
     }
 
-    /// Drop what is not work any more, from the front: a load of the slot that is current, a load that a save of the same slot follows, a save with no slot, a save into the slot whose
+    /// Drop what is not work any more, from the front: a save with no slot, a save into the slot whose
     /// load failed (it has no image to write and must not archive the slot's file: one IGNORED event and a toast, and the load goes again). Afterwards the front is a load, a save,
     /// a clear or a paste that `next` gives out, or the queue is empty. Safe to repeat.
     fn settle<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) {
         while let Some(event) = self.events.front() {
-            if let Event::Load(slot) = event {
-                // the stock setter writes only on a change: a call with the slot that is current is no load
-                if slot as i32 == bound.slot().as_i32() {
-                    self.events.pop_front();
-                    continue;
-                }
-                // a load and the save of the same slot: a save-as keeps the data, a New project does not (`image_matches_live`)
-                if let Some(Event::Save(fact)) = self.events.second() {
-                    if fact.is_of(slot) && bound.is_bound() && bound.image_matches_live(&*env) {
-                        self.events.pop_front();
-                        continue;
-                    }
-                }
+            if let Event::Load(_) = event {
                 return;
             }
             if let Event::Save(fact) = event {

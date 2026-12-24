@@ -59,21 +59,21 @@ fn a_first_start_is_unbound_and_silent_and_dropped_state_is_one_toast_and_one_lo
     }
 }
 
-// Offsets in the carried bytes: tag 0, slot 1..5, deadline 5..9, live stamp 9..14, has_file 14, device 15..17, file slot 17, name length 18, path length 47, path 48..
+// Offsets in the carried bytes: tag 0, slot 1..5, deadline 5..9, the pair the image belongs to 9..19, has_file 19, device 20..22, file slot 22, name length 23, path length 52, path 53..
 #[test]
 fn a_field_that_a_file_check_refuses_drops_the_state_without_a_panic() {
     let (mut r, bytes) = bound_5();
-    assert_eq!(bytes[14], 1, "the project has a file");
+    assert_eq!(bytes[19], 1, "the project has a file");
     let image = bytes.windows(4).position(|w| w == b"DKPJ").unwrap();
     let cases: [(&str, Vec<(usize, u8)>); 9] = [
-        ("name length 17", vec![(18, 17)]),
-        ("name length 255", vec![(18, 255)]),
-        ("file slot 200", vec![(17, 200)]),
+        ("name length 17", vec![(23, 17)]),
+        ("name length 255", vec![(23, 255)]),
+        ("file slot 200", vec![(22, 200)]),
         ("bound slot 200", vec![(4, 200)]),
-        ("another device", vec![(16, 0x99)]),
-        ("path byte below 0x20", vec![(47, 1), (48, 1)]),
-        ("path byte above 0x7e", vec![(47, 1), (48, 0xff)]),
-        ("path length over the bytes", vec![(47, 255)]),
+        ("another device", vec![(21, 0x99)]),
+        ("path byte below 0x20", vec![(52, 1), (53, 1)]),
+        ("path byte above 0x7e", vec![(52, 1), (53, 0xff)]),
+        ("path length over the bytes", vec![(52, 255)]),
         ("image that is no image", vec![(image, 0)]),
     ];
     for (what, edits) in cases {
@@ -164,14 +164,13 @@ fn the_wait_of_the_restore_counts_from_the_new_copys_clock() {
     );
 }
 
-/// The bytes of a reload (layout version 3) of project 5 "PROJ" bound to its file, no unsaved change, a restore that is idle, and a hooks' record that holds a setter call, a
+/// The bytes of a reload (layout version 4) of project 5 "PROJ" bound to its file, no unsaved change, a restore that is idle, and a hooks' record that holds a setter call, a
 /// save, a clear of slot 2 and 5 and a paste over slot 127. Fixed: a change of any of them is a change of the layout and of `CARRY_VERSION`.
-/// Fields in order: the bound project (tag 1, slot 5, deadline 0, live stamp 0xaaaa0001, a file of device 0x1234, slot 5, name "PROJ", stamp 0x55, counter 4, used 75, its path, clean, named start,
-/// epoch 1), the 16 KiB image, the restore, the deferred flag and the hooks' record.
-const CARRIED_BEFORE_IMAGE: &str = "01000000050000000001aaaa0001011234050450524f4a00000000000000000000000000000055000000040000004b1570726f6a656374732f3030362d50524f4a2e646b70000000000000000000000000000000000000000000000000000000000000000000000000000100000001";
+/// Fields in order: the bound project (tag 1, slot 5, deadline 0, the pair the image belongs to: known, slot 5, stamp 0x55, no start read, a file of device 0x1234, slot 5, name "PROJ", stamp 0x55, counter 4, used 75, its path, clean, epoch 1), the 16 KiB image, the restore, the deferred flag and the hooks' record (with the two stamps).
+const CARRIED_BEFORE_IMAGE: &str = "01000000050000000001000000050000005500011234050450524f4a00000000000000000000000000000055000000040000004b1570726f6a656374732f3030362d50524f4a2e646b700000000000000000000000000000000000000000000000000000000000000000000000000000000001";
 /// The used bytes of the image (the rest of its 16 KiB is zero): a project file of slot 5 holding `test/owner` `k` = `kept`.
 const CARRIED_IMAGE: &str = "444b504a00011234050450524f4a00000000000000000000000000000055000000040000004b208f888102001e0a746573742f6f776e65720c746573742f6f776e65722f6b00046b657074";
-const CARRIED_AFTER_IMAGE: &str = "000000000000000000000000000000010000000500000000050000000100000005000000012400000000000000000000000000000000000000000000000000000000000080";
+const CARRIED_AFTER_IMAGE: &str = "0000000000000000000000000000000100000005000000000500000001000000050000000124000000000000000000000000000000000000000000000000000000000000800000005500000055";
 
 fn unhex(s: &str) -> Vec<u8> {
     (0..s.len())
@@ -205,12 +204,14 @@ fn carried_hooks() -> Pending {
             paste[15] = 0x80;
             paste
         },
+        slot_stamp: 0x55,
+        save_stamp: 0x55,
     }
 }
 
 #[test]
-fn the_state_of_a_bound_project_encodes_to_the_fixed_bytes_of_layout_3() {
-    assert_eq!(CARRY_VERSION, 3);
+fn the_state_of_a_bound_project_encodes_to_the_fixed_bytes_of_layout_4() {
+    assert_eq!(CARRY_VERSION, 4);
     let (mut r, _) = bound_5();
     r.f().hook_record().put_back(r.fr(), &carried_hooks());
     assert!(
@@ -220,7 +221,7 @@ fn the_state_of_a_bound_project_encodes_to_the_fixed_bytes_of_layout_3() {
 }
 
 #[test]
-fn the_fixed_bytes_of_layout_3_decode_to_the_bound_project_and_the_hooks_record() {
+fn the_fixed_bytes_of_layout_4_decode_to_the_bound_project_and_the_hooks_record() {
     let mut r = Rig::new();
     r.rec(5, b"PROJ", 0x55);
     new_copy(&mut r, 1000, Some(&carried_bytes()));
