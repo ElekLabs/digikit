@@ -87,7 +87,7 @@ export async function checkLog({ link, root, opts, words, setStatus }) {
       const last = await check.end();
       const findings = last.during.findings.filter((f) => f.seq === null || !printed.has(f.seq));
       const report = [...earlier, { ...last, during: { ...last.during, findings } }].reduce(mergeReports);
-      const file = saveFullLog(report, path.join(dir, `${stamp()}-${words.slice(0, 2).join('-')}.log`));
+      const file = saveFullLog(report, path.join(dir, `${stamp()}-${slug(words.slice(0, 2).join('-'))}.log`));
       const lines = reportLines(report);
       for (const line of lines) console.error(line);
       if (lines.length && file) console.error(`log ${file}`);

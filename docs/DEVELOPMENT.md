@@ -575,14 +575,20 @@ on the device and how to get back, and exits 1. The log check of `wb` runs aroun
 From a clean checkout with a running emulator, `mise run dk:run -- digikit/pluck --emu --seconds 5` ends with lines like these:
 
 ```text
-selected modules/machine/digikit-pluck.dkm, ... (what the next boot loads)
-{"the transfer events of the restart, one line each"}
+selected modules/tool/digikit-debug.dkm, modules/machine/digikit-pluck.dkm (what the next boot loads)
+Restarting the device
+Waiting for the device to boot
+Restarted. Loaded: digikit/debug, digikit/pluck
 loaded digikit/pluck
+# writing .../out/runs/device-logs/2026-12-24.log
 ```
+
+Wait 30 s after a boot before the next run: a restart sooner than that counts the boot as failed, and after two of them the device comes up
+in safe mode (no module loads; one more restart brings the selection back). This is the runtime's rule and holds for every restart.
 
 If a module file of the same id is on the card under another path (an older `modules/<name>.dkm`), the install moves it to the module path.
 When both paths hold different files it changes neither and names them: remove one with `mise run dk:store`. The boot selection is read from
-the last boot, so two `--no-restart` runs in a row keep only the second module of the two.
+the last boot, so a run after a `--no-restart` run, with no restart between them, leaves out the module that the first one added.
 
 **A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
 (`Cargo.toml`, `src/lib.rs`, `records.rs`, `slots.rs`, `tests/records.rs`; add `src/dsp/` when the service has DSP parts) and the service file `dks/` (`module.toml` with

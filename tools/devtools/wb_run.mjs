@@ -89,6 +89,15 @@ export function deviceState(stage, { target, path, selection, before }) {
       safeBoot,
     ],
     booted: [`${path} is on the card and selected.`, was, safeBoot, remove],
+    safe: [
+      `${path} is on the card and selected; the selection is kept and nothing runs until a restart. Two restarts within 30 s of their boots`,
+      'give a safe boot too: then a restart is all it needs. If it comes up safe again, untick the module in SETTINGS > DIGIKIT > MODULES.',
+      was,
+      remove,
+    ],
+    notInstalled: [
+      'The device runs the same modules and boots the same selection; the refused module was not uploaded.',
+    ],
   }[stage];
   return text.filter(Boolean).join('\n');
 }
@@ -137,7 +146,10 @@ export async function runModule(
     state.selection = bootSelection({ before: state.before, moved, add: [debug.path, module.path] });
     for (const id of new Set([module.id, debug.id])) {
       const { refused } = await installId(id);
-      if (refused?.length) return stop('refused', `${id} ${refusedText(refused[0])}`);
+      if (refused?.length) {
+        stage = 'notInstalled';
+        return stop('refused', `${id} ${refusedText(refused[0])}`);
+      }
     }
     await session.select(state.selection);
     stage = 'selected';
@@ -163,8 +175,10 @@ export async function runModule(
     stage = 'booted';
     await logCheck.restarted();
     const outcome = bootOutcome(await session.info(), await session.loadStates(), module.path);
-    if (outcome.end === 'safe')
+    if (outcome.end === 'safe') {
+      stage = 'safe';
       return stop('safe', `the device came up in safe mode, no module loaded: ${outcome.reason}`);
+    }
     if (outcome.end === 'refused') return stop('refused', `${module.id} did not load: ${outcome.reason}`);
     log(`loaded ${module.id}`);
     if (seconds > 0) {
@@ -239,7 +253,10 @@ export async function runCommand({
   const target = opts.emu ? `--emu${opts['run-dir'] ? ` --run-dir ${opts['run-dir']}` : ''}` : `--port ${opts.port}`;
   await withLink(async (link) => {
     const { session, logCheck } = link;
-    const emit = (e) => log(eventText(e));
+    // the Transfer pane's progress lines, without the upload steps and its "select it on the device" end of an install
+    const emit = (e) => {
+      if (e.event !== 'progress' && !(e.event === 'done' && !e.restarted)) log(eventText(e));
+    };
     const follow = async (forSeconds) => {
       const stop = interrupt();
       try {
