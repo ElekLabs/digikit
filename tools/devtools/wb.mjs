@@ -10,9 +10,7 @@
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples ls [[LOCATION/]FOLDER]
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples put FILE... [--folder [LOCATION/]F] [--slot N] [--bulk auto|off|force] [--bulk-bin PATH] [--verify auto|always|never] [--speed MASK]
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples rm [LOCATION/]FOLDER...
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store ls [PREFIX]
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store put LOCAL REMOTE
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store rm REMOTE
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] store info | ls [PREFIX] | modules | put FILE [PATH] | rm PATH | clear | mkdir PATH | mv SRC DST   (wb_store.mjs; `mise run dk:store`)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH...   (modules with the services they need; tools/devtools/wb_transfer.mjs)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer restart
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer delete PATH...
@@ -37,7 +35,7 @@
 // what happened since the last command, the events saved under out/runs/device-log/<port>/, exit 1 on an error that `--expect-log KIND[,KIND]` does not name; `--format json` adds one `{"event":"log"}` line on stdout.
 // `log card` prints the card log state of the debug module (the log written to data/digikit/debug on the card, kept across restarts); `on` / `off` switch it;
 // `get` reads the card log files and writes each raw (.bin) and decoded (.txt) to DIR (default out/runs/cardlog/<YYYYmmdd-HHMMSS>/), the older boot first.
-// `store` works on the card's store by path (for example data/tools/bootscreen/x.dkbs); `store put` verifies the file after the upload.
+// `store` works on the card's store by path (for example data/tools/bootscreen/x.dkbs) and needs --port or --emu; `store put` verifies the file after the upload.
 // --emu [--run-dir DIR]: any device command on the running emulator of DIR (default out/native/run) instead of a MIDI port (`mise run emu:serve`).
 // --device ID: names the device and skips the identification (wb asks the stock MidiRpc Ping otherwise); for a device that does not answer Ping.
 // --port: a part of the MIDI port name (default "Digitakt"). --bin: the dkmidi binary (default $DKMIDI_BIN, else the nogen target dir;
@@ -91,6 +89,7 @@ import { profCommand, profSpans } from './wb_prof.mjs';
 import { heavyLoadCommand, heavyOptions } from './wb_heavy.mjs';
 import { speedLine } from './wb_speed.mjs';
 import { transferCommand } from './wb_transfer.mjs';
+import { storeCommand } from './wb_store.mjs';
 import { checkLog } from './wb_log.mjs';
 import { errorText } from '../../packages/error-text/src/index.ts';
 
@@ -100,7 +99,7 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | (any device command) [--expect-log KIND[,KIND]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | (--port SUB | --emu) store info|ls [PREFIX]|modules|put FILE [PATH]|rm PATH|clear|mkdir PATH|mv SRC DST | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | (any device command) [--expect-log KIND[,KIND]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
@@ -1023,31 +1022,8 @@ if (SPANS) {
   await withSession(async (session) => {
     status = await transferCommand({ host, root, session, sub, rest, opts, fail });
   });
-} else if (cmd === 'store' && sub === 'ls') {
-  await withSession(async (session) => {
-    for (const e of await session.list(rest[0] || undefined)) console.log(`${e.path}\t${e.size}`);
-  });
-} else if (cmd === 'store' && sub === 'put') {
-  if (rest.length !== 2) fail(usage);
-  const [local, remote] = rest;
-  await withSession(async (session) => {
-    try {
-      if (!statSync(local).isFile()) throw new Error('not a file');
-      const bytes = Uint8Array.from(readFileSync(local));
-      await session.put(remote, bytes);
-      const ok = await session.verifyFile(remote, bytes);
-      console.log(`${ok ? 'ok  ' : 'FAIL'} ${remote}  ${bytes.length} bytes`);
-      if (!ok) status = 1;
-    } catch (e) {
-      console.error(`FAIL ${local}: ${e instanceof Error ? e.message : e}`);
-      status = 1;
-    }
-  });
-} else if (cmd === 'store' && sub === 'rm') {
-  if (rest.length !== 1) fail(usage);
-  await withSession(async (session) => {
-    await session.delete(rest[0]);
-    console.log(`removed ${rest[0]}`);
-  });
+} else if (cmd === 'store') {
+  const setStatus = (code) => (status ||= code);
+  await storeCommand({ sub, rest, opts, portGiven: explicitMidiPort, withSession, fail, setStatus });
 } else fail(usage);
 process.exit(status);
