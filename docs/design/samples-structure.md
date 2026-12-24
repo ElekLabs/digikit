@@ -1,6 +1,6 @@
 # The `samples` service by concept (plan step 3h, second half)
 
-Status: agreed with Em, 2026-12-25. In work: steps 1 to 3 of section 6 are built. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
+Status: agreed with Em, 2026-12-25. The four steps of section 6 are built. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
 
 ## 1. What this step leaves alone
 
@@ -80,8 +80,8 @@ The pool limits in the ledger (3c), background loading (#1347), and any change o
 ## 5. Tests
 
 - **Unit (most):** the 103 tests move with their part. `PeakWindows` is tested with a made-up `Target` and a buffer: cache hit, a newer question while a job runs, a job that fails, a reset, a buffer that is too small. No service start and no test-only method.
-- **Contract:** the standard service suite, on all three devices.
-- **Integration (one, new):** through the built file's exports: add an entry, ask for a window, run the job, take the columns; then unload the module and ask again. Real code from the call to the columns, only the store is made up. Today only SHOT's device tests see this path.
+- **Contract:** the standard service suite, on all three devices. On the Syntakt, which renders on its peer CPU, a module opens a pool over a made-up store instead of bringing a track table (`Samples::on_store`; a host build reads no store from an image).
+- **Integration (one, new):** through the built file's exports: add an entry, ask for a window, run the job, take the columns; then unload the module and ask again. Real code from the call to the columns, only the store or the adapter is made up (`tests/window.rs`, once for each backing; the runtime behind the imports is a `FakeCore`). Before this only SHOT's device tests saw this path.
 - **Device:** the two files of this service prove how samples are stored on the card; unchanged.
 
 ## 6. One PR

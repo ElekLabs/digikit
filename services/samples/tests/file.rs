@@ -174,3 +174,17 @@ fn the_pool_calls_answer_at_once_while_the_owner_is_inside_a_call() {
         "no service"
     );
 }
+
+/// The track tables are only claimed, loaded and released through the DSP part, and the tracks only step in the UI pass: the file must adopt both.
+#[test]
+fn the_file_adopts_the_dsp_and_tick_parts() {
+    use dkrt_abi::provider::{check, PartLookup, DSP_NEWEST, PART_DSP, PART_TICK, TICK_NEWEST};
+    // SAFETY: the row is a static of this binary
+    let row = unsafe { check(file::dk_svc_row(), 0..usize::MAX) }.expect("a valid row");
+    for (tag, newest) in [(PART_DSP, DSP_NEWEST), (PART_TICK, TICK_NEWEST)] {
+        assert!(
+            matches!(row.part(tag, newest), PartLookup::Found { .. }),
+            "part {tag}"
+        );
+    }
+}

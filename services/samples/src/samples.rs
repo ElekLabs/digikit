@@ -13,7 +13,7 @@ use crate::peak_windows::PeakWindows;
 use crate::pool::answer::Answer;
 use crate::pool::backing::Backing;
 use crate::pool::entry::Entry;
-use crate::pool::store_pool::Overviews;
+use crate::pool::store_pool::{Overviews, StorePool};
 use crate::pool::table::{PoolCell, PoolTable, POOL_TABLE};
 use crate::pool::tracks::Tracks;
 use crate::pool::Pool;
@@ -24,6 +24,8 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::provider::{DspPart, Provider, Status, Ticker};
 use dkrt_abi::service::{tick_phase, Claim};
+use dkrt_abi::store_reader::StoreReader;
+use dkrt_sdk::sample_store::SampleStore;
 use dkrt_sdk::E_CHANGED;
 
 /// `F` is the service file, which gives the peak windows its job cells and end routine at the start (`JobFile`); a test that makes the owner with `new` passes them itself.
@@ -52,6 +54,19 @@ impl<F> Samples<F> {
             table,
             file: PhantomData,
         }
+    }
+
+    /// A service over a SampleStore, the backing of a device with a peer core, and the pool table `table` (left as it is, as by `new`). `Provider::start_in` finds the
+    /// store in the image instead; a host test gives its own here, because a host image has no table of function addresses a 64-bit build could read.
+    pub fn on_store(
+        store: SampleStore,
+        reader: StoreReader,
+        table: &'static PoolCell,
+        jobs: JobLink,
+    ) -> Self {
+        let mut samples = Self::new(Pool::none(), table, jobs);
+        samples.backing = Backing::Store(StorePool::new(store, reader));
+        samples
     }
 
     /// Does module record `rec` hold a track table?
