@@ -78,3 +78,14 @@ message FxDisabled {
   uint32 row = 1;
   uint32 faults = 2;
 }
+
+// A call of the machines service that a module made wrongly at run time was refused (error level, docs/plans/syntakt-pages.md "Waveform page, all devices"). `call`: 1 `dk_machine_page_set_turn_scale`
+// (`word` is its slot, `value` its raw_per_step), 2 a turn held against a bound whose partner the firmware has no object for (`track`, `word` the partner's code). `status`: the code the call answered (DK_PARAM_E_ARG).
+message ParamRefused {
+  option (dk.log_id) = 79;
+  uint32 call = 1;
+  uint32 status = 2;
+  uint32 track = 3;
+  uint32 word = 4;
+  uint32 value = 5;
+}
