@@ -17,7 +17,7 @@ import {
   slotFile,
   type ProtocolRun,
 } from '@digi/regression/runtime/project-kit.ts';
-import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
+import { word } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 // The module fx values in the project's `.dkp` (docs/design/digikit-project.md section 9), on the rig of the project service's tests: the card holds the stock project and the store may be
 // written, and the flows wait on PROJECT_SAVED and PROJECT_LOADED. The user's flow: values in two kits, the first save, save-as, loads of one and the other, a load that saves
@@ -107,11 +107,19 @@ cardRigs(
       let log = await ProjectLog.openBoot(usbOf(rt), rt.clock);
       await log.until('STABLE', () => true, { what: 'STABLE at the start' });
       const kit = () => pageKit(rt, profile);
-      /** Pattern A0n: its kit is the live kit. */
+      /** The live kit of pattern A01, which is current at the start; the kit of A0n lies `n - 1` strides behind it (finding 236 section 2). */
+      const firstKit = await word(rt.session, fx.kit_ptr);
+      const stride = rt.session.options.device === 'dn2' ? 0x5d71 : 0x5574;
+      /** Pattern A0n: ends when its kit is the live kit. */
       const toPattern = async (n: number) => {
-        await rt.ui.tap('PTN', { until: { ms: 800, why: REDRAW } });
-        await rt.ui.tap(`TRIG ${n}`, { until: { ms: 800, why: REDRAW } });
-        await rt.ui.wait({ ms: 1200, why: SETTLE });
+        await rt.ui.tap(`TRIG ${n}`, {
+          held: 'PTN',
+          until: {
+            state: () => word(rt.session, fx.kit_ptr),
+            done: (kit) => kit === firstKit + (n - 1) * stride,
+            what: `the kit of pattern A0${n}`,
+          },
+        });
       };
       const put = async (values: readonly (readonly number[])[]) => {
         for (const [i, [first, mix]] of values.entries()) {

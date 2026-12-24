@@ -120,6 +120,13 @@ name = "dkheader"
 version = "0.1.0"
 
 [[package]]
+name = "dkpatchrecord"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "dkports"
 version = "0.1.0"
 dependencies = [
@@ -583,6 +590,7 @@ dependencies = [
 name = "patchkit-firmware"
 version = "0.1.0"
 dependencies = [
+ "dkpatchrecord",
  "dkports",
  "dkupload",
  "dt2-firmware-loader",
