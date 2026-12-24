@@ -133,12 +133,6 @@ impl Machines {
         self.reg.params = params;
     }
 
-    /// Open the click flow as a click on a row of `owner` would (`take_click`): the host test of the service file has no loaded module to start one.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn open_flow_for_test(&mut self, ctx: crate::paramapi::Ctx) {
-        self.clicks.begin_flow(ctx);
-    }
-
     /// Register page 0 of the first reserved type with encoder 3 bound to parameter code `code`: the host test of the service file has no loaded module that registers one.
     #[cfg(any(test, feature = "test-support"))]
     pub fn register_page_for_test(&mut self, code: u32) {
@@ -152,19 +146,6 @@ impl Machines {
     /// The glyph of each parameter code: the knob method of the Sound class reads it, `apply` writes it.
     pub fn glyphs(&mut self) -> &mut Glyphs {
         &mut self.glyphs
-    }
-
-    /// The declared range of parameter row `k` with the feel of `role` on `device`, as `apply` sets it: the host test of the service file has no loaded module whose records `apply` reads.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn set_range_for_test(
-        &mut self,
-        k: usize,
-        min: i32,
-        max: i32,
-        device: u32,
-        role: u32,
-    ) -> Result<(), crate::steps::FeelMissing> {
-        self.steps.set(k, min, max, device, role)
     }
 
     /// The range, feel and bounds of the parameter rows, for a test that declares one without a commit (`apply` writes them in the service).

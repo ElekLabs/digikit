@@ -315,17 +315,38 @@ fn own_rows(owner: u32) {
     stubs::CONSUMER.store(owner, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// The flow of a click on a row of module record 1, from the page of track 4, opened as the runtime opens it.
 fn open_flow() {
     own_rows(2);
     DK_SVC_OWNER
-        .with(|m| {
-            m.open_flow_for_test(dkrt_svc_machines::paramapi::Ctx {
-                view: 0x1000,
-                track: 4,
-                owner: 2,
-            })
-        })
-        .unwrap();
+        .with(|m| m.clicks().set(2, 0x4000))
+        .expect("an owner");
+    let page = ReentrantFw::new();
+    page.track.set(4);
+    click_encoder_0(&page);
+    // SAFETY: the click is dropped: only the flow it opens is wanted
+    unsafe { click_tick(|_| ()) };
+}
+
+/// A press and a release of encoder 0 on a zeroed page view, and the runtime's pass: a click on parameter row 2 is queued when the row has an action.
+fn click_encoder_0(fw: &ReentrantFw) {
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let ev = |flags: u32| [0u32, 0, 0, ENC1_ID + 1, flags, 0];
+    let (press, release) = (ev(0x01), ev(0x10));
+    // SAFETY: the view and the events are zeroed words of the size the hook reads
+    unsafe {
+        page_key(|_| fw.clone(), v, press.as_ptr() as *const u8);
+        page_key(|_| fw.clone(), v, release.as_ptr() as *const u8);
+    }
+    // the runtime's pass: the owner's tick part (the file's tick is `click_tick`)
+    DK_SVC_OWNER.with(|m| {
+        dkrt_abi::provider::Ticker::tick(
+            m,
+            &dkrt_svc_rt::ImportCore,
+            dkrt_abi::service::tick_phase::LAST,
+        )
+    });
 }
 
 /// `dk_machine_param_get` reads the page outside the owner: a getter that enters the owner (as a hook does) is answered.
@@ -399,24 +420,8 @@ fn a_click_callback_that_reads_a_parameter_gets_the_value() {
             m.clicks().set(2, 0x4000);
         })
         .unwrap();
-    let view = [0u32; 64];
-    let v = view.as_ptr() as *const u8;
-    let ev = |flags: u32| [0u32, 0, 0, ENC1_ID + 1, flags, 0];
-    let (press, release) = (ev(0x01), ev(0x10));
     let fw = ReentrantFw::new();
-    // SAFETY: the view and the events are zeroed words of the size the hook reads
-    unsafe {
-        page_key(|_| fw.clone(), v, press.as_ptr() as *const u8);
-        page_key(|_| fw.clone(), v, release.as_ptr() as *const u8);
-        // the runtime's pass: the owner's tick part, then the file's tick
-        DK_SVC_OWNER.with(|m| {
-            dkrt_abi::provider::Ticker::tick(
-                m,
-                &dkrt_svc_rt::ImportCore,
-                dkrt_abi::service::tick_phase::LAST,
-            )
-        });
-    }
+    click_encoder_0(&fw);
     let mut got = None;
     // SAFETY: the closure stands for the module's callback and reads through the fake page
     unsafe {
@@ -595,7 +600,7 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     // the stub image has no registry: the first parameter code is u32::MAX, so the code of encoder 2 (the fake answers the encoder as the code) is row 3
     own_rows(1);
     DK_SVC_OWNER
-        .with(|m| m.set_range_for_test(3, 0, 15 << 8, 1, 0))
+        .with(|m| m.steps().set(3, 0, 15 << 8, 1, 0))
         .unwrap()
         .unwrap();
     let view = [0u32; 64];
@@ -631,7 +636,7 @@ fn a_turn_past_the_devices_tracks_stores_nothing() {
         stubs::DEVICE.store(device, SeqCst);
         own_rows(1);
         DK_SVC_OWNER
-            .with(|m| m.set_range_for_test(3, 0, 15 << 8, 1, 0))
+            .with(|m| m.steps().set(3, 0, 15 << 8, 1, 0))
             .unwrap()
             .unwrap();
         let view = [0u32; 64];
@@ -668,8 +673,8 @@ fn a_turn_of_a_bound_row_is_held_against_the_partners_stored_word() {
     own_rows(1);
     DK_SVC_OWNER
         .with(|m| {
-            m.set_range_for_test(3, 0, 127 << 8, 1, 0).unwrap();
-            m.set_range_for_test(4, 0, 127 << 8, 1, 0).unwrap();
+            m.steps().set(3, 0, 127 << 8, 1, 0).unwrap();
+            m.steps().set(4, 0, 127 << 8, 1, 0).unwrap();
             m.steps().set_bound(3, 4, 16);
         })
         .unwrap();
@@ -701,7 +706,7 @@ fn a_coarse_turn_of_a_module_row_reaches_the_motion() {
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
-        .with(|m| m.set_range_for_test(3, 0, 127 << 8, 1, 0))
+        .with(|m| m.steps().set(3, 0, 127 << 8, 1, 0))
         .unwrap()
         .unwrap();
     let view = [0u32; 64];
@@ -723,7 +728,7 @@ fn a_turn_on_a_tune_role_row_steps_the_stock_word_in_the_stock_range() {
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
-        .with(|m| m.set_range_for_test(3, 4 * 256, 124 * 256, 1, 4))
+        .with(|m| m.steps().set(3, 4 * 256, 124 * 256, 1, 4))
         .unwrap()
         .unwrap();
     let view = [0u32; 64];
@@ -745,7 +750,7 @@ fn a_turn_on_a_row_with_a_negative_range_steps_below_zero() {
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
-        .with(|m| m.set_range_for_test(3, -5 << 8, 5 << 8, 1, 0))
+        .with(|m| m.steps().set(3, -5 << 8, 5 << 8, 1, 0))
         .unwrap()
         .unwrap();
     let view = [0u32; 64];
@@ -772,7 +777,7 @@ fn a_turn_with_a_step_key_held_is_left_to_the_stock_page() {
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
-        .with(|m| m.set_range_for_test(3, 0, 15 << 8, 1, 0))
+        .with(|m| m.steps().set(3, 0, 15 << 8, 1, 0))
         .unwrap()
         .unwrap();
     let view = [0u32; 64];
@@ -796,7 +801,7 @@ fn a_turn_on_a_stock_row_passes_and_on_any_modules_row_is_stepped() {
     // another module (owner 7) has rows loaded
     own_rows(7);
     DK_SVC_OWNER
-        .with(|m| m.set_range_for_test(3, 0, 15 << 8, 1, 0))
+        .with(|m| m.steps().set(3, 0, 15 << 8, 1, 0))
         .unwrap()
         .unwrap();
     let view = [0u32; 64];
@@ -825,7 +830,7 @@ fn a_turn_of_no_counts_stores_nothing() {
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
-        .with(|m| m.set_range_for_test(3, 0, 15 << 8, 1, 0))
+        .with(|m| m.steps().set(3, 0, 15 << 8, 1, 0))
         .unwrap()
         .unwrap();
     let view = [0u32; 64];

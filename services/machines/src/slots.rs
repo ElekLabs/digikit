@@ -203,12 +203,6 @@ impl Slots {
         }
     }
 
-    /// Open the flow of a click (what `take_click` does for a queued one).
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn begin_flow(&mut self, ctx: Ctx) {
-        self.held.begin(ctx);
-    }
-
     /// The queued click, taken for the UI pass: its callback, and the argument it was registered with. The flow of `param_get` and `param_set` is open from here until the
     /// page gets input again, so the list the action opens can set the value when the user picks. `None`: nothing queued, or the row was unloaded. This runs inside the
     /// owner and only takes the click; the file runs it outside (`Click::run`), so the callback may call `dk_machine_param_get` and `dk_machine_param_set`, which enter the owner.

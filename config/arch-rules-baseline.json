@@ -189,7 +189,7 @@
   "services/machines/src/guard.rs: no-static-mut": 1,
   "services/machines/src/info.rs: no-static-mut": 1,
   "services/machines/src/key_capture.rs: no-static-mut": 1,
-  "services/machines/src/machines.rs: no-for-test-in-product": 4,
+  "services/machines/src/machines.rs: no-for-test-in-product": 2,
   "services/machines/src/native_page/table.rs: no-allow-too-many-arguments": 1,
   "services/machines/src/rows.rs: no-static-mut": 1,
   "services/samples/src/backing.rs: no-allow-too-many-arguments": 1,
