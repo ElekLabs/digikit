@@ -14,7 +14,7 @@ fn rest_all_but_two(core: &FakeCore) -> TrigState {
     let mut mask = [0u8; 16];
     mask[0] = 1;
     mask[1] = 1;
-    let shaping = TrackShaping::new(&state);
+    let shaping = TrackShaping::new(state.owners(), state.masks(), state.clock());
     shaping.claim(core, 1, 1 << 1).unwrap();
     shaping.mask(core, 1, PASS, mask, 0);
     FakePasses::set(1, PASS);
@@ -130,7 +130,7 @@ fn a_stopped_transport_shows_the_first_mask_and_a_paused_one_the_pass_paused() {
     // paused or playing: the counter's pass rules; the first mask, if any, is for the next start
     let mut first = [0u8; 16];
     first[0] = 0x20; // plays step 5 only
-    TrackShaping::new(&state).mask(&core, 1, 0, first, 0);
+    TrackShaping::new(state.owners(), state.masks(), state.clock()).mask(&core, 1, 0, first, 0);
     assert_eq!(
         recolour(&state, DT2_LOOK, &core, write),
         Some(0x1a),
@@ -148,7 +148,7 @@ fn a_stopped_transport_shows_the_first_mask_and_a_paused_one_the_pass_paused() {
         "stopped: the first mask rests step 8, which the last pass played"
     );
     // a track with no first mask: the next start plays as programmed, so a stopped transport rests nothing, though the pass last played rests every step
-    let shaping = TrackShaping::new(&state);
+    let shaping = TrackShaping::new(state.owners(), state.masks(), state.clock());
     shaping.release(&core, 1, 1);
     shaping.mask(&core, 1, PASS, [0u8; 16], 0);
     assert_eq!(recolour(&state, DT2_LOOK, &core, write), None);

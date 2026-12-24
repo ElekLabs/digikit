@@ -21,7 +21,7 @@ fn module_with_callback(state: &TrigState, core: &FakeCore, owner: u8, heard: &m
 }
 
 fn poll(state: &TrigState, core: &FakeCore) {
-    TrackShaping::new(state).poll::<_, FakePasses>(core);
+    TrackShaping::new(state.owners(), state.masks(), state.clock()).poll::<_, FakePasses>(core);
 }
 
 #[test]

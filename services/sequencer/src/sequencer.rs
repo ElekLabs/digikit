@@ -82,7 +82,8 @@ impl<P: PassCounters + TrigStateHome, const DEVICE: u32> Sequencer<P, DEVICE> {
             return Err(E_RANGE);
         }
         let mask = u16::try_from(mask).map_err(|_| E_RANGE)?;
-        self.skips.skip(P::trig_state(), core, consumer, mask)
+        self.skips
+            .skip(P::trig_state().silence(), core, consumer, mask)
     }
 
     /// `consumer` owns the tracks of `tracks` (bit `t`: track `t`) for trig shaping. `E_RANGE` for a bit at or above the device's track count, `E_CLAIMED` when another module owns one of them (none is claimed).
@@ -182,7 +183,8 @@ impl<P: PassCounters + TrigStateHome, const DEVICE: u32> Sequencer<P, DEVICE> {
 
     /// Trig shaping over the file's state.
     fn shaping() -> TrackShaping<'static> {
-        TrackShaping::new(P::trig_state())
+        let state = P::trig_state();
+        TrackShaping::new(state.owners(), state.masks(), state.clock())
     }
 }
 
@@ -200,7 +202,8 @@ impl<C: CoreApi, P: PassCounters + TrigStateHome, const DEVICE: u32> Provider<C>
 
     /// A module that unloads (or never finished loading) gives its tracks back: skipped, owned and masked.
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
-        self.skips.release(P::trig_state(), core, consumer.get());
+        self.skips
+            .release(P::trig_state().silence(), core, consumer.get());
         Self::shaping().release_module(core, consumer.get());
     }
 
@@ -212,7 +215,7 @@ impl<C: CoreApi, P: PassCounters + TrigStateHome, const DEVICE: u32> Provider<C>
 impl<P: PassCounters + TrigStateHome, const DEVICE: u32> Sequencer<P, DEVICE> {
     /// Nothing claimed, silenced, owned, masked or watched.
     fn reset<C: CoreApi>(&mut self, core: &C) {
-        self.skips.clear(P::trig_state(), core);
+        self.skips.clear(P::trig_state().silence(), core);
         Self::shaping().clear(core);
     }
 }

@@ -19,10 +19,10 @@ fn a_trig_on_a_silenced_track_is_skipped_and_the_others_play() {
     let run = |track| TrigPipeline::run(&core, &state, &trig(track, 0, 0));
     let mut skips = TrackSkips::new();
     skips.open(1).unwrap();
-    skips.skip(&state, &core, 1, 1 << 2).unwrap();
+    skips.skip(state.silence(), &core, 1, 1 << 2).unwrap();
     assert_eq!(run(2), Verdict::Skip);
     assert_eq!(run(3), Verdict::Play);
-    skips.skip(&state, &core, 1, 0).unwrap();
+    skips.skip(state.silence(), &core, 1, 0).unwrap();
     assert_eq!(run(2), Verdict::Play);
 }
 
@@ -34,7 +34,7 @@ fn a_trig_on_a_rested_step_is_skipped_and_the_rest_play() {
     assert_eq!(run(1, 3), Verdict::Play, "no mask: everything plays");
     let mut mask = [0u8; 16];
     mask[0] = 0b1000;
-    TrackShaping::new(&state).mask(&core, 1, 5, mask, 0);
+    TrackShaping::new(state.owners(), state.masks(), state.clock()).mask(&core, 1, 5, mask, 0);
     assert_eq!(run(1, 3), Verdict::Play);
     assert_eq!(run(1, 4), Verdict::Skip);
     assert_eq!(run(2, 4), Verdict::Play, "another track");

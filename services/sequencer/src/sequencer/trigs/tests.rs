@@ -6,7 +6,6 @@ use crate::pattern::step_set::StepSet;
 use crate::pattern::trig_edit::Op;
 use crate::pattern::trigs::fake::FakeTrigs;
 use crate::shaping::step_mask::MASK_BYTES;
-use crate::shaping::track_shaping::TrackShaping;
 use dkrt_abi::profiles::DN2;
 use dkrt_sdk::proto::E_STATE;
 use dkrt_sdk::{E_BUSY, E_CLAIMED, E_RANGE};
@@ -257,7 +256,7 @@ fn a_freeze_mutes_the_trigs_the_mask_in_force_rests_and_leaves_the_others() {
     FakeTransport::set(false);
     FakePasses::set(1, 5);
     // pass 5 is ruled by the mask published for it: it plays step 4 and rests the rest, step 2 included
-    TrackShaping::new(FakePasses::trig_state()).mask(&core, 1, 5, mask(&[4]), 0);
+    Sequencer::shaping().mask(&core, 1, 5, mask(&[4]), 0);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
     assert_eq!(FakeTrigs::state().muted(), steps(&[2, 4]));
@@ -271,15 +270,15 @@ fn a_freeze_of_a_stopped_transport_goes_by_the_first_mask() {
     let (core, mut s) = owned();
     FakeTransport::set(true);
     FakePasses::set(1, 5);
-    TrackShaping::new(FakePasses::trig_state()).mask(&core, 1, 0, mask(&[2]), 0);
-    TrackShaping::new(FakePasses::trig_state()).mask(&core, 1, 5, mask(&[]), 0);
+    Sequencer::shaping().mask(&core, 1, 0, mask(&[2]), 0);
+    Sequencer::shaping().mask(&core, 1, 5, mask(&[]), 0);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(
         FakeTrigs::calls(),
         [],
         "the first mask plays step 2: nothing to mute"
     );
-    TrackShaping::new(FakePasses::trig_state()).mask(&core, 1, 0, mask(&[9]), 0);
+    Sequencer::shaping().mask(&core, 1, 0, mask(&[9]), 0);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
     FakeTransport::set(false);
@@ -291,11 +290,11 @@ fn a_freeze_indexes_the_mask_by_the_step_list() {
     FakeTransport::set(false);
     FakePasses::set(1, 1);
     // a list of 2: position 0 plays, so steps 2 and 4 play with it
-    TrackShaping::new(FakePasses::trig_state()).mask(&core, 1, 1, mask(&[0]), 2);
+    Sequencer::shaping().mask(&core, 1, 1, mask(&[0]), 2);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(FakeTrigs::calls(), []);
     // position 1 plays only: steps 2 and 4 rest
-    TrackShaping::new(FakePasses::trig_state()).mask(&core, 1, 1, mask(&[1]), 2);
+    Sequencer::shaping().mask(&core, 1, 1, mask(&[1]), 2);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
 }
@@ -305,7 +304,7 @@ fn a_freeze_is_the_owners_and_needs_a_mask() {
     let (core, mut s) = owned();
     FakeTransport::set(false);
     FakePasses::set(1, 1);
-    TrackShaping::new(FakePasses::trig_state()).mask(&core, 1, 1, mask(&[]), 0);
+    Sequencer::shaping().mask(&core, 1, 1, mask(&[]), 0);
     assert_eq!(
         freeze(&mut s, &core, 2, 1),
         Err(E_CLAIMED),

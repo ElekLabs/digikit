@@ -1,6 +1,6 @@
 //! `TrackSkips`: who wants which tracks silent, and the combined mask the interrupt reads. It owns the claims and is the only writer of `Silence`.
+use crate::skipping::silence::Silence;
 use crate::skipping::skip_claims::SkipClaims;
-use crate::trig_state::TrigState;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
 
@@ -26,33 +26,33 @@ impl TrackSkips {
     #[inline]
     pub(crate) fn skip<C: CoreApi>(
         &mut self,
-        state: &TrigState,
+        silence: &Silence,
         core: &C,
         consumer: u8,
         mask: u16,
     ) -> Result<(), Status> {
         self.claims.set(consumer, mask)?;
-        self.publish(state, core);
+        self.publish(silence, core);
         Ok(())
     }
 
     /// Close `consumer`'s row: its tracks play again (idempotent).
     #[inline]
-    pub(crate) fn release<C: CoreApi>(&mut self, state: &TrigState, core: &C, consumer: u8) {
+    pub(crate) fn release<C: CoreApi>(&mut self, silence: &Silence, core: &C, consumer: u8) {
         self.claims.release(consumer);
-        self.publish(state, core);
+        self.publish(silence, core);
     }
 
     /// No claims, no track silent (the service starts or stops).
     #[inline]
-    pub(crate) fn clear<C: CoreApi>(&mut self, state: &TrigState, core: &C) {
+    pub(crate) fn clear<C: CoreApi>(&mut self, silence: &Silence, core: &C) {
         self.claims = SkipClaims::new();
-        self.publish(state, core);
+        self.publish(silence, core);
     }
 
     /// Make the interrupt's mask the union of the claims.
     #[inline]
-    fn publish<C: CoreApi>(&self, state: &TrigState, core: &C) {
-        state.silence().publish(core, self.claims.combined());
+    fn publish<C: CoreApi>(&self, silence: &Silence, core: &C) {
+        silence.publish(core, self.claims.combined());
     }
 }

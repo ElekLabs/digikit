@@ -11,7 +11,6 @@ pub trait PassCounters {
 #[cfg(test)]
 pub(crate) mod fake {
     use super::PassCounters;
-    use crate::trig_state::{TrigState, TrigStateHome};
     use core::cell::Cell;
 
     std::thread_local! {
@@ -27,16 +26,6 @@ pub(crate) mod fake {
                 all[track as usize] = pass;
                 p.set(all);
             });
-        }
-    }
-
-    /// Each test thread has its own, so the tests of the owner run side by side.
-    impl TrigStateHome for FakePasses {
-        fn trig_state() -> &'static TrigState {
-            std::thread_local! {
-                static STATE: &'static TrigState = std::boxed::Box::leak(std::boxed::Box::default());
-            }
-            STATE.with(|state| *state)
         }
     }
 

@@ -52,3 +52,14 @@ impl TrigState {
 pub trait TrigStateHome {
     fn trig_state() -> &'static TrigState;
 }
+
+/// Each test thread has its own, so the tests of the owner run side by side.
+#[cfg(test)]
+impl TrigStateHome for crate::firmware::pass_counters::fake::FakePasses {
+    fn trig_state() -> &'static TrigState {
+        std::thread_local! {
+            static STATE: &'static TrigState = std::boxed::Box::leak(std::boxed::Box::default());
+        }
+        STATE.with(|state| *state)
+    }
+}
