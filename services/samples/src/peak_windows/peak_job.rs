@@ -136,6 +136,7 @@ impl PeakJob {
     }
 
     /// Fill the job with `req`, hand it to the worker task and post it; `done` is its end routine. The job id, or the error of `job_post` (no job is in flight then).
+    #[inline]
     pub(super) fn start<C: CoreApi>(
         &self,
         core: &C,
@@ -173,6 +174,7 @@ impl PeakJob {
     }
 
     /// What the job ended with; `None` while none has ended.
+    #[inline]
     pub(super) fn status(&self) -> Option<i32> {
         // the phase first: only in `DONE` is the cell the UI task's
         if self.phase.phase() != DONE {
@@ -186,6 +188,7 @@ impl PeakJob {
     ///
     /// # Safety
     /// No job is in flight (`status` answers).
+    #[inline]
     pub(super) unsafe fn cursor(&self) -> u32 {
         read_volatile(addr_of!((*self.data.get()).cursor))
     }
@@ -194,6 +197,7 @@ impl PeakJob {
     ///
     /// # Safety
     /// No job is in flight (`status` answers), and no job starts while the pairs are read.
+    #[inline]
     pub(super) unsafe fn pairs(&self, columns: u32) -> &[[i16; 2]] {
         core::slice::from_raw_parts(
             addr_of!((*self.data.get()).result).cast::<[i16; 2]>(),
