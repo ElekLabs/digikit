@@ -13,7 +13,7 @@ use fixture::probe::*;
 use fixture::*;
 
 /// The kit hooks read the default raw values of each effect row from `DKRT_FXP_DEFS`: after the unload of an effect they stay, so that a kit the firmware makes while the effect
-/// is away gets them (what forgets them is an install: `tests/project_seam`).
+/// is away gets them (what forgets them is an install: `tests/fx_project` of `runtime/core/scenarios`).
 #[test]
 fn an_unloaded_effect_keeps_its_defaults_for_the_kit_hooks() {
     let _g = locked();

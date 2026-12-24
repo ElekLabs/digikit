@@ -2,7 +2,6 @@
 use crate::current_project::*;
 use crate::dkp::{self, Ignore, Image, AREA};
 use crate::env::{Env, SlotRecord};
-use crate::project_work::SaveFact;
 use dkrt_sdk::logk;
 use dkrt_sdk::E_NOT_FOUND;
 
@@ -49,21 +48,27 @@ impl CurrentProject {
     /// A save of a project that is in no slot is about to start: the live image, with what the parts and modules hold of it, is the project of the save's slot from now on. Nothing
     /// for a bound project (a save into another slot takes the image when its files are planned) and for a save that writes nothing (no record). A start installs no image, so
     /// one is made here: the empty project of the save's slot.
-    pub fn adopt_unbound<E: Env + ?Sized>(&mut self, env: &E, save: &SaveFact) {
-        let (false, Some(record)) = (self.is_bound(), save.record()) else {
+    pub fn adopt_unbound<E: Env + ?Sized>(
+        &mut self,
+        env: &E,
+        slot: u32,
+        record: Option<SlotRecord>,
+        stamp: u32,
+    ) {
+        let (false, Some(record)) = (self.is_bound(), record) else {
             return;
         };
         if !dkp::image_ok(&self.live.0) {
-            let slot = save.slot() as u8;
+            let at = slot as u8;
             dkp::reset(
                 &mut self.live.0,
                 env.device(),
-                slot,
+                at,
                 &record.name,
                 record.stamp,
             );
         }
-        self.adopt(save.slot(), Some(save.stamp()));
+        self.adopt(slot, Some(stamp));
     }
 
     /// The image goes with a save into `slot` (`BoundView::adopted_for_save`).

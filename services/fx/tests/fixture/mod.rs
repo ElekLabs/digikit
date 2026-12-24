@@ -169,13 +169,24 @@ impl Recipe for FxRecipe {
     }
 }
 
+/// The folder of this service: the fixture is also compiled into a test of another crate (`runtime/core/scenarios`, `tests/fx_project`), so it is looked for upwards from
+/// the crate that compiles it.
+fn service_dir() -> String {
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = here
+        .ancestors()
+        .map(|up| up.join("services/fx"))
+        .find(|dir| dir.join("dks/module.toml").is_file())
+        .expect("services/fx above the crate");
+    dir.to_str().expect("a UTF-8 path").into()
+}
+
 /// The suite's fixture of this service on `device`, for the own tests that drive a `Lifecycle` of their own.
 ///
 /// Its `a` and `b` are the two effects that run on the master (`dyn-fx-gain`, `dyn-fx-gain-b`) and its `a2` the effect `fx_alt`, which defaults to the send bus: the own tests are about what a master effect and a send effect do differently, and name the
 /// send effects they need. The suite's `a` and `b` take a send cell as well, so that the pools of the service are claimed.
 pub fn fixture(device: u32) -> Fixture {
-    let f =
-        ServiceRun::of::<FxFixture>(&manifest_of(env!("CARGO_MANIFEST_DIR")), device, wiring()).f;
+    let f = ServiceRun::of::<FxFixture>(&manifest_of(&service_dir()), device, wiring()).f;
     Fixture {
         a: module(0, keys_a, dyn_fx_gain, 1),
         b: module(1, keys_b, dyn_fx_gain_b, 3),

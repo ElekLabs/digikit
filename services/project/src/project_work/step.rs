@@ -81,7 +81,7 @@ impl ProjectWork {
             self.start = Start::None;
             return;
         }
-        current.adopt_unbound(env, &start);
+        current.adopt_unbound(env, start.slot(), start.record(), start.stamp());
         if current.is_bound() {
             part.ask_freeze();
             self.asked_stamp = start.stamp();

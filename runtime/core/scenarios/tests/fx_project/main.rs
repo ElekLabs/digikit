@@ -2,13 +2,13 @@
 //! project service); this joins the two owners over the fake store and the fake kits.
 // the project tests' helpers are included whole: a case here uses some of them
 #![allow(dead_code)]
-#[path = "../../../project/tests/service/fake.rs"]
+#[path = "../../../../../services/project/tests/service/fake.rs"]
 mod fake;
-#[path = "../../../project/tests/service/files.rs"]
+#[path = "../../../../../services/project/tests/service/files.rs"]
 mod files;
-#[path = "../fixture/mod.rs"]
+#[path = "../../../../../services/fx/tests/fixture/mod.rs"]
 mod fixture;
-#[path = "../../../project/tests/service/rig.rs"]
+#[path = "../../../../../services/project/tests/service/rig.rs"]
 mod rig;
 mod seam;
 pub(crate) use fake::*;
