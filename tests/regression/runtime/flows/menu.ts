@@ -49,7 +49,11 @@ export async function openDigikitMenu(
  * SETTINGS > DIGIKIT with the cursor on the row `row` (its text), from any state. Every walk of the DIGIKIT menu goes through here or `moveCursorTo`: the menu keeps its
  * cursor between visits, so a count of DOWN presses names no row.
  */
-export async function openDigikitRow(rt: Rt, row: string, o: MenuOpts = {}): Promise<void> {
+export async function openDigikitRow(
+  rt: Rt,
+  row: string,
+  o: Parameters<typeof openDigikitMenu>[1] = {},
+): Promise<void> {
   await openDigikitMenu(rt, o);
   await moveCursorTo(rt, row);
 }
@@ -61,10 +65,9 @@ async function aboutNow(rt: Rt, plan: RuntimePlan): Promise<string[]> {
   return readAboutRows(rt.session, plan);
 }
 
-/** YES on the ABOUT row of the open DIGIKIT menu, ending on the complete ABOUT rows. */
+/** YES with the open DIGIKIT menu's cursor on ABOUT (`openDigikitRow`), ending on the complete ABOUT rows. */
 async function pressAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts): Promise<string[]> {
   let rows: string[] = [];
-  await moveCursorTo(rt, 'ABOUT');
   await rt.ui.tap('YES', {
     until: {
       state: async () => (rows = await aboutNow(rt, plan)),
@@ -79,7 +82,7 @@ async function pressAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts): Promise<strin
 
 /** The ABOUT page of the DIGIKIT menu, opened through the panel (a session that runs freely or one that steps). */
 export async function openAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts = {}): Promise<string[]> {
-  await openDigikitMenu(rt, o);
+  await openDigikitRow(rt, 'ABOUT', o);
   return pressAbout(rt, plan, o);
 }
 
@@ -129,5 +132,6 @@ export async function openSafeAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts = {})
   const at = list ? now.findIndex((v) => stackKey([v]) === stackKey([list!])) : -1;
   const dialogUp = at >= 2 || (at < 0 && now.length > 1);
   if (dialogUp) await viewKey(rt, 'NO', 'safe-mode dialog closes', o);
+  await moveCursorTo(rt, 'ABOUT');
   return pressAbout(rt, plan, o);
 }
