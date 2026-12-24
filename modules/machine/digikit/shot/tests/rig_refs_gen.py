@@ -544,3 +544,6 @@ def generate(check: bool) -> None:
     if not check:
         (out / "shot.toml").write_text(header + "\n".join(cases))
         print(f"{out / 'shot.toml'}: {len(cases)} cases")
+    from rig_refs_playback import generate_playback  # type: ignore[import-not-found]
+
+    generate_playback(out, t, check)

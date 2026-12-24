@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caseProblems, ratchetProblems, writeRefusals } from '../../lint/arch-rules.mjs';
+import { caseProblems, ratchetProblems, ruleChanges, writeRefusals } from '../../lint/arch-rules.mjs';
 
 const was = { 'a/big.rs: rule-x': 3, 'b/old.rs: rule-y': 1 };
 
@@ -23,12 +23,24 @@ describe('the architecture ratchet decides per rule', () => {
     const grown = { ...was, 'c/new.rs: rule-x': 1 };
     expect(ratchetProblems(grown, grown, was)).toHaveLength(1);
   });
-  it('lets a rule that this change introduces start with its first baseline, and no other rule grow from nothing', () => {
-    const found = { ...was, 'c/new.rs: rule-z': 2 };
-    expect(ratchetProblems(found, found, was, new Set(['rule-z']))).toEqual([]);
-    expect(writeRefusals(found, was, new Set(['rule-z']))).toEqual([]);
-    expect(ratchetProblems(found, found, was)).toHaveLength(1);
-    expect(writeRefusals(found, was)).toEqual(['rule-z']);
+  it('lets a rule that is new since the merge-base record its cases, and no other rule grow', () => {
+    const found = { ...was, 'c/new.rs: rule-new': 2, 'c/new.rs: rule-x': 1 };
+    const changes = ruleChanges(['rule-x', 'rule-y', 'rule-new'], ['rule-x', 'rule-y']);
+    expect(writeRefusals(found, was, changes)).toEqual(['rule-x']);
+    expect(ratchetProblems(found, found, was, changes)).toEqual([expect.stringMatching(/^rule-x: /)]);
+  });
+  it('keeps the old total for a renamed rule, so it cannot bring more cases', () => {
+    const changes = ruleChanges(['rule-z', 'rule-y'], ['rule-x', 'rule-y'], new Map([['rule-z', 'rule-x']]));
+    const moved = { 'a/big.rs: rule-z': 3, 'b/old.rs: rule-y': 1 };
+    expect(ratchetProblems(moved, moved, was, changes)).toEqual([]);
+    const more = { ...moved, 'c/new.rs: rule-z': 1 };
+    expect(ratchetProblems(more, more, was, changes)).toEqual([expect.stringContaining('in its own PR')]);
+    expect(writeRefusals(more, was, changes)).toEqual([expect.stringMatching(/^rule-z: /)]);
+  });
+  it('lets no new rule bring cases when a rule has gone', () => {
+    const changes = ruleChanges(['rule-z', 'rule-y'], ['rule-x', 'rule-y']);
+    const found = { 'a/big.rs: rule-z': 1, 'b/old.rs: rule-y': 1 };
+    expect(writeRefusals(found, was, changes)).toEqual([expect.stringMatching(/^rule-z: .*in its own PR/)]);
   });
   it('asks to shrink when a total fell', () => {
     expect(ratchetProblems({ 'a/big.rs: rule-x': 2, 'b/old.rs: rule-y': 1 }, was, was)).toHaveLength(1);
