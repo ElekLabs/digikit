@@ -41,10 +41,11 @@ fn list_function(dir: &Path, source: &Path) -> Option<String> {
     (tier != "host" && !name.ends_with(".contract")).then(|| format!("dk_stories_{tier}_{name}"))
 }
 
-/// The C of `dk_story_list` (story.h) over the list functions `lists`: the contract stories first, then by tier and name.
+/// The C of `dk_story_list` (story.h) over the list functions `lists`: the contract stories first, then by tier and name. A list with no story stops the runner with its name: a file that
+/// lists none is no story of its component.
 fn index(mut lists: Vec<String>) -> String {
     lists.sort_by_key(|f| (!f.ends_with("_contracts"), f.clone()));
-    let mut out = String::new();
+    let mut out = String::from("#include <stdio.h>\n#include <stdlib.h>\n");
     for f in &lists {
         out += &format!("const dk_story *{f}(unsigned *count);\n");
     }
@@ -52,7 +53,12 @@ fn index(mut lists: Vec<String>) -> String {
     for f in &lists {
         out += &format!("        {f},\n");
     }
-    out += "    };\n    if (!n)\n        n = dk_stories_gather(lists, sizeof lists / sizeof lists[0], all, DK_STORY_MAX);\n    *count = n;\n    return all;\n}\n";
+    out += "    };\n    static const char *const names[] = {\n";
+    for f in &lists {
+        out += &format!("        \"{f}\",\n");
+    }
+    out += "    };\n    for (unsigned i = 0; !n && i < sizeof lists / sizeof lists[0]; i++) {\n        unsigned k = 0;\n        lists[i](&k);\n        if (!k) {\n            fprintf(stderr, \"dk-stories: %s lists no story\\n\", names[i]);\n            exit(1);\n        }\n    }\n";
+    out += "    if (!n)\n        n = dk_stories_gather(lists, sizeof lists / sizeof lists[0], all, DK_STORY_MAX);\n    *count = n;\n    return all;\n}\n";
     out
 }
 
