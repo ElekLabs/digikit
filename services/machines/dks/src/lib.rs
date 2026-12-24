@@ -13,6 +13,8 @@ pub mod clock;
 pub mod fw;
 #[rustfmt::skip]
 mod gen_exports;
+#[rustfmt::skip]
+mod gen_hooks;
 pub mod glyph;
 mod guard;
 mod hooks;
@@ -26,23 +28,7 @@ dkrt_svc_rt::service!(
     "machines",
     &KINDS_MACHINES,
     parts = [Records, Dsp, Tick, Describe, State],
-    hooks = [
-        ("cf.machine.hook.clone.5", hooks::mf_clone5),
-        ("cf.machine.hook.param_code.args", hooks::mf_typearg),
-        ("cf.machine.hook.srcpage", hooks::mf_srcpage),
-        ("cf.machine.hook.group", hooks::mf_group),
-        ("cf.machine.hook.type_page.count", hooks::mf_typemap0),
-        ("cf.machine.hook.type_page.desc", hooks::mf_typemap1),
-        ("cf.machine.hook.param_code.map", hooks::mf_typemap2),
-        ("cf.machine.hook.type_reader.load", hooks::mf_reader),
-        ("cf.machine.hook.owner_type_load", hooks::mf_owner),
-        ("cf.machine.hook.frametype", hooks::mf_frametype),
-        ("cf.machine.hook.list.getter", hooks::mf_list_getter),
-        ("cf.page.hook.source_draw", hooks::mf_draw_hook),
-        ("cf.page.hook.source_code", hooks::mf_code_hook),
-        ("cf.page.hook.source_key", hooks::mf_key_hook),
-        ("cf.page.hook.source_turn", hooks::mf_turn_hook),
-    ],
+    hooks = [..gen_hooks::hook_words],
     fills = [],
     patches = [("cf.page.hook.sound_param_set.knob", 4, glyph::knob_word)],
     exports = gen_exports::exports(),
@@ -55,13 +41,7 @@ dkrt_svc_rt::service!(
     "machines",
     &KINDS_MACHINES,
     parts = [Records, Processor, Tick, Describe, State],
-    hooks = [
-        ("cf.page.hook.source_draw", hooks::mf_draw_hook),
-        ("cf.page.hook.source_code", hooks::mf_code_hook),
-        ("cf.page.hook.source_key", hooks::mf_key_hook),
-        ("cf.page.hook.source_turn", hooks::mf_turn_hook),
-        ("cf.page.hook.source_multi", hooks::mf_multi_hook),
-    ],
+    hooks = [..gen_hooks::hook_words],
     fills = [],
     patches = [
         ("cf.page.hook.sound_param_set.knob", 4, glyph::knob_word),
