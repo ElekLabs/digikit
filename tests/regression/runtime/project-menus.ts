@@ -238,7 +238,19 @@ export async function saveProjectAs(
   await openProjectItem(rt, 1);
   await slotCursor(rt, slot);
   await rt.ui.tap('YES', { until: { view: 'name_editor' } }); // the slot: opens the name editor
-  if (randomName) await rt.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW } }); // a random name in the editor
+  if (randomName) {
+    // a random name in the editor: the screen shows another name
+    const screen = async () => (await rt.session.client.framebufferGet({ hash: true, data: true })).data_b64!;
+    const shown = await screen();
+    await rt.ui.tap('SETTINGS', {
+      until: {
+        state: screen,
+        done: (now: string) => now !== shown,
+        withinMs: 10_000,
+        what: 'the name editor shows a new name',
+      },
+    });
+  }
   let saved: RuntimeEvent | undefined;
   if (events) {
     saved = await tapForEvent(rt, 'YES', events, 'PROJECT_SAVED', slot, since!); // the name editor: save (the save returns to the PROJECT menu)
