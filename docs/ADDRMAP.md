@@ -87,7 +87,7 @@ Layout: `DKRT_INDEX` has one word per module record: the address of that module'
 with `mod_len[i] != 0` starts at the L2 byte address `area + mod_off[i]` (`area` is word 3 of `dyndsp_info`); `dsp_base` is
 `l2_sw_base + (that address - l2_byte_base) / 2`. The slot count is read from the length of the `DKRT_INDEX` bytes.
 
-Callers: `tools.devtools.addrnames.AddrNames.for_image(..., peek=)` (Python tools: `dklog`) and `readLoadTable` in `tests/regression/runtime/addrmap.ts`
+Callers: `tools.devtools.addrnames.AddrNames.for_image(..., peek=)` (Python tools: `dklog.py`, which `dkprobe_run` imports), `readLoadTable` of `packages/dk-session` (`wb log crash --image`, the workbench) and `readLoadTable` in `tests/regression/runtime/addrmap.ts`
 only peek the symbols and pass the bytes on.
 
 ## Lookup
@@ -153,7 +153,7 @@ dist/patchkit/patchkit addr --map out/try/rt.addrmap.json --snapshot DKRT_INDEX=
 
 The second command is an all-zero module table: no module loaded. With real bytes, peek each symbol (its address is in `out/try/rt.plan.json`) for the given length and pass it as
 `--snapshot SYMBOL=HEX`; the table lists every module with `base` and `dsp_base`, and the same flags name addresses in the same call. `wb profile record --image X.syx` (emulator) and
-`tools/device/dklog.py` (device) do the peeking.
+`wb log crash` (`tools/devtools/wb_log_names.mjs`) do the peeking.
 
 ## Workbench
 
@@ -233,7 +233,7 @@ analysis using `--analyse` as described in [Instrumentation](INSTRUMENTATION.md#
 
 | Tool | Use |
 | --- | --- |
-| `tools/device/dklog.py crash --image X.syx [--module M.dkm]` | pc, registers and return-address-looking stack words of a crash record |
+| `mise run dk:log -- --port NAME crash --image X.syx [--module M.dkm]` | pc, registers and return-address-looking stack words of a crash record |
 | `wb profile record`, `wb profile report` | `cf.profile` (feature `cf-profile`) or, with `--cpu sharc`, `sharc.profile` (feature `sharc-profile`) of the emulator by function, loop and module ([INSTRUMENTATION.md](INSTRUMENTATION.md#profiles)); `--map out/addrmap/<device>-<version>.dev.json` adds firmware names |
 | `tools/devtools/fastcov.py` | SHARC function names of the interpreter report |
 | `tools/emulator/snapread.py` | ColdFire names for `regs` and `tasks` (the image comes from the snapshot path or `--image`) |
