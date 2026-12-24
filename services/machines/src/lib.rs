@@ -9,7 +9,7 @@
 //! `validate`), `dsp/` (the `DspPart` and the voice rows' loader steps), `apply` (`attach` and the per-record `apply`: the rows of a module), `check/` (the load check),
 //! `carry` (the bytes a reload hands to the next copy), `unload` and `parking` (give rows back; absent numbers), `registry` (the registry state), `slots/` (the click state; host tests in `slots/tests.rs`), `build/` (the builder
 //! calls and their commit), `assign` (sticky type numbers), `guard` (the machine guard's diagnostics), `modules` (the MODULES reply), `validate` (the record rules), `rows` (the
-//! voice rows), `info` (the image table), `device_profile` (the device's profile), `click_ids` (the click id of encoder A for each device, generated), `held_keys` (the mode and step keys held during a turn), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`. Tests that cross the
+//! voice rows), `info` (the image table), `device_profile` (the device's profile), `service_device` (the click id of encoder A and the track count for each device, generated), `machine_tracks` (the tracks that can hold one of our machines), `row_gate` and `track_machine` (what a turn and a page may do on a track past that count), `held_keys` (the mode and step keys held during a turn), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`, `source_knob` (the parameter code of a source view's knob). Tests that cross the
 //! crate are in `tests/`.
 #![no_std]
 #[cfg(test)]
@@ -20,7 +20,6 @@ pub mod assign;
 pub mod build;
 pub mod carry;
 pub mod check;
-mod click_ids;
 pub mod declared;
 pub mod device_profile;
 pub mod dsp;
@@ -29,6 +28,7 @@ pub mod held_keys;
 pub mod info;
 pub mod key_capture;
 pub mod list;
+pub mod machine_tracks;
 pub mod machines;
 pub mod modules;
 pub mod native_page;
@@ -39,11 +39,15 @@ mod peer_voices;
 pub mod records;
 pub use records::validate;
 pub mod registry;
+pub mod row_gate;
 pub mod rows;
 pub mod selection_view;
+mod service_device;
 pub mod slots;
+pub mod source_knob;
 pub mod source_pages;
 pub mod steps;
+pub mod track_machine;
 mod type_tables;
 pub mod unload;
 pub mod validate;
