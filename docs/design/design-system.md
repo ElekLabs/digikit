@@ -337,7 +337,7 @@ Gaps left:
 - Menu step 5 part 2 (retire the stock INFO page and the duplicate formatting) and step 6 (key routing: the pool stops unused TRIG and passes transport): done with the menu's own views (menu plan).
 - Mantra onto the shared parameter page (the mantra session; request pending). The track-manager grid does not move onto `TrackToggle`: it picks one track with a cursor, and `TrackToggle` has none (2026-12-24).
 - The stock checks (DN2 font capture for finding 210).
-- Doc comments in Simplified Technical English for the rest of the SDK headers (`sdk:docs:check`: 223 of 1105 missing on 2026-12-22).
+- Doc comments in Simplified Technical English: done for every SDK header (menu plan, step 15).
 - The measured jump-table flag PR (parked) and the Syntakt hardware check at the end of the milestone.
 
 **Next steps (2026-12-19), planned.**
