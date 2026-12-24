@@ -9,8 +9,10 @@ import { lineOf, splitlines, violation } from './violation.mjs';
 const UI = 'sdk/include/dk/ui';
 const INCLUDE_ROOT = 'sdk/include';
 const ui = (...dirs) => dirs.map((d) => `${UI}/${d}`);
-// The C drawing components of the system package draw the same layer as the headers of components.
-const DRAWING_C = ['runtime/apps/ui-components'];
+// The C drawing components of the system package draw the same layer as the headers of components. The focus connectors of the package (runtime/apps/ui-components/focus: the draws that read the
+// module's focus, and the chooser view) are composites of the focus layer: parts that join focus and drawing for one role. They may use the focus and the components; components and basics never include
+// them; they hold no module data.
+const DRAWING_C = ['runtime/apps/ui-components/src'];
 
 /** `from`: folders read (.h and .c); `forbid`: an `#include` path pattern, matched on every file reached through includes; `why` and `instead` fill the message. The table owns the folder list. */
 export const RULES = [
@@ -22,6 +24,13 @@ export const RULES = [
     instead: 'put the key handling in packages/dkcontrols and let the screen connect the two',
   },
   {
+    id: 'drawing-no-composites',
+    from: [...ui('components', 'widgets', 'layout', 'metrics', 'gen'), ...DRAWING_C],
+    forbid: /(^|\/)focus\/|focus_internal\.h$/,
+    why: 'a drawing source includes a composite of the package (the focus folder), a layer above it',
+    instead: 'keep the drawing in the component and let the composite call it',
+  },
+  {
     id: 'basics-no-components',
     from: ui('widgets', 'layout', 'metrics', 'gen'),
     forbid: /^dk\/ui\/(components\/|ui\.h$)/,
@@ -30,23 +39,8 @@ export const RULES = [
   },
 ];
 
-/** Known breaks: `file` (relative) includes `include`. Each has the reason and the plan step that removes it. */
-export const EXCEPTIONS = [
-  {
-    file: 'runtime/apps/ui-components/part.c',
-    include: 'src/focus_list.c',
-    reason: 'the package part is one unit and includes the focus draw (see the entry below)',
-    removedBy: 'the same step as the entry below',
-  },
-  {
-    file: 'runtime/apps/ui-components/src/focus_list.c',
-    include: 'dk/ui/controls/focus.h',
-    reason:
-      "dk_focus_list_draw is a focus-layer function: it reads the cursor of the module's focus and draws the list over it. It is the one connector of focus and drawing in the package; the draws it calls (browser_list.c) include no controls header",
-    removedBy:
-      'a focus folder beside the drawing sources, when the second focus draw (the panels) needs one (docs/plans/digikit-menu.md, components step 2)',
-  },
-];
+/** Known breaks: `file` (relative) includes `include`. Each has the reason and the plan step that removes it. None now: the focus connectors have a folder of their own. */
+export const EXCEPTIONS = [];
 
 /** The pure behaviour crate: it may use only these repository crates, and none that draws. */
 export const BEHAVIOUR_CRATE = { dir: 'packages/dkcontrols', allowed: new Set(['dkrt-sdk']) };

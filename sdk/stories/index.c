@@ -26,6 +26,8 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_components_title_bar,
             dk_stories_components_selection_row,
             dk_stories_components_side_panel,
+            dk_stories_components_scroll_page,
+            dk_stories_components_plain_list,
             dk_stories_components_waveform,
             dk_stories_widgets_dotted_frame,
             dk_stories_widgets_track_cell,
@@ -64,6 +66,7 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_scenarios_cells_peek,
             dk_stories_scenarios_cells_pages,
             dk_stories_scenarios_panel,
+            dk_stories_scenarios_chooser,
             dk_stories_scenarios_track_toggle,
             dk_stories_scenarios_info_page,
         };
