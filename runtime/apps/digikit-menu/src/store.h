@@ -7,7 +7,7 @@
 
 #define MAX_ENT DKRT_SCAN_MAX
 
-/* Read by the proofs. 0 = not read, 1 = ok, 2 = no store, 3 = read error, 4 = bad store */
+/* Read by the proofs. 0 = not read, 1 = ok, 2 = no store, 3 = read error, 4 = bad store, 5 = busy (read it again) */
 extern uint32_t STORE;
 extern uint32_t NENT;
 /* 1 when the file's header says this runtime or device cannot load it. */

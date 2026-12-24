@@ -109,7 +109,7 @@ void open_about(void)
     static const pages_page page = {"ABOUT", 1, 0, about_row};
     static DkrtModule mod;
     /* the boot's modules are matched with the store's files: scan once when MODULES has not (a later scan of MODULES resets its ticks, so not again here) */
-    if (STORE == 0)
+    if (STORE == 0 || STORE == 5)
         scan_store();
     DkrtStatus st;
     dkrt_status(&st);

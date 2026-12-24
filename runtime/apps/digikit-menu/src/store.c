@@ -134,9 +134,9 @@ void scan_store(void)
     g_selection_error = dkm_selection_read(sel, &g_saved_list);
     int32_t n = dkrt_scan(g_ent, MAX_ENT);
     g_scan.count = 0;
-    g_partial = n == DKRT_E_READ || (n >= 0 && dkm_scan_full() != 0);
+    g_partial = n == DKRT_E_READ || n == DKRT_E_BUSY || (n >= 0 && dkm_scan_full() != 0);
     if (n < 0) {
-        STORE = n == DKRT_E_NOT_FOUND ? 2 : n == DKRT_E_READ ? 3 : 4;
+        STORE = n == DKRT_E_NOT_FOUND ? 2 : n == DKRT_E_READ ? 3 : n == DKRT_E_BUSY ? 5 : 4;
         dkm_selection_unread(sel);
         return;
     }

@@ -1,4 +1,5 @@
 //! The logic of core/digikit-menu on the fake <dk/platform/ui.h>: the menu's own C source (runtime/platform/ui/host/tests/c/menu_fake.c) with a fake runtime.
+use dkrt_sdk::E_BUSY;
 use dkui_host::driver::*;
 use dkui_host::modules_view::*;
 use dkui_host::*;
@@ -254,6 +255,7 @@ fn the_text_of_an_empty_card_and_of_each_store_error() {
         (-1, 0, "NO STORE"),
         (-3, 0, "STORE READ ERROR"),
         (-2, 0, "BAD STORE"),
+        (E_BUSY, 0, "STORE BUSY"),
         (0, -3, "STORE READ ERROR"),
     ] {
         let _g = digikit();
@@ -263,8 +265,9 @@ fn the_text_of_an_empty_card_and_of_each_store_error() {
         }
         open_modules();
         assert_eq!(empty_text(), want, "scan {scan}, selection {selection}");
-        // a read error may have cut the list short; no store and a bad one are states of their own
-        assert_eq!(drew("MAY NOT SHOW ALL"), scan == -3, "scan {scan}");
+        // a read error or a busy store may hide modules; no store and a bad one are states of their own
+        let partial = scan == -3 || scan == E_BUSY;
+        assert_eq!(drew("MAY NOT SHOW ALL"), partial, "scan {scan}");
         leave();
         assert!(!view_open());
     }
@@ -1180,13 +1183,14 @@ fn every_screen_takes_its_own_keys_and_leaves_the_rest() {
     );
 }
 
-/// Only a list that came back full, or that a read error ended, may leave a module out: it says so, and ABOUT names no boot module as missing.
+/// Only a list that came back full, or that a read error or a busy store ended, may leave a module out: it says so, and ABOUT names no boot module as missing.
 #[test]
 fn each_store_state_says_whether_the_list_may_leave_modules_out() {
     for (state, scan, full, partial) in [
         ("good", 0, 0, false),
         ("full", 0, 1, true),
         ("read error", -3, 0, true),
+        ("busy", E_BUSY, 0, true),
         ("no store", -1, 0, false),
         ("bad store", -2, 0, false),
     ] {

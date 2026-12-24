@@ -38,13 +38,15 @@ typedef struct browser_source {
     void *ctx;
 } browser_source;
 
-/* What a list with no row says (the menu's `empty`): the store's error, or that the card has no module. `store`: 1 read, 2 none, 3 cannot be read, else bad. NULL: the list has rows. */
+/* What a list with no row says (the menu's `empty`): the store's error, or that the card has no module. `store`: 1 read, 2 none, 3 cannot be read, 5 busy, else bad. NULL: the list has rows. */
 static inline const char *browser_store_text(uint32_t store, uint32_t modules)
 {
     if (store == 2)
         return "NO STORE";
     if (store == 3)
         return "STORE READ ERROR";
+    if (store == 5)
+        return "STORE BUSY";
     if (store != 1)
         return "BAD STORE";
     return modules == 0 ? "NO MODULES ON CARD" : 0;
