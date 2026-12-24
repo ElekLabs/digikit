@@ -4,6 +4,7 @@
 #![no_std]
 
 mod actions;
+mod apply_run;
 mod browser;
 mod browser_action;
 pub mod capi;
@@ -13,17 +14,20 @@ pub mod info;
 mod info_page;
 mod module_list;
 mod panel;
+mod selection;
 mod sort;
 mod status;
 mod text_page;
 mod text_slot;
 
+pub use apply_run::{ApplyRun, ApplyStep, Busy, Jobs, Plan, BUSY_PASSES, PATH_LEN};
 pub use browser::Browser;
 pub use browser_action::BrowserAction;
 pub use category::{Category, CategorySet, FilterLabel};
-pub use entry::{ModuleEntry, Pending};
+pub use entry::{Mismatch, ModuleEntry, Pending};
 pub use info::{Fit, InfoFacts};
 pub use module_list::{ModuleList, MAX_ENTRIES};
+pub use selection::{Leave, Selection};
 pub use sort::SortKey;
 pub use status::Status;
 pub use text_page::{TextPage, TextStep};

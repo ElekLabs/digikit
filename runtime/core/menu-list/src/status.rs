@@ -1,10 +1,15 @@
 //! The status words of a module: what the tall block shows at its top left and the INFO page shows on its STATUS row. One table, one decision ([`ModuleEntry::status`]).
 
-use crate::{ModuleEntry, Pending};
+use crate::{Busy, Mismatch, ModuleEntry, Pending};
 
 /// What the user must see first about a module, in this order of priority.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
+    Waiting,
+    Loading,
+    Unloading,
+    NotLoaded,
+    UnloadsAtRestart,
     TooBig,
     WillLoad,
     WillUnload,
@@ -12,9 +17,32 @@ pub enum Status {
 }
 
 /// The words, in the order of the variants, each ended by a NUL so that C reads the same text without a copy ([`Status::word`] leaves the NUL off).
-const WORDS: [&str; 4] = ["TOO BIG\0", "WILL LOAD\0", "WILL UNLOAD\0", "LOADED\0"];
+const WORDS: [&str; 9] = [
+    "WAITING\0",
+    "LOADING\0",
+    "UNLOADING\0",
+    "NOT LOADED\0",
+    "UNLOADS AT RESTART\0",
+    "TOO BIG\0",
+    "WILL LOAD\0",
+    "WILL UNLOAD\0",
+    "LOADED\0",
+];
 
 impl Status {
+    /// Every status, in the order of the variants (the stories draw each).
+    pub const ALL: [Status; 9] = [
+        Status::Waiting,
+        Status::Loading,
+        Status::Unloading,
+        Status::NotLoaded,
+        Status::UnloadsAtRestart,
+        Status::TooBig,
+        Status::WillLoad,
+        Status::WillUnload,
+        Status::Loaded,
+    ];
+
     /// The word as a Rust string.
     pub fn word(self) -> &'static str {
         let w = WORDS[self as usize];
@@ -30,7 +58,18 @@ impl Status {
 impl ModuleEntry<'_> {
     /// The status of the module, or none for one that is not loaded and has nothing pending (as an unticked row has no mark).
     pub fn status(&self) -> Option<Status> {
-        if self.too_big {
+        // compares, not a `match`: a match over the variants compiles to a jump table in the code section, which the ColdFire image check refuses
+        if self.busy == Some(Busy::Waiting) {
+            Some(Status::Waiting)
+        } else if self.busy == Some(Busy::Loading) {
+            Some(Status::Loading)
+        } else if self.busy == Some(Busy::Unloading) {
+            Some(Status::Unloading)
+        } else if self.mismatch == Mismatch::NotLoaded {
+            Some(Status::NotLoaded)
+        } else if self.mismatch == Mismatch::UnloadsAtRestart {
+            Some(Status::UnloadsAtRestart)
+        } else if self.too_big {
             Some(Status::TooBig)
         } else if self.pending == Pending::Load {
             Some(Status::WillLoad)
@@ -45,7 +84,10 @@ impl ModuleEntry<'_> {
 
     /// Whether the module's check is on: loaded and not unticked, or ticked for a load.
     pub fn ticked(&self) -> bool {
-        self.pending == Pending::Load || (self.loaded && self.pending != Pending::Unload)
+        self.pending == Pending::Load
+            || (self.loaded
+                && self.pending != Pending::Unload
+                && self.mismatch != Mismatch::UnloadsAtRestart)
     }
 }
 
