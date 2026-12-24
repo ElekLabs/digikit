@@ -835,10 +835,10 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 *Proof:* host tests that record today's behaviour first, then one device run that saves, loads and switches a project. Saved files stay the same byte for byte.
 
-**PR 3h, `samples` and `sequencer` by concept**
+**PR 3h, `samples` and `sequencer` by concept.** *Status: `sequencer` is built ([design](../design/sequencer-structure.md)); `samples` is open and gets its own design.*
 
 1. `samples`: streaming, the pool table and peak windows each get an owner. One request type replaces the lists of up to 13 arguments.
-2. `sequencer`: skipping trigs and shaping trigs are two owners. It returns a named refusal when a device has no pass counter.
+2. `sequencer`: skipping trigs and shaping trigs are two owners. A port with no pass counter is refused by the build (#1494), so no refusal at run time is needed.
 3. The unused core methods go (4.9).
 
 *Proof:* host tests, one device run.
