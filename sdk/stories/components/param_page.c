@@ -70,18 +70,15 @@ static void param_page_overfull(const dk_canvas *c)
 
 static const dk_story param_page_stories[] = {
     {"param-page-showcase", param_page_showcase, 0,
-     "the stock parameter page: 4 columns by 2 rows of eight parameters, one selected",
-     DK_STORY_PAGE},
+     "a parameter page: eight parameters in 4 columns and 2 rows, one selected", DK_STORY_PAGE},
     {"param-page-partial", param_page_partial, 0,
-     "three parameters: the five cells with none draw the empty placeholder", DK_STORY_PAGE},
+     "three parameters: the other five places show a dotted outline", DK_STORY_PAGE},
     {"param-page-unavailable", param_page_unavailable, 0,
-     "an unavailable cell (the padlock in place of the knob) and an empty cell among parameters",
-     DK_STORY_PAGE},
+     "a cell that is not available (a padlock) and an empty cell", DK_STORY_PAGE},
     {"param-page-one-row", param_page_one_row, 0,
-     "another grid through the style: one row of four cells, the fourth a placeholder",
-     DK_STORY_PAGE},
+     "a changed grid: one row of four cells, the fourth empty", DK_STORY_PAGE},
     {"param-page-overfull", param_page_overfull, 0,
-     "eight cells given to a grid of three: the cells past the grid are not drawn", DK_STORY_PAGE},
+     "eight cells for a grid of three: the other cells are not drawn", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_param_page(unsigned *count)

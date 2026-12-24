@@ -1,34 +1,41 @@
-/* <dk/ui/components/selection_row.h>: one row of a list. It fills the width of the box it is given and `style->height` rows from its top: an optional 9x9 `icon`
-   (NULL: none) and `text` in the small font, the selected row inverted as a whole (the stock selection bar). Text is not shortened: it runs to the box's right edge and is cut there.
-   The box is a row of `dk_layout_list_rows` (<dk/ui/layout/list_rows.h>); one component, two styles, both stock: the settings list (the default, a NULL style) and the compact popup list. A NULL `icon`, or a canvas without `glyph`, draws a text-only row. */
+/**
+ * @file dk/ui/components/selection_row.h
+ * A selection row is one row of a list, with an optional icon. The selected row is inverted.
+ *
+ * Use it to draw your own list: cut the list box into rows with `dk_layout_list_rows`, then draw each row. There are two styles: the settings list (the default) and the one-line popup list.
+ *
+ * Limits: the row does not shorten text. The right edge of the box cuts it.
+ */
 #ifndef DK_UI_COMPONENTS_SELECTION_ROW_H
 #define DK_UI_COMPONENTS_SELECTION_ROW_H
+/* For maintainers: the stock measurements are in <dk/ui/metrics/list.h> (finding 203 sections 3 and 4). `dk_column_row_draw` and `dk_side_panel_draw` take this style into the system package, so `size` stays first. */
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/list.h>
 
-/** The size of the first version of `dk_selection_row_style`: the least `size` a style may have. Never changes. */
+/** The smallest `size` that a `dk_selection_row_style` can have. It never changes. */
 enum { DK_SELECTION_ROW_STYLE_SIZE_V1 = 40 };
 
-/** The measurements of a selection row, with the two stock styles as functions below. Plain data: copy the stock value, change a field, pass it. It crosses into the system package (`dk_column_row_draw`, `dk_side_panel_draw`), so `size` comes first (the growth rule is on `dk_param_row_style`). */
+/** The measurements of a selection row. Get the stock values with `dk_selection_row_style_stock` or `dk_selection_row_style_stock_compact`, and change the fields that you need. */
 typedef struct dk_selection_row_style {
-    uint32_t size; /**< bytes of this struct, written by the stock constructors */
+    uint32_t
+        size; /**< the size of this struct in bytes; the two stock functions set it; do not change it */
     int32_t
-        pitch; /**< rows from one row of a list to the next; the layout cuts the boxes (`dk_layout_list_rows`) */
-    int32_t height;      /**< rows of the row and of its highlight */
-    int32_t text_x;      /**< the text's left column in a row without an icon */
-    int32_t text_x_icon; /**< the text's left column in a row with an icon */
-    int32_t text_y;      /**< the text's top row */
-    int32_t icon_x;      /**< the icon's left column */
-    int32_t icon_y;      /**< the icon's top row */
+        pitch; /**< the rows from one row of the list to the next; give it to `dk_layout_list_rows` */
+    int32_t height;      /**< the rows of one row and of its highlight */
+    int32_t text_x;      /**< the left column of the text in a row without an icon */
+    int32_t text_x_icon; /**< the left column of the text in a row with an icon */
+    int32_t text_y;      /**< the top row of the text */
+    int32_t icon_x;      /**< the left column of the icon */
+    int32_t icon_y;      /**< the top row of the icon */
+    int32_t round;       /**< not 0: the four corner pixels of the highlight stay dark */
     int32_t
-        round; /**< nonzero: the four corner pixels of the highlight stay dark (the stock settings list's bar) */
-    int32_t
-        value_x; /**< the left column of the value text of `dk_selection_row_draw_value`; 0 for a list without a value column */
+        value_x; /**< the left column of the value text of `dk_selection_row_draw_value`; 0 for a list without values */
 } dk_selection_row_style;
 
 /**
- * The stock settings list style, the default (a NULL style): pitch 13, an 11 row bar with the four corner pixels skipped, the capitals 3 rows below the bar's top, the label at the bar's left and the value column at 61 (finding 203 section 4 [V], <dk/ui/metrics/list.h>). A 9x9 icon sits at 1, 1 with the text after it (digikit's own place; the stock settings list has none).
- * @return the measurements
+ * Returns the style of the stock settings list: rows 13 pixels apart, a highlight of 11 rows with dark corners, and a value column at column 61. A NULL style means this one.
+ * The stock list has no icons; digikit puts an icon at column 1, row 1.
+ * @return the style
  */
 static inline dk_selection_row_style dk_selection_row_style_stock(void)
 {
@@ -46,8 +53,8 @@ static inline dk_selection_row_style dk_selection_row_style_stock(void)
 }
 
 /**
- * The stock compact popup list style: pitch 8, a 7 row bar, plain (not rounded), the text at the bar's left, no value column (finding 203 section 3 [V], <dk/ui/metrics/list.h>). The icon keeps digikit's place.
- * @return the measurements
+ * Returns the style of the stock popup list: rows 8 pixels apart, a highlight of 7 rows, and no value column.
+ * @return the style
  */
 static inline dk_selection_row_style dk_selection_row_style_stock_compact(void)
 {
@@ -62,13 +69,13 @@ static inline dk_selection_row_style dk_selection_row_style_stock_compact(void)
 }
 
 /**
- * Draws one row of a list in `c`, which is its box, with a value column.
- * @param c the box; NULL or a canvas without the calls draws nothing
- * @param icon a 9x9 glyph of the module's set, or NULL for none
- * @param text the row's text (the label); NULL for none
- * @param value the text of the value column at `style->value_x` (drawn only when that is not 0); NULL for none
- * @param selected nonzero for the highlighted row
- * @param style the measurements; NULL for the stock (settings list) style
+ * Draws one row in the box `c`, with a label and a value.
+ * @param c the box of the row; the call draws nothing when `c` is NULL, is empty or has no `fill_rect`, `invert_rect` or `text` call
+ * @param icon a 9x9 glyph, or NULL for none
+ * @param text the label; NULL for none
+ * @param value the value text, at `style->value_x`; it covers a label that runs into it. NULL for none. Not drawn when `value_x` is 0
+ * @param selected not 0 for the selected row
+ * @param style the measurements; NULL for the settings list style
  */
 static inline void dk_selection_row_draw_value(const dk_canvas *c, const dk_glyph *icon,
                                                const char *text, const char *value, int selected,
@@ -109,12 +116,12 @@ static inline void dk_selection_row_draw_value(const dk_canvas *c, const dk_glyp
 }
 
 /**
- * Draws one row of a list in `c`, which is its box, without a value column.
- * @param c the box; NULL or a canvas without the calls draws nothing
- * @param icon a 9x9 glyph of the module's set, or NULL for none
- * @param text the row's text; NULL for none
- * @param selected nonzero for the highlighted row
- * @param style the measurements; NULL for the stock (settings list) style
+ * Draws one row in the box `c`, with a label only.
+ * @param c the box of the row; the call draws nothing when `c` is NULL, is empty or has no `fill_rect`, `invert_rect` or `text` call
+ * @param icon a 9x9 glyph, or NULL for none
+ * @param text the text of the row; NULL for none
+ * @param selected not 0 for the selected row
+ * @param style the measurements; NULL for the settings list style
  */
 static inline void dk_selection_row_draw(const dk_canvas *c, const dk_glyph *icon, const char *text,
                                          int selected, const dk_selection_row_style *style)

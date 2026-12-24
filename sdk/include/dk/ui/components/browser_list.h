@@ -1,9 +1,12 @@
-/* <dk/ui/components/browser_list.h>: The browser list shows the item at the cursor in a large block, like the stock preset browser.
-
-   Use it to let the user select one item from a long list. You give the box, usually the screen below the title bar, and the items: an array, or a function that builds one item at a time.
-   The block does not move. The items before and after the cursor show in one-line rows above and below it. Near the start or the end of the list, rows stay empty.
-
-   Limits: the list shows at most 16 rows above the block and 16 rows below it. It does not read keys: set `cursor` yourself, or use a focus (`dk_focus_add_list`). It does not draw the title bar. */
+/**
+ * @file dk/ui/components/browser_list.h
+ * The browser list shows the item at the cursor in a large block, like the stock preset browser.
+ *
+ * Use it to let the user select one item from a long list. You give the box, usually the screen below the title bar, and the items: an array, or a function that builds one item at a time.
+ * The block does not move. The items before and after the cursor show in one-line rows above and below it. Near the start or the end of the list, rows stay empty.
+ *
+ * Limits: the list shows at most 16 rows above the block and 16 rows below it. It does not read keys: set `cursor` yourself, or use a focus (`dk_focus_add_list`). It does not draw the title bar.
+ */
 #ifndef DK_UI_COMPONENTS_BROWSER_LIST_H
 #define DK_UI_COMPONENTS_BROWSER_LIST_H
 /* For maintainers: the layout is the stock preset browser's (finding 210). The draw is runtime/apps/ui-components/src/browser_list.c, in the system package; the host stories and tests compile it too.
@@ -186,7 +189,7 @@ static inline dk_browser_list_style dk_browser_list_style_checks(void)
     return s;
 }
 
-enum { DK_BROWSER_ROWS_MAX = 16 /* the most one-line rows on each side of the block */ };
+enum { DK_BROWSER_ROWS_MAX = 16 /**< the most one-line rows on each side of the block */ };
 
 /**
  * Moves the scrolling name in the block by the time since the last call. It has an effect only with a style whose block scrolls, such as `dk_browser_list_style_checks`.
