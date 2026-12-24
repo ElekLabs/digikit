@@ -22,18 +22,24 @@
 #define DK_WIRE_NO_TABLES
 #endif
 
+/** Reads protobuf fields from a byte buffer. */
 typedef struct {
-    const uint8_t *p;
-    const uint8_t *end;
-    int32_t err;
+    const uint8_t *p;   /**< the next byte */
+    const uint8_t *end; /**< one past the last byte */
+    int32_t err;        /**< 1 after a failed read */
 } dk_wire_reader;
 
+/** Writes protobuf fields into a byte buffer. */
 typedef struct {
-    uint8_t *p;
-    uint8_t *end;
-    int32_t err;
+    uint8_t *p;   /**< the next byte */
+    uint8_t *end; /**< one past the last byte */
+    int32_t err;  /**< 1 after a write that did not fit */
 } dk_wire_writer;
 
+/** Sets a reader to the start of a buffer.
+    @param r the reader
+    @param p the bytes; they must stay valid while the reader is used
+    @param n the number of bytes */
 void dk_wire_reader_init(dk_wire_reader *r, const uint8_t *p, uint32_t n);
 /* One varint of up to 10 bytes, truncated to 32 bits (a negative int32 arrives as 10 bytes). */
 uint32_t dk_wire_get_varint(dk_wire_reader *r);
@@ -43,16 +49,34 @@ uint32_t dk_wire_get_key(dk_wire_reader *r, uint32_t *wire_type);
 const uint8_t *dk_wire_get_len(dk_wire_reader *r, uint32_t *n);
 /* Skips a field of WIRE_TYPE (groups are refused). */
 void dk_wire_skip(dk_wire_reader *r, uint32_t wire_type);
+/** Sets a writer to the start of a buffer.
+    @param w the writer
+    @param p the buffer
+    @param cap the number of bytes in the buffer */
 void dk_wire_writer_init(dk_wire_writer *w, uint8_t *p, uint32_t cap);
+/** Writes a number as a varint. Sets `err` when it does not fit.
+    @param w the writer
+    @param v the number */
 void dk_wire_put_varint(dk_wire_writer *w, uint32_t v);
 /* A negative int32 takes 10 bytes (sign-extended to 64 bits), as protobuf writes it. */
 void dk_wire_put_int32(dk_wire_writer *w, int32_t s);
-/* Bytes of a varint / of an int32 (10 when negative). */
+/** Returns the number of bytes of a number as a varint.
+    @param v the number */
 uint32_t dk_wire_size_varint(uint32_t v);
+/** Returns the number of bytes that `dk_wire_put_int32` writes: 10 for a negative number.
+    @param v the number */
 uint32_t dk_wire_size_int32(int32_t v);
+/** Writes the key of a field. Sets `err` when it does not fit.
+    @param w the writer
+    @param field the field number
+    @param wire_type a DK_WIRE_* value */
 void dk_wire_put_key(dk_wire_writer *w, uint32_t field, uint32_t wire_type);
 /* Byte copy without a libc call (the compiler may not turn it into one). */
 void dk_wire_copy(void *to, const void *from, uint32_t n);
+/** Writes bytes as they are. Sets `err` and writes nothing when they do not fit.
+    @param w the writer
+    @param p the bytes
+    @param n the number of bytes */
 void dk_wire_put_bytes(dk_wire_writer *w, const void *p, uint32_t n);
 /* Sets n bytes to zero without a libc call. */
 void dk_wire_zero(void *to, uint32_t n);

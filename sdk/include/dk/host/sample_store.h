@@ -59,6 +59,7 @@ typedef struct dk_voice_pool {
     uint32_t entries;      /* at most the `entries` of the host's table */
 } dk_voice_pool;
 
+/** The sample store table of a platform host, version 1. The rules of each call are at the top of this file. */
 typedef struct dk_sample_store_v1 {
     uint32_t magic;        /* DK_SS_MAGIC */
     uint16_t major, minor; /* DK_SS_MAJOR, DK_SS_MINOR */
@@ -68,11 +69,15 @@ typedef struct dk_sample_store_v1 {
     uint32_t heap_bytes;   /* PCM heap shared by all voice types */
     uint32_t chunk_frames; /* most frames of one write call */
     void *ctx;             /* the first argument of every call */
+    /** Claims heap space for a sample and writes its token. */
     int32_t (*reserve)(void *ctx, uint32_t owner, uint32_t index, uint32_t frames, uint32_t rate,
                        uint32_t channels, uint32_t *token_out);
+    /** Copies the next frames of PCM into the reserved space. */
     int32_t (*write)(void *ctx, uint32_t owner, uint32_t index, uint32_t token,
                      uint32_t frame_offset, const int16_t *pcm, uint32_t frames);
+    /** Makes a complete sample visible to the voices. */
     int32_t (*publish)(void *ctx, uint32_t owner, uint32_t index, uint32_t token);
+    /** Empties an entry and gives its space back. */
     int32_t (*clear)(void *ctx, uint32_t owner, uint32_t index);
     int32_t (*free)(void *ctx,
                     uint32_t *frames_out); /* minor 1: the largest free run, in mono frames */

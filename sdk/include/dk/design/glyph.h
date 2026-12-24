@@ -10,12 +10,14 @@
 #define DK_DESIGN_GLYPH_H
 #include <stdint.h>
 
+/** How the frames of a glyph are chosen. */
 typedef enum dk_glyph_kind {
     DK_GLYPH_KIND_STATIC = 0, /* one frame */
     DK_GLYPH_KIND_VALUE = 1,  /* frames sampled over a range, picked through value_map */
     DK_GLYPH_KIND_STATES = 2  /* one frame per named state */
 } dk_glyph_kind;
 
+/** The range that the value of a value glyph covers. */
 typedef enum dk_glyph_range {
     DK_GLYPH_RANGE_NONE = 0,     /* not a value glyph */
     DK_GLYPH_RANGE_UNIPOLAR = 1, /* v in [0, 1] */
@@ -23,16 +25,16 @@ typedef enum dk_glyph_range {
 } dk_glyph_range;
 
 typedef struct dk_glyph dk_glyph; /* also declared by <dk/shared/imports.h> */
+/** One digikit glyph: its size, its frames and how a value picks a frame. `patchkit` generates it. */
 struct dk_glyph {
-    uint8_t w;     /* columns */
-    uint8_t h;     /* rows, 1 to 32 */
-    uint8_t kind;  /* dk_glyph_kind */
-    uint8_t range; /* dk_glyph_range */
-    uint16_t frame_count;
-    uint16_t value_count; /* value glyph: entries of value_map, else 0 */
-    uint16_t state_count; /* states glyph: entries of state_names, else 0 */
-    uint16_t
-        reserved; /* 0; keeps the pointers at offsets 12, 16 and 20 whatever the alignment of the compiler (the service reads the struct by offset) */
+    uint8_t w;              /* columns */
+    uint8_t h;              /* rows, 1 to 32 */
+    uint8_t kind;           /* dk_glyph_kind */
+    uint8_t range;          /* dk_glyph_range */
+    uint16_t frame_count;   /* the number of frames */
+    uint16_t value_count;   /* value glyph: entries of value_map, else 0 */
+    uint16_t state_count;   /* states glyph: entries of state_names, else 0 */
+    uint16_t reserved;      /* padding, 0 */
     const uint32_t *frames; /* frame_count * w columns */
     /* value glyph: value_map[i] is the frame for sample i of the range (equal neighbouring frames are stored once); else NULL */
     const uint16_t *value_map;

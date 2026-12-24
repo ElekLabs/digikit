@@ -42,8 +42,10 @@
 #define DK_CHOOSER_E_PATH                                                                          \
     DK_E_SEL_PATH /* the browser's path does not fit 255 bytes: fill is not called, the flow fails with this code */
 
+/** The side panel of one slot. The `panel` callback adds its rows with `dk_chooser_panel_add`. */
 typedef struct dk_chooser_panel dk_chooser_panel;
 
+/** The description of a chooser: its slots, its file browser and its callbacks. Keep it in static memory. */
 typedef struct dk_chooser_desc {
     const char *title; /* list title */
     int32_t count;     /* slots 0 .. count-1 */

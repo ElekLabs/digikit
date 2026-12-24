@@ -17,15 +17,18 @@
    Canvas coordinates are local to its clipped content rectangle. Functions are valid only during draw.
    Callbacks run in the UI task. Do not retain the canvas, the state or the event, or call canvas functions outside draw. */
 typedef struct dk_page_state dk_page_state; /* also declared by <dk/shared/imports.h> */
+/** The data of a canvas page at one draw or input callback. It is read-only. */
 struct dk_page_state {
-    uint32_t version, size, track;
+    uint32_t version;  /**< the version of this struct */
+    uint32_t size;     /**< the number of bytes that the service filled */
+    uint32_t track;    /**< the track of the page */
     int32_t params[8]; /* current native PARAM values, indexed by encoder position */
     /* Snapshot of this machine's declared parameters, in declaration order.
        word_count is 0..8; registration rejects a larger snapshot. Independent
        of encoder bindings; read-only and valid for this draw only. */
-    uint32_t word_count;
-    int32_t word_values[8];
-    int32_t level; /* read-only native track level; independent of A-H bindings */
+    uint32_t word_count;    /**< the number of values in `word_values` */
+    int32_t word_values[8]; /**< the values of the declared parameters, in their order */
+    int32_t level;          /* read-only native track level; independent of A-H bindings */
     /* Per declared word: eighths of a semitone for each unit of the value of a DK_ROLE_TUNE word (the pitch reads
        (value / 256 - 64) * step eighths, whatever the device stores); 0 for any other word. Appended: a service older
        than machines 0.12.1 sends a smaller state (size < sizeof). */

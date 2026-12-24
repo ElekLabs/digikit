@@ -13,6 +13,7 @@
 #define DK_VOICE_NO_DEFAULT (-1) /* the parameter reads its knob word from the start */
 #define DK_VOICE_DEFAULT_MAX 255 /* a default << 8 is a knob halfword */
 
+/** The parameter defaults of a voice. The voice exports it. */
 typedef struct dk_voice_defaults {
     int32_t value
         [8]; /* DK_MAX_PARAMS: parameter n's default, 0 .. DK_VOICE_DEFAULT_MAX, or DK_VOICE_NO_DEFAULT; the entries past n_params are DK_VOICE_NO_DEFAULT */

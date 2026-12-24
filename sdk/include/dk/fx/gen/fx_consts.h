@@ -18,6 +18,7 @@
 /* 'DKFX', the first word of dk_fx_desc. */
 #define DK_FX_MAGIC 0x444b4658u
 
+/* What the `process` call of an effect returns. */
 typedef enum {
     /* Returned by process: out written; a negative number is a fault: the block plays dry. */
     DK_FX_OK = 0,

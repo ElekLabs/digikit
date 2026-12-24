@@ -9,3 +9,45 @@ consts = [
     { name = "DK_KNOB_BOX_W", value = 17, doc = "The columns the stock knob box lights." },
     { name = "DK_KNOB_BOX_H", value = 17, doc = "The rows the stock knob box lights, from the top of the cell." },
 ]
+
+# The numbers of `dk_focus` (<dk/ui/controls/focus.h>), the one declaration. `patchkit gen` writes both: <dk/ui/gen/focus_consts.h>, which focus.h includes, and
+# `dkrt_sdk::focus`, which dkcontrols and the C glue (runtime/core/focus) read. Codes are appended, never changed.
+[focus]
+consts = [
+    # FOCUS_WORDS: a `const` assert beside the Rust `Focus` (packages/dkcontrols/src/focus.rs) compares it with the real size on a 32-bit target; the `check-wasm` task of dkcontrols builds that target.
+    { name = "DK_FOCUS_WORDS", value = 133, host_override = true, doc = "The 32-bit words of the state that `dk_focus` holds: four components and one text field. A build for the host computer can define a larger number before this header." },
+    { name = "DK_FOCUS_VERSION", value = 1, doc = "The version of the `dk_focus` struct that this header describes." },
+    { name = "DK_FOCUS_PAGE_KEYS", value = 6, doc = "The number of parameter page keys." },
+    { name = "DK_FOCUS_NONE", value = -1, doc = "The value for no component and no cell. `dk_focus_add_cells`, `dk_focus_add_list` and `dk_focus_peeked_cell` return it when the runtime refuses the call. `dk_focus_peeked_cell` also returns it when no cell shows its value. Other calls use other values (<dk/ui/controls/focus.h>)." },
+    { name = "DK_FOCUS_KEY_NEXT_PAGE", value = 1, doc = "`arg0` of DK_FOCUS_CELLS_PAGE_KEY: show the next page." },
+    { name = "DK_FOCUS_KEY_PEEK_START", value = 2, doc = "`arg0` of DK_FOCUS_CELLS_PAGE_KEY: the user holds the page key and a peek starts." },
+    { name = "DK_FOCUS_KEY_PEEK_END", value = 3, doc = "`arg0` of DK_FOCUS_CELLS_PAGE_KEY: the user released the page key and the peek ends." },
+    { name = "DK_FEEL_STEPPED", value = 0x103, doc = "The stock stepped feel over a plain integer. Use it for an on/off cell, a choice or a small number. The other feels are the `DK_ROW_*` roles of <dk/page/gen/page_consts.h>, whose values are module words (the knob unit times 256). It behaves like the stock on/off parameters. A step takes 6 encoder counts. While the user pushes the knob, 6 counts give 4 units. A knob at rest ignores its first counts. After a step, the knob can ignore up to 16 counts. Since runtime 0.20.10." },
+]
+# `dk_component_kind`
+kinds = [
+    { name = "DK_COMPONENT_CELLS", value = 1, doc = "A parameter page of cells." },
+    { name = "DK_COMPONENT_LIST", value = 2, doc = "A list of rows with a cursor." },
+    { name = "DK_COMPONENT_PANEL", value = 3, doc = "A side panel: rows beside a list, for example a file menu." },
+    { name = "DK_COMPONENT_SCROLL", value = 4, doc = "A read-only page that is taller than the screen." },
+]
+# `dk_focus_action`: one code for each variant of the action enums of the dkcontrols crate. `Unhandled` has no code: `dk_route.handled` is 0.
+actions = [
+    { name = "DK_FOCUS_NO_ACTION", value = 0, doc = "No action." },
+    { name = "DK_FOCUS_CELLS_CHANGED", value = 1, doc = "Cells: a knob changed a value. `arg0` is the cell and `arg1` is the new value. The module writes the value, or keeps the old one." },
+    { name = "DK_FOCUS_CELLS_PAGE_CHANGED", value = 2, doc = "Cells: the page of cells changed." },
+    { name = "DK_FOCUS_CELLS_PAGE_KEY", value = 3, doc = "Cells: the parameter page key of this page. `arg0` is DK_FOCUS_KEY_NEXT_PAGE, DK_FOCUS_KEY_PEEK_START or DK_FOCUS_KEY_PEEK_END." },
+    { name = "DK_FOCUS_CELLS_CONSUMED", value = 4, doc = "Cells: the component took the event and nothing changed." },
+    { name = "DK_FOCUS_LIST_MOVED", value = 5, doc = "List: the cursor moved to another row. Draw to show it." },
+    { name = "DK_FOCUS_LIST_PICKED", value = 6, doc = "List: YES or the level push on a row. `arg0` is the row." },
+    { name = "DK_FOCUS_LIST_BACK", value = 7, doc = "List: a tap of NO. The module closes the view." },
+    { name = "DK_FOCUS_LIST_CONSUMED", value = 8, doc = "List: the list took the key and nothing changed, for example at the end of the list." },
+    { name = "DK_FOCUS_LIST_ADJUSTED", value = 9, doc = "List: the first press of LEFT or RIGHT on a row. `arg0` is below 0 for LEFT and above 0 for RIGHT. Open a panel on the row." },
+    { name = "DK_FOCUS_PANEL_MOVED", value = 10, doc = "Panel: the cursor moved to another row. Draw to show it." },
+    { name = "DK_FOCUS_PANEL_PICKED", value = 11, doc = "Panel: YES or the level push on a row. `arg0` is the row." },
+    { name = "DK_FOCUS_PANEL_LEAVE", value = 12, doc = "Panel: NO, or the arrow key that points to the list. Give the focus back to the list." },
+    { name = "DK_FOCUS_PANEL_CONSUMED", value = 13, doc = "Panel: the panel took the key and nothing changed." },
+    { name = "DK_FOCUS_SCROLL_MOVED", value = 14, doc = "Scroll page: the page moved. Draw to show it." },
+    { name = "DK_FOCUS_SCROLL_BACK", value = 15, doc = "Scroll page: a tap of NO. Close the page and give the focus back." },
+    { name = "DK_FOCUS_SCROLL_CONSUMED", value = 16, doc = "Scroll page: the page took the key and nothing changed." },
+]

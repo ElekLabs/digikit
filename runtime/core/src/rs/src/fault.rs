@@ -44,7 +44,9 @@ const W_PHASE: usize = 8; // what the module code was doing: `dlog::PHASE_*` (in
 const W_MODULE: usize = 9; // index of the module whose code holds the PC, u32::MAX: none
 const W_FRAME0: usize = 10; // the first frame word as the CPU pushed it
 const W_FAULTS: usize = 11; // exceptions seen since the handler was installed (a fault inside the handler)
-const W_NAME: usize = 12; // 4 words: 16 bytes of the module's name
+const W_NAME: usize = 12; // 4 words: the first NAME_WORDS * 4 bytes of the module's name
+/// The words of a name in the record.
+const NAME_WORDS: usize = dkrt_sdk::fault::NAME_BYTES / 4;
 const W_REGS: usize = 16; // d0-d7, a0-a7
 const W_STACK: usize = 32; // 32 words from the interrupted stack pointer
 const STACK_WORDS: usize = 32;
@@ -60,8 +62,8 @@ const W_HSTEP: usize = W_HKIND + 4; // the module step (DK_STEP), 0: none
 const W_HLAST: usize = W_HKIND + 5; // the site's raw last word
 const W_HRT: usize = W_HKIND + 6; // runtime version
 const W_HDIAG: usize = W_HKIND + 7; // the DSP diagnostic words (DIAG_WORDS)
-const W_HNAME: usize = W_HDIAG + dkrt_sdk::fault::DIAG_WORDS; // 4 words: the module's name after its last `/` (16 bytes), what ABOUT shows
-const W_CRC: usize = W_HNAME + 4;
+const W_HNAME: usize = W_HDIAG + dkrt_sdk::fault::DIAG_WORDS; // NAME_WORDS words: the module's name after its last `/`, what ABOUT shows the start of
+const W_CRC: usize = W_HNAME + NAME_WORDS;
 const REC_WORDS: usize = W_CRC + 1;
 
 /// The record area of a host test: the keep area of the device is device RAM.
@@ -215,7 +217,7 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
     write_volatile(r.add(W_PHASE), u32::from(dlog::current_phase()));
     write_volatile(r.add(W_MODULE), u32::MAX);
     i = 0;
-    while i < 4 {
+    while i < NAME_WORDS {
         write_volatile(r.add(W_NAME + i), 0);
         write_volatile(r.add(W_HNAME + i), 0);
         i += 1;
@@ -226,7 +228,7 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
         if let Some(md) = loaded.filter(|md| pc >= md.base && pc < md.base.wrapping_add(md.size)) {
             write_volatile(r.add(W_MODULE), m as u32);
             i = 0;
-            while i < 4 {
+            while i < NAME_WORDS {
                 write_volatile(
                     r.add(W_NAME + i),
                     dlog::word_of(md.name.as_ptr(), 4 * i, 32),
@@ -270,7 +272,7 @@ unsafe fn copy_stack(r: *mut u32, a7: u32) {
     }
 }
 
-/// Write the short name of a module (the part of its name after the last `/`, up to 16 bytes, NUL padded) into `W_HNAME`.
+/// Write the short name of a module (the part of its name after the last `/`, up to `NAME_BYTES`, NUL padded) into `W_HNAME`.
 unsafe fn write_short_name(r: *mut u32, name: &[u8; 32]) {
     let mut start = 0;
     let mut i = 0;
@@ -281,12 +283,12 @@ unsafe fn write_short_name(r: *mut u32, name: &[u8; 32]) {
         i += 1;
     }
     let mut k = 0;
-    while k < 4 {
+    while k < NAME_WORDS {
         let mut b = [0u8; 4];
         let mut j = 0;
         while j < 4 {
             let at = start + 4 * k + j;
-            if at < 32 && 4 * k + j < 16 && name[at] != 0 {
+            if at < 32 && 4 * k + j < dkrt_sdk::fault::NAME_BYTES && name[at] != 0 {
                 // the name ends at its NUL: later bytes are 0
                 b[j] = name[at];
             }
@@ -336,7 +338,7 @@ unsafe fn begin(kind: u32) {
 }
 
 /// The name a panic record carries (what ABOUT shows after `IN`).
-const PANIC_NAME: [u8; 16] = *b"runtime\0\0\0\0\0\0\0\0\0";
+const PANIC_NAME: [u8; dkrt_sdk::fault::NAME_BYTES] = *b"runtime\0\0\0\0\0\0\0\0\0";
 
 /// A panic of the runtime's Rust code: `panic_handler` calls this. The toolchain strips the file and line of a panic, so nothing of `PanicInfo` is used;
 /// the record holds the stack (the return addresses lead to the panicking code). The settings store is not touched: the panic may be inside it. Never returns.
@@ -362,7 +364,7 @@ fn panic_at(vec: u32, pc: u32) -> ! {
         write_volatile(r.add(W_A7), a7);
         copy_stack(r, a7);
         let mut k = 0;
-        while k < 4 {
+        while k < NAME_WORDS {
             let n = &PANIC_NAME[4 * k..4 * k + 4];
             let w = u32::from_be_bytes([n[0], n[1], n[2], n[3]]);
             write_volatile(r.add(W_NAME + k), w);
@@ -390,7 +392,7 @@ pub unsafe fn write_hang(h: &Hang) -> ! {
         if let Some(md) = ModuleEntries::named(h.module) {
             write_volatile(r.add(W_MODULE), h.module as u32);
             i = 0;
-            while i < 4 {
+            while i < NAME_WORDS {
                 write_volatile(
                     r.add(W_NAME + i),
                     dlog::word_of(md.name.as_ptr(), 4 * i, 32),
@@ -477,7 +479,7 @@ pub unsafe fn at_boot() -> bool {
     f.runtime = v[W_HRT];
     f.at = v[W_PC];
     let mut k = 0;
-    while k < 4 {
+    while k < NAME_WORDS {
         f.name[4 * k..4 * k + 4].copy_from_slice(&v[W_HNAME + k].to_be_bytes());
         k += 1;
     }

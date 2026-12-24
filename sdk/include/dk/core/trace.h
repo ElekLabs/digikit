@@ -19,9 +19,13 @@
 #define DK_TRACE_H
 #include <dk/core/log.h>
 
-/* The runtime's side of DK_SPAN. */
+/* The names that the DK_SPAN macros use. Nothing defines them yet, so code that uses the macros does not link. */
 extern volatile uint32_t dk_span_sink;
+/** Not defined yet. The DK_SPAN macros call it to read the cycle counter. */
 uint32_t dk_span_clock(void);
+/** Not defined yet. DK_SPAN_END calls it to send one span to the span sink.
+    @param owner the owner id of the measured code
+    @param cycles the clock difference over the span */
 void dk_span_emit(uint32_t owner, uint32_t cycles);
 
 #define DK_SPAN_BEGIN(owner)                                                                       \

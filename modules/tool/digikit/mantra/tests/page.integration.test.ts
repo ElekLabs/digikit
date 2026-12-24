@@ -19,7 +19,7 @@ test('the device page: input, writes and what it draws', () => {
     ],
     includes: [...HOST_INCLUDES, 'runtime/core/focus/host/include'],
     // a 64-bit host's `Focus` is larger than the words the generated header reserves for the 32-bit targets: give `dk_focus` room for it
-    defines: ['DK_UI_GEN_FOCUS_WORDS_H', 'DK_FOCUS_WORDS=256'],
+    defines: ['DK_FOCUS_WORDS=256'],
     warnings: ['-Wall', '-Wextra'],
   });
   expect(harness.run({ timeoutMs: 60_000 }).status).toBe(0);

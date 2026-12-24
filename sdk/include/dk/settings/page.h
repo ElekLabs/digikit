@@ -42,18 +42,22 @@ enum { DK_SETTINGS_RESTART = 1 }; /* flags: the value applies at the next restar
 #define DK_SETTINGS_KEY                                                                            \
     31 /* characters of a key, at most (the store allows 47 for module name and key together) */
 
+/** One field of a settings page. */
 typedef struct dk_settings_field {
     const char *key;   /* printable ASCII without space, "/" and ".." */
     const char *label; /* the row text, upper case */
     uint8_t kind;      /* DK_SETTINGS_BOOL, _INT or _ENUM */
     uint8_t flags;     /* DK_SETTINGS_RESTART or 0 */
-    int16_t def, min, max;
+    int16_t def;       /* the value of a new or unreadable setting */
+    int16_t min;       /* the lowest value; not used for a BOOL */
+    int16_t max;       /* the highest value, or the last option of an ENUM; not used for a BOOL */
     const char *const *labels; /* ENUM: max + 1 option texts; otherwise 0 */
 } dk_settings_field;
 
 /* A user edit was saved: `field` is the index in the table, `value` the new value (an ENUM's index). */
 typedef void dk_settings_changed_fn(void *arg, uint32_t field, int32_t value);
 
+/** The description of a settings page. */
 typedef struct dk_settings_page_desc {
     const dk_settings_field *fields; /* static: kept (the descriptor itself is copied) */
     uint32_t count;                  /* 1 .. DK_SETTINGS_FIELDS */

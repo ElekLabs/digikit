@@ -8,9 +8,19 @@
  * Gain is 0 through 256, with unity at 256. Both pointers are valid only for this call. */
 #define DK_PCM_RENDER_ABI 1u
 
+/** A mono PCM renderer. It adds `frames` samples of `pcm`, with a gain, to `output`.
+    @param pcm the source samples
+    @param output the Q31 output buffer
+    @param frames the number of samples
+    @param gain_q8 the gain, 0 to 256; 256 is unity */
 typedef void dk_pcm_render_fn(const int16_t *pcm, int32_t *output, uint32_t frames,
                               uint32_t gain_q8);
 
+/** Adds mono PCM16 samples, with a gain, to a Q31 output buffer. A sum out of range stays at the limit.
+    @param pcm the source samples
+    @param output the Q31 output buffer
+    @param frames the number of samples
+    @param gain_q8 the gain, 0 to 256; 256 is unity */
 static inline void dk_pcm_mix_mono(const int16_t *pcm, int32_t *output, uint32_t frames,
                                    uint32_t gain_q8)
 {

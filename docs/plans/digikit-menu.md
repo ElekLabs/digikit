@@ -163,7 +163,8 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | Files | `sdk/decl` (new constants entry), `sdk/include/dk/ui/controls/focus.h`, the dkcontrols `Control` codes, the name-length users (`dkheader`, menu). |
 | Design | Generators emit data; hand-written headers include generated `.inc` files. Decide the real length first (a unit test over the header table). |
 | Checks | Unit: constants generated equal the table; the check script for `focus.h` is deleted. |
-| Depends on | None; do it after step 8 (it touches `focus.h`). Status: not started. |
+| Depends on | None; do it after step 8 (it touches `focus.h`). |
+| Status | Done in lane `sdk-cleanup`. The `dk_focus` numbers are `[focus]` of `sdk/decl/ui.toml`; the check script is gone and `dkcontrols:check-wasm` pins the size. The name lengths are two limits, not one: the crash record keeps 16 bytes of the name (`NAME_BYTES`), ABOUT shows the 15 that follow `IN `. Left: `NO_PAGE_KEY` of `packages/dkstories`. |
 
 **Step 14. Stock checks.**
 
@@ -183,7 +184,8 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | Owner | This session. |
 | Files | `sdk/include/dk/**`; the rule is in `packages/sdkdocs/README.md` "Writing doc comments" (#1405). |
 | Checks | `mise run sdk:docs:check`: 223 of 1105 symbols missed docs on 2026-12-22; #1405 (in the merge queue) brings it to 180 by covering `dk/ui/**`, `canvas.h` and `sub_canvas.h`. The files PR B edits (`focus.h`, `browser_list.h`) wait for PR B. The rest follow by folder. |
-| Depends on | #1405 merged; PR B for two files. Status: in progress. |
+| Depends on | #1405 merged; PR B for two files. |
+| Status | Done in lane `sdk-cleanup`: 1293 of 1293 symbols, and `sdk:docs:check` enforces every header. |
 
 **Step 16. Jump-table flag measurement (parked).**
 
@@ -210,7 +212,7 @@ Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4
 | Text round-trips | Remove the two places that format facts as text and read them back: `health_read` (menu.c:733-750) and the DSP and CPU parts of the fit line in `info_gather` (menu.c:1058-1067). |
 | Text cap | One name for the 32 character cap of `<dk/platform/canvas.h>`; `TEXT_MAX` (`canvas_map.c:111`) and `DK_SUB_TEXT_MAX` (`sub_canvas.h:74`) repeat it. A story fails when a text is cut. |
 | Story coverage | `packages/dkstories/build.rs` passes over a story file at the root of `sdk/stories` (line 40) and asks no story of a package component without a header (lines 75-77). |
-| At runtime 0.21.0 | Remove the 0x100 to 0x102 arm of `curve_of_feel` (`packages/dkcontrols/src/feel.rs`). A const assert beside it fails the build at 0.21.0. |
+| At runtime 0.21.0 | The 0x100 to 0x102 arm of `curve_of_feel` (`packages/dkcontrols/src/feel.rs`) is removed, in lane `sdk-cleanup`: a module built with those codes is refused when it declares its cells. It merges just before the 0.21.0 version change. |
 
 **Later steps, from the chooser review (2026-12-24).**
 

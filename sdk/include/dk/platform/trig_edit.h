@@ -9,17 +9,19 @@
 
 /* What `dk_sequencer_trigs` writes: the steps that carry a trig, and which of those are muted. */
 typedef struct dk_trig_state dk_trig_state; /* also declared by <dk/shared/imports.h> */
+/** The trigs of a track, as two step masks. */
 struct dk_trig_state {
-    uint8_t trig[16];
-    uint8_t muted[16];
+    uint8_t trig[16];  /**< the steps that have a trig */
+    uint8_t muted[16]; /**< the steps whose trig is muted */
 };
 
 /* What `dk_sequencer_edit_trigs` takes: the steps to give a trig, to clear and to mute. A step in two of the masks is refused. */
 typedef struct dk_trig_edit dk_trig_edit; /* also declared by <dk/shared/imports.h> */
+/** The changes to the trigs of a track, as three step masks. */
 struct dk_trig_edit {
-    uint8_t set[16];
-    uint8_t clear[16];
-    uint8_t mute[16];
+    uint8_t set[16];   /**< the steps that get a trig; a muted trig becomes unmuted */
+    uint8_t clear[16]; /**< the steps that lose their trig */
+    uint8_t mute[16];  /**< the steps to mute; a step with no trig does not change */
 };
 
 #endif

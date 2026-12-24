@@ -578,7 +578,7 @@ Rule: every built `.dkm` stays byte-identical. What shipped:
 - `-std=c11` for ColdFire builds. The 2026-11-12 scan found no GNU extension that strict C11 rejects (`__attribute__` and `__asm__` are
   accepted). Fall back to `-std=gnu11` if the compiler disagrees.
 - Helpers into `core/`: `core/bytes.h` (big-endian put and get, replacing about 10 copies of `put32`/`get32`), `core/text.h` and
-  `src/core/text.c` (length, bounded copy, equal, unsigned and signed to text, and the `dk_text_*` functions now in `chooser/logic.c`, all
+  `src/core/text.c` (length, bounded copy, equal, unsigned and signed to text, and the `dk_text_*` functions, today imports of the system package, all
   with `uint32_t` lengths), `core/path.h` and `src/core/path.c` (`dk_path_*`). Text centring stays in `shot` until `platform/draw` offers a
   text-width query.
 - SDK sources are linked automatically: the packer builds the SDK sources a module uses and links them with `--gc-sections`. Modules stop

@@ -4,48 +4,73 @@ types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_s
 services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 
+# The doc comment of every name above and below, as <dk/shared/handles.h> shows it. `patchkit gen` refuses a name with no doc.
+[handle.docs]
+dk_module_ctx = "The context of a module. The runtime gives it to every lifecycle function. The module passes it to the `_open` calls."
+dk_workbench_query = "One method of the query table that a module registers with `dk_workbench_register_queries`. <dk/runtime/query.h> defines the struct."
+dk_settings = "The saved settings of a module. `dk_settings_open` gives it."
+dk_files = "The file listing and writing of a module. `dk_files_open` gives it."
+dk_sample_pool = "The sample pool of a module. `dk_sample_pool_open` gives it."
+dk_ui = "The screen calls of a module. `dk_ui_open` gives it."
+dk_ui_menu = "A menu or list that uses the firmware's own screens. `dk_ui_menu_new` gives it."
+dk_ui_view = "A screen that the module draws. `dk_ui_view_open` gives it."
+dk_ui_popup = "A firmware popup window. It closes after a timeout. The module can close it before that. `dk_ui_popup_open` gives it."
+dk_ui_progress = "A firmware progress window that the module closes. `dk_ui_progress_open` gives it."
+dk_input = "The key and encoder calls of a module. `dk_input_open` gives it."
+dk_usb_bulk = "The USB bulk link of a module. `dk_usb_bulk_open` gives it."
+dk_dsp_link = "The DSP link of a module. `dk_dsp_link_open` gives it."
+dk_sequencer = "The sequencer calls of a module. `dk_sequencer_open` gives it."
+dk_sdhc_large = "The large card transfers of a module. `dk_sdhc_large_open` gives it."
+dk_machine = "A machine that the module declares in `init`. `dk_machine_add` gives it."
+dk_fx = "An effect that the module declares in `init`. `dk_fx_add` gives it."
+dk_page = "A parameter page of a machine or an effect. `dk_machine_add_page` or `dk_fx_add_page` gives it."
+dk_param = "A parameter of a page. `dk_machine_page_add_param` or `dk_fx_page_add_param` gives it."
+dk_page_state = "The data of a canvas page at one callback. <dk/page/page.h> defines the struct."
+dk_canvas = "The drawing surface that a draw callback gets. <dk/platform/canvas.h> defines the struct."
+dk_glyph = "A digikit glyph: 1-bit artwork. <dk/design/glyph.h> defines the struct."
+dk_input_event = "One key event or encoder turn. <dk/platform/input_event.h> defines the struct."
+dk_trig_state = "The steps of a track that have a trig, and which of these are muted. <dk/platform/trig_edit.h> defines the struct."
+dk_trig_edit = "The steps to change in a track. <dk/platform/trig_edit.h> defines the struct."
+host_cmd_fn = "A host command handler (`dk_host_register`). It runs in the firmware's MIDI task, so it must be short and must not wait. `body` is the request body of `len` bytes, at most 160. It writes the reply body to `out`, at most 879 bytes, and returns the number of reply bytes (status ok) or a negative status, which the reply carries with no body."
+files_event_fn = "Tells the module that a listing request (`dk_files_list`) can be ready. It runs later in the UI task. Read `request` with `dk_files_poll`. One call can report more than one change."
+job_step_fn = "One step of a background job (`dk_job_post`). It runs in a background task. Use only the memory of the module and call no import. Return DK_JOB_MORE (1) to run again, 0 when the job is complete, or a negative error."
+job_done_fn = "The end of a background job. It runs once in the UI task. `status` is the result of the last step, or DK_JOB_E_CANCELLED."
+intro_frame_fn = "One frame of a boot animation (`dk_intro_take`). It runs in the intro task. It must not block and must not call an import. Return the 1024-byte bitmap for `tick`, or NULL to end the animation. The bitmap must stay valid until the next call."
+intro_done_fn = "The end of a boot animation. It runs once in the UI task, at the first UI pass."
+io_step_fn = "One step of an I/O job (`dk_io_post`). It runs in the I/O task of the runtime, so it can wait and can call the file write functions of <dk/platform/files.h> (`dk_files_create` and the others). Return DK_IO_MORE (1) to run again, DK_IO_WAIT (2) to sleep until `dk_io_wake`, 0 when the job is complete, or a negative error."
+io_done_fn = "The end of an I/O job. It runs once in the UI task. `status` is the result of the last step, or DK_IO_E_CANCELLED."
+helper_fn = "A function that the helper task of the runtime runs once (`dk_helper_run`). Use only the memory of the module, call no import and do not wait."
+sequencer_pass_fn = "The pass callback of the module (`dk_sequencer_on_pass`). It runs in the UI task when the runtime first sees a track that the module claimed (`dk_sequencer_shape_claim`), and each time the pass counter of the track changes. It runs at most once for a track in each UI pass. `event` is `pass << 4 | track`: the track is below 16 and `pass` is the pass counter now."
+ui_action_fn = "The action or change of a menu row (`dk_ui_menu_add_action`, `dk_ui_menu_add_toggle`, `dk_ui_menu_add_value`). It runs in the UI task. `arg` is the pointer of the row. `value` is the value of the row for an action, or the new value for a change."
+ui_confirm_fn = "The answer of a YES or NO dialog (`dk_ui_confirm`). It runs in the UI task. `yes` is 1 for YES and 0 for NO. When another dialog is open, the question does not show, and this function runs on the next UI pass with `yes` 0."
+ui_choice_fn = "The result of a choice dialog (`dk_ui_choice`). It runs in the UI task. `index` is the selected item. NO closes the dialog and does not call this function."
+ui_tick_fn = "A timer of the UI task (`dk_ui_tick`). It runs between key events, so it must be short and must not wait."
+ui_settings_open_fn = "The action of the SETTINGS row of a module (`dk_ui_settings_row`). It runs in the UI task when the user presses YES on the row."
+param_click_fn = "A click of the knob of a machine parameter (`dk_machine_param_on_click`): a release without a turn, on the page of the machine. It runs in the UI task. `arg` is the pointer that the module gave and `track` is the track of the page."
+page_draw_fn = "Draws a canvas page (`dk_machine_page_set_canvas`). It runs in the UI task. `canvas` is the area of the page and `state` is the data of the page. Both are valid only during the call."
+page_input_fn = "The input of a canvas page (`dk_machine_page_set_canvas`). It runs in the UI task. `event` is an encoder turn, with the local control of the page in `control`. `state` is the data of the page. Both are valid only during the call."
+ui_view_input_fn = "The input of a module screen (`input` of a `dk_ui_view_desc`). It runs in the UI task with a key or an encoder turn of a full-screen view. An overlay gets no events. Return 1 when the screen used the key, or 0 when it did not. For a key that the screen did not use, NO and the page keys close the screen, some other keys stop, and the others go to the screen below (<dk/platform/ui.h>). A full-screen view takes every encoder turn."
+
 # The callback types of the service imports (docs/plans/sdk.md section 10, Naming). The key ends in `_fn`; the C type is `dk_<key>` (the generated
 # imports header writes the typedef) and the Rust type `<Key>Fn`. A user-data pointer is `arg`; `ctx` is only the module context.
 [handle.callbacks]
-# A host command handler (`dk_host_register`), in the firmware's MIDI task: short, no waiting. `body` is the request body (`len` bytes, at most 160); the reply body goes to
-# `out` (at most 879 bytes). Returns the number of reply bytes (0 or more: status ok), or a negative status (sent as the reply's status with no body).
 host_cmd_fn = "i32 (u32 cmd, u32 seq, const void *body, u32 len, void *out)"
-# The deferred notification of a listing request (`dk_files_list`), in the UI task: a coalesced readiness hint; poll `request`.
 files_event_fn = "void (u32 client, u32 request, i32 state, void *arg)"
-# A background job step (`dk_job_post`), in the worker task: it computes on its own memory and calls no import. Returns DK_JOB_MORE (1) to be called again, 0 when finished, or a negative error.
 job_step_fn = "i32 (void *arg)"
-# The end of a background job, in the UI task, once. `status` is the last step's result, or DK_JOB_E_CANCELLED.
 job_done_fn = "void (void *arg, i32 status)"
-# One frame of a boot animation (`dk_intro_take`), on the intro task: the 1024-byte native bitmap of `tick`, or NULL to end the animation. No import calls.
 intro_frame_fn = "const u8 *(u32 tick, void *arg)"
-# The end of a boot animation, in the UI task, once, at the first UI pass.
 intro_done_fn = "void (void *arg)"
-# A step of an I/O job (`dk_io_post`), in the runtime's I/O task: it may block and call dk_files_*. Returns DK_IO_MORE (1), DK_IO_WAIT (2), 0 or a negative error.
 io_step_fn = "i32 (void *arg)"
-# The end of an I/O job, in the UI task, once. `status` is the last step's result, or DK_IO_E_CANCELLED.
 io_done_fn = "void (void *arg, i32 status)"
-# One function for the runtime's helper task (`dk_helper_run`): it computes on its own memory, calls no import and does not wait.
 helper_fn = "void (void *arg)"
-# A pass event (`dk_sequencer_on_pass`), in the UI task: a track the module owns (`dk_sequencer_shape_claim`) started a pass. `event` is `pass << 4 | track` (a track is below 16): the pass number is the firmware's per-track pass counter, and the module publishes the step mask of the pass after it (`dk_sequencer_shape_mask`).
 sequencer_pass_fn = "void (void *arg, u32 event)"
-# A menu row action or change (`dk_ui_menu_add_action`, `dk_ui_menu_add_toggle`, `dk_ui_menu_add_value`), in the UI task: `arg` is the pointer the row was added with, `value` the
-# value the row was added with (an action) or the new value.
 ui_action_fn = "void (void *arg, i32 value)"
-# The end of a YES/NO dialog (`dk_ui_confirm`), in the UI task, after the dialog closed: `yes` is 1 for YES, 0 for NO.
 ui_confirm_fn = "void (void *arg, i32 yes)"
-# The end of a choice dialog (`dk_ui_choice`), in the UI task, after the dialog closed: the index of the chosen item.
 ui_choice_fn = "void (void *arg, i32 index)"
-# A UI-task timer (`dk_ui_tick`): short, it runs between key events and must not wait.
 ui_tick_fn = "void (void *arg)"
-# The action of a module's SETTINGS row (`dk_ui_settings_row`), in the UI task, when the user presses YES on the row.
 ui_settings_open_fn = "void (void *arg)"
-# The click of a machine parameter's knob (`dk_machine_param_on_click`), in the UI task, when the knob is clicked on the machine's page (release without a turn): `track` is the track of the page.
-# Replaces `void FN(uint32_t track)` of DK_PARAM_ACTION; `arg` is the pointer given to `dk_machine_param_on_click`.
 param_click_fn = "void (void *arg, u32 track)"
-# The draw callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `canvas` is the page's drawing surface (a `const dk_canvas *`, <dk/platform/canvas.h>) and `state` the page's own data (a `const dk_page_state *`, <dk/page/page.h>); both are valid for this call only. Replaces `void DRAW(void *arg, const dk_page_frame *)` of machines 0.11.
 page_draw_fn = "void (void *arg, const dk_canvas *canvas, const dk_page_state *state)"
-# The input callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `event` is a `const dk_input_event *` (<dk/platform/input_event.h>; an encoder turn, `control` the page's local control) and `state` the page's data (a `const dk_page_state *`, <dk/page/page.h>), both valid for this call only. Replaces `void EVENT(void *arg, const dk_page_event *)` of machines 0.12.
 page_input_fn = "void (void *arg, const dk_input_event *event, const dk_page_state *state)"
-# The input callback of a tool view (`input` of a `dk_ui_view_desc`), in the UI task: a key or an encoder turn of the view (a `const dk_input_event *`, <dk/platform/input_event.h>, valid for this call only). Returns 1 when the view used a key (an encoder turn is used whenever a callback is set), 0 to pass the key on to the stock view below.
 ui_view_input_fn = "i32 (void *arg, const dk_input_event *event)"
 

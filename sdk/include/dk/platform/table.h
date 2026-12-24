@@ -28,11 +28,11 @@ typedef struct dk_table_column {
     uint16_t
         vacant_row; /* rows from row 0 to the row of the array that holds the vacant value (the gap, template or fallback row of the image), as a signed halfword:
                             below the table it is negative. 0x8000: no such row, the vacant value is `vacant_word` repeated through the column's bytes */
-    uint32_t vacant_word;
-} dk_table_column; /* 12 bytes */
+    uint32_t vacant_word; /* the vacant value, when `vacant_row` is 0x8000 */
+} dk_table_column;        /* 12 bytes */
 
 typedef struct dk_table_desc {
-    uint32_t magic;
+    uint32_t magic; /* DK_TABLE_MAGIC */
     uint32_t
         name; /* the hash of the table's name, e.g. "key_subscribers" (`dkheader::keys::name_hash`) */
     uint16_t capacity; /* rows: the device's `[limits]` value, which patchkit writes */
@@ -49,7 +49,7 @@ typedef struct dk_table_desc {
         const void *
             bytes); /* 0: the runtime copies the columns. Else one call writes the whole row: 0 or a negative status */
     void (*vacate)(uint32_t number); /* 0: the runtime copies the vacant values */
-    const dk_table_column *columns;
+    const dk_table_column *columns;  /* `ncolumns` columns */
     void *state; /* capacity * 12 bytes of zeroed RAM for the row states, reserved by patchkit */
 } dk_table_desc; /* 32 bytes, then 12 for each column */
 

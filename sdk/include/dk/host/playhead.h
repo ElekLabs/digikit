@@ -27,6 +27,7 @@
 #define DK_PLAYHEAD_GENERATIONS 4u
 #define DK_PLAYHEAD_WIRE_TRACK_MASK 0x1fu
 
+/** Where a voice keeps its playhead word. The voice exports it. */
 typedef struct dk_voice_playhead {
     uint32_t
         state_offset; /* a multiple of 4, inside the first state_clear_bytes bytes of the state */

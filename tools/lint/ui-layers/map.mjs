@@ -77,7 +77,7 @@ export const LAYERS = [
   {
     name: 'controls',
     // keys and focus; the focus folder of the package joins them to the components
-    files: [`${UI}/controls/**`, `${UI}/gen/focus_words.h`, `${PACKAGE}/focus/**`],
+    files: [`${UI}/controls/**`, `${UI}/gen/focus_consts.h`, `${PACKAGE}/focus/**`],
     uses: [...DRAWING, 'layout', 'widgets', 'components', 'keys', 'system'],
     instead: 'move the shared part down into a component or a widget',
   },

@@ -63,6 +63,8 @@ pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
 pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
 /// The constants of `[knob_box] consts`: the public header.
 pub const C_KNOB_BOX_OUT: &str = "sdk/include/dk/ui/gen/knob_box.h";
+/// The numbers of `[focus]`: the data header that <dk/ui/controls/focus.h> includes.
+pub const C_FOCUS_CONSTS_OUT: &str = "sdk/include/dk/ui/gen/focus_consts.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
@@ -139,6 +141,7 @@ struct Sdk {
     import: Vec<Import>,
     page: PageToml,
     knob_box: KnobBoxToml,
+    focus: FocusToml,
     dsp: DspToml,
     core_table: Vec<CoreTableVerb>,
 }
@@ -227,6 +230,29 @@ struct PageToml {
     /// Glyphs, display kinds and routes that builders use: written to the public header.
     consts: Vec<MachineConst>,
 }
+/// The numbers of `dk_focus`: `[focus]` of `sdk/decl`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusToml {
+    consts: Vec<FocusConst>,
+    /// `dk_component_kind`.
+    kinds: Vec<FocusConst>,
+    /// `dk_focus_action`.
+    actions: Vec<FocusConst>,
+}
+
+/// One number of `[focus]`. It may be below 0 (`DK_FOCUS_NONE`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusConst {
+    name: String,
+    value: i64,
+    doc: String,
+    /// A host build may define the name before the header, so it is a macro and no enumerator.
+    #[serde(default)]
+    host_override: bool,
+}
+
 /// The stock knob box: `[knob_box]` of `sdk/decl`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -289,6 +315,8 @@ struct Handle {
     contexts: Vec<String>,
     /// The callback types of the service imports, by name (`io_step_fn`): the C type is `dk_<name>`, the Rust type `<Name>`. The names end in `_fn`.
     callbacks: BTreeMap<String, String>,
+    /// The doc comment of each type and callback, by its name in `types` or `callbacks`.
+    docs: BTreeMap<String, String>,
 }
 /// The typed C view of a contract: `[machine.c]`, `[fx.c]`. Entries are `"<type> <name> // doc"`; `fns` are `"<ret> <name>(<args>) // doc"`.
 #[derive(Deserialize)]
@@ -1875,6 +1903,38 @@ fn fx_inc(sdk: &Sdk) -> String {
     s
 }
 
+/// The column limit of the C sources (.clang-format).
+const C_COLUMNS: usize = 100;
+
+/// A `/** */` comment at `indent`, wrapped at [`C_COLUMNS`]; a word longer than a line stays whole.
+fn c_doc(indent: &str, text: &str) -> String {
+    let mut out = String::new();
+    let mut line = format!("{indent}/**");
+    for (i, word) in text.split_whitespace().enumerate() {
+        // the closer " */" must fit behind the last word
+        if i > 0 && line.len() + 1 + word.len() + 3 > C_COLUMNS {
+            out.push_str(&line);
+            out.push('\n');
+            line = format!("{indent}   ");
+        }
+        line.push(' ');
+        line.push_str(word);
+    }
+    out.push_str(&line);
+    out.push_str(" */");
+    out
+}
+
+/// The doc comment of an enum type of a contract's numbers.
+fn enum_doc(ty: &str) -> &'static str {
+    match ty {
+        "dk_status" => "What the `render` call of a machine returns.",
+        "dk_param_kind" => "How a machine reads the knob word of a parameter.",
+        "dk_fx_status" => "What the `process` call of an effect returns.",
+        _ => unreachable!("an enum with no doc: {ty}"),
+    }
+}
+
 /// The C header of a contract's numbers: guarded `#define` lines, then the enums, then the byte and word offsets of the fields.
 /// `enums` lists (type name, test for the names of its members); the other constants are macros. The values are the ones of the
 /// `.inc` file; a `_MAGIC` is printed in hex and `DK_LEVEL_BOUND_BITS` also as the float `DK_LEVEL_BOUND`.
@@ -1905,7 +1965,7 @@ fn c_consts(
             // <dk/core/module.h> defines DK_OK as a macro of the same value; the enumerator below takes over.
             let _ = writeln!(s, "\n#undef {}", c.name);
         }
-        let _ = writeln!(s, "\ntypedef enum {{");
+        let _ = writeln!(s, "\n/* {} */\ntypedef enum {{", enum_doc(ty));
         for c in consts.iter().filter(|c| f(&c.name)) {
             if let Some(d) = &c.doc {
                 let _ = writeln!(s, "    /* {d} */");
@@ -3166,6 +3226,45 @@ fn knob_box_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/ui/gen/focus_consts.h`: the numbers of `[focus]`, as enums with the names of the public API.
+fn focus_consts_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/* {HEADER} */\n/* sdk/include/dk/ui/gen/focus_consts.h -- the numbers of `dk_focus`. Include <dk/ui/controls/focus.h>, not this file. */\n#ifndef DK_GEN_FOCUS_CONSTS_H\n#define DK_GEN_FOCUS_CONSTS_H\n"
+    );
+    let f = &sdk.focus;
+    for c in f.consts.iter().filter(|c| c.host_override) {
+        let _ = writeln!(
+            s,
+            "\n{}\n#ifndef {name}\n#define {name} {}\n#endif",
+            c_doc("", &c.doc),
+            c.value,
+            name = c.name
+        );
+    }
+    for (doc, tag, consts) in [
+        ("The limits and special values of the focus.", None, &f.consts),
+        ("The kind of a component, and so of the action that it reports.", Some("dk_component_kind"), &f.kinds),
+        ("The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`.", Some("dk_focus_action"), &f.actions),
+    ] {
+        let open = tag.map_or("enum".to_string(), |t| format!("typedef enum {t}"));
+        let _ = writeln!(s, "\n{}\n{open} {{", c_doc("", doc));
+        for c in consts.iter().filter(|c| !c.host_override) {
+            let value = if c.value >= 0x100 {
+                format!("0x{:x}", c.value)
+            } else {
+                c.value.to_string()
+            };
+            let _ = writeln!(s, "{}\n    {} = {value},", c_doc("    ", &c.doc), c.name);
+        }
+        let _ = match tag {
+            Some(t) => writeln!(s, "}} {t};"),
+            None => writeln!(s, "}};"),
+        };
+    }
+    s.push_str("\n#endif /* DK_GEN_FOCUS_CONSTS_H */\n");
+    s
+}
+
 /// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
 fn input_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
@@ -3261,6 +3360,7 @@ pub fn render(
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
         (C_KNOB_BOX_OUT.to_string(), knob_box_h(&sdk)),
+        (C_FOCUS_CONSTS_OUT.to_string(), focus_consts_h(&sdk)),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
         (C_INPUT_CONSTS_OUT.to_string(), input_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),

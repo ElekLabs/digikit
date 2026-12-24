@@ -50,7 +50,7 @@ non-zero on a broken one; it prints the page, cross-link and broken-link counts.
 ## Check mode
 
 `--check` counts the public symbols (members and enum values included), lists those without a doc comment, and lists each `@param` name that is not
-a parameter of the function it documents. It also prints what was skipped and each header with parse errors. It exits non-zero on `@param` mismatches and on parse errors. A missing doc fails the check only in the enforced headers (`ENFORCED_DOC_PATHS` in `src/check-docs.ts`: `dk/ui/`, `dk/platform/canvas.h`, `dk/platform/sub_canvas.h`). Elsewhere it is reported only. `EXEMPT_DOC_PATHS` lists covered headers still to document (`focus.h` and `browser_list.h`). Add a folder to the first list when its headers are fully documented.
+a parameter of the function it documents. It also prints what was skipped and each header with parse errors. It exits non-zero on `@param` mismatches and on parse errors. A missing doc fails the check in every header (`ENFORCED_DOC_PATHS` in `src/check-docs.ts`). `EXEMPT_DOC_PATHS` lists headers still to document; it is empty. A generated header gets its comments from `sdk/decl`.
 
 ## Writing doc comments
 

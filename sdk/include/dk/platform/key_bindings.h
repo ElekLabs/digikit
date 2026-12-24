@@ -16,6 +16,7 @@
 #include <dk/shared/keys.h>
 #include <dk/shared/limits.h>
 
+/** One default key binding of an action: hold one key and press another. */
 typedef struct dk_key_binding_def {
     uint32_t size;      /* sizeof(dk_key_binding_def) */
     const char *action; /* the id of the action the keys trigger */
