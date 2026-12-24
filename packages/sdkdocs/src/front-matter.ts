@@ -1,3 +1,4 @@
+import { groupOfFolder, shownFolder } from './folder-groups.ts';
 import type { Folder } from './folder-tree.ts';
 import { pagePath } from './page-path.ts';
 
@@ -8,14 +9,22 @@ export interface PageMeta {
   area?: string;
   /** The folder under the area (`gen/imports` is area `gen`, tier `imports`), when there is one. */
   tier?: string;
+  /** The menu group of the area; none for the design system. */
+  group?: string;
+  /** A generated page: the menu lists it after the hand-written pages of its folder. */
+  generated?: boolean;
+  /** An index page that the menu and the overviews do not list (`shownFolder`). */
+  hidden?: boolean;
   order: number;
   kind: 'index' | 'header' | 'overview';
 }
 
-/** The area and tier of a folder: `dk/platform` is area `platform`; `dk/ui/gen/imports` is area `ui`, tier `gen`. */
-export function areaTierOf(folder: string): { area: string; tier?: string } {
-  const [, area = 'dk', ...rest] = folder.split('/');
-  return rest.length > 0 ? { area, tier: rest.join('/') } : { area };
+/** Where the menu places a page of `folder`: `dk/platform` is area `platform`; `dk/ui/widgets` is area `ui`, tier `widgets`. */
+export function placeOf(folder: string): { area: string; tier?: string; group?: string } {
+  const shown = shownFolder(folder);
+  const [, area = 'dk', ...rest] = shown.split('/');
+  const group = groupOfFolder(shown);
+  return { area, ...(rest.length > 0 ? { tier: rest.join('/') } : {}), ...(group ? { group } : {}) };
 }
 
 /** A folder's place among all folders (`folderTree`) and a header's place among its folder's pages (1-based, in path order). */
@@ -25,7 +34,7 @@ export function pageOrders(folders: readonly Folder[]): {
 } {
   return {
     folders: new Map(folders.map((f, i) => [f.path, i + 1])),
-    pages: new Map(folders.flatMap((f) => f.headers.map((h, i): [string, number] => [pagePath(h), i + 1]))),
+    pages: new Map(folders.flatMap((f) => f.listed.map((h, i): [string, number] => [pagePath(h), i + 1]))),
   };
 }
 

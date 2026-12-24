@@ -51,4 +51,20 @@ describe('sdkMenu', () => {
     expect(menu.areas.map((a) => a.name)).toEqual(['Area b', 'a', 'z']);
     expect(menu.areas[0].groups.map((g) => g.name)).toEqual(['t1', 't2']);
   });
+  it('puts grouped areas in sections, generated pages apart, and leaves hidden pages out', () => {
+    const menu = sdkMenu([
+      e('ui/x', { kind: 'header', area: 'ui' }),
+      e('b/index', { kind: 'index', area: 'b', group: 'Two', order: 2 }),
+      e('a/index', { kind: 'index', area: 'a', group: 'One', order: 1 }),
+      e('a/gen/index', { kind: 'index', area: 'a', group: 'One', hidden: true, order: 3 }),
+      e('a/gen/x', { kind: 'header', area: 'a', group: 'One', generated: true }),
+    ]);
+    expect(menu.areas.map((a) => a.path)).toEqual(['ui']);
+    expect(menu.sections.map((s) => [s.name, s.areas.map((a) => a.path)])).toEqual([
+      ['One', ['a']],
+      ['Two', ['b']],
+    ]);
+    const a = menu.sections[0].areas[0];
+    expect([a.index?.id, a.pages, a.generated.map((p) => p.id)]).toEqual(['a/index', [], ['a/gen/x']]);
+  });
 });

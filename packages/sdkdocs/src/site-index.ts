@@ -1,10 +1,11 @@
 import type { ListItem, PhrasingContent, RootContent } from 'mdast';
+import { shownFolder } from './folder-groups.ts';
 import type { Folder } from './folder-tree.ts';
-import { areaTierOf, frontMatter } from './front-matter.ts';
+import { placeOf, frontMatter } from './front-matter.ts';
 import type { HeaderDoc } from './header-doc.ts';
 import { Linker, relativeLink } from './linker.ts';
 import { printMarkdown } from './markdown-text.ts';
-import { folderName } from './readable-name.ts';
+import { folderName, pageNoun } from './readable-name.ts';
 import { titleOf } from './page-layout.ts';
 import { pagePath } from './page-path.ts';
 import type { StoryImages } from './story-images.ts';
@@ -23,7 +24,7 @@ const paragraph = (children: PhrasingContent[]): RootContent => ({ type: 'paragr
 
 /** The first example picture of a header, linked from the page `from`; none without a story. */
 function thumbnail(from: string, h: HeaderDoc, stories: StoryImages | undefined): RootContent[] {
-  const found = stories?.forHeader(h.path);
+  const found = stories?.forHeader(h);
   const story = found?.examples[0] ?? found?.contract;
   const image = story && stories?.images(story)[0];
   return image ? [paragraph([{ type: 'image', url: relativeLink(from, image.asset), alt: story.caption }])] : [];
@@ -50,7 +51,7 @@ function pageCard(from: string, h: HeaderDoc, o: Overview): ListItem {
 
 function folderCard(from: string, folder: Folder, o: Overview): ListItem {
   const shown = folder.all.map((h) => thumbnail(from, h, o.stories)).find((p) => p.length > 0) ?? [];
-  const count = `${folder.all.length} ${folder.all.length === 1 ? 'header' : 'headers'}`;
+  const count = `${folder.all.length} ${pageNoun(folder.path, folder.all.length)}`;
   return card(shown, relativeLink(from, `${folder.path}/index.md`), folderName(folder.path), [text(count)]);
 }
 
@@ -71,9 +72,9 @@ export function renderRootIndex(folders: readonly Folder[], title: string, summa
     { type: 'blockquote', children: [{ type: 'paragraph', children: [text(summary)] }] },
   ];
   for (const folder of folders) {
-    if (folder.headers.length === 0) continue;
+    if (folder.listed.length === 0) continue;
     const trail = folderTrail('index.md', folder.path).slice(1);
-    nodes.push(heading(2, trail), gallery(folder.headers.map((h) => pageCard('index.md', h, o))));
+    nodes.push(heading(2, trail), gallery(folder.listed.map((h) => pageCard('index.md', h, o))));
   }
   return `${frontMatter({ title, order: 0, kind: 'overview' })}${printMarkdown(nodes)}`;
 }
@@ -87,9 +88,20 @@ export function renderFolderIndex(
 ): string {
   const from = `${folder.path}/index.md`;
   const name = folderName(folder.path);
-  const front = frontMatter({ title: name, ...areaTierOf(folder.path), order: order ?? 1, kind: 'index' });
+  const hidden = shownFolder(folder.path) !== folder.path;
+  const front = frontMatter({
+    title: name,
+    ...placeOf(folder.path),
+    ...(hidden ? { hidden } : {}),
+    order: order ?? 1,
+    kind: 'index',
+  });
   const below = `${folder.path}/`;
-  const subfolders = folders.filter((f) => f.path.startsWith(below) && !f.path.slice(below.length).includes('/'));
+  const subfolders = folders.filter(
+    (f) => f.path.startsWith(below) && !f.path.slice(below.length).includes('/') && shownFolder(f.path) === f.path,
+  );
+  // a folder that no overview lists still shows its own pages at its URL
+  const pages = hidden ? folder.headers : folder.listed;
   return (
     front +
     printMarkdown([
@@ -99,7 +111,7 @@ export function renderFolderIndex(
         text(` > ${name}`),
       ]),
       heading(1, [text(name)]),
-      gallery([...subfolders.map((f) => folderCard(from, f, o)), ...folder.headers.map((h) => pageCard(from, h, o))]),
+      gallery([...subfolders.map((f) => folderCard(from, f, o)), ...pages.map((h) => pageCard(from, h, o))]),
     ])
   );
 }

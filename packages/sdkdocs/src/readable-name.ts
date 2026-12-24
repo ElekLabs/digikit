@@ -3,6 +3,25 @@ const acronyms = new Set(['dsp', 'fx', 'lfo', 'pcm', 'sdhc', 'ui', 'usb']);
 /** Folders whose name does not say what they are for. */
 const folderNames: Record<string, string> = { ui: 'Design system', gen: 'Generated' };
 
+/** Headers whose file name does not say what they are. */
+export const headerNames: Record<string, string> = {
+  'dk/design/glyph.h': 'Glyph type',
+  'dk/ui/ui.h': 'Design system include',
+};
+/** Folders whose name is the plural of what their pages document. */
+const nouns: Record<string, string> = {
+  components: 'component',
+  controls: 'control',
+  screens: 'screen',
+  widgets: 'widget',
+};
+
+/** What `count` pages of a folder are: `widgets` in a folder whose name says it, else `pages`. */
+export function pageNoun(folder: string, count: number): string {
+  const noun = nouns[folder.split('/').at(-1) ?? ''] ?? 'page';
+  return count === 1 ? noun : `${noun}s`;
+}
+
 /** A header or folder name as words: `title_bar` is `Title bar`, `usb_bulk` is `USB bulk`. */
 export function readableName(name: string): string {
   const words = name.split('_').map((w) => (acronyms.has(w) ? w.toUpperCase() : w));

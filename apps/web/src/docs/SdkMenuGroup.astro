@@ -13,7 +13,7 @@ interface Props {
 }
 const { group, base, current } = Astro.props;
 const holds = (g: MenuGroup): boolean =>
-  g.index?.id === current || g.pages.some((p) => p.id === current) || g.groups.some(holds);
+  [g.index, ...g.pages, ...g.generated].some((p) => p !== undefined && p.id === current) || g.groups.some(holds);
 const pages = [...(group.index ? [{ ...group.index, title: 'Overview' }] : []), ...group.pages];
 ---
 
@@ -30,6 +30,13 @@ const pages = [...(group.index ? [{ ...group.index, title: 'Overview' }] : []), 
       ))}
       {group.groups.map((g) => (
         <Self group={g} base={base} current={current} />
+      ))}
+      {group.generated.map((p) => (
+        <li>
+          <a href={sdkHref(base, p.id)} aria-current={current === p.id ? 'page' : undefined}>
+            {p.title}
+          </a>
+        </li>
       ))}
     </ul>
   </details>

@@ -50,6 +50,16 @@ const outline = headings.filter((h) => h.depth === 2 || h.depth === 3);
                   {menu.areas.map((area) => (
                     <SdkMenuGroup group={area} base={base} current={current} />
                   ))}
+                  {menu.sections.map((section) => (
+                    <li class="docs-group">
+                      <p class="eyebrow">{section.name}</p>
+                      <ul>
+                        {section.areas.map((area) => (
+                          <SdkMenuGroup group={area} base={base} current={current} />
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
                 </ul>
               )}
             </li>

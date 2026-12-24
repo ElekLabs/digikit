@@ -28,7 +28,7 @@
   margin: 0;
   padding: 0;
 }
-.docs-menu li ul ul,
+.docs-menu li ul ul:not(.docs-group > ul),
 .docs-menu details > ul {
   padding-left: 14px;
   border-left: 1px solid var(--line);
@@ -53,6 +53,9 @@
 }
 .docs-menu summary {
   padding-block: 2px;
+}
+.docs-group .eyebrow {
+  margin: 14px 0 4px;
 }
 .docs-sections > li > a {
   font-weight: 600;
@@ -183,10 +186,9 @@
   }
 }
 
-/* the story screenshots are 1-bit pixel art at 4x: scale them without smoothing */
-/* 2x of the 128 x 64 screen (a whole number, so every pixel stays square), with an edge: the screen is black on a dark page */
+/* The story screenshots are 1-bit pixel art, generated at 2x and shown at that size (a whole number, so every pixel stays square and has one size on
+   a page); scale them without smoothing. The edge: the screen is black on a dark page. */
 .docs-body img {
-  width: 256px;
   max-width: 100%;
   height: auto;
   image-rendering: pixelated;
@@ -215,10 +217,13 @@
 .docs-gallery li p {
   margin: 0;
 }
-/* 2x of the 128 x 64 screen: a whole number, so every pixel stays square */
-.docs-gallery li img {
-  display: block;
-  margin: 0 auto 10px;
+/* every card has a picture area of one size, a whole screen, with the picture centred in it */
+.docs-gallery li p:has(> img) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 130px;
+  margin-bottom: 10px;
 }
 .docs-gallery li strong a::after {
   content: '';

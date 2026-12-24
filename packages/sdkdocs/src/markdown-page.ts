@@ -3,12 +3,12 @@ import type { Callable } from './callable.ts';
 import type { DocComment } from './doc-comment.ts';
 import type { DocSymbol } from './doc-symbol.ts';
 import type { HeaderDoc } from './header-doc.ts';
-import { formatSignature } from './format-signature.ts';
-import { areaTierOf, frontMatter } from './front-matter.ts';
+import { firstSentence, summaryOf } from './first-sentence.ts';
+import { placeOf, frontMatter } from './front-matter.ts';
 import { Linker, relativeLink } from './linker.ts';
 import { printMarkdown } from './markdown-text.ts';
 import { sectionsOf, titleOf } from './page-layout.ts';
-import { folderOf } from './page-folder.ts';
+import { folderOf, isGenerated } from './page-folder.ts';
 import { pagePath } from './page-path.ts';
 import { sentenceCase } from './readable-name.ts';
 import { folderTrail } from './site-index.ts';
@@ -125,15 +125,12 @@ function symbolNodes(s: DocSymbol, l: Linker, shots: Shots | undefined, from: st
   const out: RootContent[] = [{ type: 'heading', depth: 3, children: [code(s.name)] }];
   switch (s.kind) {
     case 'function':
-      out.push(
-        { type: 'code', lang: 'c', value: formatSignature(s.signature) },
-        ...typesLine(s.signature, l, [s.name]),
-      );
+      out.push({ type: 'code', lang: 'c', value: s.block }, ...typesLine(s.signature, l, [s.name]));
       out.push(...description(s.doc, l, [s.name]), ...callableNodes(s.doc, s.callable, l, [s.name]));
       break;
     case 'typedef': {
       const sig = `typedef ${s.aliasOf} ${s.name};`;
-      out.push({ type: 'code', lang: 'c', value: formatSignature(sig) }, ...typesLine(sig, l, [s.name]));
+      out.push({ type: 'code', lang: 'c', value: s.block }, ...typesLine(sig, l, [s.name]));
       out.push(...description(s.doc, l, [s.name]), ...callableNodes(s.doc, s.callable, l, [s.name]));
       break;
     }
@@ -170,13 +167,23 @@ function symbolNodes(s: DocSymbol, l: Linker, shots: Shots | undefined, from: st
   return out;
 }
 
-/** The summary line, and the description without it: a summary that is the first sentence in full is not said twice. */
+/** The longest sentence that the summary line takes, in characters of the comment: about two lines of the page. */
+const LEAD_MAX = 200;
+
+/**
+ * The summary line, and the description without it. When the description starts with the sentence that the summary shortens (it has more after a
+ * colon, or a parenthetical), the whole sentence is the summary line, so that it is not said twice; a sentence longer than `LEAD_MAX` stays in the
+ * text and the page has no summary line.
+ */
 function intro(header: HeaderDoc, l: Linker): { summary: RootContent[]; description: RootContent[] } {
   const full = sentenceCase(header.doc?.description ?? '');
-  const summary = header.summary;
-  const rest = summary && full.startsWith(`${summary}.`) ? full.slice(summary.length + 1).trimStart() : full;
+  const first = firstSentence(full);
+  const repeats = header.summary !== '' && summaryOf(first) === header.summary;
+  const long = repeats && first.length > LEAD_MAX;
+  const summary = long ? '' : repeats ? oneLine(first) : header.summary && `${header.summary}.`;
+  const rest = repeats && !long ? full.slice(first.length).trimStart() : full;
   return {
-    summary: summary ? [para(l.inline(`${summary}.`, []))] : [],
+    summary: summary ? [para(l.inline(summary, []))] : [],
     description: rest ? l.blocks(sentenceCase(rest), []) : [],
   };
 }
@@ -184,7 +191,7 @@ function intro(header: HeaderDoc, l: Linker): { summary: RootContent[]; descript
 function bodyNodes(header: HeaderDoc, l: Linker, shots?: Shots): RootContent[] {
   const { functions, types } = sectionsOf(header);
   const from = pagePath(header);
-  const found = shots?.stories.forHeader(header.path);
+  const found = shots?.stories.forHeader(header);
   const placed = new Set(
     [header.doc, ...header.symbols.map((s) => s.doc)].flatMap((d) => d?.images.map((i) => i.story) ?? []),
   );
@@ -250,7 +257,8 @@ export function renderPageWith(header: HeaderDoc, index: SymbolIndex, order = 1,
     title: titleOf(header),
     header: header.path,
     symbols: header.symbols.map((s) => s.name),
-    ...areaTierOf(folderOf(header)),
+    ...placeOf(folderOf(header)),
+    ...(isGenerated(header) && folderOf(header).split('/').includes('gen') ? { generated: true } : {}),
     order,
     kind: 'header',
   });

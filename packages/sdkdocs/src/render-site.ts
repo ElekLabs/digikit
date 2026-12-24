@@ -20,7 +20,7 @@ export interface Site {
 export function renderSite(headers: readonly HeaderDoc[], title: string, summary: string, stories?: StoryImages): Site {
   const index = new SymbolIndex(headers);
   const files = new Map<string, string>();
-  const pictured = (h: HeaderDoc) => (stories?.forHeader(h.path).examples.length ?? 0) > 0;
+  const pictured = (h: HeaderDoc) => (stories?.forHeader(h).examples.length ?? 0) > 0;
   const folders = folderTree(headers, pictured);
   const orders = pageOrders(folders);
   let links = 0;
