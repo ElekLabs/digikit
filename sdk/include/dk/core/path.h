@@ -1,5 +1,5 @@
-/* <dk/core/path.h>: file path helpers. Paths use '/' and the public limit of 255 bytes. Shared source (sdk/src/core/path.c): the packer
-   links it when a module calls one of these functions. */
+/* <dk/core/path.h>: file path helpers. Paths use '/' and the public limit of 255 bytes. The system package serves each function as an import
+   (runtime/apps/ui-components/src/path.c), so a module carries no copy. */
 #ifndef DK_PATH_H
 #define DK_PATH_H
 #include <stdint.h>

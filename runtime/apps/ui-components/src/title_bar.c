@@ -20,7 +20,7 @@ void dk_title_bar_draw(const dk_canvas *c, const char *text, const dk_title_bar_
         c->text_width(c, text) > style->shorten_px) {
         /* n characters of the start fit: the title is ".." and the last n - 2 characters */
         uint32_t len = 0, fit, from;
-        len = dk_text_append(head, 0, DK_TITLE_BAR_TEXT_MAX, text, DK_TITLE_BAR_TEXT_MAX);
+        len = dk_text_fit_append(head, 0, DK_TITLE_BAR_TEXT_MAX, text, DK_TITLE_BAR_TEXT_MAX);
         fit = dk_text_fit(c, head, len, style->shorten_px);
         if (text[len] == 0 && fit >= 2 && fit < len) {
             from = len - (fit - 2);
