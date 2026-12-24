@@ -1,6 +1,6 @@
 //! The contract of a `TracksFacet`, generic over the impl and run against each device's.
 use super::*;
-use crate::track_owners::TRACKS;
+use crate::shaping::track_owners::TRACKS;
 use dkrt_abi::platform::DeviceProfile;
 
 /// What every impl must give, whatever the device.

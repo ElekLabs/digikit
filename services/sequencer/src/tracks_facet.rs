@@ -1,9 +1,9 @@
-//! `TracksFacet`: how many voice tracks the device has. (The LED values of the trig keys are [`crate::trig_look::TrigLook`].)
+//! `TracksFacet`: how many voice tracks the device has. (The LED values of the trig keys are [`crate::leds::trig_look::TrigLook`].)
 //!
 //! One impl a device (`Dt2Tracks`, `Dn2Tracks`, `StTracks`), each read from the device's generated profile (`[digikit] tracks` of `devices/*.toml`), so a number lives in device data and nowhere in code. The trait has no default method: an impl
 //! that lacks one does not compile. The service file picks its impl at build time (`dks/src/device_tracks.rs`), so the owner is monomorphised for the one device the file is built for: no run-time choice, no `dyn`.
 //!
-//! The bound is what the owner checks a claim against and what the firmware readers of the file stop at. A device whose count exceeds [`crate::track_owners::TRACKS`] (the width of the masks) fails the contract suite of the facet
+//! The bound is what the owner checks a claim against and what the firmware readers of the file stop at. A device whose count exceeds [`crate::shaping::track_owners::TRACKS`] (the width of the masks) fails the contract suite of the facet
 //! (`tests.rs`), not a run.
 mod dn2;
 mod dt2;

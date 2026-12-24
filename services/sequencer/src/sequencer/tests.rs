@@ -1,6 +1,6 @@
 use super::*;
-use crate::pass_counters::fake::FakePasses;
-use crate::silence::{Silence, MASK_BITS};
+use crate::firmware::pass_counters::fake::FakePasses;
+use crate::skipping::silence::{Silence, MASK_BITS};
 use crate::tracks_facet::{Dn2Tracks, Dt2Tracks, StTracks};
 use crate::TURN;
 use dkrt_abi::profiles::{DN2, ST};
@@ -89,7 +89,7 @@ fn a_full_table_is_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
-    for consumer in 1..=crate::skip_claims::HOLDERS as u8 {
+    for consumer in 1..=crate::skipping::skip_claims::HOLDERS as u8 {
         skip(&mut s, &core, consumer, 1).unwrap();
     }
     assert_eq!(s.open(99), Err(E_DECL_FULL));
@@ -180,7 +180,7 @@ fn only_the_owner_publishes_and_the_track_is_the_devices<T: TracksFacet>() {
         assert_eq!(s.track_owner(&core, 3), Ok(0));
         assert_eq!(s.track_owner(&core, beyond), Err(E_RANGE));
         assert_eq!(
-            s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(
+            s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(
                 &core,
                 2,
                 2,
@@ -191,7 +191,7 @@ fn only_the_owner_publishes_and_the_track_is_the_devices<T: TracksFacet>() {
             "not its track"
         );
         assert_eq!(
-            s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(
+            s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(
                 &core,
                 1,
                 3,
@@ -202,7 +202,7 @@ fn only_the_owner_publishes_and_the_track_is_the_devices<T: TracksFacet>() {
             "no one's track"
         );
         assert_eq!(
-            s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(
+            s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(
                 &core,
                 1,
                 beyond,
@@ -211,7 +211,7 @@ fn only_the_owner_publishes_and_the_track_is_the_devices<T: TracksFacet>() {
             ),
             Err(E_RANGE)
         );
-        s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(&core, 1, 2, 1, mask_of(&[0]))
+        s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(&core, 1, 2, 1, mask_of(&[0]))
             .unwrap();
         assert!(StepMasks::admits(&core, 2, 0, 1));
         assert!(!StepMasks::admits(&core, 2, 1, 1));
@@ -233,9 +233,9 @@ fn releasing_a_track_or_unloading_the_module_restores_every_step_and_frees_the_t
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     s.shape_claim(&core, 1, 0b11).unwrap();
-    s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(&core, 1, 0, 1, mask_of(&[0]))
+    s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(&core, 1, 0, 1, mask_of(&[0]))
         .unwrap();
-    s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(&core, 1, 1, 1, mask_of(&[0]))
+    s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(&core, 1, 1, 1, mask_of(&[0]))
         .unwrap();
     assert!(!StepMasks::admits(&core, 0, 5, 1));
     s.shape_release(&core, 2, 0).unwrap();
@@ -267,7 +267,7 @@ fn start_and_stop_leave_no_track_owned_or_masked() {
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     s.shape_claim(&core, 1, 1).unwrap();
-    s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(&core, 1, 0, 1, mask_of(&[0]))
+    s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(&core, 1, 0, 1, mask_of(&[0]))
         .unwrap();
     Provider::<FakeCore>::stop(&mut s, &core);
     assert!(StepMasks::admits(&core, 0, 5, 1));
@@ -304,7 +304,7 @@ fn the_pass_callbacks_run_before_the_owner_is_entered() {
 
 #[test]
 fn track_length_refuses_a_track_the_device_lacks_and_reads_the_firmware_for_the_rest() {
-    use crate::pattern_fields::fake::FakePattern;
+    use crate::pattern::fields::fake::FakePattern;
     use dkrt_sdk::E_RANGE;
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(ST.id);
@@ -321,7 +321,7 @@ fn track_length_refuses_a_track_the_device_lacks_and_reads_the_firmware_for_the_
 /// The count of the step list is read when the mask is published and decides how the mask is indexed.
 #[test]
 fn a_published_mask_takes_the_step_list_count_of_its_track_at_that_moment() {
-    use crate::pattern_fields::fake::FakePattern;
+    use crate::pattern::fields::fake::FakePattern;
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
@@ -361,7 +361,7 @@ fn a_published_mask_takes_the_step_list_count_of_its_track_at_that_moment() {
 
 #[test]
 fn the_page_is_the_firmware_one_value_and_no_project_is_busy() {
-    use crate::view_page::fake::FakeViewPage;
+    use crate::firmware::view_page::fake::FakeViewPage;
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let s = started(&core);
@@ -376,9 +376,9 @@ fn the_page_is_the_firmware_one_value_and_no_project_is_busy() {
 
 #[test]
 fn position_refuses_a_track_the_device_lacks_and_answers_the_step_the_track_plays() {
-    use crate::current_steps::fake::FakeSteps;
-    use crate::pattern_fields::fake::FakePattern;
-    use crate::transport::fake::FakeTransport;
+    use crate::firmware::current_steps::fake::FakeSteps;
+    use crate::firmware::transport::fake::FakeTransport;
+    use crate::pattern::fields::fake::FakePattern;
     use dkrt_sdk::E_RANGE;
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(ST.id);

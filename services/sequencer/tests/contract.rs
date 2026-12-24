@@ -5,8 +5,8 @@
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::site_frame::{CONSUMED, CONTINUE, FRAME_BYTES};
 use dkrt_sdk::{E_BUSY, E_CLAIMED, E_NOT_FOUND, E_RANGE};
-use dkrt_svc_sequencer::silence::MASK_BITS;
-use dkrt_svc_sequencer::step_masks::MASK_BYTES;
+use dkrt_svc_sequencer::MASK_BITS;
+use dkrt_svc_sequencer::MASK_BYTES;
 use dkrt_svc_sequencer::{
     Dn2Tracks, Dt2Tracks, PatternFields, Silence, StTracks, StepMasks, TrackFields, TracksFacet,
     TrigBuild, TrigLook,
@@ -29,14 +29,12 @@ compile_error!("the service file is compiled into this test with the `as-service
 #[path = "../dks/src/lib.rs"]
 pub mod file;
 // the file's own paths (`crate::Owner`, `crate::passes`) name the root of this test
-pub use file::{
-    builder, device_tracks, passes, pattern, steps, transport, view_page, Owner, DK_SVC_OWNER,
-};
+pub use file::{device_tracks, exports, firmware, Owner, DK_SVC_OWNER};
 
 /// The owner as the service file builds it.
 type Sequencer = Owner;
 /// The owner for the device `T`.
-type Owned<T> = dkrt_svc_sequencer::Sequencer<passes::FirmwarePasses, T>;
+type Owned<T> = dkrt_svc_sequencer::Sequencer<firmware::passes::FirmwarePasses, T>;
 /// The device this file is built for.
 type Device = device_tracks::DeviceTracks;
 type Look = device_tracks::DeviceTrigLook;
@@ -45,7 +43,7 @@ type Look = device_tracks::DeviceTrigLook;
 struct SequencerRecipe<T = file::device_tracks::DeviceTracks>(std::marker::PhantomData<T>);
 
 impl<T: TracksFacet + 'static> Recipe for SequencerRecipe<T> {
-    type P = dkrt_svc_sequencer::Sequencer<passes::FirmwarePasses, T>;
+    type P = dkrt_svc_sequencer::Sequencer<firmware::passes::FirmwarePasses, T>;
     const NAME: &'static str = "sequencer";
     fn parts(b: RowBuilder<Self::P>) -> RowBuilder<Self::P> {
         b
@@ -172,7 +170,7 @@ fn a_claimed_track_is_consumed_at_the_builder_call_and_the_others_continue() {
         let mut h: *mut u8 = std::ptr::null_mut();
         // SAFETY: the context is only compared; `h` is writable
         assert_eq!(
-            unsafe { builder::dk_sequencer_open(std::ptr::null_mut(), &mut h) },
+            unsafe { exports::dk_sequencer_open(std::ptr::null_mut(), &mut h) },
             0
         );
         h
@@ -182,7 +180,7 @@ fn a_claimed_track_is_consumed_at_the_builder_call_and_the_others_continue() {
     unsafe {
         assert_eq!(relay(2), (CONTINUE, 0), "no claim: every track plays");
         stubs::RUNNING.store(1, std::sync::atomic::Ordering::SeqCst);
-        assert_eq!(builder::dk_sequencer_skip_tracks(h1, 1 << 2), 0);
+        assert_eq!(exports::dk_sequencer_skip_tracks(h1, 1 << 2), 0);
         assert_eq!(
             relay(2),
             (CONSUMED, TrigBuild::NO_EVENT),
@@ -190,7 +188,7 @@ fn a_claimed_track_is_consumed_at_the_builder_call_and_the_others_continue() {
         );
         assert_eq!(relay(3), (CONTINUE, 0));
         stubs::RUNNING.store(2, std::sync::atomic::Ordering::SeqCst);
-        assert_eq!(builder::dk_sequencer_skip_tracks(h2, 1 << 3), 0);
+        assert_eq!(exports::dk_sequencer_skip_tracks(h2, 1 << 3), 0);
         assert_eq!(relay(2).0, CONSUMED, "the claims add up");
         assert_eq!(relay(3).0, CONSUMED);
     }

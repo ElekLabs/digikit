@@ -1,7 +1,7 @@
 //! The two verbs of the trig edit on [`Sequencer`] (docs/plans/sequencer-change.md 12.10): `trigs` reads the trigs of a track, `edit_trigs` changes them through the firmware's setters.
 use super::*;
-use crate::pattern_trigs::{PatternTrigs, TrackTrigs};
-use crate::trig_edit::{Op, TrigEdit};
+use crate::pattern::trig_edit::{Op, TrigEdit};
+use crate::pattern::trigs::{PatternTrigs, TrackTrigs};
 use dkrt_sdk::proto::E_STATE;
 
 impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {

@@ -1,8 +1,8 @@
 //! The hooks of the file. A relay hook is a plain Rust `extern "C"` function: the relay stub calls it as `fn(frame, arg) -> action` (docs/plans/site-relay.md), so no assembler entry is needed.
 use crate::device_tracks::DeviceTrigLook;
-use crate::passes::FirmwarePasses;
-use crate::pattern::FirmwarePattern;
-use crate::transport::FirmwareTransport;
+use crate::firmware::passes::FirmwarePasses;
+use crate::firmware::pattern::FirmwarePattern;
+use crate::firmware::transport::FirmwareTransport;
 use dkrt_svc_rt::{Action, ImportCore, SiteFrame};
 use dkrt_svc_sequencer::{LedWrite, PassCounters, TrigBuild, TrigLed, TrigPipeline};
 

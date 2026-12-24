@@ -1,5 +1,5 @@
 //! The trig edit through the exports of the service file, on the host: what a module's calls reach before the firmware does. The host has no firmware, so an edit that passes every check ends at the reader of the pattern
-//! (`E_NOT_FOUND`, as a port without the fields does); the checks themselves, the masks and the tracks are tested over fakes in the crate (`sequencer/trigs/tests.rs`) and in the file (`builder/trigs/tests.rs`).
+//! (`E_NOT_FOUND`, as a port without the fields does); the checks themselves, the masks and the tracks are tested over fakes in the crate (`sequencer/trigs/tests.rs`) and in the file (`exports/trigs/tests.rs`).
 use dkrt_sdk::{E_CLAIMED, E_CONTRACT, E_FORMAT, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_sequencer::TracksFacet;
 use dkrt_test_support::contract::locked;
@@ -16,9 +16,7 @@ compile_error!("the service file is compiled into this test with the `as-service
 #[allow(clippy::missing_safety_doc)]
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-pub use file::{
-    builder, device_tracks, passes, pattern, steps, transport, view_page, Owner, DK_SVC_OWNER,
-};
+pub use file::{device_tracks, exports, firmware, Owner, DK_SVC_OWNER};
 
 type Device = device_tracks::DeviceTracks;
 
@@ -40,34 +38,34 @@ fn a_module_reads_and_edits_through_its_handle_and_an_unowned_track_is_refused()
     // SAFETY: the context is only compared; the buffers are the sizes the calls name
     unsafe {
         assert_eq!(
-            builder::dk_sequencer_open(std::ptr::null_mut(), &mut handle),
+            exports::dk_sequencer_open(std::ptr::null_mut(), &mut handle),
             0
         );
         assert_eq!(
-            builder::dk_sequencer_edit_trigs(handle, 1, set_step_5.as_ptr()),
+            exports::dk_sequencer_edit_trigs(handle, 1, set_step_5.as_ptr()),
             E_CLAIMED,
             "no claim yet"
         );
-        assert_eq!(builder::dk_sequencer_shape_claim(handle, 1 << 1), 0);
+        assert_eq!(exports::dk_sequencer_shape_claim(handle, 1 << 1), 0);
         assert_eq!(
-            builder::dk_sequencer_edit_trigs(handle, 1, std::ptr::null()),
+            exports::dk_sequencer_edit_trigs(handle, 1, std::ptr::null()),
             E_FORMAT
         );
         assert_eq!(
-            builder::dk_sequencer_edit_trigs(handle, Device::count(), set_step_5.as_ptr()),
+            exports::dk_sequencer_edit_trigs(handle, Device::count(), set_step_5.as_ptr()),
             E_RANGE
         );
         assert_eq!(
-            builder::dk_sequencer_edit_trigs(handle, 1, set_step_5.as_ptr()),
+            exports::dk_sequencer_edit_trigs(handle, 1, set_step_5.as_ptr()),
             E_NOT_FOUND,
             "the host has no pattern to read the length from"
         );
         assert_eq!(
-            builder::dk_sequencer_trigs(handle, 1, state.as_mut_ptr()),
+            exports::dk_sequencer_trigs(handle, 1, state.as_mut_ptr()),
             E_NOT_FOUND
         );
         assert_eq!(
-            builder::dk_sequencer_trigs(handle, 1, std::ptr::null_mut()),
+            exports::dk_sequencer_trigs(handle, 1, std::ptr::null_mut()),
             E_CONTRACT
         );
     }

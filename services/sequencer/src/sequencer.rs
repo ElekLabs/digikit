@@ -11,20 +11,20 @@
 //! Lifecycle: `start_in` refuses (`E_REG_DEVICE`) a core whose device is not the facet's. `start_in` and `stop` leave nothing silenced, owned or masked, `detach` of a module releases that module's claim, its tracks (their masks are cleared) and its pass callback. The claims are not carried across a reload of the service: the core takes the
 //! consumers down first (their `detach` runs before the state is exported) and they re-run `init`, which opens the service again. A reload while the transport plays is refused by the core for
 //! every service (`E_RELOAD_PLAYING`), so the service has no `can_stop`. The C calls are glue over these verbs (`dks/src/builder.rs`).
-use crate::current_steps::CurrentSteps;
-use crate::pass_clock::PassClock;
-use crate::pass_counters::PassCounters;
-use crate::pattern_fields::PatternFields;
-use crate::playhead::Playhead;
-use crate::shape_log::ShapeLog;
-use crate::silence::Silence;
-use crate::skip_claims::SkipClaims;
-use crate::step_masks::{StepMasks, MASK_BYTES};
-use crate::track_length::TrackLength;
-use crate::track_owners::TrackOwners;
+use crate::firmware::current_steps::CurrentSteps;
+use crate::firmware::pass_counters::PassCounters;
+use crate::firmware::transport::Transport;
+use crate::firmware::view_page::ViewPage;
+use crate::pattern::fields::PatternFields;
+use crate::pattern::playhead::Playhead;
+use crate::pattern::track_length::TrackLength;
+use crate::shaping::pass_clock::PassClock;
+use crate::shaping::shape_log::ShapeLog;
+use crate::shaping::step_masks::{StepMasks, MASK_BYTES};
+use crate::shaping::track_owners::TrackOwners;
+use crate::skipping::silence::Silence;
+use crate::skipping::skip_claims::SkipClaims;
 use crate::tracks_facet::TracksFacet;
-use crate::transport::Transport;
-use crate::view_page::ViewPage;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
