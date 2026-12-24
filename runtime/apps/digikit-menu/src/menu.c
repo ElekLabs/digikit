@@ -1121,6 +1121,7 @@ static void set_tick(int row)
         return;
     if (!dkm_selection_toggle(dkm_selection_get(), (uint32_t)row, fits, (void *)(uintptr_t)row))
         refuse(row, NOK[row] ? "NOT COMPATIBLE" : "DOES NOT FIT");
+    refit(); /* the TOO BIG words are of the ticks as they are now, not of a tried or an older set */
 }
 
 /* The loaded module of a store row that has a menu function: its dkrt_module index, or -1. */
@@ -1326,7 +1327,7 @@ static void live_poll(void);
 static uint32_t browser_count(void *ctx)
 {
     (void)ctx;
-    return NENT;
+    return STORE == 1 ? NENT : 0; /* a store error is all the list says, as an empty text */
 }
 
 /* Row i of the browser view: the module's identity (its store path), its label (the file name without the folder and the .dkm), and what the menu knows of it. The texts point into g_ent, which a
@@ -1391,13 +1392,7 @@ static int browser_locked(void *ctx)
 static const char *browser_empty(void *ctx)
 {
     (void)ctx;
-    if (STORE == 2)
-        return "NO STORE";
-    if (STORE == 3)
-        return "STORE READ ERROR";
-    if (STORE == 4)
-        return "BAD STORE";
-    return NENT == 0 ? "NO MODULES ON CARD" : 0;
+    return browser_store_text(STORE, NENT);
 }
 
 static int browser_safe(void *ctx)

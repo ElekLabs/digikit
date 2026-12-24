@@ -88,7 +88,8 @@ pub unsafe fn entry(
 ) -> u32 {
     let (s, run, i) = (&*s, &*run, i as usize);
     let path = core::slice::from_raw_parts(path, len as usize);
-    let busy = run.busy(path);
+    let loading = s.is_loading(i).then_some(Busy::Loading);
+    let busy = run.busy(path).or(loading);
     // a module the run still has a job for reads as that change, not as saved and not loaded yet
     let job = run.job_of(path);
     let pending = job.unwrap_or_else(|| s.pending(i));

@@ -60,6 +60,11 @@ impl Selection {
         self.is(&self.loaded, i)
     }
 
+    /// Loaded in this boot, its DSP part not yet (the scan's `loaded` 2).
+    pub fn is_loading(&self, i: usize) -> bool {
+        i < self.count && self.loaded[i] == 2
+    }
+
     /// Saved and ticked, but this boot did not load it (safe mode, or the load failed).
     fn not_loaded(&self, i: usize) -> bool {
         self.is(&self.ticked, i) && self.is(&self.saved, i) && !self.is_loaded(i)
@@ -83,9 +88,7 @@ impl Selection {
 
     /// The change the user ticked and has not applied.
     pub fn pending(&self, i: usize) -> Pending {
-        if self.mismatch(i) != Mismatch::None {
-            Pending::None
-        } else if self.is(&self.ticked, i) == self.is_loaded(i) {
+        if self.mismatch(i) != Mismatch::None || self.is(&self.ticked, i) == self.is_loaded(i) {
             Pending::None
         } else if self.is_loaded(i) {
             Pending::Unload

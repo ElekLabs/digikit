@@ -70,6 +70,7 @@ fn live_call(i: c_int) -> (c_int, String) {
 const COMPAT: u32 = 1;
 const NEEDS: u32 = 2;
 const LOADED: u32 = 4;
+const LOADING: u32 = 8;
 const OK: u32 = COMPAT | NEEDS;
 const KB: u32 = 1024;
 // the rows of the DIGIKIT menu
@@ -215,6 +216,7 @@ fn safe_mode_says_so_at_the_foot_and_the_saved_modules_read_not_loaded() {
     assert!(view_open());
     assert_eq!(view_rows(), ["  GAIN-FX||FX", "  TOOL|NOT LOADED|TOOL"]);
     assert!(drew("SAFE MODE"), "the bar at the foot");
+    assert!(!drew("FILTER"), "no filter is on");
 }
 
 #[test]
@@ -236,6 +238,39 @@ fn the_text_of_an_empty_card_and_of_each_store_error() {
         leave();
         assert!(!view_open());
     }
+}
+
+#[test]
+fn a_selection_that_cannot_be_read_hides_the_rows_of_a_card_that_has_modules() {
+    let _g = digikit();
+    store_of_three();
+    unsafe { fk_selection_get_result(-3) };
+    open_modules();
+    assert_eq!(view_rows(), [""; 0]);
+    assert_eq!(empty_text(), "STORE READ ERROR");
+    leave();
+    assert!(!view_open() && dialog().is_none());
+}
+
+#[test]
+fn a_module_whose_dsp_part_still_loads_reads_loading() {
+    let _g = digikit();
+    add("modules/tool.dkm", OK | LOADING, 20, 0, 0);
+    select("modules/tool.dkm");
+    open_modules();
+    assert_eq!(row_of("TOOL"), "* TOOL|LOADING|LOADING");
+}
+
+#[test]
+fn unticking_a_module_takes_the_too_big_word_off_the_others() {
+    let _g = digikit();
+    add("modules/a.dkm", OK, 300, 0, 1);
+    add("modules/b.dkm", OK, 300, 0, 1);
+    open_modules();
+    yes_on("A");
+    assert_eq!(row_of("B"), "  B|TOO BIG|SYN");
+    yes_on("A");
+    assert_eq!(row_of("B"), "  B||SYN");
 }
 
 #[test]

@@ -481,7 +481,8 @@ impl Browser {
         self.list.visible(row)
     }
 
-    /// The bar's text into `out`: the notice, then the filter's (two spaces between); 0 bytes when there is neither and the bar is not shown.
+    /// The bar's text into `out`: without a notice the filter's alone (the bar's style labels it), with one the notice and then `  FILTER: ` and the filter's (the view draws that bar with no label);
+    /// 0 bytes when there is neither and the bar is not shown.
     pub fn bar_text(&self, out: &mut [u8]) -> usize {
         let mut n = self.notice.len().min(out.len());
         out[..n].copy_from_slice(&self.notice.as_bytes()[..n]);
@@ -491,7 +492,7 @@ impl Browser {
         let mut filter = [0u8; 64];
         let len = self.list.filter_bar(&mut filter);
         if len > 0 {
-            for &b in b"  ".iter().chain(&filter[..len]) {
+            for &b in b"  FILTER: ".iter().chain(&filter[..len]) {
                 if n < out.len() {
                     out[n] = b;
                     n += 1;

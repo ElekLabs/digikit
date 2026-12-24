@@ -417,7 +417,7 @@ export const HERMETIC = {
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
   'dkrt-fit': [],
   'dkrt-lifecycle': [],
-  'dkrt-menu-list': ['{workspaceRoot}/runtime/apps/digikit-menu/src/dkm_browser.h'], // a test compares the header's DKM_INPUT_* values
+  'dkrt-menu-list': ['{workspaceRoot}/runtime/apps/digikit-menu/src/dkm_{apply,browser}.h'], // tests compare the headers' DKM_* values
   'dkrt-tables': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],

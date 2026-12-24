@@ -179,7 +179,12 @@ static void view_draw(void *arg, const dk_canvas *c)
     else if (!empty)
         empty = "NO MODULES";
     dk_browser_view list = dk_browser_view_make(s->items, dkm_browser_count(s->model));
-    browser_screen screen = {list, &s->scroll, bar ? s->bar : 0, 0, &s->bar_scroll, &left, &right};
+    /* in safe mode the bar says so in its own words: no `FILTER:` label in front */
+    dk_search_bar_style plain = dk_search_bar_style_filter();
+    plain.label = "";
+    browser_screen screen = {
+        list,  &s->scroll, bar ? s->bar : 0, s->src.safe(s->src.ctx) ? &plain : 0, &s->bar_scroll,
+        &left, &right};
     browser_screen_rows rows;
     screen.list.cursor = dkm_browser_cursor(s->model);
     screen.list.empty = empty;

@@ -36,6 +36,18 @@ typedef struct browser_source {
     void *ctx;
 } browser_source;
 
+/* What a list with no row says (the menu's `empty`): the store's error, or that the card has no module. `store`: 1 read, 2 none, 3 cannot be read, else bad. NULL: the list has rows. */
+static inline const char *browser_store_text(uint32_t store, uint32_t modules)
+{
+    if (store == 2)
+        return "NO STORE";
+    if (store == 3)
+        return "STORE READ ERROR";
+    if (store != 1)
+        return "BAD STORE";
+    return modules == 0 ? "NO MODULES ON CARD" : 0;
+}
+
 /* What browser_view_open answers. */
 enum {
     BROWSER_OPENED = 1,   /* it opened, or it is open already (nothing changes) */

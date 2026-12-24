@@ -524,3 +524,21 @@ fn the_info_page_stops_at_the_last_screen_and_the_list_keeps_its_place() {
         "the page is modal over the list"
     );
 }
+
+#[test]
+fn the_bar_labels_the_filter_only_beside_a_notice() {
+    use crate::panel::Choice;
+    extern crate std;
+    use std::string::{String, ToString};
+    let mut b = mixed();
+    let bar = |b: &Browser| -> String {
+        let mut out = [0u8; 64];
+        let n = b.bar_text(&mut out);
+        core::str::from_utf8(&out[..n]).unwrap().to_string()
+    };
+    assert_eq!(bar(&b), "");
+    b.apply(Choice::Toggle(crate::Category::of(category::FX).unwrap()));
+    assert_eq!(bar(&b), "FX");
+    b.set_notice("SAFE MODE: NOT LOADED");
+    assert_eq!(bar(&b), "SAFE MODE: NOT LOADED  FILTER: FX");
+}
