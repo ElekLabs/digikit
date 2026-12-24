@@ -329,15 +329,6 @@ pub struct Table {
     pub agree: bool,
 }
 
-/// The usable header at sector `rel`, `None` when the sector holds none. `Err`: the sector cannot be read.
-unsafe fn header_at(io: &Io, lay: &Layout, rel: u32, scratch: *mut u8) -> Result<Option<Hdr>, i32> {
-    let r = read_sectors(io, lay, rel, 1, scratch, 512);
-    if r != OK {
-        return Err(r);
-    }
-    Ok(parse_header(scratch).filter(|h| plausible(lay, h)))
-}
-
 /// Does this header sector carry our magic and the current version?
 unsafe fn ours(p: *const u8) -> bool {
     be32(p) == MAGIC && be32(p.add(4)) == VERSION
@@ -362,10 +353,14 @@ pub unsafe fn open_headers(
     }
     let a_magic = ours(scratch);
     let a = parse_header(scratch).filter(|h| plausible(lay, h));
-    let b = match header_at(io, lay, lay.header_b(), scratch) {
-        Ok(b) => b,
-        Err(e) if a.is_none() => return Err(e),
-        Err(_) => None,
+    let r = read_sectors(io, lay, lay.header_b(), 1, scratch, 512);
+    if r != OK && a.is_none() {
+        return Err(r);
+    }
+    let b = if r == OK {
+        parse_header(scratch).filter(|h| plausible(lay, h))
+    } else {
+        None
     };
     if a.is_none() && b.is_none() {
         return Err(if a_magic { E_BAD_STORE } else { E_NOT_FOUND });

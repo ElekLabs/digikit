@@ -1911,3 +1911,19 @@ fn an_unreadable_header_b_beside_an_unusable_a_is_a_read_error_and_nothing_is_wr
         }
     }
 }
+
+/// A fresh card where header B cannot be read once: the upload is refused and writes nothing, and the next try works.
+#[test]
+fn a_fresh_card_with_one_failed_read_of_header_b_refuses_one_upload_and_takes_the_next() {
+    let _f = Fixture::new();
+    unsafe { card_gate::check() };
+    let sha = slot(&pattern(1000, 3));
+    card(|c| {
+        c.bad_reads.push(L.first + L.header_b());
+        c.writes = 0;
+    });
+    assert_eq!(begin("modules/a.dkm", 1000, sha), p::E_NOSTORE);
+    assert_eq!(card(|c| c.writes), 0, "nothing reached the card");
+    card(|c| c.bad_reads.clear());
+    assert_eq!(begin("modules/a.dkm", 1000, sha), OK);
+}
