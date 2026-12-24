@@ -232,7 +232,7 @@ fn a_load_waits_while_a_live_operation_runs() {
 
 #[test]
 fn a_save_does_not_wait_for_the_firmwares_record_of_its_slot() {
-    // the live project's record (the live stamp) is what the save writes; the slot's own record is refreshed seconds later
+    // the live project's stamp and name are what the save writes; the slot's own record is refreshed seconds later
     let mut r = Rig::new();
     r.rec(7, b"WORK", 1);
     r.load(7);
@@ -244,14 +244,14 @@ fn a_save_does_not_wait_for_the_firmwares_record_of_its_slot() {
     r.settle();
     let head = dkrt_svc_project::dkp::head_of(&r.f().store[&path(7, b"WORK")]);
     assert_eq!(head.stamp, 0x77);
-    // no live record: the save is dropped at once and logged
+    // the hook finds no live project to read: the save is dropped at once and logged
     let mut r = Rig::new();
     r.rec(7, b"WORK", 1);
     r.load(7);
     r.put(b"k", b"v");
     r.f().recs.remove(&0x80);
-    r.hook_save(7);
     r.live_gone();
+    r.hook_save(7);
     r.settle();
     assert!(r.f().store.is_empty());
     assert_eq!(

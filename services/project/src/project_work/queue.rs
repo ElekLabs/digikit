@@ -92,8 +92,8 @@ impl WorkQueue {
     /// between its kinds, so one pass queues them in the order that never loses or mixes data: the load and the save by their stamps, then the clears (lowest slot first), then the pastes.
     /// The save carries the stamp of the project it saved (the hook read it at the exit): when that is the stamp of the image before the load (and an image was open), the save is of the old project and goes
     /// first (it freezes the image the load is about to replace); otherwise it is of the loaded project (a New project saved into its slot) and goes after the load. A save before a clear
-    /// archives the file it wrote; a save before a paste is the file the paste may copy or archive; a clear before a paste of the same slot leaves the copy. When a load came before this
-    /// pass, the live mirror is the other project's: the fact keeps no record then (`SaveFact::taken`) and the save writes nothing.
+    /// archives the file it wrote; a save before a paste is the file the paste may copy or archive; a clear before a paste of the same slot leaves the copy. The save's fact holds the slot, stamp
+    /// and name of its exit (`SaveFact::taken`), so a load that came before this pass changes none of them.
     /// Stock's "save before loading" (YES) is one stock flow that saves and then loads: on the emulator a pass ran between the two, so the save's fact had its record (finding 168).
     pub fn add<E: Env + ?Sized>(
         &mut self,
@@ -121,7 +121,7 @@ impl WorkQueue {
             let of_old =
                 before.is_some_and(|before| fact.stamp() != 0 && before.stamp() == fact.stamp());
             if of_old {
-                self.push(Event::Save(fact.named_by_its_slot(env)), env);
+                self.push(Event::Save(fact), env);
                 self.push(Event::Load(slot), env);
             } else {
                 self.push(Event::Load(slot), env);

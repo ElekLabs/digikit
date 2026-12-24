@@ -72,9 +72,6 @@ impl ProjectWork {
         if start.stamp() != 0 && current.open().image_stamp() != Some(start.stamp()) {
             return;
         }
-        // the live record may lag behind the stamp: read it again while the save waits to be asked
-        let start = start.read_again(env);
-        self.start = Start::Seen(start);
         // a save into the slot whose load failed is skipped (it has no image of that project): nothing to ask
         if current.failed_load() == Some(start.slot()) {
             self.start = Start::None;

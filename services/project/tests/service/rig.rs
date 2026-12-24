@@ -7,6 +7,8 @@ pub(crate) struct Rig {
     pub(crate) p: Box<ProjectService<Fake>>,
     /// The test names the live project's record itself (`live`); otherwise a stock save gives the live mirror the slot's record, as the save does.
     live_named: bool,
+    /// The live project's name when stock changed it and no save has written the mirror since (a menu rename); else the mirror's.
+    live_name: Option<[u8; 16]>,
 }
 
 impl Rig {
@@ -23,6 +25,7 @@ impl Rig {
         Rig {
             p: Box::new(ProjectService::new(f)),
             live_named: false,
+            live_name: None,
         }
     }
     /// A new service starts over the same card, as at the boot or after a power cut: the old service, its write job and the hooks' record are gone, `import_state` has nothing
@@ -62,6 +65,15 @@ impl Rig {
     fn live_stamp(&self) -> u32 {
         self.fr().recs.get(&0x80).map_or(0, |record| record.stamp)
     }
+    /// The live project's name now (zeros with no live project).
+    fn live_project_name(&self) -> [u8; 16] {
+        let mirror = self
+            .fr()
+            .recs
+            .get(&0x80)
+            .map_or([0; 16], |record| record.name);
+        self.live_name.unwrap_or(mirror)
+    }
     /// The stock setter ran for `s`, and the live stamp is read in the hook: when the test named no live record, the loaded project is the slot's own (its stamp is the slot's).
     pub(crate) fn hook_slot(&mut self, s: u32) {
         self.mirror_follows(s);
@@ -88,12 +100,20 @@ impl Rig {
     /// The live project's record (the mirror, slot 0x80): its name and the live stamp. A load gives the project a new one; the slot has it after a stock save.
     pub(crate) fn live(&mut self, name: &[u8], stamp: u32) {
         self.live_named = true;
+        self.live_name = None;
         self.rec(0x80, name, stamp);
     }
     /// A project whose live stamp is its slot's: no stamp changed at its load, and a stock save finds the live record as the slot's.
     pub(crate) fn rec_live(&mut self, slot: u32, name: &[u8], stamp: u32) {
         self.rec(slot, name, stamp);
         self.live(name, stamp);
+    }
+    /// Stock's menu rename of the current project, saved in `slot`: the slot's record and the live project get the name; the live mirror's record keeps the old one until a save.
+    pub(crate) fn rename_current(&mut self, slot: u32, name: &[u8]) {
+        let stamp = self.fr().recs.get(&slot).map_or(0, |record| record.stamp);
+        self.live_named = true;
+        self.live_name = Some(n16(name));
+        self.rec(slot, name, stamp);
     }
     /// The firmware's list has no live record.
     pub(crate) fn live_gone(&mut self) {
@@ -103,10 +123,11 @@ impl Rig {
     /// The entry of the stock save of `s`, with the live stamp of this moment.
     pub(crate) fn hook_start(&mut self, s: u32) {
         self.mirror_follows(s);
-        let stamp = self.live_stamp();
+        let (stamp, name) = (self.live_stamp(), self.live_project_name());
         self.edit(|p| {
             p.start_slot = s;
             p.start_stamp = stamp;
+            p.start_name = name;
             p.start_flag = u32::from(s <= 127);
         });
     }
@@ -118,10 +139,11 @@ impl Rig {
     /// The exit of a save that wrote its slot.
     pub(crate) fn hook_exit(&mut self, s: u32) {
         self.mirror_follows(s);
-        let stamp = self.live_stamp();
+        let (stamp, name) = (self.live_stamp(), self.live_project_name());
         self.edit(|p| {
             p.save_slot = s;
             p.save_stamp = stamp;
+            p.save_name = name;
             p.save_flag = 1;
         });
     }

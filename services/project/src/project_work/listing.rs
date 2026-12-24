@@ -55,7 +55,7 @@ impl ProjectWork {
         let plan = plan::plan(&result, &current.view(), &mut self.run);
         self.stage = Stage::Idle;
         if result.scan_for() == ScanFor::Save && plan.is_none() {
-            // the firmware's list has no live record: nothing is written, the file the slot has stays the one that matches
+            // the hook could not read the live project: nothing is written, the file the slot has stays the one that matches
             save_fact::refuse(env, slot, Ignore::SaveNoRecord, 0);
         }
         let plan = plan?;

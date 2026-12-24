@@ -192,3 +192,59 @@ fn a_rename_with_a_new_stamp_whose_delete_fails_is_saved_again_and_the_old_file_
     assert_eq!(r.f().store.len(), 1);
     assert_eq!(r.get(b"k"), b"v");
 }
+
+#[test]
+fn a_save_after_a_rename_writes_the_new_name_while_the_mirror_still_holds_the_old_one() {
+    let mut r = Rig::new();
+    r.rec(1, b"OLD", 9);
+    r.live(b"OLD", 77);
+    r.f().store.insert(
+        path(1, b"OLD"),
+        file_bytes(1, b"OLD", 9, 4, &[(b"test/owner/k", b"v")]),
+    );
+    r.load(1);
+    r.rename_current(1, b"NEW");
+    r.hook_save(1);
+    r.settle();
+    assert_eq!(r.f().ops, [('w', path(1, b"NEW")), ('d', path(1, b"OLD"))]);
+}
+
+#[test]
+fn a_save_as_after_a_rename_writes_the_new_name_into_the_other_slot() {
+    let mut r = Rig::new();
+    r.rec(1, b"OLD", 9);
+    r.live(b"OLD", 77);
+    r.load(1);
+    r.put(b"k", b"v");
+    r.rename_current(1, b"NEW");
+    r.hook_save(5);
+    r.settle();
+    assert!(
+        r.f().store.contains_key(&path(5, b"NEW")),
+        "{:?}",
+        r.f().ops
+    );
+}
+
+#[test]
+fn a_save_as_over_an_occupied_slot_takes_the_live_name_not_the_slots_old_record() {
+    let mut r = Rig::new();
+    r.rec(5, b"OTHER", 3);
+    r.f().store.insert(
+        path(5, b"OTHER"),
+        file_bytes(5, b"OTHER", 3, 1, &[(b"test/owner/k", b"o")]),
+    );
+    r.rec(1, b"MINE", 9);
+    r.live(b"MINE", 77);
+    r.load(1);
+    r.put(b"k", b"v");
+    // at the save's exit the list still holds the old project of slot 5
+    r.hook_save(5);
+    r.settle();
+    assert!(
+        r.f().store.contains_key(&path(5, b"MINE")),
+        "{:?}",
+        r.f().ops
+    );
+    assert!(!r.f().store.contains_key(&path(5, b"OTHER")));
+}

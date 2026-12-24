@@ -6,7 +6,7 @@
 |
 | Pending: +0 slot_val, +4 slot_flag, +8 save_slot, +12 save_flag (longs; a flag is written after its slot and its stamp), +16 clear bitmap and +32 paste bitmap (16 bytes each, byte slot/8, bit slot%8),
 | +48 slot_stamp and +52 save_stamp (longs: the live project's stamp at that moment of the setter and of the save exit; 0 when the project is not there yet),
-| +56 start_slot, +60 start_flag and +64 start_stamp (the save entry).
+| +56 start_slot, +60 start_flag and +64 start_stamp (the save entry), +68 save_name and +84 start_name (16 bytes each: the live project's name of the same moment as the stamp).
 | Registers (tools/coldfire/liveness.py, strict): every routine saves the registers it uses and the condition codes: strict liveness proves none of them dead (it assumes all live at a return and
 | at a call), and a few instructions cost less than a wrong assumption.
 
@@ -38,17 +38,47 @@
     lea     24(%sp),%sp
     .endm
 
-| D0 = the live project's stamp: `*(*(*project_ptr + 0x10) + 8)` (`Value<project_t>::vfunc_10` is `return *(this + 0x10)`; the stamp is the word the stamp writer sets, finding 229), 0 when a
-| pointer on the way is null. Uses D0 and A0 (saved by `project_save`).
-    .macro project_stamp
-    moveq   #0,%d0
+| The live project's data, its save stamp and its name (16 bytes). `*(*project_ptr + 0x10)` is what `Value<project_t>::vfunc_10` returns (`return *(this + 0x10)`); the stamp is the
+| word the stamp writer sets (finding 229); the name is where the name writer copies 16 bytes (`data + 0xc`, DT2 1.17 0x40042140, DN2 1.12 0x4003e800, ST 1.42 0x400188c2 [V]),
+| which the menu rename calls for the current project (finding 110).
+    .equ PROJECT_DATA, 0x10
+    .equ PROJECT_STAMP, 0x8
+    .equ PROJECT_NAME, 0xc
+
+| A0 = the live project's data, or 0 when a pointer on the way is null. Uses D0 and A0 (saved by `project_save`).
+    .macro project_data
     movea.l project_project_ptr,%a0
     move.l  %a0,%d0
     beq.b   9f
-    movea.l 0x10(%a0),%a0
+    movea.l PROJECT_DATA(%a0),%a0
+9:
+    .endm
+
+| D0 = the live project's stamp, 0 when the project is not there yet.
+    .macro project_stamp
+    project_data
     move.l  %a0,%d0
     beq.b   9f
-    move.l  8(%a0),%d0
+    move.l  PROJECT_STAMP(%a0),%d0
+9:
+    .endm
+
+| D0 = the live project's stamp and 16 bytes at \name its name, both 0 when the project is not there yet: one read of one moment. Uses A1 too.
+    .macro project_stamp_and_name name
+    lea     \name,%a1
+    project_data
+    move.l  %a0,%d0
+    beq.b   8f
+    move.l  PROJECT_NAME(%a0),(%a1)+
+    move.l  PROJECT_NAME+4(%a0),(%a1)+
+    move.l  PROJECT_NAME+8(%a0),(%a1)+
+    move.l  PROJECT_NAME+12(%a0),(%a1)+
+    move.l  PROJECT_STAMP(%a0),%d0
+    bra.b   9f
+8:  clr.l   (%a1)+
+    clr.l   (%a1)+
+    clr.l   (%a1)+
+    clr.l   (%a1)+
 9:
     .endm
 
@@ -66,7 +96,7 @@ project_hook_slot:
     project_restore
     jmp     project_t_slot
 
-| The entry of the save `int save(Project *, int slot, progress)`: 8(sp) = slot. Only a slot 0 to 127 is recorded, with the live stamp of this moment (a load saves the mirror,
+| The entry of the save `int save(Project *, int slot, progress)`: 8(sp) = slot. Only a slot 0 to 127 is recorded, with the live stamp and name of this moment (a load saves the mirror,
 | slot 0x80, after it has set the new stamp: that save is not the user's). Stock reads the kits from RAM during the save, so this is the moment the parts are asked.
     .globl project_hook_start
 project_hook_start:
@@ -75,7 +105,7 @@ project_hook_start:
     cmpi.l  #127,%d1
     bhi.b   1f
     move.l  %d1,DKRT_PROJECT_PENDING+56
-    project_stamp
+    project_stamp_and_name DKRT_PROJECT_PENDING+84
     move.l  %d0,DKRT_PROJECT_PENDING+64
     moveq   #1,%d1
     move.l  %d1,DKRT_PROJECT_PENDING+60
@@ -92,7 +122,7 @@ project_hook_save:
     cmpi.l  #127,%d3
     bhi.b   1f
     move.l  %d3,DKRT_PROJECT_PENDING+8
-    project_stamp
+    project_stamp_and_name DKRT_PROJECT_PENDING+68
     move.l  %d0,DKRT_PROJECT_PENDING+52
     moveq   #1,%d1
     move.l  %d1,DKRT_PROJECT_PENDING+12

@@ -232,12 +232,13 @@ export async function loadPanelProject(
 export async function saveProjectAs(
   rt: Rt,
   slot: number,
-  { events }: ProjectFlow = {},
+  { events, randomName = false }: ProjectFlow & { randomName?: boolean } = {},
 ): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
   await openProjectItem(rt, 1);
   await slotCursor(rt, slot);
   await rt.ui.tap('YES', { until: { view: 'name_editor' } }); // the slot: opens the name editor
+  if (randomName) await rt.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW } }); // a random name in the editor
   let saved: RuntimeEvent | undefined;
   if (events) {
     saved = await tapForEvent(rt, 'YES', events, 'PROJECT_SAVED', slot, since!); // the name editor: save (the save returns to the PROJECT menu)

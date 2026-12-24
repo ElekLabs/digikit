@@ -1,6 +1,6 @@
 //! The six hooks of the project service (`services/project/dks/src/hooks.s`) on the ColdFire core, without firmware: each routine runs over a made-up stack and a flat RAM
-//! until it jumps to its tail, and the test reads `DKRT_PROJECT_PENDING` (68 bytes: slot_val +0, slot_flag +4, save_slot +8, save_flag +12, the clear bitmap +16, the
-//! paste bitmap +32, slot_stamp +48, save_stamp +52, start_slot +56, start_flag +60 and start_stamp +64) and the registers. The clear of several projects walks a vector of 32-bit slots of the stock firmware, which no device test covers.
+//! until it jumps to its tail, and the test reads `DKRT_PROJECT_PENDING` (100 bytes: slot_val +0, slot_flag +4, save_slot +8, save_flag +12, the clear bitmap +16, the
+//! paste bitmap +32, slot_stamp +48, save_stamp +52, start_slot +56, start_flag +60, start_stamp +64, save_name +68 and start_name +84) and the registers. The clear of several projects walks a vector of 32-bit slots of the stock firmware, which no device test covers.
 //!
 //! The test assembles `hooks.s` with the m68k-elf toolchain and skips without it (`DIGI_REQUIRE_TOOLCHAINS=1` makes that a failure, as the gate sets it).
 
@@ -17,12 +17,13 @@ use std::sync::OnceLock;
 const LOAD: u32 = 0x1000;
 /// The record the hooks write.
 const PENDING: u32 = 0x6000;
-const PENDING_LEN: usize = 68;
-/// The firmware's variable that holds the Project (`project_project_ptr`), the object, its data and the live stamp at `data + 8`.
+const PENDING_LEN: usize = 100;
+/// The firmware's variable that holds the Project (`project_project_ptr`), the object, its data, the live stamp at `data + 8` and the live name at `data + 0xc`.
 const PROJECT_PTR: u32 = 0x6800;
 const PROJECT: u32 = 0x6900;
 const DATA: u32 = 0x6a00;
 const STAMP: u32 = 0x1234_5678;
+const NAME: &[u8; 16] = b"A NAME OF SIXTEE";
 /// The tail of each routine (`project_t_*`): the run ends when the pc gets there.
 const TAILS: [(&str, &str, u32); 6] = [
     ("project_hook_start", "project_t_start", 0x7050),
@@ -74,7 +75,7 @@ struct Entry {
     d: Vec<(usize, u32)>,
     /// Memory words to put before the run (address, value).
     words: Vec<(u32, u32)>,
-    /// The 68 bytes of `DKRT_PROJECT_PENDING` before the run.
+    /// The 100 bytes of `DKRT_PROJECT_PENDING` before the run.
     pending: [u8; PENDING_LEN],
 }
 
@@ -116,6 +117,7 @@ fn run(routine: &str, e: &Entry) -> Done {
     ] {
         ram.write32(at, v).unwrap();
     }
+    ram.0[DATA as usize + 0xc..DATA as usize + 0x1c].copy_from_slice(NAME);
     for (at, v) in &e.words {
         ram.write32(*at, *v).unwrap();
     }
@@ -184,12 +186,21 @@ macro_rules! needs_toolchain {
     };
 }
 
-/// The record with a slot, its flag and the live stamp at those offsets.
-fn with_save(slot_at: usize, flag_at: usize, stamp_at: usize, slot: u32) -> [u8; PENDING_LEN] {
+/// The record with a slot, its flag and the live stamp at those offsets, and with the live name at `name_at`.
+fn with_save(
+    slot_at: usize,
+    flag_at: usize,
+    stamp_at: usize,
+    slot: u32,
+    name_at: Option<usize>,
+) -> [u8; PENDING_LEN] {
     let mut p = [0u8; PENDING_LEN];
     p[slot_at..slot_at + 4].copy_from_slice(&slot.to_be_bytes());
     p[flag_at..flag_at + 4].copy_from_slice(&1u32.to_be_bytes());
     p[stamp_at..stamp_at + 4].copy_from_slice(&STAMP.to_be_bytes());
+    if let Some(at) = name_at {
+        p[at..at + 16].copy_from_slice(NAME);
+    }
     p
 }
 
@@ -200,7 +211,7 @@ fn the_start_of_a_save_is_recorded_for_a_slot_0_to_127() {
     for slot in [0u32, 7, 127, 128, 0xffff_ffff] {
         let done = run("project_hook_start", &Entry::new().word(STACK + 8, slot));
         let want = if slot <= 127 {
-            with_save(56, 60, 64, slot)
+            with_save(56, 60, 64, slot, Some(84))
         } else {
             [0; PENDING_LEN]
         };
@@ -214,7 +225,11 @@ fn the_slot_setter_records_the_slot_it_is_given() {
     needs_toolchain!();
     for slot in [0u32, 3, 127, 128, 0xffff_ffff] {
         let done = run("project_hook_slot", &Entry::new().word(STACK + 4, slot));
-        assert_eq!(done.pending, with_save(0, 4, 48, slot), "slot {slot:#x}");
+        assert_eq!(
+            done.pending,
+            with_save(0, 4, 48, slot, None),
+            "slot {slot:#x}"
+        );
     }
 }
 
@@ -234,11 +249,36 @@ fn a_save_is_recorded_for_a_successful_write_of_a_slot_0_to_127() {
     ] {
         let done = run("project_hook_save", &Entry::new().d(0, d0).d(3, d3));
         let want = if recorded {
-            with_save(8, 12, 52, d3)
+            with_save(8, 12, 52, d3, Some(68))
         } else {
             [0; PENDING_LEN]
         };
         assert_eq!(done.pending, want, "d0 {d0:#x}, d3 {d3}");
+    }
+}
+
+/// With no project yet the stamp and the name of a save are 0: the service refuses such a save.
+#[test]
+fn a_save_with_no_project_records_no_stamp_and_no_name() {
+    needs_toolchain!();
+    for (routine, slot_at, flag_at, stamp_at, name_at) in [
+        ("project_hook_start", 56, 60, 64, 84),
+        ("project_hook_save", 8, 12, 52, 68),
+    ] {
+        for pointer in [PROJECT_PTR, PROJECT + 0x10] {
+            let mut entry = Entry::new()
+                .word(STACK + 8, 3)
+                .d(0, 1)
+                .d(3, 3)
+                .word(pointer, 0);
+            entry.pending[stamp_at..stamp_at + 4].copy_from_slice(&[0xff; 4]);
+            entry.pending[name_at..name_at + 16].copy_from_slice(&[0xff; 16]);
+            let mut want = [0u8; PENDING_LEN];
+            want[slot_at..slot_at + 4].copy_from_slice(&3u32.to_be_bytes());
+            want[flag_at..flag_at + 4].copy_from_slice(&1u32.to_be_bytes());
+            let done = run(routine, &entry);
+            assert_eq!(done.pending, want, "{routine}, null at {pointer:#x}");
+        }
     }
 }
 

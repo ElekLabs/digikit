@@ -180,7 +180,9 @@ cardRigs(
 
         await rt.session.expectNoFault('after case C');
         // A: the first save gives the project its slot (a value put before that is the settings record's alone); a value, a second save: the file of the slot holds it
-        expectSaved((await savePanelProject(rt, { events: log, from: SLOT_FIRST }))!, SLOT_FIRST, 'A first save');
+        // the first save of the new project takes its name from the name editor: the file has the name that the save wrote, not the one the project had before
+        expectSaved((await saveProjectAs(rt, SLOT_FIRST, { events: log, randomName: true }))!, SLOT_FIRST, 'A first save');
+        expect(nameOfFile(slotFile(await dkpPaths(rt), SLOT_FIRST)!), 'A: the file has the name from the editor').not.toBe('NEW PROJECT');
         await putValue(rt, VALUE_A);
         expectSaved((await savePanelProject(rt, { events: log, from: SLOT_FIRST }))!, SLOT_FIRST, 'A save with the value');
         await snap('a-saved');
