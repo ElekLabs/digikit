@@ -1176,6 +1176,10 @@ pub struct ObjectRef {
     /// anchors, so that a port that cannot serve the object is found at build time, not by an unresolved symbol or a fault at boot.
     #[serde(default)]
     pub require_anchors: Vec<String>,
+    /// Rust only: the crate's cargo features the object is built with (`patchkit build`). `patchkit gen` reads them to give the hook table of a crate one variant per
+    /// feature-built object (`hookgen`).
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 impl ObjectRef {
