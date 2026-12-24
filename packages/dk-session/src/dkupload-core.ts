@@ -1006,8 +1006,8 @@ export class DkSession {
   private turn: Promise<unknown> = Promise.resolve();
   /** False from `restart()` until a stock MidiRpc request has been answered in the new boot (`waitRpcService`). */
   private rpcProven = true;
-  /** The runtime accepted a RESTART of this session (the log check then expects a new boot). */
-  restartAsked = false;
+  /** How many RESTARTs of this session the runtime accepted (the log check expects a new boot when a command adds one). */
+  restartsAsked = 0;
   /** Aborted by `cancelPending`: the requests made before it (waiting for a reply or for their turn) fail with kind `cancelled`. */
   private ctl = new AbortController();
   constructor(transport: DkTransport, options: DkSessionOptions = {}) {
@@ -1570,7 +1570,7 @@ export class DkSession {
   /** RESTART: the reply comes first, then the device resets. See `waitForBoot`. */
   async restart(): Promise<void> {
     await this.ok(GCMD.RESTART, 'restart');
-    this.restartAsked = true;
+    this.restartsAsked += 1;
     this.rpcProven = false;
   }
   /**

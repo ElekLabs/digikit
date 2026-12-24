@@ -161,15 +161,15 @@ export interface LogMemory {
 /** What the log check needs of the runtime: INFO and the log pages. */
 export interface LogCheckSource extends LogPageSource {
   info(quick?: Quick): Promise<DkInfoFull>;
-  /** The runtime accepted a RESTART of this session. */
-  readonly restartAsked?: boolean;
+  /** How many RESTARTs of this source the runtime accepted so far; the check compares the start and the end of its command. */
+  readonly restartsAsked?: number;
 }
 
 /** What happened in one span of the log: since the last command, or during this one. */
 export interface LogSpan {
   /** The runtime restarted in this span (a new boot began). */
   restarted: boolean;
-  /** The command itself asked for that restart (`LogCheckSource.restartAsked`): no warning. */
+  /** The command itself asked for that restart (`LogCheckSource.restartsAsked`): no warning. */
   asked?: boolean;
   /** The events the ring dropped before they were read. */
   lost: number;
@@ -264,6 +264,7 @@ export class LogCheck {
   private sinceEvents: DkLogEvent[] = [];
   private startedLoaded = false;
   private started = false;
+  private askedBefore = 0;
   /** The start knew where the log was: a kept position (the span since), the newest event, or the start of a boot. Without it `end` reports what it reads as since. */
   private anchored = false;
   private notes: string[] = [];
@@ -294,6 +295,7 @@ export class LogCheck {
 
   async begin({ fromBoot = false }: { fromBoot?: boolean } = {}): Promise<void> {
     this.started = true;
+    this.askedBefore = this.o.source.restartsAsked ?? 0;
     try {
       const info = await this.info();
       if (fromBoot) {
@@ -343,7 +345,10 @@ export class LogCheck {
         const r = await this.cursor.read();
         if (this.anchored) {
           events = r.events;
-          during = { ...(await this.span(events, r.newBoot, r.lost)), asked: this.o.source.restartAsked === true };
+          during = {
+            ...(await this.span(events, r.newBoot, r.lost)),
+            asked: (this.o.source.restartsAsked ?? 0) > this.askedBefore,
+          };
         } else {
           // the start could not anchor: these events may be older than the command
           sinceEvents = r.events;
