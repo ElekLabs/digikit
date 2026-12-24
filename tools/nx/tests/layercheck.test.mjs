@@ -667,6 +667,7 @@ describe('objects', () => {
 describe('objects: a copy of a function the system package serves', () => {
   const tree1 = (symbols) =>
     tree({
+      'sdk/decl/imports/order.toml': 'order = ["dk_text_len", "dk_other"]\n',
       'sdk/decl/imports/runtime.toml':
         '[[import]]\nname = "dk_text_len"\nservice = "runtime"\n[[import]]\nname = "dk_other"\nservice = "fx"\n',
       'modules/fx/a/b/module.toml': manifest('a/b', '[[object]]\npath = "build/o.dko.json"\n'),
