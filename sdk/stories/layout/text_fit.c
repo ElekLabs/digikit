@@ -10,7 +10,7 @@ static void text_fit_showcase(const dk_canvas *c)
     dk_layout_rows(c, 3, 2, rows);
     for (unsigned i = 0; i < 3; i++) {
         char out[33];
-        unsigned n = dk_text_append(out, 0, 32, "FITTING TEXT", 32);
+        unsigned n = dk_text_fit_append(out, 0, 32, "FITTING TEXT", 32);
         dk_sub_canvas box =
             dk_layout_inset(&rows[i].canvas, 0, 0, (int32_t)rows[i].canvas.width - room[i], 0);
         dk_text_fit(&box.canvas, out, n, room[i]);

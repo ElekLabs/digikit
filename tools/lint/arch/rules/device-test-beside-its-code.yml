@@ -1,0 +1,17 @@
+# A test lives with the code whose change should run it (docs/TESTING.md "Test names and locations"). The `ignores` are the places beside their code;
+# runtime/core/tests and tests/conformance are not, so the cases there are in config/arch-rules-baseline.json and only shrink.
+id: device-test-beside-its-code
+language: TypeScript
+severity: error
+message: Put a device test beside the code it proves, e.g. services/<name>/tests/<topic>/ (docs/TESTING.md).
+files:
+  - '**/*.device.test.ts'
+ignores:
+  - 'packages/*/tests/**'
+  - 'services/*/tests/**'
+  - 'modules/*/*/*/tests/**'
+  - 'runtime/platform/*/tests/**'
+  - 'runtime/apps/*/tests/**'
+  - 'tests/fixtures/modules/*/tests/**'
+rule:
+  kind: program

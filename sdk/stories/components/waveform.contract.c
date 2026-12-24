@@ -8,7 +8,7 @@ static void waveform_contract(const dk_canvas *c)
 {
     static dk_sample_peak peaks[DK_STORY_WAVE_BINS];
     dk_sub_canvas box = dk_story_waveform_box(c);
-    dk_waveform_view v = {0};
+    dk_waveform_view v = dk_waveform_view_make();
     dk_story_waveform_peaks(peaks, 0);
     v.status = DK_WAVEFORM_READY;
     v.frames = 48000;

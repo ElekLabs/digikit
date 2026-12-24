@@ -67,6 +67,30 @@ fn needs_of(dev: Dev, m: &Fixture) -> (u32, Vec<(u32, u32, u32)>) {
     (num(&n["ARENA"]), claims)
 }
 
+/// The bytes the host's loader holds beyond the ARENA of the needs, from one cause. The needs lay the record behind the image and bss with the device's alignment
+/// (`dkheader::RECORD_ALIGN`, 2); the host test lays it out with `align_of::<ModuleRecord>()` of the host (8 on a 64-bit host), so the block can be up to one arena step larger.
+/// The device's own alignment is pinned against `RECORD_ALIGN` at compile time (`records/module_record.rs`), so this difference exists only on the host. The sizes of the record and
+/// its settings part are the device's in both (the same `RECORD_BYTES` and `RECORD_UI_BYTES`), so the difference is exactly this layout.
+fn host_layout_extra(dev: Dev, m: &Fixture) -> u32 {
+    let file = packed(dev, m.leaf, "dkm", m.nx);
+    let word = |at: u32| u32::from_be_bytes(file[at as usize..at as usize + 4].try_into().unwrap());
+    let total = word(dkheader::H_IMAGE_SIZE) + word(dkheader::H_BSS);
+    let (import_off, import_n) = (word(dkheader::H_IMPORT_OFF), word(dkheader::H_IMPORT_N));
+    let ui = (0..import_n).any(|i| {
+        let at = (import_off + i * dkheader::CF_IMPORT_LEN) as usize;
+        let name = &file[at..at + dkheader::CF_IMPORT_LEN as usize];
+        let len = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+        dkheader::imports_ui(&name[..len])
+    });
+    let ui_bytes = if ui { dkheader::RECORD_UI_BYTES } else { 0 };
+    let host_align = core::mem::align_of::<crate::package::records::ModuleRecord>().max(2) as u32;
+    let block = |align| {
+        let tail = dkheader::record_tail(total, dkheader::RECORD_BYTES, ui_bytes, align);
+        dkheader::arena_block(tail.bytes).unwrap()
+    };
+    block(host_align) - block(dkheader::RECORD_ALIGN)
+}
+
 #[test]
 fn the_arena_blocks_of_a_module_without_dsp_are_the_arena_of_its_needs() {
     let _g = clean();
@@ -91,7 +115,8 @@ fn the_arena_blocks_of_a_module_without_dsp_are_the_arena_of_its_needs() {
                         .map(|b| dkheader::arena_block(b.1.len() as u32 * 16).unwrap())
                         .sum();
                 assert_eq!(
-                    taken, arena,
+                    taken,
+                    arena + host_layout_extra(*dev, m),
                     "{} {}: the blocks the loader holds (image, bss, records) against ARENA of its needs",
                     dev.name, m.leaf
                 );

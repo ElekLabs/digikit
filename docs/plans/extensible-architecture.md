@@ -659,7 +659,7 @@ Looks like duplication but is not: the commit phases and DSP rows of `machines` 
 7. **Offer it** with one entry in `sdk/decl/imports/<service>.toml`. Headers, exports and docs are generated.
 8. **Test it:** rules on the host, loading in assembly, and one device test for what only the firmware shows.
 
-PR 3d removes what is left of the repeats in steps 3 and 5. Design, agreed: [how a service is wired to the firmware](../design/firmware-wiring.md). A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
+PR 3d removes what is left of the repeats in steps 3 and 5. Design, agreed: [how a service is wired to the firmware](../design/firmware-wiring.md). A missing value becomes a build failure unless it is declared optional. Today it arrives as 0. **Status:** the one list in `module.toml` (PR A) and the missing-address rule (PR B, `[[firmware]]` and `devices`) are built; the facet and the end of `call_if_bound` follow with 3b.
 
 ### 6.2 Locality targets
 
@@ -680,16 +680,17 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 ## 7. Phases
 
-### Where it stands (2026-12-22)
+### Where it stands (2026-12-25)
 
-- **Done:** Phase 0, the host and paper probes of Phase 1, PR 2a (#1353), T2 (#1373, and the build fix #1378: a built object says what it was built from), the first half of T3 (#1362, eight effect tests load no machine module).
-- **Built, reviewed, host checks green, waiting for one device run:** 3a [fx](../design/fx-structure.md), 3f [lfo](../design/lfo-structure.md), 3g [project](../design/project-structure.md) and T1 [the standard service suite](../design/service-standard.md), together in lane `arch-services`. Outside the three services every object is byte-identical to main. The run waits for #1377 (the other session's object selection), which cuts the selection from 99 runs to about 39; the list and an estimate go to Em first.
-- **Agreed, not built:** T5 [architecture rules](../design/architecture-rules.md); 3d's [firmware wiring](../design/firmware-wiring.md) (one hook list, a missing address fails the build); the [signal path](../design/signal-path.md) (describe the existing path, measure the room, then decide on rerouting).
+- **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
+- **Ready or nearly:** the Syntakt track limit (#1495, [finding 240](../findings/240-syntakt-analog-track-types.md) in that PR); `sequencer` (3h, first half): built and reviewed, device tests running.
+- **Being built:** 3b `machines`: steps 1 and 2 of 6 done, the file moves (3) in work, then the machine contract (4), then a second PR with one file per device (5) and page calls through the core (6).
+- **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
+- **Next design for Em:** `samples` (3h, second half).
+- **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
+- **Not started:** 3c, 3e, the nine general tests of T3, S8, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
-- **Waiting on others:** 2b (page scopes), 3b (#1220), 3h (sequencer session), Phase 5 filters (#1043, the emulator cost of #691).
-- **Not started:** 3c, 3d, 3e, the rest of T3 (nine general tests), Phases 4 to 7.
-- **Learned on the way:** the merge check does not run `core/runtime:test-assembly` (the other session fixes it; run it by hand before a merge); after a merge, build both trees once; a pure move can still re-key a test when the compiler emits other bytes.
-- Handover: [HANDOVER-2026-12-22-architecture](../handovers/HANDOVER-2026-12-22-architecture.md).
+- **Learned on the way:** run `test:integration` before a merge, since the merge check does not cover all of it; a pure move can re-key a test when the compiler emits other bytes; a folder is checked for import loops like a file.
 
 **Follow-up (Em, 2026-12-22): the chain in a file of its own. Done (2026-12-23):** `ChainData::from_chain_toml` refuses a chain file without `[chain]`; the generated bindings kept their code. The `[chain]` tables move out of `devices/<stem>.toml` into `devices/<stem>-chain.toml`, as the keys and LEDs already have theirs (`-keys.toml`, `-leds.toml`). Readers: `ChainData::from_device_toml` in `packages/chain/src/load.rs` (then `from_chain_toml`), `packages/patchkit-gen/src/chaingen.rs` and the generated `ports/bindings/chain/*.rs`, and `modules/fx/digikit/freqshift/tests/freqshift_ref.py`. A pure move: the generated bindings stay byte-identical. It goes before the stage profile, which adds parts to these tables.
 
@@ -760,11 +761,13 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 **The rest of section 3.4** is done with the restructure of each service, so that a file is opened once: `machines` in 3b, `sequencer` in 3h, the dropped shortcut call with the shared binding list, and the generated lists in 3d.
 
-**PR 2b, one settings interface.** After page-scopes. Before the shared binding list, its first new user.
+**PR 2b, one settings interface.** After page-scopes. Before the shared binding list, its first new user. Split in two: 2b-1 is the package side (built; no version of its own; no service and no `SVC_ABI` change), 2b-2 is the services and `CoreApi` (next).
 
-1. Add `Settings` with `Scope` (4.9) over the project layer and the device record.
-2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same.
-3. Remove the paths it replaces from `CoreApi`.
+1. Add `Settings` with `Scope` (4.9) over the project layer and the device record. *2b-1 built:* `Scope`, `Owner` (module, service, bindings) and a typed `Refusal` in `dkrt-abi`; `Settings` in `package/settings.rs` over two ports, the overlay's `Provider` and the resident record (only `package::settings` can make that wrapper, and the table's settings slots ask for it). Two statuses: `E_SET_NO_PROJECT` (a project write with no project; it never falls back to the device) and `E_SET_SCOPE`.
+2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same. *2b-1 built:* the module calls (`dk_settings_get`, `put_with_card_copy`, `remove_with_card_copy`), the workbench edits, the `CoreApi` settings calls and the capacity read. Host tests recorded the record bytes, the layer calls and the save timing of each caller first and pass unchanged. *2b-2:* the services' own calls (`fx`, `machines`, `lfo`) name their `Owner` and scope.
+3. Remove the paths it replaces from `CoreApi`. *2b-2.*
+
+*Open in 2b-1:* the resident table has no remove that leaves the project layer alone (`module_remove` also removes the project's key), so `Settings::remove` in the device scope answers `E_SET_SCOPE` for every owner until the Phase 5 flash, and the device port has no remove. The bindings' keys are spelled like a module's with the id `~b` (no `/` in the key part): the shared binding list names its keys to fit that.
 
 *Proof:* host tests that record where each caller saves today, then pass unchanged, and tests for each scope with and without a project. One device run that saves, switches project and reloads.
 

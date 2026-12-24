@@ -15,6 +15,22 @@ const slug = (text) =>
     .replace(/^-|-$/g, '');
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
 
+/** Where the target of a command keeps the position of its log and its saved events: `memory` (LogMemory) and `dir`. */
+export function logPlace(root, opts) {
+  const runDir = opts.emu ? path.resolve(root, opts['run-dir'] ?? 'out/native/run') : undefined;
+  const dir = path.join(root, 'out/runs/device-log', slug(opts.emu ? `emu-${path.basename(runDir)}` : opts.port));
+  return {
+    dir,
+    memory: fileLogMemory(runDir ? path.join(runDir, 'log-position.json') : path.join(dir, 'position.json')),
+  };
+}
+
+/**
+ * Whether the command `words` gets the log check. `log follow` and `log crash` print the log themselves: the check would print it twice and fail
+ * `crash` for finding a crash. They keep the saved position themselves (wb_log_mark.mjs).
+ */
+export const wantsLogCheck = ([command, sub]) => !(command === 'log' && (sub === 'follow' || sub === 'crash'));
+
 /**
  * Put the log check on LINK: it begins now and ends when `link.close()` runs; `setStatus(1)` is called when the log has an unexpected error.
  * The one rule of the check (packages/dk-session/src/log-check.ts): a failure to READ the log is a note line, never a failed command. `begin` and `end` do not
@@ -28,11 +44,10 @@ export async function checkLog({ link, root, opts, words, setStatus }) {
     console.error(`wb: ${errorText(e)}`);
     process.exit(2);
   }
-  const runDir = opts.emu ? path.resolve(root, opts['run-dir'] ?? 'out/native/run') : undefined;
-  const dir = path.join(root, 'out/runs/device-log', slug(opts.emu ? `emu-${path.basename(runDir)}` : opts.port));
+  const { dir, memory } = logPlace(root, opts);
   const check = new LogCheck({
     source: link.session,
-    memory: fileLogMemory(runDir ? path.join(runDir, 'log-position.json') : path.join(dir, 'position.json')),
+    memory,
     clock: opts.emu ? link.session.clock : wallClock,
     expect,
   });

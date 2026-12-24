@@ -3,7 +3,7 @@
 //!
 //! A name is either the package's own function (`own`) or a row of the resident table (`row`: the resident core serves it, `dkrt_abi::resident::ImportRows`).
 
-use crate::package::resident::table;
+use crate::package::resident::imports as resident_rows;
 use crate::package::{collect, entry, playhead, viewport};
 use core::mem::offset_of;
 use dkrt_abi::dev_addr::DevAddr;
@@ -44,8 +44,8 @@ impl Import {
             self.addr
         } else {
             unsafe {
-                *((&table().imports as *const ImportRows as *const u8).add(self.row as usize - 1)
-                    as *const *const ())
+                *((resident_rows::rows() as *const ImportRows as *const u8)
+                    .add(self.row as usize - 1) as *const *const ())
             }
         }
     }
@@ -209,6 +209,27 @@ import_table! {
     ("dk_frame_window_frame_of_word", own viewport::dk_frame_window_frame_of_word),
     ("dk_playhead_position", own playhead::dk_playhead_position),
     ("dk_playhead_select", own playhead::dk_playhead_select),
+    ("dk_page_dots_draw", own super::ui_components::dk_page_dots_draw),
+    ("dk_text_len", own super::ui_components::dk_text_len),
+    ("dk_text_copy", own super::ui_components::dk_text_copy),
+    ("dk_text_equal", own super::ui_components::dk_text_equal),
+    ("dk_text_append", own super::ui_components::dk_text_append),
+    ("dk_text_cat", own super::ui_components::dk_text_cat),
+    ("dk_text_utoa", own super::ui_components::dk_text_utoa),
+    ("dk_text_itoa", own super::ui_components::dk_text_itoa),
+    ("dk_text_trunc", own super::ui_components::dk_text_trunc),
+    ("dk_text_size", own super::ui_components::dk_text_size),
+    ("dk_text_secs", own super::ui_components::dk_text_secs),
+    ("dk_path_join", own super::ui_components::dk_path_join),
+    ("dk_path_parent", own super::ui_components::dk_path_parent),
+    ("dk_path_leaf", own super::ui_components::dk_path_leaf),
+    ("dk_sample_view_play_glyph", own super::ui_components::dk_sample_view_play_glyph),
+    ("dk_frame_window_column", own super::ui_components::dk_frame_window_column),
+    ("dk_frame_window_frame", own super::ui_components::dk_frame_window_frame),
+    ("dk_playhead_draw", own super::ui_components::dk_playhead_draw),
+    ("dk_range_markers_draw", own super::ui_components::dk_range_markers_draw),
+    ("dk_peaks_draw", own super::ui_components::dk_peaks_draw),
+    ("dk_waveform_draw", own super::ui_components::dk_waveform_draw),
 }
 
 const _: () = assert!(

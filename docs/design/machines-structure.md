@@ -1,6 +1,6 @@
 # The `machines` service by concept (plan step 3b)
 
-Status: agreed with Em, 2026-12-24, all three recommendations. Nothing is built. Facts read from PR #1220 (`feat/st-second-page`), which is the base: nothing starts before it is on main. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
+Status: agreed with Em, 2026-12-24, all three recommendations. Built on 2026-12-25: steps 1 and 2 (lane `machines-hooks`, not merged); step 3 in work, with the corrected folders of that lane. Facts read from PR #1220 (`feat/st-second-page`), which is the base: nothing starts before it is on main. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
 
 ## Decisions (Em, 2026-12-24: yes to all three)
 

@@ -87,7 +87,7 @@ fn template(test: &str, kinds: &[&str]) -> (PathBuf, PathBuf) {
 }
 
 /// The problems of the folder except the hook-site rule: the hooks here have invented names and a scratch tree has no `ports/`, so every one of them would be a line; the rule
-/// (`port::hooks_missing_on_ports`, shared with the packer) has its own tests.
+/// (`ServiceTakes::missing_on_ports`, shared with the packer) has its own tests.
 fn problems(dir: &Path, sdk: &Path) -> Vec<String> {
     check(dir, sdk)
         .unwrap()
