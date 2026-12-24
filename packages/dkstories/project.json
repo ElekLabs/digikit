@@ -15,7 +15,7 @@
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/design/**/*",
         "{workspaceRoot}/runtime/apps/digikit-menu/src/{browser_screen,browser_view,menu_view,root_screen,rows_screen}.{c,h}",
-        "{workspaceRoot}/runtime/apps/digikit-menu/src/{dkm_apply,dkm_browser,dkm_pages,dkm_row}.h",
+        "{workspaceRoot}/runtime/apps/digikit-menu/src/{dkm_apply,dkm_browser,dkm_pages,dkm_row,dkm_wrap}.h",
         "{workspaceRoot}/runtime/core/include/dkrt.h",
         "{workspaceRoot}/runtime/core/menu-list/{src,Cargo.toml}/**/*",
         "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",

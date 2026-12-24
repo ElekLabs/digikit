@@ -53,7 +53,6 @@ fn a_healthy_boot_has_the_six_rows() {
             "BOOT 2 OF 3 OK",
             "MODULES 2 LOADED",
             "FREE 412 KB",
-            "RAM KEPT NO",
         ]
     );
 }

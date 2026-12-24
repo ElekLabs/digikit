@@ -240,8 +240,11 @@ static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t 
         else if (*steps == MENU_JOB_FAILS) {
             menu_fake.result = DKRT_E_BUSY;
             menu_pass();
-        } else
+        } else {
             menu_tap(*steps);
+            story_view.draw(story_view.arg,
+                            c); /* the device draws between keys, which tells a page its lines */
+        }
     }
     story_view.draw(story_view.arg, c);
     browser_view_close();

@@ -457,11 +457,10 @@ impl Browser {
         }
     }
 
-    /// The screen holds `fit` rows of the INFO page: the view says so on every draw, from its layout.
-    pub fn set_info_fit(&mut self, fit: usize) {
-        let count = self.info.count();
+    /// The INFO page is `lines` on the screen (a row whose value wraps takes more than one) and the screen holds `fit`: the view says so on every draw, from its layout.
+    pub fn set_info_lines(&mut self, lines: usize, fit: usize) {
         if let Some(view) = self.scroll_mut() {
-            view.set_content(count, fit);
+            view.set_content(lines, fit);
         }
     }
 

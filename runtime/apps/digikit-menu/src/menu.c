@@ -9,7 +9,7 @@
  * The rules of the pending selection and of a run are Rust (dkm_apply.h); the runtime does the work: dkrt_scan (the files, their needs), dkrt_fit (what fits next to the checked ones) and the
  * selection, live and restart calls. This file makes those calls, asks the questions and builds the screens.
  *
- * The globals without static are read by the proofs (tools/coldfire/digikit_menu_proof.py and the pk_digikit_* tools) by name.
+ * The globals without static are read by a host through the host directory (the `MENU_*` ids of runtime/core/abi.toml).
  * The module links without memcpy and memset: no struct copies, no aggregate initialisers of large objects. */
 #include <stdint.h>
 #include <stddef.h>
@@ -157,7 +157,7 @@ static char lower(char c)
     return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
 }
 
-/* Copies a row's text into a 24-byte proof array. */
+/* Copies a row's text into a 24-byte array a host reads. */
 static void keep(uint8_t *dst, const char *s)
 {
     int n = 0;
@@ -1444,4 +1444,3 @@ uint32_t dk_entry_count(void)
 {
     return NENT;
 }
-/* x */

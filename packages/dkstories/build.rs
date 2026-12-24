@@ -161,6 +161,7 @@ fn main() {
         "menu_view.c",
         "menu_view.h",
         "rows_screen.h",
+        "dkm_wrap.h",
         "browser_view.c",
         "browser_view.h",
         "dkm_apply.h",

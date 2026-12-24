@@ -155,14 +155,14 @@ static uint32_t info_row(void *arg, uint32_t i, dkm_row *out)
 /* The INFO page as the model says. */
 static void info_draw(browser_state *s, const dk_canvas *c)
 {
-    dkm_browser_info_set_fit(s->model, rows_screen_fit(c));
     const rows_screen page = {s->names + (size_t)s->info_entry * NAME_BYTES,
                               0,
                               0,
                               info_row,
                               s,
                               dkm_browser_info_top(s->model)};
-    rows_screen_draw(c, &page);
+    const rows_screen_lines lines = rows_screen_draw(c, &page);
+    dkm_browser_info_set_lines(s->model, lines.lines, lines.fit);
 }
 
 static void view_draw(void *arg, const dk_canvas *c)

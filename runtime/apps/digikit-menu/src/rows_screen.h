@@ -1,12 +1,15 @@
 /* rows_screen.h: the one screen of the menu's read-only pages (INFO, ABOUT, HEALTH and MEMORY) as a pure drawing of a state: the title bar over rows, pulled one at a time, with a scroll bar when
-   they do not all fit. A page of label and value columns has the labels in a column as wide as the widest, and wraps a note by width; a page of gauges has a bar beside each share. A picture, when
-   the page has one, stands in the width of a left panel. The views and the menu stories call it. Hand-written. */
+   they do not all fit. A page of label and value columns has the labels in a column as wide as the widest, and wraps a note or a value by width; a page of gauges has a bar beside each share. A picture, when
+   the page has one, stands in the width of a left panel, centred on the first ROWS_SCREEN_PICTURE_ROWS rows' box, so it stays in one place when the page scrolls. The views and the menu stories call it. Hand-written. */
 #ifndef ROWS_SCREEN_H
 #define ROWS_SCREEN_H
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/ui.h>
 #include "dkm_row.h"
+
+/* The rows a picture is centred beside: ABOUT's five versions. */
+enum { ROWS_SCREEN_PICTURE_ROWS = 5 };
 
 typedef struct rows_screen {
     const char *title;
@@ -23,9 +26,6 @@ typedef struct rows_screen_lines {
     uint32_t lines;
     uint32_t fit;
 } rows_screen_lines;
-
-/* The lines the page shows at once on `c` (the whole screen). */
-uint32_t rows_screen_fit(const dk_canvas *c);
 
 /* Draws the page on `c`, the whole screen. */
 rows_screen_lines rows_screen_draw(const dk_canvas *c, const rows_screen *s);

@@ -510,8 +510,10 @@ fn the_info_page_stops_at_the_last_screen_and_the_list_keeps_its_place() {
     let mut b = mixed();
     let e = *b.entry(0).unwrap();
     b.open_info(&e, &facts(), &mut Pool::default());
-    b.set_info_fit(5);
-    let max = b.info_count() - 5;
+    // one line more than rows, as a wrapped value takes
+    let lines = b.info_count() + 1;
+    b.set_info_lines(lines, 5);
+    let max = lines - 5;
     for _ in 0..20 {
         input(&mut b, &press(Control::Down));
     }

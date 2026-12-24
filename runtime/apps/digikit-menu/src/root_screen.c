@@ -16,17 +16,24 @@ uint32_t root_screen_draw(const dk_canvas *c, const root_screen *s)
     shown = s->count < fit ? s->count : fit;
     first = s->cursor >= shown ? s->cursor - shown + 1 : 0; /* the window follows the cursor */
     if (s->logo) {
-        const int32_t room = (int32_t)c->height - DK_SETTINGS_PANE_RULE_Y - 1 - s->logo->h;
+        /* centred between the rule under the title and the bottom of the last row's bar, so it stands level with the rows */
+        const int32_t under = DK_SETTINGS_PANE_RULE_Y + 1,
+                      end = (int32_t)(fit - 1) * settings.pitch + settings.height;
         style.icon = s->logo;
         style.icon_x = (DK_SETTINGS_PANE_W - s->logo->w) / 2;
         style.icon_bottom =
-            (int32_t)c->height - (DK_SETTINGS_PANE_RULE_Y + 1 + room / 2) - s->logo->h;
+            (int32_t)c->height - (under + (end - under - s->logo->h) / 2) - s->logo->h;
     }
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     dk_layout_list_rows(&bar.canvas, settings.pitch, shown, row);
     for (uint32_t i = 0; i < shown; i++)
         dk_selection_row_draw(&row[i].canvas, 0, s->rows[first + i], first + i == s->cursor,
                               &settings);
+    /* the settings list's scroll bar, when the rows do not all fit (finding 203 section 5): the strip at the right edge; the component draws nothing for a list that fits */
+    const dk_scrollbar_style strip = dk_scrollbar_style_stock();
+    const dk_sub_canvas edge =
+        dk_canvas_sub(c, (int32_t)c->width - strip.width, 0, strip.width, (int32_t)c->height);
+    dk_scrollbar_draw(&edge.canvas, first, shown, s->count, &strip);
     dk_settings_pane_draw(&pane.canvas, "DIGIKIT", &style);
     return fit;
 }

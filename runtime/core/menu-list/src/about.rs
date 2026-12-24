@@ -130,10 +130,5 @@ pub fn row(f: &AboutFacts, i: usize, out: &mut Row) -> usize {
     if let Some(row) = g.row(b"FREE") {
         row.value.out().number(f.free / 1024).put(" KB");
     }
-    if let Some(row) = g.row(b"RAM KEPT") {
-        row.value
-            .out()
-            .put(if d.ram_kept != 0 { "YES" } else { "NO" });
-    }
     g.count()
 }

@@ -260,7 +260,7 @@ static void menu_proposed_info(const dk_canvas *c)
 /* the same page scrolled to its last rows */
 static void menu_proposed_info_scrolled(const dk_canvas *c)
 {
-    info_page(c, 2);
+    info_page(c, 3);
 }
 /* The pages below are the device's own screens (runtime/apps/digikit-menu/src/{root,about,gauge}_screen.c) over the rows the device's Rust decides (the `dkm_*` symbols); only the facts are
    the story's. */
@@ -369,7 +369,7 @@ static void about_page(const dk_canvas *c, const char *safe, const DkrtDiag *dia
 }
 static void menu_proposed_about(const dk_canvas *c)
 {
-    static const DkrtDiag diag = {.ram_kept = 1};
+    static const DkrtDiag diag = {0};
     about_page(c, 0, &diag, 0);
 }
 static const DkrtDiag about_faulted = {

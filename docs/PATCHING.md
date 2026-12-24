@@ -1017,8 +1017,8 @@ empties the store (it changes only that range).
 Press **NO** to dismiss the popup, then **YES** again on the row: the selection is saved and the device restarts (a few seconds, the OLED goes
 dark and the main screen returns).
 
-**6. After the restart:** SETTINGS > DIGIKIT > ABOUT shows `BOOT: 1 OF 1 OK`, `PLUCK-DT2.DKM`, `- OK` and `RAM KEPT: YES` (RAM survived this
-restart; `NO` would mean it did not, which is still open on the device). HEALTH (one row down) shows CPU about 20-30 %, DSP about 30-40 %, RAM free
+**6. After the restart:** SETTINGS > DIGIKIT > ABOUT shows `BOOT 1 OF 1 OK`, and the log below shows `RAM_KEEP kept=1` (RAM survived this
+restart; `kept=0` would mean it did not, which is still open on the device). HEALTH (one row down) shows CPU about 20-30 %, DSP about 30-40 %, RAM free
 about 26 MB. Log:
 
 ```sh
