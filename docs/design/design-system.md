@@ -724,6 +724,9 @@ Screens are built from a catalogue of components, one per role, following the co
 | filter / search bar | the browser's filter line | `search_bar.h` | MODULES browser |
 | scroll text | a name that scrolls inside its row | `scroll_text.h` | MODULES browser |
 | browser list | the stock browser list; the rows are an array or a row function (`dk_browser_view`), the draw returns the rows its box holds | `browser_list.h` (the draw is in `runtime/apps/ui-components`: `dk_browser_list_draw`, `dk_browser_list_advance`, `dk_focus_list_draw`, `dk_focus_list_advance`) | MODULES browser; the chooser next |
+| plain list | the second look of a focus list: plain rows at pitch 8 under a title bar, the window follows the cursor (the stock sample browser, finding 234) | `focus/plain_list.c` of `runtime/apps/ui-components` (`dk_focus_list_draw_plain`, internal to the package) | chooser view (browser level) |
+| scroll page | text lines that the page wraps by width and scrolls | `src/scroll_page.c` and `focus/focus_scroll_page.c` of `runtime/apps/ui-components` (internal to the package) | chooser view (INFO) |
+| chooser view | composite: two list levels, a right side panel and an INFO page, with their key routing; the module owns the state, the rows and the events | `chooser_view.h` (`dk_chooser_view_*`, package imports) | chooser, sample picker |
 | toggle grid track | the track grid | `track_grid.h` | stories (grid views hand-draw it) |
 | settings pane, param page/row, value bar, check list, route | settings and parameter screens | `settings_pane.h`, `param_page.h`, `param_row.h`, `value_bar.h`, `check_list.h`, `route.h` | param row: mantra page view; check list: MODULES browser; route: the demo-fx test fixture; settings pane, param page, value bar: stories only |
 
@@ -732,14 +735,14 @@ Screens are built from a catalogue of components, one per role, following the co
 | Wrapper | Role | Owner |
 | --- | --- | --- |
 | confirm, message, toast, progress | the firmware's dialogs and progress window | `dialog_windows.c`, `progress_window.c`, `message_text.h` |
-| chooser, sample picker | pick one of a set; pick a sample | `sdk/src/chooser/chooser.c`, `sdk/src/sample/picker.c` (SDK sources over the firmware wrappers, not `runtime/platform/ui`) |
+| chooser, sample picker | pick one of a set; pick a sample | `sdk/src/chooser/chooser.c`, `sdk/src/sample/picker.c` (SDK sources over the chooser view component, not `runtime/platform/ui`) |
 | text page (`DK_UI_TEXT_PAGE`) | a read-only page on the firmware list | `menu_list.c` |
 
 ### Known deviations
 
 | Deviation | Where | Fix |
 | --- | --- | --- |
-| The text page is a firmware list with the cursor hidden: UP and DOWN spend presses on a hidden cursor (dead zone) | ABOUT, HEALTH, MEMORY, stock INFO, chooser, picker | text-page fix, next |
+| The text page is a firmware list with the cursor hidden: UP and DOWN spend presses on a hidden cursor (dead zone) | ABOUT, HEALTH, MEMORY, stock INFO | text-page fix, next |
 | Mantra turns its cells by hand: no feel (`CellPage` gives each cell its role's feel; its LEFT and RIGHT stop at the first and last page, the page key's cycle is the module's through `PagePeek`) | `modules/tool/digikit/mantra` | move to `CellPage` |
 | The track-manager grid wraps on the four arrows, `TrackToggle` stops | track manager | decide with the stock check |
 | Until the first draw, a list pages by the stock rows (`ListCursor::STOCK_VISIBLE` 5, `SidePanel::STOCK_VISIBLE` 8); every draw then reports the real number | `dkcontrols`, the menu | none: the key-script stories play without a draw |
