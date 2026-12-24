@@ -1615,6 +1615,7 @@ dependencies = [
  "cc",
  "dkheader",
  "dkrt-abi",
+ "dkrt-focus",
  "dkrt-input-keys",
  "dkrt-menu-list",
  "dkrt-sdk",

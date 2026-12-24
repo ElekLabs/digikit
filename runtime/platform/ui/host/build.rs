@@ -22,6 +22,10 @@ fn main() {
     println!("cargo:rerun-if-changed={}", components_src.display());
     println!(
         "cargo:rerun-if-changed={}",
+        components_src.join("../focus").display()
+    );
+    println!(
+        "cargo:rerun-if-changed={}",
         root.join("../../../../sdk/tests/canvas").display()
     );
     for dir in includes
@@ -61,6 +65,13 @@ fn main() {
         .file(components_dir.join("side_panel.c"))
         .file(components_dir.join("search_bar.c"))
         .file(components_dir.join("page_dots.c"))
+        // the chooser view of the package and what it draws with: the picker runs over the real one (tests/c/chooser_driver.c)
+        .file(components_dir.join("scroll_page.c"))
+        .file(components_dir.join("../focus/chooser_view.c"))
+        .file(components_dir.join("../focus/focus_list.c"))
+        .file(components_dir.join("../focus/plain_list.c"))
+        .file(components_dir.join("../focus/focus_panel.c"))
+        .file(components_dir.join("../focus/focus_scroll_page.c"))
         // the canvas contract's driver: the calls of every case, with the boxes of dk_canvas_sub
         .file(root.join("../../../../sdk/tests/canvas/sub_driver.c"));
     // The pure logic of core/ui (no firmware): the SETTINGS rows, the canvas mapping and the text input checks. The view pool is the Rust crate dkrt-ui-views (src/views_pool.rs).

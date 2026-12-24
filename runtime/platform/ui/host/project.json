@@ -27,13 +27,10 @@
         "{workspaceRoot}/modules/tool/digikit/remote/src/c/remote.c",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/tests/canvas/*",
-        "{workspaceRoot}/runtime/apps/ui-components/src/row_sort.c",
-        "{workspaceRoot}/runtime/apps/ui-components/src/sample_text.c",
-        "{workspaceRoot}/runtime/apps/ui-components/src/text.c",
-        "{workspaceRoot}/runtime/apps/ui-components/src/path.c",
+        "{workspaceRoot}/runtime/apps/ui-components/{src,focus}/*.{c,h}",
         "{workspaceRoot}/sdk/src/sample/picker.c",
         "{workspaceRoot}/sdk/src/chooser/chooser.c",
-        "{workspaceRoot}/sdk/src/chooser/screen.h",
+        "{workspaceRoot}/sdk/src/chooser/screen.{c,h}",
         "{workspaceRoot}/sdk/src/settings/*.{c,h}", { "externalDependencies": ["smol-toml"] }]
     }
   }

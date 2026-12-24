@@ -11,7 +11,7 @@ extern "C" {
     fn ps_title() -> *const c_char;
     fn ps_count() -> u32;
     fn ps_row(i: u32, out: *mut c_char, cap: u32);
-    fn ps_cells_pulled() -> c_int;
+    fn ps_drawn(text: *const c_char) -> c_int;
     fn ps_press_yes(row: u32);
     fn ps_press_right(row: u32);
     fn ps_choose_panel_row(item: u32);
@@ -143,7 +143,7 @@ const QUEUED: i32 = 1;
 const LOADING: i32 = 2;
 const READY: i32 = 3;
 
-// The screen the picker draws on is a fake (tests/c/screen_fake.c): it pulls the rows by index as the real one does. These are the old driver's names over it.
+// The picker runs over the real chooser screen and view (tests/c/chooser_driver.c): these are the old driver's names over it.
 fn depth() -> usize {
     unsafe { ps_depth() as usize }
 }
@@ -178,6 +178,9 @@ fn render() -> Vec<String> {
                 .into_owned()
         })
         .collect()
+}
+fn drawn(text: &str) -> bool {
+    unsafe { ps_drawn(c(text).as_ptr()) == 1 }
 }
 fn press_yes(row: usize) {
     unsafe { ps_press_yes(row as u32) }
@@ -432,17 +435,20 @@ fn rows_stay_hidden_until_the_listing_ends() {
     assert_eq!(rows()[1], "a 1K");
 }
 
-/// The flow's rows are stable only when read: while a listing runs the screen is told there are none, and asks for none (a relist never shows the names of the folder before).
+/// The flow's rows are stable only when read: while a listing runs the screen is told there are none, and draws none (a relist never shows the names of the folder before).
 #[test]
-fn no_row_is_asked_for_while_a_listing_runs_and_no_old_name_shows_after_a_relist() {
+fn no_row_is_drawn_while_a_listing_runs_and_no_old_name_shows_after_a_relist() {
     let _g = start();
     browse(&[("DRUMS", true, 0), ("A.WAV", false, 1)]);
     assert_eq!(rows().len(), 3);
     press_yes(1); // into DRUMS: the listing runs
-    let asked = unsafe { ps_cells_pulled() };
     assert_eq!(unsafe { ps_count() }, 0, "no row while it reads");
     assert_eq!(rows(), vec!["READING..."]);
-    assert_eq!(unsafe { ps_cells_pulled() }, asked, "no cell was asked for");
+    assert!(drawn("READING..."), "the frame says it reads");
+    assert!(
+        !drawn("A.WAV") && !drawn("DRUMS "),
+        "no old name on the frame"
+    );
     add("B.WAV", false, 2048);
     unsafe { pf_finish() };
     assert_eq!(

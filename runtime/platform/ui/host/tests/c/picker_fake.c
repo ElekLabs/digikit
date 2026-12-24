@@ -3,7 +3,7 @@
    that pf_reset can clear its statics between tests. The pure functions of the system package (<dk/chooser/logic.h>) are linked. */
 #include <stdint.h>
 #include <string.h>
-#include "../../../../../../sdk/src/chooser/screen.h"
+#include "../../../../../../sdk/src/chooser/screen.c"
 #include "../../../../../../sdk/src/chooser/chooser.c"
 #include "../../../../../../sdk/src/sample/picker.c"
 
@@ -132,6 +132,13 @@ static void on_pick(void *arg, int32_t index)
 }
 
 void ps_reset(void);
+
+/* What a module load clears: the statics of the screen (screen.c is included above). */
+void screen_reset(void)
+{
+    g_view = 0;
+    pending_cancel();
+}
 
 /* Clears every static of the picker and the fakes. */
 void pf_reset(void)

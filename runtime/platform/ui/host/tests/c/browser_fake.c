@@ -21,6 +21,8 @@ static struct {
 
 static struct {
     int open, fail, opens, closed;
+    int defer,
+        closing; /* `defer`: a close waits for bf_gone, as the pool's close waits for the release of the key */
     dk_ui_view_desc desc;
 } fv;
 
@@ -96,6 +98,10 @@ void dk_ui_view_close(dk_ui_view *v)
     (void)v;
     if (!fv.open)
         return;
+    if (fv.defer) {
+        fv.closing = 1;
+        return;
+    }
     fv.open = 0;
     if (fv.desc.closed)
         fv.desc.closed(fv.desc.arg);
@@ -122,6 +128,34 @@ int bf_opens(void)
 int bf_closed(void)
 {
     return fv.closed;
+}
+void bf_defer_close(int on)
+{
+    fv.defer = on;
+}
+/* The view that a close asked for leaves the screen. */
+void bf_gone(void)
+{
+    if (!fv.closing)
+        return;
+    fv.closing = fv.open = 0;
+    if (fv.desc.closed)
+        fv.desc.closed(fv.desc.arg);
+    fv.closed++;
+}
+void bf_send(uint32_t control, uint32_t flags)
+{
+    dk_input_event e = {.kind = DK_INPUT_KEY, .control = control, .flags = flags};
+    if (fv.open && !fv.closing && fv.desc.input)
+        fv.desc.input(fv.desc.arg, &e);
+}
+/* 1 when a draw of the last frame holds `text`. */
+int bf_drew(const char *text)
+{
+    for (int i = 0; i < rec.texts; i++)
+        if (strstr(rec.text[i].text, text))
+            return 1;
+    return 0;
 }
 
 /* The system closes the view (the module unloads, a stack unwind): the closed callback runs, `dk_ui_view_close` is not called. */
