@@ -959,7 +959,7 @@ The snapshots module and 6b can go in either order. 6c is last.
 
 **Goal:** make the result the standard. 1 PR, one device run for the new warning.
 
-1. Update the service template to 4.6, and finish any check in 4.13 that is still open. Older services are listed as exceptions, and the list only shrinks.
+1. Update the service template to 4.6 (see S8, which comes earlier), and finish any check in 4.13 that is still open. Older services are listed as exceptions, and the list only shrinks.
 2. Warn when a project's machine numbers do not match the card. Decision 24.
 3. Let outside authors run the [common module suite](common-module-suite.md), which has its own steps and lands before this phase.
 4. Publish the compatibility promise. Update both skills.
@@ -984,6 +984,10 @@ These can run at any time unless noted. No device runs except where noted.
 - **S5, effects in the order the user chooses:** on the master they run in load order today. After PR 3a.
 - **S6, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2b and 3a.
 - **S7, what a refused load says on the device:** the modules menu shows NO FIT for a load that fails late and does not name what ran out. FX ROUTING lists loaded effects only, so the route of a refused one cannot be changed there. After PR 2a.
+
+- **S8, the service template and its generator** (Em, 2026-12-24, through session digitakt2-31; no date set): bring `sdk/templates/service` to the layout the restructured services have, and move the scaffolding from Python (`tools/patchkit/pk_new`) to an Nx generator. After `machines`, `sequencer` and `samples`, before the first new service (`midi`, Phase 6), which is its first real user. Design to Em first.
+  - Not proven today: that a service made from the template builds through to an object. One try stopped on a missing `KIND_<NAME>_ITEM` because `patchkit gen` had not run; the README says to run it first. The generator runs it, and one integration test makes a service, builds it and runs its contract tests.
+  - `docs/DEVELOPMENT.md` "A service" lists files the template no longer has (`slots.rs`, `tests/records.rs`). `tests/patchkit/test_pk_new.py` checks a file list and goes with the Python tool.
 
 **Small open items carried over from the deleted design documents:** write an explicit `lfo` capability into `devices/syntakt.toml` (agreed 2026-12-16); take the device list of the `lfo` contract test from its `[targets]` instead of `dyn_types`; remove stale mentions of `tools/nx/device-literals.mjs`; name the Syntakt in the `sdk/decl` texts that list only DT2 and DN2; derive hand-set `[uses.*]` numbers from device data where they are device facts; give each SDK status one meaning (4.10); write into `devices/syntakt.toml` that effects are not supported there yet, and settle sample zoom on the Syntakt (both agreed 2026-12-15); update the "service shape" references in the FX host model when PR 3a opens it. Each is done with the next PR that opens the file.
 
