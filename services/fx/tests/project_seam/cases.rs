@@ -1,0 +1,233 @@
+//! The cases at the seam: what the user sees across a save, a load and a restart, with both owners real.
+use crate::files::{file_bytes, path};
+use crate::rig::Rig;
+use crate::seam::World;
+use dkrt_svc_project::dkp;
+use dkrt_test_support::contract::locked;
+
+const SLOT: u32 = 12;
+const NAME: &[u8] = b"SONG";
+const STAMP: u32 = 0x77;
+const TAG: u8 = 3;
+
+/// A card with a saved project in `SLOT`, and a device that has loaded it.
+fn card_with_project() -> Rig {
+    let mut r = Rig::new();
+    r.rec(SLOT, NAME, STAMP);
+    r.f().store.insert(
+        path(SLOT, NAME),
+        file_bytes(SLOT as u8, NAME, STAMP, 1, &[]),
+    );
+    r
+}
+
+impl World {
+    /// The user loads the project in `SLOT`: the stock setter's hook, and the firmware decodes the kits.
+    fn load_project(&self) {
+        self.seam.rig.borrow_mut().hook_slot(SLOT);
+        self.firmware_decode();
+        self.settle();
+    }
+
+    fn save_project(&self) {
+        self.seam.rig.borrow_mut().hook_save(SLOT);
+        self.settle();
+    }
+
+    fn stored_part(&self) -> Vec<u8> {
+        let r = self.seam.rig.borrow();
+        dkp::part(&r.fr().store[&path(SLOT, NAME)], TAG).to_vec()
+    }
+}
+
+#[test]
+fn values_saved_in_two_kits_come_back_after_a_plain_load() {
+    let _g = locked();
+    let w = World::start(card_with_project());
+    w.ui_pass();
+    w.load_project();
+    w.effect(0, &w.f.a2);
+    w.set(5, 0, 0, 0x1234);
+    w.set(77, 0, 0, 0x0456);
+    w.save_project();
+    assert!(!w.stored_part().is_empty(), "the file holds the part");
+    w.set(5, 0, 0, 0x2222);
+    w.set(77, 0, 0, 0x3333);
+    w.load_project();
+    assert_eq!(w.word(5, 0, 0), 0x1234);
+    assert_eq!(w.word(77, 0, 0), 0x0456);
+    w.unload(0);
+}
+
+/// The user saves and loads again, with the kits made in the order `decode` says relative to the setter's hook.
+fn save_then_load(card: Rig, decode: impl Fn(&World)) -> World {
+    let w = World::start(card);
+    w.ui_pass();
+    w.seam.rig.borrow_mut().hook_slot(SLOT);
+    w.firmware_decode();
+    w.settle();
+    w.effect(0, &w.f.a2);
+    w.set(5, 0, 0, 0x1234);
+    w.set(77, 0, 0, 0x0456);
+    w.save_project();
+    w.set(5, 0, 0, 0x2222);
+    w.set(77, 0, 0, 0x3333);
+    decode(&w);
+    w
+}
+
+fn kept(w: &World) -> (i32, i32) {
+    (w.word(5, 0, 0), w.word(77, 0, 0))
+}
+
+#[test]
+fn the_first_save_of_a_project_with_no_file_writes_the_part() {
+    let _g = locked();
+    let mut card = Rig::new();
+    card.rec(SLOT, NAME, STAMP);
+    let w = save_then_load(card, |w| w.load_project());
+    assert_eq!(kept(&w), (0x1234, 0x0456));
+    w.unload(0);
+}
+
+#[test]
+fn the_setter_before_the_decode_and_a_decode_the_passes_interrupt() {
+    let _g = locked();
+    // the setter first, the kits made while the project service reads the file
+    let w = save_then_load(card_with_project(), |w| {
+        w.seam.rig.borrow_mut().hook_slot(SLOT);
+        w.ui_pass();
+        w.firmware_kits(0, 60);
+        w.ui_pass();
+        w.firmware_kits(60, 129);
+        w.settle();
+    });
+    assert_eq!(kept(&w), (0x1234, 0x0456));
+    w.unload(0);
+}
+
+#[test]
+fn a_decode_that_comes_after_the_install_is_given_the_saved_values_by_the_marks() {
+    let _g = locked();
+    let w = save_then_load(card_with_project(), |w| {
+        w.seam.rig.borrow_mut().hook_slot(SLOT);
+        w.settle();
+        w.firmware_decode();
+        w.settle();
+    });
+    assert_eq!(kept(&w), (0x1234, 0x0456));
+    w.unload(0);
+}
+
+#[test]
+fn a_load_right_after_the_save_before_the_file_is_written() {
+    let _g = locked();
+    let w = save_then_load(card_with_project(), |_| {});
+    // the second round: save, then load without a pass between
+    w.set(5, 0, 0, 0x4321);
+    w.seam.rig.borrow_mut().hook_save(SLOT);
+    // the part is brought up to date in the second pass; the write is not done yet
+    w.ui_pass();
+    w.ui_pass();
+    assert!(w.seam.rig.borrow().p.busy());
+    w.seam.rig.borrow_mut().hook_slot(SLOT);
+    w.firmware_decode();
+    w.settle();
+    assert_eq!(w.word(5, 0, 0), 0x4321, "the load follows the save");
+    w.unload(0);
+}
+
+#[test]
+fn a_boot_finds_the_saved_values_whether_the_effect_comes_before_or_after_the_project() {
+    let _g = locked();
+    for effect_first in [false, true] {
+        let w = save_then_load(card_with_project(), |_| {}).restart(false);
+        w.ui_pass();
+        if effect_first {
+            w.effect(0, &w.f.a2);
+        }
+        // the firmware decodes the project and calls the setter
+        w.load_project();
+        if !effect_first {
+            w.effect(0, &w.f.a2);
+            w.settle();
+        }
+        assert_eq!(kept(&w), (0x1234, 0x0456), "effect first: {effect_first}");
+        w.unload(0);
+    }
+}
+
+#[test]
+fn a_live_bring_up_binds_the_current_project_and_finds_the_saved_values() {
+    let _g = locked();
+    let w = save_then_load(card_with_project(), |_| {}).restart(true);
+    w.firmware_decode();
+    w.effect(0, &w.f.a2);
+    w.settle();
+    assert_eq!(kept(&w), (0x1234, 0x0456));
+    w.unload(0);
+}
+
+const LIVE: u32 = 0x4d;
+
+/// The stamps as the device makes them: the load gives the project a live stamp the slot's record does not have; the save gives the slot's record that stamp, `refresh` says when.
+fn stamped_round(refresh_before_load: bool) -> World {
+    let w = World::start(card_with_project());
+    w.ui_pass();
+    w.seam.rig.borrow_mut().hook_slot(SLOT);
+    w.seam.rig.borrow_mut().live(NAME, LIVE);
+    w.firmware_decode();
+    w.settle();
+    w.effect(0, &w.f.a2);
+    w.set(5, 0, 0, 0x1234);
+    w.save_project();
+    if refresh_before_load {
+        w.seam.rig.borrow_mut().rec(SLOT, NAME, LIVE);
+    }
+    w.set(5, 0, 0, 0x2222);
+    w.load_project();
+    w
+}
+
+#[test]
+fn with_the_live_stamp_a_load_after_the_slots_record_is_refreshed_finds_the_values() {
+    let _g = locked();
+    let w = stamped_round(true);
+    assert_eq!(w.word(5, 0, 0), 0x1234);
+    w.unload(0);
+}
+
+#[test]
+fn with_the_live_stamp_a_load_before_the_slots_record_is_refreshed() {
+    let _g = locked();
+    let w = stamped_round(false);
+    assert_eq!(w.word(5, 0, 0), 0x1234);
+    w.unload(0);
+}
+
+#[test]
+fn the_effects_module_reloaded_while_a_project_loads_finds_the_saved_values() {
+    let _g = locked();
+    // when the unload and the new load come, relative to the install of the project: before it, between the decode and the install, after it
+    for (unload_at, load_at) in [(0, 1), (0, 5), (3, 6), (7, 8)] {
+        let w = save_then_load(card_with_project(), |_| {});
+        w.seam.rig.borrow_mut().hook_slot(SLOT);
+        w.firmware_decode();
+        for step in 0..12 {
+            if step == unload_at {
+                w.unload(0);
+            }
+            if step == load_at {
+                w.effect(0, &w.f.a2);
+            }
+            w.ui_pass();
+        }
+        w.settle();
+        assert_eq!(
+            kept(&w),
+            (0x1234, 0x0456),
+            "unload at {unload_at}, load at {load_at}"
+        );
+        w.unload(0);
+    }
+}
