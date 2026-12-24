@@ -34,7 +34,7 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 **The method.** Design first. Features are used early only as probes, on paper and on the host, where being wrong is cheap.
 
-**The size.** 28 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
+**The size.** 28 PRs [estimate] and one planned flash. There are good stopping points after Phase 3, and after the MIDI service and the filters.
 
 ## 2. The brief, and where it is answered
 
@@ -201,7 +201,7 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 - **Values** are stored as knob steps (step x 256), as the device already stores them for machines and effects alike. An effect may add a decimal range for its DSP. An action has no value (Em, 2026-12-21).
 - **IDs** can be added, never removed or renamed. The build enforces it (Em, 2026-12-21).
 - **Per track or per kit:** a parameter says which of the two it has a value for.
-- **Modulation:** a field says whether an LFO may move it. On DT2 today a module knob with the default glyph cannot be chosen as an LFO destination, because the row copies that setting from its template. The closed #1058 fixed that for DT2 alone, with one mask for every row. The declaration makes it explicit on every device.
+- **Modulation:** a field says whether an LFO may move it. Since #1489 every machine knob can be chosen as an LFO destination, on every device; before, a row copied that setting from its template. The declaration makes it explicit, so that a module can say no.
 - **Options for one kind:** latched, tune role and display row stay as fields that the packer refuses on the wrong kind.
 - **Callbacks and canvas pages:** action tables already hold function pointers, so a page table may too. `shot` decides it: it has click handlers, two canvas pages and knobs shared between them. [experiment]
 - **#1220 adds two calls.** `dk_machine_param_set_bound` becomes a field. `dk_machine_page_set_turn_scale` stays a call, because it follows the zoom of the page on screen, and tables hold what never changes (Em, 2026-12-21).
@@ -676,7 +676,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **A new service:** its own folder only.
 - **A new device:** a device file, a port file, and the facets the compiler asks for.
 
-**How they are checked.** Each phase ends by making the change its targets describe, in a throwaway branch, and counting the files. A miss is written down with its reason. Phase 5 is the real test: filters took 171 files in #689. Outside `machines`, the DSP hooks, the SDK declaration, the template and the module itself, the new filter work should touch no more than 10 hand-edited files.
+**How they are checked.** Each phase ends by making the change its targets describe, in a throwaway branch, and counting the files. A miss is written down with its reason. The MIDI service is the first test (a new service), and Phase 5 the hardest: filters took 171 files in #689. Outside `machines`, the DSP hooks, the SDK declaration, the template and the module itself, the new filter work should touch no more than 10 hand-edited files.
 
 ## 7. Phases
 
@@ -905,7 +905,7 @@ Each feature after that is a test of the architecture. It is chosen for what it 
 
 ### Phase 4: an extra LFO as a module
 
-**Goal:** the first new capability, with no flash. **Needs:** Phase 3 and probe 4.
+**Goal:** modulation from a module, with no flash. **Needs:** Phase 3 and probe 4. **Order:** after the MIDI service and the filters, as an alternative to snapshots (see "Features: after Phase 3").
 
 Finding 200 recommends against our own LFO, because the stock one can reach module knobs once they are listed as destinations. They are since #1489, so this phase is worth less than before: an extra LFO is for more than three per track, and for a depth scaled to the knob.
 
@@ -958,7 +958,7 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 
 ### Phase 6: performance
 
-**Goal:** play parameters from MIDI and snapshots. **Needs:** PR 3e, except 6b, which needs 3d. Morphing needs Phase 4.
+**Goal:** play parameters from MIDI and snapshots. **Needs:** PR 3e, except 6b, which needs 3d. Morphing needs the offsets of Phase 4, so it comes only if that phase is built; recall does not need it.
 
 **PR 6a, snapshots module**
 
@@ -1000,7 +1000,7 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 
 6b and 6c come first, then snapshots (see "Features: after Phase 3"). 6c adds a module of its own that shows and edits the mappings; the service has no page.
 
-*Proof:* host tests for scaling, morphing and missing modules, one device run each. **Done when:** a module knob answers its CC with no code from the author, a CC moves any parameter, and a morph leaves saved values unchanged.
+*Proof:* host tests for scaling, morphing and missing modules, one device run each. **Done when:** a module knob answers its CC with no code from the author, a CC moves any parameter, and a recalled snapshot sets its values. With Phase 4: a morph leaves saved values unchanged.
 
 ### Phase 7: settle and freeze
 
@@ -1045,7 +1045,7 @@ These can run at any time unless noted. No device runs except where noted.
 
 ## 8. Proof, risk and order
 
-**Order.** Phases 0 and 1 are done. PR 2a, then 3a, 3f and 3g side by side. 2b, 3b and 3h as #1220 and the open lanes merge. Then 3c, 3d and 3e. The features follow: Phases 4 and 5 can swap, 6a needs 3e, 6b needs only 3d and probe 5. Phase 7 is last.
+**Order.** Phases 0 and 1 are done. PR 2a, then 3a, 3f and 3g side by side. 2b, 3b and 3h as #1220 and the open lanes merge. Then 3c, 3d and 3e. Then S8. The features follow in the order of "Features: after Phase 3": 6b and 6c, Phase 5, then 6a or Phase 4. Phase 7 is last.
 
 **What we wait for** (state on 2026-12-21)
 
