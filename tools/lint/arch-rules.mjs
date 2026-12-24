@@ -5,7 +5,7 @@
 //     tools/lint/arch/oxlintrc.json (6 arguments, 800 lines of code): each finding is a case `file: rule`;
 //   - the cases that are still in the code are counted per file and rule in config/arch-rules-baseline.json (the files are for reporting). The
 //     total of each rule only goes down: the baseline is compared with its version at the merge-base, so neither `--write` nor an edit raises one, and
-//     a new case cannot hide behind a fixed one of another rule. Moving or splitting a file keeps its cases' total, so it passes. A rule with more
+//     a new case cannot hide behind a fixed one of another rule. A rule whose file is not at the merge-base records its cases once. Moving or splitting a file keeps its cases' total, so it passes. A rule with more
 //     cases than the baseline allows fails; a total that fell asks for the baseline to shrink (`node tools/lint/arch-rules.mjs --write`);
 //   - only git-tracked files count (as in CI), so a scratch file cannot fail or pass a check;
 //   - every member of the Cargo workspace opts in to `[workspace.lints]` with `[lints] workspace = true`;
@@ -15,7 +15,7 @@
 //   node tools/lint/arch-rules.mjs --write         shrink the baseline to what the code has now (refuses a rule above its merge-base total)
 //   node tools/lint/arch-rules.mjs --files F...    the pre-commit form: the rules over the given files, judged against the baseline
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspaceMembers } from '../nx/cargo-members.mjs';
@@ -115,22 +115,30 @@ export const ruleTotals = (counts, keep = () => true) => {
 /** The rules whose total in `now` is above the one in `allowed` (a rule `allowed` lacks allows 0). */
 const rulesAbove = (now, allowed) => Object.keys(now).filter((r) => now[r] > (allowed[r] ?? 0));
 
+/** A rule added since the merge-base (its rule file is not there): the baseline that adds it records its cases. */
+const introducedRule = (rule) => {
+  const file = `tools/lint/arch/rules/${rule}.yml`;
+  return existsSync(join(root, file)) && textAtMergeBase(root, file) === undefined;
+};
+
 /**
  * The problems of the whole run, decided per rule: the code may not have more cases of a rule than the baseline allows, the baseline may not hold
  * more than the merge-base one (`was`, undefined when it is new), and a rule whose total fell asks for the baseline to shrink. Which file holds a
  * case does not matter: moving or splitting a file keeps the total.
  */
-export const ratchetProblems = (found, allowed, was) => {
+export const ratchetProblems = (found, allowed, was, introduced = () => false) => {
   const now = ruleTotals(found);
   const have = ruleTotals(allowed);
   const before = was === undefined ? undefined : ruleTotals(was);
   return [
     ...(before === undefined
       ? []
-      : rulesAbove(have, before).map(
-          (r) =>
-            `${r}: the baseline holds ${have[r]} cases, the merge-base ${before[r] ?? 0}; the baseline only shrinks`,
-        )),
+      : rulesAbove(have, before)
+          .filter((r) => !introduced(r))
+          .map(
+            (r) =>
+              `${r}: the baseline holds ${have[r]} cases, the merge-base ${before[r] ?? 0}; the baseline only shrinks`,
+          )),
     ...rulesAbove(now, have).map((r) => `${r}: ${now[r]} cases, the baseline allows ${have[r] ?? 0}`),
     ...Object.keys(have)
       .filter((r) => (now[r] ?? 0) < have[r])
@@ -142,7 +150,8 @@ export const ratchetProblems = (found, allowed, was) => {
 };
 
 /** The rules `--write` may not record: more cases than the merge-base baseline has (`was` undefined: the baseline that introduces the ratchet). */
-export const writeRefusals = (found, was) => (was === undefined ? [] : rulesAbove(ruleTotals(found), ruleTotals(was)));
+export const writeRefusals = (found, was, introduced = () => false) =>
+  was === undefined ? [] : rulesAbove(ruleTotals(found), ruleTotals(was)).filter((r) => !introduced(r));
 
 /** The pre-commit form: per rule, the cases in the given files against what the baseline holds for those same files (a split keeps the sum). */
 export const caseProblems = (cases, allowed, files) => {
@@ -158,6 +167,13 @@ export const caseProblems = (cases, allowed, files) => {
   );
 };
 
+/** Each problem of a rule with what that rule says, so the reader learns the fix where the count fails. */
+const explained = (problems, cases) =>
+  problems.map((p) => {
+    const found = cases.find((c) => p.startsWith(`${ruleOf(c.key)}: `));
+    return found ? `${p}\n    ${found.message}` : p;
+  });
+
 const baseline = () => JSON.parse(readFileSync(join(root, REL), 'utf8')).cases;
 
 const main = (argv) => {
@@ -168,14 +184,15 @@ const main = (argv) => {
     const scripts = files.filter((f) => /\.(m?[jt]sx?)$/.test(f));
     const cases = [...astGrepCases(files), ...(scripts.length > 0 ? oxlintCases(scripts) : [])];
     const problems = caseProblems(cases, baseline(), files);
-    for (const p of problems) console.error(`  ${p}`);
+    for (const p of explained(problems, cases)) console.error(`  ${p}`);
     process.exit(problems.length > 0 ? 1 : 0);
   }
   const cases = [...astGrepCases(), ...oxlintCases()];
   const now = tally(cases.map((c) => c.key));
   if (argv.includes('--write')) {
     const text = textAtMergeBase(root, REL);
-    const refused = writeRefusals(now, text === undefined ? undefined : JSON.parse(text).cases);
+    const was = text === undefined ? undefined : JSON.parse(text).cases;
+    const refused = writeRefusals(now, was, introducedRule);
     if (refused.length > 0) {
       process.stderr.write(
         `more cases than at the merge-base, so not recorded (fix the case):\n${refused.map((x) => `  ${x}`).join('\n')}\n`,
@@ -189,7 +206,7 @@ const main = (argv) => {
   const text = textAtMergeBase(root, REL);
   const problems = [
     ...crateProblems(),
-    ...ratchetProblems(now, baseline(), text === undefined ? undefined : JSON.parse(text).cases),
+    ...ratchetProblems(now, baseline(), text === undefined ? undefined : JSON.parse(text).cases, introducedRule),
   ];
   const test = run('ast-grep', ['test', '-c', SGCONFIG]);
   if (test.status !== 0)
@@ -197,7 +214,7 @@ const main = (argv) => {
       `ast-grep test: an example of a rule does not hold:\n${test.stdout.slice(-1500)}${test.stderr.slice(-500)}`,
     );
   if (problems.length > 0) {
-    process.stderr.write(`${problems.join('\n')}\n`);
+    process.stderr.write(`${explained(problems, cases).join('\n')}\n`);
     process.exit(1);
   }
 };

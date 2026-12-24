@@ -1,0 +1,5 @@
+id: device-test-beside-its-code
+valid: []
+invalid:
+  - |
+    it('boots', () => {});
