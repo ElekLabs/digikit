@@ -28,7 +28,7 @@ machine_list.rs  the machine list the firmware's list getter returns (`MachineLi
   image_table.rs   the registry words of the image's `rows_info` (core/rows), bound into DKRT_MF_TAB
   selection_view.rs  the machine selection view
 module_records/  a module's records arrive and leave
-  records.rs       the free `validate` and the record exports (`publish`, `module_info`, `mach_owner`, `param_first`)
+  records.rs       the free `validate`, which `patchkit-tools records --problems` calls
   check.rs         the load check (check/)
   record_rules.rs  the record rules
   apply.rs         `attach` (the rows of a module) and the walk's state `Applied`
@@ -58,9 +58,10 @@ native_page/     the native callback pages: `PageTable`, the frame, the clipped 
   track_machine.rs what a page may do on a track past the machine tracks
 ```
 
-Unit tests sit beside the code (`<file>/tests.rs`). `tests/` holds the tests that cross the crate: `state.rs` (the owner), `records.rs`, `build.rs`, `assign.rs`, `guard.rs`, `key_capture.rs`,
-`file.rs` (the file's code over the cell), `contract.rs` (the shared suite through `provider_contract`, and the placeholder and parking cases) and the folders `device`, `ext-facts`,
-`lifecycle`, `native-page`, `roundtrip`, `rows` and `voice`.
+Unit tests sit beside the code (`<file>/tests.rs`). `tests/` holds the tests that cross the crate: `contract.rs` (the shared service suite), the cases of one part
+(`dsp_checks.rs`, `list_rebuild.rs`, `native_pages.rs`, `page_rows.rs`, `parking.rs`, `placeholder.rs`) with their example machines and images in `fixture/`, `state.rs` (the owner), `file.rs`
+(the file's code over the cell), `records.rs`, `build.rs`, `assign.rs`, `carry.rs`, `guard.rs`, `key_capture.rs`, and the device tests in `device`, `ext-facts`, `lifecycle`, `native-page`,
+`roundtrip`, `rows` and `voice`.
 
 Four tables stay named statics of the crate, each with its reader:
 

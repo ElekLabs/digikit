@@ -171,7 +171,7 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
     dkrt_svc_machines::voices::voice_rows::reset();
     dkrt_svc_machines::voices::voice_rows::vrows().mod_rows[1] = 0b101;
     let types = DK_SVC_OWNER.with(|m| m.reg().types).unwrap();
-    dkrt_svc_machines::module_records::records::publish(&dkrt_svc_rt::ImportCore, &types);
+    dkrt_svc_machines::voices::voice_rows::vrows().publish(&dkrt_svc_rt::ImportCore, &types);
     let ask = || {
         let mut w = [0u32; 8];
         // SAFETY: `core` is the file's `ImportCore`, a zero-sized value

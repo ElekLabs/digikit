@@ -11,7 +11,8 @@ use dkrt_service_suite::{
     RowBuilder, RowParts, ServiceFixture, ServiceRun, Wiring,
 };
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::module_records::records::{mach_owner, types_of};
+use dkrt_svc_machines::published::types_of;
+use dkrt_svc_machines::registry::mach_owner;
 use dkrt_svc_machines::voices::voice_rows;
 use dkrt_test_support::contract::{Fixture, Rows};
 

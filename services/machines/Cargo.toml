@@ -9,7 +9,7 @@ description = "The machines service of the digikit runtime: machine types, param
 path = "src/lib.rs"
 
 [features]
-# the methods the service file's host tests use to set up state a loaded module would (`own_row_for_test`, `open_flow_for_test`)
+# the methods the service file's host tests use to set up state a loaded module would (`bind_params_for_test`, `register_page_for_test`, `set_args_for_test`, `steps`)
 test-support = []
 # The peer-specific service file opts in. SHARC provider builds keep their existing owner.
 peer-audio = []

@@ -32,7 +32,7 @@ pub struct VoiceRows {
 
 impl VoiceRows {
     /// Publish the machines of every module record for the MODULES reply (`published`): call it when a change of the machine rows or of these rows is complete.
-    pub(crate) fn publish<C: CoreApi>(&self, core: &C, types: &RowTable) {
+    pub fn publish<C: CoreApi>(&self, core: &C, types: &RowTable) {
         crate::published::publish(core, types, &self.row_owner, &self.row_type, &self.mod_rows);
     }
 }

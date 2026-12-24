@@ -1,6 +1,6 @@
 # The `machines` service by concept (plan step 3b)
 
-Status: agreed with Em, 2026-12-24, all three recommendations. Nothing is built. Facts read from PR #1220 (`feat/st-second-page`), which is the base: nothing starts before it is on main. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
+Status: agreed with Em, 2026-12-24, all three recommendations. **Built: steps 1 to 4** of section 4 (the generated hook list, the import loops cut, the folders and names, the standard service suite); section 2.1 lists what this PR leaves out. Steps 5 and 6 are not built. Facts were read from PR #1220 (`feat/st-second-page`), the base. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
 
 ## Decisions (Em, 2026-12-24: yes to all three)
 
@@ -35,9 +35,11 @@ services/machines/src/
   native_page/      unchanged (decision 3), with source_pages, source_knob, track_machine
   build/            unchanged (decision 3)
 services/machines/dks/src/
-  device/           the per-device part, one implementation picked once
+  device/           step 5: the per-device part, one implementation picked once
     dt2.rs  dn2.rs  st.rs
 ```
+
+The owners below are the target; `MachineList` is one already, the other three are not yet (section 2.1).
 
 | Owner | Owns | Verbs |
 | --- | --- | --- |
@@ -74,6 +76,18 @@ The layout first agreed made folders import each other both ways (`tools/nx/laye
 
 Names that assembly or tools read (`DKRT_*`), exports and log kinds do not change.
 
+### 2.1 What the first PR leaves out
+
+- **The owner objects `TypeNumbers`, `Voices` and `Controls`.** Numbers and voice rows are still changed by free functions over fixed tables (`type_numbers.rs`, `voices/dsp/`, `voice_faults`). They are a step of their own: a second PR before step 5, after lane `pair-gate`, which edits the same files.
+- **The machine contract and `machine-minimal`** (section 5). They move to the parameter table (Em, 2026-12-25): a module's rows exist only after its ColdFire `init` has run.
+- **SHOT's device tests.** They are sorted, and none can go whole. Four pairs with the same setup become one file each, in a small PR of its own (Em, 2026-12-25).
+- **Test-only methods that stay,** each behind `cfg(any(test, feature = "test-support"))`:
+  - `Machines::bind_params_for_test`: `tests/file.rs` makes the owner by hand, because its stub image has no registry for a real start.
+  - `Machines::register_page_for_test`: the same tests have no loaded module that registers a page.
+  - `Machines::steps`: a test declares a knob's range without a commit.
+  - `Builder::set_args_for_test`: a test of `apply` has no commit before its attach.
+- **Open:** `runtime/core/sdk/src/sticky.rs` and `sdk/src/lib.rs` still name `assign.rs` (now `type_numbers.rs`). A change there re-keys every object, so it waits for the next change of the SDK.
+
 ## 3. What differs by device
 
 One trait per question, no default methods, so a device without an answer does not compile:
@@ -97,18 +111,18 @@ pub trait VoiceHostFacet { type Host: VoiceHost; }
 
 ## 4. Pull requests
 
-The steps below, in this order, in **two PRs** (Em, 2026-12-24): steps 1 to 4 are one PR, steps 5 and 6 the other, built on top of the first without waiting for its merge. Each step has its own commits. The full integration tests run once per PR, at its end; between steps only the tests of the changed crates run. "Same bytes" means every built file is identical, so no device run.
+The steps below, in this order, in **three PRs**: steps 1 to 4 are the first (built), the owner objects of section 2.1 the second, and steps 5 and 6 the third (Em, 2026-12-24: steps 5 and 6 together). Each step has its own commits. The full integration tests run once per PR, at its end; between steps only the tests of the changed crates run. "Same bytes" means every built file is identical, so no device run.
 
 | Step | Content | Proof |
 | --- | --- | --- |
 | 1 | The hook list generated from `module.toml`; the stale README | same bytes, or layout only as in #1466 (then the machine tests run once) |
 | 2 | Loops cut, `_for_test` methods gone, fields private | same bytes; host tests |
 | 3 | Moves into the folders of section 2 | same bytes; moved-lines check |
-| 4 | The standard service suite replaces the old contract tests and part of `state` and `file` tests; the machine contract (section 5); device tests it fully replaces are deleted | tests only |
+| 4 | The standard service suite replaces the old contract tests and part of `state` and `file` tests; the machine contract of section 5 moved to the parameter table (section 2.1) | tests only |
 | 5 | One file per device, the facets, `call_if_bound` gone, tracks from the device profile, the three methods `unsafe` | device run |
 | 6 | Page calls through the core | device run, shared with 5 |
 
-**Before PR 1, a small PR of its own: module knobs are LFO destinations again** (Em, 2026-12-24: by default, machine knobs only; [finding 237](../findings/237-lfo-destination-list.md), issue #1464).
+**Before step 1, a small PR of its own: module knobs are LFO destinations again** (Em, 2026-12-24: by default, machine knobs only; [finding 237](../findings/237-lfo-destination-list.md), issue #1464).
 
 - `services/machines/src/apply.rs` sets the row's destination word itself, right after `lower_param_row`. Effect and send rows, `services/rows` and the flashed image do not change.
 - The value comes from the device profile: all LFOs of the device. No template decides it any more.
@@ -116,22 +130,22 @@ The steps below, in this order, in **two PRs** (Em, 2026-12-24): steps 1 to 4 ar
 - Not scaled: the LFO's depth is in raw knob units, as for stock knobs. On a knob of 0 to 15 a full-depth LFO therefore sits at the ends most of the time. Scaling the depth to a knob's range would be ours to add, and is not part of this fix.
 - Tests: a host test that every knob kind on every device has the word; the SHOT case on the Digitakt II is enabled again; one Digitone II case with an on/off knob. Device run: the machine tests on both, listed first.
 
-PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. PRs 5 and 6 are built one on the other and share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any PR: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
+Step 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. Steps 5 and 6 share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any step: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
 
 ## 5. Tests
 
 - **Unit:** each part of section 2 is built on its own with plain arguments: numbers from a list of machines and a saved map, list order from entries, a press or turn from an event. No service start, no lock, no fake core where a value will do.
 - **Contract:** the standard service suite for the lifecycle, and one suite per facet that all three device implementations run, over made-up page memory: the browser's sound wins over the track's, an unknown type has a defined answer, capacity 0 means one page.
 - **Integration:** the service file built for each device starts, stops and reloads in the assembly tests; every hook resolves.
-- **Machine contract (agreed with Em, 2026-12-24; built in step 4), integration level:** what every machine must do on `machines`, written once and run for every machine module on every device it supports. The [common module suite](../plans/common-module-suite.md) already does this for the sound, on the SHARC rig; this adds the other half, which only device tests cover today. No firmware boots.
+- **Machine contract (agreed with Em, 2026-12-24; moved to the parameter table, Em, 2026-12-25; not built), integration level:** what every machine must do on `machines`, written once and run for every machine module on every device it supports. The [common module suite](../plans/common-module-suite.md) already does this for the sound, on the SHARC rig; this adds the other half, which only device tests cover today. No firmware boots.
   - Cases: every declared knob gets its row, range, default and page place; every knob is an LFO destination; the machine is in the list once, under its label; a second load changes nothing; a refused load leaves nothing behind; unload gives back every row, voice and number; a reload keeps the machine's number.
   - Selection is by place, with no list to maintain: a module under `modules/machine/<author>/<name>/` is found and gets its own target. The expected values come from what the module declares. The cases live in `services/machines/tests/machine_contract/`.
   - The level comes from the file name (`*.integration.test.ts`) or, for Rust, from a target the existing rules can place; no hand-written level (`workspace:test-levels`).
-  - The probe fixture `machine-minimal` (common module suite, step 5: one machine, one page, one parameter per knob) is built here, as the first subject.
+  - The probe fixture `machine-minimal` (common module suite, step 5: one machine, one page, one parameter per knob) is built with it, as the first subject.
   - **When a device test may go:** only when the lower test runs the real code on both sides of the call. A case that runs against a fake replaces nothing. Whole files are the aim, because the boot and the image build are most of the time.
-  - SHOT's device tests are reviewed here too (agreed with the session of the test-structure plan, 2026-12-24). `shot-picker`, `smp-click` and `smp-turn` wait until the chooser-screen PR has merged. Likely to stay: `smp-turn`, `shot-stereo-audio`, `shot-dsp-link`.
+  - SHOT's device tests were sorted in step 4 (agreed with the session of the test-structure plan, 2026-12-24): none can go whole (section 2.1).
   - A module's own `tests/` holds only what is special to it (SHOT: sample picking, slices, playhead). A test there that repeats a contract case is deleted, and the PR names the case that replaces it.
-- **Device:** only what the firmware shows. The existing machine tests are enough for PRs 5 and 6; the one new test is the Digitone II sound. A device test whose assertion the levels above now make is deleted in PR 4, so the number goes down, not up.
+- **Device:** only what the firmware shows. The existing machine tests are enough for steps 5 and 6; the one new test is the Digitone II sound. A device test is deleted when the levels above make its assertion, so the number goes down, not up.
 
 ## 6. Size
 
@@ -139,9 +153,9 @@ Memory: no growth. Card: three files instead of two; each should be smaller than
 
 ## 7. Risks
 
-- **Page calls through the core cost time** inside a drawing hook. PR 6 measures a full page redraw before and after; if it is visible, the exception is written down instead.
-- **#1220 changes until it merges.** Its merged version is read again before PR 1.
-- **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before PR 3, the one that moves files.
+- **Page calls through the core cost time** inside a drawing hook. Step 6 measures a full page redraw before and after; if it is visible, the exception is written down instead.
+- **#1220 changes until it merges.** Its merged version is read again before step 1.
+- **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before step 3, the one that moves files.
 
 - **Known fault, fixed after the moves in a PR of its own:** with a step key held, a turn locks the step, but a press on the same knob (and the sample pick it opens) changes the track's own value. Two sessions reported it (2026-12-24). `HeldKeys` in `controls/` gets the one rule for both, `slots` and the parameter setter ask it. It changes behaviour, so Em sees it first.
 

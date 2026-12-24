@@ -48,7 +48,7 @@ pub(crate) unsafe fn counts_of(reg: *const u8) -> (u32, u32, u32, u32, u32) {
     (np, nm, ng, na, nn)
 }
 
-/// The records meet the rule of `validate::Acc` (row counts, sizes, fields, texts, a machine key and an action's parameter once), and the native pages are at most two a machine.
+/// The records meet the rule of `record_rules::Acc` (row counts, sizes, fields, texts, a machine key and an action's parameter once), and the native pages are at most two a machine.
 /// The first problem's code is the refusal.
 #[allow(unused_variables)]
 pub(crate) unsafe fn ck_counts(c: &Ctx<'_>) -> i32 {

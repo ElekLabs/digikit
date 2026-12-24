@@ -1,5 +1,5 @@
 //! Voice-row part of the DSP loader: the voice row of a machine type, its declared ranges and the clearing of a module's voice rows. The rows are the service's own
-//! (`rows::VoiceRows`); the table of the DSP's voice registry is read through `CoreApi::info` (`dyndsp`).
+//! (`voice_rows::VoiceRows`); the table of the DSP's voice registry is read through `CoreApi::info` (`dyndsp`).
 
 mod admit;
 mod check;

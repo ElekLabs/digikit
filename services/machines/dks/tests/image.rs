@@ -1,5 +1,5 @@
 //! The registry words of the image's `rows_info` and the assembler that reads them. They are bound over a `FakeCore` (the core's info entry) into the table of the hooks, refused when
-//! they are not this device's or lack the registry, and the byte offsets the assembler files name (`.equ T_*`) are the word indexes of `info::w` (the crate's `info` owns the table:
+//! they are not this device's or lack the registry, and the byte offsets the assembler files name (`.equ T_*`) are the word indexes of `image_table::w` (the crate's `image_table` owns it:
 //! `Provider::start_in` binds it).
 use dkrt_svc_machines::machine_list::image_table::*;
 use dkrt_svc_rows::rows_info::w as r;

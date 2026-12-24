@@ -22,7 +22,7 @@ fn section(recs: &[Rec]) -> Vec<u8> {
     s
 }
 
-/// `n` records of `kind` that meet the rule of `validate::Acc` (a native page has an empty body: the rule does not read it). The `i`-th has index `i`, its own key, parameter `i % 32`.
+/// `n` records of `kind` that meet the rule of `record_rules::Acc` (a native page has an empty body: the rule does not read it). The `i`-th has index `i`, its own key, parameter `i % 32`.
 fn kinds(kind: u32, n: usize) -> Vec<Rec> {
     (0..n)
         .map(|i| {

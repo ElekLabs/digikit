@@ -23,7 +23,7 @@ pub mod machines;
 pub mod module_records;
 pub mod module_report;
 pub mod native_page;
-mod published;
+pub mod published;
 pub mod registry;
 pub mod type_numbers;
 pub mod voices;
