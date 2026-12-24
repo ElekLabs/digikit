@@ -36,6 +36,7 @@ static struct {
     DkrtSelection sel;
     int scan_result, get_result;
     uint32_t total; /* the module files of the store; 0: what the scan holds */
+    uint32_t count_steps;
     DkrtBootInfo boot;
     char boot_name[DKRT_BOOT_ROWS][28]; /* the file name the runtime holds each boot index under */
     uint32_t arena_free;
@@ -348,7 +349,7 @@ uint32_t dkrt_scan_reads(void)
 
 uint32_t dkm_scan_total(void)
 {
-    if (fk.scan_result < 0)
+    if (fk.scan_result < 0 || fk.count_steps)
         return DKM_UNKNOWN;
     return fk.total ? fk.total : (uint32_t)fk.n;
 }
@@ -356,6 +357,30 @@ uint32_t dkm_scan_total(void)
 void fk_total(uint32_t total)
 {
     fk.total = total;
+}
+
+/* The count that is still to be made: the passes it takes; the total is unknown until then. */
+uint32_t dkm_scan_count_step(void)
+{
+    if (fk.count_steps == 0)
+        return 0;
+    return --fk.count_steps != 0;
+}
+
+void fk_count_steps(uint32_t steps)
+{
+    fk.count_steps = steps;
+}
+
+int fk_count_on(void)
+{
+    return poll_is_on((uintptr_t)count_poll);
+}
+
+void fk_count_poll(void)
+{
+    if (poll_is_on((uintptr_t)count_poll))
+        count_poll();
 }
 
 /* what the fake's last dkrt_fit took of the arena */
