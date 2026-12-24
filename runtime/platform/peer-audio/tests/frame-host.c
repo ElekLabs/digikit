@@ -2009,6 +2009,18 @@ static void test_a_pending_start_meets_release_and_kill(void)
     stock_frame();
     expect_lane(track, 0);
 
+    /* A release with a new start in the opening block (the voice that opens now is stolen): it opens with its gate down, and the new start opens in the next block with its gate up. */
+    stock.start = 1u << track;
+    stock_frame();
+    stock.release = 1u << track;
+    starts = wire.voice_starts;
+    stock_frame();
+    stock.release = stock.start = 0;
+    assert(wire.voice_starts == starts + 1 && seen_gate == 0);
+    stock_frame();
+    assert(wire.voice_starts == starts + 2 && seen_gate == 1);
+    assert(state.voices.voice[track].running);
+
     /* A release after the opening block ends the new voice as it did. */
     start_frame(track);
     stock.release = 1u << track;

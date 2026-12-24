@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { trackSetup, withViewObserver } from '@digi/dk-session';
-import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { deviceProfile, panelLedIndex } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
@@ -13,7 +13,7 @@ import { storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { parseFloatWav } from '@digi/signal';
-import { MS, emulatorClock, repoRoot, waitClock } from '@digi/test-support';
+import { MS, emulatorClock, pollUntil, repoRoot } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 import { PULSE, START_FRAMES, START_LEFT, startChannel, startMono } from '../shot-start.ts';
 import { clickFrames } from '../shot-signals.ts';
@@ -25,7 +25,10 @@ import { clickFrames } from '../shot-signals.ts';
 const shot = 'digikit/shot';
 const debug = 'digikit/debug';
 const samplePath = 'peer-fixture';
-const noteMs = 1300;
+// A capture holds a whole note: its 24,000 frames, the tail the measurement reads after them and the start of the note.
+const captureFrames = 62_400;
+// Frames into the first note at which the retrigger key is pressed: between its pulses at 4800 and 9600.
+const retriggerFrames = 7_200;
 const SHOT_TRACK = 3;
 // SHOT's default SMP word (shot_params.h): the note-on reads the sample index as frame word >> 8.
 const shotDefaultSmp = Number(/#define\s+SHOT_D_SMP\s+(\w+)/.exec(
@@ -61,26 +64,33 @@ describeOn('st', 'SHOT note start on the Syntakt', () => {
       } },
     }).fresh();
 
-    /** Emulated time passes: a note plays, and a capture holds it. */
-    const emulate = (ms: number) => waitClock(emulatorClock(handle.runtime.session), ms);
-    const pressAndLetRun = (key: 'TRIG 1' | 'PLAY' | 'STOP') => handle.runtime.ui.tap(key, { holdMs: 40, until: { ms: 300, why: 'the transport reacts to the key; the POOL_LOAD that follows is the result' } });
+    /** The PLAY key's LED: 1 while the transport is stopped. */
+    const playLed = async () => {
+      const at = 2 * panelLedIndex(device, 'PLAY');
+      return Number.parseInt((await handle.runtime.session.leds()).leds.slice(at, at + 2), 16);
+    };
 
-    /** One note: the capture of `noteMs` after the press. `again` presses the key a second time that many ms after the first press, while the first note still plays (a retrigger). */
+    /** One note: the capture of `captureFrames` stereo frames from the press, ended on the PCM tap's own frame count. `again` presses the key a second time once the capture holds that many frames of the first note
+     * (a retrigger), while it still plays. */
     async function playNote(name: string, track: number, again?: number) {
       const { session } = handle.runtime;
       const { client } = session;
-      await emulate(800); // the tail of an earlier note ends
       const wav = path.join(session.runDir, `${name}.wav`);
       // The clock runs free: a paused run that steps MAIN alone leaves the peer and the converter out of step.
       const missingBefore = (await session.status()).audio?.missing_blocks ?? 0;
+      await client.call('pcm.tap', { action: 'start' });
+      const frames = async () => (await client.call<{ samples: number }>('pcm.tap', { action: 'report' })).samples / 2;
+      /** The capture holds `count` frames more than at `from`. */
+      const captured = (from: number, count: number) => pollUntil(emulatorClock(session), frames, (now) => now >= from + count, { withinMs: 10_000, intervalMs: 5, message: `${name}: ${count} frames of PCM` });
       await client.call('pcm.tap', { action: 'capture', path: wav });
       try {
+        const from = await frames();
         await client.inputTap(session.key(`TRIG ${track}`), (again === undefined ? 200 : 20) * MS);
         if (again !== undefined) {
-          await emulate(again);
+          await captured(from, again);
           await client.inputTap(session.key(`TRIG ${track}`), 20 * MS);
         }
-        await emulate(noteMs);
+        await captured(from, (again ?? 0) + captureFrames);
       } finally {
         await client.call('pcm.tap', { action: 'capture_stop' });
       }
@@ -146,9 +156,11 @@ describeOn('st', 'SHOT note start on the Syntakt', () => {
         ready: { clock: rt.clock, withinMs: 30_000 },
         runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
       });
-      // The peer audio path starts with the first transport run; its result is the POOL_LOAD below.
-      for (const key of ['TRIG 1', 'PLAY', 'STOP'] as const) await pressAndLetRun(key);
+      // The peer audio path starts with the first transport run; its result is the POOL_LOAD.
+      const { ui } = rt;
+      await ui.tap('PLAY', { holdMs: 40, until: { state: playLed, done: (v) => v !== 1, what: 'PLAY lit' } });
       const load = await events.until('POOL_LOAD', undefined, { withinMs: 20_000 });
+      await ui.tap('STOP', { holdMs: 40, until: { state: playLed, done: (v) => v === 1, what: 'PLAY dark' } });
       expect(load.args[1]! | 0).toBe(0);
       expect(load.args[2], 'published in full').toBe(START_FRAMES);
       await withViewObserver(dk, events, async (base, generation) => {
@@ -167,7 +179,7 @@ describeOn('st', 'SHOT note start on the Syntakt', () => {
 
       // A retrigger while the first note plays: the second press falls between the pulses at 4800 and 9600 of the first note (100 to 200 ms after its start), so the capture holds seven pulses of
       // the first note and then the whole train of the second, which is measured from after the seventh.
-      const played = await playNote('start-retrigger', SHOT_TRACK, 150);
+      const played = await playNote('start-retrigger', SHOT_TRACK, retriggerFrames);
       const whole = noteStart(played, 0);
       let top = 0;
       for (const x of whole.l) top = Math.max(top, Math.abs(x));
@@ -189,7 +201,6 @@ describeOn('st', 'SHOT note start on the Syntakt', () => {
         const hex = (await client.call<{ hex: string }>('mem.peer.peek', { addr: amp, len: 12 })).hex;
         return [0, 1, 2].map((i) => Number.parseInt(hex.slice(8 * i, 8 * i + 8), 16) >>> 0);
       };
-      await emulate(800);
       await client.call('run.mode', { mode: 'paused' });
       await client.inputTap(handle.runtime.session.key(`TRIG ${SHOT_TRACK}`), 3_000_000);
       const rows: { at: number; state: number; counter: number; level: number }[] = [];

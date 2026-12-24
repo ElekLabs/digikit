@@ -424,11 +424,9 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
             v->running = 0;
             return spent;
         }
-        if ((stock->release & bit) && !start) {
-            v->gate =
-                0; /* the note-off came with no new start: it belongs to the voice that opens now */
-            in.gate = 0;
-        }
+        /* A release of this block ends the voice that opens now, also with a new start in the same block: that start takes over in the next block. */
+        if (stock->release & bit)
+            v->gate = in.gate = 0;
     }
     uint32_t before = counting ? *timer : 0;
     status = ((peer_voice_render_fn *)peer_voice_entry(code, t->render))(state, &in, params);
