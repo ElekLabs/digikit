@@ -35,7 +35,7 @@ extern "C" {
         cap: u32,
     );
 }
-/// Size of a `dk_chooser_cell`: left 4, name 48, right 16.
+/// Size of a `dk_chooser_cell`: left 4, name 48, right 16. The layout is frozen (<dk/chooser/cell.h> asserts the same number).
 #[cfg(not(feature = "package-image"))]
 const CHOOSER_CELL_SIZE: usize = 68;
 /// # Safety

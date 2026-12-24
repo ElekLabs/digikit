@@ -82,6 +82,10 @@ struct Cell {
     name: [c_char; 48],
     right: [c_char; 16],
 }
+const _: () = assert!(
+    std::mem::size_of::<Cell>() == 68,
+    "dk_chooser_cell is frozen"
+);
 #[repr(C)]
 struct PoolState {
     size: u32,
