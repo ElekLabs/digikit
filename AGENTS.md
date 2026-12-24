@@ -122,6 +122,7 @@ Rules:
 - Tests test our behaviour: never tooling, task wiring, layout, CLI text, generated-file freshness, constants or data against themselves, or third-party behaviour. Such checks are gate commands.
 - A PCM pin is set from a numeric report of the captured signal, never from a hash alone; a change in how a module sounds goes to Em.
 - Before changing `cache: true` or a target's inputs, read [testing](docs/TESTING.md) "Nx cache".
+- When you work in an area, put its device tests beside the code they prove: a topic folder in that project's `tests/` with its own small `project.json` (example: `packages/emulator/tests/daemon`). Move what a host or assembly test can prove down a level first, with the same assertions and real code on both sides of the call. Keep every reference that selects the test today (`runtime-areas.json`, the basic device check) pointing at the new path. If it doesn't fit your PR, leave it and say so in the PR.
 
 The full rules (selection, keys, device test records, helpers, fixtures, fakes) are in [testing](docs/TESTING.md) "Rules for tests and the gate".
 

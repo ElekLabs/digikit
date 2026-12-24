@@ -7,7 +7,7 @@ enum { WAVE_FRAMES = 48000, WAVE_COLS = 95 };
 /* a view of the whole sample with the given markers; the caller sets status and the rest */
 static dk_waveform_view whole(const dk_sample_peak *peaks, uint32_t start, uint32_t end)
 {
-    dk_waveform_view v = {0};
+    dk_waveform_view v = dk_waveform_view_make();
     v.status = DK_WAVEFORM_READY;
     v.frames = WAVE_FRAMES;
     v.window.span = WAVE_FRAMES;
@@ -55,7 +55,7 @@ static void waveform_deep_zoom(const dk_canvas *c)
 {
     static dk_sample_peak columns[WAVE_COLS];
     dk_sub_canvas box = dk_story_waveform_box(c);
-    dk_waveform_view v = {0};
+    dk_waveform_view v = dk_waveform_view_make();
     for (unsigned i = 0; i < WAVE_COLS; i++) {
         int32_t amp = 3000 + (int32_t)(i % 19) * 1200;
         columns[i].min = (int16_t)-amp;

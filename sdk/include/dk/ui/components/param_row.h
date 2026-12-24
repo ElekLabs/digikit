@@ -46,7 +46,7 @@ typedef struct dk_param_row_style {
  */
 static inline dk_param_row_style dk_param_row_style_stock(void)
 {
-    dk_param_row_style s = {(uint32_t)sizeof(dk_param_row_style), DK_PARAM_KNOB_H, DK_PARAM_TEXT_Y};
+    dk_param_row_style s = {(uint32_t)sizeof(dk_param_row_style), DK_KNOB_BOX_H, DK_PARAM_TEXT_Y};
     return s;
 }
 

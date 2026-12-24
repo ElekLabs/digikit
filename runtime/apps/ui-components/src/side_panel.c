@@ -72,7 +72,7 @@ uint32_t dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_view *view,
         int32_t room = in - style->text_trim - (view->checked ? DK_CHECK_INDENT : 0);
         char fit[33];
         int sel = first + i == view->selected;
-        dk_text_fit(&row.canvas, fit, dk_text_append(fit, 0, 32, item, 32), room);
+        dk_text_fit(&row.canvas, fit, dk_text_fit_append(fit, 0, 32, item, 32), room);
         if (view->checked)
             dk_check_list_draw(&row.canvas, view->checked[first + i], fit, sel, &check_row);
         else

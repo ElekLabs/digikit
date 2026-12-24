@@ -8,7 +8,7 @@ enum { MARKS_FRAMES = 48000, MARKS_COLS = 95 };
 static dk_range_markers_view marks_window(uint32_t first, uint32_t span, uint32_t start,
                                           uint32_t end, int active)
 {
-    dk_range_markers_view v = {0};
+    dk_range_markers_view v = dk_range_markers_view_make();
     v.window.first = first;
     v.window.span = span;
     v.window.columns = MARKS_COLS;
@@ -20,7 +20,7 @@ static dk_range_markers_view marks_window(uint32_t first, uint32_t span, uint32_
 static void marks_under(const dk_canvas *box, uint32_t first, uint32_t span)
 {
     static dk_sample_peak overview[DK_STORY_WAVE_BINS];
-    dk_peaks_view p = {0};
+    dk_peaks_view p = dk_peaks_view_make();
     dk_story_waveform_peaks(overview, 1);
     p.frames = MARKS_FRAMES;
     p.window.first = first;
