@@ -1,5 +1,5 @@
-//! What `sequencer` gives the shared suite: example modules that open the service, skip tracks and shape other tracks, and what the service holds. The call lists stand for the shared fixture
-//! `tests/fixtures/modules/sequencer-skip`: its `init` opens the service and claims tracks. The service owns no record kind and no pool.
+//! What `sequencer` gives the shared suite: example modules that open the service, skip tracks and shape other tracks, and what the service holds. Their `init` calls the owner's verbs, as the
+//! service file's exports do. The service owns no record kind and no pool.
 //!
 //! The file's owner is built for one device and refuses to start on another, so the suite's service is [`ByDevice`]: the owner the file would have for the device of the run.
 use core::mem::MaybeUninit;
