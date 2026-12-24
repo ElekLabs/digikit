@@ -597,6 +597,23 @@ fn a_view_closed_during_a_run_loses_neither_the_run_nor_its_last_dialog() {
     assert_eq!(dialog().unwrap().1, "A NOT APPLIED");
 }
 
+#[test]
+fn a_run_ends_without_closing_a_view_it_did_not_start_in() {
+    let _g = digikit();
+    add("modules/a.dkm", OK, 20, 0, 0);
+    unsafe { fk_live_waits(3) };
+    open_modules();
+    yes_on("A");
+    leave();
+    answer_confirm(true);
+    unsafe { fk_poll() };
+    unsafe { bf_system_close() }; // a page key
+    open_modules();
+    poll_until_idle();
+    assert!(view_open(), "the reopened view stays");
+    assert_eq!(view_rows(), ["* A|LOADED|TOOL"]);
+}
+
 /// One job of the run (the unload of tool, then a load) is refused or fails with `code`; the dialogs that follow.
 fn refused_batch(queue_result: c_int, job_result: c_int) {
     add("modules/tool.dkm", OK | LOADED, 20, 0, 0);

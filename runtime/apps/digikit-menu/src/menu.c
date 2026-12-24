@@ -1220,6 +1220,15 @@ static void live_stop(const uint8_t *path, int32_t code)
     say(title.b, why.b, not_applied_done);
 }
 
+/* 1 while the view the run started in is open: the end of the run closes that one only. One that a page key closed and the user opened again stays. */
+static uint8_t g_run_view;
+
+static void browser_closed(void *ctx)
+{
+    (void)ctx;
+    g_run_view = 0;
+}
+
 static int32_t job_start(void *ctx, uint32_t op, const uint8_t *path)
 {
     (void)ctx;
@@ -1261,7 +1270,8 @@ static void step_done(int32_t code)
     (void)code;
     dkrt_poll_remove((uintptr_t)live_poll);
     live_rescan();
-    browser_view_close();
+    if (g_run_view)
+        browser_view_close();
 }
 
 static void step_failed(int32_t code)
@@ -1331,6 +1341,7 @@ static void apply(void)
         browser_view_close();
         return;
     }
+    g_run_view = (uint8_t)browser_view_is_open();
     settings_release(); /* no page keeps rows of a module the run may unload */
     r = dkrt_poll_add((uintptr_t)live_poll);
     if (r !=
@@ -1394,7 +1405,7 @@ static void open_modules(void)
                                 browser_locked,
                                 browser_empty,
                                 browser_safe,
-                                0,
+                                browser_closed,
                                 0};
     int opened = browser_view_open(g_ui, &src);
     if (opened == BROWSER_TOO_MANY)
