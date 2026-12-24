@@ -586,7 +586,7 @@ loaded digikit/pluck
 Wait 30 s after a boot before the next run: a restart sooner than that counts the boot as failed, and after two of them the device comes up
 in safe mode (no module loads; one more restart brings the selection back). This is the runtime's rule and holds for every restart.
 
-If a module file of the same id is on the card under another path (an older `modules/<name>.dkm`), the install moves it to the module path.
+Like every install, it first puts the module files on the card at their module paths: it renames each file of an older layout (`modules/<name>.dkm`), not only this module's, and deletes a file whose exact copy is already at the module path.
 When both paths hold different files it changes neither and names them: remove one with `mise run dk:store`. The boot selection is read from
 the last boot, so a run after a `--no-restart` run, with no restart between them, leaves out the module that the first one added.
 
