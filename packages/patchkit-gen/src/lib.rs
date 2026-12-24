@@ -16,6 +16,8 @@ pub mod modgen;
 mod peer_wire;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod row_layout;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod versiongen;
 pub(crate) use patchkit_contract::sdkgen;
 pub(crate) use patchkit_contract::stock_keys;
 pub(crate) use patchkit_firmware::devdata;

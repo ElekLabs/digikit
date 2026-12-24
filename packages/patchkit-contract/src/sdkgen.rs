@@ -2756,6 +2756,20 @@ pub struct ServiceExports {
     pub rows: Vec<ExportRow>,
 }
 
+/// The version of each service that has a manifest (`[module] version`), by service name in the order of `sdk/decl`; test-only services left out.
+pub fn service_versions(root: &std::path::Path) -> Result<Vec<(String, u32)>> {
+    let decl = decl::Decl::read(root)?;
+    let services = crate::service_catalogue::read(root)?;
+    let text = with_generated_service_rows(&decl.text()?, &services)?;
+    let sdk = with_services(parse(&text)?, &services)?;
+    Ok(sdk
+        .service
+        .iter()
+        .filter(|d| !d.test && d.version != 0)
+        .map(|d| (d.name.clone(), d.version))
+        .collect())
+}
+
 /// For every service with a `dks/` folder under `root` and `provided` imports, its exports. A service file with provided imports and no `dks/` folder is no file yet: it has none.
 /// The list is `provided_exports`, test-only imports included: the header EXPORTS and `exports()` of a file are equal.
 pub fn service_exports(root: &std::path::Path) -> Result<Vec<ServiceExports>> {
