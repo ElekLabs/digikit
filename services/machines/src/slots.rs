@@ -240,6 +240,7 @@ impl Slots {
             self.held.ctx(),
             owners,
             crate::records::param_first(core),
+            crate::machine_tracks::of(core.device_id()),
             track,
             word,
         )

@@ -232,6 +232,10 @@ kind = "rust-click-ids"
 path = "../src/click_ids/tables.rs"
 
 [[gen]]
+kind = "rust-machine-tracks"
+path = "../src/machine_tracks/tables.rs"
+
+[[gen]]
 kind = "rust-feel-rows"
 path = "../../../packages/dkcontrols/src/feel/tables.rs"
 

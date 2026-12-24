@@ -3108,6 +3108,32 @@ fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
     )
 }
 
+/// The machines service's own device table: how many tracks can hold one of our machines. The digital tracks of a peer device (`[adapter.peer_audio]
+/// digital_tracks`: the others are analog and nothing of ours writes to them), else `[digikit] tracks`. A device that gives neither has no entry (0 tracks).
+fn rust_machine_tracks(module: &str, facts: &Facts, devs: &[&String]) -> String {
+    let mut body = String::new();
+    let mut n = 0;
+    for dev in devs {
+        let e = &facts.docs[*dev];
+        let tracks = e
+            .peer_layout
+            .as_ref()
+            .map_or(e.digikit.tracks, |p| u64::from(p.digital_tracks));
+        if tracks == 0 {
+            continue;
+        }
+        let _ = writeln!(
+            body,
+            "    MachineTracks {{\n        device: {},\n        tracks: {tracks},\n    }},",
+            e.digikit.id
+        );
+        n += 1;
+    }
+    format!(
+        "// {module}: {NOTE}.\n// The tracks that can hold one of our machines for each device ([adapter.peer_audio] digital_tracks, else [digikit] tracks of the device files).\n\nuse super::MachineTracks;\n\n/// Every device file's machine tracks.\npub(super) static DEVICES: [MachineTracks; {n}] = [\n{body}];\n"
+    )
+}
+
 /// The machines service's turn table: for each device the feel of every role of a module parameter (`[modules.feel.roles]`), in the order of the `DK_ROW_*` values.
 fn rust_feel_rows(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let part = |p: patchkit_module::feel_model::FeelPart| {
@@ -3557,6 +3583,14 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
                 out.push((g.path.clone(), rust_click_ids(module, facts, &devs)));
+            }
+            "rust-machine-tracks" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-machine-tracks` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), rust_machine_tracks(module, facts, &devs)));
             }
             "rust-feel-rows" => {
                 if g.path.contains("{dev}") {
