@@ -224,11 +224,6 @@ impl WorkQueue {
         }
     }
 
-    /// Does a load wait in the queue? The image is then still the project before it.
-    pub fn has_load(&self) -> bool {
-        self.events.has_load()
-    }
-
     /// Is the next work a save (which freezes the live image)?
     pub fn save_is_next<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) -> bool {
         self.settle(bound, env);

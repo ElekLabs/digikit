@@ -39,11 +39,16 @@ pub enum Ignore {
     QueueFull = 10,
     /// Not a file's reason: the record part's callback answered an error other than "not found" (the log's status word is the answer, the first word the event). The part stays registered.
     PartFailed = 13,
+    /// Not a file's reason: a stock save was written, but the record part was not asked for it (the log's status word is the stamp of the save): the file holds the part's bytes of before.
+    PartNotAsked = 14,
 }
 
 /// The toast word of a save that was given up or not written. It is no reason of `PROJECT_IGNORED` (the log says the cause of each case); `Env::toast` takes it beside the `Ignore` reasons,
 /// and it is above all of them.
 pub const TOAST_SAVE_FAILED: u32 = 0x100;
+
+/// The toast word of a save that was written with the part's bytes of before it (`PartNotAsked`).
+pub const TOAST_PART_NOT_SAVED: u32 = 0x101;
 
 /// The header of `b` as it stands (no checks; `b` holds at least `HEADER` bytes).
 pub fn head_of(b: &[u8]) -> Head {

@@ -74,6 +74,9 @@ pub fn compare(known: Option<Pair>, recorded: Pair) -> Change {
 pub struct OpenProject {
     known: Option<Pair>,
     start_read: bool,
+    /// The pair of the project whose data the live image holds (`None`: no project's). It follows `known` only where the image changes: an install, an adoption, and the empty
+    /// image of a start in no slot.
+    image: Option<Pair>,
     /// The pair of the last stock save, while the firmware's record of that slot may still hold the older stamp (it is refreshed seconds after the save). Not carried.
     saved: Option<Pair>,
 }
@@ -83,6 +86,7 @@ impl OpenProject {
         OpenProject {
             known: None,
             start_read: false,
+            image: None,
             saved: None,
         }
     }
@@ -92,11 +96,38 @@ impl OpenProject {
         self.known
     }
 
+    /// The live stamp of the project whose data the image holds.
+    pub fn image_stamp(&self) -> Option<u32> {
+        self.image.map(|pair| pair.stamp)
+    }
+
+    /// The image of the project in `slot` was installed (`None`: the empty image of no slot). Its stamp is the recorded one unless a later load was recorded already: then the
+    /// image is no project that can still be saved.
+    pub fn image_installed(&mut self, slot: Option<u32>) {
+        self.image = self.known.filter(|pair| pair.slot() == slot);
+    }
+
+    /// The image holds no project's data (a load failed).
+    pub fn image_dropped(&mut self) {
+        self.image = None;
+    }
+
+    /// The image goes with a save into `slot`: the same live project, so the same stamp (`stamp`: the save's, when the image had none).
+    pub fn image_adopted(&mut self, slot: u32, stamp: Option<u32>) {
+        self.image = self
+            .image_stamp()
+            .or(stamp)
+            .map(|stamp| Pair::new(slot, stamp));
+    }
+
     /// A pair a hook recorded: what it means, and the pair it replaces. The pair is known from now on, so a repeat of it (the save wrapper calls the setter again) is nothing.
     pub fn recorded(&mut self, pair: Pair) -> (Change, Option<Pair>) {
         let before = self.known;
         let change = compare(before, pair);
         self.known = Some(pair);
+        if before.is_none() && change == Change::Nothing {
+            self.image = self.known;
+        }
         self.start_read = false;
         (change, before)
     }
@@ -148,6 +179,10 @@ impl OpenProject {
         out.u32(known.slot);
         out.u32(known.stamp);
         out.u8(self.start_read as u8);
+        out.u8(self.image.is_some() as u8);
+        let image = self.image.unwrap_or(Pair::new(NO_SLOT, 0));
+        out.u32(image.slot);
+        out.u32(image.stamp);
     }
 
     pub(crate) fn import(&mut self, from: &mut CarryIn) -> Option<()> {
@@ -156,6 +191,10 @@ impl OpenProject {
         let stamp = from.u32()?;
         self.known = have.then(|| Pair::new(slot, stamp));
         self.start_read = from.flag()?;
+        let have = from.flag()?;
+        let slot = from.u32()?;
+        let stamp = from.u32()?;
+        self.image = have.then(|| Pair::new(slot, stamp));
         Some(())
     }
 }

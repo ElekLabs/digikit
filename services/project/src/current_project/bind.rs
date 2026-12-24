@@ -41,7 +41,7 @@ impl CurrentProject {
             self.file = None;
             self.dirty = false;
         } else if let Effect::AdoptForSave { slot } = effect {
-            self.adopt(slot);
+            self.adopt(slot, None);
         }
         Applied::Done
     }
@@ -63,11 +63,12 @@ impl CurrentProject {
                 record.stamp,
             );
         }
-        self.adopt(save.slot());
+        self.adopt(save.slot(), Some(save.stamp()));
     }
 
     /// The image goes with a save into `slot` (`BoundView::adopted_for_save`).
-    fn adopt(&mut self, slot: u32) {
+    fn adopt(&mut self, slot: u32, stamp: Option<u32>) {
+        self.open.image_adopted(slot, stamp);
         let adopted = self.view().adopted_for_save(slot);
         if let Some(index) = adopted.slot.index() {
             self.binding = Binding::Bound(index);
@@ -137,6 +138,7 @@ impl CurrentProject {
     /// The slot becomes current (its image was installed): from `file`, or with an empty image (`None`; `ignored` says a file of the slot was refused).
     pub(super) fn bind(&mut self, slot: u32, file: Option<SourceFile>, ignored: bool) {
         self.binding = Binding::Bound(slot);
+        self.open.image_installed(Some(slot));
         self.file = file;
         self.dirty = false;
         self.ignored = ignored;
@@ -151,6 +153,11 @@ impl CurrentProject {
     ) {
         dkp::reset(&mut buffer.0, env.device(), 0, &[0; 16], 0);
         self.install(env, buffer);
+        if let Binding::None = binding {
+            self.open.image_installed(None);
+        } else {
+            self.open.image_dropped();
+        }
         self.binding = binding;
         self.file = None;
         self.dirty = false;

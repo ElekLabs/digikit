@@ -1,5 +1,6 @@
 //! The record part of another service, over the fake store: the part is a closure that gets the owner, as the file's tick gives the real part the exports (the call between two services runs module code, which only a device
 //! runs: the host assembly tier cannot). The cases of the byte rules and of the room are unit tests of `dkp` and `RecordPart`; here the owner's order of work.
+use crate::save_order::value_of;
 use crate::*;
 use dkrt_abi::core_api::ModuleFn;
 use dkrt_abi::module_callback::ModuleCallback;
@@ -490,4 +491,87 @@ fn a_load_of_the_open_project_gives_the_part_its_saved_bytes_again_once() {
     r.load_with(&mut part, 12);
     assert_eq!(part.events, vec![PART_INSTALLED, PART_INSTALLED]);
     assert_eq!(part.seen, vec![b"\x01x".to_vec(); 2]);
+}
+
+/// Projects 4 and 5 with a part each, the part registered and project 4 loaded.
+fn two_with_parts() -> (Rig, Part) {
+    let mut r = Rig::new();
+    for (slot, name, stamp, bytes) in [(4u32, b"ONE", 1u32, b"\x01one"), (5, b"TWO", 2, b"\x01two")]
+    {
+        r.rec(slot, name, stamp);
+        r.f().store.insert(
+            path(slot, name),
+            file_with_parts(slot as u8, name, stamp, 1, &[], &[(TAG, bytes)]),
+        );
+    }
+    let mut part = Part::default();
+    r.p.part_register(TAG, callback());
+    r.load_with(&mut part, 4);
+    (r, part)
+}
+
+impl Rig {
+    fn ticks(&mut self, part: &mut Part) {
+        for _ in 0..6 {
+            self.tick(part);
+        }
+    }
+}
+
+#[test]
+fn a_save_that_starts_while_the_load_before_it_is_held_busy_is_asked_for_its_own_project() {
+    let (mut r, mut part) = two_with_parts();
+    r.f()
+        .read_script
+        .insert(path(5, b"TWO"), [None, Some(E_BUSY)].into_iter().collect());
+    r.hook_slot(5);
+    r.ticks(&mut part);
+    assert_eq!(r.p.slot(), 4, "the load waits for the store");
+    part.freeze = Some(b"\x01mine".to_vec());
+    r.hook_start(5);
+    r.ticks(&mut part);
+    r.f().now += 5000;
+    r.settle_with(&mut part);
+    r.hook_exit(5);
+    r.settle_with(&mut part);
+    assert_eq!(dkp::part(&r.stored(5, b"TWO"), TAG), b"\x01mine");
+    assert_eq!(dkp::part(&r.stored(4, b"ONE"), TAG), b"\x01one");
+}
+
+#[test]
+fn a_save_the_part_was_not_asked_for_writes_the_settings_and_says_that_the_part_is_old() {
+    let (mut r, mut part) = two_with_parts();
+    part.freeze = Some(b"\x01mine".to_vec());
+    assert_eq!(r.put(b"k", b"kept"), OK);
+    // the entry's hook was not seen: the exit alone
+    r.hook_exit(4);
+    r.settle_with(&mut part);
+    let file = r.stored(4, b"ONE");
+    assert_eq!(value_of(&r, &path(4, b"ONE")), b"kept");
+    assert_eq!(
+        dkp::part(&file, TAG),
+        b"\x01one",
+        "the part is kept as it was"
+    );
+    assert_eq!(r.f().toasts, [dkp::TOAST_PART_NOT_SAVED]);
+}
+
+#[test]
+fn a_first_save_whose_live_record_lags_at_the_entry_asks_when_the_record_is_there() {
+    let (mut r, mut part) = two_with_parts();
+    r.live(b"NEW", 0x70);
+    r.hook_slot(u32::MAX);
+    r.settle_with(&mut part);
+    r.rec(20, b"NEW", 0x70);
+    r.hook_slot(20);
+    part.freeze = Some(b"\x01mine".to_vec());
+    r.hook_start(20);
+    r.live(b"ONE", 1);
+    r.ticks(&mut part);
+    r.live(b"NEW", 0x70);
+    r.ticks(&mut part);
+    r.hook_exit(20);
+    r.settle_with(&mut part);
+    assert_eq!(dkp::part(&r.stored(20, b"NEW"), TAG), b"\x01mine");
+    assert!(r.f().toasts.is_empty());
 }

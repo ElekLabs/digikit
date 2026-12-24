@@ -1,15 +1,15 @@
 //! `ProjectWork::step`: one step of the work in a pass.
 use super::{ProjectWork, Stage, Start};
 use crate::current_project::CurrentProject;
-use crate::dkp::Ignore;
+use crate::dkp::{Ignore, TOAST_PART_NOT_SAVED};
 use crate::env::Env;
 use crate::project_work::job::StoreJob;
 use crate::project_work::outcome::Outcome;
 use crate::project_work::queue::Work;
-use crate::project_work::save_fact;
 use crate::project_work::scan::ScanFor;
 use crate::project_work::writer::JobPoll;
 use crate::record_part::RecordPart;
+use dkrt_sdk::logk;
 
 impl ProjectWork {
     /// Finish a job that ended, then advance the stage: ask the queue and poll the listing it started, poll the listing, or post the next task. Never blocks: a listing is polled, a write is a job. When a piece of work
@@ -70,14 +70,12 @@ impl ProjectWork {
         let Start::Seen(start) = self.start else {
             return;
         };
-        let image = if self.load_pending() {
-            self.image_stamp
-        } else {
-            current.open().known().map_or(0, |pair| pair.stamp())
-        };
-        if start.stamp() != 0 && start.stamp() != image {
+        if start.stamp() != 0 && current.open().image_stamp() != Some(start.stamp()) {
             return;
         }
+        // the live record may lag behind the stamp: read it again while the save waits to be asked
+        let start = start.read_again(env);
+        self.start = Start::Seen(start);
         // a save into the slot whose load failed is skipped (it has no image of that project): nothing to ask
         if current.failed_load() == Some(start.slot()) {
             self.start = Start::None;
@@ -120,10 +118,14 @@ impl ProjectWork {
             return;
         };
         if let Work::Save(fact) = work {
-            // the part's bytes are those of the save that asked: another save's file would hold the values of before it
+            // the part's bytes are those of the save that asked: with another stamp the file holds the values of before this save, and the user is told
             if part.is_registered() && fact.stamp() != 0 && fact.stamp() != self.asked_stamp {
-                save_fact::refuse(env, fact.slot(), Ignore::SaveSkipped, 0);
-                return;
+                let reason = Ignore::PartNotAsked as u32;
+                env.log(
+                    logk::PROJECT_IGNORED,
+                    [fact.slot(), reason, fact.stamp(), 0, 0],
+                );
+                env.toast(TOAST_PART_NOT_SAVED);
             }
             self.scan.begin_save(fact);
             self.stage = Stage::Listing;

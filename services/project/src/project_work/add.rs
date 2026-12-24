@@ -15,10 +15,6 @@ impl ProjectWork {
         current: &mut CurrentProject,
         env: &mut E,
     ) {
-        // the image is the project of the pair known so far, unless a load is on its way
-        if !self.load_pending() {
-            self.image_stamp = current.open().known().map_or(0, |pair| pair.stamp());
-        }
         if let Some(start) = records.starting {
             self.start = Start::Seen(start);
         }

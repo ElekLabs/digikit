@@ -73,8 +73,6 @@ pub struct ProjectWork {
     run: TaskRun,
     clock: BusyClock,
     start: Start,
-    /// The live stamp of the project whose data the image holds, kept while a load that was recorded has not replaced it.
-    image_stamp: u32,
     /// The live stamp of the save the record part was last asked for: the save that writes must be that one.
     asked_stamp: u32,
 }
@@ -88,7 +86,6 @@ impl ProjectWork {
             run: TaskRun::new(),
             clock: BusyClock::new(),
             start: Start::None,
-            image_stamp: 0,
             asked_stamp: 0,
         }
     }
@@ -111,12 +108,6 @@ impl ProjectWork {
     /// Is the work in a state that a copy can take over: no stage runs, no job is posted and nothing waits in the queue?
     pub fn can_carry(&self, job: &StoreJob) -> bool {
         self.stage == Stage::Idle && !job.is_posted() && self.queue.is_empty()
-    }
-
-    /// Has a load that was recorded not yet replaced the image?
-    fn load_pending(&self) -> bool {
-        self.queue.has_load()
-            || (self.stage == Stage::Listing && self.scan.scan_for() == scan::ScanFor::Load)
     }
 
     /// Is there work in progress (a stage that is not idle, or a job that was not taken)? For a host test that drives the service by hand.

@@ -12,6 +12,12 @@ pub fn refuse<E: Env + ?Sized>(env: &mut E, slot: u32, reason: Ignore, detail: u
     env.toast(TOAST_SAVE_FAILED);
 }
 
+/// The live mirror's record when it is the project of `stamp` (0: unknown, any).
+fn live_record<E: Env + ?Sized>(env: &E, stamp: u32) -> Option<SlotRecord> {
+    env.slot_record(LIVE_MIRROR)
+        .filter(|mirror| stamp == 0 || mirror.stamp == stamp)
+}
+
 /// What the pass that took the save hook's record read at once: the slot that was saved with the live stamp of the save exit (the stamp the slot gets, finding 236 section 7; the hook
 /// read it, so it is the saved project's whatever was loaded since), the live project's record (its name) and the clock. It owns all of them from then on: a later load changes the live mirror, and a write that waits for a busy store
 /// or for the work before it still writes this name and stamp, and `save_exit_to_file_ms` counts from this clock. `None` for the record: the firmware's list had no live record.
@@ -32,13 +38,18 @@ impl SaveFact {
         SaveFact {
             slot: saved.slot_value(),
             stamp,
-            record: env
-                .slot_record(LIVE_MIRROR)
-                .filter(|mirror| stamp == 0 || mirror.stamp == stamp),
+            record: live_record(env, stamp),
             since: env.now_ms(),
         }
     }
     /// The live stamp at the exit of the save (0: unknown).
+    /// The fact with the live record read again, when it could not be taken at first (the record of the live mirror lags behind the stamp the hook read).
+    pub fn read_again<E: Env + ?Sized>(mut self, env: &E) -> SaveFact {
+        if self.record.is_none() {
+            self.record = live_record(env, self.stamp);
+        }
+        self
+    }
     pub fn stamp(&self) -> u32 {
         self.stamp
     }
