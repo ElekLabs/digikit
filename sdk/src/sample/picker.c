@@ -164,7 +164,7 @@ static int watch_report(uint32_t slot, int code)
         if (room == DK_SAMPLE_E_BUSY && ++g_tries[slot] < WATCH_TRIES)
             return 0;
     }
-    dk_sample_pool_fail_text(text, code, g_need[slot], room);
+    dk_sample_slot_fail_text(text, code, g_need[slot], room);
     dk_ui_message(g_ui, "LOAD FAILED", text);
     return 1;
 }
@@ -194,7 +194,7 @@ static void watch_tick(void *arg)
 /* One entry as the screen shows it each frame: the number, the name and the tail for the state the pool is in now. */
 static void pool_cell(void *arg, int32_t t, int32_t is_current, dk_chooser_cell *out)
 {
-    dk_sample_pool_state state = dk_sample_pool_state_init();
+    dk_sample_slot_state state = dk_sample_slot_state_init();
     dk_sample_info info = {0, 0, 0, 0};
     (void)arg;
     state.status = dk_sample_pool_status(g_pool, (uint32_t)t);
@@ -204,7 +204,7 @@ static void pool_cell(void *arg, int32_t t, int32_t is_current, dk_chooser_cell 
     state.frames = info.frames;
     state.rate = info.rate;
     state.channels = info.channels;
-    dk_sample_pool_cell(out, t, is_current, &state);
+    dk_sample_slot_cell(out, t, is_current, &state);
 }
 
 /* YES on a file: the pool loads it into the slot (a filled slot is replaced). The result is the slot. */
@@ -224,14 +224,14 @@ static int32_t pool_fill(void *arg, int32_t slot, const char *path, uint32_t siz
 static int32_t pool_selectable(void *arg, int32_t slot)
 {
     (void)arg;
-    return dk_sample_pool_selectable(dk_sample_pool_status(g_pool, (uint32_t)slot));
+    return dk_sample_slot_selectable(dk_sample_pool_status(g_pool, (uint32_t)slot));
 }
 
 /* The browser of a slot in use starts at its file; an empty slot has none. */
 static const char *pool_start(void *arg, int32_t slot)
 {
     (void)arg;
-    if (!dk_sample_pool_replaceable(dk_sample_pool_status(g_pool, (uint32_t)slot)))
+    if (!dk_sample_slot_replaceable(dk_sample_pool_status(g_pool, (uint32_t)slot)))
         return 0;
     return entry_path(slot);
 }
@@ -241,7 +241,7 @@ static void pool_error(void *arg, int32_t code, char *text)
     char info[32];
     int i;
     (void)arg;
-    dk_sample_pool_err_info(info, code);
+    dk_sample_slot_err_info(info, code);
     for (i = 0; info[i] && i < DK_UI_TOAST - 1; i++)
         text[i] = info[i];
     text[i] = 0;
@@ -279,7 +279,7 @@ static void replace_cb(void *arg, int32_t t)
 static void pool_panel(void *arg, int32_t t, dk_chooser_panel *p)
 {
     (void)arg;
-    if (dk_sample_pool_replaceable(dk_sample_pool_status(g_pool, (uint32_t)t)))
+    if (dk_sample_slot_replaceable(dk_sample_pool_status(g_pool, (uint32_t)t)))
         dk_chooser_panel_add(p, "REPLACE", replace_cb, 0, t);
     dk_chooser_panel_add(p, "CLEAR", clear_cb, 0, t);
     dk_chooser_panel_add(p, "INFO", info_cb, 0, t);

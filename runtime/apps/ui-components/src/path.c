@@ -35,3 +35,24 @@ const char *dk_path_leaf(const char *path)
             l = path + 1;
     return l;
 }
+
+int dk_path_split(const char *path, char *dir, uint32_t dir_cap, char *leaf, uint32_t leaf_cap)
+{
+    const char *l = dk_path_leaf(path);
+    uint32_t n = dk_text_len(path), ln = dk_text_len(l), dn = n - ln, i;
+    if (!n)
+        return 0;
+    if (dn)
+        dn--; /* the '/' between */
+    if (dn + 1 > dir_cap)
+        return 0;
+    for (i = 0; i < dn; i++)
+        dir[i] = path[i];
+    dir[dn] = 0;
+    if (ln + 1 > leaf_cap)
+        ln = 0;
+    for (i = 0; i < ln; i++)
+        leaf[i] = l[i];
+    leaf[ln] = 0;
+    return 1;
+}

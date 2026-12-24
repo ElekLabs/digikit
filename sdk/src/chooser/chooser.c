@@ -481,7 +481,7 @@ static void browse(int32_t slot)
     const char *p = g_d->start ? g_d->start(g_d->arg, slot) : 0;
     g_slot = slot;
     seek_end();
-    if (p && p[0] && dk_chooser_split(p, g_dir, sizeof g_dir, g_focus, sizeof g_focus))
+    if (p && p[0] && dk_path_split(p, g_dir, sizeof g_dir, g_focus, sizeof g_focus))
         g_seek = 1;
     dk_chooser_screen_select(DK_CHOOSER_LEVEL_BROWSER, 0);
     relist();

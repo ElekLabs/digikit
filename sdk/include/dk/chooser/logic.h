@@ -24,15 +24,6 @@ typedef struct dk_chooser_row {
 } dk_chooser_row;
 
 /**
- * Tells if row `a` sorts before row `b`. Folders come first, then names without regard to case, then the bytes of the names, so the order is total.
- * @param a the first row
- * @param b the second row
- * @return 1 when `a` sorts before `b`, else 0
- * @since 0.20.7
- */
-int dk_chooser_row_before(const dk_chooser_row *a, const dk_chooser_row *b);
-
-/**
  * Puts a row in a sorted table that keeps the first `cap` rows in sort order. After the call, rows[idx[0..*n-1]] is sorted.
  * @param rows the rows of the table
  * @param idx the sort order: indexes into `rows`
@@ -44,18 +35,6 @@ int dk_chooser_row_before(const dk_chooser_row *a, const dk_chooser_row *b);
  */
 int dk_chooser_row_insert(dk_chooser_row *rows, uint8_t *idx, int *n, int cap,
                           const dk_chooser_row *r);
-
-/**
- * Splits a root-relative path into its folder and its file name: "a/b/k.wav" gives folder "a/b" and name "k.wav". A file at the root gives the folder "".
- * @param path the path
- * @param dir the buffer for the folder
- * @param dir_cap the size of `dir` in bytes
- * @param leaf the buffer for the file name
- * @param leaf_cap the size of `leaf` in bytes; a name that does not fit gives "" (the cursor then has no file to find)
- * @return 1 when it is split; 0 when the path is empty or its folder does not fit `dir_cap` (nothing is written then)
- * @since 0.20.7
- */
-int dk_chooser_split(const char *path, char *dir, uint32_t dir_cap, char *leaf, uint32_t leaf_cap);
 
 /**
  * Finds the file row called `name` in a sorted table.
@@ -85,7 +64,7 @@ int dk_chooser_dir_gone(int code);
  * @return 1 when the slot can be selected, else 0
  * @since 0.20.7
  */
-int dk_sample_pool_selectable(int status);
+int dk_sample_slot_selectable(int status);
 
 /**
  * Tells if the side panel of a slot of this status offers REPLACE. A slot in use offers it: any status but unused, errors too.
@@ -93,15 +72,7 @@ int dk_sample_pool_selectable(int status);
  * @return 1 when REPLACE is offered, else 0
  * @since 0.20.7
  */
-int dk_sample_pool_replaceable(int status);
-
-/**
- * Writes the tail of a pool row for an error code.
- * @param out the buffer; it holds 20 bytes. The text is 16 characters at most
- * @param code an error code (DK_SAMPLE_E_*)
- * @since 0.20.7
- */
-void dk_sample_pool_err_tail(char *out, int code);
+int dk_sample_slot_replaceable(int status);
 
 /**
  * Writes the INFO text for an error code.
@@ -109,54 +80,54 @@ void dk_sample_pool_err_tail(char *out, int code);
  * @param code an error code (DK_SAMPLE_E_*)
  * @since 0.20.7
  */
-void dk_sample_pool_err_info(char *out, int code);
+void dk_sample_slot_err_info(char *out, int code);
 
 /**
  * Writes the second line of the dialog for a load that ended in an error. The dialog cuts it to about 25 characters. A pool that is too small for the file says what it needs and what it
- * has: "NEED 3.1M MAX 1.2M". With `free_frames` below 0 it says only "NEED 3.1M". Another error, or a TOO BIG with no size, gives the INFO text of `dk_sample_pool_err_info`.
+ * has: "NEED 3.1M MAX 1.2M". With `free_frames` below 0 it says only "NEED 3.1M". Another error, or a TOO BIG with no size, gives the INFO text of `dk_sample_slot_err_info`.
  * @param out the buffer; it holds 32 bytes
  * @param code the error code (DK_SAMPLE_E_*)
  * @param need_bytes the size of the file in bytes; 0 when unknown
  * @param free_frames the result of `dk_sample_pool_free` (mono frames); below 0 when unknown
  * @since 0.20.7
  */
-void dk_sample_pool_fail_text(char *out, int code, uint32_t need_bytes, int32_t free_frames);
+void dk_sample_slot_fail_text(char *out, int code, uint32_t need_bytes, int32_t free_frames);
 
-/** The size of the first version of `dk_sample_pool_state`: the least `size` a state may have. Never changes. */
-#define DK_SAMPLE_POOL_STATE_SIZE_V1                                                               \
-    (offsetof(dk_sample_pool_state, channels) + sizeof(((dk_sample_pool_state *)0)->channels))
+/** The size of the first version of `dk_sample_slot_state`: the least `size` a state may have. Never changes. */
+#define DK_SAMPLE_SLOT_STATE_SIZE_V1                                                               \
+    (offsetof(dk_sample_slot_state, channels) + sizeof(((dk_sample_slot_state *)0)->channels))
 
-/** What the pool says of one entry: the input of `dk_sample_pool_cell`. Plain data. It crosses into the system package, so `size` comes first: make it with `dk_sample_pool_state_init`. */
-typedef struct dk_sample_pool_state {
-    uint32_t size; /**< bytes of this struct, written by `dk_sample_pool_state_init` */
+/** What the pool says of one entry: the input of `dk_sample_slot_cell`. Plain data. It crosses into the system package, so `size` comes first: make it with `dk_sample_slot_state_init`. */
+typedef struct dk_sample_slot_state {
+    uint32_t size; /**< bytes of this struct, written by `dk_sample_slot_state_init` */
     int32_t
         status; /**< the pool status: 0 unused, 1 queued, 2 loading, 3 ready, below 0 an error */
     const char *name;                /**< the file name of the entry; may be "" or NULL */
     uint32_t frames, rate, channels; /**< the format of a ready entry */
-} dk_sample_pool_state;
+} dk_sample_slot_state;
 
 /**
  * Makes a pool state: its `size` is set, the status is unused, the name is NULL and the format is 0.
  * @return the state to fill
  * @since 0.20.7
  */
-static inline dk_sample_pool_state dk_sample_pool_state_init(void)
+static inline dk_sample_slot_state dk_sample_slot_state_init(void)
 {
-    dk_sample_pool_state s = {(uint32_t)sizeof(dk_sample_pool_state), 0, NULL, 0, 0, 0};
+    dk_sample_slot_state s = {(uint32_t)sizeof(dk_sample_slot_state), 0, NULL, 0, 0, 0};
     return s;
 }
 
 /**
  * Writes the cell of a pool entry: every column in one place. An unused entry is "03 -". The tails are `QUEUED`, `LOADING...`, `S 1.2s` or `M 1.2s`, and for an error the tail of its code
- * (`dk_sample_pool_err_tail` reads the same table as the INFO text).
+ * (the tail and the INFO text of a code are one table).
  * @param out the cell
  * @param index the entry, as the SMP knob shows it (0 to 15)
  * @param current 1 when the SMP value points at the entry: it shows as '>' after the number. This is an input of the flow, not of the pool
- * @param state what the pool says of the entry, made by `dk_sample_pool_state_init`; a `size` below the first version is refused and the cell is written empty
+ * @param state what the pool says of the entry, made by `dk_sample_slot_state_init`; a `size` below the first version is refused and the cell is written empty
  * @since 0.20.7
  */
-void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
-                         const dk_sample_pool_state *state);
+void dk_sample_slot_cell(dk_chooser_cell *out, int32_t index, int32_t current,
+                         const dk_sample_slot_state *state);
 
 /** The size of the first version of `dk_sample_slot_info`: the least `size` a slot info may have. Never changes. */
 #define DK_SAMPLE_SLOT_INFO_SIZE_V1                                                                \

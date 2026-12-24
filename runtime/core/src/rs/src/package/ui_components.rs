@@ -22,10 +22,9 @@ macro_rules! components {
 // The functions that write text: the stand-in of a build without the package writes an empty text (or an empty cell), never the caller's old bytes.
 #[cfg(feature = "package-image")]
 extern "C" {
-    pub fn dk_sample_pool_err_tail(out: *mut u8, code: i32);
-    pub fn dk_sample_pool_err_info(out: *mut u8, code: i32);
-    pub fn dk_sample_pool_fail_text(out: *mut u8, code: i32, need_bytes: u32, free_frames: i32);
-    pub fn dk_sample_pool_cell(out: *mut u8, index: i32, current: i32, state: *const u8);
+    pub fn dk_sample_slot_err_info(out: *mut u8, code: i32);
+    pub fn dk_sample_slot_fail_text(out: *mut u8, code: i32, need_bytes: u32, free_frames: i32);
+    pub fn dk_sample_slot_cell(out: *mut u8, index: i32, current: i32, state: *const u8);
     pub fn dk_sample_slot_info_line(info: *const u8, i: u32, out: *mut u8, cap: u32);
     pub fn dk_sample_file_info_line(
         entry: *const u8,
@@ -49,19 +48,13 @@ unsafe fn write_empty_text(out: *mut u8) {
 /// # Safety
 /// `out` is null or valid for a write of a byte.
 #[cfg(not(feature = "package-image"))]
-pub unsafe extern "C" fn dk_sample_pool_err_tail(out: *mut u8, _code: i32) {
+pub unsafe extern "C" fn dk_sample_slot_err_info(out: *mut u8, _code: i32) {
     write_empty_text(out);
 }
 /// # Safety
 /// `out` is null or valid for a write of a byte.
 #[cfg(not(feature = "package-image"))]
-pub unsafe extern "C" fn dk_sample_pool_err_info(out: *mut u8, _code: i32) {
-    write_empty_text(out);
-}
-/// # Safety
-/// `out` is null or valid for a write of a byte.
-#[cfg(not(feature = "package-image"))]
-pub unsafe extern "C" fn dk_sample_pool_fail_text(
+pub unsafe extern "C" fn dk_sample_slot_fail_text(
     out: *mut u8,
     _code: i32,
     _need_bytes: u32,
@@ -72,7 +65,7 @@ pub unsafe extern "C" fn dk_sample_pool_fail_text(
 /// # Safety
 /// `out` is null or valid for a write of a `dk_chooser_cell`.
 #[cfg(not(feature = "package-image"))]
-pub unsafe extern "C" fn dk_sample_pool_cell(
+pub unsafe extern "C" fn dk_sample_slot_cell(
     out: *mut u8,
     _index: i32,
     _current: i32,
@@ -160,13 +153,12 @@ components! {
     dk_chooser_view_set_info: fn(v: *mut u8, lines: *const u8);
     dk_chooser_view_draw: fn(v: *mut u8, canvas: *const u8);
     dk_chooser_view_input: fn(v: *mut u8, event: *const u8) -> i32 = 0;
-    dk_chooser_row_before: fn(a: *const u8, b: *const u8) -> i32 = 0;
     dk_chooser_row_insert: fn(rows: *mut u8, idx: *mut u8, n: *mut u8, cap: i32, r: *const u8) -> i32 = 0;
-    dk_chooser_split: fn(path: *const u8, dir: *mut u8, dir_cap: u32, leaf: *mut u8, leaf_cap: u32) -> i32 = 0;
+    dk_path_split: fn(path: *const u8, dir: *mut u8, dir_cap: u32, leaf: *mut u8, leaf_cap: u32) -> i32 = 0;
     dk_chooser_row_find: fn(rows: *const u8, idx: *const u8, n: i32, name: *const u8) -> i32 = -1;
     dk_chooser_dir_gone: fn(code: i32) -> i32 = 0;
-    dk_sample_pool_selectable: fn(status: i32) -> i32 = 0;
-    dk_sample_pool_replaceable: fn(status: i32) -> i32 = 0;
+    dk_sample_slot_selectable: fn(status: i32) -> i32 = 0;
+    dk_sample_slot_replaceable: fn(status: i32) -> i32 = 0;
     dk_sample_slot_info_count: fn(info: *const u8) -> u32 = 0;
     dk_sample_file_info_count: fn(entry: *const u8) -> u32 = 0;
 }

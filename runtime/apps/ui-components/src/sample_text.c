@@ -7,12 +7,12 @@
 #include <dk/core/text.h>
 #include <dk/sample/pool.h>
 
-int dk_sample_pool_selectable(int status)
+int dk_sample_slot_selectable(int status)
 {
     return status == DK_SAMPLE_QUEUED || status == DK_SAMPLE_LOADING || status == DK_SAMPLE_READY;
 }
 
-int dk_sample_pool_replaceable(int status)
+int dk_sample_slot_replaceable(int status)
 {
     return status != DK_SAMPLE_UNUSED;
 }
@@ -41,7 +41,8 @@ static void sample_err_other(char *out, int code)
     dk_text_utoa(out + n, (uint32_t)(code < 0 ? -code : code));
 }
 
-void dk_sample_pool_err_tail(char *out, int code)
+/* The tail of a row for an error code; `out` holds 20 bytes and the text is 14 characters at most. */
+static void err_tail(char *out, int code)
 {
     unsigned i;
     out[0] = 0;
@@ -54,7 +55,7 @@ void dk_sample_pool_err_tail(char *out, int code)
     sample_err_other(out + 1, code);
 }
 
-void dk_sample_pool_err_info(char *out, int code)
+void dk_sample_slot_err_info(char *out, int code)
 {
     unsigned i;
     out[0] = 0;
@@ -67,12 +68,12 @@ void dk_sample_pool_err_info(char *out, int code)
 }
 
 /* The pool keeps PCM16 planar, 2 bytes to a mono frame, so the free run in bytes is twice its frames; a file of the pool's formats is about its PCM in size. */
-void dk_sample_pool_fail_text(char *out, int code, uint32_t need_bytes, int32_t free_frames)
+void dk_sample_slot_fail_text(char *out, int code, uint32_t need_bytes, int32_t free_frames)
 {
     char size[8];
     uint32_t n;
     if (code != DK_SAMPLE_E_TOO_BIG || need_bytes == 0) {
-        dk_sample_pool_err_info(out, code);
+        dk_sample_slot_err_info(out, code);
         return;
     }
     dk_text_size(size, need_bytes);
@@ -85,16 +86,16 @@ void dk_sample_pool_fail_text(char *out, int code, uint32_t need_bytes, int32_t 
     dk_text_append(out, 32, n, size);
 }
 
-void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
-                         const dk_sample_pool_state *in)
+void dk_sample_slot_cell(dk_chooser_cell *out, int32_t index, int32_t current,
+                         const dk_sample_slot_state *in)
 {
-    dk_sample_pool_state state = dk_sample_pool_state_init();
+    dk_sample_slot_state state = dk_sample_slot_state_init();
     int32_t status;
     char secs[8];
     uint32_t tn = 0;
     out->left[0] = out->name[0] = out->right[0] = 0;
-    if (!in || !dk_ui_style_load(&state, sizeof state, in, DK_SAMPLE_POOL_STATE_SIZE_V1,
-                                 "sample_pool_stat"))
+    if (!in || !dk_ui_style_load(&state, sizeof state, in, DK_SAMPLE_SLOT_STATE_SIZE_V1,
+                                 "sample_slot_stat"))
         return;
     status = state.status;
     out->left[0] = (char)('0' + index / 10 % 10);
@@ -108,7 +109,7 @@ void dk_sample_pool_cell(dk_chooser_cell *out, int32_t index, int32_t current,
     dk_text_copy(out->name, sizeof out->name, state.name ? state.name : "");
     if (status < 0) {
         char tail[20];
-        dk_sample_pool_err_tail(tail, status);
+        err_tail(tail, status);
         dk_text_copy(out->right, sizeof out->right, tail);
     } else if (status == DK_SAMPLE_QUEUED) {
         dk_text_copy(out->right, sizeof out->right, "QUEUED");
@@ -174,7 +175,7 @@ static uint32_t slot_walk(const dk_sample_slot_info *in, uint32_t want, char *ou
         info_put_parts(&w, "LENGTH ", text, "");
     }
     if (s.status < 0) {
-        dk_sample_pool_err_info(text, s.status);
+        dk_sample_slot_err_info(text, s.status);
         info_put(&w, "STATE");
         info_put(&w, text);
     } else {

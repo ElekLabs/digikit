@@ -63,19 +63,18 @@ extern "C" {
     fn dk_text_secs(out: *mut c_char, frames: u32, rate: u32);
     fn dk_path_join(out: *mut c_char, cap: u32, dir: *const c_char, leaf: *const c_char) -> u32;
     fn dk_path_parent(dir: *mut c_char) -> c_int;
-    fn dk_chooser_split(
+    fn dk_path_split(
         path: *const c_char,
         dir: *mut c_char,
         dir_cap: u32,
         leaf: *mut c_char,
         leaf_cap: u32,
     ) -> c_int;
-    fn dk_sample_pool_err_tail(out: *mut c_char, code: c_int);
-    fn dk_sample_pool_err_info(out: *mut c_char, code: c_int);
-    fn dk_sample_pool_cell(out: *mut Cell, index: i32, current: i32, state: *const PoolState);
+    fn dk_sample_slot_err_info(out: *mut c_char, code: c_int);
+    fn dk_sample_slot_cell(out: *mut Cell, index: i32, current: i32, state: *const SlotState);
 }
 
-/// `dk_chooser_cell` and `dk_sample_pool_state` of <dk/chooser/logic.h>.
+/// `dk_chooser_cell` and `dk_sample_slot_state` of <dk/chooser/logic.h>.
 #[repr(C)]
 struct Cell {
     left: [c_char; 4],
@@ -87,7 +86,7 @@ const _: () = assert!(
     "dk_chooser_cell is frozen"
 );
 #[repr(C)]
-struct PoolState {
+struct SlotState {
     size: u32,
     status: i32,
     name: *const c_char,
@@ -107,8 +106,8 @@ fn cell_of(
     channels: u32,
 ) -> (String, String, String) {
     let name = c(name);
-    let state = PoolState {
-        size: std::mem::size_of::<PoolState>() as u32,
+    let state = SlotState {
+        size: std::mem::size_of::<SlotState>() as u32,
         status,
         name: name.as_ptr(),
         frames,
@@ -120,7 +119,7 @@ fn cell_of(
         name: [0; 48],
         right: [0; 16],
     };
-    unsafe { dk_sample_pool_cell(&mut out, index, current as i32, &state) };
+    unsafe { dk_sample_slot_cell(&mut out, index, current as i32, &state) };
     let text = |p: &[c_char]| {
         unsafe { CStr::from_ptr(p.as_ptr()) }
             .to_str()
@@ -345,12 +344,7 @@ fn the_error_tails_and_info_texts_of_every_code() {
     ];
     for (code, tail, info) in cases {
         let mut b = [0 as c_char; 32];
-        unsafe { dk_sample_pool_err_tail(b.as_mut_ptr(), code) };
-        assert_eq!(
-            unsafe { CStr::from_ptr(b.as_ptr()) }.to_str().unwrap(),
-            tail
-        );
-        unsafe { dk_sample_pool_err_info(b.as_mut_ptr(), code) };
+        unsafe { dk_sample_slot_err_info(b.as_mut_ptr(), code) };
         assert_eq!(
             unsafe { CStr::from_ptr(b.as_ptr()) }.to_str().unwrap(),
             info
@@ -1612,12 +1606,12 @@ fn path_join_and_parent() {
 extern "C" {
     fn pf_free(frames: i32, busy_calls: c_int);
     fn pf_free_calls() -> c_int;
-    fn dk_sample_pool_fail_text(out: *mut c_char, code: c_int, need_bytes: u32, free_frames: i32);
+    fn dk_sample_slot_fail_text(out: *mut c_char, code: c_int, need_bytes: u32, free_frames: i32);
 }
 
 fn fail_text(code: i32, need: u32, free: i32) -> String {
     let mut out = [0 as c_char; 32];
-    unsafe { dk_sample_pool_fail_text(out.as_mut_ptr(), code, need, free) };
+    unsafe { dk_sample_slot_fail_text(out.as_mut_ptr(), code, need, free) };
     unsafe { CStr::from_ptr(out.as_ptr()) }
         .to_string_lossy()
         .into_owned()
@@ -1759,7 +1753,7 @@ fn two_failed_picks_show_two_messages_and_a_clear_ends_the_watch() {
 fn split(path: &str, dir_cap: u32, leaf_cap: u32) -> Option<(String, String)> {
     let (mut d, mut l) = ([0 as c_char; 64], [0 as c_char; 64]);
     let ok = unsafe {
-        dk_chooser_split(
+        dk_path_split(
             c(path).as_ptr(),
             d.as_mut_ptr(),
             dir_cap,

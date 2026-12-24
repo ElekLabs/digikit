@@ -129,7 +129,7 @@ static void test_the_size_of_the_struct(void)
     {
         dk_chooser_cell cell;
         memset(&cell, 'x', sizeof cell);
-        dk_sample_pool_cell(&cell, 1, 0, NULL);
+        dk_sample_slot_cell(&cell, 1, 0, NULL);
         assert(!cell.left[0] && !cell.name[0] && !cell.right[0]);
     }
 
@@ -147,10 +147,10 @@ static void test_the_size_of_the_struct(void)
     child = fork();
     assert(child >= 0);
     if (child == 0) {
-        dk_sample_pool_state bad = dk_sample_pool_state_init();
+        dk_sample_slot_state bad = dk_sample_slot_state_init();
         dk_chooser_cell cell;
-        bad.size = DK_SAMPLE_POOL_STATE_SIZE_V1 - 1;
-        dk_sample_pool_cell(&cell, 1, 0, &bad);
+        bad.size = DK_SAMPLE_SLOT_STATE_SIZE_V1 - 1;
+        dk_sample_slot_cell(&cell, 1, 0, &bad);
         _exit(0);
     }
     assert(waitpid(child, &status, 0) == child);

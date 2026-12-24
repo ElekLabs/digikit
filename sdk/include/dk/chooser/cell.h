@@ -6,7 +6,7 @@
 
 enum { DK_CHOOSER_NAME = 48 /* a leaf name, NUL included; a longer name is not shown */ };
 
-/** One row of the chooser. The layout is frozen: the package writes this struct with its own size (`dk_sample_pool_cell`), so a field cannot be added or grow. */
+/** One row of the chooser. The layout is frozen: the package writes this struct with its own size (`dk_sample_slot_cell`), so a field cannot be added or grow. */
 typedef struct dk_chooser_cell {
     char left
         [4]; /* "03" or "03>" (the pool index, and '>' when the SMP value points here); "" for folders and files */
