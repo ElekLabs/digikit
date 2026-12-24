@@ -59,7 +59,7 @@ Machines and filters share how a take-over works (number, assignment at start an
 
 ### The start of a note (proposed 2026-12-24, waits for Em)
 
-SHOT plugs into three stock voice paths, and each did something else to the start of its sound: a silent left side for 32 frames on the Digitakt II (a stereo gate that the stock note start clears; fix in lane `pair-gate`), a fade-in of about 85 frames on the Digitone II (probably the stock amp attack), a short drop on the Syntakt (cause open). Measured by the session "Review pull request 1357", not checked here.
+SHOT plugs into three stock voice paths, and each did something else to the start of its sound: a silent left side for 32 frames on the Digitakt II (a stereo gate that the stock note start clears; fix in lane `pair-gate`), a fade-in of about 85 frames on the Digitone II (probably the stock amp attack), a short drop on the Syntakt (cause open). Measured on the emulator during the review of #1357, not checked again.
 
 **Proposal: one device test, no new data and no model.** Two small test machines, mono and stereo, play a constant level from the first sample, with the real DSP code. The test plays a first note, a repeat, a note that cuts off another, and a note after a machine change, and checks that sound starts on frame 0 on both outputs with no dip after it. On the Digitone II a stock machine is measured first, so that the stock fade-in is not taken for a fault. One test per device; it replaces the planned Digitone II sound test of [machines](machines-structure.md) step 5. The Syntakt's comes with its fix.
 

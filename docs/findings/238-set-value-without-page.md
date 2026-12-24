@@ -1,6 +1,6 @@
-# 235: Can a service set a parameter's value through the stock setter with no page open? (DT2 1.17, DN2 1.12, Syntakt 1.42)
+# 238: Can a service set a parameter's value through the stock setter with no page open? (DT2 1.17, DN2 1.12, Syntakt 1.42)
 
-Marks: **[V]** verified here (a second agent checked it against image bytes), **[D]** measured or read once, **[O]** open. Nothing here is [V] yet. Probe 3 of [the extensible architecture plan](../plans/extensible-architecture.md) (sections 4.4 and 4.8). Companion of [200](200-modulation-of-module-parameters.md) (the setter without its p-lock step is the subject of that finding's lock section).
+Marks: **[V]** verified here (a second agent checked it against image bytes), **[D]** measured or read once, **[O]** open. Nothing here is [V] yet. Probe 3 of [the extensible architecture plan](../plans/extensible-architecture.md) (sections 4.4 and 4.8). Companion of [200](200-module-parameter-modulation.md) (the setter without its p-lock step is the subject of that finding's lock section).
 
 Question: can the system package (or a service) set one parameter's value on one track through the firmware's own setter, with no `ParameterPageView` open and no click flow, so that `get` and `set` of the parameter store can serve MIDI, snapshots, the sample picker and the workbench?
 

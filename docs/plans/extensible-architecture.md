@@ -227,7 +227,7 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 
 **Why this is not a service.** A `parameters` service would have to be imported by `machines` and `fx` when it happens to be there. The loader accepts a service import only with a hard need, a running service is not told when another one starts, and reloading `parameters` would take down `machines`, `fx` and every module they serve [checked]. The system package is always there, so there is no load order to handle. A snapshots module stays up while `machines` reloads, and its values return when their owner does. The cost is a new provider part: every service is rebuilt and older ones are refused, with no flash.
 
-**P-locks.** Stock p-locks work by position in the Sound, so a module's machine knobs are in range for them. Nobody has tested one end to end (finding 200). A turn with a trig held takes a different route from the plain setter (finding 160 on the closed #1058 branch, to return under a new number), so `set` changes the base value and never writes a lock. It refuses while a trig is held, as the sample picker does today.
+**P-locks.** Stock p-locks work by position in the Sound, so a module's machine knobs are in range for them. Nobody has tested one end to end (finding 200). A turn with a trig held takes a different route from the plain setter (finding 160 on the closed #1058 branch, to return under a new number), so `set` changes the base value and never writes a lock. It refuses while a mode key (TRK, FUNC, PAGE) is held, as the sample picker does today; with a trig held it still sets the base value (finding 238).
 
 **How values combine.**
 
@@ -683,7 +683,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 ### Where it stands (2026-12-25)
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
-- **Ready or nearly:** the Syntakt track limit (#1495, [finding 240](../findings/240-syntakt-analog-track-types.md) in that PR); `sequencer` (3h, first half): built and reviewed, device tests running.
+- **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half): built and reviewed, device tests running.
 - **Being built:** 3b `machines`: steps 1 and 2 of 6 done, the file moves (3) in work, then the machine contract (4), then a second PR with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Next design for Em:** `samples` (3h, second half).
@@ -808,15 +808,9 @@ A finding is fixed, or listed in the PR with the reason. A fix that changes beha
 
 **PR 3b, `machines` by concept.** Pure moves first, then the fixes, in their own commits.
 
-Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md), six small PRs.
+Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in two PRs: 1 generated hook list, 2 no import loops and no test-only methods, 3 folders by concept, 4 the standard suite and a contract every machine module runs; then 5 one file per device with facets and no silent skip of a missing address (`call_if_bound`), 6 page calls through the core, so that one place checks that the module is still loaded (decision 21: yes). The track limit became a fix of its own (#1495).
 
-1. `machine_list`, `type_numbers`, `controls`, `voices`, `report`. The two page flows, `PageTable` and `SourcePages` from #1220, are named and kept apart. Pages themselves wait for the parameter page lane.
-2. Break the import loops, shorten the public lists, remove the test-only methods.
-3. The fixed 16 tracks in `paramapi.rs` reads the device profile.
-4. `call_if_bound` goes, #1220's new use included. Each function is required, or declared optional.
-5. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 21.
-
-*Proof:* moved-lines and object comparison for the moves, a host test for each fix, one device run covering clicks and pages.
+*Proof:* identical built files for steps 1 to 4, a host test for each fix, one device run for 5 and 6 covering clicks and pages.
 
 **PR 3c, every limit in the ledger**
 
@@ -843,7 +837,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 **Probe 3, on the emulator: can we set a value with no page open?** Before 3e.
 
-**Result (2026-12-24, [finding 238](../findings/238-set-value-without-page.md), [D]): yes**, on DT2, DN2 and the Syntakt's digital tracks: no page needed, also for a track that is not shown and with the sequencer running; the setter limits a value to the row's range on every device. What 3e must do itself: refuse while a trig is held (the setter does not), and ask for a redraw when the page is open. Still open: kit save and reload, the value in the DSP frame, a trig held on the Syntakt, and a race with the page's own drawing.
+**Result (2026-12-24, [finding 238](../findings/238-set-value-without-page.md), [D]): yes**, on DT2, DN2 and the Syntakt's digital tracks: no page needed, also for a track that is not shown and with the sequencer running; the setter limits a value to the row's range on every device. What 3e must do itself: refuse while a mode key (TRK, FUNC, PAGE) is held (the setter does not), and ask for a redraw when the page is open. Still open: kit save and reload, the value in the DSP frame, a trig held on the Syntakt, and a race with the page's own drawing.
 
 - Call the stock setter without its p-lock step, with the page closed, another track selected, a trig held and the sequencer running.
 - Run `shot`'s sample picker on it, including its refusal while a key is held.
@@ -1014,7 +1008,7 @@ These can run at any time unless noted. No device runs except where noted.
 
 - **S1, device files and package edges:** one TypeScript reader, one Rust reader, and layout helpers for tests. Extend the device-name lint to `sharc-rig-kit`. `test-support` stops importing other packages' source files. Stop if merging the Rust readers forces emulator rebuilds.
 - **S2, large files:** split `sdkgen.rs`, `devgen.rs` and `dkupload-core.ts` by concept. Pure moves. Agree the first with the SDK surface plan.
-  - **Proposed, for Em (2026-12-24, session "Rust build performance across git worktrees"): `patchkit` rebuilds less.** Of about 129 h of compile time in one day, about 75 h were `patchkit_*` crates; many rebuilds follow an edit of `sdk/decl`, whose text and generated Rust are compiled in [measured there, not checked here]. Fix 1: native tools read `sdk/decl` at run time, only the wasm build embeds it. Fix 2: `patchkit` stops depending on `dkrt-sdk` and `dkrt-abi`; shared formats move to small crates used by both sides. The layouts of module tables stay compile-time constants, in the table crate of the [parameter table](../design/parameter-table.md). Order: S2, fix 1, then fix 2 after the parameter table's PR 2.
+  - **Proposed (2026-12-24), not decided: `patchkit` rebuilds less.** Of about 129 h of compile time in one day, about 75 h were `patchkit_*` crates; many rebuilds follow an edit of `sdk/decl`, whose text and generated Rust are compiled in [measured there, not checked here]. Fix 1: native tools read `sdk/decl` at run time, only the wasm build embeds it. Fix 2: `patchkit` stops depending on `dkrt-sdk` and `dkrt-abi`; shared formats move to small crates used by both sides. The layouts of module tables stay compile-time constants, in the table crate of the [parameter table](../design/parameter-table.md). Order: S2, fix 1, then fix 2 after the parameter table's PR 2.
 - **S3, prototype services:** the rules in 4.15, a template and a short guide, tried by taking one small prototype through all four steps. When a contributor needs it.
 - **S4, the signal path in the workbench:** a picture per device, drawn from the `[chain]` tables.
   1. *The path.* Stages and buses, read-only. The data comes first: a stage reads a list of buses ([signal chain](signal-chain-model.md) decision 8), because today the DT2 `master` lists only the return although it also mixes the tracks. Can start any time, with host tests only.
@@ -1027,7 +1021,7 @@ These can run at any time unless noted. No device runs except where noted.
 - **S6, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2b and 3a.
 - **S7, what a refused load says on the device:** the modules menu shows NO FIT for a load that fails late and does not name what ran out. FX ROUTING lists loaded effects only, so the route of a refused one cannot be changed there. After PR 2a.
 
-- **S8, the service template and its generator** (Em, 2026-12-24, through session digitakt2-31; no date set): bring `sdk/templates/service` to the layout the restructured services have, and move the scaffolding from Python (`tools/patchkit/pk_new`) to an Nx generator. After `machines`, `sequencer` and `samples`, before the first new service (`midi`, Phase 6), which is its first real user. Design to Em first.
+- **S8, the service template and its generator** (Em, 2026-12-24; no date set): bring `sdk/templates/service` to the layout the restructured services have, and move the scaffolding from Python (`tools/patchkit/pk_new`) to an Nx generator. After `machines`, `sequencer` and `samples`, before the first new service (`midi`, Phase 6), which is its first real user. Design to Em first.
   - Not proven today: that a service made from the template builds through to an object. One try stopped on a missing `KIND_<NAME>_ITEM` because `patchkit gen` had not run; the README says to run it first. The generator runs it, and one integration test makes a service, builds it and runs its contract tests.
   - `docs/DEVELOPMENT.md` "A service" lists files the template no longer has (`slots.rs`, `tests/records.rs`). `tests/patchkit/test_pk_new.py` checks a file list and goes with the Python tool.
 

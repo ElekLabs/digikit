@@ -23,12 +23,14 @@ Status: agreed with Em, 2026-12-24, all three recommendations. Built on 2026-12-
 ```text
 services/machines/src/
   machines.rs          the owner: holds the parts, decides nothing itself
-  type_numbers/        which number each machine has: assign, parking, unload, carry, declared, type_tables
-  machine_list/        the list the user picks from: list, selection_view, info
-  voices/              what the DSP or the peer CPU plays: dsp/, rows, peer_voices/
-  controls/            what the user does with keys and encoders: slots, held_keys, key_capture, steps, click_ids, parameter access
-  report/              what the workbench reads: modules, guard, validate
-  native_page/         unchanged (decision 3), with source_pages
+  registry.rs          row counts and owners, which most parts read
+  type_numbers/        which number each machine has: the numbers, carry over a reload, the type tables
+  machine_list/        the list the user picks from
+  module_records/      what a module declares: checked, filled into the rows, and removed again; the place of an absent module
+  voices/              what the DSP or the peer CPU plays: rows, ranges, faults, dsp/, peer_voices/
+  controls/            what the user does with keys and encoders
+  device/              facts of the device: profile, click id, tracks that can hold our machines
+  native_page/         unchanged (decision 3), with the source pages
   build/               unchanged (decision 3)
 services/machines/dks/src/
   device/              the per-device part, one implementation picked once
@@ -102,15 +104,9 @@ The steps below, in this order, in **two PRs** (Em, 2026-12-24): steps 1 to 4 ar
 | 5 | One file per device, the facets, `call_if_bound` gone, tracks from the device profile, the three methods `unsafe` | device run |
 | 6 | Page calls through the core | device run, shared with 5 |
 
-**Before PR 1, a small PR of its own: module knobs are LFO destinations again** (Em, 2026-12-24: by default, machine knobs only; [finding 237](../findings/237-lfo-destination-list.md), issue #1464).
+Two fixes went ahead of these steps as PRs of their own: machine knobs are LFO destinations again (#1489, [finding 237](../findings/237-lfo-destination-list.md)), and nothing of ours writes to an analog track of the Syntakt (#1495). An LFO's depth is not scaled to a knob's range; that comes with our own LFO (Phase 4).
 
-- `services/machines/src/apply.rs` sets the row's destination word itself, right after `lower_param_row`. Effect and send rows, `services/rows` and the flashed image do not change.
-- The value comes from the device profile: all LFOs of the device. No template decides it any more.
-- Values stay safe without new code: an LFO adds to the raw word and ignores the knob's range, but the voice adapter clamps every word to the machine's declared range before the machine reads it (`MODULE-AUTHORING.md`), and the Syntakt's voice host does too. Only ColdFire code that reads the live word itself (SHOT's drawing and sample picker) is checked.
-- Not scaled: the LFO's depth is in raw knob units, as for stock knobs. On a knob of 0 to 15 a full-depth LFO therefore sits at the ends most of the time. Scaling the depth to a knob's range would be ours to add, and is not part of this fix.
-- Tests: a host test that every knob kind on every device has the word; the SHOT case on the Digitakt II is enabled again; one Digitone II case with an on/off knob. Device run: the machine tests on both, listed first.
-
-PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. PRs 5 and 6 are built one on the other and share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any PR: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
+Step 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. Steps 5 and 6 are one PR and share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any step: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
 
 ## 5. Tests
 
@@ -125,7 +121,7 @@ PR 5 also adds the missing test: a machine of ours on the Digitone II, asserted 
   - **When a device test may go:** only when the lower test runs the real code on both sides of the call. A case that runs against a fake replaces nothing. Whole files are the aim, because the boot and the image build are most of the time.
   - SHOT's device tests are reviewed here too (agreed with the session of the test-structure plan, 2026-12-24). `shot-picker`, `smp-click` and `smp-turn` wait until the chooser-screen PR has merged. Likely to stay: `smp-turn`, `shot-stereo-audio`, `shot-dsp-link`.
   - A module's own `tests/` holds only what is special to it (SHOT: sample picking, slices, playhead). A test there that repeats a contract case is deleted, and the PR names the case that replaces it.
-- **Device:** only what the firmware shows. The existing machine tests are enough for PRs 5 and 6; the one new test is the Digitone II sound. A device test whose assertion the levels above now make is deleted in PR 4, so the number goes down, not up.
+- **Device:** only what the firmware shows. The existing machine tests are enough for steps 5 and 6; the one new test is the Digitone II sound. A device test whose assertion the levels above now make is deleted in step 4, so the number goes down, not up.
 
 ## 6. Size
 
@@ -133,9 +129,9 @@ Memory: no growth. Card: three files instead of two; each should be smaller than
 
 ## 7. Risks
 
-- **Page calls through the core cost time** inside a drawing hook. PR 6 measures a full page redraw before and after; if it is visible, the exception is written down instead.
-- **#1220 changes until it merges.** Its merged version is read again before PR 1.
-- **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before PR 3, the one that moves files.
+- **Page calls through the core cost time** inside a drawing hook. Step 6 measures a full page redraw before and after; if it is visible, the exception is written down instead.
+- **#1220 changes until it merges.** Its merged version was read again before step 1.
+- **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before step 3, the one that moves files.
 
 - **Known fault, fixed after the moves in a PR of its own:** with a step key held, a turn locks the step, but a press on the same knob (and the sample pick it opens) changes the track's own value. Two sessions reported it (2026-12-24). `HeldKeys` in `controls/` gets the one rule for both, `slots` and the parameter setter ask it. It changes behaviour, so Em sees it first.
 
