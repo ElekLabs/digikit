@@ -715,3 +715,21 @@ Read-only first (Em, 2026-12-21). Two sources, one list; the link reads defaults
 - Settled 2026-12-21 (see above, b.1): the binding list's interface to `CoreApi` and the key code bytes.
 - **[O]** Export of overrides from the workbench: the format is the `Action` and `Binding` messages of 8.17; when it is built is open.
 - **[O]** The Syntakt row of `ui_scope_info` (8.6a) decides whether view scopes show on that device.
+
+### 9.6 Saving the user's changes (approved 2026-12-24)
+
+Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-24, this text holds.
+
+- **Owner.** `UserBindings`. Its only state is a counter; what the user changed is in the settings.
+- **Saved form.** One setting per module, `~b/<module id>`: a version byte, then entries, each with a length byte (11 bytes an entry, at most 177 in a module). A target may have several entries.
+- **Layers** merge per action: the user's keys win over a module's defaults. A reset goes back to the module's keys.
+- **Scope.** The page asks each time: EVERY PROJECT (the first choice) or THIS PROJECT. THIS PROJECT needs a project save to last.
+- **Every project.** The device value is written first, then the project's entry is dropped. If dropping it fails, the device value is put back.
+- **Unknown version.** The bytes are kept and changes are refused.
+- **Damaged value.** It reads as unchanged, it is logged, and it may be overwritten.
+- **Room.** The list has no pool of its own (a change to 4.4). It shares the 8 KiB device record.
+- **Refusal text:** `NOT SAVED: <reason>`.
+
+**Three PRs:** the service move; the stock lookup and confirm; saving (needs PR 2b-2).
+
+**Open (2026-12-24): the service move.** `Q_LIST` lists every action, one with no keys included (b.1), and the capture takes such an action. The reads of 4.4 give a binding's target and what the directory knows of one target, but no way to list the actions of the loaded modules, or to learn the module record of an action that has no binding. The move waits for a decision on that read.
