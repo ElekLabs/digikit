@@ -57,7 +57,7 @@ Two hard cases [D]:
 
 ### Step 1: declare once, name by level (now; nothing that runs changes)
 
-a) Landed: the suffix is the kind, and `node tools/nx/test-names.mjs` enforces the suffix set, no device id in a name and the owner of a
+a) Landed: the suffix is the kind; the `test-name-*` ast-grep rules hold the suffix set and no device id in a name, `test-names.mjs` the owner of a
 test project ("Test files" and "Test names and locations" in testing). Open: the level of a target is still a hand-kept table,
 `tools/nx/test-levels.mjs` (284 lines). Where a target is made from files (device tests through `tools/nx/plugins/device-targets.mjs`,
 Vitest projects) its level comes from the suffix and its entry goes. Hand-named checks, builds and special runs keep a table entry. We

@@ -677,7 +677,7 @@ The kind of a test is its file suffix; where a test lives says what it covers. T
 
 The convention, in order of weight:
 
-- **Suffix is the kind.** The level of a case in the ledger and the gate comes from the project that runs the file; the suffix is how a reader and the lint see it. `test-names` fails on a suffix outside this table.
+- **Suffix is the kind.** The level of a case in the ledger and the gate comes from the project that runs the file; the suffix is how a reader and the lint see it. the ast-grep rule `test-name-level` fails on a suffix outside this table.
 - **Only a device test boots firmware.** Everything that can start a daemon or boot firmware is exported by one entry point per package: `@digi/test-support/device` (the folder `packages/test-support/src/device/`, with the sub-paths `device/*`), `@digi/control-client/daemon` (the folder `src/daemon/`) and the folder `tests/regression/device/`; the main barrels (`@digi/test-support`, `@digi/control-client`) do not export them. Only a `*.device.test.ts`, a `*.rig.test.ts` or a `*.integration.test.ts` imports an entry; any other `*.test.ts`, a `*.contract.test.ts` included, fails the ast-grep rule `tools/lint/rules/unit-tests-import-no-boot.yml`, by import path: a static import, `import()`, `export ... from` and `vi.mock`. A type-only import loads nothing and is fine; the owners' own `tests/` (`packages/test-support/tests`, `packages/control-client/tests`) test the helpers over fakes and are exempt, and a test named for one helper (`start-emulator.test.ts`) may import it. The files that still break the rule are `bootImports` in `config/test-contract-baseline.json` (host tests of the rig over a fake daemon, and stock and proof tests that boot firmware under a unit name). **The baseline only shrinks:** the check compares it with its version at the merge-base with `origin/main` (`tools/lint/ratchet.mjs`, shared with `config/inline-tests-baseline.json`), so a new offender fails, and `--write` refuses to record one. New code that boots goes behind the entry; a new helper that boots is added to `device/` and its `index.ts`.
 - **"Contract" names contract tests.** A folder or a Vitest file with "contract" in its name holds `*.contract.test.ts` files only; a device test about a lifecycle, a daemon or a chain is named for that.
 - **A type check is `typecheck`.** The `changed` tier runs the target `typecheck` and no other name, so a package.json script that runs `tsc` under another name fails the lint (`tools/lint/rules/tsc-script-is-typecheck.yml`). One project, one `typecheck`: the desktop's runs the UI source and its tests.
@@ -709,7 +709,7 @@ A seam is a header with more than one implementation (`sdk/include/dk/platform/c
 
 **Case names.** `describe('<feature>')` and `it('<present-tense claim>')`, so a failure reads as a broken claim: "boot selection > picks the newest runtime on the card". Nx target names follow the file names.
 
-**Enforcement.** `node tools/nx/test-names.mjs` (a `lint` dependency, a gate command, no test) fails on any of three violations (no baseline): a suffix outside the set, a device id in a test file name (ids read from `devices/*.toml`), and an owner mismatch (a test project under `runtime/core/tests`, `services/<x>/tests` or `runtime/platform/<x>/tests` whose `implicitDependencies` name a service or platform module other than its tree and not the tree's own project). Each finding is listed with its rule and path.
+**Enforcement.** No baseline. The names are ast-grep rules in `tools/lint/arch/rules`, run by `node tools/lint/arch-rules.mjs` (the `arch-rules` target and pre-commit): `test-name-level` (a suffix outside the set) and `test-name-no-device` (a device id or name in a test file path; its `ignores` are the folders that are one device's). `node tools/nx/test-names.mjs` checks the owner (a test project under `runtime/core/tests`, `services/<x>/tests` or `runtime/platform/<x>/tests` whose `implicitDependencies` name a service or platform module other than its tree and not the tree's own project). Both run through `lint`.
 
 **Move and rename PRs.** A PR that moves or renames tests changes no assertion, and an assertion (content) PR moves nothing: never mix the two in one commit. Procedure of a move PR:
 
@@ -719,7 +719,7 @@ A seam is a header with more than one implementation (`sdk/include/dk/platform/c
 4. `mise run test:ledger -- --diff --map FILE`: no error, and the printed counts match the PR. Commit the map in the PR; delete it after the merge.
 5. `node tools/nx/moved-lines.mjs --strict`.
 6. `mise run test:plans`, then diff against the base plans (`--diff OLD_DIR NEW_DIR`): the PR lists the expected selection differences (a moved test selected by its new owner).
-7. `node tools/nx/test-names.mjs` passes (it has no baseline).
+7. `node tools/lint/arch-rules.mjs` and `node tools/nx/test-names.mjs` pass (the name and owner rules have no baseline).
 
 **Pins and renames.** A pin is keyed by its own name, not by the test file's name:
 
