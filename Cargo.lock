@@ -1470,6 +1470,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-svc-rows",
