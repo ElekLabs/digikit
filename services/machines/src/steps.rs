@@ -200,12 +200,6 @@ impl Steps {
         }
         Some(word.wrapping_add(delta).min(max).max(min))
     }
-
-    /// Row `k`'s knob at rest again, for a test that turns the same row more than once (the dead zone applies at rest).
-    #[cfg(test)]
-    pub(crate) fn set_for_test_motion(&mut self, k: usize) {
-        self.motions[k] = KnobMotion::new();
-    }
 }
 
 impl Default for Steps {

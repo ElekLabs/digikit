@@ -5,7 +5,9 @@ use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::package::PackageId;
-use dkrt_abi::provider::{Consumer, ConsumerId, Describe, DspPart, Provider, Records, Ticker};
+use dkrt_abi::provider::{
+    Consumer, ConsumerId, Describe, DspPart, Provider, Records, Status, Ticker,
+};
 use dkrt_abi::service::*;
 use dkrt_sdk::records::*;
 use dkrt_sdk::*;
@@ -14,7 +16,8 @@ use dkrt_svc_machines::records::*;
 use dkrt_svc_machines::slots;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rows::{RowTable, MACHINE};
-use dkrt_test_support::{FakeCore, FakeFw, ServiceCall, SERVICE_PACKAGE};
+use dkrt_test_support::contract::locked;
+use dkrt_test_support::{start_boxed, FakeCore, FakeFw, OwnerBox, ServiceCall, SERVICE_PACKAGE};
 use std::sync::Mutex;
 use std::vec::Vec;
 
@@ -41,6 +44,8 @@ fn table() -> Vec<u32> {
     t[w::O_OWN] = 52;
     t[w::O_NAME] = 56;
     t[w::O_SNAME] = 60;
+    t[w::DEVICE] = dkrt_abi::profiles::DT2.id;
+    t[w::LIST_STOCK] = 0x4700_0000;
     t[w::M_DYN_N] = 8;
     t[w::P_FIRST] = P_FIRST;
     t[w::P_DYN0] = P_DYN0;
@@ -174,13 +179,22 @@ fn check_ctx(reg: &[u8]) -> CheckCtx {
 }
 
 fn run_check(core: &FakeCore, step: u32, reg: &[u8]) -> i32 {
-    let mut owner = Machines::new();
-    owner.bind_params_for_test(
-        core.as_service(|| RowTable::open(core, MACHINE).unwrap_or(RowTable::CLOSED)),
-    );
-    Records::check(&mut owner, core, step, &check_ctx(reg))
-        .err()
-        .unwrap_or(OK)
+    let run = |owner: &mut Machines| {
+        Records::check(owner, core, step, &check_ctx(reg))
+            .err()
+            .unwrap_or(OK)
+    };
+    match started(core) {
+        Ok(mut owner) => run(&mut owner),
+        // an image with no registry has no table to open: the check answers before it reads one
+        Err(_) => run(&mut Machines::new()),
+    }
+}
+
+/// The owner started over `core` as the lifecycle starts it (`Provider::start_in`): it opens the tables of the parameter, machine-type and page rows.
+fn started(core: &FakeCore) -> Result<OwnerBox<Machines>, Status> {
+    let _lock = locked();
+    start_boxed::<Machines>(core)
 }
 
 /// The consumer of module record `OWNER - 1` over section `reg`, loaded at `BASE`.
@@ -190,9 +204,6 @@ fn consumer(reg: &[u8]) -> Consumer<'_> {
 
 /// `Provider::attach` of the owner over section `reg`: 0 or the refusal.
 fn attach(owner: &mut Machines, core: &FakeCore, reg: &[u8]) -> i32 {
-    owner.bind_params_for_test(
-        core.as_service(|| RowTable::open(core, MACHINE).unwrap_or(RowTable::CLOSED)),
-    );
     Provider::attach(owner, core, &consumer(reg))
         .err()
         .unwrap_or(OK)
@@ -316,8 +327,7 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let turn_of = |rec: (u32, Vec<u8>)| {
         let core = core();
-        let mut owner = Box::new(Machines::new());
-        core.place(&mut *owner);
+        let mut owner = started(&core).expect("the owner starts");
         assert_eq!(attach(&mut owner, &core, &section(&[rec])), OK);
         let mut value = 0;
         (0..8)
@@ -343,8 +353,7 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
 fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
@@ -399,8 +408,7 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
 fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
@@ -434,8 +442,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
 fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothing() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     owner.set_first_reserved(0x10);
     // the key of the machine is a pinned type number of the run-time range
     let (kind, body) = native(0x12);
@@ -631,8 +638,7 @@ fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere
     inf[w::SPEC + 3] = 0x103;
     inf[w::SPEC + 4] = 0x104;
     core.set_rows_info(inf);
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
@@ -671,8 +677,7 @@ fn a_module_refused_on_its_second_parameter_leaves_no_rows_owned_after_the_detac
 {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param_with_role(1, SLOT_BASE + 1, 99),
@@ -698,7 +703,7 @@ fn apply_refuses_a_machine_without_a_run_time_type_number_instead_of_indexing_th
     inf[w::M_DYN_N] = 8;
     let mut core = core();
     core.set_rows_info(inf);
-    let mut owner = Machines::new();
+    let mut owner = started(&core).expect("the owner starts");
     // a machine key that `assign` has no number for (nothing was planned for the module being loaded: the boot index is not the module's), and a pinned number below the range
     for key in [0x1100u32, 0x5] {
         let mut b = std::vec![0u8; LEN_MACHINE as usize - 8];
@@ -796,8 +801,7 @@ fn reset_forgets_the_published_machines_of_a_module() {
 fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 127 * 256, 0, "START"),
         param(1, SLOT_BASE + 1, 0, 127 * 256, 127, "END"),

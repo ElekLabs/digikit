@@ -134,6 +134,15 @@ fn set_gives_a_row_a_fresh_motion_and_the_row_settles_itself_from_the_clock() {
     assert_eq!(s.turn(limits::PARAM_ROWS, 0, 0, (1, false), 0, None), None);
 }
 
+/// A block clock reading a long time after the last one this thread took: every knob is at rest again (the settle periods one reading runs are capped at 64, 150 blocks each).
+fn later() -> u32 {
+    std::thread_local! { static CLOCK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+    CLOCK.with(|c| {
+        c.set(c.get() + 70 * 150);
+        c.get()
+    })
+}
+
 /// One emitted step of a row at rest under `encoder`, from `value` (the dead zone first), with `partner` as the bound's other word.
 fn step_on(
     s: &mut Steps,
@@ -143,13 +152,13 @@ fn step_on(
     counts: i32,
     partner: Option<i32>,
 ) -> i32 {
-    // a fresh motion each time: the knob at rest swallows the first 8 counts
-    s.set_for_test_motion(k);
+    // the knob has rested since the last turn and swallows the first 8 counts
+    let now = later();
     assert_eq!(
-        s.turn(k, encoder, 0, (8, false), value, partner),
+        s.turn(k, encoder, now, (8, false), value, partner),
         Some(value)
     );
-    s.turn(k, encoder, 0, (counts, false), value, partner)
+    s.turn(k, encoder, now, (counts, false), value, partner)
         .unwrap()
 }
 
@@ -176,9 +185,11 @@ fn the_turn_scale_of_the_page_sets_the_size_of_a_step_and_leaves_the_feel() {
     // the same dead zone: 2 counts do not make a step at any scale
     assert_eq!(step_on(&mut s, 0, 0, 0x1234, 2, None), 0x1234);
     // the coarse turn follows the scale (4 normal steps for the coarse step)
-    s.set_for_test_motion(0);
-    assert_eq!(s.turn(0, 0, 0, (8, false), 0, None), Some(0));
-    assert_eq!(s.turn(0, 0, 0, (1, true), 0, None), Some(4 * 16));
+    // (a new `set` of the row starts its motion at rest, with no part step left over from the turns above)
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap();
+    let now = later();
+    assert_eq!(s.turn(0, 0, now, (8, false), 0, None), Some(0));
+    assert_eq!(s.turn(0, 0, now, (1, true), 0, None), Some(4 * 16));
     // the own step is the default
     assert!(s.set_scale(0, 256));
     assert_eq!(step_on(&mut s, 0, 0, 0, 3, None), 256);
@@ -258,9 +269,8 @@ fn a_word_that_already_breaks_the_bound_only_moves_towards_the_valid_side() {
     // a turn down moves it, also while it stays past the limit
     assert_eq!(step_on(&mut s, 0, 0, 0x3000, -3, Some(0x2000)), 0x2f00);
     // a turn that would not move it (no counts) stores the word as it is
-    s.set_for_test_motion(0);
     assert_eq!(
-        s.turn(0, 0, 0, (0, false), 0x3000, Some(0x2000)),
+        s.turn(0, 0, later(), (0, false), 0x3000, Some(0x2000)),
         Some(0x3000)
     );
     // the same for END below START

@@ -127,27 +127,10 @@ impl Machines {
         )
     }
 
-    /// The owner has opened `params` (`RowTable::open` inside `start_in`): the host test of an owner made with `new`, which `start_in` did not make, gives it the table.
+    /// The owner has opened `params` (`RowTable::open` inside `start_in`): the host test of the service file, whose stub image has no registry for a real start, gives the owner made by hand the table.
     #[cfg(any(test, feature = "test-support"))]
     pub fn bind_params_for_test(&mut self, params: RowTable) {
         self.reg.params = params;
-    }
-
-    /// The owner has opened `pages` (`RowTable::open` inside `start_in`): as `bind_params_for_test`, for the table of the page rows.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn bind_pages_for_test(&mut self, pages: RowTable) {
-        self.reg.pages = pages;
-    }
-
-    /// The machine row of run-time type `k` (counted from the first) as the placeholder of an absent machine, as `park_absent` makes it: the host test of the service file has no
-    /// sticky number whose module is not loaded.
-    ///
-    /// # Safety
-    /// The image has the registry.
-    #[cfg(any(test, feature = "test-support"))]
-    pub unsafe fn hold_missing_for_test<C: CoreApi>(&mut self, core: &C, k: usize) {
-        let inf = dkrt_svc_rows::rows_info(core);
-        unload::reset_machine_row(core, &mut self.reg, inf, k, true);
     }
 
     /// Open the click flow as a click on a row of `owner` would (`take_click`): the host test of the service file has no loaded module to start one.

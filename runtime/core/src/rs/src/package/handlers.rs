@@ -27,11 +27,32 @@ pub fn services() -> ServiceTable {
 pub(crate) mod test_seams {
     pub(crate) use dkrt_svc_lfo::shape::{MAX_SHAPES, SAMPLES};
     pub(crate) use dkrt_svc_lfo::shape_table::{shape, used};
-    pub(crate) use dkrt_svc_machines::assign::seed_for_test;
     /// The room (and so the load scratch bytes) the machines service gives a module with a header table.
     pub(crate) use dkrt_svc_machines::build::CollectionSize;
     pub(crate) fn machines_row() -> crate::package::provider_rows::RowSource<'static> {
         crate::package::handlers::dks_decls::machines_source()
+    }
+    /// The type numbers the boot's `settle` gives the machines `keys` of the module at selection index `at` (none with `&[]`): the machines service plans them over a selection of
+    /// that module, as it does at the boot, and `resolve` answers from the plan.
+    pub(crate) fn plan_machine_types(keys: &[u32], at: u32) {
+        use dkrt_abi::provider::Provider;
+        use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
+        use dkrt_test_support::{FakeCore, SettleBacking};
+        let mut core = FakeCore::new();
+        core.device = dkrt_abi::profiles::DT2.id;
+        let mut backing = SettleBacking::new();
+        let mut selection = backing.ctx();
+        if !keys.is_empty() {
+            selection.count = at as usize + 1;
+        }
+        for key in keys {
+            selection.add_key(at as usize, SERVICE_MACHINE, KIND_MACHINE, *key);
+        }
+        Provider::<FakeCore>::settle(
+            &mut dkrt_svc_machines::machines::Machines::new(),
+            &core,
+            &selection,
+        );
     }
     /// The voice rows of module record `rec` (a bit mask) as a DSP load would leave them; `None` forgets every voice row.
     pub(crate) fn set_voice_rows(rec: usize, mask: Option<u32>) {

@@ -12,8 +12,9 @@ use dkrt_sdk::*;
 use dkrt_svc_machines::build::*;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w;
-use dkrt_svc_rows::{Carver, RowTable, MACHINE, PAGES};
-use dkrt_test_support::{load_scratch, FakeCore};
+use dkrt_svc_rows::Carver;
+use dkrt_test_support::contract::locked;
+use dkrt_test_support::{load_scratch, start_boxed, FakeCore, OwnerBox};
 use std::boxed::Box;
 use std::vec::Vec;
 
@@ -811,10 +812,19 @@ fn rows_info(p: &Profile) -> Vec<u32> {
     t[w::O_OWN] = 52;
     t[w::O_NAME] = 56;
     t[w::O_SNAME] = 60;
+    t[w::LIST_STOCK] = 0x4700_0000;
     t[w::M_DYN_N] = 8;
     t[w::P_DYN_N] = 16;
     t[w::PG_DYN_N] = 8;
     t
+}
+
+/// The owner started over `core` with the registry of `p`, as the lifecycle starts it (`Provider::start_in`): it opens the tables of the parameter, machine-type and page rows.
+fn started(core: &mut FakeCore, p: &Profile) -> OwnerBox<Machines> {
+    core.device = p.device;
+    core.set_rows_info(rows_info(p));
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
+    start_boxed::<Machines>(core).expect("the owner starts")
 }
 
 fn commit(
@@ -858,17 +868,9 @@ fn collect_analog(owner: &mut Machines, core: &FakeCore) {
 
 #[test]
 fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes_the_collection() {
-    let mut owner = Box::new(Machines::new());
+    let _lock = locked();
     let mut core = FakeCore::new();
-    core.place(&mut *owner);
-    core.set_rows_info(rows_info(&DT2));
-    core.place_param_blocks(dkrt_svc_rows::image_tables);
-    owner.bind_params_for_test(
-        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
-    );
-    owner.bind_pages_for_test(
-        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
-    );
+    let mut owner = started(&mut core, &DT2);
     collect_analog(&mut owner, &core);
     let k = keys(&[KEY], (1, 2, 0));
     let mut measured = RecordSink::measure();
@@ -916,17 +918,9 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
 
 #[test]
 fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_record() {
-    let mut owner = Box::new(Machines::new());
+    let _lock = locked();
     let mut core = FakeCore::new();
-    core.place(&mut *owner);
-    core.set_rows_info(rows_info(&DT2));
-    core.place_param_blocks(dkrt_svc_rows::image_tables);
-    owner.bind_params_for_test(
-        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
-    );
-    owner.bind_pages_for_test(
-        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
-    );
+    let mut owner = started(&mut core, &DT2);
     unsafe {
         begin_pools(&mut owner, 0);
         core.running.set(1);
@@ -969,6 +963,7 @@ fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_rec
 
 #[test]
 fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_with_machines() {
+    let _lock = locked();
     let mut owner = Box::new(Machines::new());
     let k = keys(&[KEY], (1, 2, 0));
     // no rows_info in the image
@@ -988,14 +983,7 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     owner.builder().end();
     // an error of the calls is the commit's result, before anything is checked
     let mut core = FakeCore::new();
-    core.set_rows_info(rows_info(&DT2));
-    core.place_param_blocks(dkrt_svc_rows::image_tables);
-    owner.bind_params_for_test(
-        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
-    );
-    owner.bind_pages_for_test(
-        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
-    );
+    let mut owner = started(&mut core, &DT2);
     collect_analog(&mut owner, &core);
     unsafe {
         owner
@@ -1028,14 +1016,7 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     assert_eq!((sink.count, sink.at), (0, RecordSink::HEADER));
     // a provider adds no machine row of its own
     let mut core = FakeCore::new();
-    core.set_rows_info(rows_info(&DT2));
-    core.place_param_blocks(dkrt_svc_rows::image_tables);
-    owner.bind_params_for_test(
-        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
-    );
-    owner.bind_pages_for_test(
-        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
-    );
+    let mut owner = started(&mut core, &DT2);
     collect_analog(&mut owner, &core);
     unsafe {
         begin_pools(&mut owner, dkrt_abi::PROVIDER_BASE);
@@ -1225,17 +1206,9 @@ fn the_lowered_records_of_the_golden_cases_are_the_recorded_bytes() {
 #[test]
 fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_leaves_them_as_they_were(
 ) {
-    let mut owner = Box::new(Machines::new());
+    let _lock = locked();
     let mut core = FakeCore::new();
-    core.place(&mut *owner);
-    core.set_rows_info(rows_info(&DN2));
-    core.place_param_blocks(dkrt_svc_rows::image_tables);
-    owner.bind_params_for_test(
-        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
-    );
-    owner.bind_pages_for_test(
-        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
-    );
+    let mut owner = started(&mut core, &DN2);
     // a pinned number is a run-time type of the device's profile
     core.device = dkrt_abi::profiles::DN2.id;
     // the module DSP part claimed a voice row for the pinned machine type 0x12, which has a note_on routine

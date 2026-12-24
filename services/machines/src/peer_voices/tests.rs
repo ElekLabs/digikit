@@ -405,10 +405,26 @@ static ASSIGNMENT: Mutex<()> = Mutex::new(());
 #[test]
 fn the_machine_type_is_the_one_the_assignment_gave_the_machine_being_loaded() {
     let _guard = ASSIGNMENT.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::new();
+    let mut core = FakeCore::new();
+    core.device = dkrt_abi::profiles::DT2.id;
     core.boot_index.set(3);
-    // SAFETY: the test owns the assignment table while it holds the lock
-    unsafe { crate::assign::seed_for_test(&[0x00aa_00, 0x00bb_00], 3) };
+    // the plan of `settle` over a selection of four modules, the last with the two machines
+    let mut backing = dkrt_test_support::SettleBacking::new();
+    let mut selection = backing.ctx();
+    selection.count = 4;
+    for key in [0x00aa_00, 0x00bb_00] {
+        selection.add_key(
+            3,
+            dkrt_sdk::records::SERVICE_MACHINE,
+            dkrt_sdk::records::KIND_MACHINE,
+            key,
+        );
+    }
+    dkrt_abi::provider::Provider::<FakeCore>::settle(
+        &mut crate::machines::Machines::new(),
+        &core,
+        &selection,
+    );
     let first = machine_type(&core, 0x00aa_00).unwrap();
     assert_ne!(first, 0);
     assert_eq!(machine_type(&core, 0x00bb_00), Ok(first + 1));

@@ -226,14 +226,3 @@ pub unsafe fn resolve<C: CoreApi>(core: &C, key: u32) -> u32 {
     }
     0
 }
-
-/// Host tests: give each of `keys` the run-time type number after `dkrt_sdk::sticky`'s first, as `plan` does for the module being loaded (`at`; none with `&[]`).
-pub unsafe fn seed_for_test(keys: &[u32], at: u32) {
-    let a = st();
-    a.n = keys.len();
-    for (i, k) in keys.iter().enumerate() {
-        a.idx[i] = at;
-        a.key[i] = *k;
-        a.ty[i] = dkrt_abi::profiles::DT2.dyn_type_first + i as u32;
-    }
-}
