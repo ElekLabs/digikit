@@ -1,15 +1,38 @@
 use super::*;
 use crate::events::PoolEvent;
 use crate::extrema::tests::brute;
-use crate::store_pool::tests::{add_file, native, rig, Rig, HOST};
-use crate::table::{pool_clear, pool_status, PoolTable};
-use dkrt_test_support::FakeCore;
+use crate::peak_windows::job_link::{JobFile, JobLink};
+use crate::peak_windows::{PeakJob, PeakJobs};
+use crate::pool::answer::Answer;
+use crate::pool::store_pool::tests::{add_file, native, rig, Rig, HOST};
+use crate::pool::table::{pool_clear, pool_status, PoolTable};
+use crate::pool::window_source::WindowSource;
+use crate::pool::window_target::Target;
+use crate::pool::WindowStepFn;
+use dkrt_sdk::sample_tracks::{Handle, PATH};
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::boxed::Box;
 use std::cell::RefCell;
 use std::vec::Vec;
 
 fn table() -> &'static PoolCell {
     Box::leak(Box::new(PoolCell::new(PoolTable::new())))
+}
+
+/// The file of the tests: jobs of its own, whose ends `done` keeps for the test.
+struct TestFile;
+
+impl JobFile for TestFile {
+    fn job_link() -> JobLink {
+        JobLink::new(Box::leak(Box::new(PeakJobs::new())), done)
+    }
+}
+
+type Sut = Samples<TestFile>;
+
+/// An owner over the card backing.
+fn samples(t: &'static PoolCell) -> Sut {
+    Sut::new(Pool::none(), t, TestFile::job_link())
 }
 
 #[test]
@@ -20,45 +43,185 @@ fn an_image_without_a_dsp_needs_the_peer_and_reader_tables() {
         .find(|p| dkrt_abi::dsp_kind::DspKind::of(p.id) == dkrt_abi::dsp_kind::DspKind::Peer)
         .unwrap()
         .id;
-    let mut owner = Samples::new(Pool::none(), table());
+    let mut owner = samples(table());
     assert_eq!(owner.start_backing(&core), Err(dkrt_sdk::E_CONTRACT));
+}
+
+/// Ask the window of `client` over a made-up entry, so that its job is the one in flight.
+fn ask_window(
+    s: &mut Sut,
+    core: &FakeCore,
+    client: usize,
+    step: WindowStepFn,
+    frames: u32,
+    out: &mut [i16; 8],
+) -> i32 {
+    let target = Target {
+        client,
+        handle: Handle {
+            id: 1,
+            token: 1,
+            base_l: 0x1000,
+            base_r: 0x2000,
+            frames: 1000,
+            rate: 48000,
+            channels: 2,
+        },
+        path: [0; PATH + 1],
+        stamp: 0,
+        source: WindowSource::Adapter(step),
+    };
+    let ask = WindowAsk::new(Entry::new(client as u32 + 1, 0, 1), 0, frames, 4);
+    // SAFETY: the buffer is a local of the caller
+    let answer = unsafe { Answer::new(out.as_mut_ptr().cast(), 16) };
+    s.peaks.window(core, Ok(target), &ask, answer)
+}
+
+unsafe extern "C" fn one_column(
+    _: *const Handle,
+    _: *const u8,
+    _: u32,
+    _: u32,
+    _: u32,
+    _: *mut i16,
+    _: *mut u32,
+) -> i32 {
+    0
+}
+
+/// Release module record 4 of `s` while the window of `client` is in flight: was that job stopped?
+fn release_stops_the_window_of(client: usize, s: &mut Sut, core: &FakeCore) -> bool {
+    let mut out = [0i16; 8];
+    assert_eq!(ask_window(s, core, client, one_column, 1000, &mut out), 0);
+    DspPart::<FakeCore>::release(s, core, 4);
+    // SAFETY: the job's cells are the owner's own
+    unsafe {
+        core.job_pump();
+        core.job_pump();
+    }
+    for event in ENDED.with(|e| e.borrow_mut().drain(..).collect::<Vec<_>>()) {
+        assert_eq!(event, PoolEvent::PeakDone);
+        // the card backing has no track of the made-up entry, so the entry is kept alive here
+        s.peaks.finish(core, None, |_, _, _| true, |_| {});
+    }
+    // a stopped job leaves no columns: the same question starts another
+    ask_window(s, core, client, one_column, 1000, &mut out) == 0
 }
 
 #[test]
 fn a_release_stops_the_peak_window_of_the_freed_client_only() {
     let core = FakeCore::new();
     let t = table();
-    let mut s = Box::new(Samples::new(Pool::none(), t));
+    let mut s = Box::new(samples(t));
     assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
     assert!(s.tracks.reserve(&core, t, 5, 1, 0x3000, 0x4000));
-    s.peaks.set_pending(0);
-    DspPart::<FakeCore>::release(&mut *s, &core, 4);
     assert!(
-        s.peaks.abandoned(0),
+        release_stops_the_window_of(0, &mut s, &core),
         "the window of the freed client is stopped"
     );
     // the one window is the other module's: it keeps it
-    let mut s = Box::new(Samples::new(Pool::none(), t));
+    let core = FakeCore::new();
+    let mut s = Box::new(samples(t));
     assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
     assert!(s.tracks.reserve(&core, t, 5, 1, 0x3000, 0x4000));
-    s.peaks.set_pending(1);
-    DspPart::<FakeCore>::release(&mut *s, &core, 4);
-    assert!(!s.peaks.abandoned(1), "the other module keeps its window");
+    assert!(
+        !release_stops_the_window_of(1, &mut s, &core),
+        "the other module keeps its window"
+    );
 }
 
 #[test]
 fn a_release_stops_the_window_of_every_client_slot_of_the_module() {
     let core = FakeCore::new();
     let t = table();
-    let mut s = Box::new(Samples::new(Pool::none(), t));
+    let mut s = Box::new(samples(t));
     assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
     assert!(s.tracks.reserve(&core, t, 4, 2, 0x3000, 0x4000));
-    s.peaks.set_pending(1);
-    DspPart::<FakeCore>::release(&mut *s, &core, 4);
     assert!(
-        s.peaks.abandoned(1),
+        release_stops_the_window_of(1, &mut s, &core),
         "the window of the second slot is stopped"
     );
+}
+
+unsafe extern "C" fn never_ends(
+    _: *const Handle,
+    _: *const u8,
+    _: u32,
+    _: u32,
+    _: u32,
+    _: *mut i16,
+    _: *mut u32,
+) -> i32 {
+    1
+}
+
+/// As above for the card backing: the job runs and a newer question waits when the module's table is released.
+#[test]
+fn a_release_while_the_job_runs_stops_it_and_starts_no_other() {
+    let core = FakeCore::new();
+    let t = table();
+    let mut s = Box::new(samples(t));
+    s.pool = Pool::new(Some(crate::pool::PoolFns {
+        window_step: never_ends,
+        ..crate::pool::refusing()
+    }));
+    assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
+    let mut out = [0i16; 8];
+    assert_eq!(ask_window(&mut s, &core, 0, never_ends, 1000, &mut out), 0);
+    // SAFETY: the job's cells are the owner's own
+    unsafe { core.job_pump() };
+    assert_eq!(ask_window(&mut s, &core, 0, never_ends, 500, &mut out), 0);
+    assert_eq!(core.jobs_queued(), 1, "the first job runs");
+    DspPart::<FakeCore>::release(&mut *s, &core, 4);
+    // SAFETY: as above
+    unsafe { core.job_pump() };
+    for event in ENDED.with(|e| e.borrow_mut().drain(..).collect::<Vec<_>>()) {
+        assert_eq!(event, PoolEvent::PeakDone);
+        s.peak_done(&core);
+    }
+    assert_eq!(
+        core.jobs_queued(),
+        0,
+        "stopped, and no job for the newer question"
+    );
+}
+
+/// Was a job told to cancel?
+fn told_to_cancel(core: &FakeCore) -> bool {
+    core.calls()
+        .iter()
+        .any(|c| matches!(c, ServiceCall::JobCancel { .. }))
+}
+
+/// One question and no newer one: the module's table is released while its job runs.
+#[test]
+fn a_release_cancels_the_running_job_and_the_next_module_of_the_slot_gets_none_of_it() {
+    let core = FakeCore::new();
+    let t = table();
+    let mut s = Box::new(samples(t));
+    s.pool = Pool::new(Some(crate::pool::PoolFns {
+        window_step: never_ends,
+        ..crate::pool::refusing()
+    }));
+    assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
+    let mut out = [0i16; 8];
+    assert_eq!(ask_window(&mut s, &core, 0, never_ends, 1000, &mut out), 0);
+    // SAFETY: the job's cells are the owner's own
+    unsafe { core.job_pump() };
+    assert_eq!(core.jobs_queued(), 1, "the job runs");
+    DspPart::<FakeCore>::release(&mut *s, &core, 4);
+    assert!(told_to_cancel(&core));
+    // SAFETY: as above
+    unsafe { core.job_pump() };
+    assert_eq!(core.jobs_queued(), 0, "the job has ended");
+    for event in ENDED.with(|e| e.borrow_mut().drain(..).collect::<Vec<_>>()) {
+        assert_eq!(event, PoolEvent::PeakDone);
+        s.peak_done(&core);
+    }
+    // the next module takes the slot and asks the same question: it starts a job of its own
+    assert!(s.tracks.reserve(&core, t, 5, 1, 0x1000, 0x2000));
+    assert_eq!(ask_window(&mut s, &core, 0, never_ends, 1000, &mut out), 0);
+    assert_eq!(core.jobs_queued(), 1);
 }
 
 // ---- the peak windows of a SampleStore backing -------------------------------------------------------------------------------------
@@ -69,15 +232,14 @@ std::thread_local! {
 }
 
 unsafe extern "C" fn done(ctx: *mut u8, status: i32) {
-    let event = crate::peakwin::PeakJob::end(ctx, status);
-    ENDED.with(|e| e.borrow_mut().push(event));
+    PeakJob::end(ctx, status);
+    ENDED.with(|e| e.borrow_mut().push(PoolEvent::PeakDone));
 }
 
 /// A service over a store with `files` loaded into entries 0, 1, ... of the module with consumer id 5.
 struct Store {
     core: FakeCore,
-    s: Box<Samples>,
-    jobs: Box<PeakJobs>,
+    s: Box<Sut>,
     handle: u32,
     tokens: Vec<u32>,
 }
@@ -102,13 +264,13 @@ fn store(files: &[(&str, u32, u32)]) -> Store {
         pool,
         overviews,
     } = r;
-    let mut s = Box::new(Samples::with_store(pool, table));
+    let mut s = Box::new(samples(table));
+    s.backing = Backing::Store(pool);
     // what the loads fed
     s.overviews = *overviews;
     Store {
         core,
         s,
-        jobs: Box::new(PeakJobs::new()),
         handle,
         tokens,
     }
@@ -125,39 +287,25 @@ impl Store {
         columns: u32,
     ) -> (i32, Vec<[i16; 2]>) {
         let mut out = std::vec![[0i16; 2]; columns as usize];
-        let rc = unsafe {
-            self.s.peaks_window(
-                &self.core,
-                &self.jobs,
-                done,
-                WindowAsk::new(
-                    Entry::new(self.handle, index, token),
-                    first,
-                    frames,
-                    columns,
-                ),
-                out.as_mut_ptr().cast(),
-                columns * 4,
-            )
-        };
+        let ask = WindowAsk::new(
+            Entry::new(self.handle, index, token),
+            first,
+            frames,
+            columns,
+        );
+        // SAFETY: the buffer is a local
+        let answer = unsafe { Answer::new(out.as_mut_ptr().cast(), columns * 4) };
+        let rc = self.s.peaks_window(&self.core, ask, answer);
         (rc, out)
     }
 
     /// One call of `dk_sample_pool_peaks`: the answer and the bins it copied.
     fn overview(&mut self, index: u32, token: u32) -> (i32, Vec<[i16; 2]>) {
         let mut out = std::vec![[0i16; 2]; 512];
-        let rc = unsafe {
-            self.s.peaks(
-                &self.core,
-                &self.jobs,
-                done,
-                self.handle,
-                index,
-                token,
-                out.as_mut_ptr().cast(),
-                2048,
-            )
-        };
+        let entry = Entry::new(self.handle, index, token);
+        // SAFETY: the buffer is a local
+        let answer = unsafe { Answer::new(out.as_mut_ptr().cast(), 2048) };
+        let rc = self.s.peaks(&self.core, entry, answer);
         out.truncate(rc.max(0) as usize);
         (rc, out)
     }
@@ -180,10 +328,8 @@ impl Store {
         unsafe { self.core.job_pump() };
         let events: Vec<PoolEvent> = ENDED.with(|e| e.borrow_mut().drain(..).collect());
         for event in events {
-            let PoolEvent::PeakDone { job } = event else {
-                panic!("a peak-window end is a PeakDone");
-            };
-            self.s.peak_done(&self.core, unsafe { &*job });
+            assert_eq!(event, PoolEvent::PeakDone);
+            self.s.peak_done(&self.core);
         }
     }
 
@@ -262,14 +408,16 @@ fn a_reloaded_entry_never_shows_the_columns_of_the_old_file() {
     // the entry is loaded again with another file (a new token) while the window is in flight
     let path = b"b.nat\0";
     assert_eq!(
-        unsafe { crate::table::pool_set(f.s.table, &f.core, f.handle, 0, path.as_ptr()) },
+        unsafe { crate::pool::table::pool_set(f.s.table, &f.core, f.handle, 0, path.as_ptr()) },
         0
     );
     f.tick(400);
     let new = {
         let mut out = [0u8; 16];
         assert_eq!(
-            unsafe { crate::table::pool_info(f.s.table, &f.core, f.handle, 0, out.as_mut_ptr()) },
+            unsafe {
+                crate::pool::table::pool_info(f.s.table, &f.core, f.handle, 0, out.as_mut_ptr())
+            },
             0
         );
         u32::from_be_bytes([out[12], out[13], out[14], out[15]])
@@ -304,24 +452,60 @@ fn clearing_the_entry_drops_the_window_in_flight() {
     assert_eq!(f.core.jobs_queued(), 0);
 }
 
+/// The module leaves while its job runs and a newer question waits: the job is stopped at its next pass, and nothing starts after it.
 #[test]
 fn a_module_that_leaves_stops_its_window_and_the_slot_gives_none_to_the_next() {
     let mut f = store(&[("a.nat", 40000, 2)]);
     let token = f.tokens[0];
     assert_eq!(f.window(0, token, 0, 40000, 95).0, 0);
     f.pump();
-    f.s.backing.detach(&f.core, f.s.table, &mut f.s.peaks, 5);
-    assert!(
-        f.s.peaks.abandoned(f.handle as usize - 1),
-        "the window of the freed client is stopped"
+    assert_eq!(f.window(0, token, 0, 20000, 95).0, 0);
+    assert_eq!(f.core.jobs_queued(), 1, "the first job runs");
+    Provider::detach(&mut *f.s, &f.core, dkrt_abi::provider::ConsumerId::new(5));
+    f.pump();
+    assert_eq!(
+        f.core.jobs_queued(),
+        0,
+        "stopped, and no job for the newer question"
     );
-    for _ in 0..20 {
-        f.pump();
-    }
-    assert!(!f.s.peaks.abandoned(f.handle as usize - 1));
-    assert_eq!(f.core.jobs_queued(), 0);
     let (rc, _) = f.window(0, token, 0, 40000, 95);
     assert!(rc < 0, "the module's pool is closed: {rc}");
+}
+
+/// One question and no newer one: the module leaves while its job runs.
+#[test]
+fn a_detach_cancels_the_running_job_and_the_next_module_of_the_slot_gets_none_of_it() {
+    let mut f = store(&[("a.nat", 40000, 2)]);
+    assert_eq!(f.window(0, f.tokens[0], 0, 40000, 95).0, 0);
+    f.pump();
+    assert_eq!(f.core.jobs_queued(), 1, "the job runs");
+    Provider::detach(&mut *f.s, &f.core, dkrt_abi::provider::ConsumerId::new(5));
+    assert!(told_to_cancel(&f.core));
+    f.pump();
+    assert_eq!(f.core.jobs_queued(), 0, "the job has ended");
+    // the store clears the entries of the module that left, then the next module takes its slot
+    f.tick(10);
+    f.core.source.set(6);
+    let handle = f.s.open_first(&f.core);
+    assert_eq!(handle, f.handle as i32, "the same client slot");
+    let path = b"a.nat\0";
+    assert_eq!(
+        // SAFETY: NUL-terminated
+        unsafe { crate::pool::table::pool_set(f.s.table, &f.core, f.handle, 0, path.as_ptr()) },
+        0
+    );
+    f.tick(400);
+    let mut info = [0u8; 16];
+    assert_eq!(
+        // SAFETY: 16 bytes
+        unsafe {
+            crate::pool::table::pool_info(f.s.table, &f.core, f.handle, 0, info.as_mut_ptr())
+        },
+        0
+    );
+    let token = u32::from_be_bytes([info[12], info[13], info[14], info[15]]);
+    assert_eq!(f.window(0, token, 0, 40000, 95).0, 0, "not the old columns");
+    assert_eq!(f.core.jobs_queued(), 1, "a job of its own");
 }
 
 #[test]
@@ -437,7 +621,9 @@ fn a_load_makes_progress_while_a_window_is_counted() {
     let token = f.tokens[0];
     add_file("b.nat", 30000, 2);
     assert_eq!(
-        unsafe { crate::table::pool_add(f.s.table, &f.core, f.handle, c"b.nat".as_ptr().cast()) },
+        unsafe {
+            crate::pool::table::pool_add(f.s.table, &f.core, f.handle, c"b.nat".as_ptr().cast())
+        },
         1
     );
     let mut answered = None;
@@ -455,4 +641,206 @@ fn a_load_makes_progress_while_a_window_is_counted() {
         }
     }
     panic!("the load or the window did not finish");
+}
+
+// ---- the order in which a call is refused -----------------------------------------------------------------------------------------
+
+/// Where the columns of a refused call would go.
+#[derive(Clone, Copy)]
+enum Out {
+    Null,
+    Odd,
+    Good,
+}
+
+/// Each row has more than one thing wrong: the answer says which one is checked first.
+#[test]
+fn a_window_call_checks_the_entry_then_the_arguments_then_the_range() {
+    let mut f = store(&[("a.nat", 1000, 2)]);
+    let (h, t) = (f.handle, f.tokens[0]);
+    let mut buf = [0i16; 400];
+    let mut ask = |s: &mut Store, handle, token, first, frames, columns, out, capacity| {
+        let p = buf.as_mut_ptr().cast::<u8>();
+        let p = match out {
+            Out::Null => core::ptr::null_mut(),
+            Out::Odd => unsafe { p.add(1) },
+            Out::Good => p,
+        };
+        let entry = Entry::new(handle, 0, token);
+        s.refusal(WindowAsk::new(entry, first, frames, columns), p, capacity)
+    };
+    use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_RANGE};
+    let rows = [
+        (
+            "handle before buffer",
+            9,
+            t,
+            0,
+            10,
+            4,
+            Out::Null,
+            0,
+            E_NOT_FOUND,
+        ),
+        (
+            "token before columns",
+            h,
+            t + 1,
+            0,
+            10,
+            0,
+            Out::Good,
+            16,
+            E_CHANGED,
+        ),
+        (
+            "columns 0 before range",
+            h,
+            t,
+            999,
+            10,
+            0,
+            Out::Good,
+            16,
+            E_CONTRACT,
+        ),
+        (
+            "columns 129 before range",
+            h,
+            t,
+            999,
+            10,
+            129,
+            Out::Good,
+            800,
+            E_CONTRACT,
+        ),
+        (
+            "no frames before range",
+            h,
+            t,
+            2000,
+            0,
+            4,
+            Out::Good,
+            16,
+            E_CONTRACT,
+        ),
+        (
+            "null before range",
+            h,
+            t,
+            999,
+            10,
+            4,
+            Out::Null,
+            16,
+            E_CONTRACT,
+        ),
+        (
+            "odd before range",
+            h,
+            t,
+            999,
+            10,
+            4,
+            Out::Odd,
+            16,
+            E_CONTRACT,
+        ),
+        (
+            "short before range",
+            h,
+            t,
+            999,
+            10,
+            4,
+            Out::Good,
+            15,
+            E_CONTRACT,
+        ),
+        ("range", h, t, 999, 10, 4, Out::Good, 16, E_RANGE),
+        ("accepted", h, t, 990, 10, 4, Out::Good, 16, 0),
+    ];
+    for (name, handle, token, first, frames, columns, out, capacity, want) in rows {
+        let got = ask(&mut f, handle, token, first, frames, columns, out, capacity);
+        assert_eq!(got, want, "{name}");
+    }
+}
+
+#[test]
+fn an_overview_call_checks_the_entry_then_whether_it_is_counted_then_the_buffer() {
+    use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
+    let mut f = store(&[("a.nat", 1000, 2), ("b.nat", 1000, 2)]);
+    let (h, t) = (f.handle, f.tokens[0]);
+    let null = core::ptr::null_mut();
+    assert_eq!(
+        f.refusal_overview(9, 0, t, null, 0),
+        E_NOT_FOUND,
+        "handle first"
+    );
+    assert_eq!(
+        f.refusal_overview(h, 0, t + 1, null, 0),
+        E_CHANGED,
+        "then the token"
+    );
+    assert_eq!(
+        f.refusal_overview(h, 0, t, null, 0),
+        E_CHANGED,
+        "not counted before the buffer"
+    );
+    f.until_overview(0, t);
+    assert_eq!(f.refusal_overview(h, 0, t, null, 2048), E_CONTRACT, "null");
+    let mut buf = [0i16; 1024];
+    let p = buf.as_mut_ptr().cast::<u8>();
+    assert_eq!(f.refusal_overview(h, 0, t, p, 3), E_CONTRACT, "short");
+    // the store's copy is by bytes: an odd address is taken
+    assert!(f.refusal_overview(h, 0, t, unsafe { p.add(1) }, 2000) > 0);
+}
+
+/// On the card backing: the handle before the adapter, and both before the buffer.
+#[test]
+fn the_card_backing_checks_the_handle_then_the_adapter_or_the_buffer() {
+    use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
+    let core = FakeCore::new();
+    let t = table();
+    let mut s = Box::new(samples(t));
+    assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
+    let mut store = Store {
+        core,
+        s,
+        handle: 1,
+        tokens: Vec::new(),
+    };
+    let null = core::ptr::null_mut();
+    let ask = |handle| WindowAsk::new(Entry::new(handle, 0, 1), 0, 10, 0);
+    assert_eq!(store.refusal(ask(9), null, 0), E_NOT_FOUND);
+    assert_eq!(store.refusal(ask(1), null, 0), E_CONTRACT, "no adapter");
+    assert_eq!(store.refusal_overview(9, 0, 1, null, 0), E_NOT_FOUND);
+    assert_eq!(store.refusal_overview(1, 0, 1, null, 0), E_CONTRACT);
+    store.s.pool = Pool::new(Some(crate::pool::refusing()));
+    // with an adapter the empty entry is named before the columns
+    assert_eq!(store.refusal(ask(1), null, 0), E_NOT_FOUND);
+}
+
+impl Store {
+    fn refusal(&mut self, ask: WindowAsk, out: *mut u8, capacity: u32) -> i32 {
+        // SAFETY: the caller gives null or a buffer of that size
+        let answer = unsafe { Answer::new(out, capacity) };
+        self.s.peaks_window(&self.core, ask, answer)
+    }
+
+    fn refusal_overview(
+        &mut self,
+        handle: u32,
+        index: u32,
+        token: u32,
+        out: *mut u8,
+        capacity: u32,
+    ) -> i32 {
+        // SAFETY: as above
+        let answer = unsafe { Answer::new(out, capacity) };
+        self.s
+            .peaks(&self.core, Entry::new(handle, index, token), answer)
+    }
 }

@@ -112,7 +112,7 @@ Shared tables across tasks (a call that must answer at once from any task):
   view (status, data of a finished entry) back into the table after its tick, except for an entry with a request waiting: the newer request wins.
 - A service file answers "no service" from such an export with `DK_SVC_OWNER.is_live()` (the cell has no object before `init` and after `fini`), as `with` answers `None`.
 - A single word is a smaller case: the owner publishes a copy (`services/project`: `DK_STATUS`, set at the end of each entry that can change it) and the export reads it in a section.
-- Examples: `services/samples/src/table.rs` (the pool table: `dk_sample_pool_add`, `_set`, `_clear`, `_status`, `_info`, `_path`) and `services/project` (`dk_project_status`).
+- Examples: `services/samples/src/pool/table.rs` (the pool table: `dk_sample_pool_add`, `_set`, `_clear`, `_status`, `_info`, `_path`) and `services/project` (`dk_project_status`).
 
 Steps for a new service:
 
