@@ -792,9 +792,26 @@ impl Emulator {
                 // A .syx of a known MAIN with another DSP stream has no known file digest.
                 .or_else(|e| registry.boot_by_main(&main).ok_or(e))
                 // A digikit-patched image names its stock base in its patch record.
-                .or_else(|e| match dkpatchrecord::find_in_main(&main, u64::from(MAIN_LOAD)) {
-                    Ok(Some(record)) => registry.boot_for_base(&record.base_sha256),
-                    _ => Err(e),
+                // The record sits in MAIN or in the DSP stream; the device that names the DSP section is
+                // what this lookup resolves, so a patched image tries each other section (only reached
+                // after the stock lookups failed).
+                .or_else(|e| {
+                    let in_main = dkpatchrecord::find_in_main(&main, u64::from(MAIN_LOAD))
+                        .ok()
+                        .flatten();
+                    let record = in_main.or_else(|| {
+                        firmware
+                            .sections
+                            .iter()
+                            .filter(|section| section.id != 3)
+                            .find_map(|section| {
+                                dkpatchrecord::find_in_stream(&section.bytes).ok().flatten()
+                            })
+                    });
+                    match record {
+                        Some(record) => registry.boot_for_base(&record.base_sha256),
+                        None => Err(e),
+                    }
                 })
                 // Another modified build keeps its release's build stamp, section 5 (meta).
                 .or_else(|e| {
