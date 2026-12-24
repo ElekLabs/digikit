@@ -16,9 +16,11 @@ const FIRMWARE_PATCH_MODULES = new Set(['test/registry-demo', 'test/svc-test', '
 const ANCHOR = /^(cf|dsp|hook|pk)\./;
 const EXTERN_DOC = /\.EXTERN\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 
-/** (the SDK's import names, the SHARC externs that sdk/dsp/contract and sdk/templates document). */
+/** (the SDK's import names, the SHARC externs that sdk/dsp/contract and sdk/templates document, the names the system package serves: the imports of the service `runtime`). */
 function sdkSymbols(root) {
-  const imports = new Set(hasDecl(root) ? readImports(root).map((i) => i.name) : []);
+  const table = hasDecl(root) ? readImports(root) : [];
+  const imports = new Set(table.map((i) => i.name));
+  const served = new Set(table.filter((i) => i.service === 'runtime').map((i) => i.name));
   const externs = new Set();
   for (const d of ['sdk/dsp/contract', 'sdk/templates']) {
     for (const p of filesUnder(join(root, d))) {
@@ -26,7 +28,7 @@ function sdkSymbols(root) {
       for (const m of readFileSync(p, 'utf8').matchAll(EXTERN_DOC)) externs.add(m[1]);
     }
   }
-  return [imports, externs];
+  return [imports, externs, served];
 }
 
 /**
@@ -94,7 +96,7 @@ export function checkCommittedObjects(root, mods) {
 
 export function checkObjects(root, mods) {
   const out = [];
-  const [imports, sdkExterns] = sdkSymbols(root);
+  const [imports, sdkExterns, served] = sdkSymbols(root);
   const serviceAbi = join(root, 'runtime/core/abi/src/core_imports.rs');
   const serviceImports = new Set(
     existsSync(serviceAbi) ? [...readFileSync(serviceAbi, 'utf8').matchAll(/^\s*fn (\w+)\(/gm)].map((m) => m[1]) : [],
@@ -136,7 +138,18 @@ export function checkObjects(root, mods) {
       }
       for (const s of isObject(data) ? (data.symbols ?? []) : []) {
         const name = s.name;
-        if (s.section !== undefined && s.section !== null) continue;
+        if (s.section !== undefined && s.section !== null) {
+          if (kind !== 'core' && served.has(name))
+            out.push(
+              violation(
+                `${relOrAbs(root, path)}:1`,
+                'objects',
+                `the object of ${m.id} defines ${name}, which the system package serves as an import`,
+                'delete the copy and call the import; a generic function lives once, in the system package',
+              ),
+            );
+          continue;
+        }
         const ok =
           imports.has(name) ||
           explicitImports.has(name) ||

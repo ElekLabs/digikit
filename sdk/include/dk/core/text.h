@@ -1,6 +1,6 @@
 /* <dk/core/text.h>: bounded text helpers for module code, without a C library. Every function that writes takes the size of the buffer
    (NUL included), never writes outside it and leaves the text NUL-terminated, unless a function says otherwise. Shared source
-   (sdk/src/core/text.c): the packer links it when a module calls one of these functions. */
+   (runtime/apps/ui-components/src/text.c): the system package serves each as an import, so a module carries no copy. */
 #ifndef DK_TEXT_H
 #define DK_TEXT_H
 #include <stdint.h>
