@@ -91,7 +91,8 @@ void dk_chooser_screen_close(dk_chooser_screen_then *then, const void *arg, int3
     dk_ui_view *v = g_view;
     uintptr_t id = g_open_id;
     g_view = 0;
-    while (g_pending.id) /* an older close that still waits is told now, before this one */
+    /* An older close that still waits is told now, before this one; its view can still be on the stack then (it takes YES held while the list opens again), and its `then` runs once, never after fini. */
+    while (g_pending.id)
         pending_run();
     if (!v) {
         if (then)

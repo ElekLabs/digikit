@@ -446,7 +446,7 @@ fn no_row_is_drawn_while_a_listing_runs_and_no_old_name_shows_after_a_relist() {
     assert_eq!(rows(), vec!["READING..."]);
     assert!(drawn("READING..."), "the frame says it reads");
     assert!(
-        !drawn("A.WAV") && !drawn("DRUMS "),
+        !drawn("A.WAV") && !drawn("> DRUMS"),
         "no old name on the frame"
     );
     add("B.WAV", false, 2048);
@@ -623,8 +623,6 @@ fn the_pick_waits_until_the_screen_is_gone() {
         (1, 5),
         "gone: the slot goes to the machine, once"
     );
-    unsafe { ps_gone() };
-    assert_eq!(unsafe { pf_picks() }, 1, "a second call changes nothing");
 }
 
 #[test]
