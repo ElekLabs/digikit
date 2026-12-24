@@ -1,59 +1,40 @@
-/* <dk/core/module.h>: the entry point of a module and the service imports it calls. Hand-written (docs/plans/sdk.md section 5).
-
-   A module defines one constant, `dk_module`: its single entry point. `patchkit pack` finds it by its symbol and writes `init`, `fini`, `tick` and
-   `menu` into the .dkm header; the runtime calls them with a `dk_module_ctx`. Every field is optional (NULL).
-
-     #include <dk/core/module.h>
-     #include <dk/core/log.h>
-     #include <dk/platform/settings.h>
-
-     static dk_settings *settings;
-
-     static int32_t init(dk_module_ctx *ctx)
-     {
-         int32_t r = dk_settings_open(ctx, &settings);
-         if (r != DK_OK)
-             return r;
-         dk_log(DK_LOG_INFO, "ready", 0);
-         return DK_OK;
-     }
-
-     const dk_module_def dk_module = {.init = init};
-
-   The type is `dk_module_def` and the constant is `dk_module` (the packer looks the symbol `dk_module` up). The parameter of every function that takes the module
-   context is named `ctx`; a user-data pointer of a callback is named `arg`.
-
-   - init(ctx): once, after the module is copied and relocated. Opens the services (`dk_*_open`), registers host commands. A result other than DK_OK
-     unloads the module (the load fails with DK_E_INIT).
-   - fini(ctx): when the module is unloaded (a failed load, or the runtime's teardown).
-   - tick(ctx): once per pass of the UI task, for every loaded module, after init has succeeded. It must be short and must not block.
-   - menu(ctx, menu): when the user opens the module's SETTINGS... in DIGIKIT > MODULES; it adds the rows of `menu` (core/ui must be in the image).
-
-   `dk_module_ctx` is opaque: the runtime passes it to every lifecycle function and takes it back in the `_open` calls. The imports are in <dk/shared/imports.h>
-   (generated from sdk/sdk.toml, with the context each may run in and the api minor that added it); the headers of the services (core/log.h,
-   core/mem.h, core/time.h and the headers of platform/) add the constants and the rules of each. A service another module provides (core/ui, core/input,
-   core/usb-bulk, core/dsp-link) may be absent: its `_open` returns DK_E_MISSING and the module decides whether it can run without it. */
+/**
+ * @file dk/core/module.h
+ *
+ * The module definition is the entry point of a module: the constant `dk_module` with the functions that the runtime calls.
+ *
+ * Every module defines it one time: `const dk_module_def dk_module = {.init = init};`. The build finds it by its name. Each field can be NULL.
+ * The runtime gives your functions a `dk_module_ctx`. You pass it back to the `_open` calls of the services.
+ *
+ * Open your services in `init` (`dk_*_open`). The functions of the runtime and the services are in <dk/shared/imports.h>.
+ * A service that another module provides (screen, input, USB, DSP link) can be absent: its `_open` then returns `DK_E_MISSING`, and your module decides if it can run without it.
+ */
 #ifndef DK_MODULE_H
 #define DK_MODULE_H
+/* For maintainers: hand-written (docs/plans/sdk.md section 5). `patchkit pack` finds `dk_module` by its symbol and writes `init`, `fini`, `tick` and `menu` into the .dkm header. The imports are
+   generated from sdk/sdk.toml. The services are core/ui, core/input, core/usb-bulk and core/dsp-link. A parameter that takes the module context is named `ctx`, a user-data pointer `arg`. */
 
 #include <stdint.h>
 #include <dk/core/status.h>
 #include <dk/shared/imports.h>
 
 #ifndef DK_OK
-#define DK_OK 0 /* success; a failure is a negative DK_E_* code (<dk/core/status.h>) */
+#define DK_OK 0 /**< success; a failure is a negative `DK_E_*` code (<dk/core/status.h>) */
 #endif
 
-/** The entry points of a module. Every field can be NULL. */
+/** The functions of a module. Each one can be NULL. All run in the UI task. */
 typedef struct dk_module_def {
-    int32_t (*init)(
-        dk_module_ctx *ctx); /* declare content, open services; DK_OK or a negative DK_E_* */
-    void (*fini)(dk_module_ctx *ctx);                   /* the module goes away */
-    void (*tick)(dk_module_ctx *ctx);                   /* every UI pass, for every loaded module */
-    void (*menu)(dk_module_ctx *ctx, dk_ui_menu *menu); /* the module's SETTINGS... rows */
+    /** Runs one time after the module loads. Declare your content and open your services. Return `DK_OK`; any other result unloads the module. */
+    int32_t (*init)(dk_module_ctx *ctx);
+    /** Runs when the module unloads. It does not run when `init` fails or the load is refused. */
+    void (*fini)(dk_module_ctx *ctx);
+    /** Runs in each pass of the UI task after `init` succeeded. Keep it short and do not wait. */
+    void (*tick)(dk_module_ctx *ctx);
+    /** Runs when the user opens the SETTINGS... page of the module in DIGIKIT > MODULES. Add your rows to `menu`. It needs the screen service (core/ui). */
+    void (*menu)(dk_module_ctx *ctx, dk_ui_menu *menu);
 } dk_module_def;
 
-/* The constant every module defines (the packer reads its four function pointers). */
+/** The constant that each module defines. */
 extern const dk_module_def dk_module;
 
 #endif
