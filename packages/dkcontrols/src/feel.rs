@@ -67,6 +67,12 @@ pub fn stepped(device: u32) -> Option<TurnCurve> {
     curve(device, ROW_ONOFF).map(TurnCurve::in_integers)
 }
 
+// The arm for 0x100 to 0x102 in `curve_of_feel` goes at runtime 0.21.0: the build at that MINOR fails here until the arm and this line are removed.
+const _: () = assert!(
+    dkrt_sdk::RUNTIME_VERSION < 0x00_15_00,
+    "remove the 0x100..=0x102 arm of curve_of_feel"
+);
+
 /// The curve of the feel word of a `dk_cell` on `device`: [`FEEL_STEPPED`], an older code of it or a `DK_ROW_*` role; `None` for anything else. The one map, so the glue of a `dk_cell` and a host
 /// player resolve a feel the same way.
 pub fn curve_of_feel(device: u32, feel: u32) -> Option<TurnCurve> {
