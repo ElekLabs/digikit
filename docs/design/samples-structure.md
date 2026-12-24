@@ -38,6 +38,19 @@ services/samples/dks/src/
 | `Writes` | the queue of table writes to the DSP | publish, pump, drained, close |
 | `PoolTable`, `Tracks`, `StorePool` | the entries and their loads, until `Entries` of #1347 | unchanged |
 
+**One job each.** The test: say what a part does in one sentence without "and".
+
+| Part | Its one job | What leaves it |
+| --- | --- | --- |
+| `Samples` | passes a request to the part that answers it | nothing is decided or computed here |
+| `PeakWindows` | keeps the last window of a client and says whether it answers a question | folding goes to `PeakJob`, arithmetic to `extrema`, reading to `WindowSource` |
+| `PeakJob` | folds one window, step by step, off the UI task | posting its end (the service file does it) |
+| `WindowAsk` | one question, checked: range, columns, buffer size | the checks now in `window` |
+| `Backing` | picks the store or the card | asking for an overview (`Samples` does it) |
+| `Writes` | sends table writes over the link, one at a time | - |
+
+`Tracks` still does three jobs: the client slots, the loads and the mirror for the DSP. That is the part #1347 splits (`Entries`, `Loader`), so it is named here and not split twice.
+
 **Boundaries, one direction only:** `samples` -> `peak_windows` -> `pool` -> `writes`, `extrema`, `files`; `dsp` -> `pool`. Read from today's imports, five places break this and are cut:
 
 1. The shared constants go to `pool/pool_size.rs` (two loops).
