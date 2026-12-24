@@ -1,31 +1,34 @@
-/* Scenarios: a parameter page of cells under key script (script.h). The behaviour is the real CellPage of dkcontrols over its cells (the digikit detent feel), at the story's block clock; the frames
+/* Scenarios: a parameter page of cells under key script (script.h). The behaviour is the real CellPage of dkcontrols over its cells (the stock stepped feel), at the story's block clock; the frames
    draw the parameter page component (<dk/ui/components/param_page.h>) from what the page reports. Two scripts: the value peek of a turned cell, which ends after the settle periods, and the page
    change with LEFT and RIGHT over two pages of cells. */
 #include <dk/ui/ui.h>
 #include "../script.h"
 #include "../stories.h"
 
-enum { CELLS_COUNT = 6, CELLS_PER_PAGE = 4, CELLS_PEEK_STEPS = 4, CELLS_PAGING_STEPS = 6 };
+enum { CELLS_COUNT = 6, CELLS_PER_PAGE = 4, CELLS_PEEK_STEPS = 6, CELLS_PAGING_STEPS = 7 };
 
 static const char *const cells_label[CELLS_COUNT] = {"CUT", "DEC", "PAN", "LEV", "ATK", "REL"};
 
-/* number cells of 0 to 127 at the digikit detent feel: one step a count */
+/* number cells of 0 to 127 at the stepped feel. A resting knob swallows its first event (the 8 counts before a turn), then 6 counts are a step. */
 static const dk_cell cells_list[CELLS_COUNT] = {
-    {0, 0, 127, 100, DK_FEEL_DETENT}, {0, 0, 127, 40, DK_FEEL_DETENT},
-    {0, 0, 127, 64, DK_FEEL_DETENT},  {0, 0, 127, 100, DK_FEEL_DETENT},
-    {0, 0, 127, 10, DK_FEEL_DETENT},  {0, 0, 127, 20, DK_FEEL_DETENT}};
+    {0, 0, 127, 100, DK_FEEL_STEPPED}, {0, 0, 127, 40, DK_FEEL_STEPPED},
+    {0, 0, 127, 64, DK_FEEL_STEPPED},  {0, 0, 127, 100, DK_FEEL_STEPPED},
+    {0, 0, 127, 10, DK_FEEL_STEPPED},  {0, 0, 127, 20, DK_FEEL_STEPPED}};
 
 static const dk_story_step cells_peek_steps[CELLS_PEEK_STEPS] = {
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 5, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 30, 0}, 0},
     {DK_STEP_ADVANCE, {0, 0, 0, 0, 0}, 2 * DK_BLOCKS_PER_SECOND},
     {DK_STEP_ADVANCE, {0, 0, 0, 0, 0}, 3 * DK_BLOCKS_PER_SECOND},
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, -3, 0}, 0}};
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, -18, 0}, 0}};
 
 static const dk_story_step cells_paging_steps[CELLS_PAGING_STEPS] = {
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_RIGHT, DK_STORY_PRESS, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_RIGHT, DK_STORY_RELEASE, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_RIGHT, DK_STORY_PRESS, 0, 0}, 0},
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 4, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 24, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_LEFT, DK_STORY_PRESS, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_LEFT, DK_STORY_RELEASE, 0, 0}, 0}};
 
@@ -73,19 +76,19 @@ static void cells_peek_scenario_1(const dk_canvas *c)
 }
 static void cells_peek_scenario_2(const dk_canvas *c)
 {
-    cells_frame(c, &cells_peek_script, 1);
+    cells_frame(c, &cells_peek_script, 2);
 }
 static void cells_peek_scenario_3(const dk_canvas *c)
 {
-    cells_frame(c, &cells_peek_script, 2);
+    cells_frame(c, &cells_peek_script, 3);
 }
 static void cells_peek_scenario_4(const dk_canvas *c)
 {
-    cells_frame(c, &cells_peek_script, 3);
+    cells_frame(c, &cells_peek_script, 4);
 }
 static void cells_peek_scenario_5(const dk_canvas *c)
 {
-    cells_frame(c, &cells_peek_script, 4);
+    cells_frame(c, &cells_peek_script, 6);
 }
 static void cells_pages_scenario_1(const dk_canvas *c)
 {
@@ -101,18 +104,18 @@ static void cells_pages_scenario_3(const dk_canvas *c)
 }
 static void cells_pages_scenario_4(const dk_canvas *c)
 {
-    cells_frame(c, &cells_paging_script, 4);
+    cells_frame(c, &cells_paging_script, 5);
 }
 static void cells_pages_scenario_5(const dk_canvas *c)
 {
-    cells_frame(c, &cells_paging_script, 5);
+    cells_frame(c, &cells_paging_script, 6);
 }
 
 static const dk_story cells_stories[] = {
     {"cells-peek-scenario-1-start", cells_peek_scenario_1, 0,
      "scenario, step 1: the page as it opens: every cell shows its label", DK_STORY_PAGE},
     {"cells-peek-scenario-2-turn", cells_peek_scenario_2, 0,
-     "scenario, step 2, encoder B +5: the cell turned last shows its value in place of its label, selected",
+     "scenario, step 2, a turn of encoder B, 5 steps: the cell turned last shows its value in place of its label, selected",
      DK_STORY_PAGE},
     {"cells-peek-scenario-3-after-2s", cells_peek_scenario_3, 0,
      "scenario, step 3, 2 s: 2 s after the turn the value is still shown (the turning has not ended)",
@@ -121,7 +124,7 @@ static const dk_story cells_stories[] = {
      "scenario, step 4, 3 s more: 5 s after the turn the turning has ended: the label is back",
      DK_STORY_PAGE},
     {"cells-peek-scenario-5-turn-a", cells_peek_scenario_5, 0,
-     "scenario, step 5, encoder A -3: another cell turned (encoder A, -3): its value is shown, the first cell's changed",
+     "scenario, step 5, encoder A, 3 steps down: another cell turned: its value is shown, the first cell's changed",
      DK_STORY_PAGE},
     {"cells-pages-scenario-1-start", cells_pages_scenario_1, 0,
      "scenario, step 1: page 1: the first four cells", DK_STORY_PAGE},
@@ -132,7 +135,7 @@ static const dk_story cells_stories[] = {
      "scenario, step 3, key RIGHT: RIGHT again on the last page is taken and the page stays",
      DK_STORY_PAGE},
     {"cells-pages-scenario-4-turn-b", cells_pages_scenario_4, 0,
-     "scenario, step 4, encoder B +4: a turn on the second page edits its second cell (encoder B +4)",
+     "scenario, step 4, encoder B, 4 steps: a turn on the second page edits its second cell",
      DK_STORY_PAGE},
     {"cells-pages-scenario-5-left", cells_pages_scenario_5, 0,
      "scenario, step 5, key LEFT: LEFT goes back to the first page, the peek of the turned cell ended with the page change",

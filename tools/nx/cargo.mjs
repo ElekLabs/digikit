@@ -362,6 +362,7 @@ const NO_TESTS = new Set([
   'patchkit-src-id',
   'patchkit-wasm',
   'dkstories', // its checks are the story goldens (test-host)
+  'dkrt-focus-host', // a test host: its users' tests are its tests
   'dkrt-ui-views', // its tests are host/tests/views.rs of dkui-host, which runs the pool through the C harness
 ]);
 

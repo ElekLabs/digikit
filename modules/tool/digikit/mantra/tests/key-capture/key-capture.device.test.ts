@@ -1,4 +1,4 @@
-import { pollUntil, readViewStack, viewStackFacts, word as guestWord } from '@digi/test-support';
+import { pollUntil, readViewStack, scheduledTurns, viewStackFacts, word as guestWord } from '@digi/test-support';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import { createServiceClient, type ServiceClient } from '@digi/module-ui';
 import { deviceQueryChannel } from '@digi/workbench-core/module-ui/device-queries.ts';
@@ -102,7 +102,7 @@ cardRigs('key capture: a key held under a module page is released to the stock v
   /**
    * What only the firmware shows of the knob page: an encoder turn reaches the page the module opened (the view pool hands it `input` events), the track the page edits is the one the firmware has selected (`dk_selected_track`),
    * and the write is the module's own setting, which the Workbench's query reads back. Open the page with TRK + PAGE, turn knob C one detent (the first parameter of the first generator: density; A is ON and B the generator), wait on the track's setting changing, close with NO. The cells, the
-   * writes and the keys are host tests (`page.hostc.test.ts`).
+   * writes and the keys are host tests (`page.integration.test.ts`).
    */
   test('a turn of knob C on the open page writes the density of the selected track', async () => {
     const rt = await h.load('knob-page', { modules: [MANTRA], selection: [moduleStorePath(h.device, MANTRA)] });
@@ -138,7 +138,8 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     await rt.ui.tap('PAGE', { until: { stack: (now) => now.length === held.length + 1 && now[0]!.view !== held[0], what: 'the mantra page to open on TRK + PAGE' } });
     await rt.ui.hold('TRK', false, onTop(before.length + 1));
     const rose = (now: number[]) => now.some((v, track) => v === start[track]! + 1);
-    await rt.ui.turn('ENC C', 1, { until: { state: densities, done: rose, what: 'the density of one track to rise by one after a turn of knob C' } });
+    // the knob has the stock feel: a resting knob swallows its first counts, so it turns until the density of a track rose by one
+    await scheduledTurns(rt.session, rt.clock).turnUntil('ENC C', densities, rose);
     const now = await densities();
     expect(
       now.flatMap((v, track) => (v === start[track] ? [] : [track])),
@@ -151,7 +152,7 @@ cardRigs('key capture: a key held under a module page is released to the stock v
    * What only the firmware shows of the pattern page (finding 212): the page of 16 steps the trig keys show is one value of the project settings that the stock PAGE key changes in grid recording, and the knob page's row of steps follows it. The pattern is made 24
    * steps long (a length word of the live pattern, written the way sequencer-length.device.test.ts does), so a second page of 8 steps exists. With RECORD on and the knob page open, a tap on PAGE (the page returns 0 for it, so it reaches the firmware) moves the
    * firmware's page to 1 and the drawn row to the 8 steps of that page; a second tap wraps to page 0 and 16 boxes (on Syntakt, whose track has eight pages, it reaches page 2). The page is read from guest memory (the project singleton, its settings, the settings' value record, the word at +0x18), the row from the frame.
-   * Waits are on those two states and on the LED frame changing after RECORD. The row, the keys and the stopped and playing states are host tests (`page.hostc.test.ts`).
+   * Waits are on those two states and on the LED frame changing after RECORD. The row, the keys and the stopped and playing states are host tests (`page.integration.test.ts`).
    */
   test('PAGE under the knob page moves the pattern page of the trig keys and the drawn row follows it', async () => {
     const rt = await h.load('knob-page-steps', { modules: [MANTRA], selection: [moduleStorePath(h.device, MANTRA)] });
@@ -173,7 +174,7 @@ cardRigs('key capture: a key held under a module page is released to the stock v
 
     // the project's settings value record: project pointer, settings at +0x30, the record at settings + 0x10, the page word at record + 0x18
     const pageOf = async () => guestWord(rt.session, (await guestWord(rt.session, (await guestWord(rt.session, decl('cf.project.value.project_ptr'))) + SETTINGS + RECORD)) + PAGE_WORD);
-    // the boxes of the knob page's row of steps (layout of page_view.c): the top-left pixel of each of the 16 is lit when the step is drawn
+    // the boxes of the knob page's row of steps (layout of mantra_steps.c): the top-left pixel of each of the 16 is lit when the step is drawn
     const boxes = async () => {
       const got = await rt.session.client.framebufferGet({ data: true });
       const frame = new Uint8Array(Buffer.from(got.data_b64!, 'base64'));
@@ -200,7 +201,7 @@ cardRigs('key capture: a key held under a module page is released to the stock v
   });
   /**
    * What only the firmware shows of the ON cell: the page's input callback runs as the UI module, so the page only writes the setting and the module's own tick claims the track (a claim made in the callback is refused by the sequencer service with
-   * DK_E_CONTEXT and logged as "mantra claim refused"). Open the page, turn knob A (ON) one detent right, wait on the track being driven (the Workbench's GetState lists it) and read the debug log: no claim was refused. The log is read through the debug module,
+   * DK_E_CONTEXT and logged as "mantra claim refused"). Open the page, turn knob A (ON) right, wait on the track being driven (the Workbench's GetState lists it) and read the debug log: no claim was refused. The log is read through the debug module,
    * since a warning is not kept in the runtime's small ring.
    */
   test('knob A switches the track on: the track is driven and no claim is refused', async () => {
@@ -223,7 +224,7 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     await rt.ui.tap('PAGE', { until: { stack: (now) => now.length === held.length + 1 && now[0]!.view !== held[0], what: 'the mantra page to open on TRK + PAGE' } });
     await rt.ui.hold('TRK', false, { stack: (now) => now.length === before.length + 1, what: 'the TRK view to leave under the page' });
     expect(await driven(), 'no track is driven before the turn').toEqual([]);
-    await rt.ui.turn('ENC A', 1, { until: { state: driven, done: (now) => now.length === 1, what: 'the track to be driven after a turn of knob A' } });
+    await scheduledTurns(rt.session, rt.clock).turnUntil('ENC A', driven, (now) => now.length === 1);
     const log = await h.usb(rt, (dk) => dk.readLog());
     const text = (words: number[]) => String.fromCharCode(...words.flatMap((w) => [w >>> 24, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff]).filter((b) => b > 0));
     expect(log.filter((e) => text(e.args.slice(0, 4)).startsWith('mantra claim')), 'the tick claimed the track: nothing was refused').toEqual([]);

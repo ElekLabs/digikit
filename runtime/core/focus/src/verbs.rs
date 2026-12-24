@@ -215,5 +215,10 @@ pub unsafe fn cells_page<H: Host>(
     cells_component(host, focus, component).map_or(0, |page| page.page(count as usize) as u32)
 }
 
+/// `dk_focus_cells_pages`: the pages `count` cells make (at least 1), the one rule of the page dots and the page.
+pub fn cells_pages(count: u32) -> u32 {
+    CellPage::pages(count as usize) as u32
+}
+
 #[cfg(test)]
 mod tests;

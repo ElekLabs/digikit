@@ -3,7 +3,7 @@
    so a module that calls one carries the runtime version that serves it (`since` of its import: an older runtime refuses the module at load). This header holds the state, the types and the docs.
    Hand-written; no allocation. Flashed code never includes it.
 
-   Built now: the parameter page component (`dk_focus_add_cells`, the first user: tests/fixtures/modules/focus-page; mantra's knob page adopts it later) and the list component (`dk_focus_add_list`; its draw is
+   Built now: the parameter page component (`dk_focus_add_cells`, the first user: mantra's knob page, and tests/fixtures/modules/focus-page) and the list component (`dk_focus_add_list`; its draw is
    `dk_focus_list_draw` below). The other components of the dkcontrols crate (dialog, text field, track toggle) join the same state and `dk_focus_route` with their own `dk_focus_add_*` import and their own kind
    and action codes, appended to the ones below. The side panel and the scroll view are used by the chooser view of the system package (<dk/ui/controls/chooser_view.h>) inside the package: they have no
    import of their own until a second module needs one.
@@ -69,16 +69,12 @@ typedef enum dk_component_kind {
     DK_COMPONENT_SCROLL = 4, /**< a read-only page that is taller than the screen (INFO text) */
 } dk_component_kind;
 
-/** The feel of a cell's encoder, beside the stock `DK_ROW_*` roles (<dk/page/gen/page_consts.h>): three digikit defaults that have no stock role yet (design-system.md section 16, item 3).
-    The units of a cell follow its feel (one rule, so the two cannot be mixed): a `DK_ROW_*` role keeps `min`, `max` and `value` in module words (the knob unit times 256, as the stock rows do); a `DK_FEEL_*` keeps them
-    in plain integers. The three digikit feels have no dead zone at rest: the first detent of a resting knob steps. A stock role takes its curve from the device's feel table, the one the machine rows use. */
+/** The feel of a cell's encoder, beside the stock `DK_ROW_*` roles (<dk/page/gen/page_consts.h>): the stock stepped feel over a plain integer, for an on/off cell, a choice or a small number.
+    The units of a cell follow its feel (one rule, so the two cannot be mixed): a `DK_ROW_*` role keeps `min`, `max` and `value` in module words (the knob unit times 256, as the stock rows do); `DK_FEEL_STEPPED` keeps them
+    in plain integers. Every feel is stock: a role takes its curve from the device's feel table, the one the machine rows use, and the stepped feel is that table's on/off row (class D of finding 201):
+    6 counts a step, 4 units for 6 counts while pushed, and the stock slow start (a resting knob swallows its first counts, and a step locks the knob for up to 16 counts). */
 enum {
-    DK_FEEL_DETENT =
-        0x100, /**< a small number: one step per detent, four pushed (`TurnCurve::detent`) */
-    DK_FEEL_CHOICE =
-        0x101, /**< a choice: one step per three detents, pushed or not (`TurnCurve::choice(3)`) */
-    DK_FEEL_SWITCH =
-        0x102, /**< a two-state switch: one detent right is on, one left is off (`TurnCurve::switch()`) */
+    DK_FEEL_STEPPED = 0x103, /**< the stock stepped feel in plain integers. Since runtime 0.20.8 */
 };
 
 /** One cell of a parameter page as the module shows it now. The module owns `value`; the behaviour only proposes a new one. */
@@ -88,10 +84,10 @@ typedef struct dk_cell {
     int32_t min; /**< the lowest value of a number */
     int32_t max; /**< the highest value of a number, or the last choice */
     int32_t
-        value; /**< the value now, a whole int32 in the units of the feel (see `DK_FEEL_DETENT`) */
+        value; /**< the value now, a whole int32 in the units of the feel (see `DK_FEEL_STEPPED`) */
     uint32_t
-        feel; /**< a `DK_ROW_*` role or a `DK_FEEL_*`; any other value is refused. Read on every event, so the range may pick the feel of the moment (a density of 16 or 128: `DK_FEEL_DETENT` or
-                   a role): that choice is the module's, made in `cell`, not state of the component. A cell whose range (`max - min`, above 0) is smaller than one step of its feel's unit (a `DK_ROW_*` role steps 256, so
+        feel; /**< a `DK_ROW_*` role or `DK_FEEL_STEPPED`; any other value is refused. Read on every event, so the range may pick the feel of the moment (a density of 16 or 128: `DK_FEEL_STEPPED` or
+                   `DK_ROW_ENCODER`): that choice is the module's, made in `cell`, not state of the component. A cell whose range (`max - min`, above 0) is smaller than one step of its feel's unit (a `DK_ROW_*` role steps 256, so
                    0 to 15 would jump to the end on the first detent) is refused in `dk_focus_add_cells` for the cells there are then, and in `dk_focus_route` for a range that changed since (nothing changes) */
 } dk_cell;
 
@@ -212,6 +208,9 @@ int32_t dk_focus_peeked_cell(dk_focus *focus, dk_component component, uint32_t c
 
 /** The page of cells a cells component shows (0 for the first), for the `count` cells there are now (pulled back when the cells shrank, even with no event since). Call it in `draw`. */
 uint32_t dk_focus_cells_page(dk_focus *focus, dk_component component, uint32_t count);
+
+/** The pages `count` cells make, at least 1: what `dk_page_dots_draw` takes beside `dk_focus_cells_page`. */
+uint32_t dk_focus_cells_pages(uint32_t count);
 
 /**
  * Draws the list that a focus serves (`dk_focus_add_list`) in `c`. The cursor is the focus's: the draw reads it, so the module sets no `cursor`. The draw tells the focus how many rows the box holds, and

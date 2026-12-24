@@ -132,7 +132,7 @@ static void frame(const dk_canvas *c, const dk_story_script *script, uint32_t n)
 }
 ```
 
-Declare one `dk_story` per frame (`"cells-peek-scenario-2-turn"`, a caption that names the key), export the file's list as `dk_stories_scenarios_<file>` (nothing else registers it), then `mise run stories:update`. Unity build: file statics and enumerators are prefixed with the file's name. The cell feels of a script are `DK_FEEL_DETENT`, `DK_FEEL_CHOICE` and `DK_FEEL_SWITCH`, resolved by `dkcontrols::curve_of_feel` (the one map; the demo scenarios use the detent feel, one step a count, not the stock role feel of the device, so their values follow the counts); a stock role needs the device's feel tables and panics the runner. The player handles the browser, a page of cells and a side panel; a component with no behaviour in `dkcontrols` has none to script.
+Declare one `dk_story` per frame (`"cells-peek-scenario-2-turn"`, a caption that names the key), export the file's list as `dk_stories_scenarios_<file>` (nothing else registers it), then `mise run stories:update`. Unity build: file statics and enumerators are prefixed with the file's name. The cell feel of a script is `DK_FEEL_STEPPED` or a `DK_ROW_*` role, resolved by `dkcontrols::curve_of_feel` (the one map). Both are stock feels: a resting knob swallows its first event, so a script turns a knob once to wake it (8 counts) and then 6 counts for each stepped step. The player handles the browser, a page of cells and a side panel; a component with no behaviour in `dkcontrols` has none to script.
 
 ## On the device
 
