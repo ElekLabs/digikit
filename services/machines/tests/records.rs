@@ -878,3 +878,64 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
         Some(0x1005 + 256)
     );
 }
+
+/// Every knob a module declares is offered by the stock LFO destination list (finding 237): the list keeps a row whose word +0x24 covers the LFO's mask, and the stock
+/// default-glyph row (DT2) and on/off row (DN2) hold 0 there. The word the row takes is the device's fader row's, whatever template the knob copies.
+#[test]
+fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // (device, row size, the destination word of the stock rows the six knob kinds copy: encoder, fader, pan, onoff, tune, play)
+    let devices: [(u32, u32, [u32; 6], u32); 3] = [
+        (
+            dkrt_abi::profiles::DT2.id,
+            0x3c,
+            [0, 0x1e00, 0x1e00, 0x1e00, 0x1e00, 0x1e00],
+            0x1e00,
+        ),
+        (
+            dkrt_abi::profiles::DN2.id,
+            0x3c,
+            [0x1e00, 0x1e00, 0x1e00, 0, 0x1e00, 0x1e00],
+            0x1e00,
+        ),
+        (dkrt_abi::profiles::ST.id, 0x34, [0xe00; 6], 0xe00),
+    ];
+    for (device, size, stock, want) in devices {
+        let mut t = table();
+        t[w::PF_SIZE] = size;
+        t[w::SPEC + 9] = 0x24;
+        // the stock template rows (codes 20 .. 25), then one knob of each kind in order
+        for i in 0..6 {
+            t[w::P_TPL + i] = 20 + i as u32;
+        }
+        let mut core = FakeCore::new();
+        core.set_rows_info(t);
+        core.place_param_blocks(dkrt_svc_rows::image_tables);
+        core.device = device;
+        for (i, word) in stock.iter().enumerate() {
+            unsafe { core.wr(P_TABLE + (20 + i as u32) * size + 0x24, *word) };
+        }
+        let mut owner = Box::new(Machines::new());
+        core.place(&mut *owner);
+        let kinds = [0usize, 1, 2, 3, 4, 5];
+        let records: Vec<(u32, Vec<u8>)> = kinds
+            .iter()
+            .enumerate()
+            .map(|(k, kind)| {
+                let (id, mut body) = param(k as u32, SLOT_BASE + k as u32, 0, 127 * 256, 0, "K");
+                put(&mut body, 4, 20 + *kind as u32);
+                (id, body)
+            })
+            .collect();
+        assert_eq!(attach(&mut owner, &core, &section(&records)), OK);
+        for k in 0..kinds.len() as u32 {
+            let at = P_TABLE + (P_DYN0 + k) * size + 0x24;
+            assert_eq!(
+                unsafe { core.rd(at) },
+                want,
+                "device {device}, knob kind {}",
+                kinds[k as usize]
+            );
+        }
+    }
+}
