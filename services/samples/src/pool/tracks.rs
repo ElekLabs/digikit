@@ -1,6 +1,6 @@
 //! Per-module stereo sample pool of 16 entries (docs/design/sample-api-1.5.md). The state machine is
 //! `dkrt_sdk::sample_tracks` (device-neutral, host-tested); this file binds it to the runtime:
-//! the requests of the pool calls (`dk_sample_pool_add`, `_set`, `_clear`: answered from the pool table, `table.rs`), the backing adapter's calls (`pool.rs`, plug-in point `dkrt_pool.h`, version 1)
+//! the requests of the pool calls (`dk_sample_pool_add`, `_set`, `_clear`: answered from the pool table, `table.rs`), the backing adapter's calls (`adapter.rs`, plug-in point `dkrt_pool.h`, version 1)
 //! and the events adapters call (`dkrt_pool_done`, `dkrt_pool_lost`).
 //! No firmware address and no `cf.*` anchor is used here. Without the backing adapter every
 //! `sample_pool_add` returns E_CONTRACT.

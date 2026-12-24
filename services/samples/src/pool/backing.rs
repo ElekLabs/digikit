@@ -1,5 +1,5 @@
 //! `Backing`: what holds the PCM of the module pools, chosen once at `start`.
-//! - `Card`: the standard backing, the SHARC service's: the tracks (`tracks.rs`) over the sample-pool adapter (`pool.rs`), which `Samples` owns beside it.
+//! - `Card`: the standard backing, the SHARC service's: the tracks (`tracks.rs`) over the sample-pool adapter (`adapter.rs`), which `Samples` owns beside it.
 //! - `Store`: a platform host's SampleStore (`store_pool.rs`), which keeps the PCM itself.
 //!
 //! `Samples` calls one method for each moment the backings differ in, and holds no test of which backing it has.

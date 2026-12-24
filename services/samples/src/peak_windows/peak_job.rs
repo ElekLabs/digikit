@@ -1,3 +1,14 @@
+//! `PeakJob`: the one job in flight, which folds a window step by step off the UI task.
+//!
+//! The job's data is not in the owner. The worker task reads the request and writes the result and the cursor while the UI task may be inside the owner, so the data of a job is a
+//! [`PeakJob`], one cell in [`PeakJobs`] (a static of the service file), and one phase word hands it between the tasks:
+//!
+//! ```text
+//! Idle --start (UI)--> Posted --first step (worker)--> Running --end of the job (UI)--> Done --start (UI)--> Posted ...
+//! ```
+//!
+//! The UI task touches a cell only in `Idle` and `Done`, the worker task only in `Posted` and `Running`; each phase is one aligned word store through a [`Handoff`] (a volatile `u32` with a release fence before the store and an acquire fence after a read). A new key while a
+//! job runs goes to `next`; the old job is cancelled and, when its end arrives as a `PeakDone` event (`Samples::peak_done`), the job for `next` starts. So there are never two jobs.
 use crate::pool::store_pool::{Cut, BINS};
 use crate::pool::window_source::WindowSource;
 use core::cell::UnsafeCell;

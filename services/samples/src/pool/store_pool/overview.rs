@@ -1,6 +1,6 @@
-//! The bounded min/max overview of the frames of the one SampleStore entry on screen: one overview for all clients, named by (client, entry, token) like a peak window (`peakwin.rs`: only
+//! The bounded min/max overview of the frames of the one SampleStore entry on screen: one overview for all clients, named by (client, entry, token) like a peak window (`peak_windows/`: only
 //! one page is on screen, so one request, one job and one result). `dk_sample_pool_peaks` for another entry finds the overview of a different one, notes the entry as the one asked for
-//! and answers "not ready" (`E_CHANGED`); the same call starts the job that counts it from the card file (`peakwin.rs`) and the view asks again. A load feeds the overview on the way
+//! and answers "not ready" (`E_CHANGED`); the same call starts the job that counts it from the card file (`peak_windows/`) and the view asks again. A load feeds the overview on the way
 //! only when its entry is the one last asked for, or none was: loading other entries in the background never throws away the overview being shown. Both channels of a stereo frame count,
 //! as on the SHARC backing; the extrema include zero.
 //!

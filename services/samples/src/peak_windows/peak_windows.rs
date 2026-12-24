@@ -11,15 +11,7 @@
 //!   Failed  the job of a window ended with an error; it is returned until the key changes (no retry), except `E_BUSY` (the store stayed busy for `BUSY_STEPS_MAX` steps): the next ask starts a new job
 //! A newer window request (of any client) cancels the running window. An overview is bounded and never cancelled by a request: the newer request waits in `next` and starts when it ends.
 //!
-//! The job's data is not in the owner. The worker task reads the request and writes the result and the cursor while the UI task may be inside the owner, so the data of a job is a
-//! [`PeakJob`], one cell in [`PeakJobs`] (a static of the service file), and one phase word hands it between the tasks:
-//!
-//! ```text
-//! Idle --start (UI)--> Posted --first step (worker)--> Running --end of the job (UI)--> Done --start (UI)--> Posted ...
-//! ```
-//!
-//! The UI task touches a cell only in `Idle` and `Done`, the worker task only in `Posted` and `Running`; each phase is one aligned word store through a [`Handoff`] (a volatile `u32` with a release fence before the store and an acquire fence after a read). A new key while a
-//! job runs goes to `next`; the old job is cancelled and, when its end arrives as a `PeakDone` event (`Samples::peak_done`), the job for `next` starts. So there are never two jobs.
+//! The job and its data cell are in `peak_job.rs`.
 use super::peak_job::{step, Key, PeakJob, PeakJobs, Req, DONE, IDLE, KEY0, POSTED, REQ0};
 use crate::pool::store_pool::{Counted, BINS};
 use crate::pool::window_source::WindowSource;

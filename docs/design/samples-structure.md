@@ -1,6 +1,6 @@
 # The `samples` service by concept (plan step 3h, second half)
 
-Status: agreed with Em, 2026-12-25. In work. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
+Status: agreed with Em, 2026-12-25. In work: steps 1 and 2 of section 6 are built. Rules: [architecture rules](architecture-rules.md), [service standard](service-standard.md).
 
 ## 1. What this step leaves alone
 
@@ -21,7 +21,8 @@ services/samples/src/
   samples.rs           the owner: checks the caller, asks a part; samples/reentry.rs: what it does with an event
   peak_windows/        the waveform a page asks for: peak_windows, peak_job, window_ask
   pool/                which samples are loaded and where they are read: table, the two backings (tracks, store_pool/),
-                       backing, adapter (pool.rs), entry, pool_size, window_source, window_target
+                       backing, adapter (pool.rs before), entry, window_source, window_target
+  pool_size.rs         client slots and entries of each backing: the pool and writes.rs read it
   dsp/                 the DSP section of a module: check, claim, admit
   writes.rs            the queue of table writes over the DSP link
   extrema.rs           the arithmetic of a peak: pure
@@ -53,10 +54,10 @@ services/samples/dks/src/
 
 **Boundaries, one direction only:** `samples` -> `peak_windows` -> `pool` -> `writes`, `extrema`, `files`; `dsp` -> `pool`. Read from today's imports, five places break this and are cut:
 
-1. The shared constants go to `pool/pool_size.rs` (two loops).
+1. The shared constants go to `pool_size.rs` (two loops). It stays at the top, like `extrema.rs`: `writes.rs` reads it too, so in `pool/` the folders `writes` and `pool` would import each other.
 2. `Tracks` is one of the two backings of the pool, not a table of the DSP: it lies in `pool/`.
 3. `Fold` is used by the store and by the windows: `extrema.rs` stays at the top.
-4. `Backing::peaks` gets the whole `PeakWindows` to ask for an overview. It answers "ask for this target" instead, and `Samples` asks. `Target` and `WindowSource` say where samples are read, so they lie in `pool/`.
+4. `Backing` got the whole `PeakWindows` to stop a window (`detach`, `release`). `detach` answers with the client it freed and `release` calls back for each, and `Samples` stops the window. `Target`, `WindowSource` and `Counted` (the overview a job counted) say where samples are read or kept, so they lie in `pool/`.
 5. `PeakJob::end` builds a `PoolEvent` itself; the end routine in the service file posts it.
 
 ```rust

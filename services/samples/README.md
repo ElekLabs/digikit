@@ -7,13 +7,20 @@ concepts beside it. It differs from it in having no record kind (so no `Records`
 
 ```text
 src/samples.rs   the owner `Samples`: private state, the module API that needs the object as methods (`open`, `peaks`, `peaks_window`), `Provider` (start_in), `DspPart` and `Ticker` in one block each
-src/table.rs     `PoolTable` in the cell `POOL_TABLE` (outside the owner): what the pool calls read and write at once, and the bodies of those calls
-src/tracks.rs    `Tracks`: the clients' slots and their state machine (`dkrt_sdk::sample_tracks`), bound to the adapter and to the table writes (`Device` is its environment)
+src/peak_windows/  the waveform a page asks for: `peak_windows.rs` (`PeakWindows`: one window for all clients, state in the owner), `peak_job.rs` (`PeakJob` in `PeakJobs`: the one job's data, outside the owner),
+                 `window_ask.rs` (`WindowAsk`: what a call asks for)
+src/pool/        which samples are loaded and where they are read:
+  table.rs       `PoolTable` in the cell `POOL_TABLE` (outside the owner): what the pool calls read and write at once, and the bodies of those calls
+  tracks.rs      `Tracks`: the clients' slots and their state machine (`dkrt_sdk::sample_tracks`), bound to the adapter and to the table writes (`Device` is its environment)
+  adapter.rs     `Pool`: the adapter's calls, found through its table `sample_pool_info` (`Pool::from_info`) or given by a host test
+  backing.rs     `Backing`: what holds the PCM, chosen once at `start` (the standard backing or a SampleStore); `Samples` has no test of which
+  store_pool.rs  `StorePool`: the module pools on a platform host's SampleStore, per (owner, index); `store_pool/load.rs` is one load (clear, reserve, write chunks, publish)
+  entry.rs       `Entry`: the entry a call names
+  window_source.rs, window_target.rs  what reads the frames of a window, and what a call resolves to
+src/pool_size.rs how many client slots and entries each backing has
 src/writes.rs    `Writes`: the queued table writes over the DSP link (close, publish), one in flight at a time, and when a client's table may be written
-src/pool.rs      `Pool`: the adapter's calls, found through its table `sample_pool_info` (`Pool::from_info`) or given by a host test
-src/backing.rs   `Backing`: what holds the PCM, chosen once at `start` (the standard backing or a SampleStore); `Samples` has no test of which
-src/store_pool.rs `StorePool`: the module pools on a platform host's SampleStore, per (owner, index); `store_pool/load.rs` is one load (clear, reserve, write chunks, publish)
-src/peakwin.rs   `PeakWindows`: one window per client (state, in the owner); `PeakJobs`: the jobs' data, one cell per client, outside the owner
+src/events.rs    `PoolEvent`; what the owner does with one is in `samples/reentry.rs`
+src/extrema.rs   the arithmetic of a peak
 src/files.rs     the sample root of the device and the identity of a file (`probe`)
 src/dsp/mod.rs   check, admit and claim of the track-table record of a DSP section
 src/lib.rs       docs, `mod` and `pub use` only

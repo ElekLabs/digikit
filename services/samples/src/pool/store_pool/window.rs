@@ -1,4 +1,4 @@
-//! One step of a peak window read from the card file of an entry (the worker task of `peakwin.rs`; `dkpool_window_step` is the same step for the SHARC backing). The step makes
+//! One step of a peak window read from the card file of an entry (the worker task of `peak_windows/peak_job.rs`; `dkpool_window_step` is the same step for the SHARC backing). The step makes
 //! no store call and touches no state of the owner: it leases the file by its path, reads the PCM of the window from the cursor on, folds it into the columns (`extrema.rs`) and
 //! lets the lease go.
 //!

@@ -1,4 +1,4 @@
-//! `WindowSource`: what reads the frames of a peak window and folds them into columns, one step at a time, in the worker task. `peakwin.rs` owns the rest of a window (the request,
+//! `WindowSource`: what reads the frames of a peak window and folds them into columns, one step at a time, in the worker task. `peak_windows/` owns the rest of a window (the request,
 //! the job, supersede, cancel and the result); a backing supplies only this step. Every backing has one: the adapter's `dkpool_window_step` (the SHARC backing, which keeps the PCM in
 //! the DSP's memory and reads the card file by its own record) or the card file read through the store reader (the SampleStore backing, which keeps the PCM in the peer's memory).
 //! Both fold with the rule of `extrema.rs`, so the same file gives the same columns on every device.

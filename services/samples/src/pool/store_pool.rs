@@ -4,7 +4,7 @@
 //! A module is a client (the slots of the pool table, `table.rs`) named to the store by its owner: the consumer id the runtime numbers it by, the one the machines adapter gave the
 //! voice host when it installed the module's voice. Entry `k` of client `c` is entry `k` of the pool the host keeps for that owner. The requests the module's calls leave in the
 //! table are served one at a time, because the host has one command in flight: a load (`load.rs`) is `clear`, `reserve`, `write` chunks in order and `publish`, one store call for each
-//! tick; a clear is `clear`. A host that does not know the owner yet (`E_NOT_FOUND` to the first call of a load) is "not yet": see `load.rs`. One overview (peaks) is kept for all clients, the entry last asked for; a load feeds it only for that entry, and another entry's is counted from its card file by a worker job when a view asks (`overview.rs`, `peakwin.rs`). A replaced entry is cleared first and reserved again, so it gets a new token, and a released module has all its entries cleared before its slot is free.
+//! tick; a clear is `clear`. A host that does not know the owner yet (`E_NOT_FOUND` to the first call of a load) is "not yet": see `load.rs`. One overview (peaks) is kept for all clients, the entry last asked for; a load feeds it only for that entry, and another entry's is counted from its card file by a worker job when a view asks (`overview.rs`, `peak_windows/`). A replaced entry is cleared first and reserved again, so it gets a new token, and a released module has all its entries cleared before its slot is free.
 
 mod load;
 mod overview;
