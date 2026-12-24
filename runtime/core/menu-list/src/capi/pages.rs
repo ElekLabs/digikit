@@ -1,11 +1,10 @@
 //! The C boundary of the menu's pages (`runtime/apps/digikit-menu/src/dkm_pages.h` declares it): the rows of ABOUT, HEALTH, MEMORY and the root, and the [`Page`] behind their views.
 
 use super::RawEvent;
-use crate::about::{self, AboutFacts, AboutPage, Unlisted};
-use crate::gauge::GaugeRow;
+use crate::about::{self, AboutFacts};
 use crate::page::{Page, PageAnswer, PageKind};
 use crate::root::{self, ROWS as ROOT_ROWS};
-use crate::{health, memory, RowText};
+use crate::{health, memory, Row, RowText};
 use dkcontrols::ChordSink;
 use dkrt_sdk::{DkrtDiag, DkrtHealth, DkrtPool};
 
@@ -27,8 +26,10 @@ pub struct CAbout {
     /// Why safe mode is on, null when it is not.
     pub safe: *const u8,
     pub diag: *const DkrtDiag,
-    pub unlisted: *const Unlisted,
-    pub unlisted_count: u32,
+    /// The boot's `k`th module with no file, its name and result into the buffers; 0 past the last.
+    pub unlisted:
+        unsafe extern "C" fn(ctx: *const u8, k: u32, name: *mut u8, result: *mut u8) -> u32,
+    pub ctx: *const u8,
     pub runtime: u32,
     pub boot_loaded: u32,
     pub boot_count: u32,
@@ -49,18 +50,26 @@ unsafe fn text<'a>(p: *const u8) -> &'a str {
     core::str::from_utf8(core::slice::from_raw_parts(p, n)).unwrap_or("")
 }
 
-/// `dkm_about_rows`.
+/// `dkm_about_row`.
 ///
 /// # Safety
-/// `facts` and `out` are live; the texts are NUL ended; `unlisted` points at `unlisted_count` records.
-pub unsafe fn about_rows(facts: *const CAbout, out: *mut AboutPage) {
+/// `facts` and `out` are live; its texts are NUL ended and `unlisted` writes into buffers of the header's sizes.
+pub unsafe fn about_row(facts: *const CAbout, i: u32, out: *mut Row) -> u32 {
     let f = &*facts;
-    let unlisted = if f.unlisted.is_null() {
-        &[]
-    } else {
-        core::slice::from_raw_parts(f.unlisted, f.unlisted_count as usize)
+    let unlisted = |k: usize,
+                    name: &mut RowText<{ about::NAME_BYTES }>,
+                    result: &mut RowText<{ about::RESULT_BYTES }>| {
+        // SAFETY: the menu's function takes the ctx it came with; a `RowText` is its bytes
+        unsafe {
+            (f.unlisted)(
+                f.ctx,
+                k as u32,
+                core::ptr::from_mut(name).cast(),
+                core::ptr::from_mut(result).cast(),
+            ) != 0
+        }
     };
-    about::rows(
+    about::row(
         &AboutFacts {
             version: text(f.version),
             runtime: f.runtime,
@@ -71,44 +80,37 @@ pub unsafe fn about_rows(facts: *const CAbout, out: *mut AboutPage) {
             safe: text(f.safe),
             selection_error: f.selection_error != 0,
             diag: &*f.diag,
-            unlisted,
+            unlisted: &unlisted,
         },
+        i as usize,
         &mut *out,
-    );
+    ) as u32
 }
 
-/// `dkm_about_line`: line `i` of the page into `out`; 0 past the last.
+/// `dkm_health_row`.
 ///
 /// # Safety
-/// `page` is live; `out` holds a problem's bytes.
-pub unsafe fn about_line(page: *const AboutPage, i: u32, out: *mut u8) -> u32 {
-    let out = &mut *out.cast::<RowText<{ about::PROBLEM_BYTES }>>();
-    u32::from((*page).line(i as usize, out))
+/// `h` and `out` are live.
+pub unsafe fn health_row(h: *const DkrtHealth, i: u32, out: *mut Row) -> u32 {
+    health::row(&*h, i as usize, &mut *out) as u32
 }
 
-/// `dkm_health_rows`.
+/// `dkm_memory_row`.
 ///
 /// # Safety
-/// `h` is live; `out` holds `cap` rows.
-pub unsafe fn health_rows(h: *const DkrtHealth, out: *mut GaugeRow, cap: u32) -> u32 {
-    health::rows(&*h, core::slice::from_raw_parts_mut(out, cap as usize)) as u32
-}
-
-/// `dkm_memory_rows`.
-///
-/// # Safety
-/// `pools` holds `count` pools and `out` `cap` rows.
-pub unsafe fn memory_rows(
+/// `pools` holds `count` pools and `out` is live.
+pub unsafe fn memory_row(
     pools: *const DkrtPool,
     count: u32,
     arena_free: u32,
-    out: *mut GaugeRow,
-    cap: u32,
+    i: u32,
+    out: *mut Row,
 ) -> u32 {
-    memory::rows(
+    memory::row(
         core::slice::from_raw_parts(pools, count as usize),
         arena_free,
-        core::slice::from_raw_parts_mut(out, cap as usize),
+        i as usize,
+        &mut *out,
     ) as u32
 }
 

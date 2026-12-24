@@ -10,10 +10,11 @@ uint32_t root_screen_draw(const dk_canvas *c, const root_screen *s)
                       c, DK_SETTINGS_PANE_W, 0,
                       (int32_t)c->width - DK_SETTINGS_PANE_W - DK_LIST_SETTINGS_BAR_W, 0),
                   row[8];
-    uint32_t fit = dk_layout_list_visible(&bar.canvas, settings.pitch), shown;
+    uint32_t fit = dk_layout_list_visible(&bar.canvas, settings.pitch), shown, first;
     if (fit > 8)
         fit = 8;
     shown = s->count < fit ? s->count : fit;
+    first = s->cursor >= shown ? s->cursor - shown + 1 : 0; /* the window follows the cursor */
     if (s->logo) {
         const int32_t room = (int32_t)c->height - DK_SETTINGS_PANE_RULE_Y - 1 - s->logo->h;
         style.icon = s->logo;
@@ -24,7 +25,8 @@ uint32_t root_screen_draw(const dk_canvas *c, const root_screen *s)
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     dk_layout_list_rows(&bar.canvas, settings.pitch, shown, row);
     for (uint32_t i = 0; i < shown; i++)
-        dk_selection_row_draw(&row[i].canvas, 0, s->rows[i], i == s->cursor, &settings);
+        dk_selection_row_draw(&row[i].canvas, 0, s->rows[first + i], first + i == s->cursor,
+                              &settings);
     dk_settings_pane_draw(&pane.canvas, "DIGIKIT", &style);
     return fit;
 }

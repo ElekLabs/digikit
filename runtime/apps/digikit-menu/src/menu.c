@@ -33,8 +33,6 @@ uint32_t NENT;
 /* 1 when the file's header says this runtime or device cannot load it. */
 uint8_t NOK[MAX_ENT];
 /* Diagnostic previews (first 23 bytes of each label) and row counts. */
-uint8_t DK_ABOUT[24][24];
-uint32_t DK_ABOUT_N;
 uint8_t DK_LINES[12][24];
 /* The last dialog the menu opened: title, text and how many were opened. */
 uint8_t DK_POPUP[48];
@@ -623,11 +621,25 @@ static const char *safe_why(void)
     return t.b;
 }
 
-/* The modules of this boot whose file is not in the store: MODULES cannot show them, so ABOUT does. */
-static uint32_t unlisted_modules(dkm_unlisted *out)
+static void page_refused(const char *title)
 {
-    uint32_t count = 0;
+    say(title, "NOT ENOUGH MEMORY", 0);
+}
+
+/* What ABOUT shows is read from while it is open. */
+typedef struct about_facts {
+    dkm_about facts;
+    DkrtDiag diag;
+    uint32_t
+        unlisted[(DKRT_BOOT_ROWS + 31) /
+                 32]; /* the boot indices with no file in the store: MODULES cannot show them */
+} about_facts;
+
+static void unlisted_mark(uint32_t *mask)
+{
     uint32_t n = g_boot.count > DKRT_BOOT_ROWS ? DKRT_BOOT_ROWS : g_boot.count;
+    for (uint32_t w = 0; w < (DKRT_BOOT_ROWS + 31) / 32; w++)
+        mask[w] = 0;
     for (uint32_t k = 0; k < n; k++) {
         uint8_t nm[BOOT_NAME_LEN];
         if (dkrt_boot_name(k, nm) != DKRT_OK || !nm[0])
@@ -635,24 +647,40 @@ static uint32_t unlisted_modules(dkm_unlisted *out)
         uint32_t i = 0;
         while (i < NENT && !leaf_is(g_ent[i].path, nm))
             i++;
-        if (i < NENT)
+        if (i == NENT)
+            mask[k / 32] |= 1u << (k % 32);
+    }
+}
+
+static uint32_t unlisted_row(const void *ctx, uint32_t k, char *name, char *result)
+{
+    const about_facts *a = ctx;
+    for (uint32_t i = 0; i < DKRT_BOOT_ROWS; i++) {
+        if (!(a->unlisted[i / 32] & 1u << (i % 32)) || k--)
             continue;
+        uint8_t nm[BOOT_NAME_LEN];
+        if (dkrt_boot_name(i, nm) != DKRT_OK)
+            return 0;
         txt t;
         t_init(&t);
         name_of(nm, path_len(nm, BOOT_NAME_LEN - 1), 17, 0, &t);
-        copy_text((uint8_t *)out[count].name, sizeof out[count].name, t.b);
+        copy_text((uint8_t *)name, DKM_UNLISTED_NAME, t.b);
         t_init(&t);
-        result_text(&t, g_boot.states[k], g_boot.results[k], g_boot.needs[k], g_boot.detail[k]);
-        copy_text((uint8_t *)out[count].result, sizeof out[count].result, t.b);
-        count++;
+        result_text(&t, g_boot.states[i], g_boot.results[i], g_boot.needs[i], g_boot.detail[i]);
+        copy_text((uint8_t *)result, DKM_UNLISTED_RESULT, t.b);
+        return 1;
     }
-    return count;
+    return 0;
 }
 
-static void about_fill(dkm_about_page *out)
+static uint32_t about_row(void *facts, uint32_t i, dkm_row *out)
 {
-    static dkm_unlisted unlisted[DKRT_BOOT_ROWS];
-    static DkrtDiag diag;
+    return dkm_about_row(&((about_facts *)facts)->facts, i, out);
+}
+
+static void open_about(void)
+{
+    static const pages_page page = {"ABOUT", 1, 0, about_row};
     static DkrtModule mod;
     /* the boot's modules are matched with the store's files: scan once when MODULES has not (a later scan of MODULES resets its ticks, so not again here) */
     if (STORE == 0)
@@ -660,81 +688,75 @@ static void about_fill(dkm_about_page *out)
     DkrtStatus st;
     dkrt_status(&st);
     read_boot();
-    dkrt_diag(&diag);
     uint32_t loaded = 0;
     for (uint32_t k = 0; dkrt_module(k, &mod) == DKRT_OK; k++)
         loaded += mod.state == DKRT_MOD_LOADED;
-    const dkm_about facts = {.version = "0.1.0",
-                             .safe = safe_why(),
-                             .diag = &diag,
-                             .unlisted = unlisted,
-                             .unlisted_count = unlisted_modules(unlisted),
-                             .runtime = st.runtime,
-                             .boot_loaded = g_boot.loaded,
-                             .boot_count = g_boot.count,
-                             .modules_loaded = loaded,
-                             .free = st.arena_free,
-                             .selection_error = dkrt_selection_count() < 0};
-    dkm_about_rows(&facts, out);
-    DK_ABOUT_N = 0;
-    char line[DKM_ABOUT_PROBLEM];
-    for (uint32_t i = 0; i < 24 && dkm_about_line(out, i, line); i++) {
-        keep(DK_ABOUT[i], line);
-        DK_ABOUT_N = i + 1;
+    about_facts *a = pages_page_open(g_ui, &page, (uint32_t)sizeof *a);
+    if (!a) {
+        page_refused("ABOUT");
+        return;
     }
+    dkrt_diag(&a->diag);
+    unlisted_mark(a->unlisted);
+    a->facts.version = "0.1.0";
+    a->facts.safe = safe_why();
+    a->facts.diag = &a->diag;
+    a->facts.unlisted = unlisted_row;
+    a->facts.ctx = a;
+    a->facts.runtime = st.runtime;
+    a->facts.boot_loaded = g_boot.loaded;
+    a->facts.boot_count = g_boot.count;
+    a->facts.modules_loaded = loaded;
+    a->facts.free = st.arena_free;
+    a->facts.selection_error = dkrt_selection_count() < 0;
 }
 
-/* A gauge row as one line of text, kept for the health proof. */
-static void gauge_line(uint8_t *dst, const dkm_gauge *g)
+static uint32_t health_row(void *facts, uint32_t i, dkm_row *out)
 {
-    txt t;
-    t_init(&t);
-    t_s(&t, g->label);
-    if (g->value[0]) {
-        t_c(&t, ' ');
-        t_s(&t, g->value);
-    }
-    keep(dst, t.b);
+    (void)facts;
+    return dkm_health_row(&DK_HEALTH, i, out);
 }
 
-static uint32_t health_fill(dkm_gauge *out, uint32_t cap)
+/* A new health sample, and its rows as lines of text kept for the health proof. */
+static void health_read(void)
 {
+    dkm_row r;
     dkrt_health(&DK_HEALTH);
-    const uint32_t n = dkm_health_rows(&DK_HEALTH, out, cap);
-    for (uint32_t r = 0; r < 12; r++) {
-        if (r < n)
-            gauge_line(DK_LINES[r], &out[r]);
-        else
-            keep(DK_LINES[r], "");
+    for (uint32_t i = 0; i < 12; i++) {
+        txt t;
+        t_init(&t);
+        if (i < dkm_health_row(&DK_HEALTH, i, &r)) {
+            t_s(&t, r.label);
+            if (r.value[0]) {
+                t_c(&t, ' ');
+                t_s(&t, r.value);
+            }
+        }
+        keep(DK_LINES[i], t.b);
     }
     DK_REDRAWS++;
-    return n;
 }
 
-static uint32_t memory_fill(dkm_gauge *out, uint32_t cap)
+/* The pools MEMORY shows, as they were at the open. */
+typedef struct memory_facts {
+    uint32_t count, arena_free;
+    DkrtPool pools[];
+} memory_facts;
+
+static uint32_t memory_row(void *facts, uint32_t i, dkm_row *out)
 {
-    static DkrtPool pools[DKRT_POOL_MAX];
-    DkrtStatus st;
-    dkrt_status(&st);
-    dkrt_heap_refresh(); /* a current heap sample for the RAM row (at most twice a second) */
-    uint32_t at = 0;
-    while (at < DKRT_POOL_MAX) {
-        const uint32_t n = dkrt_capacity(pools + at, at, DKRT_POOL_MAX - at);
-        if (n == 0)
-            break;
-        at += n;
-    }
-    return dkm_memory_rows(pools, at, st.arena_free, out, cap);
+    const memory_facts *m = facts;
+    return dkm_memory_row(m->pools, m->count, m->arena_free, i, out);
 }
 
 /* HEALTH refreshes when this many DSP blocks passed (half a second), or every 60 UI passes without the block clock. */
 #define H_BLOCKS 750
 
-/* The UI loop's per-pass call while HEALTH is open: refresh about twice a second without a key press, and stop when the page was closed. */
+/* The UI loop's per-pass call while HEALTH is open: a new sample about twice a second without a key press, which the next pass draws; stop when the page was closed. */
 void dk_poll(void)
 {
     DK_POLLS++;
-    if (!g_health_open || !pages_gauge_is_open()) {
+    if (!g_health_open || !pages_page_is_open()) {
         g_health_open = 0;
         dkrt_poll_remove((uintptr_t)dk_poll);
         return;
@@ -749,20 +771,17 @@ void dk_poll(void)
             return;
         g_calls = 0;
     }
-    pages_gauge_refresh();
-}
-
-static void page_refused(const char *title)
-{
-    say(title, "NOT ENOUGH MEMORY", 0);
+    health_read();
 }
 
 static void open_health(void)
 {
+    static const pages_page page = {"HEALTH", 0, 1, health_row};
+    health_read();
     g_health_open = 1;
     g_last = 0;
     g_calls = 0;
-    if (!pages_gauge_open(g_ui, "HEALTH", health_fill)) {
+    if (!pages_page_open(g_ui, &page, 0)) {
         g_health_open = 0;
         page_refused("HEALTH");
         return;
@@ -772,9 +791,26 @@ static void open_health(void)
 
 static void open_memory(void)
 {
+    static const pages_page page = {"MEMORY", 0, 1, memory_row};
+    DkrtPool some[POOL_PAGE];
+    uint32_t count = 0, n;
+    DkrtStatus st;
     g_health_open = 0;
-    if (!pages_gauge_open(g_ui, "MEMORY", memory_fill))
+    dkrt_heap_refresh(); /* a current heap sample for the RAM row (at most twice a second) */
+    while ((n = dkrt_capacity(some, count, POOL_PAGE)) != 0)
+        count += n;
+    memory_facts *m =
+        pages_page_open(g_ui, &page, (uint32_t)(sizeof *m + count * sizeof(DkrtPool)));
+    if (!m) {
         page_refused("MEMORY");
+        return;
+    }
+    uint32_t at = 0;
+    while (at < count && (n = dkrt_capacity(m->pools + at, at, count - at)) != 0)
+        at += n;
+    dkrt_status(&st);
+    m->count = at;
+    m->arena_free = st.arena_free;
 }
 
 /* ---- MODULES --------------------------------------------------------------------------------------------------------- */
@@ -1370,8 +1406,7 @@ static void root_picked(uint32_t action)
     if (action == DKM_ROOT_SAFE) {
         safe_notice();
     } else if (action == DKM_ROOT_ABOUT) {
-        if (!pages_about_open(g_ui, about_fill))
-            page_refused("ABOUT");
+        open_about();
     } else if (action == DKM_ROOT_HEALTH) {
         open_health();
     } else if (action == DKM_ROOT_MEMORY) {

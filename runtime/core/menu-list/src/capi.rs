@@ -645,37 +645,30 @@ macro_rules! export_c_api {
             (*b).is_empty_result() as u32
         }
         #[no_mangle]
-        pub unsafe extern "C" fn dkm_about_rows(
+        pub unsafe extern "C" fn dkm_about_row(
             facts: *const $crate::capi::pages::CAbout,
-            out: *mut $crate::AboutPage,
-        ) {
-            $crate::capi::pages::about_rows(facts, out)
-        }
-        #[no_mangle]
-        pub unsafe extern "C" fn dkm_about_line(
-            page: *const $crate::AboutPage,
             i: u32,
-            out: *mut u8,
+            out: *mut $crate::Row,
         ) -> u32 {
-            $crate::capi::pages::about_line(page, i, out)
+            $crate::capi::pages::about_row(facts, i, out)
         }
         #[no_mangle]
-        pub unsafe extern "C" fn dkm_health_rows(
+        pub unsafe extern "C" fn dkm_health_row(
             h: *const dkrt_sdk::DkrtHealth,
-            out: *mut $crate::GaugeRow,
-            cap: u32,
+            i: u32,
+            out: *mut $crate::Row,
         ) -> u32 {
-            $crate::capi::pages::health_rows(h, out, cap)
+            $crate::capi::pages::health_row(h, i, out)
         }
         #[no_mangle]
-        pub unsafe extern "C" fn dkm_memory_rows(
+        pub unsafe extern "C" fn dkm_memory_row(
             pools: *const dkrt_sdk::DkrtPool,
             count: u32,
             arena_free: u32,
-            out: *mut $crate::GaugeRow,
-            cap: u32,
+            i: u32,
+            out: *mut $crate::Row,
         ) -> u32 {
-            $crate::capi::pages::memory_rows(pools, count, arena_free, out, cap)
+            $crate::capi::pages::memory_row(pools, count, arena_free, i, out)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_root_rows(

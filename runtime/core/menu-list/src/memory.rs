@@ -2,7 +2,7 @@
 //! percent, a count as used/limit, each with a bar. A pool whose limit is a table of the runtime itself (limit kind INTERNAL) is bounded by memory, not by the table: two rows without a bar,
 //! the count and what is free of the arena.
 
-use crate::gauge::{GaugeRow, Gauges};
+use crate::row::{Picker, Row};
 use dkrt_sdk::proto::{
     CORE_POOLS, CORE_POOL_ARENA, CORE_POOL_DSP_AREA, CORE_POOL_DSP_COST, CORE_POOL_HEAP,
 };
@@ -10,10 +10,6 @@ use dkrt_sdk::DkrtPool;
 
 #[cfg(test)]
 mod tests;
-
-/// The most rows the page has: every pool, and the second row of an internal one.
-#[cfg(test)]
-const ROWS: usize = dkrt_sdk::POOL_MAX + 4;
 
 /// `DKRT_LIMIT_INTERNAL` of `dkrt.h` (a test compares them).
 pub(crate) const LIMIT_INTERNAL: u32 = 4;
@@ -41,34 +37,37 @@ fn label(pool: &DkrtPool) -> &[u8] {
     &pool.label[..end]
 }
 
-/// The page of `pools` into `out`, `arena_free` the bytes left of the module arena; returns the rows written.
-pub fn rows(pools: &[DkrtPool], arena_free: u32, out: &mut [GaugeRow]) -> usize {
-    let mut g = Gauges::new(out);
+/// Row `i` of the page of `pools` into `out`, `arena_free` the bytes left of the module arena; returns the rows the page has.
+pub fn row(pools: &[DkrtPool], arena_free: u32, i: usize, out: &mut Row) -> usize {
+    let mut g = Picker::new(i, out);
     for pool in pools.iter().filter(|p| p.label[0] != 0 && p.limit != 0) {
         if pool.limit_kind == LIMIT_INTERNAL {
-            g.row(label(pool), |t| {
-                t.number(pool.used);
-            });
-            g.row(b"FREE", |t| {
-                t.number(arena_free / 1024).put(" K");
-            });
+            if let Some(row) = g.row(label(pool)) {
+                row.value.out().number(pool.used);
+            }
+            if let Some(row) = g.row(b"FREE") {
+                row.value.out().number(arena_free / 1024).put(" K");
+            }
             continue;
         }
+        let Some(row) = g.row(label(pool)) else {
+            continue;
+        };
         let used = pool.used.min(pool.limit);
-        let row = g.row(label(pool), |t| {
-            if percent(pool) {
-                // `used * 100 / limit`, without leaving 32 bits for a large pool
-                let share = used
-                    .checked_mul(100)
-                    .map_or_else(|| used / (pool.limit / 100), |u| u / pool.limit);
-                t.number(share).put("%");
-            } else {
-                t.number(pool.used).put("/").number(pool.limit);
-            }
-        });
-        if let Some(row) = row {
-            (row.level, row.max) = (used, pool.limit);
+        if percent(pool) {
+            // `used * 100 / limit`, without leaving 32 bits for a large pool
+            let share = used
+                .checked_mul(100)
+                .map_or_else(|| used / (pool.limit / 100), |u| u / pool.limit);
+            row.value.out().number(share).put("%");
+        } else {
+            row.value
+                .out()
+                .number(pool.used)
+                .put("/")
+                .number(pool.limit);
         }
+        (row.level, row.max) = (used, pool.limit);
     }
     g.count()
 }

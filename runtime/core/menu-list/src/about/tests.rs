@@ -1,22 +1,30 @@
 use super::*;
 
 extern crate std;
-use std::{string::String, string::ToString, vec::Vec};
+use std::{format, string::String, string::ToString, vec::Vec};
 
 fn diag() -> DkrtDiag {
     // SAFETY: the struct is plain integers and bytes
     unsafe { core::mem::zeroed() }
 }
 
+/// Every row as `label value` (a problem is its text alone).
 fn lines(f: &AboutFacts) -> Vec<String> {
-    let mut page = AboutPage::EMPTY;
-    rows(f, &mut page);
-    let mut line = RowText::EMPTY;
-    let mut all = Vec::new();
-    while page.line(all.len(), &mut line) {
-        all.push(line.as_str().to_string());
-    }
-    all
+    let mut r = Row::BLANK;
+    let n = row(f, usize::MAX, &mut r);
+    (0..n)
+        .map(|i| {
+            row(f, i, &mut r);
+            match r.value() {
+                "" => r.label().to_string(),
+                v => format!("{} {v}", r.label()),
+            }
+        })
+        .collect()
+}
+
+fn none(_: usize, _: &mut RowText<NAME_BYTES>, _: &mut RowText<RESULT_BYTES>) -> bool {
+    false
 }
 
 fn facts(diag: &DkrtDiag) -> AboutFacts<'_> {
@@ -30,7 +38,7 @@ fn facts(diag: &DkrtDiag) -> AboutFacts<'_> {
         safe: "",
         selection_error: false,
         diag,
-        unlisted: &[],
+        unlisted: &none,
     }
 }
 
@@ -42,10 +50,10 @@ fn a_healthy_boot_has_the_six_rows() {
         [
             "DIGIKIT V",
             "RUNTIME 1.2.3",
-            "BOOT: 2 OF 3 OK",
+            "BOOT 2 OF 3 OK",
             "MODULES 2 LOADED",
             "FREE 412 KB",
-            "RAM KEPT: NO",
+            "RAM KEPT NO",
         ]
     );
 }
@@ -61,13 +69,11 @@ fn every_problem_comes_first_in_its_order() {
     for row in &mut d.fault_text {
         row[..2].copy_from_slice(b"IN");
     }
-    let mut gone = Unlisted {
-        name: RowText::EMPTY,
-        result: RowText::EMPTY,
+    let gone = |k: usize, name: &mut RowText<NAME_BYTES>, result: &mut RowText<RESULT_BYTES>| {
+        name.out().put("GONE");
+        result.out().put("- NEEDS X");
+        k == 0
     };
-    gone.name.put("GONE");
-    gone.result.put("- NEEDS X");
-    let gone = [gone];
     let mut f = facts(&d);
     (f.safe, f.selection_error, f.unlisted) = ("KEY HELD", true, &gone);
     assert_eq!(

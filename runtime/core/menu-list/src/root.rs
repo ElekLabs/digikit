@@ -38,6 +38,7 @@ pub fn rows(safe: &str, out: &mut [RowText<TEXT_BYTES>; ROWS]) -> usize {
     let from = first(safe);
     for (to, &(action, word)) in out.iter_mut().zip(ACTIONS.iter().skip(from)) {
         *to = RowText::EMPTY;
+        let mut to = to.out();
         to.put(word);
         if action == RootAction::Safe {
             to.put(safe);

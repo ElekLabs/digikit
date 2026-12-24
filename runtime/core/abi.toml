@@ -1194,14 +1194,14 @@ owner = "package"
 doc = "DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened."
 
 [[host_dir]]
-name = "MENU_ABOUT"
-owner = "package"
-doc = "DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes)."
+name = "REMOVED_11"
+owner = "removed"
+doc = "Removed (it was DK_ABOUT of the DIGIKIT menu, ABOUT's rows as text for the tests; the page is a view that reads its rows as it draws): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_ABOUT_N"
-owner = "package"
-doc = "DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT."
+name = "REMOVED_12"
+owner = "removed"
+doc = "Removed (it was DK_ABOUT_N of the DIGIKIT menu, ABOUT's rows as text for the tests; the page is a view that reads its rows as it draws): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "REMOVED_13"

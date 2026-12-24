@@ -11,10 +11,13 @@ extern crate std;
 use std::{format, string::String, vec::Vec};
 
 fn page(h: &DkrtHealth) -> Vec<String> {
-    let mut out = [GaugeRow::BLANK; ROWS];
-    let n = rows(h, &mut out);
-    out[..n]
-        .iter()
+    let mut r = Row::BLANK;
+    let n = row(h, usize::MAX, &mut r);
+    (0..n)
+        .map(|i| {
+            row(h, i, &mut r);
+            r
+        })
         .map(|r| match r.bar() {
             Some((level, max)) => format!("{}|{}|{level}/{max}", r.label(), r.value()),
             None => format!("{}|{}", r.label(), r.value()),

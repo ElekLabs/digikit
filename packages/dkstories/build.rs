@@ -157,8 +157,10 @@ fn main() {
     for f in [
         "browser_screen.c",
         "browser_screen.h",
-        "info_screen.c",
-        "info_screen.h",
+        "rows_screen.c",
+        "menu_view.c",
+        "menu_view.h",
+        "rows_screen.h",
         "browser_view.c",
         "browser_view.h",
         "dkm_apply.h",

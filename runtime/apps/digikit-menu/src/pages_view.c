@@ -7,14 +7,13 @@
 #include "pages_view.h"
 #include "dkm_browser.h" /* dkm_mem_alloc and dkm_mem_free */
 #include "root_screen.h"
-#include "about_screen.h"
-#include "gauge_screen.h"
+#include "rows_screen.h"
+#include "menu_view.h"
 
-/* What every page view has first. `slot` names the pointer to the view's state, cleared when the view is gone. */
+/* What every page view has first. */
 typedef struct page_base {
+    menu_view view;
     dkm_page *page;
-    dk_ui_view *handle;
-    struct page_base **slot;
 } page_base;
 
 typedef struct root_view {
@@ -25,34 +24,23 @@ typedef struct root_view {
     uint32_t count;
 } root_view;
 
-typedef struct about_view {
+typedef struct rows_view {
     page_base base;
-    dkm_about_page facts;
-    const char *problems[DKM_ABOUT_PROBLEMS];
-    const char *labels[DKM_ABOUT_ROWS];
-    const char *values[DKM_ABOUT_ROWS];
-} about_view;
+    pages_page what;
+    uint64_t facts[]; /* the caller's */
+} rows_view;
 
-typedef struct gauge_view {
-    page_base base;
-    const char *title;
-    uint32_t (*fill)(dkm_gauge *out, uint32_t cap);
-    uint32_t count;
-    dkm_gauge rows[PAGES_GAUGES];
-} gauge_view;
+static menu_view *g_root, *g_page;
 
-static page_base *g_root, *g_about_view, *g_gauge;
-
-static void page_released(void *arg)
+static void page_release(menu_view *v)
 {
-    page_base *p = arg;
-    *p->slot = 0;
+    page_base *p = (page_base *)v;
     dkm_page_close(p->page);
     dkm_mem_free((uint8_t *)p);
 }
 
 /* A new view state of `size` bytes with its page model, or NULL. */
-static page_base *page_new(uint32_t size, uint32_t kind, page_base **slot)
+static page_base *page_new(uint32_t size, uint32_t kind)
 {
     page_base *p = (page_base *)dkm_mem_alloc(size);
     if (!p)
@@ -62,24 +50,20 @@ static page_base *page_new(uint32_t size, uint32_t kind, page_base **slot)
         dkm_mem_free((uint8_t *)p);
         return 0;
     }
-    p->handle = 0;
-    p->slot = slot;
+    p->view.handle = 0;
+    p->view.release = page_release;
     return p;
 }
 
-static int page_show(dk_ui *ui, page_base *p, const char *id,
+static int page_show(dk_ui *ui, page_base *p, menu_view **slot, const char *id,
                      void (*draw)(void *, const dk_canvas *),
                      int32_t (*input)(void *, const dk_input_event *))
 {
-    dk_ui_view_desc desc = {sizeof desc, id, 0, draw, input, page_released, p, 0, 0};
-    p->handle = dk_ui_view_open(ui, &desc);
-    if (!p->handle) {
-        dkm_page_close(p->page);
-        dkm_mem_free((uint8_t *)p);
+    if (!menu_view_open(ui, &p->view, slot, id, draw, input)) {
+        page_release(&p->view);
         return 0;
     }
-    dkm_page_connect(p->page, p->handle);
-    *p->slot = p;
+    dkm_page_connect(p->page, p->view.handle);
     return 1;
 }
 
@@ -89,7 +73,7 @@ static uint32_t page_input(page_base *p, const dk_input_event *ev, uint32_t *row
     const uint32_t answer = dkm_page_input(p->page, dk_time_blocks(), ev->kind, ev->control,
                                            ev->flags, ev->delta, ev->coarse, row);
     if (answer == DKM_PAGE_BACK)
-        dk_ui_view_close(p->handle);
+        menu_view_close(&p->view);
     return answer;
 }
 
@@ -116,7 +100,7 @@ int pages_root_open(dk_ui *ui, const pages_root *menu)
     root_view *v;
     if (g_root)
         return 1;
-    v = (root_view *)page_new((uint32_t)sizeof *v, DKM_PAGE_MENU, &g_root);
+    v = (root_view *)page_new((uint32_t)sizeof *v, DKM_PAGE_MENU);
     if (!v)
         return 0;
     v->menu.safe = menu->safe;
@@ -125,76 +109,41 @@ int pages_root_open(dk_ui *ui, const pages_root *menu)
     for (uint32_t i = 0; i < v->count; i++)
         v->text[i] = v->rows[i];
     dkm_page_set_rows(v->base.page, v->count, DKM_ROOT_ROWS);
-    return page_show(ui, &v->base, "digikit", root_draw, root_input);
+    return page_show(ui, &v->base, &g_root, "digikit", root_draw, root_input);
 }
 
-static void about_draw(void *arg, const dk_canvas *c)
+static void rows_draw(void *arg, const dk_canvas *c)
 {
-    about_view *v = arg;
-    const about_screen screen = {&dk_glyph_brand_logo,
-                                 v->problems,
-                                 v->facts.problem_count,
-                                 v->labels,
-                                 v->values,
-                                 DKM_ABOUT_ROWS,
-                                 dkm_page_top(v->base.page)};
-    const about_screen_lines lines = about_screen_draw(c, &screen);
+    rows_view *v = arg;
+    const rows_screen screen = {v->what.title,  v->what.logo ? &dk_glyph_brand_logo : 0,
+                                v->what.gauges, v->what.row,
+                                v->facts,       dkm_page_top(v->base.page)};
+    const rows_screen_lines lines = rows_screen_draw(c, &screen);
     dkm_page_set_rows(v->base.page, lines.lines, lines.fit);
 }
 
-static int32_t plain_input(void *arg, const dk_input_event *ev)
+static int32_t rows_input(void *arg, const dk_input_event *ev)
 {
     uint32_t row;
     return page_input(arg, ev, &row) != DKM_PAGE_UNHANDLED;
 }
 
-int pages_about_open(dk_ui *ui, void (*fill)(dkm_about_page *out))
+void *pages_page_open(dk_ui *ui, const pages_page *page, uint32_t bytes)
 {
-    about_view *v;
-    if (g_about_view)
-        return 1;
-    v = (about_view *)page_new((uint32_t)sizeof *v, DKM_PAGE_SCROLL, &g_about_view);
+    rows_view *v;
+    if (g_page)
+        return 0;
+    v = (rows_view *)page_new((uint32_t)sizeof *v + bytes, DKM_PAGE_SCROLL);
     if (!v)
         return 0;
-    fill(&v->facts);
-    for (uint32_t i = 0; i < DKM_ABOUT_PROBLEMS; i++)
-        v->problems[i] = v->facts.problem[i];
-    for (uint32_t i = 0; i < DKM_ABOUT_ROWS; i++) {
-        v->labels[i] = v->facts.label[i];
-        v->values[i] = v->facts.value[i];
-    }
-    return page_show(ui, &v->base, "about", about_draw, plain_input);
+    v->what.title = page->title;
+    v->what.logo = page->logo;
+    v->what.gauges = page->gauges;
+    v->what.row = page->row;
+    return page_show(ui, &v->base, &g_page, "page", rows_draw, rows_input) ? v->facts : 0;
 }
 
-static void gauge_draw(void *arg, const dk_canvas *c)
+int pages_page_is_open(void)
 {
-    gauge_view *v = arg;
-    const gauge_screen screen = {v->title, v->rows, v->count, dkm_page_top(v->base.page)};
-    dkm_page_set_rows(v->base.page, v->count, gauge_screen_draw(c, &screen));
-}
-
-int pages_gauge_open(dk_ui *ui, const char *title, uint32_t (*fill)(dkm_gauge *out, uint32_t cap))
-{
-    gauge_view *v;
-    if (g_gauge)
-        return 1;
-    v = (gauge_view *)page_new((uint32_t)sizeof *v, DKM_PAGE_SCROLL, &g_gauge);
-    if (!v)
-        return 0;
-    v->title = title;
-    v->fill = fill;
-    v->count = fill(v->rows, PAGES_GAUGES);
-    return page_show(ui, &v->base, "gauges", gauge_draw, plain_input);
-}
-
-void pages_gauge_refresh(void)
-{
-    gauge_view *v = (gauge_view *)g_gauge;
-    if (v)
-        v->count = v->fill(v->rows, PAGES_GAUGES);
-}
-
-int pages_gauge_is_open(void)
-{
-    return g_gauge != 0;
+    return g_page != 0;
 }

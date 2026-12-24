@@ -1,13 +1,16 @@
 use super::page_result;
-use crate::about::{PROBLEMS, PROBLEM_BYTES, ROWS};
-use crate::gauge::{LABEL_BYTES, VALUE_BYTES};
+use crate::about::{NAME_BYTES, RESULT_BYTES};
 use crate::page::PageKind;
 use crate::root::{self, RootAction};
+use crate::row::{LABEL_BYTES, VALUE_BYTES};
 
 /// The `DKM_*` numbers are written once, in C; the Rust answers must be the same.
 #[test]
 fn the_numbers_are_the_ones_of_the_header() {
-    let header = include_str!("../../../../../apps/digikit-menu/src/dkm_pages.h");
+    let header = concat!(
+        include_str!("../../../../../apps/digikit-menu/src/dkm_pages.h"),
+        include_str!("../../../../../apps/digikit-menu/src/dkm_row.h")
+    );
     for (name, value) in [
         ("DKM_PAGE_MENU", PageKind::Menu as u32),
         ("DKM_PAGE_SCROLL", PageKind::Scroll as u32),
@@ -22,13 +25,10 @@ fn the_numbers_are_the_ones_of_the_header() {
         ("DKM_ROOT_MODULES", RootAction::Modules as u32),
         ("DKM_ROOT_ROWS", root::ROWS as u32),
         ("DKM_ROOT_TEXT", root::TEXT_BYTES as u32),
-        ("DKM_ABOUT_PROBLEMS", PROBLEMS as u32),
-        ("DKM_ABOUT_PROBLEM", PROBLEM_BYTES as u32),
-        ("DKM_ABOUT_ROWS", ROWS as u32),
-        ("DKM_ABOUT_LABEL", crate::about::LABEL_BYTES as u32),
-        ("DKM_ABOUT_VALUE", crate::about::VALUE_BYTES as u32),
-        ("DKM_GAUGE_LABEL", LABEL_BYTES as u32),
-        ("DKM_GAUGE_VALUE", VALUE_BYTES as u32),
+        ("DKM_ROW_LABEL", LABEL_BYTES as u32),
+        ("DKM_ROW_VALUE", VALUE_BYTES as u32),
+        ("DKM_UNLISTED_NAME", NAME_BYTES as u32),
+        ("DKM_UNLISTED_RESULT", RESULT_BYTES as u32),
     ] {
         let rest = header
             .split(&[name, " ="].concat())

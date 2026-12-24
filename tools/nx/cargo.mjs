@@ -418,7 +418,7 @@ export const HERMETIC = {
   'dkrt-fit': [],
   'dkrt-lifecycle': [],
   'dkrt-menu-list': [
-    '{workspaceRoot}/runtime/apps/digikit-menu/src/dkm_{apply,browser,pages}.h',
+    '{workspaceRoot}/runtime/apps/digikit-menu/src/dkm_{apply,browser,pages,row}.h',
     '{workspaceRoot}/runtime/core/include/dkrt.h',
   ], // tests compare the headers' numbers
   'dkrt-tables': [],

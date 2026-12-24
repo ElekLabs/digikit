@@ -217,10 +217,6 @@
 #define DKRT_HOST_MENU_POPUP_TEXT 9
 /* DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened. */
 #define DKRT_HOST_MENU_POPUPS 10
-/* DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes). */
-#define DKRT_HOST_MENU_ABOUT 11
-/* DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT. */
-#define DKRT_HOST_MENU_ABOUT_N 12
 /* The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows. */
 #define DKRT_HOST_MENU_TICK 17
 /* What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order. */

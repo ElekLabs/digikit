@@ -7,13 +7,12 @@
 static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #define DK_CALL_MENU(a, c, m) (void)(c), fake_module_menu_call((a), (m))
 #include "../../../../../apps/digikit-menu/src/menu.c"
+#include "../../../../../apps/digikit-menu/src/menu_view.c"
 #include "../../../../../apps/digikit-menu/src/browser_view.c"
 #include "../../../../../apps/digikit-menu/src/browser_screen.c"
-#include "../../../../../apps/digikit-menu/src/info_screen.c"
 #include "../../../../../apps/digikit-menu/src/pages_view.c"
 #include "../../../../../apps/digikit-menu/src/root_screen.c"
-#include "../../../../../apps/digikit-menu/src/about_screen.c"
-#include "../../../../../apps/digikit-menu/src/gauge_screen.c"
+#include "../../../../../apps/digikit-menu/src/rows_screen.c"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -411,7 +410,6 @@ void fk_reset(void)
     fk.arena_free = 512 * 1024;
     stock_fn = 0;
     g_health_open = 0;
-    DK_ABOUT_N = 0;
     memset(g_set, 0, sizeof g_set);
     memset(g_set_path, 0, sizeof g_set_path);
     memset(g_set_open, 0, sizeof g_set_open);
@@ -550,16 +548,6 @@ int fk_open_digikit(void)
 
 const dk_glyph dk_glyph_brand_logo = {.w = 32, .h = 32};
 const dk_glyph dk_glyph_brand_logo_medium = {.w = 27, .h = 27};
-
-/* The rows the ABOUT page keeps for the device tests. */
-int fk_about_rows(void)
-{
-    return (int)DK_ABOUT_N;
-}
-const char *fk_about_row(int i)
-{
-    return (const char *)DK_ABOUT[i];
-}
 
 int fk_restarts(void)
 {
@@ -732,6 +720,8 @@ void fk_debug(int on)
 {
     fk.debug = on;
 }
+
+#define g_view (open_view()) /* the open view's state, NULL when it is not open */
 
 /* The rows the open view shows, in its order: 0 when it is not open. */
 int fk_rows(void)

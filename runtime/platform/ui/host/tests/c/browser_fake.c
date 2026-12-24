@@ -5,7 +5,7 @@
 #include <dk/platform/ui.h>
 #include <dk/platform/input_event.h>
 
-enum { REC_MAX = 64, VIEW_W = 99, VIEW_H = 53 };
+enum { REC_MAX = 64, VIEW_W = 99, VIEW_H = 53, SCREEN_W = 128, SCREEN_H = 64 };
 
 typedef struct rec_text {
     int32_t x, y;
@@ -38,7 +38,7 @@ static fake_view *top_view(void)
 
 static int is_browser_id(const char *id)
 {
-    return strcmp(id, "digikit") && strcmp(id, "about") && strcmp(id, "gauges");
+    return strcmp(id, "digikit") && strcmp(id, "page");
 }
 
 static int is_browser(const fake_view *v)
@@ -228,8 +228,20 @@ void bf_system_close(void)
 void bf_draw(void)
 {
     memset(&rec, 0, sizeof rec);
-    rec.canvas = (dk_canvas){VIEW_W,  VIEW_H,    c_text,     c_fill, c_invert, c_frame,
-                             c_width, c_text_in, c_width_in, c_blit, c_glyph,  c_height_in};
+    /* the menu's pages are read on a whole screen; a view a test drives keeps the small canvas that shows what is cut */
+    const int screen = top_view() && !is_browser(top_view());
+    rec.canvas = (dk_canvas){screen ? SCREEN_W : VIEW_W,
+                             screen ? SCREEN_H : VIEW_H,
+                             c_text,
+                             c_fill,
+                             c_invert,
+                             c_frame,
+                             c_width,
+                             c_text_in,
+                             c_width_in,
+                             c_blit,
+                             c_glyph,
+                             c_height_in};
     if (top_view())
         top_view()->desc.draw(top_view()->desc.arg, &rec.canvas);
 }

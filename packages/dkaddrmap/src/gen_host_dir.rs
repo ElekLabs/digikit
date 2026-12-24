@@ -24,10 +24,6 @@ pub const HOST_MENU_POPUP: u32 = 8;
 pub const HOST_MENU_POPUP_TEXT: u32 = 9;
 /// DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened.
 pub const HOST_MENU_POPUPS: u32 = 10;
-/// DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes).
-pub const HOST_MENU_ABOUT: u32 = 11;
-/// DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT.
-pub const HOST_MENU_ABOUT_N: u32 = 12;
 /// The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows.
 pub const HOST_MENU_TICK: u32 = 17;
 /// What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order.
@@ -56,8 +52,8 @@ pub const HOST_NAMES: [&str; HOST_COUNT] = [
     "DKRT_MENU_POPUP",
     "DKRT_MENU_POPUP_TEXT",
     "DKRT_MENU_POPUPS",
-    "DKRT_MENU_ABOUT",
-    "DKRT_MENU_ABOUT_N",
+    "",
+    "",
     "",
     "",
     "",

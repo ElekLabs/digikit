@@ -1,10 +1,11 @@
-/* Scenario: MODULES, every state of the list. The frames are drawn by the device's own view (runtime/apps/digikit-menu/src/browser_view.c over browser_screen.c and info_screen.c) on the real model
+/* Scenario: MODULES, every state of the list. The frames are drawn by the device's own view (runtime/apps/digikit-menu/src/browser_view.c over browser_screen.c and rows_screen.c) on the real model
    (Browser, Selection and ApplyRun, the `dkm_*` symbols: packages/dkstories/src/menu_story.rs). What is the story's own is the card (its modules, the store's state, safe mode), the runtime's one job
    and the view pool (view_stub.h). The stock dialogs have no picture: a step answers them. */
 #include <dk/shared/module_words.h>
 #include <dk/ui/ui.h>
 #include "../stories.h"
 #include "view_stub.h"
+#include "../../../runtime/apps/digikit-menu/src/menu_view.c"
 #include "../../../runtime/apps/digikit-menu/src/browser_view.c"
 #include "../../../runtime/apps/digikit-menu/src/dkm_apply.h"
 

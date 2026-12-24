@@ -4,57 +4,28 @@
 #define DKM_PAGES_H
 #include <stdint.h>
 #include "dkrt.h"
+#include "dkm_row.h"
 
-enum {
-    DKM_ROOT_ROWS = 5,
-    DKM_ROOT_TEXT = 24,
-    DKM_ABOUT_PROBLEMS = 24,
-    DKM_ABOUT_PROBLEM = 48,
-    DKM_ABOUT_ROWS = 6,
-    DKM_ABOUT_LABEL = 12,
-    DKM_ABOUT_VALUE = 20,
-    DKM_GAUGE_LABEL = 20,
-    DKM_GAUGE_VALUE = 16
-};
-
-/* A module of this boot with no file on the card: its name and what the boot said of it. */
-typedef struct dkm_unlisted {
-    char name[24];
-    char result[28];
-} dkm_unlisted;
+enum { DKM_ROOT_ROWS = 5, DKM_ROOT_TEXT = 24, DKM_UNLISTED_NAME = 24, DKM_UNLISTED_RESULT = 28 };
 
 /* What the menu knows for ABOUT. */
 typedef struct dkm_about {
     const char *version; /* digikit's */
     const char *safe;    /* why safe mode is on, NULL when it is not */
     const DkrtDiag *diag;
-    const dkm_unlisted *unlisted;
-    uint32_t unlisted_count;
+    /* The boot's `k`th module with no file on the card: its name and what the boot said of it, into buffers of DKM_UNLISTED_NAME and _RESULT bytes; 0 past the last. */
+    uint32_t (*unlisted)(const void *ctx, uint32_t k, char *name, char *result);
+    const void *ctx;
     uint32_t runtime, boot_loaded, boot_count, modules_loaded;
     uint32_t free; /* bytes of the module arena */
     uint32_t selection_error;
 } dkm_about;
 
-typedef struct dkm_about_page {
-    uint32_t problem_count;
-    char problem[DKM_ABOUT_PROBLEMS][DKM_ABOUT_PROBLEM];
-    char label[DKM_ABOUT_ROWS][DKM_ABOUT_LABEL];
-    char value[DKM_ABOUT_ROWS][DKM_ABOUT_VALUE];
-} dkm_about_page;
-
-/* One row of HEALTH or MEMORY: a bar of `level` in `max` when `max` is not 0. */
-typedef struct dkm_gauge {
-    char label[DKM_GAUGE_LABEL];
-    char value[DKM_GAUGE_VALUE];
-    uint32_t level, max;
-} dkm_gauge;
-
-void dkm_about_rows(const dkm_about *facts, dkm_about_page *out);
-/* Line `i` of the page as one text (problems first) into `out` of DKM_ABOUT_PROBLEM bytes; 0 past the last. */
-uint32_t dkm_about_line(const dkm_about_page *page, uint32_t i, char *out);
-uint32_t dkm_health_rows(const DkrtHealth *h, dkm_gauge *out, uint32_t cap);
-uint32_t dkm_memory_rows(const DkrtPool *pools, uint32_t count, uint32_t arena_free, dkm_gauge *out,
-                         uint32_t cap);
+/* Row `i` of a page into `out`, when there is one; returns the rows the page has. ABOUT puts what is wrong first. */
+uint32_t dkm_about_row(const dkm_about *facts, uint32_t i, dkm_row *out);
+uint32_t dkm_health_row(const DkrtHealth *h, uint32_t i, dkm_row *out);
+uint32_t dkm_memory_row(const DkrtPool *pools, uint32_t count, uint32_t arena_free, uint32_t i,
+                        dkm_row *out);
 
 /* The root's rows and what YES on one asks for; `safe` as above. */
 enum {

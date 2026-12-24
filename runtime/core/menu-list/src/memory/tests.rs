@@ -13,10 +13,13 @@ fn pool(index: usize, used: u32, limit: u32, label: &[u8; 4]) -> DkrtPool {
 }
 
 fn page(pools: &[DkrtPool], arena_free: u32) -> Vec<String> {
-    let mut out = [GaugeRow::BLANK; ROWS];
-    let n = rows(pools, arena_free, &mut out);
-    out[..n]
-        .iter()
+    let mut r = Row::BLANK;
+    let n = row(pools, arena_free, usize::MAX, &mut r);
+    (0..n)
+        .map(|i| {
+            row(pools, arena_free, i, &mut r);
+            r
+        })
         .map(|r| match r.bar() {
             Some((level, max)) => format!("{}|{}|{level}/{max}", r.label(), r.value()),
             None => format!("{}|{}", r.label(), r.value()),

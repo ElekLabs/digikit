@@ -1,4 +1,4 @@
-/* The MODULES browser view (browser_view.h). One view at a time: `g_view` points at the arena block that holds the view's whole state, or is NULL. */
+/* The MODULES browser view (browser_view.h). One view at a time: `g_slot` points at the arena block that holds the view's whole state, or is NULL. */
 #include <stddef.h>
 #include <dk/platform/ui.h>
 #include <dk/platform/input_event.h>
@@ -7,8 +7,9 @@
 #include <dk/ui/ui.h>
 #include "dkrt.h"
 #include "browser_view.h"
+#include "menu_view.h"
 #include "browser_screen.h"
-#include "info_screen.h"
+#include "rows_screen.h"
 
 #define VIEW_ID "modules" /* the view's identity for this module (dk_ui_view_desc.id) */
 #define NAME_BYTES 64     /* a module name: a store path holds 63 characters at most */
@@ -17,9 +18,9 @@
 #define BAR_TEXT 64   /* the filter bar's text: the kinds in the filter and `+n HIDDEN` */
 
 typedef struct browser_state {
+    menu_view view;
     browser_source src;
     dkm_browser *model;
-    dk_ui_view *handle;
     dk_scroll_text scroll;
     dk_scroll_text bar_scroll; /* the filter bar's text, when it is wider than its room */
     /* what the model says about the left panel and the bar, read again for each frame */
@@ -27,12 +28,7 @@ typedef struct browser_state {
     const char *panel_item[PANEL_MAX];
     uint8_t panel_check[PANEL_MAX];
     char bar[BAR_TEXT];
-    /* the INFO page's rows, read again for each frame while it is open, and the entry it is about */
-    char info_label[DKM_INFO_ROWS][DKM_INFO_LABEL];
-    char info_value[DKM_INFO_ROWS][DKM_INFO_VALUE];
-    const char *info_labels[DKM_INFO_ROWS];
-    const char *info_values[DKM_INFO_ROWS];
-    uint32_t info_entry;
+    uint32_t info_entry; /* the entry the INFO page is about */
     /* the rows: one array each, `room` long, carved from one block (`rows`), of which `count` are in use */
     uint8_t *rows;
     uint32_t room, count;
@@ -42,7 +38,12 @@ typedef struct browser_state {
     uint8_t *checked; /* in entry order */
 } browser_state;
 
-static browser_state *g_view;
+static menu_view *g_slot; /* the open view's state, which starts with its menu_view */
+
+static browser_state *open_view(void)
+{
+    return (browser_state *)g_slot;
+}
 
 static char upper_ascii(char c)
 {
@@ -140,25 +141,28 @@ static dk_side_panel_view panel_view(browser_state *s, uint32_t side)
     return panel;
 }
 
+/* Row `i` of the INFO page, as the model has it. */
+static uint32_t info_row(void *arg, uint32_t i, dkm_row *out)
+{
+    browser_state *s = arg;
+    const uint32_t n = dkm_browser_info_count(s->model);
+    out->max = 0;
+    if (i < n)
+        dkm_browser_info_row(s->model, i, out->label, DKM_INFO_LABEL, out->value, DKM_INFO_VALUE);
+    return n;
+}
+
 /* The INFO page as the model says. */
 static void info_draw(browser_state *s, const dk_canvas *c)
 {
-    uint32_t n;
-    dkm_browser_info_set_fit(s->model, info_screen_fit(c));
-    n = dkm_browser_info_count(s->model);
-    if (n > DKM_INFO_ROWS)
-        n = DKM_INFO_ROWS;
-    for (uint32_t i = 0; i < n; i++) {
-        dkm_browser_info_row(s->model, i, s->info_label[i], DKM_INFO_LABEL, s->info_value[i],
-                             DKM_INFO_VALUE);
-        s->info_labels[i] = s->info_label[i];
-        s->info_values[i] = s->info_value[i];
-    }
-    {
-        const info_screen page = {s->names + (size_t)s->info_entry * NAME_BYTES, s->info_labels,
-                                  s->info_values, n, dkm_browser_info_top(s->model)};
-        info_screen_draw(c, &page);
-    }
+    dkm_browser_info_set_fit(s->model, rows_screen_fit(c));
+    const rows_screen page = {s->names + (size_t)s->info_entry * NAME_BYTES,
+                              0,
+                              0,
+                              info_row,
+                              s,
+                              dkm_browser_info_top(s->model)};
+    rows_screen_draw(c, &page);
 }
 
 static void view_draw(void *arg, const dk_canvas *c)
@@ -193,15 +197,20 @@ static void view_draw(void *arg, const dk_canvas *c)
     dkm_browser_set_shown(s->model, rows.list, rows.panel);
 }
 
-static void view_released(void *arg)
+/* The model, the rows and the block, given back. */
+static void view_free(browser_state *s)
 {
-    browser_state *s = arg;
-    void (*closed)(void *) = s->src.closed;
-    void *ctx = s->src.ctx;
     dkm_browser_close(s->model);
     dkm_mem_free(s->rows);
     dkm_mem_free(s);
-    g_view = 0;
+}
+
+static void view_release(menu_view *v)
+{
+    browser_state *s = (browser_state *)v;
+    void (*closed)(void *) = s->src.closed;
+    void *ctx = s->src.ctx;
+    view_free(s);
     if (closed)
         closed(ctx);
 }
@@ -273,7 +282,7 @@ static int32_t view_input(void *arg, const dk_input_event *ev)
 
 int browser_view_open(dk_ui *ui, const browser_source *src)
 {
-    if (g_view)
+    if (g_slot)
         return BROWSER_OPENED;
     if (!src || !src->count || !src->entry || !src->toggle || !src->info || !src->settings ||
         !src->back || !src->locked || !src->empty || !src->safe)
@@ -300,45 +309,40 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
     s->src.safe = src->safe;
     s->src.closed = src->closed;
     s->src.ctx = src->ctx;
-    s->handle = 0;
+    s->view.handle = 0;
+    s->view.release = view_release;
     s->rows = 0;
     s->room = 0;
     s->scroll = dk_scroll_text_make();
     s->bar_scroll = dk_scroll_text_make();
     if (!rows_room(s, src->count(src->ctx))) {
-        dkm_browser_close(s->model);
-        dkm_mem_free(s);
+        view_free(s);
         return BROWSER_NO_ROOM;
     }
     dkm_browser_set_safe(s->model, (uint32_t)src->safe(src->ctx));
     rows_from_source(s);
-    dk_ui_view_desc desc = {sizeof desc, VIEW_ID, 0, view_draw, view_input, view_released, s, 0, 0};
-    s->handle = dk_ui_view_open(ui, &desc);
-    if (!s->handle) {
-        dkm_browser_close(s->model);
-        dkm_mem_free(s->rows);
-        dkm_mem_free(s);
+    if (!menu_view_open(ui, &s->view, &g_slot, VIEW_ID, view_draw, view_input)) {
+        view_free(s);
         return BROWSER_NO_ROOM;
     }
     dkm_browser_connect(
-        s->model, s->handle); /* the chords of the screen that has the focus go to the view pool */
-    g_view = s;
+        s->model,
+        s->view.handle); /* the chords of the screen that has the focus go to the view pool */
     return BROWSER_OPENED;
 }
 
 void browser_view_refresh(void)
 {
-    if (g_view)
-        rows_from_source(g_view);
+    if (g_slot)
+        rows_from_source(open_view());
 }
 
 void browser_view_close(void)
 {
-    if (g_view && g_view->handle)
-        dk_ui_view_close(g_view->handle);
+    menu_view_close(g_slot);
 }
 
 int browser_view_is_open(void)
 {
-    return g_view != 0;
+    return g_slot != 0;
 }

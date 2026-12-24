@@ -1,4 +1,4 @@
-//! [`RowText`]: the text of one cell of a page, built by pieces into a fixed buffer and ended by a NUL, so that C reads it with no copy. Pieces past the room are cut.
+//! [`RowText`]: the storage of one text of a page, ended by a NUL so that C reads it with no copy, and [`TextOut`], the one way text is written into it: by pieces, cut at the room.
 
 #[cfg(test)]
 mod tests;
@@ -13,26 +13,48 @@ pub struct RowText<const N: usize> {
 impl<const N: usize> RowText<N> {
     pub const EMPTY: RowText<N> = RowText { bytes: [0; N] };
 
-    fn len(&self) -> usize {
-        self.bytes.iter().position(|&b| b == 0).unwrap_or(N)
-    }
-
     pub fn as_str(&self) -> &str {
-        core::str::from_utf8(&self.bytes[..self.len()]).unwrap_or("")
+        text_of(&self.bytes)
     }
 
     pub fn is_empty(&self) -> bool {
         self.bytes[0] == 0
     }
 
+    /// The writer at the end of the text.
+    pub fn out(&mut self) -> TextOut<'_> {
+        TextOut::after(&mut self.bytes)
+    }
+}
+
+fn length(bytes: &[u8]) -> usize {
+    bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())
+}
+
+fn text_of(bytes: &[u8]) -> &str {
+    core::str::from_utf8(&bytes[..length(bytes)]).unwrap_or("")
+}
+
+/// Appends to a NUL ended text in a borrowed buffer: one copy of the writing for every size of text.
+pub struct TextOut<'a> {
+    bytes: &'a mut [u8],
+    at: usize,
+}
+
+impl<'a> TextOut<'a> {
+    fn after(bytes: &'a mut [u8]) -> TextOut<'a> {
+        let at = length(bytes);
+        TextOut { bytes, at }
+    }
+
+    /// The bytes of `s` up to its first NUL.
     pub fn push(&mut self, s: &[u8]) -> &mut Self {
-        let mut at = self.len();
-        for &b in s.iter().take_while(|&&b| b != 0) {
-            if at + 1 >= N {
+        for &b in s {
+            if b == 0 || self.at + 1 >= self.bytes.len() {
                 break;
             }
-            self.bytes[at] = b;
-            at += 1;
+            self.bytes[self.at] = b;
+            self.at += 1;
         }
         self
     }

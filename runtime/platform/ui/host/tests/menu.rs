@@ -6,14 +6,15 @@ use std::ffi::{c_char, c_int, CStr, CString};
 
 extern "C" {
     fn fk_reset();
+    fn bf_draw();
     fn fk_add(path: *const c_char, flags: u32, arena: u32, fx_slots: u32, machines: u32);
     fn fk_select(path: *const c_char);
     fn fk_scan_result(r: c_int);
     fn fk_selection_get_result(r: c_int);
     fn fk_boot_safe();
     fn bf_system_close();
-    fn fk_about_rows() -> c_int;
-    fn fk_about_row(i: c_int) -> *const c_char;
+    fn bf_texts() -> c_int;
+    fn bf_text(i: c_int) -> *const c_char;
     fn fk_loaded(path: *const c_char, name: *const c_char);
     fn fk_loaded_menu(path: *const c_char, name: *const c_char);
     fn fk_settings_runs() -> c_int;
@@ -122,17 +123,22 @@ fn open_modules() {
     assert!(view_open(), "the browser view");
 }
 
-/// The rows ABOUT keeps, opened from the root and closed again.
+/// The texts ABOUT draws, opened from the root, paged to its end by DOWN and closed again. A label and its value are two texts.
 fn about() -> Vec<String> {
     if open_views() == 0 {
         open_digikit();
     }
     pick_root(0);
-    let rows = (0..unsafe { fk_about_rows() })
-        .map(|i| cstr(unsafe { fk_about_row(i) }))
-        .collect();
+    let mut all = Vec::new();
+    for _ in 0..20 {
+        unsafe {
+            bf_draw();
+            all.extend((0..bf_texts()).map(|i| cstr(bf_text(i))));
+        }
+        tap_key(keys::DOWN);
+    }
     leave();
-    rows
+    all
 }
 
 /// NO at the list: closes the view, or asks.
@@ -166,7 +172,7 @@ fn memory_page_rows_follow_the_capacity_pools() {
     let _g = digikit();
     open_digikit();
     pick_root(MEMORY);
-    assert_eq!(top_view(), "gauges");
+    assert_eq!(top_view(), "page");
     for word in [
         "MEMORY", "CPU", "25%", "DSP", "100%", "MACH", "3/8", "MODS", "12", "FREE", "512 K",
     ] {
@@ -1008,7 +1014,7 @@ fn a_failed_boot_load_counts_on_about_and_names_the_missing_module_on_info() {
     let n = CString::new("usb-bulk").unwrap();
     unsafe { fk_boot_needs(0, n.as_ptr()) };
     let rows = about();
-    assert!(rows.contains(&"BOOT: 0 OF 1 OK".to_string()), "{rows:?}");
+    assert!(rows.iter().any(|r| r.starts_with("0 OF 1")), "{rows:?}");
     open_modules();
     choose("USB-FAST", "INFO");
     let info = info_rows();
