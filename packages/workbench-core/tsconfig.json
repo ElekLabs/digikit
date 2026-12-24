@@ -8,5 +8,7 @@
     "isolatedModules": true,
     "types": ["node"]
   },
-  "include": ["src", "ui", "testing", "tests"]
+  "include": ["src", "ui", "testing", "tests"],
+  // the device tests are checked with their helpers, in tests/regression/tsconfig.json
+  "exclude": ["tests/**/*.device.test.ts"]
 }

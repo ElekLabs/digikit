@@ -39,7 +39,8 @@ import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-d
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
-import { provenLines, splitReprove } from './reprove.mjs';
+import { builderMoved, isBuilderFile, provenLines, splitReprove } from './reprove.mjs';
+import { objectsIndex } from './objects-index.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -963,12 +964,44 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       if (reproveFrom) {
         const since = stopOnGateError(() => baseSelection(root, projects, { base: reproveFrom, gate: true }));
         const sincePicked = selectedPairs(projects, since.selection, { base: reproveFrom, gate: true });
+        const sinceFiles = changedFiles(root, reproveFrom, { untracked: false }).files;
+        let maps = { before: {}, after: {} };
+        if (sinceFiles.some(isBuilderFile))
+          try {
+            const blobs = (rev) =>
+              Object.fromEntries(Object.entries(objectsIndex(root, rev).objects).map(([p, e]) => [p, e.object_blob]));
+            maps = {
+              // the branch's own builder change since the gate: its commits outside main, which no index holds
+              ownBuilder: defaultGit(
+                root,
+                'log',
+                '--format=',
+                '--name-only',
+                `${reproveFrom}..HEAD`,
+                '^origin/main',
+              ).some(isBuilderFile),
+              // main against main: the gated head is a branch commit with no index of its own
+              before: blobs(defaultGit(root, 'merge-base', reproveFrom, 'origin/main')[0]),
+              after: blobs(),
+            };
+          } catch (e) {
+            maps = { unreadable: String(e.message).split('\n')[0] };
+          }
+        const builder = builderMoved({
+          files: sinceFiles,
+          ...maps,
+        });
+        if (builder) console.log(`test:subset: re-proof waives nothing: ${builder}`);
         const split = splitReprove({
           tasks: ids,
           moved: new Set(ids.filter((id) => status[id] === 'rerun')),
           unknown: new Set(ids.filter((id) => status[id] === 'unknown')),
           selectedSince: new Set(
-            withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map((p) => `${p.project}:${p.target}`),
+            builder
+              ? ids
+              : withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map(
+                  (p) => `${p.project}:${p.target}`,
+                ),
           ),
           unkeyed: new Set(ids.filter((id) => !hashes[id])),
         });

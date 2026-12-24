@@ -1,7 +1,6 @@
 import path from 'node:path';
-import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { PatchedSession } from '@digi/test-support/device/test-runtime';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { SYSTEM_PACKAGE_STORE_PATH } from '@digi/regression/runtime/system-package.ts';
@@ -11,8 +10,8 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-cli.ts';
 
-/** `wb transfer` upload (with services), persistence and the selected-but-missing module boot. The folder mirror and `card.sync` are the controller contract's (packages/emulator/tests/daemon/card-mirror.device.test.ts). */
-async function expectTransferLive({ session, dk }: PatchedSession): Promise<void> {
+/** `wb transfer` upload (with services), persistence, delete and restart. The folder mirror and `card.sync` are the controller contract's (packages/emulator/tests/daemon/card-mirror.device.test.ts). */
+async function expectTransferLive({ session, dk, listen }: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(session, 'transfer-live');
   const device = session.options.device as 'dt2' | 'dn2';
   const modulePath = moduleStorePath(device, 'test/sine');
@@ -26,12 +25,21 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   expect((await session.status()).epoch, 'CLI RESTART boots another epoch').toBeGreaterThan(epoch);
   const entries = await dk.list();
   record(artifacts, 'installed-store', entries);
-  const modulePaths = (files: { path: string }[]) => files.map((f) => f.path).filter((p) => !p.endsWith('.dks') && !p.endsWith('.dkport')).toSorted();
-  expect(modulePaths(entries), 'upload survives the soft reset').toEqual([debugPath, modulePath, SYSTEM_PACKAGE_STORE_PATH].toSorted());
+  const modulePaths = (files: { path: string }[]) =>
+    files
+      .map((f) => f.path)
+      .filter((p) => !p.endsWith('.dks') && !p.endsWith('.dkport'))
+      .toSorted();
+  expect(modulePaths(entries), 'upload survives the soft reset').toEqual(
+    [debugPath, modulePath, SYSTEM_PACKAGE_STORE_PATH].toSorted(),
+  );
   // the services the modules need went on the card with them
   const services = entries.map((e) => e.path).filter((p) => p.startsWith('services/') && p.endsWith('.dks'));
   expect(services, 'the needed services are in the store listing').not.toEqual([]);
-  expect(entries.map((e) => e.path).filter((p) => p.endsWith('.dkport')), 'with the port file of the firmware').toEqual([cardPortFile(device).name]);
+  expect(
+    entries.map((e) => e.path).filter((p) => p.endsWith('.dkport')),
+    'with the port file of the firmware',
+  ).toEqual([cardPortFile(device).name]);
 
   const deleted = await transferCommand(session, ['delete', modulePath], path.join(artifacts, 'delete.log'));
   expect(
@@ -40,29 +48,20 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   ).toBe(true);
   const emptyStore = await dk.list();
   record(artifacts, 'deleted-store', emptyStore);
-  expect(modulePaths(emptyStore), 'CLI delete removes the module and leaves the debug module and the package').toEqual([debugPath, SYSTEM_PACKAGE_STORE_PATH].toSorted());
-  // DELETE keeps the selection. Exactly one more protocol restart preserves the original
-  // boot-loop history: another early restart could enter safe mode instead of trying the path.
+  expect(modulePaths(emptyStore), 'CLI delete removes the module and leaves the debug module and the package').toEqual(
+    [debugPath, SYSTEM_PACKAGE_STORE_PATH].toSorted(),
+  );
+  // DELETE keeps the selection, so the next boot names a module that is gone: the runtime logs that load and goes on (runtime/core/src/rs/src/package/loader/tests/manager_assembly_tests.rs,
+  // a_selected_file_that_is_not_on_the_card_is_reported_and_the_rest_of_the_selection_loads; the boot on the firmware: runtime/core/tests/boot/module-selection.device.test.ts).
+  // Exactly one more protocol restart preserves the original boot-loop history: another early restart could enter safe mode instead of trying the path.
+  const before = (await session.status()).epoch as number;
   await transferCommand(session, ['restart'], path.join(artifacts, 'restart.log'), {
-    // the selection was deleted on purpose: the firmware logs the failed load of it
+    // the firmware logs the failed load of the deleted selection
     expectLog: ['MOD_LOAD'],
   });
-  const events = await dk.readLog();
-  record(artifacts, 'missing-module-boot', events);
-  expect(
-    events.some((event) => event.kind === LOG_KIND.MOD_LOAD && event.args[1] === 0xffffffff),
-    'selected missing path logs MOD_LOAD E_NOT_FOUND; see missing-module-boot.json',
-  ).toBe(true);
-  expect(
-    events.some((event) => event.kind === LOG_KIND.UI_FIRST),
-    'boot reaches UI_FIRST after the missing module',
-  ).toBe(true);
-  const modules = await dk.modules();
-  record(artifacts, 'missing-module-loaded', modules);
-  expect(
-    modules.map((module) => module.name).filter((name) => name === 'test/sine' || name === DEBUG_MODULE),
-    'boot skips the missing selected module',
-  ).toEqual([DEBUG_MODULE]);
+  // the restart command ends on the INFO boot report of the new boot, which the MIDI task answers before the UI loop runs: wait for the log event itself
+  await (await listen({ fromBoot: true })).untilUiFirst();
+  expect((await session.status()).epoch, 'CLI restart ends on the new boot').toBeGreaterThan(before);
 }
 
-runtimeTests('CLI transfer survives restart and skips a deleted selection', expectTransferLive);
+runtimeTests('CLI transfer installs, deletes and restarts', expectTransferLive);

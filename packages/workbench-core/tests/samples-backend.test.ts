@@ -843,3 +843,36 @@ test('a failed port change keeps the open folder and lets it delete its selected
   assert.deepEqual(calls, ['list midi:A', 'list midi:A', `delete midi:A ${path}`, 'list midi:A', 'list midi:A']);
   assert.deepEqual(samples.destination.entries(), []);
 });
+
+test('the restart of the stock slots ends only after the stock RPC answers; a firmware that stays silent fails', async () => {
+  const calls: string[] = [];
+  let ready: () => Promise<void> = async () => void calls.push('ready');
+  const sessions = createFakeSessions(() => {
+    const base = slotSession();
+    return {
+      ...base,
+      async info() {
+        return { ...(await base.info()), runtime: 0x205, image_id: 'aa', boot: { sequence: 3 } };
+      },
+      restart: async () => void calls.push('restart'),
+      waitForRestart: async () => (calls.push('waitForRestart'), []),
+      stockRpcReady: () => ready(),
+    };
+  });
+  const lines: JobLogLine[] = [];
+  const { samples } = windowWith(createFakeHost({ 'firmware.sampleWasm': new ArrayBuffer(0) }), {
+    folder: '',
+    sessions,
+    logJob: (line) => lines.push(line),
+  });
+  await samples.transfer.read();
+  await samples.openLocation('stock-slots');
+  await samples.restart();
+  assert.deepEqual(calls, ['restart', 'waitForRestart', 'ready']);
+
+  ready = async () => {
+    throw new Error('the firmware did not answer after the restart');
+  };
+  await samples.restart();
+  assert.ok(lines.some((line) => /failed: .*the firmware did not answer after the restart/.test(line.text)));
+});
