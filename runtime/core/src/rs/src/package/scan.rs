@@ -282,8 +282,8 @@ pub unsafe extern "C" fn dkrt_scan_reads() -> u32 {
     core::ptr::read_volatile(addr_of!(READS))
 }
 
-/// `dkm_scan_total()`: the `.dkm` files under `modules/` the last `dkrt_scan` found in the store, including those past what it could give; `u32::MAX` when that is not known (the scan failed, or a
-/// read error during the count). For the DIGIKIT menu (`dkm_apply.h`), not part of the runtime's ABI.
+/// `dkm_scan_total()`: the `.dkm` files under `modules/` the last `dkrt_scan` found in the store, including those past what it could give; `u32::MAX` when that is not known (the scan failed, the count
+/// behind `dkm_scan_count_step` has not ended, or it met a read error or a busy store). For the DIGIKIT menu (`dkm_apply.h`), not part of the runtime's ABI.
 #[no_mangle]
 pub unsafe extern "C" fn dkm_scan_total() -> u32 {
     TOTAL.get().get()
@@ -338,6 +338,13 @@ pub unsafe extern "C" fn dkrt_fit(
     let load = fit::fit_set(&mut pools[..k], e, t, &mut *out);
     LOAD.get().set(load.map(|p| p.unwrap_or(u32::MAX)));
     OK
+}
+
+/// `dkm_scan_count_step()`: takes the count behind `dkm_scan_total` on by a few card reads; 1 while there is more to count. For the DIGIKIT menu's UI poll (`dkm_scan.h`), not part of the
+/// runtime's ABI.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_scan_count_step() -> u32 {
+    u32::from(TOTAL.get().step(&PLATFORM))
 }
 
 /// `dkm_fit_load(out)`: the percents behind the load line of the last `dkrt_fit` (`dkm_scan.h`), not part of the runtime's ABI.

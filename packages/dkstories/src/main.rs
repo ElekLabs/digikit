@@ -158,12 +158,14 @@ fn go() -> Result<bool, String> {
                     }
                 },
             };
-            // a showcase draws nothing outside its canvas; an edge case may clip on purpose, and one that cuts a text declares it
+            // a showcase draws nothing outside its canvas; an edge case may clip on purpose, and one that cuts a text declares it (a declaration with no cut is out of date)
             let differs = status == "fail";
             let status = if s.is_showcase() && clipped > 0 {
                 "clipped"
             } else if cut.text() > 0 && !s.cuts_text {
                 "cuts-text"
+            } else if s.cuts_text && cut.text() == 0 {
+                "no-cut"
             } else {
                 status
             };

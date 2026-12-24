@@ -63,6 +63,8 @@ pub enum Listing {
     Whole,
     /// The card has modules that the list does not hold.
     Cut,
+    /// The card was not counted: the list may not hold them all.
+    Unknown,
 }
 
 impl Listing {
@@ -71,6 +73,8 @@ impl Listing {
         // compares, not a `match`: see [`crate::capi`]
         if self == Listing::Cut {
             "NOT ALL SHOWN"
+        } else if self == Listing::Unknown {
+            "MAY NOT SHOW ALL"
         } else {
             ""
         }

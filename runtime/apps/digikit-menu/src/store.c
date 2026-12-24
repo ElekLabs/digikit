@@ -5,6 +5,7 @@
 #include <dk/shared/limits.h>
 #include "dkrt.h"
 #include "dkm_apply.h"
+#include "browser_view.h"
 #include "module_names.h"
 #include "say.h"
 #include "store.h"
@@ -125,6 +126,16 @@ static void map_boot_names(void)
     }
 }
 
+/* The count of a card with more files than the list holds goes on a few card reads a UI pass, while MODULES is open: the view then shows what it found. */
+static void count_poll(void)
+{
+    if (browser_view_is_open() && dkm_scan_count_step())
+        return;
+    dkrt_poll_remove((uintptr_t)count_poll);
+    g_total = dkm_scan_total();
+    browser_view_refresh();
+}
+
 /* Scans the store: the runtime lists the .dkm files under modules/ with their header verdict, needs and loaded state. The pending selection starts again from the saved one. */
 void scan_store(void)
 {
@@ -163,11 +174,15 @@ void scan_store(void)
     if (g_selection_error != DKRT_OK)
         STORE = 3;
     map_boot_names();
+    if (g_total == DKM_UNKNOWN)
+        dkrt_poll_add((uintptr_t)count_poll); /* a full table leaves the total unknown */
 }
 
-int store_cut(void)
+uint32_t store_listing(void)
 {
-    return STORE == 1 && g_total != DKM_UNKNOWN && g_total > NENT;
+    if (g_total == DKM_UNKNOWN)
+        return DKM_LIST_UNKNOWN;
+    return g_total > NENT ? DKM_LIST_CUT : DKM_LIST_WHOLE;
 }
 
 /* The runtime judges which of the entries fit next to the `ticked` ones. A refused plan (more pools than the ledger holds) leaves no verdict of an earlier call: every row is

@@ -122,7 +122,8 @@ static int browser_safe(void *ctx)
 static uint32_t browser_listing(void *ctx)
 {
     (void)ctx;
-    return store_cut() ? DKM_LIST_CUT : DKM_LIST_WHOLE;
+    /* a store that could not be read says so in the list's own words */
+    return STORE == 1 ? store_listing() : DKM_LIST_WHOLE;
 }
 
 static void open_modules(void)

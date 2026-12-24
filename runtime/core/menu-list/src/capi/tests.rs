@@ -15,6 +15,7 @@ fn the_input_answers_are_the_ones_of_the_header() {
         ("DKM_INPUT_SETTINGS", input_result::SETTINGS),
         ("DKM_LIST_WHOLE", listing_code::WHOLE),
         ("DKM_LIST_CUT", listing_code::CUT),
+        ("DKM_LIST_UNKNOWN", listing_code::UNKNOWN),
     ] {
         let rest = header
             .split(name)
