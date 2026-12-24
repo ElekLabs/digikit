@@ -1,9 +1,12 @@
-/* <dk/ui/components/title_bar.h>: The title bar is the lit strip with the title at the top of a screen.
-
-   Use it on a screen that your module draws. Give `dk_title_bar_draw` the box for the bar and the title text. The box is usually the title strip of `dk_layout_strips`.
-   The stock bar is 7 rows high. The 8th row of the title strip stays empty, and the content starts below it.
-
-   Limits: the stock style shortens a title that is wider than 120 pixels to ".." and the end of the title. It does not shorten a title of more than 63 characters: the edge of the box cuts it. */
+/**
+ * @file dk/ui/components/title_bar.h
+ * The title bar is the lit strip with the title at the top of a screen.
+ *
+ * Use it on a screen that your module draws. Give `dk_title_bar_draw` the box for the bar and the title text. The box is usually the title strip of `dk_layout_strips`.
+ * The stock bar is 7 rows high. The 8th row of the title strip stays empty, and the content starts below it.
+ *
+ * Limits: the stock style shortens a title that is wider than 120 pixels to ".." and the end of the title. It does not shorten a title of more than 63 characters: the edge of the box cuts it.
+ */
 #ifndef DK_UI_COMPONENTS_TITLE_BAR_H
 #define DK_UI_COMPONENTS_TITLE_BAR_H
 /* For maintainers: the stock measurements are in <dk/ui/metrics/strips.h>. The draw is in runtime/apps/ui-components/src/title_bar.c, in the system package.
@@ -12,7 +15,7 @@
 #include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/strips.h>
 
-enum { DK_TITLE_BAR_TEXT_MAX = 63 /* a title of more characters than this is never shortened */ };
+enum { DK_TITLE_BAR_TEXT_MAX = 63 /**< a title of more characters than this is never shortened */ };
 
 /** The size of the first version of `dk_title_bar_style`: the least `size` a style may have. Never changes. */
 enum { DK_TITLE_BAR_STYLE_SIZE_V1 = 28 };

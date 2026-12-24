@@ -1,11 +1,12 @@
-/* <dk/ui/components/track_grid.h>: the track toggle grid screen (finding 211 [D]): the stock CONTROL ALL CONFIG ("SELECT AFFECTED TRACKS:") and COMPRESSOR ROUTING ("SELECT TRACKS:", and a second page
-   of L, R and FX cells under the label "IN" and "SEND") draw it, and a screen that lets the TRIG keys switch something per track uses it. It fills the box it is given, the screen: the title
-   bar, a subtitle line, the grid of 2 rows of 8 cells (<dk/ui/widgets/track_cell.h>, in the boxes of `dk_layout_grid`), an optional label over a span of cells of the first row (with a bracket
-   when asked), the page dots at the right edge when its `paging` has 2 pages or more, and the footer hint "TRG 1-16" (to `trigs`) (<dk/ui/widgets/trig_hint.h>). It has no state and takes no input: the caller owns
-   which cells are on and passes the cells on every draw (the behaviour of the TRIG keys is `TrackToggle` of the dkcontrols crate). A cell past the caller's cells is empty; a cell with no
-   label shows its number in the grid (1 for the first). Numbers, positions and sizes come from <dk/ui/metrics/track_grid.h>. */
+/**
+ * @file dk/ui/components/track_grid.h
+ * The track grid is a screen with 16 cells in two rows, one for each track, that the TRIG keys switch.
+ *
+ * Use it for a screen where the user selects tracks. Give `dk_track_grid_draw` the title, the cells and, when you need them, labels over groups of cells and page dots. The screen takes no input: you keep the state of each cell, for example with `TrackToggle` of the dkcontrols crate.
+ */
 #ifndef DK_UI_COMPONENTS_TRACK_GRID_H
 #define DK_UI_COMPONENTS_TRACK_GRID_H
+/* For maintainers: the stock screens are CONTROL ALL CONFIG and COMPRESSOR ROUTING (finding 211). The numbers are in <dk/ui/metrics/track_grid.h>. */
 #include <dk/platform/canvas.h>
 #include <dk/ui/components/page_dots.h>
 #include <dk/ui/components/title_bar.h>
@@ -14,49 +15,49 @@
 #include <dk/ui/widgets/track_cell.h>
 #include <dk/ui/widgets/trig_hint.h>
 
-/** A label over the cells `first` to `last` of the grid's first row. Plain data. */
+/** A label over the cells `first` to `last` of the first row. */
 typedef struct dk_track_span {
-    uint32_t first;    /**< the first cell of the span; a span outside the first row is not drawn */
-    uint32_t last;     /**< the last cell of the span, `first` or more */
-    const char *label; /**< the text, centred over the span; NULL for none */
+    uint32_t
+        first; /**< the first cell of the label; a label that leaves the first row is not drawn */
+    uint32_t last;     /**< the last cell of the label, not before `first` */
+    const char *label; /**< the text, in the centre over the cells; NULL for none */
     int32_t
-        bracket; /**< nonzero: a bracket drawn from the span's first to its last cell, the label in its gap */
+        bracket; /**< not 0: draws a bracket from the first to the last cell, with the label in its gap */
 } dk_track_span;
 
-/** What the screen shows. Plain data: the caller fills it on every draw. */
+/** What the screen shows. Fill it on each draw. */
 typedef struct dk_track_grid {
-    const char *title;          /**< the title bar's text; NULL for a bar without text */
-    const char *subtitle;       /**< the line under it, centred; NULL for none */
-    const dk_track_cell *cells; /**< the cells in reading order, row by row */
-    uint32_t n;                 /**< the cells given; the rest of the grid is empty */
-    const dk_track_span *spans; /**< the labels over spans of cells, or NULL */
-    uint32_t span_count;        /**< the spans given */
+    const char *title;          /**< the text of the title bar; NULL for a bar with no text */
+    const char *subtitle;       /**< the line under the title, in the centre; NULL for none */
+    const dk_track_cell *cells; /**< the cells, row by row */
+    uint32_t n;                 /**< the number of cells; the other places are empty */
+    const dk_track_span *spans; /**< the labels over groups of cells, or NULL */
+    uint32_t span_count;        /**< the number of labels */
     const dk_paging *
-        paging; /**< the page shown and the pages, for the page dots: the toggle's own (`dk_focus_toggle_paging`); NULL is one page, no dots */
-    uint32_t
-        trigs; /**< the last TRIG key the footer names (<dk/ui/widgets/trig_hint.h>); 0 is 16 */
+        paging; /**< the current page and the number of pages, for the page dots, for example from `dk_focus_toggle_paging`; NULL for no dots */
+    uint32_t trigs; /**< the last TRIG key that the footer names; 0 is 16 */
 } dk_track_grid;
 
-/** The measurements of the screen. Plain data: copy the stock value, change a field, pass it. */
+/** The measurements of the screen. Get them with `dk_track_grid_style_stock`, change the fields that you need, and give the struct to `dk_track_grid_draw`. */
 typedef struct dk_track_grid_style {
-    dk_grid grid;          /**< the shape of the cell grid */
-    int32_t x;             /**< the first cell's left column */
-    int32_t y;             /**< and its top row */
-    int32_t subtitle_y;    /**< the subtitle's top row */
-    int32_t span_y;        /**< the span label's top row */
-    int32_t bracket_y;     /**< the bracket's top row; it covers 3 rows */
-    int32_t bracket_left;  /**< the bracket's left edge, columns right of the span's left edge */
-    int32_t bracket_right; /**< the bracket's right edge, columns left of the span's right edge */
-    int32_t bracket_leg;   /**< the bracket's top line on each side of the label, in columns */
-    int32_t dots_x;        /**< the page dots' box: left column */
-    int32_t dots_y;        /**< top row */
-    int32_t dots_w;        /**< width */
-    int32_t dots_h;        /**< height */
+    dk_grid grid;          /**< the columns, cell size and pitch of the grid */
+    int32_t x;             /**< the left column of the first cell */
+    int32_t y;             /**< the top row of the first cell */
+    int32_t subtitle_y;    /**< the top row of the subtitle */
+    int32_t span_y;        /**< the top row of the labels over groups */
+    int32_t bracket_y;     /**< the top row of the bracket; the bracket is 3 rows high */
+    int32_t bracket_left;  /**< the columns from the left edge of the first cell to the bracket */
+    int32_t bracket_right; /**< the columns from the bracket to the right edge of the last cell */
+    int32_t bracket_leg; /**< the length of the top line of the bracket on each side of the label */
+    int32_t dots_x;      /**< the left column of the box of the page dots */
+    int32_t dots_y;      /**< the top row of the box of the page dots */
+    int32_t dots_w;      /**< the width of the box of the page dots */
+    int32_t dots_h;      /**< the height of the box of the page dots */
 } dk_track_grid_style;
 
 /**
- * The stock style, from <dk/ui/metrics/track_grid.h>.
- * @return the stock measurements
+ * Returns the style of the stock track grid screen.
+ * @return the style
  */
 static inline dk_track_grid_style dk_track_grid_style_stock(void)
 {
@@ -78,12 +79,12 @@ static inline dk_track_grid_style dk_track_grid_style_stock(void)
 }
 
 /**
- * The bracket of a span: the top line of `leg` columns at each end, one column inside the end, and the end's column down 2 more rows.
- * @param c the box to draw in
- * @param left the column of the bracket's left end
- * @param right the column of its right end
- * @param top the row of its top line
- * @param leg the columns of the top line on each side
+ * Draws the bracket of a label: at each end, a top line of `leg` columns and a short leg down.
+ * @param c the box to draw in; not NULL, with a `fill_rect` call
+ * @param left the column of the left end
+ * @param right the column of the right end
+ * @param top the row of the top line
+ * @param leg the length of each top line
  */
 static inline void dk_track_span_bracket(const dk_canvas *c, int32_t left, int32_t right,
                                          int32_t top, int32_t leg)
@@ -95,9 +96,9 @@ static inline void dk_track_span_bracket(const dk_canvas *c, int32_t left, int32
 }
 
 /**
- * The number k + 1 as text.
- * @param k the cell, counted from 0
- * @param out room for 4 characters (a grid has few cells; the number is taken modulo 1000)
+ * Writes the number of cell `k` (`k + 1`) as text. The number is taken modulo 1000.
+ * @param k the cell, from 0
+ * @param out room for 4 characters
  * @return `out`
  */
 static inline const char *dk_track_cell_number(uint32_t k, char out[4])
@@ -110,10 +111,11 @@ static inline const char *dk_track_cell_number(uint32_t k, char out[4])
 }
 
 /**
- * Draws the screen in `c`, which is its box.
- * @param c the box, the screen; NULL or a canvas without the calls draws nothing
+ * Draws the screen in the box `c`: it clears the box, then draws the title bar, the grid, the labels, the page dots and the footer. An on or off cell with no label shows its number.
+ * @param c the box of the screen; the call draws nothing when `c` is NULL or has no `fill_rect`, `text` or `text_width` call
  * @param grid what to show; NULL draws nothing
  * @param style the measurements; NULL for the stock style
+ * @since runtime 0.20.6
  */
 static inline void dk_track_grid_draw(const dk_canvas *c, const dk_track_grid *grid,
                                       const dk_track_grid_style *style)
