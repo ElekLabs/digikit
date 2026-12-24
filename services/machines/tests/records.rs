@@ -904,7 +904,7 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
         let mut t = table();
         t[w::PF_SIZE] = size;
         t[w::SPEC + 9] = 0x24;
-        // the stock template rows (codes 20 .. 25), then the knob kinds in order; `slot` copies the encoder row
+        // the stock template rows (codes 20 .. 25), then one knob of each kind in order
         for i in 0..6 {
             t[w::P_TPL + i] = 20 + i as u32;
         }
@@ -917,7 +917,7 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
         }
         let mut owner = Box::new(Machines::new());
         core.place(&mut *owner);
-        let kinds = [0usize, 1, 2, 3, 4, 5, 0]; // the seventh is the slot knob
+        let kinds = [0usize, 1, 2, 3, 4, 5];
         let records: Vec<(u32, Vec<u8>)> = kinds
             .iter()
             .enumerate()

@@ -198,25 +198,24 @@ runtimeTests(
     const fx = (profile as unknown as { fx: { lfo_frame: number } }).fx;
     const CUTOFF = 0;
     const LFO_DEST = 4; // the word of the destination of LFO 1 in the sound array (finding 149)
-    if (positions && positions.length > CUTOFF) {
-      const index = knobIndex(device, positions[CUTOFF]!);
-      for (const [cc, value] of [[108, 0], [104, 64], [109, 80], [102, 112], [103, 5], [105, index]] as const) await sendCc(runtime, 1, cc, value);
-      await pollEmulated(session, () => soundWord(runtime, device, 1, LFO_DEST), (w) => w === index << 8, {
-        emulatedMs: 1000,
-        intervalMs: 20,
-        message: 'the stock DEST controller takes the index of the first knob',
-      });
-      const reads: number[] = [];
-      await pollEmulated(
-        session,
-        async () => {
-          reads.push(await halfword(session, fx.lfo_frame + 2 * (index - 25)));
-          return Math.max(...reads) - Math.min(...reads);
-        },
-        (swing) => swing > 0x400,
-        { emulatedMs: 4000, intervalMs: 12, message: () => `the first knob's word does not move (reads ${reads.slice(-12).map((r) => r.toString(16)).join(' ')})` },
-      );
-    }
+    expect(positions?.length ?? 0, 'the device profile names the knob positions of the machine').toBeGreaterThan(CUTOFF);
+    const index = knobIndex(device, positions![CUTOFF]!);
+    for (const [cc, value] of [[108, 0], [104, 64], [109, 80], [102, 112], [103, 5], [105, index]] as const) await sendCc(runtime, 1, cc, value);
+    await pollEmulated(session, () => soundWord(runtime, device, 1, LFO_DEST), (w) => w === index << 8, {
+      emulatedMs: 1000,
+      intervalMs: 20,
+      message: 'the stock DEST controller takes the index of the first knob',
+    });
+    const reads: number[] = [];
+    await pollEmulated(
+      session,
+      async () => {
+        reads.push(await halfword(session, fx.lfo_frame + 2 * (index - 25)));
+        return Math.max(...reads) - Math.min(...reads);
+      },
+      (swing) => swing > 0x400,
+      { emulatedMs: 4000, intervalMs: 12, message: () => `the first knob's word does not move (reads ${reads.slice(-12).map((r) => r.toString(16)).join(' ')})` },
+    );
     await session.expectNoFault('the demo machine pages');
   },
   { dsp: 'link' },
