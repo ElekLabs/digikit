@@ -1,0 +1,161 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { CAP } from '../../../packages/dk-session/src/gen_proto.ts';
+import { setFitReader } from '../../../packages/workbench-core/src/modules/fit.ts';
+import { bootSelection, runCommand, runModule } from '../wb_run.mjs';
+import { transferCli } from '../wb_transfer.mjs';
+
+const fail = (message) => {
+  throw new Error(message);
+};
+
+const MODULE = { id: 'digikit/pluck', path: 'modules/machine/digikit-pluck.dkm', needs: {} };
+const DEBUG = { id: 'digikit/debug', path: 'modules/tool/digikit-debug.dkm', needs: {} };
+const OTHER = 'modules/fx/other.dkm';
+
+/** A device with `other.dkm` selected. `after` is what the new boot reports. */
+function fakeDevice({ after = {}, restart } = {}) {
+  let booted = false;
+  const info = () => ({
+    runtime: 100,
+    port: 'dt2',
+    image_id: 'aa',
+    caps: 1 << CAP.POOLS,
+    safe_mode: booted && !!after.safe,
+    boot: booted && after.safe ? { safe: true, reason: 1, core_cause: 0, results: [] } : undefined,
+  });
+  return {
+    info: async () => info(),
+    capacity: async () => [],
+    list: async () => [{ path: OTHER }],
+    loadStates: async () =>
+      booted
+        ? (after.loads ?? [
+            { name: 'digikit-debug.dkm', result: 0 },
+            { name: 'digikit-pluck.dkm', result: 0 },
+          ])
+        : [{ name: 'other.dkm', result: 0 }],
+    select: vi.fn(),
+    restart: vi.fn(async () => {}),
+    waitForRestart: async () => {
+      if (restart) throw new Error(restart);
+      booted = true;
+      return [];
+    },
+  };
+}
+
+async function run(device, { options = {}, refuse, moved = [] } = {}) {
+  const installed = [];
+  const errors = [];
+  const follow = vi.fn();
+  const logCheck = { restarting: vi.fn(), restarted: vi.fn() };
+  const prepare = async () => ({
+    module: MODULE,
+    debug: DEBUG,
+    migrate: async () => moved,
+    install: async (id) => {
+      installed.push(id);
+      return id === refuse ? { refused: [{ service: 'lfo', kind: 'missing' }] } : {};
+    },
+  });
+  const result = await runModule(
+    { session: device, prepare, follow, logCheck, emit: () => {}, log: () => {}, error: (t) => errors.push(t) },
+    { target: '--emu', ...options },
+  );
+  return { ...result, installed, errors: errors.join('\n'), follow, logCheck };
+}
+
+beforeAll(() => {
+  setFitReader({ fit: () => ({ each: [null], set: null, line: '' }) });
+});
+
+describe('wb run', () => {
+  it('ends loaded with the module added to the selection and the log shown', async () => {
+    const device = fakeDevice();
+    const r = await run(device);
+    expect(r.end).toBe('loaded');
+    expect(device.select).toHaveBeenCalledWith([OTHER, DEBUG.path, MODULE.path]);
+    expect(r.follow).toHaveBeenCalledWith(10);
+    expect(r.logCheck.restarted).toHaveBeenCalled();
+  });
+
+  it('replaces the selection with the module and the debug module under --only', async () => {
+    const device = fakeDevice();
+    await run(device, { options: { only: true } });
+    expect(device.select).toHaveBeenCalledWith([DEBUG.path, MODULE.path]);
+  });
+
+  it('stops after the selection under --no-restart', async () => {
+    const device = fakeDevice();
+    const r = await run(device, { options: { restart: false } });
+    expect(r.end).toBe('selected');
+    expect(device.restart).not.toHaveBeenCalled();
+  });
+
+  it('keeps a selected module once when its file moved to the module path', () => {
+    expect(
+      bootSelection({
+        before: ['modules/pluck.dkm', 'modules/x.dkm'],
+        moved: [
+          ['modules/pluck.dkm', MODULE.path],
+          ['modules/x.dkm', 'modules/tool/a-x.dkm'],
+        ],
+        add: [DEBUG.path, MODULE.path],
+      }),
+    ).toEqual([MODULE.path, 'modules/tool/a-x.dkm', DEBUG.path]);
+  });
+
+  it('selects nothing and does not restart when the install refuses the module', async () => {
+    const device = fakeDevice();
+    const r = await run(device, { refuse: MODULE.id });
+    expect(r.end).toBe('refused');
+    expect(r.installed).toEqual([MODULE.id]);
+    expect(device.select).not.toHaveBeenCalled();
+    expect(device.restart).not.toHaveBeenCalled();
+  });
+
+  it('installs a module that will not fit only with --force', async () => {
+    setFitReader({ fit: () => ({ each: [{ describe: 'DSP memory short' }], set: null, line: '' }) });
+    const refused = await run(fakeDevice());
+    const forced = await run(fakeDevice(), { options: { force: true } });
+    setFitReader({ fit: () => ({ each: [null], set: null, line: '' }) });
+    expect([refused.end, refused.installed]).toEqual(['refused', []]);
+    expect(forced.end).toBe('loaded');
+  });
+
+  it("ends refused with the runtime's reason when the boot did not load the module", async () => {
+    const loads = [{ name: 'digikit-pluck.dkm', result: -73 }];
+    const r = await run(fakeDevice({ after: { loads } }));
+    expect(r.end).toBe('refused');
+    expect(r.reason).toContain('did not load: ');
+    expect(r.follow).not.toHaveBeenCalled();
+  });
+
+  it('ends in safe mode although LOADS shows no refusal', async () => {
+    const r = await run(fakeDevice({ after: { safe: true } }));
+    expect(r.end).toBe('safe');
+  });
+
+  it('says what is on the device when it does not come back', async () => {
+    const r = await run(fakeDevice({ restart: 'no new boot' }));
+    expect(r.end).toBe('no-boot');
+    expect(r.errors).toContain(`the boot selection is: ${OTHER}, ${DEBUG.path}, ${MODULE.path}`);
+    expect(r.errors).toContain(`The selection before was: ${OTHER}.`);
+    expect(r.logCheck.restarted).not.toHaveBeenCalled();
+  });
+
+  it('refuses run and transfer without exactly one target and opens nothing', async () => {
+    const targets = [
+      { opts: { port: 'Digitakt' }, portGiven: false },
+      { opts: { port: 'Digitakt', emu: true }, portGiven: true },
+    ];
+    for (const target of targets) {
+      const open = vi.fn();
+      await expect(runCommand({ rest: [MODULE.id], ...target, withLink: open, fail })).rejects.toThrow('target');
+      await expect(transferCli({ sub: 'restart', rest: [], ...target, withSession: open, fail })).rejects.toThrow(
+        'target',
+      );
+      expect(open).not.toHaveBeenCalled();
+    }
+  });
+});

@@ -2,15 +2,16 @@
 // (packages/workbench-core/src/modules/dktransfer.ts). `install` resolves the services each module needs and uploads them as built, with the port file of
 // the device's firmware, before the modules; `delete` takes the services no remaining module needs along with the modules. No child process.
 //
-//     wb [--port SUB | --emu [--run-dir DIR]] transfer install ID... [--restart [--replace-selection]] [--library DIR]
-//     wb [--port SUB | --emu [--run-dir DIR]] transfer reload PATH...
-//     wb [--port SUB | --emu [--run-dir DIR]] transfer load PATH...
-//     wb [--port SUB | --emu [--run-dir DIR]] transfer unload PATH...
-//     wb [--port SUB | --emu [--run-dir DIR]] transfer restart
-//     wb [--port SUB | --emu [--run-dir DIR]] transfer delete PATH...
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer install ID... [--restart [--replace-selection]] [--library DIR]
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer reload PATH...
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer load PATH...
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer unload PATH...
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer restart
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer delete PATH...
 //
 // `reload`, `load` and `unload` change the loaded modules without a boot (the files are on the card already: `install` puts them there; an unload only names the module by its
 // path and leaves the file). Each exits 1 when a path was refused (nothing changed) or failed.
+// Every command needs a target on the command line (wb_target.mjs): the default MIDI port of wb is not taken.
 // ID is a module id of the library (`out/modules/<device>/`, `dist/modules/<device>/` for the `.dks` services); PATH is a card path (`modules/pluck.dkm`).
 // A service goes on the card as built (`dist/modules/<device>/<name>.dks`) with the port file of the device's firmware (`dist/ports/<device>-<version>.dkport`, `patchkit:ports`),
 // the one whose FW item equals the device's `fw_id`; with none, a module that needs a service is refused (this firmware version is not supported yet).
@@ -31,6 +32,21 @@ import {
   mergeSelection,
 } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
+import { targetError } from './wb_target.mjs';
+
+/**
+ * `wb transfer` from the command line: it can delete files and restart, so it needs a target on the command line. Refused before anything is
+ * opened. `withSession` opens the target and runs its argument on the session.
+ */
+export async function transferCli({ portGiven, withSession, ...command }) {
+  const refused = targetError('transfer commands', command.opts, portGiven);
+  if (refused) command.fail(refused);
+  let status = 0;
+  await withSession(async (session) => {
+    status = await transferCommand({ ...command, session });
+  });
+  return status;
+}
 
 export async function transferCommand({ host, session, sub, rest, opts, fail }) {
   // an emulator on a busy host boots slowly in real time (DN2 more than DT2)

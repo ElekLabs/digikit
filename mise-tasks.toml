@@ -615,9 +615,16 @@ description = "Resolve the anchors and regions of a firmware into the port folde
 
 # --- dk: the digikit runtime on a device or the emulator ---
 
+["wb:run-inputs"]
+hide = true
+depends = ["dkmidi:build", "services:pack", "ports:pack", "wasm:patchkit"]
+run = "pnpm nx:pilot run patchkit:cli"
+description = "What wb run needs: the MIDI bridge, the service packs, the port files and the packer"
+
 ["dk:run"]
-run = "uv run --with python-rtmidi python -m tools.device.dkrun"
-description = "Build, pack, upload, select, restart and follow the log of a run-time module on a device with runtime 0.0.4 or newer or the emulator: mise run dk:run -- <author/name> --port Digitakt [--seconds 30] (the target is --emu or --port NAME)"
+depends = ["wb:run-inputs"]
+run = "node tools/devtools/wb.mjs run"
+description = "Build, pack, install, select, restart, check and follow the log of a run-time module on a device or the emulator (wb run): mise run dk:run -- <author/name> --port Digitakt [--only] [--no-restart] [--force] [--seconds 10] [--out FILE] (the target is --port NAME or --emu [--run-dir DIR]; one of them is required)"
 
 ["dk:probe"]
 run = "uv run --with python-rtmidi python -m tools.device.dkprobe run"
@@ -644,7 +651,7 @@ description = "Pack the services (dist/modules/<device>/*.dks) from the committe
 [transfer]
 depends = ["dkmidi:build", "services:pack", "ports:pack", "wasm:patchkit"]
 run = "node tools/devtools/wb.mjs transfer"
-description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME, default Digitakt, or --emu [--run-dir DIR]; the services a module needs go on the card as built, with the port file of the device's firmware)"
+description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME or --emu [--run-dir DIR], one of them is required; the services a module needs go on the card as built, with the port file of the device's firmware)"
 
 ["ports:pack"]
 hide = true
