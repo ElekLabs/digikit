@@ -339,16 +339,21 @@ services/NAME/
   src/lib.rs           docs, `mod` lines and a short `pub use` list; no logic
   src/NAME.rs          the owner: private state, lifecycle, one method per request
   src/<noun>.rs        one concept per file; a folder of verbs past about 400 lines
-  src/<x>_facet/       only where behaviour differs by device: one file per device
+  src/<x>_facet.rs     only where behaviour differs by device: the question, as a trait
   tests/contract.rs    load, unload, reload and refuse, on every supported device
   dks/module.toml      what it owns, offers, hooks and needs
   dks/src/lib.rs       the `service!` call
   dks/src/exports.rs   the calls modules make
   dks/src/hooks.rs     firmware hooks: decode, then ask the owner
   dks/src/firmware.rs  firmware calls behind the crate's traits
+  dks/src/device/      dt2.rs, dn2.rs, st.rs: each device's answers to all the questions
 ```
 
 Files other than `lib.rs`, `NAME.rs` and the contract test exist only when needed.
+
+**A device difference is a fact or a facet** (Em, 2026-12-24). A number or a yes/no is a fact: it is in the device's TOML, the build turns it into `DeviceProfile` (or the chain, for the signal path), and the code is the same on every device. Only when a device needs other code is it a facet: a trait with no default methods, answered in that device's one file, so a device without an answer does not build. A facet that only returns a number is a fact in the wrong place.
+
+**A facet stays in its service until a second service asks the same question.** Then the trait and its answers move to a shared crate beside `services/rows`. They do not move to `packages/chain`: the chain is pure data and decisions about the signal path and calls no firmware. A facet may ask the chain, for example which processor runs the voice stage.
 
 **Five answers in every README:** what it owns, what it offers, what limits it, what firmware it touches, what it needs.
 

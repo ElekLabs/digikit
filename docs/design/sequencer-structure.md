@@ -4,7 +4,7 @@ Status: proposed 2026-12-24, waits for Em. Nothing is built. Read from `services
 
 ## 1. Today
 
-The service is in good shape: one noun per file, seams over the firmware, 162 tests, one device facet per question. What is left:
+The service is in good shape: one noun per file, seams over the firmware, 162 tests, small device facets. What is left:
 
 - **State lives in four global tables** (`DKRT_SEQ_SILENCE`, `_OWNERS`, `_MASKS`, `_CLOCK`), written through public functions that take no object. They cannot be plain fields of the owner, because the trig interrupt and the pass clock read them while the owner is not entered. But nothing shows who may write them, and tests share them behind a lock (`TURN`).
 - **`Sequencer` does two jobs:** skipping whole tracks, and shaping the trigs of an owned track.
@@ -27,7 +27,7 @@ services/sequencer/src/
   pattern/           the firmware's pattern: fields, record, trigs, step_set, step_flags, trig_edit, track_length, playhead
   firmware/          the seams: pass_counters, current_steps, transport, view_page
 services/sequencer/dks/src/
-  exports.rs  hooks.rs  gen_hooks.rs  firmware/  device/{dt2,dn2,st}.rs
+  exports.rs  hooks.rs  gen_hooks.rs  firmware/  device.rs
 ```
 
 | Owner | Owns | Verbs |
@@ -63,7 +63,7 @@ The masked sections stay as short as today: one table each, never all four at on
 - `Repeat`, `Create` and `Change` go; the pipeline has the two stages that exist. A new stage is added when it has a user.
 - The pass counter and the transport test become required names. A port without one fails the build (3d PR B), so the "read 0 when absent" path is deleted.
 - `Taken` becomes `ClaimConflict`.
-- Track count and trig look of a device move into one file per device. The equal values of DT2 and DN2 stay in both: they are separate facts about two devices.
+- `TracksFacet` goes: it only returns the track count, which is a fact of `DeviceProfile`. The trig look is two numbers per device and becomes a fact too (from the device files), so no facet is left; `dks/src/device.rs` holds only the choice of the profile.
 
 ## 3. Not in this step
 
@@ -73,7 +73,7 @@ The masked sections stay as short as today: one table each, never all four at on
 ## 4. Tests
 
 - **Unit:** each part on its own object: skips, claims, masks and passes from plain values. The 162 tests are kept, moved to the part they test, without the lock.
-- **Contract:** the standard service suite; the facet suite for the three devices.
+- **Contract:** the standard service suite; run for the three devices.
 - **Integration:** the built file per device: a relay frame goes in, the answer to skip or play comes out, through the real hook and the real state. This covers a path that only device tests see today.
 - **Device:** the five existing files stay as they are for this PR. A file is deleted later only when a lower test runs the real code on both sides.
 
