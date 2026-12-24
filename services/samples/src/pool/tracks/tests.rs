@@ -3,7 +3,9 @@ use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 
 fn tbl() -> &'static PoolCell {
-    Box::leak(Box::new(PoolCell::new(crate::table::PoolTable::new())))
+    Box::leak(Box::new(
+        PoolCell::new(crate::pool::table::PoolTable::new()),
+    ))
 }
 
 fn tracks() -> Box<Tracks> {
