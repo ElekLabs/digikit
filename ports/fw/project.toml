@@ -133,7 +133,7 @@ rule.dt2 = { kind = "cf_imm", hash = "c3c1ccc681247f95773cc1acaa48880d", offset 
 rule.dn2 = { kind = "cf_imm", hash = "55d5f54ff2040fa5d3fb312a55fe013b", offset = 0x1da, len = 4 }
 mark = "D"
 users = ["core/services/fx"]
-doc = "The offset of the kit objects from the project's data block (`*(*project_ptr + 0x10)`), the immediate of the `adda.l #imm,A0` of the kit reload (DT2 1.17 0x40044608, DN2 1.12 0x4004489a; the reload `0x40044536` / `0x400446c2`). Kit `k` is at `data + kit_base + kit_skew + k * kit_stride`, where `kit_skew` is the device fact `[fx] kit_skew`: 0 on DT2 (0xedc61c, the kit itself), 0x34 on DN2 (0xef3750 is the start of the 16 Sound objects, which lie 0x34 into the kit object; the kit itself is `data + 0xef371c`, finding 236 sections 2 and 7). It is a number, read as the address of an extern (`project_kit_base`), like `rec_base`."
+doc = "The offset of the kit objects from the project's data block (`*(*project_ptr + 0x10)`), the immediate of the `adda.l #imm,A0` of the kit reload (DT2 1.17 0x40044608, DN2 1.12 0x4004489a; the reload `0x40044536` / `0x400446c2`). Kit `k` is at `data + kit_base - kit_skew + k * kit_stride`, where `kit_skew` is the device fact `[fx] kit_skew`: 0 on DT2 (0xedc61c, the kit itself), 0x34 on DN2 (0xef3750 is the start of the 16 Sound objects, which lie 0x34 into the kit object; the kit itself is `data + 0xef371c`, finding 236 sections 2 and 7). It is a number, read as the address of an extern (`project_kit_base`), like `rec_base`."
 
 [[value]]
 name = "cf.project.value.kit_stride"
