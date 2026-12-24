@@ -39,7 +39,7 @@ Slot ids are bank<<7 | index (8 banks of 127; index 0 means none). Stock uses id
 
 Persistence: only the stock assign wrapper `0x4004b502` writes the key into the project settings (`settings + 2 + (slot+0x1d)*0x10`). A direct loader call writes RAM tables only.
 
-Reset `0x40154634` clears slots 0..0x3ff. Its only caller is `ProjectSettings::ReloadAllSamples` (`0x4004e8be`) at `0x4004e976` **[V]**. Every caller passes 1 except `0x400a0ad8`, which passes 0 and does not reset **[V]**. The boot, settings-dump and project jobs run only when the project pointer `0x44f370a0` is not null **[V]**. The card repair callers were not checked for this **[O]**.
+Reset `0x40154634` clears slots 0..0x3ff. Its only caller is `ProjectSettings::ReloadAllSamples` (`0x4004e8be`) at `0x4004e976` **[V]**. Every caller passes 1 except `0x400a0ad8`, which passes 0 **[V]**. With 0 the function does not reset when it runs on the sample loader thread **[V]**. When another task calls it, the function queues itself with 1, whatever the caller passed **[V]**. The job at `0x400a0abe` that passes 0 is itself a sample loader job, so it does not reset (inferred) **[D]**. The boot, settings-dump and project jobs run only when the project pointer `0x44f370a0` is not null **[V]**. The card repair callers were not checked for this **[O]**.
 
 | Call site | Job function | Path |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ Reset `0x40154634` clears slots 0..0x3ff. Its only caller is `ProjectSettings::R
 | `0x400461a6` | `0x4004618c`, queued by `Project::initializeNewProject` `0x400465e2` | new project; job name "ReloadAllSamples" (`0x4023c04e`) **[V]** |
 | `0x400461cc` | `0x400461b2`, queued by `Project::loadProjectFromMemory` `0x40043f74` | project load from memory; job name "ReloadAllSamples" **[V]** |
 | `0x400461f2` | `0x400461d8`, queued by `Project::loadProjectFromMmc` `0x40046906` | project load from the card; job name "ReloadAllSamples" **[V]** |
-| `0x4004eaf0` | `0x4004eae4`, queued by `0x4004e8be` itself | the function queues itself on the sample loader thread when another task calls it; not a new trigger **[D]** |
+| `0x4004eaf0` | `0x4004eae4`, queued by `0x4004e8be` itself | the function queues itself on the sample loader thread when another task calls it, always with 1; not a new trigger **[V]** (that the test compares the current task is **[D]**) |
 
 **[C]** An earlier version of this finding named `0x40030fe2` "kit or preset received over SysEx". That is not correct. `FUN_40031ec2` (called from `0x4003420c` in `FUN_40033fda`) handles received KIT, PRESET, PATTERN, SEQ and SETTINGS dumps. Only the SETTINGS case queues the reload. A received kit or preset does not clear the pool **[V]**. Which action on the unit sends a settings dump is **[O]**.
 
@@ -61,7 +61,7 @@ The names of the three project functions come from the type name of each job's l
 | `0x400461b2` | `0x400417f6` | `0x401f4354` | `0x401f4215` `Project::loadProjectFromMemory(...)` lambda |
 | `0x400461d8` | `0x4004189a` | `0x401f4344` | `0x401f42a2` `Project::loadProjectFromMmc(...)` lambda |
 
-So every path that clears the pool is a project-level event: boot, a new project, a project load, a received settings dump, or card repair.
+So the known events that clear the pool are: boot, a new project, a project load, a received settings dump, and card repair. A reset is not by itself a sign of a project change.
 
 Purge `FUN_40043d9a` loops over slots 1..0x3ff and removes only slots with a project entry.
 
