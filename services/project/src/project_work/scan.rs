@@ -4,6 +4,7 @@ use super::save_fact::SaveFact;
 use crate::bytes_equal::bytes_equal;
 use crate::dkp::{self, Head, Ignore, Image, AREA};
 use crate::env::{Env, ListPoll, ListRow, SlotRecord};
+use crate::open_project::OpenProject;
 use crate::store_name::{self, Path, SLOTS};
 use dkrt_sdk::E_NOT_FOUND;
 
@@ -195,7 +196,7 @@ impl SlotScan {
     }
 
     /// One pass of the scan: start the listing, then take the rows that are ready.
-    pub fn step<E: Env + ?Sized>(&mut self, env: &mut E) -> ScanStep {
+    pub fn step<E: Env + ?Sized>(&mut self, env: &mut E, open: &mut OpenProject) -> ScanStep {
         if let ScanPhase::Unstarted = self.phase {
             // a load and the reads for the Project Manager and the data bit read the store: they wait while a live operation stages
             if (self.scan_for == ScanFor::Load
@@ -206,11 +207,16 @@ impl SlotScan {
                 return ScanStep::Waiting;
             }
             // a save has its record from its fact (the live stamp is the stamp the slot gets, finding 236 section 7; the firmware's record of the slot holds the stamp of before the
-            // save until the listing is refreshed, seconds later)
+            // save until the listing is refreshed, seconds later: a load takes the save's stamp until then, `OpenProject::load_stamp`)
             self.record = match self.save {
                 Some(fact) => fact.record(),
                 None => env.slot_record(self.slot),
             };
+            if self.scan_for == ScanFor::Load {
+                if let Some(record) = self.record.as_mut() {
+                    record.stamp = open.load_stamp(self.slot, record.stamp);
+                }
+            }
             if self.scan_for == ScanFor::Paste {
                 // the project that was pasted over this slot: its name is what the other slots' files must share
                 match self.record {

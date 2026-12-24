@@ -112,3 +112,28 @@ fn a_start_in_no_slot_knows_the_live_stamp_for_the_first_save() {
         Change::SavedAs(Pair::new(A, T))
     );
 }
+
+#[test]
+fn a_load_takes_the_stamp_of_the_last_save_until_the_slots_record_shows_it() {
+    let mut open = OpenProject::new();
+    assert_eq!(open.load_stamp(A, T), T, "no save: the record's stamp");
+    open.save_recorded(Pair::new(A, U));
+    assert_eq!(open.load_stamp(B, T), T, "another slot");
+    assert_eq!(open.load_stamp(A, T), U, "the record lags");
+    assert_eq!(open.load_stamp(A, T), U, "asked again");
+    assert_eq!(open.load_stamp(A, U), U, "the record shows it");
+    assert_eq!(open.load_stamp(A, T), T, "and the save is forgotten");
+}
+
+#[test]
+fn a_clear_or_a_paste_of_the_slot_forgets_its_save() {
+    let mut open = OpenProject::new();
+    open.save_recorded(Pair::new(A, U));
+    let mut bits = [0u8; 16];
+    bits[(B / 8) as usize] = 1 << (B % 8);
+    open.slots_changed(&bits);
+    assert_eq!(open.load_stamp(A, T), U);
+    bits[(A / 8) as usize] |= 1 << (A % 8);
+    open.slots_changed(&bits);
+    assert_eq!(open.load_stamp(A, T), T);
+}

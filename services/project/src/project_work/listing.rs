@@ -19,7 +19,7 @@ impl ProjectWork {
         job: &StoreJob,
         room: Room,
     ) -> Option<Outcome<'a>> {
-        let step = self.scan.step(env);
+        let step = self.scan.step(env, current.open());
         if step == ScanStep::Waiting {
             return None;
         }

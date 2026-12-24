@@ -21,6 +21,13 @@ impl ProjectWork {
                 change = Some((current.open().start_pair(pair), None));
             }
         }
+        if let Some(fact) = records.saved {
+            current
+                .open()
+                .save_recorded(Pair::new(fact.slot(), fact.stamp()));
+        }
+        current.open().slots_changed(&records.cleared);
+        current.open().slots_changed(&records.pasted);
         self.queue.add(records, change, env);
     }
 

@@ -98,11 +98,14 @@ fn a_first_start_in_a_live_bring_up_binds_the_project_the_firmware_has_current_a
 }
 
 #[test]
-fn a_first_start_at_boot_stays_named_and_reads_no_slot() {
+fn a_first_start_at_boot_reads_the_pair_and_the_setter_with_the_same_pair_is_nothing() {
     let mut r = Rig::new();
-    r.rec(5, b"MY SONG", 0x777);
+    r.rec_live(5, b"MY SONG", 0x777);
     r.f().firmware_slot = Some(5);
     r.restart();
     r.settle();
-    assert_eq!(r.p.slot(), -1, "no setter call yet: not bound");
+    assert_eq!(r.p.slot(), 5);
+    r.hook_slot(5);
+    r.settle();
+    assert_eq!(r.f().count(PROJECT_LOADED), 1);
 }

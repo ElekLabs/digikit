@@ -44,18 +44,21 @@ fn a_save_as_keeps_the_live_stamp_and_is_no_load() {
 }
 
 #[test]
-fn a_new_project_leaves_the_open_one_and_its_first_save_writes_an_empty_project() {
+fn a_new_project_leaves_the_open_one_and_its_first_save_binds_the_slot_without_a_load() {
     let mut r = loaded();
     r.put(b"k", b"c1");
-    // New: another stamp and no slot; then the wrapper sets the slot it saves into, with the same stamp
+    // New: another stamp and no slot; then the wrapper sets the slot it saves into, with the same stamp, and saves
     r.live(b"NEW PROJECT", 0x70);
     r.hook_slot(u32::MAX);
     r.settle();
     assert_eq!(r.p.slot(), -1);
+    let loads = r.f().count(PROJECT_LOADED);
     r.rec(20, b"NEW PROJECT", 0x70);
     r.hook_slot(20);
+    r.hook_save(20);
     r.settle();
     assert_eq!(r.p.slot(), 20);
+    assert_eq!(r.f().count(PROJECT_LOADED), loads, "a save, no load");
     assert!(
         r.p.scope_get(OWNER, b"k", &mut [0u8; 8]) < 0,
         "an empty project: the data of the open one is gone"

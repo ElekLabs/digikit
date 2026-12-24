@@ -117,8 +117,8 @@ fn a_key_only_one_project_holds_and_a_cleared_or_unloaded_project_count_too() {
     // no current project: every key reads the record again
     r.load(0x80);
     assert_eq!(changed(&mut r), ["test/c"]);
-    // clearing the current project empties its image the same way
-    r.load(6);
+    // clearing the current project empties its image the same way (a load gives the project a new live stamp)
+    r.load_as(6, b"TWO", 0x66);
     changed(&mut r);
     r.rec(6, b"NEW PROJECT", 2);
     r.hook_clear(6);

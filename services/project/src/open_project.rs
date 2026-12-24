@@ -74,6 +74,8 @@ pub fn compare(known: Option<Pair>, recorded: Pair) -> Change {
 pub struct OpenProject {
     known: Option<Pair>,
     start_read: bool,
+    /// The pair of the last stock save, while the firmware's record of that slot may still hold the older stamp (it is refreshed seconds after the save). Not carried.
+    saved: Option<Pair>,
 }
 
 impl OpenProject {
@@ -81,6 +83,7 @@ impl OpenProject {
         OpenProject {
             known: None,
             start_read: false,
+            saved: None,
         }
     }
 
@@ -111,6 +114,32 @@ impl OpenProject {
     /// The firmware's pair at the start, with the slot's record listed (`pair`): the same function as for a recorded pair.
     pub fn start_pair(&mut self, pair: Pair) -> Change {
         self.recorded(pair).0
+    }
+
+    /// The save exit's hook recorded `pair`: the newest fact about its slot.
+    pub fn save_recorded(&mut self, pair: Pair) {
+        if pair.slot().is_some() && pair.stamp != 0 {
+            self.saved = Some(pair);
+        }
+    }
+
+    /// The slots of `changed` (one bit each) were cleared or pasted over: what was saved into them is gone.
+    pub fn slots_changed(&mut self, changed: &[u8; 16]) {
+        let hit = |slot: u32| changed[(slot / 8) as usize] & (1 << (slot % 8)) != 0;
+        if self.saved.and_then(|pair| pair.slot()).is_some_and(hit) {
+            self.saved = None;
+        }
+    }
+
+    /// The stamp a file of `slot` must have at a load, when the firmware's record of the slot holds `listed`: the stamp of the last save into the slot, until the record shows it.
+    pub fn load_stamp(&mut self, slot: u32, listed: u32) -> u32 {
+        let Some(saved) = self.saved.filter(|pair| pair.slot() == Some(slot)) else {
+            return listed;
+        };
+        if listed == saved.stamp {
+            self.saved = None;
+        }
+        saved.stamp
     }
 
     pub(crate) fn export(&self, out: &mut CarryOut) {
