@@ -8,7 +8,7 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { GAIN } from '@digi/regression/runtime/fixtures.ts';
-import { createFxKitUi, watchFxKitRows, type FxKitObservation } from '@digi/regression/runtime/fx-kit-ui.ts';
+import { createFxKitUi, type FxKitObservation } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { mainPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import {
   inspectFxBoot,
@@ -150,6 +150,8 @@ for (const device of DEVICES) {
         expect(isDefault(await values(), defaultsOne)).toBe(true);
         if (!full) {
           await kit.poke(32, stockK1);
+          // the kit file of slot 1 that Load Kit reads below (the Digitakt II saved it in its stock boot)
+          await ui().saveKit(1, 'k1');
           await mainPage(runtime);
         }
         await ui().fxPage(3);
@@ -203,30 +205,6 @@ for (const device of DEVICES) {
         expect(defaults.slice(0, 8)).not.toEqual(saved.slice(0, 8));
         noZero('stock-kit', stockLoaded.seen);
         expect(Math.abs((await stock()) - stockK1)).toBeLessThanOrEqual(0x40);
-        const projectValues = new Map([
-          [0, 0x5200],
-          [7, 0x3000],
-        ]);
-        for (const [index, value] of projectValues) await kit.poke(fx.value_indices[index]!, value);
-        await runtime.ui.wait({ ms: 300, why: SETTLE });
-        const projectWords = await rowWords();
-        await runtime.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW }, held: 'FUNC' });
-        await shot(session, artifacts, 'project-save-menu');
-        await runtime.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
-        await runtime.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
-        await runtime.ui.wait({ ms: 3500, why: SETTLE });
-        await shot(session, artifacts, 'project-saved');
-        for (const [index, value] of projectValues)
-          await kit.poke(fx.value_indices[index]!, 0x7f00 - Math.floor(value / 2));
-        await runtime.ui.wait({ ms: 300, why: SETTLE });
-        await runtime.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW } });
-        for (let i = 0; i < 3; i++) await runtime.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
-        const projectSeen = await watchFxKitRows(runtime, plan, profile, 'YES', 7000, 10);
-        await shot(session, artifacts, 'project-loaded');
-        const projectGot = await values();
-        expect([...projectValues.keys()].map((index) => projectGot[index])).toEqual([...projectValues.values()]);
-        expect(await rowWords()).toEqual(projectWords);
-        noZero('project', projectSeen);
         // the load hook seeds a row from the defaults of its effect, found by id: after a reorder (B, A) a kit without a record gives row 0 the defaults of B and row 1 those of A.
         // The table is host-tested (contract.rs); the assembler hook that reads it runs only here.
         if (full) {

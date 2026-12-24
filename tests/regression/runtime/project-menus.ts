@@ -127,6 +127,46 @@ async function tapForEvent(
   return found!;
 }
 
+/**
+ * What a load does with the unsaved changes of the open project. Loading another project asks "SAVE '<name>' BEFORE LOADING?": `save` answers YES (stock saves, then
+ * loads); `discard` answers NO, and YES to "ANY CHANGES WILL BE LOST. PROCEED WITH LOADING?". Loading the open project asks only the second question: `reload`.
+ */
+export type DirtyAnswer = 'save' | 'discard' | 'reload';
+
+/** YES on the project to load, then the answers to what a project with unsaved changes is asked (`DirtyAnswer`). Ends on PROJECT_LOADED. */
+async function chooseAndAnswer(
+  rt: Rt,
+  events: ProjectLog,
+  slot: number,
+  since: number,
+  dirty: DirtyAnswer,
+): Promise<RuntimeEvent> {
+  const confirm = viewClassOf(rt.session.options.device, 'confirm');
+  const screen = async () => (await rt.session.client.framebufferGet({ hash: true, data: true })).data_b64!;
+  let found: RuntimeEvent | 'asked' | undefined;
+  let answered = '';
+  for (const key of dirty === 'discard' ? ['YES', 'NO', 'YES'] : ['YES', 'YES']) {
+    await rt.ui.tap(key, {
+      until: {
+        state: async () => {
+          await events.pump();
+          found = events.all('PROJECT_LOADED', forSlot(slot), since)[0];
+          // a question is another one when its text is
+          if (!found && (await rt.ui.stack())[0]?.vptr === confirm && (await screen()) !== answered) found = 'asked';
+          return found;
+        },
+        done: (e?: RuntimeEvent | 'asked') => e !== undefined,
+        withinMs: 30_000,
+        what: `PROJECT_LOADED slot ${slot} or a question about unsaved changes`,
+      },
+    });
+    if (found !== 'asked') return found!;
+    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE });
+    answered = await screen();
+  }
+  throw new Error(`loadProject: a third question before the load of slot ${slot}`);
+}
+
 /** The current project's slot (-1: none), the signed byte of the firmware (`current_slot_byte` of the device file). */
 async function currentSlot(rt: Rt): Promise<number> {
   const device = rt.session.options.device;
@@ -214,7 +254,7 @@ export async function saveProjectAs(
 export async function loadProject(
   rt: Rt,
   slot: number,
-  { events, from = 0, saved }: ProjectFlow & { saved: readonly number[] },
+  { events, from = 0, saved, dirty }: ProjectFlow & { saved: readonly number[]; dirty?: DirtyAnswer },
 ): Promise<RuntimeEvent | undefined> {
   const rows = [...saved].toSorted((a, b) => a - b);
   const at = rows.indexOf(from);
@@ -226,7 +266,9 @@ export async function loadProject(
   await slotCursor(rt, to);
   let loaded: RuntimeEvent | undefined;
   if (events) {
-    loaded = await tapForEvent(rt, 'YES', events, 'PROJECT_LOADED', slot, since!); // the project: loads
+    loaded = dirty
+      ? await chooseAndAnswer(rt, events, slot, since!, dirty)
+      : await tapForEvent(rt, 'YES', events, 'PROJECT_LOADED', slot, since!); // the project: loads
     await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // as in saveProjectAs: no view change shown
   } else await rt.ui.tap('YES', { until: { ms: 6000, why: SETTLE } });
   await leaveMenus(rt);
