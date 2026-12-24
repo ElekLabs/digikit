@@ -77,7 +77,7 @@ int32_t dk_chooser_init(dk_files *files, dk_ui *ui);
 int32_t dk_chooser_open(const dk_chooser_desc *d, int32_t current);
 /* Opens the file browser for `slot` of the open list, as YES on it does for a slot that is not selectable (for a side-panel action such as REPLACE). Does nothing when no list is open. */
 void dk_chooser_browse(int32_t slot);
-/* Adds a row to a side panel: `label` (at most 15 characters, copied), and `fn(arg, slot)` that runs on YES on it (the panel is closed then). Fewer than five rows; more are dropped. */
+/* Adds a row to a side panel: `label` (copied at the call, cut to 15 characters; NULL is an empty row), and `fn(arg, slot)` that runs on YES on it (the panel is closed then). Fewer than five rows; more are dropped. */
 void dk_chooser_panel_add(dk_chooser_panel *panel, const char *label,
                           void (*fn)(void *arg, int32_t slot), void *arg, int32_t slot);
 /* Opens the INFO page over `lines` (<dk/ui/controls/chooser_view.h>; kept by pointer, static memory). The page pulls the lines at every draw, wraps them by width, scrolls them, and NO closes it. */
