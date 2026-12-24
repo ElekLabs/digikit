@@ -1,6 +1,15 @@
 //! A stock save as a fact of the moment of its exit.
 use crate::current_project::LIVE_MIRROR;
+use crate::dkp::{Ignore, TOAST_SAVE_FAILED};
 use crate::env::{Env, SlotRecord};
+use dkrt_sdk::logk;
+
+/// A stock save of `slot` is dropped and writes nothing: one IGNORED event with the reason (and `detail`, a second fact of it) and the toast that the project data is not saved. The one place
+/// that says so, whatever the reason.
+pub fn refuse<E: Env + ?Sized>(env: &mut E, slot: u32, reason: Ignore, detail: u32) {
+    env.log(logk::PROJECT_IGNORED, [slot, reason as u32, detail, 0, 0]);
+    env.toast(TOAST_SAVE_FAILED);
+}
 
 /// What the pass that took the save hook's record read at once: the slot that was saved, the live project's record (its name and the live stamp, which is the stamp the slot gets,
 /// finding 236 section 7) and the clock. It owns all of them from then on: a later load changes the live mirror, and a write that waits for a busy store

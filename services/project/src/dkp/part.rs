@@ -7,8 +7,8 @@ use dkrt_sdk::settings::{get32, put16, put32, shift};
 /// Why a part call changed nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// The image has no room for it: the bytes the splice would add and the bytes that are free now (`Room::free`).
-    Full { wanted: usize, free: usize },
+    /// The image has no room for it.
+    Full,
     /// The range is not inside the part, the tag is not a part's, or the part would pass 65535 bytes.
     Range,
     /// No project is current: the image is nobody's.
@@ -66,10 +66,7 @@ pub fn part_splice(
     let new_total = if new_len == 0 { 0 } else { 3 + new_len };
     let new_used = used - old_total + new_total;
     if new_used > used && new_used > AREA {
-        return Err(Refused::Full {
-            wanted: new_used - used,
-            free: Room::free(used),
-        });
+        return Err(Refused::Full);
     }
     let body = match old {
         None if new_len > 0 => {

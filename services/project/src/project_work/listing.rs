@@ -1,5 +1,5 @@
 //! `ProjectWork` while a listing runs: the scan, the plan of what it found, and a refused listing.
-use super::{ProjectWork, Stage};
+use super::{save_fact, ProjectWork, Stage};
 use crate::current_project::{Applied, CurrentProject};
 use crate::dkp::{Ignore, Room, TOAST_SAVE_FAILED};
 use crate::env::Env;
@@ -56,10 +56,7 @@ impl ProjectWork {
         self.stage = Stage::Idle;
         if result.scan_for() == ScanFor::Save && plan.is_none() {
             // the firmware's list has no live record: nothing is written, the file the slot has stays the one that matches
-            env.log(
-                logk::PROJECT_IGNORED,
-                [slot, Ignore::SaveNoRecord as u32, 0, 0, 0],
-            );
+            save_fact::refuse(env, slot, Ignore::SaveNoRecord, 0);
         }
         let plan = plan?;
         if let Some(effect) = plan.effect {

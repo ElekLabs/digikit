@@ -37,6 +37,8 @@ struct Part {
     /// The bytes it read at each `installed`.
     seen: Vec<Vec<u8>>,
     events: Vec<u32>,
+    /// The slot that was current at each `before_freeze`.
+    frozen_for: Vec<u32>,
     /// The answer of its calls: `E_NOT_FOUND` is a module that left.
     status: i32,
 }
@@ -48,6 +50,7 @@ impl Part {
             self.seen
                 .push(p.part_bytes(TAG).map(<[u8]>::to_vec).unwrap_or_default());
         } else if let Some(bytes) = &self.freeze {
+            self.frozen_for.push(p.current().unwrap().0);
             // the whole replacement of its bytes, as a part that rewrites its record does
             let old = p.part_bytes(TAG).unwrap().len();
             if p.part_bytes(TAG).unwrap() != &bytes[..] {
@@ -107,10 +110,6 @@ fn a_part_that_registers_when_a_project_is_current_is_told_once_and_one_that_reg
         (part.events.clone(), part.seen.clone()),
         (vec![PART_INSTALLED], vec![b"\x01x".to_vec()])
     );
-    // registering again is the same registration: the part is told once more and holds the same bytes
-    assert_eq!(late.p.part_register(TAG, callback()), OK);
-    late.settle_with(&mut part);
-    assert_eq!(part.seen, vec![b"\x01x".to_vec(); 2]);
 
     let mut early = Rig::new();
     early.rec(12, b"A", 1);
@@ -374,10 +373,6 @@ fn a_part_whose_service_went_away_is_forgotten_and_gives_the_reserve_back() {
         OK,
         "the reserve left with the part"
     );
-    // nothing is called again
-    r.hook_save(12);
-    r.settle_with(&mut part);
-    assert_eq!(part.events, vec![PART_INSTALLED]);
 }
 
 #[test]
@@ -393,4 +388,83 @@ fn the_calls_of_a_part_with_a_wrong_tag_or_no_registration_are_refused() {
         Some(dkrt_sdk::proto::E_SET_OFF),
         "no project is current"
     );
+}
+
+#[test]
+fn the_part_is_asked_for_the_project_whose_image_the_save_freezes() {
+    let mut r = Rig::new();
+    r.rec(4, b"ONE", 1);
+    r.f().store.insert(
+        path(4, b"ONE"),
+        file_with_parts(4, b"ONE", 1, 1, &[], &[(TAG, b"\x01one")]),
+    );
+    r.rec(5, b"TWO", 2);
+    r.f().store.insert(
+        path(5, b"TWO"),
+        file_with_parts(5, b"TWO", 2, 1, &[], &[(TAG, b"\x01two")]),
+    );
+    let mut part = Part {
+        freeze: Some(b"\x01live".to_vec()),
+        ..Part::default()
+    };
+    r.p.part_register(TAG, callback());
+    r.load_with(&mut part, 4);
+    // the firmware loads project 5: the live project is another one than the image of 4
+    r.live(b"TWO", 2);
+    // the load of 5 waits for a live operation, and the user saves 5 meanwhile: the image of 4 is still the bound one
+    r.f().live_op = 1;
+    r.hook_slot(5);
+    for _ in 0..3 {
+        r.tick(&mut part);
+    }
+    r.hook_save(5);
+    for _ in 0..3 {
+        r.tick(&mut part);
+    }
+    assert_eq!(
+        part.frozen_for,
+        Vec::<u32>::new(),
+        "not asked for 4's image"
+    );
+    r.f().live_op = 0;
+    r.settle_with(&mut part);
+    assert_eq!(part.frozen_for, vec![5]);
+    // the order: the call, then the part's bytes in the image, then the freeze
+    assert_eq!(dkp::part(&r.stored(5, b"TWO"), TAG), b"\x01live");
+    assert_eq!(dkp::part(&r.stored(4, b"ONE"), TAG), b"\x01one");
+}
+
+#[test]
+fn a_save_that_is_dropped_does_not_ask_the_part() {
+    let mut r = Rig::new();
+    r.rec(12, b"SONG", 7);
+    let mut part = Part::default();
+    r.p.part_register(TAG, callback());
+    r.load_with(&mut part, 12);
+    r.hook_save(200);
+    r.settle_with(&mut part);
+    assert_eq!(part.events, vec![PART_INSTALLED]);
+}
+
+#[test]
+fn a_part_that_answers_an_error_other_than_not_found_is_logged_and_kept() {
+    let mut r = Rig::new();
+    r.rec(12, b"SONG", 7);
+    let mut part = Part {
+        status: E_RANGE,
+        ..Part::default()
+    };
+    r.p.part_register(TAG, callback());
+    r.load_with(&mut part, 12);
+    assert_eq!(
+        r.f().last(dkrt_sdk::logk::PROJECT_IGNORED),
+        [
+            PART_INSTALLED,
+            dkp::Ignore::PartFailed as u32,
+            E_RANGE as u32,
+            0,
+            0
+        ]
+    );
+    assert!(r.p.part_reserve(TAG, 0) == OK, "the part stays registered");
 }

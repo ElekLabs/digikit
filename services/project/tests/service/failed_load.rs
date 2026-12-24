@@ -2,7 +2,7 @@
 use crate::*;
 use dkrt_sdk::logk::{PROJECT_DEFERRED, PROJECT_IGNORED, PROJECT_LOADED, PROJECT_SAVED};
 use dkrt_sdk::proto::{E_SET_NOKEY, E_SET_OFF};
-use dkrt_svc_project::dkp::Ignore;
+use dkrt_svc_project::dkp::{Ignore, TOAST_SAVE_FAILED};
 use dkrt_svc_project::*;
 
 /// A rig whose project 5 has a file, and whose first load of it is refused by the store with a status that is no busy answer.
@@ -42,6 +42,7 @@ fn a_save_into_the_slot_whose_load_failed_keeps_its_file_and_loads_it_again() {
         [5, Ignore::SaveSkipped as u32, 0, 0, 0],
         "the skipped save is logged, once"
     );
+    assert_eq!(r.f().toasts.last(), Some(&TOAST_SAVE_FAILED), "and told");
     assert_eq!(
         r.f().count(PROJECT_IGNORED),
         2,

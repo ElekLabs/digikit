@@ -1,29 +1,30 @@
 //! `ProjectWork::step`: one step of the work in a pass.
 use super::{ProjectWork, Stage};
 use crate::current_project::CurrentProject;
-use crate::dkp::Room;
 use crate::env::Env;
 use crate::project_work::job::StoreJob;
 use crate::project_work::outcome::Outcome;
 use crate::project_work::queue::Work;
 use crate::project_work::writer::JobPoll;
+use crate::record_part::RecordPart;
 
 impl ProjectWork {
     /// Finish a job that ended, then advance the stage: ask the queue and poll the listing it started, poll the listing, or post the next task. Never blocks: a listing is polled, a write is a job. When a piece of work
-    /// ended that changes what the Project Manager shows, the outcome says what. `room` is what a module list recorded by a save may fill.
+    /// ended that changes what the Project Manager shows, the outcome says what. `part` is the record part: it gives the room that a module list recorded by a save may fill, and it is asked before a save freezes the image.
     pub fn step<'a, E: Env + ?Sized>(
         &'a mut self,
         env: &mut E,
         current: &mut CurrentProject,
         job: &StoreJob,
-        room: Room,
+        part: &mut RecordPart,
     ) -> Option<Outcome<'a>> {
+        let room = part.room();
         if !self.take_job_end(env, current, job) {
             return None;
         }
         if self.stage == Stage::Idle {
             self.retry_failed_load(env, current);
-            self.start_next_work(env, current, job);
+            self.start_next_work(env, current, job, part);
             if self.stage != Stage::Listing {
                 return None;
             }
@@ -69,8 +70,16 @@ impl ProjectWork {
         env: &mut E,
         current: &mut CurrentProject,
         job: &StoreJob,
+        part: &mut RecordPart,
     ) {
         if self.clock.must_wait(env.now_ms()) {
+            return;
+        }
+        // a save that starts freezes the image of the project that is bound now: the part brings its bytes up to date first, and the save waits for that
+        if current.is_bound()
+            && self.queue.freezes_next(current, env)
+            && !part.may_freeze(current.epoch())
+        {
             return;
         }
         let Some(work) = self.queue.next(current, env) else {

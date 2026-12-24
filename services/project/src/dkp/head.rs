@@ -37,6 +37,8 @@ pub enum Ignore {
     // 9, 11 and 12 are retired: logs of an older build may carry them.
     /// Not a file's reason: the queue of loads and saves was full and its oldest event (a load or a save of this slot) was dropped.
     QueueFull = 10,
+    /// Not a file's reason: the record part's callback answered an error other than "not found" (the log's status word is the answer, the first word the event). The part stays registered.
+    PartFailed = 13,
 }
 
 /// The toast word of a save that was given up or not written. It is no reason of `PROJECT_IGNORED` (the log says the cause of each case); `Env::toast` takes it beside the `Ignore` reasons,

@@ -161,6 +161,7 @@ fn a_full_queue_says_which_event_it_dropped() {
         r.pass();
     }
     assert_eq!(ignored(&mut r, Ignore::QueueFull), [[21, 10, 0, 0, 0]]);
+    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "a dropped save is told");
 }
 
 #[test]
@@ -178,4 +179,48 @@ fn a_save_and_a_load_of_another_slot_in_one_pass_write_nothing_for_the_save_and_
     );
     assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "the user is told");
     assert_eq!(r.get(b"k"), b"other");
+}
+
+const COPY: u32 = 4;
+
+/// A save of slot 20 runs against the busy store, so that what comes after it waits in the queue; the live project is `SONG` again then.
+fn another_save_holds_the_queue(r: &mut Rig) {
+    r.live(b"BLOCK", 0x70);
+    r.hook_save(20);
+    for _ in 0..4 {
+        r.pass();
+    }
+    r.live(b"SONG", L);
+    r.rec(SONG, b"SONG", L);
+}
+
+#[test]
+fn a_paste_after_a_queued_save_copies_what_the_save_wrote() {
+    let mut r = song_edited_with_the_queue_held();
+    another_save_holds_the_queue(&mut r);
+    // the paste's destination has the record of the slot that was saved
+    r.rec(COPY, b"SONG", L);
+    r.hook_save(SONG);
+    r.pass();
+    r.hook_paste(COPY);
+    r.pass();
+    free_the_store(&mut r);
+    assert_eq!(value_of(&r, &path(SONG, b"SONG")), b"c1");
+    assert_eq!(value_of(&r, &path(COPY, b"SONG")), b"c1");
+}
+
+#[test]
+fn a_clear_after_a_queued_save_leaves_no_file_for_the_slot() {
+    let mut r = song_edited_with_the_queue_held();
+    another_save_holds_the_queue(&mut r);
+    r.hook_save(SONG);
+    r.pass();
+    r.f().recs.remove(&SONG);
+    r.hook_clear(SONG);
+    r.pass();
+    free_the_store(&mut r);
+    assert!(
+        !r.fr().store.contains_key(&path(SONG, b"SONG")),
+        "the saved file was cleared with the slot"
+    );
 }

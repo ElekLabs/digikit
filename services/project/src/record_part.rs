@@ -4,7 +4,7 @@
 //! It also owns the reserve: the bytes of the image the part keeps free for itself, given out as the `Room` that the module list and the settings write within.
 //!
 //! Lifecycle: `register` (a service gives its tag and its callback; it is called once when a project is current already), `reserve` (the bytes the part keeps free; it changes nothing that is due), `installed` calls after each image that became current (the epoch moved),
-//! a `before_freeze` call after a stock save was recorded, and a callback the core refuses because its module left (`fired`: the part is forgotten). The calls are values (`PartCall`) that the
+//! a `before_freeze` call before a stock save freezes the image (`may_freeze`), and a callback the core refuses because its module left (`fired`: the part is forgotten). The calls are values (`PartCall`) that the
 //! file fires outside the owner's borrow, so the part may call back into the service.
 use crate::dkp::Room;
 use dkrt_abi::core_api::CoreApi;
@@ -13,7 +13,7 @@ use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RANGE};
 
 /// The event of `installed`: an image became current (a load, a restart, a clear, a new project, none); also once when a part registers while a project is current.
 pub const PART_INSTALLED: u32 = 0;
-/// The event of `before_freeze`: a stock save was recorded; the part brings its bytes in the live image up to date before the image is frozen.
+/// The event of `before_freeze`: a stock save is about to freeze the image; the part brings its bytes in the live image up to date before it is frozen.
 pub const PART_BEFORE_FREEZE: u32 = 1;
 
 /// One call to the part, as a value: fire it outside the service's borrow.
@@ -36,6 +36,17 @@ impl PartCall {
     }
 }
 
+/// Where the `before_freeze` call of a save is, for the image of one epoch.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)] // an explicit tag, so that `Idle` is all zero (the service is a bss static)
+enum Freeze {
+    Idle,
+    /// A save waits for the call.
+    Due(u32),
+    /// The call was taken: the save may freeze the image of this epoch.
+    Called(u32),
+}
+
 #[derive(Clone, Copy)]
 struct Registration {
     tag: u8,
@@ -52,7 +63,7 @@ pub struct RecordPart {
     /// The epoch of the last image the part was told about (or is to be told about).
     told_epoch: u32,
     installed_due: bool,
-    freeze_due: bool,
+    freeze: Freeze,
     /// The bytes the part keeps free in the image (0: none); the one fact behind `room`.
     reserve: u32,
 }
@@ -64,7 +75,7 @@ impl RecordPart {
             registered: 0,
             told_epoch: 0,
             installed_due: false,
-            freeze_due: false,
+            freeze: Freeze::Idle,
             reserve: 0,
         }
     }
@@ -124,19 +135,24 @@ impl RecordPart {
         }
     }
 
-    /// A stock save was recorded: the part is to bring its bytes up to date before anything else happens to the image.
-    pub fn save_recorded(&mut self) {
-        self.freeze_due = self.registration.is_some();
-    }
-
-    /// Must the service wait for the part before it goes on (a `before_freeze` call is due)?
-    pub fn holds_pass(&self) -> bool {
-        self.freeze_due
+    /// A stock save is next and would freeze the image of `epoch`: may it? `true` with no part, or when the part was called for this image since the last time (that answer is used once).
+    /// Otherwise `false` and a `before_freeze` call is due; ask again after the file fired it. The call is made for the image that is current when the save starts, never for one that
+    /// a queued load has yet to install.
+    pub fn may_freeze(&mut self, epoch: u32) -> bool {
+        if self.registration.is_none() {
+            return true;
+        }
+        if self.freeze == Freeze::Called(epoch) {
+            self.freeze = Freeze::Idle;
+            return true;
+        }
+        self.freeze = Freeze::Due(epoch);
+        false
     }
 
     /// Is a call due (for a host test that drives the service by hand)?
     pub fn is_due(&self) -> bool {
-        self.registration.is_some() && (self.installed_due || self.freeze_due)
+        self.registration.is_some() && (self.installed_due || matches!(self.freeze, Freeze::Due(_)))
     }
 
     /// The next call that is due, and it is not due any more: an install first, then a `before_freeze`.
@@ -145,8 +161,8 @@ impl RecordPart {
         let event = if self.installed_due {
             self.installed_due = false;
             PART_INSTALLED
-        } else if self.freeze_due {
-            self.freeze_due = false;
+        } else if let Freeze::Due(epoch) = self.freeze {
+            self.freeze = Freeze::Called(epoch);
             PART_BEFORE_FREEZE
         } else {
             return None;

@@ -19,9 +19,9 @@ current project's data first (`sdk/sdk.toml`, `surface.toml`).
 
 ### Save order
 
-A file of the card never holds an edit the user did not save (`docs/design/digikit-project.md` section 9, "Save order"). The hook at the save exit records only a successful save (D0.b nonzero). The first pass after it (`HookRecord::take`) reads the live mirror's record
-(slot `0x80`: name and the live stamp, which is the stamp the slot gets, finding 236 section 7) and the clock into a `SaveFact`, the one owner of those facts until the file is written, so nothing waits for the firmware's list, which refreshes seconds later, and no later load, retry or wait changes them. Loads and saves
-queue in the order they happened (`Events`): a save goes before a load that came after it, so the image it freezes is the saved project's. The write replaces the slot's file under the live stamp and removes the others of the same project in one job. A load takes the file whose slot and stamp both equal the slot's record; between two
+A file of the card holds the project as it is when we freeze it, after the stock save: the edits made between the stock save and our freeze are in it (one UI pass normally, up to 30 s with a busy store), and no edit that stock refused (`docs/design/digikit-project.md` section 9, "Save order"). The hook at the save exit records only a successful save (D0.b nonzero). The first pass after it (`HookRecord::take`) reads the live mirror's record
+(slot `0x80`: name and the live stamp, which is the stamp the slot gets, finding 236 section 7) and the clock into a `SaveFact`, the one owner of those facts until the file is written, so nothing waits for the firmware's list, which refreshes seconds later, and no later load, retry or wait changes them. Loads, saves, clears and pastes
+queue in the one order they happened (`Events`; one pass queues load, save, clears, pastes): a save goes before a load that came after it, so the image it freezes is the saved project's. The record part is asked just before the save freezes (the save at the front of the queue, its project bound), never earlier. The write replaces the slot's file under the live stamp and removes the others of the same project in one job. A load takes the file whose slot and stamp both equal the slot's record; between two
 files with that slot and stamp the higher write counter wins and the first the listing gave wins a tie. It never renames a file and never matches by name.
 
 A load writes nothing. After it the project has a new live stamp that no file carries, and the slot's file keeps the old one until our write follows the stock save. **A power cut between the end of the stock save and the end of our write** (the gap; `PROJECT_SAVED`
@@ -59,7 +59,7 @@ src/project.rs          `ProjectService<H>`: the one root. It holds the four par
 src/current_project/    `CurrentProject`: the open project's live image, its binding, its file and what is unsaved; `module_set.rs` is the module list of an image
 src/project_work/       `ProjectWork`: the hooks' record (`pending.rs`), the save as a fact (`save_fact.rs`), the loads and saves in order (`events.rs`), the queue, the listing (`scan.rs`), the plan (`plan.rs`), the tasks (`task.rs`), the busy clock, the write job
                         (`job.rs`, `writer.rs`, `buffer.rs`); `ProjectWork` itself is `project_work.rs`: one step of the work in a pass (`step.rs`, `listing.rs`, `run.rs`, `add.rs`), which says what happened (`outcome.rs`)
-src/record_part.rs      `RecordPart`: the registered part of another service and the calls due to it (`installed` after an image became current, `before_freeze` after a stock save was recorded); `project/part.rs` is the calls of its exports; the window into the image is `dkp/part.rs` and the size rule `dkp/room.rs`
+src/record_part.rs      `RecordPart`: the registered part of another service and the calls due to it (`installed` after an image became current, `before_freeze` just before a stock save freezes the image); `project/part.rs` is the calls of its exports; the window into the image is `dkp/part.rs` and the size rule `dkp/room.rs`
 src/module_restore/     `ModuleRestore`: loading a project's modules live after a switch
 src/project_browser/    `ProjectBrowser`: the index of the slots that have a file, the peek cache, and the calls of the Project Manager (`list`, `get`, `modules`, `settings`, `read`)
 src/carry.rs, carry/    the reader and the writer of the bytes a reload carries
@@ -95,6 +95,6 @@ Differences from the shortcuts template:
 - Re-entry and the I/O task are two cases: re-entry (a call that arrives while the owner is in a call) is refused by the busy state; the I/O task never needs the owner, because the
   state it works on is not in it. Every host write test drives the job cell with a real posted job (`tests/job.rs` pins the phases).
 - The record part's calls run outside the owner's borrow: the owner only makes a call due (`take_part_call`), the file's tick (`glue/part.rs`, before the owner's pass) takes it, runs the callback as the registering service
-  (`ModuleCallback`, so a service that left answers `E_NOT_FOUND` and is forgotten with its reserve), and tells the owner (`part_fired`). A recorded stock save stops the pass until the part has been called, so its bytes are in the image
-  before the save is planned. The registration is not carried over a reload of this service: the part's service is a consumer and reloads with it, then registers again.
+  (`ModuleCallback`, so a service that left answers `E_NOT_FOUND` and is forgotten with its reserve), and tells the owner (`part_fired`). The project service has one record part. A save that is next in the queue, with its project bound, waits until the part has been called for that image, so its bytes are in the image
+  before the save freezes it. The registration is not carried over a reload of this service: the part's service is a consumer and reloads with it, then registers again.
 - `service-check` requires no `src/records.rs`: the service has no record kind, so it has no rule file and no `validate`.

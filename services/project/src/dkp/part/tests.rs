@@ -86,13 +86,7 @@ fn a_part_that_does_not_fit_leaves_the_image_as_it_was() {
     let before: Vec<u8> = b[..used(b)].to_vec();
     let free = AREA - used(b);
     let wanted = free + 1 - 3;
-    assert_eq!(
-        part_splice(b, 3, 0, 0, wanted).err(),
-        Some(Refused::Full {
-            wanted: wanted + 3,
-            free
-        })
-    );
+    assert_eq!(part_splice(b, 3, 0, 0, wanted).err(), Some(Refused::Full));
     assert_eq!(&b[..used(b)], &before[..]);
     // exactly what is free fits
     assert!(part_splice(b, 3, 0, 0, free - 3).is_ok());
@@ -172,7 +166,7 @@ fn a_huge_count_is_refused_before_any_sum_and_changes_nothing() {
     // the largest part that is allowed is judged by the room, not by a wrap
     assert!(matches!(
         part_splice(b, 3, 0, 0, 0xffff - 3),
-        Err(Refused::Full { .. })
+        Err(Refused::Full)
     ));
     assert_eq!(&b[..used(b)], &before[..]);
 }
