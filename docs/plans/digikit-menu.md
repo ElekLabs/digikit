@@ -204,7 +204,7 @@ Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4
 
 | Field | Content |
 | --- | --- |
-| Goal | The store's path list is the saved state. APPLY writes it with the user's edits and keeps every path that has no row: a module whose file is missing, entry 129 onward, a long path. Today `write_selection` (menu.c) writes only the checked rows of the last scan, so those paths are lost. |
+| Goal | The store's path list is the saved state. APPLY writes it with the user's edits and keeps every path the scan could not see: entry 129 onward, a long path, all of them after a read error (a file that is really gone is dropped, see the decision below). Today `write_selection` (menu.c) writes only the checked rows of the last scan, so those paths are lost. |
 | Scan total | `dkrt_scan` reports how many `.dkm` files the store holds. Today `runtime/core/src/rs/src/package/scan.rs` (`dkrt_scan`) stops at 128 and says nothing. |
 | First commit | A pure move: the nine concepts in `runtime/apps/digikit-menu/src/menu.c`, one `.c` and `.h` pair each. |
 | Text round-trips | Remove the two places that format facts as text and read them back: `health_read` (menu.c:733-750) and the DSP and CPU parts of the fit line in `info_gather` (menu.c:1058-1067). |
