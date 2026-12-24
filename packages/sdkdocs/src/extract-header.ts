@@ -65,6 +65,13 @@ function withoutName(node: Node, name: Node | undefined): string {
   return squash(text.replace(/;\s*$/, ''));
 }
 
+/** The type of a declaration with its qualifiers, in source order. */
+function specifiersOf(node: Node, typeNode: Node | null): string {
+  return node.children
+    .flatMap((c) => (c && (c.type === 'type_qualifier' || c.id === typeNode?.id) ? [c.text] : []))
+    .join(' ');
+}
+
 /** Counts the `#if` blocks in a struct or enum body; their members are not read. */
 function countBodyConditionals(body: Node, skipped: Skipped): void {
   skipped.bodyConditionals += body.namedChildren.filter(
@@ -81,14 +88,16 @@ function membersOf(body: Node, skipped: Skipped): MemberSymbol[] {
       if (!name) return [];
       const typeNode = node.childForFieldName('type');
       const callable = callableOf(typeNode, d);
-      const declared = `${typeNode?.text ?? ''} ${d.text}`;
+      // a member keeps the qualifiers of its type (`const`); a call member is shown without them, as its return type is
+      const type = callable ? (typeNode?.text ?? '') : specifiersOf(node, typeNode);
+      const declared = `${type} ${d.text}`;
       return [
         {
           kind: 'member',
           name: name.text,
           signature: squash(declared),
           type: squash(
-            `${typeNode?.text ?? ''} ${d.text.slice(0, name.startIndex - d.startIndex)}${d.text.slice(name.endIndex - d.startIndex)}`,
+            `${type} ${d.text.slice(0, name.startIndex - d.startIndex)}${d.text.slice(name.endIndex - d.startIndex)}`,
           ),
           callable,
           doc,

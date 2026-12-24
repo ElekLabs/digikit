@@ -97,6 +97,8 @@ export function parseDocComment(raw: string): DocComment {
         out.examples.push(text);
         break;
       case 'endcode':
+        // the text after the block stays with the text of the comment
+        description = [description, text].filter((t) => t !== '').join('\n\n');
         break;
       case 'image': {
         // Doxygen: `@image <format> <file> ["caption"]`; the file is a story name here, the only format html.

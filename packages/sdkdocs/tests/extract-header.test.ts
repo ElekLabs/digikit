@@ -88,6 +88,50 @@ void dk_lamp_draw(void);
     expect(s.members[3]?.doc).toBeUndefined();
   });
 
+  it('keeps the const of a member type', () => {
+    const h = extractHeader(
+      parser,
+      'dk/demo/names.h',
+      `typedef struct dk_names {
+    const char *label, *other; /**< Two texts. */
+    char const *tail; /**< A text. */
+    const int32_t sizes[2]; /**< Sizes. */
+    const char *(*line)(uint32_t i); /**< A call. */
+} dk_names;
+`,
+    );
+    const s = h.symbols[0];
+    if (s?.kind !== 'struct') throw new Error('not a struct');
+    expect(s.members.map((m) => m.type)).toEqual([
+      'const char *',
+      'const char *',
+      'char const *',
+      'const int32_t [2]',
+      expect.stringContaining('(*)'),
+    ]);
+  });
+
+  it('keeps the text after @endcode', () => {
+    const h = extractHeader(
+      parser,
+      'dk/demo/split.h',
+      `/**
+ * @file dk/demo/split.h
+ * The split divides a box.
+ *
+ * @code
+ * split(box);
+ * @endcode
+ *
+ * Rules:
+ * - A gap below 0 counts as 0.
+ */
+`,
+    );
+    expect(h.doc?.examples).toEqual(['split(box);']);
+    expect(h.doc?.description).toBe('The split divides a box.\n\nRules:\n- A gap below 0 counts as 0.');
+  });
+
   it('reads an enum with leading and trailing comments', () => {
     const s = named('dk_shape');
     if (s.kind !== 'enum') throw new Error('not an enum');
