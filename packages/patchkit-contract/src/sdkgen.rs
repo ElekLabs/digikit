@@ -1939,17 +1939,19 @@ fn enum_doc(ty: &str) -> &'static str {
 /// `enums` lists (type name, test for the names of its members); the other constants are macros. The values are the ones of the
 /// `.inc` file; a `_MAGIC` is printed in hex and `DK_LEVEL_BOUND_BITS` also as the float `DK_LEVEL_BOUND`.
 fn c_consts(
+    file: &str,
     guard: &str,
     consts: &[MachineConst],
     enums: &[(&str, fn(&str) -> bool)],
     prefix: &str,
     structs: [(&str, &[String]); 2],
 ) -> String {
-    let mut s = format!("/* {HEADER} */\n#ifndef {guard}\n#define {guard}\n\n");
+    let mut s =
+        format!("/** @file {file} */\n/* {HEADER} */\n#ifndef {guard}\n#define {guard}\n\n");
     let in_enum = |n: &str| enums.iter().any(|(_, f)| f(n));
     for c in consts.iter().filter(|c| !in_enum(&c.name)) {
         if let Some(d) = &c.doc {
-            let _ = writeln!(s, "/* {d} */");
+            let _ = writeln!(s, "/** {d} */");
         }
         if c.name.ends_with("_MAGIC") {
             let _ = writeln!(s, "#define {} 0x{:08x}u", c.name, c.value);
@@ -1965,10 +1967,10 @@ fn c_consts(
             // <dk/core/module.h> defines DK_OK as a macro of the same value; the enumerator below takes over.
             let _ = writeln!(s, "\n#undef {}", c.name);
         }
-        let _ = writeln!(s, "\n/* {} */\ntypedef enum {{", enum_doc(ty));
+        let _ = writeln!(s, "\n/** {} */\ntypedef enum {{", enum_doc(ty));
         for c in consts.iter().filter(|c| f(&c.name)) {
             if let Some(d) = &c.doc {
-                let _ = writeln!(s, "    /* {d} */");
+                let _ = writeln!(s, "    /** {d} */");
             }
             let _ = writeln!(s, "    {} = {},", c.name, c.value);
         }
@@ -1991,7 +1993,7 @@ fn c_consts(
 
 /// `sdk/include/dk/shared/limits.h`: the format limits as C `#define`s, `DK_` plus the generated name (`DK_ARENA_HDR`).
 fn limits_h(sdk: &Sdk) -> String {
-    let mut s = format!("/* {HEADER} */\n#ifndef DK_GEN_LIMITS_H\n#define DK_GEN_LIMITS_H\n\n");
+    let mut s = format!("/** @file dk/shared/limits.h */\n/* {HEADER} */\n#ifndef DK_GEN_LIMITS_H\n#define DK_GEN_LIMITS_H\n\n");
     for (n, v) in format_limits(sdk) {
         let _ = writeln!(s, "#define DK_{n} {v}");
     }
@@ -2014,7 +2016,7 @@ fn limits_h(sdk: &Sdk) -> String {
 /// `sdk/include/dk/shared/module_words.h`: the words of the module types and categories as lookups. A value that is not declared gives `"?"`.
 fn module_words_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n#ifndef DK_MODULE_WORDS_H\n#define DK_MODULE_WORDS_H\n\n#include <stdint.h>\n\n#include \"dk/shared/limits.h\"\n"
+        "/** @file dk/shared/module_words.h */\n/* {HEADER} */\n#ifndef DK_MODULE_WORDS_H\n#define DK_MODULE_WORDS_H\n\n#include <stdint.h>\n\n#include \"dk/shared/limits.h\"\n"
     );
     let f = &sdk.limits.format;
     for (m, list) in [("type", &f.module_type), ("category", &f.module_category)] {
@@ -2022,7 +2024,7 @@ fn module_words_h(sdk: &Sdk) -> String {
         for (what, field) in [("word", 0), ("tag", 1)] {
             let _ = writeln!(
                 s,
-                "\n/* The {what} of a module {m} value. */\nstatic inline const char *dk_module_{m}_{what}(uint8_t value)\n{{\n    switch (value) {{"
+                "\n/** The {what} of a module {m} value. */\nstatic inline const char *dk_module_{m}_{what}(uint8_t value)\n{{\n    switch (value) {{"
             );
             for v in list {
                 let text = if field == 0 { &v.word } else { &v.tag };
@@ -2086,7 +2088,7 @@ fn status_name(sdk: &Sdk, protocol: bool, n: &str) -> String {
 /// (`devgen.rs`), and an enumerator of the same name would be replaced by the macro of the module that includes both; the offsets, limits and `.inc` numbers are
 /// read by the assembler or are unsigned (`0x..u`), which an enum (`int`) would change.
 fn status_h(sdk: &Sdk) -> String {
-    let mut s = format!("/* {HEADER} */\n#ifndef DK_CORE_STATUS_H\n#define DK_CORE_STATUS_H\n");
+    let mut s = format!("/** @file dk/core/status.h */\n/* {HEADER} */\n#ifndef DK_CORE_STATUS_H\n#define DK_CORE_STATUS_H\n");
     for (title, protocol, table) in [
         (
             "Results of loading and of the module calls ([load.status])",
@@ -2099,12 +2101,12 @@ fn status_h(sdk: &Sdk) -> String {
             &sdk.protocol.status,
         ),
     ] {
-        let _ = writeln!(s, "\n/* {title}. */\nenum {{");
+        let _ = writeln!(s, "\n/** {title}. */\nenum {{");
         for (n, st) in by_code(table) {
             let text = st.text.replace("*/", "* /");
             let _ = writeln!(
                 s,
-                "    {} = {}, /* {text} */",
+                "    {} = {}, /**< {text} */",
                 status_name(sdk, protocol, n),
                 st.code
             );
@@ -2148,7 +2150,7 @@ fn sample_checked(sdk: &Sdk) -> Result<&SampleToml> {
 /// `sdk/include/dk/sample/gen/sample.h`: the sample pool numbers as C `#define`s.
 fn sample_h(sdk: &Sdk) -> Result<String> {
     let m = sample_checked(sdk)?;
-    let mut s = format!("/* {HEADER} */\n#ifndef DK_GEN_SAMPLE_H\n#define DK_GEN_SAMPLE_H\n\n");
+    let mut s = format!("/** @file dk/sample/gen/sample.h */\n/* {HEADER} */\n#ifndef DK_GEN_SAMPLE_H\n#define DK_GEN_SAMPLE_H\n\n");
     let _ = writeln!(s, "#define DK_SAMPLE_PEAK_BINS {}u", m.peak_bins);
     let _ = writeln!(s, "#define DK_SAMPLE_WINDOW_MAX {}u", m.window_max);
     let _ = writeln!(s, "#define DK_SAMPLE_POOL_ENTRIES {}u", m.pool_entries);
@@ -2218,6 +2220,7 @@ fn stub_inc(sdk: &Sdk) -> Result<String> {
 fn machine_consts_h(sdk: &Sdk) -> String {
     let m = &sdk.machine;
     c_consts(
+        "dk/machines/gen/machine_consts.h",
         "DK_GEN_MACHINE_CONSTS_H",
         &m.consts,
         &[
@@ -2233,6 +2236,7 @@ fn machine_consts_h(sdk: &Sdk) -> String {
 fn fx_consts_h(sdk: &Sdk) -> String {
     let m = &sdk.fx;
     c_consts(
+        "dk/fx/gen/fx_consts.h",
         "DK_GEN_FX_CONSTS_H",
         &m.consts,
         &[("dk_fx_status", is_fx_status)],
@@ -2878,10 +2882,10 @@ pub fn service_exports(root: &std::path::Path) -> Result<Vec<ServiceExports>> {
 
 /// A struct of a typed view as C text.
 fn c_struct(s: &mut String, name: &str, comment: &str, fields: &[CField]) {
-    let _ = writeln!(s, "/* {comment} */\ntypedef struct {name} {{");
+    let _ = writeln!(s, "/** {comment} */\ntypedef struct {name} {{");
     for CField(t, n, doc) in fields {
         let d = format!("    {};", c_decl(t, n));
-        let _ = writeln!(s, "{d:<39} /* {doc} */");
+        let _ = writeln!(s, "{d:<39} /**< {doc} */");
     }
     let _ = writeln!(s, "}} {name};\n");
 }
@@ -2897,10 +2901,11 @@ fn view_h(
     c: &CView,
     regs: &str,
 ) -> String {
-    let mut s = format!("/* {HEADER} */\n/* sdk/include/{file} -- {purpose} */\n");
+    let mut s = format!("/**\n * @file {file}\n *\n * {purpose}");
     if let Some(t) = &c.intro {
-        let _ = writeln!(s, "/* {} */", t.trim());
+        let _ = write!(s, "\n *\n * {}", t.trim());
     }
+    let _ = writeln!(s, " */\n/* {HEADER} */");
     let _ = write!(
         s,
         "#ifndef {guard}\n#define {guard}\n\n#include <stdint.h>\n#include <{consts_h}>\n\n"
@@ -2918,7 +2923,7 @@ fn view_h(
     };
     let _ = writeln!(s, "/* {rules} */\n");
     for (name, sig, doc) in fns {
-        let _ = writeln!(s, "/* {doc} */");
+        let _ = writeln!(s, "/** {doc} */");
         let _ = writeln!(
             s,
             "{};\n",
@@ -3120,11 +3125,11 @@ fn registers_md(sdk: &Sdk) -> String {
 /// `sdk/include/dk/shared/log_kinds.h`: the log kinds as `DK_LOG_<NAME>` numbers for `dk_log_event`.
 fn log_kinds_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/shared/log_kinds.h -- the kinds of the runtime's log events (`[[log.kind]]`), for dk_log_event(kind, flags, args). */\n#ifndef DK_GEN_LOG_KINDS_H\n#define DK_GEN_LOG_KINDS_H\n\n"
+        "/**\n * @file dk/shared/log_kinds.h\n *\n * the kinds of the runtime's log events (`[[log.kind]]`), for dk_log_event(kind, flags, args). */\n/* {HEADER} */\n#ifndef DK_GEN_LOG_KINDS_H\n#define DK_GEN_LOG_KINDS_H\n\n"
     );
     let _ = writeln!(
         s,
-        "/* flags bit 4 of dk_log_event: the event is kept in the small ring (the log's `f_keep`). */\n#define DK_LOG_F_KEEP {}\n",
+        "/** flags bit 4 of dk_log_event: the event is kept in the small ring (the log's `f_keep`). */\n#define DK_LOG_F_KEEP {}\n",
         sdk.log.f_keep
     );
     s.push_str("enum {\n");
@@ -3145,12 +3150,12 @@ fn is_test_service(sdk: &Sdk, name: &str) -> bool {
 fn record_defines(s: &mut String, n: &str, k: &RecKind) {
     let _ = writeln!(
         s,
-        "#define DK_RECORD_SERVICE_{n} 0x{:08x}u /* the service that owns the kind */",
+        "#define DK_RECORD_SERVICE_{n} 0x{:08x}u /**< the service that owns the kind */",
         dkheader::name_hash(&k.service)
     );
     let _ = writeln!(
         s,
-        "#define DK_RECORD_KIND_{n} {}{} /* local to the service */",
+        "#define DK_RECORD_KIND_{n} {} /**< local to the service */{}",
         k.id,
         if k.generic {
             ""
@@ -3160,7 +3165,7 @@ fn record_defines(s: &mut String, n: &str, k: &RecKind) {
     );
     let _ = writeln!(
         s,
-        "#define DK_RECORD_LEN_{n} {} /* with the 8-byte record header */",
+        "#define DK_RECORD_LEN_{n} {} /**< with the 8-byte record header */",
         k.len
     );
 }
@@ -3168,7 +3173,7 @@ fn record_defines(s: &mut String, n: &str, k: &RecKind) {
 /// `sdk/include/dk/shared/records.h`: the record kinds (`[[service.record]]`) for `dk_record_add`.
 fn records_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/shared/records.h -- the record kinds of the `register` section; a module passes the service and the kind of a generic one to dk_record_add; the typed call `dk_<kind>_add` of a generic kind passes them. */\n#ifndef DK_GEN_RECORDS_H\n#define DK_GEN_RECORDS_H\n\n#include <stdint.h>\n#include <dk/shared/imports.h>\n\n"
+        "/**\n * @file dk/shared/records.h\n *\n * the record kinds of the `register` section; a module passes the service and the kind of a generic one to dk_record_add; the typed call `dk_<kind>_add` of a generic kind passes them. */\n/* {HEADER} */\n#ifndef DK_GEN_RECORDS_H\n#define DK_GEN_RECORDS_H\n\n#include <stdint.h>\n#include <dk/shared/imports.h>\n\n"
     );
     // the public header lists the kinds of the services of the SDK; the kinds of a test service are not in it (a test module gets the constants of its records in its own `build/gen/module_ids.h`)
     let mut kinds: Vec<_> = sdk
@@ -3185,7 +3190,7 @@ fn records_h(sdk: &Sdk) -> String {
     for (n, k) in kinds.iter().filter(|(_, k)| k.generic) {
         let _ = write!(
             s,
-            "\n/* Declare one `{lower}` record: {len} bytes less its 8-byte header (dk_record_add with the service and the kind of the record). */\nstatic inline int32_t dk_{lower}_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)\n{{\n    return dk_record_add(ctx, DK_RECORD_SERVICE_{n}, DK_RECORD_KIND_{n}, bytes, len);\n}}\n",
+            "\n/** Declare one `{lower}` record: {len} bytes less its 8-byte header (dk_record_add with the service and the kind of the record). */\nstatic inline int32_t dk_{lower}_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)\n{{\n    return dk_record_add(ctx, DK_RECORD_SERVICE_{n}, DK_RECORD_KIND_{n}, bytes, len);\n}}\n",
             lower = n.to_lowercase(),
             len = k.len
         );
@@ -3197,11 +3202,11 @@ fn records_h(sdk: &Sdk) -> String {
 /// `sdk/include/dk/page/gen/page_consts.h`: the constants of `[page] consts`.
 fn page_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/page/gen/page_consts.h -- the row templates (DK_ROW_*), the display of an effect parameter and the routes of an effect (dk_machine_param_set_row, dk_fx_page_add_param, dk_fx_set_routes). */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
+        "/**\n * @file dk/page/gen/page_consts.h\n *\n * the row templates (DK_ROW_*), the display of an effect parameter and the routes of an effect (dk_machine_param_set_row, dk_fx_page_add_param, dk_fx_set_routes). */\n/* {HEADER} */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
     );
     for c in &sdk.page.consts {
         if let Some(d) = &c.doc {
-            let _ = writeln!(s, "/* {d} */");
+            let _ = writeln!(s, "/** {d} */");
         }
         let _ = writeln!(s, "#define {} {}", c.name, c.value);
     }
@@ -3212,7 +3217,7 @@ fn page_consts_h(sdk: &Sdk) -> String {
 /// `sdk/include/dk/ui/gen/knob_box.h`: the constants of `[knob_box] consts`, as an enum (no macro; a value is a name, not an address).
 fn knob_box_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/ui/gen/knob_box.h -- the stock knob box in a parameter cell (finding 203 section 7), the one source of its numbers. */\n#ifndef DK_GEN_KNOB_BOX_H\n#define DK_GEN_KNOB_BOX_H\n\nenum {{\n"
+        "/**\n * @file dk/ui/gen/knob_box.h\n *\n * the stock knob box in a parameter cell (finding 203 section 7), the one source of its numbers. */\n/* {HEADER} */\n#ifndef DK_GEN_KNOB_BOX_H\n#define DK_GEN_KNOB_BOX_H\n\nenum {{\n"
     );
     let last = sdk.knob_box.consts.len().saturating_sub(1);
     for (i, c) in sdk.knob_box.consts.iter().enumerate() {
@@ -3229,7 +3234,7 @@ fn knob_box_h(sdk: &Sdk) -> String {
 /// `sdk/include/dk/ui/gen/focus_consts.h`: the numbers of `[focus]`, as enums with the names of the public API.
 fn focus_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/ui/gen/focus_consts.h -- the numbers of `dk_focus`. Include <dk/ui/controls/focus.h>, not this file. */\n#ifndef DK_GEN_FOCUS_CONSTS_H\n#define DK_GEN_FOCUS_CONSTS_H\n"
+        "/**\n * @file dk/ui/gen/focus_consts.h\n *\n * the numbers of `dk_focus`. Include <dk/ui/controls/focus.h>, not this file. */\n/* {HEADER} */\n#ifndef DK_GEN_FOCUS_CONSTS_H\n#define DK_GEN_FOCUS_CONSTS_H\n"
     );
     let f = &sdk.focus;
     for c in f.consts.iter().filter(|c| c.host_override) {
@@ -3268,11 +3273,11 @@ fn focus_consts_h(sdk: &Sdk) -> String {
 /// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
 fn input_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/input/gen/input_consts.h -- the kinds and flag bits of an input event, the level encoder's control and the numbers of the view pool (<dk/platform/input_event.h>, <dk/platform/ui.h>). */\n#ifndef DK_GEN_INPUT_CONSTS_H\n#define DK_GEN_INPUT_CONSTS_H\n\n"
+        "/**\n * @file dk/input/gen/input_consts.h\n *\n * the kinds and flag bits of an input event, the level encoder's control and the numbers of the view pool (<dk/platform/input_event.h>, <dk/platform/ui.h>). */\n/* {HEADER} */\n#ifndef DK_GEN_INPUT_CONSTS_H\n#define DK_GEN_INPUT_CONSTS_H\n\n"
     );
     for c in &sdk.input.consts {
         if let Some(d) = &c.doc {
-            let _ = writeln!(s, "/* {d} */");
+            let _ = writeln!(s, "/** {d} */");
         }
         if c.value < 0x8000 {
             let _ = writeln!(s, "#define {} {}u", c.name, c.value);

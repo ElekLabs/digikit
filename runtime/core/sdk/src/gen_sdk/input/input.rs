@@ -2,31 +2,31 @@
 
 //! The input events a module gets (`[input]`): kinds, flag bits, the level encoder's control and the numbers of the view pool; the names of <dk/input/gen/input_consts.h> without `DK_`.
 
-/// Kind of an input event: a key (`control` is a logical key of <dk/shared/keys.h>, `flags` its event flags).
+/// The kind of an input event: a key. `control` is a `DK_KEY_*` value of <dk/shared/keys.h>, and `flags` are the flags of the key event.
 pub const INPUT_KEY: u32 = 1;
-/// Kind of an input event: an encoder turn (`control` is the encoder or local control, `delta` the detents).
+/// The kind of an input event: an encoder turn. `control` is the encoder or the local control, and `delta` is the number of counts.
 pub const INPUT_ENCODER: u32 = 2;
-/// Key flags, bit 0: a press (a repeat too); clear on a release.
+/// Key flag: a press, also a repeat. Not set for a release.
 pub const INPUT_FLAG_DOWN: u32 = 1;
-/// Key flags, bit 1: FUNC is held, at the press from the FUNC state, at the release from the memory of the press. An encoder turn has this bit and no other.
+/// Key flag: FUNC is held. A release has the flag of its press. This is the only flag of an encoder turn.
 pub const INPUT_FLAG_FUNC: u32 = 2;
-/// Key flags, bit 2: the same key as the previous press, less than 32 key ticks (267 ms) after it.
+/// Key flag: the same key was pressed less than 267 ms before.
 pub const INPUT_FLAG_DOUBLE: u32 = 4;
-/// Key flags, bit 3: an auto-repeat of a held key, 200 ms after the press and then every 66.7 ms; only the last pressed key repeats.
+/// Key flag: a repeat of a held key. The first comes 200 ms after the press, then one each 66.7 ms. Only the last pressed key repeats.
 pub const INPUT_FLAG_REPEAT: u32 = 8;
-/// Key flags, bit 4: the release of the last pressed key, whatever the hold time; a release without it (another key went down since) must not act.
+/// Key flag: the release of the last pressed key, after any time. A release without it must not do anything: another key was pressed after it.
 pub const INPUT_FLAG_TAP: u32 = 16;
-/// Key flags, bit 5: set on the 6th repeat (533 ms after the press).
+/// Key flag: set on the 6th repeat, 533 ms after the press.
 pub const INPUT_FLAG_HOLD: u32 = 32;
-/// Key flags, bit 6: set on the 22nd repeat (1.6 s after the press); replaces HOLD, never both.
+/// Key flag: set on the 22nd repeat, 1.6 s after the press. It replaces DK_INPUT_FLAG_HOLD.
 pub const INPUT_FLAG_LONG_HOLD: u32 = 64;
-/// The `control` of a turn of the level encoder: the firmware's encoder 9 counted from 1, passed as its id minus 1 (A to H are 0 to 7).
+/// The `control` of a turn of the level encoder. The encoders A to H are 0 to 7.
 pub const INPUT_ENCODER_LEVEL: u32 = 8;
-/// The press bit of the key flags inside core/ui (the module's `input` gets DK_INPUT_FLAG_DOWN): the firmware's own bit 0, set for a press, clear for a release.
+/// The press bit of the key flags inside core/ui. A module gets DK_INPUT_FLAG_DOWN.
 pub const UI_KEY_DOWN: u32 = 1;
-/// The reserved bit of the key flags inside core/ui: a release the system made up because the view closed with the key down (the module's `input` gets it with no flag bit).
+/// A bit inside core/ui: a release that the system made because the screen closed. A module gets this release without flags.
 pub const UI_KEY_SYNTHETIC: u32 = 2147483648;
-/// Flag of `dk_ui_view_desc.flags`: the view is drawn over the stock screen and every key goes on to the stock views.
+/// Flag of `dk_ui_view_desc.flags`: the view is drawn over the firmware screen, and each key goes to the screen below.
 pub const UI_VIEW_OVERLAY: u32 = 1;
-/// The views the pool of core/ui holds in the image, shared by all modules.
+/// The number of module screens that can be open at one time, for all modules.
 pub const UI_VIEWS: u32 = 4;

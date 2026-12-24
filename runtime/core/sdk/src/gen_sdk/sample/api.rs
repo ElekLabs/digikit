@@ -3,32 +3,32 @@
 #[allow(unused_imports)]
 use super::*;
 
-/// `dk_sample_pool_open`: Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then.
+/// `dk_sample_pool_open`: Gives the sample pool of your module, 16 entries. Call it in `init`. See <dk/platform/samples.h>.
 pub type DkSamplePoolOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;
 
-/// `dk_sample_pool_add`: Add a stereo-capable sample file to the pool (copies the path, no file IO here). Returns the pool index 0..15: the first free entry, or the entry that already holds this path. DK_E_POOL when all 16 are in use; DK_E_SEL_PATH for an empty or too long path. See <dk/sample/pool.h>.
+/// `dk_sample_pool_add`: Adds a sample file to the pool. It copies the path and does not wait for the card. See <dk/sample/pool.h>.
 pub type DkSamplePoolAddFn = unsafe extern "C" fn(p: *mut u8, path: *const u8) -> i32;
 
-/// `dk_sample_pool_clear`: Close the entry's generation, drop its reference and set it UNUSED, a hole in the pool. Returns 0 or a negative error.
+/// `dk_sample_pool_clear`: Removes the sample of an entry. The entry is then unused.
 pub type DkSamplePoolClearFn = unsafe extern "C" fn(p: *mut u8, index: u32) -> i32;
 
-/// `dk_sample_pool_status`: DK_SAMPLE_UNUSED, QUEUED, LOADING, READY, or a negative error; an error is sticky until the entry is added again or cleared.
+/// `dk_sample_pool_status`: Returns the state of an entry. An error stays until you add the sample again or clear the entry.
 pub type DkSamplePoolStatusFn = unsafe extern "C" fn(p: *mut u8, index: u32) -> i32;
 
-/// `dk_sample_pool_info`: Copy a 16-byte dk_sample_info (frames, rate, channels, token) of a READY entry; otherwise a negative error and `out` is untouched.
+/// `dk_sample_pool_info`: Reads the information of a sample that is ready: frames, rate, channels and token.
 pub type DkSamplePoolInfoFn = unsafe extern "C" fn(p: *mut u8, index: u32, out: *mut u8) -> i32;
 
-/// `dk_sample_pool_path`: Copy the root-relative path of the entry into `buf` and return its length without the NUL. `cap` too small: DK_E_SEL_PATH and `buf` is untouched.
+/// `dk_sample_pool_path`: Copies the path of an entry, from the root of the samples.
 pub type DkSamplePoolPathFn = unsafe extern "C" fn(p: *mut u8, index: u32, buf: *mut u8, cap: u32) -> i32;
 
-/// `dk_sample_pool_set`: Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error.
+/// `dk_sample_pool_set`: Loads a sample file into one entry, in place of the sample there. The other entries do not move.
 pub type DkSamplePoolSetFn = unsafe extern "C" fn(p: *mut u8, index: u32, path: *const u8) -> i32;
 
-/// `dk_sample_pool_free`: The largest run of pool memory a load could be given now, in mono frames (a stereo sample needs twice its frames in one run; first fit, so the total free space can be larger). Returns the frames (0 or more), DK_SAMPLE_E_BUSY when the backing has not answered yet (ask again in a later UI pass), or a negative error.
+/// `dk_sample_pool_free`: Returns the largest sample that the pool memory can take now. A stereo sample needs two mono frames for each of its frames. The total free memory can be larger.
 pub type DkSamplePoolFreeFn = unsafe extern "C" fn(p: *mut u8) -> i32;
 
-/// `dk_sample_pool_peaks`: Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal.
+/// `dk_sample_pool_peaks`: Copies the overview of a sample that is ready: the lowest and highest 16-bit value of each part.
 pub type DkSamplePoolPeaksFn = unsafe extern "C" fn(p: *mut u8, index: u32, token: u32, out: *mut u8, capacity: u32) -> i32;
 
-/// `dk_sample_pool_peaks_window`: Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback.
+/// `dk_sample_pool_peaks_window`: Gives the lowest and highest value of `columns` equal parts of a range of a sample. The runtime computes them in the background: call it from your draw function until they are ready.
 pub type DkSamplePoolPeaksWindowFn = unsafe extern "C" fn(p: *mut u8, index: u32, token: u32, first: u32, frames: u32, columns: u32, out: *mut u8, capacity: u32) -> i32;

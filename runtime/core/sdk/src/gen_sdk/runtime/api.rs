@@ -30,64 +30,64 @@ pub type JobDoneFn = unsafe extern "C" fn(arg: *mut u8, status: i32);
 /// The callback type `job_step_fn` of `[handle.callbacks]`.
 pub type JobStepFn = unsafe extern "C" fn(arg: *mut u8) -> i32;
 
-/// `dk_alloc`: A 16-byte aligned block from the module arena (zero is not guaranteed); null when it is full.
+/// `dk_alloc`: Gets a block of memory for your module from the module arena. The block is on a 16-byte boundary and is not set to zero. The arena is small: use `dk_fw_alloc` for large blocks.
 pub type DkAllocFn = unsafe extern "C" fn(size: u32) -> *mut u8;
 
-/// `dk_free`: Give back a block of dk_alloc.
+/// `dk_free`: Frees a block of `dk_alloc`. An address that is not such a block does nothing.
 pub type DkFreeFn = unsafe extern "C" fn(p: *mut u8);
 
-/// `dk_log`: Append `msg` (NUL-terminated, 24 bytes kept) and `value` to the runtime's log ring at `level` (0 error, 1 warn, 2 info, 3 debug, 4 trace; above 4 is 4). See <dk/core/log.h>.
+/// `dk_log`: Writes a message and a number to the log of the runtime. See <dk/core/log.h>.
 pub type DkLogFn = unsafe extern "C" fn(level: u32, msg: *const u8, value: u32);
 
-/// `dk_log_event`: Log one event as the runtime's own call does (the sink and the small ring see it): `kind` and `flags` as in `dk_log_ev`, `a` five words. The source is the module that is running unless `flags` names another.
+/// `dk_log_event`: Writes one event to the log, as the runtime does for its own events. See <dk/shared/log_kinds.h>.
 pub type DkLogEventFn = unsafe extern "C" fn(kind: u32, flags: u32, a: *const u32);
 
-/// `dk_sink_set`: Set (or, with 0, clear) the sink of a runtime channel for the calling module: DK_SINK_LOG (0) gets `void sink(const dk_log_ev *e)` for every event the runtime logs, DK_SINK_SPAN (1) uses `void sink(const dk_span *s)`. Use `dk_span_sink_set` to supply the clock needed to emit spans. A sink runs in the producer's task with interrupts masked: short, no waiting, no logging. A channel has one owner; the runtime clears it after the owner's fini. Returns 0, DK_E_RANGE (no such channel), DK_E_CONTEXT (no module code is running) or DK_E_BUSY (another module owns the channel). See <dk/core/sink.h>.
+/// `dk_sink_set`: Gives the runtime a function of your module that receives the log events or the time measurements. The function runs in the task that produces the event, with interrupts off. It must be short, must not wait and must not log. Each channel has one owner. The runtime removes the function after your `fini`. See <dk/core/sink.h>.
 pub type DkSinkSetFn = unsafe extern "C" fn(channel: u32, sink: *mut u8) -> i32;
 
-/// `dk_span_sink_set`: Take the span channel like `dk_sink_set(DK_SINK_SPAN, emit)` and also store the clock the runtime reads for the spans: `u32 clock(void)`, a free-running counter that wraps. The runtime reads the clock before and after a call it measures and passes the difference to `emit` as the cycles of the span. Runtime 0.11.3 and later also provide the first reading as `start_tick`. Check `dk_module_ctx_runtime_version(ctx)` against `DK_SPAN_START_TICK_VERSION` before reading that field. (0, 0) clears both. Returns 0, DK_E_CONTEXT (no module code is running) or DK_E_BUSY (another module owns the channel). With no sink or no clock the runtime reads no clock. See <dk/core/sink.h>.
+/// `dk_span_sink_set`: Takes the span channel, as `dk_sink_set` does with DK_SINK_SPAN, and sets the clock that the runtime reads for the spans. The runtime reads the clock before and after a call that it measures, and gives the difference to your function. From runtime 0.11.3, the span also has the first reading, `start_tick`. Check the runtime version against DK_SPAN_START_TICK_VERSION before you read it. See <dk/core/sink.h>.
 pub type DkSpanSinkSetFn = unsafe extern "C" fn(emit: *mut u8, clock: *mut u8) -> i32;
 
-/// `dk_time_blocks`: The 1500 Hz block clock (wraps), for a module that wants to measure time; 0 when the image has no counter. See <dk/core/time.h>.
+/// `dk_time_blocks`: Reads the audio block clock, which counts 1500 blocks a second and wraps. Use it to measure time. See <dk/core/time.h>.
 pub type DkTimeBlocksFn = unsafe extern "C" fn() -> u32;
 
-/// `dk_fw_alloc`: The firmware's operator new (the 32 MiB buddy allocator): a block of `size` bytes, or NULL. Give it back with dk_fw_free; the module arena (dk_alloc) is small.
+/// `dk_fw_alloc`: Gets a block of memory from the firmware. Use it for large blocks. Free it with `dk_fw_free`.
 pub type DkFwAllocFn = unsafe extern "C" fn(size: u32) -> *mut u8;
 
-/// `dk_fw_free`: The firmware's free, paired with dk_fw_alloc.
+/// `dk_fw_free`: Frees a block of `dk_fw_alloc`.
 pub type DkFwFreeFn = unsafe extern "C" fn(p: *mut u8);
 
-/// `dk_fw_block_read`: The firmware's eMMC block read: `bytes` (a multiple of 512) from `sector` into `buf`; 0 = ok. Reads the whole card, not only the store.
+/// `dk_fw_block_read`: Reads sectors of the card with the firmware read call. It can read the whole card, not only the digikit store.
 pub type DkFwBlockReadFn = unsafe extern "C" fn(sector: u32, bytes: u32, buf: *mut u8) -> i32;
 
-/// `dk_files_read`: Read a store file into `buf` (at most `cap` bytes); returns the file size, or a negative code: `E_NOT_FOUND` for a missing file or a folder, `E_SEL_PATH` for an empty path, `E_TOO_BIG` for a path over 159 bytes or a file larger than `cap`. It uses the runtime's staging buffer. `files` is the handle of `dk_files_open`.
+/// `dk_files_read`: Reads a file of the digikit store into your buffer. The call waits for the card. Call it from `init` or the UI task.
 pub type DkFilesReadFn = unsafe extern "C" fn(files: *mut u8, path: *const u8, buf: *mut u8, cap: u32) -> i32;
 
-/// `dk_host_register`: Register the SysEx commands `first .. first + count` with `fn`. The range must lie inside one of the ranges sdk/sdk.toml [protocol.ranges] reserves and overlap no registered one; else it returns DK_E_CMD_RANGE. The range is released with the module. Returns 0. See <dk/platform/host.h>.
+/// `dk_host_register`: Registers the SysEx commands `first` to `first + count - 1` of your module. They are free again when your module is unloaded. See <dk/platform/host.h>.
 pub type DkHostRegisterFn = unsafe extern "C" fn(first: u32, count: u32, r#fn: Option<HostCmdFn>) -> i32;
 
-/// `dk_module_ctx_device`: The device's `[digikit] id` (DT2 or DN2); 0 for a pointer that is not a context.
+/// `dk_module_ctx_device`: Returns which device the module runs on.
 pub type DkModuleCtxDeviceFn = unsafe extern "C" fn(ctx: *mut u8) -> u32;
 
-/// `dk_module_ctx_runtime_version`: The runtime version, packed major << 16 | minor << 8 | patch; 0 for a pointer that is not a context.
+/// `dk_module_ctx_runtime_version`: Returns the version of the runtime.
 pub type DkModuleCtxRuntimeVersionFn = unsafe extern "C" fn(ctx: *mut u8) -> u32;
 
-/// `dk_workbench_register`: Register this content module's Workbench settings descriptor during init, once per load. The runtime copies the descriptor (up to 512 bytes; version 1 holds text and file-name settings, version 2 also integer, boolean and choice settings and needs runtime 0.13.4); see the Workbench settings schema in the module authoring guide. Returns 0, DK_E_CONTEXT for the wrong owner or phase, DK_E_FORMAT for a bad descriptor, or DK_E_STATE if already registered. Workbench may read settings while a settings overlay is installed; use the device menu to edit them in that case.
+/// `dk_workbench_register`: Registers the settings of your module for the Workbench. Call it one time in `init`. The runtime copies the description. Version 1 holds text and file name settings. Version 2 also holds integer, boolean and choice settings, and needs runtime 0.13.4. The module authoring guide shows the format. While a settings overlay is installed, the Workbench can only read the settings: change them in the device menu.
 pub type DkWorkbenchRegisterFn = unsafe extern "C" fn(ctx: *mut u8, descriptor: *const u8, size: u32) -> i32;
 
-/// `dk_workbench_register_queries`: Register this content module's Workbench query table during init, once per load, after `dk_workbench_register`. The runtime keeps the pointer (the table must stay valid while the module is loaded; it is not copied): `count` entries (1 to 16) of `dk_workbench_query` (<dk/runtime/query.h>: `{ call; u8 method; u8 reserved[3]; }`, 8 bytes, 2-byte aligned), `method` strictly increasing from 1. `call` runs on the UI task with `*out_len` set to the room in `out` and returns 0 with `*out_len` the reply length, or an error code the Workbench receives as refused. Returns 0, DK_E_CONTEXT for the wrong owner or phase, DK_E_FORMAT for a bad table, or DK_E_STATE if queries are registered already or no settings descriptor is.
+/// `dk_workbench_register_queries`: Registers the queries that the Workbench can send to your module. Call it one time in `init`, after `dk_workbench_register`. The runtime does not copy the table: it must stay valid while the module is loaded. See <dk/runtime/query.h>.
 pub type DkWorkbenchRegisterQueriesFn = unsafe extern "C" fn(ctx: *mut u8, table: *const u8, count: u32) -> i32;
 
-/// `dk_settings_open`: Open this module's settings: `*out` is the handle (the same one every time), the result 0. A negative result outside init (DK_E_NOT_FOUND) or for a bad context (DK_E_CONTRACT); `*out` is untouched then.
+/// `dk_settings_open`: Gives the settings handle of your module. Call it in `init`. Each call gives the same handle. See <dk/platform/settings.h>.
 pub type DkSettingsOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;
 
-/// `dk_settings_get`: Read the value of `key` (NUL-terminated, own key space; per project while the `project` service is loaded: the current project's value if its `.dkp` holds one, else the value of the settings record) into `out` (`cap` bytes): returns its length (0 is valid), DK_E_SET_NOKEY when there is none, DK_E_SET_VALUE when `cap` is too small (nothing is written), DK_E_SET_KEY for a bad handle or key, DK_E_SET_OFF when the settings store is off.
+/// `dk_settings_get`: Reads the value of a key. With the `project` service, you get the value of the current project when the project has one.
 pub type DkSettingsGetFn = unsafe extern "C" fn(s: *mut u8, key: *const u8, out: *mut u8, cap: u32) -> i32;
 
-/// `dk_settings_put`: Set `key` to the `len` bytes (0 to 1024) at `value`; the card is written 2 s after the last change (with the `project` service loaded the value also goes to the current project, written to its `.dkp` at the next stock save). Returns 0, DK_E_SET_KEY, DK_E_SET_VALUE, DK_E_SET_FULL or DK_E_SET_OFF. Not from a host command handler.
+/// `dk_settings_put`: Saves a value under a key. The runtime writes to the card 2 s after the last change. With the `project` service, the value also goes to the current project, and is in its file after the next save of the project. Do not call it from a host command handler.
 pub type DkSettingsPutFn = unsafe extern "C" fn(s: *mut u8, key: *const u8, value: *const u8, len: u32) -> i32;
 
-/// `dk_settings_remove`: Remove `key`: returns 0 (also when it was not there), DK_E_SET_KEY or DK_E_SET_OFF. Not from a host command handler.
+/// `dk_settings_remove`: Removes a key and its value. Do not call it from a host command handler.
 pub type DkSettingsRemoveFn = unsafe extern "C" fn(s: *mut u8, key: *const u8) -> i32;
 
 /// `dk_files_open`: Gives the file handle of your module. Call it in `init`. Each call gives the same handle.
@@ -123,119 +123,119 @@ pub type DkFilesCommitFn = unsafe extern "C" fn(f: *mut u8) -> i32;
 /// `dk_files_pending`: Returns the number of pending files of your module. Call it in an I/O step. Sample files on the Digitakt II are never pending.
 pub type DkFilesPendingFn = unsafe extern "C" fn(f: *mut u8) -> i32;
 
-/// `dk_io_post`: Run `step(arg)` on the runtime's I/O task (<dk/platform/io.h>). The step may block and call dk_files_create, dk_files_write, dk_files_close, dk_files_abort and dk_files_delete. It returns DK_IO_MORE (run again), DK_IO_WAIT (sleep until dk_io_wake), 0 (done) or a negative error. `done(arg, status)` runs once in the UI task. Returns a job id > 0, DK_E_CONTRACT (no step) or DK_E_BUSY (8 jobs).
+/// `dk_io_post`: Starts an I/O job. `step(arg)` runs on the I/O task until it returns 0 or a negative error. `done(arg, status)` then runs one time in the UI task. Call it from task code, not from an interrupt. See <dk/platform/io.h>.
 pub type DkIoPostFn = unsafe extern "C" fn(step: Option<IoStepFn>, done: Option<IoDoneFn>, arg: *mut u8) -> i32;
 
-/// `dk_io_cancel`: Cancel a job of this module: a queued job never runs, a running one stops after its step returns; `done` gets DK_IO_E_CANCELLED. Returns 0 or DK_E_NOT_FOUND.
+/// `dk_io_cancel`: Cancels an I/O job of your module. A job that waits does not run again. A job that runs stops after its step returns. `done` gets DK_IO_E_CANCELLED.
 pub type DkIoCancelFn = unsafe extern "C" fn(id: i32) -> i32;
 
-/// `dk_io_wake`: Wake a job whose step returned DK_IO_WAIT. Callable from an interrupt handler, an adapter or any task. Unknown ids are ignored.
+/// `dk_io_wake`: Wakes a job whose step returned DK_IO_WAIT. An interrupt handler or any task can call it. A wrong id does nothing.
 pub type DkIoWakeFn = unsafe extern "C" fn(id: i32);
 
-/// `dk_helper_run`: Run `work(arg)` on the runtime's helper task (priority 3, 4 KiB stack) while the I/O step does something that blocks, such as dk_files_write; collect it with dk_helper_wait in the same step. `work` is pure compute: it calls no import, does not wait and keeps to the 4 KiB stack. One run at a time: DK_E_BUSY while a run (this module's, or the runtime's own close read-back hash, which never overlaps a step's own calls) is not collected; the caller then does the work itself. DK_E_NOT_FOUND: the kernel gave no task (same). DK_E_CONTRACT: no function. DK_E_CONTEXT outside an I/O step. A run the step leaves uncollected is collected when the step returns. See <dk/platform/io.h>.
+/// `dk_helper_run`: Runs `work(arg)` on the helper task, while your I/O step does something that waits, such as `dk_files_write`. `work` only computes: it calls no import, does not wait and uses at most 4 KiB of stack. There is one run at a time. Call `dk_helper_wait` in the same step. The runtime waits for a run that the step did not collect. See <dk/platform/io.h>.
 pub type DkHelperRunFn = unsafe extern "C" fn(work: Option<HelperFn>, arg: *mut u8) -> i32;
 
-/// `dk_helper_wait`: Wait until the run started by dk_helper_run has finished (the I/O task sleeps). Returns 0, DK_E_STATE when this module has no run, or DK_E_CONTEXT outside an I/O step. See <dk/platform/io.h>.
+/// `dk_helper_wait`: Waits until the run of `dk_helper_run` is complete. See <dk/platform/io.h>.
 pub type DkHelperWaitFn = unsafe extern "C" fn() -> i32;
 
-/// `dk_job_post`: Run `step(arg)` on the background worker until it returns 0 or a negative error (DK_JOB_MORE: call again; <dk/platform/job.h>). `done(arg, status)` is called once in the UI task. Returns a job id > 0, DK_E_BUSY (8 jobs are queued) or DK_E_CONTRACT (no step).
+/// `dk_job_post`: Starts a background job. `step(arg)` runs on a background task until it returns 0 or a negative error. `done(arg, status)` then runs one time in the UI task. See <dk/platform/job.h>.
 pub type DkJobPostFn = unsafe extern "C" fn(step: Option<JobStepFn>, done: Option<JobDoneFn>, arg: *mut u8) -> i32;
 
-/// `dk_job_cancel`: Cancel a job of this module: a queued job never runs and a running one stops after its current step; `done` gets DK_JOB_E_CANCELLED. Returns 0, or DK_E_NOT_FOUND for an unknown id.
+/// `dk_job_cancel`: Cancels a background job of your module. A job that waits does not run again. A job that runs stops after its current step. `done` gets DK_JOB_E_CANCELLED.
 pub type DkJobCancelFn = unsafe extern "C" fn(id: u32) -> i32;
 
-/// `dk_hash32_init`: Start the file hash (the Elektron +Drive content hash, <dk/platform/hash32.h>) in the caller's 28-byte `dk_hash32`.
+/// `dk_hash32_init`: Starts a file hash. See <dk/platform/hash32.h>.
 pub type DkHash32InitFn = unsafe extern "C" fn(state: *mut u8);
 
-/// `dk_hash32_update`: Feed `n` bytes.
+/// `dk_hash32_update`: Adds bytes to a file hash.
 pub type DkHash32UpdateFn = unsafe extern "C" fn(state: *mut u8, p: *const u8, n: u32);
 
-/// `dk_hash32_finish`: The file hash `hash|1`: the value the store keeps (4 bytes big-endian in a table slot). The state is spent.
+/// `dk_hash32_finish`: Completes a file hash. Call `dk_hash32_init` before you use the state again.
 pub type DkHash32FinishFn = unsafe extern "C" fn(state: *mut u8) -> u32;
 
-/// `dk_intro_take`: Replace the stock boot animation. `frame(tick, arg)` returns the 1024-byte native bitmap of tick 0 .. ticks-1 (30 ticks a second), or NULL to end the animation; it runs on the intro task, must not block and must not call any import. `done(arg)` (may be NULL) runs once in the UI task at the first UI pass. `ticks` is 1 to 300. Returns 0, DK_E_NOT_FOUND outside init, DK_E_CONTRACT, DK_E_BUSY (taken already) or DK_E_BOOT_ONLY. See <dk/platform/intro.h>.
+/// `dk_intro_take`: Replaces the boot animation of the firmware with yours. Call it in `init`. See <dk/platform/intro.h>.
 pub type DkIntroTakeFn = unsafe extern "C" fn(frame: Option<IntroFrameFn>, done: Option<IntroDoneFn>, arg: *mut u8, ticks: u32) -> i32;
 
-/// `dk_record_add`: Declare one record of a generic kind (`generic = true` in the `[[service.record]]` of the service that owns it): `service` is its hash (`DK_RECORD_SERVICE_<KIND>`), `kind` the number local to that service (`DK_RECORD_KIND_<KIND>`). `len` is the record's length less its 8-byte header; the bytes are copied. A kind that is unknown or not generic, or a wrong length, returns DK_E_FORMAT, a full collection DK_E_DECL_FULL; the owning service checks the record at the commit.
+/// `dk_record_add`: Declares one record of a service, for a kind that the service marks as generic. Use the typed function of <dk/shared/records.h> when there is one. The bytes are copied. The service checks the record when your module load is complete.
 pub type DkRecordAddFn = unsafe extern "C" fn(ctx: *mut u8, service: u32, kind: u32, bytes: *const u8, len: u32) -> i32;
 
-/// `dk_service_declare_kind`: A service module declares a record kind it owns: `len` is the whole record with its 8-byte header, `handler` the function that handles the records. The runtime compares every dk_service_declare_* call of `init` with the header table (KINDS, SLOTS, HOOKS, EXPORTS, RESOURCES entries) at the commit: a difference refuses the module with DK_E_DECL_KIND. Returns 0, or DK_E_DECL_FULL.
+/// `dk_service_declare_kind`: For a service module: declares a record kind that the service owns. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND.
 pub type DkServiceDeclareKindFn = unsafe extern "C" fn(ctx: *mut u8, kind: u32, len: u32, handler: *const u8) -> i32;
 
-/// `dk_service_declare_slot`: A service module declares a plug-in point (slot) it takes, with the function that fills it. See dk_service_declare_kind. Returns 0, or DK_E_DECL_FULL.
+/// `dk_service_declare_slot`: For a service module: declares a slot that the service takes, and the function that fills it. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND.
 pub type DkServiceDeclareSlotFn = unsafe extern "C" fn(ctx: *mut u8, slot: u32, flags: u32, entry: *const u8) -> i32;
 
-/// `dk_service_declare_hook`: A service module declares a hook site it takes, with the function that runs there. See dk_service_declare_kind. Returns 0, or DK_E_DECL_FULL.
+/// `dk_service_declare_hook`: For a service module: declares a firmware hook that the service takes, and the function that runs there. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND.
 pub type DkServiceDeclareHookFn = unsafe extern "C" fn(ctx: *mut u8, site: u32, entry: *const u8) -> i32;
 
-/// `dk_service_declare_export`: A service module declares a function it offers to other modules: `name_hash` is the FNV-1a 32 hash of its name. See dk_service_declare_kind. Returns 0, or DK_E_DECL_FULL.
+/// `dk_service_declare_export`: For a service module: declares a function that other modules can call. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND.
 pub type DkServiceDeclareExportFn = unsafe extern "C" fn(ctx: *mut u8, name_hash: u32, entry: *const u8) -> i32;
 
-/// `dk_service_declare_resource`: A service module declares a resource it adds, with its limit. See dk_service_declare_kind. Returns 0, or DK_E_DECL_FULL.
+/// `dk_service_declare_resource`: For a service module: declares a resource that the service adds, and its limit. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND.
 pub type DkServiceDeclareResourceFn = unsafe extern "C" fn(ctx: *mut u8, resource: u32, limit: u32) -> i32;
 
-/// `dk_debug_peek`: The RAM ranges `[lo, hi)` of the device file's `[digikit] peek`: returns how many there are, and for `i` below that writes `lo, hi` to `out[0..2]`. For a module that implements PEEK. See <dk/platform/debug.h>.
+/// `dk_debug_peek`: Returns the RAM ranges that the device allows a debug module to read. See <dk/platform/debug.h>.
 pub type DkDebugPeekFn = unsafe extern "C" fn(i: u32, out: *mut u32) -> u32;
 
-/// `dk_debug_span_clock`: The profiling clock of the device file (`[digikit] span_clock`): returns the address of a read-only 32-bit free-running counter (0 when the device has none) and, when `out_hz` is not null and there is a clock, writes its frequency in Hz to `*out_hz`. The counter is never written. See <dk/platform/debug.h>.
+/// `dk_debug_span_clock`: Returns the profiling clock of the device: a 32-bit counter that runs freely. Only read it. See <dk/platform/debug.h>.
 pub type DkDebugSpanClockFn = unsafe extern "C" fn(out_hz: *mut u32) -> u32;
 
-/// `dk_debug_poll`: The poll function in slot 0 to 3 of `dkrt_poll_add` and its owner: returns 0 for an empty slot (or a slot past 3), 1 + the record index of the module whose loaded code holds the function, or 0xff for a function outside every module (the firmware image: the patched-in core modules). Writes the function's address to `*out_fn` when `out_fn` is not null and the slot is used. For a profiler that names the rows of the poll spans.
+/// `dk_debug_poll`: Returns the owner of one of the poll functions of the runtime, for a profiler.
 pub type DkDebugPollFn = unsafe extern "C" fn(slot: u32, out_fn: *mut u32) -> u32;
 
-/// `dk_dsp_stats_ctl`: Control the DSP stats window (P8d): `on` 1 starts and 0 stops the counters and the stream of snapshots; `clear` is the clear generation, and the DSP clears its counters when it changes. Only the module that owns the span channel (`dk_span_sink_set`) may call it. Returns 0, DK_E_CONTEXT (no module code is running) or DK_E_BUSY (another module owns the span channel, or none does). See <dk/core/trace.h>.
+/// `dk_dsp_stats_ctl`: Starts or stops the DSP counters. Only the module that owns the span channel (`dk_span_sink_set`) can call it. See <dk/core/trace.h>.
 pub type DkDspStatsCtlFn = unsafe extern "C" fn(on: u32, clear: u32) -> i32;
 
-/// `dk_dsp_stats_read`: Copy the newest complete DSP stats sweep to `out` and return its sweep number, which grows with each sweep, or 0 when no sweep of the current clear generation is complete. At most `max` words of 103 are copied: the window of 100 words (4 header words, then 16 rows of 6; zeros when there is no sweep), then the counters of the link's mirror (sweeps published, sweeps ended by a gap, records ignored), which are valid either way. See <dk/core/trace.h>.
+/// `dk_dsp_stats_read`: Copies the newest complete set of DSP counters. A set is 100 words: 4 header words, then 16 rows of 6 words. It is all zeros when there is no set. After it come 3 words: the sets published, the sets ended by a gap and the records ignored. See <dk/core/trace.h>.
 pub type DkDspStatsReadFn = unsafe extern "C" fn(out: *mut u32, max: u32) -> u32;
 
-/// `dk_debug_track_type`: The machine type of track 0 to 15 of the active kit, read from the firmware (read-only); -1 for a track the firmware has no type for, -2 when there is no project yet.
+/// `dk_debug_track_type`: Returns the machine type of a track of the active kit.
 pub type DkDebugTrackTypeFn = unsafe extern "C" fn(track: u32) -> i32;
 
-/// `dk_debug_selected_params`: The selected track and its Sound parameter words (read-only, from the firmware's own accessors). Writes the first `n` s16 words of that track's Sound array to `out`. Returns the track, or a negative code (-2 no project yet, -3 the track has no record: `out` is not written).
+/// `dk_debug_selected_params`: Reads the sound parameters of the selected track.
 pub type DkDebugSelectedParamsFn = unsafe extern "C" fn(out: *mut i16, n: u32) -> i32;
 
-/// `dk_debug_top_view`: Read the active firmware view on the UI task. Returns 0 and writes [object, class] (0, 0 for an empty stack), DK_E_AGAIN when the data is not ready, or DK_E_NOT_FOUND on a firmware without a bound view stack. With null out, only checks whether the observer is supported and reads no firmware memory (any task).
+/// `dk_debug_top_view`: Reads which firmware screen is on top.
 pub type DkDebugTopViewFn = unsafe extern "C" fn(out: *mut u32) -> i32;
 
-/// `dk_debug_read_parameter`: Read one raw s16 parameter from the live kit. Scope 1 is the Sound words of track (zero-based), scope 2 is the kit FX array (track argument must be 0). With null out, validates coverage and range without following the live kit pointer, from any task. DK_E_NOT_FOUND when the kit layout is unavailable, DK_E_RANGE for an invalid key, DK_E_AGAIN while the kit is not ready.
+/// `dk_debug_read_parameter`: Reads one parameter value of the active kit.
 pub type DkDebugReadParameterFn = unsafe extern "C" fn(scope: u32, track: u32, word: u32, out: *mut i32) -> i32;
 
-/// `dk_debug_heap`: The firmware heap, from core/health's walk of its free lists (bounded, under the firmware's mutex: call at most twice a second). Writes 3 words to `out`: [0] flags (bit 0: the walk stopped at its bound, so the free figure is a lower bound; bit 1: the free lists looked corrupt and the walk stopped), [1] free bytes, [2] largest free block in bytes. Returns 0, or DK_E_NOT_FOUND when the image has no core/health or the walk gave no figures (`out` is not written).
+/// `dk_debug_heap`: Reads how much firmware memory is free, with core/health. The call takes time: call it at most two times a second.
 pub type DkDebugHeapFn = unsafe extern "C" fn(out: *mut u32) -> i32;
 
-/// `dk_debug_setup`: Set the machine type (`op` 1) or the filter type (`op` 2) of `track` 0 to 15 of the active kit through the firmware's own kit commit, the call a chooser commit makes (calibration setup; never a raw write of the Sound byte). Only for the debug module's SETUP command, from the UI task. A machine type must be a stock one (below the device's `stock_types`) or a run-time type of a loaded module; a filter type a stock one, 0 to 5. Returns 0 when the firmware reports the new type afterwards, DK_E_RANGE (op, track or type not offered), or DK_E_STATE: no project yet, the commit is not in the image, or the firmware kept the old type (the machine permit refused it on that track, the project's settings mode makes the setter skip the write, or the read-back differs). See <dk/platform/debug.h>.
+/// `dk_debug_setup`: Sets the machine type or the filter type of a track of the active kit, as a choice on the device does. Only the debug module uses it. Call it from the UI task. See <dk/platform/debug.h>.
 pub type DkDebugSetupFn = unsafe extern "C" fn(op: u32, track: u32, ty: u32) -> i32;
 
-/// `dk_device_track_count`: The tracks of the device (`[digikit] tracks` of its device file). 0 when the device file gives none. A module that draws or counts tracks takes the number from here and holds no literal.
+/// `dk_device_track_count`: Returns the number of tracks of the device. Use it, and do not write the number in your code.
 pub type DkDeviceTrackCountFn = unsafe extern "C" fn() -> u32;
 
-/// `dk_selected_track`: The selected track, 0 to `dk_device_track_count()` - 1, from the firmware's own project accessors (read-only: the same read as `dk_debug_selected_params`); -2 when there is no project yet.
+/// `dk_selected_track`: Returns the selected track.
 pub type DkSelectedTrackFn = unsafe extern "C" fn() -> i32;
 
-/// `dk_debug_log_sink_set`: Set (or, with 0, clear) the one log sink and its tick: `void sink(const dk_log_ev *e)` receives every event the runtime logs, before any filter, in whatever task logs, with interrupts masked. `tick` runs once per UI pass (0: none).
+/// `dk_debug_log_sink_set`: Sets the function that receives each log event of the runtime, before any filter. It runs in the task that logs, with interrupts off. A new function first gets the events kept from the start. There is one function for all modules: remove it in `fini`.
 pub type DkDebugLogSinkSetFn = unsafe extern "C" fn(sink: *mut u8, tick: *mut u8);
 
-/// `dk_debug_speed_flags`: The run-time switches of the speed levers: one RAM word, both bits set at boot, never saved. Clears the bits of `clear`, then sets the bits of `set` (other bits are ignored; both 0 only reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1 `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>.
+/// `dk_debug_speed_flags`: Reads and changes the switches of the fast file transfer. The switches are on after each boot and are not saved. Bit 0: the runtime hashes a received file only one time, when it reads it back from the card. Bit 2: that hash runs during the next card read. See <dk/platform/debug.h>.
 pub type DkDebugSpeedFlagsFn = unsafe extern "C" fn(clear: u32, set: u32) -> u32;
 
-/// `dk_sample_viewport_init`: Write a fresh state into the caller's `dk_sample_viewport` (32 bytes, 4-byte aligned): a u16 size and a u16 version, then nothing seen. Every other `dk_sample_viewport_*` call checks that header, so call this once for each state before the first use. Calling it again resets the state. No reserved words: a newer layout has a new size and version. See <dk/ui/controls/sample_viewport.h>.
+/// `dk_sample_viewport_init`: Prepares a `dk_sample_viewport`, the zoom state of a sample display (32 bytes on a 4-byte boundary). Call it one time before each other `dk_sample_viewport_*` call. A second call resets the state. See <dk/ui/controls/sample_viewport.h>.
 pub type DkSampleViewportInitFn = unsafe extern "C" fn(vp: *mut u8) -> i32;
 
-/// `dk_sample_viewport_enter`: The page is entered: take the sample length, the plot width and the two markers (frames) of `input` into the state; START becomes the active marker and is brought into the view (to the centre when it is outside). A new length or width resets the view to the whole sample first. Read the view with `dk_sample_viewport_sync`. See <dk/ui/controls/sample_viewport.h>.
+/// `dk_sample_viewport_enter`: Call it when the page opens. It takes the sample length, the width of the plot and the two markers. START becomes the active marker, and the view shows it, in the centre when it was outside. A new length or width first shows the whole sample. Read the view with `dk_sample_viewport_sync`.
 pub type DkSampleViewportEnterFn = unsafe extern "C" fn(vp: *mut u8, input: *const u8) -> i32;
 
-/// `dk_sample_viewport_sync`: Take the markers of `input` (frames) into the caller's `dk_sample_viewport` and read the view back. The marker that changed since the last call becomes the active one (START when both changed) and the view follows it, keeping it at the edge it left by (a move larger than the view centres it). A new length or width resets to the whole sample. The same inputs again change nothing: the call is the page's draw-time read, and the page's entry is `dk_sample_viewport_enter`. On a refusal `out` is written zero. See <dk/ui/controls/sample_viewport.h>.
+/// `dk_sample_viewport_sync`: Call it when you draw the page. It takes the two markers and returns the view. The marker that changed since the last call becomes the active one (START when both changed), and the view follows it. A new length or width shows the whole sample. The same values again change nothing.
 pub type DkSampleViewportSyncFn = unsafe extern "C" fn(vp: *mut u8, input: *const u8, out: *mut u8) -> i32;
 
-/// `dk_sample_viewport_zoom`: Turn the zoom of the caller's `dk_sample_viewport` by `delta` steps: step z is the ratio 2^(z/8), from the whole sample (step 0) to one frame per column, and turns past either end are dropped. The active marker keeps its place on the plot; a marker outside the view is brought to the centre. It uses the length and width of the last `dk_sample_viewport_enter` or `_sync`, so it does nothing before one. Read the view with the next sync. Interim: a zoom knob turn becomes an input event of `dk_sample_viewport_handle(&state, const dk_input_event *)` when the input event header exists, and this call goes. See <dk/ui/controls/sample_viewport.h>.
+/// `dk_sample_viewport_zoom`: Zooms the view by `delta` steps. Step 0 shows the whole sample. Step z shows 2^(z/8) times less of it. The last step is one frame for each column. The active marker keeps its place, and a marker outside the view moves to the centre. The call does nothing before the first `enter` or `sync`. Read the view with the next sync.
 pub type DkSampleViewportZoomFn = unsafe extern "C" fn(vp: *mut u8, delta: i32) -> i32;
 
-/// `dk_frame_window_frame_of_word`: The frame a START or END word stands for in a sample of `frames` frames: frames * word / 0x7f00, the whole word (not its high byte; a word above 0x7f00 is the end). This is the marker the viewport takes. See <dk/sample/frame_window.h>.
+/// `dk_frame_window_frame_of_word`: Returns the frame for a START or END parameter word: `frames` * `word` / 0x7f00. See <dk/sample/frame_window.h>.
 pub type DkFrameWindowFrameOfWordFn = unsafe extern "C" fn(frames: u32, word: u32) -> u32;
 
-/// `dk_playhead_position`: Where the voice of `track` is playing, read now (no callback): 1, the sample frame in `*frame` and the module's slot in `*slot` while a voice of the track is sounding, 0 and frame 0 and slot 0 when it is not. The frame is the voice's cursor, an index into its sample at the sample's own rate, so the call tells nothing of the device. The slot is the module's own value for the sample the voice plays (SHOT: the entry of its pool the voice latched, which is the nearest published one when the chosen one is empty): the runtime carries four bits and never reads them. A negative status says no position can be had and the runtime has logged the cause once (PLAYHEAD_REFUSED): DK_PLAYHEAD_NO_SOURCE (-1) the audio host of this device has no position source, DK_PLAYHEAD_BAD_TRACK (-2) reserved (a track past 15 is never the selected one), DK_PLAYHEAD_NOT_SELECTED (-3) the track is not the one whose position is published (the page did not ask, or is not on screen), DK_PLAYHEAD_RANGE (-4) the voice's cursor is past the last frame the word carries (33,554,431), so no place is given. A page does not select the track: the owner of the visible page publishes the track of a page that asks for the position (`DK_PAGE_PLAYHEAD`, <dk/page/page.h>). Only voices that publish a position (<dk/host/playhead.h>) answer. See <dk/platform/playhead.h>.
+/// `dk_playhead_position`: Reads where the voice of a track plays now. Only a page with DK_PAGE_PLAYHEAD on the screen gets a position. See <dk/platform/playhead.h>.
 pub type DkPlayheadPositionFn = unsafe extern "C" fn(track: u32, frame: *mut u32, slot: *mut u32) -> i32;
 
-/// `dk_playhead_select`: Publish the position of the voices of `track`, or of none when `track` is negative. For the owner of the visible page (the machines service), not for a page: a page asks with `DK_PAGE_PLAYHEAD` and reads with `dk_playhead_position`. One track at a time; the same call again changes nothing. See <dk/platform/playhead.h>.
+/// `dk_playhead_select`: Selects the one track whose voice positions are published. The owner of the page on the screen calls it (the machines service). A page does not call it: it sets DK_PAGE_PLAYHEAD.
 pub type DkPlayheadSelectFn = unsafe extern "C" fn(track: i32);

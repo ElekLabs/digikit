@@ -4,10 +4,10 @@
 # x'+1 .. x'+17, so its left column is 4 in the box; its centre is x'+9, the centre of the label.
 [knob_box]
 consts = [
-    { name = "DK_KNOB_BOX_X", value = 4, doc = "The left column of the stock knob box, counted from the left edge of the cell's box (the stock highlight)." },
-    { name = "DK_KNOB_ORIGIN_X", value = 3, doc = "The stock cell origin x' (the x the stock cell paint passes), counted from the left edge of the cell's box: the stock highlight starts at x' - 3." },
-    { name = "DK_KNOB_BOX_W", value = 17, doc = "The columns the stock knob box lights." },
-    { name = "DK_KNOB_BOX_H", value = 17, doc = "The rows the stock knob box lights, from the top of the cell." },
+    { name = "DK_KNOB_BOX_X", value = 4, doc = "The left column of the knob in a parameter cell, from the left edge of the cell and its highlight." },
+    { name = "DK_KNOB_ORIGIN_X", value = 3, doc = "The column that the firmware uses to draw the cell, from the left edge of the cell. The highlight starts 3 columns left of it." },
+    { name = "DK_KNOB_BOX_W", value = 17, doc = "The width of the knob in columns." },
+    { name = "DK_KNOB_BOX_H", value = 17, doc = "The height of the knob in rows, from the top of the cell." },
 ]
 
 # The numbers of `dk_focus` (<dk/ui/controls/focus.h>), the one declaration. `patchkit gen` writes both: <dk/ui/gen/focus_consts.h>, which focus.h includes, and

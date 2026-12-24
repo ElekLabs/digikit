@@ -2729,19 +2729,19 @@ fn block_cycles(clock_hz: u64, blocks_per_second: u64) -> Option<u64> {
 pub fn keys_h(facts: &Facts) -> Result<String> {
     let names = facts.key_names()?;
     let mut s = format!(
-        "/* {NOTE_SDK} */\n/* sdk/include/dk/shared/keys.h -- the logical keys: panel key names of the device files ([input.keys]), numbered in the order below. */\n#ifndef DK_GEN_KEYS_H\n#define DK_GEN_KEYS_H\n\n#include <stdint.h>\n\n/* A logical key: DK_KEY_NONE or a DK_KEY_* number. */\ntypedef uint32_t dk_key;\n\n#define DK_KEY_NONE 0\n"
+        "/**\n * @file dk/shared/keys.h\n *\n * the logical keys: panel key names of the device files ([input.keys]), numbered in the order below. */\n/* {NOTE_SDK} */\n#ifndef DK_GEN_KEYS_H\n#define DK_GEN_KEYS_H\n\n#include <stdint.h>\n\n/** A logical key: DK_KEY_NONE or a DK_KEY_* number. */\ntypedef uint32_t dk_key;\n\n#define DK_KEY_NONE 0\n"
     );
     for (i, n) in names.iter().enumerate() {
         let _ = writeln!(s, "#define DK_KEY_{n} {}", i + 1);
     }
     let _ = writeln!(
         s,
-        "#define DK_KEY_COUNT {} /* the names above, without DK_KEY_NONE */",
+        "#define DK_KEY_COUNT {} /**< the names above, without DK_KEY_NONE */",
         names.len()
     );
     let _ = writeln!(
         s,
-        "\n/* A key group instead of one key (a press of a key binding): the keys of a group differ by device. */\n#define DK_KEYGROUP_BASE {:#x}",
+        "\n/** A key group instead of one key (a press of a key binding): the keys of a group differ by device. */\n#define DK_KEYGROUP_BASE {:#x}",
         crate::sdkgen::KEY_GROUP_BASE
     );
     for (i, g) in crate::sdkgen::key_group_order().iter().enumerate() {
@@ -2764,7 +2764,7 @@ pub fn keys_h(facts: &Facts) -> Result<String> {
                 .count();
             let _ = writeln!(
                 s,
-                "/* DK_KEY_{macro_}(n), n = 1 to {run}: the numbered keys are consecutive. */\n#define DK_KEY_{macro_}(n) ((dk_key)(DK_KEY_{stem}1 + (n) - 1))"
+                "/** DK_KEY_{macro_}(n), n = 1 to {run}: the numbered keys are consecutive. */\n#define DK_KEY_{macro_}(n) ((dk_key)(DK_KEY_{stem}1 + (n) - 1))"
             );
         }
     }

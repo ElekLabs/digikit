@@ -23,7 +23,7 @@ fn guard(name: &str) -> String {
 /// A header: the banner, the guard and the body.
 fn header(file: &str, purpose: &str, guard: &str, body: &str) -> String {
     format!(
-        "/* {HEADER} */\n/* sdk/include/{file} -- {purpose} */\n#ifndef {guard}\n#define {guard}\n\n{body}\n#endif /* {guard} */\n"
+        "/**\n * @file {file}\n *\n * {purpose} */\n/* {HEADER} */\n#ifndef {guard}\n#define {guard}\n\n{body}\n#endif /* {guard} */\n"
     )
 }
 

@@ -4,7 +4,9 @@ service = "dsp_link"
 since = "0.7.0"
 context = "init"
 sig = "i32 (dk_module_ctx *ctx, dk_dsp_link **out)"
-doc = "Open the DSP link service: `*out` is the handle, the result 0. Without core/dsp-link the result is DK_E_MISSING and `*out` is untouched."
+doc = "Gives the DSP link handle. Call it in `init`. See <dk/platform/dsp_link.h>."
+params = { ctx = "the context of your module", out = "receives the handle; not changed on an error" }
+returns = "0, or DK_E_MISSING without core/dsp-link"
 requires = "core/dsp-link"
 absent = "missing"
 
@@ -14,7 +16,9 @@ service = "dsp_link"
 since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_dsp_link *dl, u8 *cb)"
-doc = "Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`, called every block in the block interrupt with the copy of the previous DSP reply record. Keep it short; clear it in fini. See <dk/platform/dsp_link.h>."
+doc = "Sets the function that runs on each audio block with a copy of the last DSP reply. There is one for all modules. See <dk/platform/dsp_link.h>."
+params = { dl = "the handle, from `dk_dsp_link_open`", cb = "`void cb(const volatile u16 *rec)`, or 0 to turn it off; it runs in the block interrupt" }
+returns = "0, or DK_E_MISSING without core/dsp-link"
 requires = "core/dsp-link"
 absent = "missing"
 

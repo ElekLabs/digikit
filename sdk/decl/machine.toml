@@ -2,21 +2,21 @@
 # `patchkit gen` writes sdk/dsp/contract/dk_machine.inc and sdk/include/dk/machines/gen/machine_consts.h from this table: the constants, then the byte and word offsets of the fields (all 4 bytes).
 [machine]
 consts = [
-    { name = "DK_MACHINE_V1", value = 1, doc = "Contract version." },
-    { name = "DK_BLOCK", value = 32, doc = "Samples per call, 48 kHz, both devices." },
-    { name = "DK_MAX_PARAMS", value = 8, doc = "Hard cap (the device profile gives the real maximum)." },
-    { name = "DK_MAX_VOICES", value = 16, doc = "Voices a machine runs at once on any device." },
-    { name = "DK_OK", value = 0, doc = "Returned by render: block written, voice continues." },
-    { name = "DK_DONE", value = 1, doc = "Returned by render: block written (may be silence), voice has ended." },
-    { name = "DK_STEREO", value = 2, doc = "Or-ed into the status of render by a stereo machine (machines 0.8.2): `out_r` was written this block. DK_OK | DK_STEREO and DK_DONE | DK_STEREO. Without it the adapter treats the block as mono (L copied to R)." },
-    { name = "DK_MACHINE_STEREO", value = 256, doc = "Or-ed into dk_machine_desc.contract by a stereo machine (machines 0.8.2): the major number is the low byte (DK_MACHINE_V1)." },
-    { name = "DK_MACHINE_GATE", value = 512, doc = "Or-ed into dk_machine_desc.contract by a machine that reads `gate` in dk_voice_in (machines 0.8.2)." },
-    { name = "DK_P_PERCENT", value = 0, doc = "Word 0 .. 0x7f00, UI 0 .. 127." },
-    { name = "DK_P_BIPOLAR", value = 1, doc = "0x4000 at rest, UI -64 .. +63." },
-    { name = "DK_P_ENUM", value = 2, doc = "n steps, word = step * 256." },
-    { name = "DK_P_PITCH", value = 3, doc = "Semitone offset, 0x4000 at rest, the adapter adds it to `pitch`." },
-    { name = "DK_LEVEL_BOUND_BITS", value = 1090519040, doc = "|sample| above DK_LEVEL_BOUND is a fault (+18 dB over full scale)." },  # 8.0f
-    { name = "DK_MAGIC", value = 1145785665, doc = "'DKMA', the first word of dk_machine_desc." },             # 'DKMA' = 0x444b4d41
+    { name = "DK_MACHINE_V1", value = 1, doc = "The version of the machine contract." },
+    { name = "DK_BLOCK", value = 32, doc = "The number of samples in one call, at 48 kHz, on each device." },
+    { name = "DK_MAX_PARAMS", value = 8, doc = "The largest number of parameters. A device can allow fewer." },
+    { name = "DK_MAX_VOICES", value = 16, doc = "The largest number of voices that a machine runs at one time, on any device." },
+    { name = "DK_OK", value = 0, doc = "`render` wrote the block, and the voice continues." },
+    { name = "DK_DONE", value = 1, doc = "`render` wrote the block, which can be silent, and the voice has ended." },
+    { name = "DK_STEREO", value = 2, doc = "Added to the result of `render` by a stereo machine that wrote `out_r` in this block (DK_OK | DK_STEREO, DK_DONE | DK_STEREO). Without it, the left channel is copied to the right. Needs machines 0.8.2." },
+    { name = "DK_MACHINE_STEREO", value = 256, doc = "Added to `dk_machine_desc.contract` by a stereo machine. The low byte stays DK_MACHINE_V1. Needs machines 0.8.2." },
+    { name = "DK_MACHINE_GATE", value = 512, doc = "Added to `dk_machine_desc.contract` by a machine that reads `gate` in `dk_voice_in`. Needs machines 0.8.2." },
+    { name = "DK_P_PERCENT", value = 0, doc = "The parameter word is 0 to 0x7f00, shown as 0 to 127." },
+    { name = "DK_P_BIPOLAR", value = 1, doc = "The parameter word is 0x4000 at rest, shown as -64 to +63." },
+    { name = "DK_P_ENUM", value = 2, doc = "A choice of n steps. The word is the step times 256." },
+    { name = "DK_P_PITCH", value = 3, doc = "A semitone offset, 0x4000 at rest. It is added to `pitch`." },
+    { name = "DK_LEVEL_BOUND_BITS", value = 1090519040, doc = "A sample with a value above DK_LEVEL_BOUND is a fault. That is 18 dB above full scale." },  # 8.0f
+    { name = "DK_MAGIC", value = 1145785665, doc = "The first word of `dk_machine_desc`, 'DKMA'." },             # 'DKMA' = 0x444b4d41
 ]
 voice_in = ["pitch", "velocity", "block", "out", "track", "out_r", "gate"]           # struct dk_voice_in, DK_IN_*
 desc = [
@@ -27,32 +27,31 @@ desc = [
 # The typed C view that `patchkit gen` writes sdk/include/dk/machines/gen/machine.h from: `"<type> <name> // doc"` per field (4 bytes each; the names must equal
 # `voice_in` and `desc` above, in order) and `"<ret> <name>(<args>) // doc"` per entry point. Types: u32 i32 float, pointers, `const`.
 [machine.c]
-intro = '''The numbers are in sdk/sdk.toml [machine], from which `patchkit gen` writes sdk/include/dk/machines/gen/machine_consts.h (included here) and
-   sdk/dsp/contract/dk_machine.inc for assembly. Each constant is documented in the consts header.'''
-desc_doc = "One per module in read-only data, found by the manifest's symbol. No function pointers: the manifest names the entry symbols."
+intro = "Use it to write the DSP code of a machine in SHARC+ assembly. The constants are in <dk/machines/gen/machine_consts.h>, and in sdk/dsp/contract/dk_machine.inc for assembly."
+desc_doc = "The description of a machine. Each module has one, in read-only data, under the symbol that module.toml names. It has no function pointers: module.toml names the entry points."
 rules = '''Entry points (symbols named in the manifest). SHARC+ assembly, v1: the adapter enters with `I13 = return address;
    JUMP (M13, I12)` and the module returns with `JUMP (M13, I13)`. Arguments R4 = state, R8 = in, R12 = params; result R0.'''
 voice_in = [
-    "i32 pitch // semitones << 8 (MIDI note 60 = 60 << 8), the device's tune added",
-    "i32 velocity // 0 .. 127 << 8",
-    "u32 block // blocks since note-on, 0 on the note-on block",
-    "float *out // render writes DK_BLOCK floats here",
-    "u32 track // source track 0 .. 15, latched at note_on; machines 0.8.2",
-    "float *out_r // machines 0.8.2: a stereo machine writes the right channel, DK_BLOCK floats, and returns DK_STEREO; a mono machine never touches it",
-    "u32 gate // machines 0.8.2, read only by a machine that sets DK_MACHINE_GATE: 1 from the note-on until the note is released, then 0 (Digitakt II; Digitone II: always 1)",
+    "i32 pitch // the pitch in semitones times 256 (MIDI note 60 is 60 << 8), with the tune of the device",
+    "i32 velocity // the velocity, 0 to 127 << 8",
+    "u32 block // the number of blocks since note-on, 0 in the note-on block",
+    "float *out // `render` writes DK_BLOCK floats here",
+    "u32 track // the source track, 0 to 15, set at note-on; needs machines 0.8.2",
+    "float *out_r // a stereo machine writes DK_BLOCK floats of the right channel here and returns DK_STEREO; a mono machine must not use it; needs machines 0.8.2",
+    "u32 gate // only with DK_MACHINE_GATE: 1 from note-on until the note is released, then 0; always 1 on the Digitone II; needs machines 0.8.2",
 ]
 desc = [
     "u32 magic // DK_MAGIC",
-    "u32 contract // DK_MACHINE_V1 (low byte); a stereo machine (machines 0.8.2) or-s in DK_MACHINE_STEREO; a machine that reads `gate` (machines 0.8.2) or-s in DK_MACHINE_GATE",
-    "u32 n_params // 0 .. DK_MAX_PARAMS, the manifest's `params` order",
-    "u32 voices // 1 .. DK_MAX_VOICES the module supports",
-    "u32 state_bytes // per voice, a multiple of 4; a voice's state is zeroed when its track first plays a note after the module loads (machines 0.8.2), then only state_clear_bytes at each note-on",
-    "u32 state_clear_bytes // leading bytes zeroed at note-on, <= state_bytes",
-    "u32 max_call_depth // nested CALLs the module uses",
-    "u32 stack_bytes // data stack the module uses",
+    "u32 contract // DK_MACHINE_V1, plus DK_MACHINE_STEREO and DK_MACHINE_GATE when the machine uses them",
+    "u32 n_params // the number of parameters, 0 to DK_MAX_PARAMS, in the order of `params` in module.toml",
+    "u32 voices // the number of voices that the module supports, 1 to DK_MAX_VOICES",
+    "u32 state_bytes // the state of one voice in bytes, a multiple of 4; it is zeroed when the track first plays a note after the module load",
+    "u32 state_clear_bytes // the number of bytes at the start of the state that are zeroed at each note-on, at most `state_bytes`",
+    "u32 max_call_depth // the number of nested CALLs of the module",
+    "u32 stack_bytes // the number of bytes of data stack of the module",
 ]
 fns = [
-    "i32 note_on(void *state, const dk_voice_in *in, const i32 *params) // At note-on, after `state_clear_bytes` are zeroed; no sound. params: DK_MAX_PARAMS words. Returns 0, or a negative number (a fault). Entered with I13 = return address (R4 state, R8 in, R12 params; result R0).",
-    "i32 render(void *state, const dk_voice_in *in, const i32 *params) // Once per block while the voice runs, including the note-on block after note_on. Writes DK_BLOCK floats to in->out. params: DK_MAX_PARAMS words; DK_PARAM_LATCHED words retain the effective clamped note_on value, all other words are live. Returns dk_status.",
+    "i32 note_on(void *state, const dk_voice_in *in, const i32 *params) // Runs at note-on, after `state_clear_bytes` bytes of the state are zeroed; it makes no sound. `params` has DK_MAX_PARAMS words. Returns 0, or a negative number for a fault. R4 is `state`, R8 `in`, R12 `params`, I13 the return address, and the result is in R0.",
+    "i32 render(void *state, const dk_voice_in *in, const i32 *params) // Runs one time for each block while the voice plays, also in the note-on block, after `note_on`. Writes DK_BLOCK floats to `in->out`. `params` has DK_MAX_PARAMS words: a latched parameter keeps its value from note-on, the others are live. Returns a `dk_status`.",
 ]
 
