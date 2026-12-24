@@ -25,9 +25,9 @@ fn published_selection(id: u32) -> Option<DevAddr> {
     // SAFETY: a read of the arrays' addresses in the UI task's static; no reference outlives the call
     let selection = unsafe { &*selection() };
     if id == dkrt_sdk::HOST_MENU_TICK {
-        Some(DevAddr::of_ptr(selection.ticked_bytes()))
+        Some(DevAddr::of_static(selection.ticked_bytes()))
     } else if id == dkrt_sdk::HOST_MENU_LOADED {
-        Some(DevAddr::of_ptr(selection.loaded_bytes()))
+        Some(DevAddr::of_static(selection.loaded_bytes()))
     } else {
         None
     }

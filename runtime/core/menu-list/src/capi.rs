@@ -12,13 +12,6 @@ pub mod pages;
 #[cfg(test)]
 mod tests;
 
-/// `DKM_LIST_*` of the header.
-pub mod listing_code {
-    pub const WHOLE: u32 = 0;
-    pub const CUT: u32 = 1;
-    pub const UNKNOWN: u32 = 2;
-}
-
 /// What the bar says in safe mode.
 pub const SAFE_NOTICE: &str = "SAFE MODE: NOT LOADED";
 
@@ -542,16 +535,10 @@ macro_rules! export_c_api {
                 ""
             })
         }
-        /// `listing`: a `DKM_LIST_*`.
+        /// 1: the bar says `MAY NOT SHOW ALL`.
         #[no_mangle]
-        pub unsafe extern "C" fn dkm_browser_set_listing(b: *mut $crate::Browser, listing: u32) {
-            (*b).set_listing(if listing == $crate::capi::listing_code::CUT {
-                $crate::Listing::Cut
-            } else if listing == $crate::capi::listing_code::UNKNOWN {
-                $crate::Listing::Unknown
-            } else {
-                $crate::Listing::Whole
-            })
+        pub unsafe extern "C" fn dkm_browser_set_partial(b: *mut $crate::Browser, partial: u32) {
+            (*b).set_partial(partial != 0)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_browser_count(b: *const $crate::Browser) -> u32 {

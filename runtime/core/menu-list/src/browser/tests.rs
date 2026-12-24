@@ -1,6 +1,6 @@
 extern crate std;
 
-use crate::{Browser, BrowserAction, Category, Fit, InfoFacts, Listing, ModuleEntry};
+use crate::{Browser, BrowserAction, Category, Fit, InfoFacts, ModuleEntry};
 use core::mem::MaybeUninit;
 use dkcontrols::{Chord, ChordSink, Control, ControlEvent, EventFlags, PanelSide};
 use dkheader::category;
@@ -548,7 +548,7 @@ fn the_bar_labels_the_filter_only_beside_a_notice() {
 }
 
 #[test]
-fn the_bar_says_that_not_all_modules_are_shown_beside_the_other_texts() {
+fn the_bar_says_that_the_list_may_not_show_all_beside_the_other_texts() {
     use crate::panel::Choice;
     extern crate std;
     use std::string::{String, ToString};
@@ -558,13 +558,14 @@ fn the_bar_says_that_not_all_modules_are_shown_beside_the_other_texts() {
         let n = b.bar_text(&mut out);
         core::str::from_utf8(&out[..n]).unwrap().to_string()
     };
-    b.set_listing(Listing::Unknown);
+    b.set_partial(true);
     assert_eq!(bar(&b), "MAY NOT SHOW ALL");
-    b.set_listing(Listing::Cut);
-    assert_eq!(bar(&b), "NOT ALL SHOWN");
     b.set_notice("SAFE MODE: NOT LOADED");
     b.apply(Choice::Toggle(crate::Category::of(category::FX).unwrap()));
-    assert_eq!(bar(&b), "SAFE MODE: NOT LOADED  NOT ALL SHOWN  FILTER: FX");
-    b.set_listing(Listing::Whole);
+    assert_eq!(
+        bar(&b),
+        "SAFE MODE: NOT LOADED  MAY NOT SHOW ALL  FILTER: FX"
+    );
+    b.set_partial(false);
     assert_eq!(bar(&b), "SAFE MODE: NOT LOADED  FILTER: FX");
 }

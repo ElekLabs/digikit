@@ -99,7 +99,7 @@ static void rows_from_source(browser_state *s)
     for (uint32_t i = 0; i < s->count; i++)
         s->src.entry(s->src.ctx, i, &s->entries[i], &s->checked[i]);
     dkm_browser_set_locked(s->model, (uint32_t)s->src.locked(s->src.ctx));
-    dkm_browser_set_listing(s->model, s->src.listing(s->src.ctx));
+    dkm_browser_set_partial(s->model, (uint32_t)s->src.partial(s->src.ctx));
     dkm_browser_rebuild(s->model, s->entries, s->count);
     for (uint32_t row = 0; row < dkm_browser_count(s->model); row++) {
         uint32_t i = (uint32_t)dkm_browser_entry(s->model, row);
@@ -187,7 +187,7 @@ static void view_draw(void *arg, const dk_canvas *c)
     /* a notice says its own words: no `FILTER:` label in front */
     dk_search_bar_style plain = dk_search_bar_style_filter();
     plain.label = "";
-    const int notice = s->src.safe(s->src.ctx) || s->src.listing(s->src.ctx) != DKM_LIST_WHOLE;
+    const int notice = s->src.safe(s->src.ctx) || s->src.partial(s->src.ctx);
     browser_screen screen = {
         list, &s->scroll, bar ? s->bar : 0, notice ? &plain : 0, &s->bar_scroll, &left, &right};
     browser_screen_rows rows;
@@ -286,7 +286,7 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
     if (g_slot)
         return BROWSER_OPENED;
     if (!src || !src->count || !src->entry || !src->toggle || !src->info || !src->settings ||
-        !src->back || !src->locked || !src->empty || !src->safe || !src->listing)
+        !src->back || !src->locked || !src->empty || !src->safe || !src->partial)
         return BROWSER_REFUSED;
     if (src->count(src->ctx) >
         DKRT_SCAN_MAX) /* the model holds the scan's entries at most: refuse, never show a cut list */
@@ -308,7 +308,7 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
     s->src.locked = src->locked;
     s->src.empty = src->empty;
     s->src.safe = src->safe;
-    s->src.listing = src->listing;
+    s->src.partial = src->partial;
     s->src.closed = src->closed;
     s->src.ctx = src->ctx;
     s->view.handle = 0;

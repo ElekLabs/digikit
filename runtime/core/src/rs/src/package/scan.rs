@@ -4,7 +4,6 @@
 
 use card_providers::CardProviders;
 mod card_providers;
-mod total;
 use crate::package::lifecycle::PlatformSet;
 use crate::package::loader::card_listing::{ListingBuf, CAND_MAX};
 use crate::package::loader::RealImages;
@@ -33,8 +32,8 @@ static mut SECT: *mut u8 = core::ptr::null_mut();
 /// The sector reads the last scan made to read the needs.
 static mut READS: u32 = 0;
 
-/// The count of the store's module files. UI task.
-static TOTAL: UiTask<total::ModuleTotal> = UiTask::new(total::ModuleTotal::new());
+/// Whether the store's list of the last `dkrt_scan` came back full. UI task.
+static FULL: UiTask<Cell<bool>> = UiTask::new(Cell::new(false));
 
 /// The DSP and CPU memory percents of the last `dkrt_fit`'s ticked set; `u32::MAX` for none. UI task.
 static LOAD: UiTask<Cell<[u32; 2]>> = UiTask::new(Cell::new([u32::MAX; 2]));
@@ -190,18 +189,12 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
     // the services of the card first (the list is reused for the modules): what a need can be met by besides the runtime
     let providers = CardProviders::read(&mut RealImages, &mut *(list as *mut ListingBuf));
     let core = PlatformSet::read(&PLATFORM);
-    TOTAL.get().forget();
     let n = store::list(b"modules/\0".as_ptr(), list, SCAN_MAX as u32);
+    // the list stops at `SCAN_MAX` files of any kind and says no total: full means there may be more
+    FULL.get().set(n == SCAN_MAX as i32);
     if n < 0 {
         return n;
     }
-    let found = (0..n as usize)
-        .filter(|&e| is_dkm(&(*list.add(e)).path))
-        .count();
-    // the list came back full: there may be more than it says
-    TOTAL
-        .get()
-        .settle(&PLATFORM, (n as usize != SCAN_MAX).then_some(found as u32));
     let dev = device();
     write_volatile(addr_of_mut!(READS), 0);
     let mut count = 0usize;
@@ -277,16 +270,30 @@ pub unsafe fn store_find(dir: &[u8], name: &[u8], out: &mut [u8; 64]) -> i32 {
     store::find_name(prefix.as_ptr(), name, out)
 }
 
+/// `dkm_store_has(path)`: `OK` when the store has the file, `E_NOT_FOUND` when it does not, else the error of the read (`E_BUSY` while an upload holds the store). For the DIGIKIT menu (`dkm_scan.h`), not part of
+/// the runtime's ABI: the SDK's file lease is not in the resident table.
+/// It reads through the shared stage buffer and is called only on the UI task, like the scan.
+///
+/// # Safety
+/// `path` is NUL-terminated. UI task.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_store_has(path: *const u8) -> i32 {
+    match store::find(path) {
+        Ok(_) => OK,
+        Err(e) => e,
+    }
+}
+
 /// `dkrt_scan_reads()`: the sector reads the last `dkrt_scan` made to read the needs.
 pub unsafe extern "C" fn dkrt_scan_reads() -> u32 {
     core::ptr::read_volatile(addr_of!(READS))
 }
 
-/// `dkm_scan_total()`: the `.dkm` files under `modules/` the last `dkrt_scan` found in the store, including those past what it could give; `u32::MAX` when that is not known (the scan failed, the count
-/// behind `dkm_scan_count_step` has not ended, or it met a read error or a busy store). For the DIGIKIT menu (`dkm_apply.h`), not part of the runtime's ABI.
+/// `dkm_scan_full()`: 1 when the store's list of the last `dkrt_scan` came back full, so that it may not hold every module. For the DIGIKIT menu (`dkm_scan.h`), not part of the
+/// runtime's ABI.
 #[no_mangle]
-pub unsafe extern "C" fn dkm_scan_total() -> u32 {
-    TOTAL.get().get()
+pub unsafe extern "C" fn dkm_scan_full() -> u32 {
+    u32::from(FULL.get().get())
 }
 
 /// The most pools a `dkrt_fit` holds: the ledger's `MAX_POOLS` (`POOL_MAX` of runtime/core/abi.toml), the one bound of every pool list: the core pools and the pools the entries
@@ -338,13 +345,6 @@ pub unsafe extern "C" fn dkrt_fit(
     let load = fit::fit_set(&mut pools[..k], e, t, &mut *out);
     LOAD.get().set(load.map(|p| p.unwrap_or(u32::MAX)));
     OK
-}
-
-/// `dkm_scan_count_step()`: takes the count behind `dkm_scan_total` on by a few card reads; 1 while there is more to count. For the DIGIKIT menu's UI poll (`dkm_scan.h`), not part of the
-/// runtime's ABI.
-#[no_mangle]
-pub unsafe extern "C" fn dkm_scan_count_step() -> u32 {
-    u32::from(TOTAL.get().step(&PLATFORM))
 }
 
 /// `dkm_fit_load(out)`: the percents behind the load line of the last `dkrt_fit` (`dkm_scan.h`), not part of the runtime's ABI.

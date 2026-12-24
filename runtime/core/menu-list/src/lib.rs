@@ -31,7 +31,7 @@ mod text_slot;
 
 pub use about::AboutFacts;
 pub use apply_run::{ApplyRun, ApplyStep, Busy, Jobs, Plan, BUSY_PASSES, PATH_LEN};
-pub use browser::{Browser, Listing};
+pub use browser::Browser;
 pub use browser_action::BrowserAction;
 pub use category::{Category, CategorySet, FilterLabel};
 pub use entry::{Mismatch, ModuleEntry, Pending};
