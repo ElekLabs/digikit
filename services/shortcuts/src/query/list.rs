@@ -5,8 +5,8 @@
 //! (a group has more than one; all 0 for an unbound action), the flags, the action kind, and the binding that keeps the keys when this one is `clashed` (its owner and action; 0 when none).
 //!
 //! The layout is `dkrt_abi::provider::shortcuts_wire` (the service writes it, a page reads it). The kind is the version of the format: `LIST_KIND_ACTION` replaced the binding kind (1) of runtime 0.20.1, which listed only the bound actions. A reader of the old format asks for kind 1 and is refused (`E_CONTRACT`), not given an empty list; so is any kind that is neither `ANY_KIND` nor `LIST_KIND_ACTION`.
-use crate::bindings::{Binding, MAX_BINDINGS};
-use crate::core_lists::{actions, key_bindings};
+use crate::bindings::Binding;
+use crate::core_lists::actions;
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
 use dkrt_abi::binding::ActionRow;
@@ -19,8 +19,8 @@ use dkrt_sdk::E_CONTRACT;
 
 pub use dkrt_abi::provider::shortcuts_wire::{
     ACTION_ID, ACTION_KIND, ACTION_LABEL, ACTION_SCOPE, BODY_BYTES, FLAGS, FLAG_BOUND,
-    FLAG_CLASHED, FLAG_INACTIVE, FLAG_SHADOWS, FLAG_UNFITTED, HOLD, KEEPER_ACTION, KEEPER_OWNER,
-    LIST_KIND_ACTION, PRESS_COUNT, PRESS_FIRST,
+    FLAG_CLASHED, FLAG_INACTIVE, FLAG_SHADOWS, HOLD, KEEPER_ACTION, KEEPER_OWNER, LIST_KIND_ACTION,
+    PRESS_COUNT, PRESS_FIRST,
 };
 
 /// One listed action: its item key and consumer and its body.
@@ -32,7 +32,7 @@ struct Row {
 }
 
 impl Row {
-    fn of<C: CoreApi, R: KeyRoutine>(core: &C, s: &Shortcuts<R>, action: &ActionRow) -> Row {
+    fn of<R: KeyRoutine>(s: &Shortcuts<R>, action: &ActionRow) -> Row {
         let (owner, id) = (action.owner.id(), action.target.item.0);
         let mut body = [0u8; BODY_BYTES];
         body[ACTION_ID..ACTION_LABEL].copy_from_slice(&id.to_be_bytes());
@@ -51,10 +51,6 @@ impl Row {
                 body[KEEPER_OWNER] = keeper.owner;
                 body[KEEPER_ACTION..BODY_BYTES].copy_from_slice(&keeper.action.to_be_bytes());
             }
-        } else if s.bindings().count() == MAX_BINDINGS
-            && key_bindings(core, 0).any(|row| row.target == action.target)
-        {
-            body[FLAGS] = FLAG_UNFITTED;
         }
         Row {
             key,
@@ -93,7 +89,7 @@ pub(super) fn list<C: CoreApi, R: KeyRoutine>(
     }; MAX_ACTIONS];
     let mut n = 0;
     for (slot, action) in rows.iter_mut().zip(actions(core, 0)) {
-        *slot = Row::of(core, s, &action);
+        *slot = Row::of(s, &action);
         n += 1;
     }
     let items = rows[..n].iter().map(|r| ListItem {

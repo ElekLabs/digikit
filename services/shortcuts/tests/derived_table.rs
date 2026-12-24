@@ -3,24 +3,22 @@
 use dkrt_abi::binding::{BindingRow, SourceKind};
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
-use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
-use dkrt_abi::provider::shortcuts_wire::{full, ListedAction, MAX_ACTIONS, REVISION_REPLY_BYTES};
+use dkrt_abi::provider::shortcuts_wire::REVISION_REPLY_BYTES;
 use dkrt_abi::provider::{Command, Query};
 use dkrt_sdk::keys::{NO, PAGE, TRK, YES};
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::{logk, E_CONTEXT};
-use dkrt_svc_shortcuts::bindings::MAX_BINDINGS;
 use dkrt_svc_shortcuts::chords::KeyFlags;
 use dkrt_svc_shortcuts::command::C_CAPTURE_NEXT;
 use dkrt_svc_shortcuts::page::TopPage;
-use dkrt_svc_shortcuts::query::{CaptureReply, FLAG_BOUND, FLAG_UNFITTED, Q_CAPTURE, Q_REVISION};
+use dkrt_svc_shortcuts::query::{CaptureReply, Q_CAPTURE, Q_REVISION};
 use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 
 mod support;
 use support::session::{core, key, tick};
 use support::Owner as Shortcuts;
-use support::{act, target, unbound, Act, FakeRoutine, Modules};
+use support::{act, target, unbound, FakeRoutine, Modules};
 
 /// The group of the keys that select a track (`DK_KEYGROUP_TRACK`).
 const TRACK: u32 = KEY_GROUP_BASE + 1;
@@ -53,26 +51,6 @@ fn revision(s: &Shortcuts, core: &FakeCore) -> u32 {
     let n = Query::query(s, core, Q_REVISION, &[], &mut reply).unwrap();
     assert_eq!(n, REVISION_REPLY_BYTES);
     u32::from_be_bytes(reply)
-}
-
-/// The flags, item key and consumer of every listed action, over all pages of `Q_LIST`.
-fn listed(s: &Shortcuts, core: &FakeCore) -> Vec<(u8, u32, u8)> {
-    let (mut got, mut cursor) = (vec![], 0);
-    loop {
-        let mut reply = [0u8; 512];
-        let req = ListRequest {
-            kind: ANY_KIND,
-            cursor,
-        }
-        .to_bytes();
-        let n = Query::query(s, core, Q_LIST, &req, &mut reply).unwrap();
-        let items = ListItems::parse(&reply[..n]).unwrap();
-        cursor = items.next_cursor();
-        got.extend(items.map(|i| (ListedAction::read(&i).unwrap().flags, i.key, i.consumer)));
-        if cursor == CURSOR_END {
-            return got;
-        }
-    }
 }
 
 #[test]
@@ -235,59 +213,6 @@ fn a_list_the_core_refuses_leaves_the_table_and_is_read_again() {
     core.set_bindings(held + 5, &[], None);
     s.refresh(&core);
     assert_eq!((s.bindings().count(), revision(&s, &core)), (0, held + 5));
-}
-
-/// `n` actions of one module, each with its own binding.
-fn bound(n: usize, hold: u32) -> Vec<Act> {
-    (0..n)
-        .map(|i| act(&format!("a{i}"), hold, 20 + i as u32))
-        .collect()
-}
-
-#[test]
-fn a_binding_that_does_not_fit_the_table_is_logged_and_its_action_is_marked() {
-    let (_, core, mut s, mut m) = start();
-    m.load(&core, 1, &bound(MAX_BINDINGS, TRK));
-    s.refresh(&core);
-    assert!(!logs(&core).iter().any(|l| l.0 == logk::SHORTCUT_FULL));
-    assert!(listed(&s, &core).iter().all(|a| a.0 & FLAG_UNFITTED == 0));
-    m.load(
-        &core,
-        2,
-        &[act("late", YES, NO), act("later", NO, YES), unbound("free")],
-    );
-    s.refresh(&core);
-    assert_eq!(s.bindings().count(), MAX_BINDINGS);
-    let full: Vec<_> = logs(&core)
-        .into_iter()
-        .filter(|l| l.0 == logk::SHORTCUT_FULL)
-        .collect();
-    assert_eq!(full, [(logk::SHORTCUT_FULL, [2, full::BINDINGS, 2, 0, 0])]);
-    let got = listed(&s, &core);
-    assert_eq!(got[0].0, FLAG_BOUND);
-    assert_eq!(
-        got[MAX_BINDINGS..],
-        [(FLAG_UNFITTED, 0, 2), (FLAG_UNFITTED, 0, 2), (0, 0, 2)]
-    );
-}
-
-#[test]
-fn the_list_holds_max_actions_and_logs_the_rest() {
-    let (_, core, mut s, mut m) = start();
-    let acts: Vec<Act> = (0..16).map(|i| unbound(&format!("a{i}"))).collect();
-    for owner in 1..=2 {
-        m.load(&core, owner, &acts);
-    }
-    s.refresh(&core);
-    assert_eq!(listed(&s, &core).len(), MAX_ACTIONS);
-    assert!(logs(&core).is_empty());
-    m.load(&core, 3, &[unbound("over")]);
-    s.refresh(&core);
-    assert_eq!(listed(&s, &core).len(), MAX_ACTIONS);
-    assert_eq!(
-        logs(&core),
-        [(logk::SHORTCUT_FULL, [3, full::ACTIONS, 1, 0, 0])]
-    );
 }
 
 #[test]

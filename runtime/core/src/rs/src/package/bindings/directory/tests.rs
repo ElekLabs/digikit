@@ -4,8 +4,8 @@ use crate::package::bindings::reason::{Reason, Refusal, Table};
 use crate::package::bindings::BindingList;
 use core::cell::RefCell;
 use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
-use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::shortcuts::{MODULE_ACTIONS, MODULE_BINDINGS};
+use dkrt_sdk::{limits, E_TABLE_FULL};
 use dkrt_test_support::FakeCore;
 
 /// `Directory::fire` over a cell that holds `d` for the call.
@@ -197,32 +197,66 @@ fn a_clash_of_module_ids_is_refused_also_with_a_module_that_has_no_table() {
     assert_eq!(d.action(target(b"other", "a"), &mut info), OK);
 }
 
+const NAMES: [&str; 16] = [
+    "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13", "a14",
+    "a15",
+];
+
+/// Hold a module in record `rec` with this many actions, key bindings and CC bindings.
+fn hold(
+    core: &FakeCore,
+    d: &mut Directory,
+    rec: usize,
+    (actions, keys, ccs): (usize, u16, u16),
+) -> Result<(), Refusal> {
+    let actions: Vec<Act> = NAMES[..actions].iter().map(|id| action(id, id)).collect();
+    // every binding has the same keys: one that will clash counts too
+    let mut bindings: Vec<Bind> = (0..keys).map(|_| key("a0", 16, 22)).collect();
+    bindings.extend((0..ccs).map(|n| cc("a0", n)));
+    d.hold(
+        rec,
+        module(core, rec, &[b'm', rec as u8], &actions, &bindings),
+    )
+}
+
 #[test]
-fn every_module_record_can_hold_a_module_with_full_tables() {
-    const NAMES: [&str; 16] = [
-        "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13",
-        "a14", "a15",
-    ];
-    let actions = NAMES[..MODULE_ACTIONS as usize]
-        .iter()
-        .map(|id| action(id, id))
-        .collect::<Vec<_>>();
-    let bindings = (0..MODULE_BINDINGS as u16)
-        .map(|n| cc(NAMES[usize::from(n)], n))
-        .collect::<Vec<_>>();
+fn a_module_past_the_actions_of_all_modules_is_refused_and_the_room_returns_after_an_unload() {
+    let core = FakeCore::new();
     let mut d = Directory::new();
-    for rec in 0..PROVIDER_BASE {
-        let view = lay_out(0x1_0000, &actions, &bindings)
-            .parse(&[b'm', rec as u8])
-            .unwrap();
-        d.hold(rec, view).unwrap();
+    let each = MODULE_ACTIONS as usize;
+    let modules = limits::SHORTCUT_ACTIONS / each;
+    for rec in 0..modules {
+        hold(&core, &mut d, rec, (each, 0, 0)).unwrap();
         d.publish(rec);
     }
-    let rows: usize = d.live().map(|(_, module)| module.defaults().count()).sum();
-    assert_eq!(rows, PROVIDER_BASE * MODULE_BINDINGS as usize);
-    let mut info = ActionInfo::EMPTY;
-    let last = target(&[b'm', PROVIDER_BASE as u8 - 1], "a15");
-    assert_eq!(d.action(last, &mut info), OK);
+    let over = Refusal::of(Table::Actions, None, Reason::Full);
+    assert_eq!(hold(&core, &mut d, modules, (1, 0, 0)), Err(over));
+    assert_eq!(over.status(), E_TABLE_FULL);
+    assert_eq!(over.log_args()[3], limits::SHORTCUT_ACTIONS as u32);
+    // the others are untouched
+    d.publish(modules);
+    assert_eq!(listed(&d, 0, 64).len(), limits::SHORTCUT_ACTIONS);
+    // a module loaded anew into its record does not count against itself
+    hold(&core, &mut d, 0, (each, 0, 0)).unwrap();
+    d.withdraw(0);
+    hold(&core, &mut d, modules, (1, 0, 0)).unwrap();
+}
+
+#[test]
+fn a_module_past_the_key_bindings_of_all_modules_is_refused_and_other_sources_do_not_count() {
+    let core = FakeCore::new();
+    let mut d = Directory::new();
+    let each = MODULE_BINDINGS as u16;
+    let modules = limits::SHORTCUT_BINDINGS / usize::from(each);
+    for rec in 0..modules {
+        hold(&core, &mut d, rec, (1, each, 0)).unwrap();
+    }
+    let over = Refusal::of(Table::Bindings, None, Reason::Full);
+    assert_eq!(hold(&core, &mut d, modules, (1, 1, 0)), Err(over));
+    assert_eq!(over.log_args()[3], limits::SHORTCUT_BINDINGS as u32);
+    hold(&core, &mut d, modules, (1, 0, each)).unwrap();
+    d.withdraw(0);
+    hold(&core, &mut d, modules + 1, (1, 1, 0)).unwrap();
 }
 
 #[test]

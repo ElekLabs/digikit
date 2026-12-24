@@ -1,4 +1,5 @@
 //! `Reason`: why a module's tables are refused. The number is what the `BINDINGS_REFUSED` log event carries (`sdk/proto/dk/log/module.proto`).
+use dkrt_sdk::{limits, E_FORMAT, E_TABLE_FULL};
 
 /// Which table a refusal is about.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,6 +35,8 @@ pub(crate) enum Reason {
     IdClash = 9,
     /// The module still exports the table `dk_module_bindings` replaced: it has to be rebuilt.
     Replaced = 10,
+    /// The loaded modules and this one declare more actions, or more default key bindings, than the shortcuts hold (`Refusal::limit`).
+    Full = 11,
 }
 
 /// A refusal: the table, the entry that is wrong (`None`: the table as a whole) and why.
@@ -53,12 +56,30 @@ impl Refusal {
         }
     }
 
-    /// The arguments of the `BINDINGS_REFUSED` log event after the module: the table, the entry (`u32::MAX` for the table as a whole) and the reason.
-    pub(crate) fn log_args(&self) -> [u32; 3] {
+    /// The most entries of the table that all loaded modules may declare together, for a refusal because the shortcuts are full; 0 for any other.
+    fn limit(&self) -> u32 {
+        match (self.reason, self.table) {
+            (Reason::Full, Table::Actions) => limits::SHORTCUT_ACTIONS as u32,
+            (Reason::Full, Table::Bindings) => limits::SHORTCUT_BINDINGS as u32,
+            _ => 0,
+        }
+    }
+
+    /// The status the load is refused with.
+    pub(crate) fn status(&self) -> i32 {
+        match self.reason {
+            Reason::Full => E_TABLE_FULL,
+            _ => E_FORMAT,
+        }
+    }
+
+    /// The arguments of the `BINDINGS_REFUSED` log event after the module: the table, the entry (`u32::MAX` for the table as a whole), the reason and the limit (`limit`).
+    pub(crate) fn log_args(&self) -> [u32; 4] {
         [
             self.table as u32,
             self.entry.unwrap_or(u32::MAX),
             self.reason as u32,
+            self.limit(),
         ]
     }
 }

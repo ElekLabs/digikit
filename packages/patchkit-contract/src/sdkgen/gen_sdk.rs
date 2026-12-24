@@ -181,6 +181,7 @@ fn limits(sdk: &Sdk) -> String {
         ("MACHINE_TYPES", m.machine_types),
         ("MACHINE_PAGES", m.machine_pages),
         ("SHORTCUT_BINDINGS", m.shortcut_bindings),
+        ("SHORTCUT_ACTIONS", m.shortcut_actions),
         ("LFO_WAVES", m.lfo_waves),
         ("MACHINE_ROWS", m.machine_rows),
         ("PARAM_ROWS", m.param_rows),

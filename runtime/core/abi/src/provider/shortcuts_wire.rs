@@ -10,13 +10,12 @@
 //!
 //! The capture report (`Q_CAPTURE`) is 20 bytes, big-endian: the phase, the module and the action id hash the capture is for, the chord's hold key, first press key and press count (all 0 unless
 //! the phase is `Captured`), the flags, and the binding that has the chord's keys already (its owner and action; 0 when none).
-use dkrt_sdk::shortcuts::{ACTION_LABEL_BYTES, MODULE_ACTIONS};
+use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 
 use super::query_list::{ListItem, Q_OWN};
 
-/// The actions the service holds and lists, all modules together: two modules that declare the most (`[limits.module_shortcuts] module_actions` of sdk/decl), as the binding table holds two
-/// modules' most. A page holds this many.
-pub const MAX_ACTIONS: usize = 2 * MODULE_ACTIONS as usize;
+/// The actions the service lists and a page holds, all modules together: the loader refuses a module past it (`[limits.max] shortcut_actions` of sdk/decl).
+pub const MAX_ACTIONS: usize = dkrt_sdk::limits::SHORTCUT_ACTIONS;
 
 /// The operation that reports the capture: where it stands and the chord it took.
 pub const Q_CAPTURE: u32 = Q_OWN;
@@ -30,17 +29,6 @@ pub const C_CAPTURE_NEXT: u32 = Q_OWN;
 pub const C_CANCEL_CAPTURE: u32 = Q_OWN + 1;
 /// Bytes of the request of `C_CAPTURE_NEXT`: `[owner u8, 3 reserved, action u32 BE]`.
 pub const CAPTURE_NEXT_REQUEST_BYTES: usize = 8;
-
-/// Flag: the module binds keys to the action and the service's table has no room for them: nothing is bound, the binding fields are 0.
-pub const FLAG_UNFITTED: u8 = 16;
-
-/// What did not fit, the `what` of a `SHORTCUT_FULL` log record.
-pub mod full {
-    /// Key bindings past the service's table.
-    pub const BINDINGS: u32 = 0;
-    /// Actions past what `Q_LIST` lists (`MAX_ACTIONS`).
-    pub const ACTIONS: u32 = 1;
-}
 
 /// The kind of the items `Q_LIST` gives: an action. It replaced the binding kind (1) of runtime 0.20.1; a reader of the old format asks for kind 1 and gets nothing.
 pub const LIST_KIND_ACTION: u16 = 2;

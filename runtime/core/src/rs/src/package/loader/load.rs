@@ -278,9 +278,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         OK
     }
 
-    /// Parse the tables of the module in `rec` and hold them in the directory until it goes live (`go_live` publishes them, `fail` and `release_record` withdraw them). `false`: the module is
-    /// refused, and the reason is logged (`bindings::admit`).
-    unsafe fn admit_bindings(&self, rec: usize, place: &PlaceArgs) -> bool {
+    /// Parse the tables of the module in `rec` and hold them in the directory until it goes live (`go_live` publishes them, `fail` and `release_record` withdraw them). `Err`: the module is
+    /// refused with this status, and the reason is logged (`bindings::admit`).
+    unsafe fn admit_bindings(&self, rec: usize, place: &PlaceArgs) -> Result<(), i32> {
         let mut exports = [0u8; dkheader::table::BOOT_TABLE_MAX];
         let at = u32::from(self.sel_of(rec));
         // the module's header table is kept under its selection index; a module with none has no exports
@@ -300,7 +300,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             place.image_size + place.bss,
             &exports[..n * 8],
         )
-        .is_ok()
+        .map_err(|refusal| refusal.status())
     }
 
     /// The first part of `complete`: the role's place step, `init` with the builder calls collected, then the commit. A failure undoes what was done (`fail`) and is the result.
@@ -319,9 +319,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if r != OK {
             return self.fail(rec, r);
         }
-        // a module's tables of actions and bindings are read before its code runs: a damaged table refuses this module and nothing else
-        if rec < PROVIDER_BASE && !self.admit_bindings(rec, &place) {
-            return self.fail(rec, E_FORMAT);
+        // a module's tables of actions and bindings are read before its code runs: a damaged table, or one the shortcuts have no room for, refuses this module and nothing else
+        if rec < PROVIDER_BASE {
+            if let Err(status) = self.admit_bindings(rec, &place) {
+                return self.fail(rec, status);
+            }
         }
         // the services' scratch for the builder calls comes first: a block the arena cannot give refuses the load before `init` ran or anything of the services changed
         let bytes = self.r.module_scratch_bytes(keys);

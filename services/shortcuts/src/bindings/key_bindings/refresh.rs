@@ -1,10 +1,9 @@
-//! `KeyBindings::refresh`: the table is read again from the core when the revision of its binding list moved. What does not fit is logged.
+//! `KeyBindings::refresh`: the table is read again from the core when the revision of its binding list moved.
 use super::{lacks_key, Added, Binding, KeyBindings, MAX_BINDINGS};
-use crate::core_lists::{actions, key_bindings, key_source};
+use crate::core_lists::key_source;
 use dkrt_abi::binding::{ActionInfo, BindingRow, SourceKind};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
-use dkrt_abi::provider::shortcuts_wire::{full, MAX_ACTIONS};
 use dkrt_sdk::{logk, OK};
 
 /// The warn level flag of a log record.
@@ -19,8 +18,8 @@ impl KeyBindings {
     /// Read the table again when the core's revision is not the table's; `true` when it was. A list the core refuses leaves the table as it was, to be read at the next call.
     ///
     /// The rows are taken in the core's order (module load order), so the first owner of clashing keys keeps them. A row whose action is gone is no binding. A clash and a key the
-    /// device lacks are logged when the binding is new to the table. Bindings past `MAX_BINDINGS`, and actions past what `Q_LIST` lists, are logged with their count. Work: one read
-    /// of at most `MAX_BINDINGS` rows, one `action` and one search of the table for each, and past a full list the rows that are left, a few at a time.
+    /// device lacks are logged when the binding is new to the table. The core holds no more key bindings than the table (it refuses a module past the limit), so one read of at most
+    /// `MAX_BINDINGS` rows is all of them; then one `action` and one search of the table for each.
     pub fn refresh<C: CoreApi>(&mut self, core: &C, profile: Option<&DeviceProfile>) -> bool {
         let revision = core.bindings_revision();
         if revision == self.revision {
@@ -69,26 +68,6 @@ impl KeyBindings {
             }
         }
         self.revision = revision;
-        if n == MAX_BINDINGS {
-            let mut left = key_bindings(core, MAX_BINDINGS as u32);
-            if let Some(first) = left.next() {
-                let count = 1 + left.count() as u32;
-                log(
-                    core,
-                    logk::SHORTCUT_FULL,
-                    [u32::from(first.owner.id()), full::BINDINGS, count, 0, 0],
-                );
-            }
-        }
-        let mut unlisted = actions(core, MAX_ACTIONS as u32);
-        if let Some(first) = unlisted.next() {
-            let count = 1 + unlisted.count() as u32;
-            log(
-                core,
-                logk::SHORTCUT_FULL,
-                [u32::from(first.owner.id()), full::ACTIONS, count, 0, 0],
-            );
-        }
         true
     }
 }

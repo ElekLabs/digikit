@@ -76,7 +76,6 @@ pub const KEY_CAPTURE_ABSENT: u16 = 75;
 pub const UI_OPEN_REFUSED: u16 = 76;
 pub const DROPPED_RELEASE_LOST: u16 = 77;
 pub const BINDINGS_REFUSED: u16 = 78;
-pub const SHORTCUT_FULL: u16 = 79;
 pub const MENU_SELECT: u32 = 1;
 pub const MENU_RESTART: u32 = 2;
 pub const MENU_DEBUG: u32 = 3;

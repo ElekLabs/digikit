@@ -9,7 +9,7 @@
 //!
 //! The directory belongs to the UI task and no interrupt is masked for it: the loader writes it there (the boot hook, which runs in the main-OS task, the UI task itself; the live
 //! jobs and the DSP steps of the UI loop) and a service reads it there. A call of `CoreApi` from another task is refused (the resident core knows the task). `admit` (after
-//! placement, before `init`: a refusal is the load's `E_FORMAT`), `publish` (live) and `withdraw` (failed or gone) are the loader's. A service only reads. The core pushes
+//! placement, before `init`: a refusal is the load's `E_FORMAT`, or `E_TABLE_FULL` when the shortcuts are full), `publish` (live) and `withdraw` (failed or gone) are the loader's. A service only reads. The core pushes
 //! nothing and calls no service.
 
 mod binding_list;
@@ -52,7 +52,7 @@ fn read<R>(f: impl FnOnce(&Directory) -> R) -> Result<R, Status> {
 }
 
 /// Parse and hold the tables of the module in record `rec`, whose module id is `name` and whose image is the `len` bytes at `image`, placed at `base`, with the `EXPORTS` items
-/// `exports` of its header table. A refusal is logged once and returned: the loader refuses the module (`E_FORMAT`) and the rest of the card loads.
+/// `exports` of its header table. A refusal is logged once and returned: the loader refuses the module (`Refusal::status`) and the rest of the card loads.
 ///
 /// # Safety
 /// The image stays readable until `withdraw(rec)`.
@@ -69,13 +69,13 @@ pub(crate) unsafe fn admit<C: CoreApi>(
     let held = ModuleBindings::parse(module, image, base, len, exports)
         .and_then(|b| with(|directory| directory.hold(rec, b)));
     if let Err(refusal) = held {
-        let [table, entry, reason] = refusal.log_args();
+        let [table, entry, reason, limit] = refusal.log_args();
         // SAFETY: a log record of plain words.
         unsafe {
             core.log(
                 dkrt_sdk::logk::BINDINGS_REFUSED,
                 dkrt_sdk::logk::F_ERROR,
-                [rec as u32 + 1, table, entry, reason, 0],
+                [rec as u32 + 1, table, entry, reason, limit],
             )
         };
     }

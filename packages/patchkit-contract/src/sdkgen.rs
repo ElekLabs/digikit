@@ -702,6 +702,10 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
             "MAX_SHORTCUT_BINDINGS",
             sdk.limits.max.shortcut_bindings as u32,
         ),
+        (
+            "MAX_SHORTCUT_ACTIONS",
+            sdk.limits.max.shortcut_actions as u32,
+        ),
     ]
 }
 
@@ -1068,6 +1072,7 @@ pub struct LimitsMax {
     pub machine_types: u64,
     pub machine_pages: u64,
     pub shortcut_bindings: u64,
+    pub shortcut_actions: u64,
     pub lfo_waves: u64,
 }
 
@@ -1087,6 +1092,7 @@ fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
         "machine_types" => m.machine_types,
         "machine_pages" => m.machine_pages,
         "shortcut_bindings" => m.shortcut_bindings,
+        "shortcut_actions" => m.shortcut_actions,
         "lfo_waves" => m.lfo_waves,
         _ => return None,
     })

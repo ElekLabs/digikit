@@ -20,7 +20,7 @@ use dkrt_abi::core_api::{CoreApi, ModuleFn};
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::module_owner::ModuleOwner;
-use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
+use dkrt_sdk::{limits, E_FORMAT, E_NOT_FOUND, OK};
 
 pub(crate) struct Directory {
     /// The view of the module in each record, from `hold` to `withdraw`. All zero is empty, so the static is `.bss`.
@@ -45,7 +45,8 @@ impl Directory {
     }
 
     /// Keep the view of the module in record `rec` until it goes live. Refused: the module of another record has the same module id (a name hash is 32 bits, and the stable id
-    /// of a target is made from it). Holding the same record again replaces what it held, which is live no longer.
+    /// of a target is made from it), or the modules of the other records and this one declare more actions or key bindings than the shortcuts hold (`[limits.max]` of
+    /// sdk/decl; a binding counts whether or not it will work). Holding the same record again replaces what it held, which is live no longer.
     pub(crate) fn hold(&mut self, rec: usize, bindings: ModuleBindings) -> Result<(), Refusal> {
         let clash = self.held.iter().enumerate().any(|(other, held)| {
             other != rec && held.is_some_and(|h| h.module() == bindings.module())
@@ -53,8 +54,26 @@ impl Directory {
         if clash {
             return Err(Refusal::of(Table::Module, None, Reason::IdClash));
         }
+        self.fits(rec, &bindings)?;
         self.withdraw(rec);
         self.held[rec] = Some(bindings);
+        Ok(())
+    }
+
+    /// Room for `new` beside what the records other than `rec` hold.
+    fn fits(&self, rec: usize, new: &ModuleBindings) -> Result<(), Refusal> {
+        let others = || {
+            let held = self.held.iter().enumerate();
+            held.filter_map(move |(other, h)| h.as_ref().filter(|_| other != rec))
+        };
+        let actions: usize = others().map(ModuleBindings::action_count).sum();
+        if actions + new.action_count() > limits::SHORTCUT_ACTIONS {
+            return Err(Refusal::of(Table::Actions, None, Reason::Full));
+        }
+        let keys: usize = others().map(ModuleBindings::key_binding_count).sum();
+        if keys + new.key_binding_count() > limits::SHORTCUT_BINDINGS {
+            return Err(Refusal::of(Table::Bindings, None, Reason::Full));
+        }
         Ok(())
     }
 

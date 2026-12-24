@@ -38,7 +38,7 @@ src/page/         `TopPage`: the module page on top, as core/ui answers it (`ui_
 (dkrt-sdk) key_pair.rs   `KeyPair`: the hold key with its press range; the one clash rule (same hold key, shared press key)
 src/lib.rs        docs, `mod` and `pub use` only
 dks/              the service file: `lib.rs` (the `service!` call: parts `Tick`, `Query` and `Command`, no record kind, no export but the resident query), `key_routine.rs` (the key routine's address)
-tests/            host tests over `FakeCore`, which lists the modules of `tests/support`: `state.rs` (key presses and what is fired), `derived_table.rs` (rebuilds, clashes, what does not fit, reload), `key_bindings.rs`, `chord_matcher.rs`, `page_scopes.rs` (page-scoped shortcuts: on top, covered, modal, the focused control's chords, clashes per scope),
+tests/            host tests over `FakeCore`, which lists the modules of `tests/support`: `state.rs` (key presses and what is fired), `derived_table.rs` (rebuilds, clashes, reload), `key_bindings.rs`, `chord_matcher.rs`, `page_scopes.rs` (page-scoped shortcuts: on top, covered, modal, the focused control's chords, clashes per scope),
                   `query.rs`, `capture.rs`, `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `subscription.rs`; device test in `tests/device`.
                   `contract.rs` and `file.rs` compile `dks/src/lib.rs` into the test by path (the file has its own cargo workspace, so it cannot be a dependency)
 ```
@@ -125,8 +125,9 @@ Steps for a new service:
 How it works:
 
 - The core lists the bindings in module load order, so the first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log
-  (`SHORTCUT_CLASH`, once) and its binding is not active. Bindings of other sources (CC, NRPN, note) are not asked for. The table holds `[limits.max] shortcut_bindings` bindings, a group counting as one;
-  what does not fit is logged (`SHORTCUT_FULL`) and its action is listed with `FLAG_UNFITTED`. `Q_LIST` lists at most `MAX_ACTIONS` actions and logs the rest the same way.
+  (`SHORTCUT_CLASH`, once) and its binding is not active. Bindings of other sources (CC, NRPN, note) are not asked for. All modules together declare at most `[limits.max] shortcut_bindings` default
+  key bindings (a group counts as one, a clashed or inactive one too) and `shortcut_actions` actions: the core refuses a module past either at its load (`BINDINGS_REFUSED`, `E_TABLE_FULL`), so the
+  table and `Q_LIST` hold everything.
 - A binding whose key the device has no panel code for, or a key group the device lacks, is kept but inactive (`SHORTCUT_INACTIVE` is logged); it works on a device that has the key.
 - The hook sees every key event before the stock firmware. The hold key is never swallowed (the firmware needs it). When a press key completes a binding, that press,
   its repeats and its release are swallowed, so the stock screen never sees them; every other event passes, so [TRK]+[TRIG] still selects a track. While the hold key stays down, each further

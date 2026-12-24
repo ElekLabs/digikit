@@ -9,7 +9,7 @@ mod parse;
 use super::module_tables::{ModuleMemory, TableAt};
 use super::source::Source;
 use dkheader::name_hash_bytes;
-use dkrt_abi::binding::{ItemId, ModuleId};
+use dkrt_abi::binding::{ItemId, ModuleId, SourceKind};
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 
 /// One action as the module declares it: its stable id, the page it is for (0: global), its label and the callbacks (addresses inside the module's image; 0: none).
@@ -62,6 +62,18 @@ impl ModuleBindings {
     /// The default bindings, in table order, each read from the image.
     pub(crate) fn defaults(&self) -> impl Iterator<Item = BindingEntry> + '_ {
         (0..self.bindings.count()).filter_map(|i| self.binding_at(i).ok())
+    }
+
+    /// How many actions the module declares.
+    pub(crate) fn action_count(&self) -> usize {
+        self.actions.count() as usize
+    }
+
+    /// How many of its default bindings are of keys.
+    pub(crate) fn key_binding_count(&self) -> usize {
+        self.defaults()
+            .filter(|b| b.source().kind() == SourceKind::KEY)
+            .count()
     }
 
     /// Does the module declare neither table?
