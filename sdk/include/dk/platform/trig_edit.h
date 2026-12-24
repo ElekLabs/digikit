@@ -7,7 +7,7 @@
  * A step mask is 16 bytes. Bit `s % 8` of byte `s / 8` is step `s`, from 0 to 127. */
 #ifndef DK_TRIG_EDIT_H
 #define DK_TRIG_EDIT_H
-/* For maintainers: hand-written (sdk/decl declares calls and handles, not structs). No version or size field: the owner of a surface adds a field only with a new floor of the call that takes it. */
+/* For maintainers: sdk/decl declares calls and handles, not structs. No version or size field: the owner of a surface adds a field only with a new floor of the call that takes it. */
 #include <stdint.h>
 
 /* What `dk_sequencer_trigs` writes. */

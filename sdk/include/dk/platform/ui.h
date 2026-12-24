@@ -4,7 +4,7 @@
  * These functions show menus, lists, dialogs and your own screens on the device.
  *
  * Use them to give your module a user interface. Call `dk_ui_open` in `init` to get the `dk_ui` handle. It returns DK_E_MISSING when the image has no core/ui, and your module can then run without screens.
- * This header has the menu and screen structs, and the calls that need them. The other calls are in <dk/ui/gen/imports.h>.
+ * This header has the menu and screen structs, and the calls that need them.
  *
  * Menus: describe a menu with a `dk_ui_menu_desc`, make it one time with `dk_ui_menu_new`, and open it with `dk_ui_menu_open`. Its `fill` function adds the rows each time the menu opens or is refreshed:
  *
@@ -29,7 +29,7 @@
  * - When your module is unloaded, its menus, screens and windows are closed, and no call reaches your code after that. */
 #ifndef DK_PLATFORM_UI_H
 #define DK_PLATFORM_UI_H
-/* For maintainers: hand-written; core/ui implements the calls for each device with the firmware's own views. The generated prototypes are in <dk/shared/imports.h>.
+/* For maintainers: core/ui implements the calls for each device with the firmware's own views. The generated prototypes are in <dk/shared/imports.h>.
    A menu's descriptor, row callbacks, value pointers and submenu rows are dropped at unload; its firmware view stays in the heap (freed in a later stage). A module whose settings page is open in the DIGIKIT menu
    is not unloaded or reloaded meanwhile (DK_E_RELOAD_MENUS until the page is left). The view and window pools are shared; popup and progress windows are released by close, then the firmware's sweep
    (finding 188 section 5); nothing is pushed, popped or closed from a destructor or a detach callback. On the Syntakt, NO closing a popup is open until a device test shows it.

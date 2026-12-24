@@ -8,7 +8,7 @@
  * The state of your screen, for example the track of a page, is not in the event. */
 #ifndef DK_INPUT_EVENT_H
 #define DK_INPUT_EVENT_H
-/* For maintainers: hand-written (sdk/decl declares calls and handles, not structs). No version or size field: the owner of a surface adds a field only with a new floor of the call that hands the event out.
+/* For maintainers: sdk/decl declares calls and handles, not structs. No version or size field: the owner of a surface adds a field only with a new floor of the call that hands the event out.
    The flag bits are the firmware's own (finding 202 section 1); a release made up at view close (core/input's synthetic up) has none. The encoder counts are those of finding 201. */
 #include <stdint.h>
 

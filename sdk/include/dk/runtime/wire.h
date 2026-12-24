@@ -7,7 +7,7 @@
  * A reader never reads after its end. After a failed read, `err` is set and each later call returns 0. A writer that has no room sets `err`, and its output is then not complete. */
 #ifndef DK_WIRE_H
 #define DK_WIRE_H
-/* For maintainers: hand-written, freestanding. These are declarations; the bodies are the SDK component sdk/src/wire/wire.c, which the packer links into a module that calls one. */
+/* For maintainers: freestanding. These are declarations; the bodies are the SDK component sdk/src/wire/wire.c, which the packer links into a module that calls one. */
 #include <stdint.h>
 
 #define DK_WIRE_VARINT 0u

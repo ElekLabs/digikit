@@ -31,7 +31,7 @@
  * Versions: a canvas has no version field. `blit`, `glyph` and the `self` argument need `dk_ui_view_open` 0.18.1 of the runtime, or `dk_machine_page_set_canvas` 0.13.0 of machines. The module loader checks this. */
 #ifndef DK_CANVAS_H
 #define DK_CANVAS_H
-/* For maintainers: hand-written; sdk/decl declares calls and handles, not structs. The layout is fixed: width, height, then ten calls (48 bytes on the ColdFire); the provider's state follows.
+/* For maintainers: sdk/decl declares calls and handles, not structs. The layout is fixed: width, height, then ten calls (48 bytes on the ColdFire); the provider's state follows.
    A provider puts the dk_canvas first in its own struct and finds its state through `self`; nothing is static. The machines provider refuses a `self` without its tag where it can; the tool-screen provider cannot check.
    Every provider draws the visible part of a text only. */
 #include <stdint.h>

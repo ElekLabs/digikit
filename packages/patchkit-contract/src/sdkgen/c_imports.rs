@@ -52,7 +52,7 @@ fn handles_h(sdk: &Sdk) -> Result<String> {
     }
     Ok(header(
         &include_path("handles"),
-        "the handles and the callback types of the service imports.",
+        "The handles and callback types are the types that the service functions use.",
         &guard("handles"),
         &s,
     ))
@@ -79,9 +79,9 @@ fn service_h(svc: &str, imps: &[(&Import, Option<Sig>)]) -> Option<String> {
                     "missing" => "returns DK_E_MISSING".to_string(),
                     n => format!("returns {n}"),
                 };
-                format!(" Needs {r}: without it the import binds to a stub that {what}.")
+                format!(" Needs {r}: without it, the call {what}.")
             }
-            (Some(r), None) => format!(" Needs {r}: the import is not found without it."),
+            (Some(r), None) => format!(" Needs {r}: without it, the module does not load."),
             _ => String::new(),
         };
         s.push('\n');
@@ -95,7 +95,7 @@ fn service_h(svc: &str, imps: &[(&Import, Option<Sig>)]) -> Option<String> {
     Some(header(
         &include_path(svc),
         &format!(
-            "the prototypes of the imports of the service {svc} (docs/plans/sdk.md section 5.1): one per [[import]] with `service`."
+            "These are the functions of the {svc} service. Each function says where you can call it and which version added it."
         ),
         &guard(svc),
         &s,
@@ -126,7 +126,7 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
         C_IMPORTS_OUT.to_string(),
         header(
             &include_path("imports"),
-            "the service imports of a module (docs/plans/sdk.md section 5.1): one prototype per [[import]] with `service`, in one header per service.\n   Each comment gives the context the call may run in and the runtime version that added it; `patchkit pack` takes the runtime version a module needs from the newest.",
+            "This header includes the functions of all services, so a module needs one include.\n\n   `patchkit pack` records the newest runtime version that the calls of your module need.",
             "DK_GEN_IMPORTS_H",
             &includes,
         ),

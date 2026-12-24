@@ -2729,7 +2729,7 @@ fn block_cycles(clock_hz: u64, blocks_per_second: u64) -> Option<u64> {
 pub fn keys_h(facts: &Facts) -> Result<String> {
     let names = facts.key_names()?;
     let mut s = format!(
-        "/**\n * @file dk/shared/keys.h\n *\n * the logical keys: panel key names of the device files ([input.keys]), numbered in the order below. */\n/* {NOTE_SDK} */\n#ifndef DK_GEN_KEYS_H\n#define DK_GEN_KEYS_H\n\n#include <stdint.h>\n\n/** A logical key: DK_KEY_NONE or a DK_KEY_* number. */\ntypedef uint32_t dk_key;\n\n#define DK_KEY_NONE 0\n"
+        "/**\n * @file dk/shared/keys.h\n *\n * The logical keys are the names of the panel keys, the same on each device. Use them in key bindings and input events. */\n/* {NOTE_SDK} */\n#ifndef DK_GEN_KEYS_H\n#define DK_GEN_KEYS_H\n\n#include <stdint.h>\n\n/** A logical key: DK_KEY_NONE or a DK_KEY_* number. */\ntypedef uint32_t dk_key;\n\n#define DK_KEY_NONE 0\n"
     );
     for (i, n) in names.iter().enumerate() {
         let _ = writeln!(s, "#define DK_KEY_{n} {}", i + 1);
