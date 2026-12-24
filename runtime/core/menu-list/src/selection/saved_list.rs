@@ -50,9 +50,12 @@ impl Selection {
             return;
         };
         let count = scan.count().min(MAX_ENTRIES);
+        let cut = scan.cut();
         for k in 0..saved {
             if let Some(i) = row_of(scan, count, &self.stored[k]) {
                 self.saved[i] = 1;
+            } else if cut {
+                self.hidden = true;
             }
         }
         self.read = true;
@@ -60,7 +63,17 @@ impl Selection {
         self.ticked = self.saved;
         for i in 0..count {
             self.loaded[i] = scan.loaded(i);
-            self.unsavable[i] = u8::from(scan.path(i).len() >= SEL_PATH);
+            let long = if scan.path(i).len() >= SEL_PATH {
+                super::UNSAVABLE
+            } else {
+                0
+            };
+            let unread = if scan.needs_unread(i) {
+                super::NEEDS_UNREAD
+            } else {
+                0
+            };
+            self.flags[i] = long | unread;
         }
     }
 

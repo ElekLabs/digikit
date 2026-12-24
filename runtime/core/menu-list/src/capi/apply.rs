@@ -72,6 +72,10 @@ pub struct CScan {
     pub path: unsafe extern "C" fn(ctx: *mut u8, i: u32) -> *const u8,
     /// One byte per row: 0, 1 loaded or 2 loading. Read by the load only.
     pub loaded: *const u8,
+    /// Not 0 when row `i` is loadable and its needs could not be read. Read by the load only.
+    pub needs_unread: unsafe extern "C" fn(ctx: *mut u8, i: u32) -> u32,
+    /// Not 0 when the card may hold modules that the scan does not show.
+    pub cut: u32,
     pub ctx: *mut u8,
 }
 
@@ -97,6 +101,15 @@ impl Scan for &CScan {
     fn loaded(&self, i: usize) -> u8 {
         // SAFETY: one byte per row
         unsafe { *self.loaded.add(i) }
+    }
+
+    fn needs_unread(&self, i: usize) -> bool {
+        // SAFETY: the C function takes the ctx it came with
+        unsafe { (self.needs_unread)(self.ctx, i as u32) != 0 }
+    }
+
+    fn cut(&self) -> bool {
+        self.cut != 0
     }
 }
 

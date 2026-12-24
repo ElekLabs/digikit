@@ -257,6 +257,7 @@ fn the_text_of_an_empty_card_and_of_each_store_error() {
         (-2, 0, "BAD STORE"),
         (E_BUSY, 0, "STORE BUSY"),
         (0, -3, "STORE READ ERROR"),
+        (0, E_BUSY, "STORE BUSY"),
     ] {
         let _g = digikit();
         unsafe {
@@ -479,6 +480,32 @@ fn info_shows_the_facts_of_a_module() {
     assert!(r.contains(&"SIZE 20K".to_string()), "{r:?}");
     assert!(r.contains(&"FITS YES".to_string()), "{r:?}");
     assert_eq!(r.last().unwrap(), "STATUS NOT LOADED");
+}
+
+#[test]
+fn info_says_unknown_when_the_fit_rule_did_not_count_every_module() {
+    let _g = digikit();
+    store_of_three();
+    add("modules/unread.dkm", COMPAT, 10, 0, 0);
+    select("modules/gone.dkm"); // saved, and the list has no row for it
+    let fits = |name: &str| {
+        choose(name, "INFO");
+        let r = info_rows();
+        tap_key(keys::NO); // back to the list
+        r.into_iter().find(|r| r.starts_with("FITS")).unwrap()
+    };
+    // a complete list: the file is gone, and takes nothing
+    open_modules();
+    assert_eq!(fits("TOOL"), "FITS YES");
+    assert_eq!(fits("UNREAD"), "FITS UNKNOWN");
+    yes_on("UNREAD");
+    assert_eq!(fits("TOOL"), "FITS UNKNOWN");
+    leave();
+    answer_confirm(false);
+    unsafe { fk_full(1) };
+    open_modules();
+    assert_eq!(fits("TOOL"), "FITS UNKNOWN");
+    assert_eq!(fits("HUGE"), "FITS NO: CPU 900K > 512K FREE");
 }
 
 #[test]

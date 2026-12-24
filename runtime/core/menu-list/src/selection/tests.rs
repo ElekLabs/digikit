@@ -102,6 +102,40 @@ fn a_rescan_replaces_the_ticks_and_a_row_past_the_end_is_nothing() {
     assert_eq!(s.toggle(5, |_| false), Toggle::Done);
 }
 
+/// The selection over `card` as a scan of it shows it.
+fn scanned(card: &mut Card) -> Selection {
+    let mut s = Selection::new();
+    assert_eq!(s.read(card), OK);
+    s.load(&card.scan());
+    s
+}
+
+#[test]
+fn a_saved_path_without_a_row_makes_fit_unknown_only_on_a_cut_list() {
+    let mut card = Card::new(2);
+    card.saved = std::vec![Card::name(0), Card::name(7)];
+    // a complete list: the file of that path was deleted, and it takes nothing
+    assert!(!scanned(&mut card).fit_unknown(1));
+    card.cut = true;
+    assert!(scanned(&mut card).fit_unknown(1));
+    // a cut list that shows every saved module is judged in full
+    card.saved.pop();
+    assert!(!scanned(&mut card).fit_unknown(1));
+}
+
+#[test]
+fn unread_needs_make_fit_unknown_for_a_ticked_row_or_the_one_asked_about() {
+    let mut card = Card::new(3);
+    card.unread = std::vec![2];
+    let mut s = scanned(&mut card);
+    assert!(!s.fit_unknown(0));
+    assert!(s.fit_unknown(2));
+    assert_eq!(s.toggle(2, |_| true), Toggle::Done);
+    assert!(s.fit_unknown(0));
+    s.discard();
+    assert!(!s.fit_unknown(0));
+}
+
 #[test]
 fn only_what_was_read_may_be_saved() {
     let mut s = Selection::new();

@@ -12,11 +12,14 @@ typedef struct dkm_apply dkm_apply;
 dkm_selection *dkm_selection_get(void);
 dkm_apply *dkm_apply_get(void);
 
-/* The menu's last scan. `path` gives the NUL ended store path of row `i`; `loaded` has one byte per row (0, 1 loaded or 2 still loading) and is read by the load only. */
+/* The menu's last scan. `path` gives the NUL ended store path of row `i`; `loaded` has one byte per row (0, 1 loaded or 2 still loading) and is read by the load only, as are `needs_unread` (not 0 for a row that is
+   loadable and whose needs could not be read) and `cut` (the card may hold modules that the scan does not show). */
 typedef struct dkm_scan {
     uint32_t count;
     const uint8_t *(*path)(void *ctx, uint32_t i);
     const uint8_t *loaded;
+    uint32_t (*needs_unread)(void *ctx, uint32_t i);
+    uint32_t cut;
     void *ctx;
 } dkm_scan;
 
@@ -51,6 +54,8 @@ uint32_t dkm_selection_toggle(dkm_selection *s, uint32_t i,
 /* What the selection and the run know of module `i`, whose store path is the `len` bytes at `path`: fills `loaded`, `pending`, `mismatch` and `busy` of `out`; returns the check mark. */
 uint32_t dkm_selection_entry(const dkm_selection *s, const dkm_apply *run, uint32_t i,
                              const char *path, uint32_t len, dkm_entry *out);
+/* 1 when a "fits" of module `i` next to the ticked ones is not to be trusted: a saved module without a row on a cut list, or `i` or a ticked one with unread needs, is not counted. */
+uint32_t dkm_selection_fit_unknown(const dkm_selection *s, uint32_t i);
 uint32_t dkm_selection_is_ticked(const dkm_selection *s, uint32_t i);
 const uint8_t *dkm_selection_ticked(const dkm_selection *s); /* DKRT_SCAN_MAX bytes, entry order */
 void dkm_selection_discard(dkm_selection *s);

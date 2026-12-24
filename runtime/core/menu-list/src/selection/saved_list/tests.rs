@@ -14,6 +14,10 @@ pub(crate) struct Card {
     /// Files the store holds beside `rows`: the scan does not show them.
     unshown: Vec<String>,
     draft: Vec<String>,
+    /// The scan does not say it shows all of the card.
+    pub(crate) cut: bool,
+    /// The rows whose needs the scan could not read.
+    pub(crate) unread: Vec<usize>,
     /// Reading the saved path at this index fails.
     bad_path: Option<u32>,
     commits: u32,
@@ -27,6 +31,8 @@ pub(crate) struct Card {
 pub(crate) struct Seen {
     rows: Vec<String>,
     loaded: Vec<u8>,
+    cut: bool,
+    unread: Vec<usize>,
 }
 
 impl Scan for Seen {
@@ -40,6 +46,14 @@ impl Scan for Seen {
 
     fn loaded(&self, i: usize) -> u8 {
         self.loaded[i]
+    }
+
+    fn needs_unread(&self, i: usize) -> bool {
+        self.unread.contains(&i)
+    }
+
+    fn cut(&self) -> bool {
+        self.cut
     }
 }
 
@@ -56,6 +70,8 @@ impl Card {
             saved: Vec::new(),
             unshown: Vec::new(),
             draft: Vec::new(),
+            cut: false,
+            unread: Vec::new(),
             bad_path: None,
             commits: 0,
             lost: None,
@@ -67,6 +83,8 @@ impl Card {
         Seen {
             rows: self.rows.clone(),
             loaded: self.loaded.clone(),
+            cut: self.cut,
+            unread: self.unread.clone(),
         }
     }
 

@@ -102,6 +102,8 @@ pub struct CInfo {
     pub has_version: u8,
     /// 0 fits, 1 does not fit (`reason`), 2 not compatible.
     pub fit: u8,
+    /// 1 when a `fit` of 0 is not to be trusted (`dkm_selection_fit_unknown`).
+    pub fit_unknown: u8,
     pub traced: u8,
     /// What the boot said of the module, empty or null for none.
     pub result: *const u8,
@@ -130,13 +132,7 @@ impl CInfo {
             needs: cstr(self.needs),
             result: cstr(self.result),
             traced: self.traced != 0,
-            fit: if self.fit == 1 {
-                Fit::Wont(cstr(self.reason))
-            } else if self.fit == 2 {
-                Fit::NotCompatible
-            } else {
-                Fit::Fits
-            },
+            fit: Fit::of(self.fit, cstr(self.reason), self.fit_unknown != 0),
         }
     }
 }
@@ -454,6 +450,13 @@ macro_rules! export_c_api {
             i: u32,
         ) -> u32 {
             (*s).is_ticked(i as usize) as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_fit_unknown(
+            s: *const $crate::Selection,
+            i: u32,
+        ) -> u32 {
+            (*s).fit_unknown(i as usize) as u32
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_selection_ticked(s: *const $crate::Selection) -> *const u8 {

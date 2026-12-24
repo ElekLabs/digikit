@@ -11,7 +11,7 @@
 #include "store.h"
 #include "text_builder.h"
 
-/* 0 = not read, 1 = ok, 2 = no store, 3 = read error, 4 = bad store */
+/* 0 = not read, 1 = ok, 2 = no store, 3 = read error, 4 = bad store, 5 = busy */
 uint32_t STORE;
 uint32_t NENT;
 /* 1 when the file's header says this runtime or device cannot load it. */
@@ -121,6 +121,13 @@ static void map_boot_names(void)
     }
 }
 
+/* A file the runtime would load whose needs it could not read: dkrt_fit counts nothing for it. */
+static uint32_t needs_unread(void *ctx, uint32_t i)
+{
+    (void)ctx;
+    return (g_ent[i].flags & (DKRT_SCAN_COMPAT | DKRT_SCAN_NEEDS)) == DKRT_SCAN_COMPAT;
+}
+
 /* Scans the store: the runtime lists the .dkm files under modules/ with their header verdict, needs and loaded state. The pending selection starts again from the saved one. */
 void scan_store(void)
 {
@@ -155,9 +162,11 @@ void scan_store(void)
     g_scan.count = NENT;
     g_scan.path = path_of;
     g_scan.loaded = loaded;
+    g_scan.needs_unread = needs_unread;
+    g_scan.cut = g_partial;
     dkm_selection_load(sel, &g_scan);
     if (g_selection_error != DKRT_OK)
-        STORE = 3;
+        STORE = g_selection_error == DKRT_E_BUSY ? 5 : 3;
     map_boot_names();
 }
 

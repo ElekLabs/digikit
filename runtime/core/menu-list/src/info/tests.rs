@@ -100,6 +100,22 @@ fn the_fit_verdict_gives_the_reason_a_module_does_not_fit() {
 }
 
 #[test]
+fn an_unknown_fit_takes_back_a_yes_and_no_other_answer() {
+    let row = |fit| {
+        let mut f = facts();
+        f.fit = fit;
+        value(&page(&fx(), &f), "FITS").unwrap()
+    };
+    assert_eq!(row(Fit::of(0, "", false)), "YES");
+    assert_eq!(row(Fit::of(0, "", true)), "UNKNOWN");
+    assert_eq!(
+        row(Fit::of(1, "CPU 2K > 1K FREE", true)),
+        "NO: CPU 2K > 1K FREE"
+    );
+    assert_eq!(row(Fit::of(2, "", true)), "NOT COMPATIBLE");
+}
+
+#[test]
 fn the_status_row_has_the_words_of_the_list() {
     let mut e = fx();
     e.loaded = true;
