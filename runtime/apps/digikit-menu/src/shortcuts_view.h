@@ -1,6 +1,6 @@
 /* shortcuts_view.h: the SHORTCUTS page as a view of the DIGIKIT menu: DIGIKIT > SHORTCUTS opens it. The model is Rust (`dksp_page.h`: the page over the shortcuts service, which the system package
    defines), the screen is `shortcuts_draw.h`; this view only joins them to the view stack: it draws the page, gives it the keys and the encoder, asks it for the chord the service captured on each
-   redraw, and closes when the page says so. One view at a time. Hand-written. */
+   redraw, opens the stock confirm the page asks for (on its tick, not from the draw), and closes when the page says so. One view at a time. Hand-written. */
 #ifndef SHORTCUTS_VIEW_H
 #define SHORTCUTS_VIEW_H
 #include <dk/platform/ui.h>

@@ -247,6 +247,18 @@ impl dkrt_menu_list::shortcuts::ResidentLink for DrivenLink<'_> {
         }
     }
 
+    fn device_id(&self) -> u32 {
+        self.core.device_id()
+    }
+
+    fn confirm(
+        &mut self,
+        _title: &core::ffi::CStr,
+        _text: &core::ffi::CStr,
+    ) -> Result<(), dkrt_menu_list::shortcuts::Refused> {
+        Err(dkrt_menu_list::shortcuts::Refused)
+    }
+
     fn module_name(
         &self,
         record: u8,

@@ -53,8 +53,15 @@ uint32_t dksp_page_input(dksp_page *p, uint32_t now, uint32_t kind, uint32_t con
 /* Takes the chord the source captured, if it has one (the view calls it on each redraw); 1 when the page changed. */
 uint32_t dksp_page_poll(dksp_page *p);
 
+/* The view's stock confirm: two lines, copied before it returns. 0 when the question will be asked; its answer then goes to dksp_page_answer with the number dksp_page_opening gave at the question. */
+typedef int32_t dksp_ask(const char *title, const char *text);
+
+/* The number of the open page's opening, and the answer of a confirm asked in that opening: an answer for a page that is gone does nothing. 1 when the page changed. */
+uint32_t dksp_page_opening(void);
+uint32_t dksp_page_answer(uint32_t opening, int32_t yes);
+
 /* The page over the shortcuts service and its end (`package/shortcuts_link.rs` of core/runtime). The page is in the module arena; open answers NULL when the service is not up, is older than the page needs or the arena is full, and then sets `*why` to the status of the service (DK_E_CONTRACT: too old; DK_E_MISSING: not up) or to 0 for the arena. Closing NULL does nothing. */
-dksp_page *dksp_page_open(int32_t *why);
+dksp_page *dksp_page_open(int32_t *why, dksp_ask *ask);
 void dksp_page_close(dksp_page *p);
 /* Connects the page to its open view: the chords of its list go to the view pool, so no shortcut fires on a key the list acts on. NULL does nothing. */
 void dksp_page_connect(dksp_page *p, void *view);
