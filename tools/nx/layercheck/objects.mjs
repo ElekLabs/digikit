@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { classify, filesUnder, realPath, rel, relOrAbs, suffix } from './modules.mjs';
-import { hasDecl, readImports } from '../../../packages/runtime-abi/src/sdk-decl.ts';
+import { hasDecl, readImports, readSdkDir, tables } from '../../../packages/runtime-abi/src/sdk-decl.ts';
 import { lineOf, violation } from './violation.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -100,10 +100,7 @@ export function checkObjects(root, mods) {
     existsSync(serviceAbi) ? [...readFileSync(serviceAbi, 'utf8').matchAll(/^\s*fn (\w+)\(/gm)].map((m) => m[1]) : [],
   );
   // the core tables a service module may call (sdk/decl/services.toml `[[core_table]]`), which core_imports.rs does not list
-  const declared = join(root, 'sdk/decl/services.toml');
-  const coreTables = existsSync(declared)
-    ? [...readFileSync(declared, 'utf8').matchAll(/^\[\[core_table\]\]\nname = "(\w+)"/gm)].map((m) => m[1])
-    : [];
+  const coreTables = hasDecl(root) ? tables(readSdkDir(root).core_table).map((t) => t.name) : [];
   const stored = storedObjects(root, mods);
   for (const m of mods) {
     const kind = classify(root, m);
