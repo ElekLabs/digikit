@@ -101,6 +101,7 @@ impl ServiceRun {
             enable: F::enable(),
             parks_rows: F::absent_rows().is_some(),
             kept: kept_of::<F>,
+            parked: parked_of::<F>,
             kept_dsp: kept_dsp_of::<F>,
             rows: F::rows(),
             absent_rows: F::absent_rows(),
@@ -143,6 +144,10 @@ fn image_of<F: ServiceFixture>(core: &mut FakeCore) {
 
 fn kept_of<F: ServiceFixture>(core: &FakeCore, addr: u32, value: u32) -> bool {
     F::kept(core, addr, value).is_some()
+}
+
+fn parked_of<F: ServiceFixture>(core: &FakeCore, addr: u32, value: u32) -> bool {
+    F::parked(core, addr, value).is_some()
 }
 
 fn kept_dsp_of<F: ServiceFixture>(core: &FakeCore, offset: usize, value: u8) -> bool {

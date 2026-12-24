@@ -617,6 +617,7 @@ fn fixture(device: u32) -> Fixture {
         enable: &ENABLE,
         parks_rows: true,
         kept,
+        parked: |_, _, _| false,
         kept_dsp: |_, _, _| false, // the loader's state (`DspState`) keeps nothing of a voice row: the rows are the service's own (`rows`)
         rows: Rows {
             bytes: || rows::bytes().to_vec(),

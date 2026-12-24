@@ -66,6 +66,12 @@ impl ServiceFixture for FxFixture {
         )
     }
 
+    fn parked(core: &FakeCore, addr: u32, value: u32) -> Option<&'static str> {
+        device_image::parked(core, addr, value).then_some(
+            "the kit hooks keep the id and defaults of a row that has no placed effect now",
+        )
+    }
+
     fn salt_same() -> &'static [(&'static str, &'static str)] {
         // the route of an effect is a setting of the FX ROUTING popup; a module load never writes one
         &[("settings", "a load writes no setting")]

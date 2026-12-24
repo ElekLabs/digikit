@@ -21,12 +21,7 @@ pub const ENABLE: [(u32, u32, u32); 4] = [
 /// - the entries of the page list buffer at or past the count in the count cell: the buffer is not cleared, the count says how many entries are in it (the test
 ///   image has no stock entries, so the cell holds the number of entries).
 pub fn kept(core: &FakeCore, addr: u32, _value: u32) -> bool {
-    // the words the kit hooks read for a parked row: the fake names a memory word by its address rounded down to four bytes
-    let ids = DevAddr::of_static(addr_of!(image::DKRT_FXP_IDS)).get();
-    let defs = DevAddr::of_static(addr_of!(image::DKRT_FXP_DEFS)).get();
-    if (ids & !3..ids + 2 * MAX_FX as u32).contains(&addr)
-        || (defs & !3..defs + 16 * MAX_FX as u32).contains(&addr)
-    {
+    if parked(core, addr, _value) {
         return true;
     }
     let rows = DevAddr::of_static(addr_of!(image::DKRT_FXP_ROWS)).get();
@@ -36,6 +31,39 @@ pub fn kept(core: &FakeCore, addr: u32, _value: u32) -> bool {
     let list = DevAddr::of_static(addr_of!(image::DKRT_FXP_LIST_BUF)).get();
     let count = unsafe { core.rd(DevAddr::of_static(addr_of!(image::DKRT_FXP_COUNT)).get()) };
     addr >= list + 4 * count && addr < list + 4 * 8
+}
+
+/// The words the kit hooks read for a row that has no placed effect now (its ID and defaults stay for a kit the firmware makes while it is away). The fake names a memory
+/// word by its address rounded down to four bytes, and two rows' IDs share a word: the half of a row with an effect must hold that effect's ID.
+pub fn parked(core: &FakeCore, addr: u32, value: u32) -> bool {
+    let ids = DevAddr::of_static(addr_of!(image::DKRT_FXP_IDS)).get();
+    let defs = DevAddr::of_static(addr_of!(image::DKRT_FXP_DEFS)).get();
+    let _ = core;
+    let rows: std::vec::Vec<(bool, u32)> = subject::<Fx, _>(|fx| {
+        (0..MAX_FX)
+            .map(|k| (fx.effects().row(k).module().is_some(), fx.knobs().id(k)))
+            .collect()
+    });
+    let free = |k: usize| !rows[k].0;
+    if addr >= defs && addr < defs + 16 * MAX_FX as u32 {
+        return free(((addr - defs) / 16) as usize);
+    }
+    // the halves of the word that are IDs of a row
+    let in_word = (0..MAX_FX).filter(|k| (ids + 2 * *k as u32) & !3 == addr);
+    let mut any_free = false;
+    for k in in_word {
+        let half = if (ids + 2 * k as u32) & 2 == 0 {
+            value >> 16
+        } else {
+            value & 0xffff
+        };
+        if free(k) {
+            any_free = true;
+        } else if half != rows[k].1 {
+            return false;
+        }
+    }
+    any_free
 }
 
 /// What the effect pages do while an effect runs: a changed knob queues the new value on the link (`link_set`) for the row of the effect. For each row a module
