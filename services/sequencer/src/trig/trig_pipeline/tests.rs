@@ -1,5 +1,6 @@
 use super::*;
-use crate::TURN;
+use crate::shaping::track_shaping::TrackShaping;
+use crate::skipping::track_skips::TrackSkips;
 use dkrt_abi::site_frame::{SiteFrame, FRAME_BYTES};
 use dkrt_test_support::FakeCore;
 
@@ -12,25 +13,29 @@ fn trig(track: u32, step: u32, pass: u32) -> TrigBuild {
 }
 
 #[test]
-fn a_trig_on_a_rested_step_is_skipped_and_the_rest_play() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+fn a_trig_on_a_silenced_track_is_skipped_and_the_others_play() {
     let core = FakeCore::new();
-    Silence::publish(&core, 0);
-    StepMasks::clear_all(&core);
-    assert_eq!(
-        TrigPipeline::run(&core, &trig(1, 3, 5)),
-        Verdict::Play,
-        "no mask: everything plays"
-    );
+    let state = TrigState::new();
+    let run = |track| TrigPipeline::run(&core, &state, &trig(track, 0, 0));
+    let mut skips = TrackSkips::new();
+    skips.open(1).unwrap();
+    skips.skip(&state, &core, 1, 1 << 2).unwrap();
+    assert_eq!(run(2), Verdict::Skip);
+    assert_eq!(run(3), Verdict::Play);
+    skips.skip(&state, &core, 1, 0).unwrap();
+    assert_eq!(run(2), Verdict::Play);
+}
+
+#[test]
+fn a_trig_on_a_rested_step_is_skipped_and_the_rest_play() {
+    let core = FakeCore::new();
+    let state = TrigState::new();
+    let run = |track, step| TrigPipeline::run(&core, &state, &trig(track, step, 5));
+    assert_eq!(run(1, 3), Verdict::Play, "no mask: everything plays");
     let mut mask = [0u8; 16];
     mask[0] = 0b1000;
-    StepMasks::publish(&core, 1, 5, mask, 0);
-    assert_eq!(TrigPipeline::run(&core, &trig(1, 3, 5)), Verdict::Play);
-    assert_eq!(TrigPipeline::run(&core, &trig(1, 4, 5)), Verdict::Skip);
-    assert_eq!(
-        TrigPipeline::run(&core, &trig(2, 4, 5)),
-        Verdict::Play,
-        "another track"
-    );
-    StepMasks::clear_all(&core);
+    TrackShaping::new(&state).mask(&core, 1, 5, mask, 0);
+    assert_eq!(run(1, 3), Verdict::Play);
+    assert_eq!(run(1, 4), Verdict::Skip);
+    assert_eq!(run(2, 4), Verdict::Play, "another track");
 }

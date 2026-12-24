@@ -1,7 +1,7 @@
 use super::*;
 use crate::firmware::pass_counters::fake::FakePasses;
-use crate::skipping::silence::{Silence, MASK_BITS};
-use crate::TURN;
+use crate::skipping::silence::MASK_BITS;
+use crate::trig_state::TrigState;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_sdk::{E_CLAIMED, E_DECL_FULL, E_REG_DEVICE};
@@ -31,15 +31,19 @@ fn skip(s: &mut Sequencer, core: &FakeCore, consumer: u8, mask: u32) -> Result<(
     s.skip_tracks(core, consumer, mask)
 }
 
+/// The state the owner of this test works on.
+fn state() -> &'static TrigState {
+    FakePasses::trig_state()
+}
+
 fn silenced(core: &FakeCore) -> std::vec::Vec<u32> {
     (0..MASK_BITS)
-        .filter(|&t| !Silence::admits(core, t))
+        .filter(|&t| !state().silence().admits(core, t))
         .collect()
 }
 
 #[test]
 fn the_claims_of_two_modules_add_up_and_each_replaces_its_own() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     assert_eq!(silenced(&core), []);
@@ -66,7 +70,6 @@ fn refuses_a_bit_at_or_above_the_count<const DEVICE: u32>() {
 
 #[test]
 fn a_bit_at_or_above_the_track_count_is_refused() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     refuses_a_bit_at_or_above_the_count::<{ DT2.id }>();
     refuses_a_bit_at_or_above_the_count::<{ DN2.id }>();
     refuses_a_bit_at_or_above_the_count::<{ ST.id }>();
@@ -74,7 +77,6 @@ fn a_bit_at_or_above_the_track_count_is_refused() {
 
 #[test]
 fn an_owner_starts_only_on_the_device_it_is_built_for() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     for core in [
         FakeCore::new(),
         FakeCore::on_device(ST.id),
@@ -91,7 +93,6 @@ fn an_owner_starts_only_on_the_device_it_is_built_for() {
 
 #[test]
 fn a_full_table_is_refused() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     for consumer in 1..=crate::skipping::skip_claims::HOLDERS as u8 {
@@ -103,7 +104,6 @@ fn a_full_table_is_refused() {
 
 #[test]
 fn a_module_that_goes_gives_its_tracks_back_and_the_others_stay() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     skip(&mut s, &core, 1, 1 << 0).unwrap();
@@ -120,7 +120,6 @@ fn a_module_that_goes_gives_its_tracks_back_and_the_others_stay() {
 
 #[test]
 fn start_and_stop_leave_no_track_silenced() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     skip(&mut s, &core, 1, 1 << 7).unwrap();
@@ -218,15 +217,14 @@ fn only_the_owner_publishes_and_the_track_is_the_devices<const DEVICE: u32>() {
         );
         s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(&core, 1, 2, 1, mask_of(&[0]))
             .unwrap();
-        assert!(StepMasks::admits(&core, 2, 0, 1));
-        assert!(!StepMasks::admits(&core, 2, 1, 1));
+        assert!(state().masks().admits(&core, 2, 0, 1));
+        assert!(!state().masks().admits(&core, 2, 1, 1));
         Provider::<FakeCore>::stop(&mut s, &core);
     }
 }
 
 #[test]
 fn only_the_owner_of_a_track_publishes_its_mask_and_the_track_is_the_devices() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     only_the_owner_publishes_and_the_track_is_the_devices::<{ DT2.id }>();
     only_the_owner_publishes_and_the_track_is_the_devices::<{ DN2.id }>();
     only_the_owner_publishes_and_the_track_is_the_devices::<{ ST.id }>();
@@ -234,7 +232,6 @@ fn only_the_owner_of_a_track_publishes_its_mask_and_the_track_is_the_devices() {
 
 #[test]
 fn releasing_a_track_or_unloading_the_module_restores_every_step_and_frees_the_track() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     s.shape_claim(&core, 1, 0b11).unwrap();
@@ -242,22 +239,22 @@ fn releasing_a_track_or_unloading_the_module_restores_every_step_and_frees_the_t
         .unwrap();
     s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(&core, 1, 1, 1, mask_of(&[0]))
         .unwrap();
-    assert!(!StepMasks::admits(&core, 0, 5, 1));
+    assert!(!state().masks().admits(&core, 0, 5, 1));
     s.shape_release(&core, 2, 0).unwrap();
     assert!(
-        !StepMasks::admits(&core, 0, 5, 1),
+        !state().masks().admits(&core, 0, 5, 1),
         "a module cannot release another's track"
     );
     s.shape_release(&core, 1, 0).unwrap();
     assert!(
-        StepMasks::admits(&core, 0, 5, 1),
+        state().masks().admits(&core, 0, 5, 1),
         "released: all steps play"
     );
     assert_eq!(s.track_owner(&core, 0), Ok(0));
-    assert!(!StepMasks::admits(&core, 1, 5, 1));
+    assert!(!state().masks().admits(&core, 1, 5, 1));
     Provider::<FakeCore>::detach(&mut s, &core, ConsumerId::new(1));
     assert!(
-        StepMasks::admits(&core, 1, 5, 1),
+        state().masks().admits(&core, 1, 5, 1),
         "unloaded: all steps play"
     );
     assert_eq!(s.track_owner(&core, 1), Ok(0));
@@ -268,21 +265,19 @@ fn releasing_a_track_or_unloading_the_module_restores_every_step_and_frees_the_t
 
 #[test]
 fn start_and_stop_leave_no_track_owned_or_masked() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     s.shape_claim(&core, 1, 1).unwrap();
     s.shape_mask::<_, crate::pattern::fields::fake::FakePattern>(&core, 1, 0, 1, mask_of(&[0]))
         .unwrap();
     Provider::<FakeCore>::stop(&mut s, &core);
-    assert!(StepMasks::admits(&core, 0, 5, 1));
+    assert!(state().masks().admits(&core, 0, 5, 1));
     let s = started(&core);
     assert_eq!(s.track_owner(&core, 0), Ok(0));
 }
 
 #[test]
 fn the_pass_callbacks_run_before_the_owner_is_entered() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     core.load_module(1, b"test/mantra");
@@ -311,7 +306,6 @@ fn the_pass_callbacks_run_before_the_owner_is_entered() {
 fn track_length_refuses_a_track_the_device_lacks_and_reads_the_firmware_for_the_rest() {
     use crate::pattern::fields::fake::FakePattern;
     use dkrt_sdk::E_RANGE;
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(ST.id);
     let s = started_as::<{ ST.id }>(&core);
     FakePattern::set(0, 24);
@@ -327,7 +321,6 @@ fn track_length_refuses_a_track_the_device_lacks_and_reads_the_firmware_for_the_
 #[test]
 fn a_published_mask_takes_the_step_list_count_of_its_track_at_that_moment() {
     use crate::pattern::fields::fake::FakePattern;
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     s.shape_claim(&core, 1, 0b111).unwrap();
@@ -340,34 +333,39 @@ fn a_published_mask_takes_the_step_list_count_of_its_track_at_that_moment() {
     FakePattern::set_track(1, 64, 0);
     publish(&mut s, 0, 1);
     publish(&mut s, 1, 1);
-    assert!(StepMasks::admits(&core, 0, 40, 1), "list of 32: position 8");
-    assert!(!StepMasks::admits(&core, 0, 41, 1));
-    assert!(!StepMasks::admits(&core, 1, 40, 1), "no list: by the step");
+    assert!(
+        state().masks().admits(&core, 0, 40, 1),
+        "list of 32: position 8"
+    );
+    assert!(!state().masks().admits(&core, 0, 41, 1));
+    assert!(
+        !state().masks().admits(&core, 1, 40, 1),
+        "no list: by the step"
+    );
     // the list is cleared: the mask in force keeps its count, the next one has none
     FakePattern::set_track(0, 64, 0);
-    assert!(StepMasks::admits(&core, 0, 40, 1));
+    assert!(state().masks().admits(&core, 0, 40, 1));
     publish(&mut s, 0, 2);
-    assert!(!StepMasks::admits(&core, 0, 40, 2));
+    assert!(!state().masks().admits(&core, 0, 40, 2));
     // the list changes to 16
     FakePattern::set_track(0, 64, 16);
     publish(&mut s, 0, 3);
-    assert!(StepMasks::admits(&core, 0, 40, 3), "40 % 16 is 8");
-    assert!(!StepMasks::admits(&core, 0, 48, 3), "48 % 16 is 0");
+    assert!(state().masks().admits(&core, 0, 40, 3), "40 % 16 is 8");
+    assert!(!state().masks().admits(&core, 0, 48, 3), "48 % 16 is 0");
     // no live pattern, then a port without the fields: the mask is indexed by the step, as before
     FakePattern::clear();
     publish(&mut s, 0, 4);
-    assert!(!StepMasks::admits(&core, 0, 40, 4));
+    assert!(!state().masks().admits(&core, 0, 40, 4));
     FakePattern::absent();
     publish(&mut s, 0, 5);
-    assert!(StepMasks::admits(&core, 0, 8, 5));
-    assert!(!StepMasks::admits(&core, 0, 40, 5));
+    assert!(state().masks().admits(&core, 0, 8, 5));
+    assert!(!state().masks().admits(&core, 0, 40, 5));
     Provider::<FakeCore>::stop(&mut s, &core);
 }
 
 #[test]
 fn the_page_is_the_firmware_one_value_and_no_project_is_busy() {
     use crate::firmware::view_page::fake::FakeViewPage;
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(DN2.id);
     let s = started(&core);
     FakeViewPage::set(2);
@@ -385,7 +383,6 @@ fn position_refuses_a_track_the_device_lacks_and_answers_the_step_the_track_play
     use crate::firmware::transport::fake::FakeTransport;
     use crate::pattern::fields::fake::FakePattern;
     use dkrt_sdk::E_RANGE;
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::on_device(ST.id);
     let s = started_as::<{ ST.id }>(&core);
     FakeTransport::set(false);

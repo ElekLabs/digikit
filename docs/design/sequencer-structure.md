@@ -42,10 +42,15 @@ services/sequencer/dks/src/
 ```rust
 /// What the trig interrupt shares with the tasks. One instance in the service file; a test makes its own.
 pub struct TrigState {
-    silence: Shared<Silence>,
-    owners: Shared<TrackOwners>,
-    masks: Shared<StepMasks>,
-    clock: Shared<PassClock>,
+    silence: Silence,        // each a Shared of a plain table, private to its type
+    owners: TrackOwners,
+    masks: StepMasks,
+    clock: PassClock,
+}
+
+/// Where the file's one TrigState is: `start_in`, `detach` and `pre_tick` take no argument, so a type gives it.
+pub trait TrigStateHome {
+    fn trig_state() -> &'static TrigState;
 }
 
 impl TrigPipeline {
@@ -53,9 +58,9 @@ impl TrigPipeline {
 }
 ```
 
-The service file holds the one `static TrigState` and hands it to the owner and the two hooks. Only `TrackSkips` and `TrackShaping` can write it. A test builds its own, so the shared lock goes and tests run side by side. Nothing outside the service reads the old names (checked in tests and tools).
+The service file holds the one instance (`dks/src/trig_state.rs`) and the owner and the two hooks get it by reference. The owner keeps no reference in its own memory: it asks `TrigStateHome`, as the pass clock does from `pre_tick`. The writing verbs of each table are visible in its owner's folder only, so only `TrackSkips` and `TrackShaping` can write; the interrupt's `admits` also puts a waiting mask in force. A test has its own instance, so the shared lock goes and tests run side by side. Nothing outside the service reads the old names (checked in tests and tools).
 
-The masked sections stay as short as today: one table each, never all four at once.
+The masked sections stay as short as today: one table each, never two nested.
 
 **Smaller changes**
 

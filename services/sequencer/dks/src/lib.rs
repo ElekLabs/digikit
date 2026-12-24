@@ -10,6 +10,7 @@ mod gen_exports;
 #[rustfmt::skip]
 mod gen_hooks;
 pub mod hooks;
+pub mod trig_state;
 
 pub use firmware::passes::Owner;
 

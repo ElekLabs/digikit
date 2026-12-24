@@ -6,3 +6,4 @@ pub mod shape_log;
 pub mod step_mask;
 pub mod step_masks;
 pub mod track_owners;
+pub mod track_shaping;

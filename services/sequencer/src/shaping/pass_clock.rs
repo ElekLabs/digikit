@@ -2,7 +2,7 @@
 //!
 //! The firmware bumps a per-track pass counter at the wrap (`PassCounters`). `poll` runs in the UI pass before the service's owner is entered (`Ticker::pre_tick`), so the module's callback
 //! may call the service's exports. For each owned track whose counter moved (and once when the track is first seen), it calls the owner's callback with the event `pass << 4 | track`
-//! (`event`) as the module (`ModuleCallback::call`): at most once for a track in each pass of the UI. The callbacks and the counters last seen sit in a `Shared` static; the owners come from
+//! (`event`) as the module (`ModuleCallback::call`): at most once for a track in each pass of the UI. The callbacks and the counters last seen are a `Shared` of `TrigState`; the owners come from
 //! `TrackOwners`. It also notices masks that came too late (`StepMasks::late_counts` rose for a track) and logs them (`ShapeLog`), naming the track and its owner. State is the private `Table`.
 use crate::firmware::pass_counters::PassCounters;
 use crate::shaping::pass_number::PassNumber;
@@ -106,39 +106,46 @@ impl Table {
     }
 }
 
-#[no_mangle]
-static DKRT_SEQ_CLOCK: Shared<Table> = Shared::new(Table::new());
-
-pub struct PassClock;
+pub(crate) struct PassClock(Shared<Table>);
 
 impl PassClock {
+    pub(crate) const fn new() -> PassClock {
+        PassClock(Shared::new(Table::new()))
+    }
+
     /// `consumer`'s callback for the tracks it owns, replacing its earlier one. `E_DECL_FULL` when too many modules hold one.
-    pub fn register<C: CoreApi>(
+    pub(super) fn register<C: CoreApi>(
+        &self,
         core: &C,
         consumer: u8,
         call: ModuleCallback,
     ) -> Result<(), Status> {
-        DKRT_SEQ_CLOCK.with(core, |t| t.register(consumer, call))
+        self.0.with(core, |t| t.register(consumer, call))
     }
 
     /// `consumer` has no callback (its module unloads). Idempotent.
-    pub fn forget<C: CoreApi>(core: &C, consumer: u8) {
-        DKRT_SEQ_CLOCK.with(core, |t| t.forget(consumer));
+    pub(super) fn forget<C: CoreApi>(&self, core: &C, consumer: u8) {
+        self.0.with(core, |t| t.forget(consumer));
     }
 
     /// `track` is not watched: its owner is told again the pass it owns it next.
-    pub fn restart<C: CoreApi>(core: &C, track: u32) {
-        DKRT_SEQ_CLOCK.with(core, |t| t.told &= !(1u16.wrapping_shl(track)));
+    pub(super) fn restart<C: CoreApi>(&self, core: &C, track: u32) {
+        self.0.with(core, |t| t.told &= !(1u16.wrapping_shl(track)));
     }
 
     /// Run the callbacks that are due. The UI pass calls this before the owner is entered; the callbacks run outside the masked section, on this task.
-    pub fn poll<C: CoreApi, P: PassCounters>(core: &C) {
-        let owners = TrackOwners::owners(core);
+    pub(super) fn poll<C: CoreApi, P: PassCounters>(
+        &self,
+        core: &C,
+        owners: &TrackOwners,
+        masks: &StepMasks,
+    ) {
+        let owners = owners.owners(core);
         let mut due = [None; TRACKS];
-        DKRT_SEQ_CLOCK.with(core, |t| t.due(&owners, P::pass, &mut due));
-        let lates = StepMasks::late_counts(core);
+        self.0.with(core, |t| t.due(&owners, P::pass, &mut due));
+        let lates = masks.late_counts(core);
         let mut rose = [None; TRACKS];
-        DKRT_SEQ_CLOCK.with(core, |t| t.late_rose(&lates, &mut rose));
+        self.0.with(core, |t| t.late_rose(&lates, &mut rose));
         for (track, late) in rose.iter().enumerate() {
             if let (Some(late), owner @ 1..) = (late, owners[track]) {
                 ShapeLog::mask_late(core, track as u32, owner, *late);
@@ -150,8 +157,8 @@ impl PassClock {
     }
 
     /// No callbacks, nothing told (the service starts or stops).
-    pub fn clear<C: CoreApi>(core: &C) {
-        DKRT_SEQ_CLOCK.with(core, |t| *t = Table::new());
+    pub(super) fn clear<C: CoreApi>(&self, core: &C) {
+        self.0.with(core, |t| *t = Table::new());
     }
 }
 

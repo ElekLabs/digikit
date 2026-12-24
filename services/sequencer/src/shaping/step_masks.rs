@@ -1,4 +1,4 @@
-//! `StepMasks`: the step masks modules publish, in a `Shared` static the interrupt reads (docs/plans/sequencer-change.md sections 1 and 5).
+//! `StepMasks`: the step masks modules publish, a `Shared` of `TrigState` the interrupt reads (docs/plans/sequencer-change.md sections 1 and 5).
 //!
 //! A mask is one bit per step of a track (128 at most, 16 bytes). A module publishes the mask of the pass after the one that runs, tagged with that pass number (`publish`, a task). The
 //! interrupt asks `admits(track, step, pass)` for each trig with the track's pass counter: when the pass of the published mask has come, the mask takes its place, and the step's
@@ -151,51 +151,74 @@ impl Table {
     }
 }
 
-#[no_mangle]
-static DKRT_SEQ_MASKS: Shared<Table> = Shared::new(Table::new());
-
-pub struct StepMasks;
+pub struct StepMasks(Shared<Table>);
 
 impl StepMasks {
+    pub(crate) const fn new() -> StepMasks {
+        StepMasks(Shared::new(Table::new()))
+    }
+
     /// `mask` is the step mask of `track` for pass `pass`: it takes its place when the track's pass counter reaches `pass`. Replaces an earlier mask not yet in force. Pass 0 is the first pass of
-    /// every start (the firmware's counter starts over at PLAY and CONTINUE): its mask is kept until replaced or released, and is not used up. Only the owner of the
-    /// track calls it (the service checks `TrackOwners`). `list` is the step-list count of the track at this moment (task context), 0 for none: the mask indexes `step % list` while it is in force.
-    pub fn publish<C: CoreApi>(core: &C, track: u32, pass: u32, mask: [u8; MASK_BYTES], list: u8) {
-        DKRT_SEQ_MASKS.with(core, |t| t.publish(track as usize, pass, mask, list));
+    /// every start (the firmware's counter starts over at PLAY and CONTINUE): its mask is kept until replaced or released, and is not used up. Only for the owner of the
+    /// track (the service checks it). `list` is the step-list count of the track at this moment (task context), 0 for none: the mask indexes `step % list` while it is in force.
+    pub(super) fn publish<C: CoreApi>(
+        &self,
+        core: &C,
+        track: u32,
+        pass: u32,
+        mask: [u8; MASK_BYTES],
+        list: u8,
+    ) {
+        self.0
+            .with(core, |t| t.publish(track as usize, pass, mask, list));
     }
 
     /// Whether the trig of `track` at `step` plays in pass `pass`: one masked section, no owner, no allocation. The interrupt calls it.
-    pub fn admits<C: CoreApi>(core: &C, track: u32, step: u32, pass: u32) -> bool {
-        DKRT_SEQ_MASKS.with(core, |t| t.admits(track as usize, step, pass))
+    pub fn admits<C: CoreApi>(&self, core: &C, track: u32, step: u32, pass: u32) -> bool {
+        self.0.with(core, |t| t.admits(track as usize, step, pass))
     }
 
     /// Whether the trig of `track` at `step` is rested for the LED that shows it: by the mask the next start plays when the transport is `stopped` (the first mask; a track without one plays as programmed, so
     /// nothing is rested), else by the mask `admits` would apply in pass `pass` (the track's pass counter now), read without putting a waiting mask in force and without counting a late one. A task or the UI
     /// reads it (one masked section, no allocation).
-    pub fn rests<C: CoreApi>(core: &C, track: u32, step: u32, pass: u32, stopped: bool) -> bool {
-        DKRT_SEQ_MASKS.with(core, |t| t.rests(track as usize, step, pass, stopped))
+    pub fn rests<C: CoreApi>(
+        &self,
+        core: &C,
+        track: u32,
+        step: u32,
+        pass: u32,
+        stopped: bool,
+    ) -> bool {
+        self.0
+            .with(core, |t| t.rests(track as usize, step, pass, stopped))
     }
 
     /// The step mask (with its step-list count) that [`StepMasks::rests`] goes by, for a freeze to turn into mutes with the same rule. `None` when the track has no such mask.
-    pub fn shown<C: CoreApi>(core: &C, track: u32, pass: u32, stopped: bool) -> Option<StepMask> {
-        DKRT_SEQ_MASKS.with(core, |t| {
+    pub(super) fn shown<C: CoreApi>(
+        &self,
+        core: &C,
+        track: u32,
+        pass: u32,
+        stopped: bool,
+    ) -> Option<StepMask> {
+        self.0.with(core, |t| {
             t.shown(track as usize, pass, stopped).map(|m| m.mask)
         })
     }
 
     /// `track` has no mask, in force, waiting or first: all its programmed trigs play.
-    pub fn clear<C: CoreApi>(core: &C, track: u32) {
-        DKRT_SEQ_MASKS.with(core, |t| t.clear(track as usize));
+    pub(super) fn clear<C: CoreApi>(&self, core: &C, track: u32) {
+        self.0.with(core, |t| t.clear(track as usize));
     }
 
     /// For each track, the masks that arrived after their pass began, since the service started.
-    pub fn late_counts<C: CoreApi>(core: &C) -> [u32; TRACKS] {
-        DKRT_SEQ_MASKS.with(core, |t| t.late)
+    pub(super) fn late_counts<C: CoreApi>(&self, core: &C) -> [u32; TRACKS] {
+        self.0.with(core, |t| t.late)
     }
 
     /// No track has a mask (the service starts or stops).
-    pub fn clear_all<C: CoreApi>(core: &C) {
-        DKRT_SEQ_MASKS.with(core, |t| *t = Table::new());
+    pub(super) fn clear_all<C: CoreApi>(&self, core: &C) {
+        self.0.with(core, |t| *t = Table::new());
     }
 }
 

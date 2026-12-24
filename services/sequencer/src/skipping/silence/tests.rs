@@ -1,14 +1,13 @@
 use super::*;
-use crate::TURN;
 use dkrt_test_support::FakeCore;
 
 #[test]
 fn a_published_mask_silences_exactly_its_tracks() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::new();
-    Silence::publish(&core, 0b1010);
+    let silence = Silence::new();
+    silence.publish(&core, 0b1010);
     let admitted: std::vec::Vec<u32> = (0..MASK_BITS)
-        .filter(|&t| Silence::admits(&core, t))
+        .filter(|&t| silence.admits(&core, t))
         .collect();
     assert_eq!(
         admitted,
@@ -16,21 +15,20 @@ fn a_published_mask_silences_exactly_its_tracks() {
             .filter(|t| ![1, 3].contains(t))
             .collect::<std::vec::Vec<_>>()
     );
-    Silence::publish(&core, 0b1010);
+    silence.publish(&core, 0b1010);
     assert!(
-        !Silence::admits(&core, 1),
+        !silence.admits(&core, 1),
         "publishing again changes nothing"
     );
-    Silence::publish(&core, 0);
-    assert!(Silence::admits(&core, 1));
+    silence.publish(&core, 0);
+    assert!(silence.admits(&core, 1));
 }
 
 #[test]
 fn a_track_outside_the_mask_is_never_silenced() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::new();
-    Silence::publish(&core, u16::MAX);
-    assert!(Silence::admits(&core, MASK_BITS));
-    assert!(Silence::admits(&core, 99));
-    Silence::publish(&core, 0);
+    let silence = Silence::new();
+    silence.publish(&core, u16::MAX);
+    assert!(silence.admits(&core, MASK_BITS));
+    assert!(silence.admits(&core, 99));
 }

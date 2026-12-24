@@ -1,6 +1,7 @@
 use super::*;
 use crate::firmware::pass_counters::fake::FakePasses;
-use crate::TURN;
+use crate::shaping::track_shaping::TrackShaping;
+use crate::trig_state::TrigState;
 use dkrt_test_support::FakeCore;
 use std::vec::Vec;
 
@@ -11,107 +12,95 @@ unsafe extern "C" fn listen(arg: *mut u8, event: u32) {
     (*(arg as *mut Heard)).push((event & 0xf, event >> 4));
 }
 
-fn module_with_callback(core: &FakeCore, owner: u8, heard: &mut Heard) {
+fn module_with_callback(state: &TrigState, core: &FakeCore, owner: u8, heard: &mut Heard) {
     core.load_module(owner, b"test/mantra");
     // SAFETY: `listen` is a test function and `heard` outlives the calls
     let call =
         unsafe { ModuleCallback::of(core, owner, listen, heard as *mut Heard as *mut u8) }.unwrap();
-    PassClock::register(core, owner, call).unwrap();
+    state.clock().register(core, owner, call).unwrap();
 }
 
-fn fresh(core: &FakeCore) {
-    PassClock::clear(core);
-    TrackOwners::clear(core);
-    for t in 0..16 {
-        FakePasses::set(t, 0);
-    }
+fn poll(state: &TrigState, core: &FakeCore) {
+    TrackShaping::new(state).poll::<_, FakePasses>(core);
 }
 
 #[test]
 fn the_owner_hears_a_track_once_when_seen_and_once_for_each_wrap() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::new();
-    fresh(&core);
+    let state = TrigState::new();
     let mut heard = Heard::new();
-    module_with_callback(&core, 1, &mut heard);
-    TrackOwners::claim(&core, 1, 1 << 2).unwrap();
+    module_with_callback(&state, &core, 1, &mut heard);
+    state.owners().claim(&core, 1, 1 << 2).unwrap();
     FakePasses::set(2, 7);
-    PassClock::poll::<_, FakePasses>(&core);
-    PassClock::poll::<_, FakePasses>(&core);
+    poll(&state, &core);
+    poll(&state, &core);
     assert_eq!(
         heard,
         [(2, 7)],
         "first seen once, no repeat while the counter stands"
     );
     FakePasses::set(2, 8);
-    PassClock::poll::<_, FakePasses>(&core);
+    poll(&state, &core);
     FakePasses::set(2, 12);
-    PassClock::poll::<_, FakePasses>(&core);
+    poll(&state, &core);
     assert_eq!(
         heard,
         [(2, 7), (2, 8), (2, 12)],
         "a counter that jumped is one call with the pass now"
     );
-    fresh(&core);
 }
 
 #[test]
 fn a_track_the_module_does_not_own_is_never_reported() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::new();
-    fresh(&core);
+    let state = TrigState::new();
     let mut heard = Heard::new();
-    module_with_callback(&core, 1, &mut heard);
-    TrackOwners::claim(&core, 2, 1 << 0).unwrap();
-    TrackOwners::claim(&core, 1, 1 << 1).unwrap();
+    module_with_callback(&state, &core, 1, &mut heard);
+    state.owners().claim(&core, 2, 1 << 0).unwrap();
+    state.owners().claim(&core, 1, 1 << 1).unwrap();
     FakePasses::set(0, 3);
     FakePasses::set(1, 4);
-    PassClock::poll::<_, FakePasses>(&core);
+    poll(&state, &core);
     assert_eq!(
         heard,
         [(1, 4)],
         "track 0 belongs to a module with no callback"
     );
-    fresh(&core);
 }
 
 #[test]
 fn a_released_track_is_told_again_to_its_next_owner_and_a_forgotten_module_is_not_called() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::new();
-    fresh(&core);
+    let state = TrigState::new();
     let mut heard = Heard::new();
-    module_with_callback(&core, 1, &mut heard);
-    TrackOwners::claim(&core, 1, 1).unwrap();
+    module_with_callback(&state, &core, 1, &mut heard);
+    state.owners().claim(&core, 1, 1).unwrap();
     FakePasses::set(0, 5);
-    PassClock::poll::<_, FakePasses>(&core);
-    TrackOwners::release_track(&core, 1, 0);
-    PassClock::restart(&core, 0);
-    TrackOwners::claim(&core, 1, 1).unwrap();
-    PassClock::poll::<_, FakePasses>(&core);
+    poll(&state, &core);
+    state.owners().release_track(&core, 1, 0);
+    state.clock().restart(&core, 0);
+    state.owners().claim(&core, 1, 1).unwrap();
+    poll(&state, &core);
     assert_eq!(heard, [(0, 5), (0, 5)], "the new claim starts over");
-    PassClock::forget(&core, 1);
+    state.clock().forget(&core, 1);
     FakePasses::set(0, 6);
-    PassClock::poll::<_, FakePasses>(&core);
+    poll(&state, &core);
     assert_eq!(heard.len(), 2);
-    fresh(&core);
 }
 
 #[test]
 fn a_module_that_unloaded_is_not_called() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::new();
-    fresh(&core);
+    let state = TrigState::new();
     let mut heard = Heard::new();
-    module_with_callback(&core, 1, &mut heard);
-    TrackOwners::claim(&core, 1, 1).unwrap();
+    module_with_callback(&state, &core, 1, &mut heard);
+    state.owners().claim(&core, 1, 1).unwrap();
     core.unload_module(1);
-    PassClock::poll::<_, FakePasses>(&core);
+    poll(&state, &core);
     assert!(
         heard.is_empty(),
         "the core refuses a callback whose module is gone"
     );
-    fresh(&core);
 }
 
 #[test]
@@ -150,19 +139,17 @@ fn a_late_count_that_rose_is_noticed_once_for_its_track() {
 
 #[test]
 fn a_mask_that_came_late_is_logged_with_its_track_and_owner() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let core = FakeCore::new();
-    fresh(&core);
-    StepMasks::clear_all(&core);
+    let state = TrigState::new();
     core.load_module(1, b"test/mantra");
-    TrackOwners::claim(&core, 1, 1 << 4).unwrap();
-    StepMasks::publish(&core, 4, 2, [0; 16], 0);
+    state.owners().claim(&core, 1, 1 << 4).unwrap();
+    state.masks().publish(&core, 4, 2, [0; 16], 0);
     assert!(
-        StepMasks::admits(&core, 4, 0, 3),
+        state.masks().admits(&core, 4, 0, 3),
         "pass 3 began before the mask for pass 2"
     );
-    PassClock::poll::<_, FakePasses>(&core);
-    PassClock::poll::<_, FakePasses>(&core);
+    poll(&state, &core);
+    poll(&state, &core);
     let late: std::vec::Vec<_> = core
         .calls()
         .into_iter()
@@ -177,6 +164,4 @@ fn a_mask_that_came_late_is_logged_with_its_track_and_owner() {
         .collect();
     assert_eq!(late.len(), 1, "once, however often it polls");
     assert_eq!(late[0][..3], [4, 1, u32::from_be_bytes(*b"test")]);
-    fresh(&core);
-    StepMasks::clear_all(&core);
 }

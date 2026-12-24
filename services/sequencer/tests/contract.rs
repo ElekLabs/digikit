@@ -8,7 +8,7 @@ use dkrt_abi::site_frame::{CONSUMED, CONTINUE, FRAME_BYTES};
 use dkrt_sdk::{E_BUSY, E_CLAIMED, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_sequencer::MASK_BITS;
 use dkrt_svc_sequencer::MASK_BYTES;
-use dkrt_svc_sequencer::{PatternFields, Silence, StepMasks, TrackFields, TrigBuild};
+use dkrt_svc_sequencer::{PatternFields, TrackFields, TrigBuild, TrigState, TrigStateHome};
 use dkrt_test_support::contract::{locked, Dsp, Fixture, Init, Lifecycle, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Provided, Recipe, RowBuilder};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -72,10 +72,15 @@ fn stray_record(init: &mut Init) {
     init.record(0x7fff, &[0; 8]);
 }
 
+/// The file's state.
+fn trig_state() -> &'static TrigState {
+    firmware::passes::FirmwarePasses::trig_state()
+}
+
 /// The service's own view: the tracks the interrupt skips.
 fn state(core: &FakeCore) -> Vec<u32> {
     (0..MASK_BITS)
-        .filter(|&t| !Silence::admits(core, t))
+        .filter(|&t| !trig_state().silence().admits(core, t))
         .collect()
 }
 
@@ -330,17 +335,17 @@ fn unloading_the_owner_releases_its_tracks_so_a_later_claim_succeeds() {
         assert_eq!(lc.load(0, &both), 0);
         assert_eq!(ANSWER.load(Ordering::SeqCst), 0);
         assert!(
-            !StepMasks::admits(&lc.core, 1, 1, 5),
+            !trig_state().masks().admits(&lc.core, 1, 1, 5),
             "the mask rests step 1"
         );
         lc.unload(0);
         assert_eq!(owner_of(lc, 1), 0, "the track has no owner");
         assert!(
-            StepMasks::admits(&lc.core, 1, 1, 5),
+            trig_state().masks().admits(&lc.core, 1, 1, 5),
             "every step plays again"
         );
         assert!(
-            Silence::admits(&lc.core, 1),
+            trig_state().silence().admits(&lc.core, 1),
             "the trig hook admits the track"
         );
         assert_eq!(lc.load(1, &module(1, owns_track_1)), 0);
@@ -358,13 +363,16 @@ fn a_published_step_mask_rests_its_step_on_its_pass() {
             rests_step_1(init);
         });
         assert_eq!(lc.load(0, &both), 0);
-        assert!(StepMasks::admits(&lc.core, 1, 0, 5), "step 0 plays");
         assert!(
-            !StepMasks::admits(&lc.core, 1, 1, 5),
+            trig_state().masks().admits(&lc.core, 1, 0, 5),
+            "step 0 plays"
+        );
+        assert!(
+            !trig_state().masks().admits(&lc.core, 1, 1, 5),
             "step 1 rests on pass 5"
         );
         assert!(
-            StepMasks::admits(&lc.core, 2, 1, 5),
+            trig_state().masks().admits(&lc.core, 2, 1, 5),
             "another track is untouched"
         );
     });
@@ -376,7 +384,7 @@ fn a_mask_for_a_track_the_module_does_not_own_is_refused() {
     ownership(|f, lc| {
         assert_eq!(lc.load(1, &f.b), 0);
         assert_eq!(ANSWER.load(Ordering::SeqCst), E_CLAIMED);
-        assert!(StepMasks::admits(&lc.core, 1, 1, 5));
+        assert!(trig_state().masks().admits(&lc.core, 1, 1, 5));
     });
 }
 
@@ -391,7 +399,7 @@ fn led_write(track: u32, step: u32, layer: u32, value: u32) -> (u32, u32) {
     (word, *f.last().unwrap())
 }
 
-/// The hook answers `CONTINUE` always: the tail makes the setter call. It writes the device's rested value into the value word for a plain trig of a rested step and for nothing else, and a track with no mask keeps the stock values (the service's stop clears every mask: `Sequencer::stop`, tested in `sequencer/tests.rs`).
+/// The hook answers `CONTINUE` always: the tail makes the setter call. It writes the device's rested value into the value word for a plain trig of a rested step and for nothing else, and a track with no mask keeps the stock values (the service's stop clears every mask).
 #[test]
 fn the_grid_hook_recolours_only_a_plain_trig_on_a_rested_step() {
     let _t = locked();
@@ -402,8 +410,18 @@ fn the_grid_hook_recolours_only_a_plain_trig_on_a_rested_step() {
     // host build: the pass counter reads 0, so the mask for pass 0 is the one that rules
     let mut mask = [0u8; MASK_BYTES];
     mask[0] = 1;
-    let core = FakeCore::new();
-    StepMasks::publish(&core, 1, 0, mask, 0);
+    stubs::DEVICE.store(with_tracks(), Ordering::SeqCst);
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
+    file::dk_svc_start().expect("start");
+    stubs::RUNNING.store(1, Ordering::SeqCst);
+    let mut h: *mut u8 = std::ptr::null_mut();
+    // SAFETY: the context is only compared; `h` is writable and `mask` is 16 bytes
+    unsafe {
+        assert_eq!(exports::dk_sequencer_open(std::ptr::null_mut(), &mut h), 0);
+        assert_eq!(exports::dk_sequencer_shape_claim(h, 1 << 1), 0);
+        assert_eq!(exports::dk_sequencer_shape_mask(h, 1, 0, mask.as_ptr()), 0);
+    }
     assert_eq!(
         led_write(1, 5, 2, plain),
         (CONTINUE, rested),
@@ -425,10 +443,12 @@ fn the_grid_hook_recolours_only_a_plain_trig_on_a_rested_step() {
         (CONTINUE, plain),
         "a track nobody shapes"
     );
-    StepMasks::clear_all(&core);
+    file::dk_svc_stop();
     assert_eq!(
         led_write(1, 5, 2, plain),
         (CONTINUE, plain),
         "no mask: stock"
     );
+    stubs::RUNNING.store(0, Ordering::SeqCst);
+    stubs::DEVICE.store(0, Ordering::SeqCst);
 }

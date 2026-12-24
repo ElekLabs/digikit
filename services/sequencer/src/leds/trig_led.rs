@@ -10,7 +10,7 @@ use crate::firmware::transport::Transport;
 use crate::leds::led_write::LedWrite;
 use crate::leds::trig_look::TrigLook;
 use crate::pattern::fields::StepTrigs;
-use crate::shaping::step_masks::StepMasks;
+use crate::trig_state::TrigState;
 use dkrt_abi::core_api::CoreApi;
 
 /// The layer of the loop's write for a trig that plays or is muted (finding 205 section 1).
@@ -31,13 +31,14 @@ impl TrigLed {
     /// one (none rested without it); a paused transport keeps showing the pass that is paused.
     pub fn recolour<C: CoreApi, P: PassCounters, X: Transport, T: StepTrigs>(
         core: &C,
+        state: &TrigState,
         write: &LedWrite,
         look: TrigLook,
     ) -> Option<u32> {
         if !Self::may_be_plain_trig(write, look) {
             return None;
         }
-        let rests = StepMasks::rests(
+        let rests = state.masks().rests(
             core,
             write.track(),
             write.step(),

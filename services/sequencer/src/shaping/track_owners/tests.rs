@@ -1,6 +1,5 @@
-//! The claim logic is the private `Table`: no static, no lock. The verbs through the static (`TrackOwners`) take the lock.
+//! The claim logic is the private `Table`; the verbs through `TrackOwners` add the masked section.
 use super::*;
-use crate::TURN;
 use dkrt_test_support::FakeCore;
 use std::vec::Vec;
 
@@ -45,22 +44,20 @@ fn release_frees_what_the_module_held_and_nothing_else() {
 }
 
 #[test]
-fn the_static_owner_gives_each_verb_one_masked_section() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+fn each_verb_of_the_shared_table_is_one_masked_section() {
     let core = FakeCore::new();
-    TrackOwners::clear(&core);
-    TrackOwners::claim(&core, 1, 0b0011).unwrap();
-    assert_eq!(TrackOwners::owner(&core, 1), 1);
+    let owners = TrackOwners::new();
+    owners.claim(&core, 1, 0b0011).unwrap();
+    assert_eq!(owners.owner(&core, 1), 1);
     assert_eq!(
-        TrackOwners::owner(&core, 99),
+        owners.owner(&core, 99),
         0,
         "a track outside the table has no owner"
     );
     assert!(
-        !TrackOwners::release_track(&core, 2, 0),
+        !owners.release_track(&core, 2, 0),
         "a track of another module stays"
     );
-    assert!(TrackOwners::release_track(&core, 1, 0));
-    assert_eq!(TrackOwners::release(&core, 1), 0b0010);
-    TrackOwners::clear(&core);
+    assert!(owners.release_track(&core, 1, 0));
+    assert_eq!(owners.release(&core, 1), 0b0010);
 }

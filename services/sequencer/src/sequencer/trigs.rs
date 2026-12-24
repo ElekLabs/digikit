@@ -4,7 +4,7 @@ use crate::pattern::trig_edit::{Op, TrigEdit};
 use crate::pattern::trigs::{PatternTrigs, TrackTrigs};
 use dkrt_sdk::proto::E_STATE;
 
-impl<P: PassCounters, const DEVICE: u32> Sequencer<P, DEVICE> {
+impl<P: PassCounters + TrigStateHome, const DEVICE: u32> Sequencer<P, DEVICE> {
     /// Which steps of `track` carry a trig and which are muted, in the pattern the track plays now. Any module may read; the steps are those of the track's length. `E_RANGE` for a track the device lacks, the errors of [`PatternTrigs::read`] otherwise.
     pub fn trigs<F: PatternFields, G: PatternTrigs>(
         &self,
@@ -43,8 +43,9 @@ impl<P: PassCounters, const DEVICE: u32> Sequencer<P, DEVICE> {
         track: u32,
     ) -> Result<(), Status> {
         self.change_trigs::<C, F, G>(core, consumer, track, |limit| {
-            let mask =
-                StepMasks::shown(core, track, P::pass(track), X::stopped()).ok_or(E_STATE)?;
+            let mask = Self::shaping()
+                .shown(core, track, P::pass(track), X::stopped())
+                .ok_or(E_STATE)?;
             Ok(TrigEdit::mute_rested(&mask, limit))
         })
     }
@@ -59,7 +60,7 @@ impl<P: PassCounters, const DEVICE: u32> Sequencer<P, DEVICE> {
         edit: impl FnOnce(u32) -> Result<TrigEdit, Status>,
     ) -> Result<(), Status> {
         self.check_track(track)?;
-        if TrackOwners::owner(core, track) != consumer || consumer == 0 {
+        if Self::shaping().owner(core, track) != consumer || consumer == 0 {
             return Err(E_CLAIMED);
         }
         // the setters compare a step with the track's own length word in a mode other than 0 and with the pattern's length in mode 0, and skip it when it is not below (no step list, which only the wrap rule knows)
