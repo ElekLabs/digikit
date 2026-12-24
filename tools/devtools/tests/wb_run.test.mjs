@@ -13,27 +13,27 @@ const DEBUG = { id: 'digikit/debug', path: 'modules/tool/digikit-debug.dkm', nee
 const OTHER = 'modules/fx/other.dkm';
 
 /** A device with `other.dkm` selected. `after` is what the new boot reports. */
-function fakeDevice({ after = {}, restart } = {}) {
+function fakeDevice({ after = {}, restart, safeNow = false, selected = [OTHER] } = {}) {
   let booted = false;
   const info = () => ({
     runtime: 100,
     port: 'dt2',
     image_id: 'aa',
     caps: 1 << CAP.POOLS,
-    safe_mode: booted && !!after.safe,
-    boot: booted && after.safe ? { safe: true, reason: 1, core_cause: 0, results: [] } : undefined,
+    safe_mode: booted ? !!after.safe : safeNow,
+    boot: (booted ? after.safe : safeNow) ? { safe: true, reason: 1, core_cause: 0, results: [] } : undefined,
   });
   return {
     info: async () => info(),
     capacity: async () => [],
-    list: async () => [{ path: OTHER }],
+    list: async () => selected.map((p) => ({ path: p })),
     loadStates: async () =>
       booted
         ? (after.loads ?? [
             { name: 'digikit-debug.dkm', result: 0 },
             { name: 'test-voice.dkm', result: 0 },
           ])
-        : [{ name: 'other.dkm', result: 0 }],
+        : selected.map((p) => ({ name: p.split('/').at(-1), result: 0 })),
     select: vi.fn(),
     restart: vi.fn(async () => {}),
     waitForRestart: async () => {
@@ -46,6 +46,7 @@ function fakeDevice({ after = {}, restart } = {}) {
 
 async function run(device, { options = {}, refuse, moved = [] } = {}) {
   const installed = [];
+  const lines = [];
   const errors = [];
   const follow = vi.fn();
   const logCheck = { restarting: vi.fn(), restarted: vi.fn() };
@@ -59,10 +60,18 @@ async function run(device, { options = {}, refuse, moved = [] } = {}) {
     },
   });
   const result = await runModule(
-    { session: device, prepare, follow, logCheck, emit: () => {}, log: () => {}, error: (t) => errors.push(t) },
+    {
+      session: device,
+      prepare,
+      follow,
+      logCheck,
+      emit: () => {},
+      log: (t) => lines.push(t),
+      error: (t) => errors.push(t),
+    },
     { target: '--emu', ...options },
   );
-  return { ...result, installed, errors: errors.join('\n'), follow, logCheck };
+  return { ...result, installed, lines: lines.join('\n'), errors: errors.join('\n'), follow, logCheck };
 }
 
 beforeAll(() => {
@@ -81,8 +90,20 @@ describe('wb run', () => {
 
   it('replaces the selection with the module and the debug module under --only', async () => {
     const device = fakeDevice();
-    await run(device, { options: { only: true } });
+    const r = await run(device, { options: { only: true } });
     expect(device.select).toHaveBeenCalledWith([DEBUG.path, MODULE.path]);
+    // the way back
+    expect(r.lines).toContain(`the selection before: ${OTHER}`);
+  });
+
+  it('does not rewrite a selection that a safe boot may report cut short', async () => {
+    const selected = Array.from({ length: 8 }, (_, i) => `modules/fx/m${i}.dkm`);
+    const cut = fakeDevice({ safeNow: true, selected });
+    const r = await run(cut);
+    expect([r.end, r.installed]).toEqual(['failed', []]);
+    expect(cut.select).not.toHaveBeenCalled();
+    expect((await run(fakeDevice({ safeNow: true, selected: selected.slice(1) }))).end).toBe('loaded');
+    expect((await run(fakeDevice({ selected }))).end).toBe('loaded');
   });
 
   it('stops after the selection under --no-restart', async () => {
@@ -109,7 +130,7 @@ describe('wb run', () => {
     const device = fakeDevice();
     const r = await run(device, { refuse: MODULE.id });
     expect(r.end).toBe('refused');
-    expect(r.installed).toEqual([MODULE.id]);
+    expect(r.installed).toEqual([DEBUG.id, MODULE.id]);
     expect(device.select).not.toHaveBeenCalled();
     expect(device.restart).not.toHaveBeenCalled();
   });

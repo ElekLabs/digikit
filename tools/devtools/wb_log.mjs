@@ -68,7 +68,11 @@ export async function checkLog({ link, root, opts, words, setStatus }) {
   link.logCheck = {
     /** The command is about to restart: what the old boot logged is read while it is there. */
     async restarting() {
-      earlier.push(await check.end());
+      const report = await check.end();
+      // the safe mode of the old boot is not an error of this command, whose restart ends it
+      const own = (f) => !(f.kind === 'SAFE' && f.seq === null);
+      const during = { ...report.during, findings: report.during.findings.filter(own) };
+      earlier.push({ ...report, during, failing: report.failing.filter(own) });
       check = newCheck();
       await check.begin();
     },

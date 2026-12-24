@@ -31,6 +31,9 @@ import { targetError } from './wb_target.mjs';
 const USAGE =
   'usage: wb (--port SUB | --emu [--run-dir DIR]) run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE]';
 
+/** The modules a safe boot reports in LOADS: those of the selection record's head, not of its tail file (runtime/core/src/rs/src/boot.rs). */
+const SAFE_BOOT_NAMES = 8;
+
 /** The selection of the next boot: the one of before at the paths its files have now (`moved`: [from, to] pairs), then `add`. */
 export function bootSelection({ before, moved, add }) {
   const to = new Map(moved);
@@ -63,18 +66,20 @@ function fitRefusal(module, pools) {
 
 /**
  * What is on the device after a run that stopped at `stage`, and the way back. `target` is the target words of the command line, `before` the
- * selection of before (empty with --only or when it was not read).
+ * selection of before (empty when it was not read).
  */
 export function deviceState(stage, { target, file, selection, before }) {
   const was = before.length ? `The selection before was: ${before.join(', ')}.` : '';
   const safeBoot =
     'To start without modules, hold RECORD at power-on; then untick the module in SETTINGS > DIGIKIT > MODULES and restart.';
-  const remove = `To remove the file: mise run dk:store -- ${target} rm ${file}`;
+  const cards = 'Files that were moved, replaced or installed are listed above; older builds of them are not kept.';
+  const remove = `To remove the file: untick the module in SETTINGS > DIGIKIT > MODULES, restart, then mise run dk:store -- ${target} rm ${file}`;
   const text = {
     untouched: ['Nothing on the device changed.'],
     installing: [
       'The device still runs the same modules, and this run added nothing to the boot selection. Files of this run may be on the card (each',
       'one whole); the next boot loads the new build of a file that was already selected.',
+      cards,
       remove,
     ],
     selected: [
@@ -88,7 +93,7 @@ export function deviceState(stage, { target, file, selection, before }) {
       'Power-cycle the device.',
       safeBoot,
     ],
-    booted: [`${file} is on the card and selected.`, was, safeBoot, remove],
+    booted: [`${file} is on the card and selected.`, was, cards, safeBoot, remove],
     safe: [
       `${file} is on the card and selected; the selection is kept and nothing runs until a restart. Two restarts within 30 s of their boots`,
       'give a safe boot too: then a restart is all it needs. If it comes up safe again, untick the module in SETTINGS > DIGIKIT > MODULES.',
@@ -96,7 +101,8 @@ export function deviceState(stage, { target, file, selection, before }) {
       remove,
     ],
     notInstalled: [
-      'The device runs the same modules and boots the same selection; the refused module was not uploaded.',
+      'The device still runs the same modules, and this run added nothing to the boot selection. The refused module was not uploaded.',
+      cards,
     ],
   }[stage];
   return text.filter(Boolean).join('\n');
@@ -129,13 +135,21 @@ export async function runModule(
       return stop('refused', `${module.id} will not fit this device: ${why} (--force installs it anyway)`);
     if (why) log(`WARNING ${module.id} will not fit this device: ${why}; installing anyway (--force)`);
     // read before anything changes: a selection that cannot be read exactly must not be replaced by a part of it
-    if (!only) {
-      try {
-        state.before = await currentSelection(session);
-      } catch (e) {
-        return stop('failed', `${errorText(e)} (--only selects just ${module.id} and ${DEBUG_MODULE})`);
-      }
+    try {
+      state.before = await currentSelection(session);
+    } catch (e) {
+      if (!only)
+        return stop(
+          'failed',
+          `${errorText(e)} (--only selects just ${module.id} and ${DEBUG_MODULE} and drops the rest)`,
+        );
+      log(`the selection before could not be read: ${errorText(e)}`);
     }
+    if (!only && describeSafeBoot(info) && state.before.length >= SAFE_BOOT_NAMES)
+      return stop(
+        'failed',
+        `the device is in safe mode and reports only the first ${SAFE_BOOT_NAMES} selected modules: restart it normally first, so that the rest of the selection is not lost (--only selects just ${module.id} and ${DEBUG_MODULE})`,
+      );
     stage = 'installing';
     const moved = await migrate(
       new Map([
@@ -143,8 +157,9 @@ export async function runModule(
         [debug.id, debug.path],
       ]),
     );
-    state.selection = bootSelection({ before: state.before, moved, add: [debug.path, module.path] });
-    for (const id of new Set([module.id, debug.id])) {
+    state.selection = bootSelection({ before: only ? [] : state.before, moved, add: [debug.path, module.path] });
+    // the debug module first: a refusal of it leaves the module off the card
+    for (const id of new Set([debug.id, module.id])) {
       const { refused } = await installId(id);
       if (refused?.length) {
         stage = 'notInstalled';

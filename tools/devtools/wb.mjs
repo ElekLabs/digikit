@@ -1003,7 +1003,7 @@ if (SPANS) {
   await logCommand({ sub, rest, opts, portGiven: explicitMidiPort, root, withSession, memory, fail, setStatus });
 } else if (cmd === 'flash') {
   const { flashCommand } = await import('./wb_flash.mjs');
-  status = await flashCommand({
+  const code = await flashCommand({
     host,
     root,
     firmware: sub,
@@ -1018,8 +1018,10 @@ if (SPANS) {
       return sock;
     },
   });
+  status ||= code; // the log check may have set it when the link closed
 } else if (cmd === 'transfer') {
-  status = await transferCli({ host, root, sub, rest, opts, fail, portGiven: explicitMidiPort, withSession });
+  const code = await transferCli({ host, root, sub, rest, opts, fail, portGiven: explicitMidiPort, withSession });
+  status ||= code; // the log check may have set it when the link closed
 } else if (cmd === 'run') {
   await runCommand({
     rest: words.slice(1),
