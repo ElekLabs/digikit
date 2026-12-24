@@ -1,6 +1,6 @@
 # `machines`: owners for the numbers and the voice rows
 
-Status: proposed 2026-12-25, for Em. Second `machines` PR; follows [machines-structure](machines-structure.md) steps 1 to 4. No change of behaviour, sound, saved data or exports.
+Status: agreed with Em 2026-12-25, not built. Second `machines` PR; follows [machines-structure](machines-structure.md) steps 1 to 4. No change of behaviour, sound, saved data or exports.
 
 ## Today
 
