@@ -5,7 +5,7 @@
 //     tools/lint/arch/oxlintrc.json (6 arguments, 800 lines of code): each finding is a case `file: rule`;
 //   - the cases that are still in the code are counted per file and rule in config/arch-rules-baseline.json (the files are for reporting). The
 //     total of each rule only goes down: the baseline is compared with its version at the merge-base, so neither `--write` nor an edit raises one, and
-//     a new case cannot hide behind a fixed one of another rule. Moving or splitting a file keeps its cases' total, so it passes. A rule with more
+//     a new case cannot hide behind a fixed one of another rule. A new rule records its cases once, when no rule has gone since the merge-base; a renamed rule keeps the total of its old name. Moving or splitting a file keeps its cases' total, so it passes. A rule with more
 //     cases than the baseline allows fails; a total that fell asks for the baseline to shrink (`node tools/lint/arch-rules.mjs --write`);
 //   - only git-tracked files count (as in CI), so a scratch file cannot fail or pass a check;
 //   - every member of the Cargo workspace opts in to `[workspace.lints]` with `[lints] workspace = true`;
@@ -19,11 +19,12 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspaceMembers } from '../nx/cargo-members.mjs';
-import { tally, textAtMergeBase } from './ratchet.mjs';
+import { filesAtMergeBase, renamedSince, tally, textAtMergeBase } from './ratchet.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const REL = 'config/arch-rules-baseline.json';
 const SGCONFIG = 'tools/lint/arch/sgconfig.yml';
+const RULES = 'tools/lint/arch/rules';
 const OXLINTRC = 'tools/lint/arch/oxlintrc.json';
 const COMMENT =
   'Ratchet: cases of the architecture rules that are still in the code, counted per `file: rule` (tools/lint/arch-rules.mjs, docs/ENGINEERING.md "What checks each rule"). The total of each rule only shrinks: it falls when cases are fixed and none rises (a case may move between files); `node tools/lint/arch-rules.mjs --write` regenerates it.';
@@ -114,24 +115,57 @@ export const ruleTotals = (counts, keep = () => true) => {
 
 /** The rules whose total in `now` is above the one in `allowed` (a rule `allowed` lacks allows 0). */
 const rulesAbove = (now, allowed) => Object.keys(now).filter((r) => now[r] > (allowed[r] ?? 0));
-/** The rules of `now` that are not introduced by this change: a rule whose file is not at the merge-base (`introduced`) has its first baseline as written, any other rule's total may not grow, even from 0. */
-const knownIn = (now, introduced) => Object.keys(now).filter((r) => !introduced.has(r));
+/**
+ * How the rules changed since the merge-base, from the rule ids then and now and git's renames (new id -> old id). A renamed rule keeps the old
+ * total. A new rule brings its own cases only when no rule has gone, or a rename would pass as a new rule with more cases.
+ */
+export const ruleChanges = (now, before, renames = new Map()) => {
+  const renamed = new Map([...renames].filter(([to, from]) => now.includes(to) && before.includes(from)));
+  const kept = new Set([...now, ...renamed.values()]);
+  const fresh = now.filter((r) => !before.includes(r) && !renamed.has(r));
+  const gone = before.some((r) => !kept.has(r));
+  return { renamed, introduced: gone ? [] : fresh, blocked: gone ? fresh : [] };
+};
+
+const NO_CHANGES = ruleChanges([], []);
+
+const ruleId = (file) => file.slice(file.lastIndexOf('/') + 1, -'.yml'.length);
+
+const ruleChangesSinceMergeBase = () => {
+  const ids = (files) => files.filter((f) => f.endsWith('.yml')).map(ruleId);
+  const renames = [...renamedSince(root)]
+    .filter(([to, from]) => dirname(to) === RULES && dirname(from) === RULES)
+    .map(([to, from]) => [ruleId(to), ruleId(from)]);
+  return ruleChanges(ids(readdirSync(join(root, RULES))), ids(filesAtMergeBase(root, RULES)), new Map(renames));
+};
+
+/** The rules of `now` above what the merge-base totals `was` and the rule changes allow, each with the total allowed. */
+const grownSince = (now, was, { renamed, introduced }) => {
+  const before = ruleTotals(was);
+  const allowed = { ...before };
+  for (const [to, from] of renamed) allowed[to] = before[from] ?? 0;
+  return rulesAbove(now, allowed)
+    .filter((r) => !introduced.includes(r))
+    .map((r) => [r, allowed[r] ?? 0]);
+};
+
+const ownPr = (rule, { renamed, blocked }) =>
+  renamed.has(rule) || blocked.includes(rule) ? ': rename or delete a rule in its own PR, without new cases' : '';
 
 /**
  * The problems of the whole run, decided per rule: the code may not have more cases of a rule than the baseline allows, the baseline may not hold
  * more than the merge-base one (`was`, undefined when it is new), and a rule whose total fell asks for the baseline to shrink. Which file holds a
  * case does not matter: moving or splitting a file keeps the total.
  */
-export const ratchetProblems = (found, allowed, was, introduced = new Set()) => {
+export const ratchetProblems = (found, allowed, was, changes = NO_CHANGES) => {
   const now = ruleTotals(found);
   const have = ruleTotals(allowed);
-  const before = was === undefined ? undefined : ruleTotals(was);
   return [
-    ...(before === undefined
+    ...(was === undefined
       ? []
-      : rulesAbove(Object.fromEntries(knownIn(have, introduced).map((r) => [r, have[r]])), before).map(
-          (r) =>
-            `${r}: the baseline holds ${have[r]} cases, the merge-base ${before[r] ?? 0}; the baseline only shrinks`,
+      : grownSince(have, was, changes).map(
+          ([r, before]) =>
+            `${r}: the baseline holds ${have[r]} cases, the merge-base ${before}; the baseline only shrinks${ownPr(r, changes)}`,
         )),
     ...rulesAbove(now, have).map((r) => `${r}: ${now[r]} cases, the baseline allows ${have[r] ?? 0}`),
     ...Object.keys(have)
@@ -144,12 +178,8 @@ export const ratchetProblems = (found, allowed, was, introduced = new Set()) => 
 };
 
 /** The rules `--write` may not record: more cases than the merge-base baseline has (`was` undefined: the baseline that introduces the ratchet). */
-export const writeRefusals = (found, was, introduced = new Set()) => {
-  if (was === undefined) return [];
-  const before = ruleTotals(was);
-  const now = ruleTotals(found);
-  return rulesAbove(Object.fromEntries(knownIn(now, introduced).map((r) => [r, now[r]])), before);
-};
+export const writeRefusals = (found, was, changes = NO_CHANGES) =>
+  was === undefined ? [] : grownSince(ruleTotals(found), was, changes).map(([r]) => `${r}${ownPr(r, changes)}`);
 
 /** What to tell about the cases of one rule: `file:line` of each, then the rule's own message and note (once), so a rejected commit says what is wrong and what to do. */
 export const explainCases = (cases) => {
@@ -182,14 +212,6 @@ export const overCases = (cases, allowed) => {
     .filter(Boolean);
 };
 
-/** The ids of the ast-grep rules whose file is not at the merge-base: this change introduces them. */
-const introducedRules = () =>
-  new Set(
-    readdirSync(join(root, 'tools/lint/arch/rules'))
-      .filter((f) => f.endsWith('.yml') && textAtMergeBase(root, `tools/lint/arch/rules/${f}`) === undefined)
-      .map((f) => f.slice(0, -4)),
-  );
-
 const baseline = () => JSON.parse(readFileSync(join(root, REL), 'utf8')).cases;
 
 const main = (argv) => {
@@ -207,7 +229,8 @@ const main = (argv) => {
   const now = tally(cases.map((c) => c.key));
   if (argv.includes('--write')) {
     const text = textAtMergeBase(root, REL);
-    const refused = writeRefusals(now, text === undefined ? undefined : JSON.parse(text).cases, introducedRules());
+    const was = text === undefined ? undefined : JSON.parse(text).cases;
+    const refused = writeRefusals(now, was, ruleChangesSinceMergeBase());
     if (refused.length > 0) {
       process.stderr.write(
         `more cases than at the merge-base, so not recorded (fix the case):\n${refused.map((x) => `  ${x}`).join('\n')}\n`,
@@ -221,7 +244,12 @@ const main = (argv) => {
   const text = textAtMergeBase(root, REL);
   const problems = [
     ...crateProblems(),
-    ...ratchetProblems(now, baseline(), text === undefined ? undefined : JSON.parse(text).cases, introducedRules()),
+    ...ratchetProblems(
+      now,
+      baseline(),
+      text === undefined ? undefined : JSON.parse(text).cases,
+      ruleChangesSinceMergeBase(),
+    ),
   ];
   problems.push(...overCases(cases, baseline()));
   const test = run('ast-grep', ['test', '-c', SGCONFIG]);
