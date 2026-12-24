@@ -23,6 +23,15 @@ export const textAtMergeBase = (root, rel, upstream = 'origin/main') => {
   }
 };
 
+/** The names of the files of the folder `dir` at the merge-base. */
+export const filesAtMergeBase = (root, dir, upstream = 'origin/main') => {
+  const base = git(root, 'merge-base', 'HEAD', upstream).trim();
+  return git(root, 'ls-tree', '--name-only', base, `${dir}/`)
+    .split('\n')
+    .filter(Boolean)
+    .map((f) => f.slice(dir.length + 1));
+};
+
 /** Renamed files since the merge-base, new path -> old path: a moved offender is the same offender, not a new one. */
 export const renamedSince = (root, upstream = 'origin/main') => {
   const base = git(root, 'merge-base', 'HEAD', upstream).trim();

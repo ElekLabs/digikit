@@ -15,13 +15,13 @@ void dk_search_bar_draw(const dk_canvas *c, const char *value, const dk_search_b
         return;
     style = &stock;
     dk_search_bar_chrome(c, style);
-    n = dk_text_append(line, 0, 32, style->label, 32);
+    n = dk_text_fit_append(line, 0, 32, style->label, 32);
     if (style->quoted)
-        n = dk_text_append(line, n, 32, "\"", 1);
+        n = dk_text_fit_append(line, n, 32, "\"", 1);
     room = style->max_chars < 0 ? 0 : (uint32_t)style->max_chars;
-    n = dk_text_append(line, n, style->quoted ? 31 : 32, value, room);
+    n = dk_text_fit_append(line, n, style->quoted ? 31 : 32, value, room);
     if (style->quoted)
-        n = dk_text_append(line, n, 32, "\"", 1);
+        n = dk_text_fit_append(line, n, 32, "\"", 1);
     c->text(c, style->text_x, style->text_y, line);
     dk_search_bar_hint(c, style);
 }

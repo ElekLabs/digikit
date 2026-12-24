@@ -17,7 +17,7 @@ static void align_showcase(const dk_canvas *c)
         for (unsigned k = 0; k < 3; k++) {
             const unsigned at = r * 3 + k;
             dk_sub_canvas child =
-                dk_layout_place_at(&cell[k].canvas, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H, places[at]);
+                dk_layout_place_at(&cell[k].canvas, DK_KNOB_BOX_W, DK_KNOB_BOX_H, places[at]);
             dk_story_outline(&child, labels[at]);
         }
     }

@@ -1,0 +1,121 @@
+// The setup after a flash from the command line (`wb flash`): what the workbench does once the flashed runtime answers, over the session of the device.
+// The Provisioner (provisioner.ts) owns the order: the services on the card are refreshed to this checkout's build, then the default modules are installed
+// (ModuleInstaller over `installDefaults`: upload and verify each, select, one restart). This owner adds the confirmation of the new boot: INFO answers and every
+// module asked for (`digikit/debug` among them) is loaded. The system package is the flash's: the command line flash writes and activates it before it returns
+// (packages/patchkit/src/flash_cli/system_package.rs), so no package step is planned here.
+// A step that fails ends the run with its reason; nothing is retried, and the runtime and the card stay as that step left them (a module that did not upload is not selected).
+// A service refresh that fails does not stop the defaults: the workbench logs it and installs them anyway (provisioner.ts), and so does this run; the result then
+// is `ok: false` at step 'services' and says that the defaults were installed and the device restarted despite it.
+import type { DkSession, DkInfoFull } from '@digi/dk-session';
+import { errorText } from '@digi/error-text';
+import { installDefaults } from './default-modules-core.ts';
+import { sessionOps } from './default-modules-session.ts';
+import type { FirmwareRun } from './env.ts';
+import { createModuleInstaller, type InstallOutcome } from './module-installer.ts';
+import { provision } from './provisioner.ts';
+import { refreshServices } from '../modules/install.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
+import type { InstallDeps, LibraryModule, TransferEvent } from '../modules/transfer-types.ts';
+
+export interface FlashSetupInput {
+  session: DkSession;
+  device: string;
+  /** The module ids to install and enable: the edition's defaults and what the caller added. */
+  ids: string[];
+  /** The built modules, and the services and port files they are installed with (`loadHostLibrary`, `hostInstallDeps`). */
+  modules: LibraryModule[];
+  deps: InstallDeps;
+  reader: HeaderReader;
+  /** Longer waits for a target that boots slowly (the emulator on a busy host). */
+  limits?: { bootTimeoutMs?: number; loadedTimeoutMs?: number };
+  emit?: (e: TransferEvent) => void;
+  log?: (entry: FirmwareRun) => void;
+  progress?: (text: string) => void;
+  signal?: AbortSignal;
+}
+
+export type FlashSetupResult =
+  | {
+      ok: true;
+      info: DkInfoFull;
+      defaults: InstallOutcome;
+      replacedServices: string[];
+      loaded: string[];
+      /** The modules asked for that are loaded, `digikit/debug` first when it was asked for. */
+      confirmed: string[];
+    }
+  | { ok: false; step: 'setup' | 'services' | 'defaults' | 'confirm'; message: string };
+
+export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetupResult> {
+  const { session, device, ids, modules, deps, reader, limits, signal } = input;
+  const emit = input.emit ?? (() => {});
+  let servicesError: string | undefined;
+  const replacedServices: string[] = [];
+  const log = (entry: FirmwareRun) => input.log?.(entry);
+  const installer = createModuleInstaller({
+    ticked: () => ids,
+    log,
+    install: (_where, _device, want, progress, opts) =>
+      installDefaults(
+        sessionOps(
+          session,
+          reader,
+          async (wanted, onEvent) => {
+            const failed = wanted.filter((id) => !modules.some((m) => m.id === id));
+            for (const id of failed)
+              onEvent({
+                event: 'compile-failed',
+                id,
+                log: `the library has no ${id}.dkm for ${device} (build it: nx run ${id}:pack, then pass its folder with --library)`,
+              });
+            return { library: modules, failed };
+          },
+          deps,
+          limits,
+        ),
+        want,
+        progress,
+        opts,
+      ),
+  });
+  try {
+    const { defaults } = await provision(
+      {
+        check: () => signal?.throwIfAborted(),
+        signal,
+        progress: (_fraction, text) => input.progress?.(text),
+        session: async () => session,
+        refreshServices: async (stop) => {
+          try {
+            const replaced = await refreshServices(session, reader, deps, modules, emit);
+            stop?.throwIfAborted();
+            replacedServices.push(...replaced);
+            return replaced;
+          } catch (e) {
+            servicesError = errorText(e);
+            throw e;
+          }
+        },
+        log,
+      },
+      installer,
+      { device, where: 'device', defaults: true, install: { signal, page: false } },
+    );
+    if (defaults.kind === 'failed') return { ok: false, step: 'defaults', message: defaults.message };
+    const info = await session.info();
+    const loaded = (await session.modules()).map((m) => m.name);
+    const missing = ids.filter((id) => !loaded.includes(id));
+    if (missing.length)
+      return { ok: false, step: 'confirm', message: `not loaded after the restart: ${missing.join(', ')}` };
+    const confirmed = [...ids].toSorted((a, b) => Number(b === 'digikit/debug') - Number(a === 'digikit/debug'));
+    if (servicesError !== undefined)
+      return {
+        ok: false,
+        step: 'services',
+        message: `the services on the card were not replaced (${servicesError}); the default modules were installed and the device restarted anyway`,
+      };
+    return { ok: true, info, defaults, replacedServices, loaded, confirmed };
+  } catch (e) {
+    return { ok: false, step: 'setup', message: errorText(e) };
+  }
+}

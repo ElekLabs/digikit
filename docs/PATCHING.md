@@ -141,7 +141,7 @@ file and every device test key that holds them would change with it. `patchkit b
   C and assembly) with address and size, and canonical names (`@<hash>`) for the rest, so it is an input of the device test keys (a test looks
   up a kept name, `serviceSymbol`, and a rename of one changes the map). `<leaf>.addrmap.names.json` (`dkaddrmap::AddrNames`, tied to the map
   by the SHA-256 of its text, no input of any key) holds canonical name -> the compiler's readable name. The one reader per language joins
-  them: `AddrMap::read` (`patchkit addr`, so the Python tools: `addrnames.py`, `dklog.py`) and `tools/devtools/addrmap-file.ts` (the profile
+  them: `AddrMap::read` (`patchkit addr`, so the Python tool `addrnames.py`) and `tools/devtools/addrmap-file.ts` (the profile
   report, module cost, coverage). A map read without a matching names file shows the canonical names and says so once. The ship map of
   `apply` is written with the readable names.
 - The compiler may still produce other code after a move (inlining, merged strings); the file then differs, as it should.
@@ -301,7 +301,7 @@ device, the stock base image for the card builder and the `plus_drive/<device>/`
 keeps. Then:
 
 1. Upload the module: the Transfer page of the desktop app, or
-   `uv run python -m tools.device.dkupload --emu put out/patch/pluck-dt2.dkm` (it lands in `modules/` of the store).
+   `mise run dk:store -- --emu put out/patch/pluck-dt2.dkm` (it lands in `modules/` of the store).
 2. On the emulated device: SETTINGS > DIGIKIT > MODULES, select the module, APPLY & RESTART.
 3. After the restart check the module in HEALTH and ABOUT (the same menu).
 4. Quit the emulator: the card's files, including the module store (`digikit/`), are exported back to
@@ -930,6 +930,28 @@ identity, then verifies and activates the package. If the flash completes but pa
 [package-only repair](#repair-module-support-from-the-command-line) on the core-only target. A stock restore skips
 package setup. The package activation flow still needs physical hardware validation.
 
+#### Flash and set up from the command line (`wb flash`)
+
+`patchkit flash` alone leaves the card as it was. A flash changes the runtime version, so the old `digikit/debug` on the card is refused (E_CONTRACT, -48) and the
+next boot runs without it. The workbench installs the default modules after a flash; `wb flash` does the same from the command line, through the same TypeScript
+(the Provisioner, `packages/workbench-core/src/firmware/flash-setup.ts`):
+
+```sh
+pnpm nx:pilot run patchkit:cli; mise run wasm:patchkit                         # once
+mise run flash -- firmware/Digitakt_II_OS1.17.syx --port Digitakt --set device --yes   # packs the services and the default modules first (the way to call it)
+node tools/devtools/wb.mjs flash firmware/Digitakt_II_OS1.17.syx --dry-run     # preflight and checks only: writes nothing, needs no device
+node tools/devtools/wb.mjs --emu --run-dir DIR flash FIRMWARE --yes            # the same on a running emulator (mise run emu:serve)
+```
+
+Options: `--set`, `--route`, `--chunk`, `--restore`, `--yes` and `--dry-run` go to `patchkit flash` unchanged; `--modules ID,...` adds modules to the edition's defaults
+(`digikit/debug` and `digikit/remote` in the developer edition); `--library DIR` reads the built `.dkm`, `.dks` and `.dkport` files from `DIR/<device>/` (default
+`dist/modules/<device>/`, what `mise run flash` just packed from this checkout, so a flash never installs an older build; ids named with `--modules` need their own `nx run ID:pack`); `--format text` prints the Transfer lines. `--port` is a part of the port name, as for every `wb` command.
+
+The steps: (1) `patchkit flash`, which sends the image, writes and activates the system package and confirms the new boot; (2) the services on the card are replaced by this
+checkout's build; (3) each default module is uploaded and verified; (4) one restart; (5) INFO and MODULES confirm the boot and that every module asked for, `digikit/debug`
+included, is loaded. A refused or failed step ends the command with exit 1 and its reason; nothing is retried. The flash stays done and the device usable, and
+`wb transfer install ID... --restart` repeats the setup. A restore and a dry run stop after step 1.
+
 `--chunk N` sets the stream bytes per chunk (the largest size a real device takes is not known). It prints the checks and the steps for the device (power
 adapter, the cable stays in), asks once, and sends. With `--route menu` it prints the old steps (SETTINGS > SYSTEM > OS UPGRADE until WAITING FOR SYSEX),
 waits for the word `flash`, and sends the plain stream one message every 2 ms (no reply exists on that route). The OS UPGRADE screen asks no YES on either
@@ -980,7 +1002,7 @@ mise run module:pack -- digikit/pluck --device dt2           # out/patch/pluck-d
 shasum -a 256 out/patch/rungC-dt2-1.17.syx out/patch/pluck-dt2.dkm
 ```
 
-Image: 1,885,088 bytes, sha256 `fb6caf044c633db18c803b0797731fcfec78a73e9b2e30a717e45c1ecd779cbf`; module: 4,484 bytes, sha256 `e66c4660c028fda721e680f3b1aa0c3106133647f9016aa0531773c1d6e64b41`. (`pack` prints a second sha256, that of the image inside the module; the one to compare is the file's, as `shasum` and `dkupload ls` print it.) A different hash means
+Image: 1,885,088 bytes, sha256 `fb6caf044c633db18c803b0797731fcfec78a73e9b2e30a717e45c1ecd779cbf`; module: 4,484 bytes, sha256 `e66c4660c028fda721e680f3b1aa0c3106133647f9016aa0531773c1d6e64b41`. (`pack` prints a second sha256, that of the image inside the module; the one to compare is the file's, as `shasum` prints it. `dk:store ls` prints the store's own content hash, which is a different number.) A different hash means
 the sources changed since this text was written: use the printed value and the preflight result.
 
 **2. Flash it** over rung B (or over stock) the way rungs A and B were flashed: Transfer, SETTINGS > SYSTEM > OS UPGRADE, drop the `.syx`
@@ -989,7 +1011,7 @@ on DROP, wait for the restart. Keep the volume low. The module store on the card
 **3. Check the log before any module** (nothing is written to the card by these commands):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt follow --once --out out/runs/device-logs/rungC-1.log
+mise run dk:log -- --port Digitakt follow --once --out out/runs/device-logs/rungC-1.log
 ```
 
 Good: `BOOT_START`, `CARD_CHECK state=blank`, `RAM_KEEP`, `UI_FIRST`, no `SAFE`; then one `DSP_DIAG` set (five events, 17 words: `count=17`,
@@ -1000,13 +1022,16 @@ a word other than a beat or a counter changes, and a `HEALTH` line every ten sec
 **4. Upload the module** (the same subcommands as in the rehearsal, `--port Digitakt` where it used `--emu --run-dir`):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info    # reads only: protocol 1, runtime 3, free_bytes about 12.5 MB
-uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt put out/patch/pluck-dt2.dkm
-uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt ls      # modules/pluck-dt2.dkm  4484  <the sha256 of the file>
+mise run dk:store -- --port Digitakt info    # reads only: protocol 1, runtime 3, free_bytes about 12.5 MB
+mise run dk:store -- --port Digitakt put out/patch/pluck-dt2.dkm
+mise run dk:store -- --port Digitakt ls      # modules/pluck-dt2.dkm  4484  <the hash of the file>
 ```
 
-`put` ends with `4484 bytes in ... (sha256 checked on the device)`. In the rehearsal the upload wrote 12 sectors, all inside the store area
-(the device's `[card.store]`: DT2 `0x2DF1000..0x2E1A000`, DN2 `0x800000` to the card end; the rehearsal ran on the older area `0x38000..0x3e000`); the firmware's own project sectors were not touched. If `put` fails, nothing else has happened: `dkupload ... clear`
+On Linux (WSL2 included) upload with `uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt put FILE.dkm --chunk 8192`
+instead: large SysEx messages through `dkmidi` are not verified there.
+
+`put` ends with `4484 bytes in ... (hash checked on the device)`. In the rehearsal the upload wrote 12 sectors, all inside the store area
+(the device's `[card.store]`: DT2 `0x2DF1000..0x2E1A000`, DN2 `0x800000` to the card end; the rehearsal ran on the older area `0x38000..0x3e000`); the firmware's own project sectors were not touched. If `put` fails, nothing else has happened: `dk:store ... clear`
 empties the store (it changes only that range).
 
 **5. Tick it and restart** (on the device): SETTINGS > DIGIKIT > MODULES. The list shows `[ ] PLUCK-DT2.DKM`. Press **YES** (it shows
@@ -1019,7 +1044,7 @@ restart; `NO` would mean it did not, which is still open on the device). HEALTH 
 about 26 MB. Log:
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt follow --once --out out/runs/device-logs/rungC-2.log
+mise run dk:log -- --port Digitakt follow --once --out out/runs/device-logs/rungC-2.log
 ```
 
 Good: `RAM_KEEP kept=1`, `MOD_LOAD index=0 result=1 name=pluck-dt2.dk` (the CF part is in; result 1 means the DSP part follows), a moment later
@@ -1067,7 +1092,7 @@ no diagnostic block at all (the DMA did not keep sending the last record): then 
 and send it with the ABOUT screen. This is the case the whole of rung C exists to see.
 
 **Back to stock.** Remove the module without a flash: SETTINGS > DIGIKIT > MODULES, **YES** on the ticked row (`[ ]`), **DOWN** to `APPLY & RESTART`, YES, NO, YES
-as in step 5; or `dkupload --port Digitakt clear` (empties the store) and restart. To go back to the stock firmware flash `firmware/Digitakt_II_OS1.17.syx`
+as in step 5; or `mise run dk:store -- --port Digitakt clear` (empties the store) and restart. To go back to the stock firmware flash `firmware/Digitakt_II_OS1.17.syx`
 (shasum `26c22f66...`) the same way as the rungs; the bootstrap recovery in "Recovery" below is the way back from a device that does not start.
 
 **Safe mode.** If a module crashes the boot twice, the third boot is a safe boot (no module loads); a selection is kept. Holding RECORD at
@@ -1157,7 +1182,7 @@ shasum -a 256 out/patch/rungC3?-dt2-1.17.syx
 ```
 
 **Run**, for the variants in the order **a, b, c** (stop at the first that does not halt): before flashing, make sure track 1 holds a stock machine (the project with type 18 on a track halts the DSP
-at the next boot with the module loaded). Flash the image (as for rung C: "Rung C" steps 2 to 4; the module may still be on the card and selected from rung C2: `dkupload ls`, MODULES, APPLY & RESTART only if it is not),
+at the next boot with the module loaded). Flash the image (as for rung C: "Rung C" steps 2 to 4; the module may still be on the card and selected from rung C2: `dk:store ... ls`, MODULES, APPLY & RESTART only if it is not),
 choose PLUCK on track 1, hold TRIG 1 for **60 s**, keep the log (`follow --once --out out/runs/device-logs/rungC3a-1.log`) and the ABOUT screen, then flash `firmware/Digitakt_II_OS1.17.syx` back (or the next variant).
 
 **Reading the result** (full table: finding 49 section 9.6). No halt and the pluck sounds: the removed suspect was the cause (a: the delayed forms are the fix). Halt: the log's `DSP_STOPPED` names the
@@ -1194,7 +1219,7 @@ shasum -a 256 out/patch/rungC3d?-dt2-1.17.syx
 ```
 
 **Run** d2 first (then d3 if d2 halts, d1 if the mechanism is to be shown), exactly as "Rung C3": track 1 on a stock machine before flashing, flash the image, choose PLUCK on track 1, hold TRIG 1 for **60 s**, keep the log
-(`follow --once --out out/runs/device-logs/rungC3d2-1.log`) and the ABOUT screen, flash `firmware/Digitakt_II_OS1.17.syx` back (or the next image). `dklog` names the stages 11 to 22.
+(`follow --once --out out/runs/device-logs/rungC3d2-1.log`) and the ABOUT screen, flash `firmware/Digitakt_II_OS1.17.syx` back (or the next image). `mise run dk:log` names the stages 11 to 22.
 
 **Reading the result.**
 
@@ -1254,7 +1279,7 @@ written: use the printed value and the preflight result).
 **2. Flash it** as before (Transfer, SETTINGS > SYSTEM > OS UPGRADE, drop the `.syx` on DROP). Keep the volume low. A card that already holds the store and the
 selection of rung C4 keeps both.
 
-**3. Check the runtime version** (read-only): `uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info` must print `runtime: 4`.
+**3. Check the runtime version** (read-only): `mise run dk:store -- --port Digitakt info` must print `runtime: 0.0.4 (4)`.
 
 **4. Run a module** (build, pack, upload if the sha256 differs, SELECT, RESTART, wait for the boot, then the log for 30 s; the Digitakt restarts and its USB port
 comes back, the tool connects again within 90 s):
@@ -1300,11 +1325,11 @@ Image: 1,887,392 bytes, sha256 `ced22f18eb8c1a955be440b3d6bffe8b776fd00d0ce1d200
 
 **2. Flash it** as for runtime 4 (Transfer, SETTINGS > SYSTEM > OS UPGRADE, drop the `.syx` on DROP). Keep the volume low.
 
-**3. Check** `uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info` prints `runtime: 5`. A `.dkm` packed for runtime 4 (DSP section version 1) still loads
+**3. Check** `mise run dk:store -- --port Digitakt info` prints `runtime: 0.0.5 (5)`. A `.dkm` packed for runtime 4 (DSP section version 1) still loads
 (every range undeclared, so the guard clamps to 0 .. 0x7f00), but the pluck inside it has the old arithmetic: run `dk run digikit/pluck` again so that the new file is uploaded.
 
 **4. Run the pluck with an LFO on TUNE** (`dk run` as for runtime 4, then the LFO on the TUNE knob of the SRC page, depth over the whole range, a note held on track 1):
-the sound follows the pitch to the limits of the string and stays; no track goes silent. Read the log (`uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt`):
+the sound follows the pitch to the limits of the string and stays; no track goes silent. Read the log (`mise run dk:log -- --port Digitakt follow`):
 there should be **no** `MACHINE_FAULT` (the clamp in the routine prevents the cause). A `MACHINE_FAULT` names the type, the track, the kind (`nonfinite`, `overlevel`) and the knob words of the call; a
 `MACHINE_DISABLED` says the guard switched that machine off (it plays silence until the next restart). ABOUT and the `DSP_DIAG` events carry the guard's words 17 to 23 (`runtime/platform/dsp-link/README.md`).
 

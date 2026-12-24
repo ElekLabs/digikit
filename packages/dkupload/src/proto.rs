@@ -174,7 +174,59 @@ pub struct Info {
     pub svc_abi: Option<u32>,
     /// The firmware identity of the image (`CAP_FW_ID`): the first 8 bytes of the SHA-256 of the stock firmware, which names the port file; after `svc_abi`.
     pub fw_id: Option<[u8; 8]>,
+    /// The resident core's boot report, when the reply carries it (after the card words, as `parseBootReport` in dk-session reads it).
+    pub boot: Option<BootReport>,
 }
+
+/// The boot record of the running boot as INFO reports it: what tells one boot from the next when no log is readable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BootReport {
+    pub sequence: u32,
+    pub counter: u32,
+    pub reason: u32,
+    pub core_cause: u32,
+    pub stable: bool,
+}
+
+impl BootReport {
+    /// Is `self` the report of a later boot than `before`? The same rule as `bootChanged` in dk-session: the counter is the value the record held when the boot began and a boot that did
+    /// not stay up for the stable period leaves it raised; a stable boot cleared it and a new boot is not stable yet; a restart that changes how the card boots shows in
+    /// reason, core cause and selection sequence.
+    pub fn is_later_than(&self, before: &BootReport) -> bool {
+        self.counter != before.counter
+            || (before.stable && !self.stable)
+            || self.reason != before.reason
+            || self.core_cause != before.core_cause
+            || self.sequence != before.sequence
+    }
+}
+
+const BOOT_MAGIC: u32 = 0x444b_4231;
+const BOOT_HEADER_BYTES: usize = 32;
+
+fn parse_boot_report(body: &[u8]) -> Option<BootReport> {
+    let mut c = Cur(body);
+    if body.len() < BOOT_HEADER_BYTES || c.u32().ok()? != BOOT_MAGIC {
+        return None;
+    }
+    let sequence = c.u32().ok()?;
+    let counter = c.u32().ok()?;
+    let reason = c.u32().ok()?;
+    let core_cause = c.u32().ok()?;
+    let stable = c.u32().ok()?;
+    let selected = c.u32().ok()? as usize;
+    if stable > 1 || body.len() < BOOT_HEADER_BYTES + 4 * selected {
+        return None;
+    }
+    Some(BootReport {
+        sequence,
+        counter,
+        reason,
+        core_cause,
+        stable: stable == 1,
+    })
+}
+
 impl Info {
     /// The packed runtime version: the 32-bit field when present, else the 16-bit one.
     pub fn runtime(&self) -> u32 {
@@ -296,6 +348,13 @@ pub fn parse_info(body: &[u8]) -> Result<Info, Error> {
     } else {
         None
     };
+    // then the card's capacity and check state (8 bytes) and the card write guard (24 bytes), then the boot report
+    let boot = if svc_abi.is_some() && c.0.len() >= 32 {
+        c.take(32)?;
+        parse_boot_report(c.0)
+    } else {
+        None
+    };
     Ok(Info {
         protocol,
         runtime_version,
@@ -310,6 +369,7 @@ pub fn parse_info(body: &[u8]) -> Result<Info, Error> {
         image_id,
         svc_abi,
         fw_id,
+        boot,
     })
 }
 
@@ -523,6 +583,30 @@ mod tests {
                 .svc_abi,
             None
         );
+    }
+
+    #[test]
+    fn the_boot_report_follows_the_card_words_and_orders_boots() {
+        let mut t = 5u32.to_be_bytes().to_vec();
+        t.extend(9u32.to_be_bytes());
+        t.extend(0x0005_0000u32.to_be_bytes());
+        t.extend(CAP_SVC_ABI.to_be_bytes());
+        t.extend([1, 2, 3, 4, 5, 6, 7, 8]);
+        t.extend(0xdead_beefu32.to_be_bytes());
+        t.extend([0; 8 + 24]); // card sectors and state, write guard
+        let report = |counter: u32, stable: u32| {
+            let mut r = t.clone();
+            for w in [0x444b_4231u32, 3, counter, 0, 0, stable, 0, 0] {
+                r.extend(w.to_be_bytes());
+            }
+            parse_info(&info_body(0, &r)).unwrap().boot
+        };
+        let old = report(0, 1).unwrap();
+        assert_eq!((old.counter, old.stable), (0, true));
+        assert!(!old.is_later_than(&old));
+        assert!(report(0, 0).unwrap().is_later_than(&old));
+        assert!(report(1, 1).unwrap().is_later_than(&old));
+        assert_eq!(parse_info(&info_body(0, &t)).unwrap().boot, None);
     }
 
     #[test]

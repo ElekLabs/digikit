@@ -9,7 +9,6 @@ import {
   encode8in7,
   frame,
   parseReply,
-  restarted,
   splitMessages,
   storeSpace,
   type DkTransport,
@@ -19,7 +18,7 @@ import {
   poolHash,
   poolOf,
 } from '@digi/dk-session';
-import { CAP, CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
+import { CAP, CMD } from '@digi/dk-session/gen_proto';
 import type { Prepared } from '@digi/dk-session/dksample';
 import type { TransferEvent } from '@digi/workbench-core/modules/transfer-types.ts';
 import { openSamples } from '@digi/dk-session/samples';
@@ -193,16 +192,34 @@ test('session: a timeout sends the request again; upload in chunks with progress
   assert.ok(dev2.seen.includes('ABORT')); // after an error the upload is dropped
 });
 
-test('restarted(): the log of the old boot holds the RESTART request, the new boot starts with BOOT_START', () => {
-  const boot = { time: 0, seq: 1, kind: LOG_KIND.BOOT_START, flags: 0, args: [4, 0, 0, 0, 0] };
-  const asked = { time: 0, seq: 2, kind: LOG_KIND.UPLOAD, flags: 0, args: [CMD.RESTART, 0, 0, 0, 0] };
-  assert.equal(restarted([boot, { ...asked, args: [CMD.SELECT, 0, 0, 0, 0] }]), true);
-  assert.equal(restarted([boot, asked]), false);
-  assert.equal(restarted([]), false);
-  assert.throws(
-    () => restarted([boot, asked, { ...asked, flags: 1, args: [CMD.RESTART, -43 >>> 0, 0, 0, 0] }]),
-    /refused/,
-  );
+test('restart: a changed boot report ends the wait only once no module of the new boot is still loading', async () => {
+  const dev = new FakeDevice();
+  dev.bootReports = true;
+  dev.bootResults = [0, 0];
+  const boot = dev.boot.bind(dev);
+  dev.boot = () => {
+    boot();
+    dev.bootResults = [0, 1]; // the new boot: its second module answers LOADING first
+  };
+  let now = 0;
+  let loadingDone = false;
+  let pausesAfterBoot = 0;
+  const clock = {
+    now: async () => now,
+    pause: async (ms: number) => {
+      now += ms;
+      if (dev.boots > 1 && ++pausesAfterBoot === 3) {
+        dev.bootResults = [0, 0]; // the final result replaces LOADING
+        loadingDone = true;
+      }
+    },
+    pollMs: 500,
+  };
+  const s = session(dev, { timeoutMs: 5, retries: 0, clock });
+  const before = (await s.info()).boot;
+  await s.restart();
+  await s.waitForBoot(60_000, { requireBootEvidence: true, bootBefore: before, until: 'ready' });
+  assert.ok(loadingDone, 'the wait did not end while a module was loading');
 });
 
 test('buildView reads the device: INFO, LIST, MODULES, CAPACITY and the headers of the card-only files by READ', async () => {
@@ -1054,8 +1071,9 @@ test('buildView: a port file of another firmware on the card is listed as for th
   assert.equal(row('ports/theirs.dkport').needed_by, undefined);
 });
 
-test('restart: RESTART, wait for the new boot in the log, then report what MODULES lists', async () => {
+test('restart: RESTART, wait for the new boot report, then report what MODULES lists', async () => {
   const dev = new FakeDevice();
+  dev.bootReports = true;
   dev.selection = ['modules/machine.dkm'];
   const events: TransferEvent[] = [];
   // a virtual clock: the boot wait polls every 500 ms of session time, which costs no wall time here
@@ -1074,13 +1092,10 @@ test('restart: RESTART, wait for the new boot in the log, then report what MODUL
     ['restart', 'wait', 'done'],
   );
   assert.deepEqual(events.at(-1), { event: 'done', restarted: true, loaded: ['mod:modules/machine.dkm'] });
-  // the old boot answered INFO first (the LOG capability: the log decides), then two requests got nothing, then the new boot's log
+  // the old boot answered INFO first, then two requests got nothing, then the new boot's report; the log is never read
   assert.ok(dev.seen.filter((c) => c === 'INFO').length >= 2);
-  assert.ok(dev.seen.includes('LOG'));
-  assert.deepEqual(
-    dev.log.map((e) => e.kind),
-    [LOG_KIND.BOOT_START, LOG_KIND.UI_FIRST, LOG_KIND.FW_READY],
-  );
+  assert.ok(!dev.seen.includes('LOG'));
+  assert.equal(dev.boots, 2);
 });
 
 test('LIST by prefix pages through the matches; MKDIR makes a folder entry that a file replaces', async () => {

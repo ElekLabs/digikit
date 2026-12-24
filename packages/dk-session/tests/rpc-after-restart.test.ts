@@ -60,3 +60,23 @@ test('without a restart a stock request goes out alone', async () => {
   await dk.rpc(CREATE_DIR, Uint8Array.of(0), 40);
   assert.deepEqual(dev.stockSeen, [CREATE_DIR]);
 });
+
+test('stockRpcReady waits for the stock service, fails clearly when it stays silent, and probes again next time', async () => {
+  const dev = new Device(Infinity);
+  const dk = new DkSession(dev, { timeoutMs: 40, retries: 0, rpcReady: { tries: 3, probeMs: 5 } });
+  await dk.restart();
+  await assert.rejects(dk.stockRpcReady(), /the firmware did not answer after the restart/);
+  assert.deepEqual(dev.stockSeen, [SCREENSHOT, SCREENSHOT, SCREENSHOT]);
+  await assert.rejects(dk.stockRpcReady(), /did not answer/);
+  assert.equal(dev.stockSeen.length, 6);
+});
+
+test('stockRpcReady ends once the stock service answers', async () => {
+  const dev = new Device(2);
+  const dk = new DkSession(dev, { timeoutMs: 40, retries: 0, rpcReady: { tries: 5, probeMs: 5 } });
+  await dk.restart();
+  await dk.stockRpcReady();
+  assert.deepEqual(dev.stockSeen, [SCREENSHOT, SCREENSHOT, SCREENSHOT]);
+  await dk.stockRpcReady();
+  assert.equal(dev.stockSeen.length, 3);
+});

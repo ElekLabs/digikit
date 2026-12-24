@@ -75,7 +75,7 @@ UI scenarios"). A golden changes only with a reason; review the diff.
 
 ## Runtime workflows
 
-Module device tests: `core/runtime` (`service-commands`, `transfer-live`, `samples-live` on DT2,
+Module device tests: `core/runtime` (`service-commands`, `samples-live` on DT2,
 `samples-store-live` on DN2, `modules-capacity`, upload, settings and crash tests), `core/input`
 (`input-adapter`), `modules/tool/digikit/remote` (`remote-input`), `modules/tool/digikit/debug` and `modules/tool/digikit/probe`. Those workflows use a
 fresh runtime daemon for each device case.
@@ -125,8 +125,8 @@ the session ID even when they run outside the test body. Failed operations also 
 Stock restart and instruction-step waits are rejected for runtime sessions. Cleanup cancels protocol requests
 and closes the owned daemon.
 
-`transfer-live` runs `wb transfer` (`runtime/transfer-cli.ts`) for install with the services the module needs, delete and
-protocol restart, then checks the store (modules and `services/*.dks`), the mirror hash, `card.folder` metadata and the next boot.
+`transfer-live` (`packages/workbench-core/tests/transfer/transfer-live.device.test.ts`) runs `wb transfer` (`runtime/transfer-cli.ts`) for install with the services the module needs, delete and
+protocol restart, then checks the store (modules and `services/*.dks`) and that the restart ends on a new boot. The boot with a deleted selection is the runtime's: `manager_assembly_tests.rs` and `module-selection.device.test.ts`.
 
 `input-adapter` and `remote-input` check semantic KEY navigation, TURN delivery and decoder acceptance, not
 vendor parameter changes. Exact remote pacing is checked by the host C unit

@@ -13,7 +13,7 @@ static dk_frame_window head_whole(void)
 static void head_under(const dk_canvas *box, const dk_frame_window *w, int loud)
 {
     static dk_sample_peak overview[DK_STORY_WAVE_BINS];
-    dk_peaks_view p = {0};
+    dk_peaks_view p = dk_peaks_view_make();
     dk_story_waveform_peaks(overview, loud);
     p.frames = HEAD_FRAMES;
     p.window = *w;
