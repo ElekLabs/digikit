@@ -1,9 +1,10 @@
-//! Feel: the role table (below) and the digikit feels of a cell (`curve_of_feel`).
+//! Feel: the role table (below) and the feel word of a cell (`curve_of_feel`).
 //!
 //! The feel table: how a turn steps a module parameter: for each device and each role (the `DK_ROW_*` value of the parameter), the stock encoder's class,
 //! the factors of the counts and the module words of a stock unit (`[modules.feel.roles]` of the device files, docs/findings/201-stock-encoder-filter.md). `Steps::set` resolves
 //! a row's curve here once. The role, not the stock row the module row copies for its storage, chooses the feel.
 use crate::{TurnCurve, TurnStep};
+use dkrt_sdk::rows::ROW_ONOFF;
 
 mod tables;
 
@@ -57,25 +58,22 @@ pub fn curve(device: u32, row: u32) -> Option<TurnCurve> {
     d.rows.get(row as usize).map(FeelRow::curve)
 }
 
-/// The digikit feels of a cell that have no stock role (`DK_FEEL_DETENT`, `DK_FEEL_CHOICE`, `DK_FEEL_SWITCH` of <dk/ui/controls/focus.h>, which declares them): the one map from the
-/// C word to the curve, so the glue of a `dk_cell` and a host player resolve a feel the same way.
-pub const FEEL_DETENT: u32 = 0x100;
-pub const FEEL_CHOICE: u32 = 0x101;
-pub const FEEL_SWITCH: u32 = 0x102;
+/// `DK_FEEL_STEPPED` of <dk/ui/controls/focus.h>: the stock stepped feel over a value in plain integers.
+pub const FEEL_STEPPED: u32 = 0x103;
 
-/// The counts one step of a choice takes (`DK_FEEL_CHOICE`: one step per three detents).
-const CHOICE_COUNTS: i32 = 3;
+/// The stock stepped feel of `device` (class D of finding 201, the class of its on/off and small stepped parameters) over a value in plain integers. It is read from the
+/// `DK_ROW_ONOFF` row of the feel table, so its numbers have one source.
+pub fn stepped(device: u32) -> Option<TurnCurve> {
+    curve(device, ROW_ONOFF).map(TurnCurve::in_integers)
+}
 
-/// The curve of a digikit feel, or `None` for a word that is not one (a stock `DK_ROW_*` role resolves through the device files' feel tables, finding 201, which the caller has).
-pub fn curve_of_feel(feel: u32) -> Option<TurnCurve> {
-    if feel == FEEL_DETENT {
-        Some(TurnCurve::detent())
-    } else if feel == FEEL_CHOICE {
-        Some(TurnCurve::choice(CHOICE_COUNTS))
-    } else if feel == FEEL_SWITCH {
-        Some(TurnCurve::switch())
-    } else {
-        None
+/// The curve of the feel word of a `dk_cell` on `device`: [`FEEL_STEPPED`], an older code of it or a `DK_ROW_*` role; `None` for anything else. The one map, so the glue of a `dk_cell` and a host
+/// player resolve a feel the same way.
+pub fn curve_of_feel(device: u32, feel: u32) -> Option<TurnCurve> {
+    match feel {
+        // 0x100 to 0x102 are feel codes of runtime 0.20.3: a module built with them still loads. Accepted until 0.21.0.
+        0x100..=0x102 | FEEL_STEPPED => stepped(device),
+        role => curve(device, role),
     }
 }
 

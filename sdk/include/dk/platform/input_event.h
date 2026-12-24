@@ -7,7 +7,7 @@
      firmware's own flag bits of the key event (below): DK_INPUT_FLAG_DOWN is set for a press and clear for a release.
    - DK_INPUT_ENCODER: a turn. `control` is the control the owner names: for a tool view the encoder, 0 (A) to 7 (H), or DK_INPUT_ENCODER_LEVEL for the
      level encoder; for a machine page the page's local control number that `dk_machine_page_bind_local` bound to the encoder. `delta` is the signed
-     number of encoder counts (the count the firmware event carries; the encoders are endless, so a count is the unit of finding 201, and the digikit feels take one count as one detent step) and `coarse` is 1 while the encoder is pushed in (the firmware's coarse turn). `flags` is DK_INPUT_FLAG_FUNC while FUNC is held and no other bit, on every
+     number of encoder counts (the count the firmware event carries; the encoders are endless, so a count is the unit of finding 201) and `coarse` is 1 while the encoder is pushed in (the firmware's coarse turn). `flags` is DK_INPUT_FLAG_FUNC while FUNC is held and no other bit, on every
      page: the firmware's encoder event (id, count and the pushed byte) has no flags, so the pool and the machines service ask core/input's key capture.
    `flags` of a key are the bits the firmware puts in its key event (finding 202 section 1), the same on every device, passed on as they are: nothing is
    timed here. Every other bit is cleared. A release that the system makes up because the view closed with the key down (core/input's synthetic up) has no bit at all: it is not a tap.
