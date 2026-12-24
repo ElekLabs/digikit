@@ -1,6 +1,6 @@
 # DIGIKIT menu on the device: build plan
 
-Status: 2026-12-24. Merged: steps 1 to 4 (#1286, #1294, #1334, #1365), step 5 part 1 (#1398: the RIGHT panel, INFO as label/value rows, `ScrollView`, the component catalogue, the A/B tool), the text-page fix (#1400, step 7), step 8 (PR B, #1421), and their prerequisites: the parameter page and `dk_focus` from the system package (#1374), grouped list headers (#1371), the contract coverage gaps (#1372), the browser stock comparison fixes (#1392), the host-proven device selection (#1395) and the `dk_focus` chord push (#1396). Merged since: #1405 (STE doc comments for the ui headers) and #1406 (stock scroll and sample browser findings 233 and 234). Merged since: #1469 (step 10, shared UI code in the system package). Merged since: #1491 (the chooser screen and the sample texts and rules, steps 8b and 9). In review: one PR that finishes the menu (step 5 part 2 and step 6, with ABOUT, the DIGIKIT root, HEALTH and MEMORY as views) and puts mantra on the shared parameter page (step 11). After it come two PRs: step 18, and one clean-up PR (step 13, the rest of step 15, the runtime 0.21.0 changes). Step 12 is dropped. Section 4 lists each remaining step with its owner, files, design, checks, seam tests, order and status. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign" and sections 16 and 17; Em's answers are recorded in section 2.
+Status: 2026-12-25. Merged: steps 1 to 4 (#1286, #1294, #1334, #1365), step 5 part 1 (#1398: the RIGHT panel, INFO as label/value rows, `ScrollView`, the component catalogue, the A/B tool), the text-page fix (#1400, step 7), step 8 (PR B, #1421), and their prerequisites: the parameter page and `dk_focus` from the system package (#1374), grouped list headers (#1371), the contract coverage gaps (#1372), the browser stock comparison fixes (#1392), the host-proven device selection (#1395) and the `dk_focus` chord push (#1396). Merged since: #1405 (STE doc comments for the ui headers) and #1406 (stock scroll and sample browser findings 233 and 234). Merged since: #1469 (step 10, shared UI code in the system package). Merged since: #1491 (the chooser screen and the sample texts and rules, steps 8b and 9). Built, not merged, three PRs in this order: the PR that finishes the menu (step 5 part 2 and step 6, with ABOUT, the DIGIKIT root, HEALTH and MEMORY as views, and step 11, mantra on the shared parameter page); step 18; then one PR with the SDK clean-up (steps 13 and 15) and the track and project managers on the design system (Em, 2026-12-25: clean-up and managers are one PR). The runtime 0.21.0 changes are not in it. Steps 12 and 16 are dropped. Section 4 lists each remaining step with its owner, files, design, checks, seam tests, order and status. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign" and sections 16 and 17; Em's answers are recorded in section 2.
 
 Facts: the menu is `runtime/apps/digikit-menu` (C screens over our components; the rules are Rust in `dkrt-menu-list`). SETTINGS > DIGIKIT opens our own root view with ABOUT, HEALTH, MEMORY, MODULES and SHORTCUTS; MODULES is the browser view, and the stock list, the stock INFO page and the stock text pages are gone. It calls `dkrt_scan` / `dkrt_fit`. The approved screens are the `menu-*` stories (`sdk/stories/scenarios/`). Dialogs stay the stock ones.
 
@@ -77,7 +77,7 @@ The list model is plain code with effects passed in, so host tests run it over a
 
 ### 4b. Remaining, in order
 
-Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Step 11 is owned elsewhere. Steps 13 to 16 are independent and run when their owner has time. Step 12 is dropped (below). After the menu PR come two PRs that start together: step 18 (lane `menu-selection`), and one clean-up with step 13, the rest of step 15 and the runtime 0.21.0 changes (lane `sdk-cleanup`).
+Steps 8 to 10 are merged; steps 11, 13, 15 and 18 are built and wait to merge (see the status at the top). Open: step 14 (partly done) and step 17. Steps 12 and 16 are dropped.
 
 **Step 8. PR B: the list component served from the package.**
 
@@ -150,7 +150,7 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | Files | `modules/tool/digikit/mantra/src/c/{mantra_page,mantra_cells,mantra_steps,page_title}.c`; `packages/dkcontrols` (the one stepped feel); runtime 0.20.10 (`DK_FEEL_STEPPED`, `dk_focus_cells_pages`). |
 | Design | design-system section 16. LEFT and RIGHT stop at the first and last page in `CellPage` as they did in mantra: nothing to decide there. |
 | Checks | Unit: the feel, mantra's cells; integration: the page over the real `dk_focus` (`digikit/mantra:test-host-integration`). Follow-up: `dkrt-focus-host` is also to serve dkstories and the C seam test of `dkrt-focus`, which each still have a host of their own. |
-| Depends on | None. Status: in the menu PR, in review. The row of steps stays mantra's own drawing until a second module needs it. |
+| Depends on | None. Status: built, in the menu PR; not merged. The row of steps stays mantra's own drawing until a second module needs it. |
 
 **Step 12. Track-manager grid onto `TrackToggle`: dropped (2026-12-24).** The track-manager grid picks one track with a cursor; `TrackToggle` switches tracks on and off and has no cursor. The grid stays the module's own.
 
@@ -164,7 +164,7 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | Design | Generators emit data; hand-written headers include generated `.inc` files. Decide the real length first (a unit test over the header table). |
 | Checks | Unit: constants generated equal the table; the check script for `focus.h` is deleted. |
 | Depends on | None; do it after step 8 (it touches `focus.h`). |
-| Status | Done in lane `sdk-cleanup`. The `dk_focus` numbers are `[focus]` of `sdk/decl/ui.toml`; the check script is gone and `dkcontrols:check-wasm` pins the size. The name lengths are two limits, not one: the crash record keeps 16 bytes of the name (`NAME_BYTES`), ABOUT shows the 15 that follow `IN `. Left: `NO_PAGE_KEY` of `packages/dkstories`. |
+| Status | Done, in the clean-up and managers PR; not merged. The `dk_focus` numbers are `[focus]` of `sdk/decl/ui.toml`; the check script is gone and `dkcontrols:check-wasm` pins the size. The name lengths are two limits, not one: the crash record keeps 16 bytes of the name (`NAME_BYTES`), ABOUT shows the 15 that follow `IN `. Left: `NO_PAGE_KEY` of `packages/dkstories`. |
 
 **Step 14. Stock checks.**
 
@@ -185,20 +185,13 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | Files | `sdk/include/dk/**`; the rule is in `packages/sdkdocs/README.md` "Writing doc comments" (#1405). |
 | Checks | `mise run sdk:docs:check`: 223 of 1105 symbols missed docs on 2026-12-22; #1405 (in the merge queue) brings it to 180 by covering `dk/ui/**`, `canvas.h` and `sub_canvas.h`. The files PR B edits (`focus.h`, `browser_list.h`) wait for PR B. The rest follow by folder. |
 | Depends on | #1405 merged; PR B for two files. |
-| Status | Done in lane `sdk-cleanup`: 1293 of 1293 symbols, and `sdk:docs:check` enforces every header. |
+| Status | Done, in the clean-up and managers PR; not merged: 1300 of 1300 symbols, and `sdk:docs:check` enforces every header. |
 
-**Step 16. Jump-table flag measurement (parked).**
-
-| Field | Content |
-| --- | --- |
-| Goal | One ColdFire build setting against jump tables (`-fno-jump-tables` or the LLVM equivalent) replaces about 20 hand-written if-chains. |
-| Owner | To assign; Em approved it as its own PR (2026-12-20). |
-| Checks | Size and speed before and after (`coupled_ab.py`, the size report); one wide device run. |
-| Status | Parked. Not part of the menu work. |
+**Step 16. Jump-table flag measurement: left this plan (Em, 2026-12-25).**
 
 **Step 17. Syntakt hardware check.**
 
-One real-Syntakt session at the end of the milestone, from the running checklist: the chooser screen on st (`smp-click`, `smp-turn` have emulator proof first), the shared components, the INFO page and scroll on a device. Owner: Em with this session. Status: waits for steps 8 to 10.
+One real-Syntakt session at the end of the milestone, from the running checklist: the chooser screen on st (`smp-click`, `smp-turn` have emulator proof first), the shared components, the INFO page and scroll on a device. Owner: Em with this session. Status: steps 8 to 10 are merged; not run yet.
 
 Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4 needed only the existing menu device checks. A host-proven-only change selects none (section 2).
 
@@ -212,7 +205,7 @@ Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4
 | Text round-trips | Remove the two places that format facts as text and read them back: `health_read` (menu.c:733-750) and the DSP and CPU parts of the fit line in `info_gather` (menu.c:1058-1067). |
 | Text cap | One name for the 32 character cap of `<dk/platform/canvas.h>`; `TEXT_MAX` (`canvas_map.c:111`) and `DK_SUB_TEXT_MAX` (`sub_canvas.h:74`) repeat it. A story fails when a text is cut. |
 | Story coverage | `packages/dkstories/build.rs` passes over a story file at the root of `sdk/stories` (line 40) and asks no story of a package component without a header (lines 75-77). |
-| At runtime 0.21.0 | Remove the 0x100 to 0x102 arm of `curve_of_feel` (`packages/dkcontrols/src/feel.rs`). A const assert beside it fails the build at 0.21.0. |
+| At runtime 0.21.0 | Remove the 0x100 to 0x102 arm of `curve_of_feel` (`packages/dkcontrols/src/feel.rs`). A const assert beside it fails the build at 0.21.0. The removal is ready in lane `feel-codes` and merges with that version. |
 
 **Later steps, from the chooser review (2026-12-24).**
 
