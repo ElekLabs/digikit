@@ -133,8 +133,7 @@ pub fn set(
     owners: &[u8],
     first: u32,
     tracks: u32,
-    track: u32,
-    word: u32,
+    (track, word): (u32, u32),
     raw: i32,
 ) -> i32 {
     match target(ctx, owners, first, tracks, track, word) {

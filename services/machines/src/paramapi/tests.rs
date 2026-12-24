@@ -31,10 +31,10 @@ fn the_flow_of_a_click_ends_with_the_next_input_of_the_page() {
     );
     h.begin(CTX.unwrap());
     // the callback has returned and a list is open: the flow is still ours
-    assert_eq!(set(&f, h.ctx(), &OWNERS, FIRST, 16, 4, 0, 0x100), 0);
+    assert_eq!(set(&f, h.ctx(), &OWNERS, FIRST, 16, (4, 0), 0x100), 0);
     h.input();
     assert_eq!(
-        set(&f, h.ctx(), &OWNERS, FIRST, 16, 4, 0, 0x100),
+        set(&f, h.ctx(), &OWNERS, FIRST, 16, (4, 0), 0x100),
         E_STATE,
         "the page got a key"
     );
@@ -51,7 +51,7 @@ fn the_flow_of_a_click_ends_with_the_next_input_of_the_page() {
 fn get_and_set_refuse_outside_a_callback() {
     let f = FakeFw::default();
     assert_eq!(get(&f, None, &OWNERS, FIRST, 16, 4, 0), E_STATE);
-    assert_eq!(set(&f, None, &OWNERS, FIRST, 16, 4, 0, 0x100), E_STATE);
+    assert_eq!(set(&f, None, &OWNERS, FIRST, 16, (4, 0), 0x100), E_STATE);
     assert!(f.calls().is_empty());
 }
 
@@ -63,9 +63,9 @@ fn a_foreign_word_or_a_bad_track_is_refused_without_a_call() {
         E_ARG,
         "module 2 has three words"
     );
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, 4, 9, 0), E_ARG);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (4, 9), 0), E_ARG);
     assert_eq!(get(&f, CTX, &OWNERS, FIRST, 16, 16, 0), E_ARG);
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, 99, 0, 0), E_ARG);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (99, 0), 0), E_ARG);
     let other = Some(Ctx {
         owner: 7,
         ..CTX.unwrap()
@@ -119,7 +119,7 @@ fn get_of_another_track_reads_its_object_and_sign_extends() {
 #[test]
 fn set_gets_the_object_of_the_view_and_calls_the_setter_with_the_code_and_track() {
     let f = FakeFw::default();
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, 4, 0, 5 << 8), 0);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (4, 0), 5 << 8), 0);
     assert_eq!(
         f.calls(),
         [
@@ -137,7 +137,7 @@ fn set_gets_the_object_of_the_view_and_calls_the_setter_with_the_code_and_track(
         ]
     );
     let f = FakeFw::default();
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, 15, 2, -256), 0);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (15, 2), -256), 0);
     assert_eq!(
         f.calls(),
         [
@@ -162,7 +162,7 @@ fn set_refuses_while_a_mode_key_is_held_but_get_still_reads() {
         held: true,
         ..FakeFw::default()
     };
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, 4, 0, 0x100), E_HELD);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (4, 0), 0x100), E_HELD);
     assert!(f.calls().is_empty(), "nothing is written");
     assert_eq!(get(&f, CTX, &OWNERS, FIRST, 16, 4, 0), 0x0500);
 }
@@ -173,7 +173,7 @@ fn set_without_an_object_writes_nothing() {
         no_object: true,
         ..FakeFw::default()
     };
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, 4, 0, 0x100), E_ARG);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 16, (4, 0), 0x100), E_ARG);
     assert!(!f.calls().iter().any(|c| matches!(c, FwCall::Store { .. })));
 }
 
@@ -193,13 +193,13 @@ fn the_first_track_past_the_device_machine_tracks_is_refused_untouched() {
             "device {device}"
         );
         assert_eq!(
-            set(&ok, ctx, &OWNERS, FIRST, tracks, tracks - 1, 0, 0x100),
+            set(&ok, ctx, &OWNERS, FIRST, tracks, (tracks - 1, 0), 0x100),
             0
         );
         let f = FakeFw::default();
         assert_eq!(get(&f, ctx, &OWNERS, FIRST, tracks, tracks, 0), E_ARG);
         assert_eq!(
-            set(&f, ctx, &OWNERS, FIRST, tracks, tracks, 0, 0x100),
+            set(&f, ctx, &OWNERS, FIRST, tracks, (tracks, 0), 0x100),
             E_ARG
         );
         assert!(f.calls().is_empty(), "device {device}");
@@ -211,6 +211,6 @@ fn a_device_without_machine_tracks_refuses_every_track() {
     assert_eq!(crate::machine_tracks::of(0), 0);
     let f = FakeFw::default();
     assert_eq!(get(&f, CTX, &OWNERS, FIRST, 0, 0, 0), E_ARG);
-    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 0, 0, 0, 0x100), E_ARG);
+    assert_eq!(set(&f, CTX, &OWNERS, FIRST, 0, (0, 0), 0x100), E_ARG);
     assert!(f.calls().is_empty());
 }
