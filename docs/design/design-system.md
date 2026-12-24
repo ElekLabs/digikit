@@ -201,7 +201,7 @@ Firmware components with a destructor test (section 7): popup and progress wrapp
 
 Param metadata (units, enum labels) is not in this phase: it belongs to module value labels (one text formatter per parameter row).
 
-The digikit menu is mostly not migrated: its pages are firmware lists (`dk_ui_menu_*`); only the MODULES browser and its INFO page are drawn by our own view (`runtime/apps/digikit-menu`, over `dk_canvas`). The services' knob drawing (section 11) does not go through a canvas: it draws inside the firmware knob method, straight into the firmware bitmap.
+The digikit menu is drawn by our own views (`runtime/apps/digikit-menu`, over `dk_canvas`): the DIGIKIT root, ABOUT, HEALTH, MEMORY, the MODULES browser and its INFO page; only a module's SETTINGS page is a firmware list (`dk_ui_menu_*`). The services' knob drawing (section 11) does not go through a canvas: it draws inside the firmware knob method, straight into the firmware bitmap.
 
 The pattern behind these calls is section 12. A sub-canvas (`dk_canvas_sub(parent, x, y, w, h)`, built) is the box a component draws in: its own coordinates, cut to the box, nesting to any depth; the conformance cases of `sdk/tests/canvas/canvas.contract.test.txt` run it over both providers.
 
@@ -334,8 +334,8 @@ Gaps left:
 **Next steps (2026-12-23).** Details per step: [digikit-menu](../plans/digikit-menu.md) section 4.
 
 - Order (Em): PR B (the `dk_focus` list component, panels and INFO into `Focus`), then a small follow-up with the panel and scroll C verbs, then the sample chooser screen (split and four conditions in the menu plan, step 9). Components step 2 (ten components into the package, one PR) follows PR B and can run beside the chooser.
-- Menu step 5 part 2 (retire the stock INFO page and the duplicate formatting) and step 6 (key routing: the pool stops unused TRIG and passes transport) follow PR B.
-- Mantra onto the shared parameter page (the mantra session; request pending) and the track-manager grid onto `TrackToggle` (owner to find).
+- Menu step 5 part 2 (retire the stock INFO page and the duplicate formatting) and step 6 (key routing: the pool stops unused TRIG and passes transport): done with the menu's own views (menu plan).
+- Mantra onto the shared parameter page (the mantra session; request pending). The track-manager grid does not move onto `TrackToggle`: it picks one track with a cursor, and `TrackToggle` has none (2026-12-24).
 - Generated constants (`focus.h` key codes; name length 16 against 15) and the stock checks (DN2 font capture for finding 210).
 - Doc comments in Simplified Technical English for the rest of the SDK headers (`sdk:docs:check`: 223 of 1105 missing on 2026-12-22).
 - The measured jump-table flag PR (parked) and the Syntakt hardware check at the end of the milestone.
@@ -348,7 +348,7 @@ Gaps left:
 
 **Dialog rule (Em, 2026-12-19).** Our dialog components will follow this rule (not implemented yet): a choice that cannot open because another dialog is open is logged (`UI_OPEN_REFUSED`), returns `DK_E_BUSY` and gives no `done` (as pressing NO on a stock choice); a busy confirm is answered "no" through `done` on the next UI pass, run as its owner; messages wait in the queue as before.
 
-**Remaining order:** `flags` word and the C hookup with the ui-demo Behaviours row and the stock A/B; the DIGIKIT menu redesign; module migrations (track-manager, project-manager, mantra); the waveform after the samples service is tidied (extensible architecture, PR 3h); phase 5; tags (later).
+**Remaining order:** `flags` word and the C hookup with the ui-demo Behaviours row and the stock A/B; the DIGIKIT menu redesign; module migrations (project-manager, mantra); the waveform after the samples service is tidied (extensible architecture, PR 3h); phase 5; tags (later).
 
 **Batch rules:** a reviewer reads the whole batch before Em does; this plan is updated with each batch.
 
@@ -493,7 +493,7 @@ Rules:
 6. Destruction is tested: each wrapped firmware component has an assembly test that opens it, closes it, unloads the module and checks that the firmware destructor ran and the heap is back to its starting state.
 7. File names: C header file names are lowercase with underscores (`title_bar.h`, `sub_canvas.h`), never hyphens; the stories check fails a hyphenated public header.
 
-Not in this pattern: the digikit menu's pages are firmware lists (`dk_ui_menu_*`); only the MODULES browser and its INFO page are our own view, drawn over `dk_canvas`. The services' knob drawing draws inside the firmware's knob method, straight into the firmware bitmap (section 11), not through a canvas.
+The digikit menu's screens are our own views, drawn over `dk_canvas`; a module's SETTINGS page is a firmware list (`dk_ui_menu_*`). The services' knob drawing draws inside the firmware's knob method, straight into the firmware bitmap (section 11), not through a canvas.
 
 Testing follows the pattern: because components draw only through `dk_canvas`, a component's output is a pure function of its inputs. Stories (a component in a named state) render on the host reference canvas into exact 1-bit goldens per device, the preview shows them for review, and a few conformance stories prove on the emulator that the reference canvas lays out as the firmware does (section 8).
 
@@ -742,9 +742,9 @@ Screens are built from a catalogue of components, one per role, following the co
 
 | Deviation | Where | Fix |
 | --- | --- | --- |
-| The text page is a firmware list with the cursor hidden: UP and DOWN spend presses on a hidden cursor (dead zone) | ABOUT, HEALTH, MEMORY, stock INFO | text-page fix, next |
+| The text page is a firmware list with the cursor hidden: UP and DOWN spend presses on a hidden cursor (dead zone) | modules' text pages (the digikit menu has none left) | text-page fix (#1400) |
 | Mantra turns its cells by hand: no feel (`CellPage` gives each cell its role's feel; its LEFT and RIGHT stop at the first and last page, the page key's cycle is the module's through `PagePeek`) | `modules/tool/digikit/mantra` | move to `CellPage` |
-| The track-manager grid wraps on the four arrows, `TrackToggle` stops | track manager | decide with the stock check |
+| The track-manager grid wraps on the four arrows, `TrackToggle` stops | track manager | none: the grid picks one track with a cursor, `TrackToggle` has none, so it stays the module's own (2026-12-24) |
 | Until the first draw, a list pages by the stock rows (`ListCursor::STOCK_VISIBLE` 5, `SidePanel::STOCK_VISIBLE` 8); every draw then reports the real number | `dkcontrols`, the menu | none: the key-script stories play without a draw |
 
 How to add one: define the behaviour in `packages/dkcontrols` as one owner with private state and verb methods, list its `CHORDS` (the chord walk test checks them against what it acts on), unit-test it, add a key-script component to `sdk/stories/script.h` and a scenario that proves the keys and both ends, and add a row here. `dk_focus` serves a component to modules as a kind: the list (`dk_focus_add_list`) now; the side panel and the scroll view are components of the Rust `Focus` that the DIGIKIT menu uses, and their C verbs come with the first module that needs one.

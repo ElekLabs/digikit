@@ -1,6 +1,6 @@
 # DIGIKIT menu on the device: build plan
 
-Status: 2026-12-24. Merged: steps 1 to 4 (#1286, #1294, #1334, #1365), step 5 part 1 (#1398: the RIGHT panel, INFO as label/value rows, `ScrollView`, the component catalogue, the A/B tool), the text-page fix (#1400, step 7), step 8 (PR B, #1421), and their prerequisites: the parameter page and `dk_focus` from the system package (#1374), grouped list headers (#1371), the contract coverage gaps (#1372), the browser stock comparison fixes (#1392), the host-proven device selection (#1395) and the `dk_focus` chord push (#1396). Merged since: #1405 (STE doc comments for the ui headers) and #1406 (stock scroll and sample browser findings 233 and 234). Open: #1469 (step 10, shared UI code in the system package) and, stacked on it, one PR with the chooser screen and the sample texts and rules (steps 8b and 9). Section 4 lists each remaining step with its owner, files, design, checks, seam tests, order and status. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign" and sections 16 and 17; Em's answers are recorded in section 2.
+Status: 2026-12-24. Merged: steps 1 to 4 (#1286, #1294, #1334, #1365), step 5 part 1 (#1398: the RIGHT panel, INFO as label/value rows, `ScrollView`, the component catalogue, the A/B tool), the text-page fix (#1400, step 7), step 8 (PR B, #1421), and their prerequisites: the parameter page and `dk_focus` from the system package (#1374), grouped list headers (#1371), the contract coverage gaps (#1372), the browser stock comparison fixes (#1392), the host-proven device selection (#1395) and the `dk_focus` chord push (#1396). Merged since: #1405 (STE doc comments for the ui headers) and #1406 (stock scroll and sample browser findings 233 and 234). Merged since: #1469 (step 10, shared UI code in the system package). Open: one PR with the chooser screen and the sample texts and rules (steps 8b and 9) and, stacked on it, one PR that finishes the menu (step 5 part 2 and step 6, with ABOUT, the DIGIKIT root, HEALTH and MEMORY as views). Step 12 is dropped. Section 4 lists each remaining step with its owner, files, design, checks, seam tests, order and status. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign" and sections 16 and 17; Em's answers are recorded in section 2.
 
 Facts: the menu is `runtime/apps/digikit-menu/src/menu.c` (C on `dk_ui_menu`, stock firmware lists). It calls `dkrt_scan` / `dkrt_fit` and shows `NAME KIND SIZE`. Until step 1, kind is inferred from pool claims (`kind_text`). The approved screens are the `menu_proposed` stories (`sdk/stories/scenarios/menu_proposed.c`). The stock wrapper is retired only after an A/B (LOOK = pixels and geometry, BEHAVIOUR = key-script traces).
 
@@ -71,11 +71,13 @@ The list model is plain code with effects passed in, so host tests run it over a
 | 4 | LEFT panel, FILTER check list, filter bar, empty message; one draw function `browser_screen.c` | #1365 | unit `dkrt-menu-list`; host `browser_view.rs`; stories `menu-proposed-*` |
 | 5, part 1 | RIGHT panel (LOAD or UNLOAD, INFO), INFO rows (`info.rs`, `info_screen.c`), `ScrollView`, catalogue (section 17), A/B tool `tools/devtools/menu-ab.mjs` | #1398 | unit, host, key-script stories `info-page-scenario-*`; A/B on dt2 |
 | 7 | Text-page fix: `ui.text_page` hook, seven `dkrt_ui_text_*` exports, finding 232 (resident minor 10) | #1400 | unit slot lifetime; device `core-only`, `reload-menus`, `ui` (dn2) |
+| 5, part 2 | MODULES opens the browser view; the stock list, the stock INFO page and their duplicate formatting are gone. ABOUT, HEALTH, MEMORY and the DIGIKIT root are views too (logo, value rows, gauges). Rules in `dkrt-menu-list` (`Selection`, `ApplyRun`, `about`, `health`, `memory`, `root`) | open | unit; host `menu.rs`, `browser_view.rs`; stories `menu-*`; device `apply-live`, `reload-menus`, `zero/menu` |
+| 6 | Key routing: the views take their own keys and leave the rest to the view pool's key default (an unused TRIG stops, transport, TRK, FUNC and TEMPO pass); while an apply runs the list's keys are held | open | host `menu.rs` `every_screen_takes_its_own_keys_and_leaves_the_rest`; the default itself: `dkrt-ui-views` |
 | (prerequisites) | Parameter page and `dk_focus` from the package (0.20.2); grouped list headers; coverage gaps; stock bearing fix; host-proven selection; chord push (0.20.3) | #1374, #1371, #1372, #1392, #1395, #1396 | stories and goldens |
 
 ### 4b. Remaining, in order
 
-Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Steps 11 and 12 are owned elsewhere. Steps 13 to 16 are independent and run when their owner has time. Step 5 part 2 and step 6 follow PR B (they edit the same files).
+Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Step 11 is owned elsewhere. Steps 13 to 16 are independent and run when their owner has time. Step 12 is dropped (below).
 
 **Step 8. PR B: the list component served from the package.**
 
@@ -139,32 +141,6 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | Depends on | Step 8 merged (it changes `column_row`, `side_panel` and `browser_list`). Can run beside step 9. |
 | Status | Not started. Open question: part-to-part calls (menu part to the `ui-components` imports); decide with PR B's result. |
 
-**Step 5, part 2. Retire the stock INFO page and the duplicate formatting.**
-
-| Field | Content |
-| --- | --- |
-| Goal | One INFO: delete the stock INFO page and `fill_info`'s own formatting; then switch the MODULES list over and delete the stock list code. |
-| Owner | This session. |
-| Files | `runtime/apps/digikit-menu/src/menu.c` (`fill_info`, the stock list and the BROWSER debug row), `info_gather`, `runtime/apps/digikit-menu/tests/menu.toml` (frame hashes). |
-| Design | Section 5 (A/B). `info.rs` decides the rows; the facts come from `info_gather` once. |
-| Checks | The A/B (`menu-ab.mjs`) rerun; unit and host tests of INFO stay; re-pinned frame hashes. |
-| Device seams | `menu`, `fits-*`, `apply-live` on dt2 and dn2 (frame hashes change); `menu-browser`. One batched run with an estimate to Em first. |
-| Depends on | Step 8 (INFO is a `dk_focus` component by then). |
-| Status | Not started. |
-
-**Step 6. Key routing hookup.**
-
-| Field | Content |
-| --- | --- |
-| Goal | The menu follows the section 6 table: the view pool stops unused plain TRIG and passes transport. |
-| Owner | This session for the menu; the shortcuts session owns the pool. |
-| Files | `runtime/apps/digikit-menu/src/browser_view.c` (input returns), the menu's chord lists; no pool change expected. |
-| Design | Section 6. `dk_focus` already pushes chords to the pool (0.20.3, #1396). |
-| Checks | Host key-script: every turn used or not; plain TRIG stopped; transport, TRK+TRIG, FUNC and TEMPO pass. Integration: the shortcuts session's chord test. |
-| Device seams | `menu-browser` (dn2): one real key that must pass and one that must stop. |
-| Depends on | Step 8 (the chords come from the one `Focus`). |
-| Status | Not started. |
-
 **Step 11. Mantra onto the shared parameter page.**
 
 | Field | Content |
@@ -176,16 +152,7 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | Checks | Unit and key-script stories of the page; mantra device test as today. |
 | Depends on | None (#1374 is merged). Status: waiting for the owner's answer. |
 
-**Step 12. Track-manager grid onto `TrackToggle`.**
-
-| Field | Content |
-| --- | --- |
-| Goal | The track-manager grid uses `TrackToggle` (arrows stop at the edge; TRIG and YES come from its chord list). |
-| Owner | To find (the shortcuts session changed track-manager's return values; ask them). |
-| Files | The track-manager module's grid code; `packages/dkcontrols` `TrackToggle` (exists, stories only). |
-| Design | design-system section 17 (known deviations: the grid wraps on four arrows; stock check first). |
-| Checks | Key-script story for the grid; no new device test unless the stock behaviour is unknown. |
-| Depends on | None. Status: not started. |
+**Step 12. Track-manager grid onto `TrackToggle`: dropped (2026-12-24).** The track-manager grid picks one track with a cursor; `TrackToggle` switches tracks on and off and has no cursor. The grid stays the module's own.
 
 **Step 13. Generated constants.**
 
