@@ -1,19 +1,17 @@
 use super::*;
-use crate::pass_counters::fake::FakePasses;
-use crate::pattern_fields::fake::FakePattern;
-use crate::pattern_trigs::fake::FakeTrigs;
-use crate::step_masks::{StepMasks, MASK_BYTES};
-use crate::step_set::StepSet;
-use crate::tracks_facet::Dn2Tracks;
-use crate::transport::fake::FakeTransport;
-use crate::trig_edit::Op;
-use crate::TURN;
+use crate::firmware::pass_counters::fake::FakePasses;
+use crate::firmware::transport::fake::FakeTransport;
+use crate::pattern::fields::fake::FakePattern;
+use crate::pattern::step_set::StepSet;
+use crate::pattern::trig_edit::Op;
+use crate::pattern::trigs::fake::FakeTrigs;
+use crate::shaping::step_mask::MASK_BYTES;
 use dkrt_abi::profiles::DN2;
 use dkrt_sdk::proto::E_STATE;
 use dkrt_sdk::{E_BUSY, E_CLAIMED, E_RANGE};
 use dkrt_test_support::FakeCore;
 
-type Sequencer = super::Sequencer<FakePasses, Dn2Tracks>;
+type Sequencer = super::Sequencer<FakePasses, { DN2.id }>;
 
 fn steps(list: &[u32]) -> StepSet {
     list.iter().fold(StepSet::default(), |all, &s| all.with(s))
@@ -48,7 +46,6 @@ fn run(
 
 #[test]
 fn the_owner_sets_clears_and_mutes_in_one_go() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     run(&mut s, &core, 1, 1, &edit(&[7], &[2], &[9, 4])).unwrap();
     // 9 has no trig and 4 is muted already: only the set and the clear are made, lowest step first
@@ -58,7 +55,6 @@ fn the_owner_sets_clears_and_mutes_in_one_go() {
 
 #[test]
 fn a_mute_keeps_the_trig() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     run(&mut s, &core, 1, 1, &edit(&[], &[], &[2])).unwrap();
     assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
@@ -68,7 +64,6 @@ fn a_mute_keeps_the_trig() {
 
 #[test]
 fn an_edit_that_changes_nothing_makes_no_call_and_the_same_edit_again_makes_none() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     run(&mut s, &core, 1, 1, &edit(&[2], &[3], &[4, 5])).unwrap();
     assert_eq!(FakeTrigs::calls(), []);
@@ -82,7 +77,6 @@ fn an_edit_that_changes_nothing_makes_no_call_and_the_same_edit_again_makes_none
 
 #[test]
 fn only_the_owner_of_the_track_edits_it() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     let e = edit(&[7], &[], &[]);
     assert_eq!(
@@ -102,7 +96,6 @@ fn only_the_owner_of_the_track_edits_it() {
 
 #[test]
 fn a_track_the_device_lacks_is_refused_before_the_owner_is_asked() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     assert_eq!(
         run(&mut s, &core, 1, 16, &edit(&[1], &[], &[])),
@@ -114,7 +107,6 @@ fn a_track_the_device_lacks_is_refused_before_the_owner_is_asked() {
 
 #[test]
 fn a_step_at_or_past_the_length_refuses_the_whole_edit() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     assert_eq!(
         run(&mut s, &core, 1, 1, &edit(&[7, 16], &[2], &[])),
@@ -138,7 +130,6 @@ fn a_step_at_or_past_the_length_refuses_the_whole_edit() {
 
 #[test]
 fn a_length_that_cannot_be_read_refuses_with_nothing_changed() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     FakePattern::clear();
     assert_eq!(run(&mut s, &core, 1, 1, &edit(&[7], &[], &[])), Err(E_BUSY));
@@ -152,7 +143,6 @@ fn a_length_that_cannot_be_read_refuses_with_nothing_changed() {
 
 #[test]
 fn a_track_object_that_is_not_the_playing_pattern_refuses_with_nothing_changed() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     FakeTrigs::not_writable();
     assert_eq!(
@@ -165,7 +155,6 @@ fn a_track_object_that_is_not_the_playing_pattern_refuses_with_nothing_changed()
 
 #[test]
 fn an_edit_lands_whole_in_the_pattern_that_played_when_it_began() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     // the user changes the pattern after the first call: the edit goes on in the first one
     FakeTrigs::switch_after(1);
@@ -181,7 +170,6 @@ fn an_edit_lands_whole_in_the_pattern_that_played_when_it_began() {
 
 #[test]
 fn the_trigs_and_the_writes_are_of_one_pattern_when_a_tick_switches_between_reads() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     // the pattern switches after the first read or resolution: step 2 is a plain trig in pattern 0 and pattern 1 has none. Judged against pattern 1 the mute would be dropped as a no-op
     FakeTrigs::switch_after_reads(1);
@@ -193,7 +181,6 @@ fn the_trigs_and_the_writes_are_of_one_pattern_when_a_tick_switches_between_read
 
 #[test]
 fn a_step_the_setters_would_skip_is_refused_though_the_wrap_rule_plays_it() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     // mode 0: the setters' length is the pattern's 16, and a step list of 20 makes the pass 20 steps long
     FakePattern::set(0, 16);
@@ -217,7 +204,6 @@ fn a_step_the_setters_would_skip_is_refused_though_the_wrap_rule_plays_it() {
 
 #[test]
 fn a_set_on_a_muted_trig_unmutes_it() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     run(&mut s, &core, 1, 1, &edit(&[4], &[], &[])).unwrap();
     assert_eq!(FakeTrigs::calls(), [(1, 4, Op::Set)]);
@@ -229,7 +215,6 @@ fn a_set_on_a_muted_trig_unmutes_it() {
 
 #[test]
 fn any_module_reads_the_trigs_and_the_muted_state() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (_core, s) = owned();
     let t = s.trigs::<FakePattern, FakeTrigs>(1).unwrap();
     assert_eq!((t.trigs(), t.muted()), (steps(&[2, 4]), steps(&[4])));
@@ -239,7 +224,6 @@ fn any_module_reads_the_trigs_and_the_muted_state() {
 
 #[test]
 fn the_read_covers_the_steps_of_the_tracks_length_only() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (_core, s) = owned();
     FakeTrigs::set_state(steps(&[2, 15, 16, 100]), steps(&[2, 100]));
     let t = s.trigs::<FakePattern, FakeTrigs>(1).unwrap();
@@ -268,12 +252,11 @@ fn freeze(s: &mut Sequencer, core: &FakeCore, consumer: u8, track: u32) -> Resul
 /// Track 1 holds trigs at 2 and 4 (4 muted), so a Freeze has something to mute at 2 and nothing at 4.
 #[test]
 fn a_freeze_mutes_the_trigs_the_mask_in_force_rests_and_leaves_the_others() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     FakeTransport::set(false);
     FakePasses::set(1, 5);
     // pass 5 is ruled by the mask published for it: it plays step 4 and rests the rest, step 2 included
-    StepMasks::publish(&core, 1, 5, mask(&[4]), 0);
+    Sequencer::shaping().mask(&core, 1, 5, mask(&[4]), 0);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
     assert_eq!(FakeTrigs::state().muted(), steps(&[2, 4]));
@@ -284,19 +267,18 @@ fn a_freeze_mutes_the_trigs_the_mask_in_force_rests_and_leaves_the_others() {
 
 #[test]
 fn a_freeze_of_a_stopped_transport_goes_by_the_first_mask() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     FakeTransport::set(true);
     FakePasses::set(1, 5);
-    StepMasks::publish(&core, 1, 0, mask(&[2]), 0);
-    StepMasks::publish(&core, 1, 5, mask(&[]), 0);
+    Sequencer::shaping().mask(&core, 1, 0, mask(&[2]), 0);
+    Sequencer::shaping().mask(&core, 1, 5, mask(&[]), 0);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(
         FakeTrigs::calls(),
         [],
         "the first mask plays step 2: nothing to mute"
     );
-    StepMasks::publish(&core, 1, 0, mask(&[9]), 0);
+    Sequencer::shaping().mask(&core, 1, 0, mask(&[9]), 0);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
     FakeTransport::set(false);
@@ -304,27 +286,25 @@ fn a_freeze_of_a_stopped_transport_goes_by_the_first_mask() {
 
 #[test]
 fn a_freeze_indexes_the_mask_by_the_step_list() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     FakeTransport::set(false);
     FakePasses::set(1, 1);
     // a list of 2: position 0 plays, so steps 2 and 4 play with it
-    StepMasks::publish(&core, 1, 1, mask(&[0]), 2);
+    Sequencer::shaping().mask(&core, 1, 1, mask(&[0]), 2);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(FakeTrigs::calls(), []);
     // position 1 plays only: steps 2 and 4 rest
-    StepMasks::publish(&core, 1, 1, mask(&[1]), 2);
+    Sequencer::shaping().mask(&core, 1, 1, mask(&[1]), 2);
     freeze(&mut s, &core, 1, 1).unwrap();
     assert_eq!(FakeTrigs::calls(), [(1, 2, Op::Mute)]);
 }
 
 #[test]
 fn a_freeze_is_the_owners_and_needs_a_mask() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (core, mut s) = owned();
     FakeTransport::set(false);
     FakePasses::set(1, 1);
-    StepMasks::publish(&core, 1, 1, mask(&[]), 0);
+    Sequencer::shaping().mask(&core, 1, 1, mask(&[]), 0);
     assert_eq!(
         freeze(&mut s, &core, 2, 1),
         Err(E_CLAIMED),
@@ -335,7 +315,9 @@ fn a_freeze_is_the_owners_and_needs_a_mask() {
         Err(E_RANGE),
         "a track the device lacks"
     );
-    StepMasks::clear(&core, 1);
+    // released and claimed again: the module owns the track, with no mask
+    s.shape_release(&core, 1, 1).unwrap();
+    s.shape_claim(&core, 1, 1 << 1).unwrap();
     assert_eq!(
         freeze(&mut s, &core, 1, 1),
         Err(E_STATE),
