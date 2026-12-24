@@ -11,6 +11,6 @@ pub mod dsp;
 pub mod firmware;
 pub mod flash_rpc;
 pub mod port;
-pub mod record;
 pub mod syx;
+pub use dkpatchrecord::record;
 pub use error::{Error, Result};

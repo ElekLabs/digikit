@@ -204,6 +204,7 @@ const DAEMON_BUILD_SOURCES = [
   '!{workspaceRoot}/packages/emulator/README.md',
   '{workspaceRoot}/packages/dkaddrmap/**/*',
   '{workspaceRoot}/packages/dkports/**/*',
+  '{workspaceRoot}/packages/dkpatchrecord/**/*',
   '{workspaceRoot}/packages/dksharc/**/*',
   '{workspaceRoot}/packages/chain/**/*',
   '{workspaceRoot}/packages/dkheader/**/*',
@@ -409,6 +410,7 @@ export const HERMETIC = {
   'emmc-card': [],
   dkaddrmap: [],
   dkports: [],
+  dkpatchrecord: [],
   dkprof: [],
   dkheader: [],
   dkdecl: ['{workspaceRoot}/sdk/decl/**/*.toml', '{workspaceRoot}/sdk/proto/**/*.proto'], // build.rs embeds both

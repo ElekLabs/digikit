@@ -5,9 +5,7 @@
 
 use crate::error::*;
 
-pub const HEADER_LEN: usize = 16;
-const FILL_BIT: u32 = 1 << 8;
-const FINAL_BIT: u32 = 1 << 15;
+pub use dkpatchrecord::stream::{Block, HEADER_LEN};
 pub const SW_ALIAS_BASE: u32 = 0x2800_0000;
 pub const L2_BYTE_BASE: u32 = 0x2000_0000;
 pub const L2_BYTE_LIMIT: u32 = 0x2010_0000;
@@ -18,36 +16,15 @@ pub const L2_SW_BASE: u32 = 0x00B8_0000;
 /// The ColdFire boot routine sends at most this many depacked bytes.
 pub const MAX_STREAM: usize = 0xF_FFFF;
 
-#[derive(Clone, Debug)]
-pub struct Block {
-    pub offset: usize,
-    pub code: u32,
-    pub target: u32,
-    pub count: u32,
-    pub argument: u32,
-    pub payload_offset: usize,
-}
-
-impl Block {
-    pub fn fill(&self) -> bool {
-        self.code & FILL_BIT != 0
-    }
-    pub fn is_final(&self) -> bool {
-        self.code & FINAL_BIT != 0
-    }
-    fn covers(&self, a: u32) -> bool {
-        self.count != 0 && self.target <= a && (a - self.target) < self.count
-    }
+/// Whether `b` writes loader byte address `a`.
+fn covers(b: &Block, a: u32) -> bool {
+    b.count != 0 && b.target <= a && (a - b.target) < b.count
 }
 
 #[derive(Clone, Debug)]
 pub struct Stream {
     pub blob: Vec<u8>,
     pub blocks: Vec<Block>,
-}
-
-fn u32le(b: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
 }
 
 /// A block header: flags 1 (plain data), core 0; byte 2 makes the XOR of all 16 bytes zero.
@@ -67,42 +44,13 @@ pub fn block_header(target: u32, count: u32) -> [u8; 16] {
 impl Stream {
     /// Parse the whole blob; every byte must belong to a valid block.
     pub fn parse(blob: Vec<u8>) -> Result<Stream> {
-        let mut blocks = Vec::new();
-        let mut off = 0usize;
-        while off + HEADER_LEN <= blob.len() {
-            let h = &blob[off..off + HEADER_LEN];
-            let x = h.iter().fold(0u8, |a, &b| a ^ b);
-            if x != 0 || !matches!(h[3], 0xAB..=0xAD) {
-                break;
-            }
-            let code = u32le(h, 0);
-            let b = Block {
-                offset: off,
-                code,
-                target: u32le(h, 4),
-                count: u32le(h, 8),
-                argument: u32le(h, 12),
-                payload_offset: off + HEADER_LEN,
-            };
-            let plen = if b.fill() { 0 } else { b.count as usize };
-            if b.payload_offset + plen > blob.len() {
-                break;
-            }
-            off = b.payload_offset + plen;
-            blocks.push(b);
-        }
-        if off != blob.len() {
-            return Err(err!(
-                "DSP boot stream: block chain ends at {off:#x} of {:#x} bytes",
-                blob.len()
-            ));
-        }
+        let blocks = dkpatchrecord::stream::blocks(&blob)?;
         Ok(Stream { blob, blocks })
     }
 
     /// The last block (in stream order) that writes loader byte address `a`.
     fn owner(&self, a: u32) -> Option<&Block> {
-        self.blocks.iter().rev().find(|b| b.covers(a))
+        self.blocks.iter().rev().find(|b| covers(b, a))
     }
 
     pub fn present(&self, a: u32) -> bool {
