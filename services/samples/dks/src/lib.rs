@@ -4,14 +4,11 @@
 // a host build (the assembly test of the runtime) has std; the file is `no_std` on the ColdFire
 #![cfg_attr(target_arch = "m68k", no_std)]
 
-use dkrt_svc_samples::samples::Samples;
-
 #[rustfmt::skip]
 mod gen_exports;
 pub mod exports;
 
-/// The owner, told which file it is in.
-pub type Owner = Samples<exports::File>;
+pub use exports::Owner;
 
 dkrt_svc_rt::service!(
     Owner,

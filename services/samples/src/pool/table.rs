@@ -6,9 +6,9 @@
 //!
 //! The owner (`Samples`) keeps the state machine of the tracks (`dkrt_sdk::sample_tracks`: phases, references, the load) and the heavy work. It meets the table in short sections only:
 //! - Requests: a call writes the entry's status and path here (`QUEUED` for add and set, `UNUSED` for clear: the result of the call and what the next `status` shows) and leaves a
-//!   request. At the start of its tick (and before a loss of the backing) the owner takes each request out ([`Tracks::intake`](crate::tracks::Tracks)) and applies it to the
+//!   request. At the start of its tick (and before a loss of the backing) the owner takes each request out ([`Tracks::intake`](crate::pool::tracks::Tracks)) and applies it to the
 //!   state machine as `select` or `unbind`, so the machine changes at the same place as before, in the UI task.
-//! - Publication: after a tick, a loss or a release the owner copies the status of each entry and the info of each READY entry here ([`Tracks::mirror`](crate::tracks::Tracks)),
+//! - Publication: after a tick, a loss or a release the owner copies the status of each entry and the info of each READY entry here ([`Tracks::mirror`](crate::pool::tracks::Tracks)),
 //!   except for an entry with a request waiting: the newer request wins, so a status the owner computed for an older one is never written over it.
 //!
 //! Sections are bounded: the longest is the scan of `add` (16 entries, one compare of the 32-bit key each, and one byte compare of at most `PATH` bytes where keys are equal, plus

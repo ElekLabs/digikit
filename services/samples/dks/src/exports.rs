@@ -1,17 +1,17 @@
 //! The C entry points of the samples service file: the nine imports a module calls (`dk_sample_pool_*`, the handle first) and the two slots the sample-pool
 //! adapter calls. The handle a module holds is its client number, as a pointer (never null: a client is 1 or more); each call resolves it inside the service.
-use crate::Owner;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, OK};
 use dkrt_svc_rt::ImportCore;
-use dkrt_svc_samples::answer::Answer;
-use dkrt_svc_samples::entry::Entry;
 use dkrt_svc_samples::events::PoolEvent;
-use dkrt_svc_samples::job_link::{JobFile, JobLink};
+use dkrt_svc_samples::peak_windows::job_link::{JobFile, JobLink};
+use dkrt_svc_samples::peak_windows::window_ask::WindowAsk;
 use dkrt_svc_samples::peak_windows::{PeakJob, PeakJobs};
-use dkrt_svc_samples::table::{self, POOL_TABLE};
-use dkrt_svc_samples::window_ask::WindowAsk;
+use dkrt_svc_samples::pool::answer::Answer;
+use dkrt_svc_samples::pool::entry::Entry;
+use dkrt_svc_samples::pool::table::{self, POOL_TABLE};
+use dkrt_svc_samples::samples::Samples;
 
 const CORE: ImportCore = ImportCore;
 
@@ -28,6 +28,9 @@ pub unsafe extern "C" fn peak_done(ctx: *mut u8, status: i32) {
 
 /// This file, as the owner knows it at its start.
 pub struct File;
+
+/// The owner, told which file it is in.
+pub type Owner = Samples<File>;
 
 impl JobFile for File {
     fn job_link() -> JobLink {

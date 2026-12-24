@@ -1,7 +1,7 @@
 //! What the owner does with a `PoolEvent` (`Reentry`).
 use super::Samples;
 use crate::events::PoolEvent;
-use crate::job_link::JobFile;
+use crate::peak_windows::job_link::JobFile;
 use crate::pool_size::{CLIENTS, ENTRIES};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Reentry;

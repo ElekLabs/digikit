@@ -13,8 +13,10 @@ use crate::pool::store_pool::{Cut, BINS};
 use crate::pool::window_source::WindowSource;
 use core::cell::UnsafeCell;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::handoff::Handoff;
 use dkrt_abi::store_reader::Run;
+use dkrt_sdk::api::JobDoneFn;
 use dkrt_sdk::sample_tracks::{Handle, PATH};
 use dkrt_sdk::{E_BUSY, E_CONTRACT};
 
@@ -76,39 +78,39 @@ pub(super) const WINDOW_REQUEST0: WindowRequest = WindowRequest {
 // ---- the job's cell, outside the owner ----------------------------------------------------------------------------------------------
 
 /// No job: the UI task owns the cell.
-pub(super) const IDLE: u32 = 0;
+const IDLE: u32 = 0;
 /// Posted: the worker task owns the cell, its step has not run yet.
-pub(super) const POSTED: u32 = 1;
+const POSTED: u32 = 1;
 /// The worker task is in its steps.
-pub(super) const RUNNING: u32 = 2;
+const RUNNING: u32 = 2;
 /// The job ended (the runtime called `end` in the UI task): the UI task owns the cell again.
-pub(super) const DONE: u32 = 3;
+const DONE: u32 = 3;
 
 /// What the worker reads and writes (and the end's status), apart from the phase.
-pub(super) struct JobData {
-    pub(super) key: Key,
-    pub(super) handle: Handle,
-    pub(super) path: [u8; PATH + 1],
+struct JobData {
+    key: Key,
+    handle: Handle,
+    path: [u8; PATH + 1],
     /// The content hash of the entry's file.
-    pub(super) stamp: u32,
+    stamp: u32,
     /// What reads the frames (`None` only in a cell that never ran a job).
-    pub(super) source: Option<WindowSource>,
+    source: Option<WindowSource>,
     /// `columns` pairs of int16 min, max; written by the worker.
-    pub(super) result: [i16; 2 * COLUMNS_MAX],
+    result: [i16; 2 * COLUMNS_MAX],
     /// The sectors of the file's reads; the worker's.
-    pub(super) run: Run,
+    run: Run,
     /// Next frame to read; written by the worker.
-    pub(super) cursor: u32,
+    cursor: u32,
     /// What the job ended with (`end`).
-    pub(super) status: i32,
+    status: i32,
     /// The steps in a row that found the store busy; the worker's.
-    pub(super) busy: u32,
+    busy: u32,
 }
 
 /// The data of the job and the phase word that hands it between the UI task and the worker task. All-zero bytes are the idle cell (`.bss`).
 pub struct PeakJob {
-    pub(super) phase: Handoff,
-    pub(super) data: UnsafeCell<JobData>,
+    phase: Handoff,
+    data: UnsafeCell<JobData>,
 }
 
 // The phase word hands the data from one task to the other (see the module doc).
@@ -131,6 +133,72 @@ impl PeakJob {
                 busy: 0,
             }),
         }
+    }
+
+    /// Fill the job with `req`, hand it to the worker task and post it; `done` is its end routine. The job id, or the error of `job_post` (no job is in flight then).
+    pub(super) fn start<C: CoreApi>(
+        &self,
+        core: &C,
+        done: JobDoneFn,
+        req: &WindowRequest,
+        source: WindowSource,
+    ) -> i32 {
+        debug_assert!(
+            matches!(self.phase.phase(), IDLE | DONE),
+            "a job runs in this cell"
+        );
+        // SAFETY: in `Idle` and `Done` the cell is the UI task's; the phase store below is a release, so the worker sees these writes
+        unsafe {
+            let d = self.data.get();
+            (*d).key = req.key;
+            (*d).handle = req.handle;
+            (*d).path = req.path;
+            (*d).stamp = req.stamp;
+            (*d).source = Some(source);
+            addr_of_mut!((*d).result)
+                .cast::<i16>()
+                .write_bytes(0, 2 * req.key.columns as usize);
+            (*d).cursor = req.key.first;
+            (*d).busy = 0;
+        }
+        // the worker may run the step as soon as the runtime has the job: the phase goes first
+        self.phase.publish(POSTED);
+        // SAFETY: the core's job call; the cell is a static of the file that outlives the job
+        let id =
+            unsafe { core.job_post(0, Some(step), Some(done), self as *const PeakJob as *mut u8) };
+        if id <= 0 {
+            self.phase.publish(IDLE);
+        }
+        id
+    }
+
+    /// What the job ended with; `None` while none has ended.
+    pub(super) fn status(&self) -> Option<i32> {
+        // the phase first: only in `DONE` is the cell the UI task's
+        if self.phase.phase() != DONE {
+            return None;
+        }
+        // SAFETY: the job ended (`DONE`): the cell is the UI task's
+        Some(unsafe { read_volatile(addr_of!((*self.data.get()).status)) })
+    }
+
+    /// The next frame the job would read.
+    ///
+    /// # Safety
+    /// No job is in flight (`status` answers).
+    pub(super) unsafe fn cursor(&self) -> u32 {
+        read_volatile(addr_of!((*self.data.get()).cursor))
+    }
+
+    /// The first `columns` pairs of the result.
+    ///
+    /// # Safety
+    /// No job is in flight (`status` answers), and no job starts while the pairs are read.
+    pub(super) unsafe fn pairs(&self, columns: u32) -> &[[i16; 2]] {
+        core::slice::from_raw_parts(
+            addr_of!((*self.data.get()).result).cast::<[i16; 2]>(),
+            columns as usize,
+        )
     }
 
     /// The job ended (the runtime calls the job-end entry in the UI task): the status is kept and the UI task owns the cell again. The file's entry then posts
@@ -170,7 +238,7 @@ impl Default for PeakJobs {
 pub(crate) const BUSY_STEPS_MAX: u32 = 1000;
 
 /// Worker task. Calls the window source for one chunk and returns its value (1: more). It touches only the cell, and only while the phase is Posted or Running.
-pub(super) unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
+unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
     let job = &*(ctx as *const PeakJob);
     match job.phase.phase() {
         POSTED => job.phase.publish(RUNNING),
@@ -204,3 +272,6 @@ pub(super) unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
     *busy = 0;
     status
 }
+
+#[cfg(test)]
+mod tests;

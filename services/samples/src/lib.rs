@@ -30,5 +30,3 @@ pub mod pool;
 mod pool_size;
 pub mod samples;
 mod writes;
-pub use peak_windows::{job_link, window_ask};
-pub use pool::{answer, entry, table};

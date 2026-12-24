@@ -75,7 +75,7 @@ self.peaks.window(core, target, &ask, answer)
 
 ## 4. Not in this step
 
-The pool limits in the ledger (3c), background loading (#1347), and any change of what a module calls. The nine `dk_sample_pool_*` calls keep names, arguments and answers.
+The pool limits in the ledger (3c), background loading (#1347), and any change of what a module calls. `Backing::peaks` (`pool/backing.rs`) still takes eight arguments: they are the parts of the pool it reads, which belong to the inside of `Backing` and wait for `Entries` of #1347. The nine `dk_sample_pool_*` calls keep names, arguments and answers.
 
 ## 5. Tests
 

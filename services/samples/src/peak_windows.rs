@@ -22,11 +22,11 @@ use crate::pool::store_pool::{Counted, BINS};
 use crate::pool::window_source::WindowSource;
 use crate::pool::window_target::Target;
 use core::mem::MaybeUninit;
-use core::ptr::{addr_of, addr_of_mut, read_volatile};
+use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::{CoreApi, JOB_E_CANCELLED};
 use dkrt_sdk::{logk, E_BUSY};
 use job_link::JobLink;
-use peak_job::{step, Key, WindowRequest, DONE, IDLE, KEY0, POSTED, WINDOW_REQUEST0};
+use peak_job::{Key, WindowRequest, KEY0, WINDOW_REQUEST0};
 pub use peak_job::{PeakJob, PeakJobs};
 use window_ask::WindowAsk;
 
@@ -69,7 +69,7 @@ pub(crate) struct PeakWindows {
 
 // ---- state machine ----------------------------------------------------------------------------------------------------------------
 
-/// Zero the result, set the cursor and post the job for `req`. 0, or the error of `job_post` (the state is Idle then).
+/// Start the job for `req`. 0, or the error of `job_post` (the state is Idle then).
 fn start<C: CoreApi>(
     core: &C,
     link: JobLink,
@@ -77,45 +77,15 @@ fn start<C: CoreApi>(
     req: &WindowRequest,
     source: WindowSource,
 ) -> i32 {
-    let cell = &link.cells().job;
-    debug_assert!(
-        matches!(cell.phase.phase(), IDLE | DONE),
-        "a job runs in this cell"
-    );
     w.cur = req.key;
     w.cancelled = false;
     w.abandon = false;
-    // SAFETY: in `Idle` and `Done` the cell is the UI task's; the phase store below is a release, so the worker sees these writes
-    unsafe {
-        let d = cell.data.get();
-        (*d).key = req.key;
-        (*d).handle = req.handle;
-        (*d).path = req.path;
-        (*d).stamp = req.stamp;
-        (*d).source = Some(source);
-        addr_of_mut!((*d).result)
-            .cast::<i16>()
-            .write_bytes(0, 2 * req.key.columns as usize);
-        (*d).cursor = req.key.first;
-        (*d).busy = 0;
-    }
-    // the worker may run the step as soon as the runtime has the job: the phase goes first
-    cell.phase.publish(POSTED);
-    // SAFETY: the core's job call; the cell is a static of the file that outlives the job
-    let id = unsafe {
-        core.job_post(
-            0,
-            Some(step),
-            Some(link.done()),
-            cell as *const PeakJob as *mut u8,
-        )
-    };
+    let id = link.cells().job.start(core, link.done(), req, source);
     if id > 0 {
         w.state = State::Pending;
         w.job = id as u32;
         0
     } else {
-        cell.phase.publish(IDLE);
         w.state = State::Idle;
         id
     }
@@ -161,10 +131,8 @@ unsafe fn lookup<C: CoreApi>(
     if let (true, Some(out)) = (w.cur == key, out) {
         if state == State::Ready {
             // in `Done` (or `Idle`) the cell is the UI task's
-            out.take(
-                addr_of!((*link.cells().job.data.get()).result) as *const u8,
-                key.columns as usize * 4,
-            );
+            let pairs = link.cells().job.pairs(key.columns);
+            out.take(pairs.as_ptr().cast(), key.columns as usize * 4);
             return key.columns as i32;
         }
         if let State::Failed(e) = state {
@@ -225,21 +193,18 @@ impl PeakWindows {
     ) {
         let link = self.link;
         let cell = &link.cells().job;
-        // the phase first: only in `DONE` is the cell the UI task's
-        if cell.phase.phase() != DONE {
+        let Some(status) = cell.status() else {
             return;
-        }
-        // SAFETY: the job ended (`DONE`): the cell is the UI task's
-        let status = unsafe { read_volatile(addr_of!((*cell.data.get()).status)) };
+        };
         let w = &mut self.win;
         if w.state != State::Pending {
             return;
         }
         let key = w.cur;
         if status != 0 && status != JOB_E_CANCELLED {
-            // SAFETY: the log call of the core; `DONE`: the cell is the UI task's
+            // SAFETY: the job ended; the log call of the core
             unsafe {
-                let cursor = read_volatile(addr_of!((*cell.data.get()).cursor));
+                let cursor = cell.cursor();
                 core.log(
                     logk::PEAK_JOB,
                     logk::F_ERROR,
@@ -257,13 +222,8 @@ impl PeakWindows {
         let live = !w.abandon && alive(key.client as usize, key.index, key.token);
         // an overview has no state of its own: it goes to the client's overview (also when a newer request waits) or the next call asks again
         if !key.is_window() && status == 0 && live {
-            // SAFETY: `DONE`: the cell is the UI task's; the pairs are the first `columns` of the result
-            let pairs = unsafe {
-                core::slice::from_raw_parts(
-                    addr_of!((*cell.data.get()).result).cast::<[i16; 2]>(),
-                    key.columns as usize,
-                )
-            };
+            // SAFETY: the job ended, and the next one starts after the pairs are delivered
+            let pairs = unsafe { cell.pairs(key.columns) };
             deliver(Counted {
                 client: key.client as usize,
                 index: key.index,

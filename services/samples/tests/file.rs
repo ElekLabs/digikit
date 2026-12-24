@@ -5,7 +5,7 @@ use dkrt_abi::provider::DspPart;
 use dkrt_abi::service::Claim;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, E_SEL_PATH};
 use dkrt_svc_rt::ImportCore;
-use dkrt_svc_samples::table::POOL_TABLE;
+use dkrt_svc_samples::pool::table::POOL_TABLE;
 
 // the service file's source, as the ColdFire build has it: its exports reach the owner as `crate::DK_SVC_OWNER`
 #[path = "../dks/src/lib.rs"]
@@ -135,7 +135,7 @@ fn the_pool_calls_answer_at_once_while_the_owner_is_inside_a_call() {
     let _space = map.install();
     dk_svc_start().expect("start");
     // a host build has no sample-pool adapter: say there is one, then publish the client
-    dkrt_svc_samples::table::PoolTable::reset(&POOL_TABLE, &ImportCore, true);
+    dkrt_svc_samples::pool::table::PoolTable::reset(&POOL_TABLE, &ImportCore, true);
     claim_a_table(true);
     let h = 1 as *mut u8;
     let refused = DK_SVC_OWNER.refused();

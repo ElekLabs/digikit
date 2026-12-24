@@ -8,6 +8,7 @@ use crate::pool::store_pool::tests::{add_file, native, rig, Rig, HOST};
 use crate::pool::table::{pool_clear, pool_status, PoolTable};
 use crate::pool::window_source::WindowSource;
 use crate::pool::window_target::Target;
+use crate::pool::WindowStepFn;
 use dkrt_sdk::sample_tracks::{Handle, PATH};
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
@@ -47,7 +48,14 @@ fn an_image_without_a_dsp_needs_the_peer_and_reader_tables() {
 }
 
 /// Ask the window of `client` over a made-up entry, so that its job is the one in flight.
-fn ask_window(s: &mut Sut, core: &FakeCore, client: usize, out: &mut [i16; 8]) -> i32 {
+fn ask_window(
+    s: &mut Sut,
+    core: &FakeCore,
+    client: usize,
+    step: WindowStepFn,
+    frames: u32,
+    out: &mut [i16; 8],
+) -> i32 {
     let target = Target {
         client,
         handle: Handle {
@@ -61,9 +69,9 @@ fn ask_window(s: &mut Sut, core: &FakeCore, client: usize, out: &mut [i16; 8]) -
         },
         path: [0; PATH + 1],
         stamp: 0,
-        source: WindowSource::Adapter(one_column),
+        source: WindowSource::Adapter(step),
     };
-    let ask = WindowAsk::new(Entry::new(client as u32 + 1, 0, 1), 0, 1000, 4);
+    let ask = WindowAsk::new(Entry::new(client as u32 + 1, 0, 1), 0, frames, 4);
     // SAFETY: the buffer is a local of the caller
     let answer = unsafe { Answer::new(out.as_mut_ptr().cast(), 16) };
     s.peaks.window(core, Ok(target), &ask, answer)
@@ -84,7 +92,7 @@ unsafe extern "C" fn one_column(
 /// Release module record 4 of `s` while the window of `client` is in flight: was that job stopped?
 fn release_stops_the_window_of(client: usize, s: &mut Sut, core: &FakeCore) -> bool {
     let mut out = [0i16; 8];
-    assert_eq!(ask_window(s, core, client, &mut out), 0);
+    assert_eq!(ask_window(s, core, client, one_column, 1000, &mut out), 0);
     DspPart::<FakeCore>::release(s, core, 4);
     // SAFETY: the job's cells are the owner's own
     unsafe {
@@ -97,7 +105,7 @@ fn release_stops_the_window_of(client: usize, s: &mut Sut, core: &FakeCore) -> b
         s.peaks.finish(core, None, |_, _, _| true, |_| {});
     }
     // a stopped job leaves no columns: the same question starts another
-    ask_window(s, core, client, &mut out) == 0
+    ask_window(s, core, client, one_column, 1000, &mut out) == 0
 }
 
 #[test]
@@ -132,6 +140,49 @@ fn a_release_stops_the_window_of_every_client_slot_of_the_module() {
     assert!(
         release_stops_the_window_of(1, &mut s, &core),
         "the window of the second slot is stopped"
+    );
+}
+
+unsafe extern "C" fn never_ends(
+    _: *const Handle,
+    _: *const u8,
+    _: u32,
+    _: u32,
+    _: u32,
+    _: *mut i16,
+    _: *mut u32,
+) -> i32 {
+    1
+}
+
+/// As above for the card backing: the job runs and a newer question waits when the module's table is released.
+#[test]
+fn a_release_while_the_job_runs_stops_it_and_starts_no_other() {
+    let core = FakeCore::new();
+    let t = table();
+    let mut s = Box::new(samples(t));
+    s.pool = Pool::new(Some(crate::pool::PoolFns {
+        window_step: never_ends,
+        ..crate::pool::refusing()
+    }));
+    assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
+    let mut out = [0i16; 8];
+    assert_eq!(ask_window(&mut s, &core, 0, never_ends, 1000, &mut out), 0);
+    // SAFETY: the job's cells are the owner's own
+    unsafe { core.job_pump() };
+    assert_eq!(ask_window(&mut s, &core, 0, never_ends, 500, &mut out), 0);
+    assert_eq!(core.jobs_queued(), 1, "the first job runs");
+    DspPart::<FakeCore>::release(&mut *s, &core, 4);
+    // SAFETY: as above
+    unsafe { core.job_pump() };
+    for event in ENDED.with(|e| e.borrow_mut().drain(..).collect::<Vec<_>>()) {
+        assert_eq!(event, PoolEvent::PeakDone);
+        s.peak_done(&core);
+    }
+    assert_eq!(
+        core.jobs_queued(),
+        0,
+        "stopped, and no job for the newer question"
     );
 }
 
@@ -319,14 +370,16 @@ fn a_reloaded_entry_never_shows_the_columns_of_the_old_file() {
     // the entry is loaded again with another file (a new token) while the window is in flight
     let path = b"b.nat\0";
     assert_eq!(
-        unsafe { crate::table::pool_set(f.s.table, &f.core, f.handle, 0, path.as_ptr()) },
+        unsafe { crate::pool::table::pool_set(f.s.table, &f.core, f.handle, 0, path.as_ptr()) },
         0
     );
     f.tick(400);
     let new = {
         let mut out = [0u8; 16];
         assert_eq!(
-            unsafe { crate::table::pool_info(f.s.table, &f.core, f.handle, 0, out.as_mut_ptr()) },
+            unsafe {
+                crate::pool::table::pool_info(f.s.table, &f.core, f.handle, 0, out.as_mut_ptr())
+            },
             0
         );
         u32::from_be_bytes([out[12], out[13], out[14], out[15]])
@@ -361,17 +414,22 @@ fn clearing_the_entry_drops_the_window_in_flight() {
     assert_eq!(f.core.jobs_queued(), 0);
 }
 
+/// The module leaves while its job runs and a newer question waits: the job is stopped at its next pass, and nothing starts after it.
 #[test]
 fn a_module_that_leaves_stops_its_window_and_the_slot_gives_none_to_the_next() {
     let mut f = store(&[("a.nat", 40000, 2)]);
     let token = f.tokens[0];
     assert_eq!(f.window(0, token, 0, 40000, 95).0, 0);
     f.pump();
+    assert_eq!(f.window(0, token, 0, 20000, 95).0, 0);
+    assert_eq!(f.core.jobs_queued(), 1, "the first job runs");
     Provider::detach(&mut *f.s, &f.core, dkrt_abi::provider::ConsumerId::new(5));
-    for _ in 0..20 {
-        f.pump();
-    }
-    assert_eq!(f.core.jobs_queued(), 0);
+    f.pump();
+    assert_eq!(
+        f.core.jobs_queued(),
+        0,
+        "stopped, and no job for the newer question"
+    );
     let (rc, _) = f.window(0, token, 0, 40000, 95);
     assert!(rc < 0, "the module's pool is closed: {rc}");
 }
@@ -489,7 +547,9 @@ fn a_load_makes_progress_while_a_window_is_counted() {
     let token = f.tokens[0];
     add_file("b.nat", 30000, 2);
     assert_eq!(
-        unsafe { crate::table::pool_add(f.s.table, &f.core, f.handle, c"b.nat".as_ptr().cast()) },
+        unsafe {
+            crate::pool::table::pool_add(f.s.table, &f.core, f.handle, c"b.nat".as_ptr().cast())
+        },
         1
     );
     let mut answered = None;

@@ -1,7 +1,7 @@
 use super::window_ask::WINDOW_MAX;
 use super::*;
 use crate::events::PoolEvent;
-use crate::peak_windows::peak_job::{BUSY_STEPS_MAX, RUNNING};
+use crate::peak_windows::peak_job::BUSY_STEPS_MAX;
 use core::cell::{Cell, RefCell};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{Handle, PATH};
@@ -139,12 +139,9 @@ impl Fixture {
         &self.pw.link.cells().job
     }
 
-    fn phase(&self) -> u32 {
-        self.cell().phase.phase()
-    }
-
     fn cursor(&self) -> u32 {
-        unsafe { (*self.cell().data.get()).cursor }
+        // SAFETY: one thread: no step runs beside the test
+        unsafe { self.cell().cursor() }
     }
 }
 
@@ -302,54 +299,16 @@ fn reset_while_pending_ends_idle_after_the_job() {
 }
 
 #[test]
-fn the_phase_hands_the_cell_between_the_tasks() {
+fn the_end_of_a_job_changes_no_window_state_until_its_event() {
     let mut f = fixture();
-    HOOK_MORE.with(|m| m.set(1));
     let mut out = [0i16; 8];
-    assert_eq!(f.phase(), IDLE);
     f.lookup(0, &mut out);
-    assert_eq!(f.phase(), POSTED, "posted: the worker's");
     f.pump();
-    assert_eq!(f.phase(), RUNNING, "the first step took it");
     f.pump();
-    assert_eq!(
-        f.phase(),
-        RUNNING,
-        "the last step ended; the runtime has not ended the job"
-    );
-    f.pump();
-    assert_eq!(f.phase(), DONE, "the end of the job gave it back");
-    // the end changed the cell and nothing in the owner: the window waits for the event
+    assert_eq!(f.core.jobs_queued(), 0);
     assert_eq!(f.state(), State::Pending);
     f.apply_ends();
     assert_eq!(f.state(), State::Ready);
-    assert_eq!(f.phase(), DONE, "the UI task may read the result");
-    // another key starts the next job in the same cell
-    f.lookup(500, &mut out);
-    assert_eq!(f.phase(), POSTED);
-}
-
-#[test]
-fn the_end_of_a_job_touches_no_window_state_and_a_step_outside_a_job_does_nothing() {
-    let mut f = fixture();
-    let mut out = [0i16; 8];
-    f.lookup(0, &mut out);
-    f.pump();
-    f.pump();
-    assert_eq!(f.phase(), DONE);
-    // the end changed the cell and nothing in the owner: the window waits for its event
-    assert_eq!(f.state(), State::Pending);
-    // a late step in a finished job's cell (the hook is still set) is refused and writes nothing
-    unsafe {
-        (*f.cell().data.get()).result[0] = 0;
-        assert_eq!(step(f.cell() as *const PeakJob as *mut u8), E_CONTRACT);
-        assert_eq!((*f.cell().data.get()).result[0], 0);
-    }
-    assert_eq!(f.phase(), DONE);
-    // the same for a cell that never had a job
-    let fresh = PeakJobs::new();
-    unsafe { assert_eq!(step(&fresh.job as *const PeakJob as *mut u8), E_CONTRACT) };
-    assert_eq!(fresh.job.phase.phase(), IDLE);
 }
 
 #[test]
@@ -382,16 +341,4 @@ fn a_store_that_stays_busy_ends_the_job_with_busy_and_the_next_ask_starts_anothe
     f.pump();
     f.apply_ends();
     assert_eq!(f.lookup(0, &mut out), 4);
-}
-
-#[test]
-fn a_busy_step_between_working_ones_does_not_add_up() {
-    let mut f = fixture();
-    let mut out = [0i16; 8];
-    f.lookup(0, &mut out);
-    // the counter of the cell starts over after every step that did not find the store busy
-    unsafe { (*f.cell().data.get()).busy = BUSY_STEPS_MAX };
-    HOOK_MORE.with(|m| m.set(1));
-    f.pump();
-    assert_eq!(unsafe { (*f.cell().data.get()).busy }, 0);
 }

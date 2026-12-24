@@ -1,17 +1,17 @@
 //! Host tests of the `samples` service over `FakeCore`: the life of a module's track table (admit, claim, load, release) and the ticks of the service, driven through the
 //! part traits of the owner, as the part tables call them. The service has no record kind, so its parts are the DSP-section ones and the tick. Each test makes its own owner.
-//! The state machine of the tracks and the table writes have unit tests in `src/tracks`, `src/writes` and the peak windows in `src/peakwin`.
+//! The state machine of the tracks and the table writes have unit tests in `src/pool/tracks`, `src/writes` and the peak windows in `src/peak_windows`.
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::provider::{DspPart, Provider, Reentry, Ticker};
 use dkrt_abi::service::{tick_phase, Claim};
 use dkrt_sdk::*;
 use dkrt_svc_rt::{Events, Owner, Post};
 use dkrt_svc_samples::events::PoolEvent;
-use dkrt_svc_samples::job_link::{JobFile, JobLink};
+use dkrt_svc_samples::peak_windows::job_link::{JobFile, JobLink};
 use dkrt_svc_samples::peak_windows::PeakJobs;
+use dkrt_svc_samples::pool::table::{PoolCell, PoolTable};
 use dkrt_svc_samples::pool::{self, Pool};
 use dkrt_svc_samples::samples::Samples;
-use dkrt_svc_samples::table::{PoolCell, PoolTable};
 use dkrt_test_support::FakeCore;
 
 /// The file of the test: jobs of its own, whose end does nothing (no window is asked for here).

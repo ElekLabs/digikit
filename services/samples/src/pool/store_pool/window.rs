@@ -36,7 +36,7 @@ pub(crate) struct Cut {
 
 /// Fold the next piece of the cut of the entry (`entry_frames` long) into `out` (one `[min, max]` for each column, zeroed by the caller before the first step) from frame `*cursor`
 /// on, and advance the cursor. `Ok(true)`: more to do; `Ok(false)`: the cut is complete. A store that is busy with a load or a read of the UI task is not a failure: the step ends
-/// at once with `Err(E_BUSY)`; the job's owner (`peakwin`) tries again, a bounded number of times in a row. A failed step leaves `out` part counted: the job ends with the error and nothing of `out` is used.
+/// at once with `Err(E_BUSY)`; the job's owner (`peak_windows`) tries again, a bounded number of times in a row. A failed step leaves `out` part counted: the job ends with the error and nothing of `out` is used.
 pub(crate) fn step(
     reader: &StoreReader,
     path: &CStr,
