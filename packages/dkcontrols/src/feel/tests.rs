@@ -132,7 +132,7 @@ fn steps_at(counts: i32, events: usize) -> std::vec::Vec<usize> {
     at
 }
 
-/// The measured sequences of finding 201 section 7.
+/// The measured sequences of finding 201 section 5c.
 #[test]
 fn from_rest_the_first_step_takes_14_counts_and_a_steady_turn_22_a_step() {
     assert_eq!(steps_at(1, 60), [14, 36, 58]);

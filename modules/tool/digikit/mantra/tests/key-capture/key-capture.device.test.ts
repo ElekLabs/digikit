@@ -152,7 +152,7 @@ cardRigs('key capture: a key held under a module page is released to the stock v
    * What only the firmware shows of the pattern page (finding 212): the page of 16 steps the trig keys show is one value of the project settings that the stock PAGE key changes in grid recording, and the knob page's row of steps follows it. The pattern is made 24
    * steps long (a length word of the live pattern, written the way sequencer-length.device.test.ts does), so a second page of 8 steps exists. With RECORD on and the knob page open, a tap on PAGE (the page returns 0 for it, so it reaches the firmware) moves the
    * firmware's page to 1 and the drawn row to the 8 steps of that page; a second tap wraps to page 0 and 16 boxes (on Syntakt, whose track has eight pages, it reaches page 2). The page is read from guest memory (the project singleton, its settings, the settings' value record, the word at +0x18), the row from the frame.
-   * Waits are on those two states and on the LED frame changing after RECORD. The row, the keys and the stopped and playing states are host tests (`page-host/`).
+   * Waits are on those two states and on the LED frame changing after RECORD. The row, the keys and the stopped and playing states are host tests (`page.integration.test.ts`).
    */
   test('PAGE under the knob page moves the pattern page of the trig keys and the drawn row follows it', async () => {
     const rt = await h.load('knob-page-steps', { modules: [MANTRA], selection: [moduleStorePath(h.device, MANTRA)] });

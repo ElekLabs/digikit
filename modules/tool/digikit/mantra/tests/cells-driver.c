@@ -1,5 +1,5 @@
 /* Host driver for the pure files of the device page of digikit/mantra: the cells of a track's setting over a generator table (mantra_cells.c: ranges, feels, faces and what a new value stores), the title
- * (page_title.c) and the row of steps (mantra_steps.c, its model). No settings, no behaviour of a knob (that is `dk_focus`, tested in dkcontrols and over the page in page-host/). The table is the module's own
+ * (page_title.c) and the row of steps (mantra_steps.c, its model). No settings, no behaviour of a knob (that is `dk_focus`, tested in dkcontrols and over the page in page-driver.c). The table is the module's own
  * (spiral, gravity) and a made-up generator with four parameters. Aborts on the first failed check. */
 #undef NDEBUG
 #include <assert.h>
