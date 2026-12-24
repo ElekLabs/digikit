@@ -18,6 +18,7 @@
 //! task never interleaves with a step of a track.
 use crate::files::{files_in_store, probe};
 use crate::pool::Pool;
+use crate::pool_size::{CLIENTS, ENTRIES};
 use crate::table::{PoolCell, Req, Snap};
 use crate::writes::Writes;
 use core::mem::MaybeUninit;
@@ -27,9 +28,6 @@ use dkrt_sdk::sample_tracks::{
     store_inspect, Core, Env, FileId, Handle, Info, Inspect, Load, Note, Strack, PATH, UNUSED,
 };
 use dkrt_sdk::{logk, E_CONTRACT, E_NOT_FOUND};
-
-pub(crate) const CLIENTS: usize = 2;
-pub(crate) const ENTRIES: usize = 16;
 
 /// The state machine of the tracks of all clients (`dkrt_sdk::sample_tracks`).
 pub(crate) type TrackCore = Core<CLIENTS, ENTRIES>;

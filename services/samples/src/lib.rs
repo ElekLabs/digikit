@@ -26,6 +26,7 @@ mod extrema;
 mod files;
 pub mod peakwin;
 pub mod pool;
+mod pool_size;
 pub mod samples;
 mod store_pool;
 pub mod table;

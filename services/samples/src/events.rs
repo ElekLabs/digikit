@@ -3,8 +3,8 @@
 //! The adapter's `dkpool_tick` (called first in `Tracks::tick`, which holds `&mut Samples`) fires `pool_done` and `pool_lost`. They reach the owner through the file's cell
 //! as events (`Owner::post`): inside the tick they are queued and run after it returns, with the owner free again; outside a call they run at once.
 use crate::peakwin::PeakJob;
+use crate::pool_size::{CLIENTS, ENTRIES};
 use crate::samples::Samples;
-use crate::tracks::{CLIENTS, ENTRIES};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Reentry;
 

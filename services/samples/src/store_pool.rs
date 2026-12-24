@@ -10,8 +10,8 @@ mod load;
 mod overview;
 mod window;
 
+use crate::pool_size::{ENTRIES, STORE_CLIENTS};
 use crate::table::{PoolCell, Req};
-use crate::tracks::ENTRIES;
 use core::ffi::CStr;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::store_reader::{Sector, StoreReader};
@@ -28,10 +28,6 @@ pub(crate) use window::{step as window_step, Cut};
 
 // A job is the one thing in flight and lives in the owner: there is no allocator to box the load.
 #[allow(clippy::large_enum_variant)]
-/// Client slots of a store backing: one for each voice type the host can install (the device files' `[adapter.peer_audio] voice_types`, most of all peer devices), since a module
-/// that has a pool has a voice installed under its owner.
-pub(crate) const STORE_CLIENTS: usize = dkrt_abi::profiles::PEER_VOICE_TYPES_MAX;
-
 enum Job {
     Load { c: usize, k: usize, load: Load },
     Clear { c: usize, k: usize },

@@ -14,19 +14,11 @@
 //! Sections are bounded: the longest is the scan of `add` (16 entries, one compare of the 32-bit key each, and one byte compare of at most `PATH` bytes where keys are equal, plus
 //! the copy of the path into the entry), `mirror` (32 entries, stores only) or `take_request` (up to 64 entries and one path copy). No I/O, no call out, no allocation.
 use crate::files::{root_of, rooted_path};
-use crate::store_pool::STORE_CLIENTS;
-use crate::tracks::{CLIENTS, ENTRIES};
+use crate::pool_size::{CLIENTS, ENTRIES, POOL_CLIENTS};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
 use dkrt_sdk::sample_tracks::{path_key, pool_pick, unrooted, Info, Pick, PATH, READY, UNUSED};
 use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_POOL, E_SEL_PATH};
-
-/// Client slots of the table: the standard backing's `CLIENTS` or, on a platform host that keeps the PCM, one for each voice type the host can install (`STORE_CLIENTS`).
-pub(crate) const POOL_CLIENTS: usize = if STORE_CLIENTS > CLIENTS {
-    STORE_CLIENTS
-} else {
-    CLIENTS
-};
 
 /// What the owner still has to do for an entry (the last request wins).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
