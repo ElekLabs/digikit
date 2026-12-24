@@ -194,19 +194,14 @@ for (const device of DEVICES)
       expect(await stored(START), 'the base word stays under a p-lock turn').toBe(FINE_START);
     });
 
-    test('lfo: an LFO on START moves the word the voice reads and leaves the stored word', async (ctx) => {
+    test('lfo: an LFO on START moves the word the voice reads and leaves the stored word', async () => {
       await prepare();
       const { session } = rt();
       await poke(START, FINE_START);
       // LFO 1 of track 1: free running, no fade, depth +-0x2000, a fast rate and START's index as the destination, all by MIDI CC (channel 1), as the rig of the lfo service sets them
       for (const [cc, value] of [[108, 0], [104, 64], [109, 80], [102, 112], [103, 5], [105, START]] as const) await sendCc(rt(), 1, cc, value);
-      const accepted = await pollEmulated(session, () => stored(LFO_DEST), (w) => w === START << 8, { emulatedMs: 1000, intervalMs: 20, message: 'the DEST controller takes the index of START' }).then(
-        () => true,
-        () => false,
-      );
-      // The Digitakt II's DEST controller clamps the index of START (and of END, PLAY and SMP) to 25 (measured: CC 105 of 26 to 31 leaves 25): there the stock firmware has no LFO on START to
-      // show, and the audio side's mirror that the tick reads is internal SRAM, which the daemon's poke does not reach (SDRAM only). The case asks what the firmware does, so it stops there.
-      if (!accepted) return ctx.skip(`the ${device} firmware takes no LFO destination on START (the DEST controller clamps it)`);
+      // the stock DEST controller takes the index of START (a machine knob is a stock LFO destination on every device: finding 237)
+      await pollEmulated(session, () => stored(LFO_DEST), (w) => w === START << 8, { emulatedMs: 1000, intervalMs: 20, message: 'the DEST controller takes the index of START' });
       // the smoother glides the word to its base and the LFO swings it: read the frame until its swing is wide (the full swing at this depth is about 0x4000)
       const reads: number[] = [];
       try {

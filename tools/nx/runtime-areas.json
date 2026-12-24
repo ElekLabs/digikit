@@ -246,6 +246,7 @@
       ],
       "tests": [
         "core/runtime-transfer-tests:*",
+        "workbench-core-transfer-tests:*",
         "core/runtime-file-write-tests:*",
         "core/usb-bulk:*",
         "core/usb-bulk-audio:*",

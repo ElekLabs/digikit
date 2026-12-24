@@ -7,7 +7,7 @@
 // RESTART, LOG), with the numbers generated from sdk/sdk.toml (`gen_proto.ts`). The desktop app uses it (no wasm, no Python).
 import { be32, concat, hexOf, u32 } from './bytes.ts';
 import { DkError, deviceError, statusName } from './dk-error.ts';
-import { parseBootReport, type DkBootReport } from './boot-report.ts';
+import { bootLoading, parseBootReport, type DkBootReport } from './boot-report.ts';
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
 import { decodePoolPage, poolOf, type PoolEntry } from './pools.ts';
@@ -671,6 +671,23 @@ export interface LogConfig {
   debug: boolean;
 }
 
+/** A LOG reply: the oldest and newest sequence number of the ring, a count, then 32 bytes per event. */
+export function parseLogPage(b: Uint8Array): [oldest: number, newest: number, events: DkLogEvent[]] {
+  const n = b[8]!;
+  const events: DkLogEvent[] = [];
+  for (let i = 0; i < n; i++) {
+    const at = 9 + 32 * i;
+    events.push({
+      seq: u32(b, at),
+      time: u32(b, at + 4),
+      kind: u16(b, at + 8),
+      flags: u16(b, at + 10),
+      args: [0, 1, 2, 3, 4].map((k) => u32(b, at + 12 + 4 * k)),
+    });
+  }
+  return [u32(b, 0), u32(b, 4), events];
+}
+
 function parseLogConfig(b: Uint8Array): LogConfig {
   if (b.length < 10) throw new DkError({ error: 'logcfg: malformed reply', kind: 'protocol' });
   return { level: b[0]!, modules: Array.from(b.subarray(1, 9)), debug: b[9] !== 0 };
@@ -825,6 +842,8 @@ export interface DkSessionOptions {
    * fires after that much emulated time and a wall-time guard `ms` for a dead link. Unset (real hardware), `rpc` waits `timeoutMs` of wall time.
    */
   emulatedProbe?: EmulatedProbe;
+  /** The probes of the first stock request after a restart (default 30 tries of 1 s each): the stock service must answer one of them. */
+  rpcReady?: { tries: number; probeMs: number };
   /** Time source of `waitForBoot` and `waitForRestart` (default `wallClock`). A harness and `wb --emu` give `emulatedClock(status)`; a paused daemon gives a stepping clock. */
   clock?: Clock;
   /**
@@ -854,9 +873,9 @@ export interface BootWaitOptions {
    * where the firmware may never reach its UI loop. `waitForRestart` always waits for 'ready'.
    */
   until?: 'boot' | 'ready';
-  /** Require fresh boot events. An INFO reply after a missed probe is insufficient. */
+  /** Judge the new boot from the INFO boot report alone, never from the debug log. An INFO reply after a missed probe is insufficient. */
   requireBootEvidence?: boolean;
-  /** The INFO boot report read before the restart: the baseline `requireBootEvidence` compares with when the device has no debug log. */
+  /** The INFO boot report read before the restart: the baseline `requireBootEvidence` compares with. */
   bootBefore?: DkBootReport;
 }
 
@@ -995,6 +1014,7 @@ export class DkSession {
   private chunk: number;
   private depth: number;
   private emulatedProbe: EmulatedProbe | undefined;
+  private rpcReady: { tries: number; probeMs: number };
   private sessionClock: Clock;
   private fileHashOk = false;
   /** The `caps` word of the last INFO (undefined before the first one): MODULES decodes by it without asking again. */
@@ -1003,6 +1023,8 @@ export class DkSession {
   private turn: Promise<unknown> = Promise.resolve();
   /** False from `restart()` until a stock MidiRpc request has been answered in the new boot (`waitRpcService`). */
   private rpcProven = true;
+  /** How many RESTARTs of this session the runtime accepted (the log check expects a new boot when a command adds one). */
+  restartsAsked = 0;
   /** Aborted by `cancelPending`: the requests made before it (waiting for a reply or for their turn) fail with kind `cancelled`. */
   private ctl = new AbortController();
   constructor(transport: DkTransport, options: DkSessionOptions = {}) {
@@ -1012,6 +1034,7 @@ export class DkSession {
     this.chunk = options.chunk ?? MAX_CHUNK;
     this.depth = Math.max(1, Math.floor(options.depth ?? transport.dataDepth ?? 1));
     this.emulatedProbe = options.emulatedProbe;
+    this.rpcReady = options.rpcReady ?? { tries: RPC_READY_TRIES, probeMs: RPC_READY_PROBE_MS };
     this.sessionClock = options.clock ?? wallClock;
     this.onLink = options.onLink;
   }
@@ -1564,6 +1587,7 @@ export class DkSession {
   /** RESTART: the reply comes first, then the device resets. See `waitForBoot`. */
   async restart(): Promise<void> {
     await this.ok(GCMD.RESTART, 'restart');
+    this.restartsAsked += 1;
     this.rpcProven = false;
   }
   /**
@@ -1652,20 +1676,7 @@ export class DkSession {
   }
   /** LOG (the debug module `digikit/debug`): events from `from` on (the log of this boot), `[oldest, newest, events]`. */
   async logPage(from: number, quick: Quick = false): Promise<[number, number, DkLogEvent[]]> {
-    const b = await this.ok(SERVICE_CMD.LOG, 'log', be32(from), quick);
-    const n = b[8]!;
-    const events: DkLogEvent[] = [];
-    for (let i = 0; i < n; i++) {
-      const at = 9 + 32 * i;
-      events.push({
-        seq: u32(b, at),
-        time: u32(b, at + 4),
-        kind: u16(b, at + 8),
-        flags: u16(b, at + 10),
-        args: [0, 1, 2, 3, 4].map((k) => u32(b, at + 12 + 4 * k)),
-      });
-    }
-    return [u32(b, 0), u32(b, 4), events];
+    return parseLogPage(await this.ok(SERVICE_CMD.LOG, 'log', be32(from), quick));
   }
   /**
    * PEEK (the debug module `digikit/debug`): `length` bytes of RAM from `addr`, inside the ranges of the device file (`[digikit] peek`); longer
@@ -2069,8 +2080,27 @@ export class DkSession {
   rpc(type: number, payload: Uint8Array = new Uint8Array(), timeoutMs: number = this.timeoutMs): Promise<Uint8Array> {
     if (this.rawPortHeld) return Promise.reject(cancelledError());
     const next = this.turn.then(async () => {
-      if (!this.rpcProven) await this.waitRpcService();
+      if (!this.rpcProven) {
+        // a request that is not a readiness check goes out after the tries, as it would have: only `stockRpcReady` fails on a silent firmware
+        await this.waitRpcService().catch((e) => {
+          if (!(e instanceof DkError) || e.kind !== 'timeout') throw e;
+          this.rpcProven = true;
+        });
+      }
       return this.rpcOnce(type, payload, timeoutMs);
+    });
+    this.turn = next.catch(() => {});
+    return next;
+  }
+
+  /**
+   * Resolves once the stock MidiRpc service answers in this boot (at once when it already did), else fails with "the firmware did not answer after the
+   * restart". For a caller whose next step needs stock requests (the Samples tab after a restart).
+   */
+  stockRpcReady(): Promise<void> {
+    if (this.rawPortHeld) return Promise.reject(cancelledError());
+    const next = this.turn.then(async () => {
+      if (!this.rpcProven) await this.waitRpcService();
     });
     this.turn = next.catch(() => {});
     return next;
@@ -2079,19 +2109,20 @@ export class DkSession {
   /**
    * After `restart()` the digikit runtime answers while the firmware still shows its intro, and the stock MidiRpc service drops every request until the
    * intro ends (measured on the emulator: a first +Drive request after an install got no reply, the next one did). Before the first stock request of a
-   * boot, ask the read-only Screenshot until it answers, so a write is never the request that is lost. Gives up after `RPC_READY_TRIES` tries: the
-   * real request then goes out as it would have.
+   * boot, ask the read-only Screenshot until it answers, so a write is never the request that is lost. After `rpcReady.tries` unanswered tries it fails
+   * with "the firmware did not answer after the restart" and the session stays unproven: `rpc` then sends its request anyway, `stockRpcReady` reports it.
    */
   private async waitRpcService(): Promise<void> {
-    for (let i = 0; i < RPC_READY_TRIES; i++) {
+    for (let i = 0; i < this.rpcReady.tries; i++) {
       try {
-        await this.rpcOnce(RPC_SCREENSHOT, new Uint8Array(), RPC_READY_PROBE_MS);
-        break;
+        await this.rpcOnce(RPC_SCREENSHOT, new Uint8Array(), this.rpcReady.probeMs);
+        this.rpcProven = true;
+        return;
       } catch (e) {
         if (!(e instanceof DkError) || e.kind !== 'timeout') throw e;
       }
     }
-    this.rpcProven = true;
+    throw new DkError({ error: 'the firmware did not answer after the restart', kind: 'timeout' });
   }
 
   private async rpcOnce(type: number, payload: Uint8Array, timeoutMs: number): Promise<Uint8Array> {
@@ -2190,12 +2221,12 @@ export class DkSession {
   }
 
   /**
-   * After `restart()`: wait until the device has booted again and its UI loop runs. With the debug module loaded a reboot is seen in the log: the old
+   * After `restart()`: wait until the device has booted again and its UI loop runs. With `opts.requireBootEvidence` (a restart or a flash: the runtime core alone decides, the debug module is developer-only and its log is never read) the INFO boot report must change and no module of the selection may still be loading, see below. Otherwise, with the debug module loaded a reboot is seen in the log: the old
    * boot's log holds the RESTART request (an UPLOAD event whose first argument is the command), the new boot's log starts with BOOT_START and never saw
    * it; then FW_READY (first UI-loop pass, the stock MidiRpc service answers). A runtime older than FW_READY logs only UI_FIRST: FW_READY_GRACE_MS of
    * clock time after UI_FIRST without FW_READY ends the wait. `opts.until: 'boot'` ends the wait at BOOT_START instead (a test of a crash, a fault or the boot itself). Without the
    * log (INFO has no LOG capability) the device is taken as booted when it answers again after a failed read (the port is silent while it resets); with
-   * `opts.requireBootEvidence` it must show a new boot in the INFO boot report instead (a changed counter, or the stable flag gone; an answer after a silent first probe
+   * `opts.requireBootEvidence`, on every device, it must show a new boot in the INFO boot report instead (a changed counter, or the stable flag gone; an answer after a silent first probe
    * counts when the report is not stable yet). Every request goes through `probe` (2 s emulated on the emulator, 1 s on hardware), so a request lost while the device resets costs one probe, not
    * `timeoutMs` of the session. Time is the session clock (`timeoutMs` in its ms; default `wallClock`).
    * `opts.signal` cancels the wait; `opts.stillBooting()` extends the deadline.
@@ -2258,7 +2289,7 @@ export class DkSession {
       if (elapsed >= timeoutMs) break;
       try {
         const info = await this.probe((q) => this.info(q), quick);
-        if (hasCap(info, 'LOG')) {
+        if (!opts.requireBootEvidence && hasCap(info, 'LOG')) {
           if (cursor === null) {
             cursor = new LogCursor(
               { logPage: (from, q) => this.logPage(from, q) },
@@ -2290,14 +2321,17 @@ export class DkSession {
             last = 'the new boot has not reached its UI loop';
           } else last = 'the old boot still runs';
         } else if (opts.requireBootEvidence) {
-          // Without the debug module the boot report of INFO is the evidence (counter, stable flag, boot level and selection sequence, see `bootChanged`).
+          // The boot report of INFO is the evidence (counter, stable flag, boot level and selection sequence, see `bootChanged`), with or without the debug module: the log is never read.
           const now = info.boot;
-          if (now === undefined) last = 'INFO answered without a boot log or a boot report';
+          if (now === undefined) last = 'INFO answered without a boot report';
           else if (before === undefined && !silent) {
             before = now;
             last = 'the old boot still runs';
-          } else if (before === undefined ? !now.stable : bootChanged(before, now)) return;
-          else last = 'the boot report did not change';
+          } else if (before === undefined ? !now.stable : bootChanged(before, now)) {
+            // the new boot is seen; its modules are in place once none of them still loads (a module with DSP code answers LOADING first)
+            if (!bootLoading(now)) return;
+            last = 'the modules of the new boot are still loading';
+          } else last = 'the boot report did not change';
         } else if (silent) return;
         else last = 'the old boot still runs';
       } catch (e) {
@@ -2334,23 +2368,3 @@ function bootChanged(before: DkBootReport, now: DkBootReport): boolean {
 export const HEADER_BYTES = 0xa0;
 /** The most bytes one READ returns. */
 export { READ_MAX };
-
-/**
- * Has the device booted since its RESTART was answered? True: this log has no RESTART request (a new boot, with BOOT_START); false: the
- * old boot still runs or nothing booted. Throws `DkError` kind "refused" when the runtime refused the restart.
- */
-export function restarted(events: DkLogEvent[]): boolean {
-  let asked = false;
-  for (const e of events) {
-    if (e.kind === LOG_KIND.UPLOAD && e.args[0] === GCMD.RESTART) {
-      if ((e.flags & 1) !== 0 && e.args[1] !== 0)
-        throw new DkError({
-          error: `the runtime refused the restart (status ${e.args[1]! | 0}; a card transfer is in flight, try again)`,
-          kind: 'refused',
-        });
-      asked = true;
-    }
-  }
-  if (asked) return false;
-  return events.some((e) => e.kind === LOG_KIND.BOOT_START);
-}
