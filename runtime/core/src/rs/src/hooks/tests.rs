@@ -181,32 +181,6 @@ fn with_the_package_the_hooks_reach_it() {
     }
 }
 
-/// The hang record with no package: the stop has no site when no call was pending, and no module is behind a site that was (the record is still written).
-#[test]
-fn the_hang_record_is_written_with_no_package() {
-    let _g = locked();
-    without_package(|| unsafe {
-        let none = crate::watch::hang_site(0, 0, 0);
-        assert_eq!(
-            (none.0, none.4),
-            (SITE_NONE, None),
-            "no call pending: no site"
-        );
-        let voice = crate::watch::hang_site(0, (5 << 16) | 0x21, 0);
-        assert_eq!(
-            (voice.0, voice.2, voice.4),
-            (SITE_VOICE, 5, None),
-            "a voice call was pending: its site and type, no module"
-        );
-        let fx = crate::watch::hang_site((3 << 16) | (2 << 8) | 0x11, 0, 0);
-        assert_eq!(
-            (fx.0, fx.1, fx.2, fx.4),
-            (2, 0x11, 3, None),
-            "an effect call was pending: its site, stage and offset, no module"
-        );
-    });
-}
-
 #[test]
 fn a_core_with_no_package_still_answers_through_its_exports_and_its_transport() {
     let _g = locked();

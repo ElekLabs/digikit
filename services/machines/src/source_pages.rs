@@ -57,12 +57,6 @@ impl<'a> SourcePages<'a> {
             .map(|p| p.encoder_code(knob))
             .filter(|&code| code >= 0)
     }
-
-    /// The code of knob `knob` on page `page` for one more selected track of type `ty` in a multi-track edit: that page's code, or [`SourcePages::SKIP`] for a track whose type
-    /// has no such page, so the edit skips the track and never writes another page's parameter.
-    pub fn multi_code(&self, ty: i32, page: u32, knob: u32) -> i32 {
-        self.code(ty, page, knob).unwrap_or(Self::SKIP)
-    }
 }
 
 #[cfg(test)]

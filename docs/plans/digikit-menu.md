@@ -174,7 +174,7 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | Owner | This session; a second agent verifies against image bytes before any [V]. |
 | Design | Findings 233 and 234 (#1406, merged) record that no stock page scrolls without a selection on DT2 1.17 or DN2 1.12. What is left is the DN2 capture of the preset browser text rows (bearing) and the second-agent check. |
 | Checks | Findings only; no code. |
-| Status | Partly done in #1406 (merged). |
+| Status | Done in branch `lane/stock-checks`: DN2 preset browser checked (bytes and capture) and 233, 234 and 210 read by a second agent. Open in the findings: the preset browser's window with more than 8 items, a file row in the sample browser. |
 
 **Step 15. SDK doc comments in STE.**
 

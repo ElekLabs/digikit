@@ -10,11 +10,13 @@ use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
 use dkrt_svc_machines::info::{w, DKRT_MF_TAB};
+use dkrt_svc_machines::machine_tracks;
 use dkrt_svc_machines::native_page::{
     draw_page, overlay_page, target, turn_page, Bitmap, CCanvas, Canvas, Clipped, Content, Draw,
     Event, InputEvent, NativePage, State, Stock, Surface, View, FLAG_PLAYHEAD, FONT_LARGE,
     INPUT_EVENT_BYTES, STATE_BYTES,
 };
+use dkrt_svc_machines::track_machine::TrackMachine;
 use dkrt_svc_rt::{ImportCore, Outside};
 
 /// Offsets in the machine page's view (the same on both devices): the selected page, the browser's sounds, the track reference and the sounds of the kit.
@@ -211,22 +213,30 @@ pub(crate) unsafe fn is_source_page(view: *const u8) -> bool {
     key == 0 || word(word(view, 0) as *const u8, VT_KEY) as usize == key
 }
 
-/// The machine type of the selected sound of the view, as the image's `mf_native_type` gave it. A device whose type reader is hooked (the image gives the copy of the stock
-/// reader, `READER_REAL`) takes the sound of the browser or the track and reads its type with that copy; the other asks the firmware's track type function.
-pub(crate) unsafe fn machine_type(view: *const u8) -> i32 {
+/// The machine of the selected sound of the view, its type as the image's `mf_native_type` gave it. A device whose type reader is hooked (the image gives the copy of the stock
+/// reader, `READER_REAL`) takes the sound of the browser or the track and reads its type with that copy; the other asks the firmware's track type function. A sound of the
+/// browser has no track and its type is taken as it is; a track's sound is judged by its track (`TrackMachine::of`).
+pub(crate) unsafe fn track_machine(view: *const u8) -> TrackMachine {
+    let view_track = || crate::fw::view_track(word(view, VIEW_TRACK_REF) as usize);
     let reader = read_volatile((addr_of!(DKRT_MF_TAB) as *const u32).add(w::READER_REAL));
     if reader == 0 {
-        return fwcall::machine_type_slotmap(view);
+        let ty = fwcall::machine_type_slotmap(view);
+        return TrackMachine::of(&ImportCore, view_track(), ty);
     }
-    let index = fwcall::sound_index(view);
-    let sound = if index < 0x80 {
-        fwcall::library_sound(word(view, VIEW_LIBRARY) as *const u8, index)
-    } else {
-        let track = crate::fw::view_track(word(view, VIEW_TRACK_REF) as usize);
-        fwcall::track_sound(word(view, VIEW_SOUNDS) as *const u8, track)
-    };
     let read: unsafe extern "C" fn(*const u8) -> u32 = dkrt_abi::dev_fn!(reader);
-    read(sound) as i32
+    let index = fwcall::sound_index(view);
+    if index < 0x80 {
+        let sound = fwcall::library_sound(word(view, VIEW_LIBRARY) as *const u8, index);
+        return TrackMachine::Usable(read(sound) as i32);
+    }
+    let track = view_track();
+    let sound = fwcall::track_sound(word(view, VIEW_SOUNDS) as *const u8, track);
+    TrackMachine::of(&ImportCore, track, read(sound) as i32)
+}
+
+/// The type the view's pages go by (`track_machine`): -1 where the track is barred.
+pub(crate) unsafe fn machine_type(view: *const u8) -> i32 {
+    track_machine(view).ty()
 }
 
 /// The firmware view of the machine page, with the page's firmware handle: made only from the [`Outside`] token (`with_page`), so its reads never run inside the owner.
@@ -427,7 +437,8 @@ pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u3
     let track = v.track();
     crate::playhead::drawn(
         view as usize,
-        (page.flags() & FLAG_PLAYHEAD != 0 && track < 16).then_some(track),
+        (page.flags() & FLAG_PLAYHEAD != 0 && machine_tracks::holds(&ImportCore, track))
+            .then_some(track),
     );
     let vptr = word(canvas, 0);
     draw_page(
@@ -444,7 +455,8 @@ pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u3
 pub fn asked_track(view: *const u8) -> Option<u32> {
     let (v, page) = fw_page(view)?;
     let track = v.track();
-    (page?.flags() & FLAG_PLAYHEAD != 0 && track < 16).then_some(track)
+    (page?.flags() & FLAG_PLAYHEAD != 0 && machine_tracks::holds(&ImportCore, track))
+        .then_some(track)
 }
 
 /// Asks the firmware to draw `view` again.
