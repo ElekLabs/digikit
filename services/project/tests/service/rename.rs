@@ -248,3 +248,16 @@ fn a_save_as_over_an_occupied_slot_takes_the_live_name_not_the_slots_old_record(
     );
     assert!(!r.f().store.contains_key(&path(5, b"OTHER")));
 }
+
+/// The live project's name is a string: the bytes after its end are left over from a longer name (seen on the Syntakt).
+#[test]
+fn a_save_takes_the_live_name_up_to_its_end() {
+    let mut r = Rig::new();
+    r.rec(1, b"PRESETS", 9);
+    r.live(b"PRESETS\x000412F", 9);
+    r.load(1);
+    r.put(b"k", b"v");
+    r.hook_save(1);
+    r.settle();
+    assert_eq!(r.f().ops, [('w', path(1, b"PRESETS"))]);
+}

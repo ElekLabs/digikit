@@ -25,8 +25,12 @@ pub struct SaveFact {
 }
 
 impl SaveFact {
-    /// The save of the project `saved` (its slot and the live stamp of the exit) with the live name `name`, as the pass that takes the hook's record gets it.
-    pub fn taken<E: Env + ?Sized>(env: &E, saved: Pair, name: [u8; 16]) -> SaveFact {
+    /// The save of the project `saved` (its slot and the live stamp of the exit) with the live name `name`, as the pass that takes the hook's record gets it. The name is a string: the
+    /// bytes from its first NUL on are left over in the firmware's field and are dropped here.
+    pub fn taken<E: Env + ?Sized>(env: &E, saved: Pair, mut name: [u8; 16]) -> SaveFact {
+        if let Some(end) = name.iter().position(|&byte| byte == 0) {
+            name[end..].fill(0);
+        }
         let stamp = saved.stamp();
         SaveFact {
             slot: saved.slot_value(),
