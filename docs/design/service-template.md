@@ -1,6 +1,6 @@
 # The service template and its generator
 
-Status: proposed 2026-12-25, for Em (plan item S8). Built after `samples` is on main. First real user: the `midi` service.
+Status: agreed with Em 2026-12-25, not built (plan item S8). Built after `samples` is on main. First real user: the `midi` service.
 
 ## Today
 
