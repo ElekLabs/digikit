@@ -71,19 +71,19 @@ static void hint_long(const dk_canvas *c)
 }
 
 static const dk_story track_manager_stories[] = {
-    {"track-manager-first", manager_first, 0, "TRACK MANAGER: the first track, named",
+    {"track-manager-first", manager_first, 0, "TRACK MANAGER: the first track, with a name",
      DK_STORY_SCREEN},
     {"track-manager-unnamed", manager_unnamed, 0, "TRACK MANAGER: a track with no name",
      DK_STORY_SCREEN},
     {"track-manager-long", manager_long, 0, "TRACK MANAGER: a name of 15 characters",
      DK_STORY_SCREEN},
     {"track-manager-last", manager_last, 0, "TRACK MANAGER: the last track", DK_STORY_SCREEN},
-    {"track-manager-twelve", manager_twelve, 0, "TRACK MANAGER: a device with 12 tracks",
+    {"track-manager-twelve", manager_twelve, 0, "TRACK MANAGER on a device with 12 tracks",
      DK_STORY_SCREEN},
-    {"track-manager-hint-named", hint_named, 0, "the track name hint over a page", DK_STORY_SCREEN},
+    {"track-manager-hint-named", hint_named, 0, "the track name over a page", DK_STORY_SCREEN},
     {"track-manager-hint-unnamed", hint_unnamed, 0, "the hint of a track with no name",
      DK_STORY_SCREEN},
-    {"track-manager-hint-long", hint_long, 0, "the hint of a name of 15 characters",
+    {"track-manager-hint-long", hint_long, 0, "the hint with a name of 15 characters",
      DK_STORY_SCREEN},
 };
 
