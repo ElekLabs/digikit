@@ -4,6 +4,7 @@
    - OFF: the label under a one pixel outline of the same cell, the corners dark;
    - UNAVAILABLE: the round MIDI connector picture in place of the label: the track cannot be switched (stock: a MIDI track, which Control All and the compressor routing leave out);
    - EMPTY: the dotted outline (<dk/ui/widgets/dotted_frame.h>) of a place that holds nothing.
+   A cell with a `mark` has a short bar under its label, for a cell the caller tells apart (the track manager: a track with a name). The stock screens draw no bar. UNAVAILABLE and EMPTY cells draw none.
    Display only: the caller owns the state of every cell. A canvas without `glyph` draws no picture for an unavailable cell. */
 #ifndef DK_UI_WIDGETS_TRACK_CELL_H
 #define DK_UI_WIDGETS_TRACK_CELL_H
@@ -24,11 +25,14 @@ typedef enum dk_track_cell_state {
 typedef struct dk_track_cell {
     const char *label;         /**< the text of the cell; NULL for none */
     dk_track_cell_state state; /**< what the cell shows */
+    int32_t mark;              /**< nonzero: a bar under the label of an ON or OFF cell */
 } dk_track_cell;
 
 /** The measurements inside a cell. Plain data: copy the stock value, change a field, pass it. */
 typedef struct dk_track_cell_style {
     int32_t text_y; /**< the label's top row in the cell */
+    int32_t mark_y; /**< the row of the mark's bar */
+    int32_t mark_w; /**< the columns of the bar, centred in the cell */
 } dk_track_cell_style;
 
 /**
@@ -37,7 +41,7 @@ typedef struct dk_track_cell_style {
  */
 static inline dk_track_cell_style dk_track_cell_style_stock(void)
 {
-    dk_track_cell_style s = {DK_TRACK_CELL_TEXT_Y};
+    dk_track_cell_style s = {DK_TRACK_CELL_TEXT_Y, DK_TRACK_CELL_MARK_Y, DK_TRACK_CELL_MARK_W};
     return s;
 }
 
@@ -97,6 +101,11 @@ static inline void dk_track_cell_draw(const dk_canvas *c, const dk_track_cell *c
         c->fill_rect(c, 1, h - 1, w - 2, h - 1, 1);
         c->fill_rect(c, 0, 1, 0, h - 2, 1);
         c->fill_rect(c, w - 1, 1, w - 1, h - 2, 1);
+    }
+    /* inverted, so the bar is dark on a lit cell and lit on an outlined one */
+    if (cell->mark && style->mark_w > 0 && c->invert_rect) {
+        left = (w - style->mark_w) / 2;
+        c->invert_rect(c, left, style->mark_y, left + style->mark_w - 1, style->mark_y);
     }
 }
 

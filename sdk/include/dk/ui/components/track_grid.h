@@ -1,7 +1,7 @@
 /* <dk/ui/components/track_grid.h>: the track toggle grid screen (finding 211 [D]): the stock CONTROL ALL CONFIG ("SELECT AFFECTED TRACKS:") and COMPRESSOR ROUTING ("SELECT TRACKS:", and a second page
    of L, R and FX cells under the label "IN" and "SEND") draw it, and a screen that lets the TRIG keys switch something per track uses it. It fills the box it is given, the screen: the title
    bar, a subtitle line, the grid of 2 rows of 8 cells (<dk/ui/widgets/track_cell.h>, in the boxes of `dk_layout_grid`), an optional label over a span of cells of the first row (with a bracket
-   when asked), the page dots at the right edge when its `paging` has 2 pages or more, and the footer hint "TRG 1-16" (<dk/ui/widgets/trig_hint.h>). It has no state and takes no input: the caller owns
+   when asked), the page dots at the right edge when its `paging` has 2 pages or more, and the footer hint "TRG 1-16" (to `trigs`) (<dk/ui/widgets/trig_hint.h>). It has no state and takes no input: the caller owns
    which cells are on and passes the cells on every draw (the behaviour of the TRIG keys is `TrackToggle` of the dkcontrols crate). A cell past the caller's cells is empty; a cell with no
    label shows its number in the grid (1 for the first). Numbers, positions and sizes come from <dk/ui/metrics/track_grid.h>. */
 #ifndef DK_UI_COMPONENTS_TRACK_GRID_H
@@ -33,6 +33,8 @@ typedef struct dk_track_grid {
     uint32_t span_count;        /**< the spans given */
     const dk_paging *
         paging; /**< the page shown and the pages, for the page dots: the toggle's own (`dk_focus_toggle_paging`); NULL is one page, no dots */
+    uint32_t
+        trigs; /**< the last TRIG key the footer names (<dk/ui/widgets/trig_hint.h>); 0 is 16 */
 } dk_track_grid;
 
 /** The measurements of the screen. Plain data: copy the stock value, change a field, pass it. */
@@ -116,7 +118,7 @@ static inline const char *dk_track_cell_number(uint32_t k, char out[4])
 static inline void dk_track_grid_draw(const dk_canvas *c, const dk_track_grid *grid,
                                       const dk_track_grid_style *style)
 {
-    static const dk_track_cell empty = {0, DK_TRACK_CELL_EMPTY};
+    static const dk_track_cell empty = {0, DK_TRACK_CELL_EMPTY, 0};
     dk_track_grid_style stock;
     dk_sub_canvas area, strip, dots;
     uint32_t cols;
@@ -160,7 +162,7 @@ static inline void dk_track_grid_draw(const dk_canvas *c, const dk_track_grid *g
     dots = dk_canvas_sub(c, style->dots_x, style->dots_y, style->dots_w, style->dots_h);
     dk_page_dots_draw(&dots.canvas, grid->paging ? grid->paging->page : 0,
                       grid->paging ? grid->paging->pages : 1, NULL);
-    dk_trig_hint_draw(c, NULL);
+    dk_trig_hint_draw(c, grid->trigs, NULL);
 }
 
 #endif

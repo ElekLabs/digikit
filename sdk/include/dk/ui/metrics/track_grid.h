@@ -1,7 +1,7 @@
 /* <dk/ui/metrics/track_grid.h>: the stock track toggle grid screen (finding 211 [D], measured on DT2 1.17 CONTROL ALL CONFIG and COMPRESSOR ROUTING from the paint code and from emulator frames; the
    rows below count from the top of the 128 x 64 screen, the firmware's y_up rows are 63 - y). 16 cells in 2 rows of 8, each 13 x 13 pixels at a pitch of 15 across and 16 down, the first at
    column 5, row 21; the cell's number (or a short label) centred, 4 rows below the cell's top. Under the title bar a subtitle line; above the first row a span label with an optional
-   bracket; at the bottom the hint "TRG 1-16" and a 4 x 2 pad of 2 x 2 pixel squares. The page dots sit at the right edge. */
+   bracket; at the bottom the hint "TRG 1-16" (the capitals on the last screen row, as the stock) and a 4 x 2 pad of 2 x 2 pixel squares. The page dots sit at the right edge. */
 #ifndef DK_UI_METRICS_TRACK_GRID_H
 #define DK_UI_METRICS_TRACK_GRID_H
 
@@ -17,6 +17,9 @@ enum {
     DK_TRACK_GRID_Y = 21,       /* and its top row */
     DK_TRACK_CELL_TEXT_Y =
         3, /* the label's top row in a cell (capitals on rows 4..8 of the cell) */
+    DK_TRACK_CELL_MARK_Y =
+        10, /* the row of a cell's mark, one row under the capitals and one over the outline */
+    DK_TRACK_CELL_MARK_W = 5, /* the columns of the mark */
     DK_TRACK_GRID_SUBTITLE_Y =
         10, /* the subtitle's top row, centred on the screen (capitals on rows 11..15) */
     DK_TRACK_GRID_SPAN_Y = 13,    /* the span label's top row (capitals on rows 14..18) */
