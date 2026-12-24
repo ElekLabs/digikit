@@ -22,6 +22,7 @@ mod tests;
 mod tick;
 pub(crate) use kit_values::*;
 pub use knob_glyphs::glyph_entry;
+pub(crate) use module_values::register;
 pub use module_values::{Notice, Notices};
 #[cfg(target_arch = "m68k")]
 pub use project_link::Real;
@@ -61,10 +62,9 @@ pub struct Knobs {
     values: RowValues,
     /// The key and the short name of the effect each row last got (what a notice names; the key is the identity the values are kept under).
     names: [(u32, [u8; 12]); MAX_FX],
-    /// The reserve the project service was last told, whether the part is registered, and whether a refusal of the registration was logged.
+    /// The reserve the project service was last told, and whether the part is registered (in `init`).
     told_reserve: u32,
     registered: bool,
-    refusal_logged: bool,
     /// What the user was told and is not told again until the state changes: bit `k` the values of the effect in row `k` were not kept, bit 7 the part cannot be read.
     told: u8,
     /// An effect arrived while the kits could not be reached (no project yet): the next pass that can reach them installs the values of all placed effects, as an `installed` event does.

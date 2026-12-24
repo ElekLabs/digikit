@@ -32,7 +32,14 @@ impl<C: CoreApi> Provider<C> for Fx {
         if r != dkrt_sdk::OK {
             return Err(r);
         }
+        // the project service takes the registration of the part from `init` only; a refusal refuses the start, so no effect is placed whose values nothing keeps
+        let status = crate::knobs::register(core, Fx::initial_link());
+        if status != OK {
+            return Err(status);
+        }
         Fx::make_in(slot, route_menu::attach(), tables);
+        // SAFETY: `make_in` wrote every field
+        unsafe { slot.assume_init_mut() }.knobs.note_registered();
         Ok(())
     }
 

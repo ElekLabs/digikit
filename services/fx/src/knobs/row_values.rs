@@ -69,12 +69,15 @@ impl RowValues {
 
     /// How many effects are placed.
     pub(crate) fn placed(&self) -> usize {
-        self.rows.iter().flatten().filter(|r| r.placed).count()
+        self.rows
+            .iter()
+            .filter(|r| r.is_some_and(|r| r.placed))
+            .count()
     }
 
     /// The key of the effect whose values row `row` holds (placed or parked).
     pub(crate) fn key(&self, row: usize) -> Option<u32> {
-        self.rows.get(row).copied().flatten().map(|r| r.id.key)
+        self.rows[row].map(|r| r.id.key)
     }
 
     /// A project image was installed (load, restart, power-on, clear, new project): every placed effect gets its saved values in all kits and the scratch kit, else its defaults. A row

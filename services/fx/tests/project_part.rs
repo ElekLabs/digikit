@@ -32,6 +32,8 @@ struct FakeProject {
     registers: Cell<u32>,
     reserve: Cell<u32>,
     refuse_register: Cell<Option<i32>>,
+    /// Module code that is `init` runs: the project service takes a registration only there (`ModuleCallback::capture`), as on the device (E_CONTEXT otherwise).
+    in_init: Cell<bool>,
 }
 
 impl FakeProject {
@@ -43,6 +45,7 @@ impl FakeProject {
             registers: Cell::new(0),
             reserve: Cell::new(0),
             refuse_register: Cell::new(None),
+            in_init: Cell::new(false),
         }))
     }
     fn bytes_now(&self) -> Vec<u8> {
@@ -55,6 +58,9 @@ impl FakeProject {
 
 impl ProjectLink for FakeProject {
     fn register(&self, _tag: u32) -> i32 {
+        if !self.in_init.get() {
+            return dkrt_sdk::E_CONTEXT;
+        }
         match self.refuse_register.get() {
             Some(status) => status,
             None => {
@@ -145,6 +151,8 @@ const UNREADABLE: u32 = 3;
 const REFUSED: u32 = 4;
 
 struct Run {
+    /// What the registration in `init` answered.
+    status: i32,
     f: &'static Fixture,
     l: Lifecycle<'static, Provided<FxRecipe>>,
     project: &'static FakeProject,
@@ -156,8 +164,18 @@ fn run(f: &'static Fixture) -> Run {
 
 fn run_with(f: &'static Fixture, project: &'static FakeProject) -> Run {
     let l = Lifecycle::<Provided<FxRecipe>>::new(f);
-    l.driver.with_instance(|fx| fx.use_project(project));
-    Run { f, l, project }
+    // the file's `init`: the part is registered here, and nowhere else
+    project.in_init.set(true);
+    let status = l
+        .driver
+        .with_instance(|fx| fx.use_project(&l.core, project));
+    project.in_init.set(false);
+    Run {
+        f,
+        l,
+        project,
+        status,
+    }
 }
 
 impl Run {
@@ -300,18 +318,16 @@ fn a_part_of_another_version_is_ignored_and_kept() {
     r.l.unload(0);
 }
 
-/// The project service refuses the registration: it is logged once and asked again at each pass until it takes it (busy is not logged).
+/// The project service refuses the registration in `init`: the start is refused with its status (the file is not started, so nothing is kept in any project), and the log names it.
 #[test]
-fn a_refused_registration_is_logged_once_and_asked_again() {
+fn a_refused_registration_fails_the_start_and_is_logged() {
     let _g = locked();
-    let r = run(fixture_with_project());
-    r.project.refuse_register.set(Some(E_NOT_FOUND));
-    pass(&r.l);
-    pass(&r.l);
+    let project = FakeProject::new();
+    project.refuse_register.set(Some(E_NOT_FOUND));
+    let r = run_with(fixture_with_project(), project);
+    assert_eq!(r.status, E_NOT_FOUND);
     assert_eq!(logged(&r.l.core, REFUSED), 1);
-    r.project.refuse_register.set(None);
-    pass(&r.l);
-    assert_eq!(r.project.registers.get(), 1);
+    assert_eq!(r.project.registers.get(), 0);
 }
 
 /// At a boot the effect arrives before the firmware has made the project: the kits cannot be reached. The values come at the first pass that can reach them, with no event of the project service.

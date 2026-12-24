@@ -28,12 +28,12 @@ pub trait ProjectLink {
     fn kit_anchors(&self) -> KitAnchors;
 }
 
-/// No project service: every call answers "not found". The owner of a host build starts with it.
+/// No project service (a host build): the registration is taken and every other call answers "not found". The owner of a host build starts with it.
 pub struct Absent;
 
 impl ProjectLink for Absent {
     fn register(&self, _: u32) -> i32 {
-        dkrt_sdk::E_NOT_FOUND
+        0
     }
     fn reserve(&self, _: u32, _: u32) -> i32 {
         dkrt_sdk::E_NOT_FOUND

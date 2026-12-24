@@ -49,10 +49,7 @@ impl Fx {
             (*at).sends.bind(tables.sends);
             (*at).knobs.bind(tables.knobs);
             addr_of_mut!((*at).ui).write(ui);
-            #[cfg(target_arch = "m68k")]
-            addr_of_mut!((*at).project).write(&crate::knobs::Real);
-            #[cfg(not(target_arch = "m68k"))]
-            addr_of_mut!((*at).project).write(&Absent);
+            addr_of_mut!((*at).project).write(Fx::initial_link());
         }
     }
 
@@ -80,9 +77,24 @@ impl Fx {
         &self.effects
     }
 
-    /// Use `project` for the values of the effects (a host test gives a fake of the project service and the kit layout).
-    pub fn use_project(&mut self, project: &'static dyn ProjectLink) {
+    /// The project service of this build: the card's on the ColdFire, none on a host.
+    pub(crate) fn initial_link() -> &'static dyn ProjectLink {
+        #[cfg(target_arch = "m68k")]
+        {
+            &crate::knobs::Real
+        }
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            &Absent
+        }
+    }
+
+    /// Use `project` for the values of the effects and register the part with it: the file's `init` does this once (the project service takes a registration only from `init`). A host
+    /// test gives a fake of the project service and the kit layout. The status of a refusal is the project service's.
+    pub fn use_project<C: CoreApi>(&mut self, core: &C, project: &'static dyn ProjectLink) -> i32 {
         self.project = project;
+        // SAFETY: logging only
+        self.knobs.register_part(core, project)
     }
 
     /// Show what the user is to be told about the values of the effects.
@@ -91,6 +103,7 @@ impl Fx {
             let line = match notice {
                 Notice::NotKept(name) => crate::route_menu::not_kept_line(&name),
                 Notice::Ignored => crate::route_menu::part_ignored_line(),
+                Notice::None => continue,
             };
             crate::route_menu::toast(self.ui, &line);
         }

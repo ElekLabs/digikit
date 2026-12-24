@@ -16,7 +16,7 @@ use crate::image::*;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::rd32;
-use dkrt_sdk::{logk, E_BUSY};
+use dkrt_sdk::logk;
 
 /// The bytes of the image the part keeps free for each placed effect: its entry with every kit turned (`1 + 4 + 1 + 1 + 16 + 128 * (1 + 1 + 16)` less the version byte).
 pub(crate) const ENTRY_RESERVE: u32 = 2326;
@@ -40,34 +40,51 @@ const IGNORED_TOLD: u8 = 1 << 7;
 /// What the user is to be told: the values of an effect were not kept (its name), or the part of the project is not readable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notice {
+    None,
     NotKept([u8; NAME_MAX]),
     Ignored,
 }
 
 /// The notices of one verb: at most one for each effect row, and the unreadable part.
 pub struct Notices {
-    items: [Option<Notice>; MAX_FX + 2],
+    items: [Notice; MAX_FX + 2],
     n: usize,
 }
 
 impl Notices {
     pub(crate) fn none() -> Notices {
         Notices {
-            items: [None; MAX_FX + 2],
+            items: [Notice::None; MAX_FX + 2],
             n: 0,
         }
     }
 
     fn push(&mut self, notice: Notice) {
         if self.n < self.items.len() {
-            self.items[self.n] = Some(notice);
+            self.items[self.n] = notice;
             self.n += 1;
         }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = Notice> + '_ {
-        self.items[..self.n].iter().flatten().copied()
+        self.items[..self.n].iter().copied()
     }
+}
+
+/// Register the part with the project service and log a refusal. A call from the file's `init` before the owner exists (`Fx::start_in` refuses the start on a refusal).
+pub(crate) fn register<C: CoreApi>(core: &C, link: &dyn ProjectLink) -> i32 {
+    let status = link.register(TAG);
+    if status != 0 {
+        // SAFETY: logging
+        unsafe {
+            core.log(
+                logk::FX_PART,
+                logk::F_ERROR,
+                [reason::REFUSED, status as u32, 0, 0, 0],
+            )
+        };
+    }
+    status
 }
 
 impl Knobs {
@@ -171,8 +188,10 @@ impl Knobs {
             let dropped = self.values.arrive(&mut win, &mut kits, k, identity);
             // nothing can be kept when no project is current: the values are the defaults of the next project
             if present {
-                for lost in dropped.into_iter().flatten() {
-                    self.not_kept(core, lost, &mut notices);
+                for lost in dropped {
+                    if let Some(lost) = lost {
+                        self.not_kept(core, lost, &mut notices);
+                    }
                 }
             }
         } else {
@@ -185,7 +204,7 @@ impl Knobs {
         notices
     }
 
-    /// The pass of the project: register the part and its reserve, then, when the kits can be reached, work off what the project service and the stock loader told since the last pass, in
+    /// The pass of the project: the reserve, then, when the kits can be reached, work off what the project service and the stock loader told since the last pass, in
     /// this order: an image was installed (every placed effect gets its values in all kits, and the set of loaded kits is dropped: the install covers them), else the kits the loader ran on
     /// get their saved values, then the part is brought up to date when a save happened. What cannot be worked off yet (no project in the firmware) stays noted. The notices say what could
     /// not be kept.
@@ -198,7 +217,7 @@ impl Knobs {
         if inf.is_null() {
             return notices;
         }
-        self.register(core, link);
+        self.reserve(link);
         let Some(mut kits) = KitArrays::of(core, inf, link) else {
             return notices;
         };
@@ -259,32 +278,25 @@ impl Knobs {
         }
     }
 
-    /// Register the part once, then tell the project service the reserve the placed effects need (one full entry each) whenever the number changes. Registering makes an install due, so
-    /// a change of the reserve alone never does. A refusal other than busy is logged once and asked again at the next pass.
-    unsafe fn register<C: CoreApi>(&mut self, core: &C, link: &dyn ProjectLink) {
-        if !self.registered {
-            match link.register(TAG) {
-                0 => {
-                    self.registered = true;
-                    self.refusal_logged = false;
-                }
-                E_BUSY => return,
-                status => {
-                    if !self.refusal_logged {
-                        self.refusal_logged = true;
-                        core.log(
-                            logk::FX_PART,
-                            logk::F_ERROR,
-                            [reason::REFUSED, status as u32, 0, 0, 0],
-                        );
-                    }
-                    return;
-                }
-            }
-        }
+    /// Register the part with the project service: once, in the file's `init` (the service takes it from nowhere else). Registering makes an install due, so the reserve changes in the
+    /// pass never do. A refusal is logged and returned: the start is refused.
+    pub(crate) fn register_part<C: CoreApi>(&mut self, core: &C, link: &dyn ProjectLink) -> i32 {
+        let status = register(core, link);
+        self.registered = status == 0;
+        self.told_reserve = 0;
+        status
+    }
+
+    /// The part was registered before the owner existed (`register`).
+    pub(crate) fn note_registered(&mut self) {
+        self.registered = true;
+    }
+
+    /// Tell the project service the reserve the placed effects need (one full entry each) whenever the number changes. It makes nothing due.
+    fn reserve(&mut self, link: &dyn ProjectLink) {
         let want =
             self.values.placed() as u32 * ENTRY_RESERVE + u32::from(self.values.placed() > 0);
-        if want != self.told_reserve && link.reserve(TAG, want) == 0 {
+        if self.registered && want != self.told_reserve && link.reserve(TAG, want) == 0 {
             self.told_reserve = want;
         }
     }
