@@ -1,8 +1,8 @@
 # DIGIKIT menu on the device: build plan
 
-Status: 2026-12-24. Merged: steps 1 to 4 (#1286, #1294, #1334, #1365), step 5 part 1 (#1398: the RIGHT panel, INFO as label/value rows, `ScrollView`, the component catalogue, the A/B tool), the text-page fix (#1400, step 7), step 8 (PR B, #1421), and their prerequisites: the parameter page and `dk_focus` from the system package (#1374), grouped list headers (#1371), the contract coverage gaps (#1372), the browser stock comparison fixes (#1392), the host-proven device selection (#1395) and the `dk_focus` chord push (#1396). Merged since: #1405 (STE doc comments for the ui headers) and #1406 (stock scroll and sample browser findings 233 and 234). Merged since: #1469 (step 10, shared UI code in the system package). Open: one PR with the chooser screen and the sample texts and rules (steps 8b and 9) and, stacked on it, one PR that finishes the menu (step 5 part 2 and step 6, with ABOUT, the DIGIKIT root, HEALTH and MEMORY as views). Step 12 is dropped. Section 4 lists each remaining step with its owner, files, design, checks, seam tests, order and status. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign" and sections 16 and 17; Em's answers are recorded in section 2.
+Status: 2026-12-24. Merged: steps 1 to 4 (#1286, #1294, #1334, #1365), step 5 part 1 (#1398: the RIGHT panel, INFO as label/value rows, `ScrollView`, the component catalogue, the A/B tool), the text-page fix (#1400, step 7), step 8 (PR B, #1421), and their prerequisites: the parameter page and `dk_focus` from the system package (#1374), grouped list headers (#1371), the contract coverage gaps (#1372), the browser stock comparison fixes (#1392), the host-proven device selection (#1395) and the `dk_focus` chord push (#1396). Merged since: #1405 (STE doc comments for the ui headers) and #1406 (stock scroll and sample browser findings 233 and 234). Merged since: #1469 (step 10, shared UI code in the system package). Merged since: #1491 (the chooser screen and the sample texts and rules, steps 8b and 9). In review: one PR that finishes the menu (step 5 part 2 and step 6, with ABOUT, the DIGIKIT root, HEALTH and MEMORY as views) and puts mantra on the shared parameter page (step 11). After it come two PRs: step 18, and one clean-up PR (step 13, the rest of step 15, the runtime 0.21.0 changes). Step 12 is dropped. Section 4 lists each remaining step with its owner, files, design, checks, seam tests, order and status. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign" and sections 16 and 17; Em's answers are recorded in section 2.
 
-Facts: the menu is `runtime/apps/digikit-menu/src/menu.c` (C on `dk_ui_menu`, stock firmware lists). It calls `dkrt_scan` / `dkrt_fit` and shows `NAME KIND SIZE`. Until step 1, kind is inferred from pool claims (`kind_text`). The approved screens are the `menu_proposed` stories (`sdk/stories/scenarios/menu_proposed.c`). The stock wrapper is retired only after an A/B (LOOK = pixels and geometry, BEHAVIOUR = key-script traces).
+Facts: the menu is `runtime/apps/digikit-menu` (C screens over our components; the rules are Rust in `dkrt-menu-list`). SETTINGS > DIGIKIT opens our own root view with ABOUT, HEALTH, MEMORY, MODULES and SHORTCUTS; MODULES is the browser view, and the stock list, the stock INFO page and the stock text pages are gone. It calls `dkrt_scan` / `dkrt_fit`. The approved screens are the `menu-*` stories (`sdk/stories/scenarios/`). Dialogs stay the stock ones.
 
 ## 1. Goal and out of scope
 
@@ -71,13 +71,13 @@ The list model is plain code with effects passed in, so host tests run it over a
 | 4 | LEFT panel, FILTER check list, filter bar, empty message; one draw function `browser_screen.c` | #1365 | unit `dkrt-menu-list`; host `browser_view.rs`; stories `menu-proposed-*` |
 | 5, part 1 | RIGHT panel (LOAD or UNLOAD, INFO), INFO rows (`info.rs`, `info_screen.c`), `ScrollView`, catalogue (section 17), A/B tool `tools/devtools/menu-ab.mjs` | #1398 | unit, host, key-script stories `info-page-scenario-*`; A/B on dt2 |
 | 7 | Text-page fix: `ui.text_page` hook, seven `dkrt_ui_text_*` exports, finding 232 (resident minor 10) | #1400 | unit slot lifetime; device `core-only`, `reload-menus`, `ui` (dn2) |
-| 5, part 2 | MODULES opens the browser view; the stock list, the stock INFO page and their duplicate formatting are gone. ABOUT, HEALTH, MEMORY and the DIGIKIT root are views too (logo, value rows, gauges). Rules in `dkrt-menu-list` (`Selection`, `ApplyRun`, `about`, `health`, `memory`, `root`) | open | unit; host `menu.rs`, `browser_view.rs`; stories `menu-*`; device `apply-live`, `reload-menus`, `zero/menu` |
-| 6 | Key routing: the views take their own keys and leave the rest to the view pool's key default (an unused TRIG stops, transport, TRK, FUNC and TEMPO pass); while an apply runs the list's keys are held | open | host `menu.rs` `every_screen_takes_its_own_keys_and_leaves_the_rest`; the default itself: `dkrt-ui-views` |
+| 5, part 2 | MODULES opens the browser view; the stock list, the stock INFO page and their duplicate formatting are gone. ABOUT, HEALTH, MEMORY and the DIGIKIT root are views too (logo, value rows, gauges). Rules in `dkrt-menu-list` (`Selection`, `ApplyRun`, `about`, `health`, `memory`, `root`) | this PR | unit; host `menu.rs`, `browser_view.rs`; stories `menu-*`; device `apply-live`, `reload-menus`, `zero/menu` |
+| 6 | Key routing: the views take their own keys and leave the rest to the view pool's key default (an unused TRIG stops, transport, TRK, FUNC and TEMPO pass); while an apply runs the list's keys are held | this PR | host `menu.rs` `every_screen_takes_its_own_keys_and_leaves_the_rest`; the default itself: `dkrt-ui-views` |
 | (prerequisites) | Parameter page and `dk_focus` from the package (0.20.2); grouped list headers; coverage gaps; stock bearing fix; host-proven selection; chord push (0.20.3) | #1374, #1371, #1372, #1392, #1395, #1396 | stories and goldens |
 
 ### 4b. Remaining, in order
 
-Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Step 11 is owned elsewhere. Steps 13 to 16 are independent and run when their owner has time. Step 12 is dropped (below). Step 18 is the next step after the menu PR.
+Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Step 11 is owned elsewhere. Steps 13 to 16 are independent and run when their owner has time. Step 12 is dropped (below). After the menu PR come two PRs that start together: step 18 (lane `menu-selection`), and one clean-up with step 13, the rest of step 15 and the runtime 0.21.0 changes (lane `sdk-cleanup`).
 
 **Step 8. PR B: the list component served from the package.**
 
@@ -104,7 +104,7 @@ Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Step 11
 | Checks | Unit over the owners; key-script stories for panel open, YES on an action, NO closes, INFO scrolls to both ends; integration: import resolves, older runtime refuses. |
 | Device seams | None beyond the PR B seam. |
 | Depends on | Step 8 merged. Must merge before step 9. |
-| Status | Built in lane `chooser-screen`, in the one PR with step 9: the panel and scroll components, the list action `DK_FOCUS_LIST_ADJUSTED` and the draws that read the focus (`dk_focus_panel_draw`, `dk_focus_scroll_page_draw`, `dk_focus_list_draw_plain`) are internal to the system package; no module imports them yet. Seam test `the_header_drives_a_panel_and_a_scroll_page`; stories `scroll-page-*`, `plain-list-*`. |
+| Status | Merged (#1491), in one PR with step 9: the panel and scroll components, the list action `DK_FOCUS_LIST_ADJUSTED` and the draws that read the focus (`dk_focus_panel_draw`, `dk_focus_scroll_page_draw`, `dk_focus_list_draw_plain`) are internal to the system package; no module imports them yet. Seam test `the_header_drives_a_panel_and_a_scroll_page`; stories `scroll-page-*`, `plain-list-*`. |
 
 **Step 9. Sample chooser screen.**
 
@@ -124,7 +124,7 @@ Order: 8 (PR B), then 8b, then 9; 10 can run beside 9 once 8 has merged. Step 11
 | Measure before merge | Per-frame cost on the Syntakt: the pull reads 8 pool statuses per frame, and the UI task also runs the load pump until #1347 moves it. One `smp-click` run with a `DIGI_TRACE` frame time. If it is heavy, the picker caches per state-change counter, without a push. |
 | Growth of the structs | `dk_chooser_view` is owned by the module and written by the package: it grows only with a MINOR of the runtime (the exact size check is the net). The rows, events and lines are only read: size first, a fixed V1 floor, they grow with a PATCH ([design-system](../design/design-system.md) section 16). |
 | Depends on | Steps 8 and 8b (the windowed list verbs follow PR B's names). #1347 is independent. |
-| Status | Built in lane `chooser-screen`, stacked on #1469, as one PR with the sample texts and rules. The `cell.mark` field was dropped (no reader; the tails say LOADING and the error). Device proof on the final head not run yet. |
+| Status | Merged (#1491), in one PR with the sample texts and rules. The `cell.mark` field was dropped (no reader; the tails say LOADING and the error). |
 
 **Step 10. Components step 2.**
 
@@ -139,7 +139,7 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | Checks | Goldens do not change (no `--update`): that proves the move. Contract tests unchanged. Integration (one fixture, loop over the table): the import resolves, a style below the first size is refused, an older runtime refuses the module. Size table from `patchkit pack` before and after, per module and for the package, in the PR body. |
 | Device seams | None new. Existing tests that run the moved code (mantra, demo machine and effect frames, `menu-browser`) once as the milestone proof. |
 | Depends on | Step 8 merged (it changes `column_row`, `side_panel` and `browser_list`). Can run beside step 9. |
-| Status | Not started. Open question: part-to-part calls (menu part to the `ui-components` imports); decide with PR B's result. |
+| Status | Merged (#1469; the second slice in runtime 0.20.6). |
 
 **Step 11. Mantra onto the shared parameter page.**
 
@@ -147,10 +147,10 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | --- | --- |
 | Goal | Mantra uses `CellPage` through `dk_focus` with the stock knob feel and drops its own cell turning. |
 | Owner | The mantra parameter page session. |
-| Files | `modules/tool/digikit/mantra/src/c/{mantra_page,mantra_cells,mantra_steps,page_title}.c`; `packages/dkcontrols` (the one stepped feel); runtime 0.20.8 (`DK_FEEL_STEPPED`, `dk_focus_cells_pages`). |
+| Files | `modules/tool/digikit/mantra/src/c/{mantra_page,mantra_cells,mantra_steps,page_title}.c`; `packages/dkcontrols` (the one stepped feel); runtime 0.20.10 (`DK_FEEL_STEPPED`, `dk_focus_cells_pages`). |
 | Design | design-system section 16. LEFT and RIGHT stop at the first and last page in `CellPage` as they did in mantra: nothing to decide there. |
 | Checks | Unit: the feel, mantra's cells; integration: the page over the real `dk_focus` (`digikit/mantra:test-host-integration`). Follow-up: `dkrt-focus-host` is also to serve dkstories and the C seam test of `dkrt-focus`, which each still have a host of their own. |
-| Depends on | None. Status: in review. The row of steps stays mantra's own drawing until a second module needs it. |
+| Depends on | None. Status: in the menu PR, in review. The row of steps stays mantra's own drawing until a second module needs it. |
 
 **Step 12. Track-manager grid onto `TrackToggle`: dropped (2026-12-24).** The track-manager grid picks one track with a cursor; `TrackToggle` switches tracks on and off and has no cursor. The grid stays the module's own.
 

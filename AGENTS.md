@@ -30,6 +30,7 @@ packages/
   test-support/     Shared test fixtures and helpers
   dkupload/         Rust upload protocol
   dkports/          Port lockfile types and the one Rust reader of ports/
+  dkpatchrecord/    The patch record DKPR of a patched image: its format and the one reader (below patchkit; the emulator's boot reads it)
   dkbs/             Boot screen format, player and authoring CLI
   dksample/         WAV, native sample format and hashing
   dkdecl/           The declaration folder sdk/decl/ and its one Rust loader

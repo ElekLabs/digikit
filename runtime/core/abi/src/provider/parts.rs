@@ -149,6 +149,14 @@ pub trait Query<C: CoreApi> {
     fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status>;
 }
 
+/// A synchronous change a resident app asks of a service, in the UI task: the part beside [`Query`] that may change the owner. The numbers of the operations are the
+/// service's own (from `Q_OWN` on, as a query's); the contract names none. It runs on the owner (`&mut self`), so a refusal must leave the state as it was, and every operation is safe to repeat.
+pub trait Command<C: CoreApi> {
+    /// The length of the reply written to `reply`.
+    fn command(&mut self, core: &C, op: u32, req: &[u8], reply: &mut [u8])
+        -> Result<usize, Status>;
+}
+
 /// What the service tells the core about itself: the check of its tables and the words a consumer contributes to diagnostics.
 pub trait Describe<C: CoreApi>: Sized {
     /// The service's tables against the module records: `used` holds module record `i` when it is used. 0 when the tables agree; else a number (not 0) and the

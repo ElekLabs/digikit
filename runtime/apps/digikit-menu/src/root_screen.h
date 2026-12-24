@@ -1,4 +1,4 @@
-/* root_screen.h: the DIGIKIT root as a pure drawing of a state: the stock settings pane with the logo centred beside the rows, under its title (a digikit choice, Em 2026-12-17) and the rows in the settings
+/* root_screen.h: the DIGIKIT root as a pure drawing of a state: the stock settings pane with the logo at a fixed gap under its title (a digikit choice, Em 2026-12-17) and the rows in the settings
    bar. The view (pages_view.h) and the menu stories both call it. Hand-written. */
 #ifndef ROOT_SCREEN_H
 #define ROOT_SCREEN_H

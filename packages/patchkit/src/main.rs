@@ -499,6 +499,7 @@ fn run(a: Args) -> Result<()> {
                 files.extend(patchkit::chaingen::generate(&a.root)?);
                 files.extend(patchkit::exportgen::generate(&a.root)?);
                 files.extend(patchkit::hookgen::generate(&a.root)?);
+                files.extend(patchkit::versiongen::generate(&a.root)?);
                 let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;
@@ -1271,6 +1272,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
     let sub = rest.first().map(String::as_str).unwrap_or("");
     let texts = patchkit::fwgen::fw_texts(root)?;
     let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let takes = patchkit::service_takes::read(root)?;
     // `--with-test-hooks`: the port file of the test image, which also lists the hooks of the test fixture service
     let with_test = rest.iter().any(|x| x == "--with-test-hooks");
     match sub {
@@ -1330,6 +1332,8 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                 return Err(Error(USAGE.into()));
             }
             std::fs::create_dir_all(&out).map_err(|e| Error(format!("{}: {e}", out.display())))?;
+            // the rule of the missing address is one check for the build, not one for each port
+            portfile::check_decls(&reg, &decls, &takes, with_test)?;
             for p in reg.ports.iter().filter(|p| {
                 all || (Some(&p.port.device) == dev.as_ref()
                     && Some(&p.port.version) == ver.as_ref())
@@ -1395,6 +1399,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
             }
             // every firmware name and hook a service takes is in the port file of every committed port that a service targets (a name or hook that only some devices
             // have is listed and absent on the others)
+            portfile::check_decls(&reg, &decls, &takes, with_test)?;
             let mut bad = 0;
             for p in reg
                 .ports

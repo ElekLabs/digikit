@@ -1304,6 +1304,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkpatchrecord"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "dkports"
 version = "0.1.0"
 dependencies = [
@@ -1388,6 +1395,7 @@ version = "0.1.0"
 dependencies = [
  "dkcontrols",
  "dkheader",
+ "dkrt-abi",
  "dkrt-sdk",
 ]
 
@@ -1778,13 +1786,12 @@ version = "0.1.0"
 dependencies = [
  "coldfire",
  "device-profile",
+ "dkpatchrecord",
+ "dkports",
  "dt2-firmware-loader",
  "emmc-card",
  "live-audio",
  "machine",
- "patchkit-apply",
- "patchkit-firmware",
- "patchkit-module",
  "periph",
  "plusdrive-format",
  "serde",
@@ -3829,6 +3836,7 @@ dependencies = [
  "coldfire",
  "dkaddrmap",
  "dkheader",
+ "dkpatchrecord",
  "dkrt-fit",
  "dkrt-sdk",
  "dkupload",
@@ -3889,6 +3897,7 @@ dependencies = [
 name = "patchkit-firmware"
 version = "0.1.0"
 dependencies = [
+ "dkpatchrecord",
  "dkports",
  "dkupload",
  "dt2-firmware-loader",

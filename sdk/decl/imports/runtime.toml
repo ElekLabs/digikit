@@ -1345,7 +1345,7 @@ kind = "helper"
 [[import]]
 name = "dk_focus_cells_pages"
 service = "runtime"
-since = "0.20.8"
+since = "0.20.10"
 context = "any"
 sig = "u32 (u32 count)"
 doc = "The pages a number of cells makes (at least 1). Prototype in <dk/ui/controls/focus.h>."

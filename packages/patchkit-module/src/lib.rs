@@ -25,6 +25,7 @@ pub mod platform_needs;
 pub mod prim;
 pub mod register;
 pub mod relocator;
+pub mod service_takes;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod services;
 pub mod syspkg;

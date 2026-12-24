@@ -155,11 +155,27 @@ fn store_of_three() {
 }
 
 #[test]
+fn shortcuts_without_its_service_says_so_and_the_root_stays() {
+    let _g = digikit();
+    open_digikit();
+    pick_root(MODULES + 1);
+    assert_eq!(dialog().unwrap().2, "SERVICE NOT LOADED");
+    assert_eq!(top_view(), "digikit");
+}
+
+#[test]
 fn digikit_menu_rows() {
     let _g = digikit();
     open_digikit();
     assert_eq!(top_view(), "digikit");
-    for word in ["DIGIKIT", "ABOUT", "HEALTH", "MEMORY", "MODULES"] {
+    for word in [
+        "DIGIKIT",
+        "ABOUT",
+        "HEALTH",
+        "MEMORY",
+        "MODULES",
+        "SHORTCUTS",
+    ] {
         assert!(drew(word), "{word}");
     }
     assert!(!drew("SAFE"));

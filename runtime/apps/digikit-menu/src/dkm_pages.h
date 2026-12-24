@@ -6,7 +6,7 @@
 #include "dkrt.h"
 #include "dkm_row.h"
 
-enum { DKM_ROOT_ROWS = 5, DKM_ROOT_TEXT = 24, DKM_UNLISTED_NAME = 24, DKM_UNLISTED_RESULT = 28 };
+enum { DKM_ROOT_ROWS = 6, DKM_ROOT_TEXT = 24, DKM_UNLISTED_NAME = 24, DKM_UNLISTED_RESULT = 28 };
 
 /* What the menu knows for ABOUT. */
 typedef struct dkm_about {
@@ -34,7 +34,8 @@ enum {
     DKM_ROOT_ABOUT = 1,
     DKM_ROOT_HEALTH = 2,
     DKM_ROOT_MEMORY = 3,
-    DKM_ROOT_MODULES = 4
+    DKM_ROOT_MODULES = 4,
+    DKM_ROOT_SHORTCUTS = 5
 };
 uint32_t dkm_root_rows(const char *safe, char out[DKM_ROOT_ROWS][DKM_ROOT_TEXT]);
 uint32_t dkm_root_action(const char *safe, uint32_t row);

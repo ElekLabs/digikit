@@ -107,6 +107,8 @@ What it proves: the behaviours and the model (what a key or a turn does, over ti
 
 Layers: the script and the frame functions are C (`sdk/stories/script.h`); the player is Rust (`packages/dkstories/src/script/`): `Player` (one `Focus` over the component the script declares, or the `Browser` of `list_browser.rs`; the cells a page reads, the clock reading), `dk_story_script_play` (the one C entry), `story_clock.rs` (`dk_time_blocks`: 0 at the start of every story, moved by the player, put back by the runner). `dkcontrols::control_event` is the one map from the fields of a `dk_input_event` to the behaviours' event. A frame replays the first n steps on a fresh player, so a frame is a pure function of the script.
 
+A SHORTCUTS script (`scenarios/shortcuts.c`) drives the DIGIKIT > SHORTCUTS page model of `dkrt-menu-list` over its fake source (`shortcuts::fake`, made-up modules and keys); `DK_STEP_CAPTURE` plays the other side of the source, the chord the user completes while the page waits for one (`blocks` indexes the script's `chords`), and `DK_STEP_ANSWER` the user's answer to the stock confirm the page asked for (the firmware's dialog; the frame does not draw it). The frame draws the page with the one draw function of the view (`runtime/apps/digikit-menu/src/shortcuts_draw.c`) over the page that `dk_story_shortcuts_page()` returns after the play.
+
 A script (`scenarios/cells.c` has the value peek and the page change, `browser.c` the list, `panel.c` the side panel, `demo_machine.c` and `demo_fx.c` the module pages):
 
 ```c

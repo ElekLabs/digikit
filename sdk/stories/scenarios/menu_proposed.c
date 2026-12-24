@@ -328,14 +328,14 @@ static void root_page(const dk_canvas *c, const char *safe, uint32_t cursor)
     const root_screen page = {dk_story_glyph("brand/logo-medium"), text, count, cursor};
     root_screen_draw(c, &page);
 }
-/* the DIGIKIT root with the logo centred in the pane under the title, not in the stock icon slot at the foot (a digikit choice, Em 2026-12-17) */
+/* the DIGIKIT root with the logo in the pane near the title, not in the stock icon slot at the foot (a digikit choice, Em 2026-12-17) */
 static void menu_proposed_root(const dk_canvas *c)
 {
     root_page(c, 0, 3);
 }
 static void menu_proposed_root_safe_last(const dk_canvas *c)
 {
-    root_page(c, "2 BAD BOOTS", 4);
+    root_page(c, "2 BAD BOOTS", 5);
 }
 static void menu_proposed_root_safe(const dk_canvas *c)
 {
@@ -427,12 +427,12 @@ static const dk_story menu_proposed_stories[] = {
      "proposed: the RIGHT panel offers UNLOAD or LOAD and INFO for the cursor module; SETTINGS... follows (question 5)",
      DK_STORY_SCREEN},
     {"menu-proposed-root", menu_proposed_root, 0,
-     "the DIGIKIT root with the logo centred in the left pane under the title (a digikit choice; the stock slot is at the foot)",
+     "the DIGIKIT root with the logo in the left pane near the title (a digikit choice; the stock slot is at the foot)",
      DK_STORY_SCREEN},
     {"menu-proposed-root-safe", menu_proposed_root_safe, 0,
      "the DIGIKIT root in safe mode: the reason is the first row", DK_STORY_SCREEN},
     {"menu-proposed-root-safe-last", menu_proposed_root_safe_last, 0,
-     "the DIGIKIT root in safe mode with the cursor on the last of five rows: the rows move up",
+     "the DIGIKIT root in safe mode with the cursor on the last of six rows: the rows move up",
      DK_STORY_SCREEN},
     {"menu-proposed-about", menu_proposed_about, 0,
      "ABOUT with the digikit logo on the left (Em 2026-12-17) and label and value rows on the right: versions, boot, modules, free space",

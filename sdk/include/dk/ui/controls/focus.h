@@ -74,7 +74,7 @@ typedef enum dk_component_kind {
     in plain integers. Every feel is stock: a role takes its curve from the device's feel table, the one the machine rows use, and the stepped feel is that table's on/off row (class D of finding 201):
     6 counts a step, 4 units for 6 counts while pushed, and the stock slow start (a resting knob swallows its first counts, and a step locks the knob for up to 16 counts). */
 enum {
-    DK_FEEL_STEPPED = 0x103, /**< the stock stepped feel in plain integers. Since runtime 0.20.8 */
+    DK_FEEL_STEPPED = 0x103, /**< the stock stepped feel in plain integers. Since runtime 0.20.10 */
 };
 
 /** One cell of a parameter page as the module shows it now. The module owns `value`; the behaviour only proposes a new one. */

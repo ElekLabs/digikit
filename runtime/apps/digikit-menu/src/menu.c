@@ -1,6 +1,6 @@
 /* core/digikit-menu: SETTINGS > DIGIKIT, written in C on <dk/platform/ui.h> (core/ui draws it with the firmware's own views).
  *
- * DIGIKIT is a view (pages_view.h): the logo and the rows ABOUT, HEALTH, MEMORY and MODULES, in safe mode with the reason above them. ABOUT, HEALTH and MEMORY are views of their own; MODULES is the browser view (browser_view.h): one row per .dkm file of the store. The check mark of a row means "loaded"; it
+ * DIGIKIT is a view (pages_view.h): the logo and the rows ABOUT, HEALTH, MEMORY, MODULES and SHORTCUTS (a page over the shortcuts service, shortcuts_view.h), in safe mode with the reason above them. ABOUT, HEALTH and MEMORY are views of their own; MODULES is the browser view (browser_view.h): one row per .dkm file of the store. The check mark of a row means "loaded"; it
  * starts from the saved selection. RIGHT opens the side panel (LOAD or UNLOAD, SETTINGS... for a loaded module that has a menu function, INFO). The check mark is the only on/off of a module.
  * Nothing is saved until NO leaves the list with changes pending and APPLY n CHANGES? is answered with YES. The change then runs live: the selection is saved, the unloads are queued and then the
  * loads (dkrt_live, one job at a time; the module of the running job reads LOADING or UNLOADING), and the store is scanned again after each job. A job the runtime refuses or that fails ends the
@@ -27,6 +27,7 @@
 #include "page_facts.h"
 #include "pages_view.h"
 #include "say.h"
+#include "shortcuts_view.h"
 #include "store.h"
 #include "text_builder.h"
 
@@ -145,21 +146,31 @@ static void open_modules(void)
         say("MODULES", "NOT ENOUGH MEMORY", 0);
 }
 
+/* SHORTCUTS: the page over the shortcuts service (shortcuts_view.h); a card without the service says so and the menu stays. */
+static void open_shortcuts(void)
+{
+    int opened = shortcuts_view_open(g_ui);
+    if (opened == SHORTCUTS_NO_SERVICE)
+        say("SHORTCUTS", "SERVICE NOT LOADED", 0);
+    else if (opened == SHORTCUTS_TOO_OLD)
+        say("SHORTCUTS", "UPDATE THE SERVICE", 0);
+    else if (opened != SHORTCUTS_OPENED)
+        say("SHORTCUTS", "NOT OPENED", 0);
+}
+
 /* ---- the SETTINGS row ------------------------------------------------------------------------------------------------ */
+
+/* a table, not a chain of compares: the compiler makes a jump table in the code section of such a chain, which the ColdFire image check refuses */
+static void (*const root_opens[])(void) = {
+    [DKM_ROOT_SAFE] = safe_notice,     [DKM_ROOT_ABOUT] = open_about,
+    [DKM_ROOT_HEALTH] = open_health,   [DKM_ROOT_MEMORY] = open_memory,
+    [DKM_ROOT_MODULES] = open_modules, [DKM_ROOT_SHORTCUTS] = open_shortcuts,
+};
 
 static void root_picked(uint32_t action)
 {
-    if (action == DKM_ROOT_SAFE) {
-        safe_notice();
-    } else if (action == DKM_ROOT_ABOUT) {
-        open_about();
-    } else if (action == DKM_ROOT_HEALTH) {
-        open_health();
-    } else if (action == DKM_ROOT_MEMORY) {
-        open_memory();
-    } else {
-        open_modules();
-    }
+    if (action < sizeof root_opens / sizeof root_opens[0])
+        root_opens[action]();
 }
 
 static void open_main(void *ctx, int32_t arg)

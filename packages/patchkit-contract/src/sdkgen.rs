@@ -408,6 +408,9 @@ struct ServiceDecl {
     /// A test-only service: not in public SDK headers, docs or templates.
     #[serde(default)]
     test: bool,
+    /// The service file's version (`[module] version` of its manifest), packed like the runtime's: set by `with_services`, not in `sdk/decl`.
+    #[serde(skip)]
+    version: u32,
 }
 /// One record kind: its number, the whole record's length (header included) and the service that owns it.
 #[derive(Deserialize)]
@@ -1243,6 +1246,8 @@ struct Runtime {
     workbench_queries: String,
     /// The runtime version that first knows the processor part (`PART_PROCESSOR`) of a provider row.
     processor_part: String,
+    /// The runtime version that first knows the command part (`PART_COMMAND`) of a provider row.
+    command_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
 }
@@ -1316,6 +1321,11 @@ pub fn processor_part_runtime() -> u32 {
         .expect("sdk/decl [runtime] processor_part")
 }
 
+/// Minimum runtime for a service file that carries the command part.
+pub fn command_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.command_part).expect("sdk/decl [runtime] command_part")
+}
+
 /// Minimum runtime for a content module that has exports or the identity entry.
 pub fn module_exports_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_exports)
@@ -1368,6 +1378,10 @@ struct Kind {
 /// and each owner is a `[[service]]` row.
 fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile]) -> Result<Sdk> {
     for f in services {
+        if let Some(d) = sdk.service.iter_mut().find(|d| d.name == f.service) {
+            d.version = parse_runtime(&f.version)
+                .map_err(|e| err!("{}: [module] version: {e}", f.path))?;
+        }
         let mut seen: Vec<u32> = vec![];
         for r in &f.decl.record {
             let name = r.name.to_uppercase();
@@ -1530,6 +1544,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] processor_part must be between workbench_queries and version"
         ));
     }
+    let command = parse_runtime(&sdk.runtime.command_part)?;
+    if command < queries || command > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] command_part must be between workbench_queries and version"
+        ));
+    }
     let exports = parse_runtime(&sdk.runtime.module_exports)?;
     if exports < queries || exports > version {
         return Err(err!(
@@ -1537,7 +1557,11 @@ fn parse(text: &str) -> Result<Sdk> {
         ));
     }
     // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
-    for (name, floor) in [("processor_part", processor), ("module_exports", exports)] {
+    for (name, floor) in [
+        ("processor_part", processor),
+        ("command_part", command),
+        ("module_exports", exports),
+    ] {
         if floor >> 8 != version >> 8 {
             return Err(err!(
                 "{SOURCE}: [runtime] {name} has another MAJOR.MINOR than version: a file with this feature needs the runtime's own MINOR, so raise it with `version` at every MINOR"
@@ -2730,6 +2754,20 @@ pub struct ServiceExports {
     pub dks: String,
     /// The rows, in the order of `sdk/decl`.
     pub rows: Vec<ExportRow>,
+}
+
+/// The version of each service that has a manifest (`[module] version`), by service name in the order of `sdk/decl`; test-only services left out.
+pub fn service_versions(root: &std::path::Path) -> Result<Vec<(String, u32)>> {
+    let decl = decl::Decl::read(root)?;
+    let services = crate::service_catalogue::read(root)?;
+    let text = with_generated_service_rows(&decl.text()?, &services)?;
+    let sdk = with_services(parse(&text)?, &services)?;
+    Ok(sdk
+        .service
+        .iter()
+        .filter(|d| !d.test && d.version != 0)
+        .map(|d| (d.name.clone(), d.version))
+        .collect())
 }
 
 /// For every service with a `dks/` folder under `root` and `provided` imports, its exports. A service file with provided imports and no `dks/` folder is no file yet: it has none.
