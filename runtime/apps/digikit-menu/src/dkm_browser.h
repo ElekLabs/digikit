@@ -42,9 +42,8 @@ void dkm_browser_connect(dkm_browser *b, void *view);
 void dkm_browser_set_locked(dkm_browser *b, uint32_t locked);
 /* `safe`: the bar at the foot says SAFE MODE: NOT LOADED. */
 void dkm_browser_set_safe(dkm_browser *b, uint32_t safe);
-/* Whether the list holds every module file of the card. When it is cut, the bar says NOT ALL SHOWN; when the card was not counted, MAY NOT SHOW ALL. */
-enum { DKM_LIST_WHOLE = 0, DKM_LIST_CUT = 1, DKM_LIST_UNKNOWN = 2 };
-void dkm_browser_set_listing(dkm_browser *b, uint32_t listing);
+/* `partial`: the list may not hold every module of the card; the bar at the foot says MAY NOT SHOW ALL. */
+void dkm_browser_set_partial(dkm_browser *b, uint32_t partial);
 /* The rows the frame just drawn holds: the list's box and the open panel's box (0 with no panel). The cursor's page (FUNC with UP or DOWN) is that number; call it after each draw. */
 void dkm_browser_set_shown(dkm_browser *b, uint32_t list_rows, uint32_t panel_rows);
 

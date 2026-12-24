@@ -6,12 +6,8 @@
 /* A number the scan does not know. */
 #define DKM_UNKNOWN 0xffffffffu
 
-/* The module files under modules/ that the last dkrt_scan found in the store, including those past what it could give; DKM_UNKNOWN when the scan failed, the count has not ended, or a read error
-   or a busy store stopped it. */
-uint32_t dkm_scan_total(void);
-
-/* When the list of the last dkrt_scan came back full, the files are counted a few card reads at a time: takes that count on, 1 while there is more. */
-uint32_t dkm_scan_count_step(void);
+/* 1 when the store's list of the last dkrt_scan came back full: the card may hold modules that it did not give. */
+uint32_t dkm_scan_full(void);
 
 /* DKRT_OK when the store has the file `path`, DKRT_E_NOT_FOUND when it does not, else the error of the read. */
 int32_t dkm_store_has(const uint8_t *path);

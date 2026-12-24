@@ -57,30 +57,6 @@ impl ChordSink for Detached {
     fn set_chords(&mut self, _chords: &'static [Chord], _modal: bool) {}
 }
 
-/// Whether the list holds every module file of the card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Listing {
-    Whole,
-    /// The card has modules that the list does not hold.
-    Cut,
-    /// The card was not counted: the list may not hold them all.
-    Unknown,
-}
-
-impl Listing {
-    /// What the bar says of it, empty for nothing.
-    fn notice(self) -> &'static str {
-        // compares, not a `match`: see [`crate::capi`]
-        if self == Listing::Cut {
-            "NOT ALL SHOWN"
-        } else if self == Listing::Unknown {
-            "MAY NOT SHOW ALL"
-        } else {
-            ""
-        }
-    }
-}
-
 /// The list of modules and the stock list behaviour on it. The view draws from the browser's queries and changes it only through these verbs; the cursor is the list component of the focus (the
 /// stock feel of keys, repeats and the level encoder), and it stays on the same module when the entries or the sort and filter change. The left panel offers the sort and the filter; its choices
 /// are applied here, to the one list. The right panel offers LOAD or UNLOAD and INFO for the module under the cursor; the INFO page takes the keys while it is open.
@@ -94,7 +70,8 @@ pub struct Browser {
     locked: bool,
     /// What the bar says whether a filter is on or not (safe mode), empty for nothing.
     notice: &'static str,
-    listing: Listing,
+    /// The list may not hold every module of the card.
+    partial: bool,
     /// The view the chords of the focus go to (null before [`connect`](Self::connect)).
     view: *mut u8,
 }
@@ -121,7 +98,7 @@ impl Browser {
         core::ptr::addr_of_mut!((*slot).info).write(InfoPage::new());
         core::ptr::addr_of_mut!((*slot).locked).write(false);
         core::ptr::addr_of_mut!((*slot).notice).write("");
-        core::ptr::addr_of_mut!((*slot).listing).write(Listing::Whole);
+        core::ptr::addr_of_mut!((*slot).partial).write(false);
         core::ptr::addr_of_mut!((*slot).view).write(core::ptr::null_mut());
     }
 
@@ -260,9 +237,9 @@ impl Browser {
         self.notice = notice;
     }
 
-    /// Whether the bar says that modules are missing from the list.
-    pub fn set_listing(&mut self, listing: Listing) {
-        self.listing = listing;
+    /// Whether the bar says that the list may not show all modules.
+    pub fn set_partial(&mut self, partial: bool) {
+        self.partial = partial;
     }
 
     /// An event no component took. The INFO page is modal over the list: YES, the sides and the encoder keys are taken and do nothing.
@@ -523,7 +500,8 @@ impl Browser {
                 }
             }
         };
-        for notice in [self.notice, self.listing.notice()] {
+        let missing = if self.partial { "MAY NOT SHOW ALL" } else { "" };
+        for notice in [self.notice, missing] {
             if !notice.is_empty() {
                 if n > 0 {
                     put(b"  ", &mut n);

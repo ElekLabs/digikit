@@ -30,8 +30,8 @@ int wont(int i);
 uint32_t entry_state(int i, dkm_entry *e);
 /* YES on a row: ticks or unticks it, or says why it cannot. */
 void set_tick(int row);
-/* A DKM_LIST_* of dkm_browser.h: whether the rows of the last scan are every module file of the store; unknown after a failed scan and until the files are counted. */
-uint32_t store_listing(void);
+/* Whether the rows of the last scan may not be every module of the card: the store's list came back full, or the scan failed. */
+int store_partial(void);
 /* The store path of row i, for dkm_apply_plan. */
 const uint8_t *path_of(void *ctx, uint32_t i);
 /* Writes the saved selection with the edits applied. */

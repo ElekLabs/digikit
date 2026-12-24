@@ -32,8 +32,8 @@ typedef struct browser_source {
     const char *(*empty)(void *ctx);
     /* 1 in safe mode: the bar says so. */
     int (*safe)(void *ctx);
-    /* A DKM_LIST_*: whether the rows are every module of the card. Read again on every refresh. */
-    uint32_t (*listing)(void *ctx);
+    /* Whether the rows may not be every module of the card. Read again on every refresh. */
+    int (*partial)(void *ctx);
     void (*closed)(void *ctx); /* once, when the view is gone; may be NULL */
     void *ctx;
 } browser_source;

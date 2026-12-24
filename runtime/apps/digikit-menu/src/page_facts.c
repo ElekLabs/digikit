@@ -60,8 +60,7 @@ static uint32_t unlisted_mark(uint32_t *mask)
     for (uint32_t w = 0; w < (DKRT_BOOT_ROWS + 31) / 32; w++)
         mask[w] = 0;
     uint32_t marked = 0;
-    if (store_listing() !=
-        DKM_LIST_WHOLE) /* only a scan known to hold every module shows that a file is gone */
+    if (store_partial()) /* only a scan that holds every module shows that a file is gone */
         return 0;
     for (uint32_t k = 0; k < n; k++) {
         uint8_t nm[BOOT_NAME_LEN];

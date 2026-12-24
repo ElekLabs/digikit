@@ -29,14 +29,15 @@ enum {
     MENU_TAKEN,       /* the runtime's job slot is taken at the next pass */
     MENU_PASS,        /* one UI pass of the run */
     MENU_JOB_OK,      /* the queued job ends well, and a pass sees it */
-    MENU_JOB_FAILS    /* the queued job is refused */
+    MENU_JOB_FAILS,   /* the queued job is refused */
+    MENU_PARTIAL      /* the store's list came back full */
 };
 
 static struct {
     const menu_card *card;
     uint32_t count;
     uint8_t saved[DKRT_SCAN_MAX], loaded[DKRT_SCAN_MAX];
-    int taken;
+    int taken, partial;
     int32_t result; /* what the queued job answers: 1 while it runs */
     uint32_t op;
     const uint8_t *job;
@@ -102,10 +103,10 @@ static int32_t menu_saved_file(void *ctx, const uint8_t *path)
     return DKRT_E_NOT_FOUND;
 }
 
-static uint32_t menu_listing(void *ctx)
+static int menu_partial(void *ctx)
 {
     (void)ctx;
-    return DKM_LIST_WHOLE;
+    return menu_fake.partial;
 }
 
 static void menu_scan(void)
@@ -286,10 +287,11 @@ static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t 
 {
     static const browser_source source = {menu_count,    menu_entry,   menu_toggle, menu_info,
                                           menu_settings, menu_back,    menu_locked, menu_empty,
-                                          menu_safe,     menu_listing, 0,           0};
+                                          menu_safe,     menu_partial, 0,           0};
     menu_fake.card = card;
     menu_fake.count = 0;
     menu_fake.taken = 0;
+    menu_fake.partial = 0;
     for (uint32_t i = 0; card->module[i].path; i++, menu_fake.count++) {
         menu_fake.saved[i] = card->module[i].saved;
         menu_fake.loaded[i] = card->module[i].loaded;
@@ -302,7 +304,10 @@ static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t 
             menu_apply();
         else if (*steps == MENU_TAKEN)
             menu_fake.taken = 1;
-        else if (*steps == MENU_PASS)
+        else if (*steps == MENU_PARTIAL) {
+            menu_fake.partial = 1;
+            browser_view_refresh();
+        } else if (*steps == MENU_PASS)
             menu_pass();
         else if (*steps == MENU_JOB_OK)
             menu_job_done();
@@ -362,6 +367,7 @@ MENU_FRAME(menu_applied, card_unticked, APPLY, MENU_PASS, MENU_JOB_OK)
 MENU_FRAME(menu_failed, card_unticked, APPLY, MENU_PASS, MENU_JOB_FAILS)
 MENU_FRAME(menu_pending, card_loaded, DK_KEY_YES, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_YES)
 MENU_FRAME(menu_safe_mode, card_safe, 0)
+MENU_FRAME(menu_partial_list, card_loaded, MENU_PARTIAL)
 MENU_FRAME(menu_card_empty, card_empty, 0)
 MENU_FRAME(menu_store_none, card_no_store, 0)
 MENU_FRAME(menu_store_read_error, card_read_error, 0)
@@ -398,6 +404,9 @@ static const dk_story menu_stories[] = {
      "MODULES: two changes ticked, the state in which NO asks APPLY 2 CHANGES?", DK_STORY_SCREEN},
     {"menu-safe-mode", menu_safe_mode, 0,
      "MODULES in safe mode: the bar at the foot, the saved module not loaded", DK_STORY_SCREEN},
+    {"menu-partial-list", menu_partial_list, 0,
+     "MODULES when the list may not hold every module of the card: the bar at the foot",
+     DK_STORY_SCREEN},
     {"menu-store-empty", menu_card_empty, 0, "MODULES on a card with no module", DK_STORY_SCREEN},
     {"menu-store-none", menu_store_none, 0, "MODULES with no store", DK_STORY_SCREEN},
     {"menu-store-read-error", menu_store_read_error, 0,

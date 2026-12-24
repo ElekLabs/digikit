@@ -1,4 +1,4 @@
-use super::{input_result, listing_code};
+use super::input_result;
 
 /// `DKM_INPUT_*` of the header is written once, in C; the Rust answers must be the same numbers.
 #[test]
@@ -13,9 +13,6 @@ fn the_input_answers_are_the_ones_of_the_header() {
         ("DKM_INPUT_CHANGED", input_result::CHANGED),
         ("DKM_INPUT_INFO", input_result::INFO),
         ("DKM_INPUT_SETTINGS", input_result::SETTINGS),
-        ("DKM_LIST_WHOLE", listing_code::WHOLE),
-        ("DKM_LIST_CUT", listing_code::CUT),
-        ("DKM_LIST_UNKNOWN", listing_code::UNKNOWN),
     ] {
         let rest = header
             .split(name)

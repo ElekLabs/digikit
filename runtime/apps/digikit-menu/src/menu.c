@@ -119,11 +119,11 @@ static int browser_safe(void *ctx)
     return store_boot()->safe != 0;
 }
 
-static uint32_t browser_listing(void *ctx)
+static int browser_partial(void *ctx)
 {
     (void)ctx;
-    /* a store that could not be read says so in the list's own words */
-    return STORE == 1 ? store_listing() : DKM_LIST_WHOLE;
+    /* with no store, or a bad one, there is nothing the list could leave out */
+    return (STORE == 1 || STORE == 3) && store_partial();
 }
 
 static void open_modules(void)
@@ -133,7 +133,7 @@ static void open_modules(void)
     refit();
     const browser_source src = {browser_count,    browser_entry,   browser_toggle, browser_info,
                                 browser_settings, browser_back,    browser_locked, browser_empty,
-                                browser_safe,     browser_listing, browser_closed, 0};
+                                browser_safe,     browser_partial, browser_closed, 0};
     int opened = browser_view_open(g_ui, &src);
     if (opened == BROWSER_TOO_MANY)
         say("MODULES", "TOO MANY MODULES", 0);
