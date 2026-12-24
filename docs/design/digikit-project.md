@@ -242,8 +242,10 @@ trait RecordPart {
 
 - Memory: no bss for fx (the table of the first design is gone), no heap; stack of `before_freeze` is the entry being written (a few dozen bytes: the merge walks the part and the three placed rows, writes through the window). Cost in time: one memmove of at most the part (11 KiB) for each placed effect at a freeze.
 - Unknown tag or version in the part is kept as it is and not touched.
-- One room limit and one refusal (`Full`), passed through Settings unchanged. A refusal logs one `PROJECT_PART_FULL` (slot, tag, bytes wanted, bytes free) and shows one toast; the part keeps its last bytes. Never silent, and no dropping at a save.
+- One room limit and one refusal (`Full`), passed through Settings unchanged. A refusal answers `E_SET_FULL`; the part's owner shows one toast; the part keeps its last bytes. Never silent, and no dropping at a save.
 - Repeating `installed`, `before_freeze` or an arrival changes nothing.
+- Order of one UI pass (`TICK_STEPS`): EARLY, FILES, LATE (a service's own work, fx), LAST (the project pass), then the modules' tick (MODULES, where the callbacks of a part run). A save recorded in the project pass of pass N holds the pass; the callback runs in MODULES of pass N and may only note the event; the part does its work in its LATE phase of pass N+1; the project pass of pass N+1 then freezes. So the freeze never comes before the part's own pass (test `a_save_holds_the_pass_until_the_call_is_taken`).
+- `dk_project_part_register` makes `installed` due when a project is current (a reloaded service needs it); `dk_project_part_reserve` only changes the reserve and makes nothing due.
 
 ### Identity and entries
 

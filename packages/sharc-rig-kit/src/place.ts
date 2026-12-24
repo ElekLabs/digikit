@@ -187,6 +187,9 @@ function externsFixed(device: string): Record<string, number> {
   return fixed;
 }
 
+/** The words core/dsp-link keeps for the playhead: the packed position, the age of the note that published it, the selected track + 1 and the stamp counter. */
+export const PLAYHEAD_WORDS = ['_dk_playhead', '_dk_playhead_age', '_dk_playhead_sel', '_dk_playhead_serial'] as const;
+
 const built = new Map<string, MachineBuilt>();
 
 /** Assemble, place and link the wrapper and the module's DSP sources (cached per spec). */
@@ -230,6 +233,15 @@ function buildMachineUncached(sp: MachineSpec, withoutSpans: boolean): MachineBu
     state = addr;
     inits.push({ address: addr, bytes: new Uint8Array(desc[3]! * stride), bss: true });
     addr += desc[3]! * stride;
+  }
+  // the playhead words of core/dsp-link (`sdk/dsp/contract/dk_playhead.inc`), for a module that publishes: the rig stands in for the tail that copies and clears them
+  if (objs.some((o) => o.text.includes('_dk_playhead_sel'))) {
+    for (const name of PLAYHEAD_WORDS) {
+      data[name] = addr;
+      inits.push({ address: addr, bytes: new Uint8Array(4), bss: false }); // zero, as the DSP's data: the tail clears them
+      layout.own.at(-1)!.push({ address: addr, bytes: 4 });
+      addr += 4;
+    }
   }
   if (addr > DATA_END)
     throw new ConformError(

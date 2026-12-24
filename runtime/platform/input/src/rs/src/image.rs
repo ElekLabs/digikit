@@ -1,6 +1,7 @@
 //! The statics of the image: the one KeyCapture and the one slot table.
 
-use dkrt_input_keys::{DroppedReleases, KeyCapture, KeySubscribers, UiTask};
+use dkrt_abi::ui_task::UiTask;
+use dkrt_input_keys::{DroppedReleases, KeyCapture, KeySubscribers};
 
 /// The one KeyCapture of the image. Global because `key-walk.s` adds to its first word (the masked counter) and the info table publishes its tables. All zero is the initial state (.bss).
 #[no_mangle]

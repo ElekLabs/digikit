@@ -1613,6 +1613,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkheader",
+ "dkrt-abi",
  "dkrt-input-keys",
  "dkrt-menu-list",
  "dkrt-sdk",

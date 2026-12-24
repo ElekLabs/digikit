@@ -1,4 +1,5 @@
 use super::*;
+use dkheader::peer_voice::{HEADER_BYTES, HEADER_BYTES_ABI_3};
 use dkrt_sdk::voice_host::{InstallStep, RANGES};
 use dkrt_sdk::E_NOT_FOUND;
 use dkrt_test_support::FakeCore;
@@ -220,8 +221,9 @@ fn an_install_error_ends_the_load_and_needs_no_retire() {
 #[test]
 fn a_section_the_host_cannot_take_is_refused_before_any_call() {
     let v = voices_of(FakeHost::default());
-    assert_eq!(v.check(HEADER_BYTES), Err(E_DSP_FORMAT));
-    assert_eq!(v.check(HEADER_BYTES + 3), Err(E_DSP_FORMAT));
+    // the length alone: a header of either ABI, then an even code of 2 or more bytes
+    assert_eq!(v.check(HEADER_BYTES_ABI_3), Err(E_DSP_FORMAT));
+    assert_eq!(v.check(HEADER_BYTES_ABI_3 + 3), Err(E_DSP_FORMAT));
     assert_eq!(v.check(HEADER_BYTES + 18), Err(E_DSP_FORMAT));
     assert_eq!(v.check(HEADER_BYTES + 16), Ok(()));
     let mut v = v;

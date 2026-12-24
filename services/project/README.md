@@ -14,7 +14,7 @@ project, and the table of the runtime's settings overlay. It owns no record kind
 ### Offers
 
 `dk_project_current` and `dk_project_status` (the open project and its state bits), `dk_project_list`, `dk_project_get`, `dk_project_modules`,
-`dk_project_settings` and `dk_project_read` (what the Project Manager shows), the record part calls `dk_project_part_register` (with the reserve), `bytes` and `splice` (one other service keeps opaque bytes of its own in the project: tag 3 and up, its version byte inside; `docs/design/digikit-project.md` section 9), and the settings overlay: the runtime's `dk_settings_get`, `put` and `remove` read and write the
+`dk_project_settings` and `dk_project_read` (what the Project Manager shows), the record part calls `dk_project_part_register`, `dk_project_part_reserve` (the bytes kept free; it makes no call due), `bytes` and `splice` (one other service keeps opaque bytes of its own in the project: tag 3 and up, its version byte inside; `docs/design/digikit-project.md` section 9), and the settings overlay: the runtime's `dk_settings_get`, `put` and `remove` read and write the
 current project's data first (`sdk/sdk.toml`, `surface.toml`).
 
 ### Save order
@@ -37,7 +37,7 @@ A write the store refuses leaves the files as they were, logs the status in `PRO
 
 128 slots (`store_name::SLOTS`); one image of 16 KiB (`dkp::AREA`); 9 archive copies of one name and stamp; 6 queued loads and saves (a load after a load and a save after a save of the same slot are one); at most 9 file operations in one piece of work;
 a busy store is asked again after 100 ms and then every second for 30 s (`FIRST_RETRY_MS`, `RETRY_MS`, `DEFER_MS`); the Project Manager keeps one summary, one page of 4 settings and a window of 4096 bytes of another
-project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. A record part may reserve (in `register`) a minimum of the 16 KiB for itself (the module list and the settings may not grow the image into it; a write that does not grow the image is never refused, and an image that holds more than the reserve leaves free loads whole); one part at a time, 65535 bytes at most. A save always writes a new write counter; everything else is safe to repeat.
+project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. A record part may reserve (`dk_project_part_reserve`, any time) a minimum of the 16 KiB for itself (the module list and the settings may not grow the image into it; a write that does not grow the image is never refused, and an image that holds more than the reserve leaves free loads whole); one part at a time, 65535 bytes at most. A save always writes a new write counter; everything else is safe to repeat.
 
 ### Firmware
 

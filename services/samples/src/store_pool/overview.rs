@@ -1,18 +1,20 @@
-//! The bounded min/max overview of the frames written to the SampleStore, one for each client (the entry the module last asked peaks for, not one for each entry: that
-//! would hold `STORE_CLIENTS * ENTRIES` overviews). A load of an entry makes it the client's overview, as it feeds it on the way. `dk_sample_pool_peaks` for another entry
-//! finds the overview of a different entry, leaves a want for it and answers "not ready" (`E_CHANGED`); the next tick with no job in flight recounts it from the card file
-//! (`recount.rs`) and the view asks again. Both channels of a stereo frame count, as on the SHARC backing; the extrema include zero.
+//! The bounded min/max overview of the frames of the one SampleStore entry on screen: one overview for all clients, named by (client, entry, token) like a peak window (`peakwin.rs`: only
+//! one page is on screen, so one request, one job and one result). `dk_sample_pool_peaks` for another entry finds the overview of a different one, notes the entry as the one asked for
+//! and answers "not ready" (`E_CHANGED`); the same call starts the job that counts it from the card file (`peakwin.rs`) and the view asks again. A load feeds the overview on the way
+//! only when its entry is the one last asked for, or none was: loading other entries in the background never throws away the overview being shown. Both channels of a stereo frame count,
+//! as on the SHARC backing; the extrema include zero.
 //!
-//! Memory: `BINS` pairs of 16 bit (2 kB) for each of `STORE_CLIENTS` clients, in the owner like the track core; all-zero bytes are the empty set (`init`).
+//! Memory: `BINS` pairs of 16 bit (2 kB), in the owner like the track core; all-zero bytes are the empty set (`init`).
 
-use super::STORE_CLIENTS;
+use crate::extrema::widen;
 use core::cell::Cell;
 use core::mem::MaybeUninit;
 
-pub(super) const BINS: usize = 512;
+pub(crate) const BINS: usize = 512;
 
-pub(super) struct Overview {
+pub(crate) struct Overview {
     /// The entry the bins describe.
+    client: u32,
     index: u32,
     token: u32,
     frames: u32,
@@ -25,6 +27,7 @@ pub(super) struct Overview {
 impl Overview {
     pub(super) const fn new() -> Self {
         Self {
+            client: 0,
             index: 0,
             token: 0,
             frames: 0,
@@ -35,7 +38,8 @@ impl Overview {
     }
 
     /// Start counting the `frames` of entry `index` with `token`: the old overview is gone.
-    pub(super) fn begin(&mut self, index: u32, token: u32, frames: u32) {
+    pub(crate) fn begin(&mut self, client: u32, index: u32, token: u32, frames: u32) {
+        self.client = client;
         self.index = index;
         self.token = token;
         self.frames = frames;
@@ -44,20 +48,35 @@ impl Overview {
         self.bins.fill([0; 2]);
     }
 
+    /// The overview of entry `index` with `token` as a job counted it: `pairs` are its columns of `width` frames.
+    pub(crate) fn fill(
+        &mut self,
+        client: u32,
+        index: u32,
+        token: u32,
+        frames: u32,
+        width: u32,
+        pairs: &[[i16; 2]],
+    ) {
+        self.begin(client, index, token, frames);
+        self.width = width;
+        self.bins[..pairs.len()].copy_from_slice(pairs);
+        self.complete = true;
+    }
+
     /// All frames are counted.
-    pub(super) fn finish(&mut self) {
+    pub(crate) fn finish(&mut self) {
         self.complete = true;
     }
 
     /// `pcm` is the interleaved PCM16 of `channels` channels from frame `first`.
-    pub(super) fn feed(&mut self, first: u32, pcm: &[i16], channels: usize) {
+    pub(crate) fn feed(&mut self, first: u32, pcm: &[i16], channels: usize) {
         let mut col = first / self.width;
         let mut left = self.width - first % self.width;
         for frame in pcm.chunks_exact(channels) {
             let pair = &mut self.bins[col as usize];
             for &value in frame {
-                pair[0] = pair[0].min(value);
-                pair[1] = pair[1].max(value);
+                widen(pair, value);
             }
             left -= 1;
             if left == 0 {
@@ -67,34 +86,34 @@ impl Overview {
         }
     }
 
-    fn bins(&self, index: u32, token: u32) -> Option<&[[i16; 2]]> {
-        if token == 0
-            || token != self.token
-            || index != self.index
-            || !self.complete
-            || self.frames == 0
-        {
+    /// Does the overview describe this load (complete or not)?
+    fn is(&self, client: u32, index: u32, token: u32) -> bool {
+        token != 0 && client == self.client && index == self.index && token == self.token
+    }
+
+    pub(crate) fn bins(&self, client: u32, index: u32, token: u32) -> Option<&[[i16; 2]]> {
+        if !self.is(client, index, token) || !self.complete || self.frames == 0 {
             return None;
         }
         Some(&self.bins[..self.frames.div_ceil(self.width) as usize])
     }
 }
 
-/// The overview of every client of a store backing, and what a view has asked for that none holds.
+/// The overview of the entry on screen, and which entry that is.
 pub(crate) struct Overviews {
-    client: [Overview; STORE_CLIENTS],
-    /// Per client: the entry plus one a view asked for (0: nothing), and its token.
-    want_entry: [Cell<u8>; STORE_CLIENTS],
-    want_token: [Cell<u32>; STORE_CLIENTS],
+    shown: Overview,
+    /// The entry the last `dk_sample_pool_peaks` asked for: `(client, entry)` plus one in the entry byte (0: none asked yet).
+    asked_client: Cell<u8>,
+    asked_entry: Cell<u8>,
 }
 
 impl Overviews {
     /// The empty set, by value (host tests; the service uses `init`).
     pub(crate) const fn new() -> Self {
         Self {
-            client: [const { Overview::new() }; STORE_CLIENTS],
-            want_entry: [const { Cell::new(0) }; STORE_CLIENTS],
-            want_token: [const { Cell::new(0) }; STORE_CLIENTS],
+            shown: Overview::new(),
+            asked_client: Cell::new(0),
+            asked_entry: Cell::new(0),
         }
     }
 
@@ -104,34 +123,61 @@ impl Overviews {
         unsafe { slot.as_mut_ptr().write_bytes(0, 1) };
     }
 
-    /// The overview of client `c`, to be loaded or recounted.
-    pub(super) fn client(&mut self, c: usize) -> &mut Overview {
-        &mut self.client[c]
+    /// The overview of entry `index` of client `c` for `token`, if that is the one shown and complete. The entry becomes the one asked for.
+    pub(crate) fn bins(&self, c: usize, index: usize, token: u32) -> Option<&[[i16; 2]]> {
+        self.asked_client.set(c as u8);
+        self.asked_entry.set(index as u8 + 1);
+        self.shown.bins(c as u32, index as u32, token)
     }
 
-    /// The overview of entry `k` of client `c` for `token`, if the client's overview is that one and complete. Otherwise the want is noted for the next tick.
-    pub(crate) fn bins(&self, c: usize, k: usize, token: u32) -> Option<&[[i16; 2]]> {
-        let found = self.client.get(c)?.bins(k as u32, token);
-        if found.is_none() {
-            self.want_entry[c].set(k as u8 + 1);
-            self.want_token[c].set(token);
-        }
-        found
+    /// May a load of this entry feed the overview? Only the entry last asked for, or any while none was asked.
+    fn feeds(&self, c: usize, index: u32) -> bool {
+        self.asked_entry.get() == 0
+            || (usize::from(self.asked_client.get()) == c
+                && u32::from(self.asked_entry.get()) == index + 1)
     }
 
-    /// The oldest want, taken: `(client, entry, token)`. A want that the overview already satisfies (a load or a recount finished meanwhile) is dropped.
-    pub(super) fn take_want(&self) -> Option<(usize, usize, u32)> {
-        for c in 0..STORE_CLIENTS {
-            let entry = self.want_entry[c].replace(0);
-            if entry == 0 {
-                continue;
-            }
-            let (k, token) = (usize::from(entry) - 1, self.want_token[c].get());
-            if self.client[c].bins(k as u32, token).is_none() {
-                return Some((c, k, token));
-            }
+    /// The load of entry `index` of client `c` got its `token`: it is the overview when it may feed it.
+    pub(crate) fn begin(&mut self, c: usize, index: u32, token: u32, frames: u32) {
+        if self.feeds(c, index) {
+            self.shown.begin(c as u32, index, token, frames);
         }
-        None
+    }
+
+    /// `pcm` of the load `(c, index, token)` from frame `first`; ignored unless that load is the one being fed.
+    pub(crate) fn feed(
+        &mut self,
+        c: usize,
+        index: u32,
+        token: u32,
+        first: u32,
+        pcm: &[i16],
+        channels: usize,
+    ) {
+        if self.shown.is(c as u32, index, token) {
+            self.shown.feed(first, pcm, channels);
+        }
+    }
+
+    /// The load `(c, index, token)` is published.
+    pub(crate) fn finish(&mut self, c: usize, index: u32, token: u32) {
+        if self.shown.is(c as u32, index, token) {
+            self.shown.finish();
+        }
+    }
+
+    /// An overview counted by a job for entry `index` of client `c`.
+    pub(crate) fn fill(
+        &mut self,
+        c: usize,
+        index: u32,
+        token: u32,
+        frames: u32,
+        width: u32,
+        pairs: &[[i16; 2]],
+    ) {
+        self.shown
+            .fill(c as u32, index, token, frames, width, pairs);
     }
 }
 

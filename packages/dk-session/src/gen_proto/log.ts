@@ -77,7 +77,12 @@ export const LOG_KIND = {
   KEY_CAPTURE_ABSENT: 75,
   UI_OPEN_REFUSED: 76,
   DROPPED_RELEASE_LOST: 77,
-  PROJECT_PART_FULL: 78,
+  PLAYHEAD_REFUSED: 78,
+  PARAM_REFUSED: 79,
+  PEAK_JOB: 80,
+  JOB_NO_EXECUTOR: 81,
+  RESTART_SETTLED: 82,
+  VIEWPORT_REFUSED: 83,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -157,7 +162,12 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   75: ['KEY_CAPTURE_ABSENT', ['reader', 'version', '-', '-', '-']],
   76: ['UI_OPEN_REFUSED', ['owner', 'what', 'reason', '-', '-']],
   77: ['DROPPED_RELEASE_LOST', ['lost', '-', '-', '-', '-']],
-  78: ['PROJECT_PART_FULL', ['slot', 'tag', 'wanted', 'free', '-']],
+  78: ['PLAYHEAD_REFUSED', ['cause', 'track', '-', '-', '-']],
+  79: ['PARAM_REFUSED', ['call', 'status', 'track', 'word', 'value']],
+  80: ['PEAK_JOB', ['kind', 'status', 'entry', 'columns', 'cursor']],
+  81: ['JOB_NO_EXECUTOR', ['executor', '-', '-', '-', '-']],
+  82: ['RESTART_SETTLED', ['outcome', 'reason', 'seq', 'version', 'rsr']],
+  83: ['VIEWPORT_REFUSED', ['cause', 'call', '-', '-', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */
