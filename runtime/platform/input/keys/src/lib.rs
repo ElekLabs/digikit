@@ -25,12 +25,13 @@ mod route;
 mod slot_set;
 mod subscriber_slot;
 mod subscribers;
-mod ui_task;
 mod view_cookie;
 
 pub use counters::Counters;
 pub use disposition::Disposition;
-pub use dropped_releases::{Dropped, DroppedCounters, DroppedReleases, DROPPED_SLOTS, DROPPED_TYPE};
+pub use dropped_releases::{
+    Dropped, DroppedCounters, DroppedReleases, DROPPED_SLOTS, DROPPED_TYPE,
+};
 pub use firmware_key::{FirmwareKey, KEYS};
 pub use key_capture::KeyCapture;
 pub use key_event::KeyEvent;
@@ -42,5 +43,4 @@ pub use route::{Route, RouteFn};
 pub use slot_set::SlotSet;
 pub use subscriber_slot::SubscriberSlot;
 pub use subscribers::{KeySubscribers, SubscribeError, Subscriber, SLOTS};
-pub use ui_task::UiTask;
 pub use view_cookie::ViewCookie;

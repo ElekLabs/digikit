@@ -3,7 +3,7 @@
 //
 //   node tools/nx/layercheck.mjs [--root DIR] [--boundary-report]        (mise run check:layers; workspace:layercheck, run by `lint`)
 //
-// Rules: roles, sources, objects, spans, apps, flashed-components, self-contained, arrows, service-crates, kind-free, platform, boundary-hook/-table/-abi, de-naming, imports, leaf-crates, host-tools (one file each in tools/nx/layercheck/).
+// Rules: roles, sources, objects, spans, apps, flashed-components, self-contained, arrows, service-crates, service-loops, kind-free, platform, boundary-hook/-table/-abi, de-naming, imports, leaf-crates, host-tools, ui-layers (one file each in tools/nx/layercheck/).
 // Every violation prints as `file:line: rule: what is wrong. Instead: what to do.`; exit 1 when there is one.
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,8 +23,10 @@ import { checkResidentBoundary } from './layercheck/resident-boundary.mjs';
 import { checkRoles } from './layercheck/roles.mjs';
 import { checkSelfContained } from './layercheck/self-contained.mjs';
 import { checkServiceCrates } from './layercheck/service-crates.mjs';
+import { checkServiceLayoutBaseline, checkServiceLoops } from './layercheck/service-loops.mjs';
 import { checkSources } from './layercheck/sources.mjs';
 import { checkSpans } from './layercheck/spans.mjs';
+import { checkUiLayers } from './layercheck/ui-layers.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -44,11 +46,14 @@ export function check(root) {
     ...checkPlatform(root),
     ...checkResidentBoundary(root),
     ...checkServiceCrates(root),
+    ...checkServiceLoops(root),
+    ...checkServiceLayoutBaseline(root),
     ...checkKindFree(root),
     ...checkSelfContained(root, mods),
     ...checkDeNaming(root),
     ...checkLeafCrates(root),
     ...checkHostTools(root),
+    ...checkUiLayers(root),
   ];
 }
 

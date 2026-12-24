@@ -35,10 +35,10 @@ pub use driver::{Driver, Subject};
 pub use load_scratch::load_scratch;
 pub use mem_rows::MemRows;
 pub use provider_driver::{
-    provider_contract, start_boxed, start_in_as_service, Provided, ProviderDriver, Recipe,
-    RowBuilder, Started,
+    provider_contract, start_boxed, start_in_as_service, state_round_trip, OwnerBox, Provided,
+    ProviderDriver, Recipe, RowBuilder, Started,
 };
-pub use service_tables::{starting, SERVICE_PACKAGE};
+pub use service_tables::{rows_after_stop, starting, SERVICE_PACKAGE};
 pub use settle_backing::SettleBacking;
 use std::boxed::Box;
 use std::string::String;
@@ -76,6 +76,17 @@ pub enum ServiceCall {
     Set {
         slot: Slot,
         value: u32,
+    },
+    /// `CoreApi::link_forget`: the live values of `count` words from `first` of window `win` were dropped.
+    LinkForget {
+        win: u32,
+        first: u32,
+        count: u32,
+    },
+    /// `CoreApi::table_release`: row `at` of table `handle` was given back.
+    TableRelease {
+        handle: u32,
+        at: u32,
     },
     /// A call of the image's or the firmware's function at `addr` (`FwMem::call`) with its arguments.
     Fw {
@@ -191,7 +202,7 @@ pub struct FakeCore {
     /// The bytes `CoreApi::legacy_state` hands out; `legacy_state_clear` zeroes them (and answers `legacy_clear_result`).
     pub legacy: Cell<[u8; 32]>,
     pub legacy_clear_result: Cell<i32>,
-    /// The units the service took of its pools (`CoreApi::pool_claim`): (service, pool, units held). A claim past `pool_limit` answers `E_FULL`.
+    /// The units the service took of its pools (`CoreApi::pool_claim`): (service, pool, units held). A claim past `pool_limit` answers `E_PLAN_FIT`, as the runtime does.
     pub pool_claims: RefCell<Vec<(u32, u32, u32)>>,
     /// The limit `pool_claim` enforces for every pool (none: no limit).
     pub pool_limit: Cell<Option<u32>>,
@@ -407,6 +418,11 @@ impl FakeCore {
     /// The device addresses of this core's memory and code.
     pub fn addresses(&self) -> &address_map::AddressMap {
         &self.addresses
+    }
+
+    /// The address map itself, for an object that ends a placement when it drops.
+    pub(crate) fn address_map(&self) -> std::rc::Rc<address_map::AddressMap> {
+        self.addresses.clone()
     }
 
     /// The object `x` has device addresses in this core (a service state a test keeps on the host, not started through a driver): `DevAddr::of_ptr` of any part of it answers. The
@@ -733,6 +749,7 @@ impl CoreApi for FakeCore {
         dkrt_sdk::OK
     }
     fn table_release(&self, handle: u32, at: u32) -> i32 {
+        self.rec(ServiceCall::TableRelease { handle, at });
         self.tables
             .borrow_mut()
             .call(TableCall::Release { handle, at })
@@ -1011,6 +1028,7 @@ impl CoreApi for FakeCore {
         self.link.borrow().errors()
     }
     fn link_forget(&self, win: u32, first: u32, count: u32) {
+        self.rec(ServiceCall::LinkForget { win, first, count });
         self.link.borrow_mut().forget(win, first, count)
     }
     unsafe fn link_submit(&self, owner: Owner, stream: &Stream) -> Option<Ticket> {

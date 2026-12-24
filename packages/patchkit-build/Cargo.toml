@@ -32,3 +32,6 @@ prost-reflect = "0.16.5"
 patchkit-firmware = { path = "../patchkit-firmware" }
 patchkit-object = { path = "../patchkit-object" }
 patchkit-contract = { path = "../patchkit-contract" }
+
+[lints]
+workspace = true

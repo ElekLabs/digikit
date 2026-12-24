@@ -38,6 +38,8 @@ import type { CleanStopDeps } from './target/clean-stop';
 import { createEmulatorTarget } from './target/emulator';
 import type { CardModules } from './target/stale-modules';
 import type { NativeDeps } from './target/takeover';
+import type { SetupResult } from '../emulator/run-state';
+import { createSetupNotice } from './setup-notice';
 import { createStaleModulesNotice } from './stale-modules-notice';
 import { createSessionView, NOTICE } from './view';
 import type { NoticeAction, Notices } from '../notices/notices';
@@ -57,13 +59,15 @@ export interface SessionDeps {
   logJob: JobLogger;
   /** The app's notices: a failed start or save, the recovery offer and why the start was cold are raised here. */
   notices: Notices;
-  /** The shell's last-event text in the status bar. */
+  /** What the runtime of the selected target (emulator or device) reports about its boot when it is not a normal one (the boot monitor's reading); the setup notice shows it. */
+  runtimeReport(): string | undefined;
+  /** A message for the status bar: a confirmation, or why a command did not run. */
   announce(text: string): void;
   firmware: {
     source(): { path: string } | undefined;
     emulatorLoaded(): boolean;
-    /** The emulator reports a status: it has started. */
-    status(): unknown;
+    /** How the setup after the last boot ended: a failed one is a notice (`setup-notice.ts`). */
+    setup(): SetupResult | undefined;
     /** The file watcher is on. */
     watching(): boolean;
     defaultRuntime(): boolean;
@@ -183,7 +187,6 @@ export function createWorkspaceSession(deps: SessionDeps) {
    */
   const reported = {
     source: createMemo(() => firmware.source()?.path),
-    started: createMemo(() => !!firmware.status()),
     watching: createMemo(firmware.watching),
     emulatorLoaded: createMemo(firmware.emulatorLoaded),
   };
@@ -214,7 +217,6 @@ export function createWorkspaceSession(deps: SessionDeps) {
       target: deps.target.current,
       firmware: {
         source: reported.source,
-        status: reported.started,
         watching: reported.watching,
         emulatorLoaded: reported.emulatorLoaded,
         defaultRuntime: firmware.defaultRuntime,
@@ -282,6 +284,12 @@ export function createWorkspaceSession(deps: SessionDeps) {
     stale: () => emulator.facts().staleModules,
     action: act('updateCardModules', 'Update Card Modules'),
   });
+  createSetupNotice({
+    notices: deps.notices,
+    emulator: () => deps.target.current().kind === 'emulator',
+    setup: firmware.setup,
+    runtimeReport: deps.runtimeReport,
+  });
   createAutosaver({ submit, document });
   const { warning } = createWorkspaceTarget({
     target: deps.target,
@@ -328,6 +336,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
     },
     /** The New Workspace dialog is open: the inquiry of a New is pending. */
     draft: draftDialog.open,
+    /** The draft dialog's own error line (a failed firmware picker). */
+    draftError: draftDialog.error,
     /** The document has changes the folder does not have (a changed card is asked separately). What a device showed is not one. */
     edited: () => document.changed(),
     /** The New Workspace dialog's Create answers the question the New command asked, its dismissal answers Cancel. */
@@ -358,12 +368,15 @@ export function createWorkspaceSession(deps: SessionDeps) {
     restoreCheckpoint: () => saved()?.document.emulator?.restoreCheckpoint,
     /** The firmware file a new workspace would use: the app's current one. */
     firmwarePath: () => firmware.source()?.path,
-    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is a notice. */
+    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is the dialog's error line (the dialog is modal, a notice would be behind it). */
     chooseFirmware: async () => {
+      draftDialog.retry();
       try {
         return await deps.pickFirmware(firmware.source()?.path ?? null);
       } catch (e) {
-        deps.notices.post({ tone: 'error', text: `Choosing firmware failed. ${errorText(e)}` }, e);
+        const text = `Choosing firmware failed. ${errorText(e)}`;
+        draftDialog.fail(text);
+        deps.notices.record('error', text, e);
         return null;
       }
     },

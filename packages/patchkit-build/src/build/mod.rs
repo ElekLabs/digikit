@@ -19,6 +19,7 @@
 
 mod built_objects;
 pub mod canon;
+pub mod cargo_lock;
 pub mod cf;
 pub mod elf;
 pub mod glyphs;

@@ -1,316 +1,194 @@
-# Test structure conventions: layout is the selection policy
+# Test structure conventions: the file system is the configuration
 
-Status: draft for Em's review (2026-12-18), uncommitted. Owner: to be named.
-Related: [test:fanout](../TESTING.md) (PR #1302), [sdk-surface-selection](sdk-surface-selection.md) (draft, lane `sdk-surface`),
-[one-to-one declarations](one-to-one-declarations.md) (step 8b, inventory M1 to M7, #1292), [testing](../TESTING.md) "Test levels",
-"Foundations", "Runtime areas", [layout](../LAYOUT.md), AGENTS.md "Development and analysis" (one file per concept, tests beside code).
-Pending, referenced but not written: the debug setup commands plus a recipe-built fixture card (setup-indirection finding); the lockfile
-per-project keys (lane `lock-slice`).
+Status: Plan, for Em's review, 2026-12-23. Owner: Agent orchestration and implementation review session.
+Replaces the 18 December draft of this file. Marks: **[D]** measured or read once, **[E]** estimated.
+Facts checked against main at e31f1c8ce4 (2026-12-23). The replay figures in sections 2, 3 and 6 are from the writer's replay of 13 PRs;
+no run record is committed, so main cannot reproduce them. They are [D] from one session and need a recount before Em relies on them.
 
-Marks: **[D]** measured or read once here, **[E]** estimated (the method is given), **needs research: X** where a step cannot be
-made concrete yet. Fan-out is `reachedTasks` of `mise run test:fanout`: 169 device runs is "everything".
+## 1. Goal
 
-## 1. The principle
+Convention over configuration. Where a file sits and what it is called decide four things: its owner (the project), its kind (the file
+suffix), its level (`test`, `integration` or `e2e`, as in [testing](../TESTING.md) "Test levels"), and which device tests a change
+selects. No hand-kept selection tables.
 
-Nx selects by project structure: a file reaches the tasks of its project and of every project that depends on it. So the layout is the
-selection policy. Today the widest files sit in projects that are too large to be honest about what they own, and the repository then
-grows rules (areas, groups, foundations, `runtime-areas.json` with 517 lines, `port-entries`, the `FAN_OUT_LIMIT` guard) that approximate
-the structure the folders do not have. The fix runs the other way: smaller projects with one concept each, a name pattern that says what a
-test proves, and a rule that follows from both. No new selection rules; some existing ones retire.
+The rule we want, stated once: a changed file selects the device tests in its folder, or in any folder above it. The folder is one owner
+of behaviour (a service, a platform module, a content module or a part of the runtime core, "Test names and locations" in testing): its
+code, its interface slice and its device tests.
 
-The rule that falls out, stated once: **a change runs the unit, contract and own device tests of the project it is in; the device tests of
-the projects that depend on it run only when its contract changed** (a contract is a `*.contract.test.ts` / `contract.rs` / `test_*_contract.py`
-the project owns, or a declaration file it publishes).
+## 2. Measured state (2026-12-22 and 23)
 
-## 2. Conventions
+Over 13 recent PRs the merge check selected 611 device runs [D]. Where they came from:
 
-### a) One concept per folder, one inferred project per folder, tests beside code
+| Source of the selection | Runs |
+| --- | --- |
+| Ports | 168 |
+| The whole-image area | 165 |
+| The basic device check | 113 (about 190 with overlap) |
+| Other runtime areas | 74 |
+| Owner rules | 39 |
+| TypeScript imports | 38 |
+| Not itemised in the source | 14 |
 
-Today [D]:
+The rows add up to 597; the source of the 611 does not itemise the other 14. Configuration that does this selection today:
 
-- `packages/patchkit` is one crate with 7149 lines of top-level src. `main.rs` (1549 lines, one `run` match of about 50 commands from line
-  294) and `lib.rs` (101 lines, 8 `pub mod`) reach 169 runs; churn 157 and 64 commits in 90 days. Packs run only `pack`/`build`/`dkmod`/
-  `objects`; `flash`, `size`, `coverage`, `storedump`, `svccheck`, `records`, `wire`, `workbench` are developer tools that no device run reads.
-- `packages/emulator/boot/src/runtime.rs` is 7461 lines (struct `Emulator` plus two `impl Emulator` blocks at lines 572 and 4997, the
-  USB DTD and peer-audio helpers at lines 94 to 280, `IntroFrameTracker` at line 4844). 169 runs; churn 106 in 90 days.
-- `tests/regression` is one Nx project with 111 non-test files in `runtime/` (fx session, panel waits, card builders, project menus,
-  transfer CLI, glyph, coverage ...). Any edit of any file reaches the 169 runs through the project; the `harnessGroups` and the
-  foundation rule exist to cut it back.
-- `services/machines/src/machines.rs` (546 lines, 37 commits in 30 days, 78 executed and 169 Nx runs) holds the `Machines` provider, its
-  `Ticker`, `Describe` and `ProcessorPart` impls and the three table names.
+- `tools/nx/runtime-areas.json`: 548 lines, 39 areas, 141 globs, 119 test entries. Its own `_doc` calls it an approximation.
+- `hostProven` (in the same file), and the `runtimeAcceptance` records in 64 `project.json` files [D, counted on main].
+- The level table in `tools/nx/test-levels.mjs`.
+- The groups in `config/gate.json`, the foundations, and the port owner rule.
 
-Target: a folder with a `project.json`-less inferred project (a `Cargo.toml`, `package.json` or `module.toml` marks it) per concept,
-each with `tests/` or `*.test.*` beside it. Concretely the splits are the steps in section 5; the folder names are fixed there.
+20 files in `tools/nx` (about 5,200 lines in all) name these files, among them `runtime-areas.mjs`, `device-owners.mjs`,
+`foundations.mjs` and `test-subset.mjs`.
 
-### b) Test types by file name
+## 3. Why folder placement cannot select today
 
-| Level | TypeScript | Rust | Python |
-| --- | --- | --- | --- |
-| unit | `*.test.ts` | `<file>/tests.rs` beside the code | `test_*.py` |
-| contract (a seam, owned by the provider) | `*.contract.test.ts` | `tests/contract.rs` | `test_*_contract.py` |
-| assembly / integration | `*.integration.test.ts` | `tests/assembly.rs` | n/a |
-| device | `*.device.test.ts` (131 today, mostly beside their code) | n/a | n/a |
+We replayed the same 13 PRs with the rule "a change selects the device tests in its folder or above". It gave 942 to 1,209 runs
+[D]. That is worse than today.
 
-Seven `*.contract.test.ts` exist today [D]; the groups in `config/gate.json` name their contract files by hand. The convention makes the
-suffix itself the registration: the device-target plugin (`tools/nx/plugins/device-targets.mjs`) derives, for a project, "unit and
-contract tests are inputs of its dependents' `test` only through the contract", and a consumer's `*.device.test.ts` gets the provider's
-`*.contract.test.ts` sources and declaration files as inputs, never the provider's implementation files. That replaces the hand-kept
-`harnessGroups` records and `consumers` lists as each group is split off (steps 1 and 2). needs research: whether Nx can express "inputs of
-the dependency's contract files only" with a named input over `**/*.contract.test.ts` plus the declaration glob, or the plugin must write it
-(read `tools/nx/device-test-keys.mjs` `deviceInputs`).
+The cause is the layout. `runtime/core` is laid out by kind (`src/rs/src`, `abi`, `sdk`, `build`), not by concept. So most tests
+can only sit at `runtime/core`, and every change under it selects all of them. The area table in `runtime-areas.json` is the concept map
+that the folders lack.
 
-### c) Helpers split by concept; panel key presses only under `ui/`
+Two hard cases [D]:
 
-Today [D]: `tests/regression/runtime/` mixes setup (`card-builder.ts`, `fx-session.ts`, `fx-live.ts`, `fixtures.ts`), panel drivers
-(`panel-waits.ts`, `fx-track-ui.ts`, `fx-pages-ui.ts`, `project-menus.ts`, `fx-kit-ui.ts`), signal checks and evidence (`fx-evidence.ts`)
-and CLI drivers (`transfer-cli.ts`). 24 test or helper files press panel keys (`panelKey`, `panelTurn`, `.press(`, `.tap(`) and 14 use a panel
-helper as setup (`pickSine`, `buildPanelProject`, `selectTrack`, `kitMenu`, `setAmount`) [D, grep]. `fx-live.ts` (60 lines) imports
-`device-data.ts`, `fx-evidence.ts`, `fixtures.ts`, `lifetime-safety.ts` and the rig. **[C]** It did not reach 169 runs for living in the one
-project: selection already follows each test file's import closure (a measurement, below). It reached all of them because
-`packages/test-support/src/card/card-cache.ts` listed it among the card cache's `BUILDER_SOURCES`; the card it asks for is keyed by
-its modules' hashes, the selection and the kind, so the file was no input of any card, and the entry is removed.
+- 46 device tests load modules from several unrelated folders.
+- 39 tests would lose their own service or module owner if we placed them by area.
 
-Target: small Nx projects under `packages/` (TypeScript, the existing `@digi/test-support` pattern):
+## 4. Steps
 
-- `@digi/test-setup`: boots a card with state (the fixture card of section 2f, the debug setup commands). No keys.
-- `@digi/test-ui`: the only package that presses keys: `panel-waits`, `fx-track-ui`, `fx-pages-ui`, `project-menus`, `kit-ui`, `panel-ops`.
-- `@digi/test-card`: card builders, card cache, card spec, `declared-artifacts` (today `tests/regression/runtime/card-*.ts` plus
-  `packages/test-support/src/card`).
-- `@digi/test-evidence`: `fx-evidence`, `lifetime-safety`, `dsp-state`, glyph and PCM checks (uses `packages/signal`).
-- `@digi/test-cli`: `transfer-cli`, `files-api` drivers.
+### Step 1: declare once, name by level (now; nothing that runs changes)
 
-Guard (to add): an ast-grep rule `tools/lint/rules/no-panel-keys-outside-ui.yml` fails `panelKey`, `panelTurn`, `.press(`, `.tap(` and `input.turn`
-outside the panel driver files and the `*.device.test.ts` of a UI feature (`runtime/platform/ui`, `modules/**/ui`). In the current
-layout the driver files are `tests/regression/runtime/{panel-waits,panel-ops,fx-track-ui,fx-pages-ui,fx-kit-ui,fx-routing-ui,project-menus,
-glyph-screen}.ts` and `tests/regression/runtime/flows/panel-keys.ts`, so the rule to add names these file names (a `ui` suffix or the `panel-`
-prefix says the file drives the panel); `packages/test-ui/` replaces the list if step 1 is done. A test that needs a state
-uses setup; it drives the panel only when the panel is what it proves. Depends on the pending setup commands: until they exist, a UI
-driver may be imported from setup helpers as today (step 1 does not wait, step 3 does).
+a) Landed: the suffix is the kind, and `node tools/nx/test-names.mjs` enforces the suffix set, no device id in a name and the owner of a
+test project ("Test files" and "Test names and locations" in testing). Open: the level of a target is still a hand-kept table,
+`tools/nx/test-levels.mjs` (284 lines). Where a target is made from files (device tests through `tools/nx/plugins/device-targets.mjs`,
+Vitest projects) its level comes from the suffix and its entry goes. Hand-named checks, builds and special runs keep a table entry. We
+propose to name them so the name carries the level (open question 1).
 
-### d) Device data split into files by concern
+b) Open (not on main). A device test declares what it loads once, in the test file:
+`const needs = deviceNeeds({...})`. It lists modules, aliases, DSP mode, devices, patch sets, sources and the reason it needs firmware.
+Tooling reads it from the file. The unmerged lane `test-needs` has `parseNeeds` (`packages/test-support/src/device-needs.ts`) and
+`readNeeds` (`tools/nx/device-needs.mjs`). It is 543 commits behind main, so we reuse its code, not its branch. The `runtimeAcceptance` records lose every field the test file now declares. Their `files` list becomes
+implicit.
 
-Today [D]: `devices/digitakt-ii.toml` (833 lines), `digitone-ii.toml` (783), `syntakt.toml` (742): about 30 tables each (`modules`,
-`card`, `input`, `ui`, `panel`, `midi`, `chain`, `adapter`, `storage`, `screen`, `rows`, `protect`, `patch_sets`, `limits`, `fx`,
-`emulator`, `capabilities`, `board`, `acceptance` ...). Churn 140, 127 and 99 commits in 90 days; 169 runs each. The `patch_sets` table is
-already selected by digest (`tools/nx/device-tables.mjs`); every other table is "wide". Companion files `*-keys.toml`, `*-leds.toml` exist.
-36 files read `devices/*.toml` directly [D, grep]; the readers are `packages/devices/src/{node,parse}.ts`, the Rust `dkports`/device-profile
-loaders and `tools/nx/*`.
+Proof: the test ledger and the `mise run test:plans` replay are identical before and after.
 
-Target: `devices/<device>/` with `device.toml` (identity, board, capabilities), `ui.toml` (`ui`, `panel`, `screen`, `input`), `keys.toml`,
-`leds.toml`, `limits.toml` (`limits`, `storage`, `modules`, `rows`, `protect`), `patches.toml` (`patch_sets`), `card.toml`, `emulator.toml`,
-`acceptance.toml`. The loader (`packages/devices/src/node.ts`, one per language) merges the folder; every reader goes through it, which
-the #1296 reader scan already enforces. A file is a named input of the projects that read its concern; the digest-by-table machinery of
-`device-tables.mjs` retires once the folder is the unit. needs research: the table-to-consumer list (which tests read `ui` vs `limits`)
-is the same list `device-tables.mjs` implies; produce it with `tools/nx/check-port-readers.mjs` before choosing file boundaries.
+### Step 2: lay the runtime out by concept (ongoing, area by area)
 
-### e) Generated files beside their surface
+Each move is a pure move, merged on static proof: the moved-lines check and the ledger ("Moved lines" and "Test ledger" in testing). An
+object's bytes do not change, so `objects-check` stays green and nothing is flashed. When an area is laid out as an owner folder with its
+tests (the existing rule "location: the owner of the behaviour"), its `runtime-areas.json` entry is deleted, and folder placement selects
+its tests. Section 4.1 of the extensible architecture plan ("Where something belongs") is about where new code goes; this step only moves
+code that exists.
 
-Sketched in [sdk-surface-selection](sdk-surface-selection.md) section 2: `sdk/<surface>/gen/` next to `sdk/<surface>/decl.toml` and the
-surface's hand-written headers; `sdk/shared/gen/` for what serves none. 472 over-coupled files, 257491 weight [D]: this is the whole class.
-This plan adopts that design unchanged and adds only its order (step 4).
+Order, agreed with the Extensible architecture session. That session reviews each area for fit and order, and each move PR updates the
+paths in its plan:
 
-### f) Fixtures, not content modules, in tests
+1. storage
+2. transfer
+3. settings
+4. UI text pages
+5. diagnostics
 
-Today: `tests/fixtures/modules/*` exists (about 40 directories: `dyn-fx-gain*`, `files-proof`, `dsp-stereo-proof`, `entry-demo`), but the
-device tests under `modules/**/tests` and the shared helpers still boot real content modules (`modules/machine/digikit/shot` has 12 device
-tests). A change to a content module then reaches the tests of the helpers that use it.
-Target: a test of a common feature (section 3) uses a fixture module that exercises only the surface under test; a content module's own
-device tests assert only what that module's own render, params and pages do, on a card built from the fixture recipe, and depend on surfaces
-and contracts, never on the internals of the common feature. The recipe-built fixture card is the pending piece (setup-indirection finding):
-until it exists, new tests use `tests/fixtures/modules/<name>` and the existing `card-spec`.
+The svc-rt area, package loading and the SDK interface come only after steps 3d and 3e of the extensible architecture plan land, or in a
+quiet window that session waits for.
 
-## 3. Common functionality proven once, in isolation
+Each step is measured. It never selects more than today.
 
-Taken from the central-and-hot (41 files, weight 45134) and over-coupled (472) lists of the report [D]. "Isolated proof" is where the
-feature is proved; content modules' device tests then do not need to re-prove it.
+### Step 3: fewer multi-module device tests (alongside)
 
-| Common feature | Where it fans out today | Isolated proof (exists / to add) | Gap |
-| --- | --- | --- | --- |
-| machines host (assign, steps, params, pages) | `services/machines/src/machines.rs` (78 executed, 169 Nx), `assign.rs`, `steps.rs`, `build/collection.rs` | exists: `services/machines/tests/{rows,voice,device}` (6 device tests), unit tests; add `tests/fixtures/modules/machine-minimal` (one machine, one page, one param) | M5 (every export and import at the declared version) |
-| service lifecycle (attach, detach, reload, carry, can_stop) | `runtime/core/svc-rt/src/service.rs`, `runtime/core/abi/src/lib.rs` | exists: `runtime/core/tests/reload` (3), assembly tests; add a lifecycle fixture service in `tests/fixtures/services/lifecycle` with all hooks | M3 (call phases), M4 (refusals) |
-| the loader (module load, relocation, `[uses]` check) | `runtime/core/**` (area `module-load`), `packages/patchkit` | exists: `dyn-*` fixture modules (about 15), `core/runtime:test-assembly` | M5, M6 (limits) |
-| UI view pool and page stack | `runtime/platform/ui`, `sdk/include/dk/ui`, `tests/regression/runtime/fx-*-ui.ts` | exists: `runtime/platform/ui/tests/ui-demo` (2), `design-stories*` fixtures; add `fixtures/modules/ui-pages` that pushes, pops and overlays | M3; UI surface suite in the design-system session |
-| sample loading | `services/samples`, `modules/machine/digikit/shot` (12 tests) | exists: `services/samples/tests/device` (2), `sample-pool-dn2`, `files-proof`, `dsp-facts`; add one pool fixture (sine, one-shot, loop) the shot tests no longer need | contract for the pool table; needs research: which shot tests assert the pool rather than the shot |
-| FX routing, send, pages | `services/fx` (27522 weight; 5+5+2 device tests) | exists: fx-track-ui and fx-pages-ui contracts, `dyn-fx-gain*` fixtures | fx surface contract (see sdk-surface step 5) |
-| log kinds, boot report, ABI tables | `runtime/core/sdk/src/gen_abi.rs`, `gen_proto.rs` | #1295 deterministic generator | M1, M2 |
-| device data (limits, ui tables) | the three device TOMLs | per concern after 2d | none after the split; contract is the file schema (the loader's own tests) |
+Device tests that load several unrelated modules become fewer. Each is replaced by one contract test per seam, at the lowest level that
+sees it (the test pyramid). One device test per firmware seam remains. A removed test names its replacement. We never skip it.
 
-The machine and fx rows are broken out in [common module suite](common-module-suite.md): a coverage matrix per kind, the split rule between
-the common suite and a module's own tests, and the steps (they feed step 6 below).
+Open items taken from the 18 December draft, folded in here:
 
-A content module's `*.device.test.ts` imports the surface's headers and the fixtures it needs; it does not import `fx-live`, the machines
-internals or the card builder directly. The rule is checked the way the layer rule is: `tools/lint/rules/no-internals-from-modules.yml`
-(an ast-grep import ban from `modules/**/tests` into `packages/test-card` internals), alongside `mise run check:layers`.
+- The recipe-built fixture card (a card built from a recipe with a project state, such as a sine pad on track 1). The debug setup commands
+  it waited for have landed (section 5), so it no longer waits; 18 files still set up through `pickSine` or `buildPanelProject`.
+- The fixtures of [common module suite](common-module-suite.md) (`machine-minimal`, a lifecycle service, `ui-pages`, a sample pool). None
+  exists on main; that plan carries their steps and the contract gaps M1 to M7 ([one-to-one declarations](one-to-one-declarations.md)).
+- A content module's test of its own page may press panel keys (open question 3); a test that only needs a state uses setup.
 
-## Measured outcomes (2026-12-18)
+**Pattern (first module: `digikit/remote`).** A module keeps one device test per firmware seam it touches. `remote-input.device.test.ts`
+now holds only the keys test: KEY opens ABOUT and the firmware decoder takes signed TURN deltas (20, -20). Its second test checked the
+module's own command handler (STATE reply, KEY/RELEASE statuses, malformed bodies -50, core/input's refusal passed through, the install
+check -60). No firmware shows any of that, so each assertion moved to the lowest level that sees it, with the same values: STATE, KEY,
+RELEASE, -50 and the passed-through core/input error became a `commands` case in the module's C host test (`tests/remote-pacing.c`,
+run by `pacing.hostc.test.ts` over the same fakes as the pacing case); TURN pacing was already exact there, so the device's loose
+refill window was dropped; "a command nobody registered is E_PROTO (-60)" is the runtime core's own assembly test
+(`runtime/core/src/rs/src/package/module_cmds/tests.rs`). To follow it: list each assertion, name the harness that sees it, move it with
+the value unchanged, break the asserted behaviour once to see the new test fail, then run the one remaining device test.
 
-What narrowed selection [D]:
+### Step 4: delete the old configuration (end)
 
-| Change | Before | After |
-| --- | --- | --- |
-| #1296 selection per device-file table | 105 runs for a device-data edit | 17 |
-| #1309 lockfile slices | 19 + 240 for an app-only crate | 0 |
-| `fx-live.ts` removed from the card cache key (`mise run test:fanout`) | 170 runs | 2 |
-| `setMachine` instead of `pickSine` as test setup (pending #1306) | panel keys in setup | state set directly |
-| SDK surfaces | layout byte-identical; the selection mapping is next | not yet measured |
+Delete `runtime-areas.json`, `hostProven`, the `runtimeAcceptance` records and the `gate.json` groups. Delete the code that reads them.
 
-What did not [D]: the helper split (step 1) and the device-file split (step 2) changed no selection: 170 runs before and after, median 13
-for the helpers. Selection already follows each file's import closure and the per-table digest, so a file move alone does not narrow it; a
-narrowing came each time from a key or an input that was too wide, found by `test:fanout`.
+## 5. Already done on the way
 
-## 4. Steps (each is one PR)
+Merged 22 December 2026 (checked with `gh pr view`); interim, they go away with step 4:
 
-Fan-out numbers: **before** from the report [D]; **after** estimated [E] by recounting reached tasks over the new project graph with
-`mise run test:fanout` on the branch (the PR must print it, see section 5). Hours are for one agent with host proof; days include the
-device proof.
+- #1394: host-proven cuts every route.
+- #1395: UI paths are host-proven.
+- #1397: Cargo additions select nothing.
+- #1404: re-prove by selection.
 
-### Step 1: split the test helpers (deferred: measured no selection change)
+From the 18 December draft, landed on main:
 
-Deferred. Measured on the branch `refactor/split-test-helpers` (lane `split-helpers`): 170 device runs before and after, median 13 both
-[D]. Selection already follows each test file's import closure, so a helper that moves reaches the same device runs. The branch keeps the work
-for when the helpers are next reworked. The one over-selection of the helper area, `fx-live.ts` through the card cache key, is fixed
-by the key (see 2c), not by a split. What follows is the plan as it stood and is not an open step.
+- Debug setup commands: `SETUP` and `setMachine`/`setFilter` (`packages/dk-session/src/setup.ts`), used by the waits (aa439ec65d).
+- SDK surfaces: generated files and headers per surface, `sdk/include/dk/<surface>/gen` (#1317). The selection mapping per surface is
+  [sdk-surface-selection](sdk-surface-selection.md), its own plan.
+- Patchkit split: host-only commands moved to `packages/patchkit-tools` (#1402). `patchkit/src/main.rs` is still 1,434 lines.
+- `fx-live.ts` taken out of the card cache key (the one over-wide helper); `tests/fixtures/modules` holds 83 fixture modules.
 
-- Moves: `tests/regression/runtime/{panel-waits,panel-ops,fx-track-ui,fx-pages-ui,fx-kit-ui,fx-routing-ui,project-menus,glyph-screen}.ts`
-  and their `*.contract.test.ts` to `packages/test-ui/src/`; `{card-builder,card-cache,card-record,card-rig-api,card-rig,card-spec,
-  card-store,card-symbols,declared-artifacts,fixtures}.ts` to `packages/test-card/src/`; `{fx-evidence,lifetime-safety,dsp-state,
-  guest-access,guest-mailbox}.ts` to `packages/test-evidence/src/`; `{transfer-cli,files-api}.ts` to `packages/test-cli/src/`;
-  `{fx-live,fx-session,fx-route-live,fx-service-drop,fx-boot-inspection}.ts` and the setup helpers to `packages/test-setup/src/`.
-  The device tests (`*.device.test.ts`) stay where they are; only their import paths change (`./fx-live.ts` becomes `@digi/test-setup`).
-- Tests move with their code: each `*.contract.test.ts` goes with its helper; `config/gate.json` `harnessGroups` records for `fx-track-ui`,
-  `fx-pages-ui`, `project-menus`, `transfer-cli` get the new paths, then retire when step 6 lands.
-- Fixture: none new. `@digi/test-ui` host contracts keep `tests/regression/host/panel-rig.ts` and `FakeDaemon` (it moves to `test-ui`).
-- Fan-out **[C]**: the earlier estimate (every helper in the project reaches 169, median 169 falling to about 20) is disproved: the
-  split measured 170 runs before and after, median 13 both. Only `fx-live.ts` was wide, through the card cache key, now fixed.
-- Proof: static. `node tools/nx/moved-lines.mjs --strict`, `mise run test:ledger` before and after then `--diff`, `check:layers`,
-  `workspace:device-keys`. No device run; the harness canary (`harness-device-check`, 4 runs) once at the end because test code moved.
-- Size: 2 days (about 120 files touched by import path; mechanical, scripted).
-- Depends on: nothing pending. The no-panel-keys guard (2c) is added here only for new code (existing violations in a baseline file),
-  and tightens in step 3.
+## 6. Not doing
 
-### Step 2: split the device TOMLs into `devices/<device>/` files by concern (deferred: measured no selection change)
+- **Selection by build keys alone.** We replayed it: 245 to 256 runs, against 34 to 106 today on PRs that change the runtime. The shared
+  runtime image is in every key.
+- **Per-test runtime reachability keys.** Medium confidence, because function pointers hide the calls. We revisit them only if step 2
+  stalls.
+- **Split the test helpers into `test-ui`, `test-setup`, `test-card`, `test-evidence`, `test-cli` projects, and split the three device
+  TOMLs into folders** (18 December steps 1 and 2). Both measured no change in selection [D, 18 December]: 170 device runs before and
+  after, because selection follows each file's import closure and #1296 already selects by device-file table. The branches
+  `refactor/split-test-helpers` and `refactor/split-device-files` keep the work; `harnessGroups` (5 groups in `config/gate.json`) goes with
+  step 4 instead. The panel-key lint (`no-panel-keys-outside-ui`) was never written and is not wanted without the helper split.
+- **Splitting `emulator/boot/src/runtime.rs` (7,593 lines)**: the same project, so no change in reach. It is the emulator's file-size
+  work, not selection, and stays outside this plan.
 
-Deferred. Measured: every new file still reached 170 runs, because #1296's per-table selection already narrows device-data edits
-(105 to 17) [D]. The branch `refactor/split-device-files` (lane `split-devices`) keeps the work. What follows is the plan as it stood.
+## 7. Relation to other plans
 
-- Moves: `devices/digitakt-ii.toml` to `devices/digitakt-ii/{device,ui,limits,patches,card,emulator,acceptance}.toml`, with the existing
-  `-keys.toml` and `-leds.toml` becoming `keys.toml` and `leds.toml`; same for `digitone-ii` and `syntakt`. Table to file as in 2d. Update
-  the loaders only: `packages/devices/src/{node,parse,vite}.ts`, the Rust device-profile loader and `dkports`, `tools/nx/device-tables.mjs`,
-  `device-test-keys.mjs` (`devices/*/**/*.toml` already matches), `check-port-readers.mjs`. The loader merges the folder and fails on a
-  missing or duplicate table.
-- Tests: loader unit tests (`packages/devices/tests`): one case per table reaching its file, one duplicate and one missing table. No
-  tests of file layout itself.
-- Fixture: `devices/fixture/` (a minimal device with each table), used by the loader tests and `tools/nx/tests`.
-- Fan-out: 169 each for the three files [D]. After [E]: an edit of `patches.toml` selects the patch-set users (digest rule exists), of
-  `ui.toml` the UI view tests (about 30 of 169), of `limits.toml` the load and storage tests (about 25), of `keys.toml` the input tests
-  (about 15); method: count the files per table that `device-tables.mjs` already distinguishes. needs research: the exact table to test
-  lists; run `check-port-readers.mjs --by-table` (to add, 1 hour) before fixing file boundaries.
-- Proof: a pure data move with an identical merged profile: compare `profileDigest` of the old file and the new folder's merge for all
-  three devices (a one-off script in the PR, not a committed test); `workspace:device-keys`; `test:plans` replay and diff. The device
-  data rule in testing ("Shared device data") needs device runs only when a table changes value: none here. One basic device check on
-  the three devices at the end to prove the loaders: [E] 17 runs, about 40 minutes.
-- Size: 2 days (loaders in two languages, 36 reader files checked).
-- Depends on: nothing. #1296's reader scan may retire afterwards.
+Read in full on 23 December:
 
-### Step 3: panel keys only under `test-ui/`; setup commands replace panel setup
+- [test-selection-by-reads](test-selection-by-reads.md): this plan supersedes the selection half of its P2 (recorded read sets) and the
+  bullet "Selection = recorded read sets" of its section 6, as the way to retire `runtime-areas.json`, the hub rule and the hand-kept
+  read tables. It does not supersede the rest of P2: the read audit as `fail` for undeclared fixtures and modules, and the cost guard
+  replacing the fixed 25, stay there. P0 (selection record), P1 (bytes per device), the keys of section 6 and P3 stay. Step 1b here
+  (declared needs) is the declaration that P2 says a test still keeps.
+- [test-impact-analysis](test-impact-analysis.md): not superseded. Its coverage-map narrowing of re-proofs stays. Its rule "an unmapped
+  file selects wide" is unchanged; fewer files are unmapped as areas move to folders.
+- [test-architecture](test-architecture.md): this plan supersedes T1e (service-scoped selection: the `tags` of `runtimeAcceptance`, the
+  `S:` and `A:` tags, `owners.toml`, `patchkit:runtime-owners`), and the tagging half of T1d ("tag each device test by the layer or
+  service it exercises"). T1d's moves of checks to host and `--dsp zero` rigs stay, and this plan's step 3 is their continuation. T2
+  (the pyramid) and the levels stay.
+- [common module suite](common-module-suite.md) cites "section 3 and step 6" of this file. Those sections are gone; step 3 here is its
+  place. Its link is updated in the same PR.
 
-- Moves: the 14 files that use a panel helper as setup (`pickSine`, `buildPanelProject`, `selectTrack`, `kitMenu`, `setAmount`) switch to
-  `@digi/test-setup` verbs that talk to the debug setup commands and the recipe-built fixture card. The guard becomes strict.
-- Fixture: `tests/fixtures/cards/<recipe>.toml` per setup state (sine pad on track 1, FX routed, project saved); built by the card builder.
-- Fan-out [E]: each of these 14 tests drops its dependence on `fx-*-ui.ts` and `project-menus.ts`, so those four groups stop being
-  imported by non-UI tests; group device checks (5 groups, 23 runs) shrink to the tests that prove the panel.
-- Proof: device. Each converted test is a real device test: `modules/machine/digikit/shot/tests/*.device.test.ts`,
-  `services/fx/tests/{send,pages}`, `services/project/tests`, `runtime/core/tests/reload` on dt2 and dn2 (named per PR by `mise run
-  test:plan`); about 40 minutes. A test converted must not change what it asserts.
-- Size: needs research: the setup-commands PR is pending, size it when it exists; the conversion itself is about 1 hour per test file
-  (14 files, 2 days).
-- Depends on: **pending** debug setup commands and fixture card.
+## 8. Open questions for Em
 
-### Step 4: SDK surfaces and generated files beside their surface
+1. May we name the hand-named targets (checks, builds, special runs) so that the name carries the level, as with suffixes?
+2. Should the basic device check (17 runs, in 11 of the 13 PRs) sit at the runtime root folder and run only for runtime changes?
+3. May a content module's own device test press panel keys when its page is what it proves? We propose yes, in that module's own test
+   only (from the old draft).
+4. Do we accept deleting content-module tests that re-prove a common feature, once a contract test proves it? Each deletion names its
+   replacement (from the old draft, step 3).
 
-- Moves: as in sdk-surface-selection section 2: `sdk/include/dk/gen/imports/<provider>.h` to `sdk/<surface>/gen/imports.h`;
-  `runtime/core/sdk/src/gen_sdk/api/<provider>.rs` and `gen_abi.rs` surface parts to `sdk/<surface>/gen/imports.rs`;
-  `packages/dk-session/src/gen_proto/*.ts` per surface to `sdk/<surface>/gen/`. Surfaces named by `sdk/decl/imports/<provider>.toml`:
-  machines, fx, project, shortcuts, sequencer, ui, input, usb_bulk, sdhc_large, plus `sdk/shared/gen/`. Generators change destinations only.
-- Fixture: M5, one fixture module per surface that imports everything of that surface, `tests/fixtures/modules/surface-<name>`.
-- Tests: each surface's suite and M1, M5, M6 (contract inventory) move into `sdk/<surface>/tests/`.
-- Fan-out: 472 over-coupled files, 169 each [D]. [E]: a gen file of a surface selects that surface's suite and its consumers' device runs
-  (about 10 to 25 of 169; the `[uses]` readers per surface); `sdk/shared/gen` stays 169 until pinned.
-- Proof: static for the move (moved-lines, ledger, `check:layers`, `objects-check` since objects keep their hashes), then the basic device
-  check once. Selection narrowing (class table row per surface) is the sdk-surface design's step and its device proof (about 3 targets
-  per surface).
-- Size: 3 days for the move plus 4 days for the `[uses] surfaces` field and class-table rows, per the sdk-surface draft. needs research:
-  the draft's own estimate; this plan takes its design as given.
-- Depends on: **pending** sdk-surface review (Em), M1 to M7.
+## 9. What testing.md changes when each step lands
 
-### Step 5: split patchkit and the emulator by concept
+Each step's PR edits [testing](../TESTING.md) in the same change ("plans always current"):
 
-- patchkit: `packages/patchkit-pack/` (lib modules and commands `pack`, `build`, `dkmod`, `objects`, `dko`, `lines`, `cf-link`, `sharc`,
-  `syspkg`, `services`, `catalog-check`, `inspect`, `verify`, `preflight`; what packs and builds call) and `packages/patchkit-tools/`
-  (`flash_cli`, `size_cli`, `storedump`, `svccheck`, `coverage_cli`, `records_cli`, `record_rules`, `wire_cli`, `workbench_cli`, `isa-scan`,
-  `reference`, `explain`, `gen`, `list`, `port`). `main.rs` becomes two small dispatchers; `run` splits into one file per command
-  (`commands/<name>.rs`). Both binaries are built into `dist/patchkit/`; the pack tasks depend on `patchkit-pack:cli` only. needs
-  research: which of the 25 hidden commands in `main.rs` (lines 394 to 790) packs and the Python tools call; derive from
-  `grep -r 'patchkit' tools runtime services modules`.
-- emulator: `packages/emulator/boot/src/runtime.rs` splits by behaviour into `runtime/` (existing `call.rs`): `usb_dtd.rs` (lines 94 to 280),
-  `peer_capture.rs`, `intro_frames.rs` (`IntroFrameTracker`), `emulator/{new,step,snapshot,regs}.rs` for the `impl Emulator` blocks. A pure
-  move; no symbol changes owner. Then `emulator/boot` stays one project with files of about 400 lines.
-- Tests: patchkit unit tests follow their module (`<file>/tests.rs`); the pack integration tests stay with `patchkit-pack`.
-- Fixture: `tests/fixtures/modules/dyn-demo` as the pack smoke input (exists).
-- Fan-out: `patchkit/src/main.rs` 169 (churn 157), `lib.rs` 169, `svccheck.rs` 169 [D]. [E]: a tool-only edit (`flash_cli`, `size_cli`,
-  `svccheck`, `coverage_cli`) reaches its own tests and no device runs (0 of 169); an edit of `patchkit-pack` still reaches 169 as it is
-  the build of every module, but that is 40 percent of the churn (commands: pack side about 600 of 1549 lines). The emulator split alone
-  does not change reach (same project); it is a precondition to separating `emulator-usb` from `emulator-cpu` (needs research: whether
-  `runtime.rs` pieces have no shared state, 1 day of reading).
-- Proof: static (moved-lines strict, ledger, `cargo check`), no device runs where code only moves. The two patchkit binaries are proved by
-  `catalog-check` and `pk_modcheck`. If the emulator split touches a loop, `DIGI_TRACE` before and after with `trace_compare.mjs` on the
-  smoke target.
-- Size: patchkit 2 days; emulator runtime.rs 3 days.
-- Depends on: nothing pending.
-
-### Step 6: common-feature fixtures and contracts; retire the group records
-
-- Add the fixtures of section 3 (`machine-minimal`, `lifecycle` service, `ui-pages`, sample pool) and the contract gaps M1 to M7 in the
-  order of the inventory (M1, M7, M6 first: each at most 1 day); each device test of a content module that re-proves a common feature
-  is deleted or reduced to its own assertion (a test removal needs a named equivalent, never a skip).
-- Retire `harnessGroups` records whose helpers are projects now (step 1); retire `runtime-areas.json` entries whose area equals a folder.
-- Fan-out [E]: `services/machines/src/machines.rs` 169 to about 30 (its own tests plus consumers on a contract change); `svc-rt/service.rs`
-  169 to about 20.
-- Proof: device, but only the removed-test replacement: each new fixture test runs on dt2 and dn2 once, then the change gate. Time:
-  about 30 minutes per fixture.
-- Size: 8 to 10 days spread over the surfaces.
-- Depends on: step 4 (surface folders) and M1 to M7 (#1292).
-
-Not planned: Cargo.lock, pnpm-lock and the root `Cargo.toml` (rows 4, 7, 8). They go through lane `lock-slice` (per-project keys): this plan
-leaves them to it and measures the result.
-
-## 5. Measured success
-
-After every step run `mise run test:fanout` and paste the diff of the top-30 table and the class totals into the PR. Order and target
-([E], to be corrected by the first measurement):
-
-| After step | Top-30 sum of Nx x churn (today 314000, summed from the report) | Over-coupled files | Files at 169 runs |
-| --- | --- | --- | --- |
-| 1 helpers (deferred, no change measured) | unchanged | 472 | 0 |
-| 2 device TOMLs | below 190000 | 472 | -3 |
-| 4 SDK surfaces | below 130000 | below 60 | -about 400 |
-| 5 patchkit and emulator | below 90000 | below 60 | -3 |
-| 6 fixtures, contracts | below 60000 | below 30 | -central-hot files |
-
-Final: the top-30 file ranks list files that are legitimately wide (the lockfile, `sdk/shared/gen`, the runtime image) and no hand-written
-code file. Success also means the rules retire: `harnessGroups` empty, `runtime-areas.json` below 200 lines, `FAN_OUT_LIMIT` unused.
-
-## 6. Open questions for Em
-
-1. Package names (`@digi/test-ui`, `test-setup`, `test-card`, `test-evidence`, `test-cli`) and their location (`packages/` or
-   `tests/support/`): which do you prefer?
-2. Step order: helpers first (pure move, no pending dependency) versus device TOMLs first (highest churn x fan-out: 140, 127, 99 commits).
-   The plan puts helpers first for safety; swap if you want the churn win earlier.
-3. Device TOML file set (2d): `device`, `ui`, `limits`, `patches`, `card`, `emulator`, `acceptance`, plus keys and leds: agreed, or fewer files?
-4. Patchkit split: two crates (`pack` and `tools`) or one crate with two binaries and separate Nx projects over folders? The second
-   keeps one Cargo package but needs a project per folder (Cargo features); the first is cleaner.
-5. May a content module's device test ever press panel keys (a UI machine proves its own page)? The plan allows it in that module's own
-   test only; stricter would move even those to `test-ui` verbs.
-6. Do we accept deleting content-module tests that re-prove common features once the fixture proofs exist (step 6)? Each deletion would
-   name its replacement.
-7. Should step 3 wait for the setup commands, or start with the fixture-card recipe alone (no new debug commands)?
+- **Step 1a:** "Test files" and "Test levels": the level is read from the suffix for file-made targets; the table lists only hand-named
+  targets.
+- **Step 1b:** "Rules for tests and the gate" and "Module-owned tests" (device tests "registered in the owner's `project.json`
+  (`metadata.runtimeAcceptance`)"), "What a device test's cache key contains", "Undeclared-artifact guard and read audit": a test file
+  declares its needs.
+- **Step 2, per area:** "Runtime areas" (the area leaves the table), "Test names and locations" (the owner folder's `tests/`), and
+  LAYOUT.md for the new folders.
+- **Step 3:** "Seam contracts", "Service contract suite", "Fixture table" and "Writing a test" (the recipe card, the fixtures).
+- **Step 4:** delete "Runtime areas", "Foundations", "Helper contracts" (`harnessGroups`), the `hostProven` paragraphs in "Which check for
+  which change" and "How device-test selection narrows", and the `runtimeAcceptance` text above. Replace them with the one folder rule.

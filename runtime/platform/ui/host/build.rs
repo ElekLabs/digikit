@@ -12,6 +12,8 @@ fn main() {
         root.join("../../../../ports/bindings/include"),
     ];
     let menu_dir = root.join("../../../apps/digikit-menu/src");
+    // the browser list's draw and the components the menu's screens call are functions of the system package (runtime/apps/ui-components)
+    let components_dir = root.join("../../../apps/ui-components/src");
     let src_dir = root.join("tests/c");
     // The pure functions of the chooser and the sample picker (sdk/src/chooser/logic.c, core/text.c, core/path.c, settings/field.c) are linked; the settings page (sdk/src/settings/page.c) is included by tests/c/settings_page.c; its screens (sdk/src/sample/picker.c) are included by tests/c/picker_fake.c.
     let sdk_src = root.join("../../../../sdk/src");
@@ -20,7 +22,10 @@ fn main() {
         "cargo:rerun-if-changed={}",
         root.join("../../../../sdk/tests/canvas").display()
     );
-    for dir in includes.iter().chain([&menu_dir, &src_dir]) {
+    for dir in includes
+        .iter()
+        .chain([&menu_dir, &components_dir, &src_dir])
+    {
         println!("cargo:rerun-if-changed={}", dir.display());
     }
 
@@ -44,6 +49,14 @@ fn main() {
         .file(sdk_src.join("core/text.c"))
         .file(sdk_src.join("core/path.c"))
         .file(sdk_src.join("settings/field.c"))
+        .include(&components_dir)
+        .file(components_dir.join("browser_list.c"))
+        .file(components_dir.join("sub_canvas.c"))
+        .file(components_dir.join("scrollbar.c"))
+        .file(components_dir.join("title_bar.c"))
+        .file(components_dir.join("column_row.c"))
+        .file(components_dir.join("side_panel.c"))
+        .file(components_dir.join("search_bar.c"))
         // the canvas contract's driver: the calls of every case, with the boxes of dk_canvas_sub
         .file(root.join("../../../../sdk/tests/canvas/sub_driver.c"));
     // The pure logic of core/ui (no firmware): the SETTINGS rows, the canvas mapping and the text input checks. The view pool is the Rust crate dkrt-ui-views (src/views_pool.rs).

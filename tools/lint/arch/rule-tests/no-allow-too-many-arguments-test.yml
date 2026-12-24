@@ -1,0 +1,16 @@
+id: no-allow-too-many-arguments
+valid:
+  - |
+    #[allow(clippy::needless_range_loop)]
+    fn f() {}
+  - |
+    fn many(a: u8, b: u8, c: u8, d: u8, e: u8, f: u8, g: u8) {}
+invalid:
+  - |
+    #[allow(clippy::too_many_arguments)]
+    fn f() {}
+  - |
+    #[allow(dead_code, clippy::too_many_arguments)]
+    fn f() {}
+  - |
+    #![allow(clippy::too_many_arguments)]

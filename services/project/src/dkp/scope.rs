@@ -1,5 +1,6 @@
 //! The three calls of the project scope: `get`, `put` and `remove` on the image.
 use super::*;
+use crate::bytes_equal::bytes_equal;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_KEY, E_SET_NOKEY, E_SET_VALUE};
 use dkrt_sdk::settings::{
     find_from, get16, get32, module_key, put16, put32, shift, KEY_MAX, VALUE_MAX,
@@ -71,7 +72,7 @@ pub fn put(b: &mut [u8], owner: &[u8], bare: &[u8], value: &[u8]) -> Result<bool
             match find_from(b, o + n, s.end, key) {
                 Some(e) => {
                     let old = e.value.1;
-                    if same(&b[e.value.0..e.value.0 + old], value) {
+                    if bytes_equal(&b[e.value.0..e.value.0 + old], value) {
                         return Ok(false);
                     }
                     let new_used = used - old + value.len();

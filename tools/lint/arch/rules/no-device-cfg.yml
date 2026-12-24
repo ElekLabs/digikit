@@ -1,0 +1,23 @@
+# The device is picked once, in a file `dks/src/device_*.rs` that gives a facet its alias (`pub use ... as DeviceTracks`). A cargo feature that names
+# a device anywhere else puts a device branch inside behaviour. Names: the features of devices/*.toml (`dt2`, `dn2`, `st`).
+id: no-device-cfg
+language: Rust
+severity: error
+message: A cfg on a device feature outside the one place that picks the device (`dks/src/device_*.rs`); pick the facet there and use its alias.
+files:
+  - 'apps/**/*.rs'
+  - 'packages/**/*.rs'
+  - 'runtime/**/*.rs'
+  - 'services/**/*.rs'
+  - 'sdk/**/*.rs'
+  - 'modules/**/*.rs'
+ignores:
+  - '**/tests/**'
+  - '**/tests.rs'
+  - 'services/*/dks/src/device_*.rs'
+rule:
+  any:
+    - kind: attribute_item
+    - kind: macro_invocation
+      has: { field: macro, regex: '^cfg$' }
+  regex: 'feature\s*=\s*"(dt2|dn2|st)"'

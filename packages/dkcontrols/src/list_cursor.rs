@@ -1,8 +1,5 @@
 use crate::{checked_chords, Chord, Control, ControlEvent, KnobMotion, ListAction, TurnCurve};
 
-/// The most rows the knob motion's halfword value can hold.
-const MAX_ROWS: usize = 5000;
-
 /// The selection and scroll window of a list or menu, as the stock key handler keeps them (finding 202 section 2). Owns the selection, the top of the window and the
 /// level encoder's [`KnobMotion`]. The selection is the value the stock filter turns: the caller supplies the curve (the stock list encoder is class E of finding 201: 6 counts
 /// per row, the lockout on, a dead zone of 8 counts from rest; a pushed event is its coarse event: the curve's coarse step and coarse multiplier, 8 in a list, and a velocity reset).
@@ -32,10 +29,28 @@ impl ListCursor {
         Chord::new(Control::Level, 0, 0),
     ]);
 
+    /// The stock list's item sensitivity (finding 202): FUNC + LEFT/RIGHT adjusts by half of it.
+    pub const STOCK_SENSITIVITY: i32 = 16;
+
+    /// The rows the stock browser list holds until a draw reports the real number ([`set_visible`](Self::set_visible)).
+    pub const STOCK_VISIBLE: usize = 5;
+
+    /// An empty list with the stock feel (the stock list encoder, [`TurnCurve::stock_list`]) and the stock window: what a list component starts as. The owner gives it its rows
+    /// through `Rows` on each event and the draw gives it the rows its box holds. Until the first draw the window is the stock one ([`STOCK_VISIBLE`](Self::STOCK_VISIBLE) rows): the first draw sets the real
+    /// number, so a screen draws before it takes input, or a key before the first frame pages by the stock rows.
+    pub fn stock() -> ListCursor {
+        ListCursor::new(
+            0,
+            Self::STOCK_VISIBLE,
+            Self::STOCK_SENSITIVITY,
+            TurnCurve::stock_list(),
+        )
+    }
+
     /// A cursor on row 0 of `count` rows with `visible` rows on screen. `sens` is the item sensitivity (16 in stock): FUNC + LEFT/RIGHT adjusts by half of it.
     pub fn new(count: usize, visible: usize, sens: i32, curve: TurnCurve) -> ListCursor {
         ListCursor {
-            count: count.min(MAX_ROWS),
+            count,
             visible: visible.max(1),
             sens,
             selected: 0,
@@ -58,9 +73,21 @@ impl ListCursor {
         self.count
     }
 
+    /// The rows the box holds now (at least one): the page a FUNC move steps by and the window the selection must stay in. The draw reports it on every frame.
+    pub fn set_visible(&mut self, rows: usize) {
+        self.visible = rows.max(1);
+        self.top = self.top.min(self.count.saturating_sub(self.visible));
+        self.scroll();
+    }
+
+    /// The rows the box holds.
+    pub const fn visible(&self) -> usize {
+        self.visible
+    }
+
     /// The row count changed: keep the selection in range.
     pub fn set_count(&mut self, count: usize) {
-        self.count = count.min(MAX_ROWS);
+        self.count = count;
         self.select(self.selected);
         // a shrunk list must not leave the window past its end
         self.top = self.top.min(self.count.saturating_sub(self.visible));
@@ -140,16 +167,13 @@ impl ListCursor {
         if self.count == 0 {
             return ListAction::Consumed;
         }
-        let max = self.count as i32 - 1;
-        let row = self.motion.turn(
-            now,
-            &self.curve,
-            counts,
-            coarse,
-            self.selected as i32,
-            0..=max,
-        );
-        self.finish(row as usize, row > self.selected as i32, selectable)
+        // the knob's value is an `i32`: a row index past it (a list of billions) saturates, and never wraps into a wrong row
+        let at = i32::try_from(self.selected).unwrap_or(i32::MAX);
+        let max = i32::try_from(self.count - 1).unwrap_or(i32::MAX);
+        let row = self
+            .motion
+            .turn(now, &self.curve, counts, coarse, at, 0..=max);
+        self.finish(row as usize, row > at, selectable)
     }
 
     /// Apply one event at the block clock reading `now` (`dk_time_blocks`): the level encoder's motion settles itself from it, so nothing ticks the cursor.

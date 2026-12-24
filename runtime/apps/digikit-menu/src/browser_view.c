@@ -139,15 +139,14 @@ static void view_draw(void *arg, const dk_canvas *c)
     /* an empty list says why: no module on the card, or none of the kinds in the filter */
     const char *empty =
         dkm_browser_empty_result(s->model) ? "NO MODULES OF THIS TYPE" : "NO MODULES";
-    browser_screen screen = {
-        {s->items, dkm_browser_count(s->model), dkm_browser_cursor(s->model), empty, 0},
-        &s->scroll,
-        bar ? s->bar : 0,
-        0,
-        &s->bar_scroll,
-        &left,
-        &right};
-    browser_screen_draw(c, &screen);
+    dk_browser_view list = dk_browser_view_make(s->items, dkm_browser_count(s->model));
+    browser_screen screen = {list, &s->scroll, bar ? s->bar : 0, 0, &s->bar_scroll, &left, &right};
+    browser_screen_rows rows;
+    screen.list.cursor = dkm_browser_cursor(s->model);
+    screen.list.empty = empty;
+    rows = browser_screen_draw(c, &screen);
+    /* the page a FUNC move steps by is what this frame shows, not a number the model guesses */
+    dkm_browser_set_shown(s->model, rows.list, rows.panel);
 }
 
 static void view_released(void *arg)
@@ -269,6 +268,8 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
         dkm_mem_free(block);
         return BROWSER_NO_ROOM;
     }
+    dkm_browser_connect(
+        s->model, s->handle); /* the chords of the screen that has the focus go to the view pool */
     g_view = s;
     return BROWSER_OPENED;
 }

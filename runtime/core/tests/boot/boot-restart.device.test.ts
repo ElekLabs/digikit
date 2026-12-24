@@ -3,6 +3,7 @@ import { bootInfo, bootInfoLoaded, CMD as MAILBOX, pokeWord, setSelection } from
 import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FULL_TIER } from '@digi/regression/runtime/devices.ts';
 import { pollUntil } from '@digi/test-support';
@@ -11,11 +12,15 @@ import { dynType } from '@digi/regression/runtime/machine-type.ts';
 import { voiceRows } from '@digi/regression/runtime/voice-rows.ts';
 import { needPool } from '@digi/dk-session';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
+import { RING_SYMBOLS, ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 
 /**
  * Select, restart, boot (the `restart` part of the Python boot proof `pk_dkrt_boot`). A card with an empty selection boots with no module.
  * The mailbox SELECT writes both record copies at seq 2. The mailbox restart (`dkrt_restart`) and the emulator's soft reset boot the same
  * card again: the module loads and claims its DSP voice rows. Selecting nothing and restarting frees the rows (full tier).
+ *
+ * The restart note (the reason in the selection record's flags, docs/design/digikit-store.md "The restart note"): the boot after the restart settles it as `RESTART_SETTLED` outcome 1 (the reset worked: RSR shows a software reset); a power-on
+ * start that finds a note left open settles it as outcome 2 at warn level. The register values are the emulator's model (`machine::board::RSR_*`); only a device shows the chip's own.
  *
  * DSP 'link': the claimed rows are read from the ColdFire capacity ledger (`machines.voice_rows`), and a module's DSP part is acknowledged
  * by the link responder; no DSP state is asserted.
@@ -26,17 +31,20 @@ const MODULES = { dt2: ['test/sine'], dn2: ['test/dyn-dn2', 'test/sine'], st: []
 const VOICES = { dt2: 1, dn2: 2, st: 0 } as const;
 /** The stable period of the proof's records (DSP blocks): short, so the UI loop clears the boot counter within the settle time. */
 const STABLE_BLOCKS = 300;
+/** `RESTART_SETTLED` outcomes, `RCM.RSR` values and the mailbox restart's reason (`restart_note.rs`). */
+const WORKED = 1;
+const NEVER_CAME_BACK = 2;
+const RSR_SOFT = 0x20;
+const RSR_POWER_ON = 0x08;
+const REASON_MAILBOX = 3;
+/** The restart's reason sits in bits 4 and 5 of the selection record's flags (`sel::FLAG_RESTART_SHIFT`). */
+const RESTART_SHIFT = 4;
+const L_WARN = 1;
 /** Failure bound, in emulated ms, of the wait for the new boot's first UI-loop pass (the wait ends when `ui_reached` is 1; the stable period of 300 DSP blocks is about 0.9 s). */
 const UI_WITHIN_MS = 10_000;
 
-cardRigs(
-  'boot restart',
-  {
-    dsp: 'link',
-    roots: RT,
-    symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info'],
-  },
-  (h) => {
+/** The cases, once for each rig below (the one-device `cardRigs` calls at the end of the file). */
+const cases = (h: CardRig) => {
     test(
       'select through the mailbox, restart: the next boot loads it; select nothing, restart: it is gone',
       async () => {
@@ -75,7 +83,7 @@ cardRigs(
 
         /** `dkrt_restart` (mailbox command), then the emulator's soft reset; returns when the new boot has read the record's sequence number and its stable period has ended (`stable`, set in the branch that clears the boot counter). */
         const restart = async (selected: number) => {
-          const seq = currentRecord(await h.records())?.seq;
+          const seq = (currentRecord(await h.records())?.seq ?? 0) + 1; // the restart's own record write comes before the reset
           await pokeWord(session, planSymbol(h.plan, 'DKRT_MAILBOX'), MAILBOX.RESTART);
           await h.waitReset();
           await pollUntil(
@@ -89,6 +97,7 @@ cardRigs(
 
         // the protocol read needs a paused emulator; the run goes on afterwards
         const voiceRowsUsed = async () => {
+          if (h.device === 'st') return 0; // the Syntakt loads no machines service: no rows to count
           await rpc(session, 'run.mode', { mode: 'paused' });
           try {
             return needPool(await h.usb(rt, (dk) => dk.capacity()), 'machines.voice_rows').used;
@@ -100,14 +109,22 @@ cardRigs(
         expect(b1, `the next boot loads it (results ${b1.results.join(',')})`).toMatchObject({
           loaded: mods.length,
         });
-        expect(b1.seq, 'and starts from the record the selection write left').toBe(4);
+        const settled = await ringEvents(session, h.plan, 'RESTART_SETTLED');
+        expect(
+          settled.map((e) => ({ outcome: e.args[0], reason: e.args[1], seq: e.args[2], rsr: e.args[4] })),
+          'the restart marked the record and this boot settled it: it came back (a software reset), asked by the mailbox, from the record the restart wrote (seq 5)',
+        ).toEqual([{ outcome: WORKED, reason: REASON_MAILBOX, seq: 5, rsr: RSR_SOFT }]);
+        expect((settled[0]!.flags >> 1) & 7, 'at info level').not.toBe(L_WARN);
+        expect(b1.seq, 'and starts from the record the restart wrote after the selection write').toBe(5);
         expect(b1.results, 'every module result is 0').toEqual(Array(mods.length).fill(0));
         // the ColdFire capacity ledger counts the claimed rows: the DSP registry is not read
         expect(await voiceRowsUsed(), 'its voice rows are claimed').toBe(VOICES[h.device]);
         // the type word of a row is a registry word the ColdFire writes, so the DSP memory shadow holds it (the DSP writes words 10 to 13 only)
-        const rows = await voiceRows(session, h.plan, VOICES[h.device]);
+        const rows = VOICES[h.device] > 0 ? await voiceRows(session, h.plan, VOICES[h.device]) : [];
         const assigned =
-          h.device === 'dt2'
+          h.device === 'st'
+            ? []
+            : h.device === 'dt2'
             ? [await dynType(session, h.plan, 'test/sine', 'sine')]
             : [
                 await dynType(session, h.plan, 'test/dyn-dn2', 'dyn_pluck'),
@@ -127,5 +144,28 @@ cardRigs(
         }
       },
     );
-  },
+
+    test('a power-on start that finds an open note warns that the restart never came back', async () => {
+      // a restart that never came back leaves exactly this on the card: the selection record marked with the restart's reason, and no software reset after it
+      const rt = await h.boot(await h.card({ modules: [], selection: [], stableBlocks: STABLE_BLOCKS }));
+      await h.ready();
+      expect(await ringEvents(rt.session, h.plan, 'RESTART_SETTLED'), 'a cold start with an unmarked record logs nothing').toEqual([]);
+      const rt2 = await h.boot(await h.card({ modules: [], selection: [], stableBlocks: STABLE_BLOCKS, flags: REASON_MAILBOX << RESTART_SHIFT, seq: 41, name: 'marked' }));
+      await h.ready();
+      const settled = await ringEvents(rt2.session, h.plan, 'RESTART_SETTLED');
+      expect(
+        settled.map((e) => ({ outcome: e.args[0], reason: e.args[1], seq: e.args[2], rsr: e.args[4] })),
+        'the power-on boot reports the restart that never came back, with its reason and the record seq',
+      ).toEqual([{ outcome: NEVER_CAME_BACK, reason: REASON_MAILBOX, seq: 41, rsr: RSR_POWER_ON }]);
+      expect((settled[0]!.flags >> 1) & 7, 'at warn level').toBe(L_WARN);
+      expect(currentRecord(await h.records())?.flags, 'and the boot cleared the mark in its counter write').toBe(0);
+    });
+};
+
+cardRigs(
+  'boot restart',
+  { dsp: 'link', devices: ['dt2', 'dn2'], roots: RT, symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info', ...RING_SYMBOLS] },
+  cases,
 );
+// The Syntakt boots cold (no DSP, no machines service): the restart, the note and its settle are the same code path; the voice rows are not there to read.
+cardRigs('boot restart', { dsp: 'cold', devices: ['st'], roots: RT, symbols: [...CARD_SYMBOLS, ...RING_SYMBOLS] }, cases);

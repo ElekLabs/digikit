@@ -1,5 +1,6 @@
 #include "../src/peer/frame.h"
 #include "../src/main/peer_link.h"
+#include "../src/main/playhead.h"
 #include "../src/main/transport.h"
 #include "square-voice.h"
 #include <dk/core/status.h>
@@ -144,7 +145,7 @@ static void reset(void)
 static void test_removed_commands(void)
 {
     reset();
-    assert(wire.version == PEER_AUDIO_V9);
+    assert(wire.version == PEER_AUDIO_V10);
     wire.pcm[0] = 7;
     for (unsigned command = 1; command <= 4; ++command)
         assert(send(command, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
@@ -187,6 +188,10 @@ static void test_renderer_slots(void)
 typedef struct VoiceSpec {
     uint32_t contract, n_params, voices, state_bytes, clear_bytes, note_on, render, code_bytes;
     uint32_t pool_offset, pool_entries;
+    uint32_t
+        abi; /* PEER_VOICE_ABI, or PEER_VOICE_ABI_3 for a payload that was packed before the playhead */
+    uint32_t
+        playhead_offset; /* PEER_VOICE_NO_PLAYHEAD for none; ignored by an ABI 3 payload (it has no such word) */
     uint32_t defaults[PEER_VOICE_DEFAULTS];
     uint16_t range_min[PEER_AUDIO_VOICE_RANGES], range_max[PEER_AUDIO_VOICE_RANGES];
 } VoiceSpec;
@@ -202,7 +207,9 @@ static VoiceSpec good_spec(void)
                    .render = RENDER_AT,
                    .code_bytes = 4,
                    .pool_offset = offsetof(voice_state, pool),
-                   .pool_entries = VOICE_POOL_ENTRIES};
+                   .pool_entries = VOICE_POOL_ENTRIES,
+                   .abi = PEER_VOICE_ABI,
+                   .playhead_offset = offsetof(voice_state, playhead)};
     for (unsigned i = 0; i < PEER_AUDIO_VOICE_RANGES; ++i) {
         s.range_max[i] = 0x7f00;
         s.defaults[i] = PEER_VOICE_NO_DEFAULT;
@@ -215,7 +222,7 @@ static unsigned payload(uint16_t *out, const VoiceSpec *s)
 {
     uint32_t header[PEER_VOICE_WORDS] = {
         [PEER_VOICE_W_MAGIC] = PEER_VOICE_MAGIC,
-        [PEER_VOICE_W_ABI] = PEER_VOICE_ABI,
+        [PEER_VOICE_W_ABI] = s->abi,
         [PEER_VOICE_W_DEVICE] = 3,
         [PEER_VOICE_W_MACHINE_KEY] = 0x1200,
         [PEER_VOICE_W_NOTE_ON] = s->note_on,
@@ -228,14 +235,16 @@ static unsigned payload(uint16_t *out, const VoiceSpec *s)
         [PEER_VOICE_W_CODE_BYTES] = s->code_bytes,
         [PEER_VOICE_W_POOL_OFFSET] = s->pool_offset,
         [PEER_VOICE_W_POOL_ENTRIES] = s->pool_entries,
+        [PEER_VOICE_W_PLAYHEAD_OFFSET] = s->playhead_offset,
     };
     for (unsigned i = 0; i < PEER_VOICE_DEFAULTS; ++i)
         header[PEER_VOICE_W_DEFAULT + i] = s->defaults[i];
-    for (unsigned i = 0; i < PEER_VOICE_WORDS; ++i) {
+    /* an ABI 3 header is the first 22 words: the code follows them */
+    unsigned words = peer_voice_header_bytes(s->abi) / 2;
+    for (unsigned i = 0; i < words / 2; ++i) {
         out[2 * i] = (uint16_t)(header[i] >> 16);
         out[2 * i + 1] = (uint16_t)header[i];
     }
-    unsigned words = PEER_VOICE_HEADER_BYTES / 2;
     for (unsigned i = 0; i < s->code_bytes / 2; ++i)
         out[words + i] = 0x4e71;
     return words + s->code_bytes / 2;
@@ -365,7 +374,7 @@ static void test_install_and_refusals(void)
 
     /* the header is checked: each broken variant leaves the type free */
     static uint16_t words[(PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2 + 8];
-    for (unsigned variant = 0; variant < 22; ++variant) {
+    for (unsigned variant = 0; variant < 25; ++variant) {
         VoiceSpec s = good_spec();
         switch (variant) {
         case 0:
@@ -435,6 +444,15 @@ static void test_install_and_refusals(void)
             break;
         case 21: /* an offset without entries */
             s.pool_entries = 0;
+            break;
+        case 22: /* a playhead word that is not whole */
+            s.playhead_offset = 2;
+            break;
+        case 23: /* a playhead word that note_on would not clear: it starts where the pool does */
+            s.playhead_offset = s.clear_bytes;
+            break;
+        case 24: /* a playhead word outside the state */
+            s.playhead_offset = s.state_bytes + 4;
             break;
         default:
             break;
@@ -1038,7 +1056,7 @@ static void test_transport(void)
     memset(&state, 0, sizeof(state));
     tick();
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_BUSY);
-    wire.version = PEER_AUDIO_V9 - 1;
+    wire.version = PEER_AUDIO_V10 - 1;
     tick();
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_CONTRACT);
     frame();
@@ -1085,7 +1103,7 @@ static void test_a_window_that_is_not_ours_yet_is_busy_not_incompatible(void)
         tick();
         assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_BUSY);
     }
-    const uint32_t other_versions[] = {PEER_AUDIO_V9 - 1, PEER_AUDIO_V9 + 1, PEER_AUDIO_MAGIC};
+    const uint32_t other_versions[] = {PEER_AUDIO_V10 - 1, PEER_AUDIO_V10 + 1, PEER_AUDIO_MAGIC};
     for (size_t i = 0; i < sizeof(other_versions) / sizeof(other_versions[0]); ++i) {
         memset(&wire, 0, sizeof(wire));
         wire.version = other_versions[i];
@@ -1634,7 +1652,7 @@ static void test_pool_needs_a_voice_with_a_pool(void)
 static void test_epoch_and_heartbeat(void)
 {
     reset();
-    assert(wire.version == PEER_AUDIO_V9 && wire.epoch == 7);
+    assert(wire.version == PEER_AUDIO_V10 && wire.epoch == 7);
     uint32_t beat = wire.heartbeat;
     assert(beat >= 1);
     frame();
@@ -1648,7 +1666,7 @@ static void test_peer_events(void)
     reset(); /* runs the first frame: steps 5 and 6 are in, with the mailbox address and the version read back */
     assert(events.step == PEER_STEP_READY);
     assert(events.detail[PEER_STEP_FIRST_RENDER - 1] == (uint32_t)(uintptr_t)&wire);
-    assert(events.detail[PEER_STEP_READY - 1] == PEER_AUDIO_V9);
+    assert(events.detail[PEER_STEP_READY - 1] == PEER_AUDIO_V10);
     frame();
     assert(events.step == PEER_STEP_READY && events.head == 0);
 
@@ -1677,6 +1695,228 @@ static void test_peer_events(void)
     assert(events.step == PEER_STEP_READY);
 }
 
+/* The playhead of the selected track (wire.h version 10, payload.h version 4). */
+static uint32_t *voice_word(unsigned track)
+{
+    return (uint32_t *)(arena + PEER_VOICE_STATE_OFFSET + track * sizeof(voice_state) +
+                        offsetof(voice_state, playhead));
+}
+
+static void same_knobs(unsigned from, unsigned to)
+{
+    stock.voice[to] = stock.voice[from];
+    stock.note[to] = stock.note[from];
+    stock.velocity[to] = stock.velocity[from];
+}
+
+/* MAIN's selection word and the receiver's answer carry the generation of the selection in bits 29 and 30 (wire.h): generation 1 here, and generation 0 in the tests that do not care. */
+#define SEL(track_plus_1, generation) ((track_plus_1) | (uint32_t)(generation) << 29)
+#define ANS(generation, word) ((word) | (uint32_t)(generation) << 29)
+
+static void test_the_selected_track_is_answered_and_no_other(void)
+{
+    one_voice(2);
+    bind(3, 1);
+    same_knobs(2, 3);
+    wire.playhead_select = SEL(3, 1); /* track 2 + 1 */
+    start_frame(2);
+    assert(wire.playhead == ANS(1, dk_playhead_pack(2, 0)));
+    assert(dk_playhead_pack(5, 123456) ==
+           0x8a01e240u); /* the vector of runtime/core/abi/src/playhead/tests.rs */
+    stock_frame();
+    assert(wire.playhead == ANS(1, dk_playhead_pack(2, PEER_AUDIO_BLOCK_FRAMES)));
+    /* a second voice of the type that plays on another track changes nothing of the answer */
+    start_frame(3);
+    assert(wire.playhead == ANS(1, dk_playhead_pack(2, 2 * PEER_AUDIO_BLOCK_FRAMES)));
+    /* the selection changes: the next frame answers for the other track, which ran one block before */
+    wire.playhead_select = SEL(4, 1);
+    stock_frame();
+    assert(wire.playhead == ANS(1, dk_playhead_pack(3, PEER_AUDIO_BLOCK_FRAMES)));
+    /* none selected, a stock track, a track past the peer's: no position, only the generation */
+    wire.playhead_select = SEL(0, 2);
+    stock_frame();
+    assert(wire.playhead == ANS(2, 0));
+    wire.playhead_select = 0;
+    stock_frame();
+    assert(wire.playhead == 0);
+    wire.playhead_select = 8; /* track 7: stock */
+    stock_frame();
+    assert(wire.playhead == 0);
+    wire.playhead_select = PEER_AUDIO_TRACKS + 4;
+    stock_frame();
+    assert(wire.playhead == 0);
+}
+
+/* A word that the voice left in its state is never read as active once its voice does not run: the answer follows the voice host's `running`, not the word. */
+static void test_a_voice_that_stopped_never_answers_active(void)
+{
+    const unsigned track = 2;
+    one_voice(track);
+    wire.playhead_select = track + 1;
+    /* the voice's own end clears its word */
+    start_frame(track);
+    assert(wire.playhead != 0);
+    stock.release = 1u << track;
+    stock_frame();
+    stock.release = 0;
+    assert(wire.playhead == 0 && *voice_word(track) == 0);
+    /* a kill leaves the word in the voice's state: it is still there, and not handed out */
+    start_frame(track);
+    assert(wire.playhead != 0 && *voice_word(track) != 0);
+    stock.kill = 1u << track;
+    stock_frame();
+    stock.kill = 0;
+    assert(*voice_word(track) != 0 && wire.playhead == 0);
+    stock_frame();
+    assert(wire.playhead == 0);
+    /* the next note publishes again, from its first frame */
+    start_frame(track);
+    assert(wire.playhead == dk_playhead_pack(track, 0));
+    /* the track changes machine: the stock machine has no playhead */
+    bind(track, 0);
+    stock_frame();
+    assert(*voice_word(track) != 0 && wire.playhead == 0);
+    bind(track, 1);
+    stock_frame();
+    assert(wire.playhead == 0 && !state.voices.voice[track].running);
+    /* a retire and an install again do not bring the old word back */
+    start_frame(track);
+    assert(wire.playhead != 0);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(wire.playhead == 0);
+    VoiceSpec spec = good_spec();
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    stock_frame();
+    assert(*voice_word(track) != 0 && wire.playhead == 0);
+    /* a voice that faults is not running either */
+    stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
+    start_frame(track);
+    assert(!state.voices.voice[track].running && wire.playhead == 0);
+}
+
+static void test_a_restarted_peer_has_no_selection_and_no_answer(void)
+{
+    one_voice(2);
+    wire.playhead_select = 3;
+    start_frame(2);
+    assert(wire.playhead != 0);
+    /* the receiver starts again: its state is new, the mailbox keeps what was in it */
+    memset(&state, 0, sizeof(state));
+    events.generation++;
+    frame();
+    assert(wire.playhead_select == 0 && wire.playhead == 0);
+}
+
+/* A voice that declares no playhead (an ABI 3 payload, or ABI 4 with no word) installs, plays, answers 0 and is reported once for each install, while a sink listens. */
+static void test_a_voice_without_a_playhead_installs_plays_and_is_reported_once(void)
+{
+    for (unsigned variant = 0; variant < 2; ++variant) {
+        reset();
+        VoiceSpec spec = good_spec();
+        spec.abi = variant ? PEER_VOICE_ABI : PEER_VOICE_ABI_3;
+        spec.playhead_offset = PEER_VOICE_NO_PLAYHEAD;
+        assert(install(1, &spec) == PEER_AUDIO_OK);
+        assert(state.voices.type[0].header_bytes == peer_voice_header_bytes(spec.abi));
+        assert(state.voices.type[0].playhead_offset == PEER_VOICE_NO_PLAYHEAD);
+        bind(2, 1);
+        stock.voice[2].word[1] = PA_TUNE_CENTER;
+        stock.voice[2].word[2] = 0x4000;
+        stock.note[2] = 60 << 16;
+        stock.velocity[2] = 100 << 8;
+        wire.playhead_select = 3;
+
+        /* no sink listens: nothing is written, and it is still news when one does */
+        start_frame(2);
+        assert(lane(2)[0] == 100 * (1 << 19)); /* the voice plays, whatever the header size */
+        assert(wire.playhead == 0 && events.head == 0);
+        events.enable = 1;
+        stock_frame();
+        assert(events.head == 1 && wire.playhead == 0);
+        assert(events.ring[0].code == PEER_EVENT_NO_PLAYHEAD && events.ring[0].arg[0] == 1 &&
+               events.ring[0].arg[1] == 2);
+        for (unsigned i = 0; i < 4; ++i)
+            stock_frame();
+        assert(events.head == 1);
+        /* a track that is not selected, a stock track and no selection: nothing to say */
+        wire.playhead_select = 0;
+        stock_frame();
+        wire.playhead_select = 8;
+        stock_frame();
+        assert(events.head == 1);
+        /* the next install is a new voice: it says so again */
+        assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+        assert(install(1, &spec) == PEER_AUDIO_OK);
+        wire.playhead_select = 3;
+        stock_frame();
+        assert(events.head == 2);
+    }
+}
+
+/* MAIN's owner of the selection, against the real receiver and the real link. */
+static void test_main_asks_for_the_playhead_through_its_owner(void)
+{
+    uint32_t word = 99;
+    one_voice(2);
+    assert(peer_audio_playhead_select(3) == 0);
+    assert(wire.playhead_select == 3);
+    assert(peer_audio_playhead(&word) == 1 && !(word & DK_PLAYHEAD_ACTIVE));
+    start_frame(2);
+    assert(peer_audio_playhead(&word) == 1 && word == dk_playhead_pack(2, 0));
+    stock_frame();
+    assert(peer_audio_playhead(&word) == 1 && word == dk_playhead_pack(2, PEER_AUDIO_BLOCK_FRAMES));
+    /* the same selection again keeps the answer, another one clears it in the same step */
+    assert(peer_audio_playhead_select(3) == 0 && wire.playhead != 0);
+    assert(peer_audio_playhead_select(4) == 0);
+    /* the cleared answer names another generation than the selection, so it is no word made for it */
+    assert(wire.playhead_select == 4 && wire.playhead == 0x20000000u);
+    assert(peer_audio_playhead(&word) == 1 && !(word & DK_PLAYHEAD_ACTIVE));
+    assert(peer_audio_playhead_select(0) == 0 && wire.playhead_select == 0);
+}
+
+static void test_main_reads_no_answer_of_a_peer_that_is_not_running(void)
+{
+    uint32_t word;
+    one_voice(2);
+    peer_audio_playhead_select(3);
+    start_frame(2);
+    assert(peer_audio_playhead(&word) == 1 && word != 0);
+    /* the receiver stops, the mailbox keeps its last word and the link has not given up yet */
+    for (unsigned i = 0; i < 4; ++i)
+        tick();
+    assert(peer_link_state() == PEER_LINK_RUNNING && wire.playhead != 0);
+    assert(peer_audio_playhead(&word) == 0 && word == 0);
+    /* it runs again: the answer is live again */
+    stock_frame();
+    tick();
+    assert(peer_audio_playhead(&word) == 1 && word != 0);
+
+    /* the receiver starts again: nothing is read before the link runs, and the selection is applied again when it does */
+    memset(&state, 0, sizeof(state));
+    events.generation++;
+    frame();
+    assert(peer_audio_playhead(&word) == 0 && word == 0);
+    assert(wire.playhead_select == 0 && peer_link_state() != PEER_LINK_RUNNING);
+    link_up();
+    assert(wire.playhead_select == 0);
+    assert(peer_audio_playhead(&word) == 0 && word == 0);
+    assert(wire.playhead_select == 3);
+}
+
+/* A selection made while the receiver is not up is kept and applied at the first read. */
+static void test_main_keeps_a_selection_made_before_the_peer_is_up(void)
+{
+    uint32_t word;
+    memset(&wire, 0, sizeof(wire));
+    memset(&state, 0, sizeof(state));
+    assert(peer_audio_playhead_select(5) == 0);
+    assert(wire.playhead_select == 0);
+    frame();
+    link_up();
+    assert(wire.playhead_select == 0);
+    assert(peer_audio_playhead(&word) == 0 && word == 0);
+    assert(wire.playhead_select == 5);
+}
+
 int main(void)
 {
     test_removed_commands();
@@ -1692,6 +1932,13 @@ int main(void)
     test_guard();
     test_epoch_and_heartbeat();
     test_peer_events();
+    test_the_selected_track_is_answered_and_no_other();
+    test_a_voice_that_stopped_never_answers_active();
+    test_a_restarted_peer_has_no_selection_and_no_answer();
+    test_a_voice_without_a_playhead_installs_plays_and_is_reported_once();
+    test_main_asks_for_the_playhead_through_its_owner();
+    test_main_reads_no_answer_of_a_peer_that_is_not_running();
+    test_main_keeps_a_selection_made_before_the_peer_is_up();
     test_counters();
     test_retire_returns_tracks_to_the_stock_machine();
     test_an_unbound_run_time_type_plays_silence();

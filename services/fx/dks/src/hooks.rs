@@ -1,5 +1,5 @@
 //! The nine hooks of the effect pages, in assembler (ColdFire, GNU syntax). They were in the image (the point `core/fxpages`, RC4-2 moved them here); the code for the two devices was the same
-//! with other numbers. Here the numbers are read when the hook runs, from `DKRT_FXP_TAB` (the service binds it from the generated device facts and `rows_info`, `fxpage::bind`), so one
+//! with other numbers. Here the numbers are read when the hook runs, from `DKRT_FXP_TAB` (the service binds it from the generated device facts and `rows_info`, `image::bind`), so one
 //! file serves both devices. Design: docs/design/digikit-registry.md ("Effect pages"), docs/findings/61-fx-pages.md.
 //!
 //! Each hook runs in place of the first whole instructions of its stock site (6 bytes, or 8 for two of them) and ends in the stock code behind them: the displaced
@@ -21,7 +21,7 @@
 //!   effect ID differs, or a value is out of range), the saver writes the values and the IDs into the spare halfwords of the storage record, the initialiser gives
 //!   the defaults. The loader and the initialiser put the mark (`MARKVAL` at `MARK_OFF` in the array) when a row has an effect.
 //!
-//! Table offsets (bytes): the words `fxpage::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The stock lists and the return of each hook are
+//! Table offsets (bytes): the words `image::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The stock lists and the return of each hook are
 //! the file's firmware words (`dk_fw_`, `dk_exit_`): `bind` puts the two list words into the table.
 #[cfg(target_arch = "m68k")]
 use core::arch::global_asm;
@@ -29,33 +29,6 @@ use core::arch::global_asm;
 extern "C" {
     /// Two words of the asm below: the stock page list of the FX view and the instruction of its builder that holds the stock count (`dk_fw_` words, resolved by the port file).
     static DKRT_FXP_FW: [u32; 2];
-}
-
-macro_rules! entries {
-    ($($name:ident,)*) => {
-        $(
-            #[cfg(target_arch = "m68k")]
-            extern "C" {
-                /// An entry (a label of the assembler below): the runtime writes a jump to it at its stock site.
-                pub fn $name();
-            }
-            // a host build (the assembly test of the runtime runs the declarations of `service!`) has an empty function, so that the entry address exists
-            #[cfg(not(target_arch = "m68k"))]
-            pub extern "C" fn $name() {}
-        )*
-    };
-}
-
-entries! {
-    fxp_acc,
-    fxp_label,
-    fxp_graph,
-    fxp_list,
-    fxp_load,
-    fxp_save,
-    fxp_init,
-    fxp_keylist,
-    fxp_sound,
 }
 
 #[cfg(target_arch = "m68k")]

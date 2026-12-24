@@ -38,6 +38,10 @@ pub use patchkit_firmware::{Error, Result};
 pub use patchkit_gen::budget_cli;
 pub use patchkit_gen::chaingen;
 pub use patchkit_gen::devgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub use patchkit_gen::exportgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub use patchkit_gen::hookgen;
 pub use patchkit_gen::modgen;
 pub use patchkit_module::dkm;
 pub use patchkit_module::dkm_identity;
