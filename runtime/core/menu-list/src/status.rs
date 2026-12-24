@@ -82,9 +82,10 @@ impl ModuleEntry<'_> {
         }
     }
 
-    /// Whether the module's check is on: loaded and not unticked, or ticked for a load.
+    /// Whether the module is ticked, so YES or the panel's action unticks it: ticked for a load, loaded and not unticked, or saved and not loaded.
     pub fn ticked(&self) -> bool {
         self.pending == Pending::Load
+            || self.mismatch == Mismatch::NotLoaded
             || (self.loaded
                 && self.pending != Pending::Unload
                 && self.mismatch != Mismatch::UnloadsAtRestart)

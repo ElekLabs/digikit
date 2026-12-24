@@ -395,6 +395,7 @@ int32_t dkrt_module_header(uint32_t first, DkrtModuleHeader *out)
 /* ---- control for the tests ---------------------------------------------------------------------------------------------- */
 
 void bf_reset(void);
+void bh_reset_menu(void);
 
 void fk_reset(void)
 {
@@ -404,26 +405,20 @@ void fk_reset(void)
     settings_runs = settings_acts = 0;
     fk.arena_free = 512 * 1024;
     stock_fn = 0;
-    g_main = g_about = DK_HEALTH_MENU = g_mem = g_modules = g_info = 0;
+    g_main = g_about = DK_HEALTH_MENU = g_mem = 0;
     memset(g_set, 0, sizeof g_set);
     memset(g_set_path, 0, sizeof g_set_path);
     memset(g_set_open, 0, sizeof g_set_open);
     memset(g_set_hold, 0, sizeof g_set_hold);
     menu_held = 0;
     g_say_pending = 0;
-    g_lq_state = LQ_IDLE;
-    g_lq_n = g_lq_pos = g_lq_wait = 0;
-    g_busy_row = -1;
+    bh_reset_menu();
     memset(polls, 0, sizeof polls);
     poll_slots = 4;
-    DK_LIVE_JOBS = 0;
-    DK_LIVE_RESULT = 0;
     g_safe_shown = 0;
-    g_hdr = g_lead = 0;
     STORE = 0;
     g_selection_error = 0;
     NENT = 0;
-    memset(TICK, 0, sizeof TICK);
 }
 
 /* A .dkm in the store: flags are DKRT_SCAN_* bits; arena is the bytes it takes; fx_slots or machines say what kind it is. */
@@ -579,9 +574,10 @@ int fk_flushes(void)
 {
     return fk.flushes;
 }
+/* 1 when module i (scan order) is ticked. */
 int fk_tick(int i)
 {
-    return TICK[i];
+    return (int)dkm_selection_is_ticked(dkm_selection_get(), (uint32_t)i);
 }
 
 void fk_get_result(int r)
@@ -603,11 +599,6 @@ void fk_boot_read_failure(void)
     fk.boot.safe = 1;
     fk.boot.reason = DKRT_SAFE_READ;
     fk.boot.count = 1;
-}
-
-void fk_set_tick(int row, int on)
-{
-    set_tick(row, on);
 }
 
 /* ---- the live apply ------------------------------------------------------------------------------------------------------- */
@@ -687,10 +678,6 @@ uintptr_t fk_set_handle(int k)
 {
     return (uintptr_t)g_set[k];
 }
-int fk_busy_row(void)
-{
-    return g_busy_row;
-}
 void fk_poll_slots(int n)
 {
     poll_slots = n;
@@ -727,9 +714,61 @@ void fk_debug(int on)
     fk.debug = on;
 }
 
-/* The BROWSER row of the MODULES side panel: the menu's own function, as the panel's action calls it. */
-void fk_open_browser(void)
+/* The rows the open view shows, in its order: 0 when it is not open. */
+int fk_rows(void)
 {
-    refit();
-    panel_browser(0, 0);
+    return g_view ? (int)dkm_browser_count(g_view->model) : 0;
+}
+
+/* Row i of the view as text: "<*| > NAME|STATUS|TAG", the check mark, the name, the status word (empty for none) and the kind tag or the running job's word. */
+const char *fk_row(int i)
+{
+    static char out[128];
+    const dk_browser_item *it = &g_view->items[i];
+    snprintf(out, sizeof out, "%c %s|%s|%s", it->mark ? '*' : ' ', it->name,
+             it->left ? it->left : "", it->tag ? it->tag : "");
+    return out;
+}
+
+int fk_cursor(void)
+{
+    return g_view ? (int)dkm_browser_cursor(g_view->model) : -1;
+}
+
+/* The right panel's rows while it is open: its count, else 0. */
+int fk_panel_rows(void)
+{
+    return g_view && dkm_browser_panel_side(g_view->model)
+               ? (int)dkm_browser_panel_count(g_view->model)
+               : 0;
+}
+
+const char *fk_panel_row(int i)
+{
+    static char out[32];
+    dkm_browser_panel_item(g_view->model, (uint32_t)i, out, sizeof out);
+    return out;
+}
+
+/* The INFO page's rows while it is open: "LABEL VALUE". */
+int fk_info_rows(void)
+{
+    return g_view && dkm_browser_info_is_open(g_view->model)
+               ? (int)dkm_browser_info_count(g_view->model)
+               : 0;
+}
+
+const char *fk_info_row(int i)
+{
+    static char out[80];
+    char label[DKM_INFO_LABEL], value[DKM_INFO_VALUE];
+    dkm_browser_info_row(g_view->model, (uint32_t)i, label, sizeof label, value, sizeof value);
+    snprintf(out, sizeof out, "%s %s", label, value);
+    return out;
+}
+
+/* What the list with no row says, or NULL. */
+const char *fk_empty(void)
+{
+    return browser_empty(0);
 }

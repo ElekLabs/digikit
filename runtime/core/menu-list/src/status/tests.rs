@@ -73,3 +73,13 @@ fn every_status_has_its_own_word() {
         }
     }
 }
+
+#[test]
+fn a_saved_module_that_did_not_load_offers_to_unload_it() {
+    let mut e = entry();
+    e.mismatch = Mismatch::NotLoaded;
+    assert!(e.ticked());
+    e.loaded = true;
+    e.mismatch = Mismatch::UnloadsAtRestart;
+    assert!(!e.ticked());
+}

@@ -33,7 +33,9 @@ typedef struct browser_state {
     const char *info_labels[DKM_INFO_ROWS];
     const char *info_values[DKM_INFO_ROWS];
     uint32_t info_entry;
-    /* one array each, count long, carved from the same block */
+    /* the rows: one array each, `room` long, carved from one block (`rows`), of which `count` are in use */
+    uint8_t *rows;
+    uint32_t room, count;
     dkm_entry *entries;
     dk_browser_item *items; /* in row order: what the list draws */
     char *names; /* NAME_BYTES each, in entry order: the upper_ascii-case text the items point at */
@@ -59,18 +61,52 @@ static const char *item_name(browser_state *s, uint32_t i)
     return out;
 }
 
-/* The rows from the source, then the items in the model's order. */
+/* The block of the rows: each array 16-byte aligned. */
+static size_t align_16(size_t n)
+{
+    return (n + 15u) & ~(size_t)15u;
+}
+
+/* Arrays for `n` rows. 0: the arena is full, the arrays are as before. */
+static int rows_room(browser_state *s, uint32_t n)
+{
+    const size_t off_items = align_16(n * sizeof(dkm_entry));
+    const size_t off_names = off_items + align_16(n * sizeof(dk_browser_item));
+    const size_t off_checked = off_names + align_16((size_t)n * NAME_BYTES);
+    uint8_t *block;
+    if (s->rows && n <= s->room)
+        return 1;
+    block = dkm_mem_alloc((uint32_t)(off_checked + align_16(n)));
+    if (!block)
+        return 0;
+    dkm_mem_free(s->rows);
+    s->rows = block;
+    s->room = n;
+    s->entries = (dkm_entry *)block;
+    s->items = (dk_browser_item *)(block + off_items);
+    s->names = (char *)(block + off_names);
+    s->checked = block + off_checked;
+    return 1;
+}
+
+/* The rows from the source, then the items in the model's order. A scan that found more modules than there is room for, with a full arena, shows the rows there is room for until the view is opened again. */
 static void rows_from_source(browser_state *s)
 {
-    for (uint32_t i = 0; i < s->src.count; i++)
+    const uint32_t found = s->src.count(s->src.ctx);
+    const uint32_t n = found > DKRT_SCAN_MAX ? DKRT_SCAN_MAX : found;
+    s->count = rows_room(s, n) ? n : s->room;
+    for (uint32_t i = 0; i < s->count; i++)
         s->src.entry(s->src.ctx, i, &s->entries[i], &s->checked[i]);
-    dkm_browser_rebuild(s->model, s->entries, s->src.count);
+    dkm_browser_set_locked(s->model, (uint32_t)s->src.locked(s->src.ctx));
+    dkm_browser_rebuild(s->model, s->entries, s->count);
     for (uint32_t row = 0; row < dkm_browser_count(s->model); row++) {
         uint32_t i = (uint32_t)dkm_browser_entry(s->model, row);
         const dkm_entry *e = &s->entries[i];
+        /* a module an apply works on says so in its row too, where the kind tag is */
         s->items[row] = dk_browser_item_make(
             dkm_entry_status(e), item_name(s, i), dk_module_category_word(e->category),
-            s->checked[i] ? dk_check_list_mark() : 0, dk_module_category_tag(e->category));
+            s->checked[i] ? dk_check_list_mark() : 0,
+            e->busy ? dkm_entry_status(e) : dk_module_category_tag(e->category));
     }
 }
 
@@ -136,9 +172,12 @@ static void view_draw(void *arg, const dk_canvas *c)
     }
     left = panel_view(s, 1);
     right = panel_view(s, 2);
-    /* an empty list says why: no module on the card, or none of the kinds in the filter */
-    const char *empty =
-        dkm_browser_empty_result(s->model) ? "NO MODULES OF THIS TYPE" : "NO MODULES";
+    /* an empty list says why: the menu's word for the card, or none of the kinds in the filter */
+    const char *empty = s->src.empty(s->src.ctx);
+    if (dkm_browser_empty_result(s->model))
+        empty = "NO MODULES OF THIS TYPE";
+    else if (!empty)
+        empty = "NO MODULES";
     dk_browser_view list = dk_browser_view_make(s->items, dkm_browser_count(s->model));
     browser_screen screen = {list, &s->scroll, bar ? s->bar : 0, 0, &s->bar_scroll, &left, &right};
     browser_screen_rows rows;
@@ -155,13 +194,14 @@ static void view_released(void *arg)
     void (*closed)(void *) = s->src.closed;
     void *ctx = s->src.ctx;
     dkm_browser_close(s->model);
+    dkm_mem_free(s->rows);
     dkm_mem_free(s);
     g_view = 0;
     if (closed)
         closed(ctx);
 }
 
-/* YES on a row: the same change as the stock list's YES, then the rows again. */
+/* YES on a row: the menu's change, then the rows again. */
 static void view_picked(browser_state *s)
 {
     int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
@@ -188,20 +228,29 @@ static void view_changed(browser_state *s)
     rows_from_source(s);
 }
 
+/* SETTINGS... in the right panel: the module's own page, over this view. */
+static void view_settings(browser_state *s)
+{
+    int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
+    if (i >= 0)
+        s->src.settings(s->src.ctx, (uint32_t)i);
+}
+
 static void view_back(browser_state *s)
 {
-    (void)s;
-    browser_view_close();
+    if (!s->src.back(s->src.ctx))
+        browser_view_close();
 }
 
 /* What the view does for each answer of the model, by the answer's value (a null entry: the model took the event and there is nothing to do). A table, not a `switch` or a chain of compares: the compiler
    turns those into a jump table in the code, which the ColdFire image check refuses. */
-static void (*const on_answer[DKM_INPUT_INFO + 1])(browser_state *) = {
+static void (*const on_answer[DKM_INPUT_SETTINGS + 1])(browser_state *) = {
     [DKM_INPUT_PICKED] = view_picked,
     [DKM_INPUT_CHANGED] =
         view_changed, /* the sort or the filter: the rows are another set or order */
     [DKM_INPUT_BACK] = view_back,
     [DKM_INPUT_INFO] = view_info,
+    [DKM_INPUT_SETTINGS] = view_settings,
 };
 
 /* A key or a turn goes to the list behaviour in the model; the view acts on what it answers. */
@@ -212,60 +261,58 @@ static int32_t view_input(void *arg, const dk_input_event *ev)
                                         ev->flags, ev->delta, ev->coarse);
     if (answer == DKM_INPUT_UNHANDLED)
         return 0;
-    if (answer <= DKM_INPUT_INFO && on_answer[answer])
+    if (answer <= DKM_INPUT_SETTINGS && on_answer[answer])
         on_answer[answer](s);
     return 1;
-}
-
-/* The block: the state, then the arrays, each 16-byte aligned. */
-static size_t align_16(size_t n)
-{
-    return (n + 15u) & ~(size_t)15u;
 }
 
 int browser_view_open(dk_ui *ui, const browser_source *src)
 {
     if (g_view)
         return BROWSER_OPENED;
-    if (!src || !src->entry || !src->toggle || !src->info)
+    if (!src || !src->count || !src->entry || !src->toggle || !src->info || !src->settings ||
+        !src->back || !src->locked || !src->empty || !src->safe)
         return BROWSER_REFUSED;
-    if (src->count >
+    if (src->count(src->ctx) >
         DKRT_SCAN_MAX) /* the model holds the scan's entries at most: refuse, never show a cut list */
         return BROWSER_TOO_MANY;
-    size_t n = src->count;
-    size_t off_entries = align_16(sizeof(browser_state));
-    size_t off_items = off_entries + align_16(n * sizeof(dkm_entry));
-    size_t off_names = off_items + align_16(n * sizeof(dk_browser_item));
-    size_t off_checked = off_names + align_16(n * NAME_BYTES);
-    size_t total = off_checked + align_16(n);
-    uint8_t *block = dkm_mem_alloc((uint32_t)total);
-    if (!block)
+    browser_state *s = dkm_mem_alloc((uint32_t)sizeof *s);
+    if (!s)
         return BROWSER_NO_ROOM;
-    browser_state *s = (browser_state *)block;
     s->model = dkm_browser_open();
     if (!s->model) {
-        dkm_mem_free(block);
+        dkm_mem_free(s);
         return BROWSER_NO_ROOM;
     }
     s->src.count = src->count;
     s->src.entry = src->entry;
     s->src.toggle = src->toggle;
     s->src.info = src->info;
+    s->src.settings = src->settings;
+    s->src.back = src->back;
+    s->src.locked = src->locked;
+    s->src.empty = src->empty;
+    s->src.safe = src->safe;
     s->src.closed = src->closed;
     s->src.ctx = src->ctx;
     s->handle = 0;
+    s->rows = 0;
+    s->room = 0;
     s->scroll = dk_scroll_text_make();
     s->bar_scroll = dk_scroll_text_make();
-    s->entries = (dkm_entry *)(block + off_entries);
-    s->items = (dk_browser_item *)(block + off_items);
-    s->names = (char *)(block + off_names);
-    s->checked = block + off_checked;
+    if (!rows_room(s, src->count(src->ctx))) {
+        dkm_browser_close(s->model);
+        dkm_mem_free(s);
+        return BROWSER_NO_ROOM;
+    }
+    dkm_browser_set_safe(s->model, (uint32_t)src->safe(src->ctx));
     rows_from_source(s);
     dk_ui_view_desc desc = {sizeof desc, VIEW_ID, 0, view_draw, view_input, view_released, s, 0, 0};
     s->handle = dk_ui_view_open(ui, &desc);
     if (!s->handle) {
         dkm_browser_close(s->model);
-        dkm_mem_free(block);
+        dkm_mem_free(s->rows);
+        dkm_mem_free(s);
         return BROWSER_NO_ROOM;
     }
     dkm_browser_connect(

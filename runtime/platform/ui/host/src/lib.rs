@@ -2,6 +2,7 @@
 //! the open dialog and the toasts. `driver` acts like the user on that model.
 //! The model is per thread; `session()` serialises tests, because the C code under test has statics.
 pub mod driver;
+pub mod modules_view;
 
 mod browser_heap;
 mod caps;

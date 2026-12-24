@@ -12,6 +12,7 @@ fn the_input_answers_are_the_ones_of_the_header() {
         ("DKM_INPUT_BACK", input_result::BACK),
         ("DKM_INPUT_CHANGED", input_result::CHANGED),
         ("DKM_INPUT_INFO", input_result::INFO),
+        ("DKM_INPUT_SETTINGS", input_result::SETTINGS),
     ] {
         let rest = header
             .split(name)

@@ -188,11 +188,26 @@ impl ApplyRun {
         (self.pos < self.count).then(|| &self.paths[self.pos])
     }
 
+    /// The change a job of the run that has not ended makes to the module at `path` (without its NUL): the running one or one still to come.
+    pub fn job_of(&self, path: &[u8]) -> Option<Pending> {
+        if !self.running() {
+            return None;
+        }
+        (self.pos..self.count)
+            .find(|&i| is_path(&self.paths[i], path))
+            .map(|i| {
+                if u32::from(self.ops[i]) == LIVE_UNLOAD {
+                    Pending::Unload
+                } else {
+                    Pending::Load
+                }
+            })
+    }
+
     /// What the run does to the module at `path` now (`path` without its NUL).
     pub fn busy(&self, path: &[u8]) -> Option<Busy> {
         let current = self.path().filter(|_| self.running())?;
-        let len = current.iter().position(|&b| b == 0).unwrap_or(PATH_LEN);
-        if current[..len] != *path {
+        if !is_path(current, path) {
             return None;
         }
         // compares, not a `match`: see the crate's capi
@@ -204,6 +219,12 @@ impl ApplyRun {
             Some(Busy::Loading)
         }
     }
+}
+
+/// Whether the NUL ended `held` is `path`.
+fn is_path(held: &[u8; PATH_LEN], path: &[u8]) -> bool {
+    let len = held.iter().position(|&b| b == 0).unwrap_or(PATH_LEN);
+    held[..len] == *path
 }
 
 impl Default for ApplyRun {

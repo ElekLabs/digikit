@@ -1,16 +1,13 @@
 /* core/digikit-menu: SETTINGS > DIGIKIT, written in C on <dk/platform/ui.h> (core/ui draws it with the firmware's own views).
  *
- * DIGIKIT is a menu: ABOUT, HEALTH and MEMORY (text pages), and MODULES (a list). MODULES has one
- * row per .dkm file of the store. The check mark of a row means "loaded"; it starts from the saved selection.
- * RIGHT opens the side panel (LOAD or UNLOAD, SETTINGS... for a loaded module that has a menu function, INFO).
- * The check mark is the only on/off of a module. Nothing is saved until NO leaves the list with
- * changes pending and APPLY n CHANGES? is answered with YES. The change then runs live: the selection is saved, the unloads are queued
- * and then the loads (dkrt_live, one job at a time; the row of the running job reads LOADING or UNLOADING), and the list is scanned again
- * after each job. A job the runtime refuses or that fails ends the batch with "<NAME> NOT APPLIED" and RESTART TO APPLY?. A restart is
- * direct only to leave safe mode (APPLY & RESTART?).
+ * DIGIKIT is a menu: ABOUT, HEALTH and MEMORY (text pages), and MODULES, the browser view (browser_view.h): one row per .dkm file of the store. The check mark of a row means "loaded"; it
+ * starts from the saved selection. RIGHT opens the side panel (LOAD or UNLOAD, SETTINGS... for a loaded module that has a menu function, INFO). The check mark is the only on/off of a module.
+ * Nothing is saved until NO leaves the list with changes pending and APPLY n CHANGES? is answered with YES. The change then runs live: the selection is saved, the unloads are queued and then the
+ * loads (dkrt_live, one job at a time; the module of the running job reads LOADING or UNLOADING), and the store is scanned again after each job. A job the runtime refuses or that fails ends the
+ * run with "<NAME> NOT APPLIED" and RESTART TO APPLY?. A restart is direct only to leave safe mode (APPLY & RESTART?).
  *
- * The runtime does the work of the old menu: dkrt_scan (the files, their needs), dkrt_fit (what fits next to the checked ones)
- * and the selection and settings calls. This file keeps the pending state and builds the screens.
+ * The rules of the pending selection and of a run are Rust (dkm_apply.h); the runtime does the work: dkrt_scan (the files, their needs), dkrt_fit (what fits next to the checked ones) and the
+ * selection, live and restart calls. This file makes those calls, asks the questions and builds the screens.
  *
  * The globals without static are read by the proofs (tools/coldfire/digikit_menu_proof.py and the pk_digikit_* tools) by name.
  * The module links without memcpy and memset: no struct copies, no aggregate initialisers of large objects. */
@@ -23,9 +20,9 @@
 #include <dk/shared/module_words.h>
 #include "dkrt.h"
 #include "browser_view.h"
+#include "dkm_apply.h"
 
 #define MAX_ENT DKRT_SCAN_MAX
-#define NAME_COLS 12
 
 /* ---- state read by the proofs ---------------------------------------------------------------------------------------- */
 
@@ -34,15 +31,9 @@ uint32_t STORE;
 uint32_t NENT;
 /* 1 when the file's header says this runtime or device cannot load it. */
 uint8_t NOK[MAX_ENT];
-/* 1 when the runtime has the file loaded in this boot, 2 while its DSP part still loads. */
-uint8_t LOADED[MAX_ENT];
-/* The pending selection: 1 when the row is checked. It starts as the saved selection. */
-uint8_t TICK[MAX_ENT];
 /* Rows of the MEMORY page: one for each pool that has a menu label (the core pools and the pools of the loaded services). The ledger holds at most DKRT_POOL_MAX pools, so every pool has a row. */
 #define MEM_ROWS DKRT_POOL_MAX
 /* Diagnostic previews (first 23 bytes of each label) and row counts. */
-uint8_t DK_LOAD[40][24];
-uint32_t DK_LOAD_N;
 uint8_t DK_ABOUT[24][24];
 uint32_t DK_ABOUT_N;
 uint8_t DK_MEM[MEM_ROWS][24];
@@ -54,18 +45,6 @@ uint8_t DK_POPUP_TEXT[48];
 uint32_t DK_POPUPS;
 /* The sector reads of the last scan (the cost of opening MODULES). */
 uint32_t DK_NEEDS_READS;
-/* What the last APPLY did: the results of dkrt_selection_set and dkrt_restart (which returns only when it refuses), and how often it ran. */
-int32_t DK_APPLY_SET;
-int32_t DK_APPLY_RESTART;
-uint32_t DK_APPLIES;
-/* The live apply: the jobs queued so far, and the last failure (result of dkrt_live or of the job; 0 when none). */
-uint32_t DK_LIVE_JOBS;
-int32_t DK_LIVE_RESULT;
-/* Changes pending as the last NO counted them. */
-uint32_t DK_PENDING;
-/* The rows of the last side panel as text. */
-uint8_t DK_PANEL[4][24];
-uint32_t DK_PANEL_N;
 DkrtHealth DK_HEALTH;
 /* The HEALTH page's menu (a core/ui object: its Menu view is the pointer at +4); the health proof reads the view's own flags. */
 dk_ui_menu *DK_HEALTH_MENU;
@@ -77,20 +56,11 @@ uint32_t DK_POLLS;
 static DkrtScan g_ent[MAX_ENT];
 static DkrtFitOut g_fit;
 static DkrtBootInfo g_boot;
-static uint8_t g_saved[MAX_ENT];
 static int8_t g_sel_of
     [MAX_ENT]; /* the boot index the runtime holds the row's file name at (dkrt_boot_name; the boot's results and needs are by that index), -1: none */
-static uint32_t g_saved_extra;
 static int32_t g_selection_error;
-static int g_info_row;
 static uint32_t g_safe_shown, g_seen, g_last, g_calls;
-static char g_empty_text[24];
-static int
-    g_hdr; /* 1: the MODULES list starts with the safe-mode header, so row r of the list is module r - 1 */
-static int
-    g_lead; /* 1: the rows start with a mark column, ticked as " " and a selected module that is not loaded as "-" */
-
-static dk_ui_menu *g_main, *g_about, *g_mem, *g_modules, *g_info;
+static dk_ui_menu *g_main, *g_about, *g_mem;
 static dk_ui *g_ui; /* core/ui's handle (dk_ui_core_handle), set at the first open */
 
 /* The settings menu of each loaded module that has a menu function, by the module's index in dkrt_module order. Each is built the first
@@ -116,19 +86,6 @@ static uintptr_t g_set_hold[MAX_SET];
 static char g_set_title[MAX_SET][NAME_ROW];
 static dk_ui_menu_desc g_set_desc[MAX_SET];
 
-/* The batch of a live apply: the rows to unload, then the rows to load (g_lq_op: DKRT_LIVE_UNLOAD or DKRT_LIVE_LOAD). */
-#define LQ_IDLE 0
-#define LQ_START 1         /* queue the job of g_lq_pos */
-#define LQ_RUN 2           /* wait for it */
-#define LQ_BUSY_PASSES 600 /* UI passes a queue may wait for the runtime's one job slot */
-static uint8_t
-    g_lq_path[MAX_ENT]
-             [64]; /* the store paths of the batch: a row index is not stable across a rescan */
-static uint8_t g_lq_op[MAX_ENT];
-static uint32_t g_lq_n, g_lq_pos, g_lq_wait;
-static uint8_t g_lq_state;
-static int g_busy_row =
-    -1; /* the row whose job runs: its text reads LOADING or UNLOADING (WAITING while the runtime's job slot is taken) */
 #define BOOT_NAME_LEN 28 /* bytes of dkrt_boot_name's output */
 
 /* ---- text ------------------------------------------------------------------------------------------------------------ */
@@ -195,11 +152,6 @@ static txt *t_int(txt *t, int32_t v)
         return t_num(t, (uint32_t)(-v));
     }
     return t_num(t, (uint32_t)v);
-}
-
-static void t_pad_px(txt *t, int px)
-{
-    t->n = dk_ui_pad_px(t->b, t->n, (int)sizeof t->b, px);
 }
 
 static char upper(char c)
@@ -521,8 +473,8 @@ static void read_boot(void)
 
 static int same_text(const uint8_t *a, const uint8_t *b, int max);
 
-/* The saved selection, matched against the rows: a checked row for each path the store still has. */
-static void load_selection(void)
+/* The saved selection, matched against the rows: a 1 for each path the store still has. */
+static void load_selection(uint8_t *saved)
 {
     int32_t count =
         dkrt_selection_count(); /* every path of the saved selection, past the head record's eight too */
@@ -531,15 +483,11 @@ static void load_selection(void)
         STORE = 3;
         return;
     }
-    for (uint32_t i = 0; i < MAX_ENT; i++)
-        TICK[i] = 0;
-    g_saved_extra = 0;
     for (uint32_t k = 0; k < (uint32_t)count; k++) {
         uint8_t p[DKRT_SEL_PATH];
         if (dkrt_selection_path(k, p) != DKRT_OK)
             continue;
         int l = path_len(p, DKRT_SEL_PATH - 1);
-        int found = 0;
         for (uint32_t i = 0; i < NENT; i++) {
             const uint8_t *q = g_ent[i].path;
             if (path_len(q, 63) != l)
@@ -547,16 +495,10 @@ static void load_selection(void)
             int same = 1;
             for (int c = 0; c < l; c++)
                 same &= q[c] == p[c];
-            if (same) {
-                TICK[i] = 1;
-                found = 1;
-            }
+            if (same)
+                saved[i] = 1;
         }
-        if (!found)
-            g_saved_extra++;
     }
-    for (uint32_t i = 0; i < MAX_ENT; i++)
-        g_saved[i] = TICK[i];
 }
 
 /* Is the file name `name` (a boot name: the leaf of a store path, 27 characters at most, NUL padded) the leaf of the path p? */
@@ -602,20 +544,21 @@ static int same_text(const uint8_t *a, const uint8_t *b, int max)
     return 1;
 }
 
-/* Scans the store: the runtime lists the .dkm files under modules/ with their header verdict, needs and loaded state. */
+/* Scans the store: the runtime lists the .dkm files under modules/ with their header verdict, needs and loaded state. The pending selection starts again from the saved one. */
 static void scan_store(void)
 {
+    static uint8_t saved[MAX_ENT], loaded[MAX_ENT];
+    dkm_selection *sel = dkm_selection_get();
     NENT = 0;
     for (uint32_t i = 0; i < MAX_ENT; i++) {
-        TICK[i] = 0;
-        g_saved[i] = 0;
+        saved[i] = 0;
+        loaded[i] = 0;
         NOK[i] = 0;
-        LOADED[i] = 0;
     }
-    g_saved_extra = 0;
     int32_t n = dkrt_scan(g_ent, MAX_ENT);
     if (n < 0) {
         STORE = n == DKRT_E_NOT_FOUND ? 2 : n == DKRT_E_READ ? 3 : 4;
+        dkm_selection_load(sel, 0, saved, loaded);
         return;
     }
     NENT = (uint32_t)n;
@@ -625,12 +568,13 @@ static void scan_store(void)
         if (!(f & DKRT_SCAN_COMPAT))
             NOK[i] = 1;
         if (f & DKRT_SCAN_LOADING)
-            LOADED[i] = 2;
+            loaded[i] = 2;
         else if (f & DKRT_SCAN_LOADED)
-            LOADED[i] = 1;
+            loaded[i] = 1;
     }
     DK_NEEDS_READS = dkrt_scan_reads();
-    load_selection();
+    load_selection(saved);
+    dkm_selection_load(sel, NENT, saved, loaded);
     map_boot_names();
 }
 
@@ -655,26 +599,12 @@ static void fit_into(const uint8_t *ticked)
 /* Which modules fit next to the checked ones. */
 static void refit(void)
 {
-    fit_into(TICK);
+    fit_into(dkm_selection_ticked(dkm_selection_get()));
 }
 
 static int wont(int i)
 {
     return g_fit.rows[i].wont != 0;
-}
-
-/* Changes since the saved state: rows checked or unchecked. */
-static uint32_t changes(void)
-{
-    uint32_t n = 0;
-    for (uint32_t i = 0; i < NENT; i++)
-        n += TICK[i] != g_saved[i];
-    return n;
-}
-
-static int restart_pending(void)
-{
-    return changes() > 0 || g_boot.safe != 0;
 }
 
 /* ---- the DIGIKIT menu ------------------------------------------------------------------------------------------------ */
@@ -1134,15 +1064,6 @@ static void open_health(void *ctx, int32_t arg)
 
 /* ---- MODULES --------------------------------------------------------------------------------------------------------- */
 
-/* The kind column: the scan gives the module type (its IDENTITY entry, or the one its claims suggest for a file packed before the entry); its tag is the dictionary's (sdk/decl `module_type`). */
-static const char *kind_text(int i)
-{
-    const DkrtScan *e = &g_ent[i];
-    if (!(e->flags & DKRT_SCAN_NEEDS))
-        return "----";
-    return dk_module_type_tag(e->kind);
-}
-
 /* A size in bytes as <1K, 259K or 1.2M. */
 static void bytes_text(txt *t, uint32_t n)
 {
@@ -1158,116 +1079,6 @@ static void bytes_text(txt *t, uint32_t n)
         t_num(t, n / 1024);
         t_c(t, 'K');
     }
-}
-
-/* A module that the saved selection has and this boot did not load (safe mode, or the load failed): the check column cannot say "-", so
-   the row text does (g_lead) and the check mark stays off. A module the user checked just now is a pending change and keeps its check mark. */
-static int dashed(int i)
-{
-    return TICK[i] && g_saved[i] && !LOADED[i];
-}
-
-/* A module that is loaded although the saved selection does not have it: a failed or not attempted unload (it unloads at the next restart). */
-static int unloads_at_restart(int i)
-{
-    return LOADED[i] && !g_saved[i] && !TICK[i];
-}
-
-/* The missing module of a dashed row (usb-bulk): the boot's load failed with E_IMPORT and the runtime kept the name; 0 when not. */
-static const uint8_t *row_needs(int i)
-{
-    int k = g_sel_of[i];
-    if (!dashed(i) || k < 0 || (uint32_t)k >= DKRT_BOOT_ROWS || (uint32_t)k >= g_boot.count)
-        return 0;
-    return g_boot.results[k] == DKRT_E_IMPORT && g_boot.needs[k][0] ? g_boot.needs[k] : 0;
-}
-
-/* Short names share aligned columns. A longer name moves the remaining columns right,
-   so the stock list can scroll the complete selected row. */
-static void module_text(int i, txt *t)
-{
-    t_init(t);
-    if (g_lead)
-        t_c(t, dashed(i) ? '-' : unloads_at_restart(i) ? '~' : DK_UI_PAD);
-    const uint8_t *path = g_ent[i].path;
-    if (i == g_busy_row) { /* the job of this row runs, or waits for the runtime's job slot */
-        t_s(t, g_lq_state == LQ_START                  ? "WAITING"
-               : g_lq_op[g_lq_pos] == DKRT_LIVE_UNLOAD ? "UNLOADING"
-                                                       : "LOADING");
-        t_c(t, ' ');
-        name_of(path, stem_len(path), 63, 1, t);
-        return;
-    }
-    name_of(path, stem_len(path), 63, 1, t);
-    int kind_x = dk_ui_px_of(t->b) + 4;
-    if (kind_x < (NAME_COLS + 1) * 4)
-        kind_x = (NAME_COLS + 1) * 4;
-    t_pad_px(t, kind_x);
-    if (unloads_at_restart(i)) {
-        t_s(t, "UNLOADS");
-        return;
-    }
-    t_s(t, kind_text(i));
-    txt sz;
-    t_init(&sz);
-    if (g_ent[i].flags & DKRT_SCAN_NEEDS)
-        t_b(&sz, g_fit.rows[i].mem, DKRT_FIT_MEM);
-    else
-        bytes_text(&sz, g_ent[i].size);
-    t_pad_px(t, kind_x + (4 + 1 + 5) * 4 - dk_ui_px_of(sz.b));
-    t_s(t, sz.b);
-}
-
-static void module_row(dk_ui_menu *m, int i)
-{
-    txt t;
-    module_text(i, &t);
-    if (DK_LOAD_N < 40)
-        keep(DK_LOAD[DK_LOAD_N++], t.b);
-    dk_ui_menu_add_text(m, t.b);
-}
-
-static void fill_modules(dk_ui_menu *m, void *ctx)
-{
-    (void)ctx;
-    DK_LOAD_N = 0;
-    g_hdr = 0;
-    g_empty_text[0] = 0;
-    if (STORE != 1) {
-        copy_text((uint8_t *)g_empty_text, sizeof g_empty_text,
-                  STORE == 2   ? "NO STORE"
-                  : STORE == 3 ? "STORE READ ERROR"
-                               : "BAD STORE");
-        keep(DK_LOAD[DK_LOAD_N++], g_empty_text);
-        return;
-    }
-    if (NENT == 0) {
-        copy_text((uint8_t *)g_empty_text, sizeof g_empty_text, "NO MODULES ON CARD");
-        keep(DK_LOAD[DK_LOAD_N++], g_empty_text);
-        return;
-    }
-    refit();
-    g_lead = 0;
-    for (uint32_t i = 0; i < NENT; i++)
-        if ((g_saved[i] && !LOADED[i]) || unloads_at_restart((int)i))
-            g_lead = 1;
-    g_hdr = g_boot.safe != 0;
-    if (g_hdr)
-        dk_ui_menu_add_text(m, "SAFE MODE: NOT LOADED");
-    for (uint32_t i = 0; i < NENT; i++)
-        module_row(m, (int)i);
-    for (uint32_t i = 0; i < MAX_ENT; i++)
-        dk_ui_menu_check(m, (int)i + g_hdr, i < NENT && TICK[i] && !dashed((int)i));
-    if (g_hdr)
-        dk_ui_menu_check(m, 0, 0);
-}
-
-/* The check mark of a row after TICK changed. A saved row that is not loaded also changes its "-", which is row text. */
-static void show_tick(int row)
-{
-    dk_ui_menu_check(g_modules, row + g_hdr, TICK[row] && !dashed(row));
-    if (g_saved[row] && !LOADED[row])
-        dk_ui_menu_refresh(g_modules);
 }
 
 static void refuse(int row, const char *what)
@@ -1287,11 +1098,20 @@ static void refuse(int row, const char *what)
     }
 }
 
-/* Checks or unchecks a row. A module that does not fit next to the checked ones, or that this runtime or device cannot load, stays
-   unchecked and a dialog says why. */
-static void set_tick(int row, int on)
+/* Does module `ctx` fit next to the others with the ticks `ticked`? One this runtime or device cannot load never does. */
+static int32_t fits(void *ctx, const uint8_t *ticked)
 {
-    if (g_lq_state != LQ_IDLE) /* a live apply runs: the list is read-only until it ends */
+    int row = (int)(uintptr_t)ctx;
+    if (NOK[row])
+        return 0;
+    fit_into(ticked);
+    return !wont(row);
+}
+
+/* Checks or unchecks a module. One that does not fit next to the checked ones, or that this runtime or device cannot load, stays unchecked and a dialog says why. */
+static void set_tick(int row)
+{
+    if (dkm_apply_running(dkm_apply_get())) /* the list is read-only until the run ends */
         return;
     if (g_selection_error != DKRT_OK) {
         fail_text("SELECTION READ ERROR", g_selection_error);
@@ -1299,47 +1119,8 @@ static void set_tick(int row, int on)
     }
     if (row < 0 || row >= (int)NENT)
         return;
-    if (!on) {
-        TICK[row] = 0;
-        show_tick(row);
-        return;
-    }
-    if (NOK[row]) {
-        TICK[row] = 0;
-        show_tick(row);
-        refuse(row, "NOT COMPATIBLE");
-        return;
-    }
-    TICK[row] = 1;
-    refit();
-    if (wont(row)) {
-        TICK[row] = 0;
-        show_tick(row);
-        refuse(row, "DOES NOT FIT");
-        return;
-    }
-    show_tick(row);
-}
-
-static void modules_check(void *ctx, int32_t row, int32_t on)
-{
-    (void)ctx;
-    row -= g_hdr;
-    if (row < 0) { /* the header is not a module */
-        dk_ui_menu_check(g_modules, 0, 0);
-        return;
-    }
-    if (row < (int)NENT &&
-        dashed(row)) /* the check mark is off for it, so YES came as "on": it means off */
-        on = 0;
-    set_tick(row, on);
-}
-
-static void panel_load(void *ctx, int32_t row)
-{
-    (void)ctx;
-    if (row >= 0 && row < (int)NENT)
-        set_tick(row, !TICK[row]);
+    if (!dkm_selection_toggle(dkm_selection_get(), (uint32_t)row, fits, (void *)(uintptr_t)row))
+        refuse(row, NOK[row] ? "NOT COMPATIBLE" : "DOES NOT FIT");
 }
 
 /* The loaded module of a store row that has a menu function: its dkrt_module index, or -1. */
@@ -1415,10 +1196,9 @@ static int settings_slot(const uint8_t *p)
     return -1;
 }
 
-static void panel_settings(void *ctx, int32_t row)
+static void open_settings(int row)
 {
-    (void)ctx;
-    if (g_lq_state != LQ_IDLE) /* a live apply runs */
+    if (dkm_apply_running(dkm_apply_get()))
         return;
     static DkrtModule mod;
     if (settings_module(row, &mod) < 0)
@@ -1457,23 +1237,26 @@ static void panel_settings(void *ctx, int32_t row)
     }
 }
 
-static void panel_info(void *ctx, int32_t row)
+/* What the selection says of module i. */
+static uint32_t entry_state(int i, dkm_entry *e)
 {
-    (void)ctx;
-    if (g_lq_state != LQ_IDLE) /* a live apply runs */
-        return;
-    g_info_row = row;
-    dk_ui_menu_open(g_info);
+    const uint8_t *path = g_ent[i].path;
+    return dkm_selection_entry(dkm_selection_get(), dkm_apply_get(), (uint32_t)i,
+                               (const char *)path, (uint32_t)path_len(path, 63), e);
 }
 
-static void prow(dk_ui_menu *p, const char *text, dk_ui_action_fn *fn, int32_t row)
+/* The missing module of one this boot did not load (usb-bulk): its load failed with E_IMPORT and the runtime kept the name; 0 when not. */
+static const uint8_t *row_needs(int i)
 {
-    if (DK_PANEL_N < 4)
-        keep(DK_PANEL[DK_PANEL_N++], text);
-    dk_ui_menu_add_action(p, text, fn, 0, row);
+    dkm_entry e;
+    entry_state(i, &e);
+    int k = g_sel_of[i];
+    if (e.mismatch != 1 || k < 0 || (uint32_t)k >= DKRT_BOOT_ROWS || (uint32_t)k >= g_boot.count)
+        return 0;
+    return g_boot.results[k] == DKRT_E_IMPORT && g_boot.needs[k][0] ? g_boot.needs[k] : 0;
 }
 
-/* The facts of module i for an INFO page: one gatherer, which the stock page and the browser view's page both read. The fit rule runs twice (the module alone, then next to the checked ones) and is run again
+/* The facts of module i for its INFO page. The fit rule runs twice (the module alone, then next to the checked ones) and is run again
    for the checked set at the end, so the next fill of the list shows its verdicts. */
 typedef struct info_facts {
     char author[DKRT_SCAN_AUTHOR + 1];
@@ -1517,8 +1300,9 @@ static void info_gather(int i, info_facts *f)
         }
     }
     /* does it fit next to the checked ones */
+    const uint8_t *ticked = dkm_selection_ticked(dkm_selection_get());
     for (uint32_t k = 0; k < MAX_ENT; k++)
-        only[k] = TICK[k] || (int)k == i;
+        only[k] = ticked[k] || (int)k == i;
     fit_into(only);
     t_init(&f->reason);
     if (NOK[i]) {
@@ -1535,10 +1319,18 @@ static void info_gather(int i, info_facts *f)
     refit();
 }
 
-/* ---- the browser view (browser_view.h) ------------------------------------------------------------------------------- */
+/* ---- the browser view (browser_view.h) and the apply ----------------------------------------------------------------- */
+
+static void live_poll(void);
+
+static uint32_t browser_count(void *ctx)
+{
+    (void)ctx;
+    return NENT;
+}
 
 /* Row i of the browser view: the module's identity (its store path), its label (the file name without the folder and the .dkm), and what the menu knows of it. The texts point into g_ent, which a
-   scan changes only while the stock list is rebuilt, never while the view is open. */
+   scan changes; the view reads the rows again after each. */
 static void browser_entry(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checked)
 {
     (void)ctx;
@@ -1552,21 +1344,21 @@ static void browser_entry(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checke
     out->name = (const char *)path + start;
     out->name_len = (uint32_t)(len - start);
     out->category = g_ent[i].category;
-    out->loaded = LOADED[i] != 0;
-    out->pending = TICK[i] && !LOADED[i] ? 1 : !TICK[i] && LOADED[i] ? 2 : 0;
     out->unmet = (g_ent[i].flags & DKRT_SCAN_NEEDS) && (g_ent[i].flags & DKRT_SCAN_NEED_UNMET);
     out->too_big = NOK[i] || wont((int)i);
-    *checked = TICK[i] && !dashed((int)i);
+    DkrtModule mod;
+    out->settings = settings_module((int)i, &mod) >= 0;
+    *checked = (uint8_t)entry_state((int)i, out);
 }
 
-/* YES on a row of the view: the same change as YES on the stock list, with the same refusals. */
+/* YES on a row of the view. */
 static void browser_toggle(void *ctx, uint32_t i)
 {
     (void)ctx;
-    set_tick((int)i, dashed((int)i) ? 0 : !TICK[i]);
+    set_tick((int)i);
 }
 
-/* INFO on a row of the view: the same facts as the stock page, for the view's page. The texts live in the static `facts` until the next call; the model copies them. */
+/* INFO on a row of the view: the facts for its page. The texts live in the static `f` until the next call; the model copies them. */
 static void browser_info(void *ctx, uint32_t i, dkm_info *out)
 {
     static info_facts f;
@@ -1583,151 +1375,50 @@ static void browser_info(void *ctx, uint32_t i, dkm_info *out)
     out->fit = f.fit;
 }
 
-static void browser_closed(void *ctx)
+static void browser_settings(void *ctx, uint32_t i)
 {
     (void)ctx;
-    if (g_modules)
-        dk_ui_menu_refresh(g_modules); /* the checks may have changed under the stock list */
+    open_settings((int)i);
 }
 
-static void panel_browser(void *ctx, int32_t row)
+static int browser_locked(void *ctx)
 {
     (void)ctx;
-    (void)row;
-    if (g_lq_state != LQ_IDLE) /* a live apply runs */
-        return;
-    refit();
-    browser_source src = {NENT, browser_entry, browser_toggle, browser_info, browser_closed, 0};
-    int opened = browser_view_open(g_ui, &src);
-    if (opened == BROWSER_TOO_MANY)
-        say("BROWSER", "TOO MANY MODULES", 0);
-    else if (opened != BROWSER_OPENED)
-        say("BROWSER", "NOT OPENED", 0); /* the stock list stays as it is */
+    return (int)dkm_apply_running(dkm_apply_get());
 }
 
-static void modules_panel(dk_ui_menu *p, int32_t row, void *ctx)
+/* What a list with no row says: the store's error, or that the card has no module. */
+static const char *browser_empty(void *ctx)
 {
     (void)ctx;
-    DK_PANEL_N = 0;
-    row -= g_hdr;
-    if (row < 0 || row >= (int)NENT ||
-        g_lq_state != LQ_IDLE) /* no side panel while a live apply runs */
-        return;
-    prow(p, TICK[row] ? "UNLOAD" : "LOAD", panel_load, row);
-    DkrtModule mod;
-    if (settings_module(row, &mod) >= 0)
-        prow(p, "SETTINGS...", panel_settings, row);
-    prow(p, "INFO", panel_info, row);
-    DkrtDiag diag;
-    dkrt_diag(&diag);
-    if (diag.debug_on) /* A debug switch, not a setting: the browser view (browser_view.h) is shown beside the stock list only on a card with the debug module, until step 5 of docs/plans/digikit-menu.md
-                       replaces the stock list with ours after the A/B and this row goes away. */
-        prow(p, "BROWSER", panel_browser, row);
-    /* the detail of a dashed row, last so that the cursor starts on LOAD: why it is not loaded (a text row, no action) */
-    const uint8_t *needs = row_needs(row);
-    if (needs) {
-        txt t;
-        t_init(&t);
-        t_s(&t, "NEEDS ");
-        t_needs(&t, needs);
-        if (DK_PANEL_N < 4)
-            keep(DK_PANEL[DK_PANEL_N++], t.b);
-        dk_ui_menu_add_text(p, t.b);
-    }
+    if (STORE == 2)
+        return "NO STORE";
+    if (STORE == 3)
+        return "STORE READ ERROR";
+    if (STORE == 4)
+        return "BAD STORE";
+    return NENT == 0 ? "NO MODULES ON CARD" : 0;
 }
 
-/* ---- INFO ------------------------------------------------------------------------------------------------------------ */
-
-static void irow(dk_ui_menu *m, const txt *t)
-{
-    dk_ui_menu_add_text(m, t->b);
-}
-
-static void fill_info(dk_ui_menu *m, void *ctx)
+static int browser_safe(void *ctx)
 {
     (void)ctx;
-    int i = g_info_row;
-    if (i < 0 || i >= (int)NENT) {
-        dk_ui_menu_add_text(m, "NO MODULE");
-        return;
-    }
-    const DkrtScan *e = &g_ent[i];
-    static info_facts f;
-    txt t;
-    info_gather(i, &f);
-    t_init(&t);
-    row_name(i, 23, &t);
-    irow(m, &t);
-    t_init(&t);
-    t_s(&t, "VERSION ");
-    if (f.has_version) {
-        t_num(&t, f.version >> 16);
-        t_c(&t, '.');
-        t_num(&t, f.version >> 8 & 255);
-        t_c(&t, '.');
-        t_num(&t, f.version & 255);
-    } else {
-        t_s(&t, "--");
-    }
-    irow(m, &t);
-    t_init(&t);
-    t_s(&t, "SIZE ");
-    t_s(&t, f.size.b);
-    irow(m, &t);
-    t_init(&t);
-    t_s(&t, "DSP ");
-    t_s(&t, f.dsp.n ? f.dsp.b : "--");
-    irow(m, &t);
-    t_init(&t);
-    t_s(&t, "CPU ");
-    t_s(&t, f.cpu.n ? f.cpu.b : "--");
-    irow(m, &t);
-    t_init(&t);
-    if (f.fit == 2) {
-        t_s(&t, "FIT: NOT COMPATIBLE");
-    } else if (f.fit == 1) {
-        t_s(&t, "NO FIT: ");
-        t_s(&t, f.reason.b);
-    } else {
-        t_s(&t, "FITS");
-    }
-    irow(m, &t);
-    t_init(&t);
-    t_s(&t, "STATUS ");
-    t_s(&t, e->flags & DKRT_SCAN_LOADING  ? "LOADING"
-            : e->flags & DKRT_SCAN_LOADED ? "LOADED"
-                                          : "NOT LOADED");
-    irow(m, &t);
-    if (f.needs.n) {
-        t_init(&t);
-        t_s(&t, "NEEDS ");
-        t_s(&t, f.needs.b);
-        irow(m, &t);
-    }
-    if ((TICK[i] != 0) != (LOADED[i] != 0)) {
-        t_init(&t);
-        t_s(&t, TICK[i] ? "LOADS AT RESTART" : "UNLOADS AT RESTART");
-        irow(m, &t);
-    }
+    return g_boot.safe != 0;
 }
 
 /* ---- leaving MODULES: APPLY n CHANGES? ------------------------------------------------------------------------------- */
 
-static void live_poll(void);
-
+/* After the "<NAME> NOT APPLIED" dialog: the saved selection loads at a restart, so offer it. */
 static void restart_answer(void *ctx, int32_t yes)
 {
     (void)ctx;
     if (!yes)
         return;
     int32_t r = dkrt_restart();
-    DK_APPLY_RESTART = r;
-    dk_ui_menu_refresh(
-        g_modules); /* the saved selection against what is loaded: the "-" and "UNLOADS" marks */
+    browser_view_refresh(); /* the saved selection against what is loaded */
     fail_text("NO RESTART", r);
 }
 
-/* After the "<NAME> NOT APPLIED" dialog: the saved selection loads at a restart, so offer it. */
 static void not_applied_done(void *ctx, int32_t yes)
 {
     (void)ctx;
@@ -1735,34 +1426,19 @@ static void not_applied_done(void *ctx, int32_t yes)
     say("RESTART TO APPLY?", "THE CHANGE IS SAVED", restart_answer);
 }
 
-static int row_by_path(const uint8_t *p)
-{
-    for (uint32_t i = 0; i < NENT; i++)
-        if (same_text(g_ent[i].path, p, 63))
-            return (int)i;
-    return -1;
-}
-
-/* Scans again after a job: the runtime's counters and which rows are loaded; the list shows it. */
+/* Scans again after a job: the runtime's counters and which modules are loaded; the view shows it. */
 static void live_rescan(void)
 {
     read_boot();
     scan_store();
-    dk_ui_menu_refresh(g_modules);
+    refit();
+    browser_view_refresh();
 }
 
-static void live_end(void)
-{
-    g_lq_state = LQ_IDLE;
-    g_busy_row = -1;
-    dkrt_poll_remove((uintptr_t)live_poll);
-}
-
-/* The batch ended without a job's success: the dialog with the status text, then the restart question (the selection is saved). */
+/* The run ended without a job's success: the dialog with the status text, then the restart question (the selection is saved). */
 static void live_stop(const uint8_t *path, int32_t code)
 {
-    DK_LIVE_RESULT = code;
-    live_end();
+    dkrt_poll_remove((uintptr_t)live_poll);
     live_rescan();
     txt title, why;
     t_init(&title);
@@ -1777,88 +1453,58 @@ static void live_stop(const uint8_t *path, int32_t code)
     say(title.b, why.b, not_applied_done);
 }
 
-/* The UI loop's per-pass call while a batch runs: queue the next job, then wait for it. One job at a time (the runtime has one). */
-static void live_poll(void)
+static int32_t job_start(void *ctx, uint32_t op, const uint8_t *path)
 {
-    if (g_lq_state == LQ_IDLE) {
-        dkrt_poll_remove((uintptr_t)live_poll);
-        return;
-    }
-    const uint8_t *path = g_lq_path[g_lq_pos];
-    if (g_lq_state == LQ_START) {
-        int32_t r = dkrt_live(g_lq_op[g_lq_pos], path);
-        if (r == DKRT_E_BUSY && ++g_lq_wait < LQ_BUSY_PASSES) {
-            if (g_lq_wait == 1) { /* the row reads WAITING */
-                g_busy_row = row_by_path(path);
-                dk_ui_menu_refresh(g_modules);
-            }
-            return;
-        }
-        if (r != DKRT_OK) {
-            live_stop(path, r);
-            return;
-        }
-        DK_LIVE_JOBS++;
-        g_lq_state = LQ_RUN;
-        g_busy_row = row_by_path(path);
-        dk_ui_menu_refresh(g_modules); /* the row reads LOADING */
-        return;
-    }
+    (void)ctx;
+    return dkrt_live(op, path);
+}
+
+static int32_t job_finished(void *ctx, int32_t *result)
+{
+    (void)ctx;
     DkrtLive st;
     dkrt_live_state(&st);
     if (st.phase != 2)
-        return;
-    if (st.result != DKRT_OK) {
-        live_stop(path, st.result);
-        return;
-    }
-    g_busy_row = -1;
-    g_lq_pos++;
-    g_lq_wait = 0;
-    live_rescan();
-    if (g_lq_pos >= g_lq_n) {
-        live_end();
-        if (dk_ui_menu_is_open(g_modules))
-            dk_ui_menu_close(g_modules);
-        return;
-    }
-    g_lq_state = LQ_START;
+        return 0;
+    *result = st.result;
+    return 1;
 }
 
-static void live_add(uint32_t i, uint32_t op)
+/* The UI loop's per-pass call while a run is on: one job at a time (the runtime has one). It does not need the view: the run and its last dialog go on when a page key closed it. */
+static void live_poll(void)
 {
-    for (int c = 0; c < 64; c++)
-        g_lq_path[g_lq_n][c] = g_ent[i].path[c];
-    g_lq_op[g_lq_n++] = (uint8_t)op;
-}
-
-/* The rows the user changed since the saved state, as jobs: the unloads, then the loads. A row the boot did not load that stays checked is no change. */
-static void live_plan(void)
-{
-    g_lq_n = 0;
-    g_lq_pos = 0;
-    g_lq_wait = 0;
-    for (uint32_t i = 0; i < NENT; i++)
-        if (TICK[i] != g_saved[i] && !TICK[i] && LOADED[i])
-            live_add(i, DKRT_LIVE_UNLOAD);
-    for (uint32_t i = 0; i < NENT; i++)
-        if (TICK[i] != g_saved[i] && TICK[i] && !LOADED[i])
-            live_add(i, DKRT_LIVE_LOAD);
-}
-
-/* Saves the selection. Leaving safe mode restarts (dkrt_restart returns only when it refuses); every other
-   change runs live: the unloads, then the loads, polled from the UI loop. */
-static void apply(void)
-{
-    if (g_selection_error != DKRT_OK) {
-        fail_text("NOT SAVED", g_selection_error);
-        return;
+    const dkm_jobs jobs = {job_start, job_finished, 0};
+    dkm_apply *run = dkm_apply_get();
+    int32_t code;
+    uint32_t step = dkm_apply_poll(run, &jobs, &code);
+    if (step == DKM_STEP_CHANGED) {
+        browser_view_refresh(); /* the module reads WAITING, LOADING or UNLOADING */
+    } else if (step == DKM_STEP_NEXT) {
+        live_rescan();
+    } else if (step == DKM_STEP_DONE) {
+        dkrt_poll_remove((uintptr_t)live_poll);
+        live_rescan();
+        browser_view_close();
+    } else if (step == DKM_STEP_FAILED) {
+        live_stop(dkm_apply_path(run), code);
+    } else if (step == DKM_STEP_IDLE) {
+        dkrt_poll_remove((uintptr_t)live_poll);
     }
-    DK_APPLIES++;
-    /* the paged API: the draft holds every ticked row, however many (the runtime's memory bounds it, not the head record's eight paths) */
+}
+
+static const uint8_t *path_of(void *ctx, uint32_t i)
+{
+    (void)ctx;
+    return g_ent[i].path;
+}
+
+/* Writes the ticked modules as the saved selection: the paged API, so the draft holds every ticked row, however many (the runtime's memory bounds it, not the head record's eight paths). */
+static int32_t write_selection(void)
+{
+    const dkm_selection *sel = dkm_selection_get();
     int32_t r = dkrt_selection_begin(0);
     for (uint32_t i = 0; r == DKRT_OK && i < NENT; i++) {
-        if (TICK[i]) {
+        if (dkm_selection_is_ticked(sel, i)) {
             const uint8_t *p = g_ent[i].path;
             if (path_len(p, 63) < DKRT_SEL_PATH)
                 r = dkrt_selection_add(p);
@@ -1866,67 +1512,68 @@ static void apply(void)
     }
     if (r == DKRT_OK)
         r = dkrt_selection_commit();
-    DK_APPLY_SET = r;
+    return r;
+}
+
+/* Saves the selection. Leaving safe mode restarts (dkrt_restart returns only when it refuses); every other change runs live: the unloads, then the loads, polled from the UI loop. */
+static void apply(void)
+{
+    if (g_selection_error != DKRT_OK) {
+        fail_text("NOT SAVED", g_selection_error);
+        return;
+    }
+    int32_t r = write_selection();
     if (r != DKRT_OK) {
         fail_text("NOT SAVED", r);
         return;
     }
-    int restart = g_boot.safe != 0;
-    live_plan();
-    for (uint32_t i = 0; i < MAX_ENT; i++)
-        g_saved[i] = TICK[i];
-    g_saved_extra = 0;
-    if (restart) {
+    dkm_selection *sel = dkm_selection_get();
+    dkm_apply *run = dkm_apply_get();
+    uint32_t plan = dkm_apply_plan(run, sel, g_boot.safe != 0, path_of, 0);
+    dkm_selection_saved(sel);
+    if (plan == DKM_PLAN_RESTART) {
         r = dkrt_restart();
-        DK_APPLY_RESTART = r;
-        dk_ui_menu_refresh(
-            g_modules); /* a refused restart: the list shows what the saved selection still has to change */
+        browser_view_refresh(); /* a refused restart: the view shows what the saved selection still has to change */
         fail_text("NO RESTART", r);
         return;
     }
-    if (g_lq_n ==
-        0) { /* nothing to load or unload (a dashed row unchecked): the selection is saved */
-        dk_ui_menu_close(g_modules);
+    if (plan == DKM_PLAN_NOTHING) { /* nothing to load or unload: the selection is saved */
+        browser_view_close();
         return;
     }
-    settings_release(); /* no page keeps rows of a module the batch may unload */
-    g_lq_state = LQ_START;
+    settings_release(); /* no page keeps rows of a module the run may unload */
     r = dkrt_poll_add((uintptr_t)live_poll);
-    if (r != DKRT_OK) { /* the batch cannot run: the selection is saved, so a restart applies it */
-        g_lq_state = LQ_IDLE;
+    if (r !=
+        DKRT_OK) { /* the run cannot be polled: the selection is saved, so a restart applies it */
+        dkm_apply_stop(run);
         live_stop(0, r);
+        return;
     }
-}
-
-/* NO on the confirm drops the pending changes and closes the list. */
-static void discard(void)
-{
-    for (uint32_t i = 0; i < MAX_ENT; i++)
-        TICK[i] = g_saved[i];
-    dk_ui_menu_close(g_modules);
+    browser_view_refresh();
 }
 
 static void apply_answer(void *ctx, int32_t yes)
 {
     (void)ctx;
-    if (yes)
+    if (yes) {
         apply();
-    else
-        discard();
+    } else { /* drops the pending changes and leaves the list */
+        dkm_selection_discard(dkm_selection_get());
+        browser_view_close();
+    }
 }
 
-static int32_t modules_back(void *ctx)
+/* NO at the list: 0 to close the view, 1 while a question is asked. */
+static int browser_back(void *ctx)
 {
     (void)ctx;
-    if (g_lq_state != LQ_IDLE) /* a live apply runs */
-        return 1;
-    uint32_t n = changes();
-    DK_PENDING = n;
-    if (!restart_pending())
+    uint32_t n;
+    uint32_t leave = dkm_selection_leave(dkm_selection_get(), g_boot.safe != 0, &n);
+    if (leave == DKM_LEAVE_CLOSE)
         return 0;
     txt t;
     t_init(&t);
-    if (g_boot.safe == 0) {
+    if (leave == DKM_LEAVE_ASK) {
         t_s(&t, "APPLY ");
         t_num(&t, n);
         t_s(&t, n == 1 ? " CHANGE?" : " CHANGES?");
@@ -1949,10 +1596,23 @@ static void open_modules(void *ctx, int32_t arg)
     (void)arg;
     read_boot();
     scan_store();
-    dk_ui_menu_select(g_modules,
-                      STORE == 1 && NENT > 0 &&
-                          g_boot.safe != 0); /* the first module, below the safe-mode header */
-    dk_ui_menu_open(g_modules);
+    refit();
+    const browser_source src = {browser_count,
+                                browser_entry,
+                                browser_toggle,
+                                browser_info,
+                                browser_settings,
+                                browser_back,
+                                browser_locked,
+                                browser_empty,
+                                browser_safe,
+                                0,
+                                0};
+    int opened = browser_view_open(g_ui, &src);
+    if (opened == BROWSER_TOO_MANY)
+        say("MODULES", "TOO MANY MODULES", 0);
+    else if (opened != BROWSER_OPENED)
+        say("MODULES", "NOT ENOUGH MEMORY", 0);
 }
 
 /* ---- the SETTINGS row ------------------------------------------------------------------------------------------------ */
@@ -1965,17 +1625,6 @@ static const dk_ui_menu_desc health_desc = {
     .name = "DigikitHealthMenu", .title = "HEALTH", .flags = DK_UI_TEXT_PAGE, .fill = fill_health};
 static const dk_ui_menu_desc mem_desc = {
     .name = "DigikitMemoryMenu", .title = "MEMORY", .flags = DK_UI_TEXT_PAGE, .fill = fill_mem};
-static const dk_ui_menu_desc info_desc = {
-    .name = "DigikitInfoMenu", .title = "INFO", .flags = DK_UI_TEXT_PAGE, .fill = fill_info};
-static const dk_ui_menu_desc modules_desc = {.name = "DigikitModulesMenu",
-                                             .title = "MODULES",
-                                             .flags = DK_UI_LIST,
-                                             .fill = fill_modules,
-                                             .empty = g_empty_text,
-                                             .panel = modules_panel,
-                                             .check = modules_check,
-                                             .back = modules_back};
-
 static void open_main(void *ctx, int32_t arg)
 {
     (void)ctx;
@@ -1986,8 +1635,6 @@ static void open_main(void *ctx, int32_t arg)
         g_about = dk_ui_menu_new(g_ui, &about_desc);
         DK_HEALTH_MENU = dk_ui_menu_new(g_ui, &health_desc);
         g_mem = dk_ui_menu_new(g_ui, &mem_desc);
-        g_info = dk_ui_menu_new(g_ui, &info_desc);
-        g_modules = dk_ui_menu_new(g_ui, &modules_desc);
         g_main = dk_ui_menu_new(g_ui, &main_desc);
     }
     if (!g_main)

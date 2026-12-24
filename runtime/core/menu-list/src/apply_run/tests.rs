@@ -1,5 +1,5 @@
 use super::{ApplyRun, ApplyStep, Busy, Jobs, Plan, BUSY_PASSES, PATH_LEN};
-use crate::Selection;
+use crate::{Pending, Selection};
 use dkrt_sdk::{E_BUSY, LIVE_LOAD, LIVE_UNLOAD, OK};
 extern crate std;
 use std::string::{String, ToString};
@@ -160,4 +160,24 @@ fn a_plan_while_a_run_is_on_changes_nothing() {
         Plan::Run
     );
     assert_eq!(run.poll(&mut jobs), ApplyStep::Next);
+}
+
+#[test]
+fn every_job_not_yet_ended_names_its_change() {
+    let mut run = planned(&changed());
+    let (a, b, c) = (
+        PATHS[0].as_bytes(),
+        PATHS[1].as_bytes(),
+        PATHS[2].as_bytes(),
+    );
+    assert_eq!(run.job_of(a), Some(Pending::Load));
+    assert_eq!(run.job_of(b), None);
+    assert_eq!(run.job_of(c), Some(Pending::Unload));
+    let mut jobs = Fake::default();
+    run.poll(&mut jobs);
+    run.poll(&mut jobs);
+    assert_eq!(run.job_of(c), None, "ended");
+    assert_eq!(run.job_of(a), Some(Pending::Load));
+    run.stop();
+    assert_eq!(run.job_of(a), None);
 }

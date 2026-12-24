@@ -2,8 +2,36 @@
 //! links the C object (`patchkit syspkg build`), so the symbol is the menu's own. The host tests link no C: there the entry does nothing (the menu itself is tested on the host with
 //! fakes of the runtime, `runtime/platform/ui/host`).
 
+use core::cell::UnsafeCell;
 use core::ptr::addr_of;
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::ui_task::UiTask;
+use dkrt_menu_list::{ApplyRun, Selection};
+
+/// The one pending selection and the one apply run of the menu (the C reaches them as `dkm_selection_get` and `dkm_apply_get`). The UI task alone touches them: the menu's callbacks and its poll.
+static SELECTION: UiTask<UnsafeCell<Selection>> = UiTask::new(UnsafeCell::new(Selection::new()));
+static APPLY_RUN: UiTask<UnsafeCell<ApplyRun>> = UiTask::new(UnsafeCell::new(ApplyRun::new()));
+
+pub(crate) fn selection() -> *mut Selection {
+    SELECTION.get().get()
+}
+
+pub(crate) fn apply_run() -> *mut ApplyRun {
+    APPLY_RUN.get().get()
+}
+
+/// The device address of the selection's array that host directory id `id` stands for: the ticks and the loaded state, read by the tests; `None` for any other id.
+fn published_selection(id: u32) -> Option<DevAddr> {
+    // SAFETY: a read of the arrays' addresses in the UI task's static; no reference outlives the call
+    let selection = unsafe { &*selection() };
+    if id == dkrt_sdk::HOST_MENU_TICK {
+        Some(DevAddr::of_ptr(selection.ticked_bytes()))
+    } else if id == dkrt_sdk::HOST_MENU_LOADED {
+        Some(DevAddr::of_ptr(selection.loaded_bytes()))
+    } else {
+        None
+    }
+}
 
 /// The statics of the menu that the host tests and tools read (`MENU_*` ids of the host directory, abi.toml): in the package artifact they are the C object's globals, in a host
 /// test binary (which links no C) a stand-in byte each, so the directory has an address for every id of this package.
@@ -28,31 +56,24 @@ macro_rules! menu_statics {
             $(if id == dkrt_sdk::$id {
                 return Some(DevAddr::of_static(unsafe { addr_of!($name) }));
             })*
-            None
+            published_selection(id)
         }
     };
 }
 
 menu_statics! {
-    (HOST_MENU_LOAD, DK_LOAD),
-    (HOST_MENU_LOAD_N, DK_LOAD_N),
     (HOST_MENU_POPUP, DK_POPUP),
     (HOST_MENU_POPUP_TEXT, DK_POPUP_TEXT),
     (HOST_MENU_POPUPS, DK_POPUPS),
     (HOST_MENU_ABOUT, DK_ABOUT),
     (HOST_MENU_ABOUT_N, DK_ABOUT_N),
-    (HOST_MENU_PANEL, DK_PANEL),
-    (HOST_MENU_PANEL_N, DK_PANEL_N),
     (HOST_MENU_MEM, DK_MEM),
     (HOST_MENU_MEM_N, DK_MEM_N),
-    (HOST_MENU_TICK, TICK),
-    (HOST_MENU_LOADED, LOADED),
     (HOST_MENU_LINES, DK_LINES),
     (HOST_MENU_REDRAWS, DK_REDRAWS),
     (HOST_MENU_POLLS, DK_POLLS),
     (HOST_MENU_HEALTH, DK_HEALTH),
     (HOST_MENU_HEALTH_MENU, DK_HEALTH_MENU),
-    (HOST_MENU_APPLIES, DK_APPLIES),
 }
 
 #[cfg(feature = "package-image")]

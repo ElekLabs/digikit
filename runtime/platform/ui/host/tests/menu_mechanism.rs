@@ -2,6 +2,7 @@
 //! `dkrt_selection_get` and written with `dkrt_selection_set`, the health and status pages read the table), the SETTINGS rows come from the one hook function, and empty or degraded
 //! data leave a working menu. No row text and no item name is pinned here: `menu.rs` owns what the screens say.
 use dkui_host::driver::*;
+use dkui_host::modules_view::*;
 use dkui_host::*;
 use std::ffi::{c_char, c_int, CStr, CString};
 
@@ -53,16 +54,6 @@ fn select(path: &str) {
     unsafe { fk_select(p.as_ptr()) }
 }
 
-fn open_page(row: usize) {
-    assert_eq!(
-        unsafe { fk_open_digikit() },
-        0,
-        "the stock row opens a menu"
-    );
-    press_yes(row);
-    assert_eq!(depth(), 2, "the page opened");
-}
-
 fn ticked(n: usize) -> Vec<usize> {
     (0..n)
         .filter(|&i| unsafe { fk_tick(i as c_int) } == 1)
@@ -79,27 +70,32 @@ fn written() -> Vec<String> {
         .collect()
 }
 
-/// The MODULES page has one row per module the scan reports, for any count; it has no module row with nothing to list, and still opens.
+/// Opens MODULES: the browser view, over the menu.
+fn open_modules() {
+    if depth() == 0 {
+        assert_eq!(unsafe { fk_open_digikit() }, 0);
+    }
+    press_yes(MODULES);
+    assert!(view_open(), "the browser view");
+}
+
+/// The view has one row per module the scan reports, for any count; with nothing to list it says so and still opens.
 #[test]
-fn the_modules_page_has_one_row_per_scanned_module() {
+fn the_modules_view_has_one_row_per_scanned_module() {
     for n in [1, 2, 5, 9] {
         let _g = fresh();
         store(n);
-        open_page(MODULES);
-        let rows = labels();
+        open_modules();
+        let mut rows = view_rows();
         assert_eq!(rows.len(), n, "{n} modules");
-        let mut distinct = rows.clone();
-        distinct.sort();
-        distinct.dedup();
-        assert_eq!(distinct.len(), n, "each module has its own row");
+        rows.sort();
+        rows.dedup();
+        assert_eq!(rows.len(), n, "each module has its own row");
     }
     let _g = fresh();
-    open_page(MODULES);
-    assert!(
-        labels().len() <= 1,
-        "no module rows for an empty store: {:?}",
-        labels()
-    );
+    open_modules();
+    assert_eq!(view_rows(), Vec::<String>::new());
+    assert_eq!(empty_text(), "NO MODULES ON CARD");
     assert_eq!(ticked(4), Vec::<usize>::new());
 }
 
@@ -111,13 +107,13 @@ fn the_saved_selection_is_read_from_the_table_and_the_marked_set_is_written_back
     let paths = store(5);
     select(&paths[1]);
     select(&paths[3]);
-    open_page(MODULES);
+    open_modules();
     assert_eq!(
         ticked(5),
         vec![1, 3],
         "the marks start from the saved selection"
     );
-    press_no();
+    tap_key(keys::NO);
     assert!(dialog().is_none(), "nothing changed: no question");
     assert_eq!(
         unsafe { fk_selection_sets() },
@@ -125,15 +121,15 @@ fn the_saved_selection_is_read_from_the_table_and_the_marked_set_is_written_back
         "nothing changed: nothing written"
     );
 
-    open_page(MODULES);
-    press_yes(0);
-    press_yes(3);
+    open_modules();
+    yes_on("M0");
+    yes_on("M3");
     assert_eq!(
         ticked(5),
         vec![0, 1],
-        "row 3 was marked, then unmarked by its own toggle"
+        "module 3 was marked, then unmarked by its own toggle"
     );
-    press_no();
+    tap_key(keys::NO);
     assert!(
         dialog().is_some(),
         "a change is asked about before it is applied"
@@ -156,30 +152,24 @@ fn a_selection_or_a_scan_the_table_refuses_lists_no_module_and_the_menu_recovers
     let paths = store(3);
     select(&paths[0]);
     unsafe { fk_selection_get_result(-1) };
-    open_page(MODULES);
-    assert!(
-        labels().len() <= 1,
-        "an unreadable selection lists no module: {:?}",
-        labels()
-    );
+    open_modules();
+    assert_eq!(empty_text(), "STORE READ ERROR");
     assert_eq!(
         ticked(3),
         Vec::<usize>::new(),
         "an unreadable selection marks nothing"
     );
-    press_no();
-    press_no();
+    tap_key(keys::NO);
     unsafe { fk_selection_get_result(0) };
-    open_page(MODULES);
-    assert_eq!(labels().len(), 3, "the table answers again");
-    press_no();
-    press_no();
+    open_modules();
+    assert_eq!(view_rows().len(), 3, "the table answers again");
+    tap_key(keys::NO);
     unsafe { fk_scan_result(-1) };
-    open_page(MODULES);
-    assert!(
-        labels().len() <= 1,
-        "a failed scan lists no module: {:?}",
-        labels()
+    open_modules();
+    assert_eq!(
+        view_rows(),
+        Vec::<String>::new(),
+        "a failed scan lists no module"
     );
 }
 

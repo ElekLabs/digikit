@@ -18,6 +18,10 @@ typedef struct dkm_entry {
     uint8_t pending; /* 0 none, 1 a load is pending, 2 an unload is pending */
     uint8_t unmet;   /* a hard service need is unmet: the model does not list the module */
     uint8_t too_big;
+    uint8_t mismatch; /* 0 none, 1 saved but not loaded, 2 loaded but not saved */
+    uint8_t busy;     /* 0 none, 1 waiting, 2 loading, 3 unloading */
+    uint8_t
+        settings; /* 1 for a loaded module with a settings page: the right panel offers SETTINGS... */
 } dkm_entry;
 
 /* Memory of the module arena, for the browser and for the view that holds it. NULL when it is full. A block is freed once; freeing NULL does nothing. */
@@ -34,6 +38,10 @@ void dkm_browser_rebuild(dkm_browser *b, const dkm_entry *entries, uint32_t n);
 /* Connects the browser to its open view `view` (a `dk_ui_view *` of core/ui): from now on the chords of the screen that has the focus (the list, a panel or the INFO page) go to the view pool
    (`dk_ui_view_set_chords`), so a shortcut never fires on a key the screen acts on. Call it once after dk_ui_view_open; the view's end ends it. */
 void dkm_browser_connect(dkm_browser *b, void *view);
+/* While an apply runs (`locked`): the list's keys are taken and do nothing, the other keys go on. */
+void dkm_browser_set_locked(dkm_browser *b, uint32_t locked);
+/* `safe`: the bar at the foot says SAFE MODE: NOT LOADED. */
+void dkm_browser_set_safe(dkm_browser *b, uint32_t safe);
 /* The rows the frame just drawn holds: the list's box and the open panel's box (0 with no panel). The cursor's page (FUNC with UP or DOWN) is that number; call it after each draw. */
 void dkm_browser_set_shown(dkm_browser *b, uint32_t list_rows, uint32_t panel_rows);
 
@@ -48,7 +56,8 @@ enum {
     DKM_INPUT_BACK = 4,    /* NO released */
     DKM_INPUT_CHANGED = 5, /* sort or filter changed */
     DKM_INPUT_INFO =
-        6 /* INFO chosen in the right panel on the cursor's row: gather its facts and dkm_browser_info_open */
+        6, /* INFO chosen in the right panel on the cursor's row: gather its facts and dkm_browser_info_open */
+    DKM_INPUT_SETTINGS = 7 /* SETTINGS... chosen there: open the module's page */
 };
 uint32_t dkm_browser_input(dkm_browser *b, uint32_t now, uint32_t kind, uint32_t control,
                            uint32_t flags, int32_t delta, uint32_t coarse);
@@ -95,7 +104,7 @@ uint32_t dkm_browser_panel_top(const dkm_browser *b);      /* the first row in t
 /* The text of panel row `i` into `out` of `cap` bytes (cut, NUL ended): returns its length. */
 uint32_t dkm_browser_panel_item(const dkm_browser *b, uint32_t i, char *out, uint32_t cap);
 uint32_t dkm_browser_panel_checked(const dkm_browser *b, uint32_t i);
-/* The filter bar's text (the kinds in the filter, then `+n HIDDEN` when the filter hides pending changes) into `out` of `cap` bytes: returns its length, 0 when no filter is on and the bar is not shown. */
+/* The bar's text (safe mode, then the kinds in the filter, then `+n HIDDEN` when the filter hides pending changes) into `out` of `cap` bytes: returns its length, 0 when no filter is on and the bar is not shown. */
 uint32_t dkm_browser_bar(const dkm_browser *b, char *out, uint32_t cap);
 /* 1 when the filter leaves no row on a card that has modules (the view says so; an empty card has its own words). */
 uint32_t dkm_browser_empty_result(const dkm_browser *b);

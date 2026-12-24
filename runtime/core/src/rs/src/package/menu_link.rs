@@ -135,4 +135,10 @@ unsafe fn menu_set_chords(view: *mut u8, chords: *const u8, count: u32, modal: u
     status
 }
 
-dkrt_menu_list::export_c_api!(alloc: arena_alloc, free: arena_free, set_chords: menu_set_chords);
+dkrt_menu_list::export_c_api!(
+    alloc: arena_alloc,
+    free: arena_free,
+    set_chords: menu_set_chords,
+    selection: crate::package::menu::selection,
+    run: crate::package::menu::apply_run
+);
