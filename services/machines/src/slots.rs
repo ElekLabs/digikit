@@ -107,9 +107,11 @@ impl Slots {
         self.det.bind(first);
     }
 
-    /// Resolve the click id of encoder 0 once, at the service start, from the machines service's device table (`click_ids`; 0: the device has none, so no click).
+    /// Resolve the click id of encoder 0 once, at the service start, from the machines service's device table (`service_device`; 0: the device has none, so no click).
     pub fn bind_device<C: CoreApi>(&mut self, core: &C) {
-        self.bind_encoders(crate::click_ids::first_encoder(core.device_id()));
+        self.bind_encoders(crate::service_device::ServiceDevice::first_encoder(
+            core.device_id(),
+        ));
     }
 
     /// The resolved click id of encoder 0.
@@ -240,6 +242,7 @@ impl Slots {
             self.held.ctx(),
             owners,
             crate::registry::param_first(core),
+            crate::machine_tracks::holds(core, track),
             track,
             word,
         )

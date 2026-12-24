@@ -1,5 +1,6 @@
 use super::*;
 use crate::native_page::{View, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
+use crate::track_machine::TrackMachine;
 use core::cell::Cell;
 use dkrt_test_support::FakeCore;
 
@@ -201,23 +202,13 @@ fn a_multi_track_edit_skips_a_track_without_the_page_and_never_takes_another_pag
     core.place(&mut t);
     fill(&mut t);
     let pages = SourcePages::new(&t);
+    let multi =
+        |ty: i32, knob| TrackMachine::Usable(ty).multi_code(1, |ty| pages.code(ty, 1, knob));
+    assert_eq!(multi(MODULE, 4), 41, "a track with the page: its code");
+    assert_eq!(multi(STOCK, 4), SourcePages::SKIP, "a stock track: skipped");
+    assert_eq!(multi(-1, 4), SourcePages::SKIP, "no track: skipped");
     assert_eq!(
-        pages.multi_code(MODULE, 1, 4),
-        41,
-        "a track with the page: its code"
-    );
-    assert_eq!(
-        pages.multi_code(STOCK, 1, 4),
-        SourcePages::SKIP,
-        "a stock track: skipped"
-    );
-    assert_eq!(
-        pages.multi_code(-1, 1, 4),
-        SourcePages::SKIP,
-        "no track: skipped"
-    );
-    assert_eq!(
-        pages.multi_code(MODULE, 1, 2),
+        multi(MODULE, 2),
         SourcePages::SKIP,
         "an unbound knob: skipped"
     );

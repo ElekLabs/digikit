@@ -906,6 +906,7 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
     ];
     for (device, size, stock, want) in devices {
         let mut t = table();
+        t[w::DEVICE] = device;
         t[w::PF_SIZE] = size;
         t[w::SPEC + 9] = 0x24;
         // the stock template rows (codes 20 .. 25), then one knob of each kind in order
@@ -919,8 +920,7 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
         for (i, word) in stock.iter().enumerate() {
             unsafe { core.wr(P_TABLE + (20 + i as u32) * size + 0x24, *word) };
         }
-        let mut owner = Box::new(Machines::new());
-        core.place(&mut *owner);
+        let mut owner = started(&core).expect("the owner starts");
         let kinds = [0usize, 1, 2, 3, 4, 5];
         let records: Vec<(u32, Vec<u8>)> = kinds
             .iter()

@@ -342,8 +342,8 @@ kind = "sharc-adapter"
 path = "build/gen/adapter-{dev}.inc"
 
 [[gen]]
-kind = "rust-click-ids"
-path = "../src/click_ids/tables.rs"
+kind = "rust-service-device"
+path = "../src/service_device/tables.rs"
 
 [[gen]]
 kind = "rust-feel-rows"
