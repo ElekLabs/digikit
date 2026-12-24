@@ -17,7 +17,7 @@ src/peakwin.rs   `PeakWindows`: one window per client (state, in the owner); `Pe
 src/files.rs     the sample root of the device and the identity of a file (`probe`)
 src/dsp/mod.rs   check, admit and claim of the track-table record of a DSP section
 src/lib.rs       docs, `mod` and `pub use` only
-dks/             the service file: `lib.rs` (the `service!` call), `glue.rs` (the C entry points and the two pool event slots, which reach the owner), `gen_exports.rs` (generated)
+dks/             the service file: `lib.rs` (the `service!` call), `exports.rs` (the C entry points and the two pool event slots, which reach the owner), `gen_exports.rs` (generated)
 tests/           host tests over `FakeCore`: `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `contract.rs` (the shared suite on both profiles),
                  `file.rs` (the service file's own code over the cell), `stubs/` (the `dkc_*` imports as host functions). Unit tests sit beside the code in `src/*/tests.rs`.
 ```

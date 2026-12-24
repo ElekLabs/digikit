@@ -3,58 +3,58 @@
 //! The exports of the `samples` service file: the builder calls that are thin wrappers over `dkrt_svc_samples::build` and the list `service!` declares
 //! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.
 use dkrt_sdk::api;
-const _: api::DkSamplePoolOpenFn = crate::glue::dk_sample_pool_open;
-const _: api::DkSamplePoolAddFn = crate::glue::dk_sample_pool_add;
-const _: api::DkSamplePoolClearFn = crate::glue::dk_sample_pool_clear;
-const _: api::DkSamplePoolStatusFn = crate::glue::dk_sample_pool_status;
-const _: api::DkSamplePoolInfoFn = crate::glue::dk_sample_pool_info;
-const _: api::DkSamplePoolPathFn = crate::glue::dk_sample_pool_path;
-const _: api::DkSamplePoolSetFn = crate::glue::dk_sample_pool_set;
-const _: api::DkSamplePoolFreeFn = crate::glue::dk_sample_pool_free;
-const _: api::DkSamplePoolPeaksFn = crate::glue::dk_sample_pool_peaks;
-const _: api::DkSamplePoolPeaksWindowFn = crate::glue::dk_sample_pool_peaks_window;
+const _: api::DkSamplePoolOpenFn = crate::exports::dk_sample_pool_open;
+const _: api::DkSamplePoolAddFn = crate::exports::dk_sample_pool_add;
+const _: api::DkSamplePoolClearFn = crate::exports::dk_sample_pool_clear;
+const _: api::DkSamplePoolStatusFn = crate::exports::dk_sample_pool_status;
+const _: api::DkSamplePoolInfoFn = crate::exports::dk_sample_pool_info;
+const _: api::DkSamplePoolPathFn = crate::exports::dk_sample_pool_path;
+const _: api::DkSamplePoolSetFn = crate::exports::dk_sample_pool_set;
+const _: api::DkSamplePoolFreeFn = crate::exports::dk_sample_pool_free;
+const _: api::DkSamplePoolPeaksFn = crate::exports::dk_sample_pool_peaks;
+const _: api::DkSamplePoolPeaksWindowFn = crate::exports::dk_sample_pool_peaks_window;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
 pub fn exports() -> [(u32, *const u8); 10] {
     [
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_open"),
-            crate::glue::dk_sample_pool_open as *const u8,
+            crate::exports::dk_sample_pool_open as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_add"),
-            crate::glue::dk_sample_pool_add as *const u8,
+            crate::exports::dk_sample_pool_add as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_clear"),
-            crate::glue::dk_sample_pool_clear as *const u8,
+            crate::exports::dk_sample_pool_clear as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_status"),
-            crate::glue::dk_sample_pool_status as *const u8,
+            crate::exports::dk_sample_pool_status as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_info"),
-            crate::glue::dk_sample_pool_info as *const u8,
+            crate::exports::dk_sample_pool_info as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_path"),
-            crate::glue::dk_sample_pool_path as *const u8,
+            crate::exports::dk_sample_pool_path as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_set"),
-            crate::glue::dk_sample_pool_set as *const u8,
+            crate::exports::dk_sample_pool_set as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_free"),
-            crate::glue::dk_sample_pool_free as *const u8,
+            crate::exports::dk_sample_pool_free as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_peaks"),
-            crate::glue::dk_sample_pool_peaks as *const u8,
+            crate::exports::dk_sample_pool_peaks as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_sample_pool_peaks_window"),
-            crate::glue::dk_sample_pool_peaks_window as *const u8,
+            crate::exports::dk_sample_pool_peaks_window as *const u8,
         ),
     ]
 }

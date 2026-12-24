@@ -14,7 +14,7 @@
 //! - `peakwin::PeakWindows`: the peak windows, run on the job queue.
 //!
 //! Modules: `files` (the sample root of the device and the identity of a file), [`dsp`] (check and claim of the track-table record of a DSP section). The C entry points
-//! (`dk_sample_pool_*` and the two pool event slots) are in `dks/src/glue.rs`.
+//! (`dk_sample_pool_*` and the two pool event slots) are in `dks/src/exports.rs`.
 #![no_std]
 #[cfg(test)]
 extern crate std;

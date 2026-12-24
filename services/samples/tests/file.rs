@@ -10,12 +10,12 @@ use dkrt_svc_samples::table::POOL_TABLE;
 // the service file's source, as the ColdFire build has it: its exports reach the owner as `crate::DK_SVC_OWNER`
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-use file::glue::{
+use file::exports::{
     dk_sample_pool_add, dk_sample_pool_clear, dk_sample_pool_open, dk_sample_pool_path,
     dk_sample_pool_set, dk_sample_pool_status, pool_done_fill, pool_lost_fill,
 };
 use file::{dk_svc_start, dk_svc_stop};
-pub use file::{glue, DK_SVC_OWNER};
+pub use file::{exports, DK_SVC_OWNER};
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
@@ -95,11 +95,11 @@ fn the_end_of_a_peak_job_inside_a_call_of_the_service_is_queued_and_applied_afte
     let _space = map.install();
     dk_svc_start().expect("start");
     // the job task's end entry fires while the UI task is inside the owner: the end waits, it is not refused and not applied beside the call
-    let ctx = &file::glue::DK_PEAK_JOBS as *const _ as *mut u8;
+    let ctx = &file::exports::DK_PEAK_JOBS as *const _ as *mut u8;
     let refused = DK_SVC_OWNER.refused();
     let seen = DK_SVC_OWNER.run(None, |_| {
         // SAFETY: the file's own entry, with the cell it was posted with
-        unsafe { file::glue::peak_done(ctx, 0) };
+        unsafe { file::exports::peak_done(ctx, 0) };
         Some(DK_SVC_OWNER.refused())
     });
     assert_eq!(seen, Some(refused), "queued, not refused");
