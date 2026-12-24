@@ -1,25 +1,8 @@
 /* page_model: see page_model.h. */
 #include "page_model.h"
+#include <dk/core/text.h>
 
 #define COARSE_STEP 8
-
-static void copy(char *to, const char *from, uint32_t cap)
-{
-    uint32_t n = 0;
-    while (from[n] && n + 1u < cap) {
-        to[n] = from[n];
-        ++n;
-    }
-    to[n] = 0;
-}
-
-static uint32_t append(char *to, uint32_t at, uint32_t cap, const char *from)
-{
-    while (*from && at + 1u < cap)
-        to[at++] = *from++;
-    to[at] = 0;
-    return at;
-}
 
 static void number_text(char *out, uint32_t cap, int32_t value)
 {
@@ -69,27 +52,27 @@ static void fill_generator(page_cell *c, const page_input *in)
 {
     const dk_generator_info *g = in->setting->generator;
     c->used = 1;
-    copy(c->label, "Gen", PAGE_TEXT_MAX);
+    dk_text_copy(c->label, PAGE_TEXT_MAX, "Gen");
     c->min = 0;
     c->max = in->generator_count ? (int32_t)in->generator_count - 1 : 0;
     if (!g) {
         c->value = 0;
-        copy(c->text, "?", PAGE_TEXT_MAX);
+        dk_text_copy(c->text, PAGE_TEXT_MAX, "?");
         return;
     }
     c->value = (int32_t)generator_index(in, g);
-    copy(c->text, g->label, PAGE_TEXT_MAX);
+    dk_text_copy(c->text, PAGE_TEXT_MAX, g->label);
 }
 
 static void fill_on(page_cell *c, const page_input *in)
 {
     c->used = 1;
     c->toggle = 1;
-    copy(c->label, "On", PAGE_TEXT_MAX);
+    dk_text_copy(c->label, PAGE_TEXT_MAX, "On");
     c->min = 0;
     c->max = 1;
     c->value = in->setting->on ? 1 : 0;
-    copy(c->text, c->value ? "ON" : "OFF", PAGE_TEXT_MAX);
+    dk_text_copy(c->text, PAGE_TEXT_MAX, c->value ? "ON" : "OFF");
 }
 
 static void fill_param(page_cell *c, const page_input *in, uint32_t index)
@@ -97,12 +80,12 @@ static void fill_param(page_cell *c, const page_input *in, uint32_t index)
     const dk_generator_info *g = in->setting->generator;
     const dk_generator_param *p = &g->params[index];
     c->used = 1;
-    copy(c->label, p->label, PAGE_TEXT_MAX);
+    dk_text_copy(c->label, PAGE_TEXT_MAX, p->label);
     c->min = param_min(p);
     c->max = param_max(p, in);
     c->value = held(in->setting->values[index], c->min, c->max);
     if (p->kind == DK_GENERATOR_CHOICE && p->choices && (uint32_t)c->value < p->choice_count)
-        copy(c->text, p->choices[c->value], PAGE_TEXT_MAX);
+        dk_text_copy(c->text, PAGE_TEXT_MAX, p->choices[c->value]);
     else
         number_text(c->text, PAGE_TEXT_MAX, c->value);
 }
@@ -136,21 +119,21 @@ static void make_title(page_model *m, const page_input *in)
     char number[12];
     uint32_t at = 0;
     if (m->state == PAGE_NO_TRACK) {
-        copy(m->title, "NO TRACK", PAGE_TITLE_MAX);
+        dk_text_copy(m->title, PAGE_TITLE_MAX, "NO TRACK");
         return;
     }
     number_text(number, sizeof number, in->track + 1);
-    at = append(m->title, at, PAGE_TITLE_MAX, "T");
-    at = append(m->title, at, PAGE_TITLE_MAX, number);
-    at = append(m->title, at, PAGE_TITLE_MAX, " ");
+    at = dk_text_append(m->title, PAGE_TITLE_MAX, at, "T");
+    at = dk_text_append(m->title, PAGE_TITLE_MAX, at, number);
+    at = dk_text_append(m->title, PAGE_TITLE_MAX, at, " ");
     if (m->state == PAGE_GONE) {
-        append(m->title, at, PAGE_TITLE_MAX, "NO GENERATOR");
+        dk_text_append(m->title, PAGE_TITLE_MAX, at, "NO GENERATOR");
         return;
     }
     at = append_upper(m->title, at, PAGE_TITLE_MAX, in->setting->generator->label);
     if (m->state == PAGE_TAKEN) {
-        at = append(m->title, at, PAGE_TITLE_MAX, " ");
-        append(m->title, at, PAGE_TITLE_MAX, "TAKEN");
+        at = dk_text_append(m->title, PAGE_TITLE_MAX, at, " ");
+        dk_text_append(m->title, PAGE_TITLE_MAX, at, "TAKEN");
     }
 }
 

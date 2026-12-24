@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 202] = [
+pub const IMPORT_NAMES: [&str; 223] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -244,10 +244,31 @@ pub const IMPORT_NAMES: [&str; 202] = [
     "dk_playhead_select",
     "dk_machine_param_set_bound",
     "dk_machine_page_set_turn_scale",
+    "dk_page_dots_draw",
+    "dk_text_len",
+    "dk_text_copy",
+    "dk_text_equal",
+    "dk_text_append",
+    "dk_text_cat",
+    "dk_text_utoa",
+    "dk_text_itoa",
+    "dk_text_trunc",
+    "dk_text_size",
+    "dk_text_secs",
+    "dk_path_join",
+    "dk_path_parent",
+    "dk_path_leaf",
+    "dk_sample_view_play_glyph",
+    "dk_frame_window_column",
+    "dk_frame_window_frame",
+    "dk_playhead_draw",
+    "dk_range_markers_draw",
+    "dk_peaks_draw",
+    "dk_waveform_draw",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 102] = [
+pub const BUILTIN_NAMES: [&str; 123] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -350,6 +371,27 @@ pub const BUILTIN_NAMES: [&str; 102] = [
     "dk_frame_window_frame_of_word",
     "dk_playhead_position",
     "dk_playhead_select",
+    "dk_page_dots_draw",
+    "dk_text_len",
+    "dk_text_copy",
+    "dk_text_equal",
+    "dk_text_append",
+    "dk_text_cat",
+    "dk_text_utoa",
+    "dk_text_itoa",
+    "dk_text_trunc",
+    "dk_text_size",
+    "dk_text_secs",
+    "dk_path_join",
+    "dk_path_parent",
+    "dk_path_leaf",
+    "dk_sample_view_play_glyph",
+    "dk_frame_window_column",
+    "dk_frame_window_frame",
+    "dk_playhead_draw",
+    "dk_range_markers_draw",
+    "dk_peaks_draw",
+    "dk_waveform_draw",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.

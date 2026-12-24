@@ -53,7 +53,7 @@ const inTracked = (cases) => {
   return cases.filter((c) => files.has(c.key.slice(0, c.key.lastIndexOf(': '))));
 };
 
-/** The cases of the ast-grep rules, `only` limiting the files. Each is `{ key: 'file: rule', line, message }`. */
+/** The cases of the ast-grep rules, `only` limiting the files. Each is `{ key: 'file: rule', line, message, note }` (message and note are the rule's own). */
 export const astGrepCases = (only = []) => {
   const done = run('ast-grep', ['scan', '-c', SGCONFIG, '--json=stream', ...only]);
   // ast-grep exits 1 when a rule matches; a run that wrote nothing and failed is a broken rule
@@ -66,7 +66,7 @@ export const astGrepCases = (only = []) => {
       .map((l) => JSON.parse(l))
       // an `ast-grep-ignore` of a rule of another config (tools/lint/rules) is no rule of this one: its owner reports it when unused
       .filter((m) => m.ruleId !== 'unused-suppression')
-      .map((m) => ({ key: `${m.file}: ${m.ruleId}`, line: m.range.start.line + 1, message: m.message })),
+      .map((m) => ({ key: `${m.file}: ${m.ruleId}`, line: m.range.start.line + 1, message: m.message, note: m.note })),
   );
 };
 
@@ -115,7 +115,6 @@ export const ruleTotals = (counts, keep = () => true) => {
 
 /** The rules whose total in `now` is above the one in `allowed` (a rule `allowed` lacks allows 0). */
 const rulesAbove = (now, allowed) => Object.keys(now).filter((r) => now[r] > (allowed[r] ?? 0));
-
 /**
  * How the rules changed since the merge-base, from the rule ids then and now and git's renames (new id -> old id). A renamed rule keeps the old
  * total. A new rule brings its own cases only when no rule has gone, or a rename would pass as a new rule with more cases.
@@ -182,26 +181,36 @@ export const ratchetProblems = (found, allowed, was, changes = NO_CHANGES) => {
 export const writeRefusals = (found, was, changes = NO_CHANGES) =>
   was === undefined ? [] : grownSince(ruleTotals(found), was, changes).map(([r]) => `${r}${ownPr(r, changes)}`);
 
-/** The pre-commit form: per rule, the cases in the given files against what the baseline holds for those same files (a split keeps the sum). */
+/** What to tell about the cases of one rule: `file:line` of each, then the rule's own message and note (once), so a rejected commit says what is wrong and what to do. */
+export const explainCases = (cases) => {
+  const lines = cases.map((c) => `    ${fileOf(c.key)}:${c.line}`);
+  const first = cases.find((c) => c.message);
+  if (first?.message) lines.push(`  ${first.message}`);
+  if (first?.note) lines.push(`  ${first.note.trim().split('\n').join('\n  ')}`);
+  return lines;
+};
+
+/** The pre-commit form: per rule, the cases in the given files against what the baseline holds for those same files (a split keeps the sum). Each problem names the new cases and the rule's message. */
 export const caseProblems = (cases, allowed, files) => {
   const inFiles = (key) => files.includes(fileOf(key));
   const now = ruleTotals(tally(cases.map((c) => c.key)), inFiles);
   const have = ruleTotals(allowed, inFiles);
-  return rulesAbove(now, have).map(
-    (r) =>
-      `${r}: ${now[r]} cases in these files, the baseline allows ${have[r] ?? 0} (${cases
-        .filter((c) => ruleOf(c.key) === r)
-        .map((c) => `${fileOf(c.key)}:${c.line}`)
-        .join(', ')})`,
+  return rulesAbove(now, have).map((r) =>
+    [
+      `${r}: ${now[r]} cases in these files, the baseline allows ${have[r] ?? 0}:`,
+      ...explainCases(cases.filter((c) => ruleOf(c.key) === r)),
+    ].join('\n'),
   );
 };
 
-/** Each problem of a rule with what that rule says, so the reader learns the fix where the count fails. */
-const explained = (problems, cases) =>
-  problems.map((p) => {
-    const found = cases.find((c) => p.startsWith(`${ruleOf(c.key)}: `));
-    return found ? `${p}\n    ${found.message}` : p;
-  });
+/** The whole-run form: for each rule above its baseline, the cases in the files that hold more of it than the baseline allows that file, with the rule's message. */
+export const overCases = (cases, allowed) => {
+  const now = tally(cases.map((c) => c.key));
+  const over = new Set(rulesAbove(ruleTotals(now), ruleTotals(allowed)));
+  return [...over]
+    .map((r) => explainCases(cases.filter((c) => ruleOf(c.key) === r && now[c.key] > (allowed[c.key] ?? 0))).join('\n'))
+    .filter(Boolean);
+};
 
 const baseline = () => JSON.parse(readFileSync(join(root, REL), 'utf8')).cases;
 
@@ -213,7 +222,7 @@ const main = (argv) => {
     const scripts = files.filter((f) => /\.(m?[jt]sx?)$/.test(f));
     const cases = [...astGrepCases(files), ...(scripts.length > 0 ? oxlintCases(scripts) : [])];
     const problems = caseProblems(cases, baseline(), files);
-    for (const p of explained(problems, cases)) console.error(`  ${p}`);
+    for (const p of problems) console.error(`  ${p}`);
     process.exit(problems.length > 0 ? 1 : 0);
   }
   const cases = [...astGrepCases(), ...oxlintCases()];
@@ -242,13 +251,14 @@ const main = (argv) => {
       ruleChangesSinceMergeBase(),
     ),
   ];
+  problems.push(...overCases(cases, baseline()));
   const test = run('ast-grep', ['test', '-c', SGCONFIG]);
   if (test.status !== 0)
     problems.push(
       `ast-grep test: an example of a rule does not hold:\n${test.stdout.slice(-1500)}${test.stderr.slice(-500)}`,
     );
   if (problems.length > 0) {
-    process.stderr.write(`${explained(problems, cases).join('\n')}\n`);
+    process.stderr.write(`${problems.join('\n')}\n`);
     process.exit(1);
   }
 };

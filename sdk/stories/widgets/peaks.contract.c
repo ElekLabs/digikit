@@ -7,7 +7,7 @@ static void peaks_contract(const dk_canvas *c)
 {
     static dk_sample_peak overview[DK_STORY_WAVE_BINS];
     dk_sub_canvas box = dk_story_waveform_box(c);
-    dk_peaks_view v = {0};
+    dk_peaks_view v = dk_peaks_view_make();
     dk_story_waveform_peaks(overview, 0);
     v.frames = 48000;
     v.window.span = 48000;
