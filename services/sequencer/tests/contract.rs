@@ -139,7 +139,7 @@ fn the_sequencer_service_passes_the_contract_on_every_profile() {
 
 /// The id of the device the file is built for: its profile has the voice tracks the claims name (tracks 0 to 3).
 fn with_tracks() -> u32 {
-    assert!(PROFILE.tracks > 3);
+    const { assert!(PROFILE.tracks > 3) };
     PROFILE.id
 }
 
