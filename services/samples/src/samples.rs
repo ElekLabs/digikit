@@ -12,6 +12,8 @@ use crate::entry::Entry;
 use crate::peakwin::{PeakJob, PeakJobs, PeakWindows};
 use crate::pool::Pool;
 use crate::store_pool::Overviews;
+#[cfg(test)]
+use crate::store_pool::StorePool;
 use crate::table::{PoolCell, PoolTable, POOL_TABLE};
 use crate::tracks::Tracks;
 use crate::window_ask::WindowAsk;
@@ -51,10 +53,7 @@ impl Samples {
 
     /// Test support: a service over a SampleStore backing.
     #[cfg(test)]
-    pub(crate) fn with_store(
-        pool: crate::store_pool::StorePool,
-        table: &'static PoolCell,
-    ) -> Samples {
+    pub(crate) fn with_store(pool: StorePool, table: &'static PoolCell) -> Samples {
         let mut samples = Samples::new(Pool::none(), table);
         samples.backing = Backing::Store(pool);
         samples

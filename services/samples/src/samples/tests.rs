@@ -1,6 +1,7 @@
 use super::*;
 use crate::events::PoolEvent;
 use crate::extrema::tests::brute;
+use crate::peakwin::PeakJob;
 use crate::store_pool::tests::{add_file, native, rig, Rig, HOST};
 use crate::table::{pool_clear, pool_status, PoolTable};
 use dkrt_test_support::FakeCore;
@@ -70,7 +71,7 @@ std::thread_local! {
 
 unsafe extern "C" fn done(ctx: *mut u8, status: i32) {
     let event = PoolEvent::PeakDone {
-        job: crate::peakwin::PeakJob::end(ctx, status),
+        job: PeakJob::end(ctx, status),
     };
     ENDED.with(|e| e.borrow_mut().push(event));
 }
