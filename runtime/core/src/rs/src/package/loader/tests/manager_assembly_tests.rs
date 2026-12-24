@@ -1701,6 +1701,7 @@ fn a_selected_file_that_is_not_on_the_card_is_reported_and_the_rest_of_the_selec
                     l.tables.forget();
                     l.tables.keep(1, &t);
                 }
+                *core::ptr::addr_of_mut!(crate::dlog::DKRT_LOG) = core::mem::zeroed();
                 let rec = boot_record(&leaves);
                 let mut rt = Box::new(Rt::new(&mut l as *mut _));
                 rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
@@ -1721,6 +1722,26 @@ fn a_selected_file_that_is_not_on_the_card_is_reported_and_the_rest_of_the_selec
                     crate::boot::rows().results[live_k],
                     dkrt_sdk::OK,
                     "{} gone_first={gone_first}: the other module loads",
+                    dev.name
+                );
+                // the boot log names the missing file's load: kind MOD_LOAD, the selection index, the result E_NOT_FOUND, an error flag
+                let log = &*core::ptr::addr_of!(crate::dlog::DKRT_LOG);
+                let loads = |k: usize| {
+                    log.iter()
+                        .filter(|e| e.seq != 0 && e.kind == logk::MOD_LOAD && e.a[0] == k as u32)
+                        .map(|e| (e.a[1], e.flags & logk::F_ERROR != 0))
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(
+                    loads(gone_k),
+                    [(dkrt_sdk::E_NOT_FOUND as u32, true)],
+                    "{} gone_first={gone_first}: the log has the failed load of the missing file",
+                    dev.name
+                );
+                assert_eq!(
+                    loads(live_k),
+                    [(dkrt_sdk::OK as u32, false)],
+                    "{} gone_first={gone_first}: and the load of the other module",
                     dev.name
                 );
             }
