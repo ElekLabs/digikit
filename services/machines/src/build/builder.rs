@@ -63,6 +63,21 @@ impl Builder {
             self.build.param_glyph(prm, glyph);
         }
     }
+    /// Declare that `lower` stays `gap` raw words below `upper` (`dk_machine_param_set_bound`).
+    ///
+    /// # Safety
+    /// `lower` and `upper` are parameter handles the builder returned, or null.
+    pub unsafe fn param_bound<C: CoreApi>(
+        &mut self,
+        core: &C,
+        lower: *mut u8,
+        upper: *mut u8,
+        gap: u32,
+    ) {
+        if self.build.gate.open_any(core) {
+            self.build.param_bound(lower, upper, gap);
+        }
+    }
     /// Declare the role of a parameter (`DK_ROLE_*`).
     ///
     /// # Safety

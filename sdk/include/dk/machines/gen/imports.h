@@ -197,4 +197,46 @@ void dk_machine_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
  */
 void dk_machine_page_bind_local(dk_page *p, uint32_t local, uint32_t slot);
 
+/**
+ * Declare that `lower` stays at least `min_gap_raw` raw word units below `upper` (and `upper` at
+ * least that above `lower`), for START and END of a sample range. The turn of either row, on every
+ * page that shows it, is held against the other row's stored word at the moment of the turn: a turn
+ * that would cross or come closer than the gap stops at the gap. A word that already breaks the
+ * bound (saved, p-locked or moved by an LFO) is never rewritten by itself; a turn moves it only
+ * towards the valid range. The bound covers the turn of the page; a p-lock turn (a step key held)
+ * stays with the stock firmware and is not covered. Both parameters must belong to the same module
+ * and the same machine, `lower` is added before `upper`, and neither may be bound already; a call
+ * that breaks this refuses the module at the commit.
+ *
+ * @param lower the parameter that stays below, from dk_machine_page_add_param
+ * @param upper the parameter that stays above, from dk_machine_page_add_param
+ * @param min_gap_raw the smallest distance in raw word units (unit * 256), 1 to 255
+ * @since machines 0.13.3
+ * @note Context: init.
+ */
+void dk_machine_param_set_bound(dk_param *lower, dk_param *upper, uint32_t min_gap_raw);
+
+/**
+ * Call while the page draws: the row under encoder `slot` (0 to 7) of the page on the screen steps
+ * `raw_per_step` raw word units for each emitted step instead of the row's own step, for a page
+ * that wants a finer knob than one unit (zoomed in). The stock feel of the row's role (dead zone,
+ * acceleration, lockout, the coarse turn) stays; only the size of what a step emits changes, in the
+ * ratio `raw_per_step` to the row's own step. 256 (one unit) is the own step of a row that steps in
+ * whole units; a row that steps in smaller words (a tune row) has that word as its step and no
+ * finer setting. A value below a unit leaves the low byte in the stored word; the display still
+ * shows whole units. The scale is the state of the page on the screen and nothing else: it is back
+ * to the default whenever the page draws again, so the page sets it on every draw, and a page,
+ * track or machine that changes or a module that goes leaves none behind. It applies to the turn of
+ * the page; a p-lock turn (a step key held) stays with the stock firmware.
+ *
+ * @param slot the encoder position of the binding on the page being drawn, 0 to 7
+ * @param raw_per_step raw word units of one emitted step, 1 up to the row's own step (256 for a row
+ * that steps in whole units)
+ * @return 0 when set; DK_PARAM_E_ARG when the slot holds no parameter row on the page or
+ * raw_per_step is 0 or above the row's own step (also logged as PARAM_REFUSED)
+ * @since machines 0.13.3
+ * @note Context: ui.
+ */
+int32_t dk_machine_page_set_turn_scale(uint32_t slot, uint32_t raw_per_step);
+
 #endif /* DK_GEN_IMPORTS_MACHINES_H */

@@ -12,24 +12,24 @@ use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
 use dkrt_svc_machines::info::{w, DKRT_MF_TAB};
 use dkrt_svc_machines::native_page::{
     draw_page, overlay_page, target, turn_page, Bitmap, CCanvas, Canvas, Clipped, Content, Draw,
-    Event, InputEvent, NativePage, State, Stock, Surface, View, FONT_LARGE, INPUT_EVENT_BYTES,
-    STATE_BYTES,
+    Event, InputEvent, NativePage, State, Stock, Surface, View, FLAG_PLAYHEAD, FONT_LARGE,
+    INPUT_EVENT_BYTES, STATE_BYTES,
 };
 use dkrt_svc_rt::{ImportCore, Outside};
 
 /// Offsets in the machine page's view (the same on both devices): the selected page, the browser's sounds, the track reference and the sounds of the kit.
-const VIEW_PAGE: usize = 0x90;
-const VIEW_PAGES_BEGIN: usize = 0x7c;
-const VIEW_PAGES_END: usize = 0x80;
+pub(crate) const VIEW_PAGE: usize = 0x90;
+pub(crate) const VIEW_PAGES_BEGIN: usize = 0x7c;
+pub(crate) const VIEW_PAGES_END: usize = 0x80;
 const VIEW_LIBRARY: usize = 0x68;
 const VIEW_TRACK_REF: usize = 0x74;
-const VIEW_SOUNDS: usize = 0x78;
+pub(crate) const VIEW_SOUNDS: usize = 0x78;
 /// Offsets in the encoder event: the 1-based encoder, the detents and the coarse byte.
 const EV_CONTROL: usize = 0xc;
 const EV_DELTA: usize = 0x10;
 const EV_COARSE: usize = 0x14;
 
-unsafe fn word(base: *const u8, off: usize) -> u32 {
+pub(crate) unsafe fn word(base: *const u8, off: usize) -> u32 {
     read_volatile(base.add(off) as *const u32)
 }
 
@@ -61,6 +61,10 @@ mod fwcall {
             core::ptr::null(),
             || dkfw::page::native_track_sound(sounds as *mut u8, track) as *const u8,
         )
+    }
+    /// The address of the SRC page's key handler (`cf.page.fn.source_key`), 0 where the firmware has none.
+    pub fn source_key() -> usize {
+        dkfw::page::source_key as usize
     }
     pub unsafe fn invalidate(view: *const u8) {
         call_if_bound(dkfw::view::invalidate as usize, (), || {
@@ -176,6 +180,9 @@ mod fwcall {
     pub unsafe fn track_sound(_: *const u8, _: u32) -> *const u8 {
         core::ptr::null()
     }
+    pub fn source_key() -> usize {
+        0
+    }
     pub unsafe fn invalidate(_: *const u8) {}
     pub unsafe fn fill_rect(_: *mut u8, _: i32, _: i32, _: i32, _: i32, _: i32) {}
     pub unsafe fn blit(_: *mut u8, _: *mut u8, _: i32) {}
@@ -195,9 +202,18 @@ mod fwcall {
     }
 }
 
+/// Is `view` the machine's SRC page? The draw and turn routines are shared with other pages where the firmware has one routine for them (the AMP and MIDI pages of one device inherit
+/// them), so a hook there sees every such view; the SRC page's is the one whose vtable holds the SRC key handler in slot 2 (`cf.page.fn.source_key`). Where that handler is not
+/// bound, every view is taken for it, as before.
+pub(crate) unsafe fn is_source_page(view: *const u8) -> bool {
+    const VT_KEY: usize = 4 * 2;
+    let key = fwcall::source_key();
+    key == 0 || word(word(view, 0) as *const u8, VT_KEY) as usize == key
+}
+
 /// The machine type of the selected sound of the view, as the image's `mf_native_type` gave it. A device whose type reader is hooked (the image gives the copy of the stock
 /// reader, `READER_REAL`) takes the sound of the browser or the track and reads its type with that copy; the other asks the firmware's track type function.
-unsafe fn machine_type(view: *const u8) -> i32 {
+pub(crate) unsafe fn machine_type(view: *const u8) -> i32 {
     let reader = read_volatile((addr_of!(DKRT_MF_TAB) as *const u32).add(w::READER_REAL));
     if reader == 0 {
         return fwcall::machine_type_slotmap(view);
@@ -362,6 +378,9 @@ impl Content<FwSurface> for FwContent {
 /// hook).
 #[inline(never)]
 unsafe fn target_of(view: *const u8) -> Option<(u32, i32)> {
+    if !is_source_page(view) {
+        return None;
+    }
     target(|| word(view, VIEW_PAGE), || machine_type(view))
 }
 
@@ -398,9 +417,18 @@ pub fn selected(view: &impl View) -> Option<NativePage> {
 /// The draw hook (`mf_draw_hook`): 0 resumes the stock draw, 1 the page is drawn, 2 asks for the stock draw first and `dks_native_overlay` after it.
 #[no_mangle]
 pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u32 {
+    crate::source_pages::sync(view);
+    // every turn scale starts over: the module's page sets its own while it draws, and any other page has none
+    crate::DK_SVC_OWNER.with(|m| m.clear_page_scales());
     let Some((v, Some(page))) = fw_page(view) else {
+        crate::playhead::drawn(view as usize, None);
         return Draw::Stock as u32;
     };
+    let track = v.track();
+    crate::playhead::drawn(
+        view as usize,
+        (page.flags() & FLAG_PLAYHEAD != 0 && track < 16).then_some(track),
+    );
     let vptr = word(canvas, 0);
     draw_page(
         &page,
@@ -410,6 +438,21 @@ pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u3
         &mut *addr_of_mut!(CLIPPED),
         &mut FwContent,
     ) as u32
+}
+
+/// The track of the page `view` shows when that page asks for the position of its voice (`FLAG_PLAYHEAD`), else `None`: read from the page table and the firmware.
+pub fn asked_track(view: *const u8) -> Option<u32> {
+    let (v, page) = fw_page(view)?;
+    let track = v.track();
+    (page?.flags() & FLAG_PLAYHEAD != 0 && track < 16).then_some(track)
+}
+
+/// Asks the firmware to draw `view` again.
+///
+/// # Safety
+/// `view` is a live firmware view, on the UI task.
+pub unsafe fn invalidate(view: *const u8) {
+    fwcall::invalidate(view)
 }
 
 /// The second half of an overlay page, after the stock draw.
@@ -443,6 +486,10 @@ pub fn code(view: &impl View, encoder: u32) -> i32 {
 /// The parameter code of an encoder (`mf_code_hook`): -1 resumes the stock mapper.
 #[no_mangle]
 pub unsafe extern "C" fn dks_native_code(view: *const u8, encoder: u32) -> i32 {
+    // a view whose page count is set live (`source_pages.rs`) answers for the pages after its first
+    if crate::source_pages::live() {
+        return crate::source_pages::code(view, encoder);
+    }
     match fw_page(view) {
         Some((_, Some(page))) => page.encoder_code(encoder),
         _ => -1,

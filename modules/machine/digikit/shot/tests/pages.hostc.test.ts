@@ -4,11 +4,39 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
 
-test('pages draw the region, cache failed peak fetches per token and show the zoom', () => {
+test('pages draw the region over the viewport, cache failed peak fetches per token and show the zoom', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shot-pages-'));
   try {
     const binary = path.join(directory, 'pages-host');
     const module = path.join(import.meta.dirname, '..');
+    const root = path.join(module, '../../../..');
+    // The page's zoom and scroll are the runtime's dk_sample_viewport_* calls; the one Rust implementation (packages/dkcontrols) is built here under the import names.
+    const rust = ['--edition', '2021', '-C', 'opt-level=1', '-C', 'panic=abort', '--out-dir', directory];
+    execFileSync('rustc', [...rust, '--crate-type', 'rlib', '--crate-name', 'dkrt_sdk', path.join(root, 'runtime/core/sdk/src/lib.rs')]);
+    execFileSync('rustc', [
+      ...rust,
+      '--crate-type',
+      'rlib',
+      '--crate-name',
+      'dkcontrols',
+      '--extern',
+      `dkrt_sdk=${path.join(directory, 'libdkrt_sdk.rlib')}`,
+      '-L',
+      directory,
+      path.join(root, 'packages/dkcontrols/src/lib.rs'),
+    ]);
+    execFileSync('rustc', [
+      ...rust,
+      '--crate-type',
+      'staticlib',
+      '--crate-name',
+      'viewport_exports',
+      '--extern',
+      `dkcontrols=${path.join(directory, 'libdkcontrols.rlib')}`,
+      '-L',
+      directory,
+      path.join(root, 'sdk/tests/host/viewport_exports.rs'),
+    ]);
     execFileSync(
       'cc',
       [
@@ -25,9 +53,12 @@ test('pages draw the region, cache failed peak fetches per token and show the zo
         path.join(module, 'tests/pages-host.c'),
         path.join(module, 'src/pages.c'),
         path.join(module, 'src/sample_view.c'),
+        path.join(directory, 'libviewport_exports.a'),
         path.join(module, '../../../../runtime/apps/ui-components/src/sub_canvas.c'),
-        // the sample view's drawing and viewport arithmetic are the system package's (dk_sample_view_*): the test compiles the same C
-        path.join(module, '../../../../runtime/apps/ui-components/src/sample_view.c'),
+        // the waveform and its parts, and the PLAY mark, are the system package's (dk_waveform_*, dk_sample_view_play_glyph): the test compiles the same C
+        ...['sample_view', 'frame_window', 'peaks', 'range_markers', 'playhead', 'waveform'].map((n) =>
+          path.join(module, `../../../../runtime/apps/ui-components/src/${n}.c`),
+        ),
         '-o',
         binary,
       ],

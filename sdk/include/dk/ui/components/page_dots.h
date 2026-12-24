@@ -29,9 +29,8 @@ typedef struct dk_page_dots_style {
  */
 static inline dk_page_dots_style dk_page_dots_style_stock(void)
 {
-    dk_page_dots_style s = {(uint32_t)sizeof(dk_page_dots_style), DK_PAGE_DOTS_PITCH,
-                            DK_PAGE_DOTS_WIDTH};
-    return s;
+    return (dk_page_dots_style){(uint32_t)sizeof(dk_page_dots_style), DK_PAGE_DOTS_PITCH,
+                                DK_PAGE_DOTS_WIDTH};
 }
 
 /**

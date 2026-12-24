@@ -191,7 +191,7 @@ pub fn crate_files(manifest: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// The manifests of the crate and, one after the other, of its path dependencies (what [`crate_files`] reads).
-fn path_manifests(manifest: &Path) -> Result<Vec<PathBuf>> {
+pub(super) fn path_manifests(manifest: &Path) -> Result<Vec<PathBuf>> {
     let mut out = vec![tc::canon(manifest)];
     let mut i = 0;
     while i < out.len() {

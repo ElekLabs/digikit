@@ -7,7 +7,7 @@ role = "app"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "Part of the system package: the code that modules call as imports and the SDK would otherwise copy into each module (the parameter page, row and cell dk_param_*; the sample view dk_sample_view_*; the text and path helpers dk_text_* and dk_path_*)"
+summary = "Part of the system package: the code that modules call as imports and the SDK would otherwise copy into each module (the parameter page, row and cell dk_param_*; the PLAY mark dk_sample_view_play_glyph, the waveform and its parts dk_waveform_*, dk_peaks_*, dk_range_markers_*, dk_playhead_* and dk_frame_window_*; the text and path helpers dk_text_* and dk_path_*)"
 requires = ["core/runtime"]
 conflicts = []
 

@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 240] = [
+pub const IMPORT_NAMES: [&str; 248] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -233,9 +233,18 @@ pub const IMPORT_NAMES: [&str; 240] = [
     "dk_search_bar_draw",
     "dk_search_bar_draw_scrolling",
     "dk_search_bar_advance",
-    "dk_page_dots_draw",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
+    "dk_machine_param_set_bound",
+    "dk_machine_page_set_turn_scale",
+    "dk_page_dots_draw",
     "dk_text_len",
     "dk_text_copy",
     "dk_text_equal",
@@ -249,14 +258,13 @@ pub const IMPORT_NAMES: [&str; 240] = [
     "dk_path_join",
     "dk_path_parent",
     "dk_path_leaf",
-    "dk_sample_view_fraction",
-    "dk_sample_view_viewport",
-    "dk_sample_view_zoom",
-    "dk_sample_view_follow",
-    "dk_sample_view_draw_detail",
-    "dk_sample_view_draw",
-    "dk_sample_view_rect_q8",
     "dk_sample_view_play_glyph",
+    "dk_frame_window_column",
+    "dk_frame_window_frame",
+    "dk_playhead_draw",
+    "dk_range_markers_draw",
+    "dk_peaks_draw",
+    "dk_waveform_draw",
     "dk_chooser_view_attach_sized",
     "dk_chooser_view_set_level",
     "dk_chooser_view_show",
@@ -285,7 +293,7 @@ pub const IMPORT_NAMES: [&str; 240] = [
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 142] = [
+pub const BUILTIN_NAMES: [&str; 148] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -379,9 +387,16 @@ pub const BUILTIN_NAMES: [&str; 142] = [
     "dk_search_bar_draw",
     "dk_search_bar_draw_scrolling",
     "dk_search_bar_advance",
-    "dk_page_dots_draw",
     "dk_canvas_sub_into",
     "dk_canvas_sub_counted_into",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
+    "dk_page_dots_draw",
     "dk_text_len",
     "dk_text_copy",
     "dk_text_equal",
@@ -395,14 +410,13 @@ pub const BUILTIN_NAMES: [&str; 142] = [
     "dk_path_join",
     "dk_path_parent",
     "dk_path_leaf",
-    "dk_sample_view_fraction",
-    "dk_sample_view_viewport",
-    "dk_sample_view_zoom",
-    "dk_sample_view_follow",
-    "dk_sample_view_draw_detail",
-    "dk_sample_view_draw",
-    "dk_sample_view_rect_q8",
     "dk_sample_view_play_glyph",
+    "dk_frame_window_column",
+    "dk_frame_window_frame",
+    "dk_playhead_draw",
+    "dk_range_markers_draw",
+    "dk_peaks_draw",
+    "dk_waveform_draw",
     "dk_chooser_view_attach_sized",
     "dk_chooser_view_set_level",
     "dk_chooser_view_show",
@@ -431,7 +445,7 @@ pub const BUILTIN_NAMES: [&str; 142] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 50] = [
+pub const PROVIDED: [(&str, &str); 52] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -482,4 +496,6 @@ pub const PROVIDED: [(&str, &str); 50] = [
     ("sequencer", "dk_sequencer_trigs"),
     ("sequencer", "dk_sequencer_edit_trigs"),
     ("sequencer", "dk_sequencer_freeze_rests"),
+    ("machines", "dk_machine_param_set_bound"),
+    ("machines", "dk_machine_page_set_turn_scale"),
 ];

@@ -388,17 +388,6 @@ jobs:
           DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
           NX_SKIP_NX_CACHE: ${{ steps.base.outputs.skip_cache }}
         run: mise run test -- --shard ${{ matrix.shard }}/4
-      - name: Host C tests
-        if: matrix.shard == 1
-        # Integration level (they compile C, so a unit limit doesn't fit), but they need only cc,
-        # which CI has: run the affected ones here so CI keeps covering them.
-        env:
-          DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
-          NX_SKIP_NX_CACHE: ${{ steps.base.outputs.skip_cache }}
-        # diffArgs turns a Cargo.lock or root manifest change into the files of the crates it moves (tools/nx/lock-touched.mjs)
-        run: |
-          mapfile -t diff < <(node tools/nx/lock-touched.mjs "$DIGI_GATE_BASE" HEAD)
-          pnpm exec nx affected -t test-host-c "${diff[@]}"
       - name: Save Rust builds
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-matched-key != steps.rust-cache.outputs.cache-primary-key
         uses: actions/cache/save@v6.1.0

@@ -22,3 +22,8 @@
 #include "src/sample_view.c"
 #include "src/row_sort.c"
 #include "src/sample_text.c"
+#include "src/frame_window.c"
+#include "src/peaks.c"
+#include "src/range_markers.c"
+#include "src/playhead.c"
+#include "src/waveform.c"

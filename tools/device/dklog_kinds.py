@@ -91,6 +91,12 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     75: ("KEY_CAPTURE_ABSENT", ("reader", "version", "-", "-", "-")),
     76: ("UI_OPEN_REFUSED", ("owner", "what", "reason", "-", "-")),
     77: ("DROPPED_RELEASE_LOST", ("lost", "-", "-", "-", "-")),
+    78: ("PLAYHEAD_REFUSED", ("cause", "track", "-", "-", "-")),
+    79: ("PARAM_REFUSED", ("call", "status", "track", "word", "value")),
+    80: ("PEAK_JOB", ("kind", "status", "entry", "columns", "cursor")),
+    81: ("JOB_NO_EXECUTOR", ("executor", "-", "-", "-", "-")),
+    82: ("RESTART_SETTLED", ("outcome", "reason", "seq", "version", "rsr")),
+    83: ("VIEWPORT_REFUSED", ("cause", "call", "-", "-", "-")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
 F_ERROR = 1

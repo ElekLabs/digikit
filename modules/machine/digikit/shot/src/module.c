@@ -43,6 +43,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_settings *settings;
     int32_t r;
 
+    shot_range_init();
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_SHOT, "SHOT", "SHT");
     /* SMP: the pool entry that plays, 0 .. 15 (turn: steps through the pool; p-lockable; a modulated word above 15 selects 15; an empty entry plays the nearest published one below it, else above).
        START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (default); .L loops
@@ -61,6 +62,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_glyph(start, &dk_glyph_play_start_knob);
     dk_param *end = dk_machine_page_add_param(knobs, "End", "END", SHOT_D_END);
     dk_machine_param_set_glyph(end, &dk_glyph_play_end_knob);
+    /* START and END stop SHOT_MIN_GAP_RAW apart on every page and for every knob; a p-lock turn stays with the stock firmware (docs: dk_machine_param_set_bound) */
+    dk_machine_param_set_bound(start, end, SHOT_MIN_GAP_RAW);
     dk_param *play = dk_machine_page_add_param(knobs, "Play", "PLAY", SHOT_D_PLAY);
     dk_machine_param_set_glyph(play, &dk_glyph_play_mode);
     dk_machine_param_set_range(play, 0, 3);
@@ -79,10 +82,11 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(controls, end, 7);
 
     dk_page *wave = dk_machine_add_page(m, "SHOT WAVE", "SHT");
-    dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_input, 0);
-    dk_machine_page_bind(wave, start, 4);
+    dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS | DK_PAGE_PLAYHEAD, range_draw,
+                               range_input, 0);
+    dk_machine_page_bind(wave, start, SHOT_WAVE_SLOT_START);
     dk_machine_page_bind_local(wave, 0, 6);
-    dk_machine_page_bind(wave, end, 7);
+    dk_machine_page_bind(wave, end, SHOT_WAVE_SLOT_END);
 
     r = dk_sample_pool_open(ctx, &pool);
     if (r != DK_OK)

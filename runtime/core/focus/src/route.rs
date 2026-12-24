@@ -2,7 +2,8 @@ use crate::list::CBrowserView;
 use crate::{CCells, Host};
 use core::mem::size_of;
 use dkcontrols::{
-    CellAction, Control, ControlEvent, EventFlags, ListAction, PanelAction, PeekAction, ScrollAction,
+    CellAction, Control, ControlEvent, EventFlags, ListAction, PanelAction, PeekAction,
+    ScrollAction,
 };
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_KEY};
 

@@ -263,7 +263,8 @@ fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Option<Identity>, HardNeed
     }
     if dsp_size >= 4 && word(src, dsp_off)? == peer_voice::MAGIC {
         // STOPGAP: the packed voice of the peer voice host passes these checks (peer_voice.rs).
-        let mut header = [0; peer_voice::HEADER_BYTES];
+        // the words the check reads lie in the 88 bytes that every ABI has
+        let mut header = [0; peer_voice::HEADER_BYTES_ABI_3];
         if dsp_size < header.len() as u32 {
             return Err(Error::PeerVoice);
         }

@@ -121,9 +121,14 @@ sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture o
   and auth. A commit that changed no file that can change an object gets the index of the nearest older one, copied (`patchkit objects
   plan`, `index-copy`), so every commit of main has one.
 - Reader (`packages/patchkit-object/src/objstore/index.rs`, the one owner of module to key): `patchkit objects fetch`, the module library and
-  every tool without a toolchain take the key from the local sidecar when a build wrote one, else from the index of the merge base. A missing
+  every tool without a toolchain take the key from the local sidecar when a build wrote one, else from the index of the merge base.
+  `patchkit objects fetch` with no arguments takes its list from the tree, not from an index: every core object the module manifests under
+  `runtime/` and `services/` declare (`patchkit-build` `core_objects`, the same list as `trackedObjects` in `tools/nx/tracked-objects.mjs`), each by
+  the key the sources hash to, so a fresh lane fetches what the store holds even before main's index for its commit exists. A missing
   index is walked back along the first-parent history (40 commits at most), and an older index stands only when no file that can change an
-  object differs since (`affects_objects`: everything but documents, apps, tests, CI files, content modules and the Nx and developer tools);
+  object differs since (`affects_objects`: everything but `NEVER_AFFECT`: documents, apps, tests, CI files, content modules, the Nx and developer tools, the
+  emulator crates the build does not link and the TypeScript packages; a guard test in `patchkit-build` computes the closure of what an object
+  build reads and fails when a listed directory lies in it);
   otherwise it fails and says what to do (wait for `objects-publish`, or build). A tree whose sources changed since the merge base cannot be
   named by the index and fails the same way: build it (`patchkit build`, m68k toolchain) or take the CI artifact of the pull request.
   `patchkit objects index [REV]` prints the index that stands for REV.

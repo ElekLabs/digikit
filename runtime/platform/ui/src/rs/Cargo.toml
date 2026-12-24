@@ -9,6 +9,7 @@ description = "core/ui as one Rust object: the one pool of module views and the 
 crate-type = ["staticlib"]
 
 [dependencies]
+dkrt-abi = { path = "../../../../core/abi" }
 dkrt-input-keys = { path = "../../../input/keys" }
 dkrt-ui-views = { path = "../../views" }
 dkrt-view-stack = { path = "../../../../core/view-stack" }

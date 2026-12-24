@@ -347,7 +347,7 @@ pub struct Aligned4(pub u32);
 
 /// Save the working state the way the firmware does before it flashes an update: the project into the arena, the arena into
 /// the boot record. Runs in the UI task with interrupts enabled (the writer takes the eMMC mutex itself).
-unsafe fn save_working_state() {
+pub(crate) unsafe fn save_working_state() {
     let mode = read_volatile(addr_of!(DKRT_SAVE_MODE.0));
     if mode & 1 != 0 {
         crate::platform::project_serialize();
@@ -365,23 +365,28 @@ pub(crate) unsafe extern "C" fn card_busy() -> bool {
     p.has_sdhc && read_volatile((p.esdhc_base + MCF5441X_ESDHC_PRSSTAT) as *const u32) & 7 != 0
 }
 
-/// `dkrt_restart()`: write pending settings (`settings::flush_if_dirty`), save the working state (`save_working_state`), then the firmware's own soft reset: interrupts masked, console drained,
+/// The eSDHC present-state bit of the DAT0 line level (`DLSL[0]`): low while the card holds the line for busy.
+const MCF5441X_ESDHC_DAT0: u32 = 1 << 24;
+/// Is the card idle: no transfer in flight (`card_busy`) and the card's busy line (DAT0) released? A device without an eSDHC has an idle card.
+pub(crate) unsafe fn card_idle() -> bool {
+    let p = crate::platform::profile();
+    !p.has_sdhc || {
+        let state = read_volatile((p.esdhc_base + MCF5441X_ESDHC_PRSSTAT) as *const u32);
+        state & 7 == 0 && state & MCF5441X_ESDHC_DAT0 != 0
+    }
+}
+
+/// `dkrt_restart()`: leave the restart note (`restart_note`), write pending settings (`settings::flush_if_dirty`), save the working state (`save_working_state`), then the firmware's own soft reset: interrupts masked, console drained,
 /// DDR word 0 cleared, `0x80` into `RCM.RCR`. Returns only when it refuses (`E_CARD_BUSY`: a card transfer is in flight; the
-/// check is made again with interrupts masked, when no other task can start one).
+/// check is made again with interrupts masked, when no other task can start one). The order is `restart::run`'s.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_restart() -> i32 {
     init_once();
-    if card_busy() {
-        return E_CARD_BUSY;
-    }
-    // a settings change younger than the write delay would be lost to the reset: write it now (a failure is in the log; the restart goes on)
-    settings::flush_if_dirty();
-    dlog::ev(logk::MENU, dlog::INFO, [logk::MENU_RESTART, 0, 0, 0, 0]);
-    save_working_state();
-    let sr = PLATFORM.irq_mask();
-    if card_busy() {
-        PLATFORM.irq_restore(sr);
-        return E_CARD_BUSY;
-    }
-    PLATFORM.soft_reset()
+    crate::restart::restart(crate::restart_note::REASON_API)
+}
+
+/// The restart of a host or mailbox command: `dkrt_restart` with its own reason in the note.
+pub(crate) unsafe fn restart_for(reason: u32) -> i32 {
+    init_once();
+    crate::restart::restart(reason)
 }

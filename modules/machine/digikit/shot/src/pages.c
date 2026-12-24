@@ -3,11 +3,16 @@
 #include <dk/ui/layout/inset.h>
 #include <dk/ui/layout/knob_grid.h>
 #include <dk/ui/layout/split.h>
+#include <dk/ui/components/waveform.h>
+#include <dk/ui/controls/sample_viewport.h>
+#include <dk/platform/playhead.h>
 
 /* UI-only state. The existing START/END words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
 enum {
+    PLOT_TOP = 6, /* the plot box: 95 x 31 from row 6 (the waveform component draws only in it) */
+    PLOT_H = 31,
     LABEL_ROW =
         47, /* page 1's label row (the 6-row text box at y 47 covers rows 47..52): page 2's plot and zoom strip end just above it */
     PLOT_GAP = 1,
@@ -18,15 +23,10 @@ enum {
     ZOOM_W = 49,
     ZOOM_X = ZOOM_CENTRE_X - ZOOM_W / 2
 };
-#define ZOOM_STEPS_MAX 128    /* 16 doublings */
-static int32_t page_zoom[16]; /* per track step index z: ratio 2^(z/8), one detent = one step */
-static uint32_t last_start[16], last_end[16]; /* words seen at the last draw */
-static uint8_t focus_end[16];                 /* the active marker is END (else START) */
+static dk_sample_viewport viewport
+    [16]; /* per track: the zoom, the scroll and the active marker (the runtime's dk_sample_viewport_*) */
 static uint8_t left_range
     [16]; /* page 1 was drawn since the last page-2 draw: the next page-2 draw is an entry */
-static uint32_t view_first[16], view_span[16],
-    view_frames[16]; /* viewport kept per track, and the span/frames it was computed for */
-
 /* Pixel width of a string in the firmware's proportional font. Measured from the DN2 1.12
    framebuffer: 1 px between glyphs. Replace it with a firmware-centred text call on the
    canvas (planned SDK change). */
@@ -170,18 +170,16 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     }
 }
 
-/* Q8 ratio of zoom step z: 2^(z/8). */
-static unsigned zoom_ratio(unsigned z)
+/* The stored word, 0 to 0x7f00 (the voices clamp a modulated one above it). */
+static uint32_t word_of(int32_t raw)
 {
-    static const uint16_t eighth[8] = {256, 279, 304, 332, 362, 395, 431, 470};
-    return (unsigned)eighth[z % 8] << (z / 8);
+    return raw <= 0 ? 0 : raw > 0x7f00 ? 0x7f00 : (uint32_t)raw;
 }
 
-/* The DSP maps a START/END word to a frame: frames * word / 32512, word = unit << 8. */
-static uint32_t word_frame(uint32_t frames, unsigned unit_value)
+void shot_range_init(void)
 {
-    uint32_t frame = dk_sample_view_fraction(frames, unit_value << 8, 32512);
-    return frame > frames ? frames : frame;
+    for (unsigned track = 0; track < 16; track++)
+        dk_sample_viewport_init(&viewport[track]);
 }
 
 void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
@@ -191,78 +189,78 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
     int ready = sample_view_update(&shot_samples, slot, &info, 1);
+    int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
     uint32_t real = ready == 0 ? info.frames : 0;
     uint32_t frames =
         real ? real : 127; /* no sample: a normalized region with markers and the zero line */
-    unsigned ratio = zoom_ratio(page_zoom[f->track]);
-    if (real) {
-        /* At most one frame per column. */
-        uint32_t least = frames < PLOT_WIDTH ? frames : PLOT_WIDTH;
-        uint32_t cap = dk_sample_view_fraction(frames, DK_SAMPLE_ZOOM_ONE, least);
-        if (ratio > cap)
-            ratio = cap;
-    }
-    dk_sample_view_rect plot = {0, 6, PLOT_WIDTH - 1, 36};
+    dk_sub_canvas plot = dk_canvas_sub(c, 0, PLOT_TOP, (int32_t)PLOT_WIDTH, PLOT_H);
     unsigned bins = 0;
     const dk_sample_peak *peaks = ready == 0 ? sample_view_peaks(&shot_samples, &bins) : 0;
-    unsigned start_unit = unit(f->word_values[SHOT_P_START]),
-             end_unit = unit(f->word_values[SHOT_P_END]);
-    uint32_t start_word = start_unit << 8, end_word = end_unit << 8;
-    /* Entering the page (after page 1 was drawn, or the first draw) resets the active marker to START and
-       takes the current words as seen. Then the active marker is the one turned between two page-2 draws
-       (START wins when both changed). */
-    int edited = 0;
-    int entering =
-        left_range[f->track] || !last_start[f->track]; /* stored +1: 0 means not seen yet */
-    left_range[f->track] = 0;
-    if (entering) {
-        focus_end[f->track] = 0;
-    } else {
-        if (start_word + 1 != last_start[f->track]) {
-            focus_end[f->track] = 0;
-            edited = 1;
-        } else if (end_word + 1 != last_end[f->track]) {
-            focus_end[f->track] = 1;
-            edited = 1;
-        }
+    /* The markers are frames of the whole stored word, so a fine word (a click of a zoomed knob) moves them. Entering the page (after page 1 was drawn) makes START the active
+       marker and brings it into view; then the active marker is the one turned last (START when both changed). */
+    dk_sample_viewport_in in = {
+        .frames = frames,
+        .width = PLOT_WIDTH,
+        .start_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_START])),
+        .end_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_END]))};
+    dk_sample_viewport_out view;
+    if (left_range[f->track]) {
+        left_range[f->track] = 0;
+        dk_sample_viewport_enter(&viewport[f->track], &in);
     }
-    last_start[f->track] = start_word + 1;
-    last_end[f->track] = end_word + 1;
-    uint32_t start_frame = word_frame(frames, start_unit), end_frame = word_frame(frames, end_unit);
-    uint32_t anchor = focus_end[f->track] ? end_frame : start_frame;
-    uint32_t first, span;
-    dk_sample_view_viewport(frames, 0, ratio, PLOT_WIDTH, &first, &span); /* span only */
-    /* A zoom or a new sample keeps the active marker at its screen position (a new sample
-       starts from the whole-sample view). Then an edited marker pans the view into sight. */
-    if (view_frames[f->track] != frames) {
-        view_first[f->track] = 0;
-        view_span[f->track] = frames;
+    /* A refusal (a state that was not initialised) is logged once by the runtime and leaves a zero view: the page draws the whole sample. */
+    dk_sample_viewport_sync(&viewport[f->track], &in, &view);
+    uint32_t start_frame = in.start_frame, end_frame = in.end_frame;
+    unsigned ratio = view.ratio_q8;
+    /* The knob of each marker steps about one column of the plot (never more than a whole unit, never less than one raw word), so zoomed in a click moves the line by about a column. The
+       page sets it on every draw: the machines service forgets it with the page. The first page sets none and keeps whole units. */
+    {
+        uint32_t step = view.word_per_column > SHOT_UNIT_RAW ? SHOT_UNIT_RAW : view.word_per_column;
+        dk_machine_page_set_turn_scale(SHOT_WAVE_SLOT_START, step);
+        dk_machine_page_set_turn_scale(SHOT_WAVE_SLOT_END, step);
     }
-    if (view_span[f->track] != span || view_frames[f->track] != frames)
-        view_first[f->track] =
-            dk_sample_view_zoom(frames, view_first[f->track], view_span[f->track], span, anchor);
-    if (edited)
-        view_first[f->track] = dk_sample_view_follow(frames, view_first[f->track], span, anchor);
-    view_frames[f->track] = frames;
-    view_span[f->track] = span;
-    if (entering && span >= frames)
-        view_first[f->track] = 0; /* 1x: fit the whole sample */
-    first = view_first[f->track];
     const dk_sample_peak *window = 0;
     unsigned count = 0;
     /* A pixel that covers less than one overview bin needs the detail window; until it is ready the overview is stretched. */
-    if (real && span < (frames + DK_SAMPLE_PEAK_BINS - 1) / DK_SAMPLE_PEAK_BINS * PLOT_WIDTH)
-        window =
-            sample_view_window(&shot_samples, slot, info.token, first, span, PLOT_WIDTH, &count);
+    int needs_window = real && view.window.span < (frames + DK_SAMPLE_PEAK_BINS - 1) /
+                                                      DK_SAMPLE_PEAK_BINS * PLOT_WIDTH;
+    if (needs_window)
+        window = sample_view_window(&shot_samples, slot, info.token, view.window.first,
+                                    view.window.span, PLOT_WIDTH, &count);
     const dk_sample_peak *prev = 0;
     uint32_t pfirst = 0, pspan = 0;
     unsigned pcols = 0;
     /* Exact window not ready: keep drawing the last ready one (rescaled) where it covers the viewport. */
     if (real && !window)
         prev = sample_view_last_window(&shot_samples, slot, info.token, &pfirst, &pspan, &pcols);
-    dk_sample_view_draw_detail(c, &plot, frames, first, span, peaks, bins, window, count, prev,
-                               pfirst, pspan, pcols, start_frame, end_frame, 2048);
-    region_values(c, f, focus_end[f->track]);
+    dk_waveform_view wave = dk_waveform_view_make();
+    /* No sample and a sample still loading draw no peaks (never a transient answer as data); a backing that cannot serve a window says so, until a window answers. */
+    wave.status = sample_visual(ready, status) == DK_SLOT_LOADING ? DK_WAVEFORM_LOADING
+                  : ready                                         ? DK_WAVEFORM_EMPTY
+                  : needs_window && !window && sample_view_window_failed(&shot_samples)
+                      ? DK_WAVEFORM_NO_DETAIL
+                      : DK_WAVEFORM_READY;
+    wave.frames = frames;
+    wave.window = view.window;
+    wave.start_frame = start_frame;
+    wave.end_frame = end_frame;
+    wave.active = view.end_active ? DK_RANGE_END : DK_RANGE_START;
+    wave.overview = peaks;
+    wave.bins = bins;
+    wave.exact = window;
+    wave.exact_cols = count;
+    wave.held = prev;
+    wave.held_first = pfirst;
+    wave.held_span = pspan;
+    wave.held_cols = pcols;
+    uint32_t sounding_at = 0, sounding_slot = 0;
+    /* only the sample the voice plays (its pool entry, the one it latched at note-on: a p-locked or modulated SMP and the fallback to the nearest published entry included), and only between
+       the markers: the cursor of a note inside START and END */
+    if (dk_playhead_position(f->track, &sounding_at, &sounding_slot) == 1 &&
+        sounding_slot == slot && sounding_at >= start_frame && sounding_at <= end_frame)
+        wave.playhead = &sounding_at;
+    dk_waveform_draw(&plot.canvas, &wave, 0);
+    region_values(c, f, view.end_active);
     {
         /* the strip under the plot holds the zoom readout; an odd box centred on column 67 keeps the stock rounding of the centred pair */
         const int32_t sizes[2] = {PLOT_ROWS, ZOOM_ROWS};
@@ -282,6 +280,5 @@ void shot_range_input(const dk_input_event *event, const dk_page_state *state)
         delta = -16;
     if (delta > 16)
         delta = 16;
-    int next = page_zoom[state->track] + delta;
-    page_zoom[state->track] = next < 0 ? 0 : next > ZOOM_STEPS_MAX ? ZOOM_STEPS_MAX : next;
+    dk_sample_viewport_zoom(&viewport[state->track], delta);
 }
