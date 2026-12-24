@@ -327,7 +327,7 @@ impl Applied {
             if let Err(e) = s.types.add_at(core, t, owner, t, &row) {
                 return e;
             }
-            crate::modules::publish(core, &s.types);
+            crate::rows::vrows().publish(core, &s.types);
             parking.row_filled(k);
         }
         // what the native pages need when the walker reaches them in file order

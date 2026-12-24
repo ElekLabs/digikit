@@ -2,8 +2,10 @@
 //! type word was written to the DSP, and what the service publishes for it; for each module record the rows it owns. One `repr(C)` object, `DKRT_VROWS`, that a host
 //! can read by its symbol; the DSP loader's own state (`DspState`) holds none of it. The rows start free (`FREE_TYPE`): the accessor sets that on first use.
 use core::ptr::addr_of_mut;
+use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{FREE_TYPE, MAX_ROWS};
 use dkrt_abi::REC_MAX;
+use dkrt_svc_rows::RowTable;
 
 /// `VROW`, the mark that the rows were initialised.
 const MAGIC: u32 = 0x5652_4f57;
@@ -26,6 +28,13 @@ pub struct VoiceRows {
     pub row_stride: [u32; MAX_ROWS],
     pub row_clear: [u32; MAX_ROWS],
     pub row_latched: [u32; MAX_ROWS],
+}
+
+impl VoiceRows {
+    /// Publish the machines of every module record for the MODULES reply (`published`): call it when a change of the machine rows or of these rows is complete.
+    pub(crate) fn publish<C: CoreApi>(&self, core: &C, types: &RowTable) {
+        crate::published::publish(core, types, &self.row_owner, &self.row_type, &self.mod_rows);
+    }
 }
 
 #[no_mangle]

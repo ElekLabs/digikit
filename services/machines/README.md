@@ -56,7 +56,7 @@ Four tables stay named statics of the crate, each with its reader:
 | `DKRT_MF_TAB` (`info.rs`) | the assembler hooks (the `T_*` offsets of `hooks-*.s`) |
 
 `Describe::describe` (`modules::describe`) gives the five words of the MODULES reply for a module record. It has no `&self` and never enters the owner, because the command handler may ask
-while the UI task is inside a call of the owner. It reads the view that the owner publishes (`modules::publish`), `DKRT_VROWS` and `DKRT_GUARD`. A module with no voice row, no type and no fault gets no word.
+while the UI task is inside a call of the owner. It reads the view that the owner publishes (`published::publish`), `DKRT_VROWS` and `DKRT_GUARD`. A module with no voice row, no type and no fault gets no word.
 
 Without an owner (before `init` made it, after `fini`) the file's calls answer the neutral way: a builder call returns null or does nothing, `dk_machine_param_get` and `dk_machine_param_set`
 answer `E_STATE`, the key hook passes the event and the turn hook consumes nothing. A failed `start` (no usable `rows_info` for the device) leaves nothing: the file is refused with

@@ -45,7 +45,7 @@ pub(crate) unsafe fn clear_rows<C: CoreApi>(core: &C, types: &RowTable, rec: usi
                 seq.push(WIN_VOICES, at, FREE_TYPE);
             }
             if !core.link_run(Owner::Core, &seq) {
-                crate::modules::publish(core, types);
+                d.publish(core, types);
                 return false;
             }
             if park {
@@ -58,7 +58,7 @@ pub(crate) unsafe fn clear_rows<C: CoreApi>(core: &C, types: &RowTable, rec: usi
         }
         k += 1;
     }
-    crate::modules::publish(core, types);
+    d.publish(core, types);
     true
 }
 
