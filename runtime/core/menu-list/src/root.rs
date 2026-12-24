@@ -1,4 +1,4 @@
-//! The rows of the DIGIKIT root: ABOUT, HEALTH, MEMORY and MODULES, with `SAFE: <reason>` above them in safe mode.
+//! The rows of the DIGIKIT root: ABOUT, HEALTH, MEMORY, MODULES and SHORTCUTS, with `SAFE: <reason>` above them in safe mode.
 
 use crate::RowText;
 
@@ -8,7 +8,7 @@ mod tests;
 /// The bytes of a row's text.
 pub const TEXT_BYTES: usize = 24;
 /// The most rows.
-pub const ROWS: usize = 5;
+pub const ROWS: usize = 6;
 
 /// What YES on a row asks for; the numbers are `DKM_ROOT_*` of `dkm_pages.h`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +19,7 @@ pub enum RootAction {
     Health = 2,
     Memory = 3,
     Modules = 4,
+    Shortcuts = 5,
 }
 
 const ACTIONS: [(RootAction, &str); ROWS] = [
@@ -27,6 +28,7 @@ const ACTIONS: [(RootAction, &str); ROWS] = [
     (RootAction::Health, "HEALTH"),
     (RootAction::Memory, "MEMORY"),
     (RootAction::Modules, "MODULES"),
+    (RootAction::Shortcuts, "SHORTCUTS"),
 ];
 
 fn first(safe: &str) -> usize {

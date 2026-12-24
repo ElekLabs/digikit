@@ -27,7 +27,7 @@ the device profile (`DeviceProfile::key_group`, from `devices/*-keys.toml`). The
 This crate is the template for the other services: one owner object, its parts beside it, no statics. A new service copies the layout and replaces the concept files.
 
 ```text
-src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in, attach, detach), `Ticker` and (`query.rs`) `Query` (`Q_LIST`: every binding with its module); `attach` registers
+src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in, attach, detach), `Ticker` and (`query.rs`) `Query` and (`command.rs`) `Command` (`query.rs`: `Q_LIST` every action with its keys, scope, clash and module, `Q_REVISION` the revision of that list, and `Q_CAPTURE`; `command.rs`: `C_CAPTURE_NEXT` and `C_CANCEL_CAPTURE`); `attach` registers
                   a module's actions and binds its default keys, `detach` drops both; `subscription.rs` takes the service's row of the shared table `key_subscribers`
 src/tables/       `ModuleTables`: a view over the tables of the module that attaches (found through `ModuleExports`, the exports of its header table; entries, strings and callbacks read from
                   the loaded image with the SDK's layout); `ModuleKeyBinding`; no state
@@ -35,12 +35,12 @@ src/actions/      `Action` (an action of a loaded module) and `ActionRegistry` (
 src/bindings/     `KeyBindings` (the key pairs of the modules' bindings: `bind`, `unbind`, `resolve`; the first owner of clashing keys keeps the binding; a binding's `on` and `off` are
                   `ModuleCallback`s (svc-rt), fired by the UI pass through `CoreApi::call_module`, so they run as their module) and `BindingLayers` (which keys an action has, resolved through an
                   ordered list of layers: today the module default alone)
-src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `end_owner`), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`), `Precedence` (what may fire at a press: a modal page, the focused control's chords, the page's bindings, then the global ones; docs/plans/shortcuts.md 8.8c)
+src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `end_owner`), `Capture` (the next chord, taken instead of fired while it waits: `start`, `cancel`; one chord or `NO` ends it; the matcher owns it), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`), `Precedence` (what may fire at a press: a modal page, the focused control's chords, the page's bindings, then the global ones; docs/plans/shortcuts.md 8.8c)
 src/page/         `TopPage`: the module page on top, as core/ui answers it (`ui_scope_info`); the file's `KeyRoutine::top_page` asks for it, once per press that could complete a binding
 (dkrt-sdk) key_range.rs  `KeyRange`: the press keys of a binding (first key and count); the one range rule (`contains`, `overlaps`, `is_valid`)
 (dkrt-sdk) key_pair.rs   `KeyPair`: the hold key with its press range; the one clash rule (same hold key, shared press key)
 src/lib.rs        docs, `mod` and `pub use` only
-dks/              the service file: `lib.rs` (the `service!` call: parts `Tick` and `Query`, no record kind, no export but the resident query), `key_routine.rs` (the key routine's address)
+dks/              the service file: `lib.rs` (the `service!` call: parts `Tick`, `Query` and `Command`, no record kind, no export but the resident query), `key_routine.rs` (the key routine's address)
 tests/            host tests over `FakeCore`: `state.rs` (owner logic), `module_tables.rs`, `action_registry.rs`, `key_bindings.rs`, `chord_matcher.rs`, `page_scopes.rs` (page-scoped shortcuts: on top, covered, modal, the focused control's chords, clashes per scope), `attach.rs` (attach, detach, reload, clash and
                   fire over the tables of a module), `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `stubs/` (the `dkc_*` imports as host functions); device test in `tests/device`.
                   `contract.rs` and `file.rs` compile `dks/src/lib.rs` into the test by path (the file has its own cargo workspace, so it cannot be a dependency)
@@ -57,7 +57,7 @@ What goes where (copy this split):
   a large state overrides `Provider::start_in` to write it into the slot (here one zero fill; a copy of the value `start` returns would pass through the stack), and `stop`
   takes `&mut self` and the cell drops the value in place. A hook or a builder call in `dks/` reaches it with `DK_SVC_OWNER.with(|s| ...)`; a call before `start` or after
   `stop` gets `None` and answers as "no service" (the hook passes the key, the builder call returns `E_CONTEXT`).
-- `service!(Owner, "shortcuts", &[], parts = [Tick, Query], ...)` lists the parts the owner adopts, in one place: the contract recipe reads them from the row
+- `service!(Owner, "shortcuts", &[], parts = [Tick, Query, Command], ...)` lists the parts the owner adopts, in one place: the contract recipe reads them from the row
   (`file::dk_svc_row()`), it does not list them again. `Provider` is always there. A part is a trait the owner
   implements (`Records`, `Ticker`); here `attach` reads the module's tables and `detach` undoes it.
 - `Provider::can_stop(&self, core)` names no consumer: a service refuses a take-down for every module or for none (no shipped service refused per owner before the provider contract).

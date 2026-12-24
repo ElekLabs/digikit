@@ -147,7 +147,7 @@ First slice, built in lane/list-component with PR B (runtime 0.20.4): `dk_scroll
 | --- | --- |
 | Goal | Mantra uses `CellPage` through `dk_focus` with the stock knob feel and drops its own cell turning. |
 | Owner | The mantra parameter page session. |
-| Files | `modules/tool/digikit/mantra/src/c/{mantra_page,mantra_cells,mantra_steps,page_title}.c`; `packages/dkcontrols` (the one stepped feel); runtime 0.20.8 (`DK_FEEL_STEPPED`, `dk_focus_cells_pages`). |
+| Files | `modules/tool/digikit/mantra/src/c/{mantra_page,mantra_cells,mantra_steps,page_title}.c`; `packages/dkcontrols` (the one stepped feel); runtime 0.20.10 (`DK_FEEL_STEPPED`, `dk_focus_cells_pages`). |
 | Design | design-system section 16. LEFT and RIGHT stop at the first and last page in `CellPage` as they did in mantra: nothing to decide there. |
 | Checks | Unit: the feel, mantra's cells; integration: the page over the real `dk_focus` (`digikit/mantra:test-host-integration`). Follow-up: `dkrt-focus-host` is also to serve dkstories and the C seam test of `dkrt-focus`, which each still have a host of their own. |
 | Depends on | None. Status: in review. The row of steps stays mantra's own drawing until a second module needs it. |

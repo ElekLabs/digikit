@@ -1,6 +1,8 @@
 /* The DIGIKIT root's screen (root_screen.h). */
 #include "root_screen.h"
 
+enum { ROOT_LOGO_GAP = 5 }; /* rows between the rule under the title and the logo */
+
 uint32_t root_screen_draw(const dk_canvas *c, const root_screen *s)
 {
     const dk_selection_row_style settings = dk_selection_row_style_stock();
@@ -10,19 +12,23 @@ uint32_t root_screen_draw(const dk_canvas *c, const root_screen *s)
                       c, DK_SETTINGS_PANE_W, 0,
                       (int32_t)c->width - DK_SETTINGS_PANE_W - DK_LIST_SETTINGS_BAR_W, 0),
                   row[8];
-    uint32_t fit = dk_layout_list_visible(&bar.canvas, settings.pitch), shown, first;
+    /* as the stock settings list (finding 203 section 4): a last row needs its bar in the box, not the whole pitch, so five rows fit 64 */
+    uint32_t fit =
+                 bar.canvas.height >= (uint32_t)settings.height
+                     ? (bar.canvas.height - (uint32_t)settings.height) / (uint32_t)settings.pitch +
+                           1
+                     : 0,
+             shown, first;
     if (fit > 8)
         fit = 8;
     shown = s->count < fit ? s->count : fit;
     first = s->cursor >= shown ? s->cursor - shown + 1 : 0; /* the window follows the cursor */
     if (s->logo) {
-        /* centred between the rule under the title and the bottom of the last row's bar, so it stands level with the rows */
-        const int32_t under = DK_SETTINGS_PANE_RULE_Y + 1,
-                      end = (int32_t)(fit - 1) * settings.pitch + settings.height;
+        /* a fixed gap under the title's rule, whatever the number of rows (Em 2026-12-25) */
+        const int32_t top = DK_SETTINGS_PANE_RULE_Y + 1 + ROOT_LOGO_GAP;
         style.icon = s->logo;
         style.icon_x = (DK_SETTINGS_PANE_W - s->logo->w) / 2;
-        style.icon_bottom =
-            (int32_t)c->height - (under + (end - under - s->logo->h) / 2) - s->logo->h;
+        style.icon_bottom = (int32_t)c->height - top - s->logo->h;
     }
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     dk_layout_list_rows(&bar.canvas, settings.pitch, shown, row);

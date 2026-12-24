@@ -106,6 +106,7 @@ fn barrel() -> String {
         ("pub ", "rows", SHARED, "rows"),
         ("", "runtime_version", SHARED, "runtime_version"),
         ("pub ", "sample_pool", "sample", "sample_pool"),
+        ("pub ", "service_versions", SHARED, "service_versions"),
         ("pub ", "settings", "settings", "settings"),
         ("pub ", "shortcuts", "shortcuts", "shortcuts"),
     ] {

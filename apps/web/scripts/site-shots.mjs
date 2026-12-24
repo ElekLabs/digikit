@@ -37,7 +37,7 @@ if (process.argv.includes('--list')) {
 }
 
 const devDev = join(root, 'tools', 'devtools', 'dk-dev.mjs');
-// The DIGIKIT rows are ABOUT, HEALTH, MEMORY, MODULES; NO comes back from a page to the row it was opened from.
+// The DIGIKIT rows are ABOUT, HEALTH, MEMORY, MODULES, SHORTCUTS; NO comes back from a page to the row it was opened from.
 const keys = [
   'tap:NO,wait:300,tap:SETTINGS,wait:400,tap:DOWN*8,wait:150,tap:YES,wait:500,shot:digikit',
   'tap:YES,wait:800,shot:about,tap:NO,wait:400',
