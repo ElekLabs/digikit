@@ -6,7 +6,7 @@ import { CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
 import { openSafeAbout } from '@digi/regression/runtime/flows/menu.ts';
-import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
+import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { setTrackMachine } from '@digi/regression/runtime/panel-waits.ts';
 import { frames, runToFrame } from '@digi/regression/runtime/dsp-state.ts';
@@ -239,6 +239,14 @@ async function expectVoiceFreezeRecovers(runtime: TestRuntime): Promise<void> {
   await waitFrames(runtime, Math.max(0, stopSeen + GRACE_BLOCKS + MARGIN_BLOCKS - resumedAt));
   const log = await dk.readLog();
   const note = `${span}; resumed event seen ${resumedAt - stopSeen} blocks after the stop, checked ${(await frames(session)) - stopSeen} blocks after it`;
+  record(session.runDir, 'freeze-recover-timing', {
+    pressed,
+    pressToStop: stopSeen - pressed,
+    stopToRelease: released - stopSeen,
+    stopToResumedSeen: resumedAt - stopSeen,
+    stopToCheck: (await frames(session)) - stopSeen,
+    resumedArgs: resumed.args,
+  });
   expect(resumed.args[4], note).toBe(1);
   expect(log.filter((e) => e.kind === LOG_KIND.DSP_STOPPED && e.args[4] === 1).length, note).toBeGreaterThanOrEqual(1);
   expect(log.filter((e) => e.kind === LOG_KIND.FAULT_FOUND), `no hang record (${note})`).toEqual([]);
