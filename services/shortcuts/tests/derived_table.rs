@@ -169,6 +169,23 @@ fn a_module_loaded_into_a_freed_record_does_not_take_the_keys_of_a_working_one()
 }
 
 #[test]
+fn a_clash_that_changes_at_a_rebuild_is_logged_for_a_binding_that_was_there_before() {
+    let (_, core, mut s, mut m) = start();
+    for owner in 1..=3 {
+        m.load(&core, owner, &[act("same", TRK, PAGE)]);
+    }
+    s.refresh(&core);
+    let was = logs(&core).len();
+    // the keeper goes: the second module's binding works, and the third now loses to it
+    m.unload(&core, 1);
+    s.refresh(&core);
+    assert_eq!(
+        logs(&core)[was..],
+        [(logk::SHORTCUT_CLASH, [3, 2, TRK, PAGE, 0])]
+    );
+}
+
+#[test]
 fn a_binding_with_no_hold_key_or_a_group_the_device_lacks_is_inactive_and_logged() {
     let (_, core, mut s, mut m) = start();
     m.load(

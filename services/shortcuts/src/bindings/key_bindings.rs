@@ -161,11 +161,17 @@ impl KeyBindings {
 
     /// The live binding that keeps the keys of the `clashed` binding at `index`: its owner and action. `None` for a binding that is not clashed.
     pub fn keeper_of(&self, index: usize) -> Option<Clash> {
-        let b = self.get(index).filter(|b| b.clashed)?;
-        self.keeper(b.keys, b.owner, b.scope).map(|k| Clash {
-            owner: self.items[k].owner,
-            action: self.items[k].action(),
+        self.keeping(index).map(|k| Clash {
+            owner: k.owner,
+            action: k.action(),
         })
+    }
+
+    /// The binding that keeps the keys of the `clashed` binding at `index`.
+    fn keeping(&self, index: usize) -> Option<&Binding> {
+        let b = self.get(index).filter(|b| b.clashed)?;
+        let k = self.keeper(b.keys, b.owner, b.scope)?;
+        Some(&self.items[k])
     }
 
     /// What the service can say about `keys` as the keys of the action `action` of module `owner` (in the scope `scope`) before they are bound: a key the device lacks, and the live
