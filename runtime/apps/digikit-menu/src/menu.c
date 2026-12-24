@@ -643,11 +643,12 @@ typedef struct about_facts {
                  32]; /* the boot indices with no file in the store: MODULES cannot show them */
 } about_facts;
 
-static void unlisted_mark(uint32_t *mask)
+static uint32_t unlisted_mark(uint32_t *mask)
 {
     uint32_t n = g_boot.count > DKRT_BOOT_ROWS ? DKRT_BOOT_ROWS : g_boot.count;
     for (uint32_t w = 0; w < (DKRT_BOOT_ROWS + 31) / 32; w++)
         mask[w] = 0;
+    uint32_t marked = 0;
     for (uint32_t k = 0; k < n; k++) {
         uint8_t nm[BOOT_NAME_LEN];
         if (dkrt_boot_name(k, nm) != DKRT_OK || !nm[0])
@@ -655,9 +656,12 @@ static void unlisted_mark(uint32_t *mask)
         uint32_t i = 0;
         while (i < NENT && !leaf_is(g_ent[i].path, nm))
             i++;
-        if (i == NENT)
+        if (i == NENT) {
             mask[k / 32] |= 1u << (k % 32);
+            marked++;
+        }
     }
+    return marked;
 }
 
 static uint32_t unlisted_row(const void *ctx, uint32_t k, char *name, char *result)
@@ -705,7 +709,7 @@ static void open_about(void)
         return;
     }
     dkrt_diag(&a->diag);
-    unlisted_mark(a->unlisted);
+    a->facts.unlisted_count = unlisted_mark(a->unlisted);
     a->facts.version = "0.1.0";
     a->facts.safe = safe_why();
     a->facts.diag = &a->diag;

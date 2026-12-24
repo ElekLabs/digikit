@@ -16,6 +16,7 @@ typedef struct dkm_about {
     /* The boot's `k`th module with no file on the card: its name and what the boot said of it, into buffers of DKM_UNLISTED_NAME and _RESULT bytes; 0 past the last. */
     uint32_t (*unlisted)(const void *ctx, uint32_t k, char *name, char *result);
     const void *ctx;
+    uint32_t unlisted_count; /* the boot modules with no file: `unlisted` takes 0 up to this */
     uint32_t runtime, boot_loaded, boot_count, modules_loaded;
     uint32_t free; /* bytes of the module arena */
     uint32_t selection_error;

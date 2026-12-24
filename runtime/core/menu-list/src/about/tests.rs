@@ -38,6 +38,7 @@ fn facts(diag: &DkrtDiag) -> AboutFacts<'_> {
         safe: "",
         selection_error: false,
         diag,
+        unlisted_count: 0,
         unlisted: &none,
     }
 }
@@ -74,7 +75,7 @@ fn every_problem_comes_first_in_its_order() {
         k == 0
     };
     let mut f = facts(&d);
-    (f.safe, f.selection_error, f.unlisted) = ("KEY HELD", true, &gone);
+    (f.safe, f.selection_error, f.unlisted_count, f.unlisted) = ("KEY HELD", true, 1, &gone);
     assert_eq!(
         lines(&f)[..12],
         [
@@ -108,4 +109,23 @@ fn an_unreadable_card_says_so_and_no_crumb_has_no_line() {
             "DSP STOPPED"
         ]
     );
+}
+
+#[test]
+fn a_row_builds_the_words_of_one_boot_module_at_most() {
+    let d = diag();
+    let asked = core::cell::Cell::new(0);
+    let gone = |k: usize, name: &mut RowText<NAME_BYTES>, _: &mut RowText<RESULT_BYTES>| {
+        asked.set(asked.get() + 1);
+        name.out().put("GONE");
+        k < 40
+    };
+    let mut f = facts(&d);
+    (f.unlisted_count, f.unlisted) = (40, &gone);
+    let mut r = Row::BLANK;
+    for i in 0..45 {
+        asked.set(0);
+        assert_eq!(row(&f, i, &mut r), 45);
+        assert_eq!(asked.get(), u32::from(i < 40), "row {i}");
+    }
 }

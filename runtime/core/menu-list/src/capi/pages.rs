@@ -30,6 +30,8 @@ pub struct CAbout {
     pub unlisted:
         unsafe extern "C" fn(ctx: *const u8, k: u32, name: *mut u8, result: *mut u8) -> u32,
     pub ctx: *const u8,
+    /// The boot modules with no file: `unlisted` takes 0 up to this.
+    pub unlisted_count: u32,
     pub runtime: u32,
     pub boot_loaded: u32,
     pub boot_count: u32,
@@ -80,6 +82,7 @@ pub unsafe fn about_row(facts: *const CAbout, i: u32, out: *mut Row) -> u32 {
             safe: text(f.safe),
             selection_error: f.selection_error != 0,
             diag: &*f.diag,
+            unlisted_count: f.unlisted_count as usize,
             unlisted: &unlisted,
         },
         i as usize,

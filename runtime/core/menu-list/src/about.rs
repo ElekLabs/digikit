@@ -31,6 +31,8 @@ pub struct AboutFacts<'a> {
     pub safe: &'a str,
     pub selection_error: bool,
     pub diag: &'a DkrtDiag,
+    /// How many boot modules have no file; `unlisted(k)` words the `k`th, and only the row asked for does.
+    pub unlisted_count: usize,
     pub unlisted: &'a Unlisted<'a>,
 }
 
@@ -96,13 +98,13 @@ pub fn row(f: &AboutFacts, i: usize, out: &mut Row) -> usize {
     if f.selection_error {
         note(&mut g, "SELECTION READ ERROR");
     }
-    let (mut name, mut result) = (RowText::EMPTY, RowText::EMPTY);
-    let mut k = 0;
-    while (f.unlisted)(k, &mut name, &mut result) {
+    for k in 0..f.unlisted_count {
         problem(&mut g, |t| {
-            t.put(name.as_str()).put(" ").put(result.as_str());
+            let (mut name, mut result) = (RowText::EMPTY, RowText::EMPTY);
+            if (f.unlisted)(k, &mut name, &mut result) {
+                t.put(name.as_str()).put(" ").put(result.as_str());
+            }
         });
-        k += 1;
     }
     if let Some(row) = g.row(b"DIGIKIT") {
         row.value.out().put(f.version);
