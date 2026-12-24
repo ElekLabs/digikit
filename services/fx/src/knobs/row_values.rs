@@ -8,6 +8,7 @@ use super::kit_words::{KitWords, ALL_KITS, PROJECT_KITS};
 use super::part_bytes::{Entry, Foreign, PartBytes};
 use super::part_entry::{fold, Refusal};
 use super::part_window::PartWindow;
+use crate::image::WORDS;
 use dkrt_abi::dsp::MAX_FX;
 
 /// A fold was refused, so the values of the effect with this key were not kept.
@@ -104,7 +105,7 @@ impl RowValues {
         self.rows[row] = Some(Row { id, placed: true });
     }
 
-    /// The effect `id` is placed in row `row`. The same effect as the row holds: its values stay. Another one: the values of the row go into the part under their own key first, then
+    /// The effect `id` is placed in row `row`. The same effect as the row holds: its values stay, and a knob it did not have before gets its default in every kit. Another one: the values of the row go into the part under their own key first, then
     /// `id` gets its saved values in all kits (else its defaults). A refused fold drops the values with them: the result names the effect, and the caller must tell the user that the
     /// values of that effect are lost. A row that holds `id` too (parked) is folded and cleared the same way, so one effect's values are in one place. Safe to repeat.
     pub(crate) fn arrive<W: PartWindow, K: KitWords>(
@@ -115,7 +116,13 @@ impl RowValues {
         id: Identity,
     ) -> [Option<NotKept>; 2] {
         let mut dropped = [None; 2];
-        if self.key(row) == Some(id.key) {
+        if let Some(old) = self.rows[row].filter(|r| r.id.key == id.key) {
+            // an update of the module may add knobs: no kit holds a value for them yet
+            for w in (0..WORDS).filter(|w| id.has(*w) && !old.id.has(*w)) {
+                for k in 0..ALL_KITS {
+                    kits.set(k, row, w, id.defaults[w]);
+                }
+            }
             self.rows[row] = Some(Row { id, placed: true });
             return dropped;
         }

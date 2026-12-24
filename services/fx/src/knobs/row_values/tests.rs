@@ -499,3 +499,24 @@ fn a_window_that_refuses_the_call_leaves_the_part_whole() {
     assert_eq!(r.unwrap()[0].expect("named").why, Refusal::Full);
     assert_eq!(rv.collect(&mut w, &k), Ok([None; MAX_FX]));
 }
+
+#[test]
+fn a_module_update_that_adds_a_knob_gives_the_new_word_its_default_in_every_kit() {
+    let old = Identity { nknob: 1, ..GAIN };
+    let mut defaults = GAIN.defaults;
+    defaults[1] = 0x2100;
+    let new = Identity {
+        nknob: 2,
+        defaults,
+        ..GAIN
+    };
+    let (mut rv, mut k, mut w) = boot(&[], &[old]);
+    k.turn(0, 0, 0, 0x6400);
+    // replaced live: the old module leaves, the new one arrives in its row
+    rv.leave(0);
+    assert_eq!(rv.arrive(&mut w, &mut k, 0, new), [None, None]);
+    for kit in [0, 5, 128] {
+        assert_eq!(k.row(kit, 0)[1], 0x2100, "kit {kit}");
+    }
+    assert_eq!(k.row(0, 0)[0], 0x6400, "the knobs it had keep their values");
+}
