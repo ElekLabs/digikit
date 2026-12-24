@@ -141,7 +141,7 @@ file and every device test key that holds them would change with it. `patchkit b
   C and assembly) with address and size, and canonical names (`@<hash>`) for the rest, so it is an input of the device test keys (a test looks
   up a kept name, `serviceSymbol`, and a rename of one changes the map). `<leaf>.addrmap.names.json` (`dkaddrmap::AddrNames`, tied to the map
   by the SHA-256 of its text, no input of any key) holds canonical name -> the compiler's readable name. The one reader per language joins
-  them: `AddrMap::read` (`patchkit addr`, so the Python tools: `addrnames.py`, `dklog.py`) and `tools/devtools/addrmap-file.ts` (the profile
+  them: `AddrMap::read` (`patchkit addr`, so the Python tool `addrnames.py`) and `tools/devtools/addrmap-file.ts` (the profile
   report, module cost, coverage). A map read without a matching names file shows the canonical names and says so once. The ship map of
   `apply` is written with the readable names.
 - The compiler may still produce other code after a move (inlining, merged strings); the file then differs, as it should.
@@ -989,7 +989,7 @@ on DROP, wait for the restart. Keep the volume low. The module store on the card
 **3. Check the log before any module** (nothing is written to the card by these commands):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt follow --once --out out/runs/device-logs/rungC-1.log
+mise run dk:log -- --port Digitakt follow --once --out out/runs/device-logs/rungC-1.log
 ```
 
 Good: `BOOT_START`, `CARD_CHECK state=blank`, `RAM_KEEP`, `UI_FIRST`, no `SAFE`; then one `DSP_DIAG` set (five events, 17 words: `count=17`,
@@ -1022,7 +1022,7 @@ restart; `NO` would mean it did not, which is still open on the device). HEALTH 
 about 26 MB. Log:
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt follow --once --out out/runs/device-logs/rungC-2.log
+mise run dk:log -- --port Digitakt follow --once --out out/runs/device-logs/rungC-2.log
 ```
 
 Good: `RAM_KEEP kept=1`, `MOD_LOAD index=0 result=1 name=pluck-dt2.dk` (the CF part is in; result 1 means the DSP part follows), a moment later
@@ -1197,7 +1197,7 @@ shasum -a 256 out/patch/rungC3d?-dt2-1.17.syx
 ```
 
 **Run** d2 first (then d3 if d2 halts, d1 if the mechanism is to be shown), exactly as "Rung C3": track 1 on a stock machine before flashing, flash the image, choose PLUCK on track 1, hold TRIG 1 for **60 s**, keep the log
-(`follow --once --out out/runs/device-logs/rungC3d2-1.log`) and the ABOUT screen, flash `firmware/Digitakt_II_OS1.17.syx` back (or the next image). `dklog` names the stages 11 to 22.
+(`follow --once --out out/runs/device-logs/rungC3d2-1.log`) and the ABOUT screen, flash `firmware/Digitakt_II_OS1.17.syx` back (or the next image). `mise run dk:log` names the stages 11 to 22.
 
 **Reading the result.**
 
@@ -1307,7 +1307,7 @@ Image: 1,887,392 bytes, sha256 `ced22f18eb8c1a955be440b3d6bffe8b776fd00d0ce1d200
 (every range undeclared, so the guard clamps to 0 .. 0x7f00), but the pluck inside it has the old arithmetic: run `dk run digikit/pluck` again so that the new file is uploaded.
 
 **4. Run the pluck with an LFO on TUNE** (`dk run` as for runtime 4, then the LFO on the TUNE knob of the SRC page, depth over the whole range, a note held on track 1):
-the sound follows the pitch to the limits of the string and stays; no track goes silent. Read the log (`uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt`):
+the sound follows the pitch to the limits of the string and stays; no track goes silent. Read the log (`mise run dk:log -- --port Digitakt follow`):
 there should be **no** `MACHINE_FAULT` (the clamp in the routine prevents the cause). A `MACHINE_FAULT` names the type, the track, the kind (`nonfinite`, `overlevel`) and the knob words of the call; a
 `MACHINE_DISABLED` says the guard switched that machine off (it plays silence until the next restart). ABOUT and the `DSP_DIAG` events carry the guard's words 17 to 23 (`runtime/platform/dsp-link/README.md`).
 

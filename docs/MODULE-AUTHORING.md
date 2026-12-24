@@ -1084,7 +1084,7 @@ The type is `dk_module_def`; the constant keeps the name `dk_module`, which the 
   (`services <file>: usb_bulk (dk_usb_bulk_open); runtime (...)`). It refuses an object that has no `dk_module`.
 - A `.dkm` that needs another runtime major or minor than the loader's, or a higher patch, is refused with `E_CONTRACT`: build it again against the SDK.
 
-The tool template and `tests/fixtures/modules/entry-demo` show the entry point. The crash record names what the module code was doing (`init`, `tick`, `fini` or a callback) when the CPU faulted: `dklog crash` prints it.
+The tool template and `tests/fixtures/modules/entry-demo` show the entry point. The crash record names what the module code was doing (`init`, `tick`, `fini` or a callback) when the CPU faulted: `mise run dk:log -- --emu crash` prints it.
 
 A stereo or mono sample pool ([design](design/sample-api-1.5.md)) uses `<dk/sample/pool.h>`. The module names its table in the DSP data (`_<id>_sample_rec`, `_<id>_sample_ctl`): 16 `dk_sample_pool_entry` records (512 bytes), one for each
 pool entry, and 16 control sets (256 bytes) in the DSP data (`.PKDATA`, zero, no relocations in them). `pack` writes them as the kind 2 record of

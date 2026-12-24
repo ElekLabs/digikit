@@ -671,6 +671,23 @@ export interface LogConfig {
   debug: boolean;
 }
 
+/** A LOG reply: the oldest and newest sequence number of the ring, a count, then 32 bytes per event. */
+export function parseLogPage(b: Uint8Array): [oldest: number, newest: number, events: DkLogEvent[]] {
+  const n = b[8]!;
+  const events: DkLogEvent[] = [];
+  for (let i = 0; i < n; i++) {
+    const at = 9 + 32 * i;
+    events.push({
+      seq: u32(b, at),
+      time: u32(b, at + 4),
+      kind: u16(b, at + 8),
+      flags: u16(b, at + 10),
+      args: [0, 1, 2, 3, 4].map((k) => u32(b, at + 12 + 4 * k)),
+    });
+  }
+  return [u32(b, 0), u32(b, 4), events];
+}
+
 function parseLogConfig(b: Uint8Array): LogConfig {
   if (b.length < 10) throw new DkError({ error: 'logcfg: malformed reply', kind: 'protocol' });
   return { level: b[0]!, modules: Array.from(b.subarray(1, 9)), debug: b[9] !== 0 };
@@ -1652,20 +1669,7 @@ export class DkSession {
   }
   /** LOG (the debug module `digikit/debug`): events from `from` on (the log of this boot), `[oldest, newest, events]`. */
   async logPage(from: number, quick: Quick = false): Promise<[number, number, DkLogEvent[]]> {
-    const b = await this.ok(SERVICE_CMD.LOG, 'log', be32(from), quick);
-    const n = b[8]!;
-    const events: DkLogEvent[] = [];
-    for (let i = 0; i < n; i++) {
-      const at = 9 + 32 * i;
-      events.push({
-        seq: u32(b, at),
-        time: u32(b, at + 4),
-        kind: u16(b, at + 8),
-        flags: u16(b, at + 10),
-        args: [0, 1, 2, 3, 4].map((k) => u32(b, at + 12 + 4 * k)),
-      });
-    }
-    return [u32(b, 0), u32(b, 4), events];
+    return parseLogPage(await this.ok(SERVICE_CMD.LOG, 'log', be32(from), quick));
   }
   /**
    * PEEK (the debug module `digikit/debug`): `length` bytes of RAM from `addr`, inside the ranges of the device file (`[digikit] peek`); longer

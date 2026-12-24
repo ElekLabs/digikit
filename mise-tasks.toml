@@ -624,8 +624,9 @@ run = "uv run --with python-rtmidi python -m tools.device.dkprobe run"
 description = "One command from a clean device to a probe capture and back: mise run dk:probe -- --port Digitakt --modules test/dsp-facts --capture out/probe/facts.json [--compare REF.json] [--keep] (packs the probe modules and digikit/remote and digikit/probe, uploads what changed, selects, restarts, checks for faults, captures, compares, restores the old selection; the target is --port NAME, --emu or --spawn dt2|dn2)"
 
 ["dk:log"]
-run = "uv run --with python-rtmidi python -m tools.device.dklog"
-description = "The digikit runtime's debug log over USB: mise run dk:log -- --port Digitakt follow (or --emu follow; the target is --emu or --port NAME; also crash, peek ADDR LEN, info; `level` prints the log levels, `level debug` sets the default, `level --module NAME=trace` one module; `follow --level L --module NAME` filters)"
+depends = ["dkmidi:build", "wasm:dkprof"]
+run = "node tools/devtools/wb.mjs log"
+description = "The digikit runtime's debug log (wb log): mise run dk:log -- --port Digitakt follow [--level L] [--module NAME] | crash [--image X.syx] | level [L] [--module NAME=L] | peek ADDR LEN | card [on|off|get] (the target is --port NAME or --emu [--run-dir DIR]; one of them is required)"
 
 ["dk:screen"]
 run = "node tools/devtools/wb.mjs screen"
