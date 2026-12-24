@@ -257,151 +257,175 @@ int32_t dk_settings_put(dk_settings *s, const char *key, const void *value, uint
 int32_t dk_settings_remove(dk_settings *s, const char *key);
 
 /**
- * Open this module's listing client: `*out` is the handle, the result 0. A negative result outside
- * init or when the client table is full; `*out` is untouched then.
+ * Gives the file handle of your module. Call it in `init`. Each call gives the same handle.
  *
- * @param ctx
- * @param out
+ * @param ctx the context of your module
+ * @param out receives the handle; not changed on an error
+ * @return 0, or DK_E_NOT_FOUND when you do not call it in `init`
  * @since runtime 0.7.0
  * @note Context: init.
  */
 int32_t dk_files_open(dk_module_ctx *ctx, dk_files **out);
 
 /**
- * Copy a canonical root-relative directory request; positive ticket or negative error. Supersedes
- * prior results. The optional deferred UI-task notify and its context stay module-owned. No I/O
- * here.
+ * Starts a listing of the folder `path`. It copies the request and does not wait for the card. A
+ * new call ends the listing that the handle had before. Get the entries with `dk_files_poll`.
  *
- * @param f
- * @param root
- * @param path
- * @param notify
- * @param arg
+ * @param f the file handle, from `dk_files_open`
+ * @param root DK_FILES_STORE or DK_FILES_SAMPLES
+ * @param path the folder from the root, "" for the root; no "/" at the start or end, no empty, "."
+ * or ".." part, no control character. At most 159 bytes in the store, 254 for samples on the
+ * Digitakt II and 151 on the Digitone II
+ * @param notify NULL, or a function that the UI task calls later when entries can be ready; one
+ * call can stand for more than one entry
+ * @param arg given to `notify`; it must stay valid until the listing ends
+ * @return a ticket above 0, or a negative error: DK_E_SEL_PATH (bad path), DK_E_TOO_BIG (path too
+ * long), DK_E_FORMAT (unknown root), DK_E_NOT_FOUND (bad handle), DK_E_BUSY (two listings are
+ * open), DK_E_NOMEM
  * @since runtime 0.7.0
  * @note Context: ui.
  */
 int32_t dk_files_list(dk_files *f, uint32_t root, const char *path, dk_files_event_fn *notify, void *arg);
 
 /**
- * No I/O: 0 pending, 1 copied 304-byte dk_file_entry, 2 end, negative error. The output is
- * unchanged unless 1. A listing that is not polled for 10 s is released and its next poll returns
- * E_LOST.
+ * Gets the next entry of a listing. It does not wait. The listing is released when you do not poll
+ * it for 10 seconds.
  *
- * @param f
- * @param ticket
- * @param out
- * @param capacity
+ * @param f the file handle, from `dk_files_open`
+ * @param ticket the ticket from `dk_files_list`
+ * @param out receives one `dk_file_entry`; changed only when the call returns DK_FILES_ROW
+ * @param capacity the size of `out` in bytes, at least 304
+ * @return DK_FILES_PENDING (try again later), DK_FILES_ROW (one entry), DK_FILES_END, or a negative
+ * error: DK_E_FORMAT (`out` is NULL or too small), DK_E_NOT_FOUND (old ticket), DK_E_LOST (released
+ * after 10 seconds), or an error from the listing of the folder
  * @since runtime 0.7.0
  * @note Context: ui.
  */
 int32_t dk_files_poll(dk_files *f, uint32_t ticket, void *out, uint32_t capacity);
 
 /**
- * Invalidate the matching request, its results and its queued notification without waiting for
- * active work or a callback.
+ * Ends a listing. Its entries and its pending `notify` call are dropped. It does not wait.
  *
- * @param f
- * @param ticket
+ * @param f the file handle, from `dk_files_open`
+ * @param ticket the ticket from `dk_files_list`
+ * @return 0, or DK_E_NOT_FOUND for an old ticket
  * @since runtime 0.7.0
  * @note Context: ui.
  */
 int32_t dk_files_cancel(dk_files *f, uint32_t ticket);
 
 /**
- * Open the one write session for the file `path` of `size` bytes under `root` (DK_FILES_STORE or
- * DK_FILES_SAMPLES). `hash4`: NULL, or the expected file hash; dk_files_close then checks it.
- * `flags`: 0, DK_FILE_REPLACE (1) or DK_FILE_DEFER (2, a deferred file: dk_files_close checks it
- * but names it in the store only at dk_files_commit or the runtime's own commit). Returns a handle
- * \> 0 owned by this module, or a negative status (DK_E_BUSY: try again; DK_E_EXISTS,
- * DK_E_FILE_IN_USE, DK_E_PATH, DK_E_FULL, DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE; DK_E_CONTEXT
- * outside an I/O step). See \<dk/platform/files.h\>.
+ * Opens the write session for a new file. Call it in an I/O step. The session belongs to your
+ * module. The runtime aborts it when the job ends, when the module is unloaded, or after 20 seconds
+ * with no write. With DK_FILE_REPLACE, the old file stays complete and readable until
+ * `dk_files_close` puts the new file in its place. Do not delete it first. With DK_FILE_DEFER, the
+ * closed file is pending: it is not listed and cannot be read until `dk_files_commit`, or until the
+ * runtime commits it. A power cut loses pending files only. When 16 files or 16 MiB are pending,
+ * this call commits them first. For samples on the Digitakt II, `size` and `hash4` differ: see the
+ * parameters. The call creates missing folders, and ignores DK_FILE_DEFER.
  *
- * @param f
- * @param root
- * @param path
- * @param size
- * @param hash4
- * @param flags
+ * @param f the file handle, from `dk_files_open`
+ * @param root DK_FILES_STORE or DK_FILES_SAMPLES
+ * @param path the path of the file from the root
+ * @param size the size of the file in bytes; for samples on the Digitakt II, without the 16 zero
+ * bytes that the firmware stores after each file
+ * @param hash4 NULL, or the file hash that you expect, 4 bytes, high byte first; `dk_files_close`
+ * checks it. For samples on the Digitakt II, it is the hash of the data and the 16 zero bytes
+ * @param flags 0, DK_FILE_REPLACE, DK_FILE_DEFER or both
+ * @return a handle above 0, or a negative error: DK_E_BUSY (a write session is open or the store is
+ * in use: try again), DK_E_EXISTS (the file exists and DK_FILE_REPLACE is not set),
+ * DK_E_FILE_IN_USE (the old file is being read: try again later), DK_E_PATH, DK_E_FULL,
+ * DK_E_CONTRACT (unknown root or flag, or no +Drive write support), DK_E_NOSTORE, DK_E_INUSE,
+ * DK_E_WRITE, DK_E_CONTEXT (not in an I/O step)
  * @since runtime 0.7.0
  * @note Context: io-step.
  */
 int32_t dk_files_create(dk_files *f, uint32_t root, const char *path, uint32_t size, const void *hash4, uint32_t flags);
 
 /**
- * Write `len` bytes at `offset`, the next byte of the file. `buf` is 16-byte aligned; `len` a
- * multiple of 512 except for the last piece (the tail sector is padded with zeros). Returns 0 or
- * DK_E_STATE, DK_E_OFFSET, DK_E_LENGTH, DK_E_WRITE, DK_E_CONTRACT (unaligned buf), DK_E_BUSY
- * (nothing was written: call again).
+ * Writes the next part of the file. Call it in an I/O step. You can use `buf` again when the call
+ * returns.
  *
- * @param f
- * @param h
- * @param offset
- * @param buf
- * @param len
+ * @param f the file handle, from `dk_files_open`
+ * @param h the handle from `dk_files_create`
+ * @param offset the position in the file: the number of bytes written before this call
+ * @param buf the data, on a 16-byte boundary
+ * @param len the number of bytes: a multiple of 512, except for the last part of the file
+ * @return 0, or a negative error: DK_E_BUSY (nothing was written: return DK_IO_MORE and call again
+ * with the same arguments), DK_E_STATE (no such session), DK_E_OFFSET, DK_E_LENGTH (bad `len`, or
+ * more than `size` bytes), DK_E_CONTRACT (`buf` not on a 16-byte boundary), DK_E_WRITE,
+ * DK_E_CONTEXT
  * @since runtime 0.7.0
  * @note Context: io-step.
  */
 int32_t dk_files_write(dk_files *f, int32_t h, uint32_t offset, const void *buf, uint32_t len);
 
 /**
- * End the file. All `size` bytes must have been written (DK_E_LENGTH) and match `hash4` when it was
- * given (DK_E_HASH); the table is committed (power-cut safe), or, for a DK_FILE_DEFER file, the
- * file becomes pending (see dk_files_commit; a dk_files_create with DK_FILE_DEFER that would pass
- * DK_FILE_PENDING_MAX files or 16 MiB commits them first). `hash_out` (4 bytes, may be NULL) gets
- * the file hash of the bytes written. The session is closed whatever the result, except for
- * DK_E_BUSY (try again).
+ * Completes the file. It checks that `size` bytes were written, reads the file back to check it,
+ * and then puts it in the store. A file from DK_FILE_DEFER becomes pending instead. A power cut
+ * before the call returns 0 leaves the old state. A large sample file on the Digitakt II can take
+ * seconds.
  *
- * @param f
- * @param h
- * @param hash_out
+ * @param f the file handle, from `dk_files_open`
+ * @param h the handle from `dk_files_create`
+ * @param hash_out NULL, or 4 bytes that receive the file hash of the data; also set on DK_E_HASH
+ * @return 0, or a negative error: DK_E_LENGTH (fewer than `size` bytes), DK_E_HASH (the data does
+ * not match `hash4`, or the card read does not match), DK_E_FILE_IN_USE (the old file is being
+ * read), DK_E_STATE (no such session), DK_E_WRITE, DK_E_CONTEXT, DK_E_BUSY. The session ends on
+ * each result except DK_E_BUSY
  * @since runtime 0.7.0
  * @note Context: io-step.
  */
 int32_t dk_files_close(dk_files *f, int32_t h, void *hash_out);
 
 /**
- * Drop the session and the partial file. Returns 0 or DK_E_STATE.
+ * Ends the write session and drops the new file. An old file of the same path does not change. Call
+ * it in an I/O step.
  *
- * @param f
- * @param h
+ * @param f the file handle, from `dk_files_open`
+ * @param h the handle from `dk_files_create`
+ * @return 0, or a negative error: DK_E_STATE (no such session), DK_E_BUSY (try again), DK_E_CONTEXT
  * @since runtime 0.7.0
  * @note Context: io-step.
  */
 int32_t dk_files_abort(dk_files *f, int32_t h);
 
 /**
- * Remove a file or folder entry. Returns 0, DK_E_NOFILE, DK_E_FILE_IN_USE (a reader still reads it:
- * try again later), DK_E_BUSY or a path or store status.
+ * Deletes a file or an empty folder. Call it in an I/O step, when no write session is open.
  *
- * @param f
- * @param root
- * @param path
+ * @param f the file handle, from `dk_files_open`
+ * @param root DK_FILES_STORE or DK_FILES_SAMPLES
+ * @param path the path from the root
+ * @return 0, or a negative error: DK_E_NOFILE, DK_E_BUSY (a write session is open or the store is
+ * in use), DK_E_FILE_IN_USE (the file is being read: try again later), DK_E_PATH, DK_E_CONTRACT
+ * (unknown root or no +Drive write support), DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE, DK_E_CONTEXT
  * @since runtime 0.7.0
  * @note Context: io-step.
  */
 int32_t dk_files_delete(dk_files *f, uint32_t root, const char *path);
 
 /**
- * Name all pending files of this module (closed with DK_FILE_DEFER) in the store in one table
- * commit (power-cut safe). Returns 0 or a negative status (DK_E_BUSY: try again; DK_E_FILE_IN_USE,
- * DK_E_FULL, DK_E_WRITE). The files stay pending after an error, and a pending file whose replaced
- * file a reader still reads stays pending too (returns 0, the pending count says so;
- * DK_E_FILE_IN_USE when none could commit). The runtime also commits them 1 s after the module's
- * last file call, when its job ends or the module is unloaded. DK_E_CONTEXT outside an I/O step.
- * See \<dk/platform/files.h\>.
+ * Puts all pending files of your module in the store in one step. A power cut leaves all of them or
+ * none. Call it in an I/O step. The runtime also does this 1 second after your last file call, when
+ * the job ends and when the module is unloaded. A pending file that replaces a file that is being
+ * read stays pending. For samples on the Digitakt II, this call also completes the update of the
+ * +Drive file table.
  *
- * @param f
+ * @param f the file handle, from `dk_files_open`
+ * @return 0, or a negative error: DK_E_BUSY (try again), DK_E_FILE_IN_USE (no pending file could be
+ * committed), DK_E_FULL, DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE, DK_E_CONTEXT. Files stay pending
+ * after an error
  * @since runtime 0.8.3
  * @note Context: io-step.
  */
 int32_t dk_files_commit(dk_files *f);
 
 /**
- * The number of pending files of this module (closed with DK_FILE_DEFER, not yet named in the
- * store). Always 0 for the DT2 samples root: its files are named at dk_files_close. DK_E_CONTEXT
- * outside an I/O step.
+ * Returns the number of pending files of your module. Call it in an I/O step. Sample files on the
+ * Digitakt II are never pending.
  *
- * @param f
+ * @param f the file handle, from `dk_files_open`
+ * @return the number of files, or DK_E_CONTEXT when not in an I/O step
  * @since runtime 0.8.3
  * @note Context: io-step.
  */

@@ -90,37 +90,37 @@ pub type DkSettingsPutFn = unsafe extern "C" fn(s: *mut u8, key: *const u8, valu
 /// `dk_settings_remove`: Remove `key`: returns 0 (also when it was not there), DK_E_SET_KEY or DK_E_SET_OFF. Not from a host command handler.
 pub type DkSettingsRemoveFn = unsafe extern "C" fn(s: *mut u8, key: *const u8) -> i32;
 
-/// `dk_files_open`: Open this module's listing client: `*out` is the handle, the result 0. A negative result outside init or when the client table is full; `*out` is untouched then.
+/// `dk_files_open`: Gives the file handle of your module. Call it in `init`. Each call gives the same handle.
 pub type DkFilesOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;
 
-/// `dk_files_list`: Copy a canonical root-relative directory request; positive ticket or negative error. Supersedes prior results. The optional deferred UI-task notify and its context stay module-owned. No I/O here.
+/// `dk_files_list`: Starts a listing of the folder `path`. It copies the request and does not wait for the card. A new call ends the listing that the handle had before. Get the entries with `dk_files_poll`.
 pub type DkFilesListFn = unsafe extern "C" fn(f: *mut u8, root: u32, path: *const u8, notify: Option<FilesEventFn>, arg: *mut u8) -> i32;
 
-/// `dk_files_poll`: No I/O: 0 pending, 1 copied 304-byte dk_file_entry, 2 end, negative error. The output is unchanged unless 1. A listing that is not polled for 10 s is released and its next poll returns E_LOST.
+/// `dk_files_poll`: Gets the next entry of a listing. It does not wait. The listing is released when you do not poll it for 10 seconds.
 pub type DkFilesPollFn = unsafe extern "C" fn(f: *mut u8, ticket: u32, out: *mut u8, capacity: u32) -> i32;
 
-/// `dk_files_cancel`: Invalidate the matching request, its results and its queued notification without waiting for active work or a callback.
+/// `dk_files_cancel`: Ends a listing. Its entries and its pending `notify` call are dropped. It does not wait.
 pub type DkFilesCancelFn = unsafe extern "C" fn(f: *mut u8, ticket: u32) -> i32;
 
-/// `dk_files_create`: Open the one write session for the file `path` of `size` bytes under `root` (DK_FILES_STORE or DK_FILES_SAMPLES). `hash4`: NULL, or the expected file hash; dk_files_close then checks it. `flags`: 0, DK_FILE_REPLACE (1) or DK_FILE_DEFER (2, a deferred file: dk_files_close checks it but names it in the store only at dk_files_commit or the runtime's own commit). Returns a handle > 0 owned by this module, or a negative status (DK_E_BUSY: try again; DK_E_EXISTS, DK_E_FILE_IN_USE, DK_E_PATH, DK_E_FULL, DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE; DK_E_CONTEXT outside an I/O step). See <dk/platform/files.h>.
+/// `dk_files_create`: Opens the write session for a new file. Call it in an I/O step. The session belongs to your module. The runtime aborts it when the job ends, when the module is unloaded, or after 20 seconds with no write. With DK_FILE_REPLACE, the old file stays complete and readable until `dk_files_close` puts the new file in its place. Do not delete it first. With DK_FILE_DEFER, the closed file is pending: it is not listed and cannot be read until `dk_files_commit`, or until the runtime commits it. A power cut loses pending files only. When 16 files or 16 MiB are pending, this call commits them first. For samples on the Digitakt II, `size` and `hash4` differ: see the parameters. The call creates missing folders, and ignores DK_FILE_DEFER.
 pub type DkFilesCreateFn = unsafe extern "C" fn(f: *mut u8, root: u32, path: *const u8, size: u32, hash4: *const u8, flags: u32) -> i32;
 
-/// `dk_files_write`: Write `len` bytes at `offset`, the next byte of the file. `buf` is 16-byte aligned; `len` a multiple of 512 except for the last piece (the tail sector is padded with zeros). Returns 0 or DK_E_STATE, DK_E_OFFSET, DK_E_LENGTH, DK_E_WRITE, DK_E_CONTRACT (unaligned buf), DK_E_BUSY (nothing was written: call again).
+/// `dk_files_write`: Writes the next part of the file. Call it in an I/O step. You can use `buf` again when the call returns.
 pub type DkFilesWriteFn = unsafe extern "C" fn(f: *mut u8, h: i32, offset: u32, buf: *const u8, len: u32) -> i32;
 
-/// `dk_files_close`: End the file. All `size` bytes must have been written (DK_E_LENGTH) and match `hash4` when it was given (DK_E_HASH); the table is committed (power-cut safe), or, for a DK_FILE_DEFER file, the file becomes pending (see dk_files_commit; a dk_files_create with DK_FILE_DEFER that would pass DK_FILE_PENDING_MAX files or 16 MiB commits them first). `hash_out` (4 bytes, may be NULL) gets the file hash of the bytes written. The session is closed whatever the result, except for DK_E_BUSY (try again).
+/// `dk_files_close`: Completes the file. It checks that `size` bytes were written, reads the file back to check it, and then puts it in the store. A file from DK_FILE_DEFER becomes pending instead. A power cut before the call returns 0 leaves the old state. A large sample file on the Digitakt II can take seconds.
 pub type DkFilesCloseFn = unsafe extern "C" fn(f: *mut u8, h: i32, hash_out: *mut u8) -> i32;
 
-/// `dk_files_abort`: Drop the session and the partial file. Returns 0 or DK_E_STATE.
+/// `dk_files_abort`: Ends the write session and drops the new file. An old file of the same path does not change. Call it in an I/O step.
 pub type DkFilesAbortFn = unsafe extern "C" fn(f: *mut u8, h: i32) -> i32;
 
-/// `dk_files_delete`: Remove a file or folder entry. Returns 0, DK_E_NOFILE, DK_E_FILE_IN_USE (a reader still reads it: try again later), DK_E_BUSY or a path or store status.
+/// `dk_files_delete`: Deletes a file or an empty folder. Call it in an I/O step, when no write session is open.
 pub type DkFilesDeleteFn = unsafe extern "C" fn(f: *mut u8, root: u32, path: *const u8) -> i32;
 
-/// `dk_files_commit`: Name all pending files of this module (closed with DK_FILE_DEFER) in the store in one table commit (power-cut safe). Returns 0 or a negative status (DK_E_BUSY: try again; DK_E_FILE_IN_USE, DK_E_FULL, DK_E_WRITE). The files stay pending after an error, and a pending file whose replaced file a reader still reads stays pending too (returns 0, the pending count says so; DK_E_FILE_IN_USE when none could commit). The runtime also commits them 1 s after the module's last file call, when its job ends or the module is unloaded. DK_E_CONTEXT outside an I/O step. See <dk/platform/files.h>.
+/// `dk_files_commit`: Puts all pending files of your module in the store in one step. A power cut leaves all of them or none. Call it in an I/O step. The runtime also does this 1 second after your last file call, when the job ends and when the module is unloaded. A pending file that replaces a file that is being read stays pending. For samples on the Digitakt II, this call also completes the update of the +Drive file table.
 pub type DkFilesCommitFn = unsafe extern "C" fn(f: *mut u8) -> i32;
 
-/// `dk_files_pending`: The number of pending files of this module (closed with DK_FILE_DEFER, not yet named in the store). Always 0 for the DT2 samples root: its files are named at dk_files_close. DK_E_CONTEXT outside an I/O step.
+/// `dk_files_pending`: Returns the number of pending files of your module. Call it in an I/O step. Sample files on the Digitakt II are never pending.
 pub type DkFilesPendingFn = unsafe extern "C" fn(f: *mut u8) -> i32;
 
 /// `dk_io_post`: Run `step(arg)` on the runtime's I/O task (<dk/platform/io.h>). The step may block and call dk_files_create, dk_files_write, dk_files_close, dk_files_abort and dk_files_delete. It returns DK_IO_MORE (run again), DK_IO_WAIT (sleep until dk_io_wake), 0 (done) or a negative error. `done(arg, status)` runs once in the UI task. Returns a job id > 0, DK_E_CONTRACT (no step) or DK_E_BUSY (8 jobs).

@@ -1,64 +1,59 @@
-/* <dk/sample/picker.h>: the on-device sample picker of a sampler machine that owns a 16-entry sample pool (<dk/sample/pool.h>): the
-   chooser (<dk/chooser/chooser.h>) filled with the pool. Shared source, not a runtime call: the packer links sdk/src/sample/picker.c and the chooser and core
-   sources it needs (design: docs/design/sample-picker.md, docs/design/ui-rules.md).
+/* <dk/sample/picker.h>: The sample picker lets the user load a sample into the sample pool of a sampler machine.
 
-   The module calls three functions:
+   Use it when your machine selects a sample by slot number (<dk/sample/pool.h>). You give your sample pool, file, screen and settings handles, and a function that sets the slot of your machine.
+   Call `dk_sample_picker_init` in `init`, `dk_sample_picker_open_pool` when the user clicks the sample knob, and `dk_sample_picker_fini` in `fini`.
 
-     init:   dk_sample_pool_open(ctx, &pool); dk_files_open(ctx, &files); dk_ui_open(ctx, &ui); dk_settings_open(ctx, &settings);
-             dk_sample_picker_init(pool, files, ui, settings);
-     click:  dk_sample_picker_open_pool(cur, pick, arg);   the SMP knob was clicked (released without a turn), see below
-     fini:   dk_sample_picker_fini();
-
-   dk_sample_picker_open_pool opens the slot list (the generic slot list of <dk/chooser/chooser.h>) over the machine page: the 16 slots, numbered 0 to
-   15 like the SMP knob, with name, mono/stereo, length or state; an empty slot shows "-". The slot the SMP value points at is marked with
-   '>' and the cursor starts on it.
-     YES on a slot    that holds a sample (queued, loading or ready) selects it: calls pick(arg, slot) and closes the whole flow, nothing is loaded
-                      and no setting is written. YES on an empty slot, or on a slot in an error state, opens the folder browser of the samples source
-                      (<dk/platform/files.h>) for that slot; a slot that has a file opens it in that file's folder with the cursor on the file (the nearest
-                      folder that lists when it is gone)
-     YES on a file    loads it into that slot (dk_sample_pool_set; a filled slot is replaced), calls pick(arg, slot) and closes the whole
-                      flow: one press, back on the page
-     RIGHT on a slot  REPLACE (the browser for that slot), CLEAR (dk_sample_pool_clear) and INFO for a slot in use, errors too; CLEAR and INFO for an empty
-                      slot. RIGHT on a file in the browser gives SELECT and INFO
-     NO               up one folder in the browser, out of the browser at the root back to the slot list; in the list back to the page
-   A load that the runtime refuses (bad path, no pool on this device) closes the flow and shows the error text in a message (the stock Message window,
-   line 1 "SAMPLES", dismissed with YES or NO); pick is not called. A load that is accepted and fails later (TOO BIG, BAD FORMAT, READ ERROR: the slot's sticky
-   status) shows one message when it ends, whether the list is open or not: line 1 "LOAD FAILED", line 2 the reason, for TOO BIG "NEED 3.1M MAX 1.2M" (the
-   file's size and dk_sample_pool_free). Once for each pick; READY, CLEAR or a new pick of the slot ends the watch without a message. pick is how the machine sets its SMP value: the picker has no way to write a parameter itself. It runs in the
-   UI task, after the lists have closed. The picker does nothing when it could not start, or when
-   init was not called. The four handles are the module's own: the picker takes no module context.
-
-   The pool list is kept in the module's settings (<dk/platform/settings.h>): the path of an entry that was loaded is put under the key "pool.0" to
-   "pool.15" (the path bytes, no NUL), and the key is removed when the entry is cleared. A refused put (E_SET_FULL, E_SET_OFF) removes the key, so the
-   entry stays loaded for this session and is empty after the next load, never the old file; E_SET_FULL also shows one toast "SETTINGS FULL" until a put
-   succeeds again. If the remove of CLEAR is refused (E_SET_OFF), the entry is cleared for this session and the old path returns after the next load. dk_sample_picker_init reads the keys: it sets every stored entry at its index and then clears the entries
-   without a key, so the list of the settings is the pool after init. While the `project` service is loaded the runtime keeps the settings per
-   project and reloads the module when a project change gives it other values, so init reads the list of the new project; the module and the
-   picker know nothing about projects. When the stock firmware resets the borrowed sample memory, the runtime reloads the entries from the paths they
-   are bound to (runtime/core/sdk/src/sample_tracks.rs, Core::lost): the picker does nothing for it. */
+   The picker is source code in the SDK: the module build links it into your module. Limits: a pool has at most 16 slots, and a module has one picker. The picker cannot write a parameter: your function does that. */
 #ifndef DK_SAMPLE_PICKER_H
 #define DK_SAMPLE_PICKER_H
+/* For maintainers: the source is sdk/src/sample/picker.c, the chooser (<dk/chooser/chooser.h>) filled with the pool (design: docs/design/sample-picker.md, docs/design/ui-rules.md).
+   When the stock firmware resets the borrowed sample memory, the runtime reloads the entries from their paths (runtime/core/sdk/src/sample_tracks.rs, Core::lost); the picker does nothing for it. */
 #include <stdint.h>
 #include <dk/core/module.h>
 #include <dk/platform/files.h>
 #include <dk/platform/settings.h>
 #include <dk/platform/ui.h>
 
-/* Called with the slot the machine should select: the slot a file was just loaded into. arg stays in use after the
-   click callback returns: static or module memory. */
+/** Your function that sets the slot of your machine. The picker calls it in the UI task, after its screens close, when the user selects a slot with a sample or loads a file into a slot. The sample can still be loading. */
 typedef void dk_sample_picker_pick_fn(void *arg, int32_t index);
 
-/* Call in `init` with the module's handles: its sample pool (dk_sample_pool_open), the listing client (dk_files_open), the UI (dk_ui_open) and its settings
-   (dk_settings_open). The picker keeps them and restores the pool list from the settings (see above). `settings` may be NULL: the list is then not kept.
-   DK_OK when the picker can run, DK_E_MISSING for a NULL pool, files or ui handle (the click then does nothing). */
+/** Sets up the picker. Call it in `init`.
+
+    When `settings` is not NULL, the picker saves the path of each file that it loads in your settings (keys "pool.0" to "pool.15"), and this call restores the pool: it loads each saved file and empties the other slots.
+    So the picker does not save a sample that your module sets with `dk_sample_pool_set`. With the `project` service, the settings are for each project: a project change loads your module again.
+
+    When a path cannot be saved, the slot keeps its sample only until the module is loaded again. A full settings store shows "SETTINGS FULL". When the user clears a slot and the change cannot be saved, the old sample comes back.
+    @param pool your sample pool, from `dk_sample_pool_open`
+    @param files your file handle, from `dk_files_open`
+    @param ui your screen handle, from `dk_ui_open`
+    @param settings your settings, from `dk_settings_open`, or NULL to save nothing
+    @return `DK_OK`, or `DK_E_MISSING` when `pool`, `files` or `ui` is NULL; then the picker does nothing */
 int32_t dk_sample_picker_init(dk_sample_pool *pool, dk_files *files, dk_ui *ui,
                               dk_settings *settings);
-/* Variant for a pool backend with fewer slots. The configured capacity limits
-   both the list and the persisted entries restored at startup. */
+/** Sets up the picker for a pool with fewer than 16 slots. The list and the saved paths have only these slots. All else is as `dk_sample_picker_init`.
+    @param pool your sample pool
+    @param files your file handle
+    @param ui your screen handle
+    @param settings your settings, or NULL
+    @param slots the number of slots, 1 to 16
+    @return as `dk_sample_picker_init`, or `DK_E_RANGE` when `slots` is not 1 to 16 */
 int32_t dk_sample_picker_init_slots(dk_sample_pool *pool, dk_files *files, dk_ui *ui,
                                     dk_settings *settings, uint32_t slots);
-/* Opens the slot list. current is the SMP value now (0 to 15, or -1) and is marked (-1: no row is marked); pick may be 0: loading a file then only loads it. When the list cannot open, a toast shows SMP NOT SET. Call from the UI task. */
+/** Opens the list of slots on top of the machine page. Call it from the UI task. It does nothing when `init` did not succeed. When the list cannot open, the screen shows "SMP NOT SET".
+
+    Each row shows the slot number, the name, mono or stereo, and the length or the state. An empty slot shows "-".
+    - YES on a slot with a sample (queued, loading or ready) selects the slot and closes the picker.
+    - YES on an empty slot, or on a slot with an error, opens the file browser for the samples. For a slot with a file, the browser starts at that file.
+    - YES on a file loads it into the slot, selects the slot and closes the picker. It replaces the sample in the slot.
+    - RIGHT on a slot shows REPLACE (not for an empty slot), CLEAR and INFO. RIGHT on a file shows SELECT and INFO.
+    - NO goes up one folder, then back to the list, then closes the picker.
+
+    When the load of a file is refused at once, the picker closes and shows the reason in a "SAMPLES" message, and does not call `pick`.
+    When the load fails later, a "LOAD FAILED" message shows the reason one time.
+    @param current the slot of your machine now, 0 to 15; the list marks it and puts the cursor on it. -1 for none
+    @param pick your function, or NULL to only load files
+    @param arg given to `pick`; it must stay valid until `pick` runs, so use static or module memory */
 void dk_sample_picker_open_pool(int32_t current, dk_sample_picker_pick_fn *pick, void *arg);
-/* Stops the picker's timer and listing; call in `fini`. */
+/** Stops the picker: its screen, its timer and its file listing. Call it in `fini`. */
 void dk_sample_picker_fini(void);
 #endif
