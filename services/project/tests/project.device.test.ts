@@ -244,12 +244,14 @@ cardRigs(
         expectNoIgnored(log, sinceF, 'F');
 
         await rt.session.expectNoFault('after case F');
-        // I: load the open project again (slot 2, saved by F): the stock load gives it a new live stamp with the same slot, so the service reads its file again: the value put since
-        // the save is gone and the saved one is back
+        // I: load the open project again (slot 2, saved by F): the stock load gives it a new live stamp with the same slot, so the service reads its file again. The value put since
+        // the save differs from the file's, so the fixture is reloaded and its `init` reads the saved one. The reload is waited for first: `init` reads nothing at a put, so the
+        // value it holds before the load is the saved one already
         await putValue(rt, VALUE_A);
-        await expectSeen(rt, VALUE_A, 'I: the unsaved value is seen');
+        const reloadsI = await reloadsAt(rt);
         const loadedI = await loadProject(rt, SLOT_SECOND, { events: log, from: SLOT_SECOND, saved: [SLOT_FIRST, SLOT_SECOND] });
         expect(loadedI!.args[0], 'I: slot 2 was loaded again').toBe(SLOT_SECOND);
+        await pollUntil(rt.clock, () => reloadsAt(rt), (n) => n > reloadsI, { withinMs: WITHIN_MS, message: 'I: the fixture is reloaded' });
         await expectSeen(rt, VALUE_B, 'I: the saved value is back');
 
         await rt.session.expectNoFault('after case I');
