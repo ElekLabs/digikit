@@ -4,7 +4,10 @@
    reads one word and is callable from any task. It is 0 when the image has no block counter and no core/health. */
 #ifndef DK_TIME_H
 #define DK_TIME_H
-#include <dk/core/module.h>
+#include <stdint.h>
+
+/* Declared here as <dk/runtime/gen/imports.h> has it: a drawing header includes this file, and must not bring every import with it. */
+uint32_t dk_time_blocks(void);
 
 #define DK_BLOCKS_PER_SECOND 1500u
 #endif
