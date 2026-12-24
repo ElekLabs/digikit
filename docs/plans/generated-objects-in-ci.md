@@ -1,6 +1,6 @@
 # Generated objects and sidecars in CI
 
-Status: agreed by Em (2026-12-22).
+Status: agreed by Em (2026-12-22); implemented on `build/objects-key-index` (see "8. As built").
 
 ## 1. The problem
 
@@ -147,3 +147,16 @@ with the condition "`byte-manifest.mjs` shows the objects unchanged".
 3. Only main publishes the index, after the merge; the merge group does not (its builds can be dropped).
 4. No interim waiver rule is written: it becomes moot once this lands; stuck PRs merge main and push just before queueing.
 5. The committed pluck-dsp fixture object stays (a deliberate fixture).
+
+## 8. As built
+
+- The index is `objects/index/<commit>.json` (object path to `source_sha256`, `cflags`, `object_blob`); the one reader is
+  `packages/patchkit-object/src/objstore/index.rs` (`pick`: the commit's own index, else the nearest older one when no file that can change an
+  object differs since, else a loud failure). Every main commit gets one: `objects-publish` (built) or `objects-index` (a copy, when `patchkit
+  objects plan` says an older index stands).
+- A builder that computes the key asks the store for that exact build (`adopt_computed`); only a reader without a computed key uses the index
+  of the merge base, and refuses a tree whose sources changed since (the plan's "stale for the index" rule).
+- Deviation: the three fixture sidecars under `tests/fixtures/modules/` stay tracked. No CI job builds them, so no index could name them, and
+  they never had the merge driver (`.gitattributes` covered `runtime/` and `services/` only).
+- The object-gated selection takes "changed object" from the built bytes against the index's `object_blob`, not from a changed sidecar.
+- `tools/devtools/drop-sidecars.sh` is the fix-up for in-flight branches (LAYOUT.md "The objects store", LANES.md).

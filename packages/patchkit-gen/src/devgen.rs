@@ -248,9 +248,6 @@ struct AdapterPeerAudio {
     param_slots: Vec<u64>,
 }
 
-/// The payload header of a peer voice (`dkheader::peer_voice::HEADER_BYTES`) that precedes the code in a voice slot.
-const PEER_VOICE_HEADER_BYTES: u64 = 56;
-
 /// The smallest peer event area: the header, the boot record, the ring head and one record (`PeerAudioEvents` of runtime/platform/peer-audio/src/wire.h).
 const PEER_EVENTS_MIN: u32 = 64;
 
@@ -269,7 +266,8 @@ impl AdapterPeerAudio {
             u64::from(self.voice_base) + u64::from(self.voice_types) * u64::from(self.voice_stride);
         let pcm_end = u64::from(self.pcm_base)
             + u64::from(self.heap_bytes).max(4 * u64::from(self.bank_frames));
-        let slot_used = PEER_VOICE_HEADER_BYTES + u64::from(self.voice_code_bytes);
+        let slot_used =
+            dkheader::peer_voice::HEADER_BYTES as u64 + u64::from(self.voice_code_bytes);
         if addresses.iter().any(|a| a % 16 != 0)
             || addresses.windows(2).any(|r| r[0] >= r[1])
             || self.renderer_slot_bytes == 0
@@ -3088,7 +3086,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
 }
 
 /// The device facts of the effect pages as Rust statics, one `DeviceFacts` for each device that has effect pages (`[fx]`): what the fx service binds its table from
-/// (`services/fx/src/fxpage/facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
+/// (`services/fx/src/image/device_facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
 /// The machines service's own device table: the click id of encoder A of each device (the shared device profile has no such field).
 fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let mut body = String::new();
@@ -3168,7 +3166,7 @@ fn rust_fx_tables(module: &str, per_dev: &[(String, Vec<C>)]) -> Result<String> 
             .collect::<Result<_>>()?;
         let _ = writeln!(
             body,
-            "    DeviceFacts {{\n        device: {},\n        page_first: {},\n        slots: {},\n        array_off: {:#x},\n        values_n: {},\n        template_percent: {:#x},\n        template_bipolar: {:#x},\n        template_mix: {:#x},\n        kit_ptr: {:#x},\n        mark_index: {},\n        send_cells: {},\n        send_index: [{}, {}],\n        send_template: {:#x},\n        sound_off: {:#x},\n        sound_stride: {:#x},\n        track_page: {},\n        tail_off: {:#x},\n        store_off: {:#x},\n        knob_block: {},\n        send_block: {},\n        value_indices: [{}],\n    }},",
+            "    DeviceFacts {{\n        device: {},\n        page_first: {},\n        slots: {},\n        array_off: {:#x},\n        values_n: {},\n        template_percent: {:#x},\n        template_bipolar: {:#x},\n        template_mix: {:#x},\n        kit_ptr: {:#x},\n        mark_index: {},\n        send_cells: {},\n        send_index: [{}, {}],\n        send_template: {:#x},\n        sound_off: {:#x},\n        sound_stride: {:#x},\n        track_page: {},\n        tail_off: {:#x},\n        store_off: {:#x},\n        knob_block: {},\n        send_block: {},\n        tracks: {},\n        value_indices: [{}],\n    }},",
             v("DEVICE_ID")?,
             v("FX_PAGE_FIRST")?,
             v("LIMIT_FX_SLOTS")?,
@@ -3190,6 +3188,7 @@ fn rust_fx_tables(module: &str, per_dev: &[(String, Vec<C>)]) -> Result<String> 
             v("FX_STORE_OFF")?,
             v("ROWS_B2_OWNER")?,
             v("ROWS_B3_OWNER")?,
+            v("TRACKS")?,
             idx.join(", ")
         );
         n += 1;
@@ -4086,9 +4085,13 @@ mod swallowed_release_tests {
 
     #[test]
     fn a_chord_naming_a_key_the_device_lacks_is_refused() {
-        let bad = input("backend = \"panel-uart\"\n[keys]\nFUNC = 1\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n");
+        let bad = input(
+            "backend = \"panel-uart\"\n[keys]\nFUNC = 1\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n",
+        );
         assert!(swallowed_release_facts("x", Some(&bad)).is_err());
-        let good = input("backend = \"panel-uart\"\n[keys]\nFUNC = 1\nDOWN = 2\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n");
+        let good = input(
+            "backend = \"panel-uart\"\n[keys]\nFUNC = 1\nDOWN = 2\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n",
+        );
         assert!(swallowed_release_facts("x", Some(&good)).is_ok());
     }
 }

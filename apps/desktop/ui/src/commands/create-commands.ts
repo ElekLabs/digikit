@@ -26,13 +26,13 @@ export function createCommands(options: {
   openRename(): void;
   /** A modal question or a dialog is open: it keeps its keys. */
   blocked(): boolean;
-  announce(text: string): void;
+  say(text: string): void;
   report(error: unknown): void;
 }) {
   const { platform, layout, workspace, nativeMenuHost, browserPreview, emulatorPage } = options;
   const router = createCommandRouter({
     session: workspace,
-    announce: options.announce,
+    say: options.say,
     owners: {
       ...layoutActions(layout),
       pause: options.pause,

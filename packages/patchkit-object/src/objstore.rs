@@ -1,10 +1,12 @@
 //! The objects store: where the bytes of a core object come from.
 //!
-//! Objects (`x.dko.json`) are large and change on every source edit, so they are not committed; their sidecars (`x.dko.prov.json`) are
-//! small, committed, and name the `source_sha256` the object was built from. The store keeps objects under that hash on an append-only
-//! git branch (`objects`) at `objects/<source_sha256>/<file name>`, beside the sidecar of the same build. A reader takes the hash from the
-//! committed sidecar, looks in the local cache (`out/cache/objects/<hash>/`), then on the branch, checks what it got, and makes the object
-//! file in the tree equal to it. An object the branch does not hold is a local build that is not published yet: the file in the tree stands.
+//! Objects (`x.dko.json`) are large and change on every source edit, so they are not committed, and neither are their sidecars
+//! (`x.dko.prov.json`, which name the `source_sha256` the object was built from): both are build output. The store keeps objects under that
+//! hash on an append-only git branch (`objects`) at `objects/<source_sha256>/<file name>`, beside the sidecar of the same build, and one
+//! index per main commit (`objects/index/<commit>.json`, see [`index`]). The key of a core object is the hash a builder computes from the
+//! sources now ([`crate::keys::Keys`]); without one, the index of the merge base names it while the tree is unchanged since. A reader looks in
+//! the local cache (`out/cache/objects/<hash>/`), then on the branch, checks what it got, and makes the object file in the tree equal to it.
+//! An object the branch does not hold is a local build that is not published yet: the file in the tree stands.
 //!
 //! `DIGI_OBJECT_REMOTE` names the remote (default `origin`); the branch is `objects`.
 //!
@@ -16,7 +18,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
+pub mod index;
 pub mod publish;
+
+use crate::keys::{Keys, NoKeys};
 
 /// The environment variable that names the remote of the `objects` branch.
 pub const REMOTE_VAR: &str = "DIGI_OBJECT_REMOTE";
@@ -78,7 +83,13 @@ impl Store {
     /// The text of the object file `object`, which a committed sidecar names: the file when its origin note says it is the build of that
     /// sidecar, else the store's build, which is written to the file with its note. Fails when neither holds it (see [`current_text`]).
     pub fn object_text(&self, object: &Path) -> Result<String> {
-        let want = wanted(object)?;
+        self.object_text_with(object, &NoKeys)
+    }
+
+    /// [`Store::object_text`] with a builder that can compute the key of a core object: the key is never taken from a sidecar the sources
+    /// have not vouched for (see [`Store::key_of`]).
+    pub fn object_text_with(&self, object: &Path, keys: &dyn Keys) -> Result<String> {
+        let want = self.key_of(object, keys)?;
         current_text(object, &want, Some(self))?.ok_or_else(|| not_current(object, &want))
     }
 
@@ -103,13 +114,26 @@ impl Store {
             if std::fs::read_to_string(object).ok().as_deref() != Some(text.as_str()) {
                 write_atomic(object, &text)?;
             }
+            // the sidecar is the store's own text of that build (the bytes a local build writes); it is ignored build output now
+            if let Some(side) = provenance_path(object) {
+                let side_name = side
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default();
+                let stored = self.show(want, side_name)?;
+                if std::fs::read_to_string(&side).ok().as_deref() != Some(stored.as_str()) {
+                    write_atomic(&side, &stored)?;
+                }
+            }
             // the note goes after the file: a reader that sees the new file beside an old note finds it unknown, never the reverse
             Origin::write(object, want, text.as_bytes()).map_err(|e| err!("{e}"))
         })();
         if let Err(e) = written {
             warn_once(
                 object,
-                &format!("the store's object could not be written here ({e}); it is used without being recorded"),
+                &format!(
+                    "the store's object could not be written here ({e}); it is used without being recorded"
+                ),
             );
             return Ok(Some(text));
         }
@@ -176,7 +200,12 @@ impl Store {
         Ok(Some(text))
     }
 
-    fn show(&self, hash: &str, name: &str) -> Result<String> {
+    pub(crate) fn show(&self, hash: &str, name: &str) -> Result<String> {
+        self.show_path(&branch_path(hash, name))
+    }
+
+    /// The text of the file `path` of the branch (fetched once per process and remote).
+    pub(crate) fn show_path(&self, path: &str) -> Result<String> {
         // one fetch per process and remote
         static FETCHED: Mutex<BTreeSet<(PathBuf, String)>> = Mutex::new(BTreeSet::new());
         if FETCHED
@@ -187,7 +216,7 @@ impl Store {
             let spec = format!("+{BRANCH}:{}", self.tracking_ref());
             let _ = git(&self.top, &["fetch", "--quiet", &self.remote, &spec]);
         }
-        let spec = format!("{}:{}", self.tracking_ref(), branch_path(hash, name));
+        let spec = format!("{}:{path}", self.tracking_ref());
         let out = git(&self.top, &["show", &spec])?;
         if !out.status.success() {
             return Err(err!(
@@ -207,7 +236,7 @@ fn check(text: &str, want: &str, object: &Path) -> Result<()> {
 }
 
 /// Write `text` to `path` through a temporary file in the same folder, so a reader never sees half a file.
-fn write_atomic(path: &Path, text: &str) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d).map_err(|e| err!("{}: {e}", d.display()))?;
     }

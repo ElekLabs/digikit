@@ -2,7 +2,6 @@
 //! `DK_SVC_OWNER`, and answer the neutral way when there is none. The imports of the file (`dkc_*`) are stubs here, and so are the SDK calls (`glue/sdk_imports.rs`).
 use dkrt_abi::provider::{check, PartLookup, PART_RECORDS, RECORDS_NEWEST};
 use dkrt_sdk::proto::{E_SET_NOKEY, E_SET_OFF};
-use std::sync::Mutex;
 
 // the service file's source, as the ColdFire build has it: its code reaches the owner as `crate::DK_SVC_OWNER` and the pending record as `crate::hooks`
 #[path = "../dks/src/lib.rs"]
@@ -13,9 +12,6 @@ pub use file::{glue, hooks, DK_SVC_OWNER};
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
 mod stubs;
-
-/// The cell is one per process: the tests take turns.
-static TURN: Mutex<()> = Mutex::new(());
 
 /// One UI pass of the service in the phase it ticks in, as the runtime's tick calls the part (`ProviderHandle::tick`); with no owner the cell refuses it and nothing happens.
 fn tick() {
@@ -48,7 +44,7 @@ fn the_file_adopts_the_tick_part_and_no_records() {
 
 #[test]
 fn without_an_owner_the_entries_answer_the_neutral_way() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     assert!(DK_SVC_OWNER.with(|_| ()).is_none());
     tick();
     // SAFETY: the entries take no pointer the test does not give
@@ -86,7 +82,9 @@ fn without_an_owner_the_entries_answer_the_neutral_way() {
 
 #[test]
 fn the_tick_and_the_exports_reach_the_one_instance_that_start_made() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     assert_eq!(passes(), Some(0));
     tick();
@@ -105,7 +103,9 @@ fn the_tick_and_the_exports_reach_the_one_instance_that_start_made() {
 
 #[test]
 fn an_export_called_inside_the_owner_answers_neutrally_and_changes_nothing() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     // `with` refuses a nested call. Nothing in `tick` calls an export or the overlay table synchronously (the engine's module settings change only queues a reload), so this
     // is not reached on the device; the test pins that a nested call is refused and leaves the state as it was
@@ -125,7 +125,9 @@ fn an_export_called_inside_the_owner_answers_neutrally_and_changes_nothing() {
 
 #[test]
 fn the_row_reaches_the_object_through_the_owner_guard() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     dkrt_test_support::contract::row_is_guarded(
         file::dk_svc_row(),
@@ -139,7 +141,9 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
 
 #[test]
 fn the_status_export_answers_from_the_published_copy_while_the_owner_is_inside_a_call() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     // the copy as an earlier tick left it (the engine has no bound project on the host to make bits)
     glue::DK_STATUS.with(&dkrt_svc_rt::ImportCore, |s| *s = 3);

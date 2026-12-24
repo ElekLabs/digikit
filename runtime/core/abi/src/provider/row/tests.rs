@@ -100,7 +100,7 @@ fn pack() -> &'static mut Pack {
 }
 
 fn extent(p: &Pack) -> Range<usize> {
-    let a = p as *const Pack as usize;
+    let a = (p as *const Pack).addr();
     a..a + size_of::<Pack>()
 }
 

@@ -22,6 +22,8 @@ use core::ptr::{addr_of, read_volatile, write_volatile};
 use dkrt_sdk::*;
 
 mod api;
+mod restart;
+mod restart_note;
 mod arena;
 mod dev;
 mod memory;
@@ -99,7 +101,7 @@ pub(crate) unsafe extern "C" fn selected_track() -> i32 {
 pub(crate) unsafe extern "C" fn debug_selected_params(out: *mut i16, n: u32) -> i32 {
     let Some((track, sound)) = platform::selected_sound() else { return -2 };
     let vt = read_volatile(sound as *const u32);
-    let record: unsafe extern "C" fn(u32) -> u32 = core::mem::transmute(read_volatile((vt + SOUND_VT_RECORD) as *const u32) as usize);
+    let record: unsafe extern "C" fn(u32) -> u32 = dkrt_abi::dev_fn!(read_volatile((vt + SOUND_VT_RECORD) as *const u32));
     let rec = record(sound);
     if rec == 0 {
         return -3;

@@ -74,10 +74,8 @@ async function mount(install: Install) {
           host={{} as Host}
           follow={follow}
           log={log}
-          close={() => {}}
           emulatorRunning={() => false}
           devicePort={() => undefined}
-          toggleKey="Ctrl+J"
         />
       </>
     ),

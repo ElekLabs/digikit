@@ -1,13 +1,9 @@
 // Selector rules of the merge gate over fixture file lists (docs/TESTING.md "Runtime areas", "Nx gate"): the platform area map, the users of
 // a changed port declaration and the rule for a hand-edited device file.
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { groupImporters, harnessGroupOf, ownedConformance, ownershipSelection } from '../device-owners.mjs';
-import { gateContext } from '../gate-context.mjs';
+import { changedObjectPaths, gateContext, GateStop } from '../gate-context.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
 import { checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
@@ -286,6 +282,103 @@ describe('gate context against the base', () => {
     expect(ctx({ now: { [F]: now }, before: { [F]: before }, sources }).portUsers(F)).toEqual(['core/x']);
   });
 
+  describe('what of an entry can change a build', () => {
+    const fn = (extra = '', users = '["core/ui"]') => `[[fn]]\nname = "${KEY}"\naddr = 1\nusers = ${users}\n${extra}`;
+    const hook = (users) => `[[hook]]\nname = "${KEY}"\nusers = ${users}\n`;
+    const users = (before, now) => ctx({ now: { [F]: now }, before: { [F]: before } }).portUsers(F);
+    const svc = (name) => `[[fn]]\nname = "${KEY}"\naddr = 1\nusers = ["core/ui", ${name}]\n`;
+
+    it('ignores a change of the users of a function', () => {
+      expect(users(fn(), fn('', '["core/ui", "core/runtime"]'))).toEqual([]);
+    });
+    it('ignores a change of doc', () => {
+      expect(users(fn('doc = "a"\n'), fn('doc = "b"\n'))).toEqual([]);
+    });
+    it('selects the users of an entry whose address or bind changed', () => {
+      expect(users(fn(), fn().replace('addr = 1', 'addr = 2'))).toEqual(['core/input']);
+      expect(users(fn('bind = 1\n'), fn('bind = 2\n'))).toEqual(['core/input']);
+    });
+    it('selects the users of an entry added or removed', () => {
+      expect(users('', fn())).toEqual(['core/input']);
+      expect(users(fn(), '')).toEqual(['core/input']);
+    });
+    it('selects the users of a hook whose users changed: they decide an image hook from a service hook', () => {
+      expect(users(hook('["core/runtime"]'), hook('["core/runtime", "core/services/x"]'))).toEqual(['core/input']);
+    });
+    it('selects only the service that joined or left the entry', () => {
+      expect(users(fn(), svc('"core/services/x"'))).toEqual(['core/services/x']);
+      expect(users(svc('"core/services/x"'), fn())).toEqual(['core/services/x']);
+    });
+    it('selects the users of the entry when a test fixture service joins it: no project to name', () => {
+      expect(users(fn(), svc('"test/svc-test"'))).toEqual(['core/input']);
+    });
+  });
+
+  describe('when the use index cannot be built', () => {
+    const broken = (calls) => (ref) => {
+      calls.push(ref);
+      throw Object.assign(new Error('no index\nmore'), { remedy: 'REMEDY-A' });
+    };
+    const fail = (now, before, calls = []) =>
+      gateContext('/x', 'main', {
+        read: (f) => now[f],
+        show: (f) => before[f],
+        projects: owners,
+        usesSourceAt: broken(calls),
+        deviceGlobs: () => [],
+      });
+    const fn = (doc, users) => `[[fn]]\nname = "${KEY}"\naddr = 1\ndoc = "${doc}"\nusers = ${users}\n`;
+
+    const stopOf = (usesSourceAt) => {
+      const c = gateContext('/x', 'main', {
+        read: () => fn('a', '["core/ui"]').replace('addr = 1', 'addr = 2'),
+        show: () => fn('a', '["core/ui"]'),
+        projects: owners,
+        usesSourceAt,
+        deviceGlobs: () => [],
+      });
+      try {
+        c.portUsers(F);
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    };
+    it('stops when an entry changed, with the ref and the remedy of the failing reader', () => {
+      const stop = stopOf(broken([]));
+      expect(stop).toBeInstanceOf(GateStop);
+      expect(stop.ref).toBe('the working tree');
+      expect(stop.remedy).toBe('REMEDY-A');
+    });
+    it('names no remedy when the failing reader names none', () => {
+      const stop = stopOf(() => {
+        throw new Error('git grep failed');
+      });
+      expect(stop).toBeInstanceOf(GateStop);
+      expect(stop.remedy).toBeUndefined();
+    });
+    it('does not fail when only doc or users changed', () => {
+      const c = fail({ [F]: fn('b', '["core/ui", "core/x"]') }, { [F]: fn('a', '["core/ui"]') });
+      expect(c.portUsers(F)).toEqual([]);
+    });
+    it('does not build the index when no entry changed', () => {
+      const calls = [];
+      const c = fail({ [F]: fn('a', '["core/ui"]') }, { [F]: fn('a', '["core/ui"]') }, calls);
+      expect(c.portUsers(F)).toEqual([]);
+      expect(calls).toEqual([]);
+    });
+    it('leaves the generated-port route wide, not failing', () => {
+      const c = gateContext('/x', 'main', {
+        read: () => '[[fn]]\nname = "a"\naddr = 2\n',
+        show: () => '[[fn]]\nname = "a"\naddr = 1\n',
+        projects: owners,
+        usesSourceAt: broken([]),
+        deviceGlobs: () => [{ short: DEV, globs: [`ports/${DEV}-*.toml`] }],
+      });
+      expect(c.portEntries(`ports/${DEV}-1.0.toml`)).toEqual({ users: [], wide: true });
+    });
+  });
+
   it('names the users of a declaration removed since the base: the file is gone, so none', () => {
     expect(ctx({ before: { [F]: decl(KEY) } }).portUsers(F)).toEqual([]);
   });
@@ -403,74 +496,39 @@ describe('changedFiles', () => {
   });
 });
 
-describe('a changed object sidecar', () => {
-  const F = 'runtime/core/build/runtime.dko.prov.json';
-  const side = (hash) => JSON.stringify({ source_sha256: hash });
-  // `published` and `built` map a source hash to a blob id; the loose file in the tree is not an input at all.
-  const ctx = (published, built = {}, over = {}) =>
-    gateContext('/x', 'main', {
-      read: () => side('new'),
-      show: () => side('old'),
-      publishedObject: (_root, hash) => published[hash],
-      builtObject: (_root, hash) => built[hash],
-      ...over,
-    });
+describe('changed core objects, hash first', () => {
+  const P = 'runtime/core/build/runtime.dko.json';
+  const base = { [P]: { source_sha256: 'old', object_blob: 'b1' } };
+  const run = (heads, ids = {}, b = base) =>
+    changedObjectPaths({ paths: [P], heads, base: b, idOf: (hash) => ids[hash] });
 
-  it('selects nothing when a built head has the bytes the base has published', () => {
-    expect(ctx({ old: 'b1' }, { new: 'b1' }).provenanceOnly(F)).toBe(true);
-    expect(ctx({ old: 'b1', new: 'b1' }).provenanceOnly(F)).toBe(true);
+  it('is unchanged when the hash of the sources is the base hash', () => {
+    expect(run({ [P]: 'old' })).toEqual([]);
   });
 
-  it('selects when the bytes differ', () => {
-    expect(ctx({ old: 'b1' }, { new: 'b2' }).provenanceOnly(F)).toBe(false);
-    expect(ctx({ old: 'b1', new: 'b2' }).provenanceOnly(F)).toBe(false);
+  it('is unchanged when other sources build the same bytes (the published or the recorded object)', () => {
+    expect(run({ [P]: 'new' }, { new: 'b1' })).toEqual([]);
   });
 
-  it('selects when nothing was built or published for the head hash, whatever the tree holds', () => {
-    expect(ctx({ old: 'b1' }, { other: 'b1' }).provenanceOnly(F)).toBe(false);
+  it('is changed when the bytes differ', () => {
+    expect(run({ [P]: 'new' }, { new: 'b2' })).toEqual([P]);
   });
 
-  it('selects when the base is unknown, or both are', () => {
-    expect(ctx({}, { new: 'b1' }).provenanceOnly(F)).toBe(false);
-    expect(ctx({}, {}).provenanceOnly(F)).toBe(false);
-  });
-
-  it('takes the published object over the built one', () => {
-    expect(ctx({ old: 'b1', new: 'b2' }, { new: 'b1' }).provenanceOnly(F)).toBe(false);
-  });
-
-  it('never reads the loose object file in the tree, only the folder of recorded builds', () => {
-    const root = mkdtempSync(join(tmpdir(), 'gate-built-'));
-    mkdirSync(join(root, 'runtime/core/build'), { recursive: true });
-    writeFileSync(join(root, 'runtime/core/build/runtime.dko.json'), 'x');
-    const blob = execFileSync('git', ['hash-object', '--stdin'], { input: 'x', encoding: 'utf8' }).trim();
-    const at = (root_) =>
-      gateContext(root_, 'main', {
-        read: () => side('new'),
-        show: () => side('old'),
-        publishedObject: (_r, h) => (h === 'old' ? blob : undefined),
-      });
-    expect(at(root).provenanceOnly(F)).toBe(false);
-    mkdirSync(join(root, 'out/cache/built-objects/new'), { recursive: true });
-    writeFileSync(join(root, 'out/cache/built-objects/new/runtime.dko.json'), 'x');
-    expect(at(root).provenanceOnly(F)).toBe(true);
-  });
-
-  it('selects when a lookup fails', () => {
-    const boom = () => {
-      throw new Error('git failed');
-    };
-    expect(ctx({ old: 'b1' }, { new: 'b1' }, { builtObject: boom }).provenanceOnly(F)).toBe(false);
+  it('is changed when an answer is missing: no hash here, no base entry, no known bytes', () => {
+    expect(run({ [P]: null })).toEqual([P]);
+    expect(run({})).toEqual([P]);
+    expect(run({ [P]: 'old' }, {}, {})).toEqual([P]);
+    expect(run({ [P]: 'new' })).toEqual([P]);
   });
 });
 
 describe('committed objects during a gate run', () => {
   const state = (o) => new Map(Object.entries(o));
 
-  it('reports a rewritten, a new and a removed object', () => {
+  it('reports a rewritten and a removed object, not a new one', () => {
     const before = state({ 'a/build/x.dko.json': '1', 'b/build/y.dko.json': '2', 'c/build/z.dko.json': '3' });
     const after = state({ 'a/build/x.dko.json': '1', 'b/build/y.dko.json': '9', 'd/build/w.dko.json': '4' });
-    expect(changedObjects(before, after)).toEqual(['b/build/y.dko.json', 'c/build/z.dko.json', 'd/build/w.dko.json']);
+    expect(changedObjects(before, after)).toEqual(['b/build/y.dko.json', 'c/build/z.dko.json']);
   });
 
   it('is silent when nothing moved and names the files and the fix when something did', () => {
@@ -478,7 +536,7 @@ describe('committed objects during a gate run', () => {
     expect(objectChangeMessage([])).toBe('');
     const message = objectChangeMessage(['runtime/core/build/runtime.dko.json']);
     expect(message).toContain('runtime/core/build/runtime.dko.json');
-    expect(message).toContain('patchkit objects publish');
+    expect(message).toContain('build --tree runtime');
   });
 });
 

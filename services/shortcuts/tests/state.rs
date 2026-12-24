@@ -52,13 +52,19 @@ fn device() -> DeviceProfile {
     p
 }
 
-/// A core with modules 1 to 8 loaded: a callback made over it is current for a call over another such core (both are at the first generation).
-fn loaded_core() -> FakeCore {
-    let core = FakeCore::new();
-    for owner in 1..=8 {
-        core.load_module(owner, b"test/module");
+/// The core of this test's thread, with modules 1 to 8 loaded: every callback of the test is made over it and fired over it, because the device address of a callback is the one its
+/// core's map gave it.
+fn loaded_core() -> &'static FakeCore {
+    std::thread_local! {
+        static CORE: &'static FakeCore = {
+            let core: &'static FakeCore = Box::leak(Box::new(FakeCore::new()));
+            for owner in 1..=8 {
+                core.load_module(owner, b"test/module");
+            }
+            core
+        };
     }
-    core
+    CORE.with(|core| *core)
 }
 
 fn binding(owner: u8, keys: [u8; 2], log: &mut Log) -> Binding {
@@ -68,20 +74,20 @@ fn binding(owner: u8, keys: [u8; 2], log: &mut Log) -> Binding {
     let arg = log as *mut Log as *mut u8;
     // SAFETY: the callbacks are test functions
     unsafe {
-        b.on = ModuleCallback::of(&loaded_core(), owner, on, arg);
-        b.off = ModuleCallback::of(&loaded_core(), owner, off, arg);
+        b.on = ModuleCallback::of(loaded_core(), owner, on, arg);
+        b.off = ModuleCallback::of(loaded_core(), owner, off, arg);
     }
     b
 }
 
 /// The UI pass of a phase: `Ticker::tick`.
 fn pass(s: &mut Shortcuts, phase: u32) {
-    Ticker::tick(s, &loaded_core(), phase);
+    Ticker::tick(s, loaded_core(), phase);
 }
 
 /// The module of `owner` unloads: `Provider::detach`.
 fn detach(s: &mut Shortcuts, owner: u8) {
-    Provider::detach(s, &loaded_core(), ConsumerId::new(owner));
+    Provider::detach(s, loaded_core(), ConsumerId::new(owner));
 }
 
 /// One key event and the UI pass after it; the verdict. (`event` below does not run the pass.)
@@ -118,7 +124,7 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
     assert_eq!(t.bind(binding(1, [TRK, YES], &mut log)), Added::Enabled);
     let mut second = binding(2, [TRK, YES], &mut log);
     // SAFETY: a test function
-    second.on = unsafe { ModuleCallback::of(&loaded_core(), 2, on_b, core::ptr::null_mut()) };
+    second.on = unsafe { ModuleCallback::of(loaded_core(), 2, on_b, core::ptr::null_mut()) };
     assert_eq!(t.bind(second), Added::Disabled { owner: 1 });
     // another pair is no clash
     assert_eq!(t.bind(binding(2, [TRK, OTHER], &mut log)), Added::Enabled);
@@ -141,7 +147,7 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
         .get(i)
         .unwrap()
         .on
-        .is_some_and(|f| f.address() == on_b as *const () as usize));
+        .is_some_and(|f| f.address() == dkrt_abi::dev_addr::DevAddr::of_code(on_b as *const ())));
     t.unbind(2);
     assert_eq!(t.count(), 0);
     assert!(t
@@ -214,7 +220,7 @@ fn the_ui_pass_runs_each_callback_through_the_core_as_the_owner_of_its_binding()
     s.on_key(&p, C_YES, 0, || None, |_| Precedence::global_only());
     s.on_key(&p, C_YES, RELEASE, || None, |_| Precedence::global_only());
     assert!(log.is_empty(), "the key hook runs no module code");
-    Ticker::tick(&mut s, &core, tick_phase::EARLY);
+    Ticker::tick(&mut s, core, tick_phase::EARLY);
     assert_eq!(*log, ["on0", "off0"]);
     assert_eq!(
         core.calls(),
@@ -242,7 +248,7 @@ fn a_callback_of_a_module_that_is_unloaded_is_not_run() {
     let core = loaded_core();
     s.bindings_mut().bind(binding(5, [TRK, YES], &mut log));
     core.unload_module(5);
-    press_and_release(&mut s, &p, &core);
+    press_and_release(&mut s, &p, core);
     assert!(log.is_empty(), "nothing ran in the freed code");
     assert!(core.calls().is_empty(), "the core refused both calls");
 }
@@ -257,7 +263,7 @@ fn a_callback_of_a_module_whose_slot_was_loaded_again_is_not_run() {
     // the module unloads and another one takes its record
     core.unload_module(5);
     core.load_module(5, b"test/other");
-    press_and_release(&mut s, &p, &core);
+    press_and_release(&mut s, &p, core);
     assert!(
         log.is_empty(),
         "the earlier module's code did not run as the new one"
@@ -390,6 +396,7 @@ fn only_one_binding_is_active_and_the_first_owner_of_a_pair_is_the_one_called() 
 
 #[test]
 fn start_makes_an_owner_with_nothing_bound_held_or_queued_and_a_closed_builder() {
+    let _g = dkrt_test_support::contract::locked();
     let core = support::core_with_table();
     let mut s = dkrt_test_support::start_boxed::<Shortcuts>(&core).unwrap();
     assert!(s.active().is_none() && s.bindings().count() == 0 && s.pending() == 0);
@@ -597,6 +604,7 @@ fn start_in_gives_the_initial_state_over_whatever_the_slot_held() {
 /// down meanwhile (its `off` was dropped by `detach`, as for an unload).
 #[test]
 fn a_service_started_again_passes_the_release_of_a_key_it_never_saw_pressed_and_calls_nothing() {
+    let _g = dkrt_test_support::contract::locked();
     let p = device();
     let core = support::core_with_table();
     let mut s = dkrt_test_support::start_boxed::<Shortcuts>(&core).unwrap();

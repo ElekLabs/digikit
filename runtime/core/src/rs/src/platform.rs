@@ -11,6 +11,7 @@ use crate::dev;
 use crate::state::{State, DKRT_STATE};
 use core::ffi::c_void;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::platform::{DeviceProfile, Platform, SamplePool, StagedWriter, Tasking};
 use dkrt_sdk::proto::{E_AGAIN, E_STATE};
 use dkrt_sdk::*;
@@ -478,9 +479,13 @@ impl Tasking for RealPlatform {
     unsafe fn sem_post(&self, sem: *mut u32) {
         dkfw::rtos::sem_post(sem)
     }
+    #[cfg(not(test))]
     unsafe fn sleep_us(&self, us: u32) {
         dkfw::rtos::sleep_us(us)
     }
+    /// A host build has no firmware task to sleep (`cf.rtos.fn.sleep_us` is not linked): `restart::run` over this platform settles the card without waiting.
+    #[cfg(test)]
+    unsafe fn sleep_us(&self, _us: u32) {}
     unsafe fn task_create(
         &self,
         tcb: u32,
@@ -511,11 +516,15 @@ impl SamplePool for RealPlatform {
     fn present(&self) -> bool {
         unsafe {
             if read_volatile(addr_of!(POOL_STATE)) == 0 {
-                let here = core::hint::black_box(dkpool_version as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_load as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_release as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_check as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_free_frames as *const () as usize) != 0;
+                let here = !core::hint::black_box(DevAddr::of_code(dkpool_version as *const ()))
+                    .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_load as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_release as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_check as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_free_frames as *const ()))
+                        .is_null();
                 write_volatile(
                     addr_of_mut!(POOL_STATE),
                     if here && dkpool_version() == DKPOOL_VERSION {
@@ -529,10 +538,7 @@ impl SamplePool for RealPlatform {
         }
     }
     unsafe fn worker(&self) -> u32 {
-        // the stock sample worker may be absent on a firmware (its anchors are optional, linked to 0 there): nothing is queued
-        if core::hint::black_box(dkfw::samples::worker_get as usize) == 0
-            || core::hint::black_box(dkfw::samples::worker_queue as usize) == 0
-        {
+        if !self.worker_declared() {
             return 0;
         }
         dkfw::samples::worker_get()
@@ -545,6 +551,16 @@ impl SamplePool for RealPlatform {
         done: *mut c_void,
     ) {
         dkfw::samples::worker_queue(worker, name, job, done);
+    }
+}
+
+impl RealPlatform {
+    /// Does the port declare the firmware's sample worker for this image? The one fact that decides which task runs the job queue
+    /// (`worker/executor.rs`).
+    pub fn worker_declared(&self) -> bool {
+        // the stock sample worker may be absent on a firmware (its anchors are optional, linked to 0 there)
+        core::hint::black_box(dkfw::samples::worker_get as usize) != 0
+            && core::hint::black_box(dkfw::samples::worker_queue as usize) != 0
     }
 }
 
@@ -601,15 +617,19 @@ impl StagedWriter for RealPlatform {
     fn present(&self) -> bool {
         unsafe {
             if read_volatile(addr_of!(PD_STATE)) == 0 {
-                let here = core::hint::black_box(dkpw_begin as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_write as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_close as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_abort as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_delete as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_recover as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_commit as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_version as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_staging as *const () as usize) != 0;
+                let here = !core::hint::black_box(DevAddr::of_code(dkpw_begin as *const ()))
+                    .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_write as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_close as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_abort as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_delete as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_recover as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_commit as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_version as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_staging as *const ()))
+                        .is_null();
                 write_volatile(
                     addr_of_mut!(PD_STATE),
                     if here && dkpw_version() == DKPW_VERSION {
@@ -667,6 +687,7 @@ pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
     use dkfw::view::BRAIN;
     use dkrt_view_stack::Words;
 
+    // ast-grep-ignore: no-raw-device-address -- the address of the firmware view-stack symbol BRAIN (device only): through DevAddr the function frame is 4 bytes larger
     let slot = core::hint::black_box(addr_of!(BRAIN) as u32);
     if slot == 0 {
         return E_NOT_FOUND;
@@ -784,3 +805,10 @@ pub unsafe fn midi_send(len: u32, msg: *const u8, port: u32) {
 }
 
 pub use dkrt_abi::mem::{cstr_eq, cstr_len, rd32, wr32};
+
+impl crate::restart_note::ResetStatus for RealPlatform {
+    fn reset_status(&self) -> Option<u8> {
+        // MCF5441x RCM.RSR (finding 36): the register sits in the peripheral window of every device
+        Some(unsafe { core::ptr::read_volatile(0xEC09_0001 as *const u8) })
+    }
+}

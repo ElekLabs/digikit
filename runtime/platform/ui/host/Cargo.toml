@@ -17,6 +17,8 @@ dkrt-menu-list = { path = "../../../core/menu-list" }
 dkrt-ui-views = { path = "../views" }
 # the generated logical key numbers, for the key default table of tests/views.rs
 dkrt-sdk = { path = "../../../core/sdk" }
+# UiTask, the cell of the pool
+dkrt-abi = { path = "../../../core/abi" }
 
 [dev-dependencies]
 # the hash of a page's `id`, which the pool gives and an action's `scope` is named by
@@ -24,3 +26,6 @@ dkheader = { path = "../../../../packages/dkheader" }
 
 [build-dependencies]
 cc = "1"
+
+[lints]
+workspace = true

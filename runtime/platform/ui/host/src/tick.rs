@@ -29,7 +29,7 @@ pub extern "C" fn dk_ui_tick(
         let at = s
             .ticks
             .iter()
-            .position(|t| t.f as usize == f as usize && t.ctx == ctx);
+            .position(|t| core::ptr::fn_addr_eq(t.f, f) && t.ctx == ctx);
         match (at, period_ms) {
             (Some(i), 0) => {
                 s.ticks.remove(i);

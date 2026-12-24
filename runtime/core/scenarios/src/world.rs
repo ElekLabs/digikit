@@ -8,6 +8,8 @@ use dkrt_fit::ledger::{
 };
 use dkrt_fixture_local_ping::{LocalPing, TABLE};
 use dkrt_tables::{Readers, TableDesc};
+use std::sync::MutexGuard;
+use dkrt_test_support::contract::locked;
 use dkrt_test_support::{Driver, FakeCore, ProviderDriver, Recipe, RowBuilder};
 
 /// The package id of the `local-ping` service (the first provider record): the one the fakes start a service as.
@@ -34,6 +36,8 @@ pub struct World {
     pub core: FakeCore,
     pub ledger: ResourceLedger,
     pub service: Option<ProviderDriver<PingRecipe>>,
+    /// The lock of the service statics, held for the life of the world. It is the last field, so it drops after the service has stopped. Not reentrant: one world per test.
+    _lock: MutexGuard<'static, ()>,
 }
 
 /// The pool a consumer claims on the service.
@@ -44,6 +48,7 @@ pub fn pings() -> PoolKey {
 impl World {
     /// The image has the table `ping_rows`; the service starts and declares `pings`.
     pub fn new() -> World {
+        let lock = locked();
         let core = FakeCore::new();
         let desc = TableDesc::new(
             name_hash(TABLE),
@@ -60,6 +65,7 @@ impl World {
             core,
             ledger: ResourceLedger::new(),
             service: None,
+            _lock: lock,
         };
         w.start_service();
         w

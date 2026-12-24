@@ -61,11 +61,10 @@
     "objects-check": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Fails when a committed core object (under the runtime/ tree, platform modules included, or services/) is older than its sources. Content-module objects are not read.",
+      "description": "Fails when a core object (under the runtime/ tree, platform modules included, or services/) is older than its sources: the stored build is adopted by the hash of the sources, else it must be built. Content-module objects are not read.",
       "inputs": [
         "{workspaceRoot}/{runtime,services}/**/src/**/*",
         "{workspaceRoot}/{runtime,services}/**/module.toml",
-        "{workspaceRoot}/{runtime,services}/**/build/*.dko.prov.json",
         "{workspaceRoot}/runtime/core/sdk/**/*",
         "{workspaceRoot}/runtime/core/fit/**/*",
         "{workspaceRoot}/ports/bindings/rs/**/*",
@@ -93,7 +92,7 @@
       "dependsOn": ["cli"],
       "outputs": [],
       "options": {
-        "command": "for dir in runtime services; do dist/patchkit/patchkit --root . build --check --tree \"$dir\" || { echo \"A committed object under $dir is stale: run dist/patchkit/patchkit --root . build --tree $dir and commit the result.\" >&2; exit 1; }; done",
+        "command": "for dir in runtime services; do dist/patchkit/patchkit --root . build --check --tree \"$dir\" || { echo \"A core object under $dir is stale: run dist/patchkit/patchkit --root . build --tree $dir (nothing to commit; the objects and sidecars are ignored).\" >&2; exit 1; }; done",
         "cwd": "."
       }
     },

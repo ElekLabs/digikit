@@ -49,6 +49,8 @@ pub struct ColdInputs {
     pub dsp_patch: Option<crate::dsp_patch::DspPatch>,
     /// Ready at the main panel, without waiting for the filesystem check (a soft reset on a card an earlier boot used).
     pub relax_fs_check: bool,
+    /// This boot follows a guest reset (RCM.RCR): the reset status register (`RCM.RSR`) then shows a software reset, else a power-on reset.
+    pub after_soft_reset: bool,
     /// Where the boot leaves the card writes when the guest asks for a soft reset (RCM.RCR) before it is ready: the boot then ends
     /// with the error [`SOFT_RESET`] and the caller boots again from those writes (a module whose `init` resets the machine
     /// takes the boot through safe mode this way).
@@ -162,6 +164,7 @@ pub fn boot_emulator_to_ready(
     if inputs.relax_fs_check {
         emulator.relax_fs_check();
     }
+    emulator.set_reset_status(inputs.after_soft_reset);
     if let Some(keep) = &inputs.keep_ram
         && !keep.input.is_empty()
     {

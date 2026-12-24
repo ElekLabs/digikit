@@ -12,7 +12,10 @@ pub(super) struct HeapSample {
 /// A display refresh walks again only when the latest walk is this many blocks old (1500 blocks a second: half a second, the rate `dkrt_health` asks for at most).
 const REFRESH_BLOCKS: u32 = 750;
 
-static mut HEAP_SAMPLE: HeapSample = HeapSample { bad: false, walked_at: None };
+static mut HEAP_SAMPLE: HeapSample = HeapSample {
+    bad: false,
+    walked_at: None,
+};
 
 /// The one sample of the boot. Task context (the health reports run on the UI or the watch task, never at once).
 pub(super) fn heap_sample() -> &'static mut HeapSample {
@@ -22,7 +25,14 @@ pub(super) fn heap_sample() -> &'static mut HeapSample {
 
 impl HeapSample {
     /// A walk's figures: published to the boot record, and a corrupt heap is remembered for the rest of the boot.
-    pub(super) fn record(&mut self, total: u32, free: u32, largest: u32, bad: bool, at: Option<u32>) {
+    pub(super) fn record(
+        &mut self,
+        total: u32,
+        free: u32,
+        largest: u32,
+        bad: bool,
+        at: Option<u32>,
+    ) {
         // SAFETY: the boot record's heap words have this one writer
         let b = unsafe { crate::boot::info() };
         b.heap_total = total;

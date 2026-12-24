@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { classify, filesUnder, realPath, rel, relOrAbs, suffix } from './modules.mjs';
-import { hasDecl, readImports } from '../../../packages/runtime-abi/src/sdk-decl.ts';
+import { hasDecl, readImports, readSdkDir, tables } from '../../../packages/runtime-abi/src/sdk-decl.ts';
 import { lineOf, violation } from './violation.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -16,9 +16,11 @@ const FIRMWARE_PATCH_MODULES = new Set(['test/registry-demo', 'test/svc-test', '
 const ANCHOR = /^(cf|dsp|hook|pk)\./;
 const EXTERN_DOC = /\.EXTERN\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 
-/** (the SDK's import names, the SHARC externs that sdk/dsp/contract and sdk/templates document). */
+/** (the SDK's import names, the SHARC externs that sdk/dsp/contract and sdk/templates document, the names the system package serves: the imports of the service `runtime`). */
 function sdkSymbols(root) {
-  const imports = new Set(hasDecl(root) ? readImports(root).map((i) => i.name) : []);
+  const table = hasDecl(root) ? readImports(root) : [];
+  const imports = new Set(table.map((i) => i.name));
+  const served = new Set(table.filter((i) => i.service === 'runtime').map((i) => i.name));
   const externs = new Set();
   for (const d of ['sdk/dsp/contract', 'sdk/templates']) {
     for (const p of filesUnder(join(root, d))) {
@@ -26,35 +28,39 @@ function sdkSymbols(root) {
       for (const m of readFileSync(p, 'utf8').matchAll(EXTERN_DOC)) externs.add(m[1]);
     }
   }
-  return [imports, externs];
+  return [imports, externs, served];
 }
 
 /**
  * `patchkit build --paths` (the packed CLI dist/patchkit/patchkit, which Nx builds and caches as patchkit:cli; no release build here): the cache entry of each object for the
- * sources of this tree (nothing is built), by module directory. null when `root` is not this checkout (the tests' trees) or patchkit
- * cannot answer; then a note says the objects of content modules are not checked.
+ * sources of this tree (nothing is built), by module directory. null only when `root` is not this checkout (the tests' trees); a module patchkit cannot hash here is named and skipped. When patchkit
+ * cannot answer this throws with its error: a failed read is never a report on whatever object an older build left in out/cache/dko.
  */
-function storedObjects(root) {
+function storedObjects(root, mods) {
   if (realPath(root) !== realPath(repo)) return null;
-  try {
-    const done = spawnSync(join(repo, 'dist/patchkit/patchkit'), ['--root', repo, 'build', '--paths'], {
-      cwd: repo,
-      encoding: 'utf8',
-      maxBuffer: 1 << 28,
-    });
-    if (done.error) throw done.error;
-    if (done.status !== 0) {
-      const lines = (done.stderr || done.stdout || '').trim().split('\n');
-      throw new Error(lines[0] || `exit status ${done.status}`);
-    }
-    const data = JSON.parse(done.stdout);
-    return Object.fromEntries(Object.entries(data).map(([key, files]) => [realPath(join(root, key)), files]));
-  } catch (e) {
-    console.error(
-      `layercheck: the objects of content modules are not checked: patchkit build --paths failed: ${e.message}`,
-    );
-    return null;
+  // only the content modules: a core object is a file of the module (fetch-objects takes it from the store by the one key rule)
+  const dirs = mods.filter((m) => classify(root, m) !== 'core').map((m) => rel(root, m.dir));
+  if (!dirs.length) return {};
+  const done = spawnSync(join(repo, 'dist/patchkit/patchkit'), ['--root', repo, 'build', '--paths', ...dirs], {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  });
+  if (done.error) throw new Error(`layercheck: patchkit build --paths could not run: ${done.error.message}`);
+  if (done.status !== 0) {
+    const lines = (done.stderr || done.stdout || '').trim().split('\n');
+    throw new Error(`layercheck: patchkit build --paths failed: ${lines[0] || `exit status ${done.status}`}`);
   }
+  const data = JSON.parse(done.stdout);
+  // a module whose hash cannot be computed here (no toolchain: the test job of CI) is named, never read from another cache entry
+  const unknown = Object.entries(data)
+    .filter(([, files]) => files === null)
+    .map(([key]) => key);
+  if (unknown.length)
+    console.error(
+      `layercheck: the objects of ${unknown.join(', ')} are not checked: the hash of their sources cannot be computed here (is the toolchain installed?)`,
+    );
+  return Object.fromEntries(Object.entries(data).map(([key, files]) => [realPath(join(root, key)), files ?? {}]));
 }
 
 /**
@@ -90,12 +96,14 @@ export function checkCommittedObjects(root, mods) {
 
 export function checkObjects(root, mods) {
   const out = [];
-  const [imports, sdkExterns] = sdkSymbols(root);
+  const [imports, sdkExterns, served] = sdkSymbols(root);
   const serviceAbi = join(root, 'runtime/core/abi/src/core_imports.rs');
   const serviceImports = new Set(
     existsSync(serviceAbi) ? [...readFileSync(serviceAbi, 'utf8').matchAll(/^\s*fn (\w+)\(/gm)].map((m) => m[1]) : [],
   );
-  const stored = storedObjects(root);
+  // the core tables a service module may call (sdk/decl/services.toml `[[core_table]]`), which core_imports.rs does not list
+  const coreTables = hasDecl(root) ? tables(readSdkDir(root).core_table).map((t) => t.name) : [];
+  const stored = storedObjects(root, mods);
   for (const m of mods) {
     const kind = classify(root, m);
     const isApp = kind === 'core' && m.mod.role === 'app';
@@ -106,7 +114,7 @@ export function checkObjects(root, mods) {
         .flatMap((binding) => binding.names ?? [])
         .filter((name) => !serviceImports.has(name) && !name.startsWith('dkc_') && !name.startsWith('dk_service_')),
     );
-    if (m.mod.role === 'service') for (const n of serviceImports) explicitImports.add(n);
+    if (m.mod.role === 'service') for (const n of [...serviceImports, ...coreTables]) explicitImports.add(n);
     for (const obj of m.manifest.object ?? []) {
       for (const [sym, anchor] of Object.entries(obj.externs ?? {})) {
         out.push(
@@ -123,12 +131,25 @@ export function checkObjects(root, mods) {
       let data;
       try {
         data = JSON.parse(readFileSync(path, 'utf8'));
-      } catch {
-        continue; // not built (nothing to read) or not an object
+      } catch (e) {
+        // a content module's object is built only for some sources; a core app's object is a file fetch-objects put in the module
+        if (classify(root, m) !== 'core') continue;
+        throw new Error(`layercheck: the object of ${m.id} cannot be read (${path}): ${e.message}`, { cause: e });
       }
       for (const s of isObject(data) ? (data.symbols ?? []) : []) {
         const name = s.name;
-        if (s.section !== undefined && s.section !== null) continue;
+        if (s.section !== undefined && s.section !== null) {
+          if (kind !== 'core' && served.has(name))
+            out.push(
+              violation(
+                `${relOrAbs(root, path)}:1`,
+                'objects',
+                `the object of ${m.id} defines ${name}, which the system package serves as an import`,
+                'delete the copy and call the import; a generic function lives once, in the system package',
+              ),
+            );
+          continue;
+        }
         const ok =
           imports.has(name) ||
           explicitImports.has(name) ||

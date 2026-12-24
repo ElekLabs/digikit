@@ -13,12 +13,14 @@ mod c_api;
 mod cells;
 mod chord_push;
 mod host;
+mod list;
 mod route;
 mod state;
 mod verbs;
 
 pub use cells::{CCell, CCells};
 pub use host::Host;
-pub use route::{CEvent, CRoute, Sources};
+pub use list::{add_list, list_select, list_selected, list_shown, CBrowserView};
+pub use route::{CEvent, CRoute, Sources as CSources};
 pub use state::FocusState;
 pub use verbs::{add_cells, cells_page, init, peeked_cell, route};

@@ -553,7 +553,7 @@ pub(super) struct Card {
     /// The provider fixture's state part accepts no layout the old copy has (`state_beyond_ping_row`).
     pub(super) state_beyond: bool,
     /// The device addresses of the runtime's functions that the imports of a service file name (`svc_import_addr`).
-    imports: crate::fake_platform::address_map::AddressMap,
+    imports: dkrt_test_support::address_map::AddressMap,
 }
 
 /// A call replayed during module `init`. Machines and effects use a key index, and Workbench uses descriptor bytes from the staged file.
@@ -618,7 +618,7 @@ impl Card {
             newer_parts: false,
             wrong_name: false,
             state_beyond: false,
-            imports: crate::fake_platform::address_map::AddressMap::new(),
+            imports: dkrt_test_support::address_map::AddressMap::new(),
         }
     }
 }
@@ -1638,8 +1638,8 @@ fn an_effect_loads_with_the_fx_service_file() {
 }
 
 /// No image point holds a table for the fx service (RC4-2): the patched image of every set has no `fxpages_info`, only the `rows_info` the service finds its parameter blocks in (the
-/// blocks themselves: `tests/rows.rs` of patchkit against the device files, `tests/table.rs` of the service), and the service file starts over it from its own device facts and loads an
-/// effect (the facts of each device: `tests/table.rs` of the service).
+/// blocks themselves: `tests/rows.rs` of patchkit against the device files, `tests/bound_table.rs` of the service), and the service file starts over it from its own device facts and loads an
+/// effect (the facts of each device: `tests/bound_table.rs` of the service).
 #[test]
 fn the_fx_service_file_loads_over_an_image_with_no_effect_pages_point() {
     let _g = clean();
@@ -3465,7 +3465,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
     }
     let _g = clean();
     // the entries a service declares are host functions here: the map gives them device addresses
-    let map = crate::fake_platform::address_map::AddressMap::new();
+    let map = dkrt_test_support::address_map::AddressMap::new();
     let _space = map.install();
     let services: Vec<(Fixture, dk_service_declarations::DeclareFn)> =
         dk_service_declarations::declarations()
@@ -4036,9 +4036,46 @@ fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
     }
 }
 
-/// The growth rule of `dk_focus` (the rule is in focus.h): the state is sized by `DK_FOCUS_WORDS`, so a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus_*` import together (every verb
-/// reads the struct, and `dk_focus_init_sized` is refused by a runtime whose state is larger than the module's struct). A module built against an older, smaller struct is then refused at load by the
-/// newer runtime's floor, and the init check is only the net under that. The imports share one floor, and a module that drives a focus carries it.
+/// The growth rule of the browser list's structs (`dk_browser_view` and `dk_browser_list_style`; the rule is on the structs in the SDK header): a view or a style that grows raises the `since` of every
+/// import that reads it, so a newer module on an older runtime is refused at load. The three draws read both structs and all were added together: they share the floor, and a module that calls one
+/// carries it. The item array's stride is the view's `item_size`, so an item that grows is the view's growth.
+#[test]
+fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
+    let (since, _, _) = sdk_versions();
+    let readers = [
+        "dk_browser_list_draw",
+        "dk_browser_list_advance",
+        "dk_focus_list_draw",
+    ];
+    let floor = readers.iter().map(|n| since[*n]).max().unwrap();
+    for n in readers {
+        assert_eq!(
+            since[n], floor,
+            "{n} reads dk_browser_view and dk_browser_list_style: its since is their floor"
+        );
+    }
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let file = packed(*dev, FOCUS_USER.leaf, "dkm", FOCUS_USER.nx);
+        let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+        assert!(
+            import_names(&file)
+                .iter()
+                .any(|n| n == "dk_focus_list_draw"),
+            "{}: the fixture draws no list",
+            dev.name
+        );
+        assert!(
+            word >= floor,
+            "{}: a module that draws a browser list is below the structs' floor",
+            dev.name
+        );
+    }
+}
+
+/// The growth rule of `dk_focus` (the rule is in focus.h): the state is sized by `DK_FOCUS_WORDS`, so a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus_*` import that exists then (every
+/// verb reads the struct, and `dk_focus_init_sized` is refused by a runtime whose state is larger than the module's struct). A module built against an older, smaller struct is then refused at load by
+/// the newer runtime's floor, and the init check is only the net under that. The floor of the struct is the `since` of `dk_focus_init_sized`, the verb that carries the size: no verb is older, a
+/// verb added later (a new kind of component) is newer, and a module that drives a focus carries the newest of those it names.
 #[test]
 fn a_focus_that_grows_raises_the_since_of_every_dk_focus_import() {
     let (since, _, _) = sdk_versions();
@@ -4050,18 +4087,24 @@ fn a_focus_that_grows_raises_the_since_of_every_dk_focus_import() {
         focus.len() >= 5,
         "the dk_focus imports are not all declared"
     );
-    let floor = focus.iter().map(|(_, s)| **s).max().unwrap();
+    let floor = since["dk_focus_init_sized"];
     for (n, s) in &focus {
-        assert_eq!(
-            **s, floor,
-            "{n}: every dk_focus import has the floor of the struct they share"
+        assert!(
+            **s >= floor,
+            "{n}: a dk_focus import is below the floor of the struct they share"
         );
     }
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let file = packed(*dev, FOCUS_USER.leaf, "dkm", FOCUS_USER.nx);
         let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+        let newest = import_names(&file)
+            .iter()
+            .filter(|n| n.starts_with("dk_focus_"))
+            .map(|n| since[n])
+            .max()
+            .unwrap();
         assert!(
-            word >= floor,
+            word >= newest.max(floor),
             "{}: a module that drives a focus is below the struct's floor",
             dev.name
         );

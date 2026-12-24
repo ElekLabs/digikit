@@ -589,9 +589,9 @@ dependencies = [
 
 [[package]]
 name = "cookie"
-version = "0.18.2"
+version = "0.18.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87"
+checksum = "6d1051564d50bd034562c2205b1757823903e6bdf5f9cc4b0bb1d3d757889010"
 dependencies = [
  "time",
  "version_check",
@@ -935,7 +935,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.6",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1231,9 +1231,9 @@ name = "dk-service-rules"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
- "dkrt-fixture-local-count",
  "dkrt-svc-fx",
  "dkrt-svc-lfo",
+ "dkrt-svc-local-count",
  "dkrt-svc-machines",
 ]
 
@@ -1316,6 +1316,8 @@ name = "dkprof"
 version = "0.1.0"
 dependencies = [
  "dkaddrmap",
+ "dkchain",
+ "dkports",
  "dkrt-fit",
  "dksharc",
  "serde",
@@ -1336,15 +1338,6 @@ version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-sdk",
-]
-
-[[package]]
-name = "dkrt-fixture-local-count"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-sdk",
- "dkrt-test-support",
 ]
 
 [[package]]
@@ -1399,16 +1392,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-service-suite"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-fit",
+ "dkrt-sdk",
+ "dkrt-tables",
+ "dkrt-test-support",
+ "patchkit-contract",
+ "patchkit-firmware",
+ "patchkit-module",
+]
+
+[[package]]
 name = "dkrt-svc-bitmap"
 version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-test-support",
+]
 
 [[package]]
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
+ "dkchain",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-bitmap",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
@@ -1422,8 +1437,20 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-bitmap",
  "dkrt-svc-rows",
+ "dkrt-svc-rt",
+ "dkrt-test-support",
+]
+
+[[package]]
+name = "dkrt-svc-local-count"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -1449,6 +1476,7 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -1469,6 +1497,7 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-test-support",
 ]
 
 [[package]]
@@ -1569,6 +1598,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkcontrols",
+ "dkrt-focus",
  "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-svc-bitmap",
@@ -1584,6 +1614,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkheader",
+ "dkrt-abi",
  "dkrt-input-keys",
  "dkrt-menu-list",
  "dkrt-sdk",
@@ -3870,8 +3901,12 @@ dependencies = [
  "patchkit-contract",
  "patchkit-firmware",
  "patchkit-module",
+ "prettyplease",
+ "proc-macro2",
+ "quote",
  "serde",
  "serde_json",
+ "syn 3.0.6",
  "toml 0.9.12+spec-1.1.0",
 ]
 
@@ -3939,6 +3974,7 @@ dependencies = [
  "rustc-demangle",
  "serde_json",
  "sha2",
+ "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
 
@@ -4148,6 +4184,16 @@ name = "precomputed-hash"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
+
+[[package]]
+name = "prettyplease"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
+dependencies = [
+ "proc-macro2",
+ "syn 3.0.6",
+]
 
 [[package]]
 name = "proc-macro-crate"

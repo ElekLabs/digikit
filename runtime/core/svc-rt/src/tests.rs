@@ -90,7 +90,7 @@ mod ticked {
         tick = tick
     );
     pub unsafe fn init(ctx: *mut u8) -> i32 {
-        dk_svc_init(ctx)
+        dkrt_test_support::address_map::AddressMap::new().with_addresses(|| dk_svc_init(ctx))
     }
 }
 mod unticked {
@@ -135,6 +135,7 @@ fn the_module_record_is_four_words_and_a_missing_entry_is_zero() {
         tick: None,
         menu: None,
     };
+    // ast-grep-ignore: no-raw-device-address -- the bytes of a struct of options, read as words: no address
     let words: [usize; 4] = unsafe { core::mem::transmute(none) };
     assert_eq!(words, [0; 4]);
 }
@@ -197,7 +198,7 @@ mod provided {
         exports = []
     );
     pub unsafe fn init(ctx: *mut u8) -> i32 {
-        dk_svc_init(ctx)
+        dkrt_test_support::address_map::AddressMap::new().with_addresses(|| dk_svc_init(ctx))
     }
     pub unsafe fn fini(ctx: *mut u8) {
         (dk_module.fini.unwrap())(ctx)
@@ -246,6 +247,8 @@ mod patched {
         ]
     );
     pub fn declare() -> i32 {
+        let map = dkrt_test_support::address_map::AddressMap::new();
+        let _space = map.install();
         let _ = dk_svc_start();
         let r = unsafe { dk_svc_declare(core::ptr::null_mut()) };
         dk_svc_stop();
@@ -383,7 +386,9 @@ mod exportless {
         fills = [("x_slot", fill, card = "slots")]
     );
     pub fn init(ctx: *mut u8) -> i32 {
-        unsafe { dk_svc_init(ctx) }
+        unsafe {
+            dkrt_test_support::address_map::AddressMap::new().with_addresses(|| dk_svc_init(ctx))
+        }
     }
 }
 
@@ -447,7 +452,11 @@ mod pretick {
         exports = []
     );
     pub unsafe fn start() {
-        assert_eq!(dk_svc_init(0x1234 as *mut u8), 0);
+        assert_eq!(
+            dkrt_test_support::address_map::AddressMap::new()
+                .with_addresses(|| dk_svc_init(0x1234 as *mut u8)),
+            0
+        );
     }
     pub fn stop() {
         dk_svc_stop();
@@ -530,7 +539,11 @@ mod described {
         exports = []
     );
     pub unsafe fn start() {
-        assert_eq!(dk_svc_init(0x1234 as *mut u8), 0);
+        assert_eq!(
+            dkrt_test_support::address_map::AddressMap::new()
+                .with_addresses(|| dk_svc_init(0x1234 as *mut u8)),
+            0
+        );
     }
     pub fn row() -> &'static dkrt_abi::provider::ProviderRow {
         &DK_SVC_ROW
@@ -612,7 +625,11 @@ mod stateful {
         exports = []
     );
     pub unsafe fn start() {
-        assert_eq!(dk_svc_init(0x1234 as *mut u8), 0);
+        assert_eq!(
+            dkrt_test_support::address_map::AddressMap::new()
+                .with_addresses(|| dk_svc_init(0x1234 as *mut u8)),
+            0
+        );
     }
     pub fn row() -> &'static dkrt_abi::provider::ProviderRow {
         &DK_SVC_ROW
@@ -644,4 +661,55 @@ fn the_state_part_exports_and_imports_through_the_owner() {
     unsafe { handle.state_import(core, Some((3, &[5]))) };
     unsafe { handle.state_export(core, &mut out) };
     assert_eq!(out, [0]);
+}
+
+/// A file whose hooks come from a generated function (`hooks = [..words]`): every word is declared; `patchkit` resolves the filters at pack time.
+mod generated {
+    use dkrt_abi::provider::{Provider, Status};
+
+    pub struct S;
+    impl Provider<crate::ImportCore> for S {
+        fn start_in(
+            _: &crate::ImportCore,
+            slot: &mut core::mem::MaybeUninit<S>,
+        ) -> Result<(), Status> {
+            slot.write(S);
+            Ok(())
+        }
+    }
+    pub extern "C" fn first() {}
+    pub extern "C" fn second() {}
+    pub fn words() -> [(u32, *const u8); 2] {
+        [
+            (
+                crate::name_hash("cf.t.hook.first"),
+                first as *const () as *const u8,
+            ),
+            (
+                crate::name_hash("cf.t.hook.second"),
+                second as *const () as *const u8,
+            ),
+        ]
+    }
+    crate::service!(
+        S,
+        "generated",
+        &[],
+        parts = [],
+        hooks = [..words],
+        fills = []
+    );
+    pub unsafe fn declare() -> i32 {
+        dkrt_test_support::address_map::AddressMap::new()
+            .with_addresses(|| dk_svc_declare(core::ptr::null_mut()))
+    }
+}
+
+#[test]
+fn a_generated_word_list_is_declared_like_a_literal_one() {
+    use core::sync::atomic::Ordering::SeqCst;
+    let _serial = serial();
+    let before = stubs::COUNTS[0].load(SeqCst);
+    assert_eq!(unsafe { generated::declare() }, 0);
+    assert_eq!(stubs::COUNTS[0].load(SeqCst) - before, 2);
 }

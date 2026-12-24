@@ -17,7 +17,7 @@ import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflig
 import { deviceParallel, emulatorBudget, startAtOnce, workCores } from './resources.mjs';
 import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
-import { gateContext, selectableChanges } from './gate-context.mjs';
+import { gateContext, stopOnGateError } from './gate-context.mjs';
 import {
   closureInputs,
   fileFeeds,
@@ -39,7 +39,8 @@ import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-d
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
-import { provenLines, splitReprove } from './reprove.mjs';
+import { builderMoved, isBuilderFile, provenLines, splitReprove } from './reprove.mjs';
+import { objectsIndex } from './objects-index.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -535,15 +536,18 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const importInputs = testImportInputs(root);
   const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
   const reasons = reasonsOf(explainOf(base));
-  // A sidecar whose new source hash names the same object bytes in the store selects nothing (gate-context.mjs `provenanceOnly`).
-  const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
+  const selectable = changedAll;
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
-  const dropped = provenanceOnly.map((file) => ({ file, why: 'same object bytes' }));
-  for (const file of provenanceOnly) console.log(`${file}: same object bytes, selects none`);
+  const dropped = [];
+  // The core objects are not tracked: the ones whose built bytes differ from the objects index at the base join the changed files, so a source
+  // that feeds only objects selects tests when (and only when) an object it feeds changed (gate-context.mjs `changedObjects`).
+  // Lazy: only a source that feeds objects asks, and the answer costs a read of every built object.
+  let objectsDiffer;
+  const differs = { has: (file) => (objectsDiffer ??= new Set([...selectable, ...ctx.changedObjects()])).has(file) };
   // A source file that feeds only committed objects, none of which differs from the base, selects none (explain.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
   const candidates = objectGateCandidates(selectable, isDocumentationFile);
-  const gated = objectGated(candidates, fileFeeds(reasons, projects), new Set(selectable));
+  const gated = objectGated(candidates, fileFeeds(reasons, projects), differs);
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
   for (const { file, objects } of gated.unchanged)
@@ -643,9 +647,9 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   });
   // The tasks Nx reaches by a live reason: the cut of explain.mjs (what the base already proves unchanged ends the walk).
   const reached = reachedTasks(reasons, projects, {
-    differs: new Set(selectable),
+    differs,
     // addsOnly is sound here: the files that use an added crate or dependency stay changed and keep their builds reached.
-    ignored: new Set([...provenanceOnly, ...unchangedFeeds, ...addsOnly, ...hostProven]),
+    ignored: new Set([...unchangedFeeds, ...addsOnly, ...hostProven]),
     configChange: (file) => {
       const { before, after } = projectJsonOf(file);
       return projectJsonChange(before, after);
@@ -749,7 +753,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let selection;
   let primary;
   if (base) {
-    ({ selection, primary } = baseSelection(root, projects, { base, names, gate, allDevices }));
+    ({ selection, primary } = stopOnGateError(() => baseSelection(root, projects, { base, names, gate, allDevices })));
   } else
     selection = {
       ...namedSelection(names, projects),
@@ -958,14 +962,46 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         return answers.has(h) || remoteDown ? false : undefined;
       });
       if (reproveFrom) {
-        const since = baseSelection(root, projects, { base: reproveFrom, gate: true });
+        const since = stopOnGateError(() => baseSelection(root, projects, { base: reproveFrom, gate: true }));
         const sincePicked = selectedPairs(projects, since.selection, { base: reproveFrom, gate: true });
+        const sinceFiles = changedFiles(root, reproveFrom, { untracked: false }).files;
+        let maps = { before: {}, after: {} };
+        if (sinceFiles.some(isBuilderFile))
+          try {
+            const blobs = (rev) =>
+              Object.fromEntries(Object.entries(objectsIndex(root, rev).objects).map(([p, e]) => [p, e.object_blob]));
+            maps = {
+              // the branch's own builder change since the gate: its commits outside main, which no index holds
+              ownBuilder: defaultGit(
+                root,
+                'log',
+                '--format=',
+                '--name-only',
+                `${reproveFrom}..HEAD`,
+                '^origin/main',
+              ).some(isBuilderFile),
+              // main against main: the gated head is a branch commit with no index of its own
+              before: blobs(defaultGit(root, 'merge-base', reproveFrom, 'origin/main')[0]),
+              after: blobs(),
+            };
+          } catch (e) {
+            maps = { unreadable: String(e.message).split('\n')[0] };
+          }
+        const builder = builderMoved({
+          files: sinceFiles,
+          ...maps,
+        });
+        if (builder) console.log(`test:subset: re-proof waives nothing: ${builder}`);
         const split = splitReprove({
           tasks: ids,
           moved: new Set(ids.filter((id) => status[id] === 'rerun')),
           unknown: new Set(ids.filter((id) => status[id] === 'unknown')),
           selectedSince: new Set(
-            withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map((p) => `${p.project}:${p.target}`),
+            builder
+              ? ids
+              : withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map(
+                  (p) => `${p.project}:${p.target}`,
+                ),
           ),
           unkeyed: new Set(ids.filter((id) => !hashes[id])),
         });

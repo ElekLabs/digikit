@@ -8,6 +8,7 @@
 #include <dk/ui/ui.h>
 #include "../stories.h"
 #include "menu_screen.h"
+#include "../../../runtime/apps/digikit-menu/src/info_screen.c" /* the INFO page: the view and these stories draw it with this one function */
 #include "../../../runtime/apps/digikit-menu/src/browser_screen.c" /* the screen of the MODULES browser: the view and these stories draw it with this one function */
 
 enum { PROPOSED_ALL = 9, PROPOSED_LONG = 3 };
@@ -94,7 +95,7 @@ static void proposed_items(const proposed_module *m, uint32_t count, dk_browser_
 }
 
 /* One scene of the MODULES browser: the fixture state the screen draws. `steps` is how far the cursor name has scrolled; `bar` the text at the foot (NULL for none); `left` and `right` the panels (a NULL
-   left is the closed left panel, the view's default; a NULL right is no right panel, as the view has none). */
+   left is the closed left panel, the view's default; a NULL right is the closed right panel, as the view has it). */
 typedef struct proposed_scene {
     const proposed_module *m;
     uint32_t count, cursor;
@@ -107,16 +108,20 @@ typedef struct proposed_scene {
 static void proposed_draw(const dk_canvas *c, const proposed_scene *scene)
 {
     const dk_side_panel_view closed = {DK_PANEL_SIDE_LEFT, 0, 0, 0, 0, 0, 0};
+    const dk_side_panel_view closed_right = {DK_PANEL_SIDE_RIGHT, 0, 0, 0, 0, 0, 0};
     dk_browser_item item[PROPOSED_ALL];
     dk_scroll_text scroll = dk_scroll_text_make();
     dk_scroll_text bar_scroll = dk_scroll_text_make();
-    browser_screen screen = {{item, scene->count, scene->cursor, "NO MODULES OF THIS TYPE", 0},
+    dk_browser_view list = dk_browser_view_make(item, scene->count);
+    browser_screen screen = {list,
                              &scroll,
                              scene->bar,
                              scene->bar_style,
                              &bar_scroll,
                              scene->left ? scene->left : &closed,
-                             scene->right};
+                             scene->right ? scene->right : &closed_right};
+    screen.list.cursor = scene->cursor;
+    screen.list.empty = "NO MODULES OF THIS TYPE";
     proposed_items(scene->m, scene->count, item);
     dk_scroll_text_wind(&scroll, scene->steps * DK_SCROLL_TEXT_STEP_MS);
     browser_screen_draw(c, &screen);
@@ -214,21 +219,29 @@ static void menu_proposed_search(const dk_canvas *c)
     const proposed_scene scene = {found, 3, 0, 0, "ER", &stock, 0, 0};
     proposed_draw(c, &scene);
 }
-/* the RIGHT panel: the actions of the highlighted module (UNLOAD for a loaded one); the same rows as today */
+/* the RIGHT panel: the actions of the highlighted module, UNLOAD for a loaded one (LOAD otherwise) and INFO; SETTINGS... comes when a stock page can open over the view */
 static void menu_proposed_actions(const dk_canvas *c)
 {
-    static const char *const items[] = {"UNLOAD", "SETTINGS...", "INFO"};
-    const dk_side_panel_view panel = {DK_PANEL_SIDE_RIGHT, 1, items, 3, 0, 0, 2};
+    static const char *const items[] = {"UNLOAD", "INFO"};
+    const dk_side_panel_view panel = {DK_PANEL_SIDE_RIGHT, 1, items, 2, 0, 0, 1};
     const proposed_scene scene = {proposed_all, PROPOSED_ALL, 5, 0, 0, 0, 0, &panel};
     proposed_draw(c, &scene);
 }
-/* INFO of a module as a page of label and value rows: the facts the header and the scan give, one per row */
+/* INFO of a module as a page of label and value rows: the rows the model decides (runtime/core/menu-list info.rs), drawn by the view's own function; more rows than fit show the scroll bar */
+static const char *const info_labels[] = {"KIND", "VERSION", "AUTHOR", "SIZE",  "DSP",
+                                          "CPU",  "NEEDS",   "FITS",   "STATUS"};
+static const char *const info_values[] = {
+    "FX", "1.2.0", "DK", "212K", "12%", "1%", "DK-OSC", "NO: DSP 400K > 254K FREE", "LOADED"};
 static void menu_proposed_info(const dk_canvas *c)
 {
-    static const char *const labels[7] = {"KIND",  "VERSION", "AUTHOR", "SIZE",
-                                          "NEEDS", "FITS",    "STATUS"};
-    static const char *const values[7] = {"FX", "1.2.0", "DK", "212K", "DK-OSC", "YES", "LOADED"};
-    menu_info_draw(c, "REVERB", labels, values, 7);
+    const info_screen page = {"REVERB", info_labels, info_values, 9, 0};
+    info_screen_draw(c, &page);
+}
+/* the same page scrolled to its last rows */
+static void menu_proposed_info_scrolled(const dk_canvas *c)
+{
+    const info_screen page = {"REVERB", info_labels, info_values, 9, 2};
+    info_screen_draw(c, &page);
 }
 /* HEALTH as value rows: a bar where the figure is a share, a number where it is a size */
 static void menu_proposed_health(const dk_canvas *c)
@@ -271,7 +284,7 @@ static void menu_proposed_about(const dk_canvas *c)
         if (mark.canvas.glyph)
             mark.canvas.glyph(&mark.canvas, logo, 0, 0, 0);
     }
-    menu_info_rows_draw(&part[1].canvas, labels, values, 5);
+    info_rows_draw(&part[1].canvas, labels, values, 0, 5);
 }
 
 static const dk_story menu_proposed_stories[] = {
@@ -312,7 +325,7 @@ static const dk_story menu_proposed_stories[] = {
      "proposed: SEARCH with the stock search bar at the foot of the list (later; question 2)",
      DK_STORY_SCREEN},
     {"menu-proposed-actions", menu_proposed_actions, 0,
-     "proposed: the RIGHT panel keeps UNLOAD or LOAD, SETTINGS... and INFO for the cursor module (question 5)",
+     "proposed: the RIGHT panel offers UNLOAD or LOAD and INFO for the cursor module; SETTINGS... follows (question 5)",
      DK_STORY_SCREEN},
     {"menu-proposed-root", menu_proposed_root, 0,
      "proposed: the DIGIKIT root with the logo centred in the left pane under the title (a digikit choice; the stock slot is at the foot)",
@@ -321,7 +334,10 @@ static const dk_story menu_proposed_stories[] = {
      "proposed: ABOUT with the digikit logo on the left (Em 2026-12-17) and label and value rows on the right: versions, boot, modules, free space",
      DK_STORY_SCREEN},
     {"menu-proposed-info", menu_proposed_info, 0,
-     "proposed: INFO of a module as label and value rows: kind, version, author, size, needs, fit, status (question 7)",
+     "proposed: INFO of a module as label and value rows (kind, version, author, size, DSP, CPU, needs, fit with the reason it does not fit, status); the rows are more than fit, so the scroll bar shows (question 7)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-info-scrolled", menu_proposed_info_scrolled, 0,
+     "proposed: the INFO page scrolled by two rows: the model's cursor moves the window, the scroll bar follows (question 7)",
      DK_STORY_SCREEN},
     {"menu-proposed-health", menu_proposed_health, 0,
      "proposed: HEALTH as value rows with bars for the shares (question 1)", DK_STORY_SCREEN},

@@ -10,6 +10,8 @@ import { canonical, portEntryUsers } from './port-entries.mjs';
 import { indexAt, usesSource } from './port-uses-scan.mjs';
 import { isWide, unionIndex } from './port-uses.mjs';
 import { changedSets } from './device-tables.mjs';
+import { objectsIndex } from './objects-index.mjs';
+import { trackedObjects } from './tracked-objects.mjs';
 
 const readIfThere = (path) => {
   try {
@@ -22,7 +24,7 @@ const readIfThere = (path) => {
 const git = (root, args) =>
   spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
 
-/** The blob id of the object a sidecar names in the objects store (docs/LAYOUT.md "The objects store"), or undefined when the store does not hold it
+/** The blob id of the object the store holds under `hash` (docs/LAYOUT.md "The objects store"), or undefined when it does not
  * (an unpublished object counts as different from any other). The branch is fetched once per process when the remote-tracking ref is missing. */
 let fetched = false;
 const storeBlob = (root, hash, name) => {
@@ -45,15 +47,115 @@ const builtBlob = (root, hash, name) => {
   return done.status === 0 ? done.stdout.trim() : undefined;
 };
 
-/** The id of the object a sidecar names: the published one, else the recorded one; undefined when neither is known. */
-const objectId = (root, sidecarText, file, io) => {
-  const hash = JSON.parse(sidecarText).source_sha256;
-  const name = basename(file).replace(/\.dko\.prov\.json$/, '.dko.json');
-  return (io.publishedObject ?? storeBlob)(root, hash, name) ?? (io.builtObject ?? builtBlob)(root, hash, name);
+/** The id of the object built from the sources `hash`: the published one, else the recorded one; undefined when neither is known. */
+const objectId = (root, hash, name, io) =>
+  (io.publishedObject ?? storeBlob)(root, hash, name) ?? (io.builtObject ?? builtBlob)(root, hash, name);
+
+/**
+ * The core objects that changed against the base, decided by hash first. `heads`: path to the hash of the sources now (null: cannot be
+ * computed here); `base`: path to `{ source_sha256, object_blob }` of the objects index at the merge base; `idOf(hash, name)`: the id of the
+ * object built from `hash` (published, else recorded), undefined when unknown. Equal hashes are unchanged; different hashes are unchanged only
+ * when both objects are known and have the same bytes; anything missing counts as changed (fail safe: a missing answer selects).
+ */
+export const changedObjectPaths = ({ paths, heads, base, idOf }) =>
+  paths.filter((path) => {
+    const head = heads[path];
+    const was = base[path];
+    if (typeof head !== 'string' || !was) return true;
+    if (head === was.source_sha256) return false;
+    const mine = idOf(head, basename(path));
+    return mine === undefined || mine !== was.object_blob;
+  });
+
+/** The hash of the sources of each core object now, from `patchkit build --keys` (the build side computes it, no compile): path to hash, null
+ * where it cannot be computed here. Throws when patchkit is not built. */
+const headHashes = (root) => {
+  const bin = join(root, 'dist/patchkit/patchkit');
+  if (!existsSync(bin))
+    throw new Error(`${bin} is not built (nx run patchkit:cli): the source hashes cannot be computed`);
+  const heads = {};
+  for (const tree of ['runtime', 'services']) {
+    const r = spawnSync(bin, ['--root', root, 'build', '--keys', '--tree', tree], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    });
+    if (r.status !== 0) throw new Error(`patchkit build --keys --tree ${tree}: ${r.stderr.trim().split('\n')[0]}`);
+    Object.assign(heads, JSON.parse(r.stdout));
+  }
+  return heads;
+};
+
+/** The core objects (`.dko.json` and its sidecar: the outputs of `build-objects`) that changed against the objects index at `base`, every one
+ * when the index or the source hashes cannot be had (said once): a selection never rests on a missing answer. */
+export const changedObjectsAgainst = (root, base, io = {}) => {
+  // the core objects the index names; the fixtures' objects keep tracked sidecars, so their changes are file changes
+  const paths = [...trackedObjects(root).keys()].filter((p) => /^(runtime|services)\//.test(p));
+  let changed = paths;
+  try {
+    const index = objectsIndex(root, base);
+    changed = changedObjectPaths({
+      paths,
+      heads: headHashes(root),
+      base: index.objects,
+      idOf: (hash, name) => objectId(root, hash, name, io),
+    });
+  } catch (error) {
+    console.log(`gate: every object counts as changed: ${error.message.split('\n')[0]}`);
+  }
+  return changed.flatMap((path) => [path, path.replace(/\.dko\.json$/, '.dko.prov.json')]);
 };
 
 const entriesOf = (text) =>
   text === undefined ? [] : Object.values(parse(text)).flatMap((v) => (Array.isArray(v) ? v : []));
+
+/** The declarations of a `ports/fw` file as { table, entry }: the table is the kind (`hook`, `fn`, ...), which `entriesOf` drops. */
+const declsOf = (text) =>
+  text === undefined
+    ? []
+    : Object.entries(parse(text)).flatMap(([table, v]) =>
+        Array.isArray(v) ? v.map((entry) => ({ table, entry })) : [],
+      );
+
+// A `users` value that puts an entry into a service's port data (fwgen.rs `service_decls_with`: `core/services/*` and the test fixtures `test/*`).
+const isServiceUser = (u) => typeof u === 'string' && (u.startsWith('core/services/') || u.startsWith('test/'));
+
+/** The one owner of what in a `ports/fw` declaration can change a build, as `{ build, services }`. `build` is the entry without `doc` and `users`
+ * (a hook keeps `users`: they decide an image hook from a service hook, fwgen.rs `image_hooks`); `services` is the sorted `users` that name a service,
+ * whose port data the entry joins or leaves. Selection names who uses an entry from the use index (port-uses.mjs), never from `users`. */
+const buildPart = ({ table, entry }) => {
+  const { doc: _doc, users, ...rest } = entry;
+  const list = Array.isArray(users) ? users : [];
+  return {
+    build: canonical(table === 'hook' ? { ...rest, users: list.toSorted() } : rest),
+    services: list.filter(isServiceUser).toSorted(),
+  };
+};
+
+/** The gate cannot decide a selection and says why: caught once by `stopOnGateError`, which prints the message and exits non-zero. */
+export class GateStop extends Error {
+  constructor(ref, cause) {
+    const first = cause.message.split('\n')[0];
+    super(
+      `gate: a ports/fw entry changed but its users cannot be read: the port use index at ${ref} failed: ${first}` +
+        (cause.remedy ? `\n  remedy: ${cause.remedy}` : ''),
+    );
+    this.name = 'GateStop';
+    this.ref = ref;
+    this.remedy = cause.remedy;
+  }
+}
+
+/** Runs `fn`; a GateStop prints its message (no stack) and exits 2. The one place the callers of `gateContext` turn it into an exit. */
+export const stopOnGateError = (fn) => {
+  try {
+    return fn();
+  } catch (error) {
+    if (!(error instanceof GateStop)) throw error;
+    console.error(error.message);
+    process.exit(2);
+  }
+};
 
 const isGeneratedPort = (file, globs) =>
   file.startsWith('ports/') && globs.some(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)));
@@ -61,7 +163,7 @@ const isGeneratedPort = (file, globs) =>
 /** `io.head` is a commit to read the changed files from instead of the working tree (DIGI_GATE_HEAD). `io` replaces the checkout reads in a test: `read(file)` (the file now, undefined when gone), `show(file)` (the file at `base`, undefined when absent),
  * `usesSourceAt(ref)` (what port-uses-scan.mjs reads at a ref, undefined for the working tree), `projects` (the Nx projects, for ownerOf), `deviceGlobs()`.
  * `{ portUsers(file), portEntries(file), deviceOf(file) }` for the checkout at `root`. `portUsers` lists the projects that use the
- * entries of a `ports/fw/<point>.toml` file (the use index, port-uses.mjs, never its `users`; empty when the file is gone); with `base` only the
+ * entries of a `ports/fw/<point>.toml` file (the use index, port-uses.mjs, never its `users`; empty when the file is gone; throws GateStop when an entry changed and the index cannot be built); with `base` only the
  * entries that differ from the file at `base` count (a new, changed or removed declaration), the users of base and head united; `deviceOf` gives the short name of
  * the device a device file belongs to, or undefined. */
 export const gateContext = (root, base, io = {}) => {
@@ -75,39 +177,72 @@ export const gateContext = (root, base, io = {}) => {
   } = io;
   const globs = deviceGlobs();
   const uniq = (v, i, a) => a.indexOf(v) === i;
-  // The use index of the head and of the base united (port-uses.mjs), built when the first entry needs it: name -> { users, wide }. A source
-  // that does not parse leaves the index empty: every entry is then wide.
+  // The use index of the head and of the base united (port-uses.mjs), built when the first entry needs it: name -> { users, wide }. When a ref's
+  // index cannot be built, every lookup throws GateStop: a hand edit of an entry then has no users to select, so the gate stops instead of
+  // selecting too few tests. The generated-port route catches it and counts the file wide (`portEntries`).
   let uses;
+  let failure;
+  const build = () => {
+    const maps = [];
+    for (const ref of [headRef, ...(base ? [base] : [])]) {
+      try {
+        maps.push(indexAt(root, ref, projects, usesSourceAt(ref)));
+      } catch (error) {
+        throw new GateStop(ref ?? 'the working tree', error);
+      }
+    }
+    return unionIndex(...maps);
+  };
   const lookup = (name) => {
+    if (failure) throw failure;
     if (!uses) {
       try {
-        const at = [headRef, ...(base ? [base] : [])].map((ref) => indexAt(root, ref, projects, usesSourceAt(ref)));
-        uses = unionIndex(...at);
-      } catch {
-        uses = new Map();
+        uses = build();
+      } catch (error) {
+        failure = error;
+        throw error;
       }
     }
     const e = uses.get(name);
     return { users: e ? [...e.users] : [], wide: isWide(e) };
   };
-  // The entries of a declaration file that are new, changed or removed against `base`.
-  const changedEntries = (file) => {
+  // The entries of a declaration file that are new, changed or removed against `base`, and the services whose port data an entry joined or left:
+  // `{ entries, services }`. An edit of `doc` or of the non-service `users` changes neither.
+  const changes = (file) => {
     const text = read(file);
-    if (text === undefined) return [];
-    let entries = entriesOf(text);
-    if (base) {
-      const before = entriesOf(show(file));
-      const was = new Set(before.map(canonical));
-      const is = new Set(entries.map(canonical));
-      entries = [...entries.filter((e) => !was.has(canonical(e))), ...before.filter((e) => !is.has(canonical(e)))];
+    if (text === undefined) return { entries: [], services: [] };
+    const now = declsOf(text).map((d) => ({ ...d, ...buildPart(d) }));
+    if (!base) return { entries: now.map((d) => d.entry), services: [] };
+    const was = declsOf(show(file)).map((d) => ({ ...d, ...buildPart(d) }));
+    const keyOf = (d) => `${d.table}\0${d.build}`;
+    const wasKeys = new Set(was.map(keyOf));
+    const nowKeys = new Set(now.map(keyOf));
+    const entries = [...now.filter((d) => !wasKeys.has(keyOf(d))), ...was.filter((d) => !nowKeys.has(keyOf(d)))].map(
+      (d) => d.entry,
+    );
+    // Same build part, other service users: the service's port data changes, so that service (not every user of the entry) is selected.
+    // A fixture user (`test/*`) is no project: that entry counts as changed.
+    const services = [];
+    for (const d of now) {
+      const before = was.find((w) => keyOf(w) === keyOf(d));
+      if (!before || before.services.join() === d.services.join()) continue;
+      const moved = [
+        ...d.services.filter((u) => !before.services.includes(u)),
+        ...before.services.filter((u) => !d.services.includes(u)),
+      ];
+      if (moved.some((u) => u.startsWith('test/'))) entries.push(d.entry);
+      else services.push({ entry: d.entry, users: moved });
     }
-    return entries;
+    return { entries, services };
   };
   return {
-    portUsers: (file) =>
-      changedEntries(file)
-        .flatMap((e) => (typeof e?.name === 'string' ? lookup(e.name).users : []))
-        .filter(uniq),
+    portUsers: (file) => {
+      const { entries, services } = changes(file);
+      return [
+        ...entries.flatMap((e) => (typeof e?.name === 'string' ? lookup(e.name).users : [])),
+        ...services.flatMap((s) => s.users),
+      ].filter(uniq);
+    },
     // A firmware declaration file that was deleted or does not parse, at the head or at the base: nobody can say what it changed.
     portWide: (file) => {
       try {
@@ -122,10 +257,12 @@ export const gateContext = (root, base, io = {}) => {
       }
     },
     // The devices the changed entries of a declaration file name (`devices = [...]`); an entry without the key serves every device.
-    portDevices: (file) =>
-      changedEntries(file)
+    portDevices: (file) => {
+      const { entries, services } = changes(file);
+      return [...entries, ...services.map((s) => s.entry)]
         .flatMap((e) => (Array.isArray(e?.devices) ? e.devices : []))
-        .filter(uniq),
+        .filter(uniq);
+    },
     // A generated port file (a file of `ports/<dev>-<version>/`): { users, wide } of the entries that differ from `base`
     // (port-entries.mjs); undefined for any other file.
     portEntries: (file) => {
@@ -138,20 +275,9 @@ export const gateContext = (root, base, io = {}) => {
         return { users: [], wide: true };
       }
     },
-    // A committed object is its sidecar (`*.dko.prov.json`: the source hash that keys the object in the store); the object file is not tracked.
-    // A sidecar whose old and new source hash name the same object bytes (published, else recorded by a local build under that hash) selects
-    // nothing; a different or unknown object selects. The loose object file in the tree is never read.
-    provenanceOnly: (file) => {
-      if (!file.endsWith('.dko.prov.json')) return false;
-      const [head, old] = [read(file), show(file)];
-      if (head === undefined || old === undefined) return false;
-      try {
-        const mine = objectId(root, head, file, io);
-        return mine !== undefined && mine === objectId(root, old, file, io);
-      } catch {
-        return false;
-      }
-    },
+    // The core objects (`.dko.json` and `.dko.prov.json` paths: the outputs of `build-objects`) that changed against the objects index at `base`,
+    // decided by the hash of the sources first, then the bytes; all of them when an answer is missing.
+    changedObjects: () => (io.changedObjects ?? changedObjectsAgainst)(root, base, io),
     deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
     // What an edit of a device's own file changes: `{ sets: [names] }` when only `[patch_sets]` lists differ (none for a comment-only edit),
     // `{ wide: true }` for any other table, a parse error or a new file (device-tables.mjs); undefined for a companion or any other file.
@@ -161,10 +287,4 @@ export const gateContext = (root, base, io = {}) => {
       return head === undefined ? { wide: true } : changedSets(base === undefined ? undefined : show(file), head);
     },
   };
-};
-
-/** The changed files that select tests, and the sidecars of unchanged object bytes that select none (`ctx.provenanceOnly`). */
-export const selectableChanges = (changed, ctx) => {
-  const provenanceOnly = changed.filter((file) => ctx.provenanceOnly(file));
-  return { files: changed.filter((file) => !provenanceOnly.includes(file)), provenanceOnly };
 };

@@ -95,6 +95,8 @@ export function checkCrate(name, kind) {
   const mine = (existsSync(depsDir) ? readdirSync(depsDir) : [])
     .filter((f) => f.endsWith('.d'))
     .map((f) => ({ file: f, ...parseDepFile(readFileSync(join(depsDir, f), 'utf8')) }))
+    // the first file of a clippy dep-info is its configuration (`clippy.toml`); the crate's own source follows
+    .map((u) => ({ ...u, files: u.files.filter((f, i) => !(i === 0 && /(^|\/)clippy\.toml$/.test(f))) }))
     .filter((u) => u.files[0] && under(rel(u.files[0]), crateRoot));
   if (!mine.length)
     return [`${name}: no ${kind} dep-info in ${relative(root, depsDir)}: nothing proves what the run read`];

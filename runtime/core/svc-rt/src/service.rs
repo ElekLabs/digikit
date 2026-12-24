@@ -58,6 +58,18 @@ macro_rules! service {
     ($svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),* $(,)?], hooks = [$($hook:tt)*], fills = [$($fill:tt)*], patches = [$($patch:tt)*], exports = $exports:expr, tick = $tick:path $(,)?) => {
         $crate::service!(@provider $svc, $name, $kinds, parts = [$($part),*], hooks = [$($hook)*], fills = [$($fill)*], patches = [$($patch)*], exports = $exports, tick = Some($tick as $crate::TickFn));
     };
+    // the hooks as a generated function: `hooks = [..gen_hooks::hook_words]` (`fn() -> [(u32, *const u8); N]`, written by `patchkit gen` from the `[[hook]]` entries of module.toml)
+    (@provider $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
+     hooks = [.. $words:path],
+     fills = [$(($slot:literal, $fill:path $(, $flk:ident $(= $flv:literal)?)?)),* $(,)?],
+     patches = [$(($pname:literal, $plen:literal, $pfn:path $(, $pk:ident $(= $pv:literal)?)?)),* $(,)?],
+     exports = $exports:expr, tick = $tick:expr) => {
+        $crate::service!(@provider_rows $svc, $name, $kinds, parts = [$($part),*],
+            hooks = ($words()),
+            fills = [$(($slot, $fill $(, $flk $(= $flv)?)?)),*],
+            patches = [$(($pname, $plen, $pfn $(, $pk $(= $pv)?)?)),*],
+            exports = $exports, tick = $tick);
+    };
     (@provider $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
      hooks = [$(($site:literal, $entry:path $(, $fk:ident $(= $fv:literal)?)?)),* $(,)?],
      fills = [$(($slot:literal, $fill:path $(, $flk:ident $(= $flv:literal)?)?)),* $(,)?],
@@ -67,6 +79,17 @@ macro_rules! service {
         $($crate::service!(@filter hook $($fk $(= $fv)?)?);)*
         $($crate::service!(@filter fill $($flk $(= $flv)?)?);)*
         $($crate::service!(@filter patch $($pk $(= $pv)?)?);)*
+        $crate::service!(@provider_rows $svc, $name, $kinds, parts = [$($part),*],
+            hooks = ($crate::service!(@hooks $(($site, $entry)),*)),
+            fills = [$(($slot, $fill)),*],
+            patches = [$(($pname, $plen, $pfn)),*],
+            exports = $exports, tick = $tick);
+    };
+    (@provider_rows $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
+     hooks = ($hooks:expr),
+     fills = [$(($slot:literal, $fill:path)),* $(,)?],
+     patches = [$(($pname:literal, $plen:literal, $pfn:path)),* $(,)?],
+     exports = $exports:expr, tick = $tick:expr) => {
         const DK_SVC_KINDS: &[(u32, u32)] = $kinds;
         const DK_SVC_PARTS_ADOPTED: &[&str] = &[$(stringify!($part)),*];
         const _: () = assert!(
@@ -122,7 +145,7 @@ macro_rules! service {
                 &DK_SVC_ROW,
                 DK_SVC_OWNER.instance() as *mut u8,
                 dk_svc_init as *const () as *const u8,
-                &$crate::service!(@hooks $(($site, $entry)),*),
+                &$hooks,
                 &$crate::service!(@hooks $(($slot, $fill)),*),
                 &$exports,
             );
@@ -146,7 +169,12 @@ macro_rules! service {
         /// What `init` does before the declarations: make the instance (`Provider::start_in`) and keep it in `DK_SVC_OWNER`. `E_LOADED` when there is one.
         pub fn dk_svc_start() -> Result<*mut u8, i32> {
             DK_SVC_OWNER
-                .start(|slot| <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::start_in(&$crate::ImportCore, slot))
+                .start(|slot| {
+                    // the instance is built in the file's static cell: its fields have device addresses before `start_in` converts any (the host's map places the cell; on the device
+                    // this is no code)
+                    let _ = $crate::dkrt_abi::dev_addr::DevAddr::of_static(slot.as_ptr());
+                    <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::start_in(&$crate::ImportCore, slot)
+                })
                 .map(|instance| instance as *mut u8)
         }
 

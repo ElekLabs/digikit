@@ -1,5 +1,5 @@
 /* <dk/ui/components/value_bar.h>: a horizontal bar for a value 0..`max`. It fills the box it is given: a one-pixel frame round the whole box, the inside filled from the left in
-   proportion (the inside is `width - 2 * inset` pixels: 0 shows none, `max` fills it). A value above `max` clamps; `max` of 0 draws the empty frame; a box with no inside draws
+   proportion (the inside is `width - 2 * inset` pixels: 0 shows none, `max` fills it). A value above `max` counts as `max`; `max` of 0 draws the empty frame; a box with no inside draws
    nothing. A box of DK_VALUE_BAR_HEIGHT rows (<dk/ui/metrics/value_bar.h>) gives the stock bar. */
 #ifndef DK_UI_COMPONENTS_VALUE_BAR_H
 #define DK_UI_COMPONENTS_VALUE_BAR_H
@@ -24,7 +24,7 @@ static inline dk_value_bar_style dk_value_bar_style_stock(void)
 /**
  * Draws the value bar in `c`, which is its box.
  * @param c the box; NULL or a canvas without the calls draws nothing
- * @param value the value; above `max` it clamps
+ * @param value the value; above `max` it counts as `max`
  * @param max the value of a full bar
  * @param style the measurements; NULL for the stock style
  */

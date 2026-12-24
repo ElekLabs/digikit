@@ -3,7 +3,7 @@ use crate::browse::{file_full, rig_with_files};
 use crate::*;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::{E_NOT_FOUND, OK};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 const LISTED: usize = 12;
 
@@ -20,9 +20,10 @@ fn rig_with_long_lists() -> Rig {
         .map(|(i, id)| (id.as_slice(), i as u32 + 1))
         .collect();
     let mut r = rig_with_files();
-    r.f.store
+    r.f()
+        .store
         .insert(path(7, b"SONG"), file_full(7, b"SONG", 0x77, 3, &list, &[]));
-    r.f.store.insert(
+    r.f().store.insert(
         path(20, b"TWENTY"),
         file_full(20, b"TWENTY", 0x2020, 4, &list, &[]),
     );
@@ -34,7 +35,7 @@ fn rig_with_long_lists() -> Rig {
 /// The ids of one call, with its status.
 fn page(r: &mut Rig, slot: u32, start: u32, max: usize) -> (i32, Vec<Vec<u8>>) {
     let mut out = vec![ProjectModule::EMPTY; max];
-    let status = r.p.modules(&r.f, slot, start, &mut out);
+    let status = r.p.modules(slot, start, &mut out);
     let n = status.max(0) as usize;
     (
         status,
@@ -49,7 +50,7 @@ fn page(r: &mut Rig, slot: u32, start: u32, max: usize) -> (i32, Vec<Vec<u8>>) {
 fn the_summary_holds_the_first_page_and_says_how_many_modules_there_are() {
     let mut r = rig_with_long_lists();
     let mut s = Box::new(ProjectSummary::new());
-    assert_eq!(r.p.get(&r.f, 7, &mut s), OK);
+    assert_eq!(r.p.summary(7, &mut s), OK);
     assert_eq!(
         (s.module_count as usize, s.module_total as usize),
         (8, LISTED)
@@ -73,7 +74,7 @@ fn the_open_project_gives_every_module_in_pages_and_nothing_past_the_end() {
     }
     assert_eq!(all, (0..LISTED).map(id_of).collect::<Vec<_>>());
     assert_eq!(page(&mut r, 7, 40, 5), (0, vec![]));
-    assert!(!r.p.busy(&r.job), "no read was queued");
+    assert!(!r.p.busy(), "no read was queued");
 }
 
 #[test]

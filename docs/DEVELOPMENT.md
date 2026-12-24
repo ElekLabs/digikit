@@ -44,7 +44,7 @@ into the shared git dir, so every worktree and lane runs them (by hand: `lefthoo
 
 - `commit-msg`: commitlint ([commits](COMMITS.md)).
 - `pre-commit`: the commands CI runs, over the staged files only (`tools/nx/staged-run.mjs` routes the list). Formatters fix and re-stage (`stage_fixed`): prettier, `ruff format`, `tools/nx/rust-fmt.mjs` (rustfmt with the edition and config of the file's crate), `tools/nx/c-format.mjs --write` (clang-format, honouring `.clang-format-ignore`); `mise run fmt` runs the same fixers over the whole tree, one task per language (`fmt:js`, `fmt:py`, `fmt:rust`, `fmt:c`). Linters only check: `ruff check`, `oxlint` and the ast-grep rules judged by `tools/lint/test-contract.mjs --files` (the baseline decision of the `test-contract` target). Files a merge takes unchanged from a parent (`merge-skip.mjs`) and generated Rust (`generated-file.mjs`) are skipped. Whole-tree checks are for CI: no type check, clippy or tests; `mise run test:changed` does those.
-- No `pre-push` hook: developers never publish objects. CI builds and publishes them when the sidecars merge to `main` ([objects store](LAYOUT.md#the-objects-store)).
+- No `pre-push` hook: developers never publish objects. CI builds and publishes the objects and the objects index of a commit when it merges to `main`; the sidecars are ignored build output, so a branch has none to commit or to conflict on ([objects store](LAYOUT.md#the-objects-store)). A branch that still tracks sidecars runs `tools/devtools/drop-sidecars.sh` after merging main.
 
 ## Review DSP reports in Workbench
 
@@ -427,7 +427,10 @@ Usage of the register liveness of stock code at a patch site (`tools/coldfire/li
 Usage of the size gate (`patchkit-tools size`: stored container per device, drop-one per module, runtime object by module, baseline compare): [PATCHING.md](PATCHING.md#size-gate).
 Usage of the port file (`patchkit port build|check`, `patchkit:ports`): [PATCHING.md](PATCHING.md#port-file).
 Services and the port file (no binding step; `patchkit port build|check|stock`): [PATCHING.md](PATCHING.md#services-and-the-port-file). Which services a module needs (`patchkit services`): [PATCHING.md](PATCHING.md#which-services-a-module-needs).
+The log check of `dk:dev` and `wb` commands (every warning and error of the runtime's log, since the last command, the exit code, `--expect-log`): [TESTING.md](TESTING.md#the-log-check-of-a-command).
 Usage of Transfer install, restart and delete with services (`mise run transfer`, `wb transfer install --restart`, `wb transfer delete`): [MODULES.md](MODULES.md#install-with-services-from-the-command-line).
+Flash and set up a device or the emulator in one command (`wb flash`: the patchkit flash, then the services and the default modules, one restart, and the new boot confirmed): [PATCHING.md](PATCHING.md#flash-and-set-up-from-the-command-line-wb-flash).
+
 
 Core library store (`verify_build cores`, `tools/devtools/store.py`, shared with the daemon store): [README](../packages/emulator/README.md#core-library-store).
 Owner hashes of the runtime object (`patchkit owners`, `objdiff --owners`, `runtime/core/owners.toml`): [PATCHING.md](PATCHING.md#owner-hashes-patchkit-owners).
@@ -504,13 +507,33 @@ The desktop app and the site compile an imported `.dkmod` with the module toolch
 
 The desktop app keeps the modules the user imports (`.dkmod` and `.dkm`) in one folder, below the app data folder or one chosen under Settings, "Imported modules" (`apps/desktop/src-tauri/src/imported.rs`). The build feature `repo-modules` (on by default: the developer edition) makes Transfer list the repository's modules besides the imported ones; a packaged app builds with `--no-default-features`. The page asks `app_edition` and never a device.
 
+## The module store on the card
+
+`mise run dk:store` (`wb store`, `tools/devtools/wb_store.mjs`) reads and changes the store of an emulator or a device. Every command needs a
+target: `--emu [--run-dir DIR]` (a running emulator) or `--port NAME` (a part of the MIDI port name).
+
+```sh
+mise run dk:store -- --emu info                         # INFO as `key: value`, then one `capacity` line per pool
+mise run dk:store -- --emu ls [PREFIX]                  # path, size, hash
+mise run dk:store -- --emu modules                      # free space, the loaded modules and services
+mise run dk:store -- --emu put out/patch/x.dkm [PATH]   # PATH: modules/x.dkm; prints `PATH: N bytes in S s (hash checked on the device)`
+mise run dk:store -- --emu mkdir data/x
+mise run dk:store -- --emu mv data/x data/y
+mise run dk:store -- --emu rm data/y
+mise run dk:store -- --emu clear                        # empties the store
+```
+
+The emulator must be running, not paused. On Linux (WSL2 included) upload large files with
+`uv run --with python-rtmidi python -m tools.device.dkupload --port NAME put FILE --chunk 8192`. `settings`, `read`, `remote` and `cmd` are
+still on that Python module.
+
 ## Module loop
 
 1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.
 2. Build it: `mise run module:build -- AUTHOR/NAME [--check]` (`patchkit build`: ColdFire C, assembly and Rust, and SHARC+ with Selache as a library, all in the `patchkit` binary; an object whose sources did not change is skipped). The objects of a content module are build output in the cache `out/cache/dko/<module id>/` (not committed; `core/*` objects stay in their module); `mise run module:pack` and `dk:run` build what is stale themselves, so a module goes from source to `.dkm` in one command. `patchkit dko show FILE` prints what an object holds. `module:check` fails on a stale object.
 3. Check it with the module owner's tests: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (machine modules run the conformance suite, then the module's own tests; it prints the packed size by section per device).
 4. Run it in the emulator: `mise run dk:run -- fx/NAME --emu`. An emulator must already run (`mise run workbench` or `mise run emu:serve`). It builds, packs, uploads, selects the module, restarts the guest and follows the log.
-5. Run it on the device: `mise run dk:run -- fx/NAME --port Digitakt`. The device needs the digikit runtime (version 0.1.0 or newer for the log levels): `mise run patch`, then `mise run patch:preflight` on the image before you flash it.
+5. Run it on the device: `mise run dk:run -- fx/NAME --port Digitakt`. The device needs the digikit runtime (version 0.1.0 or newer for the log levels): `mise run patch`, then `mise run patch:preflight` on the image before you flash it. On Linux (WSL2 included) add `--chunk 8192`: python-rtmidi's ALSA output rejects a SysEx message larger than alsa-lib's 16 KiB buffer, and the default chunk is 32 KiB.
 
 **A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
 (`Cargo.toml`, `src/lib.rs`, `records.rs`, `slots.rs`, `tests/records.rs`; add `src/dsp/` when the service has DSP parts) and the service file `dks/` (`module.toml` with
@@ -539,7 +562,7 @@ A boot screen is a script `x.mjs` that exports `ticks` and `draw(ctx, t)` and dr
 0. `mise run bootscreen` (no arguments): opens a gallery of `modules/tool/tools/bootscreen/examples/*.mjs` in a browser. Click a tile to zoom it in; Esc closes. Tiles update when any file in the folder changes; `--no-open` skips the browser.
 1. `mise run bootscreen -- dev x.mjs`: packs the script and opens a browser preview that reloads when the file changes.
 2. `mise run bootscreen -- sheet x.mjs`: writes a contact sheet PNG of up to 24 ticks to `out/bootscreens/` (a way to see the result without a browser).
-3. `mise run bootscreen -- put x.mjs [--port Digitakt]`: packs the script and uploads it to `data/tools/bootscreen/x.dkbs` on the device (`wb store put`, verified after the upload).
+3. `mise run bootscreen -- put x.mjs --port Digitakt`: packs the script and uploads it to `data/tools/bootscreen/x.dkbs` on the device (`wb store put`, verified after the upload).
 4. Install the Boot screen module in Transfer and restart the target to load it. Open **Modules → Boot screen** in the Workbench sidebar to choose or drop `.dkbs` files, preview them, then send or delete them on the selected target. The preview starts with Boot screen loaded on its simulated card.
 
 On runtime 0.11.4 with the matching Boot screen module, **Animation** lets you save an uploaded file or restore **Stock**. The choice applies on the next restart. With a project settings overlay active, choose the animation in the device menu.
@@ -554,7 +577,7 @@ A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a
 
 ## SDK documentation
 
-`mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `dist/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md). `mise run sdk:docs:view` shows the pages as the site's Docs section ("On the site" in that README).
+`mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `dist/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md). How to write a doc comment (Simplified Technical English): [Writing doc comments](../packages/sdkdocs/README.md#writing-doc-comments). The check fails on a missing doc in `dk/ui/` and in the two canvas headers. `mise run sdk:docs:view` shows the pages as the site's Docs section ("On the site" in that README).
 
 ### Fonts and stories
 
@@ -602,6 +625,8 @@ mise run dk:dev -- emulator --store 'test/dyn-demo*,synth:HUGE:8000000'  # a car
 mise run dk:dev -- emulator --store 'test/ui-demo*' --stop      # end the kept daemon
 cargo test --offline -p dkui-host                               # menu and UI logic on the host, about 1 s
 ```
+
+The MODULES list A/B (stock list against the browser view, [plan](plans/digikit-menu.md) section 5) is `node tools/devtools/menu-ab.mjs --device dt2 --report FILE`: two `dk:dev` calls on one card, a table of pixel differences and row geometry per shot and the view stack after each step.
 
 For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([module loop](#module-loop)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
 

@@ -28,7 +28,6 @@
 /* A module view is the stock View (the generated struct, size 0x4c: the rule cf.view.struct.View) and one word of ours behind it: its pool slot. */
 #define VIEW_SLOT_AT sizeof(View)
 #define VIEW_ENCODER_AT 4 /* the EncoderHandler sub-object: its vptr is at View + 4 */
-#define ENC_VT_WORDS 5    /* offset_to_top, typeinfo, slots 0 to 2 */
 #define VIEW_OBJ_SIZE (sizeof(View) + sizeof(uint32_t))
 
 /* Slot 4 of the view vtable: draw(this, Bitmap *). */

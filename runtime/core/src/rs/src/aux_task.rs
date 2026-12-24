@@ -13,6 +13,7 @@
 //!
 //! Rules: no `match` on integers, no `core::fmt`, no slice indexing.
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::proto::E_STATE;
 use dkrt_sdk::{E_BUSY, E_NOT_FOUND, OK};
 
@@ -31,7 +32,12 @@ pub struct AuxTask {
 }
 const _: () = assert!(core::mem::size_of::<AuxTask>() == 4208);
 #[no_mangle]
-pub static mut DKRT_AUX_TASK: AuxTask = AuxTask { stack: [0; STACK_BYTES], tcb: [0; TCB_BYTES], work: [0; 2], done: [0; 2] };
+pub static mut DKRT_AUX_TASK: AuxTask = AuxTask {
+    stack: [0; STACK_BYTES],
+    tcb: [0; TCB_BYTES],
+    work: [0; 2],
+    done: [0; 2],
+};
 
 type Func = extern "C" fn(*mut u8);
 
@@ -53,8 +59,14 @@ mod kernel {
     pub unsafe fn create() -> bool {
         PLATFORM.sem_init(addr_of_mut!(DKRT_AUX_TASK.work) as *mut u32, 0);
         PLATFORM.sem_init(addr_of_mut!(DKRT_AUX_TASK.done) as *mut u32, 0);
-        let tcb = addr_of_mut!(DKRT_AUX_TASK.tcb) as u32;
-        if !PLATFORM.task_create(tcb, entry as usize as u32, PRIORITY, addr_of_mut!(DKRT_AUX_TASK.stack) as u32, STACK_BYTES as u32) {
+        let tcb = DevAddr::of_static(addr_of_mut!(DKRT_AUX_TASK.tcb)).get();
+        if !PLATFORM.task_create(
+            tcb,
+            DevAddr::of_code(entry as *const ()).get(),
+            PRIORITY,
+            DevAddr::of_static(addr_of_mut!(DKRT_AUX_TASK.stack)).get(),
+            STACK_BYTES as u32,
+        ) {
             return false;
         }
         PLATFORM.task_start(tcb);
@@ -79,7 +91,11 @@ mod kernel {
 mod kernel {
     use super::*;
     pub unsafe fn create() -> bool {
-        let _ = (entry as extern "C" fn() -> !, addr_of_mut!(DKRT_AUX_TASK), PRIORITY);
+        let _ = (
+            entry as extern "C" fn() -> !,
+            addr_of_mut!(DKRT_AUX_TASK),
+            PRIORITY,
+        );
         true
     }
     pub unsafe fn pend_work() {}
@@ -164,7 +180,7 @@ pub unsafe fn wait() -> i32 {
 /// Adapter entry: `run` with the address of `void f(u8 *ctx)`.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_aux_run(f: usize, ctx: *mut u8) -> i32 {
-    match core::mem::transmute::<usize, Option<Func>>(f) {
+    match dkrt_abi::dev_fn_or_none!(f) {
         Some(f) => run(f, ctx),
         None => dkrt_sdk::E_CONTRACT,
     }
@@ -182,7 +198,7 @@ pub unsafe fn module_run(f: usize, ctx: *mut u8) -> i32 {
     if crate::io::step_owner().is_none() {
         return dkrt_sdk::E_CONTEXT;
     }
-    let f = match core::mem::transmute::<usize, Option<Func>>(f) {
+    let f = match dkrt_abi::dev_fn_or_none!(f) {
         Some(f) => f,
         None => return dkrt_sdk::E_CONTRACT,
     };

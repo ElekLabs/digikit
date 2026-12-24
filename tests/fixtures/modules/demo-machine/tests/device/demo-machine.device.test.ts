@@ -4,7 +4,11 @@ import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import { expect } from 'vitest';
 import fs from 'node:fs';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
-import { viewChanged, viewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
+import { sendCc } from '@digi/regression/runtime/midi.ts';
+import { knobIndex, soundWord, viewChanged, viewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { installModules } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
@@ -183,6 +187,35 @@ runtimeTests(
       problems.push(...(await shows(frame.golden, frame.page)));
     }
     expect(problems, 'the frames of the key script that differ from the host goldens').toEqual([]);
+
+    // A knob of the machine is a stock LFO destination: the stock list keeps a row whose word +0x24 covers the LFO's mask. The row a default-glyph knob (here "Cutoff", word 0) takes
+    // from the Digitakt II's encoder template holds 0 there (finding 237), so the machines service gives every machine knob the device's destination word. The Digitone II's encoder
+    // template already carries the word, so there this case only shows that the knob stays one; the on/off template that holds 0 there has no row in this machine ("Active" is a local
+    // control with no word) and is covered by the machines service's record tests. Only the firmware's list and tick show the effect: LFO 1 of track 1 is set to the knob's index by
+    // MIDI CC, and the word the voice reads (the DSP transmit frame) then swings.
+    const profile = deviceProfile(device);
+    const positions = profile.adapter?.machine?.param_slots;
+    const fx = (profile as unknown as { fx: { lfo_frame: number } }).fx;
+    const CUTOFF = 0;
+    const LFO_DEST = 4; // the word of the destination of LFO 1 in the sound array (finding 149)
+    expect(positions?.length ?? 0, 'the device profile names the knob positions of the machine').toBeGreaterThan(CUTOFF);
+    const index = knobIndex(device, positions![CUTOFF]!);
+    for (const [cc, value] of [[108, 0], [104, 64], [109, 80], [102, 112], [103, 5], [105, index]] as const) await sendCc(runtime, 1, cc, value);
+    await pollEmulated(session, () => soundWord(runtime, device, 1, LFO_DEST), (w) => w === index << 8, {
+      emulatedMs: 1000,
+      intervalMs: 20,
+      message: 'the stock DEST controller takes the index of the first knob',
+    });
+    const reads: number[] = [];
+    await pollEmulated(
+      session,
+      async () => {
+        reads.push(await halfword(session, fx.lfo_frame + 2 * (index - 25)));
+        return Math.max(...reads) - Math.min(...reads);
+      },
+      (swing) => swing > 0x400,
+      { emulatedMs: 4000, intervalMs: 12, message: () => `the first knob's word does not move (reads ${reads.slice(-12).map((r) => r.toString(16)).join(' ')})` },
+    );
     await session.expectNoFault('the demo machine pages');
   },
   { dsp: 'link' },

@@ -220,7 +220,9 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
             let (user, service) = (id(0), id(PROVIDER_BASE));
             (*core::ptr::addr_of_mut!(GONE)).clear();
             assert_eq!(
-                crate::api::dkrt_unload_observer_add(observer as *const () as usize),
+                crate::api::dkrt_unload_observer_add(crate::test_lock::code_word(
+                    observer as *const ()
+                )),
                 dkrt_sdk::OK
             );
             let report = pm.boot(&[user]).unwrap();
@@ -232,7 +234,7 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
             );
 
             let ctx_of =
-                |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]) as usize;
+                |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]).addr();
             assert_eq!(
                 crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL)),
                 PROVIDER_BASE as i32,
@@ -259,7 +261,9 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
                 "{}: the observer heard the module, then the service",
                 dev.name
             );
-            crate::api::dkrt_unload_observer_remove(observer as *const () as usize);
+            crate::api::dkrt_unload_observer_remove(crate::test_lock::code_word(
+                observer as *const (),
+            ));
             assert_eq!(
                 crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL)),
                 dkrt_sdk::E_CONTRACT,
@@ -292,7 +296,7 @@ fn a_service_call_that_checks_its_caller_works_from_a_callback_that_runs_as_its_
             let (user, service) = (id(0), id(PROVIDER_BASE));
             pm.boot(&[user]).unwrap();
             let ctx_of =
-                |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]) as usize;
+                |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]).addr();
             let (m, svc) = (
                 crate::api::dkrt_ctx_owner(ctx_of(0)) as u32,
                 crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL)) as u32,
@@ -1697,6 +1701,7 @@ fn a_selected_file_that_is_not_on_the_card_is_reported_and_the_rest_of_the_selec
                     l.tables.forget();
                     l.tables.keep(1, &t);
                 }
+                *core::ptr::addr_of_mut!(crate::dlog::DKRT_LOG) = core::mem::zeroed();
                 let rec = boot_record(&leaves);
                 let mut rt = Box::new(Rt::new(&mut l as *mut _));
                 rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
@@ -1717,6 +1722,26 @@ fn a_selected_file_that_is_not_on_the_card_is_reported_and_the_rest_of_the_selec
                     crate::boot::rows().results[live_k],
                     dkrt_sdk::OK,
                     "{} gone_first={gone_first}: the other module loads",
+                    dev.name
+                );
+                // the boot log names the missing file's load: kind MOD_LOAD, the selection index, the result E_NOT_FOUND, an error flag
+                let log = &*core::ptr::addr_of!(crate::dlog::DKRT_LOG);
+                let loads = |k: usize| {
+                    log.iter()
+                        .filter(|e| e.seq != 0 && e.kind == logk::MOD_LOAD && e.a[0] == k as u32)
+                        .map(|e| (e.a[1], e.flags & logk::F_ERROR != 0))
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(
+                    loads(gone_k),
+                    [(dkrt_sdk::E_NOT_FOUND as u32, true)],
+                    "{} gone_first={gone_first}: the log has the failed load of the missing file",
+                    dev.name
+                );
+                assert_eq!(
+                    loads(live_k),
+                    [(dkrt_sdk::OK as u32, false)],
+                    "{} gone_first={gone_first}: and the load of the other module",
                     dev.name
                 );
             }

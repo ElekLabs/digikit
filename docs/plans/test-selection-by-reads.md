@@ -205,7 +205,7 @@ dependency edge itself narrows.
   It holds no sources and no other device's files. A byte-identical regenerated artifact changes no key.
 - **Producers are content-addressed and cached**: pack, device-images, device-bytes and the bindings generator. They
   reach consumers through `dependentTasksOutputFiles`, so identical outputs mean downstream replays.
-- **Selection = recorded read sets.** The read audit's per-test reads, extended with the digests of the artifacts
+- **Selection = recorded read sets.** (Superseded 2026-12-23 by folder placement, see [test-structure-conventions](test-structure-conventions.md).) The read audit's per-test reads, extended with the digests of the artifacts
   read, are stored per test and device outside git, beside the snapshot store (`out/` or a shared local store). A
   change selects the tests whose recorded set contains a changed file or a changed artifact digest.
 - **A fallback only for the unknown**: a test with no recording yet, or a changed file no recording has seen.
@@ -262,6 +262,8 @@ against section 3 before starting the next phase. Commits and PR titles follow C
 
 ### P2: Recorded read sets (4–6 days, medium confidence)
 
+Superseded in part (2026-12-23): selection by folder placement, in [test-structure-conventions](test-structure-conventions.md), replaces the selection and the retirement of `runtime-areas.json` and the hub rule below; the read audit as `fail` and the cost guard stay here.
+
 - Extend the read audit to store, per test and device: the files read plus the content digest of every artifact
   read (packs, images, bindings, runtime packages). Put the store outside git and key it by test id and device.
 - Selection: a change selects the halves whose stored set intersects the changed files or artifacts. A half with no
@@ -303,7 +305,7 @@ time is queueing.
 3. **Nx hygiene, the cheap half of P1:** cache the producers (cli, daemons, device-images, device-bytes, pack) on
    their inputs; replace the blanket implicit edges with edges to the artifacts a test loads; mark hermetic Rust
    crates so their unit cases run at the `test` level; remove `rust-tests` targets with no tests
-   (`--no-tests=pass` on core/services/*, test/local-*, dkrt-fixture-local-count) and the duplicate
+   (`--no-tests=pass` on core/services/*, test/local-*, dkrt-svc-local-count) and the duplicate
    elektron-native-boot run in gate-rust-modules; cache fmt-check, python-checks and python-tests on their inputs.
    3 to 4 days, high confidence. The daemon targets, `emud_key.py` and `device-test-keys.mjs` wait for, or are agreed with, c0's guest/plumbing crate split (step 3), which changes them.
 4. **SHARC link replay spike** (section 7b). 1 to 2 days on its own lane, measurement only, not merged.

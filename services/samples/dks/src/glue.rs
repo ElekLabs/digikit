@@ -1,12 +1,15 @@
 //! The C entry points of the samples service file: the nine imports a module calls (`dk_sample_pool_*`, the handle first) and the two slots the sample-pool
 //! adapter calls. The handle a module holds is its client number, as a pointer (never null: a client is 1 or more); each call resolves it inside the service.
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, OK};
 use dkrt_svc_rt::ImportCore;
+use dkrt_svc_samples::entry::Entry;
 use dkrt_svc_samples::events::PoolEvent;
 use dkrt_svc_samples::peakwin::{PeakJob, PeakJobs};
 use dkrt_svc_samples::samples::Samples;
 use dkrt_svc_samples::table::{self, POOL_TABLE};
+use dkrt_svc_samples::window_ask::WindowAsk;
 
 const CORE: ImportCore = ImportCore;
 
@@ -21,8 +24,9 @@ pub unsafe extern "C" fn peak_done(ctx: *mut u8, status: i32) {
     let _ = crate::DK_SVC_OWNER.post(event);
 }
 
+/// The client of a call: the handle the module passed, as the address it has in the device's space.
 fn client(h: *mut u8) -> u32 {
-    h as usize as u32
+    DevAddr::of_abi_addr(h).get()
 }
 
 /// The owner for the duration of `f`; `E_CONTEXT` when there is none (before `init` or after `fini`: the file answers as "no service").
@@ -105,7 +109,18 @@ pub unsafe extern "C" fn dk_sample_pool_peaks(
     out: *mut u8,
     capacity: u32,
 ) -> i32 {
-    owner(|s| s.peaks(&ImportCore, client(p), index, token, out, capacity))
+    owner(|s| {
+        s.peaks(
+            &CORE,
+            &DK_PEAK_JOBS,
+            peak_done,
+            client(p),
+            index,
+            token,
+            out,
+            capacity,
+        )
+    })
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
@@ -124,12 +139,7 @@ pub unsafe extern "C" fn dk_sample_pool_peaks_window(
             &CORE,
             &DK_PEAK_JOBS,
             peak_done,
-            client(p),
-            index,
-            token,
-            first,
-            frames,
-            columns,
+            WindowAsk::new(Entry::new(client(p), index, token), first, frames, columns),
             out,
             capacity,
         )

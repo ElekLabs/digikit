@@ -10,6 +10,8 @@ pub struct ApplyArgs {
     pub glyph: [u32; limits::PARAM_ROWS],
     /// the display step of each PARAM record of the tune role, in file order (`tune_step`: eighths of a semitone for each unit of the value; 0: not a tune parameter)
     pub tune: [u8; limits::PARAM_ROWS],
+    /// the bound of each PARAM record that is the lower of its pair, in file order: (the upper's file index + 1, 0: none; the gap in raw words)
+    pub bound: [(u8, u8); limits::PARAM_ROWS],
 }
 
 pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
@@ -18,6 +20,7 @@ pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
+        bound: [(0, 0); limits::PARAM_ROWS],
     };
     let mut n = 0;
     let mut i = 0;
@@ -33,6 +36,10 @@ pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
         let q = &b.params[plan.of_file[k] as usize];
         a.glyph[k] = q.glyph;
         a.tune[k] = tune_step(q, p);
+        // the lower row of a pair carries the bound: its partner's file index + 1 (a partner that is not in the file wraps to none)
+        if q.bound > plan.of_file[k] + 1 {
+            a.bound[k] = (plan.file[q.bound as usize - 1].wrapping_add(1), q.bound_gap);
+        }
         k += 1;
     }
     n = 0;

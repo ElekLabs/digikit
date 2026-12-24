@@ -1,5 +1,5 @@
 /* script.h: key-script stories. A script is a list of steps, each a `dk_input_event` the component's behaviour gets or a move of the block clock; the player (packages/dkstories/src/script)
-   routes every event through the real behaviours (a parameter page of cells and a side panel through the dkcontrols `Focus`; the browser through the device's own `Browser` of dkrt-menu-list),
+   routes every event through the real behaviours (a parameter page of cells, a track toggle and a scroll view through the dkcontrols `Focus`; the browser, with its side panels and INFO page, through the device's own `Browser` of dkrt-menu-list, which holds a `Focus` of its own),
    with the story's own block clock under them, and hands back what the component shows after the steps played. The story's draw then draws it with the real component (the same C the device
    runs), so a frame is a pure function of the script. Writing one: packages/dkstories/README.md "Key-script stories".
    - Steps: a key is `{DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_LEFT, DK_INPUT_FLAG_DOWN, 0, 0}, 0}`, its release `{..., DK_INPUT_FLAG_TAP, ...}` (the bits the firmware puts in its key event); a turn is
@@ -37,12 +37,13 @@ typedef struct dk_story_step {
 /** The behaviour a script drives. */
 typedef enum dk_story_component {
     DK_SCRIPT_LIST =
-        1, /**< the device's MODULES browser (`entries`): its rows on screen, sensitivity, stock list feel and sort */
+        1, /**< the device's MODULES browser (`entries`): its rows on screen, sensitivity, stock list feel and sort, and its side panels (LEFT and RIGHT open them) */
     DK_SCRIPT_CELLS =
         2, /**< a parameter page over `cells` (`own_page_key`: 0 to 5, or DK_FOCUS_NO_PAGE_KEY) */
-    DK_SCRIPT_PANEL = 3, /**< a side panel pair (`has_left`, `has_right`) */
     DK_SCRIPT_TOGGLE =
-        4 /**< a track toggle screen of `pages` pages (`on_mask`): TRIG keys switch cells, UP and DOWN change the page */
+        4, /**< a track toggle screen of `pages` pages (`on_mask`): TRIG keys switch cells, UP and DOWN change the page */
+    DK_SCRIPT_SCROLL =
+        5 /**< a scroll view (`scroll_rows` rows, `scroll_fit` on screen): UP and DOWN move the page, FUNC a screen, the level encoder by the list's feel, NO is taken */
 } dk_story_component;
 
 /** One module of a LIST script (the browser's `id` and the label it shows). */
@@ -56,8 +57,6 @@ typedef struct dk_story_script {
     uint32_t component;            /**< a `dk_story_component` */
     const dk_story_entry *entries; /**< LIST: the modules the browser lists */
     uint32_t entry_count;          /**< LIST */
-    uint32_t has_left;             /**< PANEL */
-    uint32_t has_right;            /**< PANEL */
     uint32_t own_page_key;         /**< CELLS */
     const dk_cell *
         cells; /**< CELLS: the cells and their values at the start (DK_FEEL_DETENT, DK_FEEL_CHOICE or DK_FEEL_SWITCH) */
@@ -65,6 +64,8 @@ typedef struct dk_story_script {
     uint32_t pages; /**< TOGGLE: the pages of the screen (a page holds the cells of one grid) */
     uint32_t
         on_mask; /**< TOGGLE: the cells that are on at the start, bit n the cell n counted over all pages (the first 32) */
+    uint32_t scroll_rows; /**< SCROLL: the rows of the content */
+    uint32_t scroll_fit;  /**< SCROLL: the rows the screen holds */
     const dk_story_step *steps;
     uint32_t step_count;
 } dk_story_script;
@@ -81,7 +82,8 @@ typedef struct dk_story_state {
     uint32_t
         page_taps; /**< CELLS: the taps of the page's own parameter page key (a module cycles its pages by them) */
     uint32_t key_peek; /**< CELLS: 1 while the page key's peek of all values is on */
-    int32_t panel;     /**< PANEL: the open panel, 0 left, 1 right, or -1 for none */
+    int32_t panel;     /**< LIST: the open side panel, 0 left, 1 right, or -1 for none */
+    uint32_t top;      /**< SCROLL: the first row on screen */
     int32_t value
         [DK_STORY_CELLS_MAX]; /**< TOGGLE: 1 for each cell of the shown page that is on; CELLS: the value of each cell; LIST: the entry on each row (the browser sorts), -1 past the last */
 } dk_story_state;

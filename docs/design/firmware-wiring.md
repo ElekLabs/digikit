@@ -70,17 +70,17 @@ Put the call in the facet of the devices that have it, or name it in [[firmware]
 
 ## 4. The behaviour that differs: a facet
 
-The three functions are parts of one question that `machines` asks: which sound does this page show? That is one facet:
+The three functions are parts of one question that `machines` asks: what machine type does the sound selected on the machine page have? That is one facet:
 
 ```rust
-/// The sound a page of the machine shows.
-pub trait ShownSoundFacet {
-    fn shown_sound(view: PageView) -> ShownSound;
+/// The machine type of the sound selected on the machine page: the browser's sound, or else the track's.
+pub trait MachineTypeFacet {
+    fn machine_type(page: &MachinePage) -> MachineType;
 }
 
-impl ShownSoundFacet for Dt2ShownSound { ... }   // asks for the type of the current track
-impl ShownSoundFacet for Dn2ShownSound { ... }   // the browser's sound, or the track's
-impl ShownSoundFacet for StShownSound  { ... }   // the track's
+impl MachineTypeFacet for Dt2 { ... }   // the firmware's track type function
+impl MachineTypeFacet for Dn2 { ... }   // the browser's or the track's sound, then its type
+impl MachineTypeFacet for St  { ... }   // the track's sound, then its type
 ```
 
 No default methods. `machines` builds one file for the Digitakt II and Digitone II today; with the facet it builds one per device, as `sequencer` does. Names and types are settled when `machines` is restructured (step 3b), after #1220.
@@ -128,6 +128,10 @@ If a step grows a service all the same, it stops and the reason is shown first.
 1. The generated lists, one service at a time: `lfo`, `fx` and `project` first, then `samples`, `sequencer` (agreed with its session first) and `machines` (after #1220).
 2. The packer rule, with the four names of `machines` declared.
 3. The 13 guards go, with the restructure of `machines` (3b), and the facet after them.
+
+Status: `lfo`, `fx` and `project` take `hooks = [..gen_hooks::hook_words]` (written by `patchkit gen` from `module.toml`). The `lfo` object is byte-identical to the one with the hand-written list; `fx` and `project` differ in the layout of read-only data and the order of stack temporaries (same bytes of data and same code otherwise); the cause is not found yet (not the function boundary: a generated macro gave the same objects, not the line numbers of `lib.rs`, not the formatting of `gen_exports.rs`). The four others keep their tuple lists, so `svccheck` still compares `service!` with `module.toml` for them; that comparison goes when the last service moves.
+
+Follow-up for PR 2b-2, which rebuilds every service anyway: evaluate the name hashes at build time (a const table of `(hash, entry)`). A first try made the objects smaller (`.text` -340 bytes `fx`, -118 `lfo`, -188 `project`; `.rodata` -173, -40, -88) but not byte-identical, so it was left out of the generator step.
 
 It starts after the canonical objects and the three restructured services are merged.
 

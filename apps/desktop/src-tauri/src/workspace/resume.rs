@@ -46,23 +46,39 @@ pub(super) const QUIT_PATIENCE: Patience = Patience {
     grace: Duration::ZERO,
 };
 
+/// Where a deadline reads the time: the monotonic clock in the app, a scripted one in tests.
+pub(super) trait Clock {
+    fn now(&self) -> Instant;
+}
+
+/// The monotonic clock of the host.
+pub(super) struct Monotonic;
+
+impl Clock for Monotonic {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+}
+
 /// The end of a save's waits, from when it begins.
-pub(super) struct Deadline {
+pub(super) struct Deadline<'a> {
+    clock: &'a dyn Clock,
     end: Instant,
     grace: Duration,
 }
 
-impl Deadline {
-    pub(super) fn start(patience: Patience) -> Self {
+impl<'a> Deadline<'a> {
+    pub(super) fn start(patience: Patience, clock: &'a dyn Clock) -> Self {
         Self {
-            end: Instant::now() + patience.total.saturating_sub(patience.reserve),
+            clock,
+            end: clock.now() + patience.total.saturating_sub(patience.reserve),
             grace: patience.grace,
         }
     }
 
     /// What is left of the waits.
     pub(super) fn remaining(&self) -> Duration {
-        self.end.saturating_duration_since(Instant::now())
+        self.end.saturating_duration_since(self.clock.now())
     }
 
     /// How long stopping a late checkpoint may be waited for: what is left, and the grace after it.

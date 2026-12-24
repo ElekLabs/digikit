@@ -165,6 +165,7 @@ impl DroppedReleases {
     }
 
     fn slot_of(&self, record: *const c_void) -> Option<usize> {
+        // ast-grep-ignore: no-raw-device-address -- the offset of a record inside this array, no device address: the same code as before
         let first = self.records.as_ptr() as usize;
         let offset = (record as usize).checked_sub(first)?;
         let size = core::mem::size_of::<Record>();

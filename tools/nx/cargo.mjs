@@ -12,6 +12,7 @@ import {
   PATCHKIT_KEY_FILES,
   buildSourcesInput,
 } from './not-build-inputs.mjs';
+import { deviceImageTargets } from './device-image-targets.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
@@ -151,40 +152,22 @@ const CRATE_TARGETS = {
       outputs: ['{workspaceRoot}/dist/bytes/pack-verdicts.json'],
       options: { command: 'node tools/nx/pack-verdicts.mjs', cwd: '.' },
     },
-    'device-images': {
+    ...deviceImageTargets(),
+    'device-profiles': {
       executor: 'nx:run-commands',
-      cache: true, // a hit restores the hash files and dist/bytes/images; the key holds the firmware bytes and everything patchkit apply reads
+      cache: false, // under a second: the files it writes are part of the key of every device task
       parallelism: true,
       description:
-        'Writes dist/bytes/images.sha256, images-<device>.sha256 and the split digests images-<device>-set-<set>.sha256, images-<device>-roots.sha256 and images-<stem>-profile.sha256: the hash of the image `patchkit apply` makes from each acceptance firmware with each patch set, in one file for all devices, one per device and one per set, and the digest of each device file but its patch sets.',
+        "Writes dist/bytes/images-<stem>-profile.sha256 for every device file: the digest of each table of devices/<stem>.toml but its patch sets. No image is built, so a device task reads the profile of every device without waiting for another device's images.",
       inputs: [
-        '{workspaceRoot}/tools/nx/device-images.mjs',
-        '{workspaceRoot}/tools/nx/image-jobs.mjs',
-        '{workspaceRoot}/tools/nx/device-inputs.mjs',
-        '{workspaceRoot}/tools/nx/device-files.mjs',
+        '{workspaceRoot}/tools/nx/device-profiles.mjs',
         '{workspaceRoot}/tools/nx/device-tables.mjs',
-        '{workspaceRoot}/tools/nx/port-entries.mjs',
-        '{workspaceRoot}/tools/nx/module-manifests.mjs',
-        '{workspaceRoot}/tests/regression/runtime/image-roots.json',
-        // patchkit apply reads these at run time (the binary embeds only some of them): the device files, the ports and the manifests.
-        '{workspaceRoot}/devices/**/*',
-        '{workspaceRoot}/ports/*-*/**/*.toml',
-        '{workspaceRoot}/ports/fw/**/*',
-        '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
-        '{workspaceRoot}/tests/fixtures/modules/**/module.toml',
-        // the stock images are untracked: hash their bytes and the environment overrides (a module root override refuses reuse)
-        // the files the loader opens besides module.toml (payloads, registry index tables): derived from the manifests
-        { runtime: 'node tools/nx/firmware-hash.mjs --syx --overrides --module-files' },
-        BUILD_DEP_OUTPUTS,
+        '{workspaceRoot}/tools/nx/device-files.mjs',
+        '{workspaceRoot}/devices/*.toml',
         { externalDependencies: ['smol-toml'] },
       ],
-      dependsOn: ['cli', { target: 'build-objects', projects: ['tag:acceptance-image'] }],
-      outputs: [
-        '{workspaceRoot}/dist/bytes/images.sha256',
-        '{workspaceRoot}/dist/bytes/images-*.sha256',
-        '{workspaceRoot}/dist/bytes/images',
-      ],
-      options: { command: 'node tools/nx/device-images.mjs', cwd: '.' },
+      outputs: ['{workspaceRoot}/dist/bytes/images-*-profile.sha256'],
+      options: { command: 'node tools/nx/device-profiles.mjs', cwd: '.' },
     },
   },
   dkprof: {
@@ -464,7 +447,13 @@ export const HERMETIC = {
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
   'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`
-  'dkrt-abi': [],
+  'dkrt-abi': [
+    // playhead tests: `include_str!`, the Rust constants against the C and DSP ones
+    '{workspaceRoot}/sdk/include/dk/host/playhead.h',
+    '{workspaceRoot}/sdk/dsp/contract/dk_playhead.inc',
+    '{workspaceRoot}/runtime/platform/dsp-link/src/dsp/dsp-link.inc',
+    '{workspaceRoot}/runtime/platform/peer-audio/src/wire.h',
+  ],
   'dkrt-link': [],
   'dkrt-svc-rt': [],
   'dkrt-test-support': CC_ENV,
@@ -483,7 +472,7 @@ export const HERMETIC = {
   dkaudio: [],
   // Pass with firmware/, out/ and dist/ absent (the ignored tests are the ones that read them).
   'dkrt-table-fakes': [],
-  'dkrt-fixture-local-count': [],
+  'dkrt-svc-local-count': [],
   'plusdrive-format': [],
   'dsp-fixture': [],
   'live-audio': [],
@@ -509,6 +498,13 @@ export const ARTIFACT_TESTS = {
 // it runs after the pack and a new pack selects it.
 const ARTIFACT_PACKS = {
   'dkrt-svc-machines': { project: 'test/sine', file: 'dist/modules/st/sine.dkm' },
+};
+
+// The core objects a crate's unit tests read (the system package tests link the real runtime and package parts). They are not committed
+// (docs/LAYOUT.md "The objects store"), so the tests run after `fetch-objects` of these modules, which takes them from the store; the
+// task key then holds their bytes.
+const LIB_TEST_OBJECTS = {
+  'patchkit-tools': ['core/runtime', 'core/digikit-menu', 'core/ui-components', 'core/package-shared'],
 };
 
 // Cargo features a crate's `rust-tests` builds with, for test code that is gated on them (`#[cfg(all(test, feature = ...))]`, a `tests/*.rs` file
@@ -654,13 +650,8 @@ const rustInputs = (workspaceRoot, dirs, upstream = true) => {
 };
 
 // HERMETIC crates whose clippy build stops on a deny-by-default lint, so nothing proves their reads: `rust-clippy` stays uncached until it is fixed.
-export const CLIPPY_INCOMPLETE = {
-  'dkrt-sdk': 'clippy::absurd_extreme_comparisons (deny) in the lib test build',
-  'dkrt-svc-project': 'clippy::overly_complex_bool_expr (deny) in the lib test build',
-  'dkrt-svc-machines': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib build',
-  'dkrt-svc-fx': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
-  'dkrt-svc-rt': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
-};
+// None today: a deny is fixed or allowed with its reason at the site, never left to stop the build (it hides the targets built on the crate).
+export const CLIPPY_INCOMPLETE = {};
 /** Whether `rust-clippy` of the crate is cached: a hermetic crate whose clippy build completes. */
 export const clippyCached = (name) => name in HERMETIC && !(name in CLIPPY_INCOMPLETE);
 
@@ -715,6 +706,9 @@ export const createNodesV2 = [
       const cachedTests = (name, command, extra = [], env) => ({
         executor: 'nx:run-commands',
         cache: true,
+        ...(LIB_TEST_OBJECTS[name] && {
+          dependsOn: [{ projects: LIB_TEST_OBJECTS[name], target: 'fetch-objects' }],
+        }),
         inputs: [...hermeticInputs(name), { env: 'RUST_TEST_THREADS' }, ...extra],
         outputs: [],
         options: { command, cwd: '.', ...(env && { env }) },
@@ -802,6 +796,8 @@ export const createNodesV2 = [
               ...reads(name),
               '{workspaceRoot}/tools/nx/clippy.mjs',
               '{workspaceRoot}/tools/nx/rust-env.mjs',
+              // the lint levels and limits every crate opts in to: [workspace.lints] of the root manifest
+              '{workspaceRoot}/Cargo.toml',
               { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
             ]
           : [...inputsOf(name), '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],

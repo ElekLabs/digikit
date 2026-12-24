@@ -20,6 +20,7 @@ import { checkSelfContained } from '../layercheck/self-contained.mjs';
 import { checkServiceCrates } from '../layercheck/service-crates.mjs';
 import { checkSources } from '../layercheck/sources.mjs';
 import { checkSpans } from '../layercheck/spans.mjs';
+import { checkUiLayers } from '../layercheck/ui-layers.mjs';
 
 const dirs = [];
 afterEach(() => {
@@ -571,6 +572,62 @@ describe('flashed-components', () => {
   });
 });
 
+describe('ui-layers', () => {
+  const U = 'sdk/include/dk/ui';
+  const cargo = (deps) => `[package]\nname = "dkcontrols"\n\n${deps}`;
+  const clean = {
+    'packages/dkcontrols/Cargo.toml': cargo('[dependencies]\ndkrt-sdk = { path = "../../runtime/core/sdk" }\n'),
+  };
+  const hits = (files) => checkUiLayers(tree({ ...clean, ...files })).map((v) => v.where);
+
+  it('flags an input include in a drawing header, directly, through another header, and in a C source', () => {
+    expect(
+      hits({
+        [`${U}/components/a.h`]: '#include <dk/platform/input_event.h>\n',
+        [`${U}/widgets/b.h`]: '#include <dk/platform/mid.h>\n',
+        'sdk/include/dk/platform/mid.h': '#include <dk/shared/keys.h>\n',
+        'sdk/include/dk/shared/keys.h': '',
+        'runtime/apps/ui-components/src/c.c': '#include <dk/ui/controls/focus.h>\n',
+      }),
+    ).toEqual([`${U}/components/a.h:1`, `${U}/widgets/b.h:1`, 'runtime/apps/ui-components/src/c.c:1']);
+  });
+  it('passes drawing headers that include no input, and stock wrappers that take keys', () => {
+    expect(
+      hits({
+        [`${U}/components/a.h`]: '#include <dk/platform/canvas.h>\n',
+        'sdk/include/dk/platform/canvas.h': '',
+        [`${U}/stock/menu.h`]: '#include <dk/platform/input_event.h>\n',
+      }),
+    ).toEqual([]);
+  });
+  it('flags a component or dk/ui/ui.h in a basic header, also through another header', () => {
+    expect(
+      hits({
+        [`${U}/layout/a.h`]: '#include <dk/ui/components/row.h>\n',
+        [`${U}/metrics/b.h`]: '#include <dk/ui/ui.h>\n',
+        [`${U}/gen/c.h`]: '#include <dk/other.h>\n',
+        'sdk/include/dk/other.h': '#include <dk/ui/components/row.h>\n',
+        [`${U}/components/row.h`]: '',
+      }),
+    ).toEqual([`${U}/layout/a.h:1`, `${U}/metrics/b.h:1`, `${U}/gen/c.h:1`]);
+  });
+  it('passes a basic header that includes only basics', () => {
+    expect(hits({ [`${U}/widgets/a.h`]: '#include <dk/ui/metrics/m.h>\n', [`${U}/metrics/m.h`]: '' })).toEqual([]);
+  });
+  it('flags every kind of dkcontrols dependency but dkrt-sdk, and ignores dev dependencies', () => {
+    const text = (deps) => checkUiLayers(tree({ 'packages/dkcontrols/Cargo.toml': cargo(deps) })).map((v) => v.message);
+    expect(
+      text(
+        '[dependencies]\ndkrt-sdk.workspace = true\nfoo.workspace = true\nbar = "1"\n[dependencies.baz]\nversion = "1"\n[dev-dependencies]\nqux = "1"\n',
+      ),
+    ).toEqual([
+      'behaviour-no-drawing: the behaviour crate depends on foo',
+      'behaviour-no-drawing: the behaviour crate depends on bar',
+      'behaviour-no-drawing: the behaviour crate depends on baz',
+    ]);
+  });
+});
+
 describe('objects', () => {
   const sym = (name, section = null) => ({ name, section });
   it('flags an object file in a content module and an anchor mapped by [object.externs]', () => {
@@ -592,6 +649,7 @@ describe('objects', () => {
   it('reads the undefined symbols of a built object and lets declared imports through', () => {
     const root = tree({
       'sdk/decl/imports/runtime.toml': '[[import]]\nname = "dk_known"\n',
+      'sdk/decl/imports/order.toml': 'order = ["dk_known"]\n',
       'modules/fx/a/b/module.toml': manifest('a/b', '[[object]]\npath = "build/o.dko.json"\n'),
       'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({
         symbols: [sym('dk_known'), sym('dkrt_x'), sym('cf.anchor'), sym('mystery'), sym('defined', '.text')],
@@ -603,6 +661,44 @@ describe('objects', () => {
       'out/cache/dko/a/b/build/o.dko.json:1: objects: the object of a/b needs the symbol mystery, which is neither a declared import nor a permitted adapter export. ' +
         'Instead: use the SDK, a [[service_import]] declaration or an adapter export; a firmware anchor belongs to an adapter.',
     ]);
+  });
+});
+
+describe('objects: a copy of a function the system package serves', () => {
+  const tree1 = (symbols) =>
+    tree({
+      'sdk/decl/imports/order.toml': 'order = ["dk_text_len", "dk_other"]\n',
+      'sdk/decl/imports/runtime.toml':
+        '[[import]]\nname = "dk_text_len"\nservice = "runtime"\n[[import]]\nname = "dk_other"\nservice = "fx"\n',
+      'modules/fx/a/b/module.toml': manifest('a/b', '[[object]]\npath = "build/o.dko.json"\n'),
+      'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({ symbols }),
+    });
+  it('flags a content module that defines a function of the package', () => {
+    const root = tree1([{ name: 'dk_text_len', section: '.text' }]);
+    expect(checkObjects(root, loadModules(root)).map((v) => v.text)).toEqual([
+      expect.stringContaining('the object of a/b defines dk_text_len, which the system package serves as an import'),
+    ]);
+  });
+  it('passes a module that calls the import, and one that defines a function of another service', () => {
+    const root = tree1([
+      { name: 'dk_text_len', section: null },
+      { name: 'dk_other', section: '.text' },
+    ]);
+    expect(checkObjects(root, loadModules(root))).toEqual([]);
+  });
+});
+
+describe('objects of a service', () => {
+  it('lets a service module call the core tables sdk/decl/services.toml declares', () => {
+    const root = tree({
+      'sdk/decl/imports/order.toml': 'order = []\n',
+      'sdk/decl/services.toml': '[[core_table]]\nname = "dkc_table_add"\nargs = ""\n',
+      'modules/fx/a/b/module.toml': manifest('a/b', 'role = "service"\n[[object]]\npath = "build/o.dko.json"\n'),
+      'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({
+        symbols: [{ name: 'dkc_table_add', section: null }],
+      }),
+    });
+    expect(checkObjects(root, loadModules(root))).toEqual([]);
   });
 });
 

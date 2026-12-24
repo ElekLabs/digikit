@@ -8,10 +8,11 @@ use dkrt_abi::service::ApplyCtx;
 use dkrt_fit::ledger::{
     Aggregate, ClaimError, Owner, OwnerId, PoolKey, ResourceDecl, ResourceLedger, Want,
 };
-use dkrt_fixture_local_count::LocalCount;
+use dkrt_svc_local_count::LocalCount;
 use dkrt_sdk::records::{
     KINDS_LOCAL_COUNT, KIND_GENERIC, KIND_LOCAL_COUNT_ITEM, LEN_LOCAL_COUNT_ITEM,
 };
+use dkrt_test_support::contract::locked;
 use dkrt_test_support::{Driver, FakeCore, ProviderDriver, Recipe, RowBuilder, SERVICE_PACKAGE};
 
 /// The limit of the pool `counts` in the manifest of the service.
@@ -88,6 +89,7 @@ fn the_kind_pair_of_the_service_carries_the_generic_flag_and_the_record_length_w
         KINDS_LOCAL_COUNT,
         [(KIND_LOCAL_COUNT_ITEM, LEN_LOCAL_COUNT_ITEM | KIND_GENERIC)]
     );
+    let _lock = locked();
     let (core, service, _) = world();
     // the row hands the owner the body of the length less the head: four bytes, one key word
     let c = ApplyCtx {
@@ -110,6 +112,7 @@ fn the_kind_pair_of_the_service_carries_the_generic_flag_and_the_record_length_w
 
 #[test]
 fn a_consumer_over_the_limit_is_refused_and_when_the_first_goes_down_it_fits() {
+    let _lock = locked();
     let mut w = world();
     // three of four units
     up(&mut w, 1, &[11, 12, 13]).unwrap();

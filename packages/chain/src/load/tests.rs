@@ -1,49 +1,80 @@
 use super::*;
 use std::path::Path;
 
-/// The one check that the data and the model agree: every device file with a `[chain]` table loads and builds.
+/// The one check that the data and the model agree: every `devices/*-chain.toml` loads and builds.
 #[test]
-fn every_device_table_builds() {
+fn every_chain_file_builds() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../devices");
-    let mut with_table = 0;
+    let mut found = 0;
     for entry in std::fs::read_dir(&dir).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "toml") {
+        if !path.to_string_lossy().ends_with("-chain.toml") {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();
         let name = path.display();
-        if let Some(data) =
-            ChainData::from_device_toml(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
-        {
-            let chain = data.chain().unwrap_or_else(|e| panic!("{name}: {e}"));
-            assert!(
-                chain.slots().limit(Route::Send) <= chain.slots().total(),
-                "{name}"
-            );
-            with_table += 1;
-        }
+        let chain = ChainData::from_chain_toml(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let chain = chain.chain().unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(
+            chain.slots().limit(Route::Send) <= chain.slots().total(),
+            "{name}"
+        );
+        found += 1;
     }
-    assert_eq!(with_table, 3, "the three devices with a chain");
+    assert_eq!(found, 3, "the three devices with a chain");
 }
 
 #[test]
-fn a_file_without_a_table_has_no_chain() {
-    assert!(
-        ChainData::from_device_toml("[device]\nshort = \"x\"\n")
-            .unwrap()
-            .is_none()
-    );
+fn a_chain_file_without_a_table_is_refused() {
+    assert!(matches!(
+        ChainData::from_chain_toml("[device]\nshort = \"x\"\n"),
+        Err(LoadError::NoChain)
+    ));
 }
 
 #[test]
 fn an_unknown_word_is_refused() {
     let text = "[chain]\nframes = 32\n[chain.slots]\ntotal = 0\nsend = 0\n[[chain.bus]]\nid = \"a\"\nformat = \"q99\"\nlayout = \"lanes\"\nchannels = 1\n";
     assert!(matches!(
-        ChainData::from_device_toml(text),
+        ChainData::from_chain_toml(text),
         Err(LoadError::Word {
             what: "bus format",
             ..
         })
     ));
+}
+
+fn chain_with_parts(parts: &str) -> String {
+    format!(
+        "[chain]\nframes = 32\n[chain.slots]\ntotal = 0\nsend = 0\n[[chain.bus]]\nid = \"b\"\nformat = \"f32\"\nlayout = \"planar\"\nchannels = 2\n\
+         [[chain.stage]]\nid = \"s\"\ncpu = \"sharc\"\nwrites = \"b\"\n{parts}"
+    )
+}
+
+#[test]
+fn a_function_in_two_parts_of_the_file_is_refused() {
+    let text = chain_with_parts(
+        "[[chain.stage.part]]\nid = \"a\"\nfns = [\"x\"]\n[[chain.stage.part]]\nid = \"b\"\nfns = [\"x\"]\n",
+    );
+    assert!(matches!(
+        ChainData::from_chain_toml(&text),
+        Err(LoadError::Parts(_))
+    ));
+}
+
+#[test]
+fn a_cost_only_stage_is_not_in_the_chain_but_its_parts_are_read() {
+    let text = chain_with_parts(
+        "[[chain.stage.part]]\nid = \"a\"\nfns = [\"x\"]\n[[chain.stage]]\nid = \"shared\"\ncpu = \"sharc\"\ncost_only = true\n[[chain.stage.part]]\nid = \"maths\"\nfns = [\"y\"]\n",
+    );
+    let data = ChainData::from_chain_toml(&text).unwrap();
+    assert_eq!(data.chain().unwrap().stages().len(), 1);
+    let parts = data.parts();
+    assert_eq!(
+        parts
+            .iter()
+            .map(|p| (p.stage(), p.id()))
+            .collect::<Vec<_>>(),
+        [("s", "a"), ("shared", "maths")]
+    );
 }

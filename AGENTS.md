@@ -89,7 +89,7 @@ Tests come in three levels, split at the firmware line ([testing](docs/TESTING.m
 
 Four steps, no judging which tests to run:
 
-1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems.
+1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems. Its `integration` line names the affected integration tests it did not run (information); run its command at a milestone.
 2. **Device proof:** run exactly the printed `device proof now` command (primary device) batched at a milestone; the `at merge` line is information, not a command. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
 3. **Before merge:** `mise run test:all` once; quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; `mise run test:full` only when Em asks.
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
@@ -121,6 +121,7 @@ Rules:
 - Tests test our behaviour: never tooling, task wiring, layout, CLI text, generated-file freshness, constants or data against themselves, or third-party behaviour. Such checks are gate commands.
 - A PCM pin is set from a numeric report of the captured signal, never from a hash alone; a change in how a module sounds goes to Em.
 - Before changing `cache: true` or a target's inputs, read [testing](docs/TESTING.md) "Nx cache".
+- When you work in an area, put its device tests beside the code they prove: a topic folder in that project's `tests/` with its own small `project.json` (example: `packages/emulator/tests/daemon`). Move what a host or assembly test can prove down a level first, with the same assertions and real code on both sides of the call. Keep every reference that selects the test today (`runtime-areas.json`, the basic device check) pointing at the new path. If it doesn't fit your PR, leave it and say so in the PR.
 
 The full rules (selection, keys, device test records, helpers, fixtures, fakes) are in [testing](docs/TESTING.md) "Rules for tests and the gate".
 

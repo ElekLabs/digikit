@@ -1,0 +1,27 @@
+# A `..._for_test` function in product code is a seam that exists for tests: the owner gets the one it needs in its API, or the test builds the
+# state through the owner's verbs. Test files and `mod tests` hold none.
+id: no-for-test-in-product
+language: Rust
+severity: error
+message: 'A `_for_test` function in product code; give the owner a verb the test can use, or build the state in the test.'
+files:
+  - 'apps/**/*.rs'
+  - 'packages/**/*.rs'
+  - 'runtime/**/*.rs'
+  - 'services/**/*.rs'
+  - 'sdk/**/*.rs'
+  - 'modules/**/*.rs'
+ignores:
+  - '**/tests/**'
+  - '**/tests.rs'
+  - '**/*_tests.rs'
+  - '**/test_support/**'
+  - '**/test-support/**'
+rule:
+  kind: function_item
+  has: { field: name, regex: '_for_test$' }
+  not:
+    inside:
+      kind: mod_item
+      has: { field: name, regex: '^tests?$' }
+      stopBy: end

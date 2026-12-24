@@ -6,39 +6,46 @@ use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::paramapi::E_STATE;
 use dkrt_svc_rows::RowTable;
-use std::sync::Mutex;
 
 // the service file's source, as the ColdFire build has it: the builder calls reach the owner as `crate::DK_SVC_OWNER`
 #[path = "../dks/src/lib.rs"]
 pub mod file;
 use file::builder::{
     dk_machine_add, dk_machine_add_page, dk_machine_page_add_param, dk_machine_page_bind,
-    dk_machine_page_bind_local, dk_machine_param_set_latched, dk_machine_param_set_range,
-    dk_machine_param_set_row,
+    dk_machine_page_bind_local, dk_machine_param_set_bound, dk_machine_param_set_latched,
+    dk_machine_param_set_range, dk_machine_param_set_row,
 };
 use file::fw::{
-    click_tick, dk_machine_param_get, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
-    param_get, param_set, row_turn,
+    click_tick, dk_machine_page_set_turn_scale, dk_machine_param_get, dk_machine_param_set,
+    dks_page_key, dks_page_turn, page_key, param_get, param_set, row_turn,
 };
-pub use file::{builder, clock, fw, glyph, native, DK_SVC_OWNER};
+pub use file::{builder, clock, fw, glyph, native, playhead, source_pages, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
 
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
 mod stubs;
 
-/// The cell is one per process: the tests take turns.
-static TURN: Mutex<()> = Mutex::new(());
+use dkrt_test_support::address_map::AddressMap;
 
 /// The owner started in the cell, ended when the guard goes, also when the test fails.
 /// The firmware key id of encoder 0 (`ENC1`) in these tests.
 const ENC1_ID: u32 = 41;
 
-struct Started;
+/// The owner started in the cell, with the device addresses of the test (the cell is a static, so the map places it at the start).
+struct Started {
+    // dropped first (fields drop in order): the owner stops inside the map
+    _space: dkrt_abi::dev_addr::SpaceGuard<'static>,
+    _map: std::rc::Rc<AddressMap>,
+}
 
 impl Started {
     fn new() -> Started {
+        let map = std::rc::Rc::new(AddressMap::new());
+        let space = map.install_shared();
         DK_SVC_OWNER
             .start(|slot| {
+                // the cell is a static of the file: its fields have device addresses (the file's `dk_svc_start` does the same)
+                let _ = dkrt_abi::dev_addr::DevAddr::of_static(slot.as_ptr());
                 let mut m = Machines::new();
                 // the table of the parameter rows, as `start_in` opens it (the stub core answers every call with zero)
                 m.bind_params_for_test(
@@ -51,7 +58,10 @@ impl Started {
                 Ok(())
             })
             .expect("start");
-        Started
+        Started {
+            _space: space,
+            _map: map,
+        }
     }
 }
 
@@ -65,7 +75,7 @@ const NAME: *const u8 = b"A\0".as_ptr();
 
 #[test]
 fn without_an_owner_a_builder_call_has_no_handle_and_the_flow_calls_say_no_flow() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     assert!(DK_SVC_OWNER.with(|_| ()).is_none());
     // SAFETY: the calls read nothing when the cell is empty
     unsafe {
@@ -79,6 +89,8 @@ fn without_an_owner_a_builder_call_has_no_handle_and_the_flow_calls_say_no_flow(
         dk_machine_page_bind_local(null_mut(), 0, 0);
         assert_eq!(dk_machine_param_get(0, 0), E_STATE);
         assert_eq!(dk_machine_param_set(0, 0, 1), E_STATE);
+        assert_eq!(dk_machine_page_set_turn_scale(0, 16), E_STATE);
+        dk_machine_param_set_bound(null_mut(), null_mut(), 16);
         // the hooks pass: no click is looked for, and no turn is consumed
         dks_page_key(null(), null());
         assert_eq!(dks_page_turn(null(), null()), 0);
@@ -87,14 +99,16 @@ fn without_an_owner_a_builder_call_has_no_handle_and_the_flow_calls_say_no_flow(
 
 #[test]
 fn the_file_refuses_an_image_without_the_machines_table_and_keeps_no_owner() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
+    let map = AddressMap::new();
+    let _space = map.install();
     assert_eq!(dk_svc_start(), Err(E_NO_REGISTRY));
     assert!(DK_SVC_OWNER.with(|_| ()).is_none(), "the cell stays empty");
 }
 
 #[test]
 fn the_exports_reach_the_started_owner() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let started = Started::new();
     // the owner judges the calls: no `begin`, so its gate is closed and the placeholder comes back (not null)
     let ph = DK_SVC_OWNER.with(|m| m.builder().placeholder()).unwrap();
@@ -118,7 +132,7 @@ fn the_exports_reach_the_started_owner() {
 
 #[test]
 fn the_row_reaches_the_object_through_the_owner_guard() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     // the stub image has no machines table, so `dk_svc_start` refuses: the owner is started directly
     let _o = Started::new();
     dkrt_test_support::contract::row_is_guarded(
@@ -135,7 +149,7 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
 #[test]
 fn describe_answers_while_the_owner_is_busy_in_another_call() {
     use dkrt_abi::provider::ProviderHandle;
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     // SAFETY: the row is a static of the file; the instance is the one `Started` made
     let handle = unsafe {
@@ -188,6 +202,8 @@ struct ReentrantFw {
     value: std::rc::Rc<std::cell::Cell<i32>>,
     /// The code the page maps every encoder to (`None`: the encoder number).
     code: std::rc::Rc<std::cell::Cell<Option<i32>>>,
+    /// The page's value of the bound's other row.
+    partner: std::rc::Rc<std::cell::Cell<i32>>,
 }
 
 impl ReentrantFw {
@@ -198,6 +214,7 @@ impl ReentrantFw {
             step_held: Default::default(),
             value: std::rc::Rc::new(std::cell::Cell::new(0x1200)),
             code: Default::default(),
+            partner: Default::default(),
         }
     }
     /// The owner is entered, as a hook of the firmware does it: `Some` when it was idle.
@@ -217,14 +234,21 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
     fn leaves_turn_to_stock(&self) -> bool {
         self.step_held.get()
     }
-    fn page_value(&self, _: usize, _: u32) -> i32 {
-        self.enter().map_or(-7, |()| self.value.get())
+    fn page_value(&self, _: usize, code: u32) -> i32 {
+        // the page's value of a code: the partner's word for the partner row (row 4 of the stub image, code 3), the turned row's for any other
+        self.enter().map_or(-7, |()| {
+            if code == 3 {
+                self.partner.get()
+            } else {
+                self.value.get()
+            }
+        })
     }
     fn object(&self, _: usize, _: u32, _: u32) -> usize {
         0x77
     }
     fn object_value(&self, _: usize, _: u32) -> i32 {
-        0
+        self.partner.get()
     }
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32) {
         if self.enter().is_some() {
@@ -244,7 +268,7 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
 /// reaches its action.
 #[test]
 fn a_click_maps_to_the_module_code_when_the_page_enters_the_owner() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     // the stub image has no registry: the first parameter code is u32::MAX, so code 1 is action slot 2
     DK_SVC_OWNER.with(|m| m.clicks().set(2, 0x4000)).unwrap();
@@ -288,7 +312,7 @@ fn open_flow() {
 /// `dk_machine_param_get` reads the page outside the owner: a getter that enters the owner (as a hook does) is answered.
 #[test]
 fn param_get_reads_the_page_while_the_owner_is_idle() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     open_flow();
     let fw = ReentrantFw::new();
@@ -300,7 +324,7 @@ fn param_get_reads_the_page_while_the_owner_is_idle() {
 /// `dk_machine_param_set` stores through the stock setter outside the owner: the hooks the setter fires reach the service.
 #[test]
 fn param_set_stores_while_the_owner_is_idle() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     open_flow();
     let fw = ReentrantFw::new();
@@ -320,7 +344,7 @@ fn param_set_stores_while_the_owner_is_idle() {
 /// A module's click callback (SHOT's open-picker) reads the page with `dk_machine_param_get`: the click runs outside the owner, so the call is answered, not refused with `E_STATE`.
 #[test]
 fn a_click_callback_that_reads_a_parameter_gets_the_value() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     // the stub image has no registry: code 1 is parameter row 2, action slot 2
     DK_SVC_OWNER
@@ -399,7 +423,7 @@ impl dkrt_svc_machines::native_page::View for ReentrantView {
 /// The page lookup and the code hook read the view outside the owner: reads that enter it again (a hook inside a firmware getter) are answered, and the page is found.
 #[test]
 fn the_native_page_lookup_reads_the_view_while_the_owner_is_idle() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     DK_SVC_OWNER.with(|m| m.register_page_for_test(9)).unwrap();
     let view = ReentrantView {
@@ -432,7 +456,7 @@ fn the_native_page_lookup_reads_the_view_while_the_owner_is_idle() {
 /// A hook enters the owner once: the view is read before, then one `Owner::step` runs `decide` on the table and `act` (one `make` of the view) with the owner idle.
 #[test]
 fn a_native_hook_enters_the_owner_once() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     DK_SVC_OWNER.with(|m| m.register_page_for_test(9)).unwrap();
     let view = ReentrantView {
@@ -461,7 +485,7 @@ fn a_native_hook_enters_the_owner_once() {
 /// module goes away: its action is cleared (`Slots::set(k, 0)`) and its parameter row loses the owner.
 #[test]
 fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
     let ev = |flags: u32| [0u32, 0, 0, ENC1_ID + 1, flags, 0];
@@ -520,7 +544,7 @@ fn warm(fw: &ReentrantFw, v: *const u8) {
 /// A turn of the encoder under a module's parameter row steps the value by the row's range and stores it through the stock setter; a page with no module row loaded leaves the turn to the stock page.
 #[test]
 fn a_turn_of_a_module_row_is_stepped_by_the_service() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     // the stub image has no registry: the first parameter code is u32::MAX, so the code of encoder 2 (the fake answers the encoder as the code) is row 3
     own_rows(1);
@@ -551,10 +575,44 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     assert_eq!(fw.stored.get(), None);
 }
 
+/// The bound a module declared holds the turn against the partner's stored word, read from the page at the moment of the turn, and a word already past it is not stored again.
+#[test]
+fn a_turn_of_a_bound_row_is_held_against_the_partners_stored_word() {
+    let _t = dkrt_test_support::contract::locked();
+    let _o = Started::new();
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| {
+            m.set_range_for_test(3, 0, 127 << 8, 1, 0).unwrap();
+            m.set_range_for_test(4, 0, 127 << 8, 1, 0).unwrap();
+            m.steps().set_bound(3, 4, 16);
+        })
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    warm(&fw, v);
+    // START (page value 0x1200) turned up by a unit with END at 0x1250: it stops 16 below END
+    fw.partner.set(0x1250);
+    let turn = [0u32, 0, 0, 3, 3, 0];
+    assert!(unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) });
+    assert_eq!(fw.stored.get().map(|s| s.2), Some(0x1240));
+    assert_eq!(fw.refused.get(), 0);
+    // END moved below START by an LFO: START is past the bound and a turn up stores nothing; a turn down moves it
+    fw.stored.set(None);
+    fw.partner.set(0x1000);
+    assert!(unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) });
+    assert_eq!(fw.stored.get(), None, "the word is not rewritten");
+    let down = [0u32, 0, 0, 3, (-3i32) as u32, 0];
+    assert!(unsafe { row_turn(|_| fw.clone(), v, down.as_ptr() as *const u8) });
+    // one step of the role's feel (256 words) down from 0x1200: still above the limit (0xff0), but the word was past it, so a turn towards the valid side is stored
+    assert_eq!(fw.stored.get().map(|s| s.2), Some(0x1100));
+}
+
 /// The coarse byte of the event reaches the row's motion (the role's coarse part).
 #[test]
 fn a_coarse_turn_of_a_module_row_reaches_the_motion() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
@@ -576,7 +634,7 @@ fn a_coarse_turn_of_a_module_row_reaches_the_motion() {
 /// to the default), so the knob turns as the stock TUNE knob does.
 #[test]
 fn a_turn_on_a_tune_role_row_steps_the_stock_word_in_the_stock_range() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
@@ -598,7 +656,7 @@ fn a_turn_on_a_tune_role_row_steps_the_stock_word_in_the_stock_range() {
 /// The turn of a module row with a range below zero steps through zero and clamps at the lower bound (the page's word is a signed halfword).
 #[test]
 fn a_turn_on_a_row_with_a_negative_range_steps_below_zero() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
@@ -625,7 +683,7 @@ fn a_turn_on_a_row_with_a_negative_range_steps_below_zero() {
 /// A held step key makes the turn a p-lock: the stock page records it (the service stores into the base value, which would be a different edit), so the turn passes.
 #[test]
 fn a_turn_with_a_step_key_held_is_left_to_the_stock_page() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER
@@ -648,7 +706,7 @@ fn a_turn_with_a_step_key_held_is_left_to_the_stock_page() {
 /// A row that no module owns (a stock row, or a code outside the table) is the stock page's, with another module's rows loaded; a row of any loaded module is stepped by the service.
 #[test]
 fn a_turn_on_a_stock_row_passes_and_on_any_modules_row_is_stepped() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     // another module (owner 7) has rows loaded
     own_rows(7);
@@ -678,7 +736,7 @@ fn a_turn_on_a_stock_row_passes_and_on_any_modules_row_is_stepped() {
 /// A turn of no counts stores nothing (the row keeps the word it has).
 #[test]
 fn a_turn_of_no_counts_stores_nothing() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     own_rows(1);
     DK_SVC_OWNER

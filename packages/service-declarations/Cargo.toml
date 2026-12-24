@@ -9,7 +9,7 @@ description = "The declarations of the init of every service file, for the assem
 [dependencies]
 dkrt-svc-fx-dks = { path = "../../services/fx/dks" }
 dkrt-svc-lfo-dks = { path = "../../services/lfo/dks" }
-dkrt-fixture-local-count-dks = { path = "../../tests/fixtures/services/local-count/dks" }
+dkrt-svc-local-count-dks = { path = "../../tests/fixtures/services/local-count/dks" }
 dkrt-svc-machines-dks = { path = "../../services/machines/dks" }
 dkrt-svc-project-dks = { path = "../../services/project/dks" }
 dkrt-svc-samples-dks = { path = "../../services/samples/dks" }

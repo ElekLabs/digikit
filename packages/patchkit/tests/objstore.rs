@@ -334,3 +334,119 @@ fn without_a_store_a_file_is_used_as_it_is_and_nothing_is_invented() {
         None
     );
 }
+
+/// A fake builder that says the sources of every object hash to `0`.
+struct Computed(Option<String>);
+
+impl patchkit::keys::Keys for Computed {
+    fn computed(&self, _object: &Path) -> Option<String> {
+        self.0.clone()
+    }
+}
+
+/// The scratch repository with its fixture object moved to a core path (`runtime/.../build/`), where the store judges keys itself.
+fn core_scratch() -> (Scratch, PathBuf) {
+    let s = Scratch::new();
+    let dir = s.work.join("runtime/fixture/build");
+    std::fs::create_dir_all(&dir).unwrap();
+    let obj = dir.join("storage-fault.dko.json");
+    std::fs::copy(s.object(), &obj).unwrap();
+    for name in [
+        "storage-fault.dko.prov.json",
+        "storage-fault.dko.origin.json",
+    ] {
+        std::fs::copy(s.object().with_file_name(name), dir.join(name)).unwrap();
+    }
+    (s, obj)
+}
+
+#[test]
+fn a_stale_local_sidecar_is_refused_when_the_sources_hash_elsewhere() {
+    let (s, obj) = core_scratch();
+    let e = s
+        .store()
+        .object_text_with(&obj, &Computed(Some("f".repeat(64))))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("build this module with the toolchain") && e.contains(&"f".repeat(64)),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_local_sidecar_the_sources_vouch_for_stands() {
+    let (s, obj) = core_scratch();
+    let hash = patchkit::dko::Provenance::read(&obj).unwrap().source_sha256;
+    let text = s
+        .store()
+        .object_text_with(&obj, &Computed(Some(hash)))
+        .unwrap();
+    assert_eq!(text, std::fs::read_to_string(&obj).unwrap());
+}
+
+#[test]
+fn no_computable_hash_and_no_index_refuses_instead_of_trusting_the_sidecar() {
+    let (s, obj) = core_scratch();
+    let e = s
+        .store()
+        .object_text_with(&obj, &Computed(None))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("not in the repository") || e.contains("merge") || e.contains("index"),
+        "{e}"
+    );
+}
+
+/// A fake builder: the sources of the fixture object hash to `fixture`, those of any other object to a hash the store does not hold.
+struct ByPath {
+    fixture: String,
+}
+
+impl patchkit::keys::Keys for ByPath {
+    fn computed(&self, object: &Path) -> Option<String> {
+        Some(if object.to_string_lossy().contains("/fixture/") {
+            self.fixture.clone()
+        } else {
+            "e".repeat(64)
+        })
+    }
+}
+
+#[test]
+fn fetch_without_arguments_asks_for_the_objects_of_the_list_by_their_computed_keys() {
+    let (s, obj) = core_scratch();
+    let hash = patchkit::dko::Provenance::read(&obj).unwrap().source_sha256;
+    let text = std::fs::read_to_string(&obj).unwrap();
+    s.store().publish(std::slice::from_ref(&obj), true).unwrap();
+    // an object built here that no manifest lists: the list decides, so it is not asked for
+    let stray = s.work.join("runtime/stray/build/other.dko.json");
+    std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
+    for name in ["other.dko.json", "other.dko.prov.json"] {
+        let from = obj.with_file_name(name.replace("other", "storage-fault"));
+        std::fs::copy(from, stray.with_file_name(name)).unwrap();
+    }
+    // an empty tree for the listed object: no file, no sidecar, no note, and the remote has no index of any commit
+    for name in [
+        "storage-fault.dko.json",
+        "storage-fault.dko.prov.json",
+        "storage-fault.dko.origin.json",
+    ] {
+        let _ = std::fs::remove_file(obj.with_file_name(name));
+    }
+    let list = || {
+        Ok(vec![
+            "runtime/fixture/build/storage-fault.dko.json".to_string(),
+        ])
+    };
+    let keys = ByPath { fixture: hash };
+    patchkit::objstore::publish::run(&s.work, &["fetch".to_string()], &keys, &list).unwrap();
+    assert_eq!(std::fs::read_to_string(&obj).unwrap(), text);
+    // a listed object the store does not hold fails loudly
+    let list = || Ok(vec!["runtime/stray/build/other.dko.json".to_string()]);
+    let e = patchkit::objstore::publish::run(&s.work, &["fetch".to_string()], &keys, &list)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("build this module with the toolchain"), "{e}");
+}

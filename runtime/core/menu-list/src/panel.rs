@@ -1,15 +1,9 @@
-//! [`LeftPanel`]: the one owner of the browser's left side panel: whether it is open, which page it shows (SORT and FILTER, the sort keys, the kinds) and its cursor. The open and close rules are dkcontrols' [`SidePanel`], the
-//! rows are its [`ListCursor`]; the panel decides nothing about the list: a choice leaves it as a [`Choice`] for the browser to apply.
+//! [`LeftPanel`]: the one owner of the browser's left panel pages: which page it shows (SORT and FILTER, the sort keys, the kinds) and what its rows say. The cursor on them is a `SidePanel`
+//! component of the browser's focus.
 
 use crate::{Category, ModuleList, SortKey};
-use dkcontrols::{
-    Control, ControlEvent, ListAction, ListCursor, PanelAction, PanelSide, SidePanel, TurnCurve,
-};
 use dkheader::category;
 
-/// The rows a side panel draws (the stock pitch over the screen).
-const ROWS_ON_SCREEN: usize = 8;
-const SENSITIVITY: i32 = 16;
 /// The page rows: `SORT <key>` and `FILTER`.
 const ROOT_ROWS: usize = 2;
 /// The filter page: `<CLEAR>`, then one row per category.
@@ -30,43 +24,39 @@ pub(crate) enum Choice {
     ClearFilter,
 }
 
-/// What the panel did with an event.
+/// The rows a page shows and the row the cursor starts on: what the browser gives the panel's component (`SidePanel::show`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PanelInput {
-    /// The panel is closed and the event is not its: the list acts.
-    Pass,
-    /// Taken, nothing for the list.
-    Consumed,
-    /// The panel is open and the key is not its: it goes on to the stack below.
-    Unhandled,
-    /// NO at the list with the panel closed.
-    Close,
-    /// A row chose this.
-    Choose(Choice),
+pub(crate) struct Show {
+    pub(crate) count: usize,
+    pub(crate) row: usize,
 }
 
+/// What a pick on a row of the panel does: change the page, choose something for the list, or both (a sort key is chosen and the panel goes back to its first page).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Pick {
+    pub(crate) show: Option<Show>,
+    pub(crate) choice: Option<Choice>,
+}
+
+/// Which page the left panel shows (SORT and FILTER, the sort keys, the kinds) and what its rows say. The cursor on the rows is the `SidePanel` component the browser's focus holds; the open and
+/// close rules are that component's. The panel decides nothing about the list: a choice leaves it as a [`Choice`] for the browser to apply.
 pub(crate) struct LeftPanel {
-    side: SidePanel,
     page: Page,
-    cursor: ListCursor,
 }
 
 impl LeftPanel {
     pub(crate) fn new() -> LeftPanel {
-        LeftPanel {
-            side: SidePanel::new(true, false),
-            page: Page::Root,
-            cursor: ListCursor::new(
-                ROOT_ROWS,
-                ROWS_ON_SCREEN,
-                SENSITIVITY,
-                TurnCurve::stock_list(),
-            ),
-        }
+        LeftPanel { page: Page::Root }
     }
 
-    pub(crate) fn is_open(&self) -> bool {
-        self.side.open() == Some(PanelSide::Left)
+    /// Opens on the first page (the browser has opened the side).
+    pub(crate) fn reset(&mut self, list: &ModuleList) -> Show {
+        self.show(Page::Root, list)
+    }
+
+    /// NO on a page below the first goes back one page: the page shown, or `None` on the first page (NO leaves the panel).
+    pub(crate) fn back(&mut self, list: &ModuleList) -> Option<Show> {
+        (self.page != Page::Root).then(|| self.show(Page::Root, list))
     }
 
     /// Whether the rows show check marks (the sort keys and the kinds do; the first page does not).
@@ -74,16 +64,15 @@ impl LeftPanel {
         self.page != Page::Root
     }
 
+    /// The rows of the page shown.
     pub(crate) fn count(&self) -> usize {
-        self.cursor.count()
-    }
-
-    pub(crate) fn selected(&self) -> usize {
-        self.cursor.selected()
-    }
-
-    pub(crate) fn top(&self) -> usize {
-        self.cursor.top()
+        if self.page == Page::Root {
+            ROOT_ROWS
+        } else if self.page == Page::Sort {
+            SortKey::ALL.len()
+        } else {
+            FILTER_ROWS
+        }
     }
 
     /// The text of row `i` into `out`, cut to its length; returns the bytes written.
@@ -130,74 +119,50 @@ impl LeftPanel {
         }
     }
 
-    /// One event at the block clock reading `now`, over the list the panel narrows.
-    pub(crate) fn input(
-        &mut self,
-        now: u32,
-        event: &ControlEvent,
-        list: &ModuleList,
-    ) -> PanelInput {
-        if !self.is_open() {
-            let action = self.side.handle(event);
-            return if action == PanelAction::Open(PanelSide::Left) {
-                self.show(Page::Root, list);
-                PanelInput::Consumed
-            } else if action == PanelAction::Close {
-                PanelInput::Close
-            } else if action == PanelAction::Ignored {
-                PanelInput::Consumed
-            } else {
-                PanelInput::Pass
-            };
-        }
-        // NO on a page below the first goes back one page; on the first page it leaves the panel
-        if event.control() == Control::No && event.tap() && self.page != Page::Root {
-            self.show(Page::Root, list);
-            return PanelInput::Consumed;
-        }
-        if self.side.handle(event) != PanelAction::Unhandled {
-            return PanelInput::Consumed;
-        }
-        let action = self.cursor.handle(now, event);
-        if action == ListAction::Unhandled {
-            PanelInput::Unhandled
-        } else if let ListAction::Picked(row) = action {
-            self.pick(row, list)
-        } else {
-            PanelInput::Consumed
-        }
-    }
-
-    fn pick(&mut self, row: usize, list: &ModuleList) -> PanelInput {
+    /// YES on `row` of the page shown.
+    pub(crate) fn pick(&mut self, row: usize, list: &ModuleList) -> Pick {
         if self.page == Page::Root {
-            self.show(if row == 0 { Page::Sort } else { Page::Filter }, list);
-            PanelInput::Consumed
+            let page = if row == 0 { Page::Sort } else { Page::Filter };
+            Pick {
+                show: Some(self.show(page, list)),
+                choice: None,
+            }
         } else if self.page == Page::Sort {
-            self.show(Page::Root, list);
-            PanelInput::Choose(Choice::Sort(SortKey::ALL[row]))
+            Pick {
+                show: Some(self.show(Page::Root, list)),
+                choice: SortKey::ALL.get(row).map(|k| Choice::Sort(*k)),
+            }
         } else if row == 0 {
-            PanelInput::Choose(Choice::ClearFilter)
+            Pick {
+                show: None,
+                choice: Some(Choice::ClearFilter),
+            }
         } else {
-            match Category::of(category::ROWS[row - 1].1) {
-                Some(c) => PanelInput::Choose(Choice::Toggle(c)),
-                None => PanelInput::Consumed,
+            Pick {
+                show: None,
+                choice: category::ROWS
+                    .get(row - 1)
+                    .and_then(|r| Category::of(r.1))
+                    .map(Choice::Toggle),
             }
         }
     }
 
     /// Shows `page` with the cursor on the row in force (the sort key in use), or the first.
-    fn show(&mut self, page: Page, list: &ModuleList) {
+    fn show(&mut self, page: Page, list: &ModuleList) -> Show {
         self.page = page;
-        let (count, row) = if page == Page::Root {
-            (ROOT_ROWS, 0)
-        } else if page == Page::Sort {
-            let at = SortKey::ALL.iter().position(|k| *k == list.sort());
-            (SortKey::ALL.len(), at.unwrap_or(0))
+        let row = if page == Page::Sort {
+            SortKey::ALL
+                .iter()
+                .position(|k| *k == list.sort())
+                .unwrap_or(0)
         } else {
-            (FILTER_ROWS, 0)
+            0
         };
-        self.cursor.set_count(count);
-        self.cursor.select(row);
+        Show {
+            count: self.count(),
+            row,
+        }
     }
 }
 

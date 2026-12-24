@@ -16,6 +16,7 @@
 
 use crate::module_call::ModuleCall;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::api::{IoDoneFn, IoStepFn};
 use dkrt_sdk::*;
 
@@ -86,7 +87,7 @@ static mut STEP_BUSY: bool = false;
 
 /// The TCB of the I/O task.
 fn io_tcb() -> u32 {
-    unsafe { addr_of!(DKRT_IO_TASK.tcb) as usize as u32 }
+    unsafe { DevAddr::of_static(addr_of!(DKRT_IO_TASK.tcb)).get() }
 }
 
 /// The kernel's current task (its TCB address).
@@ -150,7 +151,11 @@ pub struct IoTask {
     sem: [u32; 2],
 }
 #[no_mangle]
-pub static mut DKRT_IO_TASK: IoTask = IoTask { stack: [0; STACK_BYTES], tcb: [0; TCB_BYTES], sem: [0; 2] };
+pub static mut DKRT_IO_TASK: IoTask = IoTask {
+    stack: [0; STACK_BYTES],
+    tcb: [0; TCB_BYTES],
+    sem: [0; 2],
+};
 /// 0: no task, 1: being created, 2: it exists.
 static mut TASK_UP: u32 = 0;
 
@@ -163,8 +168,14 @@ mod kernel {
     /// Create and start the task. False: the kernel refused.
     pub unsafe fn create() -> bool {
         PLATFORM.sem_init(addr_of_mut!(DKRT_IO_TASK.sem) as *mut u32, 0);
-        let tcb = addr_of_mut!(DKRT_IO_TASK.tcb) as u32;
-        if !PLATFORM.task_create(tcb, entry as usize as u32, PRIORITY, addr_of_mut!(DKRT_IO_TASK.stack) as u32, STACK_BYTES as u32) {
+        let tcb = DevAddr::of_static(addr_of_mut!(DKRT_IO_TASK.tcb)).get();
+        if !PLATFORM.task_create(
+            tcb,
+            DevAddr::of_code(entry as *const ()).get(),
+            PRIORITY,
+            DevAddr::of_static(addr_of_mut!(DKRT_IO_TASK.stack)).get(),
+            STACK_BYTES as u32,
+        ) {
             return false;
         }
         PLATFORM.task_start(tcb);
@@ -209,7 +220,11 @@ mod kernel {
     use super::*;
 
     pub unsafe fn create() -> bool {
-        let _ = (entry as extern "C" fn() -> !, addr_of_mut!(DKRT_IO_TASK), PRIORITY);
+        let _ = (
+            entry as extern "C" fn() -> !,
+            addr_of_mut!(DKRT_IO_TASK),
+            PRIORITY,
+        );
         if TEST_REFUSE {
             return false;
         }
@@ -242,71 +257,106 @@ extern "C" fn entry() -> ! {
     }
 }
 
+/// Host tests of other queues (`worker`): empty the table and the fake kernel, then run the task's loop body by hand.
+#[cfg(test)]
+pub(crate) unsafe fn test_reset() {
+    TABLE = [EMPTY; JOBS];
+    NEXT_ID = 0;
+    NEXT_SEQ = 0;
+    STEP_ID = 0;
+    TASK_UP = 0;
+    TEST_REFUSE = false;
+    TEST_CREATES = 0;
+    TEST_POSTS = 0;
+    TEST_PAUSES = 0;
+    TEST_CURRENT = io_tcb();
+    STEP_BUSY = false;
+}
+
+/// Host tests: the task wakes and runs what is runnable.
+#[cfg(test)]
+pub(crate) unsafe fn test_drain() {
+    drain();
+}
+
+/// Host tests: one round of the task: every job that is runnable now gets one step, in turn.
+#[cfg(test)]
+pub(crate) unsafe fn test_round() {
+    let runnable = (*addr_of!(TABLE)).iter().filter(|j| j.state == RUN).count();
+    for _ in 0..runnable {
+        run_one();
+    }
+}
+
 /// Run the runnable jobs, one step each in turn, until none is runnable.
 unsafe fn drain() {
-    loop {
-        let pick = locked(|| {
-            let mut best: Option<usize> = None;
-            let mut i = 0;
-            while i < JOBS {
-                if TABLE[i].state == RUN {
-                    best = match best {
-                        Some(b) if (TABLE[i].seq.wrapping_sub(TABLE[b].seq) as i32) >= 0 => Some(b),
-                        _ => Some(i),
-                    };
-                }
-                i += 1;
+    while run_one() {}
+}
+
+/// Run one step of the job whose turn it is. False: no job is runnable.
+unsafe fn run_one() -> bool {
+    let pick = locked(|| {
+        let mut best: Option<usize> = None;
+        let mut i = 0;
+        while i < JOBS {
+            if TABLE[i].state == RUN {
+                best = match best {
+                    Some(b) if (TABLE[i].seq.wrapping_sub(TABLE[b].seq) as i32) >= 0 => Some(b),
+                    _ => Some(i),
+                };
             }
-            match best {
-                Some(b) => {
-                    TABLE[b].state = STEP;
-                    write_volatile(addr_of_mut!(STEP_OWNER), TABLE[b].owner);
-                    write_volatile(addr_of_mut!(STEP_ID), TABLE[b].id);
-                    Some((b, TABLE[b].step, TABLE[b].ctx))
-                }
-                None => None,
-            }
-        });
-        let (b, step, ctx) = match pick {
-            Some(p) => p,
-            None => return,
-        };
-        write_volatile(addr_of_mut!(STEP_BUSY), false);
-        let result = match step {
-            Some(f) => f(ctx),
-            None => IO_E_CANCELLED,
-        };
-        crate::aux::step_end();
-        // a step that met a busy store and asks to run again waits a moment first (a step that never met one runs again at once)
-        if result == IO_MORE && read_volatile(addr_of!(STEP_BUSY)) {
-            kernel::pause();
+            i += 1;
         }
-        let id = read_volatile(addr_of!(STEP_ID));
-        write_volatile(addr_of_mut!(STEP_ID), 0);
-        let ended = locked(|| {
-            let j = &mut TABLE[b];
-            if j.cancelled || (result != IO_MORE && result != IO_WAIT) {
-                j.status = if j.cancelled { IO_E_CANCELLED } else { result };
-                j.state = END;
-                true
-            } else if result == IO_MORE {
-                j.state = RUN;
-                j.seq = next_seq();
-                false
-            } else if j.woken {
-                j.woken = false;
-                j.state = RUN;
-                j.seq = next_seq();
-                false
-            } else {
-                j.state = WAIT;
-                false
+        match best {
+            Some(b) => {
+                TABLE[b].state = STEP;
+                write_volatile(addr_of_mut!(STEP_OWNER), TABLE[b].owner);
+                write_volatile(addr_of_mut!(STEP_ID), TABLE[b].id);
+                Some((b, TABLE[b].step, TABLE[b].ctx))
             }
-        });
-        if ended {
-            crate::store_writer::end_job(id);
+            None => None,
         }
+    });
+    let (b, step, ctx) = match pick {
+        Some(p) => p,
+        None => return false,
+    };
+    write_volatile(addr_of_mut!(STEP_BUSY), false);
+    let result = match step {
+        Some(f) => f(ctx),
+        None => IO_E_CANCELLED,
+    };
+    crate::aux::step_end();
+    // a step that met a busy store and asks to run again waits a moment first (a step that never met one runs again at once)
+    if result == IO_MORE && read_volatile(addr_of!(STEP_BUSY)) {
+        kernel::pause();
     }
+    let id = read_volatile(addr_of!(STEP_ID));
+    write_volatile(addr_of_mut!(STEP_ID), 0);
+    let ended = locked(|| {
+        let j = &mut TABLE[b];
+        if j.cancelled || (result != IO_MORE && result != IO_WAIT) {
+            j.status = if j.cancelled { IO_E_CANCELLED } else { result };
+            j.state = END;
+            true
+        } else if result == IO_MORE {
+            j.state = RUN;
+            j.seq = next_seq();
+            false
+        } else if j.woken {
+            j.woken = false;
+            j.state = RUN;
+            j.seq = next_seq();
+            false
+        } else {
+            j.state = WAIT;
+            false
+        }
+    });
+    if ended {
+        crate::store_writer::end_job(id);
+    }
+    true
 }
 
 // ---- the API ------------------------------------------------------------------------------------------------------------------
@@ -339,7 +389,11 @@ pub unsafe fn post(owner: u8, step: Option<IoStepFn>, done: Option<IoDoneFn>, ct
         return E_CONTRACT;
     }
     if !ensure_task() {
-        return if read_volatile(addr_of!(TASK_UP)) == 1 { E_BUSY } else { E_NOT_FOUND };
+        return if read_volatile(addr_of!(TASK_UP)) == 1 {
+            E_BUSY
+        } else {
+            E_NOT_FOUND
+        };
     }
     let id = locked(|| {
         let mut i = 0;
@@ -349,7 +403,19 @@ pub unsafe fn post(owner: u8, step: Option<IoStepFn>, done: Option<IoDoneFn>, ct
                 if NEXT_ID == 0 {
                     NEXT_ID = 1;
                 }
-                TABLE[i] = Job { id: NEXT_ID, owner, step, done, ctx, state: RUN, woken: false, cancelled: false, quiet: false, status: 0, seq: next_seq() };
+                TABLE[i] = Job {
+                    id: NEXT_ID,
+                    owner,
+                    step,
+                    done,
+                    ctx,
+                    state: RUN,
+                    woken: false,
+                    cancelled: false,
+                    quiet: false,
+                    status: 0,
+                    seq: next_seq(),
+                };
                 return NEXT_ID as i32;
             }
             i += 1;
@@ -493,7 +559,9 @@ unsafe fn deliver(job: Job) {
     }
     if let Some(done) = job.done {
         if job.owner != 0 {
-            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || done(job.ctx, job.status));
+            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || {
+                done(job.ctx, job.status)
+            });
         } else {
             done(job.ctx, job.status);
         }

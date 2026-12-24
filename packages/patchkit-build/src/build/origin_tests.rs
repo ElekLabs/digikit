@@ -200,6 +200,11 @@ fn without_a_toolchain_the_error_names_the_object_the_wanted_hash_and_the_found_
         "[package]\nname = \"fixture\"\nversion = \"0.0.0\"\n",
     )
     .unwrap();
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"fixture\"\nversion = \"0.0.0\"\n",
+    )
+    .unwrap();
     std::fs::write(dir.join("src/lib.rs"), "// one\n").unwrap();
     std::fs::write(
         dir.join("module.toml"),
@@ -242,7 +247,10 @@ fn a_missing_toolchain_is_one_message_with_the_way_out() {
     let dir = scratch("toolchain");
     let env = Env::new(&dir);
     let object = |src: &str| -> ObjectToml {
-        toml::from_str(&format!("path = \"build/o.dko.json\"\nsources = [\"{src}\"]")).unwrap()
+        toml::from_str(&format!(
+            "path = \"build/o.dko.json\"\nsources = [\"{src}\"]"
+        ))
+        .unwrap()
     };
     // SHARC+ is assembled in the binary; ColdFire C needs the m68k toolchain, which this empty tools folder lacks
     assert_eq!(missing_toolchain(&env, &object("dsp/a.s")), None);

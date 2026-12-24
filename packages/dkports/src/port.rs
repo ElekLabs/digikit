@@ -120,6 +120,29 @@ pub struct Fixup {
     pub form: String,
 }
 
+/// The anchors of a port text that holds no `[port]` table, such as one concern file (`dsp/stage`) or a whole port, in file order. Other tables are ignored.
+pub fn anchors_of(text: &str) -> Result<Vec<Anchor>> {
+    #[derive(Deserialize)]
+    struct Only {
+        #[serde(default)]
+        anchor: Vec<Anchor>,
+    }
+    let anchors = toml::from_str::<Only>(text)?.anchor;
+    if let Some(name) = duplicate_anchor(&anchors) {
+        return Err(err!("anchor `{name}` is declared twice"));
+    }
+    Ok(anchors)
+}
+
+/// The name of an anchor declared twice, if any: the one rule of `Port::parse` and `anchors_of`.
+fn duplicate_anchor(anchors: &[Anchor]) -> Option<&str> {
+    let mut seen = std::collections::BTreeSet::new();
+    anchors
+        .iter()
+        .find(|a| !seen.insert(a.name.as_str()))
+        .map(|a| a.name.as_str())
+}
+
 impl Port {
     /// A whole port from its text: `port.toml` and the concern files of its folder joined (`ports/<device>-<version>/`, see `Port::from_dir`), or one document. The
     /// anchors and hooks are sorted by name, the order every file of a folder is written in as a whole.
@@ -128,11 +151,10 @@ impl Port {
         p.anchor.sort_by(|a, b| a.name.cmp(&b.name));
         p.hook.sort_by(|a, b| a.name.cmp(&b.name));
         // two entries of one name would make a lookup depend on the file order
-        if let Some(w) = p.anchor.windows(2).find(|w| w[0].name == w[1].name) {
+        if let Some(name) = duplicate_anchor(&p.anchor) {
             return Err(err!(
-                "port {}: anchor `{}` is declared twice",
-                p.port.version,
-                w[0].name
+                "port {}: anchor `{name}` is declared twice",
+                p.port.version
             ));
         }
         if let Some(w) = p.hook.windows(2).find(|w| w[0].name == w[1].name) {

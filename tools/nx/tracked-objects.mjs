@@ -1,30 +1,55 @@
-// The core DKO inventory used by the core checksum producer and the E8 byte manifest. Objects are not tracked (docs/LAYOUT.md "The objects store"):
-// the tracked provenance sidecars name them, and `patchkit build` leaves each object file in the tree.
+// The core DKO inventory used by the core checksum producer and the E8 byte manifest. Objects and their sidecars are not tracked (docs/LAYOUT.md
+// "The objects store"): the inventory is what the core module manifests declare as built objects (sources listed), plus the fixtures' tracked
+// sidecars. `patchkit build` leaves each object file (and its ignored sidecar) in the tree.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { read } from './module-manifests.mjs';
 
+const OBJECT = /\/build\/[^/]+\.dko\.json$/;
+
 export const trackedObjects = (root) => {
-  const files = execFileSync('git', ['ls-files', '-z', '--cached', '--', ':(glob)**/build/*.dko.prov.json'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
-    .split('\0')
-    .filter(Boolean)
-    .map((sidecar) => sidecar.replace(/\.dko\.prov\.json$/, '.dko.json'));
-  const manifests = new Map();
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
+      .split('\0')
+      .filter(Boolean);
+  const manifestFiles = git(
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    'runtime',
+    'services',
+  ).filter((f) => f.endsWith('/module.toml'));
   const objects = new Map();
-  for (const path of files) {
+  const add = (path, dir, category) => {
     if (objects.has(path)) throw new Error(`Duplicate tracked object ${path}`);
+    objects.set(path, { dir, category });
+  };
+  for (const file of manifestFiles) {
+    const doc = read(root, file);
+    if (doc.module.category !== 'core') continue;
+    const dir = dirname(file);
+    const built = Array.isArray(doc.object) ? doc.object : [];
+    for (const o of [...built, doc.system_package, doc.package_part, doc.package_shared].filter(Boolean)) {
+      const path = normalize(join(dir, o.path)).split('\\').join('/');
+      if (o.sources?.length && OBJECT.test(path)) add(path, dir, 'core');
+    }
+  }
+  // the fixtures keep their sidecars in git: each names an object of its module
+  const manifests = new Map();
+  for (const sidecar of git('ls-files', '-z', '--cached', '--', ':(glob)**/build/*.dko.prov.json')) {
+    const path = sidecar.replace(/\.dko\.prov\.json$/, '.dko.json');
     let dir = dirname(dirname(path));
     while (!manifests.has(dir) && !existsSync(join(root, dir, 'module.toml'))) {
       if (dir === '.') throw new Error(`No module manifest for ${path}`);
       dir = dirname(dir);
     }
     if (!manifests.has(dir)) manifests.set(dir, read(root, join(dir, 'module.toml')).module);
-    objects.set(path, { dir, category: manifests.get(dir).category });
+    add(path, dir, manifests.get(dir).category);
   }
   return objects;
 };

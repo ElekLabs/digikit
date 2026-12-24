@@ -20,6 +20,9 @@ use std::sync::Mutex;
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
 mod stubs;
 
+#[cfg(not(feature = "as-service-file"))]
+compile_error!("the service file is compiled into this test with the `as-service-file` feature on: without it the file's own unit tests join this binary and share its statics (they run once, in the file's own workspace)");
+
 // the service file's source: its `service!` call is the one place that lists the parts
 // (the file is compiled as its own workspace, where its export docs are not linted for `# Safety`)
 #[allow(clippy::missing_safety_doc)]
@@ -37,9 +40,6 @@ type Owned<T> = dkrt_svc_sequencer::Sequencer<passes::FirmwarePasses, T>;
 /// The device this file is built for.
 type Device = device_tracks::DeviceTracks;
 type Look = device_tracks::DeviceTrigLook;
-
-/// The statics of the service are one set per process: the tests take turns, with the file's own tests (one lock for both).
-use file::builder::tests::TURN;
 
 /// The parts the file adopts: none. `T` is the device's tracks: the file builds for one, the contract runs the owner over each.
 struct SequencerRecipe<T = file::device_tracks::DeviceTracks>(std::marker::PhantomData<T>);
@@ -132,7 +132,6 @@ fn fixture<T: TracksFacet + 'static>() -> Fixture {
 /// Load, unload and reload leave no claim behind, and a claim never survives its module.
 #[test]
 fn the_sequencer_service_passes_the_contract_on_every_profile() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     // the owner is built for one device: each impl runs on its own profile (and the file's own is one of them)
     provider_contract::<SequencerRecipe<Dt2Tracks>>(&fixture::<Dt2Tracks>());
     provider_contract::<SequencerRecipe<Dn2Tracks>>(&fixture::<Dn2Tracks>());
@@ -163,8 +162,10 @@ fn relay(track: u32) -> (u32, u32) {
 /// The step-to-trig path of the file: the claims of the modules that run decide each builder call, through the exports a module's `init` links.
 #[test]
 fn a_claimed_track_is_consumed_at_the_builder_call_and_the_others_continue() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = locked();
     stubs::DEVICE.store(with_tracks(), std::sync::atomic::Ordering::SeqCst);
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     file::dk_svc_start().expect("start");
     let open = |module: u32| {
         stubs::RUNNING.store(module, std::sync::atomic::Ordering::SeqCst);
@@ -237,7 +238,6 @@ fn masks_a_track_it_lacks(init: &mut Init) {
 
 /// The ownership cases run on the first profile that has track 1.
 fn ownership<R>(case: impl FnOnce(&Fixture, &Lifecycle<'_, Provided<SequencerRecipe>>) -> R) -> R {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let _g = locked();
     let mut f = fixture::<Device>();
     f.a = module(0, owns_track_1);
@@ -396,7 +396,7 @@ fn led_write(track: u32, step: u32, layer: u32, value: u32) -> (u32, u32) {
 /// The hook answers `CONTINUE` always: the tail makes the setter call. It writes the device's rested value into the value word for a plain trig of a rested step and for nothing else, and a track with no mask keeps the stock values (the service's stop clears every mask: `Sequencer::stop`, tested in `sequencer/tests.rs`).
 #[test]
 fn the_grid_hook_recolours_only_a_plain_trig_on_a_rested_step() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = locked();
     let (plain, rested) = (Look::plain(), Look::rested());
     // host build: the pass counter reads 0, so the mask for pass 0 is the one that rules
     let mut mask = [0u8; MASK_BYTES];
