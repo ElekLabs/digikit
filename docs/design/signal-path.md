@@ -57,6 +57,28 @@ A new kind of routing is a new list, not a new code path. A module says what it 
 
 Machines and filters share how a take-over works (number, assignment at start and live, record check, what happens when the module is missing). They stay two types, because a filter has two functions for each voice, three knobs on Elektron's page and no page of its own.
 
+### What the stock stages around an opening expect (proposed 2026-12-24, waits for Em)
+
+Em's idea, brought by the session "Review pull request 1357". SHOT plugs into three stock voice paths. At the start of a note each expects something else of the voice, and nothing says so. The faults were found one by one [measured there on the emulator, not checked here]:
+
+- Digitakt II: the pan stage keeps a stereo gate per voice pair. The stock note start clears it for our tracks, and we set it only after our first block, so the left side is silent for 32 frames. A fix is in progress (lane `pair-gate`).
+- Digitone II: both sides start together, with a fade-in of about 85 frames, probably the stock amp attack.
+- Syntakt: our first 32 frames fall to 0 and then return to full level. A stock machine does not do this. Cause open.
+
+**Proposal.** Each opening in a device's chain file also states what the stock stages around it expect: what they read, when they read it, and what they do to the sound next. Three parts, each in its own place:
+
+| Part | Home |
+| --- | --- |
+| The fact: "the pan stage reads the stereo gate before the voice runs" | the device's chain file |
+| The decision: "this machine is stereo, so the gate is open" | `packages/chain`, pure, host-tested on every device |
+| The write | device code of the service or hook that owns the opening |
+
+An expectation with no code that meets it is an error of the build or of a host test, so a new device or a new kind of take-over cannot forget one.
+
+**Tests.** The SHARC rig runs our code without the stock stages, so it cannot see these faults. One small test machine (mono and stereo) per device, with the real DSP code, checks the start of a note: first sound on frame 0, on both outputs, for a first, a repeated, a retriggered and a choked note, and after a machine change. Not every machine: they share the same voice adapter. The Digitone II sound test of the [machines](machines-structure.md) step 5 becomes the first of these.
+
+**Order.** The faults are fixed first, by the sessions that have them; each fix names the expectation it found. The model comes before the filter rebuild (#689), which takes over a stage in the same way. Limit: only expectations with a user are written down, not every property of the stock path.
+
 ## 4. What each device allows
 
 | Wish | Digitakt II | Digitone II | Syntakt, digital tracks only |
