@@ -1,7 +1,9 @@
-/* <dk/ui/stock/popup.h>: the stock tier, popups: `dk_ui_popup_open` (a short box that closes by itself after the firmware's timeout) and `dk_ui_popup_close`. The firmware draws the window and the
-   caller closes it; the handles, the limit rules, the room (DK_UI_WINDOWS, shared with the other stock window) and the lifetime are documented where they are declared, in
-   <dk/platform/ui.h>, which stays whole: the generated import header of the service `ui` (<dk/ui/gen/imports.h>) is one file per service and is not split by kind. This header
-   re-exports them, so a module includes the tier by its name and no declaration is repeated. Since runtime 0.18.2. */
+/* <dk/ui/stock/popup.h>: A stock popup is a short box of text that the firmware draws over the screen and closes after its timeout.
+
+   Use it to tell the user something for a moment. Call `dk_ui_popup_open` with your screen handle and the text, and `dk_ui_popup_close` to close it early.
+   The calls are described in <dk/platform/ui.h>, which this header includes. They need runtime 0.18.2.
+
+   Limits: the text has at most 23 characters. All modules share 4 popup and progress windows. */
 #ifndef DK_UI_STOCK_POPUP_H
 #define DK_UI_STOCK_POPUP_H
 #include <dk/platform/ui.h>

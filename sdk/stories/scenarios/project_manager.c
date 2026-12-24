@@ -49,14 +49,13 @@ static const dk_story project_manager_stories[] = {
     {"project-manager-saved", project_saved, 0, "PROJECT: a saved project", DK_STORY_SCREEN},
     {"project-manager-changed", project_changed, 0, "PROJECT: changed and not saved",
      DK_STORY_SCREEN},
-    {"project-manager-busy", project_busy, 0, "PROJECT: the card is busy, the save is tried again",
-     DK_STORY_SCREEN},
-    {"project-manager-ignored", project_ignored, 0, "PROJECT: the digikit file is ignored",
-     DK_STORY_SCREEN},
+    {"project-manager-busy", project_busy, 0,
+     "PROJECT: the card is busy, and the save runs again later", DK_STORY_SCREEN},
+    {"project-manager-ignored", project_ignored, 0,
+     "PROJECT: the digikit file of the project is ignored", DK_STORY_SCREEN},
     {"project-manager-no-data", project_no_data, 0, "PROJECT: a project with no digikit data",
      DK_STORY_SCREEN},
-    {"project-manager-none", project_none, 0, "PROJECT: there is no current project",
-     DK_STORY_SCREEN},
+    {"project-manager-none", project_none, 0, "PROJECT: no current project", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_scenarios_project_manager(unsigned *count)

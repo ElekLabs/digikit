@@ -1,8 +1,13 @@
-/* <dk/core/log.h>: the runtime's log (dk_log, dk_log_event). Hand-written.
-
-   dk_log(level, "message", value) appends a message (NUL-terminated, 24 bytes kept) and one word to the runtime's log ring and, when the debug module is
-   loaded, to its log with the module as the source. It is callable from any task (not from an interrupt). The levels are the log's own: an error
-   is kept even when debug is off. dk_log_event(kind, flags, a) logs a typed event as the runtime's own calls do (see [log] of sdk/sdk.toml). */
+/**
+ * @file dk/core/log.h
+ *
+ * The log functions add a message to the log of the runtime.
+ *
+ * Use `dk_log(level, "message", value)` to record what your module does. You give a level, a message and one number. The log keeps 24 bytes of the message.
+ * When the debug module is loaded, the message is also in its log, with your module as the source. Errors are kept even when debug is off.
+ * `dk_log_event(kind, flags, a)` adds a typed event, as the runtime does (see [log] in sdk/sdk.toml).
+ * You can call both from any task, but not from an interrupt. The levels are `DK_LOG_ERROR`, `DK_LOG_WARN`, `DK_LOG_INFO`, `DK_LOG_DEBUG` and `DK_LOG_TRACE`.
+ */
 #ifndef DK_LOG_H
 #define DK_LOG_H
 #include <dk/core/module.h>
