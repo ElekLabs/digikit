@@ -14,7 +14,7 @@ import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { kitMenu, kitSlotOne } from '@digi/regression/runtime/fx-track-ui.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
-import { effectPage, mainPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
+import { masterEffectPage, mainPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -198,7 +198,7 @@ async function expectFxMaster(rt: TestRuntime): Promise<void> {
   expect(Math.abs(half2 / half - 1), `the level after the unload and the load (${half2.toFixed(4)}) is the level before (${half.toFixed(4)})`).toBeLessThan(0.05);
 
   // the FX page of the effect open during an unload
-  await effectPage(rt);
+  await masterEffectPage(rt);
   await rt.ui.wait({ ms: 400, why: 'the effect page is drawn (no observable state of the redraw)' });
   const shown = await stableFrameHash(rt);
   await job(rt, plan, 'unload', MASTER_ID, MASTER_PATH, 'unload with the effect page open', epoch, 0);
@@ -208,7 +208,7 @@ async function expectFxMaster(rt: TestRuntime): Promise<void> {
   await rt.session.expectNoFault('the effect page open during an unload');
   await mainPage(rt);
   await job(rt, plan, 'load', MASTER_ID, MASTER_PATH, 'load after the page was open', epoch, 0);
-  await effectPage(rt);
+  await masterEffectPage(rt);
   await rt.ui.wait({ ms: 400, why: 'the effect page is drawn (no observable state of the redraw)' });
   expect(await stableFrameHash(rt), 'the page shows the effect again after the load').toBe(shown);
   await mainPage(rt);

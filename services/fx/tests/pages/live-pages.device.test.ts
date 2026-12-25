@@ -12,7 +12,7 @@ import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 
 // the card's file of the effect (the preset's selection)
 const FILE = 'modules/m0.dkm';
-const STOCK = {
+const STOCK: Record<string, { key: number[]; send: number[]; master: number[] }> = {
   dt2: { key: [12], send: [13, 14, 15], master: [16, 17, 18, 19, 20] },
   dn2: { key: [16], send: [17, 18, 19], master: [20, 21, 22, 23, 24] },
 };
@@ -34,7 +34,7 @@ for (const device of DEVICES) {
       const runtime = fixture.runtime;
       const { session } = runtime;
       await inspectFxBoot(runtime, plan, [SEND], artifacts, 'boot');
-      const stock = STOCK[device];
+      const stock = STOCK[device]!;
       const page = profile.fx.page_first;
       const send = page + deviceProfile(device).limits.fx_slots;
       const ui = routingUi(runtime, plan, artifacts, slots);
