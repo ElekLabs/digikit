@@ -73,7 +73,7 @@ test('the logo shows at the first start of a window and never on a reload', asyn
     source: `(() => {
       window.__logo = false;
       const look = () => {
-        if (document.querySelector('.boot-logo')?.getClientRects().length) window.__logo = true;
+        if (${byTestId('boot-logo')}?.getClientRects().length) window.__logo = true;
       };
       new MutationObserver(look).observe(document, { childList: true, subtree: true });
       const frame = () => { look(); requestAnimationFrame(frame); };

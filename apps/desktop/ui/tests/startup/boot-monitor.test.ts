@@ -7,6 +7,7 @@ import { CMD } from '@digi/dk-session/gen_proto';
 import type { Target, TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { createBootMonitor } from '../../src/startup/boot-monitor.ts';
 import type { LogInput } from '@digi/workbench-core/log/log-entry.ts';
+import type { TransferRow } from '@digi/workbench-core/modules/transfer-types.ts';
 
 const E_MISSING = -73;
 
@@ -68,7 +69,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function monitor(start: TargetBinding) {
+function monitor(start: TargetBinding, cardRows: TransferRow[] = []) {
   const [binding, select] = createSignal(start);
   const [enabled, enable] = createSignal(true);
   const [generation, setGeneration] = createSignal(1);
@@ -76,7 +77,7 @@ function monitor(start: TargetBinding) {
   const entries: LogInput[] = [];
   const message = createRoot((clean) => {
     dispose = clean;
-    const failures = async (states: ModuleState[]) => bootFailures(states, []);
+    const failures = async (states: ModuleState[]) => bootFailures(states, cardRows);
     return createBootMonitor({ binding, enabled, generation, push: (rows) => entries.push(...rows), failures, shown });
   });
   return { entries, message, select, enable, setGeneration, show };
@@ -200,7 +201,7 @@ test('pauses probing while hidden or disabled and disposes the scheduled poll', 
 });
 
 test.each([
-  [E_CONTRACT, "2 modules didn't load: debug, remote. They were built for an older runtime."],
+  [E_CONTRACT, /^2 modules didn't load: debug: .+header could not be read.+; remote: .+header could not be read/],
   [E_MISSING, /^2 modules didn't load: debug: .+; remote: .+/],
 ])('a boot with refusals %d logs one line with names and reasons, without a log sink', async (result, text) => {
   const emu = fakeTarget({ kind: 'emulator' }, info({ results: [result, result] }));
@@ -217,6 +218,38 @@ test.each([
   await vi.advanceTimersByTimeAsync(6000);
   expect(entries).toHaveLength(1);
   expect(entries[0]?.text).toMatch(text);
+});
+
+const MISMATCH = "refused by contract: a needed service or the module's table does not match this runtime";
+
+test.each([
+  [
+    'older',
+    0x001100,
+    "2 modules didn't load: digikit-debug, digikit-remote. They were built for an older runtime (0.17.0, this one is 0.20.7).",
+  ],
+  [
+    'newer',
+    0x001500,
+    "2 modules didn't load: digikit-debug, digikit-remote. They were built for a newer runtime (0.21.0, this one is 0.20.7).",
+  ],
+  ['equal', 0x001407, `2 modules didn't load: digikit-debug: ${MISMATCH}; digikit-remote: ${MISMATCH}`],
+])('a contract refusal of modules built for an %s version', async (_, built, text) => {
+  const names = ['digikit-debug.dkm', 'digikit-remote.dkm'];
+  const emu = fakeTarget({ kind: 'emulator' }, { ...info({ results: [E_CONTRACT, E_CONTRACT] }), runtime: 0x001407 });
+  emu.loadStates.mockResolvedValue(
+    names.map((name, index) => ({
+      index,
+      name,
+      state: 'REFUSED' as const,
+      result: E_CONTRACT,
+      detail: [0, 0] as [number, number],
+    })),
+  );
+  const rows = names.map((name) => ({ card_path: `modules/${name}`, built_runtime: built }) as TransferRow);
+  const { entries } = monitor(emu.binding, rows);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(entries[0]?.text).toBe(text);
 });
 
 function faultReply(kind: 'dsp' | 'panic') {
