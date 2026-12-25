@@ -2,7 +2,7 @@
   "fixed": {
     "modules/machine/digikit/shot/tests/shot-dn2-support.ts": 1,
     "modules/machine/digikit/shot/tests/shot-dsp-link.device.test.ts": 2,
-    "modules/machine/digikit/shot/tests/shot-picker.device.test.ts": 14,
+    "modules/machine/digikit/shot/tests/shot-picker.device.test.ts": 6,
     "modules/machine/digikit/shot/tests/shot-pool-unload.device.test.ts": 1,
     "modules/machine/digikit/shot/tests/shot-stereo-audio.device.test.ts": 3,
     "modules/machine/digikit/shot/tests/shot-support.ts": 5,

@@ -2,6 +2,25 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/mantra",
   "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts", "core/services/sequencer", "dkrt-svc-sequencer"],
+  "targets": {
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the device page's C on the real dk_focus glue (the static library of dkrt-focus-host), over a fake view pool, settings store, sequencer and canvas.",
+      "dependsOn": [{ "projects": ["dkrt-focus-host"], "target": "build" }],
+      "inputs": [
+        "hostCIntegration",
+        "{workspaceRoot}/vitest.host/module-pack-tests.json",
+        "{workspaceRoot}/runtime/apps/ui-components/src/**/*",
+        { "dependentTasksOutputFiles": "dist/focus-host/release/libdkrt_focus_host.a", "transitive": false }
+      ],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/tool/digikit/mantra/",
+        "cwd": "."
+      }
+    }
+  },
   "metadata": {
     "runtimeAcceptance": [
       {

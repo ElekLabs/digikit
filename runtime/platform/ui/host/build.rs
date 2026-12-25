@@ -50,6 +50,7 @@ fn main() {
         .flag("-Werror")
         .opt_level(1)
         .includes(&includes)
+        .include(&src_dir)
         .files(&sources)
         .file(components_src.join("row_sort.c"))
         .file(components_src.join("sample_text.c"))

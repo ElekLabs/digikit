@@ -69,18 +69,22 @@ static void fx_route_both_send(const dk_canvas *c)
 }
 
 /* The key script: "turn the mix down, turn the time up, turn the feedback down, turn the mode one step, tap the page key FX, move the effect to a send". The turns and the page key are played through the
-   real behaviour of a parameter page (a CellPage with FX as its page key, dkcontrols, the script format of script.h) at the story's block clock; the mode is a choice, one step for three counts. The route change is
+   real behaviour of a parameter page (a CellPage with FX as its page key, dkcontrols, the script format of script.h) at the story's block clock; a resting knob swallows its first event (the 8 counts before each turn), then 6 counts are a step. The route change is
    SETTINGS > FX ROUTING on the device, not an event of the FX page: the frame after the script applies it to the view. */
-enum { FX_SCRIPT_STEPS = 6 };
+enum { FX_SCRIPT_STEPS = 10 };
 static const dk_story_step fx_steps[FX_SCRIPT_STEPS] = {
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, -27, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, -162, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 8, 0}, 0},
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 2, 0, -5, 0}, 0},
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 3, 0, 3, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 48, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 2, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 2, 0, -30, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 3, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 3, 0, 6, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_FX, DK_STORY_PRESS, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_FX, DK_STORY_RELEASE, 0, 0}, 0}};
 
-/* the cells of the parameter page as the table declares them: numbers on the detent feel, the mode a choice */
+/* the cells of the parameter page as the table declares them, on the stepped feel; the mode is a choice */
 static void fx_script(dk_story_script *script, dk_cell cells[FXDEMO_PARAMS])
 {
     fxdemo_view defaults;
@@ -88,7 +92,7 @@ static void fx_script(dk_story_script *script, dk_cell cells[FXDEMO_PARAMS])
     for (uint32_t i = 0; i < FXDEMO_PARAMS; i++) {
         const int32_t choice = fxdemo_params[i].kind == FXDEMO_CHOICE;
         dk_cell cell = {(uint32_t)choice, fxdemo_params[i].min, fxdemo_params[i].max,
-                        defaults.value[i], choice ? DK_FEEL_CHOICE : DK_FEEL_DETENT};
+                        defaults.value[i], DK_FEEL_STEPPED};
         cells[i] = cell;
     }
     script->component = DK_SCRIPT_CELLS;
@@ -125,27 +129,27 @@ static void fx_scenario_1(const dk_canvas *c)
 }
 static void fx_scenario_2(const dk_canvas *c)
 {
-    fx_frame(c, 1, 0);
+    fx_frame(c, 2, 0);
 }
 static void fx_scenario_3(const dk_canvas *c)
 {
-    fx_frame(c, 2, 0);
+    fx_frame(c, 4, 0);
 }
 static void fx_scenario_4(const dk_canvas *c)
 {
-    fx_frame(c, 3, 0);
+    fx_frame(c, 6, 0);
 }
 static void fx_scenario_5(const dk_canvas *c)
 {
-    fx_frame(c, 4, 0);
+    fx_frame(c, 8, 0);
 }
 static void fx_scenario_6(const dk_canvas *c)
 {
-    fx_frame(c, 6, 0);
+    fx_frame(c, 10, 0);
 }
 static void fx_scenario_7(const dk_canvas *c)
 {
-    fx_frame(c, 6, 1);
+    fx_frame(c, 10, 1);
 }
 
 static const dk_story demo_fx_stories[] = {
@@ -172,7 +176,7 @@ static const dk_story demo_fx_stories[] = {
     {"demo-fx-scenario-4-enc-c", fx_scenario_4, 0,
      "step 4, knob C turns down: the feedback cell is selected", DK_STORY_PAGE},
     {"demo-fx-scenario-5-enc-d-mode", fx_scenario_5, 0,
-     "step 5, knob D turns: the next mode, with its cell selected", DK_STORY_PAGE},
+     "step 5, knob D turns one step: the next mode, with its cell selected", DK_STORY_PAGE},
     {"demo-fx-scenario-6-fx", fx_scenario_6, 0,
      "step 6, the FX key: the route page, with the master route selected", DK_STORY_PAGE},
     {"demo-fx-scenario-7-route-send", fx_scenario_7, 0,

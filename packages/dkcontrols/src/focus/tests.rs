@@ -256,7 +256,7 @@ fn time_reaches_the_cell_page_even_when_it_has_no_focus() {
             Cell {
                 kind: CellKind::Number { min: 0, max: 16 },
                 value: 0,
-                curve: TurnCurve::detent(),
+                curve: TurnCurve::per_count(),
             }
         }
     }
@@ -314,7 +314,7 @@ fn a_cell_whose_range_cannot_fit_its_feel_is_refused_when_declared() {
     let mut focus = Focus::<4, 1>::new(&mut sink);
     let pushes = sink.0.len();
     let bad = Cells2([
-        cell(16, TurnCurve::detent()),
+        cell(16, TurnCurve::per_count()),
         cell(15, TurnCurve::placeholder()),
     ]);
     assert_eq!(
@@ -325,7 +325,7 @@ fn a_cell_whose_range_cannot_fit_its_feel_is_refused_when_declared() {
     assert_eq!(sink.0.len(), pushes, "a refused declaration pushes nothing");
     // the same cells with a range of whole words are fine, and a cells component cannot be added without its cells
     let good = Cells2([
-        cell(16, TurnCurve::detent()),
+        cell(16, TurnCurve::per_count()),
         cell(256 * 16, TurnCurve::placeholder()),
     ]);
     assert!(focus.add_cells(CellPage::new(), &good, &mut sink).is_ok());

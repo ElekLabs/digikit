@@ -261,8 +261,11 @@ async function expectCardLog(runtime: PatchedSession): Promise<void> {
   await session.expectNoFault('card log');
 }
 
-/** The DIGIKIT menu's HEALTH page registers a poll function (`dkrt_poll_add`) while it is open. The menu is no content module, so PROFILE_STATE names
- * the runtime as the owner (0xff) and the function lies in the block the core placed the system package in (the menu is a part of the package). */
+/**
+ * The DIGIKIT menu's HEALTH page registers a poll function (`dkrt_poll_add`) while it is open; the menu is no content module, so PROFILE_STATE names the runtime as the
+ * owner (0xff). HEALTH is a view, so core/ui's own poll (`ui_poll`, in the resident core) runs beside it: the page's poll is the one in the block the core placed the system
+ * package in, and it goes when NO closes the page.
+ */
 async function expectPollOwner(runtime: TestRuntime): Promise<void> {
   const { session, dk } = runtime;
   await expectRuntimeReady(session);
@@ -283,14 +286,21 @@ async function expectPollOwner(runtime: TestRuntime): Promise<void> {
   expect(polls.length, 'the HEALTH page registered a poll').toBeGreaterThan(0);
   const lo = await packageSymbol(session, plan, 'PACKAGE_LO');
   const hi = await packageSymbol(session, plan, 'PACKAGE_HI');
-  for (const p of polls) {
-    expect(p.owner, 'the system package belongs to the runtime, not to a content module').toBe('runtime');
-    expect(p.fn >= lo && p.fn < hi, `poll ${p.slot} function ${p.fn.toString(16)} is in the package block ${lo.toString(16)}..${hi.toString(16)}`).toBe(true);
-  }
+  for (const p of polls) expect(p.owner, `poll ${p.slot}: not a content module's`).toBe('runtime');
+  const inPackage = (fn: number) => fn >= lo && fn < hi;
+  const block = `the package block ${lo.toString(16)}..${hi.toString(16)}`;
+  expect(polls.filter((p) => inPackage(p.fn)).length, `one poll, HEALTH's own, lies in ${block}`).toBe(1);
+  await ui.tap('NO', {
+    until: {
+      state: async () => (await dk.profileAll()).polls.filter((p) => p && inPackage(p.fn)).length,
+      done: (n) => n === 0,
+      what: 'the closed HEALTH page leaves no poll in the package block',
+    },
+  });
   await session.expectNoFault('poll owner');
 }
 
-runtimeTests('the HEALTH page poll is owned by the runtime and lies in the system package', expectPollOwner, { devices: ['dt2'] });
+runtimeTests('the HEALTH page poll is owned by the runtime, lies in the system package and goes with the page', expectPollOwner, { devices: ['dt2'] });
 runtimeTests('the card log is written to the store and reads back', expectCardLog, { devices: ['dt2'] });
 runtimeTests(
   'without the debug module the runtime boots, has no log commands and keeps a small ring',

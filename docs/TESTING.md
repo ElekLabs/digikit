@@ -63,7 +63,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 | Debugging one device test | `mise run dk:dev -- --test FILE --device dn2` (kept daemon, no fresh boot per run; not a proof, [Debugging a device test](#debugging-a-device-test-dkdev---test)) |
 | Module, UI or runtime by eye | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` writes `out/runs/devreload/<dev>/NAME.png`; iterate on DN2, check DT2 at the end. Not a proof ([Fast iteration](#fast-iteration-dkdev-and-reload)) |
 
-**Host-proven UI paths.** A change only inside `packages/dkcontrols/src/`, `sdk/include/dk/ui/components/` and `metrics/`, `sdk/stories/`, `runtime/apps/ui-components/src/`, `runtime/core/menu-list/src/` or `runtime/apps/digikit-menu/src/*_screen.c` selects no device run: these paths are in `hostProven` of `tools/nx/runtime-areas.json` and their contract is host-side (unit tests at the owner, host stories with pixel goldens for dt2, dn2 and st, key-script stories). The story viewers (`design-stories-*-tests`, `demo-machine-tests`) do not list the story files as `sources`; they run for the canvas provider and view pool, the focus C ABI, imports, `sdk/decl` version and key routing, which stay device-selected.
+**Host-proven UI paths.** A change only inside `packages/dkcontrols/src/`, `sdk/include/dk/ui/components/` and `metrics/`, `sdk/stories/`, `runtime/apps/ui-components/src/`, `runtime/core/menu-list/src/`, or to a `*_screen.c` of the menu or of a module (`modules/<kind>/<author>/<name>/src/c`), selects no device run: these paths are in `hostProven` of `tools/nx/runtime-areas.json` and their contract is host-side (unit tests at the owner, host stories with pixel goldens for dt2, dn2 and st, key-script stories). The story viewers (`design-stories-*-tests`, `demo-machine-tests`) do not list the story files as `sources`; they run for the canvas provider and view pool, the focus C ABI, imports, `sdk/decl` version and key routing, which stay device-selected.
 
 ## test:changed
 
@@ -111,7 +111,7 @@ Runtime source (`runtime/core/**` and every `runtime/platform/*` module) is clas
 
 `affected` sees git changes only: after a change to untracked inputs (firmware, ready snapshots, override binaries) or to what `tools/nx/device-inputs.mjs` or `coupled-inputs.mjs` hash, run the named targets. When selection is unclear, run `mise run test:plan` first. A stack of PRs shares one subset gate and merges together; the PR quotes the gate's selected and skipped lines.
 
-**Cache keys.** Every device test file keys its cache on what the test loads, so a change that reaches it only through shared inputs replays its last result ("What a device test's cache key contains"). A test that reads a source file at run time lists it in its record's `sources`. A test that runs patchkit-tools imports `tests/regression/runtime/patchkit.ts`, which puts the patchkit key of its device in the key and sets `DIGI_PATCHKIT_LIVE`. `pnpm-lock.yaml` is no key input: the named input `jsToolchain` lists the npm packages that targets run as `externalDependencies` ("JS tool inputs and the Vitest project list"). Each Vitest project is its own file `vitest.host/NAME.json` named in its target's inputs; `pnpm lint` (target `workspace:vitest-host`) fails when a target and its file do not match.
+**Cache keys.** Every device test file keys its cache on what the test loads, so a change that reaches it only through shared inputs replays its last result ("What a device test's cache key contains"). A test that reads a source file at run time lists it in its record's `sources`. A test that runs patchkit-tools imports `tests/regression/runtime/patchkit.ts`, which puts the patchkit key of its device in the key and sets `DIGI_PATCHKIT_LIVE`. `pnpm-lock.yaml` is no key input: the named input `jsToolchain` lists the npm packages that targets run as `externalDependencies`, and no device key holds a whole general settings file ("JS tool inputs and the Vitest project list"). Each Vitest project is its own file `vitest.host/NAME.json` named in its target's inputs; `pnpm lint` (target `workspace:vitest-host`) fails when a target and its file do not match.
 
 **Layers.** Unit tests per component own logic and edge cases. Assembly tests (`core/runtime:test-assembly`, host, seconds) own the seams between separately built real artifacts: per seam one case that fits and one typical refusal; a case that starts to test logic is a unit test. Device tests own only what the firmware or hardware shows, and the record names that reason. Rules:
 
@@ -162,7 +162,7 @@ A `runtimeAcceptance` record of a device test of the runtime loading and lifecyc
 
 | Command | What runs |
 | --- | --- |
-| `mise run test` | Level `test` (`gate.mjs --level test`): `nx affected` against `DIGI_GATE_BASE` (default `origin/main`) over `lint`, `fmt-check`, `rust-fmt`, `typecheck`, `python-checks`, `test-host`, `test-host-c` and `python-tests`, then `check-wasm` (a `cargo check` for wasm32 of the crates the browser builds (listed in `tools/nx/wasm-crates.mjs`), one cargo call per group as in `tools/nx/wasm.mjs`: `patchkit-wasm`, `dkupload` and `dksample` on `patchkit`, `dkprof`, and `digi-wasm-core` without its `sharc` features; `dkcontrols` is checked by `lint`), then the cached Rust unit tests (`rust-tests` of the projects tagged `rust-cached`: the `HERMETIC` crates and patchkit's library tests; a replay unless an input changed). About 25 s uncached. Runs no module build, no firmware, no emulator; `objects-check`, `catalog-check` and `repo-check` are level `integration`. |
+| `mise run test` | Level `test` (`gate.mjs --level test`): `nx affected` against `DIGI_GATE_BASE` (default `origin/main`) over `lint`, `fmt-check`, `rust-fmt`, `typecheck`, `python-checks`, `test-host`, `test-host-c` and `python-tests`, then `check-wasm` (a `cargo check` for wasm32 of the crates the browser builds (listed in `tools/nx/wasm-crates.mjs`), one cargo call per group as in `tools/nx/wasm.mjs`: `patchkit-wasm`, `dkupload` and `dksample` on `patchkit`, `dkprof`, `digi-wasm-core` without its `sharc` features, and `dkcontrols`), then the cached Rust unit tests (`rust-tests` of the projects tagged `rust-cached`: the `HERMETIC` crates and patchkit's library tests; a replay unless an input changed). About 25 s uncached. Runs no module build, no firmware, no emulator; `objects-check`, `catalog-check` and `repo-check` are level `integration`. |
 | `mise run test:integration` | Level `integration`: `nx affected` over `test-assembly`, `test-wasm`, `test-host-integration`, `test-dsp`, `test-dsp-conformance`, `rust-tests-integration`, `python-tests-integration`, `python-tests-integration-selected`, `workbench-ts-check` and the patchkit checks `objects-check`, `catalog-check` and `repo-check` (a stale committed `.dko.json` fails `objects-check`). |
 | `mise run test:e2e` | Level `e2e`: the device tests of the changed areas (ownership selection) plus `gate-device-check-basic` and the affected `stock`, `fx`, `pins`, `smoke`, `card`, `fast-roots`, `dt2-tone` and tier targets; `-- --all` runs every e2e target on every project. |
 | `pnpm test:host` | The Vitest projects of `vitest.host/*.json` except `web-wasm` (the Nx `test-host` set): control-client, test-support, dk-session, web-transfer, desktop-host, regression-host, module-tests, sdk-host, dkbs, module-ui. One worker by default; `-- --maxWorkers N` changes it. |
@@ -486,7 +486,7 @@ The subset does not replace the static checks (`lint,fmt-check,rust-fmt,typechec
 
 Who uses a firmware declaration is derived, never listed: `tools/nx/port-uses.mjs` maps each entry of `ports/fw/**/*.toml` to the projects whose files name it (undefined `cf.*`/`dsp.*` relocation symbols of the committed objects, `module.toml` tokens such as `[[op]] hook=` and `[fill]` values like `hook.<name>.exit.1`, and every other tracked file outside `docs/`, `ports/` and `tools/nx` that holds the name as a literal, found by one `git grep`, about 1.3 s for the base and the head). A token credits the longest entry it extends (`.exit.1`, `.stock`) and every entry it is a prefix of (`cf.x` credits `cf.x.ref.1`). A used hook also uses its `site`, `fn` and `exits`. The entries of a file listed in `tools/nx/port-uses.generated.json` (the parameter rows) belong to the project it names. A change to `ports/<dev>-<version>.toml` is diffed entry by entry against the base; the users of the changed entries, from the base and the head index together, are selected. When unsure who reads an entry the change is wide (every device run of the device): `[port]` or `[limits]`, an entry or `[[region]]` that a file no project owns names (an entry nothing names is defined and unused: its change selects nothing), one the index does not know, a port or declaration file that does not parse, and a deleted declaration file. When an entry of a `ports/fw` file changed and the use index of the head or the base cannot be built (no objects index at that ref, patchkit not built), the gate stops with the cause and the remedy instead of selecting too few tests; a generated port file counts as wide, and a change that touches no entry reads nothing. `users` in `ports/fw` stays hand-kept (`patchkit gen` reads it as the service-membership input) and selection reads it only for a hook and for the services among it (`buildPart` in `tools/nx/gate-context.mjs`); `node tools/nx/check-port-users.mjs` (lint target `port-users`) fails only when a new entry is wide in that sense (`tools/nx/port-uses.baseline.json` lists today's; `--write` regenerates it), and `--report` prints where the derived users and `users` differ without failing.
 
-The size of the C `dk_focus` state is one fact, `FOCUS_WORDS` in `packages/dkcontrols/src/focus.rs`. `node tools/nx/check-focus-words.mjs` (lint target `focus-words`) fails when `sdk/include/dk/ui/gen/focus_words.h` differs from it (`--write` regenerates the header) or when `dkcontrols` does not build for wasm32, where a const assert compares it with the real 32-bit size of `Focus`; a 64-bit host build cannot see that size. Expected output: one `check-focus-words: FOCUS_WORDS N ...` line.
+The size of the C `dk_focus` state is one number, `DK_FOCUS_WORDS` in `[focus]` of `sdk/decl/ui.toml`; `mise run gen:modules` writes it to C and Rust. A `const` assert in `packages/dkcontrols/src/focus.rs` compares it with the real size of `Focus` on a 32-bit target, which a 64-bit host build cannot see. The `dkcontrols:check-wasm` task (level `test`) builds that target: `pnpm nx:pilot run dkcontrols:check-wasm` fails when the number does not follow `Focus`.
 
 ## Fast iteration: dk:dev and Reload
 
@@ -1276,12 +1276,25 @@ Documentation does not select tests. The named input `source` (`nx.json`: `defau
 
 ### JS tool inputs and the Vitest project list
 
-The named input `jsToolchain` (`nx.json`) holds the Node and pnpm versions, the environment switches, `pnpm-workspace.yaml`
-and `nx.json`, and `externalDependencies` for the packages that targets execute: vitest, typescript, vite, `@types/node`,
+The named input `jsToolchain` (`nx.json`) holds the Node and pnpm versions, the environment switches, a slice of
+`pnpm-workspace.yaml` and `externalDependencies` for the packages that targets execute: vitest, typescript, `@types/node`,
 smol-toml, `@napi-rs/canvas` and solid-js. It holds no lockfile and no root `package.json`. Nx hashes an external dependency from its
 lockfile entry and those of its dependencies, so a version change of one of these packages re-keys every target that uses
 the input, and a lockfile change that only adds or edits workspace importers (a new package, another project's dependency)
-re-keys none. Targets with `^production` also hash the npm packages of their project and its dependencies through the project
+re-keys none. A listed name stands for every installed version of it: with two versions Nx (pnpm 9 and later lockfiles) has no
+plain `npm:NAME` node and hashes both, one that only an app uses included. So list a package only when no listed one already depends
+on it: vite comes through vitest, which names the version that the runner resolves. The slice (`node tools/nx/package-slice.mjs pnpm-workspace.yaml`) leaves out the settings whose whole effect is in
+the lockfile (`overrides`, `packages`, `catalog`, `catalogs`, `packageExtensions`, `patchedDependencies`, `minimumReleaseAge*`) and
+comments; a setting that it does not know, `allowBuilds` among them, is hashed. So an override of a website package moves no device
+key, and an override that changes a dependency of vitest or vite moves them all through that package.
+
+Nx hashes `nx.json`, `.gitignore`, `.nxignore` and the root `tsconfig.base.json` into every task, whatever its inputs name, so any
+edit of `nx.json` re-keys everything. Do not list it as an input to get that; no input can take it out.
+
+A device-level target (level `e2e` of its name, `tools/nx/test-levels.mjs`) or a `test-dsp*` target holds no file under `apps/` and
+no root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `nx.json` or `tsconfig*.json`: `pnpm lint` (target
+`workspace:device-settings`, `node tools/nx/check-device-settings.mjs`, about a minute) reads the inputs that Nx plans and fails on one.
+Its `EXCEPTIONS` table, with a reason for each, is the only place for an exception. Targets with `^production` also hash the npm packages of their project and its dependencies through the project
 graph (checked with `show target inputs @digi/web:test-wasm --json` and `@digi/web:check`: `@astrojs/check`, `astro`,
 `@astrojs/solid-js`, `solid-js` are in the `external` list); an app target without `^` lists the app's own packages itself (web
 `test-host` names `astro` and `@astrojs/solid-js`; desktop names them once as the project's named input `desktopPackages`).
@@ -1290,6 +1303,10 @@ A cached target that runs no npm package (Cargo, patchkit, gate scripts) sets `{
 `lint` and `fmt:check` scripts, oxlint, prettier and their plugins) is an input of the `lint` and `fmt-check` targets only. A
 package that a target executes and that is in none of these lists must be added to the target's inputs as
 `{ "externalDependencies": [...] }`; `pnpm nx:pilot show target inputs PROJECT:TARGET --json` lists the `external` packages that a target hashes.
+
+A changed `pnpm-lock.yaml` still makes `affected` list every project with device tests, one that only an app's package changed
+included. The keys decide: a task whose key did not move replays in a lane that has its result; a lane with an
+empty cache runs it, unless the remote cache holds it.
 
 Each Vitest project is one file, `vitest.host/NAME.json`, which `vitest.host.config.ts` reads. A project's Nx target lists its own
 file as an input (`hostTests` does not hold them), so adding a project or editing an entry re-keys only that project's tests;

@@ -95,7 +95,7 @@ static const dk_story side_panel_stories[] = {
      "a closed right panel: only the tab at the right edge", DK_STORY_SCREEN},
     {"side-panel-right", side_panel_right, 0, "the right panel over the list", DK_STORY_SCREEN},
     {"side-panel-long", side_panel_long, 0, "a text that is too long for the panel is cut",
-     DK_STORY_SCREEN},
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
     {"side-panel-empty", side_panel_empty, 0, "an open panel with no items", DK_STORY_SCREEN},
     {"side-panel-scrolled", side_panel_scrolled, 0,
      "twelve items in eight rows: the scroll bar shows, the first visible item is the fourth",

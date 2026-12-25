@@ -1,4 +1,4 @@
-/* Host driver for the pure logic of the track manager: track_names and grid_cursor. Aborts on the first failed check. */
+/* Host driver for the pure logic of the track manager: track_names, grid_cursor and track_text. Aborts on the first failed check. */
 #undef NDEBUG
 #include <assert.h>
 #include <stdint.h>
@@ -6,6 +6,7 @@
 
 #include "../src/c/grid_cursor.h"
 #include "../src/c/track_names.h"
+#include "../src/c/track_text.h"
 
 #define TRACKS_A 16u
 #define TRACKS_B 12u
@@ -141,8 +142,20 @@ static void cursor_one_row(void)
     assert(grid_cursor_track(&c) == 0);
 }
 
+static void selected_line(void)
+{
+    char line[TRACK_TEXT_LINE_MAX];
+    track_text_line(line, 0, "");
+    assert(strcmp(line, "TRACK 01") == 0);
+    track_text_line(line, 4, "BASS");
+    assert(strcmp(line, "05  BASS") == 0);
+    track_text_line(line, 15, "A-Z 0~9 !@#$%^&"); /* 15 characters fit */
+    assert(strcmp(line, "16  A-Z 0~9 !@#$%^&") == 0);
+}
+
 int main(void)
 {
+    selected_line();
     names_round_trip();
     names_empty_and_remove();
     names_bad_values();
