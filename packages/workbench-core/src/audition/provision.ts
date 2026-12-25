@@ -5,6 +5,8 @@
 import type { TransferRow } from '../modules/dktransfer.ts';
 import type { BootSelectionResult } from '../transfer/boot-selection.ts';
 import { bootSelectionText } from '../transfer/boot-selection.ts';
+import { requireInstalled } from '../transfer/transfer-core.ts';
+import type { Migration } from '../modules/migration.ts';
 
 /** The service the project flow needs on the device (the name a module's NEEDS carry, `service` of `services/project`). */
 export const PROJECT_SERVICE = 'project';
@@ -36,7 +38,9 @@ export interface ProvisionPort {
   /** The library rows with their state on the device (`TransferBackend.list`). */
   rows(): Promise<TransferRow[]>;
   /** Uploads the library modules by id with the services they need (`TransferBackend.install`). */
-  install(ids: string[]): Promise<{ refused: { module: string }[] }>;
+  install(
+    ids: string[],
+  ): Promise<{ refused: { module: string }[]; failed?: string[]; conflicts?: Migration['conflicts'] }>;
   addToBootSelection(paths: string[]): Promise<BootSelectionResult>;
 }
 
@@ -56,8 +60,9 @@ export function planProvision(rows: readonly TransferRow[], ids: readonly string
     if (!row) return { ok: false, error: `The library has no ${id}. Build it, then try again.` };
     if (row.service_refusal) return { ok: false, error: `${id} cannot be installed on this device.` };
     const why = row.on_card === 'no' ? 'not on device' : row.on_card === 'other version' ? 'differs' : undefined;
-    if (why) needed.push({ id, path: row.path, why });
-    else if (!row.loaded) needed.push({ id, path: row.path, why: 'not loaded' });
+    // an install puts the build at the target path; a file that is only to be loaded stays where it is
+    if (why) needed.push({ id, path: row.target_path!, why });
+    else if (!row.loaded) needed.push({ id, path: row.card_path!, why: 'not loaded' });
   }
   return { ok: true, needed };
 }
@@ -74,8 +79,10 @@ export async function provision(
 ): Promise<void> {
   const upload = needed.filter((n) => n.why !== 'not loaded').map((n) => n.id);
   if (upload.length) {
-    const { refused } = await port.install(upload);
+    const result = await port.install(upload);
+    const { refused } = result;
     if (refused.length) throw new Error(`The service check refused ${refused.map((r) => r.module).join(', ')}.`);
+    requireInstalled(result);
   }
   const result = await port.addToBootSelection(needed.map((n) => n.path));
   if (result.failed.length) throw new Error(bootSelectionText(result));

@@ -46,7 +46,8 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     }),
   };
   const runtime = {
-    modulesLoaded: vi.fn(() => new Promise<ModuleState[]>((resolve) => (boot.ready = () => resolve([])))),
+    modulesLoaded: vi.fn(() => new Promise<ModuleState[]>(() => {})),
+    firmwareReady: vi.fn(() => new Promise<ModuleState[]>((resolve) => (boot.ready = () => resolve([])))),
     loadStates: vi.fn(async (): Promise<ModuleState[]> => []),
     session: async () => session as never,
     debug: () => {},
@@ -270,7 +271,7 @@ describe("the runtime's verdict on the modules of a boot, as an event the target
   const refused: ModuleState[] = [
     { index: 0, name: 'a-pluck.dkm', state: 'REFUSED', result: STALE_CODES[0]!, detail: [0, 0] },
   ];
-  const row = { id: 'a/pluck', path: 'modules/machine/a-pluck.dkm' } as never;
+  const row = { id: 'a/pluck', card_path: 'modules/machine/a-pluck.dkm' } as never;
   const used = () => setup(workspace({ card: { origin: 'built', checkpoint: null, setUp: true } }));
 
   test('a used or prepared card (set up) reads the codes when the runtime says its modules are loaded: a service it refused shows as stale, the repair path of Update Card Modules', async () => {

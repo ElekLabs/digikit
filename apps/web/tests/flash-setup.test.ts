@@ -5,9 +5,17 @@ import { DkSession } from '@digi/dk-session';
 import { FakeDevice } from '@digi/test-support/fakedevice';
 import { beforeEach, expect, test } from 'vitest';
 import { setupAfterFlash } from '@digi/workbench-core/firmware/flash-setup.ts';
-import { libraryModule } from '@digi/workbench-core/modules/dktransfer.ts';
 import { setFitReader } from '@digi/workbench-core/modules/fit.ts';
-import { FW, depsOf, everythingFits, headers, needing, needsOf, service } from './support/dkm.ts';
+import {
+  FW,
+  depsOf,
+  everythingFits,
+  headers,
+  installableModule as libraryModule,
+  needing,
+  needsOf,
+  service,
+} from './support/dkm.ts';
 
 setFitReader(everythingFits);
 
