@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import type { HeaderDoc } from './header-doc.ts';
+import { storiesOfHeader, type HeaderStories } from './header-stories.ts';
 import { scalePng } from './scale-png.ts';
 import type { StoryEntry, StoryManifest } from './story-manifest.ts';
 
-/** The factor the goldens are shown at (a 128 x 64 story becomes 512 x 256). */
-const SCALE = 4;
+/** The factor of every image, so that a pixel has the same size in all pictures of a page (a 128 x 64 screen becomes 256 x 128). */
+const SCALE = 2;
 
 /** One image of a story on the page: the asset path under the output folder, and the devices it stands for. */
 export interface StoryImage {
@@ -13,8 +15,8 @@ export interface StoryImage {
 }
 
 /**
- * The story images of the docs. A component's page shows its contract story at the top and its other stories as a gallery (showcase first); a Doxygen
- * `@image html <story-name>` places one story where the comment is. A story shows as one image when every device's golden is the same, else as one per
+ * The story images of the docs. A page shows the first example of its header at the top, the other examples in a gallery and the contract story last;
+ * a Doxygen `@image html <story-name>` places one story where the comment is. A story shows as one image when every device's golden is the same, else as one per
  * device side by side; the first device of the manifest is the default.
  */
 export class StoryImages {
@@ -26,15 +28,20 @@ export class StoryImages {
   private constructor(manifest: StoryManifest, goldens: ReadonlyMap<string, { raw: Buffer; scaled: Buffer }>) {
     this.manifest = manifest;
     this.goldens = goldens;
-    for (const s of manifest.stories) this.stories.set(s.name, s);
+    for (const s of manifest.stories)
+      this.stories.set(s.name, { ...s, caption: s.caption.replace(/\\(["\\])/g, '$1') });
   }
 
   /** Reads and scales every golden of the manifest (decoding is asynchronous in the PNG library); `repo` is the repository root the golden paths start at. */
   static async load(manifest: StoryManifest, repo: string): Promise<StoryImages> {
     const goldens = new Map<string, { raw: Buffer; scaled: Buffer }>();
-    for (const rel of manifest.stories.flatMap((s) => Object.values(s.golden))) {
-      const raw = readFileSync(path.join(repo, rel));
-      goldens.set(rel, { raw, scaled: await scalePng(raw, SCALE) });
+    for (const s of manifest.stories) {
+      for (const [id, rel] of Object.entries(s.golden)) {
+        const raw = readFileSync(path.join(repo, rel));
+        // a page story shows its canvas only, not the empty screen around it
+        const box = s.canvas === 'page' ? manifest.devices.find((d) => d.id === id)?.page : undefined;
+        goldens.set(rel, { raw, scaled: await scalePng(raw, SCALE, box) });
+      }
     }
     return new StoryImages(manifest, goldens);
   }
@@ -46,15 +53,9 @@ export class StoryImages {
     return s;
   }
 
-  /** The stories of the component whose header is `dk/ui/<tier>/<component>.h`: the contract story and the others, showcase first. */
-  forHeader(headerPath: string): { contract: StoryEntry | undefined; gallery: StoryEntry[] } {
-    const m = /^dk\/ui\/([^/]+)\/([^/]+)\.h$/.exec(headerPath);
-    const mine = m ? this.manifest.stories.filter((s) => s.section === m[1] && s.component === m[2]) : [];
-    const rest = mine.filter((s) => !s.contract);
-    return {
-      contract: mine.find((s) => s.contract),
-      gallery: [...rest.filter((s) => s.showcase), ...rest.filter((s) => !s.showcase)],
-    };
+  /** The stories a header's page shows, by the name rule of `header-stories.ts`. */
+  forHeader(header: HeaderDoc): HeaderStories {
+    return storiesOfHeader([...this.stories.values()], header.path, header.sourceIncludes);
   }
 
   /** The images to show for a story, and the scaled PNGs registered as assets: one image when the devices' goldens are byte for byte the same. */

@@ -289,6 +289,12 @@ Every message reaches the app's Log panel by design; nothing prints.
   - Unit tests of the desktop crate call `log_sink::install_for_tests()` where a log record is the only trace of a skip or a number; it installs the same sink once, so the record prints to stderr under `cargo test -- --nocapture`.
 - **UI** (`apps/desktop/ui`, `packages/workbench-core`): write to the injected `logWriter` (`logEvent(source, level, text, detail?)`); a package that cannot see it uses the `JobLogLine` channel (`env.logJob`) or a callback its owner passes. `console.*` is an oxlint error in `src` and `ui`. `app-log.ts` feeds the Rust records to the same writer. In the panel the Show menu (Errors, Warnings, Info, Debug; Info at the start, kept between runs) lists the entries of that level and above, `warn` entries are marked, and the badge counts `error` alone. The card log's own Level menu is a different thing: it sets what the device logs.
 
+## SDK documentation
+
+`mise run sdk:docs` writes the pages from the public headers, `mise run sdk:docs:check` lists what is undocumented, `mise run sdk:docs:view` shows the
+site's Docs section on the dev server and `mise run sdk:docs:preview` shows the built site with search. Details and how to add a hand-written page:
+[packages/sdkdocs/README.md](../packages/sdkdocs/README.md#on-the-site).
+
 ## Web panel
 
 ```sh
