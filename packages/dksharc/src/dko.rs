@@ -13,7 +13,14 @@ use std::path::{Path, PathBuf};
 pub use crate::dko_names::{NAMES_SUFFIX, Names, names_path};
 pub use crate::dko_origin::{ORIGIN_SUFFIX, Origin, origin_path};
 
+/// The `format` field of an object: what [`Dko::parse`] accepts. Raise it only for a change that a reader of the old form must refuse.
 pub const FORMAT: u32 = 1;
+
+/// The generation of the bytes a build writes for an object and the sidecars the objects store holds with it (`.dko.json`, `.prov.json`,
+/// `.names.json`). Every object key takes it (ColdFire, Rust, SHARC+; a shared object through its parts), and the object cache is filed under
+/// it, so the append-only store and the shared `out/` never hold two forms under one key. Raise it with every change of those bytes that no
+/// source or toolchain change causes; `dko/tests.rs` fails when their fields change. A lane on an older generation keeps its own entries.
+pub const GENERATION: u32 = 3;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Dko {
@@ -212,3 +219,6 @@ fn unhex(s: &str) -> Result<Vec<u8>, String> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

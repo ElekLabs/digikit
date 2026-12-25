@@ -266,7 +266,7 @@ pub fn deps(env: &Env, src: &Path, include_dirs: &[PathBuf]) -> Result<Vec<PathB
 }
 
 /// The `source_sha256` of a ColdFire object: the sources, then every header and `.include` file they read (path and bytes), then the
-/// toolchain record.
+/// toolchain record; all after the object format's generation ([`crate::dko::GENERATION`]).
 ///
 /// With `sdk`, the digest of the SDK library (`sdk/src/**/*.c`, see [`sdk_lib`]) is part of it: the object links what it uses.
 pub fn source_digest(
@@ -287,6 +287,7 @@ pub(super) fn source_digest_with_workbench(
     role: &Role,
 ) -> Result<String> {
     let mut h = Sha256::new();
+    h.update(crate::dko::GENERATION.to_le_bytes());
     for p in sources {
         h.update(tc::read(p)?);
     }
