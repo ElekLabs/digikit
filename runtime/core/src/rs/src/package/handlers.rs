@@ -22,7 +22,7 @@ pub fn services() -> ServiceTable {
 }
 
 /// Host tests only: what the runtime's own tests of the record path take from the service crates (the type numbers of the machines service for the module being loaded, its
-/// row as a loaded service file has it, the shapes of the lfo service).
+/// row as a loaded service file has it, the shapes of the lfo service, the shortcuts service).
 #[cfg(test)]
 pub(crate) mod test_seams {
     pub(crate) use dkrt_svc_lfo::shape::{MAX_SHAPES, SAMPLES};
@@ -30,6 +30,10 @@ pub(crate) mod test_seams {
     pub(crate) use dkrt_svc_machines::assign::seed_for_test;
     /// The room (and so the load scratch bytes) the machines service gives a module with a header table.
     pub(crate) use dkrt_svc_machines::build::CollectionSize;
+    /// The shortcuts service as the assembly test of the bindings drives it, over the real directory.
+    pub(crate) use dkrt_svc_shortcuts::{
+        page::TopPage, shortcuts::Shortcuts, subscription::KeyRoutine,
+    };
     pub(crate) fn machines_row() -> crate::package::provider_rows::RowSource<'static> {
         crate::package::handlers::dks_decls::machines_source()
     }

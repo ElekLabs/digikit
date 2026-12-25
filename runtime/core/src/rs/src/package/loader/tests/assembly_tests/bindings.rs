@@ -1,6 +1,7 @@
 use super::*;
 use crate::package::bindings;
 use crate::package::boot_idx;
+use crate::package::handlers::test_seams::{KeyRoutine, Shortcuts, TopPage};
 use crate::package::lifecycle::Rt;
 use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
 use dkrt_abi::boot_paths::BootPaths;
@@ -10,9 +11,6 @@ use dkrt_abi::service::tick_phase;
 use dkrt_sdk::keys::{PAGE, TRK, YES};
 use dkrt_sdk::shortcuts::binding_source;
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
-use dkrt_svc_shortcuts::page::TopPage;
-use dkrt_svc_shortcuts::shortcuts::Shortcuts;
-use dkrt_svc_shortcuts::subscription::KeyRoutine;
 use dkrt_test_support::FakeCore;
 
 /// A compiled module with two trigger actions (`page`, with an `off`, and `density`) and three default bindings: two key chords of `page` (one of a key group) and a CC of `density`.
