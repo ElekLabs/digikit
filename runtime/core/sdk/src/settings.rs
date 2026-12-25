@@ -176,11 +176,11 @@ pub fn valid_key(key: &[u8]) -> bool {
 /// The first byte of a reserved owner's id (`~fx`, `~b`): no module name starts with it (`dkheader::valid_module_name`, checked at pack and load).
 pub const RESERVED_OWNER: u8 = b'~';
 
-/// Build the stored key of a module's own key: `<module>/<key>` into `out`; returns its length, or `None` when `key` is empty, holds `/` (`test` + `m/x` and `test/m` + `x` would collide;
-/// a reserved owner's key may: its id holds no `/`, so the first one ends it), holds `..`, or the whole key is not a legal key (a byte that is not printable ASCII, or more than `KEY_MAX` characters). `module` is the name
+/// Build the stored key of a module's own key: `<module>/<key>` into `out`; returns its length, or `None` when `key` is empty, holds `/` (`test` + `m/x` and `test/m` + `x` would collide),
+/// holds `..`, or the whole key is not a legal key (a byte that is not printable ASCII, or more than `KEY_MAX` characters). `module` is the name
 /// from the module's own header, never caller input. The prefix stops mistakes, not hostile code: modules are native code with no memory protection.
 pub fn module_key(module: &[u8], key: &[u8], out: &mut [u8; KEY_MAX]) -> Option<usize> {
-    if module.is_empty() || key.is_empty() || (module[0] != RESERVED_OWNER && key.contains(&b'/')) {
+    if module.is_empty() || key.is_empty() || key.contains(&b'/') {
         return None;
     }
     let n = module.len() + 1 + key.len();
@@ -210,6 +210,28 @@ pub fn module_key(module: &[u8], key: &[u8], out: &mut [u8; KEY_MAX]) -> Option<
     } else {
         None
     }
+}
+
+/// The key `<id>/<key>` a value is filed under, checked by the rule of the id's kind; its length. A module's id: `module_key`. A reserved owner's (`RESERVED_OWNER`): its key holds module
+/// ids, so `/` and `..` are plain bytes in it, and the whole key has to be a legal key.
+pub fn filed_key(id: &[u8], key: &[u8], out: &mut [u8; KEY_MAX]) -> Option<usize> {
+    if id.first() != Some(&RESERVED_OWNER) {
+        return module_key(id, key, out);
+    }
+    let n = id.len() + 1 + key.len();
+    if key.is_empty() || n > KEY_MAX {
+        return None;
+    }
+    let mut i = 0;
+    while i < n {
+        out[i] = match i.cmp(&id.len()) {
+            core::cmp::Ordering::Less => id[i],
+            core::cmp::Ordering::Equal => b'/',
+            core::cmp::Ordering::Greater => key[i - id.len() - 1],
+        };
+        i += 1;
+    }
+    valid_key(&out[..n]).then_some(n)
 }
 
 /// The bytes of the record, `used` of them (an empty record when `b` has no header yet: call `init`).

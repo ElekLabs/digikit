@@ -91,15 +91,47 @@ fn the_send_amounts_are_saved_at_each_turn_and_at_no_other_pass() {
     assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
     unsafe { l.core.wr(KIT_CELL, KIT_A) };
     pass(&l);
-    assert_eq!(saves(&l.core), []);
+    assert_eq!(saves(&l.core), [], "a pass with no turn");
     unsafe { l.core.wr16(send_at(KIT_A, 0, 3), 40 << 8) };
+    let mut want = vec![0u8; 16];
+    want[3] = 40;
+    let saved = [(b"fx/send/fake".to_vec(), want)];
     pass(&l);
+    assert_eq!(saves(&l.core), saved, "the pass that sees the turn");
     pass(&l);
+    assert_eq!(saves(&l.core), saved, "the pass after it");
     unsafe { l.core.wr(KIT_CELL, KIT_B) };
+    pass(&l);
+    assert_eq!(saves(&l.core), saved, "a kit switch");
+    l.unload(0);
+}
+
+fn image_of_a_dotted_effect(core: &mut FakeCore) {
+    image_with_sounds(core);
+    core.name = String::from("em/lo..fi\0");
+}
+
+/// A module name may hold `..`: the amounts of such an effect are saved and come back like any other's.
+#[test]
+fn the_send_amounts_of_an_effect_whose_id_holds_two_dots_are_saved_and_come_back() {
+    let _g = locked();
+    let _fresh = FreshTables::new();
+    let mut f = fixture(DT2.id);
+    f.image = image_of_a_dotted_effect;
+    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
+    unsafe { l.core.wr(KIT_CELL, KIT_A) };
+    pass(&l);
+    unsafe { l.core.wr16(send_at(KIT_A, 0, 3), 40 << 8) };
     pass(&l);
     let mut want = vec![0u8; 16];
     want[3] = 40;
-    assert_eq!(saves(&l.core), [(b"fx/send/fake".to_vec(), want)]);
+    assert_eq!(saves(&l.core), [(b"fx/send/em/lo..fi".to_vec(), want)]);
+    l.unload(0);
+    assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
+    unsafe { l.core.wr16(send_at(KIT_A, 0, 3), 0) };
+    pass(&l);
+    assert_eq!(unsafe { l.core.rd16(send_at(KIT_A, 0, 3)) }, 40 << 8);
     l.unload(0);
 }
 

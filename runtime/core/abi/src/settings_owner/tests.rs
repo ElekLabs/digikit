@@ -47,6 +47,21 @@ fn a_reserved_owner_has_a_key_with_slashes_and_the_fx_one_drops_its_mark_on_the_
 }
 
 #[test]
+fn a_reserved_owners_key_holds_any_module_id_and_a_modules_key_holds_no_two_dots() {
+    assert_eq!(
+        spelled(Owner::fx(), b"send/em/lo..fi"),
+        Some(b"fx/send/em/lo..fi".to_vec())
+    );
+    assert_eq!(spelled(Owner::fx(), b""), None);
+    assert_eq!(spelled(Owner::fx(), b"has space"), None);
+    assert_eq!(spelled(Owner::module(b"em/lo..fi"), b"a..b"), None);
+    assert_eq!(
+        spelled(Owner::module(b"em/lo..fi"), b"k"),
+        Some(b"em/lo..fi/k".to_vec())
+    );
+}
+
+#[test]
 fn a_project_id_names_a_module_or_a_known_reserved_owner() {
     assert_eq!(Owner::filed(b"test/m"), Some(Owner::module(b"test/m")));
     assert_eq!(Owner::filed(b"~fx"), Some(Owner::fx()));

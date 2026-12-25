@@ -361,10 +361,10 @@ fn a_header_edit_reaches_the_file_and_the_crc_follows() {
 fn a_reserved_owners_keys_have_slashes_and_meet_no_modules_keys() {
     let mut i = image(&name16(b"p"));
     let all: [(&[u8], &[u8], &[u8]); 4] = [
-        (b"~fx", b"route/fx/gain", b"1"),
-        (b"~b", b"route/fx/gain", b"2"),
-        (b"fx/gain", b"route", b"3"),
-        (b"fx/route", b"gain", b"4"),
+        (b"~fx", b"route/em/lo..fi", b"1"),
+        (b"~b", b"route/em/gain", b"2"),
+        (b"em/gain", b"route", b"3"),
+        (b"em/route", b"gain", b"4"),
     ];
     for (owner, key, value) in all {
         assert_eq!(put(&mut i.0, owner, key, value), Ok(true));
@@ -377,5 +377,7 @@ fn a_reserved_owners_keys_have_slashes_and_meet_no_modules_keys() {
         assert_eq!(get(&i.0, owner, key, &mut out), 1);
         assert_eq!(&out[..1], value);
     }
-    assert_eq!(put(&mut i.0, b"fx/route", b"a/b", b"5"), Err(E_SET_KEY));
+    for bad in [&b"a/b"[..], b"a..b"] {
+        assert_eq!(put(&mut i.0, b"em/route", bad, b"5"), Err(E_SET_KEY));
+    }
 }

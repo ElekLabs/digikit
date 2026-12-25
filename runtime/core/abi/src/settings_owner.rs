@@ -5,12 +5,15 @@
 //! - A **reserved** owner is one of a closed list that has both scopes, with a `~` id in the project and its own device spelling: the FX routing (`~fx` in the project,
 //!   `fx/` on the device, so `fx/route/<module id>`) and the list of the user's bindings (`~b`, spelled `~b/` in both). Its key may hold `/`.
 //!
-//! No two owners spell one stored key. On the device a service's key holds no `/` (all the others do), the first `.` ends its name, and it cannot start with `~`. In the
-//! project only modules and reserved owners have keys: a module id never starts with `~` (`dkheader::valid_module_name`, at pack and load) and a module key holds no `/`,
-//! so the last `/` ends its id; a reserved id holds no `/`, so the first one ends it. On the device the FX routing's `fx/` is the one spelling a module name can reach:
-//! its keys are `route/<effect id>` and `send/<effect id>` with ids of two parts, so only a module named with three, `fx/route/<x>` or `fx/send/<x>`, would meet one.
+//! Each kind has its own rule for a key, and the two that may be filed in a project (`<id>/<key>`) are checked by `dkrt_sdk::settings::filed_key`: a module's key holds no `/` or
+//! `..`; a reserved owner's key holds module ids, which may hold both.
+//!
+//! No two owners spell one stored key. A module name never starts with `~` (`dkheader::valid_module_name`, at pack and load).
+//! On the device a service's key holds no `/` (all the others do), the first `.` ends its name, and it cannot start with `~`. The FX routing's keys start with `fx/`, the
+//! bindings' with `~b/`, and a module's key holds no `/`, so the last `/` ends its id. In the project only modules and reserved owners have keys, and a reserved id
+//! holds no `/`, so the first one ends it.
 use crate::settings_scope::Scope;
-use dkrt_sdk::settings::{module_key, valid_key, KEY_MAX, RESERVED_OWNER};
+use dkrt_sdk::settings::{filed_key, module_key, valid_key, KEY_MAX, RESERVED_OWNER};
 
 /// The reserved owners.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,7 +164,7 @@ impl<'a> Owner<'a> {
                 valid_key(&out[..n]).then_some(n)
             }
             Kind::Reserved(r) => {
-                module_key(r.id(), key, out)?;
+                filed_key(r.id(), key, out)?;
                 spell(r.device_prefix(), b"", key, out)
             }
         }
