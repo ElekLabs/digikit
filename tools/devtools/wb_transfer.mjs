@@ -30,7 +30,7 @@ import {
   currentSelection,
   mergeSelection,
 } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
-import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
+import { eventText, notInstalled } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 
 export async function transferCommand({ host, session, sub, rest, opts, fail }) {
   // an emulator on a busy host boots slowly in real time (DN2 more than DT2)
@@ -89,11 +89,11 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
   const library = await loadHostLibrary(host.library, info.port, needs);
   const { modules } = library;
   const deps = hostInstallDeps(library, needs);
-  const refusedAll = (r) => r.refused?.length && r.uploaded.length === 0 && rest.length === r.refused.length;
   const r = await install(session, needs, rest, modules, emit, deps);
-  if (!opts.restart && !opts.reload) return refusedAll(r) ? 1 : 0;
-  const refused = new Set((r.refused ?? []).map((x) => x.module));
-  const chosen = rest.filter((id) => !refused.has(id));
+  const left = new Set(notInstalled(r));
+  const chosen = rest.filter((id) => !left.has(id));
+  // nothing installed, or a module path holds another file: exit 1
+  if (!opts.restart && !opts.reload) return chosen.length === 0 || r.conflicts ? 1 : 0;
   if (chosen.length === 0) return 1;
   const chosenPaths = chosen.map((id) => modules.find((m) => m.id === id).path);
   // the selection is what the next boot loads: the chosen modules are added to it (`--replace-selection`: it is exactly these), whether they are reloaded now or restarted

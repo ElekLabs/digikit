@@ -121,7 +121,7 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
     for (const { id, pack } of [installed, outdated, ...withFiles].filter((m) => m !== undefined)) {
       const bytes = new Uint8Array(await library.library.read(device, pack.file));
       const header = headerInfo(headers, bytes);
-      if (!header) continue;
+      if (!header?.group) continue;
       const path = modulePath(id, header.group);
       const old = id === outdated?.id;
       if (old) {
@@ -153,7 +153,7 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
     files.set('samples/new/', new Uint8Array());
     // The sample modules are installed and selected, so they load at boot like the others.
     for (const id of previewSampleIds) {
-      const path = modulePath(id);
+      const path = modulePath(id, 'Tools');
       files.set(path, fakeDkm({ name: id }));
       selected.set(path, undefined);
     }

@@ -221,7 +221,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
    * the card's setup and the runtime's verdict on the modules follow a load that runs the card. All are the target's, not the load's.
    */
   async function loadingCard(spec: LoadSpec, signal: AbortSignal, load: () => Promise<LoadResult>): Promise<LoadResult> {
-    const report = stale.begin(signal);
+    const report = stale.begin();
     const result = await load();
     const { outcome } = result;
     if (outcome) {

@@ -287,6 +287,7 @@ export function setup(
       selectTarget,
       runtime: {
         modulesLoaded: () => new Promise(() => {}),
+        firmwareReady: () => new Promise(() => {}),
         loadStates: async () => [],
         session: () => Promise.reject(new Error('no session')),
         debug: () => {},

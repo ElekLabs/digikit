@@ -18,15 +18,19 @@ export interface CardPrepareDeps {
   installer: Pick<ModuleInstaller, 'ticked'>;
   /** The built system package; absent where the app has none. */
   systemPackage: (() => Promise<SystemPackage>) | undefined;
-  transfer(): Pick<TransferApp, 'loadCompiled' | 'installDeps' | 'headers'>;
+  transfer(): Pick<TransferApp, 'loadCompiled' | 'installDeps' | 'headers' | 'libraryReader'>;
   log(text: string, detail?: string): void;
 }
 
-/** The request for the card of a workspace of `path` booted with the runtime on, or none when the card has nothing to be prepared with. */
-export type PrepareCard = (path: string, runtime: boolean) => Promise<CardRequest | undefined>;
+/** The request for the card of a workspace of `path` booted with the runtime on, or none when the card has nothing to be prepared with. `note` is told when it waits for the compiler build. */
+export type PrepareCard = (
+  path: string,
+  runtime: boolean,
+  note?: (text: string) => void,
+) => Promise<CardRequest | undefined>;
 
 export function createCardPrepare(deps: CardPrepareDeps): PrepareCard {
-  return async (path, runtime) => {
+  return async (path, runtime, note) => {
     // a stock image with the runtime patched in: the only boot that installs the package and the defaults after it
     const image = runtime ? await deps.firmware.identity?.(path) : undefined;
     if (!image?.fwId || !deps.systemPackage) return undefined;
@@ -36,20 +40,24 @@ export function createCardPrepare(deps: CardPrepareDeps): PrepareCard {
       const transfer = deps.transfer();
       const ids = deps.installer.ticked(device);
       const built = await buildLibrary(
-        (want, emit) => transfer.loadCompiled(device, want, emit),
+        (want, emit) => transfer.loadCompiled(device, want, emit, note),
         ids,
         () => {},
       );
       const installDeps = await transfer.installDeps(device);
       if (!installDeps) return undefined;
       // a module compiled by the page is kept in the host's library as `<id>.dkm`: the file the plan names
+      let stored = false;
+      const anyStored = (): boolean => stored;
       const library = await Promise.all(
         built.library.map(async (m) => {
           if (!ids.includes(m.id) || m.entry || built.failures[m.id] !== undefined || m.bytes.length === 0) return m;
           await deps.library.storeModule(device, m.id, m.bytes);
+          stored = true;
           return { ...m, entry: `${m.id}.dkm` };
         }),
       );
+      if (anyStored()) void transfer.libraryReader.invalidate();
       const card = await planCard(
         { device, defaults: true, systemPackage: { read: async () => pkg, identity: { device } } },
         deps.installer,
