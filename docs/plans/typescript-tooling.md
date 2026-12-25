@@ -1,6 +1,7 @@
 # Dev tooling in TypeScript
 
-Status: the decision and the scope are agreed (Em, 2026-12-23); step 1a1 (`wb store`) is merged (#1473); step 1a2 (`wb log`) is in review. Owner: unassigned.
+Status: the decision and the scope are agreed (Em, 2026-12-23); steps 1a1 (`wb store`, #1473), 1a2 (`wb log`, #1487) and 1a3 (`wb run`, #1492) are
+merged; step 1c is in review; 1b and 2 are open. Owner: unassigned.
 
 Em's rule: all dev tooling is TypeScript (or Rust where a crate already owns the concern). Python stays only for reverse
 engineering (RE) and firmware analysis: `tools/coldfire`, `tools/sharc_dev`, `fw.py` and the analysis tools next to them.
