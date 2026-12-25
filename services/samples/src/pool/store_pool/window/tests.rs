@@ -1,9 +1,9 @@
 //! The step that reads a peak window from the card file: the columns it gives against the rule, the sectors it reads, and what it does with a file that is not the entry's.
 use super::*;
 use crate::extrema::tests::brute;
-use crate::store_pool::overview::Overview;
-use crate::store_pool::tests::{add_file, native, rig, Rig, HOST};
-use crate::window_source::WindowSource;
+use crate::pool::store_pool::overview::Overview;
+use crate::pool::store_pool::tests::{add_file, native, rig, Rig, HOST};
+use crate::pool::window_source::WindowSource;
 use dkrt_sdk::sample_tracks::Handle;
 use dkrt_sdk::E_READ;
 use std::vec::Vec;

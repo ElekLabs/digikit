@@ -4,12 +4,14 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, OK};
 use dkrt_svc_rt::ImportCore;
-use dkrt_svc_samples::entry::Entry;
 use dkrt_svc_samples::events::PoolEvent;
-use dkrt_svc_samples::peakwin::{PeakJob, PeakJobs};
+use dkrt_svc_samples::peak_windows::job_link::{JobFile, JobLink};
+use dkrt_svc_samples::peak_windows::window_ask::WindowAsk;
+use dkrt_svc_samples::peak_windows::{PeakJob, PeakJobs};
+use dkrt_svc_samples::pool::answer::Answer;
+use dkrt_svc_samples::pool::entry::Entry;
+use dkrt_svc_samples::pool::table::{self, POOL_TABLE};
 use dkrt_svc_samples::samples::Samples;
-use dkrt_svc_samples::table::{self, POOL_TABLE};
-use dkrt_svc_samples::window_ask::WindowAsk;
 
 const CORE: ImportCore = ImportCore;
 
@@ -20,8 +22,20 @@ pub static DK_PEAK_JOBS: PeakJobs = PeakJobs::new();
 /// The job-end entry of a peak-window job (the runtime calls it in the UI task): the cell takes the status, and the end goes to the owner as an event, so the window changes under the
 /// owner's guard (idle: at once; inside a call: after it).
 pub unsafe extern "C" fn peak_done(ctx: *mut u8, status: i32) {
-    let event = PeakJob::end(ctx, status);
-    let _ = crate::DK_SVC_OWNER.post(event);
+    PeakJob::end(ctx, status);
+    let _ = crate::DK_SVC_OWNER.post(PoolEvent::PeakDone);
+}
+
+/// This file, as the owner knows it at its start.
+pub struct File;
+
+/// The owner, told which file it is in.
+pub type Owner = Samples<File>;
+
+impl JobFile for File {
+    fn job_link() -> JobLink {
+        JobLink::new(&DK_PEAK_JOBS, peak_done)
+    }
 }
 
 /// The client of a call: the handle the module passed, as the address it has in the device's space.
@@ -30,7 +44,7 @@ fn client(h: *mut u8) -> u32 {
 }
 
 /// The owner for the duration of `f`; `E_CONTEXT` when there is none (before `init` or after `fini`: the file answers as "no service").
-fn owner(f: impl FnOnce(&mut Samples) -> i32) -> i32 {
+fn owner(f: impl FnOnce(&mut Owner) -> i32) -> i32 {
     crate::DK_SVC_OWNER.with(f).unwrap_or(E_CONTEXT)
 }
 
@@ -109,18 +123,10 @@ pub unsafe extern "C" fn dk_sample_pool_peaks(
     out: *mut u8,
     capacity: u32,
 ) -> i32 {
-    owner(|s| {
-        s.peaks(
-            &CORE,
-            &DK_PEAK_JOBS,
-            peak_done,
-            client(p),
-            index,
-            token,
-            out,
-            capacity,
-        )
-    })
+    let entry = Entry::new(client(p), index, token);
+    // SAFETY: the caller's buffer of `capacity` bytes, or null (the contract of the call)
+    let answer = Answer::new(out, capacity);
+    owner(|s| s.peaks(&CORE, entry, answer))
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
@@ -134,16 +140,10 @@ pub unsafe extern "C" fn dk_sample_pool_peaks_window(
     out: *mut u8,
     capacity: u32,
 ) -> i32 {
-    owner(|s| {
-        s.peaks_window(
-            &CORE,
-            &DK_PEAK_JOBS,
-            peak_done,
-            WindowAsk::new(Entry::new(client(p), index, token), first, frames, columns),
-            out,
-            capacity,
-        )
-    })
+    let ask = WindowAsk::new(Entry::new(client(p), index, token), first, frames, columns);
+    // SAFETY: as in `dk_sample_pool_peaks`
+    let answer = Answer::new(out, capacity);
+    owner(|s| s.peaks_window(&CORE, ask, answer))
 }
 
 /// The slot `pool_done` of the sample-pool adapter: load `req` finished (`result` 0, E_POOL, E_READ or E_FORMAT).

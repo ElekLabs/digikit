@@ -1,6 +1,8 @@
 //! The pool of a module over a fake SampleStore and a fake file reader: which store calls a module's request ends in, for which owner and index.
 use super::*;
-use crate::table::{pool_add, pool_clear, pool_info, pool_set, pool_status, PoolTable};
+use crate::pool::answer::Answer;
+use crate::pool::entry::Entry;
+use crate::pool::table::{pool_add, pool_clear, pool_info, pool_set, pool_status, PoolTable};
 use core::ffi::{c_void, CStr};
 use dkrt_sdk::sample::RATE;
 use dkrt_sdk::sample_tracks::{LOADING, READY, UNUSED};
@@ -789,8 +791,10 @@ fn the_overview_is_the_one_the_last_load_fed_and_no_other_entry_has_one() {
     let c = (h - 1) as usize;
     let peaks = |r: &Rig, index: u32, token: u32| {
         let mut out = [0u8; 2048];
-        // SAFETY: 2048 bytes
-        let n = unsafe { StorePool::peaks(&r.overviews, c, index, token, out.as_mut_ptr(), 2048) };
+        let entry = Entry::new(h, index, token);
+        // SAFETY: the buffer is a local
+        let answer = unsafe { Answer::new(out.as_mut_ptr(), 2048) };
+        let n = StorePool::peaks(&r.overviews, c, entry, answer);
         (n, out)
     };
     // entry 3 was loaded last: its overview is there. Entry 1 is not: not ready (the owner starts the job that counts it, `samples.rs`).
