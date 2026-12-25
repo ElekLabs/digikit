@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { moduleFolder } from '../module-folder.ts';
 import type { ModuleKind } from '../module-kind.ts';
-import { finishModule, type NewModule } from '../new-module.ts';
+import { finishModule, type NewModule, type Step } from '../new-module.ts';
 import { templateValues } from '../template-values.ts';
 
 const newModule = (kind: ModuleKind, id: string, build = true, dir?: string): NewModule => ({
@@ -11,15 +11,14 @@ const newModule = (kind: ModuleKind, id: string, build = true, dir?: string): Ne
   folder: moduleFolder('/repo', kind, templateValues(kind, id), dir),
 });
 
-/** Runs the commands of `module` with a `Run` that fails the command holding `failing`; the commands that ran, and the error. */
-const commands = (module: NewModule, failing?: string) => {
-  const ran: string[] = [];
+/** The steps that ran when `failing` fails, and what `finishModule` threw. */
+const finish = (module: NewModule, failing?: Step) => {
+  const ran: Step[] = [];
   let error: unknown;
   try {
-    finishModule(module, (command, args) => {
-      const line = [command, ...args].join(' ');
-      ran.push(line.replace(/^.*tools\.patchkit\.patchkit |^node tools\/nx\/nx\.mjs /, ''));
-      return !failing || !line.includes(failing);
+    finishModule(module, (step) => {
+      ran.push(step);
+      return step === failing ? 'again' : undefined;
     });
   } catch (caught) {
     error = caught;
@@ -28,27 +27,22 @@ const commands = (module: NewModule, failing?: string) => {
 };
 
 describe('what runs after the files are written', () => {
-  it('generates, then builds', () => {
-    expect(commands(newModule('fx', 'alice/drone')).ran).toEqual([
-      'gen --modules alice/drone',
-      'build /repo/modules/fx/alice/drone',
-    ]);
-    expect(commands(newModule('service', 'midi')).ran).toEqual(['gen', 'run core/services/midi:build-objects']);
-  });
-
-  it('does not build with --no-build', () => {
-    expect(commands(newModule('fx', 'alice/drone', false)).ran).toEqual(['gen --modules alice/drone']);
-    expect(commands(newModule('service', 'midi', false)).ran).toEqual(['gen']);
-  });
-
-  it('stops at a failed command and says so', () => {
-    const gen = commands(newModule('service', 'midi'), ' gen');
-    expect(gen.ran).toEqual(['gen']);
-    expect(gen.error).toBeInstanceOf(Error);
-    expect(commands(newModule('fx', 'alice/drone'), ' build ').error).toBeInstanceOf(Error);
+  it.each<[ModuleKind, string]>([
+    ['fx', 'alice/drone'],
+    ['service', 'midi'],
+  ])('a new %s is generated, then built, and only generated with --no-build', (kind, id) => {
+    expect(finish(newModule(kind, id))).toEqual({ ran: ['generate', 'build'], error: undefined });
+    expect(finish(newModule(kind, id, false))).toEqual({ ran: ['generate'], error: undefined });
   });
 
   it('runs nothing for a service outside services/, where patchkit cannot find it', () => {
-    expect(commands(newModule('service', 'midi', true, 'elsewhere')).ran).toEqual([]);
+    expect(finish(newModule('service', 'midi', true, 'elsewhere')).ran).toEqual([]);
+  });
+
+  it('stops at the failed step and throws', () => {
+    const generate = finish(newModule('fx', 'alice/drone'), 'generate');
+    expect(generate.ran).toEqual(['generate']);
+    expect(generate.error).toBeInstanceOf(Error);
+    expect(finish(newModule('service', 'midi'), 'build').error).toBeInstanceOf(Error);
   });
 });

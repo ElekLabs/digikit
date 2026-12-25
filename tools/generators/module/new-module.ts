@@ -1,11 +1,8 @@
-// What happens after the files of a new module are written: `patchkit gen`, the build and the next steps. The commands are run by a
-// `Run` passed in. A failure leaves the files and says how to go on.
-import { delimiter, dirname } from 'node:path';
+// What follows the writing of a new module's files: which steps run, and what a failure leaves. The commands themselves are
+// module-command.ts.
+import { dirname } from 'node:path';
 import type { ModuleFolder } from './module-folder.ts';
 import type { ModuleKind } from './module-kind.ts';
-
-/** One command of the repository; true when it succeeded. Its output goes to the caller. */
-export type Run = (command: string, args: string[], env?: Record<string, string>) => boolean;
 
 export interface NewModule {
   kind: ModuleKind;
@@ -15,33 +12,25 @@ export interface NewModule {
   build: boolean;
 }
 
-const PATCHKIT = ['run', 'python', '-m', 'tools.patchkit.patchkit'];
+export type Step = 'generate' | 'build';
 
-function failed(what: string, folder: ModuleFolder, then: string): Error {
-  return new Error(`${what} failed; ${folder.shown} is left in place: fix it, then run \`${then}\``);
+/** Runs one step: nothing when it succeeded, else the command that runs it again. */
+export type Perform = (step: Step) => string | undefined;
+
+/** The steps of the module. patchkit finds a service only below services/, so one written elsewhere has none. */
+export function stepsOf({ kind, folder, build }: NewModule): Step[] {
+  if (kind === 'service' && !folder.inPlace) return [];
+  return build ? ['generate', 'build'] : ['generate'];
 }
 
-/** The next steps of a new service, after `patchkit gen` and its build. */
-function finishService({ id, folder, build }: NewModule, run: Run): string[] {
-  if (!folder.inPlace) return [`next: move ${folder.shown} to services/${id}: patchkit finds a service only there`];
-  if (!run('uv', [...PATCHKIT, 'gen'])) throw failed('patchkit gen', folder, 'patchkit gen');
-  const target = `core/services/${id}:build-objects`;
-  if (build && !run('node', ['tools/nx/nx.mjs', 'run', target]))
-    throw failed('build', folder, `pnpm nx:pilot run ${target}`);
-  return [
-    `next: answer the questions of ${folder.shown}/README.md, then`,
-    `      mise run module:check -- service/${id}`,
-  ];
-}
-
-/** The next steps of a new content module, after `patchkit gen` and its build. */
-function finishContent({ id, folder, build }: NewModule, run: Run, roots: string): string[] {
-  // patchkit skips a root that is inside one of the repository's own, so the folder is named in every case
-  const env = { PATCHKIT_MODULES: [dirname(folder.absolute), roots].filter(Boolean).join(delimiter) };
-  if (!run('uv', [...PATCHKIT, 'gen', '--modules', id], env))
-    throw failed('patchkit gen', folder, `patchkit gen --modules ${id}`);
-  if (build && !run('uv', [...PATCHKIT, 'build', folder.absolute], env))
-    throw failed('build', folder, `mise run module:build -- ${folder.absolute}`);
+function nextSteps({ kind, id, folder }: NewModule): string[] {
+  if (kind === 'service')
+    return folder.inPlace
+      ? [
+          `next: answer the questions of ${folder.shown}/README.md, then`,
+          `      mise run module:check -- service/${id}`,
+        ]
+      : [`next: move ${folder.shown} to services/${id}: patchkit finds a service only there`];
   const where = folder.inPlace ? '' : `PATCHKIT_MODULES=${dirname(folder.absolute)} `;
   return [
     `next: ${where}mise run module:check -- ${id}`,
@@ -50,6 +39,12 @@ function finishContent({ id, folder, build }: NewModule, run: Run, roots: string
   ];
 }
 
-export function finishModule(module: NewModule, run: Run, roots = ''): string[] {
-  return module.kind === 'service' ? finishService(module, run) : finishContent(module, run, roots);
+/** Runs the steps and answers the lines that say what to do next. A failed step ends the run and leaves the files. */
+export function finishModule(module: NewModule, perform: Perform): string[] {
+  for (const step of stepsOf(module)) {
+    const again = perform(step);
+    if (again !== undefined)
+      throw new Error(`${step} failed; ${module.folder.shown} is left in place: fix it, then run \`${again}\``);
+  }
+  return nextSteps(module);
 }
