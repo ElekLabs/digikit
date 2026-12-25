@@ -100,6 +100,6 @@ pub trait BindingSource {
 
     /// Asks the user, through the stock confirm, whether to keep `keys`, a stock combination (the question names what it does on stock). The answer comes back through
     /// [`ShortcutsPage::answer`](crate::shortcuts::ShortcutsPage::answer). Refused when the confirm cannot open (another dialog is open, or the source has none): no answer comes, and the
-    /// page takes it as NO.
+    /// page drops the keys and says so.
     fn confirm_stock(&mut self, keys: &KeyPair) -> Result<(), Refused>;
 }

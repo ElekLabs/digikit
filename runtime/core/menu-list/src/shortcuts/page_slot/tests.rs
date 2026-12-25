@@ -1,6 +1,7 @@
 extern crate std;
 
 use super::PageSlot;
+use crate::shortcuts::capi::answer_result;
 use crate::shortcuts::fake::{chord, Call, FakeSource};
 use crate::shortcuts::ShortcutsPage;
 use dkcontrols::{Control, ControlEvent, EventFlags};
@@ -39,7 +40,7 @@ fn the_answer_reaches_the_page_that_asked() {
     let mut page = asked();
     let mut slot = PageSlot::new();
     unsafe { slot.open(&mut *page) };
-    assert!(slot.answer(slot.opening(), true));
+    assert!(slot.answer(slot.opening(), answer_result::YES));
     assert_eq!(rebinds(&page), 1);
 }
 
@@ -50,12 +51,15 @@ fn a_late_answer_for_a_closed_page_does_nothing() {
     unsafe { slot.open(&mut *first) };
     let asked_in = slot.opening();
     slot.close(&*first);
-    assert!(!slot.answer(asked_in, true), "no page is open");
+    assert!(
+        !slot.answer(asked_in, answer_result::YES),
+        "no page is open"
+    );
 
     // another page, waiting for its own answer, is not the one that asked
     let mut second = asked();
     unsafe { slot.open(&mut *second) };
-    assert!(!slot.answer(asked_in, true));
+    assert!(!slot.answer(asked_in, answer_result::YES));
     assert_eq!(rebinds(&first) + rebinds(&second), 0);
-    assert!(slot.answer(slot.opening(), false));
+    assert!(slot.answer(slot.opening(), answer_result::NO));
 }

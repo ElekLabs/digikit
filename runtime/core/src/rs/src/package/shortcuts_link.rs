@@ -144,8 +144,8 @@ pub unsafe extern "C" fn dksp_page_opening() -> u32 {
 
 /// The answer to the confirm asked in `opening`; 1 when a page changed. A page that is gone gets nothing.
 #[no_mangle]
-pub unsafe extern "C" fn dksp_page_answer(opening: u32, yes: i32) -> u32 {
-    u32::from(OPEN.get().borrow_mut().answer(opening, yes != 0))
+pub unsafe extern "C" fn dksp_page_answer(opening: u32, how: u32) -> u32 {
+    u32::from(OPEN.get().borrow_mut().answer(opening, how))
 }
 
 /// A new page over the service, in the module arena; NULL when the service is not up (or does not list) or the arena is full.

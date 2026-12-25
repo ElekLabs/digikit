@@ -51,9 +51,9 @@ impl StoryShortcuts {
         self.page.poll();
     }
 
-    /// The user answers the stock confirm the source was asked for.
-    pub fn answer(&mut self, yes: bool) {
-        self.page.answer(yes);
+    /// The answer `how` (`capi::answer_result`) of the stock confirm the source was asked for.
+    pub fn answer(&mut self, how: u32) {
+        capi::answer(&mut self.page, how);
     }
 
     /// The source saves no change from here on, for reason `why` (`dk_story_refusal`).

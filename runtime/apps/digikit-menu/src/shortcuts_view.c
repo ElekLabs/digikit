@@ -46,7 +46,7 @@ static int32_t view_ask(const char *title, const char *text)
 /* The answer names the page it was asked for: the view may be gone, and another one open. */
 static void view_answered(void *arg, int32_t yes)
 {
-    dksp_page_answer((uint32_t)(uintptr_t)arg, yes);
+    dksp_page_answer((uint32_t)(uintptr_t)arg, yes ? DKSP_ANSWER_YES : DKSP_ANSWER_NO);
 }
 
 static void view_tick(void *arg)
@@ -57,7 +57,7 @@ static void view_tick(void *arg)
     s->ask = 0;
     uint32_t opening = dksp_page_opening();
     if (dk_ui_confirm(s->ui, s->title, s->text, view_answered, (void *)(uintptr_t)opening) != 0)
-        dksp_page_answer(opening, 0); /* it cannot open: NO */
+        dksp_page_answer(opening, DKSP_ANSWER_UNASKED);
 }
 
 /* What happened outside the page (a module that came or went, the chord the service captured) is taken on a redraw, then drawn. */

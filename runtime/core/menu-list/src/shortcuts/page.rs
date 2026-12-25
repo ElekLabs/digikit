@@ -225,7 +225,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
         if self.source.stock_action(&chord.keys).is_some() {
             self.mode = Mode::Confirming { action, chord };
             if self.source.confirm_stock(&chord.keys).is_err() {
-                self.answer(false);
+                self.unasked();
             }
         } else {
             self.choose_scope(action, chord);
@@ -244,6 +244,16 @@ impl<S: BindingSource> ShortcutsPage<S> {
         } else {
             self.mode = Mode::Browsing;
         }
+        true
+    }
+
+    /// The confirm the source was asked for could not open (another dialog is open): no answer will come. The captured keys are dropped and the page says so. Returns whether the
+    /// page changed; with no confirm pending nothing does.
+    pub fn unasked(&mut self) -> bool {
+        if !matches!(self.mode, Mode::Confirming { .. }) {
+            return false;
+        }
+        self.mode = Mode::NotSaved(SaveRefusal::DialogOpen);
         true
     }
 

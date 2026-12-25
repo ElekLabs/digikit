@@ -28,7 +28,7 @@ typedef enum dk_story_step_kind {
     DK_STEP_CAPTURE =
         3, /**< SHORTCUTS: the user completes chord number `blocks` of the script's `chords`; a page that waits for a chord takes it, one that does not never sees it */
     DK_STEP_ANSWER =
-        4, /**< SHORTCUTS: the user answers the stock confirm the page asked: YES when `blocks` is 1, NO when 0 (the firmware's dialog, not a key of the page) */
+        4, /**< SHORTCUTS: the user answers the stock confirm the page asked: YES when `blocks` is 1, NO when 0, and 2 when the confirm cannot open (the firmware's dialog, not a key of the page) */
     DK_STEP_REFUSE =
         5 /**< SHORTCUTS: from here on the source saves no change, for reason `blocks` (dk_story_refusal) */
 } dk_story_step_kind;
@@ -55,7 +55,7 @@ typedef struct dk_story_step {
     uint32_t kind;        /**< a `dk_story_step_kind` */
     dk_input_event event; /**< DK_STEP_EVENT: the event; the firmware's flag bits for a key */
     uint32_t
-        blocks; /**< DK_STEP_ADVANCE: blocks of the block clock; DK_STEP_CAPTURE: the index of the chord in the script's `chords`; DK_STEP_ANSWER: 1 YES, 0 NO */
+        blocks; /**< DK_STEP_ADVANCE: blocks of the block clock; DK_STEP_CAPTURE: the index of the chord in the script's `chords`; DK_STEP_ANSWER: 1 YES, 0 NO, 2 it could not open */
 } dk_story_step;
 
 /** The behaviour a script drives. */

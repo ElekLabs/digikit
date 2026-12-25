@@ -58,7 +58,12 @@ typedef int32_t dksp_ask(const char *title, const char *text);
 
 /* The number of the open page's opening, and the answer of a confirm asked in that opening: an answer for a page that is gone does nothing. 1 when the page changed. */
 uint32_t dksp_page_opening(void);
-uint32_t dksp_page_answer(uint32_t opening, int32_t yes);
+enum {
+    DKSP_ANSWER_NO = 0,
+    DKSP_ANSWER_YES = 1,
+    DKSP_ANSWER_UNASKED = 2 /* the confirm could not open: the page drops the keys and says so */
+};
+uint32_t dksp_page_answer(uint32_t opening, uint32_t how);
 
 /* The page over the shortcuts service and its end (`package/shortcuts_link.rs` of core/runtime). The page is in the module arena; open answers NULL when the service is not up, is older than the page needs or the arena is full, and then sets `*why` to the status of the service (DK_E_CONTRACT: too old; DK_E_MISSING: not up) or to 0 for the arena. Closing NULL does nothing. */
 dksp_page *dksp_page_open(int32_t *why, dksp_ask *ask);

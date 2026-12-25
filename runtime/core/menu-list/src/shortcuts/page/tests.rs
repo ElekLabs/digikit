@@ -435,7 +435,7 @@ fn no_drops_the_chord() {
 }
 
 #[test]
-fn a_confirm_that_cannot_open_is_answered_no() {
+fn a_confirm_that_cannot_open_drops_the_keys_and_says_so() {
     let mut page = ShortcutsPage::new(FakeSource::sample().refusing_confirm());
     on(&mut page, "NEXT TRACK");
     tap(&mut page, Control::Yes);
@@ -444,6 +444,7 @@ fn a_confirm_that_cannot_open_is_answered_no() {
     assert!(page.poll());
     assert_eq!(confirms(&page), 1);
     assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
+    assert_eq!(page.note(), Note::NotSaved(SaveRefusal::DialogOpen));
     assert!(!page.answer(true));
     assert_eq!(tap_down(&mut page), PageAction::Moved);
 }

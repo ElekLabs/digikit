@@ -1,6 +1,6 @@
 //! [`PageSlot`]: the one page that is open and the number of its opening. An answer that comes late (a confirm) names the opening it was asked in, so for a page that is gone it does nothing.
 
-use super::{BindingSource, ShortcutsPage};
+use super::{capi, BindingSource, ShortcutsPage};
 
 #[cfg(test)]
 mod tests;
@@ -42,12 +42,12 @@ impl<S: BindingSource> PageSlot<S> {
     }
 
     /// The answer to the confirm asked in `opening`: it reaches the page only while that opening is the open one. Returns whether a page changed.
-    pub fn answer(&mut self, opening: u32, yes: bool) -> bool {
+    pub fn answer(&mut self, opening: u32, how: u32) -> bool {
         if opening != self.opening || self.page.is_null() {
             return false;
         }
         // SAFETY: `open`'s contract: the page is valid until it is closed
-        unsafe { (*self.page).answer(yes) }
+        unsafe { capi::answer(&mut *self.page, how) }
     }
 }
 

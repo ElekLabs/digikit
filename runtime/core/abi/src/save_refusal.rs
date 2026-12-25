@@ -14,6 +14,8 @@ pub enum SaveRefusal {
     ShortcutsFull,
     /// The settings store did not take it (no card, or a failed store).
     Store,
+    /// The keys are a stock combination and the question about it could not be asked: another dialog is open.
+    DialogOpen,
     /// The one change that is half made: every project has the new keys, and this one keeps its own.
     NotHere,
 }

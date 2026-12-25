@@ -34,6 +34,23 @@ pub mod input_result {
     pub const CLOSE: u32 = 4;
 }
 
+/// The answer of the view's confirm (`DKSP_ANSWER_*` of the header).
+pub mod answer_result {
+    pub const NO: u32 = 0;
+    pub const YES: u32 = 1;
+    /// The confirm could not open.
+    pub const UNASKED: u32 = 2;
+}
+
+/// The answer `how` (`answer_result`) of the confirm the page asked for; whether the page changed.
+pub fn answer<S: BindingSource>(page: &mut ShortcutsPage<S>, how: u32) -> bool {
+    if how == answer_result::UNASKED {
+        page.unasked()
+    } else {
+        page.answer(how == answer_result::YES)
+    }
+}
+
 /// The bit of a mark in `CRow::marks` (`DKSP_MARK_*` of the header).
 pub const fn mark_bit(mark: Mark) -> u8 {
     match mark {
@@ -139,13 +156,14 @@ pub fn title<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
 
 /// The words of each refusal on the bottom line, in the order of `SaveRefusal`. A table, not a `match`: a match over the variants compiles to a jump table in the code section,
 /// which the ColdFire image check refuses.
-const REASONS: [&str; 7] = [
+const REASONS: [&str; 8] = [
     "NO PROJECT",
     "NO ROOM",
     "MODULE GONE",
     "NEWER VERSION",
     "SHORTCUTS FULL",
     "CARD ERROR",
+    "DIALOG OPEN",
     // not said after "NOT SAVED: " (`note`)
     "SAVED, NOT HERE",
 ];

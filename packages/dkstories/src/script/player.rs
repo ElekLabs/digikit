@@ -143,7 +143,7 @@ impl Player {
             let Behaviour::Shortcuts(page) = &mut self.behaviour else {
                 panic!("only a SHORTCUTS script answers the stock confirm");
             };
-            page.answer(step.blocks != 0);
+            page.answer(step.blocks);
             return;
         }
         if step.kind == STEP_REFUSE {

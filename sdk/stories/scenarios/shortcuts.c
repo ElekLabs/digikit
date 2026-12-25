@@ -62,6 +62,12 @@ static const dk_story_step stock_steps[STOCK_STEPS] =
         TAP2(DK_KEY_YES, 0) /* kept */
 };
 
+/* ---- unasked: the stock confirm cannot open, as another dialog is open ---- */
+
+enum { UNASKED_STEPS = 6 };
+static const dk_story_step unasked_steps[UNASKED_STEPS] = {TAP2(DK_KEY_YES, 0), TAP2(DK_KEY_YES, 0),
+                                                           CAPTURE(CHORD_FUNC_FLTR), ANSWER(2)};
+
 /* ---- where: the second choice of the question where to save ---- */
 
 enum { WHERE_STEPS = 7 };
@@ -173,6 +179,10 @@ static void stock_3(const dk_canvas *c)
 {
     shortcuts_frame(c, stock_steps, STOCK_STEPS, 12);
 }
+static void unasked_1(const dk_canvas *c)
+{
+    shortcuts_frame(c, unasked_steps, UNASKED_STEPS, UNASKED_STEPS);
+}
 static void where_2(const dk_canvas *c)
 {
     shortcuts_frame(c, where_steps, WHERE_STEPS, 7);
@@ -247,6 +257,9 @@ static const dk_story shortcuts_stories[] = {
      DK_STORY_SCREEN},
     {"shortcuts-scenario-22-card-error", refused_store, 0,
      "scenario, refused: the settings store did not take it", DK_STORY_SCREEN},
+    {"shortcuts-scenario-23-dialog-open", unasked_1, 0,
+     "scenario, stock, the confirm cannot open as another dialog is open: the keys are dropped and the bottom line says so",
+     DK_STORY_SCREEN},
     {"shortcuts-scenario-8-recorded", record_3, 0,
      "scenario, record, step 4, YES on EVERY PROJECT: the new keys are saved and the row is marked as the user's (+)",
      DK_STORY_SCREEN},
