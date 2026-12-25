@@ -68,6 +68,13 @@ describe('a refused module', () => {
     expect(tree.listChanges()).toHaveLength(before);
   });
 
+  it.each(['dir', 'title', 'short'] as const)('refuses an empty --%s', (name) => {
+    const tree = createTreeWithEmptyWorkspace();
+    const before = tree.listChanges().length;
+    expect(() => moduleGenerator(tree, { kind: 'tool', id: 'alice/drone', [name]: '' })).toThrow(`--${name} is empty`);
+    expect(tree.listChanges()).toHaveLength(before);
+  });
+
   it('leaves a folder that exists alone', () => {
     const tree = createTreeWithEmptyWorkspace();
     tree.write('modules/machine/alice/drone/notes.txt', 'mine');

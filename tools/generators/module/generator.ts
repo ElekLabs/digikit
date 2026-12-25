@@ -29,8 +29,15 @@ function refuseNumbers(options: Options): void {
       throw new Error(`nx read ${name} as the number ${value}: use \`mise run module:new\`, which takes it as typed`);
 }
 
+/** An empty value is a mistake (an unset variable): `--dir ""` would write to the root of the repository. */
+function refuseEmpty({ dir, title, short }: Options): void {
+  for (const [name, value] of Object.entries({ dir, title, short }))
+    if (value === '') throw new Error(`--${name} is empty: give it a value or leave it out`);
+}
+
 export default function moduleGenerator(tree: Tree, options: Options): () => void {
   refuseNumbers(options);
+  refuseEmpty(options);
   const { kind, id, dir } = options;
   const values = templateValues(kind, id, options);
   const folder = moduleFolder(tree.root, kind, values, dir);

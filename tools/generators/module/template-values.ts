@@ -26,9 +26,6 @@ const capitalized = (word: string): string => word.slice(0, 1).toUpperCase() + w
 
 const quoted = (text: string): string => `'${text}'`;
 
-/** An option given as an empty text is one that was not given. */
-const given = (option: string | undefined): string | undefined => (option === '' ? undefined : option);
-
 /** The values for the module id `AUTHOR/NAME`. */
 function contentValues(id: string, { title, short }: Labels): TemplateValues {
   const slash = id.indexOf('/');
@@ -40,11 +37,11 @@ function contentValues(id: string, { title, short }: Labels): TemplateValues {
     );
   if (author === 'core') throw new Error('core modules are internal: pick another author');
   if (author === 'framework') throw new Error('framework is a module type of the core modules, not an author');
-  const shown = given(title) ?? name.replaceAll('_', ' ').replaceAll(/[a-z]+/g, capitalized);
+  const shown = title ?? name.replaceAll('_', ' ').replaceAll(/[a-z]+/g, capitalized);
   if (shown.length < 1 || shown.length > 23)
     throw new Error(`title is 1 to 23 characters (use --title): ${quoted(shown)}`);
   const brief =
-    given(short) ??
+    short ??
     name
       .toUpperCase()
       .replaceAll(/[^A-Z0-9]/g, '')
