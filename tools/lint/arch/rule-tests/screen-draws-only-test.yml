@@ -12,6 +12,11 @@ valid:
         char line[8];
         dk_title_bar_draw(c, label, 0);
     }
+  - |
+    #ifndef X_SCREEN_H
+    #define X_SCREEN_H
+    void x_screen_draw(const dk_canvas *c, const x_screen *s);
+    #endif
 invalid:
   - |
     static dk_ui *ui;
@@ -36,4 +41,15 @@ invalid:
     {
         extern uint32_t dk_project_status(void);
         uint32_t status = dk_project_status();
+    }
+  - |
+    #ifdef __m68k__
+    enum { MARGIN = 4 };
+    #endif
+  - |
+    void x_screen_draw(const dk_canvas *c)
+    {
+    #if defined(__m68k__)
+        dk_title_bar_draw(c, "DEVICE", 0);
+    #endif
     }

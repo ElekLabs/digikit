@@ -42,7 +42,7 @@ export const LAYERS = [
       'sdk/include/dk/page/gen/**',
       // sample/picker.h is no plain type: it opens files, settings and views, so it is in `system`
       'sdk/include/dk/sample/{frame_window,pool,view}.h',
-      'sdk/include/dk/sample/gen/**',
+      'sdk/include/dk/sample/gen/sample.h', // gen/imports.h calls the sample service, so it is in `system`
       'sdk/include/dk/shared/handles.h',
     ],
     uses: ['metrics', 'canvas'],

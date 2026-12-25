@@ -67,7 +67,7 @@ A screen needs stories too: `sdk/stories/scenarios/<module_name>.c` includes the
 | A file includes only what its layer may include (the table above). | `ui-layers` (Clang, part of lint) |
 | A `*_screen.c` or `*_screen.h` compiles against what its includes declare. A call that they do not declare fails. | `ui-layers` |
 | Screen files are in the folders of [`screen-dirs.txt`](../tools/lint/ui-layers/screen-dirs.txt). | `ui-layers` |
-| A screen file has no variable that can change, at file scope or `static`. It declares no function except a screen draw. | ast-grep rule `screen-draws-only` |
+| A screen file has no variable that can change, at file scope or `static`. It declares no function except a screen draw. It has no `#if`: the checks and the stories see the host build only. | ast-grep rule `screen-draws-only` |
 | A `*_screen.h` has no function body and no macro that calls. | ast-grep rule `screen-header-declares-only` |
 | A story draws each `*_screen.c`. | `mise run stories:check` |
 | `packages/dkcontrols` depends on no crate that draws. | `mise run check:layers` |

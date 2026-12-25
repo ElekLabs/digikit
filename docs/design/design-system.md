@@ -749,4 +749,4 @@ How to add one: define the behaviour in `packages/dkcontrols` as one owner with 
 | Unit | the owner's decisions | beside the owner (`dkcontrols/src`, `runtime/core/menu-list/src`) |
 | Device | only what the host cannot see: that the device canvas draws what the host draws (viewers; selected only by the canvas provider they prove, #1395, merged), and one step per seam: imports, view lifetime, firmware key routing | `*.device.test.ts`, each kept step names why it needs the device |
 
-A change only in the host-proven paths (`packages/dkcontrols/src`, `sdk/include/dk/ui/components` and `metrics`, `sdk/stories`, `runtime/apps/ui-components/src`, `runtime/core/menu-list/src`, `runtime/apps/digikit-menu/src/*_screen.c`) selects no device run; the gate rule is added by the selection owner.
+A change only in the host-proven paths (`packages/dkcontrols/src`, `sdk/include/dk/ui/components` and `metrics`, `sdk/stories`, `runtime/apps/ui-components/src`, `runtime/core/menu-list/src`, every `*_screen.c` of the menu and the modules) selects no device run.

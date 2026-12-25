@@ -1,5 +1,14 @@
 id: screen-draws-only
 snapshots:
+  "#ifdef __m68k__\nenum { MARGIN = 4 };\n#endif\n":
+    labels:
+      - source: |-
+          #ifdef __m68k__
+          enum { MARGIN = 4 };
+          #endif
+        style: primary
+        start: 0
+        end: 43
   "int32_t active_track(void);\n":
     labels:
       - source: int32_t active_track(void);
@@ -123,6 +132,15 @@ snapshots:
         style: secondary
         start: 63
         end: 80
+  "void x_screen_draw(const dk_canvas *c)\n{\n#if defined(__m68k__)\n    dk_title_bar_draw(c, \"DEVICE\", 0);\n#endif\n}\n":
+    labels:
+      - source: |-
+          #if defined(__m68k__)
+              dk_title_bar_draw(c, "DEVICE", 0);
+          #endif
+        style: primary
+        start: 41
+        end: 108
   "void x_screen_draw(const dk_canvas *c, uint32_t key)\n{\n    if (key == DK_KEY_YES)\n        c->text(c, 0, 0, \"YES\");\n}\n":
     labels:
       - source: DK_KEY_YES
