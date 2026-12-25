@@ -79,6 +79,7 @@ impl UserBindings {
     }
 
     /// The changes to the module `name`. A value that cannot be read holds none.
+    #[inline(never)]
     pub(crate) unsafe fn of_module<P: ProjectLayer, D: DeviceRecord>(
         &self,
         settings: &Settings<P, D>,
@@ -141,7 +142,7 @@ impl UserBindings {
         after: usize,
     ) -> Result<(), SaveRefusal> {
         let (mut all, mut own) = (0, 0);
-        BindingList::over(from, self).each(SourceKind::KEY, |row| {
+        BindingList::over(from, self).each(SourceKind::KEY, &mut |row| {
             all += 1;
             own += usize::from(row.target == target);
             true
@@ -226,6 +227,7 @@ impl<P: ProjectLayer, D: DeviceRecord> Sources<'_, P, D> {
 }
 
 /// The value of `name` in one scope; an empty one when there is none.
+#[inline(never)]
 unsafe fn read<P: ProjectLayer, D: DeviceRecord>(
     settings: &Settings<P, D>,
     scope: Scope,

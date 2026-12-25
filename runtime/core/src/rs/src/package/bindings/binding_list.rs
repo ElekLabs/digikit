@@ -35,7 +35,7 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
         if out.is_empty() {
             return 0;
         }
-        self.each(kind, |row| {
+        self.each(kind, &mut |row| {
             if skip > 0 {
                 skip -= 1;
                 return true;
@@ -48,7 +48,7 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
     }
 
     /// Give `row` every binding of `kind`, in order, until it answers `false`.
-    pub(crate) unsafe fn each(&self, kind: SourceKind, mut row: impl FnMut(BindingRow) -> bool) {
+    pub(crate) unsafe fn each(&self, kind: SourceKind, row: &mut dyn FnMut(BindingRow) -> bool) {
         for (owner, module) in self.from.directory.live() {
             let changes = self
                 .user
