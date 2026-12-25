@@ -405,6 +405,19 @@ export const POOLS: readonly PoolInfo[] = [
     scale: 'profile:dsp_voices',
     drawsFrom: 'core.dsp_cost',
   },
+  {
+    id: 'samples.clients',
+    ownerHash: 0x5c26f3bc,
+    hash: 0x70cc3f97,
+    limit: 'profile:sample_clients',
+    limitKind: 'budget',
+    label: 'SMPL',
+    unit: 'modules',
+    title: 'modules that play samples',
+    aggregate: 'sum',
+    scale: null,
+    drawsFrom: null,
+  },
 ];
 
 /** The pool with these hashes (`name_hash` of the owner and of the pool name), if the catalogue has it. */

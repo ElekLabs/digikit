@@ -3082,6 +3082,20 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         s,
         "\n/// The most voice types a peer device's voice host installs (`[adapter.peer_audio] voice_types`, the host table's `types_max`): the sample pools a peer backing has to hold, one for each type.\npub const PEER_VOICE_TYPES_MAX: usize = {peer_types};"
     );
+    // the client slots of the standard sample backing: what the pool `samples.clients` allows on a device without a sample store
+    let card_clients = facts
+        .docs
+        .iter()
+        .filter(|(_, e)| e.peer_layout.is_none())
+        .filter_map(|(dev, _)| values.iter().find(|(short, _)| short == dev))
+        .filter_map(|(_, keys)| keys.iter().find(|(k, _)| k == "sample_clients"))
+        .map(|(_, v)| *v)
+        .max()
+        .unwrap_or(0);
+    let _ = writeln!(
+        s,
+        "\n/// The most clients of the standard sample backing (`[limits] sample_clients` of the devices without a sample store): the size of its tables.\npub const CARD_SAMPLE_CLIENTS_MAX: usize = {card_clients};"
+    );
     Ok(s)
 }
 
