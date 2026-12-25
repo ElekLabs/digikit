@@ -1,6 +1,6 @@
 //! The FUNC state the machines service reads from core/input's capture table (`input_keys_info`).
 use dkrt_sdk::logk;
-use dkrt_svc_machines::key_capture::{func_held, reset};
+use dkrt_svc_machines::controls::key_capture::{func_held, reset};
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
 
