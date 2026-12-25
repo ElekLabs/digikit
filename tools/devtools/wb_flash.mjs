@@ -3,7 +3,7 @@
 //     wb [--port SUB | --emu [--run-dir DIR]] flash FIRMWARE [--set NAME] [--restore] [--route rpc|menu] [--chunk N] [--yes] [--dry-run]
 //                                                  [--modules ID,...] [--library DIR] [--format json|text]
 //
-// The flash is the patchkit flash (`dist/patchkit/patchkit flash`, packages/patchkit/src/flash_cli.rs: the same preflight, the same dry run that writes nothing, the
+// The flash is the patchkit flash (`dist/patchkit-tools/patchkit-tools flash`, packages/patchkit-tools/src/flash_cli.rs: the same preflight, the same dry run that writes nothing, the
 // system package written and activated after the restart). When it succeeds, the setup after the flash is the workbench's Provisioner over this device's session
 // (packages/workbench-core/src/firmware/flash-setup.ts): the services on the card replaced by this checkout's build, the edition's default modules (digikit/debug
 // among them) and `--modules` uploaded and verified, one restart, and then INFO and MODULES confirm the new boot and that the modules are loaded. The modules are
@@ -35,7 +35,7 @@ async function exactPort(host, sub, fail) {
   );
 }
 
-/** The patchkit flash arguments: what the command line gave, and the target. */
+/** The `patchkit-tools flash` arguments: what the command line gave, and the target. */
 export function flashArgs(firmware, opts, target) {
   const args = ['flash', firmware, ...target];
   for (const key of ['set', 'route', 'chunk']) if (opts[key] !== undefined) args.push(`--${key}`, String(opts[key]));
@@ -46,8 +46,8 @@ export function flashArgs(firmware, opts, target) {
 export async function flashCommand({ host, root, firmware, opts, fail, connectReady, emuSocket }) {
   if (!firmware)
     fail('usage: wb flash FIRMWARE [--set NAME] [--restore] [--dry-run] [--yes] [--modules ID,...] [--library DIR]');
-  const patchkit = path.join(root, 'dist/patchkit/patchkit');
-  if (!existsSync(patchkit)) fail(`no ${patchkit} (build it: pnpm nx:pilot run patchkit:cli)`, 1);
+  const patchkit = path.join(root, 'dist/patchkit-tools/patchkit-tools');
+  if (!existsSync(patchkit)) fail(`no ${patchkit} (build it: pnpm nx:pilot run patchkit-tools:cli)`, 1);
   const dry = !!opts['dry-run'];
   if (!dry && !opts.emu && !opts.port) fail('flash needs --port SUB or --emu');
   const target = dry
