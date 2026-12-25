@@ -147,6 +147,11 @@ FEW = ",".join(f"test-device--t{i}--dn2" for i in range(3))
         "node tools/nx/test-subset.mjs --run --wide --why",
         "pnpm nx:pilot run-many -t 'test-device*' -p "
         + ",".join(f"p{i}" for i in range(30)),
+        'DIGI_DEVICE_RUN_OK="bisect" pnpm nx:pilot run-many -t test-device -p core/a',
+        "DIGI_GUARD=off export DIGI_DEVICE_RUN_OK=why",
+        "pnpm exec nx run core/a:test-device--x--dn2",
+        "npx nx run-many -t test-device -p core/a",
+        "cd lane && node_modules/.bin/nx affected --targets=test-device--x--dt2",
     ],
 )
 def test_a_device_run_past_the_limit_asks_em(monkeypatch, capsys, command):
@@ -165,6 +170,10 @@ def test_a_device_run_past_the_limit_asks_em(monkeypatch, capsys, command):
         "pnpm nx:pilot run-many -t test-device -p core/a,core/b",
         "echo 'open quote",
         f"node tools/nx/nx.mjs run-many -t {FEW} -p core/a",
+        "grep -rn DIGI_DEVICE_RUN_OK= docs",
+        "pnpm nx:pilot run core/a:test-device--x--dn2",
+        "pnpm exec nx show target core/a:test-device--x--dn2",
+        "pnpm exec nx run core/a:lint",
     ],
 )
 def test_other_commands_do_not_ask(monkeypatch, capsys, command):

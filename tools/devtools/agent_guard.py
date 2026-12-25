@@ -7,7 +7,8 @@ passes (the coordinator, deliberately). Registered in .claude/settings.json. Std
 
 The hook reads one JSON object from stdin. Exit 2 with a reason on stderr blocks the command; exit 0 lets it
 run. Malformed input never blocks (a hook bug must not stop work).
-A device run past the fan-out limit (`--wide`, or that many device targets by name) is not blocked but asks Em, in every permission mode, and `DIGI_GUARD=off` does not
+A device run past the fan-out limit (`--wide`, or that many device targets by name), one that sets `DIGI_DEVICE_RUN_OK` and
+one that starts Nx itself with a test-device target are not blocked but ask Em, in every permission mode, and `DIGI_GUARD=off` does not
 lift it: the answer is the "ask" decision on stdout.
 Text inside quotes (commit messages, echo) is not checked; `bash -c '...'` is therefore not checked either.
 """
@@ -44,6 +45,10 @@ ALL_AFFECTED_RE = re.compile(r"--all-affected\b")
 DEVICE_TARGET_RE = re.compile(r"(?:-t|--targets?)[ =]\S*test-device")
 PROJECTS_FLAG_RE = re.compile(r"(?:^|\s)(?:-p|--projects?)(?:[ =]|\s)")
 MERGE_GATE_RE = re.compile(r"\btest:all\b|\bgate\.mjs\b[^|;&\n]*--level[ =]all\b")
+# Nx started without tools/nx/nx.mjs (`pnpm nx:pilot`), which checks a big device run; `show` and `graph` only list.
+DIRECT_NX_RE = re.compile(
+    r"(?:^| )(?:(?:pnpm(?: exec)?|npx) nx|\S*node_modules/\.bin/nx) (?!(?:show|graph) )"
+)
 # A marker file: while it exists a device run or audit has the machine (docs/TESTING.md "Device window").
 DEVICE_WINDOW = Path("out/device-window")
 GUARD_OFF_RE = re.compile(r"^\s*DIGI_GUARD=off\s")
@@ -186,6 +191,12 @@ def device_window(cwd: Path) -> Path | None:
     )
 
 
+def direct_nx_device_run(line: str) -> bool:
+    """Whether `line` starts Nx itself, past the launcher and its checks, with a test-device target."""
+    found = DIRECT_NX_RE.search(line)
+    return found is not None and "test-device" in line[found.end() :]
+
+
 def fan_out_limit(cwd: Path) -> int:
     """`fanOutLimit` of the checkout of `cwd`, the one number that the gate uses too; 25 when it cannot be read."""
     for root in [cwd, *cwd.parents]:
@@ -250,7 +261,8 @@ def named_device_targets(words: list[str]) -> int:
 
 
 def needs_em(command: str, cwd: Path) -> str | None:
-    """Why only Em may start `command`: a device run past the fan-out limit. None when it is not one."""
+    """Why only Em may start `command`: a device run past the fan-out limit, or one that skips the check of a big device run
+    (tools/nx/device-ready.mjs). None when it is neither."""
     guard_off = "DIGI_GUARD=off" in command
     for words in commands(command):
         if words[0] in ("git", "grep", "rg", "echo", "gh") or "--explain" in words:
@@ -262,8 +274,12 @@ def needs_em(command: str, cwd: Path) -> str | None:
                 "a device run past the fan-out limit (--wide). Without --wide the gate names the shared files that "
                 "select so many tests: narrow those first (docs/TESTING.md)"
             )
-        # `check` blocks these; DIGI_GUARD=off would let them run
         line = " ".join(words)
+        if any(w.startswith("DIGI_DEVICE_RUN_OK=") for w in words):
+            return "a device run that skips the ready-branch check (DIGI_DEVICE_RUN_OK)"
+        if direct_nx_device_run(line):
+            return "a device run through Nx itself, past the launcher's ready-branch check: use pnpm nx:pilot"
+        # `check` blocks these; DIGI_GUARD=off would let them run
         if guard_off and (
             TIER_FULL_RE.search(line)
             or FULL_TEST_RE.search(line)
