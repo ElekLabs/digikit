@@ -1,4 +1,4 @@
-// The decision of the runtime-abi class: what an area and a service edit add (docs/TESTING.md "The runtime-abi class").
+// The decision of the runtime-abi class: which tests an area and a service edit select (docs/TESTING.md "The runtime-abi class").
 import { describe, expect, it } from 'vitest';
 import { DEVICES, ownershipSelection } from '../device-owners.mjs';
 import { areaSelection } from '../runtime-areas.mjs';
@@ -11,22 +11,51 @@ const proj = (name, root, modulesUnderTest = []) => ({
   metadata: { runtimeAcceptance: [{ files: ['t.device.test.ts'], modules: [] }] },
 });
 
-describe('an area with conformanceOnBreaking', () => {
+describe('an area with dependents', () => {
   const areas = {
     scope: ['runtime/**'],
     exclude: [],
     testSources: [],
     hostProven: [],
-    areas: { svc: { globs: ['runtime/svc/**'], conformanceOnBreaking: true, tests: ['own:*'] } },
+    areas: {
+      svc: {
+        globs: ['runtime/svc/**'],
+        contractOnly: ['runtime/svc/table.rs'],
+        tests: ['own:*'],
+        dependents: ['user:*'],
+      },
+    },
   };
-  const got = (abi) => areaSelection([proj('own', 'a')], ['runtime/svc/x.rs'], areas, abi);
+  const projects = [proj('own', 'a'), proj('user', 'b')];
+  const run = (file, abi) =>
+    areaSelection(projects, [file], areas, abi)
+      .tests.map((t) => t.project)
+      .toSorted();
 
-  it('asks for the conformance cells for a breaking class and for a classifier error, not else', () => {
-    expect(got(() => ({ runtime: 'breaking' })).breaking).toBe(true);
-    expect(got(() => ({ error: 'boom' })).breaking).toBe(true);
-    expect(got(() => ({ runtime: 'none' })).breaking).toBe(false);
-    expect(got(() => ({ runtime: 'additive' })).breaking).toBe(false);
-    expect(got(undefined).breaking).toBe(false);
+  it('runs its tests only for none and additive, and everything for breaking', () => {
+    expect(run('runtime/svc/x.rs', () => ({ runtime: 'none' }))).toEqual(['own']);
+    expect(run('runtime/svc/x.rs', () => ({ runtime: 'additive' }))).toEqual(['own']);
+    expect(run('runtime/svc/x.rs', () => ({ runtime: 'breaking' }))).toEqual(['own', 'user']);
+  });
+
+  it('fails closed to the wide selection when the class cannot be read', () => {
+    expect(run('runtime/svc/x.rs', () => ({ error: 'boom' }))).toEqual(['own', 'user']);
+    expect(run('runtime/svc/x.rs', undefined)).toEqual(['own', 'user']);
+  });
+
+  it('treats a classifier error as breaking: the conformance cells join and the note says why', () => {
+    const got = areaSelection(projects, ['runtime/svc/x.rs'], areas, () => ({ error: 'boom' }));
+    expect(got.breaking).toBe(true);
+    expect(got.notes.some((n) => n.includes('runtime-abi failed (boom): treated as breaking'))).toBe(true);
+  });
+
+  it('keeps the service ABI table on the contract path, even for a breaking class', () => {
+    expect(run('runtime/svc/table.rs', () => ({ runtime: 'breaking' }))).toEqual(['own']);
+  });
+
+  it('reports a breaking class so the conformance cells join', () => {
+    expect(areaSelection(projects, ['runtime/svc/x.rs'], areas, () => ({ runtime: 'breaking' })).breaking).toBe(true);
+    expect(areaSelection(projects, ['runtime/svc/x.rs'], areas, () => ({ runtime: 'none' })).breaking).toBe(false);
   });
 });
 

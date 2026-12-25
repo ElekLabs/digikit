@@ -1,5 +1,5 @@
 {
-  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test, not even the basic device check; the image build and the assembly tests in the merge tier prove linking). 'hostProven' applies to a file anywhere in the repo, not only under 'scope': such a file selects no device test through area, owner or build (producer) selection; a test target that lists the file in its own inputs (a host test whose inputs include runtime/core/vectors/**) still runs, as intended. A file under 'scope' in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'. An area with 'conformanceOnBreaking' also adds the conformance cells when the runtime-abi class of the change is breaking or cannot be read (docs/TESTING.md 'The runtime-abi class'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
+  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test, not even the basic device check; the image build and the assembly tests in the merge tier prove linking). 'hostProven' applies to a file anywhere in the repo, not only under 'scope': such a file selects no device test through area, owner or build (producer) selection; a test target that lists the file in its own inputs (a host test whose inputs include runtime/core/vectors/**) still runs, as intended. A file under 'scope' in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'. An area may add 'dependents' (the behaviour tests of the services and modules it reaches): they run only when the runtime-abi class of the change is breaking or cannot be read (docs/TESTING.md 'The runtime-abi class'); 'contractOnly' globs name the files of the area that never add them (the service ABI table); Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
   "scope": [
     "runtime/core/**",
     "runtime/platform/**"
@@ -88,13 +88,20 @@
         "runtime/core/abi/src/provider/tables/dsp.rs",
         "runtime/core/build/package.dko.json"
       ],
-      "conformanceOnBreaking": true,
       "tests": [
         "machines-lifecycle-tests:*",
-        "fx-lifecycle-tests:*",
-        "core/runtime-reload-tests:reload-fx.device.test.ts"
+        "fx-lifecycle-tests:*"
       ],
-      "note": "shared DSP code of the package: the lifecycle fixtures, and reload-fx, the one fixture test that hears an effect kernel (the lifecycle tests run the linked DSP)"
+      "dependents": [
+        "core/services/machines-rows-tests:*",
+        "core/services/machines-voice-tests:*",
+        "core/services/machines-roundtrip-tests:*",
+        "core/services/fx-routes-tests:route-persistence.device.test.ts",
+        "core/services/fx-routes-tests:route-popup.device.test.ts",
+        "core/services/fx-send-tests:send-bus.device.test.ts",
+        "core/runtime-reload-tests:reload-fx.device.test.ts",
+        "core/services/lfo-shape-tests:*"
+      ]
     },
     "services": {
       "globs": [
@@ -112,14 +119,27 @@
         "runtime/core/abi/src/resident/host_dir.rs",
         "runtime/core/build/package.dko.json"
       ],
-      "conformanceOnBreaking": true,
+      "contractOnly": [
+        "runtime/core/abi/src/gen_svc_abi.rs"
+      ],
       "tests": [
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
         "machines-lifecycle-tests:*",
-        "fx-lifecycle-tests:*"
+        "fx-lifecycle-tests:*",
+        "core/services/project-tests:project.device.test.ts",
+        "core/services/shortcuts-tests:*",
+        "core/services/sequencer-tests:*"
       ],
-      "note": "shared service and loader code: proven by the fixture contract tests; a service's own device tests run when that service changes"
+      "dependents": [
+        "core/services/lfo-shape-tests:*",
+        "core/services/fx-routes-tests:*",
+        "core/services/fx-send-tests:*",
+        "core/services/fx-pages-tests:*",
+        "core/services/machines-rows-tests:*",
+        "core/services/machines-voice-tests:*",
+        "core/services/machines-roundtrip-tests:*"
+      ]
     },
     "ui-menu": {
       "globs": [
