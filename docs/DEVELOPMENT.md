@@ -748,7 +748,18 @@ A job whose group is busy is never dropped silently: a user action waits with a 
 
 ## Agent workflow
 
-Project agents are in `.claude/agents/`: `lane-worker` runs an implementation lane in a named worktree; `coder`, `scout` and `reviewer` override the user-level agents of the same name. `reviewer` is limited to read-only Git by `tools/devtools/restrict_readonly_bash.py`. Every agent returns the report contract of AGENTS.md "Sub-agents and reports" (at most 200 words).
+Project agents are in `.claude/agents/`: `lane-worker` runs an implementation lane in a named worktree; `coder`, `scout` and `reviewer` override the user-level agents of the same name. `reviewer` is limited to read-only Git by `tools/devtools/hooks/readonly-bash.mjs`. Every agent returns the report contract of AGENTS.md "Sub-agents and reports" (at most 200 words).
+
+Both Bash hooks are `.mjs` files under `tools/devtools/hooks/` and need only `node`, not `node_modules` or `.venv`. To try one, write the event to its stdin from the repository root:
+
+```sh
+echo '{"tool_name":"Bash","tool_input":{"command":"sleep 600"}}' | node tools/devtools/hooks/agent-guard.mjs
+# agent_guard: sleep 600 is over 60 s: ...   (exit 2; exit 0 and no output when the command may run)
+echo '{"tool_input":{"command":"git status"}}' | node tools/devtools/hooks/readonly-bash.mjs
+# {}   (exit 0; exit 2 and a reason when refused; `--profile architect` adds the firmware queries)
+```
+
+Their tests are `tools/devtools/tests/hook-*.test.mjs` (`pnpm exec vitest run --config vitest.host.config.ts --project devtools-wb hook-`). The hook command of a read-only agent ends in `|| exit 2`, so it also refuses when the hook cannot start.
 
 ## Repository layout
 

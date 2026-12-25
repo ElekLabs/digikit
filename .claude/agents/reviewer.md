@@ -11,7 +11,7 @@ hooks:
     - matcher: Bash
       hooks:
         - type: command
-          command: 'cd "$CLAUDE_PROJECT_DIR" && python3 tools/devtools/restrict_readonly_bash.py'
+          command: 'cd "$CLAUDE_PROJECT_DIR" && node tools/devtools/hooks/readonly-bash.mjs || exit 2'
           timeout: 3
 ---
 
