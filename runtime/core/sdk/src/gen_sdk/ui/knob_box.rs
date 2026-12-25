@@ -2,11 +2,11 @@
 
 //! The stock knob box in a parameter cell (`[knob_box]`): the names of <dk/ui/gen/knob_box.h> without `DK_`.
 
-/// The left column of the stock knob box, counted from the left edge of the cell's box (the stock highlight).
+/// The left column of the knob in a parameter cell, from the left edge of the cell and its highlight.
 pub const KNOB_BOX_X: i32 = 4;
-/// The stock cell origin x' (the x the stock cell paint passes), counted from the left edge of the cell's box: the stock highlight starts at x' - 3.
+/// The column that the firmware uses to draw the cell, from the left edge of the cell. The highlight starts 3 columns left of it.
 pub const KNOB_ORIGIN_X: i32 = 3;
-/// The columns the stock knob box lights.
+/// The width of the knob in columns.
 pub const KNOB_BOX_W: i32 = 17;
-/// The rows the stock knob box lights, from the top of the cell.
+/// The height of the knob in rows, from the top of the cell.
 pub const KNOB_BOX_H: i32 = 17;

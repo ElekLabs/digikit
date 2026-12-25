@@ -19,10 +19,10 @@ E_SET_FULL = { code = -67, text = "the settings area is full" }
 E_SET_NOKEY = { code = -68, text = "no such settings key (or no settings record)" }
 E_SET_VALUE = { code = -69, text = "a settings value is too long, or the buffer is too small" }
 E_SET_OFF = { code = -70, text = "settings store off: an older store reaches its area, or no store" }
-E_FILE_IN_USE = { code = -71, text = "a sample is still loading from that file: wait and try again" }
-E_AGAIN = { code = -72, text = "usb_bulk_send: the engine refused and nothing is in flight; wait for the wake, retry" }
+E_FILE_IN_USE = { code = -71, text = "the file is being read, or a sample is loading from it: wait and try again" }
+E_AGAIN = { code = -72, text = "not ready or not started: call again later, for example dk_usb_bulk_send or dk_project_get" }
 
-E_SET_NO_PROJECT = { code = -96, text = "a project setting was written with no project to hold it; the value was not saved on the device either" }
+E_SET_NO_PROJECT = { code = -96, text = "a project setting was written with no project to hold it; the value was not saved on the device either. DK_E_NO_EXECUTOR has the same number" }
 E_SET_SCOPE = { code = -97, text = "the settings scope is not 1 (project) or 2 (device), or the owner has no such scope" }
 
 E_MODULE_UI_CONFLICT = { code = -88, text = "the module setting revision changed" }
