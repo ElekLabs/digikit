@@ -27,10 +27,10 @@ cd "$MISE_PROJECT_ROOT"
 VARIANT=cfprof
 TARGET=""
 # the profile of the two-core build (`--launch`: a stale profile is used with a warning; no profile, no DT2 core or a key that cannot be computed
-# give one warning and a plain build; DIGI_EMU_PGO=0 or a host without PGO builds plain); the flag text names the content-named profile file, which the build cache keys on
+# give one warning and a plain build; DIGI_EMU_PGO=0 or a host without PGO builds plain); the flag text names the content-named profile file, which the build cache keys on.
+# The flags are RUSTFLAGS of the app build alone (the `exec` below), never exported: the background asset build must not get them
 PGO_FLAGS="$(node tools/devtools/wb.mjs pgo resolve --device both --launch --format flags)"
 if [ -n "$PGO_FLAGS" ]; then
-  export RUSTFLAGS="$PGO_FLAGS"
   VARIANT=pgo-use-both
   TARGET="--target aarch64-apple-darwin"
 fi
@@ -46,7 +46,7 @@ done
 if [ "$ASSETS" = 1 ]; then
   node tools/nx/wb-assets.mjs &
 fi
-exec node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
+exec env ${PGO_FLAGS:+"RUSTFLAGS=$PGO_FLAGS"} node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
 '''
 description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO on macOS arm64 (`wb pgo resolve --device both --launch`: the profile of the shared store `<git common dir>/pgo-profiles`; a stale one is used with a warning; none, no DT2 core or a key that cannot be computed print one warning naming the fix and build plain; DIGI_EMU_PGO=0 builds plain), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, a cache hit in the core store when nothing changed, so it always runs) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services, the system package with its parts, and the module toolchain) build in the background; app files first, then the toolchain; a module build waits for the toolchain (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
 
