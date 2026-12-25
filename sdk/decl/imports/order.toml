@@ -252,4 +252,5 @@ order = [
     "dk_project_part_bytes",
     "dk_project_part_splice",
     "dk_project_part_reserve",
+    "dk_focus_cells_pages",
 ]

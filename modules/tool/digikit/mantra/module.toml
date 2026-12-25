@@ -17,7 +17,7 @@ conflicts = []
 "st-1.42" = "experimental"
 
 # A run-time module (`.dkm`), built from C. Policy and UI only: the sequencer service gives the mechanism (track ownership, step masks, the pass clock). `init` registers the Workbench side (the queries of
-# workbench/mantra.proto), hears the passes of the tracks it drives (`dk_sequencer_on_pass`) and declares the action `mantra` (const tables in the module, bound by the shortcuts service), which opens its page (page_model.c: the cells and the turns, page_view.c: the drawing, mantra_page.c: the view and the input). Each track's
+# workbench/mantra.proto), hears the passes of the tracks it drives (`dk_sequencer_on_pass`) and declares the action `mantra` (const tables in the module, bound by the shortcuts service), which opens its page (mantra_cells.c: the cells, their ranges, feels and writes; page_title.c and mantra_steps.c: the title and the row of steps; mantra_page.c: the view, the drawing and the input, its cells turned by `dk_focus`). Each track's
 # settings are one stored value (track_settings.c). The generators (generators/<name>/) are pure functions with host tests (tests/generators.hostc.test.ts); patchkit writes their wrappers and table from the generator.toml files,
 # and the build compiles them with this object.
 [[object]]
@@ -27,8 +27,9 @@ sources = [
   "src/c/mantra.c",
   "src/c/driven_track.c",
   "src/c/mantra_page.c",
-  "src/c/page_model.c",
-  "src/c/page_view.c",
+  "src/c/mantra_cells.c",
+  "src/c/mantra_steps.c",
+  "src/c/page_title.c",
   "src/c/mantra_queries.c",
   "src/c/track_settings.c",
   "src/c/track_value.c",

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { scheduledTurns } from '@digi/test-support';
 import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { panelLedIndex, portHasAnchor } from '@digi/regression/runtime/device-data.ts';
 import { bootInfoLoaded } from '@digi/regression/runtime/guest-mailbox.ts';
@@ -63,7 +64,8 @@ cardRigs('mantra: Freeze', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE
     await rt.session.client.inputButton(rt.session.key('FUNC'), true);
     // the setters run one step at a time in the UI task, so the wait ends on the whole pattern: exactly the rested steps muted
     const frozenAsExpected = (f: number[]) => f.every((w, s) => isMuted(w) === (hasTrig(placed[s]!) && !plays.includes(s)));
-    await rt.ui.turn('ENC A', -1, { until: { state: flags, done: frozenAsExpected, what: 'the rested trigs muted by the Freeze', ...WITHIN } });
+    // ON has the stock feel: a resting knob swallows its first counts, so the turn goes on until the pattern shows the Freeze (ON is then off, and a further turn left changes nothing)
+    await scheduledTurns(rt.session, rt.clock).turnUntil('ENC A', flags, frozenAsExpected, -4);
     await rt.session.client.inputButton(rt.session.key('FUNC'), false);
     const frozen = await flags();
     const off = answer(await asking(h, rt, (client) => client.getTracks({ firstTrack: pageOf(track) }))).tracks.find((t) => t.track === track)!;

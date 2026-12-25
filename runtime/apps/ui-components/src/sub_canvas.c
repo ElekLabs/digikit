@@ -222,12 +222,12 @@ static void dk_sub_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font 
                            const char *text)
 {
     const dk_sub_canvas *s = (const dk_sub_canvas *)self;
-    char buf[DK_SUB_TEXT_MAX + 1];
+    char buf[DK_CANVAS_TEXT_MAX + 1];
     int32_t w = (int32_t)s->canvas.width, from_x = 0, before = 0;
     int first = -1, last = -1, n = 0, i, rest;
     if (!text)
         return;
-    while (n < DK_SUB_TEXT_MAX && text[n]) {
+    while (n < DK_CANVAS_TEXT_MAX && text[n]) {
         buf[n] = text[n];
         n++;
     }

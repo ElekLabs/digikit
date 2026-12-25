@@ -10,12 +10,12 @@ pub const FOCUS_CAPACITY: usize = 4;
 pub const FOCUS_TEXTS: usize = 1;
 
 /// The 32-bit words of the state the C `dk_focus` reserves for the Rust [`Focus`]: the size of the default `Focus` on wasm32, the larger of the two 32-bit layouts (a 64-bit host has
-/// wider fields; ColdFire aligns a word to 2 bytes where wasm32 aligns it to 4, so its `Focus` is a few bytes smaller, which the reserve holds with room to spare). This is the one place the
-/// number is written: `tools/nx/check-focus-words.mjs` generates `DK_FOCUS_WORDS` in `<dk/ui/gen/focus_words.h>` from it, and builds this crate for wasm32 (CI has the target), where
+/// wider fields; ColdFire aligns a word to 2 bytes where wasm32 aligns it to 4, so its `Focus` is a few bytes smaller, which the reserve holds with room to spare). The number is declared once, in
+/// `[focus]` of sdk/decl/ui.toml (`DK_FOCUS_WORDS` in <dk/ui/gen/focus_consts.h> is the same number). The `check-wasm` task of this crate builds it for wasm32 (CI has the target), where
 /// the first assert below pins it to the real layout; the second keeps it a reserve every 32-bit build (the services build for ColdFire) fits in.
-pub const FOCUS_WORDS: usize = 133;
+pub const FOCUS_WORDS: usize = dkrt_sdk::focus::FOCUS_WORDS as usize;
 
-// A change to the size of `Focus` stops the wasm32 build until this number follows it (and the generated header with it).
+// A change to the size of `Focus` stops the wasm32 build until `DK_FOCUS_WORDS` in sdk/decl/ui.toml follows it (`mise run gen:modules`).
 #[cfg(target_arch = "wasm32")]
 const _: () = assert!(core::mem::size_of::<Focus>() == FOCUS_WORDS * 4);
 

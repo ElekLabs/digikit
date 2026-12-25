@@ -1171,17 +1171,17 @@ sig = "u32 dkrt_ui_text_turn(u8 *slot, u32 now, i32 delta, u32 coarse)"
 doc = "A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED."
 at = "menu_exports"
 
-# The DIGIKIT menu is C code in the package; the statics its tests read are package-owned ids of the host directory (appended; the C names are the `DK_*` globals of menu.c).
+# The DIGIKIT menu is C code in the package; the statics its tests read are package-owned ids of the host directory (appended; the C names are the `DK_*` globals of the menu; MENU_TICK and MENU_LOADED are the arrays of the Selection of dkrt-menu-list).
 
 [[host_dir]]
-name = "MENU_LOAD"
-owner = "package"
-doc = "DK_LOAD of the DIGIKIT menu: the MODULES page's rows as text (40 rows of 24 bytes)."
+name = "REMOVED_6"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_LOAD of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_LOAD_N"
-owner = "package"
-doc = "DK_LOAD_N of the DIGIKIT menu: the number of rows in MENU_LOAD."
+name = "REMOVED_7"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_LOAD_N of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_POPUP"
@@ -1199,39 +1199,39 @@ owner = "package"
 doc = "DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened."
 
 [[host_dir]]
-name = "MENU_ABOUT"
-owner = "package"
-doc = "DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes)."
+name = "REMOVED_11"
+owner = "removed"
+doc = "Removed (it was DK_ABOUT of the DIGIKIT menu, ABOUT's rows as text for the tests; the page is a view that reads its rows as it draws): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_ABOUT_N"
-owner = "package"
-doc = "DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT."
+name = "REMOVED_12"
+owner = "removed"
+doc = "Removed (it was DK_ABOUT_N of the DIGIKIT menu, ABOUT's rows as text for the tests; the page is a view that reads its rows as it draws): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_PANEL"
-owner = "package"
-doc = "DK_PANEL of the DIGIKIT menu: the rows of the last side panel as text (4 rows of 24 bytes)."
+name = "REMOVED_13"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_PANEL of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_PANEL_N"
-owner = "package"
-doc = "DK_PANEL_N of the DIGIKIT menu: the number of rows in MENU_PANEL."
+name = "REMOVED_14"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_PANEL_N of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_MEM"
-owner = "package"
-doc = "DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes)."
+name = "REMOVED_15"
+owner = "removed"
+doc = "Removed (it was DK_MEM of the DIGIKIT menu; the MEMORY page's rows are its gauges now): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_MEM_N"
-owner = "package"
-doc = "DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM."
+name = "REMOVED_16"
+owner = "removed"
+doc = "Removed (it was DK_MEM_N of the DIGIKIT menu; the MEMORY page's rows are its gauges now): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_TICK"
 owner = "package"
-doc = "TICK of the DIGIKIT menu: the pending selection of the MODULES page: 1 for each ticked row."
+doc = "The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows."
 
 [[host_dir]]
 name = "REMOVED_18"
@@ -1249,9 +1249,9 @@ owner = "removed"
 doc = "Removed in E1 (it was DK_FXR_FLUSH of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_APPLIES"
-owner = "package"
-doc = "DK_APPLIES of the DIGIKIT menu: how many times an APPLY ran."
+name = "REMOVED_21"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_APPLIES of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "REMOVED_22"
@@ -1266,12 +1266,12 @@ doc = "Removed in E1 (it was DK_ROUTE_ITEM of the DIGIKIT menu): the id stays re
 [[host_dir]]
 name = "MENU_LOADED"
 owner = "package"
-doc = "LOADED of the DIGIKIT menu: 1 for each MODULES row whose file the runtime has loaded in this boot, 2 while its DSP part still loads."
+doc = "What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order."
 
 [[host_dir]]
-name = "MENU_LINES"
-owner = "package"
-doc = "DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes)."
+name = "REMOVED_25"
+owner = "removed"
+doc = "Removed (it was DK_LINES of the DIGIKIT menu, the HEALTH page's rows as text: a host reads DK_HEALTH): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_REDRAWS"
@@ -1289,9 +1289,9 @@ owner = "package"
 doc = "DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read."
 
 [[host_dir]]
-name = "MENU_HEALTH_MENU"
-owner = "package"
-doc = "DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4)."
+name = "REMOVED_29"
+owner = "removed"
+doc = "Removed (it was DK_HEALTH_MENU of the DIGIKIT menu; HEALTH is a view, not a core/ui menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "DSP_RANGES"

@@ -29,7 +29,7 @@ void dk_column_row_draw(const dk_canvas *c, const dk_column_row_view *view,
 {
     dk_selection_row_style stock;
     dk_sub_canvas room, box[8];
-    char line[DK_SUB_TEXT_MAX + 1];
+    char line[DK_CANVAS_TEXT_MAX + 1];
     uint32_t flex, n;
     if (!c || !c->fill_rect || !c->invert_rect || !c->text || !c->text_width || c->width < 1 ||
         view->count > 8)
@@ -53,11 +53,9 @@ void dk_column_row_draw(const dk_canvas *c, const dk_column_row_view *view,
             dk_scroll_text_draw(b, text, scroll);
             continue;
         }
-        n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
-        dk_text_fit(
-            b, line, n,
-            (int32_t)b
-                ->width); /* a fixed column's text that is wider than its box is cut by whole characters */
+        n = dk_text_fit_append(line, 0, DK_CANVAS_TEXT_MAX, text, DK_CANVAS_TEXT_MAX);
+        /* a fixed column's text that is wider than its box is cut by whole characters */
+        dk_text_left_out(text, dk_text_fit(b, line, n, (int32_t)b->width));
         if (view->cell[i].align == DK_ALIGN_RIGHT) {
             x = (int32_t)b->width - b->text_width(b, line);
             x = x < 0 ? 0 : x;

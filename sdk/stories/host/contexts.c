@@ -392,5 +392,11 @@ void dk_gallery_run(const dk_gallery_story *story, const dk_canvas *page, dk_cli
 {
     dk_sub_canvas root =
         dk_canvas_sub_counted(page, 0, 0, (int32_t)page->width, (int32_t)page->height, cut);
+#ifdef DK_TEXT_CUT_COUNTED
+    dk_story_count_cuts(cut);
+#endif
     draw(story, &root.canvas);
+#ifdef DK_TEXT_CUT_COUNTED
+    dk_story_count_cuts(0);
+#endif
 }

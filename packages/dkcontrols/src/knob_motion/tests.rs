@@ -345,17 +345,6 @@ fn the_placeholder_steps_a_unit_a_count_once_the_dead_zone_is_past() {
     assert_eq!(r.run(&[1, -1, 3]), [256, -256, 3 * 256]);
 }
 
-#[test]
-fn a_digikit_feel_steps_from_rest_and_a_stock_feel_still_swallows() {
-    let mut detent = KnobMotion::new();
-    assert_eq!(detent.turn(0, &TurnCurve::detent(), 1, false, 3, 0..=16), 4);
-    let mut stock = KnobMotion::new();
-    assert_eq!(
-        stock.turn(0, &TurnCurve::placeholder(), 1, false, 3, 0..=4096),
-        3
-    );
-}
-
 /// The stock timing is unchanged by moving the time into the knob: one timeline of events at block clock readings, with what each does as the old per-100 ms settle ticks
 /// gave it (the numbers come from that code, a settle call per whole 100 ms of the readings). Each row: the change of the value, the velocity, the bucket and the residue after.
 #[test]

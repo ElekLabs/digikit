@@ -1,0 +1,16 @@
+[package]
+name = "dkrt-focus-host"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The real dk_focus glue (dkrt-focus) on the host, over a block clock the test sets: the one host of it for C that runs a page or view, linked as a Rust library or as a static library"
+
+[lib]
+path = "src/lib.rs"
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+dkrt-focus = { path = ".." }
+
+[lints]
+workspace = true

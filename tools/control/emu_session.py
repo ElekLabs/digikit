@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,7 +30,7 @@ from tools.control.digi_client import Emu, EmuError  # noqa: E402
 from tools.devtools import pid_dirs, size_cap, wb_pgo  # noqa: E402
 from tools.emulator import card_check  # noqa: E402
 from tools.firmware import config  # noqa: E402
-from tools.patchkit import pk_device, pk_dsp_budget, pk_hostdir  # noqa: E402
+from tools.patchkit import pk_device, pk_dsp_budget  # noqa: E402
 
 OUT = ROOT / "out" / "runs" / "patchkit"
 
@@ -572,33 +572,6 @@ def plan_symbol(plan: dict[str, Any], name: str, module: str | None = None) -> i
     return found.pop()
 
 
-def runtime_text() -> str:
-    """The runtime version as the menu prints it (`major.minor.patch` of the packed value generated from sdk/sdk.toml)."""
-    from tools.device.dklog_kinds import RUNTIME_PACKED as v
-
-    return f"{v >> 16}.{v >> 8 & 255}.{v & 255}"
-
-
-def text_rows(
-    word: Callable[[int], int], base: int, count: int, stride: int
-) -> list[str]:
-    """COUNT NUL-terminated rows of STRIDE bytes at BASE, read by big-endian words (WORD(addr))."""
-    rows = []
-    for i in range(count):
-        raw = b"".join(
-            word(base + stride * i + 4 * k).to_bytes(4, "big")
-            for k in range(stride // 4)
-        )
-        rows.append(raw.split(b"\0")[0].decode("latin-1"))
-    return rows
-
-
-def missing_rows(rows: list[str], has: list[str]) -> list[str]:
-    """The strings of HAS (`{runtime}` expanded) that no row equals."""
-    want = [h.replace("{runtime}", runtime_text()) for h in has]
-    return [w for w in want if w not in rows]
-
-
 class Goldens:
     """Frame hashes (sha256 hex of the 1024 raw OLED bytes) keyed `DEV-FW/modset/segment/checkpoint`."""
 
@@ -1101,32 +1074,6 @@ class Session:
             raise HarnessError(f"symbol {name}: the image has no plan")
         return plan_symbol(json.loads(plan.read_text()), name, module)
 
-    def static(self, name: str) -> int:
-        """The address of a static a host reads: a host-directory id (`MENU_ABOUT`: a static of the system package, found through
-        the resident `DKRT_HOST_DIR`, runtime/core/abi.toml) or else a symbol of the patch plan."""
-        if name not in pk_hostdir.ids():
-            return self.symbol(name)
-        emu = self.emu
-        assert emu is not None
-        return pk_hostdir.read_package_address(
-            lambda a: emu.peek32(a) or 0, self.symbol("DKRT_HOST_DIR"), name
-        )
-
-    def expect_text(self, want: dict[str, Any]) -> None:
-        emu = self.emu
-        assert emu is not None
-        base = self.static(want["rows"])
-        count = emu.peek32(self.static(want["count"])) or 0
-        rows = text_rows(
-            lambda a: emu.peek32(a) or 0, base, count, int(want.get("stride", 24))
-        )
-        lost = missing_rows(rows, list(want["has"]))
-        self.check(
-            f"text {want['rows']}",
-            not lost,
-            f"rows {rows}" if not lost else f"no row {lost} in {rows}",
-        )
-
     def expect_dsp(self, want: dict[str, Any]) -> None:
         emu = self.emu
         assert emu is not None
@@ -1205,8 +1152,6 @@ class Session:
                 self.expect_pcm_db(want.get("min"), want.get("max"))
             elif "expect_mem" in step:
                 self.expect_mem(step["expect_mem"])
-            elif "expect_text" in step:
-                self.expect_text(step["expect_text"])
             elif "expect_dsp" in step:
                 self.expect_dsp(step["expect_dsp"])
             elif "expect_no_fault" in step:
