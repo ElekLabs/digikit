@@ -49,7 +49,6 @@ tests/contract.rs         the shared suite and nothing else
 tests/fixture/mod.rs      two modules, one that is refused, and what the service holds
 dks/module.toml           id __ID__: records, pools, targets
 dks/src/lib.rs            the service!(...) call
-dks/surface.toml          the version baseline (tools/nx/service-versions.mjs writes it)
 ```
 
 ## Check

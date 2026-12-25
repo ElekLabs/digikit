@@ -1,6 +1,7 @@
 // Service versions: a change to what a service provides needs a bump of its version (docs/plans/sdk-versioning-by-service.md).
 // A service's surface (service-surface.mjs) is compared with its committed baseline, services/<service>/dks/surface.toml,
-// taken at an earlier version. Cargo-style: below 1.0 a break needs a MINOR, at 1.0 and above a MAJOR; an addition needs
+// taken at an earlier version. A service without that file is compared with what it is at the merge-base with origin/main; one that is
+// not there either is new: nothing was released, so it has nothing to break and no baseline yet. Cargo-style: below 1.0 a break needs a MINOR, at 1.0 and above a MAJOR; an addition needs
 // at least a PATCH. Breaking: an import removed or with a changed signature, a record kind removed or with a changed
 // kind number or length. `nx release version` bumps the version and refreshes the baseline together. Each provided import's
 // `since` must be at most its service's version and on its current scale: in 0.x the service's MAJOR.MINOR, from 1.0 its MAJOR
@@ -13,6 +14,7 @@ import { readFileSync, writeFileSync, existsSync, globSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
+import { textAtMergeBase } from '../lint/ratchet.mjs';
 import {
   parseBaseline,
   providedImports,
@@ -35,11 +37,11 @@ export function compareVersions(a, b) {
 }
 
 /**
- * The decision: the baseline (undefined when none is committed) and the current surface, with the service version.
- * `status` is `ok`, `stale` (the bump is enough, the baseline is not refreshed), `missing` (no baseline) or `fail`.
+ * The decision: the baseline (undefined for a new service) and the current surface, with the service version.
+ * `status` is `ok`, `new` (nothing to compare with), `stale` (the bump is enough, the baseline is not refreshed) or `fail`.
  */
 export function verdict(baseline, current, version) {
-  if (!baseline) return { status: 'missing', message: 'no baseline: run node tools/nx/service-versions.mjs --write' };
+  if (!baseline) return { status: 'new' };
   if (compareVersions(version, baseline.version) < 0)
     return { status: 'fail', message: `version ${version} is below the baseline's ${baseline.version}` };
   const { breaking, added } = surfaceChanges(baseline, current);
@@ -60,6 +62,22 @@ export function verdict(baseline, current, version) {
     };
   }
   return { status: 'stale', message: 'baseline stale: run node tools/nx/service-versions.mjs --write' };
+}
+
+/**
+ * The baseline of a service without surface.toml: its surface and version at the merge-base, from the manifest, its imports file and the
+ * import order as they were there; undefined when the merge-base has no such service. `textAt(path)` reads a file there.
+ */
+export function releasedBaseline(textAt, manifest) {
+  const moduleText = textAt(manifest);
+  if (moduleText === undefined) return undefined;
+  const { module: m } = parse(moduleText);
+  const imports = `imports/${m.id.split('/').at(-1)}.toml`;
+  const files = {
+    [imports]: textAt(`sdk/decl/${imports}`) ?? '',
+    'imports/order.toml': textAt('sdk/decl/imports/order.toml') ?? 'order = []',
+  };
+  return { ...surfaceOf(files, moduleText), version: m.version };
 }
 
 /** The oldest `since` a provided import of a service at `version` may carry: x.y.0 below 1.0, x.0.0 from 1.0. */
@@ -112,14 +130,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const surfacePath = join(dirname(manifest), 'surface.toml');
     const baseline = existsSync(join(root, surfacePath))
       ? parseBaseline(readFileSync(join(root, surfacePath), 'utf8'))
-      : undefined;
+      : releasedBaseline((path) => textAtMergeBase(root, path), manifest);
     const result = verdict(baseline, current, m.version);
     const since = sinceFailures(providedImports(sdk, current.service), m.version);
     for (const line of since) bad.push(`${current.service}: ${line}`);
-    if (write && result.status !== 'fail') {
+    if (write && (result.status === 'ok' || result.status === 'stale')) {
       writeFileSync(join(root, surfacePath), renderSurface(current, m.version));
       console.log(`service-versions: ${current.service}: ${surfacePath} written at ${m.version}`);
-    } else if (result.status !== 'ok') {
+    } else if (result.status !== 'ok' && result.status !== 'new') {
       bad.push(`${current.service}: ${result.message}`);
     }
   }

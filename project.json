@@ -165,6 +165,8 @@
         "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/services/*/dks/surface.toml",
+        "{workspaceRoot}/tools/lint/ratchet.mjs",
+        { "runtime": "git merge-base HEAD origin/main" },
         { "externalDependencies": [] }
       ],
       "outputs": [],
@@ -172,7 +174,7 @@
         "command": "node tools/nx/service-versions.mjs",
         "cwd": "."
       },
-      "description": "Each service's imports and record kinds match its committed services/<service>/dks/surface.toml, or its version was bumped enough (MINOR in 0.x for a removal or change, at least PATCH for an addition), and each provided import's `since` is at most the service version: fails with the bump command or `--write` (`lint` depends on it)."
+      "description": "Each service's imports and record kinds match its committed services/<service>/dks/surface.toml, or its version was bumped enough (MINOR in 0.x for a removal or change, at least PATCH for an addition); a service without surface.toml is compared with origin/main, and a new one with nothing, and each provided import's `since` is at most the service version: fails with the bump command or `--write` (`lint` depends on it)."
     },
     "key-slots": {
       "executor": "nx:run-commands",

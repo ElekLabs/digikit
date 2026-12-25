@@ -1,7 +1,7 @@
 // The bump decision: what a change to a service's surface needs, below 1.0 and from 1.0.
 import { describe, expect, it } from 'vitest';
 import { abiSignature } from '../service-surface.mjs';
-import { raiseSince, sinceFailures, verdict } from '../service-versions.mjs';
+import { raiseSince, releasedBaseline, sinceFailures, verdict } from '../service-versions.mjs';
 
 const imp = (name, sig = 'i32 ()') => ({ name, sig });
 const rec = (name, kind = 1, len = 16) => ({ name, kind, len });
@@ -95,5 +95,26 @@ describe('the since of a provided import', () => {
         .split('\n')
         .filter((l) => l.startsWith('since')),
     ).toEqual(['since = "0.9.0" # x', 'since = "0.9.1"', 'since = "0.8.2"', 'since = "0.7.0"']);
+  });
+});
+
+describe('a service without surface.toml', () => {
+  const manifest = 'services/midi/dks/module.toml';
+  const text =
+    '[module]\nid = "core/services/midi"\nversion = "0.1.0"\n[[service.record]]\nname = "midi_item"\nkind = 1\nlen = 12\n';
+  const atMain = (files) => (path) => files[path];
+  const changed = surface([], [rec('midi_item', 1, 16)]);
+
+  it('is new, with nothing to break, when main does not know it', () => {
+    const baseline = releasedBaseline(atMain({}), manifest);
+    expect(baseline).toBeUndefined();
+    expect(verdict(baseline, changed, '0.1.0').status).toBe('new');
+  });
+
+  it('is compared with what main has once it is there', () => {
+    const baseline = releasedBaseline(atMain({ [manifest]: text }), manifest);
+    expect(verdict(baseline, surface([], [rec('midi_item', 1, 12)]), '0.1.0').status).toBe('ok');
+    expect(verdict(baseline, changed, '0.1.0').status).toBe('fail');
+    expect(verdict(baseline, changed, '0.2.0').status).toBe('stale');
   });
 });
