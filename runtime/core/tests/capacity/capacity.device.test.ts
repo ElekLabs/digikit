@@ -260,16 +260,16 @@ cardRigs('capacity, coupled', { dsp: 'link', roots: COUPLED_ROOTS, hold: true, s
 
 // ---- MODULES and CAPACITY on a Digitakt II boot (was modules-capacity.device.test.ts) -------------------------------------------
 
-/** MODULES (protocol command 3): after a boot with three modules with DSP code (dyn-dn2, sine and the sample machine SHOT, then the debug module) the reply lists them with ranges
+/** MODULES (protocol command 3): after a boot with three modules with DSP code (dyn-dn2, sine and the fixture sample-table, then track-select and the debug module) the reply lists them with ranges
  * inside the arena and the DSP area, the contract bytes and version of the file and the assigned machine types; it is not logged as an UPLOAD event.
  * Paging by start index is a host test (`module_cmds.rs` `modules_pages_by_start_index_and_the_total_stays_the_loaded_count`). CAPACITY lists every kind with the device file's limit,
- * and SHOT's client of the samples service's pool. */
+ * and the client that sample-table holds of the samples service's pool (track-select brings the service). */
 async function expectModulesReply(runtime: PatchedSession): Promise<void> {
   const { session, dk } = runtime;
   await expectRuntimeReady(session);
   const device = session.options.device;
   const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'modules-capacity'), ['DKRT_STATE', 'DKRT_MEM']);
-  const ids = ['test/dyn-dn2', 'test/sine', 'digikit/shot', DEBUG_MODULE]; // the debug module last: it owns no machine
+  const ids = ['test/dyn-dn2', 'test/sine', 'test/sample-table', 'test/track-select', DEBUG_MODULE]; // the debug module last: it owns no machine
   await installModules(
     dk,
     ids.map((id) => ({ id, artifact: moduleArtifact(device, id) })),
@@ -281,7 +281,7 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
   );
   const uploadsBefore = ofKind(await dk.readLog(), LOG_KIND.UPLOAD).length;
   const modules = await dk.modules();
-  const [pl, xs, shot] = modules as [(typeof modules)[0], (typeof modules)[0], (typeof modules)[0]];
+  const [pl, xs, table] = modules as [(typeof modules)[0], (typeof modules)[0], (typeof modules)[0]];
   expect(modules.map((m) => [m.index, m.name])).toEqual(ids.map((id, i) => [i, id]));
   ids.slice(0, 3).forEach((id, i) => {
     const raw = fs.readFileSync(moduleArtifact(device, id));
@@ -315,9 +315,9 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
   expect(disjoint([pl.dsp_off, pl.dsp_len], [xs.dsp_off, xs.dsp_len]), 'the DSP ranges do not overlap').toBe(true);
 
   const popcount = (n: number) => n.toString(2).replace(/0/g, '').length;
-  expect([pl.types, xs.types, shot.types], 'the lowest free machine types, in load order').toEqual([[16], [17], [18]]);
-  expect([popcount(pl.rows), popcount(xs.rows), popcount(shot.rows)], 'one voice row each').toEqual([1, 1, 1]);
-  for (const m of [pl, xs, shot]) expect([m.faults, m.guard_off], `${m.name}: no guard fault`).toEqual([0, false]);
+  expect([pl.types, xs.types, table.types], 'the lowest free machine types, in load order').toEqual([[16], [17], [18]]);
+  expect([popcount(pl.rows), popcount(xs.rows), popcount(table.rows)], 'one voice row each').toEqual([1, 1, 1]);
+  for (const m of [pl, xs, table]) expect([m.faults, m.guard_off], `${m.name}: no guard fault`).toEqual([0, false]);
 
   const file = deviceProfile(device);
   const poolIds = [
@@ -345,14 +345,14 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
     'core.settings': 16 * 512,
   });
   const used = Object.fromEntries(poolIds.map((id) => [id, needPool(cap, id).used]));
-  expect(used, 'CAPACITY use agrees with MODULES: four modules, three voice rows and machine types').toMatchObject({
-    'core.modules': 4,
-    'core.selection': 4,
+  expect(used, 'CAPACITY use agrees with MODULES: five modules, three voice rows and machine types').toMatchObject({
+    'core.modules': 5,
+    'core.selection': 5,
     'machines.voice_rows': 3,
     'machines.types': 3,
   });
   expect(used['machines.param_rows']).toBeGreaterThan(0);
-  expect(needPool(cap, 'samples.clients'), 'SHOT holds one client of the samples pool, of the number of the device file').toMatchObject({
+  expect(needPool(cap, 'samples.clients'), 'sample-table holds one client of the samples pool, of the number of the device file').toMatchObject({
     limit: file.limits.sample_clients,
     used: 1,
   });

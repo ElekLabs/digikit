@@ -12,7 +12,8 @@
     "core/services/machines",
     "core/services/fx",
     "core/services/samples",
-    "digikit/shot",
+    "test/sample-table",
+    "test/track-select",
     "dkrt-svc-machines",
     "dkrt-svc-fx"
   ],
@@ -32,7 +33,8 @@
           "digikit/remote",
           "test/dyn-dn2",
           "test/sine",
-          "digikit/shot",
+          "test/sample-table",
+          "test/track-select",
           "core/services/machines",
           "core/services/samples"
         ],
@@ -56,11 +58,11 @@
           },
           {
             "module": "core/services/samples",
-            "reason": "loaded as the service SHOT needs; only the row of its pool in CAPACITY is asserted"
+            "reason": "loaded as the service whose pool is listed; only the row of its pool in CAPACITY is asserted"
           },
           {
-            "module": "digikit/shot",
-            "reason": "loaded as a module that takes a sample client; its sound and pages are not asserted here"
+            "module": "test/track-select",
+            "reason": "loaded because it needs the samples service, which sample-table alone does not bring; its commands are not used here"
           }
         ]
       },
