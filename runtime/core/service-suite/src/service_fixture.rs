@@ -34,6 +34,19 @@ pub enum Changed {
     Nothing(&'static str),
 }
 
+/// A counted pool whose limit the service's own code keeps (the size of an array, say), with the three modules that show which number it keeps.
+pub struct HeldPool {
+    /// The pool of `module.toml`, whose limit is a number.
+    pub pool: &'static str,
+    /// A module whose records claim exactly the limit: the service takes it.
+    pub full: Module,
+    /// A module with other keys than `full`, in another place in the selection, whose records claim exactly the limit: the service takes it after `full` has left, unless
+    /// `full` left units behind.
+    pub again: Module,
+    /// A module whose records claim one more than the limit: the service refuses it.
+    pub over: Module,
+}
+
 /// How the owner's guard (`DK_SVC_OWNER`) of the service file is reached: the file's start and stop, the closure that holds the owner busy, and the count of calls refused.
 /// `service_contract!` makes it from the fixture's `file`.
 #[derive(Clone, Copy)]
@@ -105,6 +118,13 @@ pub trait ServiceFixture: 'static {
     /// listed pool that the service does claim, and a name that `module.toml` does not have.
     fn pools_judged_elsewhere() -> &'static [(&'static str, &'static str)] {
         &[]
+    }
+
+    /// The counted pools whose limit the service's code keeps as well as `module.toml`, without `pool_claim`. The suite compares the two numbers: it counts what the modules
+    /// claim from the records' `claims`, loads `full`, `again` and `over`, and fails when `module.toml` and the code disagree or units stay behind. A service that claims the
+    /// pool at run time is not one of these.
+    fn pools_held_by_the_service() -> Vec<HeldPool> {
+        Vec::new()
     }
 
     /// The table pools whose full table the service refuses under a name the registry does not give (`E_TABLE_FULL`, `E_PARAM_FULL`, `E_PAGE_FULL`): `(pool, code, reason)`. A pool

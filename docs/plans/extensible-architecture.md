@@ -638,7 +638,7 @@ All [scouted] unless marked.
 - **Sizing a module's declarations** (`fx/src/builder.rs`, `machines/src/build/collection_size.rs`): about 15 lines alike. Home: `services/rows`. PR 2a.
 - **Glyph drawing glue** (`dks/src/glyph.rs` in both): about 40 lines alike. Home: `services/bitmap`. PR 2a.
 - **Saving and loading the number map** (`machines`, `lfo`, #689's filters). Home: `dkrt_sdk::sticky`. Phase 5, with the third user.
-- **The "needs no DSP" rule** (about four places) and the lists of module kinds in `module-path.ts`, `pk_new.py` and the site. Home: the module types already declared in `sdk/decl`. PR 3d.
+- **The "needs no DSP" rule** (about four places) and the lists of module kinds in `module-path.ts`, `tools/generators/module/module-kind.ts` and the site. Home: the module types already declared in `sdk/decl`. PR 3d.
 - **Saving a setting:** three paths, for modules, services and the runtime. Home: `Settings` in the system package. PR 2b.
 - **Page canvas** (`runtime/platform/ui`, `machines`). Home: the design-system work, which moves the parameter page into the system package.
 - **Device file readers.** Home: `packages/devices` for TypeScript, one Rust crate. Side track.
@@ -688,7 +688,8 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **Left of 3b `machines`:** a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
-- **Agreed:** 3c (module limits), S8 (service template) and the owners of `machines` (machines owners). Their design files are not on main yet.
+- **Built:** S8, the [service template and its generator](../design/service-template.md) (#1523).
+- **Agreed:** 3c (module limits) and the owners of `machines` (machines owners). Each comes with its own PR.
 - **Not started:** 3e, the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
 - **Learned on the way:** run `test:integration` before a merge, since the merge check does not cover all of it; a pure move can re-key a test when the compiler emits other bytes; a folder is checked for import loops like a file.
@@ -1034,9 +1035,7 @@ These can run at any time unless noted. No device runs except where noted.
 - **S6, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2b and 3a. **[C]** The knob values are now in the `.dkp` and no longer use the spare halfwords ([digikit-project.md](../design/digikit-project.md) section 9, part 1); the sends are its part 2.
 - **S7, what a refused load says on the device:** the modules menu shows NO FIT for a load that fails late and does not name what ran out. FX ROUTING lists loaded effects only, so the route of a refused one cannot be changed there. After PR 2a.
 
-- **S8, the service template and its generator** (Em, 2026-12-24; no date set): bring `sdk/templates/service` to the layout the restructured services have, and move the scaffolding from Python (`tools/patchkit/pk_new`) to an Nx generator. After `machines`, `sequencer` and `samples`, before the first new service (`midi`, Phase 6), which is its first real user. Design to Em first.
-  - Not proven today: that a service made from the template builds through to an object. One try stopped on a missing `KIND_<NAME>_ITEM` because `patchkit gen` had not run; the README says to run it first. The generator runs it, and one integration test makes a service, builds it and runs its contract tests.
-  - `docs/DEVELOPMENT.md` "A service" lists files the template no longer has (`slots.rs`, `tests/records.rs`). `tests/patchkit/test_pk_new.py` checks a file list and goes with the Python tool.
+- **S8, the service template and its generator** (Em, 2026-12-24; **done in this PR**): `sdk/templates/service` has the layout the restructured services have, and one Nx generator in TypeScript (`tools/generators/module`, `mise run module:new` or `nx g ./tools/generators/module:module`) replaced the Python script for all five kinds. An integration test makes a module of each kind and builds it, and checks the service and runs its contract tests ([design](../design/service-template.md)). Its first real user is `midi` (Phase 6).
 
 **Small open items carried over from the deleted design documents:** write an explicit `lfo` capability into `devices/syntakt.toml` (agreed 2026-12-16); take the device list of the `lfo` contract test from its `[targets]` instead of `dyn_types`; remove stale mentions of `tools/nx/device-literals.mjs`; name the Syntakt in the `sdk/decl` texts that list only DT2 and DN2; derive hand-set `[uses.*]` numbers from device data where they are device facts; give each SDK status one meaning (4.10); write into `devices/syntakt.toml` that effects are not supported there yet, and settle sample zoom on the Syntakt (both agreed 2026-12-15); update the "service shape" references in the FX host model when PR 3a opens it. Each is done with the next PR that opens the file.
 
