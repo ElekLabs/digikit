@@ -13,7 +13,7 @@
 use crate::dsp::DspState;
 use crate::link::{LinkResult, Owner as LinkOwner, Sequence, Slot, Stream, Ticket};
 use crate::settings_owner::Owner;
-use crate::settings_refusal::Refusal;
+use crate::settings_reply::SettingsReply;
 use crate::settings_scope::Scope;
 use crate::storage::Stat;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
@@ -83,13 +83,12 @@ pub trait CoreApi: crate::mem::FwMem {
 
     // ---- settings --------------------------------------------------------------------------------------------------------
     // The calls of `Settings` in the system package (`package/settings.rs`): each names the owner, and each write its scope.
-    /// The value that applies: the project's (a module or a reserved owner), else the device's. The length, or why there is none. No service calls it yet: its first user is the
+    /// The value that applies: the project's (a module or a reserved owner), else the device's. The reply holds the length, or why there is none. No service calls it yet: its first user is the
     /// switch of the FX routes to project scope (docs/plans/extensible-architecture.md, PR 2b).
     ///
     /// # Safety
     /// UI task only.
-    unsafe fn settings_get(&self, owner: Owner, key: &[u8], out: &mut [u8])
-        -> Result<u32, Refusal>;
+    unsafe fn settings_get(&self, owner: &Owner, key: &[u8], out: &mut [u8]) -> SettingsReply;
     /// The value of one scope.
     ///
     /// # Safety
@@ -97,21 +96,21 @@ pub trait CoreApi: crate::mem::FwMem {
     unsafe fn settings_get_from(
         &self,
         scope: Scope,
-        owner: Owner,
+        owner: &Owner,
         key: &[u8],
         out: &mut [u8],
-    ) -> Result<u32, Refusal>;
-    /// Save `value` in one scope. A project write with no project is `Refusal::NoProject`: it does not fall back to the device.
+    ) -> SettingsReply;
+    /// Save `value` in one scope. A project write with no project is refused (`Refusal::NoProject`): it does not fall back to the device.
     ///
     /// # Safety
     /// UI task only.
     unsafe fn settings_put(
         &self,
         scope: Scope,
-        owner: Owner,
+        owner: &Owner,
         key: &[u8],
         value: &[u8],
-    ) -> Result<(), Refusal>;
+    ) -> SettingsReply;
 
     // ---- the settings overlay and the live job ----------------------------------------------------------------------------------
     /// A service gives the runtime the table its settings calls forward to (`SettingsOverlay`; valid while the service's file is loaded: the runtime drops it with the record).

@@ -181,17 +181,22 @@ fn a_service_key_goes_to_the_record_alone_with_the_key_as_given() {
     unsafe {
         fake::setup(true);
         assert_eq!(
-            REAL_CORE.settings_put(Scope::Device, LFO, b"shapes", &[1, 2, 3]),
-            Ok(())
+            REAL_CORE
+                .settings_put(Scope::Device, &LFO, b"shapes", &[1, 2, 3])
+                .result(),
+            Ok(0)
         );
         let (bytes, dirty, seq) = held();
         assert_eq!(bytes, Some(expected(&[(b"lfo.shapes", &[1, 2, 3])], seq)));
         assert!(dirty && changed_now());
         let mut out = [0u8; 8];
-        assert_eq!(REAL_CORE.settings_get(LFO, b"shapes", &mut out), Ok(3));
+        assert_eq!(
+            REAL_CORE.settings_get(&LFO, b"shapes", &mut out).result(),
+            Ok(3)
+        );
         assert_eq!(&out[..3], &[1, 2, 3]);
         assert_eq!(
-            REAL_CORE.settings_get(LFO, b"nokey", &mut out),
+            REAL_CORE.settings_get(&LFO, b"nokey", &mut out).result(),
             Err(Refusal::Store(E_SET_NOKEY))
         );
         assert_eq!(
@@ -201,8 +206,10 @@ fn a_service_key_goes_to_the_record_alone_with_the_key_as_given() {
         );
         clean();
         assert_eq!(
-            REAL_CORE.settings_put(Scope::Device, LFO, b"shapes", &[1, 2, 3]),
-            Ok(())
+            REAL_CORE
+                .settings_put(Scope::Device, &LFO, b"shapes", &[1, 2, 3])
+                .result(),
+            Ok(0)
         );
         assert!(!held().1, "the value it holds changes nothing");
         fake::teardown();
@@ -279,14 +286,18 @@ fn a_change_is_written_two_seconds_after_the_last_one_and_not_before() {
         assert_eq!(entry::module_remove(1, KEY), 0);
         written_after_the_delay("a module's remove");
         assert_eq!(
-            REAL_CORE.settings_put(Scope::Device, LFO, b"shapes", &[1, 2, 3]),
-            Ok(())
+            REAL_CORE
+                .settings_put(Scope::Device, &LFO, b"shapes", &[1, 2, 3])
+                .result(),
+            Ok(0)
         );
         ticks(DELAY / 2);
         // the value the record holds does not start the delay again
         assert_eq!(
-            REAL_CORE.settings_put(Scope::Device, LFO, b"shapes", &[1, 2, 3]),
-            Ok(())
+            REAL_CORE
+                .settings_put(Scope::Device, &LFO, b"shapes", &[1, 2, 3])
+                .result(),
+            Ok(0)
         );
         ticks(DELAY - DELAY / 2 - 1);
         let before = settings::DKRT_SET.writes;

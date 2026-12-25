@@ -163,7 +163,7 @@ fn a_project_write_with_no_project_is_refused_and_touches_nothing() {
             );
             assert_eq!(s.remove(Scope::Project, M, b"k"), Err(Refusal::NoProject));
             assert_eq!(
-                s.put(Scope::Project, Owner::bindings(), b"h", b"v"),
+                s.put(Scope::Project, Owner::BINDINGS, b"h", b"v"),
                 Err(Refusal::NoProject)
             );
             assert!(
@@ -180,7 +180,7 @@ fn a_project_write_with_no_project_is_refused_and_touches_nothing() {
 fn a_project_write_goes_to_the_layer_alone_under_the_modules_id() {
     with(Project::Open, None, |s, calls| unsafe {
         assert_eq!(s.put(Scope::Project, M, b"k", b"v"), Ok(()));
-        assert_eq!(s.put(Scope::Project, Owner::bindings(), b"h", b"b"), Ok(()));
+        assert_eq!(s.put(Scope::Project, Owner::BINDINGS, b"h", b"b"), Ok(()));
         assert_eq!(s.remove(Scope::Project, M, b"k"), Ok(()));
         assert_eq!(
             *calls.borrow(),
@@ -205,11 +205,8 @@ fn a_device_write_goes_to_the_record_alone_under_the_stored_key() {
         with(project, None, |s, calls| unsafe {
             assert_eq!(s.put(Scope::Device, M, b"k", b"v"), Ok(()));
             assert_eq!(s.put(Scope::Device, S, b"shapes", b"w"), Ok(()));
-            assert_eq!(
-                s.put(Scope::Device, Owner::fx(), b"route/a/b", b"r"),
-                Ok(())
-            );
-            assert_eq!(s.put(Scope::Device, Owner::bindings(), b"h", b"b"), Ok(()));
+            assert_eq!(s.put(Scope::Device, Owner::FX, b"route/a/b", b"r"), Ok(()));
+            assert_eq!(s.put(Scope::Device, Owner::BINDINGS, b"h", b"b"), Ok(()));
             assert_eq!(
                 *calls.borrow(),
                 [
@@ -240,7 +237,7 @@ fn a_service_has_no_project_scope() {
 #[test]
 fn a_device_remove_is_refused_for_every_owner() {
     with(Project::Open, None, |s, calls| unsafe {
-        for owner in [M, S, Owner::bindings()] {
+        for owner in [M, S, Owner::BINDINGS] {
             assert_eq!(s.remove(Scope::Device, owner, b"k"), Err(Refusal::Scope));
         }
         assert!(calls.borrow().is_empty());
@@ -280,7 +277,7 @@ fn a_read_takes_the_project_value_then_the_device_value() {
 fn the_fx_routing_is_read_from_the_project_and_falls_back_to_the_device_spelling() {
     for project in [Project::Absent, Project::Off, Project::Open] {
         with(project, None, |s, calls| unsafe {
-            let (fx, mut out) = (Owner::fx(), [0u8; 4]);
+            let (fx, mut out) = (Owner::FX, [0u8; 4]);
             s.put(Scope::Device, fx, b"route/a/b", b"d").unwrap();
             assert_eq!(s.get(fx, b"route/a/b", &mut out), Ok(1));
             assert_eq!(&out[..1], b"d");

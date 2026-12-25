@@ -1,5 +1,6 @@
 //! Register and remove the send cell of an effect row.
 use super::amounts::words_of;
+use super::send_log::{send_error, words};
 use super::Sends;
 use crate::effects::Effect;
 use crate::image::send_layout::*;
@@ -13,7 +14,7 @@ use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
 use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::settings_scope::Scope;
-use dkrt_sdk::{logk, E_PLAN_FIT, OK};
+use dkrt_sdk::{E_PLAN_FIT, OK};
 
 /// The pool of the send cells in the ledger (`send_slots` of this service's manifest): a send effect takes one unit while it holds a cell.
 const SEND_SLOTS: u32 = dkheader::name_hash("send_slots");
@@ -68,8 +69,8 @@ impl Sends {
         let mut key = [0u8; KEY_MAX];
         let mut a = [0u8; AMOUNTS];
         let kn = effect.id().key(b"send/", &mut key);
-        let got = core.settings_get_from(Scope::Device, Owner::fx(), &key[..kn], &mut a);
-        if got != Ok(AMOUNTS as u32) {
+        let got = core.settings_get_from(Scope::Device, &Owner::FX, &key[..kn], &mut a);
+        if !got.holds(AMOUNTS) {
             a = [0u8; AMOUNTS];
         }
         let mut t = 0;
@@ -94,18 +95,12 @@ impl Sends {
             // a send effect that no cell can be given to does not load: it would run on another route than the one the user chose. The status is the ledger's own for a spent pool
             // (`E_PLAN_FIT`); the log entry (`MOD_LOG`, error level, source the module, value the effect row) says what is missing, the send page of the image or a free cell of it,
             // since the load's `MOD_LOAD` carries only the status.
-            let missing = if cells.is_none() { *b"page" } else { *b"slot" };
-            core.log(
-                logk::MOD_LOG,
-                logk::F_ERROR | (owner as u16) << logk::SOURCE_SHIFT,
-                [
-                    u32::from_be_bytes(*b"fx: "),
-                    u32::from_be_bytes(*b"no s"),
-                    u32::from_be_bytes(*b"end "),
-                    u32::from_be_bytes(missing),
-                    k as u32,
-                ],
-            );
+            let text = if cells.is_none() {
+                const { &words(b"fx: no send page") }
+            } else {
+                const { &words(b"fx: no send slot") }
+            };
+            send_error(core, owner, text, k as u32);
             return E_PLAN_FIT;
         }
         if want {

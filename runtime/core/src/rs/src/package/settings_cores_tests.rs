@@ -13,11 +13,11 @@ unsafe fn answers<C: CoreApi>(core: &C) -> Vec<String> {
     let owners = [
         Owner::module(b"test/m"),
         Owner::service(b"lfo"),
-        Owner::fx(),
-        Owner::bindings(),
+        Owner::FX,
+        Owner::BINDINGS,
     ];
     let mut said = Vec::new();
-    for owner in owners {
+    for owner in &owners {
         for key in [&b"k"[..], b"a/b", b""] {
             let read = |said: &mut Vec<String>, what: &str| {
                 let mut out = [0u8; 8];

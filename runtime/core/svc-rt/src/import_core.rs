@@ -3,7 +3,7 @@ use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ITEMS_TOO_SMALL};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
-use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_reply::SettingsReply;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
@@ -113,52 +113,54 @@ impl CoreApi for ImportCore {
             let _ = sr;
         }
     }
+    #[inline]
     unsafe fn settings_get(
         &self,
-        owner: SettingsOwner,
+        owner: &SettingsOwner,
         key: &[u8],
         out: &mut [u8],
-    ) -> Result<u32, Refusal> {
-        Refusal::of_status(dkc_settings_get(
-            &owner.wire(),
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_get(
+            core::ptr::from_ref(owner).cast(),
             key.as_ptr(),
             key.len() as u32,
             out.as_mut_ptr(),
             out.len() as u32,
         ))
     }
+    #[inline]
     unsafe fn settings_get_from(
         &self,
         scope: Scope,
-        owner: SettingsOwner,
+        owner: &SettingsOwner,
         key: &[u8],
         out: &mut [u8],
-    ) -> Result<u32, Refusal> {
-        Refusal::of_status(dkc_settings_get_from(
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_get_from(
             scope.code(),
-            &owner.wire(),
+            core::ptr::from_ref(owner).cast(),
             key.as_ptr(),
             key.len() as u32,
             out.as_mut_ptr(),
             out.len() as u32,
         ))
     }
+    #[inline]
     unsafe fn settings_put(
         &self,
         scope: Scope,
-        owner: SettingsOwner,
+        owner: &SettingsOwner,
         key: &[u8],
         value: &[u8],
-    ) -> Result<(), Refusal> {
-        Refusal::of_status(dkc_settings_put(
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_put(
             scope.code(),
-            &owner.wire(),
+            core::ptr::from_ref(owner).cast(),
             key.as_ptr(),
             key.len() as u32,
             value.as_ptr(),
             value.len() as u32,
         ))
-        .map(|_| ())
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         dkc_settings_overlay_set(overlay)

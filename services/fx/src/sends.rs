@@ -22,6 +22,7 @@
 //! `Sends`: the send cells, the amount of each track and the send page's rows and count cell.
 mod amounts;
 mod send_cell;
+mod send_log;
 #[cfg(test)]
 mod tests;
 

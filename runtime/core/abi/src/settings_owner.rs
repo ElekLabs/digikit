@@ -13,6 +13,7 @@
 //! bindings alone under `~b/`, and a module's key holds no `/`, so the last `/` ends its id. In the project only modules and reserved owners have keys, and a reserved id
 //! holds no `/`, so the first one ends it.
 use crate::settings_scope::Scope;
+use core::marker::PhantomData;
 use dkrt_sdk::settings::{filed_key, module_key, valid_key, KEY_MAX, RESERVED_OWNER};
 
 /// The reserved owners.
@@ -52,92 +53,91 @@ enum Kind<'a> {
     Reserved(Reserved),
 }
 
-/// The owner of a setting. Build one with `module`, `service`, `fx`, `bindings` or `filed`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Owner<'a>(Kind<'a>);
-
-/// The kinds of `OwnerWire`.
+/// The codes of `Owner::kind`.
 const MODULE: u32 = 1;
 const SERVICE: u32 = 2;
 const RESERVED: u32 = 3;
 
-/// `Owner` in the C shape of a service file's imports.
+/// The owner of a setting. It is the record a service file passes to the runtime by pointer, so a service keeps the ones it uses as constants. Build one with `module`, `service`,
+/// `filed`, `FX` or `BINDINGS`. A record with a kind or a reserved id this runtime does not know owns nothing: every call refuses it.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct OwnerWire {
+pub struct Owner<'a> {
     kind: u32,
     len: u32,
     name: *const u8,
+    _name: PhantomData<&'a [u8]>,
 }
 
-impl OwnerWire {
-    /// The owner it names, or `None` for a kind or a reserved id this runtime does not know.
-    ///
-    /// # Safety
-    /// `name` points at `len` bytes that live as long as the result.
-    pub unsafe fn owner<'a>(&self) -> Option<Owner<'a>> {
-        let name = core::slice::from_raw_parts(self.name, self.len as usize);
-        match self.kind {
-            MODULE => Some(Owner::module(name)),
-            SERVICE => Some(Owner::service(name)),
-            RESERVED => Reserved::of_id(name).map(|r| Owner(Kind::Reserved(r))),
-            _ => None,
-        }
+impl PartialEq for Owner<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind() == other.kind()
+    }
+}
+
+impl Eq for Owner<'_> {}
+
+impl core::fmt::Debug for Owner<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.kind().fmt(f)
     }
 }
 
 impl<'a> Owner<'a> {
+    /// The FX routing: the route and send amounts of each effect.
+    pub const FX: Owner<'static> = Owner::of(RESERVED, Reserved::Fx.id());
+
+    /// The list of the user's bindings.
+    pub const BINDINGS: Owner<'static> = Owner::of(RESERVED, Reserved::Bindings.id());
+
+    const fn of(kind: u32, name: &'a [u8]) -> Owner<'a> {
+        Owner {
+            kind,
+            len: name.len() as u32,
+            name: name.as_ptr(),
+            _name: PhantomData,
+        }
+    }
+
     /// A module by its id (its name in the module header).
     pub const fn module(id: &'a [u8]) -> Owner<'a> {
-        Owner(Kind::Module(id))
+        Owner::of(MODULE, id)
     }
 
     /// A service, by its name.
     pub const fn service(name: &'a [u8]) -> Owner<'a> {
-        Owner(Kind::Service(name))
-    }
-
-    /// The FX routing: the route and send amounts of each effect.
-    pub const fn fx() -> Owner<'static> {
-        Owner(Kind::Reserved(Reserved::Fx))
-    }
-
-    /// The list of the user's bindings.
-    pub const fn bindings() -> Owner<'static> {
-        Owner(Kind::Reserved(Reserved::Bindings))
+        Owner::of(SERVICE, name)
     }
 
     /// The owner of the values a project files under `id`: a module's, or a reserved one's. `None` for a `~` id this runtime does not know.
     pub fn filed(id: &'a [u8]) -> Option<Owner<'a>> {
         match id.first() {
-            Some(&RESERVED_OWNER) => Reserved::of_id(id).map(|r| Owner(Kind::Reserved(r))),
+            Some(&RESERVED_OWNER) => Reserved::of_id(id).map(|r| Owner::of(RESERVED, r.id())),
             _ => Some(Owner::module(id)),
         }
     }
 
-    pub fn wire(&self) -> OwnerWire {
-        let (kind, name) = match self.0 {
-            Kind::Module(id) => (MODULE, id),
-            Kind::Service(name) => (SERVICE, name),
-            Kind::Reserved(r) => (RESERVED, r.id()),
-        };
-        OwnerWire {
-            kind,
-            len: name.len() as u32,
-            name: name.as_ptr(),
+    fn kind(&self) -> Option<Kind<'a>> {
+        // SAFETY: `name` and `len` are the slice a constructor took, for `'a`; a service file's record is one of its own constants
+        let name = unsafe { core::slice::from_raw_parts(self.name, self.len as usize) };
+        match self.kind {
+            MODULE => Some(Kind::Module(name)),
+            SERVICE => Some(Kind::Service(name)),
+            RESERVED => Reserved::of_id(name).map(Kind::Reserved),
+            _ => None,
         }
     }
 
-    pub const fn allows(&self, scope: Scope) -> bool {
-        match scope {
-            Scope::Device => true,
-            Scope::Project => !matches!(self.0, Kind::Service(_)),
+    pub fn allows(&self, scope: Scope) -> bool {
+        match (self.kind(), scope) {
+            (None, _) | (Some(Kind::Service(_)), Scope::Project) => false,
+            _ => true,
         }
     }
 
     /// The id the project layer files the setting under (`<id>/<key>`). A service has none.
-    pub const fn project_id(&self) -> Option<&'a [u8]> {
-        match self.0 {
+    pub fn project_id(&self) -> Option<&'a [u8]> {
+        match self.kind()? {
             Kind::Module(id) => Some(id),
             Kind::Service(_) => None,
             Kind::Reserved(r) => Some(r.id()),
@@ -147,7 +147,7 @@ impl<'a> Owner<'a> {
     /// The key as the device record stores it, written into `out`: its length, or `None` for a key, an id or a name the rules refuse. A key that one scope refuses the
     /// other refuses too: a reserved owner's is checked in its longer project spelling.
     pub fn stored_key(&self, key: &[u8], out: &mut [u8; KEY_MAX]) -> Option<usize> {
-        match self.0 {
+        match self.kind()? {
             Kind::Module(id) => {
                 if id.first() == Some(&RESERVED_OWNER) {
                     return None;

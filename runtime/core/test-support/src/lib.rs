@@ -26,6 +26,7 @@ use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
 use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_reply::SettingsReply;
 use dkrt_abi::settings_scope::Scope;
 pub use dkrt_abi::table_place::{ColumnPlace, TablePlace, Vacant};
 use dkrt_link::fake::{link, FakeLink};
@@ -709,6 +710,57 @@ fn read(value: Option<&Vec<u8>>, out: &mut [u8]) -> Result<u32, Refusal> {
 }
 
 impl FakeCore {
+    fn get_value(&self, owner: SettingsOwner, key: &[u8], out: &mut [u8]) -> Result<u32, Refusal> {
+        let stored = stored_key(owner, key)?;
+        if let Some(found) = self.project_entry(owner, key) {
+            return read(Some(&found), out);
+        }
+        read(entry(&self.settings.borrow(), &stored), out)
+    }
+    fn get_value_from(
+        &self,
+        scope: Scope,
+        owner: SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> Result<u32, Refusal> {
+        if !owner.allows(scope) {
+            return Err(Refusal::Scope);
+        }
+        let stored = stored_key(owner, key)?;
+        match scope {
+            Scope::Project => read(self.project_entry(owner, key).as_ref(), out),
+            Scope::Device => read(entry(&self.settings.borrow(), &stored), out),
+        }
+    }
+    fn put_value(
+        &self,
+        scope: Scope,
+        owner: SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> Result<(), Refusal> {
+        if !owner.allows(scope) {
+            return Err(Refusal::Scope);
+        }
+        let stored = stored_key(owner, key)?;
+        match scope {
+            Scope::Project => {
+                let mut project = self.project.borrow_mut();
+                let entries = project.as_mut().ok_or(Refusal::NoProject)?;
+                let key = filed_key(owner, key)?;
+                self.rec(ServiceCall::SettingsProjectPut(key.clone(), value.to_vec()));
+                set_entry(entries, &key, value);
+                Ok(())
+            }
+            Scope::Device => {
+                self.rec(ServiceCall::SettingsPut(stored.clone(), value.to_vec()));
+                Refusal::of_status(self.put_result.get())?;
+                set_entry(&mut self.settings.borrow_mut(), &stored, value);
+                Ok(())
+            }
+        }
+    }
     fn project_entry(&self, owner: SettingsOwner, key: &[u8]) -> Option<Vec<u8>> {
         let key = filed_key(owner, key).ok()?;
         entry(self.project.borrow().as_ref()?, &key).cloned()
@@ -917,59 +969,29 @@ impl CoreApi for FakeCore {
     }
     unsafe fn settings_get(
         &self,
-        owner: SettingsOwner,
+        owner: &SettingsOwner,
         key: &[u8],
         out: &mut [u8],
-    ) -> Result<u32, Refusal> {
-        let stored = stored_key(owner, key)?;
-        if let Some(found) = self.project_entry(owner, key) {
-            return read(Some(&found), out);
-        }
-        read(entry(&self.settings.borrow(), &stored), out)
+    ) -> SettingsReply {
+        SettingsReply::of(self.get_value(*owner, key, out))
     }
     unsafe fn settings_get_from(
         &self,
         scope: Scope,
-        owner: SettingsOwner,
+        owner: &SettingsOwner,
         key: &[u8],
         out: &mut [u8],
-    ) -> Result<u32, Refusal> {
-        if !owner.allows(scope) {
-            return Err(Refusal::Scope);
-        }
-        let stored = stored_key(owner, key)?;
-        match scope {
-            Scope::Project => read(self.project_entry(owner, key).as_ref(), out),
-            Scope::Device => read(entry(&self.settings.borrow(), &stored), out),
-        }
+    ) -> SettingsReply {
+        SettingsReply::of(self.get_value_from(scope, *owner, key, out))
     }
     unsafe fn settings_put(
         &self,
         scope: Scope,
-        owner: SettingsOwner,
+        owner: &SettingsOwner,
         key: &[u8],
         value: &[u8],
-    ) -> Result<(), Refusal> {
-        if !owner.allows(scope) {
-            return Err(Refusal::Scope);
-        }
-        let stored = stored_key(owner, key)?;
-        match scope {
-            Scope::Project => {
-                let mut project = self.project.borrow_mut();
-                let entries = project.as_mut().ok_or(Refusal::NoProject)?;
-                let key = filed_key(owner, key)?;
-                self.rec(ServiceCall::SettingsProjectPut(key.clone(), value.to_vec()));
-                set_entry(entries, &key, value);
-                Ok(())
-            }
-            Scope::Device => {
-                self.rec(ServiceCall::SettingsPut(stored.clone(), value.to_vec()));
-                Refusal::of_status(self.put_result.get())?;
-                set_entry(&mut self.settings.borrow_mut(), &stored, value);
-                Ok(())
-            }
-        }
+    ) -> SettingsReply {
+        SettingsReply::of(self.put_value(scope, *owner, key, value).map(|()| 0))
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         self.settings_overlay.set(overlay);

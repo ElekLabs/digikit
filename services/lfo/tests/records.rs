@@ -171,11 +171,12 @@ fn the_numbers_are_kept_in_the_settings_key_across_boots() {
         unsafe {
             dkrt_abi::core_api::CoreApi::settings_get(
                 &core,
-                dkrt_abi::settings_owner::Owner::service(b"lfo"),
+                &dkrt_abi::settings_owner::Owner::service(b"lfo"),
                 b"shapes",
                 &mut raw,
             )
-        },
+        }
+        .result(),
         Ok(raw.len() as u32)
     );
     assert_eq!(

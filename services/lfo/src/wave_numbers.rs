@@ -43,8 +43,8 @@ impl WaveNumbers {
     fn stored<C: CoreApi>(core: &C) -> [u32; MAX_SHAPES] {
         let mut raw = [0u8; MAX_SHAPES * 4];
         // SAFETY: a plain read of a setting into `raw`
-        let got = unsafe { core.settings_get_from(Scope::Device, OWNER, SHAPES, &mut raw) };
-        let got = got.unwrap_or(0) as usize;
+        let got = unsafe { core.settings_get_from(Scope::Device, &OWNER, SHAPES, &mut raw) };
+        let got = got.status().max(0) as usize;
         // a map saved for fewer waves (an older file, a narrower ceiling) is a map with the rest empty; anything else is no map
         if got > 0 && got % 4 == 0 && got <= raw.len() {
             raw[got..].fill(0);
@@ -63,7 +63,7 @@ impl WaveNumbers {
         }
         // SAFETY: a plain write of a setting
         unsafe {
-            core.settings_put(Scope::Device, OWNER, SHAPES, &raw)
+            core.settings_put(Scope::Device, &OWNER, SHAPES, &raw)
                 .is_ok()
         }
     }

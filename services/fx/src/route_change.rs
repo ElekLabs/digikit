@@ -140,7 +140,7 @@ impl RouteChange {
         let mut key = [0u8; KEY_MAX];
         let kn = e.id().key(b"route/", &mut key);
         let saved = core
-            .settings_put(Scope::Device, Owner::fx(), &key[..kn], &[route.wire()])
+            .settings_put(Scope::Device, &Owner::FX, &key[..kn], &[route.wire()])
             .is_ok();
         view.publish(core, effects);
         saved

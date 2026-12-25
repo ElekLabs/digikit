@@ -11,7 +11,7 @@ use dkrt_abi::core_api::ItemsTooSmall;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
-use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_reply::SettingsReply;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_tables::TableCall;
@@ -190,29 +190,29 @@ impl CoreApi for RealCore {
     }
     unsafe fn settings_get(
         &self,
-        owner: SettingsOwner,
+        owner: &SettingsOwner,
         key: &[u8],
         out: &mut [u8],
-    ) -> Result<u32, Refusal> {
-        settings().get(owner, key, out)
+    ) -> SettingsReply {
+        SettingsReply::of(settings().get(*owner, key, out))
     }
     unsafe fn settings_get_from(
         &self,
         scope: Scope,
-        owner: SettingsOwner,
+        owner: &SettingsOwner,
         key: &[u8],
         out: &mut [u8],
-    ) -> Result<u32, Refusal> {
-        settings().get_from(scope, owner, key, out)
+    ) -> SettingsReply {
+        SettingsReply::of(settings().get_from(scope, *owner, key, out))
     }
     unsafe fn settings_put(
         &self,
         scope: Scope,
-        owner: SettingsOwner,
+        owner: &SettingsOwner,
         key: &[u8],
         value: &[u8],
-    ) -> Result<(), Refusal> {
-        settings().put(scope, owner, key, value)
+    ) -> SettingsReply {
+        SettingsReply::of(settings().put(scope, *owner, key, value).map(|()| 0))
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         crate::package::settings_overlay::set(overlay)

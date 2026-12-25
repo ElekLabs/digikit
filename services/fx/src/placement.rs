@@ -36,7 +36,10 @@ pub(crate) unsafe fn setting<C: CoreApi>(core: &C, id: &ModuleId) -> Option<Rout
     let mut key = [0u8; crate::image::send_layout::KEY_MAX];
     let kn = id.key(b"route/", &mut key);
     let mut v = [0u8; 4];
-    if core.settings_get_from(Scope::Device, Owner::fx(), &key[..kn], &mut v) == Ok(1) {
+    if core
+        .settings_get_from(Scope::Device, &Owner::FX, &key[..kn], &mut v)
+        .holds(1)
+    {
         Route::from_wire(v[0])
     } else {
         None

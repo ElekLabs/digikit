@@ -34,13 +34,13 @@ fn a_service_key_is_its_name_a_dot_and_the_key() {
 
 #[test]
 fn a_reserved_owner_has_a_key_with_slashes_and_the_fx_one_drops_its_mark_on_the_device() {
-    let fx = Owner::fx();
+    let fx = Owner::FX;
     assert_eq!(
         spelled(fx, b"route/test/a"),
         Some(b"fx/route/test/a".to_vec())
     );
     assert_eq!(fx.project_id(), Some(&b"~fx"[..]));
-    assert_eq!(spelled(Owner::bindings(), b"a/b"), Some(b"~b/a/b".to_vec()));
+    assert_eq!(spelled(Owner::BINDINGS, b"a/b"), Some(b"~b/a/b".to_vec()));
     // the longer project spelling sets the limit for both scopes
     assert_eq!(spelled(fx, &[b'k'; KEY_MAX - 3]), None);
     assert_eq!(spelled(Owner::module(b"~fx"), b"k"), None);
@@ -49,11 +49,11 @@ fn a_reserved_owner_has_a_key_with_slashes_and_the_fx_one_drops_its_mark_on_the_
 #[test]
 fn a_reserved_owners_key_holds_any_module_id_and_a_modules_key_holds_no_two_dots() {
     assert_eq!(
-        spelled(Owner::fx(), b"send/em/lo..fi"),
+        spelled(Owner::FX, b"send/em/lo..fi"),
         Some(b"fx/send/em/lo..fi".to_vec())
     );
-    assert_eq!(spelled(Owner::fx(), b""), None);
-    assert_eq!(spelled(Owner::fx(), b"has space"), None);
+    assert_eq!(spelled(Owner::FX, b""), None);
+    assert_eq!(spelled(Owner::FX, b"has space"), None);
     assert_eq!(spelled(Owner::module(b"em/lo..fi"), b"a..b"), None);
     assert_eq!(
         spelled(Owner::module(b"em/lo..fi"), b"k"),
@@ -64,22 +64,17 @@ fn a_reserved_owners_key_holds_any_module_id_and_a_modules_key_holds_no_two_dots
 #[test]
 fn a_project_id_names_a_module_or_a_known_reserved_owner() {
     assert_eq!(Owner::filed(b"test/m"), Some(Owner::module(b"test/m")));
-    assert_eq!(Owner::filed(b"~fx"), Some(Owner::fx()));
-    assert_eq!(Owner::filed(b"~b"), Some(Owner::bindings()));
+    assert_eq!(Owner::filed(b"~fx"), Some(Owner::FX));
+    assert_eq!(Owner::filed(b"~b"), Some(Owner::BINDINGS));
     assert_eq!(Owner::filed(b"~new"), None);
 }
 
 #[test]
-fn an_owner_crosses_the_c_shape_as_itself() {
-    for owner in [
-        Owner::module(b"test/m"),
-        Owner::module(b"~fx"),
-        Owner::service(b"lfo"),
-        Owner::fx(),
-        Owner::bindings(),
-    ] {
-        // SAFETY: the names are static
-        assert_eq!(unsafe { owner.wire().owner() }, Some(owner));
+fn a_record_of_an_unknown_kind_owns_nothing() {
+    for owner in [Owner::of(9, b"m"), Owner::of(RESERVED, b"~new")] {
+        assert!(!owner.allows(Scope::Device) && !owner.allows(Scope::Project));
+        assert_eq!(owner.project_id(), None);
+        assert_eq!(spelled(owner, b"k"), None);
     }
 }
 
@@ -116,13 +111,13 @@ fn no_two_owners_spell_one_stored_key_in_either_store() {
     let modules = || IDS.into_iter().filter(|id| dkheader::valid_module_name(id));
     let mut cases: Vec<(Owner, Vec<u8>)> = Vec::new();
     for key in KEYS {
-        cases.push((Owner::bindings(), key.to_vec()));
+        cases.push((Owner::BINDINGS, key.to_vec()));
         cases.extend(modules().map(|id| (Owner::module(id), key.to_vec())));
         cases.extend(SERVICES.iter().map(|n| (Owner::service(n), key.to_vec())));
     }
     for id in modules() {
-        cases.push((Owner::fx(), [&b"route/"[..], id].concat()));
-        cases.push((Owner::fx(), [&b"send/"[..], id].concat()));
+        cases.push((Owner::FX, [&b"route/"[..], id].concat()));
+        cases.push((Owner::FX, [&b"send/"[..], id].concat()));
     }
     let mut device = BTreeMap::new();
     let mut project = BTreeMap::new();

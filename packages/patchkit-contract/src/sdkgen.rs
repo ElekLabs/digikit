@@ -3401,7 +3401,7 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
 
 /// The files of `dkrt-abi` that a service file and the runtime share across the boundary (interfaces B and C), relative to the repository root. `gen_svc_abi.rs`
 /// itself and the other files of the crate are not in the list.
-pub const SVC_ABI_FILES: [&str; 11] = [
+pub const SVC_ABI_FILES: [&str; 12] = [
     "runtime/core/abi/src/service.rs",
     "runtime/core/abi/src/core_api.rs",
     "runtime/core/abi/src/link.rs",
@@ -3413,6 +3413,7 @@ pub const SVC_ABI_FILES: [&str; 11] = [
     // the owner and scope codes of the settings imports, and the reserved owners the runtime knows
     "runtime/core/abi/src/settings_owner.rs",
     "runtime/core/abi/src/settings_scope.rs",
+    "runtime/core/abi/src/settings_reply.rs",
     // the slot offsets of the hook stubs: the image stubs and the dispatch code of a service must agree on them
     STUB_INC_OUT,
 ];

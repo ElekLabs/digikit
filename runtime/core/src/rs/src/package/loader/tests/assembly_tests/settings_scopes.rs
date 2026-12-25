@@ -19,31 +19,40 @@ fn a_services_device_and_project_saves_are_both_read_back_after_a_reload() {
     // the card of the record; holds the test lock
     let _card = Fixture::new();
     let core = ImportCore;
-    let (lfo, fx) = (Owner::service(b"lfo"), Owner::fx());
+    let (lfo, fx) = (Owner::service(b"lfo"), Owner::FX);
     let route = b"route/test/fx";
     let mut out = [0u8; 8];
     unsafe {
         layer::setup(true);
         boot_record();
         assert_eq!(
-            core.settings_put(Scope::Device, lfo, b"shapes", b"map"),
-            Ok(())
+            core.settings_put(Scope::Device, &lfo, b"shapes", b"map")
+                .result(),
+            Ok(0)
         );
-        assert_eq!(core.settings_put(Scope::Device, fx, route, b"d"), Ok(()));
-        assert_eq!(core.settings_put(Scope::Project, fx, route, b"p"), Ok(()));
+        assert_eq!(
+            core.settings_put(Scope::Device, &fx, route, b"d").result(),
+            Ok(0)
+        );
+        assert_eq!(
+            core.settings_put(Scope::Project, &fx, route, b"p").result(),
+            Ok(0)
+        );
         assert_eq!(rt::flush_if_dirty(), 0);
         boot_record();
         assert_eq!(
-            core.settings_get_from(Scope::Device, lfo, b"shapes", &mut out),
+            core.settings_get_from(Scope::Device, &lfo, b"shapes", &mut out)
+                .result(),
             Ok(3)
         );
         assert_eq!(&out[..3], b"map");
         assert_eq!(
-            core.settings_get_from(Scope::Device, fx, route, &mut out),
+            core.settings_get_from(Scope::Device, &fx, route, &mut out)
+                .result(),
             Ok(1)
         );
         assert_eq!(out[0], b'd', "the project write never reached the record");
-        assert_eq!(core.settings_get(fx, route, &mut out), Ok(1));
+        assert_eq!(core.settings_get(&fx, route, &mut out).result(), Ok(1));
         assert_eq!(out[0], b'p', "the project's value applies");
         assert_eq!(
             layer::overlay_value(b"~fx/route/test/fx"),

@@ -135,8 +135,8 @@ fn words(raw: &[u8; MAP_N * 4]) -> [u32; MAP_N] {
 /// The stored map: the settings key; while the key is not there, the bytes the selection record kept (`legacy`: true then).
 unsafe fn stored<C: CoreApi>(core: &C) -> ([u32; MAP_N], bool) {
     let mut raw = [0u8; MAP_N * 4];
-    let got = core.settings_get_from(Scope::Device, OWNER, MAP_KEY, &mut raw);
-    if got == Ok(raw.len() as u32) {
+    let got = core.settings_get_from(Scope::Device, &OWNER, MAP_KEY, &mut raw);
+    if got.holds(raw.len()) {
         return (words(&raw), false);
     }
     (words(&core.legacy_state()), true)
@@ -150,7 +150,7 @@ unsafe fn save<C: CoreApi>(core: &C, map: &[u32; MAP_N]) -> bool {
         raw[4 * i..4 * i + 4].copy_from_slice(&map[i].to_be_bytes());
         i += 1;
     }
-    core.settings_put(Scope::Device, OWNER, MAP_KEY, &raw)
+    core.settings_put(Scope::Device, &OWNER, MAP_KEY, &raw)
         .is_ok()
 }
 
