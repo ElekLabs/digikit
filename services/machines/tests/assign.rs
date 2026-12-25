@@ -93,6 +93,28 @@ fn a_boot_without_a_map_gives_the_lowest_numbers_in_load_order_and_saves_the_map
     assert_eq!(saved(&core), [want], "the map is saved once");
 }
 
+/// The map is one write of all its words, big endian, under `machines.types` on the device, made by `settle`.
+#[test]
+fn settle_saves_the_whole_map_big_endian_under_machines_types() {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = dt2_core();
+    settle(&core, &[&[A, B]]);
+    let got: Vec<(Vec<u8>, Vec<u8>)> = core
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            ServiceCall::SettingsPut(k, v) => Some((k.clone(), v.clone())),
+            _ => None,
+        })
+        .collect();
+    let mut want: Vec<u8> = [A | FIRST, B | (FIRST + 1)]
+        .iter()
+        .flat_map(|w| w.to_be_bytes())
+        .collect();
+    want.resize(MAP_N * 4, 0);
+    assert_eq!(got, [(b"machines.types".to_vec(), want)]);
+}
+
 #[test]
 fn a_stored_map_keeps_a_machine_on_its_number_and_a_boot_that_changes_nothing_saves_nothing() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());

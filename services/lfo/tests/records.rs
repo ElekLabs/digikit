@@ -1123,6 +1123,28 @@ fn saves(core: &FakeCore) -> usize {
         .count()
 }
 
+/// The map is one write of all its words, big endian, under `lfo.shapes` on the device, made by `settle`.
+#[test]
+fn settle_saves_the_whole_map_big_endian_under_lfo_shapes() {
+    let (_g, core, mut lfo) = fresh();
+    core.calls.borrow_mut().clear();
+    settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
+    let got: Vec<(Vec<u8>, Vec<u8>)> = core
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            ServiceCall::SettingsPut(k, v) => Some((k.clone(), v.clone())),
+            _ => None,
+        })
+        .collect();
+    let mut want = [KEY_A | 7, KEY_B | 8]
+        .iter()
+        .flat_map(|w| w.to_be_bytes())
+        .collect::<Vec<u8>>();
+    want.resize(MAX_SHAPES * 4, 0);
+    assert_eq!(got, [(b"lfo.shapes".to_vec(), want)]);
+}
+
 #[test]
 fn settle_saves_the_map_only_when_it_changed() {
     let (_g, core, mut lfo) = fresh();

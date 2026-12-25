@@ -69,6 +69,40 @@ fn stored_amounts(core: &FakeCore) -> Option<Vec<u8>> {
         .map(|(_, v)| v.clone())
 }
 
+/// Each write of the amounts: the stored key and the 16 bytes.
+fn saves(core: &FakeCore) -> Vec<(Vec<u8>, Vec<u8>)> {
+    core.calls()
+        .iter()
+        .filter_map(|c| match c {
+            dkrt_test_support::ServiceCall::SettingsPut(k, v) => Some((k.clone(), v.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The amounts are written when a turn changes them, under `fx/send/<id>` on the device; a pass with no turn and a kit switch write nothing.
+#[test]
+fn the_send_amounts_are_saved_at_each_turn_and_at_no_other_pass() {
+    let _g = locked();
+    let _fresh = FreshTables::new();
+    let mut f = fixture(DT2.id);
+    f.image = image_with_sounds;
+    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
+    unsafe { l.core.wr(KIT_CELL, KIT_A) };
+    pass(&l);
+    assert_eq!(saves(&l.core), []);
+    unsafe { l.core.wr16(send_at(KIT_A, 0, 3), 40 << 8) };
+    pass(&l);
+    pass(&l);
+    unsafe { l.core.wr(KIT_CELL, KIT_B) };
+    pass(&l);
+    let mut want = vec![0u8; 16];
+    want[3] = 40;
+    assert_eq!(saves(&l.core), [(b"fx/send/fake".to_vec(), want)]);
+    l.unload(0);
+}
+
 /// A turn of the send knob of a track is an amount for that track: it is kept in the settings, one byte for each track.
 #[test]
 fn a_send_amount_turned_on_a_track_is_kept_in_the_settings() {

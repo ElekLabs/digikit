@@ -275,3 +275,6 @@ impl Default for RouteChange {
         RouteChange::new()
     }
 }
+
+#[cfg(test)]
+mod tests;
