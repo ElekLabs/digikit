@@ -55,7 +55,7 @@ Built at run time in the module's arena block from the builder calls, not stored
 
 ## Machine keys and sticky type numbers (D7)
 
-`assign.rs` of the runtime (`plan`, before the first module of a boot loads) reads the machine keys of every selected module, in load order, and gives each machine a number; the
+`type_numbers.rs` of the runtime (`plan`, before the first module of a boot loads) reads the machine keys of every selected module, in load order, and gives each machine a number; the
 loader, the registry and the DSP loader then take the number from `assign::resolve(key)` (the module's selection index and the key). The card remembers numbers in the **map** in the
 reserved bytes of the selection record (`docs/design/digikit-store.md`): 8 entries, each `hash24 << 8 | type`, 0 = empty. For each machine of the boot, in order:
 
@@ -92,7 +92,7 @@ file without records loads as before. The runtime's code names no device: the la
 
 ## What is derived state, and how it is kept right
 
-The machine framework built tables lazily (`mf_ensure`: list order, rank pairs, std::string representations of the upper-cased names; the machines service builds them now: `services/machines/src/list.rs`, `registry.rs`) and the firmware
+The machine framework built tables lazily (`mf_ensure`: list order, rank pairs, std::string representations of the upper-cased names; the machines service builds them now: `services/machines/src/machine_list.rs`, `registry.rs`) and the firmware
 builds more from them. What was found, and what the registry does (evidence in finding 30):
 
 | State | Who reads it | What the registry does |

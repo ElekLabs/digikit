@@ -1,6 +1,5 @@
 """Module-owned device acceptance survives retiring Python scenario dispatch."""
 
-import json
 import os
 import sys
 from contextlib import contextmanager
@@ -11,6 +10,13 @@ import pytest
 from tools.control import emu_session
 from tools.devtools import benchlock
 from tools.patchkit import patchkit, pk_modcheck
+
+
+def fake_graph(monkeypatch, targets):
+    from tools.devtools import nx_graph
+
+    nodes = {name: {"data": {"targets": t}} for name, t in targets.items()}
+    monkeypatch.setattr(nx_graph, "nx_graph", lambda: {"nodes": nodes})
 
 
 def test_only_the_nx_graph_test_device_target_declares_device_acceptance(
@@ -188,6 +194,7 @@ def test_owned_device_stage_follows_python_and_gates_size(
         observed.append("size")
         return []
 
+    monkeypatch.setattr(pk_modcheck, "device_run_refused", lambda _t, _d: False)
     monkeypatch.setattr(pk_modcheck.subprocess, "run", python)
     monkeypatch.setattr(patchkit, "build_module", sources)
     monkeypatch.setattr(pk_modcheck, "run_device_targets", device)
@@ -245,6 +252,9 @@ def test_owned_target_preserves_both_current_devices_and_legacy_overrides(
     def binary(device, syx, pgo):
         assert held and pgo is None
         return daemon_binary(device, syx, pgo)
+
+    owners = {"test-device--dt2": {}, "test-device--dn2": {}}
+    fake_graph(monkeypatch, {"owned-effect": owners, "owned-service": owners})
 
     def child(command, *, cwd, env):
         assert not held and cwd == pk_modcheck.ROOT
@@ -308,15 +318,10 @@ def test_device_option_resolves_and_runs_only_that_device(tmp_path, monkeypatch)
         ],
     }
 
+    fake_graph(monkeypatch, {p: dict.fromkeys(n, {}) for p, n in listings.items()})
+
     def child(command, **kwargs):
         assert not held
-        if "show" in command:
-            project = command[command.index("project") + 1]
-            listing = json.dumps({"targets": {n: {} for n in listings[project]}})
-            return SimpleNamespace(
-                returncode=0,
-                stdout=f"$ node tools/nx/nx.mjs show project {project} --json\n{listing}\n",
-            )
         assert (
             command[command.index("-t") + 1] == "test-device--a--dn2,test-device--dn2"
         )
@@ -339,3 +344,20 @@ def test_device_option_resolves_and_runs_only_that_device(tmp_path, monkeypatch)
         == 7
     )
     assert cells == [("dn2", "1.12")]
+
+
+def test_a_refused_device_run_stops_the_check_before_its_first_stage(monkeypatch):
+    fake_graph(monkeypatch, {"owned": {"test-device": {}, "test-device--a--dn2": {}}})
+    monkeypatch.setattr(sys, "argv", ["pk_modcheck", "owned/module"])
+    monkeypatch.setattr(pk_modcheck, "resolve", lambda _name: "owned/module")
+    monkeypatch.setattr(
+        pk_modcheck, "own_device_targets", lambda _mid: ["owned:test-device"]
+    )
+    monkeypatch.setattr(pk_modcheck, "commit_stage", pytest.fail)
+
+    def check(command, **_kwargs):
+        assert command[-2:] == ["test-device--a--dn2", "owned"]
+        return SimpleNamespace(returncode=2)
+
+    monkeypatch.setattr(pk_modcheck.subprocess, "run", check)
+    assert pk_modcheck.main() == 2

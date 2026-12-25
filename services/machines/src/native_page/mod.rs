@@ -13,9 +13,12 @@ mod input_event;
 mod page;
 mod paint;
 pub mod record;
+pub mod source_knob;
+pub mod source_pages;
 mod state;
 mod surface;
 mod table;
+pub mod track_machine;
 mod turn;
 mod view;
 

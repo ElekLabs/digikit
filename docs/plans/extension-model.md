@@ -53,7 +53,7 @@ Facts from the code on `int/shared-gate`. Paths are relative to the repository r
   checks capacity (`take_fit`, `plan.rs:263`).
 - The loader refuses a content module with HOOKS, PROVIDES, KINDS or SLOTS (`loader/role.rs`, `role_ok`; E3 added KINDS and SLOTS).
 - Sticky numbers: `dkrt_sdk::sticky` (`modules/core/runtime/sdk/src/sticky.rs`) assigns machine type numbers from machine keys and keeps them
-  in the settings key `machines.types` (8 words) across boots (`modules/core/services/machines/src/assign.rs`). It is written for machine
+  in the settings key `machines.types` (8 words) across boots (`modules/core/services/machines/src/type_numbers.rs`). It is written for machine
   types only (`in_range`). `resolve` answers only from the boot's `settle` table (`assign.rs:151-165`); outside a load `boot_index` is
   `u32::MAX` (`runtime/abi/src/core_api.rs:26-28`). A full map evicts an entry and reuses its number (`sticky.rs:168-187`).
 - Undo by owner already exists on both sides:
