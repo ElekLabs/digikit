@@ -39,15 +39,30 @@
     },
     "wb-assets": {
       "executor": "nx:noop",
-      "description": "Files the Workbench reads on demand: patchkit wasm, port files, every production service (the projects tagged release-service, from role service in module.toml), the system package with its parts (`core/runtime:package`: the host's package setup reads them) and the module toolchain.",
+      "description": "Files the Workbench reads on demand: wb-assets-app and wb-assets-compiler.",
+      "dependsOn": ["wb-assets-app", "wb-assets-compiler"]
+    },
+    "wb-assets-compiler": {
+      "executor": "nx:noop",
+      "description": "The module toolchain the Workbench compiles with.",
+      "dependsOn": [
+        {
+          "projects": ["patchkit"],
+          "target": "gcc-wasm-inputs"
+        }
+      ]
+    },
+    "wb-assets-app": {
+      "executor": "nx:noop",
+      "description": "What the Workbench reads besides the toolchain: patchkit wasm, port files, every production service (the projects tagged release-service, from role service in module.toml) and the system package with its parts (`core/runtime:package`: the host's package setup reads them).",
       "dependsOn": [
         {
           "projects": ["@digi/web"],
           "target": "patchkit-wasm"
         },
         {
-          "projects": ["patchkit"],
-          "target": "gcc-wasm-inputs"
+          "projects": ["dkprof"],
+          "target": "wasm"
         },
         {
           "projects": ["patchkit"],

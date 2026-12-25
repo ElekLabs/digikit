@@ -130,12 +130,23 @@ The window opens with no emulator. The emulator starts when a firmware is loaded
 `[acceptance].ready_dir` in `devices/*.toml` (`DIGI_EMU_READY_DIR` or `DIGI_EMU_READY_DIR_<DEV>` override it). A missing or
 mismatched ready set reports `mise run emu:ready -- <dev>` and the load runs ColdFire-only.
 
-The assets (Nx `@digi/desktop:wb-assets`: the patchkit wasm, ports, services and the module toolchain, gcc-wasm) build in the
-background. The marker `out/native/run/wb-assets.pending` exists while they build, and the log is
-`out/native/run/wb-assets.log`. The module compiler is resolved at the first module build, not at startup: while the marker
-exists the build waits for the toolchain (progress text "Waiting for the module compiler to finish building", at most 30
-minutes, `assets_building` in `apps/desktop/src-tauri/src/toolchain.rs`) and then goes on. `--no-assets` skips the build; a
-module build then fails with "run `mise run wb:compiler`".
+The assets build in the background (`tools/nx/wb-assets.mjs`; log: `out/native/run/wb-assets.log`). There are two groups.
+First `app` (Nx `@digi/desktop:wb-assets-app`: patchkit wasm, ports, services, runtime package). Then `compiler`
+(`@digi/desktop:wb-assets-compiler`: the module toolchain, gcc-wasm). If one group fails, the other group still builds.
+A second `mise run wb` does not start a second build. `mise run wb:assets` and `mise run wb:compiler` use the same script,
+so a success removes a failed state.
+
+When you close the app or the terminal, or press Ctrl-C, the background build stops. The toolchain build
+(`gcc_wasm_build.sh`) writes its stamp only at the end, so a stop loses that work. A later change will let it resume.
+
+Each group has a state file, `out/native/run/wb-assets-<group>.json`, with `state` (`building` or `failed`), `pid` and
+`started` (the start time of the builder). A group with no file is ready. A `building` state is valid only while the
+process with this `pid` and start time runs, or the build process that it started (`child`) runs.
+
+While a group builds, the app does not read the files of that group. The status bar shows "Preparing the module library…" or
+"Building the module compiler…". When `app` is ready, the app reads the library again. A module build waits for `compiler` (at most 30
+minutes). If a group fails, the app shows the log path. `--no-assets` skips the build; a module build then fails with
+"run `mise run wb:compiler`".
 
 `mise run wb:app` is the old launch through `tools/emulator/native_emu.py` and `workbench:inputs`. `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
 files in `apps/web/public`, the port files in `dist/ports`, every production service in `dist/modules/<device>` (all projects tagged `release-service`, that is every non-fixture manifest with `role = "service"`; a new service needs no list edit) and the
@@ -592,8 +603,9 @@ loaded digikit/pluck
 Wait 30 s after a boot before the next run: a restart sooner than that counts the boot as failed, and after two of them the device comes up
 in safe mode (no module loads; one more restart brings the selection back). This is the runtime's rule and holds for every restart.
 
-Like every install, it first puts the module files on the card at their module paths: it renames each file of an older layout (`modules/<name>.dkm`), not only this module's, and deletes a file whose exact copy is already at the module path.
-When both paths hold different files it changes neither and names them: remove one with `mise run dk:store`. The boot selection is read from
+Like every install, it first moves files on the card to their module paths: every file of the old flat layout (`modules/<name>.dkm`), and the
+module and `digikit/debug` wherever they are. An exact second copy is deleted. When the card holds two different files of one of the two modules,
+the run stops before it writes anything and names both: remove one with `mise run dk:store`. The boot selection is read from
 the last boot, so a run after a `--no-restart` run, with no restart between them, leaves out the module that the first one added.
 
 **A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
@@ -715,7 +727,7 @@ Build times: the Rust runtime 2.3 s, a C object under 1 s. `uv run python -m too
 Every Workbench operation is one of two kinds.
 
 - **Target-bound** work depends on the selected target and its connection: the device side of Transfer (reading the device, Install, Delete, Restart, Load, Unload), the emulator and remote view, firmware flashing, and the device queries of module pages. It runs in the `target` job group (one job at a time) and uses the session binding, so it ends when the target changes.
-- **Local** work never depends on the target, its state or a connection: the library side of Transfer (listing, the repository modules from their manifests, Import, remove (the compile is the install)), local samples and files, and Settings. It runs in the `library` job group (`runLibrary`, `packages/workbench-core/src/transfer/run-library.ts`) or as plain local reads (`readLibrary`), and is never refused by, or queued behind, a target job or a device read.
+- **Local** work never depends on the target, its state or a connection: the library side of Transfer (listing, the repository modules from their manifests, Import, remove (the compile is the install)), local samples and files, and Settings. It runs in the `library` job group (`runLibrary`, `packages/workbench-core/src/transfer/run-library.ts`) or as plain local reads (the library reader, `packages/workbench-core/src/library/library-reader.ts`), and is never refused by, or queued behind, a target job or a device read.
 
 A job whose group is busy is never dropped silently: a user action waits with a visible "Waiting for X to finish…" line (`waiting-core.ts`) and starts when the group is free. Fix a local operation that a target job blocks by moving it to the `library` group, not by checking the target.
 

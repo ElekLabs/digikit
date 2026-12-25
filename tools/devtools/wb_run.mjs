@@ -18,12 +18,12 @@ import { fitsNow, setFitReader } from '../../packages/workbench-core/src/modules
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
 import { install } from '../../packages/workbench-core/src/modules/install.ts';
 import { refusedText } from '../../packages/workbench-core/src/modules/install-plan.ts';
-import { migrateModuleFolders } from '../../packages/workbench-core/src/modules/migration.ts';
+import { applyMigration, conflictText, planMigration } from '../../packages/workbench-core/src/modules/migration.ts';
 import { restartDevice } from '../../packages/workbench-core/src/modules/restart-device.ts';
 import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
 import { currentSelection, mergeSelection } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
 import { liveReason } from '../../packages/workbench-core/src/transfer/live-ops.ts';
-import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
+import { eventText, notInstalled } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 import { defaultLogFile, onInterrupt } from './wb_log_commands.mjs';
 import { follow as followLog } from './wb_log_follow.mjs';
 import { targetError } from './wb_target.mjs';
@@ -33,12 +33,6 @@ const USAGE =
 
 /** The modules a safe boot reports in LOADS: those of the selection record's head, not of its tail file (runtime/core/src/rs/src/boot.rs). */
 const SAFE_BOOT_NAMES = 8;
-
-/** The module files on the card that share a file name, in groups: LOADS names a selected module by its file name alone. */
-export function sameNames(files) {
-  const groups = Map.groupBy(files, ({ path: p }) => p.slice(p.lastIndexOf('/') + 1));
-  return [...groups.values()].filter((g) => g.length > 1).map((g) => g.map((f) => f.path));
-}
 
 /** The selection of the next boot: the one of before at the paths its files have now (`moved`: [from, to] pairs), then `add`. */
 export function bootSelection({ before, moved, add }) {
@@ -115,8 +109,8 @@ export function deviceState(stage, { target, file, selection, before }) {
 }
 
 /**
- * One run over `session`. `prepare(device)` builds and packs: it gives `module` and `debug` (library modules), `migrate(want)` (module files to
- * their card paths; [from, to] pairs) and `install(id)`. `follow(seconds)` shows the log of the new boot. `logCheck` is told of the restart
+ * One run over `session`. `prepare(device)` builds and packs: it gives `module` and `debug` (library modules), `planMoves(want)` (the moves of module files to
+ * their card paths: `conflicts`, and `apply()`, which gives [from, to] pairs) and `install(id)`. `follow(seconds)` shows the log of the new boot. `logCheck` is told of the restart
  * (wb_log.mjs). Returns how the run ended; every end but `loaded` and `selected` has printed why and what is on the device.
  */
 export async function runModule(
@@ -133,23 +127,25 @@ export async function runModule(
   try {
     const info = await session.info();
     requireRuntime(info);
-    const { module, debug, migrate, install: installId } = await prepare(info.port);
+    const { module, debug, planMoves, install: installId } = await prepare(info.port);
     state.file = module.path;
     const pools = hasCap(info, 'POOLS') ? await session.capacity().catch(() => null) : null;
     const why = fitRefusal(module, pools);
     if (why && !force)
       return stop('refused', `${module.id} will not fit this device: ${why} (--force installs it anyway)`);
     if (why) log(`WARNING ${module.id} will not fit this device: ${why}; installing anyway (--force)`);
+    // from reads alone: two different files of one module stop the run before anything is written
+    const moves = await planMoves(
+      new Map([
+        [module.id, module.path],
+        [debug.id, debug.path],
+      ]),
+    );
+    if (moves.conflicts.length) return stop('refused', conflictText(moves.conflicts));
     // read before anything changes: a selection that cannot be read exactly must not be replaced by a part of it
     try {
       state.before = await currentSelection(session);
     } catch (e) {
-      const twins = sameNames(await session.list('modules/'));
-      if (twins.length)
-        return stop(
-          'failed',
-          `the boot selection can't be read, because these files have the same name: ${twins.map((t) => t.join(' and ')).join('; ')}. Remove the one you do not use: mise run dk:store -- ${target} rm PATH`,
-        );
       if (!only)
         return stop(
           'failed',
@@ -163,19 +159,16 @@ export async function runModule(
         `the device is in safe mode and reports only the first ${SAFE_BOOT_NAMES} selected modules: restart it normally first, so that the rest of the selection is not lost (--only selects just ${module.id} and ${DEBUG_MODULE})`,
       );
     stage = 'installing';
-    const moved = await migrate(
-      new Map([
-        [module.id, module.path],
-        [debug.id, debug.path],
-      ]),
-    );
+    const moved = await moves.apply();
     state.selection = bootSelection({ before: only ? [] : state.before, moved, add: [debug.path, module.path] });
     // the debug module first: a refusal of it leaves the module off the card
     for (const id of new Set([debug.id, module.id])) {
-      const { refused } = await installId(id);
-      if (refused?.length) {
+      const result = await installId(id);
+      if (notInstalled(result).length) {
+        const { refused, conflicts } = result;
         stage = 'notInstalled';
-        return stop('refused', `${id} ${refusedText(refused[0])}`);
+        const why = refused?.length ? refusedText(refused[0]) : 'could not be installed';
+        return stop('refused', conflicts?.length ? conflictText(conflicts) : `${id} ${why}`);
       }
     }
     await session.select(state.selection);
@@ -249,7 +242,12 @@ export function hostPrepare({ root, id, pack, session, emit }) {
     return {
       module: named(id),
       debug: named(DEBUG_MODULE),
-      migrate: async (want) => (await migrateModuleFolders(session, needs, await session.info(), emit, want)).moved,
+      async planMoves(want) {
+        const info = await session.info();
+        const plan = await planMigration(session, needs, info, emit, want);
+        const conflicts = plan.conflicts.filter((c) => want.has(c.id));
+        return { conflicts, apply: async () => (await applyMigration(session, info, plan, emit)).moved };
+      },
       install: (one) => install(session, needs, [one], library.modules, emit, deps),
     };
   };

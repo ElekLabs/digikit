@@ -1,6 +1,7 @@
 // A TransferApp over fakes, for tests (the way `createFakeHost` serves the Host): an in-memory KeyValue, a SessionHub whose sessions are objects
 // the test gives, and a TransferEnv of stubs that a test overrides in part. `createTransferApp` is the real one; only what it is given is fake.
 import type { DkInfoFull, DkSession, DkTransport } from '@digi/dk-session';
+import { createAssetStatus, READY_ASSETS } from '../assets/asset-status.ts';
 import type { NeedsLike } from '../modules/dkneeds.ts';
 import { FakeHeaders } from '../modules/fake-headers.ts';
 import { memoryKeyValue, type KeyValue } from '../storage.ts';
@@ -119,6 +120,7 @@ export function createFakeTransferApp(
   const env: TransferEnv = {
     library: { scan: async () => [], read: async () => new Uint8Array() },
     wasm: { bytes: async () => new ArrayBuffer(0) },
+    assets: createAssetStatus(async () => READY_ASSETS),
     deviceName: async (device) => device,
     targets: { emulator: true, ports: async () => [], open: async () => silentTransport() },
     logJob: (line) => log.write(jobEntry(line)),

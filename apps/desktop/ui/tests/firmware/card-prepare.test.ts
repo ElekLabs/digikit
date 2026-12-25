@@ -1,5 +1,6 @@
 // The card of a new workspace is prepared from the page's own plan: only for a stock image booted with the runtime, with the modules the page compiled
 // kept in the host's library first, and a plan that cannot be made leaves the card to the after-boot install.
+import { WAITING_NOTE } from '@digi/workbench-core/library/wasm/waiting-compiler.ts';
 import type { LibraryModule } from '@digi/workbench-core/modules/transfer-types.ts';
 import { expect, test, vi } from 'vitest';
 import { createCardPrepare } from '../../src/firmware/card-prepare';
@@ -15,11 +16,14 @@ function setup(
     library?: LibraryModule[];
     failures?: string[];
     driveSelection?: string[];
+    /** The library says this while it builds. */
+    libraryNote?: string;
   } = {},
 ) {
   const ids = options.ticked ?? ['digikit/debug'];
   const storeModule = vi.fn(async () => {});
   const log = vi.fn();
+  const invalidate = vi.fn(async () => {});
   const prepare = createCardPrepare({
     firmware: {
       identity: vi.fn(async () => ({
@@ -32,7 +36,8 @@ function setup(
     installer: { ticked: () => ids },
     systemPackage: async () => PACKAGE,
     transfer: () => ({
-      loadCompiled: async (_device, _ids, emit) => {
+      loadCompiled: async (_device, _ids, emit, say) => {
+        if (options.libraryNote) say?.(options.libraryNote);
         for (const id of options.failures ?? []) emit({ event: 'compile-failed', id, log: 'E1' });
         return { library: options.library ?? ids.map(compiled), failed: options.failures ?? [], files: [] };
       },
@@ -43,14 +48,15 @@ function setup(
         runtimeServices: new Set(),
       }),
       headers: async () => ({ header: () => null }) as never,
+      libraryReader: { invalidate } as never,
     }),
     log,
   });
-  return { prepare, storeModule, log };
+  return { prepare, storeModule, log, invalidate };
 }
 
 test('a stock image with the runtime gets the package, the modules the page compiled and their selection; each compiled module is kept in the host library first', async () => {
-  const { prepare, storeModule } = setup();
+  const { prepare, storeModule, invalidate } = setup();
   expect(await prepare('/fw.syx', true)).toEqual({
     files: [
       { path: 'digikit/system.dksp', from: { kind: 'package' } },
@@ -63,6 +69,14 @@ test('a stock image with the runtime gets the package, the modules the page comp
     setUp: true,
   });
   expect(storeModule).toHaveBeenCalledExactlyOnceWith('dev', 'digikit/debug', new Uint8Array([9]));
+  expect(invalidate).toHaveBeenCalledOnce();
+});
+
+test('a wait for the compiler build is told to the start job', async () => {
+  const { prepare } = setup({ libraryNote: WAITING_NOTE });
+  const note = vi.fn();
+  await prepare('/fw.syx', true, note);
+  expect(note).toHaveBeenCalledExactlyOnceWith(WAITING_NOTE);
 });
 
 test('the folder the card starts from keeps its own selection ahead of the defaults', async () => {

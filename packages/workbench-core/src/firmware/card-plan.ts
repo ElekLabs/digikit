@@ -64,7 +64,7 @@ export async function planCard(
   if (!installsDefaults(ids)) return { files, selection: [], setUp: false };
   const { library, failures, deps, reader, identity, selected } = inputs;
   const by = new Map(library.map((m) => [m.id, m]));
-  requireBuilt(ids, failures, (id) => by.get(id)?.path);
+  requireBuilt(ids, failures, (id) => (by.has(id) ? id : undefined));
   const longId = longPathOf(ids, by);
   if (longId) throw new DefaultModuleError(longId.id, longId.path_error!);
   const resolved = resolveModules(reader, ids, by, deps, identity);
@@ -78,11 +78,14 @@ export async function planCard(
     });
   for (const s of resolved.order)
     files.push({ path: servicePath(s.stem), from: libraryFile(plan.device, baseName(s.path)), bytes: s.bytes });
-  for (const id of ids) {
+  // every one has a store path: a module of unknown type was refused above
+  const modules = ids.flatMap((id) => {
     const m = by.get(id)!;
+    return m.group === null ? [] : [m];
+  });
+  for (const m of modules)
     files.push({ path: m.path, from: libraryFile(plan.device, m.entry ?? m.path), bytes: m.bytes });
-  }
-  const added = ids.map((id) => by.get(id)?.path).filter((p): p is string => !!p);
+  const added = modules.map((m) => m.path);
   return { files, selection: mergeSelection(selected, added, ids[0]!), setUp: true };
 }
 

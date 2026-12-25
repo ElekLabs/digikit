@@ -44,19 +44,20 @@ function fakeDevice({ after = {}, restart, safeNow = false, selected = [OTHER] }
   };
 }
 
-async function run(device, { options = {}, refuse, moved = [] } = {}) {
+async function run(device, { options = {}, refuse, moved = [], conflicts = [] } = {}) {
   const installed = [];
   const lines = [];
   const errors = [];
   const follow = vi.fn();
   const logCheck = { restarting: vi.fn(), restarted: vi.fn() };
+  const apply = vi.fn(async () => moved);
   const prepare = async () => ({
     module: MODULE,
     debug: DEBUG,
-    migrate: async () => moved,
+    planMoves: async () => ({ conflicts, apply }),
     install: async (id) => {
       installed.push(id);
-      return id === refuse ? { refused: [{ service: 'lfo', kind: 'missing' }] } : {};
+      return id === refuse ? { refused: [{ module: id, service: 'lfo', kind: 'missing' }] } : {};
     },
   });
   const result = await runModule(
@@ -71,7 +72,7 @@ async function run(device, { options = {}, refuse, moved = [] } = {}) {
     },
     { target: '--emu', ...options },
   );
-  return { ...result, installed, lines: lines.join('\n'), errors: errors.join('\n'), follow, logCheck };
+  return { ...result, apply, installed, lines: lines.join('\n'), errors: errors.join('\n'), follow, logCheck };
 }
 
 beforeAll(() => {
@@ -106,15 +107,14 @@ describe('wb run', () => {
     expect((await run(fakeDevice({ selected }))).end).toBe('loaded');
   });
 
-  it('names the files that make the selection unreadable and changes nothing', async () => {
-    const selected = ['modules/machine/a-b.dkm', 'modules/tool/a-b.dkm'];
-    for (const only of [false, true]) {
-      const device = fakeDevice({ selected });
-      const r = await run(device, { options: { only } });
-      expect([r.end, r.installed]).toEqual(['failed', []]);
-      expect(r.errors).toContain(selected.join(' and '));
-      expect(device.select).not.toHaveBeenCalled();
-    }
+  it('writes nothing when the card holds two different files of the module', async () => {
+    const conflicts = [{ id: MODULE.id, path: 'modules/tool/test-voice.dkm', to: MODULE.path }];
+    const device = fakeDevice();
+    const r = await run(device, { conflicts });
+    expect([r.end, r.installed]).toEqual(['refused', []]);
+    expect(r.errors).toContain(conflicts[0].path);
+    expect(r.apply).not.toHaveBeenCalled();
+    expect(device.select).not.toHaveBeenCalled();
   });
 
   it('stops after the selection under --no-restart', async () => {
