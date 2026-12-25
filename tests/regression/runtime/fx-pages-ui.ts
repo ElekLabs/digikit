@@ -6,7 +6,7 @@ import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
 import { shot, type FxProfile } from './fx-session.ts';
 import { halfword, pokeHalfword } from './fx-track-ui.ts';
 import { stackChanged } from './ui.ts';
-import { portAnchorAddress } from './device-data.ts';
+import { panelLedIndex, portAnchorAddress } from './device-data.ts';
 import { FIRMWARE } from './devices.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
 import { hasServiceSymbols, symbolsOf } from './service-symbols.ts';
@@ -80,9 +80,19 @@ export async function mainPage(rt: Rt) {
   await rt.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
 }
 
+/** The value of a panel LED that is not lit (devices/*-leds.toml `[value]`). */
+const LED_OFF = 0x01;
+
 /** Back to a track page. NO does not leave the master view, and FUNC+MOD on it steps to its next page, so a flow that opens it at page 0 again leaves it first. */
 export async function leaveMasterPages(rt: Rt) {
-  await rt.ui.tap('SRC', { until: { ms: 300, why: REDRAW } });
+  const at = 2 * panelLedIndex(rt.session.options.device, 'SRC');
+  await rt.ui.tap('SRC', {
+    until: {
+      state: async () => Number.parseInt((await rt.session.leds()).leds.slice(at, at + 2), 16),
+      done: (led) => led !== LED_OFF,
+      what: 'the SRC page key is lit',
+    },
+  });
 }
 
 export async function openMasterPages(rt: Rt) {
