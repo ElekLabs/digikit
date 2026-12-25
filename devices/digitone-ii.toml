@@ -171,8 +171,6 @@ id = 2
 name = "dn2"
 # The tracks of the device: what a module that draws or counts tracks reads through `dk_device_track_count()` (a Syntakt file gives its own number later; absent: 0).
 tracks = 16
-# The 0 based tracks that play the device's own sound: 8 synth tracks (9-16 are MIDI). Tests touch only these (devices/syntakt.toml says the same for its digital tracks).
-sound_tracks = [0, 1, 2, 3, 4, 5, 6, 7]
 # The panel key held at power-on for safe mode: RECORD (a code of [[panel.group]] "transport", tools/patchkit/pk_harness.py BUTTONS).
 safe_key = 19
 # The longest sample path the runtime accepts for a `select` or a SysEx sample transfer, in bytes, relative to the samples root: the device's own

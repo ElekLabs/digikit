@@ -119,8 +119,6 @@ export interface DeviceRecord {
   limits: Readonly<Record<string, number>>;
   /** `[digikit] dsp_area_bytes`: the reserved DSP area in L2; absent when the file has no `[digikit]` or no such key. */
   dspAreaBytes?: number;
-  /** The 0 based tracks that play the device's own sound (its audio, synth or digital tracks), ascending; the others (MIDI, analog) are not for a test to touch. From `[digikit] sound_tracks`, else tracks `0 .. digital_tracks - 1` from `[adapter.peer_audio] digital_tracks`; a file with both is an error. Absent when the file has neither. */
-  soundTracks?: readonly number[];
   /** Parameter kind to raw word mapping, by verified firmware port version. */
   parameterWatches?: Readonly<Record<string, Readonly<Record<string, ParameterWatchEntry>>>>;
   firmware: readonly Firmware[];
@@ -184,18 +182,6 @@ function limits(file: string, t: unknown): Readonly<Record<string, number>> {
   const out: Record<string, number> = {};
   for (const [key, v] of Object.entries(need(file, '[limits]', t, isTable))) if (isInt(v)) out[key] = v;
   return out;
-}
-
-/** `[digikit] sound_tracks`: a non-empty list of distinct 0 based track numbers below `[digikit] tracks`. */
-function soundTracks(file: string, digikit: Table): readonly number[] {
-  const list = digikit.sound_tracks;
-  const bad = (why: string) => new Error(`devices/${file}: [digikit] sound_tracks ${why}`);
-  if (!Array.isArray(list) || list.length === 0 || !list.every(isInt))
-    throw bad('must be a non-empty list of track numbers');
-  const tracks = isInt(digikit.tracks) ? digikit.tracks : Infinity;
-  if (new Set(list).size !== list.length) throw bad('lists a track twice');
-  if (list.some((t) => t < 0 || t >= tracks)) throw bad(`has a track outside 0..${tracks - 1}`);
-  return list.toSorted((a, b) => a - b);
 }
 
 const SLOT_KEYS = ['path', 'count', 'bytes_max', 'rate', 'channels', 'bits', 'byte_order', 'apply'] as const;
@@ -423,18 +409,6 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
     };
     const dspArea = isTable(doc.digikit) ? doc.digikit.dsp_area_bytes : undefined;
     if (isInt(dspArea)) rec.dspAreaBytes = dspArea;
-    const digital =
-      isTable(doc.adapter) && isTable(doc.adapter.peer_audio) ? doc.adapter.peer_audio.digital_tracks : undefined;
-    const listed = isTable(doc.digikit) && doc.digikit.sound_tracks !== undefined;
-    if (listed && digital !== undefined)
-      throw new Error(
-        `devices/${file}: [digikit] sound_tracks and [adapter.peer_audio] digital_tracks both say which tracks play the device's sound; keep one`,
-      );
-    if (listed) rec.soundTracks = soundTracks(file, doc.digikit as Table);
-    else if (digital !== undefined) {
-      const n = need(file, '[adapter.peer_audio] digital_tracks', digital, isInt);
-      rec.soundTracks = Array.from({ length: n }, (_, i) => i);
-    }
     if (d.syx_id !== undefined) rec.syxId = need(file, '[device] syx_id', d.syx_id, isInt);
     const acc = acceptance(file, doc.acceptance, fw);
     if (acc) rec.acceptance = acc;
