@@ -138,7 +138,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -47: ("E_CARD_RO", "the card's store area is not ours and not blank"),
     -48: (
         "E_CONTRACT",
-        "an argument is wrong, or the module needs another runtime version than this one",
+        "an argument is wrong, or the module is for a different runtime version: update the module, or pack it again",
     ),
     -49: ("E_TABLE", "the runtime's tables failed their check"),
     -73: (

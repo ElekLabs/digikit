@@ -52,7 +52,7 @@ enum {
     DK_E_BOOT_ONLY = -45, /**< the module set is fixed after the boot hook: a service that must start at boot cannot load now, restart the device to load it (a reload of a loaded module is the only later load) */
     DK_E_RANGE = -46, /**< a value is out of range, for example a card write outside the store, a track or a sink channel */
     DK_E_CARD_RO = -47, /**< the card's store area is not ours and not blank */
-    DK_E_CONTRACT = -48, /**< an argument is wrong, or the module needs another runtime version than this one */
+    DK_E_CONTRACT = -48, /**< an argument is wrong, or the module is for a different runtime version: update the module, or pack it again */
     DK_E_TABLE = -49, /**< the runtime's tables failed their check */
     DK_E_MISSING = -73, /**< the service is not in the image (the module that provides it is not loaded) */
     DK_E_DECL_FULL = -74, /**< init made more builder calls than the record limit allows */

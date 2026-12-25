@@ -4,7 +4,7 @@
 //
 // A service file names the firmware by imports and hooks and holds none of its bytes; the runtime resolves them from the port file whose FW item equals the device's fw_id
 // (docs/plans/port-file.md). A service that names the firmware has a hard need of `port`, which is met by a port file of the workbench, never by a service.
-import { PROVIDER_MAX, fmtVersion } from '@digi/dk-session';
+import { PROVIDER_MAX, contractRefusal, fmtVersion, runtimeAccepts } from '@digi/dk-session';
 import { SERVICE_NAMES } from '../gen_resources.ts';
 import type { Needs } from './fit.ts';
 import { ROLE_MODULE, ROLE_PORT, ROLE_SERVICE, type HeaderReader } from './header-reader.ts';
@@ -63,7 +63,7 @@ export interface RuntimeIdentity {
 }
 
 export type ServiceRefusalKind =
-  'missing' | 'version' | 'fingerprint' | 'unknown-hash' | 'too-many' | 'no-port' | 'no-table';
+  'missing' | 'version' | 'fingerprint' | 'unknown-hash' | 'too-many' | 'no-port' | 'no-table' | 'runtime-build';
 
 export interface ServiceRefusal {
   module: string;
@@ -78,6 +78,8 @@ export interface ServiceRefusal {
   /** `fingerprint`: the runtime's svc_abi and the service file's abi word, 8 lowercase hex digits. */
   runtimeAbi?: string;
   serviceAbi?: string;
+  /** `runtime-build`: both versions and what to do, in words (`contractRefusal`). */
+  why?: string;
 }
 
 export type ServiceState = 'not on device' | 'on device' | 'differs';
@@ -125,6 +127,17 @@ export function tableProblem(reader: HeaderReader, bytes: Uint8Array): string | 
   const h = reader.header(bytes);
   return h?.role === ROLE_MODULE && !h.table ? (h.tableError ?? 'no header table') : null;
 }
+
+/** The runtime word of a file (header word 0x30: the runtime version it was built for, and the trace flag); 0 for a file with no header. */
+export const builtRuntime = (reader: HeaderReader, bytes: Uint8Array): number => reader.header(bytes)?.runtime ?? 0;
+
+/** A module file as `resolveServices` judges it, known by `id`. */
+export const moduleFacts = (reader: HeaderReader, id: string, bytes: Uint8Array) => ({
+  id,
+  needs: readNeeds(reader, bytes),
+  tableProblem: tableProblem(reader, bytes),
+  builtRuntime: builtRuntime(reader, bytes),
+});
 
 /** The first PROVIDES item of a file (hash, version); null when there is none. */
 export function readProvides(reader: HeaderReader, bytes: Uint8Array): { hash32: number; version: number } | null {
@@ -197,6 +210,7 @@ export function resolveServices(
     id: string;
     needs: Need[];
     /** `tableProblem`: the module is refused, its needs are unknown. */ tableProblem?: string | null;
+    /** The runtime word of its file; absent for a module that is not built yet. */ builtRuntime?: number;
   }[],
   set: ServiceFile[],
   rt: RuntimeIdentity,
@@ -272,6 +286,12 @@ export function resolveServices(
   for (const m of mods) {
     if (m.tableProblem) {
       refused.push({ module: m.id, service: 'header table', kind: 'no-table', need: m.tableProblem });
+      continue;
+    }
+    // the loader's own rule on the runtime word: the load would refuse the file (E_CONTRACT)
+    if (m.builtRuntime && !runtimeAccepts(rt.version, m.builtRuntime)) {
+      const why = contractRefusal({ built: m.builtRuntime, device: rt.version });
+      refused.push({ module: m.id, service: 'runtime', kind: 'runtime-build', why });
       continue;
     }
     const r = closure(m.id, m.needs);

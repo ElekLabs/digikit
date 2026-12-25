@@ -164,6 +164,8 @@ export function serviceRefusalText(r: ServiceRefusal): string {
         `Nothing was uploaded for ${r.module}. Update the workbench, or flash a matching runtime from the Firmware page.`
       );
     }
+    case 'runtime-build':
+      return `${r.module} not installed. It was ${r.why}.`;
     case 'no-table':
       return `${r.module} not installed. Its header table cannot be read (${r.need}): it was packed by an older packer, and the runtime would refuse it with E_CONTRACT. Pack it again.`;
     case 'no-port':
@@ -397,7 +399,8 @@ export function localTags(r: TransferRow): RowTag[] {
   else if (r.on_card === 'other version')
     out.push({ text: 'differs', title: 'A different build is on the device; Install replaces it', tone: 'warn' });
   const sr = r.service_refusal;
-  if (sr)
+  if (sr?.kind === 'runtime-build') out.push({ text: 'needs update', title: serviceRefusalText(sr), tone: 'warn' });
+  else if (sr)
     out.push({
       text: 'service mismatch',
       title:
