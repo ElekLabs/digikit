@@ -12,7 +12,8 @@ const load = (name: string, result: number): ModuleState => ({
 });
 const row = (path: string, id: string | null, on_card: TransferRow['on_card'] = 'yes'): TransferRow => ({
   id,
-  path,
+  ...(on_card === 'no' ? {} : { card_path: path }),
+  target_path: path,
   on_card,
   name: path,
   group: 'Machines',

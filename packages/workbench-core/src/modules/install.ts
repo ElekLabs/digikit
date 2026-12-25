@@ -13,7 +13,7 @@ import {
   type ServiceRefusal,
 } from './services.ts';
 import type { DkInfoFull, DkService } from '@digi/dk-session';
-import type { InstallDeps, Emit, LibraryModule } from './transfer-types.ts';
+import type { InstallDeps, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
 import {
   requireRuntime,
   listModules,
@@ -22,9 +22,11 @@ import {
   listServices,
   listPorts,
   readStoreFile,
+  headerWithKeys,
 } from './card-store.ts';
+import { cardHeader, matchCard, type CardFile } from './match-card.ts';
 import { longPathOf, resolveModules } from './install-plan.ts';
-import { migrateModuleFolders, conflictText } from './migration.ts';
+import { planMigration, applyMigration, type Migration } from './migration.ts';
 import { cardFacts } from './card-facts.ts';
 
 /** The most `progress` events one file's upload emits, plus the one at 100 %. */
@@ -55,24 +57,30 @@ export function uploadProgress(
  */
 async function warnAboutKeys(
   s: DkSession,
-  ids: string[],
-  by: Map<string, LibraryModule>,
+  reader: HeaderReader,
+  modules: InstallableModule[],
   library: LibraryModule[],
   have: Map<string, { path: string; size: number; hash: string }>,
   selected: Set<string>,
   emit: Emit,
 ): Promise<void> {
-  for (const id of ids) {
-    const m = by.get(id)!;
-    const others = library
-      .filter(
-        (o) =>
-          o.path !== m.path &&
-          selected.has(o.path.split('/').pop()!.slice(0, 27)) &&
-          have.get(o.path)?.hash === o.hash &&
-          have.get(o.path)?.size === o.file_size,
-      )
-      .map((o) => ({ name: o.label, bytes: o.bytes }));
+  // the selected files of the card, matched by the id in their header
+  const files: CardFile[] = [];
+  for (const { path } of have.values()) {
+    if (!selected.has(path.split('/').pop()!.slice(0, 27))) continue;
+    const bytes = await headerWithKeys(s, path).catch(() => null);
+    files.push({ path, header: cardHeader(reader, bytes) });
+  }
+  const loaded = [...matchCard(files, library)].flatMap(([path, match]) =>
+    (match.kind === 'module' || match.kind === 'secondCopy') &&
+    have.get(path)?.hash === match.module.hash &&
+    have.get(path)?.size === match.module.file_size
+      ? [match.module]
+      : [],
+  );
+  for (const m of modules) {
+    const { id } = m;
+    const others = loaded.filter((o) => o.id !== m.id).map((o) => ({ name: o.label, bytes: o.bytes }));
     const there = have.get(m.path);
     let old: Uint8Array | undefined;
     if (there && !(there.size === m.file_size && there.hash === m.hash)) {
@@ -179,7 +187,9 @@ export async function ensureNeededServices(
  * the runtime; a module that fails is named in a `refuse` event and left out, the others go on (when none is left, only the refusals are emitted); (2) the port
  * file whose FW item equals the device's `fw_id` is uploaded to `ports/<stem>.dkport` and each needed service as built to `services/<stem>.dks` (the same bytes on
  * the card are skipped) and verified, before any module is uploaded; (3) the modules as without `deps`; (4) a `.dks` or `.dkport` on the card that no `.dkm` on the
- * card hard-needs any more is deleted.
+ * card hard-needs any more is deleted (none while the needs of a file on the card are unknown).
+ *
+ * A module whose module path holds another file is left out and returned in `conflicts`.
  */
 export async function install(
   s: DkSession,
@@ -194,6 +204,7 @@ export async function install(
   selected: string[];
   restarted: false;
   refused?: ServiceRefusal[];
+  conflicts?: Migration['conflicts'];
 }> {
   const info = await s.info();
   requireRuntime(info);
@@ -206,19 +217,7 @@ export async function install(
     });
   const longId = longPathOf(ids, by);
   if (longId) throw new DkError({ error: longId.path_error!, kind: 'request' });
-  // the files of the card to their module paths first (the layout, a changed kind): no second copy of a module is uploaded
-  const { conflicts } = await migrateModuleFolders(
-    s,
-    reader,
-    info,
-    emit,
-    new Map(ids.map((i) => [i, by.get(i)!.path])),
-  );
-  if (conflicts.length) {
-    const bad = new Set(conflicts.map((c) => c.id));
-    ids = ids.filter((id) => !bad.has(id));
-    if (ids.length === 0) throw new DkError({ error: conflictText(conflicts), kind: 'request' });
-  }
+  // every module is checked before the card is written: a refused one changes nothing on it
   const canVerify = hasCap(info, 'VERIFY');
   let order: ServiceFile[] = [];
   let port: PortFile | null = null;
@@ -226,23 +225,60 @@ export async function install(
   if (deps) {
     const plan = resolveModules(reader, ids, by, deps, deps.runtimeIdentity(info));
     refused = plan.refused;
-    for (const refusal of refused) emit({ event: 'refuse', refusal });
-    const bad = new Set(refused.map((r) => r.module));
-    ids = ids.filter((id) => !bad.has(id));
-    if (ids.length === 0) return { uploaded: [], onCard: [], selected: [], restarted: false, refused };
     order = plan.order;
     port = plan.port;
+  } else {
+    // without the workbench's services no need is looked at: only a module of unknown type is refused
+    refused = resolveServices(
+      ids.map((id) => {
+        const m = by.get(id)!;
+        const problem = m.group === null ? (tableProblem(reader, m.bytes) ?? 'no header table') : null;
+        return { id, needs: [], tableProblem: problem };
+      }),
+      [],
+      { version: info.runtime, fingerprint: null, fw: null },
+      new Set(),
+    ).refused;
   }
+  for (const refusal of refused) emit({ event: 'refuse', refusal });
+  const bad = new Set(refused.map((r) => r.module));
+  let going = ids.flatMap((id) => {
+    const m = by.get(id)!;
+    return bad.has(id) || m.group === null ? [] : [m];
+  });
+  ids = going.map((m) => m.id);
+  if (ids.length === 0) return { uploaded: [], onCard: [], selected: [], restarted: false, refused };
+  // the files of the card to their module paths (the old flat layout, a module in the wrong folder): no second copy of a module is uploaded
+  const want = new Map(going.map((m) => [m.id, m.path]));
+  const migration = await planMigration(s, reader, info, emit, want);
+  const conflicts = migration.conflicts.filter((c) => want.has(c.id));
+  if (conflicts.length) {
+    const taken = new Set(conflicts.map((c) => c.id));
+    going = going.filter((m) => !taken.has(m.id));
+    ids = going.map((m) => m.id);
+    if (ids.length === 0)
+      return {
+        uploaded: [],
+        onCard: [],
+        selected: [],
+        restarted: false,
+        ...(deps || refused.length ? { refused } : {}),
+        conflicts,
+      };
+    // the services and the port file of the modules that are left
+    if (deps) ({ order, port } = resolveModules(reader, ids, by, deps, deps.runtimeIdentity(info)));
+  }
+  await applyMigration(s, info, migration, emit);
   emit({ event: 'start', device: info.port, modules: ids });
   if (deps && (order.length || port)) await uploadProviders(s, info, order, port, emit);
   const have = new Map((await listModules(s, info)).map((c) => [c.path, c]));
   // the modules of the device's selection (the next boot loads them together with the new file): LOADS names them by file name
   const selected = new Set(hasCap(info, 'LOADS') ? (await s.loadStates()).map((x) => x.name) : []);
-  await warnAboutKeys(s, ids, by, library, have, selected, emit);
+  await warnAboutKeys(s, reader, going, library, have, selected, emit);
   const uploaded: string[] = [];
   const onCard: string[] = [];
-  for (const id of ids) {
-    const m = by.get(id)!;
+  for (const m of going) {
+    const { id } = m;
     emit({ event: 'upload', id, path: m.path, bytes: m.file_size });
     const there = have.get(m.path);
     if (there && there.size === m.file_size && there.hash === m.hash) {
@@ -266,9 +302,14 @@ export async function install(
   }
   if (deps && canReadHeaders(info)) await removeUnusedServices(s, reader, info, library, emit);
   emit({ event: 'done', restarted: false, selected: [] });
-  return deps
-    ? { uploaded, onCard, selected: [], restarted: false, refused }
-    : { uploaded, onCard, selected: [], restarted: false };
+  return {
+    uploaded,
+    onCard,
+    selected: [],
+    restarted: false,
+    ...(deps || refused.length ? { refused } : {}),
+    ...(conflicts.length ? { conflicts } : {}),
+  };
 }
 
 /**
@@ -314,7 +355,7 @@ export async function refreshServices(
   return replaced;
 }
 
-/** A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. Nothing is deleted when a header cannot be read. */
+/** A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. Nothing is deleted while the needs of a file are unknown. */
 async function removeUnusedServices(
   s: DkSession,
   reader: HeaderReader,
@@ -325,7 +366,7 @@ async function removeUnusedServices(
   const card = [...(await listModules(s, info)), ...(await listServices(s, info)), ...(await listPorts(s, info))];
   const facts = await cardFacts(s, reader, card, library);
   const wanted = neededHashes(facts.needs, facts.provides);
-  for (const c of facts.unread ? [] : card) {
+  for (const c of facts.unknown.length ? [] : card) {
     const hash = facts.provides[c.path];
     if (hash === undefined || wanted.has(hash)) continue;
     emit({ event: 'delete', path: c.path, why: 'unused-service' });

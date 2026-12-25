@@ -35,7 +35,7 @@ test('a new unsaved workspace sends the plan of its card to the host, and a card
   };
   prepareCard.mockResolvedValue(plan);
   await workspace.newFromFirmware({ path: '/fw/First.syx' });
-  expect(prepareCard).toHaveBeenCalledExactlyOnceWith('/fw/First.syx', true);
+  expect(prepareCard).toHaveBeenCalledExactlyOnceWith('/fw/First.syx', true, expect.any(Function));
   expect(host.createUnsaved).toHaveBeenLastCalledWith(
     expect.objectContaining({ firmware: '/fw/First.syx', prepared: plan }),
   );

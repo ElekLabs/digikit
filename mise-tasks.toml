@@ -27,10 +27,10 @@ cd "$MISE_PROJECT_ROOT"
 VARIANT=cfprof
 TARGET=""
 # the profile of the two-core build (`--launch`: a stale profile is used with a warning; no profile, no DT2 core or a key that cannot be computed
-# give one warning and a plain build; DIGI_EMU_PGO=0 or a host without PGO builds plain); the flag text names the content-named profile file, which the build cache keys on
+# give one warning and a plain build; DIGI_EMU_PGO=0 or a host without PGO builds plain); the flag text names the content-named profile file, which the build cache keys on.
+# The flags are RUSTFLAGS of the app build alone (the `exec` below), never exported: the background asset build must not get them
 PGO_FLAGS="$(node tools/devtools/wb.mjs pgo resolve --device both --launch --format flags)"
 if [ -n "$PGO_FLAGS" ]; then
-  export RUSTFLAGS="$PGO_FLAGS"
   VARIANT=pgo-use-both
   TARGET="--target aarch64-apple-darwin"
 fi
@@ -43,20 +43,12 @@ for a in "$@"; do
     *) if [ -e "$ORIG/$a" ]; then set -- "$@" "$ORIG/$a"; else set -- "$@" "$a"; fi ;;
   esac
 done
-PENDING=out/native/run/wb-assets.pending
 if [ "$ASSETS" = 1 ]; then
-  if [ -f "$PENDING" ] && kill -0 "$(cat "$PENDING")" 2>/dev/null; then
-    echo "assets already building in the background: out/native/run/wb-assets.log"
-  else
-    mkdir -p out/native/run
-    ( pnpm nx:pilot run @digi/desktop:wb-assets --output-style=stream > out/native/run/wb-assets.log 2>&1; rm -f out/native/run/wb-assets.pending ) &
-    echo $! > "$PENDING"
-    echo "assets building in the background: out/native/run/wb-assets.log"
-  fi
+  node tools/nx/wb-assets.mjs &
 fi
-exec node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
+exec env ${PGO_FLAGS:+"RUSTFLAGS=$PGO_FLAGS"} node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
 '''
-description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO on macOS arm64 (`wb pgo resolve --device both --launch`: the profile of the shared store `<git common dir>/pgo-profiles`; a stale one is used with a warning; none, no DT2 core or a key that cannot be computed print one warning naming the fix and build plain; DIGI_EMU_PGO=0 builds plain), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, a cache hit in the core store when nothing changed, so it always runs) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services, the system package with its parts, and the module toolchain) build in the background; the first module build waits for them (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
+description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO on macOS arm64 (`wb pgo resolve --device both --launch`: the profile of the shared store `<git common dir>/pgo-profiles`; a stale one is used with a warning; none, no DT2 core or a key that cannot be computed print one warning naming the fix and build plain; DIGI_EMU_PGO=0 builds plain), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, a cache hit in the core store when nothing changed, so it always runs) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services, the system package with its parts, and the module toolchain) build in the background; app files first, then the toolchain; a module build waits for the toolchain (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
 
 ["icons"]
 run = '''
@@ -84,11 +76,11 @@ run = "pnpm nx:pilot run @digi/desktop:workbench-inputs --output-style=stream"
 description = "Build everything the production-mode app reads: the desktop UI, patchkit wasm, ports, services and the module toolchain."
 
 ["wb:assets"]
-run = "pnpm nx:pilot run @digi/desktop:wb-assets --output-style=stream"
+run = "node tools/nx/wb-assets.mjs --foreground"
 description = "Build the files the Workbench reads on demand: patchkit wasm, port files, services and the module toolchain."
 
 ["wb:compiler"]
-run = "pnpm nx:pilot run patchkit:gcc-wasm-inputs --output-style=stream"
+run = "node tools/nx/wb-assets.mjs --foreground compiler"
 description = "Build the in-app module compiler (gcc-wasm and its SDK inputs); slow on a cold cache."
 
 ["emu:serve"]
@@ -615,9 +607,16 @@ description = "Resolve the anchors and regions of a firmware into the port folde
 
 # --- dk: the digikit runtime on a device or the emulator ---
 
+["wb:run-inputs"]
+hide = true
+depends = ["dkmidi:build", "services:pack", "ports:pack", "wasm:patchkit"]
+run = "pnpm nx:pilot run patchkit:cli"
+description = "What wb run needs: the MIDI bridge, the service packs, the port files and the packer"
+
 ["dk:run"]
-run = "uv run --with python-rtmidi python -m tools.device.dkrun"
-description = "Build, pack, upload, select, restart and follow the log of a run-time module on a device with runtime 0.0.4 or newer or the emulator: mise run dk:run -- <author/name> --port Digitakt [--seconds 30] (the target is --emu or --port NAME)"
+depends = ["wb:run-inputs"]
+run = "node tools/devtools/wb.mjs run"
+description = "Build, pack, install, select, restart, check and follow the log of a run-time module on a device or the emulator (wb run): mise run dk:run -- <author/name> --port Digitakt [--only] [--no-restart] [--force] [--seconds 10] [--out FILE] (the target is --port NAME or --emu [--run-dir DIR]; one of them is required)"
 
 ["dk:probe"]
 run = "uv run --with python-rtmidi python -m tools.device.dkprobe run"
@@ -644,7 +643,7 @@ description = "Pack the services (dist/modules/<device>/*.dks) from the committe
 [transfer]
 depends = ["dkmidi:build", "services:pack", "ports:pack", "wasm:patchkit"]
 run = "node tools/devtools/wb.mjs transfer"
-description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME, default Digitakt, or --emu [--run-dir DIR]; the services a module needs go on the card as built, with the port file of the device's firmware)"
+description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME or --emu [--run-dir DIR], one of them is required; the services a module needs go on the card as built, with the port file of the device's firmware)"
 
 ["ports:pack"]
 hide = true

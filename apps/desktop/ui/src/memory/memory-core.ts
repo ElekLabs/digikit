@@ -21,7 +21,7 @@ export type SegmentKind = 'machine' | 'effect' | 'tool' | 'other';
 export interface KnownModule {
   name: string;
   label: string;
-  group: 'Machines' | 'Effects' | 'Filters' | 'LFO shapes' | 'Tools' | 'Services';
+  group: 'Machines' | 'Effects' | 'Filters' | 'LFO shapes' | 'Tools' | 'Services' | null;
   needs: Needs | null;
 }
 
@@ -80,7 +80,7 @@ function take(n: Needs, info: PoolInfo): number {
     .reduce((a, c) => a + c.units, 0);
 }
 
-const KINDS: Record<KnownModule['group'], SegmentKind> = {
+const KINDS: Record<NonNullable<KnownModule['group']>, SegmentKind> = {
   Machines: 'machine',
   Effects: 'effect',
   Filters: 'tool',
@@ -119,7 +119,7 @@ export function buildBars(
       if (!m?.needs) continue;
       const amount = Math.min(take(m.needs, info), used - known);
       if (amount <= 0) continue;
-      segments.push({ id: name, label: m.label, kind: KINDS[m.group] ?? 'other', amount });
+      segments.push({ id: name, label: m.label, kind: m.group ? KINDS[m.group] : 'other', amount });
       known += amount;
     }
     if (used > known) segments.push({ id: 'other', label: 'Other', kind: 'other', amount: used - known });

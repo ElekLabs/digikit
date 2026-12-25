@@ -46,13 +46,39 @@ fn the_group_follows_the_role_and_the_first_kind_of_record_with_keys() {
 }
 
 #[test]
-fn a_file_with_no_table_of_this_runtime_is_a_tool_with_the_reason() {
+fn the_type_of_the_identity_entry_wins_over_the_keys() {
+    use dkheader::{Identity, category, module_type};
+    for (kind, group) in [
+        (module_type::MACHINE, "Machines"),
+        (module_type::FX, "Effects"),
+        (module_type::LFO_SHAPE, "LFO shapes"),
+        (module_type::TOOL, "Tools"),
+        (module_type::RAW, "Tools"),
+    ] {
+        // the keys say effect for every type but that one
+        let keys = if kind == module_type::FX {
+            (SERVICE_MACHINE, KIND_MACHINE)
+        } else {
+            (SERVICE_EFFECT, KIND_EFFECT)
+        };
+        let bytes = table(&Table {
+            groups: &[Group::of_kind(keys.0, keys.1, &[7])],
+            identity: Identity::new(kind, category::TOOLS, "x"),
+            ..Table::default()
+        });
+        let v = header_json(&file(0, &bytes, "x/m")).unwrap();
+        assert_eq!(v["group"], group);
+    }
+}
+
+#[test]
+fn a_file_with_no_table_of_this_runtime_has_no_group_and_the_reason() {
     let mut old = table(&Table::default());
     old[5] = 3; // version 3
     let v = header_json(&file(ROLE_SERVICE, &old, "x/old")).unwrap();
     assert_eq!(
-        (v["group"].as_str(), v["table"].is_null()),
-        (Some("Tools"), true)
+        (v["group"].is_null(), v["table"].is_null()),
+        (true, true)
     );
     assert_eq!(v["tableError"], "no header table of this runtime");
     let outside = file(0, &[], "x/short");

@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
+import { groupOfType } from '@digi/workbench-core/library/manifest.ts';
+import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { parseDevArgs } from '../src/dev/args.ts';
 import { main, type CliDeps } from '../src/dev/cli.ts';
 import { modulePreset, resolveModuleId } from '../src/dev/presets.ts';
@@ -147,6 +149,7 @@ function deps(): {
   const emu = fakeEmu({ dsp: 'link' });
   const io = {
     manifest: (id: string) => lib.get(id)!,
+    storePath: (id: string) => modulePath(id, groupOfType(lib.get(id)!.type ?? '') ?? 'Tools'),
     patchSets: () => sets,
     closure: (roots: readonly string[]) => closureOf(roots, (id) => lib.get(id)!),
     patchkit: async (args: string[]) => {
