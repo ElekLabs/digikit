@@ -73,7 +73,7 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
         ("sector", "sectors", "class_kind", "refused_writes", "refused_erases"),
     ),
     59: ("PROJECT_LOADED", ("slot", "bytes", "modules", "counter", "-")),
-    60: ("PROJECT_SAVED", ("slot", "bytes", "counter", "result", "-")),
+    60: ("PROJECT_SAVED", ("slot", "bytes", "counter", "result", "ms")),
     61: ("PROJECT_IGNORED", ("slot", "reason", "status", "-", "-")),
     62: ("PROJECT_DEFERRED", ("slot", "status", "seconds", "-", "-")),
     63: ("PROJECT_MODULE", ("slot", "what", "status", "index", "id_hash")),
