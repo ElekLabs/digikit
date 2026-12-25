@@ -16,7 +16,7 @@ import { onScreen } from './second-page-rig.ts';
 import { afterAll, expect, test } from 'vitest';
 
 // A click on SHOT's SMP encoder (D on every device: the overlay page's binding) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
-// service's: the peer-audio file takes the key hook of SourcePageView and the turn hook of its handler, and the click detector (services/machines/src/slots) ends the flow on a
+// service's: the peer-audio file takes the key hook of SourcePageView and the turn hook of its handler, and the click detector (services/machines/src/controls/click_queue) ends the flow on a
 // turn, a mode key or a release. Only the firmware shows that the hooks reach the page: which view is on top comes from the view observer (VIEW_CHANGED), never from a screen hash,
 // and SMP is the sound object's stored word. The pool is empty on this card: the list opens with 16 unused slots, and a pick fills slot 1 from a file of the store.
 

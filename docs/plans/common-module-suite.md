@@ -118,7 +118,7 @@ What supports it:
   no module code.
 - One rig for both devices over the same adapter (`core/dsp-voice`; `machine.ts:56` handles the per-device record layout), so a case
   written once runs on DT2 and DN2.
-- Services expose the lifecycle verbs (`services/machines/src/assign.rs`, `build/collection.rs`; `services/fx`) that a device test can
+- Services expose the lifecycle verbs (`services/machines/src/type_numbers.rs`, `build/collection.rs`; `services/fx`) that a device test can
   drive on a fixture, and the lifecycle fixtures already exist (`lifecycle/case.ts` in both services).
 - Fixtures are many and cheap (`tests/fixtures/modules`, about 40 directories), including failing ones (`dyn-crash`, `dyn-fx-nan`).
 

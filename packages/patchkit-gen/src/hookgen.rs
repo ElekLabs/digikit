@@ -5,7 +5,7 @@
 
 use crate::devgen::GenFile;
 use crate::error::*;
-use crate::module::{Manifest, ServiceHook};
+use crate::module::{Manifest, ObjectRef, ServiceHook};
 use patchkit_contract::service_catalogue::declares_generated_hooks;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
@@ -50,26 +50,32 @@ pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
                 .map_err(|e| err!("{}: {e}", dir.display()))?
                 .to_string_lossy()
                 .into_owned();
-            out.push((rel, render(&m.hooks)?));
+            out.push((rel, render(&m.hooks, &m.object)?));
         }
     }
     Ok(out)
 }
 
-/// What the file holds: the entries (once each, in the order of their first hook) and the hooks as (site name, entry), in the order of the manifest.
+/// What the file holds: the entries (once each, in the order of their first hook) and the hook table of each variant of the file.
 /// `devices` and `optional` are not here: the packer reads them from module.toml.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Table {
     pub entries: Vec<String>,
+    pub variants: Vec<Variant>,
+}
+
+/// One `hook_words()`: the hooks as (site name, entry), in the order of the manifest, for the objects built with `features` (empty: the objects built without any feature set).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Variant {
+    pub features: Vec<String>,
     pub words: Vec<(String, String)>,
 }
 
-/// The table of `hooks`; a `when` filter is refused.
-pub fn table(hooks: &[ServiceHook]) -> Result<Table> {
-    let mut t = Table {
-        entries: vec![],
-        words: vec![],
-    };
+/// The table of `hooks` for the objects of the manifest. A crate built into several objects with other cargo features, each for its own devices, gets one `hook_words()` per
+/// such object, with the hooks that are for one of its devices, and one for the rest, with the hooks that are for a device that no such object takes. A hook with no `devices`
+/// is in every variant. When every object is feature-built and takes every hook, the file holds one table with no `cfg`. A `when` filter is refused.
+pub fn table(hooks: &[ServiceHook], objects: &[ObjectRef]) -> Result<Table> {
+    let mut entries: Vec<String> = vec![];
     for h in hooks {
         if h.when.is_some() {
             return Err(err!(
@@ -77,45 +83,133 @@ pub fn table(hooks: &[ServiceHook]) -> Result<Table> {
                 h.name
             ));
         }
-        if !t.entries.contains(&h.entry) {
-            t.entries.push(h.entry.clone());
+        if !entries.contains(&h.entry) {
+            entries.push(h.entry.clone());
         }
-        t.words.push((h.name.clone(), h.entry.clone()));
     }
-    Ok(t)
+    // the feature-built objects, one variant for each distinct feature set, with the devices it takes
+    let mut featured: Vec<(Vec<String>, Vec<String>)> = vec![];
+    for o in objects.iter().filter(|o| !o.features.is_empty()) {
+        match featured.iter_mut().find(|(f, _)| *f == o.features) {
+            Some((_, devices)) => devices.extend(o.devices.iter().cloned()),
+            None => featured.push((o.features.clone(), o.devices.clone())),
+        }
+    }
+    let taken: Vec<&String> = featured.iter().flat_map(|(_, d)| d).collect();
+    let words = |keep: &dyn Fn(&ServiceHook) -> bool| -> Vec<(String, String)> {
+        hooks
+            .iter()
+            .filter(|h| keep(h))
+            .map(|h| (h.name.clone(), h.entry.clone()))
+            .collect()
+    };
+    let mut variants = vec![];
+    for (features, devices) in &featured {
+        if devices.is_empty() {
+            return Err(err!(
+                "an object built with features {features:?} names no `devices`: the hook table cannot tell which hooks it takes"
+            ));
+        }
+        variants.push(Variant {
+            features: features.clone(),
+            words: words(&|h| h.devices.is_empty() || h.devices.iter().any(|d| devices.contains(d))),
+        });
+    }
+    // when every object is feature-built and takes every hook, one table with no `cfg` serves them all
+    if !variants.is_empty()
+        && objects.iter().all(|o| !o.features.is_empty())
+        && variants.iter().all(|v| v.words.len() == hooks.len())
+    {
+        variants.truncate(1);
+        variants[0].features.clear();
+    } else {
+        variants.push(Variant {
+            features: vec![],
+            words: words(&|h| {
+                h.devices.is_empty() || h.devices.iter().any(|d| !taken.contains(&d))
+            }),
+        });
+    }
+    Ok(Table { entries, variants })
 }
 
-/// The file for `hooks`.
-pub fn render(hooks: &[ServiceHook]) -> Result<String> {
-    let t = table(hooks)?;
-    let entries: Vec<_> = t.entries.iter().map(|e| format_ident!("{e}")).collect();
-    let words: Vec<_> = t
-        .words
+/// The file for `hooks` and the `objects` that build them.
+pub fn render(hooks: &[ServiceHook], objects: &[ObjectRef]) -> Result<String> {
+    let t = table(hooks, objects)?;
+    // a host stub that some variant leaves out would be dead code there
+    let stubs: Vec<TokenStream> = t
+        .entries
         .iter()
-        .map(|(name, entry)| {
-            let entry = format_ident!("{entry}");
-            quote!((dkrt_svc_rt::name_hash(#name), #entry as *const () as *const u8))
+        .map(|e| {
+            let unused = t.variants.iter().any(|v| !v.words.iter().any(|(_, x)| x == e));
+            let allow = if unused { quote!(#[allow(dead_code)]) } else { quote!() };
+            let name = format_ident!("{e}");
+            quote! {
+                #[cfg(target_arch = "m68k")]
+                extern "C" {
+                    pub fn #name();
+                }
+                #allow
+                #[cfg(not(target_arch = "m68k"))]
+                pub extern "C" fn #name() {}
+            }
         })
         .collect();
-    let n = proc_macro2::Literal::usize_unsuffixed(words.len());
-    let file: TokenStream = quote! {
-        #(
-            #[cfg(target_arch = "m68k")]
-            extern "C" {
-                pub fn #entries();
+    // `cfg` of a variant: its features all on; the variant without features: none of the others on
+    let others: Vec<TokenStream> = t
+        .variants
+        .iter()
+        .filter(|v| !v.features.is_empty())
+        .map(|v| cfg_all(&v.features))
+        .collect();
+    let fns: Vec<TokenStream> = t
+        .variants
+        .iter()
+        .map(|v| {
+            let words: Vec<_> = v
+                .words
+                .iter()
+                .map(|(name, entry)| {
+                    let entry = format_ident!("{entry}");
+                    quote!((dkrt_svc_rt::name_hash(#name), #entry as *const () as *const u8))
+                })
+                .collect();
+            let n = proc_macro2::Literal::usize_unsuffixed(words.len());
+            let cfg = if v.features.is_empty() {
+                if others.is_empty() {
+                    quote!()
+                } else {
+                    quote!(#[cfg(not(any(#(#others),*)))])
+                }
+            } else {
+                let on = cfg_all(&v.features);
+                quote!(#[cfg(#on)])
+            };
+            quote! {
+                /// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
+                #cfg
+                #[inline(always)]
+                pub fn hook_words() -> [(u32, *const u8); #n] {
+                    [#(#words),*]
+                }
             }
-            #[cfg(not(target_arch = "m68k"))]
-            pub extern "C" fn #entries() {}
-        )*
+        })
+        .collect();
+    let file: TokenStream = quote! {
+        #(#stubs)*
 
-        /// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
-        #[inline(always)]
-        pub fn hook_words() -> [(u32, *const u8); #n] {
-            [#(#words),*]
-        }
+        #(#fns)*
     };
     let tree = syn::parse2::<syn::File>(file).map_err(|e| err!("gen_hooks.rs: {e}"))?;
     Ok(format!("{HEADER}{}", prettyplease::unparse(&tree)))
+}
+
+/// `feature = "a"`, or `all(feature = "a", feature = "b")`.
+fn cfg_all(features: &[String]) -> TokenStream {
+    match features {
+        [one] => quote!(feature = #one),
+        many => quote!(all(#(feature = #many),*)),
+    }
 }
 
 #[cfg(test)]
