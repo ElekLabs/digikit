@@ -5,6 +5,8 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
 import { shot, type FxProfile } from './fx-session.ts';
 import { halfword, pokeHalfword } from './fx-track-ui.ts';
+import { portAnchorAddress } from './device-data.ts';
+import { FIRMWARE } from './devices.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
 import { hasServiceSymbols, symbolsOf } from './service-symbols.ts';
 
@@ -73,13 +75,32 @@ export async function openPages(rt: Rt) {
   await rt.ui.tap('FX', { until: { ms: 400, why: REDRAW }, held: 'FUNC' });
 }
 
-export async function effectPage(rt: Rt) {
-  await openPages(rt);
-  for (let i = 0; i < 3; i++) await rt.ui.tap('DOWN', { until: { ms: 300, why: REDRAW } });
-}
-
 export async function mainPage(rt: Rt) {
   await rt.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
+}
+
+export async function openMasterPages(rt: Rt) {
+  await rt.ui.tap('MOD', { until: { ms: 400, why: REDRAW }, held: 'FUNC' });
+}
+
+/** The knob page of the k-th master effect: after the five stock pages of FUNC+MOD. */
+export async function masterEffectPage(rt: Rt, k = 0) {
+  await openMasterPages(rt);
+  for (let i = 0; i < 5 + k; i++) await rt.ui.tap('DOWN', { until: { ms: 300, why: REDRAW } });
+}
+
+/** The page numbers the three effect views of the main screen list now (the firmware's `ParameterPageView` vectors). */
+export async function viewPages(rt: Pick<TestRuntime, 'session'>) {
+  const { session } = rt;
+  const device = session.options.device;
+  const main = await word(session, portAnchorAddress(device, FIRMWARE[device], 'cf.view.value.main_screen'));
+  const list = async (field: number) => {
+    const view = await word(session, main + field);
+    const begin = await word(session, view + 0x7c);
+    const end = await word(session, view + 0x80);
+    return Promise.all(Array.from({ length: (end - begin) / 4 }, (_, i) => word(session, begin + 4 * i)));
+  };
+  return { key: await list(0x124), send: await list(0x13c), master: await list(0x144) };
 }
 
 export async function stockPages(rt: Rt, artifacts: string, tag: string) {
@@ -115,7 +136,6 @@ export async function pageState(runtime: Pick<TestRuntime, 'session'>, plan: Run
   const owner = Buffer.alloc(4);
   owner.writeUInt32BE(await word(runtime.session, base + FX_COUNTS.owner));
   return {
-    count: await word(runtime.session, sym('DKRT_FXP_COUNT')),
     owner: [...owner],
     sent: await word(runtime.session, base + FX_COUNTS.sent),
     errors: await word(runtime.session, base + FX_COUNTS.errors),
@@ -135,7 +155,8 @@ export async function expectNoPages(
     return;
   }
   const state = await pageState(runtime, plan);
-  expect(state.count, 'stock page list is selected').toBe(0);
+  const pages = await viewPages(runtime);
+  expect([pages.key.length, pages.send.length, pages.master.length], 'stock page lists').toEqual([1, 3, 5]);
   expect(state.owner, 'no page is owned').toEqual([0, 0, 0, 0]);
 }
 

@@ -1,13 +1,13 @@
-import { readTopMenuItems, readViewStack, repoRoot, viewStackFacts, word } from '@digi/test-support';
+import { readTopMenuItems, readViewStack, repoRoot, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { plainItem, readChoiceWindow, type ChoiceWindow } from './choice-window.ts';
 import { REDRAW, type Rt } from './panel-waits.ts';
 import { moveCursor } from './menu-cursor.ts';
 import { stackChanged } from './ui.ts';
 import { rows } from './dsp-state.ts';
+import { viewPages } from './fx-pages-ui.ts';
 import { shot, withPausedFxProtocol } from './fx-session.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
-import { symbolsOf } from './service-symbols.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { poolOf } from '@digi/dk-session';
@@ -41,7 +41,6 @@ export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slo
   if (!facts) throw new Error(`${device} has no [ui] facts`);
   const read = emulatorRead(session);
   const depth = async () => (await readViewStack(read, facts, 32)).length;
-  const sym = (name: string) => symbolsOf(runtime, plan)(name);
   let mainDepth = 0;
   /** Wait for the choice popup whose title `isTitle` accepts; its items are in `plainItem` form. A popup that cannot be read throws at once. */
   const waitChoice = async (isTitle: (title: string) => boolean, what: string): Promise<ChoiceWindow> => {
@@ -134,7 +133,8 @@ export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slo
         withinMs: 30_000,
         what: `the DSP rows run on routes ${want}`,
       }),
-    countCell: () => word(session, sym('fxp_send_count')),
+    /** How many pages the track FX key's view lists: 1, or 2 with the send page. */
+    keyPages: async () => (await viewPages(runtime)).key.length,
     sendUsed: async () => poolOf(await withPausedFxProtocol(runtime, (dk) => dk.capacity()), 'fx.send_slots'),
     /** Wait until the live job of the last pick ended, and give its state (`result` 0 is ok; `op` 3 is a reload). */
     job: async () => {
