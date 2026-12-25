@@ -106,15 +106,15 @@ describe('a service without surface.toml', () => {
   const changed = surface([], [rec('midi_item', 1, 16)]);
 
   it('is new, with nothing to break, when main does not know it', () => {
-    const baseline = releasedBaseline(atMain({}), manifest);
-    expect(baseline).toBeUndefined();
-    expect(verdict(baseline, changed, '0.1.0').status).toBe('new');
+    const released = releasedBaseline(atMain({}), manifest);
+    expect(released).toBeUndefined();
+    expect(verdict(released, changed, '0.1.0').status).toBe('new');
   });
 
   it('is compared with what main has once it is there', () => {
-    const baseline = releasedBaseline(atMain({ [manifest]: text }), manifest);
-    expect(verdict(baseline, surface([], [rec('midi_item', 1, 12)]), '0.1.0').status).toBe('ok');
-    expect(verdict(baseline, changed, '0.1.0').status).toBe('fail');
-    expect(verdict(baseline, changed, '0.2.0').status).toBe('stale');
+    const released = releasedBaseline(atMain({ [manifest]: text }), manifest);
+    expect(verdict(released, surface([], [rec('midi_item', 1, 12)]), '0.1.0').status).toBe('ok');
+    expect(verdict(released, changed, '0.1.0').status).toBe('fail');
+    expect(verdict(released, changed, '0.2.0').status).toBe('stale');
   });
 });
