@@ -76,7 +76,7 @@ For the web site, you will need Chrome or Edge and your device's stock firmware 
 
 1. On the [Firmware page](https://eleklabs.github.io/digikit/firmware/), choose your stock `.syx`.
 2. Flash it to the device over USB from the same page.
-3. On the [Transfer page](https://eleklabs.github.io/digikit/transfer/), install modules and press Load: they start at once, with the services they need, and no restart. To keep them after a power cycle, open SETTINGS > DIGIKIT > MODULES on the device and check that each one has a check mark. Press YES to add a mark, then NO, and answer YES to APPLY n CHANGES?.
+3. On the [Transfer page](https://eleklabs.github.io/digikit/transfer/), install modules and press Load: they start at once, with the services they need, and no restart. To keep them after a power cycle, open SETTINGS > DIGIKIT > MODULES on the device. A module that is loaded only until the next restart reads UNLOADS AT RESTART. Press YES on it, and it reads LOADED. Then press NO and answer YES to APPLY n CHANGES?.
 
 digikit has run on a real Syntakt, Digitakt II and Digitone II.
 

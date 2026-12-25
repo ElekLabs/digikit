@@ -69,7 +69,7 @@ The list model is plain code with effects passed in, so host tests run it over a
 | 2 | List model and selection set (`dkrt-menu-list`; scan cap 128) | #1294 | unit in `dkui-host`; device `menu`, `apply-live` |
 | 3 | Browser view on our components, behind a debug switch (BROWSER row, debug module only) | #1334 | stories as goldens; integration view lifetime; device `menu-browser` (dn2) |
 | 4 | LEFT panel, FILTER check list, filter bar, empty message; one draw function `browser_screen.c` | #1365 | unit `dkrt-menu-list`; host `browser_view.rs`; stories `menu-proposed-*` |
-| 5, part 1 | RIGHT panel (LOAD or UNLOAD, INFO), INFO rows (`info.rs`, `info_screen.c`), `ScrollView`, catalogue (section 17), A/B tool `tools/devtools/menu-ab.mjs` | #1398 | unit, host, key-script stories `info-page-scenario-*`; A/B on dt2 |
+| 5, part 1 | RIGHT panel (LOAD or UNLOAD, INFO), INFO rows (`info.rs`, `info_screen.c`), `ScrollView`, catalogue (section 17), A/B tool (removed since) | #1398 | unit, host, key-script stories `info-page-scenario-*`; A/B on dt2 |
 | 7 | Text-page fix: `ui.text_page` hook, seven `dkrt_ui_text_*` exports, finding 232 (resident minor 10) | #1400 | unit slot lifetime; device `core-only`, `reload-menus`, `ui` (dn2) |
 | 5, part 2 | MODULES opens the browser view; the stock list, the stock INFO page and their duplicate formatting are gone. ABOUT, HEALTH, MEMORY and the DIGIKIT root are views too (logo, value rows, gauges). Rules in `dkrt-menu-list` (`Selection`, `ApplyRun`, `about`, `health`, `memory`, `root`) | #1531 | unit; host `menu.rs`, `browser_view.rs`; stories `menu-*`; device `apply-live`, `reload-menus`, `zero/menu` |
 | 6 | Key routing: the views take their own keys and leave the rest to the view pool's key default (an unused TRIG stops, transport, TRK, FUNC and TEMPO pass); while an apply runs the list's keys are held | #1531 | host `menu.rs` `every_screen_takes_its_own_keys_and_leaves_the_rest`; the default itself: `dkrt-ui-views` |
@@ -242,8 +242,6 @@ Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4
 The A/B is over: the stock list is gone (#1531), and the tool that compared the two lists is removed.
 
 Same content and the same key script on the emulator, stock MODULES list against ours, both shown in `ui-demo`. LOOK: pixel diff plus geometry (row y, text x, panel edges); the expected differences are deliberate (tall block, filter bar, scrolling names). BEHAVIOUR: action and selection traces for YES toggle, RIGHT panel, NO with pending, refusals.
-
-Tool: `node tools/devtools/menu-ab.mjs [--device dt2] [--report FILE]` runs `dk:dev` twice on one card (the debug module and three code-only modules): A is the stock list, B opens the browser view by the debug switch, then the same keys on both. It writes one frame per `shot` step and prints a table per shot (differing pixels, the rows as `y:height@first-ink-column`, the full-height edges) and the view stack after every step; the frame of the stock APPLY dialog after the same toggles must be identical on both sides. It reads and writes only; nothing is retired by it. The stock confirm and popup wrappers stay (dialogs retire last; our dialog components follow the dialog rule in the design-system plan).
 
 ## 6. Key routing
 
