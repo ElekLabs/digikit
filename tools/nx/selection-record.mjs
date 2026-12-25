@@ -63,7 +63,6 @@ export const runMeta = (root, { base, level, wide = false, allDevices = false, h
     wide,
     allDevices,
     at: new Date().toISOString(),
-    ...(process.env.DIGI_DEVICE_RUN_OK && { deviceRunOk: process.env.DIGI_DEVICE_RUN_OK }),
   };
 };
 

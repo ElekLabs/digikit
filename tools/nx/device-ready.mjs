@@ -1,6 +1,7 @@
 // Whether a launch of many device tests may start: the branch is ready for the device gate (docs/TESTING.md "A big device run").
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { pidAlive } from './resources.mjs';
 
 export const DEVICE_RUN_LIMIT = 10;
@@ -57,8 +58,7 @@ export function factsFrom(run) {
     },
     dirty: () => git('status', '--porcelain', '--untracked-files=no') !== '',
     head: () => git('rev-parse', 'HEAD'),
-    prs: () =>
-      gh('pr', 'list', '--head', git('branch', '--show-current'), '--state', 'open', '--json', 'number,headRefOid'),
+    prs: () => gh('pr', 'list', '--state', 'open', '--limit', '500', '--json', 'number,headRefOid'),
     oldestMissingFromMain: () => {
       git('fetch', '--quiet', 'origin', 'main');
       const times = git('log', '--first-parent', '--format=%ct', 'HEAD..origin/main').split('\n').filter(Boolean);
@@ -88,8 +88,8 @@ const runIn = (cwd, env) => (file, args) => {
 // that already checked (DIGI_DEVICE_CHECKED, its pid) covers the launches it starts.
 export function deviceGate(count, env = process.env, cwd = process.cwd()) {
   const reason = env.DIGI_DEVICE_RUN_OK?.trim();
-  const dir = env.DIGI_TRACE_DIR ?? env.DIGI_RUN_DIR;
-  if (count >= DEVICE_RUN_LIMIT && reason && dir) {
+  const dir = env.DIGI_TRACE_DIR ?? env.DIGI_RUN_DIR ?? `${cwd}/out/runs/nx/exception-${process.pid}`;
+  if (count >= DEVICE_RUN_LIMIT && reason) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(`${dir}/device-run-ok.json`, `${JSON.stringify({ reason })}\n`);
   }
@@ -98,4 +98,15 @@ export function deviceGate(count, env = process.env, cwd = process.cwd()) {
   const refused = refusal(count, factsFrom(runIn(cwd, env)), env);
   if (!refused) env.DIGI_DEVICE_CHECKED = String(process.pid);
   return refused;
+}
+
+// `node tools/nx/device-ready.mjs TARGETS [PROJECTS]`: the check of a launch of those, for a task that must be refused before
+// it starts other work (module:check). Starts nothing.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [targets = '', projects = ''] = process.argv.slice(2);
+  const count = namedDeviceRuns(targets.split(','), projects.split(',').filter(Boolean));
+  const refused = deviceGate(count);
+  if (refused) console.error(`device-ready: ${refused}`);
+  else if (count >= DEVICE_RUN_LIMIT) console.log('device-ready: allowed');
+  process.exitCode = refused ? 2 : 0;
 }

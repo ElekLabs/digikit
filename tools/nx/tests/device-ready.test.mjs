@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namedDeviceRuns, refusal } from '../device-ready.mjs';
+import { factsFrom, namedDeviceRuns, refusal } from '../device-ready.mjs';
 
 const NOW = 1_000_000;
 const HOUR = 3600;
@@ -51,4 +51,23 @@ describe('namedDeviceRuns', () => {
     expect(namedDeviceRuns(['test-device--a--dt2'], [])).toBe(Infinity);
     expect(namedDeviceRuns(['test-device--a--dt2'], ['tag:x'])).toBe(Infinity);
   });
+});
+
+describe('required checks', () => {
+  const rules = [
+    { type: 'pull_request' },
+    { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'a' }, { context: 'b' }] } },
+  ];
+  const notPassed = (checks, found = rules) =>
+    factsFrom((_file, args) => JSON.stringify(args[0] === 'api' ? found : checks)).checksNotPassed(7);
+  const check = (name, bucket) => ({ name, bucket });
+
+  it('passes when each required check passed, whatever the others say', () =>
+    expect(notPassed([check('a', 'pass'), check('b', 'pass'), check('c', 'fail')])).toEqual([]));
+  it('names a required check that is pending, skipped or absent', () => {
+    expect(notPassed([check('a', 'pending'), check('b', 'skipping')])).toEqual(['a', 'b']);
+    expect(notPassed([check('a', 'pass')])).toEqual(['b']);
+  });
+  it('passes nothing when the rules name no check', () =>
+    expect(notPassed([], [])).toEqual(['no required check found']));
 });

@@ -813,7 +813,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       `test:subset: --limit ${limit}: ${pairs.length} device runs of ${picked.pairs.length} selected, no basic device check`,
     );
   // Before anything starts: the calls below are smaller than the whole selection.
-  if (guardOnly || (run && !prebuild)) {
+  if (guardOnly || (run && !prebuild && !checkTasks)) {
     const runs = withBasicDeviceRuns(pairs, picked.basicDeviceRuns).filter((p) => p.target.startsWith('test-device'));
     const refused = deviceGate(runs.length);
     if (refused) {
