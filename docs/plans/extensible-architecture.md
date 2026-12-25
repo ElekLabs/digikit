@@ -566,6 +566,7 @@ One coordinated break, in Phase 3, for the calls that load from the card. Each s
 - **Base value plus offset,** as in the [CLAP plugin standard](https://cleveraudio.org/1-feature-overview/_modulation/).
 - **Ports and adapters:** logic behind traits with fakes. `sequencer` is the model.
 - **Pure decisions:** what to do is a function with no effects, as `Planner` is. The owner carries it out.
+- **Pure decisions for screens** (Em, 2026-12-25): what should be visible is a pure function of the model, and one owner makes the screen match; the screen decides nothing. The model reads the firmware's state where the firmware owns it, and keeps no second copy. This is the idea of MVVM as a rule, not a framework. For effects: `packages/chain` decides the place, a page plan turns places into page lists, `ViewPages` puts them into the firmware's open views.
 - **Capability checks before loading,** which the package graph does.
 - **Typed IDs,** so a machine number cannot be passed as a filter number.
 
@@ -684,7 +685,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half: built, the inside of the pool follows #1347).
-- **Being built:** 3b `machines`: steps 1 and 2 of 6 done, the file moves (3) in work, then the machine contract (4), then a second PR with one file per device (5) and page calls through the core (6).
+- **Being built:** 3b `machines`: steps 1 to 4 of 6 built (the machine contract of step 4 moved to the parameter table), then a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Not started:** 3c, 3e, the nine general tests of T3, S8, Phases 4 to 7.
@@ -807,9 +808,9 @@ A finding is fixed, or listed in the PR with the reason. A fix that changes beha
 
 **PR 3b, `machines` by concept.** Pure moves first, then the fixes, in their own commits.
 
-Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in two PRs: 1 generated hook list, 2 no import loops and no test-only methods, 3 folders by concept, 4 the standard suite and a contract every machine module runs; then 5 one file per device with facets and no silent skip of a missing address (`call_if_bound`), 6 page calls through the core, so that one place checks that the module is still loaded (decision 21: yes). The track limit became a fix of its own (#1495).
+Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in three PRs. **Built:** 1 generated hook list, 2 no import loops and test-only methods behind a feature, 3 folders by concept, 4 the standard suite (the contract every machine module runs moved to the parameter table). **Not built:** the owners `TypeNumbers` and `Voices`; then 5 one file per device with facets and no silent skip of a missing address (`call_if_bound`), 6 page calls through the core, so that one place checks that the module is still loaded (decision 21: yes). The track limit became a fix of its own (#1495).
 
-*Proof:* identical built files for steps 1 to 4, a host test for each fix, one device run for 5 and 6 covering clicks and pages.
+*Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 and 6 covering clicks and pages.
 
 **PR 3c, every limit in the ledger**
 
@@ -1029,7 +1030,7 @@ These can run at any time unless noted. No device runs except where noted.
   The path is a handful of boxes in a fixed order, so plain SVG in Solid comes first. xyflow has official versions for React and Svelte, and the workbench uses Solid. It earns its place if people need to drag and connect boxes. The model decides what fits. The picture only shows it.
 - **S9, a device test of the start of a note** (proposed 2026-12-24, waits for Em): [signal path](../design/signal-path.md) section 3. After the stereo fix (`pair-gate`), before Phase 5.
 - **S5, effects in the order the user chooses:** on the master they run in load order today. After PR 3a.
-- **S6, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2b and 3a.
+- **S6, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2b and 3a. **[C]** The knob values are now in the `.dkp` and no longer use the spare halfwords ([digikit-project.md](../design/digikit-project.md) section 9, part 1); the sends are its part 2.
 - **S7, what a refused load says on the device:** the modules menu shows NO FIT for a load that fails late and does not name what ran out. FX ROUTING lists loaded effects only, so the route of a refused one cannot be changed there. After PR 2a.
 
 - **S8, the service template and its generator** (Em, 2026-12-24; no date set): bring `sdk/templates/service` to the layout the restructured services have, and move the scaffolding from Python (`tools/patchkit/pk_new`) to an Nx generator. After `machines`, `sequencer` and `samples`, before the first new service (`midi`, Phase 6), which is its first real user. Design to Em first.
@@ -1130,6 +1131,7 @@ These can run at any time unless noted. No device runs except where noted.
 18. An effect loads on its route or it does not load. It never moves to another one, for a default route either (2026-12-21).
 19. Architecture before features, a design shown to Em before each piece, and work that is safe to repeat (2026-12-21).
 20. The test steps T1 to T4 (2026-12-21).
+29. Effect pages without a restart, in the right place (entry 27) comes right after the PR that moves the `fx` values to the `.dkp`, ahead of the remaining steps of Phase 3 (2026-12-25).
 
 **Before PR 3b**
 
@@ -1154,6 +1156,8 @@ These can run at any time unless noted. No device runs except where noted.
 **When someone wants it**
 
 26. ~~Effect routes and send amounts per project (S6).~~ Decided 2026-12-23: part 2 of [digikit-project](design/digikit-project.md) section 9, after 2b-2.
+27. **Effect pages without a restart, in the right place** (Em, 2026-12-25; comes right after the PR that moves the `fx` values to the `.dkp`, ahead of the remaining steps of Phase 3). Today `fx` adds its pages while the firmware builds the main screen, once at the start, so an effect that is loaded live has no page until a restart. New owner `ViewPages` in `services/fx`; send effects under FX and FUNC + FX, master effects as the last page of FUNC + MOD. Two hooks go. `machines` already changes the page list of the SRC view in place; the layout of that list (begin, end, current page) gets one home that both use. Design and firmware checks come first.
+28. **What the chain gives to screens** (Em, 2026-12-25; when it has a second reader): the page plan is the first reader of the places in `packages/chain` on the device, the workbench picture (S4) the first one on the host. When both exist, look at what they share before anything moves into the chain crate. The chain gives places and imports nothing from a service. Machine pages or buses can use `ViewPages` when they need it; no general page service before that.
 
 ## 11. Documents to delete
 

@@ -9,7 +9,7 @@ callback_order = 300
 type = "raw"
 author = "digikit"
 status = "experimental"
-summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, exports the builder calls of the effects and keeps the page lists of the three effect views and takes the hooks of the effect pages"
+summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, exports the builder calls of the effects, keeps the page lists of the three effect views and takes the seven hooks of the effect pages"
 requires = ["core/rows", "core/dynfx"]
 conflicts = []
 

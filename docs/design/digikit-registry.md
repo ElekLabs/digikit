@@ -55,7 +55,7 @@ Built at run time in the module's arena block from the builder calls, not stored
 
 ## Machine keys and sticky type numbers (D7)
 
-`assign.rs` of the runtime (`plan`, before the first module of a boot loads) reads the machine keys of every selected module, in load order, and gives each machine a number; the
+`type_numbers.rs` of the runtime (`plan`, before the first module of a boot loads) reads the machine keys of every selected module, in load order, and gives each machine a number; the
 loader, the registry and the DSP loader then take the number from `assign::resolve(key)` (the module's selection index and the key). The card remembers numbers in the **map** in the
 reserved bytes of the selection record (`docs/design/digikit-store.md`): 8 entries, each `hash24 << 8 | type`, 0 = empty. For each machine of the boot, in order:
 
@@ -92,7 +92,7 @@ file without records loads as before. The runtime's code names no device: the la
 
 ## What is derived state, and how it is kept right
 
-The machine framework built tables lazily (`mf_ensure`: list order, rank pairs, std::string representations of the upper-cased names; the machines service builds them now: `services/machines/src/list.rs`, `registry.rs`) and the firmware
+The machine framework built tables lazily (`mf_ensure`: list order, rank pairs, std::string representations of the upper-cased names; the machines service builds them now: `services/machines/src/machine_list.rs`, `registry.rs`) and the firmware
 builds more from them. What was found, and what the registry does (evidence in finding 30):
 
 | State | Who reads it | What the registry does |
@@ -141,16 +141,15 @@ effect-row order. Facts of the firmware and the measurements are in `docs/findin
   as row `8k + 7` (template `template_mix`, name "Mix", short "MIX", default `mix * 256`), the page row (tab, title, the knob codes at their positions, MIX on the level slot), then the page list and its
   count (stock pages first). `remove` takes the page out of the list first, then resets the rows (the same order as machines). Rows are claimed with the effect row, so a page needs no row of
   its own in CAPACITY: it is counted by the effect slot (the `fx.slots` pool).
-- **Values.** The firmware's page code reads and writes the kit's array of s16 values at the rows' mirror index, so the display, the turn and the long name (`Gain=98`) are the firmware's. The kit's array holds the defaults
-  from the initialiser hook (or the stored values from the loader hook); the runtime polls the array once per UI-loop pass and
+- **Values.** The firmware's page code reads and writes the kit's array of s16 values at the rows' mirror index, so the display, the turn and the long name (`Gain=98`) are the firmware's. The kit's array holds the stored values of the project, else the defaults
+  (a new kit gets the defaults from the initialiser hook); the runtime polls the array once per UI-loop pass and
   sends a changed value to the row in the DSP: knob j as the float `min + (max - min) * raw / 0x7f00` into p_j, MIX as `raw / 0x7f00` into the row's mix word, about 3 ms after a turn (one word per
   transfer, only when no module load is in progress). `core/fx` applies the mix as the dry/wet blend (finding 55): `master = dry + mix * (wet - dry)`; the effect writes only the wet signal.
-- **Persistence** (step 3, finding 61 "Persistence"): three hooks of `fx.dks` on the firmware's kit initialiser, loader and saver of the effect value array. The saver writes the 24 values and one effect ID per row
-  into the 28 spare halfwords of the kit's storage record (`[fx] store_off`, `store_halfwords`: stock ignores them, so a kit with effects loads on stock firmware); the loader gives a row the stored values when the stored ID is
-  the ID of the effect now in the row (`fxp_ids`, written by `Fx::load_effect` (`services/fx/src/fx/load.rs`) from the record) and the record's defaults otherwise (`fxp_defs`); the initialiser (a new kit) gives the defaults. All three run
-  inside the firmware's own call, so the poll never sees a zero. The tick no longer re-seeds a new kit object; it only treats a row of all-zero values as untouched.
+- **Persistence** ([digikit-project.md](digikit-project.md) section 9, services/fx/README.md "The knob values"): while a project is open the values are in the kits' RAM arrays; their saved state is fx's part of the
+  project's `.dkp`, and no kit or project file of the firmware holds them. Two hooks of `fx.dks` serve this: `fxp_init` on the firmware's kit initialiser (a new kit gets the defaults) and `fxp_load` on its kit loader
+  (it marks the kit, and the next pass of fx gives it its saved values).
 - **Limits.** 3 effects on the Digitakt II (`fx_slots`), each with up to 7 knobs and MIX; 1 to 3 characters in the tab, 23 in the title, 6 under a knob; no p-locks, no LFO or other modulation on the
-  knobs, no MIDI CC (the rows carry the template's kind and key words, so the firmware's modulation and CC maps would alias a stock parameter: not supported); the values are saved with the kit (above); a knob that is not listed has an empty cell. An image without the effect pages (the fx service file) refuses a module with an EFFECT record; a module without one loads on every image.
+  knobs, no MIDI CC (the rows carry the template's kind and key words, so the firmware's modulation and CC maps would alias a stock parameter: not supported); the values are saved in the project's `.dkp` (above); a knob that is not listed has an empty cell. An image without the effect pages (the fx service file) refuses a module with an EFFECT record; a module without one loads on every image.
 
 ## Digitone II
 

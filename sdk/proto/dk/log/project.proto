@@ -8,7 +8,7 @@ package dk.log;
 import "dk/options.proto";
 
 // the project service (docs/design/digikit-project.md section 6; info level, kept in the small ring). LOADED: the install of the data of the current project ended, also for a slot
-// without a file (bytes 0). SAVED: the write step of a `.dkp` ended (`result` 0 or the status of the step: DK_E_BUSY when it ended deferred, the store's code otherwise).
+// without a file (bytes 0). SAVED: the write step of a `.dkp` ended (`result` 0 or the status of the step: DK_E_BUSY when it ended deferred, the store's code otherwise; `ms`: from the pass that took the save's record to this event).
 // IGNORED: a file of the slot is not used (reason 1 CRC or format, 2 other device, 3 version, 4 save stamp; 5 the store refused the slot's listing or read, status in the third argument; 6 a stock save into the slot whose load failed was skipped; 7 a save was dropped: the firmware's listing had no record of the slot within 2 s). DEFERRED: once after 30 s of a busy store.
 message ProjectLoaded {
   option (dk.log_id) = 59;
@@ -24,6 +24,7 @@ message ProjectSaved {
   uint32 bytes = 2;
   uint32 counter = 3;
   uint32 result = 4;
+  uint32 ms = 5;
 }
 
 // A file or a piece of work of the project service was not used. `reason`: 1 bad format (crc, magic, bounds or section), 2 a file of another device, 3 a version the service does not

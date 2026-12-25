@@ -1,7 +1,7 @@
 import { markStartup } from './startup-timing';
 import { createAnalyzerWorkers } from '../workers';
 import { createAppearance } from '../appearance';
-import { ErrorBoundary, Show, Suspense, createResource } from 'solid-js';
+import { ErrorBoundary, Show, createResource } from 'solid-js';
 import { render } from 'solid-js/web';
 import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource/jetbrains-mono/400.css';
@@ -50,7 +50,7 @@ import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 
 /**
  * Mounts at once and resolves the environment (the edition is asked of the host first, so nothing boots before the lists are known)
- * behind a loading screen. A failed or silent edition call does not stop the app: it runs as the user edition and the environment carries the
+ * behind a loading screen, which shows only until the environment is ready and never again. A failed or silent edition call does not stop the app: it runs as the user edition and the environment carries the
  * failure (the `editionFailure` option of the shell) for an error notice. Any other startup failure shows its error in the window with Reload.
  */
 export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnvironment>) {
@@ -62,11 +62,9 @@ export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnviron
     const [environment] = createResource(createEnvironment);
     return (
       <ErrorBoundary fallback={(error) => <StartupError error={error} />}>
-        <Suspense fallback={loading}>
-          <Show when={environment()} keyed>
-            {({ host, apps, options }) => <Booted host={host} apps={apps} options={options} />}
-          </Show>
-        </Suspense>
+        <Show when={environment()} keyed fallback={loading}>
+          {({ host, apps, options }) => <Booted host={host} apps={apps} options={options} />}
+        </Show>
       </ErrorBoundary>
     );
   }, container);
