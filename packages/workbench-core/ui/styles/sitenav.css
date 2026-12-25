@@ -93,7 +93,9 @@
   font-family: var(--font-mono);
   font-size: var(--t-xs);
 }
-.sitefoot a {
+/* the hover too: site.css imports this file before its `a:hover`, which would otherwise change the footer's link */
+.sitefoot a,
+.sitefoot a:hover {
   color: var(--ink-2);
 }
 @media (max-width: 560px) {

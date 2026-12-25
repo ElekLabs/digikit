@@ -1,19 +1,9 @@
 /** The Starlight menu, from the generator's data: the front matter of the generated pages. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { readFrontMatter } from '@digi/sdkdocs';
 import { sdkHref, sdkPageIds } from './sdk-route.mjs';
 import { type Entry, type MenuGroup, type MenuPage, type MenuSection, sdkMenu } from './sdk-tree';
-
-/** The front matter of a generated page: one `key: JSON` per line (sdkdocs `frontMatter`). */
-function frontMatterOf(file: string): Entry['data'] {
-  const block = /^---\n([\s\S]*?)\n---\n/.exec(fs.readFileSync(file, 'utf8'))?.[1] ?? '';
-  return Object.fromEntries(
-    block.split('\n').map((line) => {
-      const colon = line.indexOf(': ');
-      return [line.slice(0, colon), JSON.parse(line.slice(colon + 2))];
-    }),
-  ) as Entry['data'];
-}
 
 // Starlight adds the base path to these links itself
 const link = (label: string, p: MenuPage) => ({ label, link: sdkHref('/', p.id) });
@@ -38,8 +28,11 @@ const section = (s: MenuSection): Group => {
   return { label: s.name, collapsed: true, items: only ? itemsOf(only) : s.areas.map(group) };
 };
 
+const dataOf = (root: string, id: string) =>
+  readFrontMatter(fs.readFileSync(path.join(root, `${id}.md`), 'utf8')) as Entry['data'];
+
 export function docsSidebar(root: string) {
-  const entries = [...sdkPageIds(root)].map((id) => ({ id, data: frontMatterOf(path.join(root, `${id}.md`)) }));
+  const entries = [...sdkPageIds(root)].map((id) => ({ id, data: dataOf(root, id) }));
   const { overview, areas, sections } = sdkMenu(entries);
   // a hand-written page (src/pages/docs) takes an entry here: `{ label, link: '/docs/<name>/' }`
   return [

@@ -104,8 +104,8 @@ comment belongs to which declaration), `doc-comment-parse.ts`, `extract-header.t
 
 The docs section of `apps/web` (`/docs/`) is [Starlight](https://starlight.astro.build), extended only at its documented points: component overrides
 (`apps/web/src/docs/starlight/`), `customCss` (the site's token files and `src/docs/starlight.css`) and the config in `apps/web/astro.config.mjs`.
-`starlight.css` holds only what Starlight has no setting for, each block with its reason. The one name of Starlight's markup that it selects is listed in
-`src/docs/starlight-names.mjs`, and the site build fails when a built page no longer has it.
+`starlight.css` holds only what Starlight has no setting for, each block with its reason. The selectors that depend on the markup Starlight writes are
+listed in `src/docs/starlight-selectors.mjs`, and the site build fails when one is no longer in `starlight.css` or matches nothing on a built page.
 
 The SDK pages here are Starlight's `docs` content collection (`src/content.config.ts`): a glob loader reads `SDK_DOCS_DIR` (`dist/sdk-docs`), and the web
 `build`, `dev` and `check` targets depend on `@digi/sdkdocs:docs`. A page is at `docs/sdk/<path>.h/` (a folder index at `docs/sdk/<folder>/`; the root page

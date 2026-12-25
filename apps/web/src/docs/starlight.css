@@ -1,5 +1,6 @@
 /* The docs pages (Starlight): only what Starlight has no setting for, each block with its reason. Starlight's own rules are in cascade layers, so
-   these win without !important. Select our own classes or plain elements; a name of Starlight's markup goes in starlight-names.mjs too. */
+   these win without !important. Select our own classes or plain elements; a selector that depends on Starlight's markup goes in
+   starlight-selectors.mjs too. */
 
 /* Starlight is themed through these variables: they take the site's tokens. */
 :root,
@@ -171,8 +172,8 @@ nav a span {
   z-index: 1;
 }
 
-/* a header page: the summary, the captions, the examples in two columns, names over their text. `:has(> #id)` is the heading or what wraps it. */
-.docs-header > div > p:first-child {
+/* a header page: the summary, the captions, the examples in two columns, names over their text. `:is(x, :has(> x))` is the heading or what wraps it. */
+.docs-header :not(li) > p:first-child {
   color: var(--ink-2);
   font-size: var(--t-md);
 }
@@ -184,14 +185,14 @@ nav a span {
   color: var(--ink-3);
   font-size: var(--t-sm);
 }
-.docs-header :has(> #examples) + ul {
+.docs-header :is(#examples, :has(> #examples)) + ul {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 258px), 1fr));
   gap: 0 var(--t-md);
   padding: 0;
   list-style: none;
 }
-.docs-header :has(> #examples) + ul > li {
+.docs-header :is(#examples, :has(> #examples)) + ul > li {
   margin: 0;
 }
 .docs-header h4 {
@@ -200,14 +201,14 @@ nav a span {
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
-.docs-header :has(> h4) + ul {
+.docs-header :is(h4, :has(> h4)) + ul {
   padding: 0;
   list-style: none;
 }
-.docs-header :has(> h4) + ul > li > p {
+.docs-header :is(h4, :has(> h4)) + ul > li > p {
   margin: 0;
 }
-.docs-header :has(> h4) + ul > li > p + p {
+.docs-header :is(h4, :has(> h4)) + ul > li > p + p {
   padding-left: var(--t-md);
 }
 .docs-header h2#test-picture {
@@ -216,20 +217,20 @@ nav a span {
 }
 
 /* The menu's levels, each heading of one level alike: the sections, then their groups, then the folders. Starlight has no setting for this.
-   `sl-sidebar-pane` is Starlight's (starlight-names.mjs). */
-sl-sidebar-pane summary span {
+   `.docs-menu` is our wrapper around its menu (starlight/Sidebar.astro). */
+.docs-menu summary span {
   font-size: var(--t-md);
   font-weight: 700;
   color: var(--ink);
 }
-sl-sidebar-pane ul ul summary span {
+.docs-menu ul ul summary span {
   font-size: var(--t-sm);
 }
-sl-sidebar-pane ul ul ul summary span {
+.docs-menu ul ul ul summary span {
   font-weight: 500;
   color: var(--ink-2);
 }
 /* on a narrow screen Starlight's links grow past the group headings */
-sl-sidebar-pane ul ul a {
+.docs-menu ul ul a {
   font-size: var(--t-sm);
 }

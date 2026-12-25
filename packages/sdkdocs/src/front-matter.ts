@@ -45,3 +45,15 @@ export function frontMatter(fields: Record<string, unknown>): string {
     .map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
   return `---\n${lines.join('\n')}\n---\n\n`;
 }
+
+/** The fields of a page that `frontMatter` wrote. A page without a block has none. */
+export function readFrontMatter(page: string): Record<string, unknown> {
+  const block = /^---\n([\s\S]*?)\n---\n/.exec(page)?.[1];
+  if (block === undefined) return {};
+  return Object.fromEntries(
+    block.split('\n').map((line): [string, unknown] => {
+      const colon = line.indexOf(': ');
+      return [line.slice(0, colon), JSON.parse(line.slice(colon + 2))];
+    }),
+  );
+}

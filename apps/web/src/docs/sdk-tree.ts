@@ -22,7 +22,7 @@ export interface MenuSection {
   areas: MenuGroup[];
 }
 
-/** A page of the `sdkDocs` collection (src/content.config.ts): the part the menu reads; a collection entry fits. */
+/** A generated SDK page as the menu reads it: its id and front matter (sidebar.ts). */
 export interface Entry {
   id: string;
   data: {

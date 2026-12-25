@@ -9,7 +9,7 @@ import { satteri } from '@astrojs/markdown-satteri';
 import { sdkLinks } from './src/docs/remark-sdk-links.mjs';
 import { sdkDocsRoot } from './src/docs/sdk-docs-root.mjs';
 import { docsSidebar } from './src/docs/sidebar.ts';
-import { starlightNames } from './src/docs/starlight-names.mjs';
+import { starlightSelectors } from './src/docs/starlight-selectors.mjs';
 import { SITE_SUMMARY, SOCIAL_CARD } from './src/social-card.mjs';
 import { SHOW_EMULATOR } from './site.config.mjs';
 
@@ -167,6 +167,7 @@ const docs = starlight({
   sidebar: docsSidebar(sdkDocsRoot),
   components: {
     Header: override('Header'),
+    Sidebar: override('Sidebar'),
     PageTitle: override('PageTitle'),
     MarkdownContent: override('MarkdownContent'),
     Head: override('Head'),
@@ -206,7 +207,7 @@ export default defineConfig({
   devToolbar: { enabled: false },
   // Starlight would otherwise add its link prefetch script to every page of the site
   prefetch: false,
-  integrations: [docs, solid(), emulatorPage, starlightNames],
+  integrations: [docs, solid(), emulatorPage, starlightSelectors],
   // the generated SDK pages link each other as relative .md paths; on the site they are routes
   markdown: {
     processor: satteri({ mdastPlugins: [sdkLinks({ root: sdkDocsRoot, base: process.env.DIGI_SITE_BASE ?? '/' })] }),
