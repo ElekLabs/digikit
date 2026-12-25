@@ -10,6 +10,7 @@
 // source files are decided by area first (tools/nx/runtime-areas.json, docs/TESTING.md "Runtime areas"): the mapped tests of the area, or none for a host-proven
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
+import { deviceGate } from './device-ready.mjs';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -802,7 +803,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     if (run || guardOnly) process.exit(2);
   }
-  if (guardOnly) process.exit(0);
   let picked = selectedPairs(projects, selection, { base, gate });
   const { fixed, basicCheck, conformance } = picked;
   const pairs = limit
@@ -812,6 +812,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       `test:subset: --limit ${limit}: ${pairs.length} device runs of ${picked.pairs.length} selected, no basic device check`,
     );
+  // Before anything starts: the calls below are smaller than the whole selection.
+  if (guardOnly || (run && !prebuild && !checkTasks)) {
+    const runs = withBasicDeviceRuns(pairs, picked.basicDeviceRuns).filter((p) => p.target.startsWith('test-device'));
+    const refused = deviceGate(runs.length);
+    if (refused) {
+      console.error(`test:subset: ${refused}`);
+      process.exit(2);
+    }
+  }
+  if (guardOnly) process.exit(0);
   console.log(`test:subset: ${[...names, ...(base ? [`--base ${base}`] : [])].join(' ')}`);
   for (const note of selection.areaNotes ?? []) console.log(`  ${note}`);
   for (const { file, project } of mapped.slice(0, 20)) console.log(`  owner ${project} <- ${file}`);

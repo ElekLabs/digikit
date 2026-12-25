@@ -21,6 +21,7 @@ import {
   workCores,
 } from './resources.mjs';
 import { benchlockCommand, isHeavyRun } from './bench-lock.mjs';
+import { DEVICE_RUN_LIMIT, deviceGate, namedDeviceRuns } from './device-ready.mjs';
 import { hasUnboundedHeavyTask, parseGraph } from './heavy-tasks.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
@@ -75,8 +76,8 @@ async function runTags(args) {
   return projects.every((p) => p in HERMETIC || p in LIB_TESTS) ? ['rust-cached'] : [];
 }
 
-// The explicit projects of a run (`-p a,b`, `--projects=a`, or the project of `run a:target`), or [''] when unnamed.
-function projectsOf(args) {
+// The projects an invocation lists (`-p a,b`, `--projects=a`, or the project of `run a:target`), patterns included.
+function listedProjects(args) {
   const named =
     args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
     args.find((arg) => arg.startsWith('--projects='))?.slice(11);
@@ -86,6 +87,19 @@ function projectsOf(args) {
     : spec?.includes(':') && !spec.startsWith('-')
       ? [spec.slice(0, spec.lastIndexOf(':'))]
       : [];
+  return list.filter(Boolean);
+}
+
+// The device runs an invocation names (Infinity when it can't tell), a `test-device` target outside `-t` included.
+function deviceRunsOf(args) {
+  const targets = targetsOf(args);
+  const stray = args.flatMap((a) => a.split(',')).some((a) => a.startsWith('test-device') && !targets.includes(a));
+  return stray ? Infinity : namedDeviceRuns(targets, listedProjects(args));
+}
+
+// The explicit projects of a run, or [''] when unnamed.
+function projectsOf(args) {
+  const list = listedProjects(args);
   const exact = list.filter((p) => p && !/[*!~]|^tag:/.test(p));
   return exact.length ? exact : [''];
 }
@@ -93,7 +107,7 @@ function projectsOf(args) {
 function targetsOf(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    for (const flag of ['-t', '--targets']) {
+    for (const flag of ['-t', '--targets', '--target']) {
       if (arg === flag) return args[i + 1]?.split(',').filter(Boolean) ?? [];
       if (arg.startsWith(`${flag}=`))
         return arg
@@ -223,6 +237,15 @@ async function main() {
   env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || nxTasks;
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
+  // Checked before anything starts. `nx test-device P` (the target as the verb) runs tasks too.
+  if (runsTasks(args[0]?.startsWith('test-device') ? ['run', ...args] : args)) {
+    const count = deviceRunsOf(args);
+    const refused = count >= DEVICE_RUN_LIMIT && deviceGate(count, env, cwd);
+    if (refused) {
+      console.error(`nx: ${refused}`);
+      process.exit(2);
+    }
+  }
   // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
   // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before. The command prefix
   // that takes the slot, or undefined when the run takes none (also with BENCHLOCK=0).

@@ -208,7 +208,6 @@
   "apps/web/src/components/Faceplate.tsx: typescript/prefer-nullish-coalescing": 1,
   "apps/web/src/components/ModuleCard.tsx: solid/reactivity": 1,
   "apps/web/src/data/runtime-sets.ts: typescript/no-unnecessary-condition": 1,
-  "apps/web/src/docs/DocsSearch.tsx: typescript/no-unnecessary-condition": 1,
   "apps/web/src/firmware/web-env.ts: typescript/no-unnecessary-condition": 1,
   "apps/web/src/modules/webmidi.ts: typescript/no-unnecessary-condition": 1,
   "apps/web/src/modules/webusb-bulk.ts: typescript/no-unnecessary-condition": 3,
