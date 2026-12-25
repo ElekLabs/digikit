@@ -92,7 +92,7 @@ Four steps, no judging which tests to run:
 
 1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems. Its `integration` line names the affected integration tests it did not run (information); run its command at a milestone.
 2. **Named device runs:** while the code changes, run at most 9 named device tests. A by-eye `dk:dev` check is no proof.
-3. **Device gate:** finish the code, merge main, push, green CI; then `mise run test:all` once ([testing](docs/TESTING.md) "A big device run"). After a failure rerun the failed tests, fix, then one last gate. Quote its selected and skipped lines in the PR. `mise run test:plan` runs nothing; `test:full` only when Em asks.
+3. **Device gate:** finish the code, merge main, push, green CI; then `mise run test:all` once ([testing](docs/TESTING.md) "A big device run"). After a failure rerun the failed tests, fix, then one last gate. Quote its selected and skipped lines in the PR. `test:plan` runs nothing; `test:full` only when Em asks.
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
    approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
    `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main

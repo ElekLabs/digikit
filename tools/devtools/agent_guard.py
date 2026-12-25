@@ -194,7 +194,7 @@ def device_window(cwd: Path) -> Path | None:
 def direct_nx_device_run(line: str) -> bool:
     """Whether `line` starts Nx itself, past the launcher and its checks, with a test-device target."""
     found = DIRECT_NX_RE.search(line)
-    return bool(found) and "test-device" in line[found.end() :]
+    return found is not None and "test-device" in line[found.end() :]
 
 
 def fan_out_limit(cwd: Path) -> int:
