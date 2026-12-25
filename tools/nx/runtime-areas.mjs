@@ -38,12 +38,12 @@ export const entriesOf = (area, areas, wide = true) =>
       : [entry],
   );
 
-/** How an area treats `file`: { wide, why }. An area with `dependents` narrows to its `tests` when the runtime-abi class (`abi()`, see
- * abi-class.mjs) is none or additive, or the file is in its `contractOnly` set; breaking and no classifier stay wide, and a classifier error is breaking (wide, and the conformance cells run). */
-export const stanceOf = (area, file, areas, abi) => {
+/** How an area treats a change: { wide, why, breaking }. An area with `dependents` narrows to its `tests` when the runtime-abi class (`abi()`, see
+ * abi-class.mjs) is none or additive; breaking and no classifier stay wide, and a classifier error is breaking. A breaking class also adds the
+ * conformance cells, for such an area and for one with `conformanceOnBreaking`; no other area asks for the class. */
+export const stanceOf = (area, areas, abi) => {
   const a = areas.areas[area];
-  if (!a.dependents?.length) return { wide: true };
-  if (any(file, a.contractOnly)) return { wide: false, why: 'service ABI table: the contract path' };
+  if (!a.dependents?.length && !a.conformanceOnBreaking) return { wide: true };
   const got = abi?.();
   if (!got) return { wide: true, why: 'no runtime-abi class: wide' };
   if (got.error)
@@ -107,7 +107,7 @@ export const areaSelection = (projects, changed, areas = loadAreas(), abi) => {
   const governed = new Set();
   const notes = [];
   const hit = new Map(); // area -> files
-  const stances = new Map(); // area -> the stance of its first changed file with `dependents` (one note per area)
+  const stances = new Map(); // area -> its stance, for the areas that ask for the runtime-abi class (one note per area)
   let breaking = false;
   const unclassified = [];
   const reasons = [];
@@ -119,7 +119,7 @@ export const areaSelection = (projects, changed, areas = loadAreas(), abi) => {
       reasons.push(`${file} -> area ${c.areas.join(', ')}`);
       for (const area of c.areas) {
         hit.set(area, [...(hit.get(area) ?? []), file]);
-        const stance = stanceOf(area, file, areas, abi);
+        const stance = stanceOf(area, areas, abi);
         if (stance.why && !stances.has(area)) stances.set(area, stance);
         breaking ||= stance.breaking === true;
         for (const entry of entriesOf(area, areas, stance.wide))
@@ -129,10 +129,13 @@ export const areaSelection = (projects, changed, areas = loadAreas(), abi) => {
     else reasons.push(`${file} -> host-proven (no device test)`);
   }
   for (const [area, files] of hit) notes.push(`area ${area}: ${files.length} file(s), e.g. ${files[0]}`);
-  for (const [area, { wide, why }] of stances)
-    notes.push(
-      `area ${area}: ${why}: ${wide ? 'its tests and dependents run' : 'its tests only, its dependents are left to the full tier'}`,
-    );
+  for (const [area, { wide, why, breaking }] of stances) {
+    if (areas.areas[area].dependents?.length)
+      notes.push(
+        `area ${area}: ${why}: ${wide ? 'its tests and dependents run' : 'its tests only, its dependents are left to the full tier'}`,
+      );
+    else if (breaking) notes.push(`area ${area}: ${why}: the conformance cells run`);
+  }
   if (hit.has('image')) notes.push('area image: a whole-image file changed, so the tests of every area run');
   notes.push(...reasons);
   return { tests: [...byKey.values()], governed, notes, unclassified, breaking };

@@ -378,18 +378,21 @@ Policy: a change runs the unit, assembly and host checks, the device tests of th
 
 The core objects and their sidecars are not committed: the sidecar `x.dko.prov.json` (`source_sha256`, the hash of the sources, and `cflags`) is ignored build output that names the build of `x.dko.json`, which the objects store holds (docs/LAYOUT.md "The objects store"). An object counts as changed when its built bytes differ from the `object_blob` of the objects index at the base (or it is not built, or the index cannot be read: then every object counts as changed, and the gate says so); a source that feeds only objects none of which changed selects none. The sidecar is no input of any key (`*.dko.prov.json` is in `NOT_BUILD_NAMES`, `nx.json` `production` and `tools/nx/emud-key.mjs`: the sources are), and the edited source file still selects its own area.
 
+#### Shared service code
+
+The code every service shares (area `services`) is proven once: by the contract tests beside it (`core/runtime:rust-tests` and `test-assembly`, `services/*/tests`), by `core/runtime-provider-tests` and `core/runtime-service-tests` on the primary device, and by the basic device check. A service's own device tests run for a change in its own folder. A behaviour that only a service's device test can see gets a contract test with the change that finds it, for example settings per project (`package/loader/tests/project_settings.rs`) and the order of relayed hooks (`package/loader/tests/relay_order.rs`).
+
 #### The runtime-abi class
 
-The gate reads the class of the change from `packages/runtime-abi` (`checkAbi`, the one classifier; `tools/nx/abi-class.mjs` hands it the merge base and the head, or the working tree when iterating) once per run, and only when a rule asks. It narrows the `services` and `dsp` areas and a service's own edit; the rest of the runtime (`live-reload`, `store`, boot and the other areas) keeps today's selection, until the runtime's contract tests cover module calls and boot effects.
+The gate reads the class of the change from `packages/runtime-abi` (`checkAbi`, the one classifier; `tools/nx/abi-class.mjs` hands it the merge base and the head, or the working tree when iterating) once per run, and only when a rule asks. It narrows the `dsp` area and a service's own edit, and a breaking class adds the conformance cells for `dsp` and `services`; the rest of the runtime (`live-reload`, `store`, boot and the other areas) keeps today's selection, until the runtime's contract tests cover module calls and boot effects.
 
-| Class | Area `services` / `dsp` (runtime source) | An edit of `services/<name>/` |
+| Class | Area `dsp` (runtime source) | An edit of `services/<name>/` |
 | --- | --- | --- |
 | none, additive | the area's `tests` (the runtime's own tests and the contract suites) | the records of that service's own projects (its tests and contract suite) |
 | breaking | `tests` and `dependents` (the behaviour tests of the services and modules), plus every conformance cell Nx reaches, on the primary device | its own projects and every project that names it, plus the conformance cells |
-| the service ABI table (`gen_svc_abi.rs`, listed in the area's `contractOnly`) | the `tests` path whatever the class: `runtime-abi` does not read the table, so "breaking" never fires for it | n/a |
 | the classifier fails or the service is unknown | `tests` and `dependents` (fail closed), with the reason printed | its own projects and every project that names it |
 
-The gate prints one line per area (`area services: runtime additive: its tests only, its dependents are left to the full tier`) and per service (`service fx none: its own tests only`). The dependents a narrowed gate leaves out run in the full tier on main, whose keys changed and are not cached. A runtime change outside the contract (timing, memory layout) that keeps the class passes the gate this way; the full tier is its backstop.
+The gate prints one line per area (`area dsp: runtime additive: its tests only, its dependents are left to the full tier`) and per service (`service fx none: its own tests only`). The dependents a narrowed gate leaves out run in the full tier on main, whose keys changed and are not cached. A runtime change outside the contract (timing, memory layout) that keeps the class passes the gate this way; the full tier is its backstop.
 
 #### Object-gated selection
 

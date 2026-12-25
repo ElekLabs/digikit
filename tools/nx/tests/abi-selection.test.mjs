@@ -20,7 +20,6 @@ describe('an area with dependents', () => {
     areas: {
       svc: {
         globs: ['runtime/svc/**'],
-        contractOnly: ['runtime/svc/table.rs'],
         tests: ['own:*'],
         dependents: ['user:*'],
       },
@@ -49,13 +48,32 @@ describe('an area with dependents', () => {
     expect(got.notes.some((n) => n.includes('runtime-abi failed (boom): treated as breaking'))).toBe(true);
   });
 
-  it('keeps the service ABI table on the contract path, even for a breaking class', () => {
-    expect(run('runtime/svc/table.rs', () => ({ runtime: 'breaking' }))).toEqual(['own']);
-  });
-
   it('reports a breaking class so the conformance cells join', () => {
     expect(areaSelection(projects, ['runtime/svc/x.rs'], areas, () => ({ runtime: 'breaking' })).breaking).toBe(true);
     expect(areaSelection(projects, ['runtime/svc/x.rs'], areas, () => ({ runtime: 'none' })).breaking).toBe(false);
+  });
+});
+
+describe('an area with `conformanceOnBreaking`', () => {
+  const areas = {
+    scope: ['runtime/**'],
+    exclude: [],
+    testSources: [],
+    hostProven: [],
+    areas: { svc: { globs: ['runtime/svc/**'], tests: ['own:*'], conformanceOnBreaking: true } },
+  };
+  const projects = [proj('own', 'a')];
+  const run = (abi) => areaSelection(projects, ['runtime/svc/x.rs'], areas, abi);
+
+  it('runs its tests whatever the class and asks for the conformance cells when the class is breaking or unreadable', () => {
+    for (const [abi, breaking] of [
+      [() => ({ runtime: 'additive' }), false],
+      [() => ({ runtime: 'breaking' }), true],
+      [() => ({ error: 'boom' }), true],
+    ]) {
+      expect(run(abi).tests.map((t) => t.project)).toEqual(['own']);
+      expect(run(abi).breaking).toBe(breaking);
+    }
   });
 });
 
