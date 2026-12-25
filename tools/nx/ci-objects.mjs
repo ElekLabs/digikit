@@ -31,9 +31,9 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { STORE_TREES } from './store-trees.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const TREES = ['runtime', 'services'];
 
 const log = (msg) => console.error(`ci-objects: ${msg}`);
 const timed = (label, fn) => {
@@ -88,7 +88,7 @@ function* buildFiles(dir) {
 
 function manifest() {
   const files = {};
-  for (const tree of TREES)
+  for (const tree of STORE_TREES)
     for (const p of buildFiles(join(ROOT, tree))) files[relative(ROOT, p).split('\\').join('/')] = sha256(p);
   return Object.fromEntries(Object.entries(files).toSorted(([a], [b]) => (a < b ? -1 : 1)));
 }
@@ -120,7 +120,7 @@ function main() {
     run(pk, ['dko', 'isa-check', libgcc]);
   });
   timed('objects', () => {
-    for (const tree of TREES)
+    for (const tree of STORE_TREES)
       run(pk, ['--root', '.', 'build', '--force', '--tree', tree], {
         env: { ...process.env, DIGI_OBJECT_STORE: 'off' },
       });

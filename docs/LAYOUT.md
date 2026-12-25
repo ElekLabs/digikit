@@ -115,7 +115,9 @@ it is build output like the object, ignored by git (`.gitignore`). Every key cov
 (`patchkit-build` `BuildKeys`, passed to the readers); else the **objects index** of the merge base with `origin/main`, only while no file that
 can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. The
 sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture object without a sidecar
-(`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) are plain committed files.
+(`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) are plain committed files. The store holds the
+objects of `runtime/` and `services/` only (`tools/nx/store-trees.mjs`, patchkit `is_core_object`): CI builds those, and no reader asks
+it for a fixture's object.
 
 - Index: main publishes, after it builds the objects of a commit, `objects/index/<commit>.json` on the `objects` branch: for every core object
   path its `source_sha256`, `cflags` and the git blob id of the object text (`object_blob`). One index per main commit, in the store's own layout
@@ -124,7 +126,7 @@ sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture o
 - Reader (`packages/patchkit-object/src/objstore/index.rs`, the one owner of module to key): `patchkit objects fetch`, the module library and
   every tool without a toolchain take the key from the local sidecar when a build wrote one, else from the index of the merge base.
   `patchkit objects fetch` with no arguments takes its list from the tree, not from an index: every core object the module manifests under
-  `runtime/` and `services/` declare (`patchkit-build` `core_objects`, the same list as `trackedObjects` in `tools/nx/tracked-objects.mjs`), each by
+  `runtime/` and `services/` declare (`patchkit-build` `core_objects`, the same list as `storedObjects` in `tools/nx/tracked-objects.mjs`), each by
   the key the sources hash to, so a fresh lane fetches what the store holds even before main's index for its commit exists. A missing
   index is walked back along the first-parent history (40 commits at most), and an older index stands only when no file that can change an
   object differs since (`affects_objects`: everything but `NEVER_AFFECT`: documents, apps, tests, CI files, content modules, the Nx and developer tools, the
