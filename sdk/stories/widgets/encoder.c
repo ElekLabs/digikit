@@ -28,10 +28,8 @@ static void encoder_null_glyph(const dk_canvas *c)
 static const dk_story encoder_stories[] = {
     {"encoder-showcase", encoder_showcase, 0, "the knob at four values of its range 0..127",
      DK_STORY_PAGE},
-    {"encoder-clamp", encoder_clamp, 0, "a value above the range clamps to the last frame",
-     DK_STORY_PAGE},
-    {"encoder-null-glyph", encoder_null_glyph, 0,
-     "a NULL glyph draws nothing: only the box is marked", DK_STORY_PAGE},
+    {"encoder-clamp", encoder_clamp, 0, "a value above 127 shows the last frame", DK_STORY_PAGE},
+    {"encoder-null-glyph", encoder_null_glyph, 0, "no glyph: nothing is drawn", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_encoder(unsigned *count)

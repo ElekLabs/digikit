@@ -121,6 +121,8 @@ import { holds } from './session/holds';
 import { bindAppLog } from './log/app-log';
 import Navigation from './shell/Navigation';
 import StatusBar from './shell/StatusBar';
+import { isStopped } from './target/target-menu-items';
+import StartEmulatorButton from './emulator/StartEmulatorButton';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 import { targetOps } from '@digi/workbench-core/target-ops/session-store.ts';
 import FilesPage from '@digi/workbench-core/ui/files/FilesPage.tsx';
@@ -664,6 +666,10 @@ export default function WorkbenchShell(
         }),
       clearCapture: savedPerformance.returnToLive,
     });
+  // a stopped emulator has no picture: the faceplate drops the last frame and its LEDs
+  createEffect(() => {
+    if (workspace && isStopped(workspace.emulatorLifecycle(), workspace.emulatorCardHeld())) live?.clear();
+  });
   // the ticks, Reset, the file watcher and the app's start act on the workspace; the native session starts once it exists
   const controls = createEmulatorControls({
     firmware,
@@ -792,7 +798,11 @@ export default function WorkbenchShell(
     if (!isEmulator()) return connection().label;
     const boot = booting();
     if (boot) return bootingStatus(boot);
-    if (!status()) return 'no firmware';
+    // a workspace's emulator section always names a firmware
+    if (!status())
+      return workspace?.hasEmulator() && isStopped(workspace.emulatorLifecycle(), workspace.emulatorCardHeld())
+        ? 'stopped'
+        : 'no firmware';
     if (paused()) return 'paused';
     const unavailable = audio()?.idle_unavailable;
     if (unavailable) return `idle unavailable: ${unavailable}`;
@@ -1026,6 +1036,17 @@ export default function WorkbenchShell(
                           }}
                           runtime={runtime}
                           onError={reportError}
+                          displayAction={
+                            workspace &&
+                            (() => (
+                              <StartEmulatorButton
+                                router={router}
+                                selected={isEmulator()}
+                                lifecycle={workspace.emulatorLifecycle()}
+                                cardHeld={workspace.emulatorCardHeld()}
+                              />
+                            ))
+                          }
                           ref={(api) => (live = api)}
                         />
                       </div>

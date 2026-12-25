@@ -126,7 +126,7 @@ export function createEmulatorControls(options: {
       if (signal.aborted) return;
       const dsp = startupDsp(bootDsp(), firmware.info()?.dsp);
       if (dsp !== bootDsp()) firmware.useDsp(dsp);
-      // What starts is `startupPlan`: a command-line file is a new unsaved workspace, "Auto-load firmware" reopens the last workspace. An emulator
+      // What starts is `startupPlan`: a command-line file is a new unsaved workspace, else the last workspace reopens ("Start emulator when the app opens" boots it). An emulator
       // the launcher loaded is no boot: the last workspace opens, takes the emulator and boots nothing.
       await workspace?.startup(launch, firmware.loadOnStart());
       // an emulator the launcher loaded runs no workspace's card: it reloads on a DSP choice that differs from its own

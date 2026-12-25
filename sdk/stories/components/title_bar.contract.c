@@ -12,8 +12,8 @@ static void title_bar_contract(const dk_canvas *c)
 }
 
 static const dk_story title_bar_contract_stories[] = {
-    {"title-bar-contract", title_bar_contract, "title_bar",
-     "two bars, the second 20 rows down (boxes offset on purpose)", DK_STORY_PAGE},
+    {"title-bar-contract", title_bar_contract, "title_bar", "two title bars, each in its own box",
+     DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_title_bar_contract(unsigned *count)

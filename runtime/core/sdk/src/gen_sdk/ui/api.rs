@@ -18,74 +18,74 @@ pub type UiSettingsOpenFn = unsafe extern "C" fn(arg: *mut u8);
 /// The callback type `ui_tick_fn` of `[handle.callbacks]`.
 pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
-/// `dk_ui_confirm`: A YES/NO dialog: `done(arg, yes)` runs after it closed.
+/// `dk_ui_confirm`: Shows a YES or NO dialog. `done(arg, yes)` runs after it closes. While another dialog is open, the question does not show: `done(arg, 0)` runs on the next UI pass, so your module gets the answer "no".
 pub type DkUiConfirmFn = unsafe extern "C" fn(ui: *mut u8, title: *const u8, text: *const u8, done: Option<UiConfirmFn>, arg: *mut u8) -> i32;
 
-/// `dk_ui_toast`: A short message on the main screen that goes away by itself (hidden while a menu or dialog is open).
+/// `dk_ui_toast`: Shows a short message on the main screen. It goes away after a short time. An open menu or dialog hides it.
 pub type DkUiToastFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8) -> i32;
 
-/// `dk_ui_tick`: Call `fn(arg)` about every `period_ms` in the UI task (period 0 removes the timer of the pair `fn`, `arg`). Rules in <dk/platform/ui.h>.
+/// `dk_ui_tick`: Calls `fn(arg)` in the UI task about each `period_ms` milliseconds. Use it to redraw a screen when something changes without a key. The time is exact to about 8 ms at best, and a busy task delays it: read your state and do not count calls. `fn` must be short and must not wait. The pair `fn` and `arg` names the timer: a second call changes its period. Stop the timer when you close its screen.
 pub type DkUiTickFn = unsafe extern "C" fn(ui: *mut u8, r#fn: Option<UiTickFn>, arg: *mut u8, period_ms: u32) -> i32;
 
-/// `dk_ui_settings_row`: Add a row `text` at the end of the SETTINGS list; `open(arg)` runs on YES. The row goes away when the module unloads. Rules in <dk/platform/ui.h>.
+/// `dk_ui_settings_row`: Adds a row at the end of the SETTINGS list. `open(arg)` runs in the UI task when the user presses YES on it. The row goes away when your module is unloaded. Call it in `init`.
 pub type DkUiSettingsRowFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8, open: Option<UiSettingsOpenFn>, arg: *mut u8) -> i32;
 
-/// `dk_ui_view_close`: Close a screen opened with `dk_ui_view_open`. A handle that is closed already does nothing.
+/// `dk_ui_view_close`: Closes a screen. A screen that is closed already does nothing.
 pub type DkUiViewCloseFn = unsafe extern "C" fn(view: *mut u8);
 
-/// `dk_ui_open`: Open the UI service: `*out` is the handle.
+/// `dk_ui_open`: Gives the screen handle of your module. Call it in `init`. See <dk/platform/ui.h>.
 pub type DkUiOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;
 
-/// `dk_ui_menu_open`: Fill and show a menu on top of the current view.
+/// `dk_ui_menu_open`: Fills a menu and shows it on top of the screen.
 pub type DkUiMenuOpenFn = unsafe extern "C" fn(m: *mut u8) -> i32;
 
-/// `dk_ui_menu_close`: Close a menu.
+/// `dk_ui_menu_close`: Closes a menu. A menu that is not open does nothing.
 pub type DkUiMenuCloseFn = unsafe extern "C" fn(m: *mut u8);
 
-/// `dk_ui_menu_select`: Put the cursor of a menu or list on a row; call before dk_ui_menu_open to start on the current choice.
+/// `dk_ui_menu_select`: Puts the cursor of a menu on a row. Call it before `dk_ui_menu_open` to start on the current choice. `dk_ui_menu_open` keeps the cursor; a text page opens at its first row.
 pub type DkUiMenuSelectFn = unsafe extern "C" fn(m: *mut u8, row: i32);
 
-/// `dk_ui_menu_refresh`: Fill an open menu again.
+/// `dk_ui_menu_refresh`: Fills an open menu again. The cursor stays on the same row when it can.
 pub type DkUiMenuRefreshFn = unsafe extern "C" fn(m: *mut u8);
 
-/// `dk_ui_menu_is_open`: Whether a menu is on the screen.
+/// `dk_ui_menu_is_open`: Tells whether a menu is on the screen.
 pub type DkUiMenuIsOpenFn = unsafe extern "C" fn(m: *const u8) -> i32;
 
-/// `dk_ui_menu_add_text`: Add a row of text without an action.
+/// `dk_ui_menu_add_text`: Adds a row of text without an action.
 pub type DkUiMenuAddTextFn = unsafe extern "C" fn(m: *mut u8, text: *const u8);
 
-/// `dk_ui_menu_add_action`: Add a row that runs `run(arg, value)` on YES.
+/// `dk_ui_menu_add_action`: Adds a row that runs a function on YES.
 pub type DkUiMenuAddActionFn = unsafe extern "C" fn(m: *mut u8, text: *const u8, run: Option<UiActionFn>, arg: *mut u8, value: i32);
 
-/// `dk_ui_menu_add_submenu`: Add a row that opens another menu.
+/// `dk_ui_menu_add_submenu`: Adds a row that opens another menu.
 pub type DkUiMenuAddSubmenuFn = unsafe extern "C" fn(m: *mut u8, text: *const u8, sub: *mut u8);
 
-/// `dk_ui_menu_add_toggle`: Add an ON/OFF row.
+/// `dk_ui_menu_add_toggle`: Adds an ON/OFF row.
 pub type DkUiMenuAddToggleFn = unsafe extern "C" fn(m: *mut u8, text: *const u8, value: *mut i32, changed: Option<UiActionFn>, arg: *mut u8);
 
-/// `dk_ui_menu_add_value`: Add a number row changed by the encoder.
+/// `dk_ui_menu_add_value`: Adds a number row that the encoder changes.
 pub type DkUiMenuAddValueFn = unsafe extern "C" fn(m: *mut u8, text: *const u8, value: *mut i32, min: i32, max: i32, changed: Option<UiActionFn>, arg: *mut u8);
 
-/// `dk_ui_menu_check`: Set the check mark of a list row.
+/// `dk_ui_menu_check`: Sets or clears the check mark of a list row.
 pub type DkUiMenuCheckFn = unsafe extern "C" fn(list: *mut u8, row: i32, on: i32);
 
-/// `dk_ui_menu_checked`: 1 when the list row is checked.
+/// `dk_ui_menu_checked`: Tells whether a list row has a check mark.
 pub type DkUiMenuCheckedFn = unsafe extern "C" fn(list: *const u8, row: i32) -> i32;
 
-/// `dk_ui_message`: A message on the stock Message window: two centred lines (each cut to fit the box) that the user dismisses with YES or NO; no answer, no callback. When another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass.
+/// `dk_ui_message`: Shows the message window of the firmware: two lines in the centre, which the user closes with YES or NO. It gives no answer. While another dialog is open, the message waits. One message can wait, and a newer one replaces it.
 pub type DkUiMessageFn = unsafe extern "C" fn(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
 
-/// `dk_ui_popup_open`: Show `text` (cut to 23 characters) on the stock Popup window: a short transient box over the screen that the firmware closes by itself after its timeout; every key is swallowed while it is open. NO closes it at once on the Digitakt II and Digitone II (the stock key handler, read from the firmware); on the Syntakt its key handler is a different match and NO closing it is open until the device test has shown it. Returns a handle, or NULL when out of memory or the pool is full (DK_UI_WINDOWS). The handle stays valid until the popup has closed, however it closed; `dk_ui_popup_close` on it then does nothing. Closed for the module when it unloads.
+/// `dk_ui_popup_open`: Shows the small popup window of the firmware with a text. The firmware closes it after a short time. It takes each other key while it is open. On the Digitakt II and Digitone II, NO closes it at once.
 pub type DkUiPopupOpenFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8) -> *mut u8;
 
-/// `dk_ui_popup_close`: Close a popup opened with `dk_ui_popup_open` before its timeout. The firmware removes it in its next sweep. A handle that is closed already, or one whose popup timed out, does nothing.
+/// `dk_ui_popup_close`: Closes a popup before its time ends. A popup that is closed already does nothing.
 pub type DkUiPopupCloseFn = unsafe extern "C" fn(popup: *mut u8);
 
-/// `dk_ui_progress_open`: Show the stock Progress window titled `title` (cut to 23 characters), a box with a bar at 0 of 1; it takes every key and never closes by itself, so the module must call `dk_ui_progress_close`. Returns a handle, or NULL when out of memory or the pool is full (DK_UI_WINDOWS). Closed for the module when it unloads.
+/// `dk_ui_progress_open`: Shows the progress window of the firmware: a title and an empty bar. It takes each key and does not close by itself, so your module must close it.
 pub type DkUiProgressOpenFn = unsafe extern "C" fn(ui: *mut u8, title: *const u8) -> *mut u8;
 
-/// `dk_ui_progress_set`: Set the bar of a progress window to `value` of `max` and redraw it: it fills value / max of its width. `value` is held to 0..`max` (a negative value is an empty bar, one above `max` a full bar); a `max` below 1 gives an empty bar whatever `value` is; a `max` above 1048575 is scaled down with `value` (the bar keeps its proportion to the pixel), so no `value` overflows the firmware's arithmetic. A handle that is closed already does nothing.
+/// `dk_ui_progress_set`: Sets the bar of a progress window to `value` of `max`. A closed window does nothing.
 pub type DkUiProgressSetFn = unsafe extern "C" fn(progress: *mut u8, value: i32, max: i32);
 
-/// `dk_ui_progress_close`: Close a progress window opened with `dk_ui_progress_open`. The firmware removes it in its next sweep. A handle that is closed already does nothing.
+/// `dk_ui_progress_close`: Closes a progress window. A closed window does nothing.
 pub type DkUiProgressCloseFn = unsafe extern "C" fn(progress: *mut u8);

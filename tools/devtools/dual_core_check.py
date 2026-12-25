@@ -22,7 +22,6 @@ import json
 import os
 import re
 import statistics
-import subprocess
 import sys
 import tempfile
 import time
@@ -30,8 +29,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from tools import python_env
 from tools.control.digi_client import ROOT, Emu
+from tools.device import dklog as L
 from tools.device import dkrun
 from tools.device import dkupload as D
 from tools.devtools import core_store
@@ -88,37 +87,40 @@ def chord(emu: Emu, device: str, names: list[str], hold: int = 3_000_000) -> Non
     emu.step(1_000_000)
 
 
-def run_module(emu: Emu, run_dir: str, module: str) -> dict[str, Any]:
-    """`dk run MODULE --emu`: upload, select, restart (the guest's soft reset: a cold boot on this device's core),
-    and read the boot's module results from the log."""
-    done = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "tools.device.dkrun",
-            module,
-            "--emu",
-            "--run-dir",
-            run_dir,
-            "--seconds",
-            "1",
-        ],
-        cwd=ROOT,
-        env=python_env(),
-        capture_output=True,
-        text=True,
-    )
-    out = done.stdout
-    facts = {
-        "module": module,
-        "exit": done.returncode,
-        "booted": "the device booted" in out,
-        "mod_load": re.search(r"MOD_LOAD\s+index=0 result=1", out) is not None,
-        "mod_dsp_ok": re.search(r"MOD_DSP\s+index=0 result=0", out) is not None,
-    }
+def run_module(emu: Emu, device: str, module: str) -> dict[str, Any]:
+    """Upload MODULE and the debug module (the log), select the two, restart (the guest's soft reset: a cold boot on this device's
+    core), and read the boot's module results from the log."""
+    emu.subscribe()
+    up = D.Uploader(D.EmuTransport(emu))
+    done = {"n": 0}
+
+    def sleep(seconds: float) -> None:
+        emu.step(int(seconds * dkrun.EMU_IPS))
+        done["n"] += int(seconds * dkrun.EMU_IPS)
+
+    def now() -> float:
+        return done["n"] / dkrun.EMU_IPS
+
+    facts: dict[str, Any] = {"module": module, "exit": 1, "booted": False}
+    out = ""
+    try:
+        paths = []
+        for mid in dict.fromkeys((dkrun.DEBUG_MODULE, module)):
+            dkm = dkrun.build_pack(mid, device)
+            paths.append(dkrun.module_path(mid))
+            dkrun.upload_if_changed(up, paths[-1], dkm.read_bytes())
+        up.select(paths)
+        up = dkrun.restart_and_wait(up, None, dkrun.emu_boot_waiter(emu), sleep, now)
+        facts["booted"] = True
+        res = dkrun.module_results(up, sleep, 60.0, now)
+        out = "\n".join(L.text_of(d) for d in res)
+        dkrun.check_results(res)
+        facts["exit"] = 0
+    except (dkrun.RunError, D.UploadError, TimeoutError) as e:
+        print(f"error: {e}\n{out[-1500:]}", file=sys.stderr)
+    facts["mod_load"] = re.search(r"MOD_LOAD\s+index=0 result=1", out) is not None
+    facts["mod_dsp_ok"] = re.search(r"MOD_DSP\s+index=0 result=0", out) is not None
     print(json.dumps(facts), flush=True)
-    if done.returncode:
-        print(out[-1500:] + done.stderr[-1500:], file=sys.stderr)
     return facts
 
 
@@ -555,7 +557,7 @@ def main() -> int:
                     )
                 )
             if args.module:
-                loaded = run_module(emu, keep, args.module)
+                loaded = run_module(emu, device, args.module)
                 results.append(
                     {
                         "ok": loaded["exit"] == 0
