@@ -68,6 +68,7 @@ fn a_voice_object_gives_its_code_entries_and_descriptor() {
             pool_offset: 0,
             pool_entries: 0,
             defaults: [NO_DEFAULT; DEFAULTS],
+            playhead_offset: NO_PLAYHEAD,
         }
     );
     let mut gated = MACHINE;
@@ -162,6 +163,7 @@ fn a_packed_voice_reads_back_and_a_damaged_one_is_refused() {
         defaults: [
             0, 0x7f00, 0x4000, NO_DEFAULT, NO_DEFAULT, NO_DEFAULT, NO_DEFAULT, NO_DEFAULT,
         ],
+        playhead_offset: 8,
     };
     let mut section = header.encode();
     assert_eq!(section.len(), HEADER_BYTES);
@@ -185,6 +187,36 @@ fn a_packed_voice_reads_back_and_a_damaged_one_is_refused() {
     assert!(damaged(&|b| b[51] = 16)); // a pool table inside the cleared bytes
     assert!(damaged(&|b| b[55] = 5)); // one entry more than the state holds
     assert!(damaged(&|b| b[59] = 1)); // a default that is not a whole value (0x...0001)
+    assert!(damaged(&|b| b[91] = 6)); // a playhead word that is not whole
+    assert!(damaged(&|b| b[91] = 32)); // a playhead word outside the cleared bytes
+}
+
+/// A voice packed before the playhead (ABI 3) still reads: its header is the first 22 words, and the code follows them.
+#[test]
+fn a_voice_of_abi_3_reads_as_a_voice_without_a_playhead() {
+    let header = Header {
+        device: 3,
+        machine_key: 0x1234_5600,
+        note_on: 0,
+        render: 2,
+        contract: sdk::DK_MACHINE_V1,
+        n_params: 2,
+        voices: 1,
+        state_bytes: 32,
+        state_clear_bytes: 32,
+        code_bytes: 4,
+        pool_offset: 0,
+        pool_entries: 0,
+        defaults: [NO_DEFAULT; DEFAULTS],
+        playhead_offset: NO_PLAYHEAD,
+    };
+    let mut old = header.encode();
+    old[4..8].copy_from_slice(&ABI_3.to_be_bytes());
+    old.truncate(HEADER_BYTES_ABI_3);
+    old.extend_from_slice(&[0x4e, 0x75, 0x4e, 0x75]);
+    let (read, code) = Header::parse(&old).unwrap();
+    assert_eq!(read, header);
+    assert_eq!(code, [0x4e, 0x75, 0x4e, 0x75]);
 }
 
 /// `<prefix>_defaults`: a `dk_voice_defaults` next to the descriptor, packed as the value << 8 the peer reads (-1: none, absent: all none).
@@ -220,6 +252,28 @@ fn voice_defaults_are_packed_as_knob_words_and_refused_when_they_do_not_fit() {
         [0, 0, 0, 0, 5, -1, -1, -1],    // a default past n_params
     ] {
         refused(&with_defaults(bad), "v_defaults");
+    }
+}
+
+/// `<prefix>_playhead`: the one word of a `dk_voice_playhead` next to the descriptor, packed into the header and checked against the bytes that note_on clears.
+#[test]
+fn a_voice_playhead_is_packed_and_refused_when_it_does_not_fit() {
+    let with_playhead = |offset: u32| {
+        let mut o = object(MACHINE);
+        o.sections[1].hex.push_str(&format!("{offset:08x}"));
+        o.sections[1].size += 4;
+        o.symbols.push(symbol("v_playhead", ".rodata", 32));
+        o
+    };
+    // MACHINE: 64 bytes of state, 16 of them cleared
+    for offset in [0, 12] {
+        let (_, header) = parts("test/voice", &with_playhead(offset), "v").unwrap();
+        assert_eq!(header.playhead_offset, offset);
+    }
+    let (_, header) = parts("test/voice", &object(MACHINE), "v").unwrap();
+    assert_eq!(header.playhead_offset, NO_PLAYHEAD);
+    for offset in [16, 40, 6] {
+        refused(&with_playhead(offset), "v_playhead");
     }
 }
 
@@ -285,7 +339,12 @@ fn the_peer_header_describes_the_format_that_is_packed() {
     };
     assert_eq!(value("PEER_VOICE_MAGIC"), MAGIC);
     assert_eq!(value("PEER_VOICE_ABI"), ABI);
+    assert_eq!(value("PEER_VOICE_ABI_3"), ABI_3);
     assert_eq!(value("PEER_VOICE_HEADER_BYTES") as usize, HEADER_BYTES);
+    assert_eq!(
+        value("PEER_VOICE_HEADER_BYTES_ABI_3") as usize,
+        HEADER_BYTES_ABI_3
+    );
     // word order: the fields of `Header::words`
     let words = [
         "W_MAGIC",
@@ -302,19 +361,20 @@ fn the_peer_header_describes_the_format_that_is_packed() {
         "W_CODE_BYTES",
         "W_POOL_OFFSET",
         "W_POOL_ENTRIES",
-        "W_DEFAULT",
     ];
     for (i, word) in words.iter().enumerate() {
         assert_eq!(value(&format!("PEER_VOICE_{word}")), i as u32, "{word}");
     }
     assert_eq!(value("PEER_VOICE_DEFAULTS") as usize, DEFAULTS);
     assert!(header.contains(&format!("#define PEER_VOICE_NO_DEFAULT {NO_DEFAULT:#x}u")));
-    // the default words fill the rest of the header
-    assert_eq!(
-        value("PEER_VOICE_WORDS") as usize,
-        words.len() - 1 + DEFAULTS
-    );
-    assert_eq!(HEADER_BYTES, 4 * (words.len() - 1 + DEFAULTS));
+    assert!(header.contains(&format!("#define PEER_VOICE_NO_PLAYHEAD {NO_PLAYHEAD:#x}u")));
+    // the default words follow, then the playhead word closes the header; ABI 3 stops before it
+    assert_eq!(value("PEER_VOICE_W_DEFAULT") as usize, words.len());
+    let playhead_at = words.len() + DEFAULTS;
+    assert_eq!(value("PEER_VOICE_W_PLAYHEAD_OFFSET") as usize, playhead_at);
+    assert_eq!(value("PEER_VOICE_WORDS") as usize, playhead_at + 1);
+    assert_eq!(HEADER_BYTES, 4 * (playhead_at + 1));
+    assert_eq!(HEADER_BYTES_ABI_3, 4 * playhead_at);
 
     // the code a slot holds is the device's `voice_code_bytes`
     let device = std::fs::read_dir(root.join("devices"))

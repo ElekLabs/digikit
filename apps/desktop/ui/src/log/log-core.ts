@@ -1,5 +1,6 @@
 // The desktop's own logic of the workbench Log drawer (no DOM, no Tauri; the entries, filters and copy text are workbench-core's, log/): the
 // Source menu, the rule that opens the drawer by itself, the Save file, and the one-line texts of the events the app logs. Host tests: apps/desktop/ui/tests/log/log.test.ts.
+import { eventFileLines, isoLocal } from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
 import { firmwarePatchSetLabel, hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import {
@@ -74,14 +75,6 @@ export const autoOpens = (e: Pick<LogInput, 'source' | 'level' | 'text' | 'rt'>)
 
 // ----- the file that Save writes -----
 
-/** The local time as `2026-10-30T14:03:22.123` (what `dklog follow` writes as `host_time`); without the milliseconds when `withMs` is false. */
-function isoLocal(at: number, withMs: boolean): string {
-  const d = new Date(at);
-  const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-  const time = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
-  return `${day}T${time}${withMs ? `.${String(d.getMilliseconds()).padStart(3, '0')}` : ''}`;
-}
-
 /** The suggested file name: `device-log-2026-10-30-1403.log`. */
 export function saveName(now: number): string {
   const d = new Date(now);
@@ -97,7 +90,7 @@ export function saveText(entries: LogEntry[], now: number): string {
   const lines = [`# workbench log, saved ${isoLocal(now, false)}`];
   for (const e of entries) {
     if (e.rt?.event) {
-      lines.push(`# ${e.rt.line ?? e.text}`, JSON.stringify({ ...e.rt.event, host_time: isoLocal(e.at, true) }));
+      lines.push(...eventFileLines(e.rt.line ?? e.text, e.rt.event, e.at));
       continue;
     }
     lines.push(`# ${formatTime(e.at)}  ${e.source}${levelMark(e.level)}  ${e.text}`);

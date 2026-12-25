@@ -21,6 +21,25 @@ use dkrt_sdk::records::{
 use dkrt_sdk::*;
 use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
 
+/// The word of a table row (+0x24) the stock LFO destination list tests (finding 237): a knob is offered when its bits cover the mask of the LFO. The default glyph's template
+/// (DT2) and the on/off template (DN2) hold 0, so a machine knob copying them is never offered. Every knob of a machine is a destination: the row takes the word of the device's
+/// fader template (what stock gives a continuous knob: 0x1e00 on the DT2 and DN2, 0xe00 on the Syntakt, which has two LFOs). Only machine rows pass here; effect and send rows keep
+/// the word of their own template.
+unsafe fn lfo_destination<C: CoreApi>(
+    core: &C,
+    inf: *const u32,
+    row: &mut dkrt_svc_rows::ParamRow,
+) {
+    const DEST_WORD: usize = 9;
+    const FADER: usize = 1;
+    let size = iw(inf, w::PF_SIZE);
+    if (size / 4) as usize <= DEST_WORD {
+        return;
+    }
+    let fader = iw(inf, w::P_TABLE) + iw(inf, w::P_TPL + FADER) * size;
+    row.set(DEST_WORD, core.rd(fader + 4 * DEST_WORD as u32));
+}
+
 /// The parameter codes of the records `fill_rows` has written and the native pages seen so far: the state between `attach` and the per-record `apply` of one section (the
 /// registry applies one module at a time, in the UI task). It belongs to the owner.
 pub struct Applied {
@@ -144,8 +163,9 @@ impl Applied {
                 return E_FORMAT;
             }
             // the table row, with the registry row of core/rows as its second column (published last)
-            let row =
+            let mut row =
                 dkrt_svc_rows::lower_param_row(core, inf, tpl, slot, min, max, def, name, short);
+            lfo_destination(core, inf, &mut row);
             // the key of a module's parameter is the module and its place in the file
             if let Err(e) =
                 s.params
@@ -167,6 +187,17 @@ impl Applied {
             codes[np] = code;
             rows[np] = k;
             np += 1;
+        }
+        // the bounds between the module's rows (`dk_machine_param_set_bound`): the lower row of each pair carries it
+        if let Some(a) = args {
+            let mut i = 0;
+            while i < np {
+                let (upper, gap) = a.bound[i];
+                if upper != 0 {
+                    steps.set_bound(rows[i], rows[upper as usize - 1], gap);
+                }
+                i += 1;
+            }
         }
         // click actions: the callback's address is the module's load address plus its image offset
         let mut ai = 0usize;

@@ -48,6 +48,7 @@ pub mod package;
 pub mod package_platform;
 pub mod plan;
 pub mod platform;
+pub mod playhead;
 pub mod profiles;
 pub mod provider;
 pub mod record_mask;
@@ -57,6 +58,9 @@ pub mod resident;
 pub mod runtime_state;
 pub mod service;
 mod service_table;
+pub mod settings_owner;
+pub mod settings_refusal;
+pub mod settings_scope;
 #[cfg(test)]
 mod settle_tests;
 pub mod table_info;

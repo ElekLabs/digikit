@@ -5,10 +5,14 @@
 //! `RealCore` is a zero-sized type that delegates to the core functions, so a call through it costs what the direct call cost. A function that a host test must
 //! drive takes a generic `C: CoreApi` (no `dyn`: the runtime has no allocator and no vtables); everything else calls the `REAL_CORE` constant.
 use crate::package::registry;
-use crate::package::resident::{dlog, settings, worker};
+use crate::package::resident::{dlog, worker};
+use crate::package::settings::settings;
 use dkrt_abi::core_api::ItemsTooSmall;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::settings_owner::Owner as SettingsOwner;
+use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_tables::TableCall;
 
@@ -185,10 +189,14 @@ impl CoreApi for RealCore {
         PLATFORM.irq_restore(sr)
     }
     unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
-        settings::get(key, out)
+        Refusal::status_of(settings().get(SettingsOwner::service(b""), key, out))
     }
     unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        settings::put(key, value)
+        Refusal::status_of(
+            settings()
+                .put(Scope::Device, SettingsOwner::service(b""), key, value)
+                .map(|()| 0),
+        )
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         crate::package::settings_overlay::set(overlay)

@@ -28,12 +28,6 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
         file(SHARED, "logk", "", logk(sdk)),
         file(
             SHARED,
-            "service_versions",
-            "The version of each service file (`[module] version` of `services/<name>/dks/module.toml`), packed major << 16 | minor << 8 | patch: the one source of the least version a resident app asks of a provider.",
-            service_versions(sdk),
-        ),
-        file(
-            SHARED,
             "limits",
             "Format and table limits (`[limits.max]` and `DK_PAGE_KNOBS`): array sizes of the runtime.",
             limits(sdk),
@@ -61,6 +55,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             "input",
             "The input events a module gets (`[input]`): kinds, flag bits, the level encoder's control and the numbers of the view pool; the names of <dk/input/gen/input_consts.h> without `DK_`.",
             input(sdk),
+        ),
+        file(
+            "ui",
+            "knob_box",
+            "The stock knob box in a parameter cell (`[knob_box]`): the names of <dk/ui/gen/knob_box.h> without `DK_`.",
+            knob_box(sdk),
         ),
         file(
             "sample",
@@ -95,6 +95,7 @@ fn barrel() -> String {
     for (vis, name, surface, file) in [
         ("pub ", "api", SHARED, "api"),
         ("pub ", "keys", SHARED, "keys"),
+        ("pub ", "knob_box", "ui", "knob_box"),
         ("pub ", "limits", SHARED, "limits"),
         ("pub ", "load", SHARED, "load"),
         ("pub ", "input", "input", "input"),
@@ -115,20 +116,6 @@ fn barrel() -> String {
         );
     }
     s.push_str("\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n");
-    s
-}
-
-/// One constant for each service with a manifest: its version, named by the service in upper case.
-fn service_versions(sdk: &Sdk) -> String {
-    let mut s = String::new();
-    for d in sdk.service.iter().filter(|d| !d.test && d.version != 0) {
-        let _ = writeln!(
-            s,
-            "pub const {}: u32 = {:#08x};",
-            d.name.to_uppercase().replace('-', "_"),
-            d.version
-        );
-    }
     s
 }
 
@@ -239,6 +226,22 @@ fn input(sdk: &Sdk) -> String {
             let _ = writeln!(s, "/// {d}");
         }
         let _ = writeln!(s, "pub const {name}: u32 = {};", c.value);
+    }
+    s
+}
+
+/// The stock knob box (`[knob_box]`), as `i32` pixel counts.
+fn knob_box(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for c in &sdk.knob_box.consts {
+        let name = c
+            .name
+            .strip_prefix("DK_")
+            .expect("a [knob_box] name starts with DK_");
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "/// {d}");
+        }
+        let _ = writeln!(s, "pub const {name}: i32 = {};", c.value);
     }
     s
 }

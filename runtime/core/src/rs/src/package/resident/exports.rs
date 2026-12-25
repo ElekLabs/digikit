@@ -102,11 +102,6 @@ pub(crate) unsafe fn poll_remove(f: usize) {
 }
 
 #[inline(always)]
-pub(crate) unsafe fn settings_put(key: *const u8, value: *const u8, len: u32) -> i32 {
-    (table().exports.settings_put)(key, value, len)
-}
-
-#[inline(always)]
 pub(crate) unsafe fn settings_flush() -> i32 {
     (table().exports.settings_flush)()
 }

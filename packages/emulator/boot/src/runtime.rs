@@ -603,7 +603,7 @@ impl Emulator {
         Ok(())
     }
 
-    /// The row counts of the code channel's windows 1 and 2 of the image (`patchkit_apply::apply::Plan::dsp_window_rows`).
+    /// The row counts of the code channel's windows 1 and 2 of the image (patchkit-apply `apply::Plan::dsp_window_rows`).
     pub fn set_dsp_window_rows(&mut self, rows: [u32; 2]) {
         self.dsp_window_rows = Some(rows);
     }
@@ -614,7 +614,7 @@ impl Emulator {
         self.dsp_wire_extra = bytes;
     }
 
-    /// Where the code channel's windows sit in the DSP's memory (`patchkit_apply::apply::Plan::dsp_window_bases`).
+    /// Where the code channel's windows sit in the DSP's memory (patchkit-apply `apply::Plan::dsp_window_bases`).
     pub fn set_dsp_window_bases(&mut self, bases: periph::dsp_shadow::WindowBases) {
         self.dsp_window_bases = Some(bases);
     }
@@ -735,6 +735,16 @@ impl Emulator {
     /// panel) applies; neither the whole-file digest nor the MAIN digest is
     /// checked, so any MAIN bytes boot if every signature lookup still
     /// resolves (each one fails loudly otherwise).
+    /// Tell the guest which reset began this boot (`RCM.RSR`): a software reset when `after_soft_reset` (the host booted again after the guest wrote RCM.RCR), else a power-on reset.
+    pub fn set_reset_status(&mut self, after_soft_reset: bool) {
+        use machine::board::{RSR_POWER_ON, RSR_SOFT};
+        self.bus.board.set_reset_status(if after_soft_reset {
+            RSR_SOFT
+        } else {
+            RSR_POWER_ON
+        });
+    }
+
     /// Ready when the main panel is up, without the filesystem check the firmware runs on a fresh card (a card that an earlier
     /// boot already used can skip it, as after a soft reset).
     pub fn relax_fs_check(&mut self) {
@@ -782,9 +792,26 @@ impl Emulator {
                 // A .syx of a known MAIN with another DSP stream has no known file digest.
                 .or_else(|e| registry.boot_by_main(&main).ok_or(e))
                 // A digikit-patched image names its stock base in its patch record.
-                .or_else(|e| match patchkit_apply::verify::patch_record(syx) {
-                    Ok(Some(record)) => registry.boot_for_base(&record.base_sha256),
-                    _ => Err(e),
+                // The record sits in MAIN or in the DSP stream; the device that names the DSP section is
+                // what this lookup resolves, so a patched image tries each other section (only reached
+                // after the stock lookups failed).
+                .or_else(|e| {
+                    let in_main = dkpatchrecord::find_in_main(&main, u64::from(MAIN_LOAD))
+                        .ok()
+                        .flatten();
+                    let record = in_main.or_else(|| {
+                        firmware
+                            .sections
+                            .iter()
+                            .filter(|section| section.id != 3)
+                            .find_map(|section| {
+                                dkpatchrecord::find_in_stream(&section.bytes).ok().flatten()
+                            })
+                    });
+                    match record {
+                        Some(record) => registry.boot_for_base(&record.base_sha256),
+                        None => Err(e),
+                    }
                 })
                 // Another modified build keeps its release's build stamp, section 5 (meta).
                 .or_else(|e| {
@@ -972,7 +999,14 @@ impl Emulator {
         let ram_clear = RamClear::resolve(&main);
         // An image with a DNFW area declares its RAM code; one with a digikit patch
         // record also runs digikit's code from RAM, so it keeps the whole window.
-        let exec_ranges = match patchkit_apply::verify::patch_record(syx) {
+        let dsp_stream = device
+            .container
+            .as_ref()
+            .and_then(|container| container.dsp)
+            .and_then(|id| firmware.sections.iter().find(|section| section.id == id))
+            .map(|section| section.bytes.as_slice());
+        let exec_ranges = match dkpatchrecord::find(Some((&main, u64::from(MAIN_LOAD))), dsp_stream)
+        {
             Ok(Some(_)) => None,
             _ => dnfw_code_ranges(&main),
         };
@@ -6133,11 +6167,9 @@ mod tests {
             eprintln!("skipped: Digitakt_II_OS1.17.syx not in firmware/");
             return;
         };
-        let port = patchkit_firmware::port::concern_text(
-            std::path::Path::new("../../../ports/dt2-1.17"),
-            "storage",
-        )
-        .unwrap();
+        let port =
+            dkports::concern_text(std::path::Path::new("../../../ports/dt2-1.17"), "storage")
+                .unwrap();
         let anchor = |name: &str| -> u32 {
             let at = port
                 .find(&format!("name = \"cf.storage.value.{name}\""))
@@ -6172,14 +6204,14 @@ mod tests {
             any_image = true;
             // an image with a port (found by its stock sha256) has a usb.toml: a missing file fails, never skips
             let ports = std::path::Path::new("../../../ports");
-            let Some(port) = patchkit_firmware::port::Registry::from_dir(ports)
+            let Some(port) = dkports::Registry::from_dir(ports)
                 .unwrap()
                 .find(&firmware.sha256)
                 .map(|p| p.id())
             else {
                 continue; // no port of this image
             };
-            let toml = patchkit_firmware::port::concern_text(&ports.join(&port), "usb").unwrap();
+            let toml = dkports::concern_text(&ports.join(&port), "usb").unwrap();
             let at = toml
                 .find("name = \"cf.usb.value.qh_ep1_in\"")
                 .unwrap_or_else(|| panic!("{port}: usb.toml has no cf.usb.value.qh_ep1_in"));

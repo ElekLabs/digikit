@@ -8,7 +8,7 @@ import {
   prepareRemote,
   withRemoteRelease,
 } from '@digi/regression/runtime/remote.ts';
-import { openDigikitMenu, openRuntimeAbout } from '@digi/regression/runtime/flows/menu.ts';
+import { openDigikitRow, openRuntimeAbout } from '@digi/regression/runtime/flows/menu.ts';
 
 /** KEY navigation opens semantic ABOUT content; TURN reports accepted signed deltas. */
 async function expectRemoteKeys(runtime: TestRuntime): Promise<void> {
@@ -22,7 +22,7 @@ async function expectRemoteKeys(runtime: TestRuntime): Promise<void> {
     const rt = { ...runtime, ui };
     await shot('start');
     const o = { holdMs: 300 };
-    await openDigikitMenu(rt, { ...o, checkpoint: async (name) => void (await shot(name)) });
+    await openDigikitRow(rt, 'ABOUT', { ...o, checkpoint: async (name) => void (await shot(name)) });
     await openRuntimeAbout(rt, plan, liveArtifacts(session, 'remote-input'), o);
     for (let i = 0; i < 4; i++) await ui.tap('NO', { holdMs: 300, until: { ms: 2000, why: 'remote keys do not pass the input queue' } });
     await shot('after-back');

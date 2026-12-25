@@ -1,4 +1,4 @@
-//! The owner of a value that only the UI task touches.
+//! `UiTask<T>`: the owner of a value that only the UI task touches (a `static` that is not `static mut`).
 
 /// A value of the image that is read and written in the UI task only (the key walk, the seams core/ui calls from its tick, `key_subscribe` and `key_unsubscribe` of a service's start and stop,
 /// the directory of the system package). The UI task is the firmware's main-OS task: the boot hook runs in it too.

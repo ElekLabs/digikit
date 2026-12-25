@@ -519,7 +519,7 @@ pub struct Provided {
     /// ([`hook_device_mask`]).
     pub hooks: Vec<(String, String, Vec<String>)>,
     /// The names of `hooks` that are `optional` (`[[hook]] optional = true`): the `HOOKS` item has `dkheader::HOOK_OPTIONAL` in its entry word, and the loader drops the hook
-    /// where the port lists its site as absent. Every other hook with no site on the port of a device it is for is refused when packing (`port::hooks_missing_on_ports`).
+    /// where the port lists its site as absent. Every other hook with no site on the port of a device it is for is refused when packing (`ServiceTakes::missing_on_ports`).
     pub optional_hooks: Vec<String>,
     /// The patches the service takes (`[[patch]]`): (patch name of the port, devices it is for; empty: every device). Each is a `HOOKS` item with the entry
     /// `HOOK_ENTRY_PATCH` and the device mask in its top byte; the bytes come from the service's `init` (`dk_service_declare_patch`), not from the file.
@@ -593,13 +593,6 @@ fn file_sha(file: &[u8]) -> [u8; 32] {
     h.update([0u8; 32]);
     h.update(&file[H_SHA + 32..]);
     h.finalize().into()
-}
-
-fn valid_name(n: &str) -> bool {
-    !n.is_empty()
-        && n.len() < NAME_LEN
-        && n.bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'/'))
 }
 
 /// Pack a ColdFire object. The entry points are the fields of its `dk_module` constant. Every undefined symbol is an import resolved by the
@@ -824,7 +817,7 @@ fn pack_inner(
             obj.arch
         ));
     }
-    if !valid_name(&o.name) {
+    if !dkheader::valid_module_name(o.name.as_bytes()) {
         return Err(err!(
             "module name {:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /",
             o.name
@@ -1376,7 +1369,7 @@ impl Dkm {
         let nl = name_raw.iter().position(|b| *b == 0).unwrap_or(NAME_LEN);
         let name =
             String::from_utf8(name_raw[..nl].to_vec()).map_err(|_| err!("name is not UTF-8"))?;
-        if !valid_name(&name) {
+        if !dkheader::valid_module_name(name.as_bytes()) {
             return Err(err!("bad module name {name:?}"));
         }
         let image_size = get(f, H_IMAGE_SIZE) as usize;

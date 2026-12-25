@@ -38,7 +38,13 @@ pub use patchkit_firmware::{Error, Result};
 pub use patchkit_gen::budget_cli;
 pub use patchkit_gen::chaingen;
 pub use patchkit_gen::devgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub use patchkit_gen::exportgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub use patchkit_gen::hookgen;
 pub use patchkit_gen::modgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub use patchkit_gen::versiongen;
 pub use patchkit_module::dkm;
 pub use patchkit_module::dkm_identity;
 pub use patchkit_module::dkmdsp;
@@ -54,6 +60,7 @@ pub use patchkit_module::module_summary;
 pub use patchkit_module::pack;
 pub use patchkit_module::peer_voice;
 pub use patchkit_module::prim;
+pub use patchkit_module::service_takes;
 pub use patchkit_object::addrmap;
 pub use patchkit_object::dko;
 pub use patchkit_object::keys;

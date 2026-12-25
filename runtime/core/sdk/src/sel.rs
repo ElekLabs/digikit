@@ -16,6 +16,11 @@ pub const FLAG_SAFE_ONCE: u32 = 1;
 pub const FLAG_TAIL: u32 = 4;
 /// `Record::flags` bit 3: which of the two tail files holds the tail (0 or 1). Meaningful with `FLAG_TAIL`.
 pub const FLAG_TAIL_SLOT: u32 = 8;
+/// `Record::flags` bits 4 and 5: the restart under way (0 none, else the reason: 1 `dkrt_restart` from a module or the menu, 2 the host's RESTART command, 3 the mailbox). Set by the
+/// restart's one record write, cleared by the next boot's counter write. An older runtime ignores the bits and keeps them when it writes the record back (the boot counter), so a
+/// restart under it stays marked until a newer runtime boots; its own `selection_set` and tail writes drop them.
+pub const FLAG_RESTART_SHIFT: u32 = 4;
+pub const FLAG_RESTART_MASK: u32 = 3 << FLAG_RESTART_SHIFT;
 /// `Record::flags` bits 8 to 31: the low 24 bits of the tail file's CRC32, which bind the head to the one tail it was written with. Meaningful with `FLAG_TAIL`.
 pub const TAIL_TAG_SHIFT: u32 = 8;
 
@@ -57,7 +62,7 @@ pub const fn map_at(i: usize) -> usize {
 }
 
 /// The record a new selection writes over `cur`: the sequence number goes up, the boot counter, the stable period and the sticky type map are
-/// kept (the map survives a new selection), the flags keep only `FLAG_SAFE_ONCE`.
+/// kept (the map survives a new selection), the flags keep `FLAG_SAFE_ONCE` as asked and the restart mark as `cur` holds it (only the settle and the withdraw change the mark).
 pub fn next_record(
     cur: &Record,
     flags: u32,
@@ -69,7 +74,7 @@ pub fn next_record(
     r.boot_counter = cur.boot_counter;
     r.stable_blocks = cur.stable_blocks;
     r.map = cur.map;
-    r.flags = flags & FLAG_SAFE_ONCE;
+    r.flags = (flags & FLAG_SAFE_ONCE) | (cur.flags & FLAG_RESTART_MASK);
     r.count = count;
     let mut k = 0;
     while k < count as usize && k < SEL_V1_PATHS {
@@ -109,9 +114,21 @@ impl Record {
         })
     }
 
+    /// The reason of the restart under way (`FLAG_RESTART_MASK`), 0 when none.
+    pub fn restart_reason(&self) -> u32 {
+        (self.flags & FLAG_RESTART_MASK) >> FLAG_RESTART_SHIFT
+    }
+
+    /// The record with the restart under way set to `reason` (0 to 3; 0 clears it); the other flags stay.
+    pub fn with_restart(mut self, reason: u32) -> Record {
+        self.flags = (self.flags & !FLAG_RESTART_MASK)
+            | ((reason << FLAG_RESTART_SHIFT) & FLAG_RESTART_MASK);
+        self
+    }
+
     /// The record with its tail reference set to `tail`, or cleared for `None`; the other flags stay.
     pub fn with_tail(mut self, tail: Option<TailRef>) -> Record {
-        self.flags &= FLAG_SAFE_ONCE;
+        self.flags &= FLAG_SAFE_ONCE | FLAG_RESTART_MASK;
         if let Some(t) = tail {
             self.flags |= FLAG_TAIL
                 | if t.slot != 0 { FLAG_TAIL_SLOT } else { 0 }

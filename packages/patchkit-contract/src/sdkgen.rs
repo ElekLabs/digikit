@@ -61,6 +61,8 @@ pub const C_FX_VIEW_OUT: &str = "sdk/include/dk/fx/gen/fx.h";
 pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
 /// The constants of `[input] consts`: the public header.
 pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
+/// The constants of `[knob_box] consts`: the public header.
+pub const C_KNOB_BOX_OUT: &str = "sdk/include/dk/ui/gen/knob_box.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
@@ -136,6 +138,7 @@ struct Sdk {
     handle: Handle,
     import: Vec<Import>,
     page: PageToml,
+    knob_box: KnobBoxToml,
     dsp: DspToml,
     core_table: Vec<CoreTableVerb>,
 }
@@ -222,6 +225,13 @@ struct PageToml {
     /// `DK_PAGE_KNOBS`: the encoders on a page.
     knobs: usize,
     /// Glyphs, display kinds and routes that builders use: written to the public header.
+    consts: Vec<MachineConst>,
+}
+/// The stock knob box: `[knob_box]` of `sdk/decl`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KnobBoxToml {
+    /// Where the stock knob lights its pixels in a parameter cell (`DK_KNOB_BOX_*`, `DK_KNOB_PICTURE_W`).
     consts: Vec<MachineConst>,
 }
 /// A name a module may import: `[[import]]`, in the order of the runtime's table.
@@ -2748,89 +2758,91 @@ fn build_fn(name: &str) -> &str {
     n.strip_prefix("module_ctx_").unwrap_or(n)
 }
 
-/// `services/<service>/dks/src/gen_exports.rs`: for each `provided` import of the service, in `sdk/decl` order, the pure `extern "C"` wrapper
-/// (or a reference to the hand-written function of `wrapper`), a type check against `api`, and `exports()` for `service!`.
-fn gen_exports_rs(service: &str, imps: &[(&Import, Option<Sig>)]) -> String {
-    let mine: Vec<_> = imps
-        .iter()
-        .filter(|(im, _)| im.provided && im.service.as_deref() == Some(service))
-        .collect();
-    let pure = mine.iter().any(|(im, _)| im.wrapper.is_none());
-    let mut s = format!(
-        "// {HEADER}\n\n//! The exports of the `{service}` service file: the builder calls that are thin wrappers over `dkrt_svc_{service}::build` and the list `service!` declares\n//! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.\n\nuse dkrt_sdk::api;\n"
-    );
-    if pure {
-        let _ = writeln!(
-            s,
-            "use dkrt_svc_{service}::build;\nuse dkrt_svc_rt::ImportCore;"
-        );
-    }
-    for (im, sig) in &mine {
-        let Some(sig) = sig else { continue };
-        if im.wrapper.is_some() {
-            continue;
-        }
-        let args: Vec<String> = sig
-            .args
-            .iter()
-            .map(|(t, n)| format!("{}: {}", rust_name(n), rust_ty(t)))
-            .collect();
-        let call: Vec<String> = sig.args.iter().map(|(_, n)| rust_name(n)).collect();
-        let ret = if sig.ret.base == "void" && sig.ret.ptr == 0 {
-            String::new()
-        } else {
-            format!(" -> {}", rust_ty(&sig.ret))
-        };
-        let _ = write!(
-            s,
-            "\n#[cfg_attr(target_arch = \"m68k\", no_mangle)]\npub unsafe extern \"C\" fn {}({}){ret} {{\n    build::{}(&ImportCore, {})\n}}\n",
-            im.name,
-            args.join(", "),
-            build_fn(&im.name),
-            call.join(", ")
-        );
-    }
-    let path = |im: &Import| match &im.wrapper {
-        Some(w) => format!("crate::{w}::{}", im.name),
-        None => im.name.clone(),
-    };
-    s.push_str("\n// the entries have the types sdk/sdk.toml gives the imports\n");
-    for (im, _) in mine.iter().filter(|(im, _)| !im.internal) {
-        let _ = writeln!(s, "const _: api::{}Fn = {};", camel(&im.name), path(im));
-    }
-    let _ = writeln!(
-        s,
-        "\n/// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.\npub fn exports() -> [(u32, *const u8); {}] {{\n    [",
-        mine.len()
-    );
-    for (im, _) in &mine {
-        let _ = writeln!(
-            s,
-            "        (dkrt_svc_rt::name_hash({:?}), {} as *const u8),",
-            im.name,
-            path(im)
-        );
-    }
-    s.push_str("    ]\n}\n");
-    s
+/// One `provided` import of a service as the data its `gen_exports.rs` is written from (`patchkit-gen` renders it).
+#[derive(Clone, Debug)]
+pub struct ExportRow {
+    /// The import's name: the export's symbol.
+    pub name: String,
+    /// `Some(module)`: a hand-written function `crate::<module>::<name>`; `None`: a pure wrapper over `build::<build_fn>`.
+    pub wrapper: Option<String>,
+    /// A test-only import: in the export list, not type-checked against `api`.
+    pub internal: bool,
+    /// The parameters as Rust text: (name, type).
+    pub args: Vec<(String, String)>,
+    /// The result type as Rust text; `None` for `void`.
+    pub ret: Option<String>,
+    /// The crate function a pure wrapper calls.
+    pub build_fn: String,
+    /// The name of the `api::<Camel>Fn` type of the import.
+    pub fn_type: String,
 }
 
-/// The `gen_exports.rs` of every service with a `dks/` folder under `root` and `provided` imports, by path. A service file with provided imports and no `dks/` folder is no file yet: it has none.
-/// Its list is `provided_exports`, test-only imports included: the header EXPORTS and `exports()` of a file are equal.
-fn gen_exports(sdk: &Sdk, root: &std::path::Path) -> Result<Vec<(String, String)>> {
-    let imps = imports_checked(sdk, true)?;
+/// The exports of one service file with a `dks/` folder under `root`.
+#[derive(Clone, Debug)]
+pub struct ServiceExports {
+    pub service: String,
+    /// `services/<service>/dks`, relative to the repository root.
+    pub dks: String,
+    /// The rows, in the order of `sdk/decl`.
+    pub rows: Vec<ExportRow>,
+}
+
+/// The version of each service that has a manifest (`[module] version`), by service name in the order of `sdk/decl`; test-only services left out.
+pub fn service_versions(root: &std::path::Path) -> Result<Vec<(String, u32)>> {
+    let decl = decl::Decl::read(root)?;
+    let services = crate::service_catalogue::read(root)?;
+    let text = with_generated_service_rows(&decl.text()?, &services)?;
+    let sdk = with_services(parse(&text)?, &services)?;
+    Ok(sdk
+        .service
+        .iter()
+        .filter(|d| !d.test && d.version != 0)
+        .map(|d| (d.name.clone(), d.version))
+        .collect())
+}
+
+/// For every service with a `dks/` folder under `root` and `provided` imports, its exports. A service file with provided imports and no `dks/` folder is no file yet: it has none.
+/// The list is `provided_exports`, test-only imports included: the header EXPORTS and `exports()` of a file are equal.
+pub fn service_exports(root: &std::path::Path) -> Result<Vec<ServiceExports>> {
+    let decl = decl::Decl::read(root)?;
+    let services = crate::service_catalogue::read(root)?;
+    let text = with_generated_service_rows(&decl.text()?, &services)?;
+    let sdk = parse(&text)?;
+    let imps = imports_checked(&sdk, true)?;
     let mut out = vec![];
     for d in sdk.service.iter() {
-        let has = imps
-            .iter()
-            .any(|(im, _)| im.provided && im.service.as_deref() == Some(d.name.as_str()));
         let dks = format!("services/{}/dks", d.name);
-        if has && root.join(&dks).is_dir() {
-            out.push((
-                format!("{dks}/src/gen_exports.rs"),
-                gen_exports_rs(&d.name, &imps),
-            ));
+        let mine: Vec<_> = imps
+            .iter()
+            .filter(|(im, _)| im.provided && im.service.as_deref() == Some(d.name.as_str()))
+            .collect();
+        if mine.is_empty() || !root.join(&dks).is_dir() {
+            continue;
         }
+        let rows = mine
+            .iter()
+            .map(|(im, sig)| ExportRow {
+                name: im.name.clone(),
+                wrapper: im.wrapper.clone(),
+                internal: im.internal,
+                args: sig
+                    .iter()
+                    .flat_map(|s| s.args.iter())
+                    .map(|(t, n)| (rust_name(n), rust_ty(t)))
+                    .collect(),
+                ret: sig
+                    .as_ref()
+                    .filter(|s| !(s.ret.base == "void" && s.ret.ptr == 0))
+                    .map(|s| rust_ty(&s.ret)),
+                build_fn: build_fn(&im.name).to_string(),
+                fn_type: format!("{}Fn", camel(&im.name)),
+            })
+            .collect();
+        out.push(ServiceExports {
+            service: d.name.clone(),
+            dks,
+            rows,
+        });
     }
     Ok(out)
 }
@@ -3168,6 +3180,23 @@ fn page_consts_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/ui/gen/knob_box.h`: the constants of `[knob_box] consts`, as an enum (no macro; a value is a name, not an address).
+fn knob_box_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/* {HEADER} */\n/* sdk/include/dk/ui/gen/knob_box.h -- the stock knob box in a parameter cell (finding 203 section 7), the one source of its numbers. */\n#ifndef DK_GEN_KNOB_BOX_H\n#define DK_GEN_KNOB_BOX_H\n\nenum {{\n"
+    );
+    let last = sdk.knob_box.consts.len().saturating_sub(1);
+    for (i, c) in sdk.knob_box.consts.iter().enumerate() {
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "    /** {d} */");
+        }
+        let comma = if i == last { "" } else { "," };
+        let _ = writeln!(s, "    {} = {}{comma}", c.name, c.value);
+    }
+    s.push_str("};\n\n#endif /* DK_GEN_KNOB_BOX_H */\n");
+    s
+}
+
 /// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
 fn input_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
@@ -3262,6 +3291,7 @@ pub fn render(
         (SERVICES_RS_OUT.to_string(), rust_services(&sdk)),
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
+        (C_KNOB_BOX_OUT.to_string(), knob_box_h(&sdk)),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
         (C_INPUT_CONSTS_OUT.to_string(), input_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),
@@ -3538,7 +3568,6 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
         svc_abi_rs(root, &[(CORE_TABLES_OUT, &core_tables)])?,
     ));
     files.push((CORE_TABLES_OUT.to_string(), core_tables));
-    files.extend(gen_exports(&parse(&text)?, root)?);
     files.extend(catalogue_files(
         &with_services(parse(&text)?, &services)?,
         &services,

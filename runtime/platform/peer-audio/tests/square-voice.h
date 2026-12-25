@@ -2,6 +2,7 @@
 #define PEER_VOICE_FIXTURE_H
 
 #include <dk/machines/gen/machine.h>
+#include <dk/host/playhead.h>     /* dk_voice_playhead */
 #include <dk/host/sample_store.h> /* dk_voice_pool */
 #include <dk/sample/pool.h>
 #include <stddef.h>
@@ -14,6 +15,8 @@
  * half period, and ends the voice (DK_DONE) on the first block after the gate went low.
  * params[1] >= FAULT_RENDER makes render write a sample above the level bound, params[2] >=
  * FAULT_NOTE_ON makes note_on fail: the triggers of the guard tests.
+ *
+ * The playhead (<dk/host/playhead.h>): `frames` counts the frames rendered since note_on, and `playhead` holds the packed word of the voice's track and `frames` while the voice sounds, 0 in the block in which it ends.
  *
  * The sample pool (SampleStore, `voice_pool`): the state ends with VOICE_POOL_ENTRIES pool records that the host writes (they are not cleared by note_on). params[3] selects one by
  * number (1 .. VOICE_POOL_ENTRIES; 0: no sample). note_on notes the token and frames of the selected record when it is ready (`seen_token`, `seen_frames`, else 0), and a voice
@@ -39,6 +42,9 @@ typedef struct voice_state {
     uint32_t half_period;
     uint32_t seen_token;  /* of the selected pool record at note_on, 0 when none or not ready */
     uint32_t seen_frames; /* likewise */
+    uint32_t frames;      /* frames rendered since note_on */
+    uint32_t
+        playhead; /* the word for the host: both words are cleared by note_on, the pool after them is not */
     dk_sample_pool_entry pool[VOICE_POOL_ENTRIES];
 } voice_state;
 

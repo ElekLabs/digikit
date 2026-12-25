@@ -43,5 +43,4 @@ pub use route::{Route, RouteFn};
 pub use slot_set::SlotSet;
 pub use subscriber_slot::SubscriberSlot;
 pub use subscribers::{KeySubscribers, SubscribeError, Subscriber, SLOTS};
-pub use dkrt_abi::ui_task::UiTask;
 pub use view_cookie::ViewCookie;

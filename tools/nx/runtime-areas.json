@@ -21,7 +21,14 @@
     "runtime/core/{test-support,service-suite,table-fakes,scenarios,vectors,menu-list}/**",
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",
     "runtime/core/src/rs/src/fake_platform/**",
+    "runtime/core/src/rs/src/watch/{beat,deadline,liveness,reply}.rs",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256}.rs",
+    "runtime/core/abi/src/playhead.rs",
+    "runtime/core/abi/src/playhead/selection.rs",
+    "runtime/core/abi/src/playhead/refusals.rs",
+    "runtime/core/src/rs/src/package/playhead.rs",
+    "runtime/core/src/rs/src/package/viewport.rs",
+    "runtime/core/src/rs/src/package/viewport/tests.rs",
     "runtime/core/sdk/Cargo.toml",
     "runtime/core/sdk/src/{command,key_pair,key_range,module_owner,result_text,sel,sel_tail,sticky,time}.rs",
     "runtime/core/sdk/src/time/**",
@@ -106,7 +113,7 @@
         "runtime/core/svc-rt/**",
         "runtime/core/abi/src/provider.rs",
         "runtime/core/abi/src/provider/**",
-        "runtime/core/abi/src/{service,service_table,record_mask,binding,core_api,ui_task,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir}.rs",
+        "runtime/core/abi/src/{service,service_table,record_mask,binding,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir,ui_task}.rs",
         "runtime/core/abi/src/site_frame/**",
         "runtime/core/abi/src/host_dir/**",
         "runtime/core/abi/src/service_table/**",
@@ -183,10 +190,10 @@
     },
     "boot": {
       "globs": [
-        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,peer_events,dlog,module_call,fault,tick,report,selection,module_entries}.rs",
+        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,peer_events,dlog,module_call,fault,tick,report,selection,module_entries,restart,restart_note}.rs",
         "runtime/core/src/rs/src/{boot,module_entries}/**",
         "runtime/core/src/rs/src/selection/**",
-        "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health}/**",
+        "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health,restart,restart_note}/**",
         "runtime/core/src/rs/src/package/{boot_idx,boot_steps}.rs",
         "runtime/core/lifecycle/**",
         "runtime/core/tables/**",
@@ -211,7 +218,11 @@
         "runtime/core/src/rs/src/storage/**",
         "runtime/core/src/rs/src/{store_cmds,settings,sdk_files}.rs",
         "runtime/core/src/rs/src/resident/{card,store,store_writer,sdk_files,settings}.rs",
-        "runtime/core/src/rs/src/package/resident/{card,store,store_writer,sdk_files,settings}.rs",
+        "runtime/core/src/rs/src/package/resident/{card,store,store_writer,sdk_files}.rs",
+        "runtime/core/src/rs/src/package/settings.rs",
+        "runtime/core/src/rs/src/package/settings/**",
+        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_scope}.rs",
+        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_scope}/**",
         "runtime/core/src/cf/*/storage.s",
         "runtime/core/abi/src/{storage,store_path}.rs",
         "runtime/core/abi/src/store_path/**",
@@ -230,22 +241,33 @@
     },
     "usb": {
       "globs": [
-        "runtime/core/src/rs/src/{transport,worker,admin_cmds}.rs",
+        "runtime/core/src/rs/src/{transport,worker,worker/executor,admin_cmds}.rs",
         "runtime/core/src/rs/src/resident/{transport,worker}.rs",
         "runtime/core/src/rs/src/package/resident/{transport,worker}.rs",
         "runtime/core/include/dkrt_sdhc.h"
       ],
       "tests": [
         "core/runtime-transfer-tests:*",
+        "workbench-core-transfer-tests:*",
         "core/runtime-file-write-tests:*",
         "core/usb-bulk:*",
         "core/usb-bulk-audio:*",
         "core/sdhc-large:*"
       ]
     },
+    "dsp-watch": {
+      "globs": [
+        "runtime/core/src/rs/src/watch.rs",
+        "runtime/core/src/rs/src/watch/{watcher,blame,diag_link,hang_recorder,health_snapshot,reply_log}.rs"
+      ],
+      "tests": [
+        "core/runtime-diag-tests:fault-trace.device.test.ts",
+        "digikit/debug:tests/debug-periodic.device.test.ts"
+      ]
+    },
     "platform-seam": {
       "globs": [
-        "runtime/core/src/rs/src/{platform,dev,io,mailbox,arena,aux_task,level,speed,watch}.rs",
+        "runtime/core/src/rs/src/{platform,dev,io,mailbox,arena,aux_task,level,speed}.rs",
         "runtime/core/src/rs/src/{platform,level}/**",
         "runtime/core/src/rs/src/resident/{platform,io,arena,intro,dlog,fault,selection}.rs",
         "runtime/core/src/rs/src/package/resident/{platform,io,arena,intro,dlog,fault,selection}.rs",

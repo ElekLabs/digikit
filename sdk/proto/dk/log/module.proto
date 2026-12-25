@@ -116,7 +116,7 @@ message ModuleFxRows {
 // `dk_module_key_bindings`, which `dk_module_bindings` replaced: rebuild the module, 11 the shortcuts are full: the loaded modules and this one declare more actions (table 1) or key
 // bindings (table 2) than `limit`, which is 0 for every other reason, 12 an action is for a page with an empty id).
 message BindingsRefused {
-  option (dk.log_id) = 78;
+  option (dk.log_id) = 84;
   uint32 module = 1;
   uint32 table = 2;
   uint32 entry = 3;

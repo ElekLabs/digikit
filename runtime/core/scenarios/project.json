@@ -14,7 +14,7 @@
           "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-tables", "dkrt-lifecycle", "dkrt-table-fakes", "dkrt-test-support", "dkrt-svc-rt"]
         },
         "{workspaceRoot}/tests/fixtures/modules/local-ping/{Cargo.toml,src/**/*}",
-        { "dependentTasksOutputFiles": "dist/bytes/images/*/*.tables.json", "transitive": false },
+        { "dependentTasksOutputFiles": "dist/bytes/images/*/*.tables.json", "transitive": true },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
         { "runtime": "node tools/nx/toolchain-pins.mjs rust" },

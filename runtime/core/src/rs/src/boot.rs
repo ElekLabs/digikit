@@ -17,12 +17,14 @@ use crate::boot_env::{BootEnv, RealBootEnv};
 use crate::level::{decide, CoreOnlyReason, Inputs, Level, PackageStatus, SafeReason};
 use crate::module_entries::ModuleEntries;
 use crate::safe_mode::{key_held_with, DKRT_STABLE_BLOCKS, KEEP_COUNTER, LATE_FLOOR};
-use crate::selection::{current_with, update_with, BootSelection, Choice, REC, REC_COPY, REC_VALID};
-use crate::{card, fault, dlog};
+use crate::selection::{
+    current_with, update_with, BootSelection, Choice, REC, REC_COPY, REC_VALID,
+};
+use crate::{card, dlog, fault};
 use core::ptr::{addr_of, addr_of_mut};
-use dkrt_sdk::sel::{self, Record};
 use dkrt_abi::resident::BootSummary;
 use dkrt_abi::state::{leaf_of, BootRow, LoadsView};
+use dkrt_sdk::sel::{self, Record};
 use dkrt_sdk::*;
 
 pub(crate) const INFO_MAGIC: u32 = BootSummary::MAGIC;
@@ -197,11 +199,23 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     if let Err(refusal) = memory {
         refusal.report();
     }
-    dlog::ev(logk::BOOT_START, dlog::INFO, [RUNTIME_VERSION, crate::platform::device(), r.stable_blocks, r.seq, r.boot_counter]);
+    dlog::ev(
+        logk::BOOT_START,
+        dlog::INFO,
+        [
+            RUNTIME_VERSION,
+            crate::platform::device(),
+            r.stable_blocks,
+            r.seq,
+            r.boot_counter,
+        ],
+    );
     // the card's area: ours, blank or neither (read-only), before anything is written
     card::check_with(env.platform());
     // the settings record (the fx routes and send amounts): into RAM before the UI starts
     env.settings_load();
+    // the restart the record marks, settled; the mark goes out of `r`; the counter write below or the one `Settled::finish` makes puts that on the card, and only then is the outcome logged
+    let settled = env.settle_restart(&mut r);
     // the crash record and the RAM probe of the boot before
     env.keep_probe();
     if env.crash_at_boot() {
@@ -233,7 +247,11 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
         panic_seen: fault::seen().panic != 0,
         boot_counter: r.boot_counter,
         // no block, no package: the status stage 1 gives a package that has no room
-        package: if memory.is_ok() { env.load_package() } else { PackageStatus::MemoryRefused },
+        package: if memory.is_ok() {
+            env.load_package()
+        } else {
+            PackageStatus::MemoryRefused
+        },
     });
     dlog::ev(
         logk::BOOT_RECORD,
@@ -242,13 +260,28 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     );
     // a boot that the counter or crashes caused counts itself, and the one-shot flag is consumed, before any package code runs: a fault or a hang in the package's
     // entry then counts toward safe mode and core-only (`Level::counts_boot`); no core-only boot clears the counter, only a system.dksp write or RETRY
-    if level == Level::Safe(SafeReason::Flag) || (is_core_only(level) && r.flags & sel::FLAG_SAFE_ONCE != 0) {
+    let mut flag_written = false;
+    if level == Level::Safe(SafeReason::Flag)
+        || (is_core_only(level) && r.flags & sel::FLAG_SAFE_ONCE != 0)
+    {
         // honoured once, or overruled by core-only (which comes first): clear the flag, so that RETRY or a new package is not followed by a surprise safe boot
         // (the counter is left as it is: no core-only boot clears it)
         r.flags &= !sel::FLAG_SAFE_ONCE;
-        update_with(env.platform(), r, copy, valid);
+        flag_written = update_with(env.platform(), r, copy, valid) == OK;
     }
-    let mut counted = crate::safe_mode::count_boot_with(env.platform(), level, r, copy, valid, card::writable());
+    let mut counted =
+        crate::safe_mode::count_boot_with(env.platform(), level, r, copy, valid, card::writable());
+    if let Some(s) = settled {
+        // the writes above carry the cleared mark (`r`); a boot that made none writes it itself, and the outcome is logged after
+        let counted_write = card::writable() && level.counts_boot();
+        s.finish(
+            env.platform(),
+            r,
+            copy,
+            valid,
+            flag_written || counted_write,
+        );
+    }
     // the package gets the resident table and gives its hooks (declare-check-commit of its services); a core-only boot runs none of its code. The host directory is empty and
     // not ready until the core has filled its own entries (the block the package is placed in, before the package starts) and the package has filled its own at its entry; the
     // core marks it ready last, so a tool that reads it during the start sees no package, never a half-filled table.
@@ -290,13 +323,21 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
         } else {
             SAFE_NONE
         };
-        let core_only_code = if let Level::CoreOnly(why) = level { why.code() } else { CORE_NONE };
+        let core_only_code = if let Level::CoreOnly(why) = level {
+            why.code()
+        } else {
+            CORE_NONE
+        };
         // a boot that loads no module (safe or core-only) reports `safe` to the hosts; the core-only reason is the SAFE event's argument 3
         b.safe = 1;
         b.reason = reason;
         b.core_cause = core_only_code;
         LATE_FLOOR = 0;
-        dlog::ev(logk::SAFE, logk::F_ERROR, [reason, r.boot_counter, r.seq, core_only_code, 0]);
+        dlog::ev(
+            logk::SAFE,
+            logk::F_ERROR,
+            [reason, r.boot_counter, r.seq, core_only_code, 0],
+        );
         // a safe or core-only boot loads no module: show its screen in place of the stock intro (no storage access, built here on the main-OS task)
         if let Level::CoreOnly(why) = level {
             crate::intro::show_core_only(why);

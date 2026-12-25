@@ -5,8 +5,8 @@
 static void dotted_frame_contract(const dk_canvas *c)
 {
     dk_sub_canvas box =
-        dk_layout_place(c, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
-    dk_dotted_frame_draw(&box.canvas, 0, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H);
+        dk_layout_place(c, DK_KNOB_BOX_W, DK_KNOB_BOX_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    dk_dotted_frame_draw(&box.canvas, 0, 0, DK_KNOB_BOX_W, DK_KNOB_BOX_H);
 }
 
 static const dk_story dotted_frame_contract_stories[] = {

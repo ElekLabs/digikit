@@ -7,19 +7,21 @@ import { postRaw } from './guest-mailbox.ts';
 import { readSectors } from './card-record.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
-const CMD_SETTINGS = { PUT: 9, GET: 10, REMOVE: 11 };
+const CMD_SETTINGS = { PUT: 9, GET: 10, REMOVE: 11, FLUSH: 12 };
 const MB_ARG = 12;
 export const E_SET_KEY = -66;
 export const E_SET_NOKEY = -68;
 export const E_SET_OFF = -70;
 
-/** The mailbox test commands CMD_SETTINGS_PUT, _GET and _REMOVE (argument: u8 key_len, key, u8 value_len, value). */
+/** The mailbox test commands CMD_SETTINGS_PUT, _GET, _REMOVE and _FLUSH (argument: u8 key_len, key, u8 value_len, value). */
 export function settingsMailbox(session: Session, plan: RuntimePlan) {
   const arg = (key: string, value: Buffer = Buffer.alloc(0)) =>
     Buffer.concat([Buffer.from([key.length]), Buffer.from(key), Buffer.from([value.length]), value]);
   return {
     put: (key: string, value: Buffer) => postRaw(session, plan, CMD_SETTINGS.PUT, arg(key, value)),
     remove: (key: string) => postRaw(session, plan, CMD_SETTINGS.REMOVE, arg(key)),
+    /** Write the record to the card now (`CMD_SETTINGS_FLUSH`): 0, or the write's error. */
+    flush: () => postRaw(session, plan, CMD_SETTINGS.FLUSH, Buffer.alloc(0)),
     /** (the result, the value): the runtime answers the value's length and leaves the bytes at the start of the mailbox argument. */
     async get(key: string): Promise<[number, Buffer]> {
       const n = await postRaw(session, plan, CMD_SETTINGS.GET, arg(key));

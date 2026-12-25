@@ -4095,12 +4095,33 @@ fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
     }
 }
 
-/// The growth rule of `dk_focus` (the rule is in focus.h): the state is sized by `DK_FOCUS_WORDS`, so a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus_*` import that exists then (every
-/// verb reads the struct, and `dk_focus_init_sized` is refused by a runtime whose state is larger than the module's struct). A module built against an older, smaller struct is then refused at load by
-/// the newer runtime's floor, and the init check is only the net under that. The floor of the struct is the `since` of `dk_focus_init_sized`, the verb that carries the size: no verb is older, a
-/// verb added later (a new kind of component) is newer, and a module that drives a focus carries the newest of those it names.
+/// The imports of the chooser view share one floor: every verb reads the caller's `dk_chooser_view` by the layout of this runtime's header. The growth rule of that struct is in
+/// <dk/ui/controls/chooser_view.h>: it grows only with a MINOR of the runtime, and the size check of `dk_chooser_view_attach_sized` is the net under that rule. A raised `since` alone does not
+/// refuse an older module.
 #[test]
-fn a_focus_that_grows_raises_the_since_of_every_dk_focus_import() {
+fn every_dk_chooser_view_import_has_the_same_since() {
+    let (since, _, _) = sdk_versions();
+    let verbs: Vec<&String> = since
+        .keys()
+        .filter(|n| n.starts_with("dk_chooser_view_"))
+        .collect();
+    assert!(
+        verbs.len() >= 10,
+        "the chooser view has its verbs: {verbs:?}"
+    );
+    let floor = verbs.iter().map(|n| since[*n]).max().unwrap();
+    for n in verbs {
+        assert_eq!(
+            since[n], floor,
+            "{n}: every verb reads the same struct, so the floor is shared"
+        );
+    }
+}
+
+/// No `dk_focus_*` import is older than `dk_focus_init_sized`, the verb that carries the size of the struct, and a module that drives a focus carries the newest `since` of those it names, so that a
+/// runtime older than any of them refuses it. The growth rule of the struct is in focus.h: it grows only with a MINOR of the runtime, and the init check is the net under that rule.
+#[test]
+fn a_dk_focus_module_carries_the_newest_since_of_its_imports() {
     let (since, _, _) = sdk_versions();
     let focus: Vec<(&String, &u32)> = since
         .iter()

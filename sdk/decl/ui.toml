@@ -1,0 +1,11 @@
+# The stock knob box: where the stock plain knob lights its 17 x 17 pixels in a parameter cell (finding 203 section 7, finding 189). The one declaration of these numbers.
+# `patchkit gen` writes both: <dk/ui/gen/knob_box.h> (the layout of a cell, the empty frame, the padlock) and `dkrt_sdk::knob_box` (the bitmap service's glyph blit).
+# The cell's box starts at the left edge of the stock highlight, 3 columns left of the stock cell origin x' (the x the firmware's cell paint passes). The stock knob lights
+# x'+1 .. x'+17, so its left column is 4 in the box; its centre is x'+9, the centre of the label.
+[knob_box]
+consts = [
+    { name = "DK_KNOB_BOX_X", value = 4, doc = "The left column of the stock knob box, counted from the left edge of the cell's box (the stock highlight)." },
+    { name = "DK_KNOB_ORIGIN_X", value = 3, doc = "The stock cell origin x' (the x the stock cell paint passes), counted from the left edge of the cell's box: the stock highlight starts at x' - 3." },
+    { name = "DK_KNOB_BOX_W", value = 17, doc = "The columns the stock knob box lights." },
+    { name = "DK_KNOB_BOX_H", value = 17, doc = "The rows the stock knob box lights, from the top of the cell." },
+]

@@ -87,6 +87,7 @@ name = "dkrt"
 version = "0.1.0"
 dependencies = [
  "dk-service-declarations",
+ "dkcontrols",
  "dkdecl",
  "dkfw",
  "dkheader",
@@ -198,6 +199,9 @@ version = "0.1.0"
 [[package]]
 name = "dkrt-svc-bitmap"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkrt-svc-fx"
