@@ -57,6 +57,7 @@ pub mod regcheck;
 pub mod registry;
 pub mod resident;
 pub mod runtime_state;
+pub mod save_refusal;
 pub mod service;
 mod service_table;
 pub mod settings_owner;

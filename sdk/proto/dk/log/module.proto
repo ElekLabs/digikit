@@ -123,3 +123,21 @@ message BindingsRefused {
   uint32 reason = 4;
   uint32 limit = 5;
 }
+
+// a key binding has no room in the shortcuts' table (warn level): a module loaded after the user's changes declares more than are left. It does nothing until one goes. The
+// module's record index + 1, the hold key and the press key or key group (`dk_key`).
+message ShortcutNoRoom {
+  option (dk.log_id) = 86;
+  uint32 module = 1;
+  uint32 key0 = 2;
+  uint32 key1 = 3;
+}
+
+// a saved change of the user's bindings (`~b/<module id>`) is not the form of any version: it reads as unchanged and may be written over (error level): the module's record
+// index + 1, the scope (1 the project, 2 the device) and the value's version byte.
+message BindingsDamaged {
+  option (dk.log_id) = 87;
+  uint32 module = 1;
+  uint32 scope = 2;
+  uint32 version = 3;
+}

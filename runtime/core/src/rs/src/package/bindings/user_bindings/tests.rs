@@ -1,0 +1,196 @@
+//! `UserBindings` over fake ports: a directory of two modules, a project layer and a device record that can refuse.
+use super::*;
+use crate::package::bindings::fixture::*;
+use crate::package::bindings::testing::{FakeSettings, Store, ONE};
+use dkrt_abi::binding::BindingRow;
+
+/// The effective key rows: (action, hold, press, layer).
+fn rows(f: &FakeSettings, user: &UserBindings) -> Vec<(TargetId, u8, u8, u8)> {
+    let settings = f.settings();
+    let from = f.sources(&settings);
+    let mut out = [BindingRow::EMPTY; 32];
+    // SAFETY: fake ports.
+    let n = unsafe { BindingList::over(&from, user).rows(SourceKind::KEY, 0, &mut out) };
+    out[..n]
+        .iter()
+        .map(|r| (r.target, r.source[1], r.source[3], r.layer))
+        .collect()
+}
+
+fn rebind(
+    f: &FakeSettings,
+    user: &UserBindings,
+    target: TargetId,
+    scope: Scope,
+    press: u8,
+) -> Result<(), SaveRefusal> {
+    let settings = f.settings();
+    // SAFETY: fake ports.
+    unsafe { user.rebind(&f.sources(&settings), target, scope, [0, 16, 0, press]) }
+}
+
+fn reset(f: &FakeSettings, user: &UserBindings, target: TargetId) -> Result<(), SaveRefusal> {
+    let settings = f.settings();
+    // SAFETY: fake ports.
+    unsafe { user.reset(&f.sources(&settings), target) }
+}
+
+fn open() -> TargetId {
+    target(ONE, "open")
+}
+
+/// The keys and layer of `open` now.
+fn of_open(f: &FakeSettings, user: &UserBindings) -> Vec<(u8, u8)> {
+    rows(f, user)
+        .into_iter()
+        .filter(|r| r.0 == open())
+        .map(|r| (r.2, r.3))
+        .collect()
+}
+
+#[test]
+fn a_change_for_every_project_is_the_device_value_and_drops_the_projects_entry() {
+    let (f, user) = (FakeSettings::new(), UserBindings::new());
+    assert_eq!(rebind(&f, &user, open(), Scope::Project, 30), Ok(()));
+    assert_eq!(of_open(&f, &user), [(30, layer::PROJECT)]);
+    assert_eq!(rebind(&f, &user, open(), Scope::Device, 31), Ok(()));
+    assert_eq!(of_open(&f, &user), [(31, layer::ALL_PROJECTS)]);
+    assert_eq!(f.value(Scope::Project), None);
+    assert!(f.value(Scope::Device).is_some());
+}
+
+#[test]
+fn the_revision_moves_only_when_bytes_changed() {
+    let (f, user) = (FakeSettings::new(), UserBindings::new());
+    rebind(&f, &user, open(), Scope::Device, 30).unwrap();
+    let after = user.revision();
+    assert_ne!(after, 0);
+    rebind(&f, &user, open(), Scope::Device, 30).unwrap();
+    assert_eq!(user.revision(), after);
+    user.project_changed();
+    assert_ne!(user.revision(), after);
+}
+
+#[test]
+fn a_reset_writes_default_in_the_scope_that_decides() {
+    let (f, user) = (FakeSettings::new(), UserBindings::new());
+    let module = [(22, layer::MODULE_DEFAULT)];
+    // nothing of the user's: nothing is written
+    assert_eq!(reset(&f, &user, open()), Ok(()));
+    assert_eq!(
+        (f.value(Scope::Project), f.value(Scope::Device)),
+        (None, None)
+    );
+    rebind(&f, &user, open(), Scope::Device, 31).unwrap();
+    let device = f.value(Scope::Device);
+    rebind(&f, &user, open(), Scope::Project, 30).unwrap();
+    reset(&f, &user, open()).unwrap();
+    assert_eq!(
+        of_open(&f, &user),
+        module,
+        "this project: the module's keys"
+    );
+    assert_eq!(
+        f.value(Scope::Device),
+        device,
+        "every other project keeps 31"
+    );
+    f.project_is(Store::Absent);
+    assert_eq!(of_open(&f, &user), [(31, layer::ALL_PROJECTS)]);
+    reset(&f, &user, open()).unwrap();
+    assert_eq!(of_open(&f, &user), module);
+}
+
+#[test]
+fn each_refusal_changes_nothing_and_says_why() {
+    let gone = target(ONE, "not-there");
+    for (arrange, scope, target, why) in [
+        (
+            &(|f: &FakeSettings| f.project_is(Store::Absent)) as &dyn Fn(&FakeSettings),
+            Scope::Project,
+            open(),
+            SaveRefusal::NoProject,
+        ),
+        (
+            &|f| f.project_is(Store::NoCurrent),
+            Scope::Project,
+            open(),
+            SaveRefusal::NoProject,
+        ),
+        (
+            &|f| f.refuse_device(E_SET_FULL),
+            Scope::Device,
+            open(),
+            SaveRefusal::NoRoom,
+        ),
+        (
+            &|f| f.refuse_project(E_SET_FULL),
+            Scope::Project,
+            open(),
+            SaveRefusal::NoRoom,
+        ),
+        (&|_| {}, Scope::Device, gone, SaveRefusal::ModuleGone),
+        (
+            &|f| f.set(Scope::Device, &[2, 1]),
+            Scope::Device,
+            open(),
+            SaveRefusal::Newer,
+        ),
+        (
+            &|f| f.set(Scope::Project, &[2, 1]),
+            Scope::Device,
+            open(),
+            SaveRefusal::Newer,
+        ),
+        (
+            &|f| f.refuse_device(-1000),
+            Scope::Device,
+            open(),
+            SaveRefusal::Store,
+        ),
+    ] {
+        let (f, user) = (FakeSettings::new(), UserBindings::new());
+        arrange(&f);
+        let before = (f.value(Scope::Project), f.value(Scope::Device));
+        assert_eq!(rebind(&f, &user, target, scope, 30), Err(why));
+        assert_eq!((f.value(Scope::Project), f.value(Scope::Device)), before);
+        assert_eq!(user.revision(), 0, "{why:?}");
+    }
+}
+
+#[test]
+fn a_damaged_value_reads_as_unchanged_and_is_written_over() {
+    let (f, user) = (FakeSettings::new(), UserBindings::new());
+    f.set(Scope::Device, &[1, 10, 0]);
+    assert_eq!(of_open(&f, &user), [(22, layer::MODULE_DEFAULT)]);
+    rebind(&f, &user, open(), Scope::Device, 30).unwrap();
+    assert_eq!(of_open(&f, &user), [(30, layer::ALL_PROJECTS)]);
+}
+
+/// The second write of "every project" fails: the device value is put back as it was.
+#[test]
+fn a_project_entry_that_cannot_be_dropped_puts_the_device_value_back() {
+    let (f, user) = (FakeSettings::new(), UserBindings::new());
+    rebind(&f, &user, open(), Scope::Device, 31).unwrap();
+    rebind(&f, &user, open(), Scope::Project, 30).unwrap();
+    let before = (f.value(Scope::Project), f.value(Scope::Device));
+    let revision = user.revision();
+    f.refuse_project(-1000);
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Device, 32),
+        Err(SaveRefusal::Store)
+    );
+    assert_eq!((f.value(Scope::Project), f.value(Scope::Device)), before);
+    assert_eq!(user.revision(), revision);
+}
+
+#[test]
+fn a_change_that_adds_a_binding_past_what_the_shortcuts_hold_is_refused() {
+    let (f, user) = (FakeSettings::full(), UserBindings::new());
+    // `open` has a binding: moving it adds none. `idle` has none
+    assert_eq!(rebind(&f, &user, open(), Scope::Device, 30), Ok(()));
+    assert_eq!(
+        rebind(&f, &user, target(ONE, "idle"), Scope::Device, 31),
+        Err(SaveRefusal::ShortcutsFull)
+    );
+}

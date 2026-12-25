@@ -1,0 +1,116 @@
+use super::*;
+use std::vec::Vec;
+
+const A: ItemId = ItemId(0x0102_0304);
+const B: ItemId = ItemId(0x0a0b_0c0d);
+
+fn of(value: &[u8]) -> SavedBindings {
+    SavedBindings::read(|buf| {
+        buf[..value.len()].copy_from_slice(value);
+        Ok::<_, ()>(value.len())
+    })
+    .unwrap()
+}
+
+fn keys(code: [u8; 4]) -> Choice {
+    Choice::Keys(Source::new(SourceKind::KEY, code))
+}
+
+fn choices(saved: &SavedBindings, action: ItemId) -> Vec<Choice> {
+    saved.of(action, SourceKind::KEY).collect()
+}
+
+#[test]
+fn a_choice_is_written_as_one_entry_and_read_back() {
+    let saved = SavedBindings::new()
+        .with(A, keys([0, 16, 0, 22]))
+        .unwrap()
+        .with(B, Choice::Default(SourceKind::KEY))
+        .unwrap();
+    assert_eq!(
+        saved.bytes(),
+        [
+            1, //
+            10, 1, 2, 3, 4, 1, 0, 0, 16, 0, 22, //
+            10, 10, 11, 12, 13, 1, 1, 0, 0, 0, 0,
+        ]
+    );
+    let read = of(saved.bytes());
+    assert_eq!(read.unreadable(), None);
+    assert_eq!(choices(&read, A), [keys([0, 16, 0, 22])]);
+    assert_eq!(choices(&read, B), [Choice::Default(SourceKind::KEY)]);
+    assert!(read.sources(B, SourceKind::KEY).next().is_none());
+    assert!(!read.decides(A, SourceKind::CC));
+}
+
+#[test]
+fn an_action_may_have_several_entries_and_a_new_choice_replaces_all_of_them() {
+    let two = of(&[
+        1, 10, 1, 2, 3, 4, 1, 0, 0, 16, 0, 22, 10, 1, 2, 3, 4, 1, 0, 0, 17, 0, 23,
+    ]);
+    assert_eq!(
+        choices(&two, A),
+        [keys([0, 16, 0, 22]), keys([0, 17, 0, 23])]
+    );
+    let one = two.with(A, keys([0, 18, 0, 24])).unwrap();
+    assert_eq!(choices(&one, A), [keys([0, 18, 0, 24])]);
+    assert_eq!(one.without(A, SourceKind::KEY).bytes(), [1]);
+}
+
+/// What this runtime cannot read stays in the value byte for byte: a kind or a state it does not know, a longer entry, and another kind's choice for the same action.
+#[test]
+fn entries_that_are_not_ours_are_kept_on_a_write() {
+    let foreign: [&[u8]; 4] = [
+        &[10, 1, 2, 3, 4, 9, 0, 1, 2, 3, 4],
+        &[10, 1, 2, 3, 4, 1, 7, 1, 2, 3, 4],
+        &[11, 1, 2, 3, 4, 1, 0, 1, 2, 3, 4, 5],
+        &[10, 1, 2, 3, 4, 2, 0, 0, 20, 0, 0],
+    ];
+    let mut value = std::vec![1u8];
+    for entry in foreign {
+        value.extend_from_slice(entry);
+    }
+    let saved = of(&value);
+    assert_eq!(saved.unreadable(), None);
+    assert!(choices(&saved, A).is_empty());
+    let next = saved.with(A, keys([0, 16, 0, 22])).unwrap();
+    assert_eq!(&next.bytes()[..value.len()], &value[..]);
+    assert_eq!(next.without(A, SourceKind::KEY).bytes(), &value[..]);
+}
+
+#[test]
+fn a_value_of_another_version_is_newer_and_a_broken_one_damaged() {
+    for (value, why) in [
+        (&[2u8][..], Unreadable::Newer),
+        (&[0, 10], Unreadable::Newer),
+        (&[], Unreadable::Damaged),
+        // a length past the end, a length too short, and a cut entry
+        (&[1, 10, 1, 2], Unreadable::Damaged),
+        (&[1, 9, 1, 2, 3, 4, 1, 0, 0, 0, 0], Unreadable::Damaged),
+        (
+            &[1, 10, 1, 2, 3, 4, 1, 0, 0, 16, 0, 22, 10],
+            Unreadable::Damaged,
+        ),
+        (&[1, 0], Unreadable::Damaged),
+    ] {
+        let saved = of(value);
+        assert_eq!(saved.unreadable(), Some(why), "{value:?}");
+        assert!(choices(&saved, A).is_empty(), "{value:?}");
+        assert_eq!(saved.bytes(), value);
+    }
+    assert_eq!(
+        SavedBindings::too_long().unreadable(),
+        Some(Unreadable::Newer)
+    );
+}
+
+#[test]
+fn a_full_value_refuses_another_action_and_still_takes_a_change_of_one_it_has() {
+    let mut saved = SavedBindings::new();
+    for i in 0..limits::SHORTCUT_BINDINGS as u32 {
+        saved = saved.with(ItemId(i), keys([0, 16, 0, 22])).unwrap();
+    }
+    assert_eq!(saved.bytes().len(), VALUE_MAX);
+    assert!(saved.with(A, keys([0, 16, 0, 22])).is_none());
+    assert!(saved.with(ItemId(3), keys([0, 17, 0, 23])).is_some());
+}

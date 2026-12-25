@@ -146,6 +146,7 @@ pub unsafe fn set(table: *const SettingsOverlay) {
         provider_gone();
     } else if !was_loaded && provider().loaded() {
         crate::package::module_ui::scope_changed();
+        crate::package::bindings::project_changed();
     }
 }
 
@@ -160,6 +161,7 @@ pub unsafe fn withdraw(rec: usize) {
 unsafe fn provider_gone() {
     crate::package::settings_reload::forget_all();
     crate::package::module_ui::scope_changed();
+    crate::package::bindings::project_changed();
 }
 
 /// Is a table set?

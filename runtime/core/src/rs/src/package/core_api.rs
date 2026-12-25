@@ -221,7 +221,12 @@ impl CoreApi for RealCore {
         crate::package::settings_reload::reload_when_possible(id)
     }
     unsafe fn settings_changed(&self, id: &[u8]) {
-        crate::package::settings_reload::changed(id)
+        // the list of the user's bindings is no module: the bindings read it again
+        if SettingsOwner::filed(id) == Some(SettingsOwner::BINDINGS) {
+            crate::package::bindings::project_changed()
+        } else {
+            crate::package::settings_reload::changed(id)
+        }
     }
     unsafe fn live(&self, op: u32, path: *const u8) -> i32 {
         crate::package::reload::dkrt_live(op, path)

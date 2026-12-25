@@ -78,7 +78,7 @@ impl Directory {
             return Err(Refusal::of(Table::Actions, None, Reason::Full));
         }
         let keys: usize = others().map(|h| h.totals().keys).sum();
-        if keys + new.keys > limits::SHORTCUT_BINDINGS {
+        if !self.keys_fit(keys + new.keys) {
             return Err(Refusal::of(Table::Bindings, None, Reason::Full));
         }
         Ok(())
@@ -138,8 +138,13 @@ impl Directory {
         copied
     }
 
+    /// Do the shortcuts hold `keys` key bindings? The rule of `fits`, for a change of the user's that adds one.
+    pub(super) fn keys_fit(&self, keys: usize) -> bool {
+        keys <= limits::SHORTCUT_BINDINGS
+    }
+
     /// The live action `target` names, read from its module's image, with the record the module is loaded in.
-    fn find(&self, target: TargetId) -> Option<(ModuleOwner, Action)> {
+    pub(super) fn find(&self, target: TargetId) -> Option<(ModuleOwner, Action)> {
         let (owner, held) = self.live().find(|(_, h)| h.module() == target.module)?;
         Some((owner, held.action(target.item)?))
     }
