@@ -80,6 +80,8 @@ voices/
 
 Each started owner has a table of numbers of its own on the host (`type_numbers.rs`, `place`, under `test-support`): a suite case starts a second core while the first is alive. The core's host tests claim voice rows through the loader's calls (`machines_fixture.rs`). `VoiceRows::image` and `load` and `voices_mut` stay, under `test-support`: the service's own tests seed guard and table states that no run gives on demand, and the core's seed a MISSING placeholder, which needs a run-time machine type (its host device has no profile).
 
+`published::reset` is for host tests only but stays ungated: without it in the crate the service files lay their read-only strings out in another order (the code is the same). Gate it with the next change that changes those bytes anyway.
+
 ## Steps
 
 1. `TypeNumbers`: state private, callers pass it. `Carry` joins it.

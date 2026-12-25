@@ -28,7 +28,6 @@ pub(crate) const NO_VIEW: View = View {
 pub(crate) static VIEW: Shared<[View; REC_MAX]> = Shared::new([NO_VIEW; REC_MAX]);
 
 /// Forget what `publish` made known (the reset of a host test; the service starts with nothing published). No task runs meanwhile.
-#[cfg(any(test, feature = "test-support"))]
 pub fn reset() {
     // SAFETY: a host test calls it between runs; no task runs meanwhile
     unsafe { VIEW.set_unmasked([NO_VIEW; REC_MAX]) };
