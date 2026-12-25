@@ -10,7 +10,16 @@ import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
-import { GROUPS, ON_DEVICE, groupRows, isSystemRow, portLine, unusedServices, type RowGroup } from './pane-groups.ts';
+import {
+  GROUPS,
+  ON_DEVICE,
+  devicePath,
+  groupRows,
+  isSystemRow,
+  portLine,
+  unusedServices,
+  type RowGroup,
+} from './pane-groups.ts';
 import type { Target } from './target.ts';
 export type { Group, TransferEvent, TransferRow, TransferView };
 export { GROUPS };
@@ -37,20 +46,20 @@ export function freeLine(free: number | undefined): string {
 
 /** The storage line of Modules mode, under the device line: the module files on the card and the free space of the store. Storage only: no memory. */
 export function storageLine(view: TransferView): string {
-  const rows = onDevice(view);
+  const rows = onDevice(view).filter((r) => devicePath(r).endsWith('.dkm'));
   const bytes = rows.reduce((n, r) => n + (r.card_size ?? r.file_size), 0);
   const files = `Modules: ${rows.length} file${rows.length === 1 ? '' : 's'}, ${formatBytes(bytes)}`;
   // the storage bar shows the free space when the view has the usage
   return view.usage ? files : `${files} · ${freeText(view.free_bytes)} free`;
 }
 
-/** The key of a row in the tick set. */
-export const rowKey = (r: TransferRow): string => r.id ?? r.path;
+/** The key of a library row in the install tick set (card rows are ticked by their card path). */
+export const rowKey = (r: TransferRow): string => r.id!;
 
 /** The "On device" list: every file on the card (library modules that are on it, then files the library does not have), by path. */
 export function onDevice(view: TransferView): TransferRow[] {
   const mine = view.modules.filter((r) => r.on_card !== 'no');
-  return [...mine, ...view.card_only].toSorted((a, b) => a.path.localeCompare(b.path));
+  return [...mine, ...view.card_only].toSorted((a, b) => devicePath(a).localeCompare(devicePath(b)));
 }
 
 /** The "On your computer" list: the library modules in their groups (test modules behind the toggle). */
@@ -62,7 +71,8 @@ export function available(view: TransferView, showTests: boolean): RowGroup[] {
  * nothing is "Not in library", and a file of unknown kind is in the neutral "On device" group. */
 export function deviceGroups(view: TransferView, p: Progress | undefined, installing = false): RowGroup[] {
   const rows = onDeviceWithPending(view, p, installing);
-  const unknown = view.library_unknown ? rows.filter((r) => r.group === null) : [];
+  // a file of unknown kind of which nothing is claimed
+  const unknown = rows.filter((r) => r.group === null && !r.second_copy && (view.library_unknown || !r.not_in_library));
   return [
     ...groupRows(
       rows.filter((r) => !unknown.includes(r)),
@@ -449,9 +459,10 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
         'A port file of another firmware version: it stays on the card and serves no module while the device runs another firmware',
       tone: 'dim',
     });
-  // a row without a library id sits in the "Not in library" group, whose heading says so: no tag of its own
+  // a file the library lacks sits in the "Not in library" group, whose heading says so: no tag of its own
   else if (r.id && r.on_card === 'other version')
     out.push({ text: 'differs', title: 'Differs from the build in your library', tone: 'warn' });
+  if (r.second_copy) out.push({ text: 'second copy', title: 'Another file on the card is this module', tone: 'warn' });
   const capacity = capacityTag(r, cap);
   if (capacity) out.push(capacity);
   return out;
@@ -676,22 +687,24 @@ function visibleDeviceRows(view: TransferView, rows = onDevice(view)): TransferR
 export function onDeviceWithPending(view: TransferView, p: Progress | undefined, installing = false): TransferRow[] {
   const inventory = onDevice(view);
   const rows = visibleDeviceRows(view, inventory);
-  const have = new Set(rows.map((r) => r.path));
-  const onCard = new Set(inventory.map((r) => r.path));
+  const have = new Set(rows.map(devicePath));
+  const onCard = new Set(inventory.map(devicePath));
   for (const m of p?.modules ?? []) {
     if (!m.path || have.has(m.path) || m.kind === 'service' || (onCard.has(m.path) && !installing)) continue;
+    // a module in another folder has its row already
+    if (rows.some((r) => r.id === m.id)) continue;
     const repo = view.modules.find((r) => r.id === m.id);
     rows.push({
       ...(repo ?? { group: 'Tools', test: false, name: m.id, version: null }),
       id: m.id,
-      path: m.path,
+      target_path: m.path,
       file_size: m.bytes,
       on_card: 'no',
       loaded: false,
     });
     have.add(m.path);
   }
-  return rows.toSorted((a, b) => a.path.localeCompare(b.path));
+  return rows.toSorted((a, b) => devicePath(a).localeCompare(devicePath(b)));
 }
 
 /** The verified map after more events: a `verify` event sets its path. */
@@ -704,9 +717,9 @@ export function applyVerified(v: Verified, e: TransferEvent): Verified {
 
 /** The store paths ticked in the On device pane, in list order (ticks of rows that are gone are dropped). */
 export function deletePaths(view: TransferView, ticked: Set<string>): string[] {
-  const rows = visibleDeviceRows(view).filter((r) => ticked.has(r.path));
+  const rows = visibleDeviceRows(view).filter((r) => ticked.has(r.card_path!));
   return [
-    ...rows.map((r) => r.path),
+    ...rows.map((r) => r.card_path!),
     ...unusedServices(view).paths.filter((p) => ticked.has(p)),
     ...(portLine(view)?.stale ?? []).filter((p) => ticked.has(p)),
   ];
@@ -721,7 +734,7 @@ export const deleteLabel = (n: number, confirming: boolean): string =>
 
 /** The text after a delete job: a module that was loaded stays loaded until the restart (DELETE does not touch the device's selection). */
 export function deleteDoneText(view: TransferView, paths: string[]): string {
-  const rows = onDevice(view).filter((r) => paths.includes(r.path));
+  const rows = onDevice(view).filter((r) => paths.includes(r.card_path!));
   const loaded = rows.filter((r) => r.loaded).map((r) => r.label ?? r.name);
   const base = `Deleted ${paths.length} file${paths.length === 1 ? '' : 's'}.`;
   return loaded.length ? `${base} ${loaded.join(', ')}: deleted; unloads at restart.` : base;

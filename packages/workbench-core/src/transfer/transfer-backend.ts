@@ -3,6 +3,7 @@
 // Nothing is built here and no process is started.
 import { DkNeeds, type NeedsLike } from '../modules/dkneeds.ts';
 import { createDeviceReader } from '../modules/device-listing.ts';
+import { libraryMarks, type LibraryMark } from '../target-ops/store.ts';
 import { setFitReader } from '../modules/fit.ts';
 import { RUNTIME_SERVICE_NAMES, fileHashHex, fmtVersion, storePath } from '@digi/dk-session';
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
@@ -189,18 +190,6 @@ export function createTransferBackend({
     return { services, ports };
   }
 
-  /** Every file of the library for the device as the card stores it: the built modules, the services and the port files, by store path and hash (what the Files page matches the card against). */
-  async function loadLibraryFiles(device: string): Promise<{ path: string; hash: string }[]> {
-    const files = await env.library.scan(device);
-    const modules = await loadLibrary(device, files);
-    const { services, ports } = await loadProviders(device, files);
-    return [
-      ...modules.flatMap((m) => (m.group === null ? [] : [{ path: m.path, hash: m.hash }])),
-      ...services.map((f) => ({ path: f.path, hash: f.hash })),
-      ...ports.map((f) => ({ path: f.path, hash: f.hash })),
-    ];
-  }
-
   /** The service-aware install and view inputs for the device, or none when the library has no service. */
   async function installDeps(device: string, scan?: LibraryFile[]): Promise<InstallDeps | undefined> {
     const { services, ports } = await loadProviders(device, scan);
@@ -320,6 +309,14 @@ export function createTransferBackend({
       const files = await env.library.scan(device);
       const modules = await loadLibrary(device, files);
       return { device, modules, deps: await installDeps(device, files) };
+    },
+    /** The library marks of the card's files (the Files page), for the device's library. `show` gets them again as headers are read. */
+    async cardMarks(device: string, show: (marks: Map<string, LibraryMark>) => void): Promise<void> {
+      const library = await transferBackend.listLibrary(device);
+      const reader = await needs();
+      const give = (l: DeviceListing) => show(libraryMarks(reader, l.card, l.headers, library));
+      const listing = await transferBackend.readDevice(give);
+      if (listing) give(listing);
     },
     /** The merged list of the connected device and its library; it fails when either side does. */
     async list(): Promise<TransferView> {
@@ -478,6 +475,6 @@ export function createTransferBackend({
     }),
   };
 
-  return { transferBackend, loadLibrary, loadLibraryFiles, loadCompiled, installDeps };
+  return { transferBackend, loadLibrary, loadCompiled, installDeps };
 }
 export type TransferBackendApp = ReturnType<typeof createTransferBackend>;

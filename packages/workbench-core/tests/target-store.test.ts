@@ -46,24 +46,6 @@ test('usageOf: sums by category in order, overhead, null total, folder entries i
   assert.equal(usageOf(entries, { free: 900, total: 1000 }).overhead, 0);
 });
 
-test('libraryMarks: other version, not in library; matches, other folders and folder entries get none', () => {
-  const entries = [
-    { path: 'modules/a.dkm', size: 1, hash: 'aa' },
-    { path: 'modules/b.dkm', size: 1, hash: 'bb' },
-    { path: 'services/c.dks', size: 1, hash: 'cc' },
-    { path: 'samples/x.wav', size: 1, hash: 'dd' },
-    dir('modules/sub'),
-  ];
-  const marks = libraryMarks(entries, [
-    { path: 'modules/a.dkm', hash: 'aa' },
-    { path: 'modules/b.dkm', hash: 'b2' },
-  ]);
-  assert.deepEqual(Array.from(marks), [
-    ['modules/b.dkm', 'other version'],
-    ['services/c.dks', 'not in library'],
-  ]);
-});
-
 test('orphanPaths: owned files, slash ids, orphan files and folders, empty folders', () => {
   const entries = [
     file('data/em/pluck/a.bin', 1),
@@ -227,15 +209,27 @@ test('fakeStoreOps: snapshot with usage, readAll in chunks with progress', async
   assert.equal((await ops.header('modules/a.dkm'))!.name, 'em/a');
 });
 
-test('libraryMarks: a port file is matched against the library like a service', () => {
+test('libraryMarks: a port file is matched against the library by path', () => {
   const entries = [
     { path: 'ports/dev-1.12.dkport', size: 1, hash: 'aa' },
     { path: 'ports/other-1.17.dkport', size: 1, hash: 'bb' },
     { path: 'ports/notes.txt', size: 1, hash: 'cc' },
   ];
-  const marks = libraryMarks(entries, [
-    { path: 'ports/dev-1.12.dkport', hash: 'aa' },
-    { path: 'ports/other-1.17.dkport', hash: 'b2' },
-  ]);
+  // port files need no header
+  const marks = libraryMarks(
+    { header: () => null },
+    entries,
+    {},
+    {
+      modules: [],
+      deps: {
+        services: [],
+        ports: [
+          { path: 'ports/dev-1.12.dkport', hash: 'aa' },
+          { path: 'ports/other-1.17.dkport', hash: 'b2' },
+        ],
+      },
+    },
+  );
   assert.deepEqual(Array.from(marks), [['ports/other-1.17.dkport', 'other version']]);
 });

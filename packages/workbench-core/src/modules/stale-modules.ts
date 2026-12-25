@@ -25,8 +25,8 @@ const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 /** The card row whose file the LOADS `name` names (a name cut at 27 characters matches by its start). */
 const rowOf = (name: string, rows: readonly TransferRow[]) =>
   rows.find((r) => {
-    if (r.on_card === 'no') return false;
-    const base = baseName(r.path);
+    if (!r.card_path) return false;
+    const base = baseName(r.card_path);
     return base === name || (name.length >= NAME_MAX && base.startsWith(name));
   });
 
@@ -42,7 +42,7 @@ export function staleModules(loadStates: readonly ModuleState[], cardRows: reado
     if (row?.id) {
       if (!update.includes(row.id)) update.push(row.id);
     } else {
-      const path = row?.path ?? `modules/${state.name}`;
+      const path = row?.card_path ?? `modules/${state.name}`;
       if (!noSource.includes(path)) noSource.push(path);
     }
   }

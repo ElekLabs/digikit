@@ -86,7 +86,7 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
             const refused = new Set([...res.refused.map((x) => x.module), ...res.failed]);
             const paths = v.modules
               .filter((r) => r.id && modules.includes(r.id) && !refused.has(r.id))
-              .map((r) => r.path);
+              .map((r) => r.target_path!);
             if (paths.length) {
               const sel = await transferBackend.addToBootSelection(paths, onEvent);
               done = `${out.message} ${bootSelectionText(sel)}`;
@@ -129,7 +129,9 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
     const v = lastView();
     const can = env.library.removable?.bind(env.library);
     return v && can
-      ? v.modules.filter((r) => ticks().has(rowKey(r)) && can(r.entry ?? r.path)).map((r) => r.entry ?? r.path)
+      ? v.modules
+          .filter((r) => ticks().has(rowKey(r)) && can(r.entry ?? r.target_path!))
+          .map((r) => r.entry ?? r.target_path!)
       : [];
   };
   const removeImported = () => {
@@ -335,7 +337,7 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
                               onChange: () => lsel.tick(rowKey(r)),
                             }}
                             name={props.label(r)}
-                            title={r.id ?? r.path}
+                            title={r.id!}
                             tags={localTags(r)}
                             dependencies={dependencyBadge(r.services, r.platform_requires)}
                             version={r.version ?? ''}

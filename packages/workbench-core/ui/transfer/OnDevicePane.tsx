@@ -26,6 +26,7 @@ import {
 import {
   NOT_IN_LIBRARY,
   NOT_IN_LIBRARY_NOTE,
+  devicePath,
   portLine,
   unusedServices,
   unusedServicesText,
@@ -113,8 +114,7 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
   const deviceKeys = () =>
     deviceGroupRows()
       .flatMap((g) => g.rows)
-      .filter((r) => r.on_card !== 'no')
-      .map((r) => r.path);
+      .flatMap((r) => r.card_path ?? []);
   const unused = createMemo(() => {
     const v = lastView();
     return v ? unusedServices(v) : { paths: [], verified: true };
@@ -125,7 +125,7 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
   });
   /** The platform modules the manifest of the module at `path` requires: what an E_IMPORT of its live change names. */
   const platformRequiresOf = (path: string): readonly string[] =>
-    lastView()?.modules.find((r) => r.path === path)?.platform_requires ?? [];
+    lastView()?.modules.find((r) => r.card_path === path)?.platform_requires ?? [];
   /** One live change of a module or service file on the card: one click, no confirm; the result stays on the row, then the card is read again. */
   const live = (op: LiveOp, path: string) =>
     run(`${LIVE_LABEL[op]}ing`, async () => {
@@ -196,7 +196,9 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
     disabled: () => writing(busy()),
   });
   const status = (r: TransferRow): ChipStatus | undefined => {
-    const st = rowStatus(progress(), verified(), r.path);
+    // a delete step names the card file, an install step the target path
+    const at = (path: string | undefined) => (path ? rowStatus(progress(), verified(), path) : undefined);
+    const st = at(r.card_path) ?? at(r.target_path);
     return st?.kind === 'uploading' ? { kind: 'uploading', sent: st.sent, bytes: st.bytes } : st;
   };
 
@@ -204,7 +206,8 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
   const phase = (r: TransferRow): string | undefined => {
     const steps = progress()?.modules ?? [];
     if (!steps.some((m) => m.kind === 'service')) return undefined;
-    return steps.find((m) => m.path === r.path)?.kind ?? (r.path.endsWith('.dks') ? 'service' : 'module');
+    const step = steps.find((m) => m.path === r.card_path || m.path === r.target_path);
+    return step?.kind ?? (devicePath(r).endsWith('.dks') ? 'service' : 'module');
   };
 
   return (
@@ -336,43 +339,44 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
                     <For each={g.rows}>
                       {(r) => (
                         <ListRow
-                          rowKey={r.on_card === 'no' ? undefined : r.path}
+                          rowKey={r.card_path}
                           selected={
-                            delTicks().has(r.path) || (!!props.filesId(r) && props.selectedId() === props.filesId(r))
+                            delTicks().has(r.card_path!) ||
+                            (!!props.filesId(r) && props.selectedId() === props.filesId(r))
                           }
                           onSelect={
-                            r.on_card === 'no'
+                            !r.card_path
                               ? undefined
                               : (e) => {
                                   const f = props.filesId(r);
                                   if (f) props.setSelectedId(f);
                                   else {
                                     props.setSelectedId(undefined);
-                                    dsel.click(r.path, e);
+                                    dsel.click(r.card_path!, e);
                                   }
                                 }
                           }
                           check={
-                            r.on_card === 'no'
+                            !r.card_path
                               ? undefined
                               : {
                                   label: `Delete ${props.label(r)}`,
-                                  checked: delTicks().has(r.path),
+                                  checked: delTicks().has(r.card_path),
                                   disabled: writing(busy()),
-                                  onChange: () => dsel.tick(r.path),
+                                  onChange: () => dsel.tick(r.card_path!),
                                 }
                           }
                           name={props.label(r)}
-                          title={r.path}
+                          title={devicePath(r)}
                           tags={deviceTags(r, lastView()?.capacity)}
                           dependencies={cardDependencies(r)}
                           live={{
                             actions: [
-                              ...liveActions(r).map((op) => rowActions(op, r.path)),
-                              ...(liveResults()[r.path]?.needsBoot ? [bootAction(r.path)] : []),
+                              ...liveActions(r).map((op) => rowActions(op, r.card_path!)),
+                              ...(liveResults()[r.card_path!]?.needsBoot ? [bootAction(r.card_path!)] : []),
                               ...pageOpenActions(r, props.pages),
                             ],
-                            result: liveResults()[r.path],
+                            result: liveResults()[r.card_path!],
                           }}
                           version={r.version ?? ''}
                           size={formatBytes(r.card_size ?? r.file_size)}

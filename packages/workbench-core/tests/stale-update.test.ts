@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { TransferRow } from '../src/modules/transfer-types.ts';
 import { updateStaleModules, type StaleBackend } from '../src/transfer/stale-update.ts';
 
-const row = (id: string, path: string): TransferRow => ({ id, path, on_card: 'yes' }) as TransferRow;
+const row = (id: string, path: string): TransferRow =>
+  ({ id, card_path: path, target_path: path, on_card: 'yes' }) as TransferRow;
 
 function backend(patch: { install?: Partial<Awaited<ReturnType<StaleBackend['install']>>>; failed?: string[] } = {}) {
   const addToBootSelection = vi.fn(async (paths: string[]) => ({

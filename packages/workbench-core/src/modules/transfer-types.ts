@@ -16,7 +16,14 @@ import { type Compatibility } from '../library/compatibility.ts';
 /** One row of the list: a built module (`id` set) or a card file that matches none (`id` null). */
 export interface TransferRow {
   id: string | null;
-  path: string;
+  /** Where the file is on the card; absent when it is not on the card. What delete, load, reload and LOADS names use. */
+  card_path?: string;
+  /** Where an install puts the library's build; absent on a card file row (`id` null). */
+  target_path?: string;
+  /** The header's id is not in the library (absent while the header is not read). */
+  not_in_library?: boolean;
+  /** Another card file is this module. */
+  second_copy?: boolean;
   /** The library entry the row came from, when its path differs from the card path (an imported file's own path): what Remove acts on. */
   entry?: string;
   name: string;

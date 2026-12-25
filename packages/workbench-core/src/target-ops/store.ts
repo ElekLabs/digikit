@@ -1,6 +1,10 @@
 // Pure helpers for the card store of a target: the categories, the usage by category, the folder tree, the .dkm header and a hex dump.
 // No I/O: the entries come from `StoreOps` (ops.ts).
-import { HEADER_BYTES, fmtVersion, readRuntimeWord, type DkEntry } from '@digi/dk-session';
+import { HEADER_BYTES, fmtVersion, isFolderEntry, readRuntimeWord, type DkEntry } from '@digi/dk-session';
+import { PORT_EXT, SERVICE_EXT } from '../modules/card-store.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
+import { headerInfo } from '../modules/library-module.ts';
+import { cardHeader, matchCard } from '../modules/match-card.ts';
 
 export type CategoryKey = 'modules' | 'services' | 'data' | 'samples' | 'other';
 
@@ -21,11 +25,6 @@ export function categoryOf(path: string): CategoryKey {
   return 'other';
 }
 
-/** An empty folder entry: LIST has no kind field, so a folder is size 0 with an all-zero hash. */
-export function isDirEntry(e: DkEntry): boolean {
-  return e.size === 0 && /^0*$/.test(e.hash);
-}
-
 export interface StoreUsage {
   total: number | null;
   free: number;
@@ -38,7 +37,7 @@ export interface StoreUsage {
 export function usageOf(entries: DkEntry[], space: { free: number; total: number | null }): StoreUsage {
   const sums = new Map<CategoryKey, { bytes: number; files: number }>();
   for (const e of entries) {
-    if (isDirEntry(e)) continue;
+    if (isFolderEntry(e)) continue;
     const key = categoryOf(e.path);
     const s = sums.get(key) ?? { bytes: 0, files: 0 };
     s.bytes += e.size;
@@ -99,7 +98,7 @@ export function buildTree(entries: DkEntry[]): TreeNode {
   for (const e of entries) {
     const path = e.path.replace(/\/+$/, '');
     if (path === '') continue;
-    if (isDirEntry(e)) {
+    if (isFolderEntry(e)) {
       dirAt(path);
       continue;
     }
@@ -126,26 +125,58 @@ export function buildTree(entries: DkEntry[]): TreeNode {
   return root;
 }
 
-/** How a module or service file on the store compares with the built modules of the library (matched by store path). */
-export type LibraryMark = 'other version' | 'not in library';
+/** How a module, service or port file on the store compares with the library. */
+export type LibraryMark = 'other version' | 'not in library' | 'second copy';
 
-/** The port files (`ports/<device>-<version>.dkport`) are the library's too. */
-const isPortFile = (path: string): boolean => path.startsWith('ports/') && path.endsWith('.dkport');
+/** The library side of the marks: its modules, services and port files. */
+export interface MarkLibrary {
+  modules: readonly { id: string; path: string; hash: string }[];
+  deps?: {
+    services: readonly { path: string; hash: string; bytes: Uint8Array }[];
+    ports: readonly { path: string; hash: string }[];
+  };
+}
 
-/** The mark of each file under `modules/` and `services/` and each port file: 'other version' when the library has the path with another hash, 'not in library' when it lacks the path. Files that match get no entry. */
+/**
+ * The mark of each module, service and port file of `card`. Modules and services are matched by the id in their header (match-card.ts), port files
+ * by path. A file that matches gets no entry, and nor does a module or service whose header is not read.
+ */
 export function libraryMarks(
-  entries: DkEntry[],
-  library: readonly { path: string; hash: string }[],
+  reader: HeaderReader,
+  card: readonly DkEntry[],
+  headers: Record<string, Uint8Array | null>,
+  library: MarkLibrary,
 ): Map<string, LibraryMark> {
-  const built = new Map(library.map((l) => [l.path, l.hash]));
   const marks = new Map<string, LibraryMark>();
-  for (const e of entries) {
-    if (isDirEntry(e)) continue;
-    const key = categoryOf(e.path);
-    if (key !== 'modules' && key !== 'services' && !isPortFile(e.path)) continue;
-    const hash = built.get(e.path);
-    if (hash === undefined) marks.set(e.path, 'not in library');
-    else if (hash !== e.hash) marks.set(e.path, 'other version');
+  const byHeader = (ext: string, known: readonly { id: string; path: string; hash: string }[]) => {
+    const files = card.filter((c) => c.path.endsWith(ext));
+    const matches = matchCard(
+      files.map((c) => ({ path: c.path, header: cardHeader(reader, headers[c.path]) })),
+      known,
+    );
+    for (const c of files) {
+      const match = matches.get(c.path)!;
+      if (match.kind === 'notInLibrary') marks.set(c.path, 'not in library');
+      else if (match.kind === 'secondCopy') marks.set(c.path, 'second copy');
+      // a source module that is not compiled has no hash to differ from
+      else if (match.kind === 'module' && match.module.hash && match.module.hash !== c.hash)
+        marks.set(c.path, 'other version');
+    }
+  };
+  byHeader('.dkm', library.modules);
+  byHeader(
+    SERVICE_EXT,
+    (library.deps?.services ?? []).flatMap(({ path, hash, bytes }) => {
+      const id = headerInfo(reader, bytes)?.name;
+      return id ? [{ id, path, hash }] : [];
+    }),
+  );
+  const ports = new Map(library.deps?.ports.map((p) => [p.path, p.hash]));
+  for (const c of card) {
+    if (!c.path.endsWith(PORT_EXT)) continue;
+    const hash = ports.get(c.path);
+    if (hash === undefined) marks.set(c.path, 'not in library');
+    else if (hash !== c.hash) marks.set(c.path, 'other version');
   }
   return marks;
 }
@@ -171,7 +202,7 @@ export function orphanPaths(entries: DkEntry[], moduleIds: Iterable<string>): Se
     if (!e.path.startsWith('data/')) continue;
     const path = e.path.replace(/\/+$/, '');
     if (path === 'data' || path === '') continue;
-    if (isDirEntry(e)) {
+    if (isFolderEntry(e)) {
       if (!owned(`${path}/`)) out.add(path);
       continue;
     }

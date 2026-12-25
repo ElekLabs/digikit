@@ -37,7 +37,8 @@ export async function updateStaleModules(
   emit: (e: TransferEvent) => void = () => {},
 ): Promise<StaleUpdate> {
   const rows = await cardRows(backend);
-  const pathOf = (id: string) => rows.find((r) => r.id === id && r.on_card !== 'no')?.path;
+  // the install puts the build (and moves the old file) to the target path
+  const pathOf = (id: string) => rows.find((r) => r.id === id && r.on_card !== 'no')?.target_path;
   const installed = await backend.install(ids, emit);
   const left = new Map<string, string>();
   for (const id of installed.failed) left.set(id, 'did not build');

@@ -6,7 +6,7 @@ import { modulePath } from '../src/modules/module-path.ts';
 test('modulePath puts the module in its kind folder, the id with "-"', () => {
   assert.equal(modulePath('acme/sine', 'Machines'), 'modules/machine/acme-sine.dkm');
   assert.equal(modulePath('acme/sine', 'Services'), 'modules/tool/acme-sine.dkm');
-  assert.equal(modulePath('acme/sine'), 'modules/tool/acme-sine.dkm');
+  assert.equal(modulePath('acme/sine', 'Tools'), 'modules/tool/acme-sine.dkm');
   assert.equal(modulePath('acme/sine', 'Effects', 'mine'), 'modules/fx/mine.dkm');
 });
 

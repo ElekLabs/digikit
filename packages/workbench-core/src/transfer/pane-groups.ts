@@ -20,10 +20,10 @@ export interface RowGroup<R extends TransferRow = TransferRow> {
   rows: R[];
 }
 
-/** The one grouping of both panes. Every group of `GROUPS` is returned (empty ones too); with `notInLibrary` the rows without a library id are
+/** The one grouping of both panes. Every group of `GROUPS` is returned (empty ones too); with `notInLibrary` the rows whose id the library lacks are
  * taken out of their header group into a last group, which is returned only when it has rows. */
 export function groupRows<R extends TransferRow>(rows: R[], opts: { notInLibrary?: boolean } = {}): RowGroup<R>[] {
-  const lost = opts.notInLibrary ? rows.filter((r) => r.id === null) : [];
+  const lost = opts.notInLibrary ? rows.filter((r) => r.not_in_library) : [];
   const out: RowGroup<R>[] = GROUPS.map((group) => ({
     group,
     rows: rows.filter((r) => r.group === group && !lost.includes(r)),
@@ -34,12 +34,15 @@ export function groupRows<R extends TransferRow>(rows: R[], opts: { notInLibrary
   return out;
 }
 
+type RowPaths = Pick<TransferRow, 'card_path' | 'target_path'>;
+/** The path a device row is shown and sorted by: its file, or for a pending row where the file is going. */
+export const devicePath = (r: RowPaths): string => r.card_path ?? r.target_path ?? '';
 /** A service file of the card (`.dks`; port files are no services). */
-export const isServiceRow = (r: Pick<TransferRow, 'path'>): boolean => r.path.endsWith('.dks');
+export const isServiceRow = (r: RowPaths): boolean => devicePath(r).endsWith('.dks');
 /** A port file of the card (`.dkport`). */
-export const isPortRow = (r: Pick<TransferRow, 'path'>): boolean => r.path.endsWith('.dkport');
+export const isPortRow = (r: RowPaths): boolean => devicePath(r).endsWith('.dkport');
 /** A system file (service or port file): never a module row. */
-export const isSystemRow = (r: Pick<TransferRow, 'path'>): boolean => isServiceRow(r) || isPortRow(r);
+export const isSystemRow = (r: RowPaths): boolean => isServiceRow(r) || isPortRow(r);
 
 /** The port file of the card as the pane header shows it: `ok` (built for the connected firmware), `other` (only files for another firmware), `missing`. */
 export interface PortLine {
@@ -55,13 +58,13 @@ const portStem = (path: string): string => (path.split('/').pop() ?? path).repla
 export function portLine(view: TransferView): PortLine | undefined {
   if (view.facts_pending) return undefined;
   const files = [...view.modules.filter((r) => r.on_card !== 'no'), ...view.card_only].filter(isPortRow);
-  const stale = files.filter((r) => r.for_firmware !== undefined).map((r) => r.path);
+  const stale = files.filter((r) => r.for_firmware !== undefined).map((r) => r.card_path!);
   const good = files.find((r) => r.for_firmware === undefined);
-  if (good) return { state: 'ok', text: `port ${portStem(good.path)} ✓`, stale };
+  if (good) return { state: 'ok', text: `port ${portStem(good.card_path!)} ✓`, stale };
   if (files.length)
     return {
       state: 'other',
-      text: `port file is for another firmware (${files.map((r) => portStem(r.path)).join(', ')})`,
+      text: `port file is for another firmware (${files.map((r) => portStem(r.card_path!)).join(', ')})`,
       stale,
     };
   const needs = [...view.modules, ...view.card_only].some((r) => r.on_card !== 'no' && r.card_services?.length);
@@ -80,8 +83,8 @@ export function unusedServices(view: TransferView): UnusedServices {
   const rows = [...view.modules.filter((r) => r.on_card !== 'no'), ...view.card_only];
   const attached = new Set(rows.flatMap((r) => (r.card_services ?? []).map((s) => s.path)));
   const paths = rows
-    .filter((r) => isServiceRow(r) && !attached.has(r.path) && !r.needed_by?.length)
-    .map((r) => r.path)
+    .filter((r) => isServiceRow(r) && !attached.has(r.card_path!) && !r.needed_by?.length)
+    .map((r) => r.card_path!)
     .toSorted();
   return { paths, verified: !view.incomplete_card_needs };
 }

@@ -56,8 +56,9 @@ export function planProvision(rows: readonly TransferRow[], ids: readonly string
     if (!row) return { ok: false, error: `The library has no ${id}. Build it, then try again.` };
     if (row.service_refusal) return { ok: false, error: `${id} cannot be installed on this device.` };
     const why = row.on_card === 'no' ? 'not on device' : row.on_card === 'other version' ? 'differs' : undefined;
-    if (why) needed.push({ id, path: row.path, why });
-    else if (!row.loaded) needed.push({ id, path: row.path, why: 'not loaded' });
+    // an install puts the build at the target path; a file that is only to be loaded stays where it is
+    if (why) needed.push({ id, path: row.target_path!, why });
+    else if (!row.loaded) needed.push({ id, path: row.card_path!, why: 'not loaded' });
   }
   return { ok: true, needed };
 }

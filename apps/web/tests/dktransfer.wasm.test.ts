@@ -50,6 +50,8 @@ test('header, library module, the merged list (the real fit rule)', async () => 
     { path: 'modules/junk.dkm', size: 9, hash: 'bb' },
   ];
   const headers: Record<string, Uint8Array | null> = {
+    'modules/machine/someone-machine.dkm': mach,
+    'modules/tool/someone-tool.dkm': tool,
     'modules/other.dkm': dkm('someone/effect', { fx: 1, size: 700 }),
     'modules/junk.dkm': null,
   };
@@ -103,7 +105,7 @@ test('header, library module, the merged list (the real fit rule)', async () => 
   );
   // a capacity without a pool (an older runtime) does not judge it
   assert.equal(mergeView(reader, library, [], [], [cap[0]], {}).modules[1].fits, true);
-  const extra = Object.fromEntries(v.card_only.map((r) => [r.path, r]));
+  const extra = Object.fromEntries(v.card_only.map((r) => [r.card_path!, r]));
   assert.deepEqual(
     [extra['modules/other.dkm'].group, extra['modules/other.dkm'].loaded, extra['modules/other.dkm'].name],
     ['Effects', true, 'someone/effect'],

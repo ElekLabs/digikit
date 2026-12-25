@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   DkError,
   DkSession,
+  E_CONTRACT,
   decode8in7,
   encode8in7,
   frame,
@@ -41,6 +42,7 @@ import { nameHash } from '@digi/workbench-core/modules/services.ts';
 import {
   deletePaths,
   dependencyBadge,
+  deviceGroups,
   installOutcome,
   onDevice,
   onDeviceWithPending,
@@ -49,9 +51,14 @@ import {
   storageLine,
   DONE_ON_CARD,
 } from '@digi/workbench-core/transfer/transfer-core.ts';
-import { portLine, unusedServices } from '@digi/workbench-core/transfer/pane-groups.ts';
+import { NOT_IN_LIBRARY, portLine, unusedServices } from '@digi/workbench-core/transfer/pane-groups.ts';
+import { liveActions } from '@digi/workbench-core/transfer/live-ops.ts';
+import { cardRows, updateStaleModules, type StaleBackend } from '@digi/workbench-core/transfer/stale-update.ts';
+import { staleModules } from '@digi/workbench-core/modules/stale-modules.ts';
+import { mergeView } from '@digi/workbench-core/modules/transfer-view.ts';
+import { libraryMarks } from '@digi/workbench-core/target-ops/store.ts';
 import { parseSoftwareVersion } from '@digi/workbench-core/transfer/connection-core.ts';
-import { ownerCard, ownerCardPath } from '@digi/test-support/card/owner-card';
+import { OWNER_CARD_IDS, ownerCard, ownerCardPath } from '@digi/test-support/card/owner-card';
 import { FakeDevice } from '@digi/test-support/fakedevice';
 import {
   FW,
@@ -282,7 +289,7 @@ test('a card-only module without the header table of this runtime says it was bu
   dev.files.set('modules/old.dkm', old);
   dev.files.set('modules/new.dkm', dkm('someone/new', { machine: 1, size: 900 }));
   const view = await buildView(session(dev), headers, []);
-  const by = Object.fromEntries(view.card_only.map((r) => [r.path, r]));
+  const by = Object.fromEntries(view.card_only.map((r) => [r.card_path!, r]));
   assert.deepEqual(by['modules/old.dkm'].warnings, ['module built for an older runtime: rebuild it']);
   assert.equal(by['modules/new.dkm'].warnings, undefined);
 });
@@ -302,7 +309,7 @@ test('Modules mode lists the modules/ folder only: the samples/ of a version 3 s
   const lib = [(await libraryModule(headers, mach, needsOf))!];
   const rows = (v: { modules: object[]; card_only: object[] }) =>
     [...v.modules, ...v.card_only]
-      .map((r) => (r as { path?: string; id: string }).path ?? (r as { id: string }).id)
+      .map((r) => (r as { card_path?: string; id: string }).card_path ?? (r as { id: string }).id)
       .toSorted();
   // FOLDERS: the device filters by the LIST prefix, and the host does not read the other files' headers
   const dev = withSamples();
@@ -360,7 +367,7 @@ test('LOADS version 2: a module the boot plan refused says what is full and is t
     { index: 0, name: 'pluck.dkm', state: 'REFUSED', result: -78, detail: [0x5e77, 0xb001] },
   ]);
   assert.deepEqual(await s.loadFailures(), [{ name: 'pluck.dkm', result: -78 }]);
-  const row = (await buildView(s, headers, [])).card_only.find((r) => r.path === 'modules/pluck.dkm')!;
+  const row = (await buildView(s, headers, [])).card_only.find((r) => r.card_path === 'modules/pluck.dkm')!;
   assert.equal(
     row.not_loaded,
     'pluck refused: no room: pool 0xb001 of 0x5e77 is full (what is short is held by its owner)',
@@ -374,7 +381,7 @@ test('LOADS: the view says why a selected module is not loaded (the file name th
   dev.loadFailures = [{ name: 'usb-fast.dkm', result: -7, needs: 'usb-bulk' }];
   const s = session(dev);
   assert.deepEqual(await s.loadFailures(), [{ name: 'usb-fast.dkm', result: -7, needs: 'usb-bulk' }]);
-  const row = (await buildView(s, headers, [])).card_only.find((r) => r.path === 'modules/usb-fast.dkm')!;
+  const row = (await buildView(s, headers, [])).card_only.find((r) => r.card_path === 'modules/usb-fast.dkm')!;
   assert.equal(
     row.not_loaded,
     'usb-fast not loaded: this firmware has no core/usb-bulk. Flash firmware from the Firmware page.',
@@ -879,6 +886,92 @@ test('install on a card of old builds moves only the installed module to its fol
   assert.deepEqual(dev.files.get('modules/machine/digikit-shot.dkm'), shot.bytes);
 });
 
+/** A current build of every module of the owner's card (the salt tells its header apart from the old file's). */
+const ownerLibrary = async () =>
+  Promise.all(
+    OWNER_CARD_IDS.map(
+      async (id) => (await libraryModule(headers, dkm(id, { machine: 1, size: 900, salt: 9 }), needsOf))!,
+    ),
+  );
+
+/** The module files of the owner's card as LIST names them, and their header bytes. */
+const ownerModuleFiles = () => {
+  const files = [...ownerDevice().files].filter(([path]) => path.endsWith('.dkm'));
+  return {
+    card: files.map(([path, b]) => ({ path, size: b.length, hash: fileHashHex(b) })),
+    read: Object.fromEntries(files),
+  };
+};
+
+test("Transfer on the owner's card: every module matches its file in modules/tool/; unread headers claim nothing", async () => {
+  const lib = await ownerLibrary();
+  const view = await buildView(session(ownerDevice()), headers, lib);
+  assert.deepEqual(view.modules.map((r) => r.card_path).toSorted(), OWNER_CARD_IDS.map(ownerCardPath).toSorted());
+  assert.deepEqual(
+    view.card_only.map((r) => r.card_path),
+    ['ports/dt2-1.17.dkport'],
+  );
+  assert.ok(!deviceGroups(view, undefined).some((g) => g.group === NOT_IN_LIBRARY));
+  assert.match(storageLine(view), /^Modules: 14 files, /);
+  // a file in the "wrong" folder is deleted and loaded by where it is, not by where an install puts it
+  const shot = view.modules.find((r) => r.id === 'digikit/shot')!;
+  assert.equal(shot.target_path, 'modules/machine/digikit-shot.dkm');
+  assert.deepEqual(deletePaths(view, new Set([ownerCardPath('digikit/shot')])), [ownerCardPath('digikit/shot')]);
+  assert.deepEqual(liveActions(shot), ['load']);
+
+  const unread = mergeView(headers, lib, ownerModuleFiles().card, [], null, {});
+  assert.ok(unread.modules.every((r) => r.on_card === 'no'));
+  assert.ok(unread.card_only.every((r) => !r.not_in_library && !r.second_copy));
+});
+
+test('Transfer: of two files with one id, the one not at the target path is a second copy', async () => {
+  const dev = ownerDevice();
+  const lib = await ownerLibrary();
+  const shot = lib.find((m) => m.id === 'digikit/shot')!;
+  dev.files.set(shot.path, shot.bytes);
+  const view = await buildView(session(dev), headers, lib);
+  assert.equal(view.modules.find((r) => r.id === shot.id)!.card_path, shot.path);
+  const copy = view.card_only.find((r) => r.card_path === ownerCardPath(shot.id))!;
+  assert.deepEqual([copy.id, copy.second_copy, copy.not_in_library], [null, true, undefined]);
+  assert.deepEqual(deletePaths(view, new Set([copy.card_path!])), [copy.card_path]);
+});
+
+test("Files on the owner's card: the modules are in the library; an unread header gets no mark", async () => {
+  const lib = await ownerLibrary();
+  const { card, read } = ownerModuleFiles();
+  assert.deepEqual(
+    [...libraryMarks(headers, card, read, { modules: lib }).values()],
+    OWNER_CARD_IDS.map(() => 'other version'),
+  );
+  assert.equal(libraryMarks(headers, card, {}, { modules: lib }).size, 0);
+});
+
+test('stale update: a refused machine lying in modules/tool/ is updated and ends in modules/machine/', async () => {
+  const dev = ownerDevice();
+  const lib = await ownerLibrary();
+  const booted: string[][] = [];
+  const backend = {
+    list: () => buildView(session(dev), headers, lib),
+    install: async (ids: string[]) => {
+      const out = await install(session(dev), headers, ids, lib);
+      return { ...out, refused: out.refused ?? [], failed: [] };
+    },
+    addToBootSelection: async (paths: string[]) => {
+      booted.push(paths);
+      return { selection: paths, loaded: [], modules: [], loads: [], failed: [] };
+    },
+  } as unknown as StaleBackend;
+  const stale = staleModules(
+    [{ index: 0, name: 'digikit-shot.dkm', state: 'REFUSED', result: E_CONTRACT, detail: [0, 0] }],
+    await cardRows(backend),
+  );
+  assert.deepEqual(stale, { update: ['digikit/shot'], noSource: [] });
+  await updateStaleModules(backend, stale.update);
+  assert.deepEqual(booted, [['modules/machine/digikit-shot.dkm']]);
+  assert.ok(dev.files.has('modules/machine/digikit-shot.dkm'));
+  assert.ok(!dev.files.has(ownerCardPath('digikit/shot')));
+});
+
 test('a refused install leaves the card as it is', async () => {
   const dev = ownerDevice();
   const before = [...dev.files];
@@ -977,7 +1070,7 @@ test('buildView with services: a library module lists its services with their st
     [['fx', 'on device']],
   );
   assert.equal(view.refusals?.length, 1);
-  const fxRow = view.card_only.find((r) => r.path === 'services/fx.dks')!;
+  const fxRow = view.card_only.find((r) => r.card_path === 'services/fx.dks')!;
   assert.deepEqual(fxRow.needed_by, [shot.path]);
 });
 
@@ -1018,31 +1111,31 @@ test('the installed copy supplies the destination dependencies, including transi
       'library-only service · not on device',
     ],
   });
-  const cardOnly = view.card_only.find((r) => r.path === 'modules/card-only.dkm')!;
+  const cardOnly = view.card_only.find((r) => r.card_path === 'modules/card-only.dkm')!;
   assert.deepEqual(
     cardOnly.card_services?.map((r) => r.path),
     [helper.path, installedFx.path],
   );
-  assert.equal(dependencyBadge(view.card_only.find((r) => r.path === unused.path)?.card_services), undefined);
+  assert.equal(dependencyBadge(view.card_only.find((r) => r.card_path === unused.path)?.card_services), undefined);
 
   // a service file is no row; the one no module needs is selected for Delete by the header link
-  const visible = [cardOnly.path, libraryModuleCopy.path];
+  const visible = [cardOnly.card_path!, libraryModuleCopy.path];
   assert.deepEqual(
-    onDeviceWithPending(view, undefined).map((r) => r.path),
+    onDeviceWithPending(view, undefined).map((r) => r.card_path),
     visible,
   );
   assert.deepEqual(deletePaths(view, new Set(dev.files.keys())), [...visible, unused.path]);
   assert.equal(onDevice(view).length, 6);
   assert.equal(portLine(view)?.state, 'ok', 'the port file shows in the header, not as a row');
-  assert.match(storageLine(view), /^Modules: 6 files, /);
+  assert.match(storageLine(view), /^Modules: 2 files, /); // module files only: no service, no port file
 
   const progress = startProgress([], false, {}, [{ id: 'fx', path: installedFx.path, bytes: 800 }]);
   assert.equal(
-    onDeviceWithPending(view, progress, true).find((r) => r.path === installedFx.path),
+    onDeviceWithPending(view, progress, true).find((r) => (r.card_path ?? r.target_path) === installedFx.path),
     undefined,
   );
   assert.deepEqual(
-    onDeviceWithPending(view, progress).map((r) => r.path),
+    onDeviceWithPending(view, progress).map((r) => r.card_path),
     visible,
   );
 });
@@ -1062,7 +1155,7 @@ test('an unread card header lists a service nothing known needs as possibly unus
     return header(path);
   };
   const view = await buildView(s, headers, []);
-  const paths = onDeviceWithPending(view, undefined).map((row) => row.path);
+  const paths = onDeviceWithPending(view, undefined).map((row) => row.card_path!);
   // the service is no row; with an unread file it is listed as possibly unused, and stays deletable
   assert.ok(!paths.includes(fx.path) && !paths.includes(spare.path));
   assert.deepEqual(unusedServices(view), { paths: [spare.path], verified: false });
@@ -1078,15 +1171,18 @@ test('installed dependencies still appear without any library services', async (
   dev.files.set('services/fx-copy.dks', fx.bytes);
   const view = await buildView(session(dev), headers, []);
   assert.deepEqual(
-    onDeviceWithPending(view, undefined).map((r) => r.path),
+    onDeviceWithPending(view, undefined).map((r) => r.card_path),
     ['modules/card-only.dkm'],
   );
   // the copies of the service at other paths are no row either, and a module on the card needs what they provide: none is unused
   assert.deepEqual(unusedServices(view).paths, []);
-  assert.deepEqual(dependencyBadge(view.card_only.find((r) => r.path === 'modules/card-only.dkm')?.card_services), {
-    text: '1 dep',
-    lines: ['fx service · on device · 1.2 · 800 B'],
-  });
+  assert.deepEqual(
+    dependencyBadge(view.card_only.find((r) => r.card_path === 'modules/card-only.dkm')?.card_services),
+    {
+      text: '1 dep',
+      lines: ['fx service · on device · 1.2 · 800 B'],
+    },
+  );
 });
 
 test('install with services: a module that needs the port file itself gets it uploaded', async () => {
@@ -1115,7 +1211,7 @@ test('buildView: a port file of another firmware on the card is listed as for th
   const direct = (await libraryModule(headers, withTable(dkm('someone/raw', { size: 500 }), 0, PORT_NEED), needsOf))!;
   dev.files.set(direct.path, direct.bytes);
   const view = await buildView(session(dev), headers, [direct], depsOf([], { ports: [mine] }));
-  const row = (path: string) => view.card_only.find((r) => r.path === path)!;
+  const row = (path: string) => view.card_only.find((r) => r.card_path === path)!;
   assert.deepEqual(row('ports/mine.dkport').needed_by, [direct.path]);
   assert.equal(row('ports/theirs.dkport').for_firmware, FW_OTHER);
   assert.equal(row('ports/theirs.dkport').needed_by, undefined);

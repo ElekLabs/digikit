@@ -21,7 +21,7 @@ export interface LibraryListing {
 const unreadRows = (device: DeviceListing): TransferRow[] =>
   device.card.map((c) => ({
     id: null,
-    path: c.path,
+    card_path: c.path,
     name: leafName(c.path),
     group: null,
     test: false,
