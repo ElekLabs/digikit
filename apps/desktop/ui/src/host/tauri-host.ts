@@ -273,7 +273,7 @@ export function createTauriHost(): Host {
       dkprofWasm: () => invoke('dkprof_wasm'),
       sampleWasm: () => invoke('sample_wasm'),
       toolchainFile: (name) => invoke('toolchain_file', { name }),
-      assetsBuilding: () => invoke('assets_building'),
+      assetStatus: () => invoke('asset_status'),
     },
     emu: {
       setSource: (path) => invoke('emu_set_source', { path }),

@@ -61,8 +61,7 @@ static void selection_row_values(const dk_canvas *c)
 
 static const dk_story selection_row_stories[] = {
     {"selection-row-showcase", selection_row_showcase, 0,
-     "a list of rows with an icon in the rows of the list layout; the second is selected",
-     DK_STORY_PAGE},
+     "a list of rows with icons, the second selected", DK_STORY_PAGE},
     {"selection-row-plain", selection_row_plain, 0,
      "rows without an icon: the text starts further left", DK_STORY_PAGE},
     {"selection-row-long", selection_row_long, 0,
@@ -70,11 +69,9 @@ static const dk_story selection_row_stories[] = {
     {"selection-row-empty", selection_row_empty, 0, "a selected row with no text: the bar only",
      DK_STORY_PAGE},
     {"selection-row-stock-compact", selection_row_stock_compact, 0,
-     "the stock compact popup list: pitch 8, a plain 7 row bar (finding 203 section 3)",
-     DK_STORY_PAGE},
+     "the popup list style: rows 8 pixels apart", DK_STORY_PAGE},
     {"selection-row-values", selection_row_values, 0,
-     "the default, the stock settings list: rounded 11 row bar of 82 columns, label at the left, value column (finding 203 section 4)",
-     DK_STORY_PAGE},
+     "the settings list style: a label at the left and a value in its column", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_selection_row(unsigned *count)

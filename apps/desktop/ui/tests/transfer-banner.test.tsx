@@ -94,7 +94,7 @@ async function mount(install: Install) {
 
 const refused: Install = async (_modules, onEvent) => {
   onEvent({ event: 'refuse', refusal });
-  return { uploaded: [], onCard: [], refused: [refusal], failed: [] };
+  return { uploaded: [], onCard: [], refused: [refusal], failed: [], conflicts: [] };
 };
 const bannerTexts = (root: HTMLElement) =>
   [...root.querySelectorAll('.err .msg > div[data-level]')].map((n) => n.firstChild?.textContent);

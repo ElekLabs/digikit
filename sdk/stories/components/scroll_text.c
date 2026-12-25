@@ -71,14 +71,14 @@ static void scroll_text_one_over(const dk_canvas *c)
 
 static const dk_story scroll_text_stories[] = {
     {"scroll-text-showcase", scroll_text_showcase, 0,
-     "a long name in a selected compact row at three moments: the start, mid-way and the end of its bounce (finding 209)",
+     "a long name in a selected row at three times: the start, the middle and the end",
      DK_STORY_PAGE},
     {"scroll-text-fits", scroll_text_fits, 0, "a text that fits its row never moves",
      DK_STORY_PAGE},
     {"scroll-text-empty", scroll_text_empty, 0, "an empty text and no text draw an empty row",
      DK_STORY_PAGE},
     {"scroll-text-one-over", scroll_text_one_over, 0,
-     "a text one character too wide: at its start, and one character on after the wait",
+     "a text one character too wide: at the start, and one character further after the wait",
      DK_STORY_PAGE},
 };
 

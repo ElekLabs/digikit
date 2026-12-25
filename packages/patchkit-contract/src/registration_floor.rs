@@ -3,7 +3,7 @@
 //! file names the runtime that knows them.
 
 use crate::sdkgen::{
-    module_exports_runtime, processor_part_runtime, resident_query_runtime,
+    command_part_runtime, module_exports_runtime, processor_part_runtime, resident_query_runtime,
     service_registration_runtime,
 };
 
@@ -16,6 +16,8 @@ pub struct RegistrationFloor {
     pub registers_service: bool,
     /// The file carries the processor part, a tag an older header parser refuses.
     pub processor_part: bool,
+    /// The file carries the command part (`PART_COMMAND`), a tag an older header parser refuses.
+    pub command_part: bool,
     /// The file is a content module and has at least one export (its shortcut tables): an older runtime refuses it.
     pub module_exports: bool,
     /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
@@ -38,12 +40,17 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let command = if self.command_part {
+            command_part_runtime()
+        } else {
+            0
+        };
         let exports = if self.module_exports || self.module_identity {
             module_exports_runtime()
         } else {
             0
         };
-        registration.max(processor).max(exports)
+        registration.max(processor).max(command).max(exports)
     }
 }
 

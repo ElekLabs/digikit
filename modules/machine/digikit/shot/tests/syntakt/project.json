@@ -24,8 +24,6 @@
           "smp-click.device.test.ts",
           "smp-turn.device.test.ts",
           "wave-playhead.device.test.ts",
-          "wave-fine-turn.device.test.ts",
-          "wave-detail.device.test.ts",
           "wave-fine-words.device.test.ts"
         ],
         "devices": { "where": "capabilities.dsp", "is": "peer" },

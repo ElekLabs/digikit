@@ -1,6 +1,23 @@
 // What the library lists of a module without building it: the summary patchkit makes of a manifest (`module_summary.rs`). A repository module comes
 // from the desktop's `lib_manifests`, an imported package from `pk_dkmod_read` (`DkmodInfo.manifest`); both are the same Rust parse.
 import { parse } from 'smol-toml';
+import { MODULE_TYPES } from '@digi/dk-session/gen_module_words';
+import type { Group } from '../modules/module-path.ts';
+
+const TYPE_GROUPS: Record<(typeof MODULE_TYPES)[number]['name'], Group> = {
+  machine: 'Machines',
+  fx: 'Effects',
+  'lfo-shape': 'LFO shapes',
+  tool: 'Tools',
+  raw: 'Tools',
+};
+const GROUP_OF_TYPE = new Map<string, Group>(Object.entries(TYPE_GROUPS));
+
+/** The Transfer group of a module by its manifest type; undefined for a type `sdk/decl` does not declare. */
+export const groupOfType = (type: string): Group | undefined => GROUP_OF_TYPE.get(type);
+
+/** The declared module types, comma separated, for an error text. */
+export const moduleTypeNames = (): string => MODULE_TYPES.map((t) => t.name).join(', ');
 
 /** A service the manifest asks for and the least version it accepts (`major.minor.patch`). */
 export interface ManifestNeed {

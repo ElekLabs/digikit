@@ -43,11 +43,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
     }
 
-    /// The start of a service's take-down: no new tick call and no resident query entry. The package manager restores the entries (hook sites, slots) itself, after this and before
+    /// The start of a service's take-down: no new tick call, no resident query entry and no command. The package manager restores the entries (hook sites, slots) itself, after this and before
     /// it stops the service.
     pub(super) unsafe fn quiesce_service(&mut self, rec: usize) {
         crate::package::entry::stop_tick(rec);
-        self.provs[rec - PROVIDER_BASE].query_v1 = 0;
+        self.provs[rec - PROVIDER_BASE].take_down();
     }
 }
 

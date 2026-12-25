@@ -94,7 +94,7 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
     if (!result.ok) {
       console.error(`wb: flash setup failed at ${result.step}: ${result.message}`);
       console.error(
-        'wb: the flash is done and the device is usable; fix the cause and run: wb transfer install ID... --restart',
+        `wb: the flash is done and the device is usable; fix the cause and run: wb ${opts.emu ? '--emu' : `--port ${opts.port}`} transfer install ID... --restart`,
       );
       // the link of this run is the bridge opened after the flash: restartDevice (restart-device.ts) restarts and waits over that same session and does not look the port up
       // again, and dkmidi opens its port once (packages/dkmidi/src/main.rs), so a port that came back under another name is not found by this run

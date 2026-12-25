@@ -110,36 +110,28 @@ static void cells_pages_scenario_5(const dk_canvas *c)
 
 static const dk_story peek_stories[] = {
     {"cells-peek-scenario-1-start", cells_peek_scenario_1, 0,
-     "scenario, step 1: the page as it opens: every cell shows its label", DK_STORY_PAGE},
+     "step 1, the page opens: each cell shows its label", DK_STORY_PAGE},
     {"cells-peek-scenario-2-turn", cells_peek_scenario_2, 0,
-     "scenario, step 2, encoder B +5: the cell turned last shows its value in place of its label, selected",
-     DK_STORY_PAGE},
+     "step 2, knob B turns: its cell is selected and shows the value", DK_STORY_PAGE},
     {"cells-peek-scenario-3-after-2s", cells_peek_scenario_3, 0,
-     "scenario, step 3, 2 s: 2 s after the turn the value is still shown (the turning has not ended)",
-     DK_STORY_PAGE},
+     "step 3, after 2 s: the value still shows", DK_STORY_PAGE},
     {"cells-peek-scenario-4-after-5s", cells_peek_scenario_4, 0,
-     "scenario, step 4, 3 s more: 5 s after the turn the turning has ended: the label is back",
-     DK_STORY_PAGE},
+     "step 4, after 3 s more: the label is back", DK_STORY_PAGE},
     {"cells-peek-scenario-5-turn-a", cells_peek_scenario_5, 0,
-     "scenario, step 5, encoder A -3: another cell turned (encoder A, -3): its value is shown, the first cell's changed",
-     DK_STORY_PAGE},
+     "step 5, knob A turns: its cell shows the value", DK_STORY_PAGE},
 };
 
 static const dk_story paging_stories[] = {
     {"cells-pages-scenario-1-start", cells_pages_scenario_1, 0,
-     "scenario, step 1: page 1: the first four cells", DK_STORY_PAGE},
+     "step 1, page 1: the first four cells", DK_STORY_PAGE},
     {"cells-pages-scenario-2-right", cells_pages_scenario_2, 0,
-     "scenario, step 2, key RIGHT: the press of RIGHT moves to the second page: two cells and the placeholders",
-     DK_STORY_PAGE},
+     "step 2, RIGHT: page 2 with two cells and empty places", DK_STORY_PAGE},
     {"cells-pages-scenario-3-right-at-end", cells_pages_scenario_3, 0,
-     "scenario, step 3, key RIGHT: RIGHT again on the last page is taken and the page stays",
-     DK_STORY_PAGE},
+     "step 3, RIGHT on the last page: the page stays", DK_STORY_PAGE},
     {"cells-pages-scenario-4-turn-b", cells_pages_scenario_4, 0,
-     "scenario, step 4, encoder B +4: a turn on the second page edits its second cell (encoder B +4)",
-     DK_STORY_PAGE},
+     "step 4, knob B turns: the second cell of page 2 changes", DK_STORY_PAGE},
     {"cells-pages-scenario-5-left", cells_pages_scenario_5, 0,
-     "scenario, step 5, key LEFT: LEFT goes back to the first page, the peek of the turned cell ended with the page change",
-     DK_STORY_PAGE},
+     "step 5, LEFT: page 1 again, with labels", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_scenarios_cells_peek(unsigned *count)

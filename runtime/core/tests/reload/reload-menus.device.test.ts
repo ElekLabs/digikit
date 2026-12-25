@@ -9,7 +9,7 @@ import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime
 import { word, pollUntil } from '@digi/test-support';
 import { withHeapMonitor } from '@digi/dk-session';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
-import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
+import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { guestScroll } from '@digi/regression/runtime/menu-cursor.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -29,7 +29,7 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
  * tested (`menu.rs` `an_open_settings_page_holds_its_module_and_leaving_it_gives_the_hold_back`, `spans_tests.rs` `an_open_page_holds_the_module_and_the_release_lets_it_go`); the device step
  * shows the real DIGIKIT menu taking and giving back the hold.
  *
- * Key path (dk:dev screenshots): `openDigikitMenu` (SETTINGS, eight rows down is DIGIKIT), three rows down is MODULES; MODULES lists DEBUG then ENTRY-DEMO; RIGHT opens the row's side
+ * Key path (dk:dev screenshots): `openDigikitRow` (SETTINGS > DIGIKIT, the cursor on MODULES); MODULES lists DEBUG then ENTRY-DEMO; RIGHT opens the row's side
  * panel (UNLOAD or LOAD, SETTINGS..., INFO); one row down is SETTINGS...
  */
 const MENU_ID = 'test/entry-demo';
@@ -52,8 +52,7 @@ const tapUntilCount = (rt: TestRuntime, key: string, c: MenuCount) =>
 /** Open the settings page of the module on MODULES row `row` in the DIGIKIT menu; the page stays open. */
 async function openModuleSettings(rt: TestRuntime, row: number, built: MenuCount): Promise<void> {
   const tap = tapOf(rt);
-  await openDigikitMenu(rt);
-  for (let i = 0; i < 3; i++) await tap('DOWN'); // ABOUT, HEALTH, MEMORY, MODULES
+  await openDigikitRow(rt, 'MODULES');
   await tap('YES'); // MODULES
   for (let i = 0; i < row; i++) await tap('DOWN');
   await tap('RIGHT'); // the side panel of the row
@@ -190,8 +189,7 @@ runtimeTests('the menus a module built are freed: the free heap returns to its l
 async function expectFirstDownScrolls(rt: TestRuntime): Promise<void> {
   const { session } = rt;
   const scroll = guestScroll(rt);
-  await openDigikitMenu(rt);
-  for (let i = 0; i < 2; i++) await tapOf(rt)('DOWN'); // ABOUT, HEALTH, MEMORY
+  await openDigikitRow(rt, 'MEMORY');
   const [menu] = await rt.ui.stack();
   await rt.ui.tap('YES', { until: { stack: (now) => now[0]?.view !== menu?.view, what: 'the MEMORY page opens' } });
   const first = await session.frameHash();

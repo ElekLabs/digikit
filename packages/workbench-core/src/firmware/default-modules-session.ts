@@ -13,6 +13,7 @@ import {
 } from '../modules/dktransfer.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { refusedText } from '../modules/install-plan.ts';
+import { conflictText } from '../modules/migration.ts';
 
 /** What `build` gets of the library: the one compile step of Transfer's Install (`TransferApp.loadCompiled`). */
 export type CompileLibrary = (
@@ -56,6 +57,7 @@ export function sessionOps(
     async upload(id) {
       const r = await install(s, headers, [id], library, undefined, deps);
       if (r.refused?.length) throw new Error(refusedText(r.refused[0]!));
+      if (r.conflicts) throw new Error(conflictText(r.conflicts));
       return r.uploaded.includes(id) ? 'uploaded' : 'same';
     },
     loaded: async () => (await s.modules()).map((m) => m.name),

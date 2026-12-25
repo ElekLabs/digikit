@@ -63,6 +63,7 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_scenarios_menu_current,
             dk_stories_scenarios_menu_proposed,
             dk_stories_scenarios_browser,
+            dk_stories_scenarios_shortcuts,
             dk_stories_scenarios_cells_peek,
             dk_stories_scenarios_cells_pages,
             dk_stories_scenarios_panel,

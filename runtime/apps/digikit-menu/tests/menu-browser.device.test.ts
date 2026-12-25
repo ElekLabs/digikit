@@ -3,8 +3,7 @@ import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
-import { moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
-import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
+import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { installModules } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { packageSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
@@ -55,9 +54,8 @@ async function expectMenuBrowser(rt: TestRuntime): Promise<void> {
     await rt.ui.tap(key, { until: { state: frameKey, done: (now: string) => now !== before, what } });
   };
 
-  // SETTINGS > DIGIKIT > MODULES (the fourth row): the rows are read when the list has them
-  await openDigikitMenu(rt);
-  await moveCursor(rt, 3);
+  // SETTINGS > DIGIKIT > MODULES: the rows are read when the list has them
+  await openDigikitRow(rt, 'MODULES');
   await rt.ui.tap('YES', { until: { state: () => peek('LOAD_N'), done: (n: number) => n === 3, what: 'MODULES rows' } });
   // the side panel of the first row: its last row is BROWSER (only with the debug module loaded)
   await rt.ui.tap('RIGHT', { until: { state: () => peek('PANEL_N'), done: (n: number) => n >= 3, what: 'the side panel has rows' } });

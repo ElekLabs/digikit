@@ -720,6 +720,15 @@ void fk_set_refresh(int k)
     dk_ui_menu_refresh(g_set[k]);
 }
 
+/* ---- the shortcuts view -------------------------------------------------------------------------------------------------- */
+
+/* The SHORTCUTS page is the system package's (Rust over the shortcuts service); the menu tests run no service, so the view answers as a card without it does. */
+int shortcuts_view_open(dk_ui *ui)
+{
+    (void)ui;
+    return SHORTCUTS_NO_SERVICE;
+}
+
 /* ---- the browser view --------------------------------------------------------------------------------------------------- */
 
 void fk_debug(int on)

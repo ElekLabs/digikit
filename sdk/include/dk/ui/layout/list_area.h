@@ -1,20 +1,24 @@
-/* <dk/ui/layout/list_area.h>: a list beside its scrollbar, as the stock compact menu draws it (finding 188 section 3.1, with the addresses; CompactVerticalMenuView paint): the
-   scrollbar is a strip DK_LIST_SCROLL_W = 5 pixels wide, flush with the right edge of the list rectangle (x+w-5 .. x+w-1), and the item text is w-6 wide, so DK_LIST_SCROLL_GAP = 1
-   pixel lies between list and strip. Both are as high as the box. Some stock lists (sample, mod destination, machine) use a 4 pixel strip; this is the menu-style width. The stock
-   draws the scrollbar only when the list has more items than rows: that is the caller's decision, the split is the same either way. A box narrower than strip and gap gives a list
-   with no pixels. Stateless plain C; no allocation, no static state, no macro. */
+/**
+ * @file dk/ui/layout/list_area.h
+ * The list area functions split a box into a list and the strip for its scroll bar at the right.
+ *
+ * Use them for a list that has a scroll bar. Give `dk_layout_list_area` the box, then draw the rows in the list part and `dk_scrollbar_draw` in the strip. One clear pixel stays between them.
+ *
+ * Limits: in a box that is too narrow for the strip and the gap, the list part is empty.
+ */
 #ifndef DK_UI_LAYOUT_LIST_AREA_H
 #define DK_UI_LAYOUT_LIST_AREA_H
+/* For maintainers: the stock compact menu (finding 188 section 3.1) has a 5 pixel strip and draws the bar only when the list has more items than rows; some stock lists use 4 pixels. */
 #include <stdint.h>
 #include <dk/platform/sub_canvas.h>
 #include <dk/ui/metrics/scrollbar.h>
 
 /**
- * Splits `box` into the list area and a scrollbar strip of `bar_w` columns at its right edge.
+ * Splits `box` into the list at the left and a strip of `bar_w` columns at the right.
  * @param box the box to split
- * @param bar_w the strip's width (a scrollbar style's `width`)
- * @param list written: the list area (left), as high as `box`; NULL to skip; empty for a NULL `box`
- * @param bar written: the scrollbar strip (right), as high as `box`; NULL to skip; empty for a NULL `box`
+ * @param bar_w the width of the strip, for example the `width` of a scroll bar style
+ * @param list receives the list part, as high as `box`; NULL to skip
+ * @param bar receives the strip, as high as `box`; NULL to skip
  */
 static inline void dk_layout_list_area_w(const dk_canvas *box, int32_t bar_w, dk_sub_canvas *list,
                                          dk_sub_canvas *bar)
@@ -36,10 +40,10 @@ static inline void dk_layout_list_area_w(const dk_canvas *box, int32_t bar_w, dk
 }
 
 /**
- * Splits `box` into the list area and the stock scrollbar strip (DK_LIST_SCROLL_W) at its right edge.
+ * Splits `box` into the list at the left and the stock strip of `DK_LIST_SCROLL_W` columns at the right.
  * @param box the box to split
- * @param list written: the list area (left), as high as `box`; NULL to skip; empty for a NULL `box`
- * @param bar written: the scrollbar strip (right), as high as `box`; NULL to skip
+ * @param list receives the list part; NULL to skip
+ * @param bar receives the strip; NULL to skip
  */
 static inline void dk_layout_list_area(const dk_canvas *box, dk_sub_canvas *list,
                                        dk_sub_canvas *bar)

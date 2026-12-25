@@ -269,9 +269,9 @@ The default modules are installed once on a fresh card, then the card is checkpo
 means the app built the card (`origin` `built` in `workspace.json`) and no checkpoint exists:
 an imported image, folder or command-line card, a used card, and a document from before the
 field get none. The Runtime, DSP and Target choices made while a workspace is open are
-edits of its document; the global preferences are the defaults of a new workspace. With
-Auto-load firmware ticked, the app opens the last workspace again at start (or only selects
-its device when the workspace's target is a device).
+edits of its document; the global preferences are the defaults of a new workspace. The app
+opens the last workspace again at start (or only selects its device when the workspace's target
+is a device); with "Start emulator when the app opens" on, it also starts its emulator.
 
 ## The document, `dk.workspace/3`
 

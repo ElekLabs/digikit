@@ -1,18 +1,23 @@
-/* Read and write a machine parameter from a DK_PARAM_ACTION callback (the imports dk_machine_param_get and dk_machine_param_set; docs/design/ui-rules.md).
-   Both calls work only in the UI task and in the flow of a click: from the callback until the page gets its next key or turn, so a list that
-   the callback opened (the chooser) may call them when the user picks. WORD counts the module's DK_PARAM rows in declaration order. Values are raw
-   (unit * 256, like DK_PARAM min/max/default): a 0..15 parameter is 0..0x0f00. */
+/**
+ * @file dk/platform/param.h
+ *
+ * These functions read and write a parameter of your machine after a click of its knob.
+ *
+ * Use them in a function that you give to `dk_machine_param_on_click`, or in a list that this function opens. The calls are `dk_machine_param_get` and `dk_machine_param_set` (<dk/machines/gen/imports.h>).
+ * `word` counts the parameters of your module in the order of declaration. Values are raw: the value in the unit of the parameter times 256. A parameter with the range 0 to 15 has the raw values 0 to 0x0f00.
+ *
+ * Limits: the calls work only in the UI task, from the click until the page gets its next key or turn. */
 #ifndef DK_PARAM_H
 #define DK_PARAM_H
+/* For maintainers: see docs/design/ui-rules.md. */
 
-#define DK_PARAM_E_STATE (-0x10001) /* called outside the flow of a click */
-#define DK_PARAM_E_ARG (-0x10002)   /* a track above 15, or a word the module does not have */
-#define DK_PARAM_E_HELD (-0x10003) /* a mode key (TRK, FUNC or PAGE) is held: nothing was written */
+#define DK_PARAM_E_STATE                                                                           \
+    (-0x10001) /**< called outside a click, or too late: the page got a key or a turn after the click */
+#define DK_PARAM_E_ARG                                                                             \
+    (-0x10002) /**< a track above 15, or a parameter that the module does not have */
+#define DK_PARAM_E_HELD (-0x10003) /**< TRK, FUNC or PAGE is held: nothing was written */
 
-/* dk_machine_param_get returns a halfword (-0x8000 to 0x7fff) or a status below -0x8000. */
+/** `dk_machine_param_get` returns a value from -0x8000 to 0x7fff, or an error below -0x8000. */
 #define DK_PARAM_IS_ERROR(v) ((v) < -0x8000)
-
-/* int32_t dk_machine_param_get(track, word)        the value the page shows for `track`
-   int32_t dk_machine_param_set(track, word, raw)   0 or a status; the stock setter clamps raw to the parameter's range */
 
 #endif

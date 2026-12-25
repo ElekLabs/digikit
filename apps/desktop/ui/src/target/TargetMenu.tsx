@@ -14,7 +14,7 @@ import type { Command } from '../session/command';
 import type { Explained } from '../session/planner';
 import type { Lifecycle } from '../session/target/target';
 import type { CommandRouter } from '../commands/command-router';
-import { targetMenuItems } from './target-menu-items';
+import { dotState, isStopped, targetMenuItems } from './target-menu-items';
 
 /** No workspace, none of its items (Set Up Emulator, Firmware, Card). */
 const NO_WORKSPACE: Explained = { visible: false, enabled: false };
@@ -70,6 +70,9 @@ export default function TargetMenu(props: {
     return { visible: visible ?? false, enabled, ...(reason && { reason }), ...(holder && { holder }) };
   };
   const submit = (command: Command) => void props.workspace?.submit(command);
+  // with no workspace nothing says the emulator is stopped
+  const stopped = () =>
+    !!props.workspace && isStopped(props.workspace.emulatorLifecycle(), props.workspace.emulatorCardHeld());
   const items = () => {
     const c = choices();
     return targetMenuItems(
@@ -120,7 +123,11 @@ export default function TargetMenu(props: {
       items={props.disabled ? [] : items()}
       disabled={props.disabled}
     >
-      <span class={`status-dot ${view().state}`} role="status" aria-label={view().label} />
+      <span
+        class={`status-dot ${dotState(view().state, target().kind, stopped())}`}
+        role="status"
+        aria-label={view().label}
+      />
       <Show when={target().kind === 'emulator'}>
         <Icon d={CHIP} />
       </Show>

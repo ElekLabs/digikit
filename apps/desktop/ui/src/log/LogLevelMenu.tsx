@@ -30,7 +30,7 @@ export default function LogLevelMenu(props: LogLevelMenuProps) {
   };
   const label = () =>
     props.off()
-      ? 'Level'
+      ? 'Record level'
       : levelLabel(view()?.level ?? cfg()?.level, view()?.modules.map((m) => m.level) ?? cfg()?.modules);
 
   const load = async () => {

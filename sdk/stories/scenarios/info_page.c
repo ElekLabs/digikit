@@ -62,15 +62,15 @@ static void info_page_scenario_5(const dk_canvas *c)
 
 static const dk_story info_page_stories[] = {
     {"info-page-scenario-1-up-at-top", info_page_scenario_1, 0,
-     "scenario, step 1, key UP: the page is at its top and stays there", DK_STORY_SCREEN},
+     "step 1, UP at the top: the page stays", DK_STORY_SCREEN},
     {"info-page-scenario-2-first-down", info_page_scenario_2, 0,
-     "scenario, step 2, the first DOWN: the page moves one row at once", DK_STORY_SCREEN},
+     "step 2, DOWN: the page moves one row", DK_STORY_SCREEN},
     {"info-page-scenario-3-second-down", info_page_scenario_3, 0,
-     "scenario, step 3, the second DOWN: the last row rests at the bottom", DK_STORY_SCREEN},
+     "step 3, DOWN: the last row is at the bottom", DK_STORY_SCREEN},
     {"info-page-scenario-4-down-at-end", info_page_scenario_4, 0,
-     "scenario, step 4, a third DOWN at the end: taken, the page stays", DK_STORY_SCREEN},
+     "step 4, DOWN at the end: the page stays", DK_STORY_SCREEN},
     {"info-page-scenario-5-func-up", info_page_scenario_5, 0,
-     "scenario, step 5, FUNC + UP: a whole screen back to the top", DK_STORY_SCREEN},
+     "step 5, FUNC with UP: back to the top", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_scenarios_info_page(unsigned *count)
