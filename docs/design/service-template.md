@@ -61,7 +61,7 @@ impl Midi {
 
 6. **A new service has no version baseline.** `tools/nx/service-versions.mjs` compares a service without `dks/surface.toml` with what `origin/main` has; one that is not there is new and has nothing to break, so replacing the example is free.
 
-**Open.** The limit 4 is written twice: `limit` in `dks/module.toml` and `ITEMS` in the owner. `limit = "init"` gives the ledger no number (it reads 0, `pool_sheet.rs`), so every claim of a record would be refused. `profile:KEY` needs a line in each device file and a constant written by hand in `devgen.rs` for each service. One source needs `patchkit gen` to write the number of a pool beside the `POOL_` names it writes already.
+7. **The limit is written twice, and the suite compares the two.** 4 is `limit` in `dks/module.toml` and `ITEMS` in the owner. The fixture names the pool in `pools_held_by_the_service` with a module that claims the whole pool and one that claims more; the suite fails when the numbers differ. There is no generator for limits: `limit = "init"` gives the ledger no number (it reads 0, `pool_sheet.rs`), so every claim of a record would be refused, `profile:KEY` needs a line in each device file and a constant written by hand in `devgen.rs` for each service, and one source needs `patchkit gen` to write the number of a pool beside the `POOL_` names it writes already.
 
 ## What a new service adds to generated files
 

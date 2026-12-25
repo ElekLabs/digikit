@@ -3,9 +3,11 @@
 mod toy;
 
 use crate::service_cases::*;
+use crate::service_fixture::HeldPool;
 use crate::service_run::ServiceRun;
+use dkrt_test_support::contract::Module;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use toy::{run, run_shaped, Fault, Shape, ToyRecipe, HELD};
+use toy::{claiming, run, run_shaped, Fault, Shape, ToyRecipe, HELD};
 
 const ALL: [fn(&ServiceRun); 7] = [
     loading_what_is_loaded_changes_nothing::<ToyRecipe>,
@@ -232,7 +234,7 @@ fn a_hook_said_twice_is_refused() {
     run.hooks.elsewhere(&["cf.toy.hook.x"], "assembler");
 }
 
-const NEVER_CLAIMED: &str = "toy (dt2): the pool `slots` is on this device and the service never claims it (`pool_claim`) while modules A and B load, so no service code is run against it: if only the package manager judges it at load, list it in `pools_judged_elsewhere` of the fixture with that reason";
+const NEVER_CLAIMED: &str = "toy (dt2): the pool `slots` is on this device and the service never claims it (`pool_claim`) while modules A and B load, so no service code is run against it: if the service keeps the limit itself, list it in `pools_held_by_the_service` of the fixture; if only the package manager judges it at load, list it in `pools_judged_elsewhere` with that reason";
 
 /// The hole: a counted pool passed although no service code ran against it.
 #[test]
@@ -316,6 +318,53 @@ fn a_counted_pool_that_the_service_keeps_claimed_is_seen() {
             Shape::COUNTED
         ),
         "assertion `left == right` failed: toy (dt2): the service still holds units of the pool `slots` after its modules left\n  left: 2\n right: 0"
+    );
+}
+
+/// A toy that keeps 3 items itself, with `limit` in its manifest and the two modules of the fixture.
+fn holds(limit: &'static str, full: fn() -> Module, over: fn() -> Module) -> ServiceRun {
+    let shape = Shape {
+        counted: Some(limit),
+        runtime_claim: false,
+        keeps: Some(3),
+        ..Shape::COUNTED
+    };
+    let mut run = run_shaped(Fault::None, shape);
+    run.held.push(HeldPool {
+        pool: "slots",
+        full: full(),
+        over: over(),
+    });
+    run
+}
+
+/// The limit of `module.toml` and the one the code keeps are compared: each way they can differ is a failure that says which.
+#[test]
+fn a_limit_that_the_code_keeps_and_module_toml_does_not_declare_is_seen() {
+    let run = holds("3", claiming::<3>, claiming::<4>);
+    a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>(&run);
+    every_pool_is_empty_after_its_modules_leave::<ToyRecipe>(&run);
+    let fail = |run: ServiceRun| {
+        let e = catch_unwind(AssertUnwindSafe(|| {
+            a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>(&run)
+        }))
+        .expect_err("the difference passed");
+        e.downcast_ref::<String>().cloned().expect("a text")
+    };
+    let declared_5 = fail(holds("5", claiming::<3>, claiming::<4>));
+    assert!(
+        declared_5.contains("module.toml declares 5, and the fixture's modules claim 3 (`full`)"),
+        "{declared_5}"
+    );
+    let smaller = fail(holds("5", claiming::<5>, claiming::<6>));
+    assert!(
+        smaller.contains("the code keeps a smaller number"),
+        "{smaller}"
+    );
+    let larger = fail(holds("2", claiming::<2>, claiming::<3>));
+    assert!(
+        larger.contains("the code keeps a larger number"),
+        "{larger}"
     );
 }
 

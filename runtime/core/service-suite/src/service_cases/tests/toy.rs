@@ -46,6 +46,8 @@ pub struct Shape {
     pub counted: Option<&'static str>,
     /// The service also claims one unit of `slots` at run time (`pool_claim`) for each record.
     pub runtime_claim: bool,
+    /// The service itself keeps this many items, one for each key, and refuses one more: a limit its code holds.
+    pub keeps: Option<usize>,
     /// A pool `borrowed` that draws from `slots`: a pool a host test cannot judge.
     pub unjudged: bool,
     /// A `[[hook]]` in the manifest.
@@ -60,6 +62,7 @@ impl Shape {
         table_pool: true,
         counted: None,
         runtime_claim: false,
+        keeps: None,
         unjudged: false,
         hook: true,
         hook_for: None,
@@ -69,6 +72,7 @@ impl Shape {
         table_pool: false,
         counted: None,
         runtime_claim: false,
+        keeps: None,
         unjudged: false,
         hook: false,
         hook_for: None,
@@ -78,6 +82,7 @@ impl Shape {
         table_pool: false,
         counted: Some("3"),
         runtime_claim: true,
+        keeps: None,
         unjudged: false,
         hook: false,
         hook_for: None,
@@ -199,7 +204,16 @@ impl<C: CoreApi> Records<C> for Toy {
                 _ => at,
             });
         }
-        self.items.retain(|i| i.0 != id);
+        // a toy that keeps a limit holds every key of a module, else one item for each module
+        match shape().keeps {
+            Some(keeps) => {
+                self.items.retain(|i| *i != (id, key));
+                if self.items.len() >= keeps {
+                    return Err(dkrt_sdk::E_POOL);
+                }
+            }
+            None => self.items.retain(|i| i.0 != id),
+        }
         self.items.push((id, key));
         HELD.with(|h| h.set(self.items.len()));
         Ok(())
@@ -258,6 +272,24 @@ fn module(sel: u32, key: u32, init: fn(&mut Init)) -> Module {
     }
 }
 
+fn init_keys<const N: u32>(i: &mut Init) {
+    for key in 0..N {
+        i.record(KIND, &(0x300 + key).to_be_bytes());
+    }
+}
+
+/// A module that claims `N` items of the pool.
+pub fn claiming<const N: u32>() -> Module {
+    let keys_of: &'static [u32] = Vec::leak((0..N).map(|k| 0x300 + k).collect());
+    Module {
+        sel: 0,
+        keys,
+        groups: Box::leak(Box::new([(KIND, keys_of)])),
+        init: init_keys::<N>,
+        dsp: Dsp::default(),
+    }
+}
+
 pub struct ToyRecipe;
 
 impl Recipe for ToyRecipe {
@@ -272,6 +304,9 @@ fn manifest(len: u32, shape: Shape) -> ServiceManifest {
     let mut claims = Vec::new();
     if shape.table_pool {
         claims.push("rows = 1");
+    }
+    if shape.keeps.is_some() {
+        claims.push("slots = 1");
     }
     let mut text = format!(
         r#"

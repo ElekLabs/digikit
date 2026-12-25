@@ -2,7 +2,9 @@
 use dkrt_abi::provider::query_list::Q_LIST;
 use dkrt_abi::provider::Query;
 use dkrt_sdk::records::KIND___UPPER___ITEM as ITEM;
-use dkrt_service_suite::{key_module, subject, Changed, FakeCore, Modules, ServiceFixture};
+use dkrt_service_suite::{
+    key_module, subject, Changed, FakeCore, HeldPool, Modules, ServiceFixture,
+};
 use dkrt_svc___NAME__::__CAMEL__;
 
 // the service file's source: its `service!` call is the one place that lists the parts
@@ -33,11 +35,12 @@ impl ServiceFixture for __CAMEL__Fixture {
         reply[..len].iter().map(|&b| u32::from(b)).collect()
     }
 
-    /// The records of a module claim the pool (`claims` in `module.toml`), so the package manager judges it at load.
-    fn pools_judged_elsewhere() -> &'static [(&'static str, &'static str)] {
-        &[(
-            "items",
-            "its records claim it and the package manager judges it at load; the service takes no unit at run time",
-        )]
+    /// The owner keeps the limit itself (`ITEMS`), so the suite compares it with `module.toml`: one module takes the whole pool, one takes one item more.
+    fn pools_held_by_the_service() -> Vec<HeldPool> {
+        vec![HeldPool {
+            pool: "items",
+            full: key_module!(0, ITEM, [0x41, 0x42, 0x43, 0x44]),
+            over: key_module!(0, ITEM, [0x51, 0x52, 0x53, 0x54, 0x55]),
+        }]
     }
 }

@@ -29,7 +29,7 @@ claims = { items = 1 }
 [[service.resource]]
 name = "items"           # items the modules hold together
 title = "items the modules hold together"
-limit = 4
+limit = 4                # the code holds it too (`ITEMS`); the suite compares the two
 limit_kind = "budget"    # why the limit is what it is: format, physical, budget or slots
 label = "ITEM"           # at most 4 characters, for the device menu
 unit = "items"

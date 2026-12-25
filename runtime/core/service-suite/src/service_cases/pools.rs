@@ -6,13 +6,15 @@
 //!   judges at load from the numbers of `module.toml` (`dkrt_fit::ledger`) is the tests of that crate's, not the service's: such a pool, and a pool the host cannot judge
 //!   (`draws_from`, `aggregate = "max"`, no limit of its own), is written in the fixture (`ServiceFixture::pools_judged_elsewhere`) with the reason, so that a review sees it.
 //!
+//!   A number that the service's code keeps as well, with no `pool_claim`, is written in `ServiceFixture::pools_held_by_the_service`, and the suite compares the two.
 //! What the suite does not run and the fixture does not say fails the case, and the message says what to add. A part that `module.toml` does not declare, or a pool that is not on
 //! the device (its profile has no such key, or its limit is 0 here), is said by name with its reason (`ServiceRun::not_applicable`).
+use crate::service_fixture::HeldPool;
 use crate::service_manifest::{Limit, Pool};
 use crate::service_run::ServiceRun;
 use dkheader::name_hash;
-use dkrt_sdk::{E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_TABLE_FULL, OK};
-use dkrt_test_support::contract::{expect, locked, Lifecycle};
+use dkrt_sdk::{E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_POOL, E_TABLE_FULL, OK};
+use dkrt_test_support::contract::{expect, locked, Lifecycle, Module};
 use dkrt_test_support::FakeCore;
 use dkrt_test_support::{Provided, Recipe};
 
@@ -149,6 +151,19 @@ fn check_listing(run: &ServiceRun) {
             at(run)
         );
     }
+    for held in &run.held {
+        let is_number = run
+            .manifest
+            .pools()
+            .iter()
+            .any(|p| p.name == held.pool && matches!(p.limit, Limit::Number(_)));
+        assert!(
+            is_number && !run.judged_elsewhere.iter().any(|(name, _)| *name == held.pool),
+            "{}: the fixture lists the pool `{}` in `pools_held_by_the_service`, and it must be a pool of module.toml with a number as its limit that is not in `pools_judged_elsewhere`",
+            at(run),
+            held.pool
+        );
+    }
     for (name, _) in run.judged_elsewhere {
         match run.manifest.pools().iter().find(|p| p.name == *name) {
             None => panic!(
@@ -162,6 +177,31 @@ fn check_listing(run: &ServiceRun) {
             Some(_) => {}
         }
     }
+}
+
+/// The entry of the fixture's `pools_held_by_the_service` for `pool`.
+fn held_by_the_service<'a>(run: &'a ServiceRun, pool: &Pool) -> Option<&'a HeldPool> {
+    run.held.iter().find(|h| h.pool == pool.name)
+}
+
+/// The units of `pool` that the records of `module` claim, by the `claims` of `module.toml`.
+fn claims_of(run: &ServiceRun, pool: &Pool, module: &Module) -> u32 {
+    module
+        .groups
+        .iter()
+        .map(|(kind, keys)| {
+            let each: u32 = run
+                .manifest
+                .records()
+                .iter()
+                .filter(|r| r.kind == *kind)
+                .flat_map(|r| &r.claims)
+                .filter(|(name, _)| *name == pool.name)
+                .map(|(_, units)| *units)
+                .sum();
+            each * keys.len() as u32
+        })
+        .sum()
 }
 
 /// A pool that a host test cannot judge: the fixture says so with a reason, or the case fails and names what to add.
@@ -191,7 +231,7 @@ fn claims_at_run_time(run: &ServiceRun, pool: &Pool, held: u32, what: &str) -> b
             pool.name
         ),
         (None, false) => panic!(
-            "{}: the pool `{}` is on this device and the service never claims it (`pool_claim`) while modules A and B load, so no service code is run against it: if only the package manager judges it at load, list it in `pools_judged_elsewhere` of the fixture with that reason",
+            "{}: the pool `{}` is on this device and the service never claims it (`pool_claim`) while modules A and B load, so no service code is run against it: if the service keeps the limit itself, list it in `pools_held_by_the_service` of the fixture; if only the package manager judges it at load, list it in `pools_judged_elsewhere` with that reason",
             at(run),
             pool.name
         ),
@@ -215,7 +255,10 @@ pub fn a_full_pool_refuses_by_name_and_changes_nothing<R: Recipe>(run: &ServiceR
             Judged::Absent(why) => run.not_applicable(&what, &format!("not on this device: {why}")),
             Judged::Unjudged(why) => unjudged(run, pool, &why, &what),
             Judged::Table { table, hash } => full_table::<R>(run, pool, &table, hash, &what),
-            Judged::Counted => full_counted::<R>(run, pool, &what),
+            Judged::Counted => match held_by_the_service(run, pool) {
+                Some(held) => the_service_keeps_the_limit::<R>(run, pool, held),
+                None => full_counted::<R>(run, pool, &what),
+            },
         }
     }
 }
@@ -291,6 +334,48 @@ fn full_counted<R: Recipe>(run: &ServiceRun, pool: &Pool, what: &str) {
     }
 }
 
+/// The service's code keeps the number of the pool: it takes a module that claims what `module.toml` declares and refuses one that claims more.
+fn the_service_keeps_the_limit<R: Recipe>(run: &ServiceRun, pool: &Pool, held: &HeldPool) {
+    let f = &run.f;
+    let Limit::Number(limit) = pool.limit else {
+        unreachable!("check_listing: the limit of a held pool is a number")
+    };
+    let name = format!("{}: the pool `{}`", at(run), pool.name);
+    let (full, over) = (
+        claims_of(run, pool, &held.full),
+        claims_of(run, pool, &held.over),
+    );
+    assert!(
+        full == limit && over > limit,
+        "{name}: module.toml declares {limit}, and the fixture's modules claim {full} (`full`) and {over} (`over`): the limit in module.toml, the one in the code and the two modules must agree"
+    );
+    let l = Lifecycle::<Provided<R>>::new(f);
+    let taken = l.load(0, &held.full);
+    assert_eq!(
+        taken, OK,
+        "{name}: module.toml declares {limit}, and the service refuses a module that claims {limit} ({taken}): the code keeps a smaller number"
+    );
+    l.unload(0);
+    let before = l.snapshot();
+    let refused = l.load(0, &held.over);
+    assert!(
+        [E_POOL, E_PLAN_FIT].contains(&refused),
+        "{name}: module.toml declares {limit}, and a module that claims {over} was answered {refused}, not refused as too many: the code keeps a larger number"
+    );
+    expect(
+        &format!(
+            "a refusal by the full pool `{}` changed the service",
+            pool.name
+        ),
+        f,
+        &before,
+        &l.snapshot()
+            .without_kept(&before, &|a, v| (f.kept)(&l.core, a, v), &|i, v| {
+                (f.rows.kept)(&l.core, i, v)
+            }),
+    );
+}
+
 /// The service claims units of its pool as it applies the records: with the pool as large as what A holds, loading B is refused by a code that says it is full and changes nothing.
 fn runtime_claim_refuses<R: Recipe>(run: &ServiceRun, pool: &Pool, held: u32) {
     let f = &run.f;
@@ -358,7 +443,23 @@ pub fn every_pool_is_empty_after_its_modules_leave<R: Recipe>(run: &ServiceRun) 
                 ),
                 Some(start) => tables.push((pool, table, hash, start)),
             },
-            Judged::Counted => counted.push(pool),
+            // a pool the service holds itself has no claim to count: it is empty when `full` fits a second time
+            Judged::Counted => match held_by_the_service(run, pool) {
+                Some(held) => {
+                    let l = Lifecycle::<Provided<R>>::new(f);
+                    for _ in 0..2 {
+                        assert_eq!(
+                            l.load(0, &held.full),
+                            OK,
+                            "{}: the pool `{}` holds units after its modules left",
+                            at(run),
+                            pool.name
+                        );
+                        l.unload(0);
+                    }
+                }
+                None => counted.push(pool),
+            },
         }
     }
     assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);

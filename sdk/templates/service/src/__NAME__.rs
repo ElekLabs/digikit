@@ -8,7 +8,7 @@ use dkrt_abi::service::Problem;
 use dkrt_sdk::records::KIND___UPPER___ITEM;
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, E_POOL};
 
-/// The size of the pool `items` (`dks/module.toml` declares the same limit).
+/// The size of the pool `items`; the suite compares it with the limit in `dks/module.toml`.
 const ITEMS: usize = 4;
 
 /// One item of the pool: the module that holds it and the key of its record.

@@ -12,7 +12,7 @@ The record kind `__NAME___item`. A module emits one with `dk_record_add` to clai
 
 ## Limits
 
-The pool `items` holds 4 items. A module that does not fit is refused. A record body of other than 4 bytes, key 0 or a key twice in one module is refused.
+The pool `items` holds 4 items; the suite compares the limit in `dks/module.toml` with the one the code keeps. A module that does not fit is refused. A record body of other than 4 bytes, key 0 or a key twice in one module is refused.
 
 ## Firmware
 
