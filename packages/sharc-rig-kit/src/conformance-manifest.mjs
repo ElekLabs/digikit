@@ -22,8 +22,8 @@ export const dspSourcePaths = (manifest, device) =>
       ),
     );
 
-/** Machine fixtures whose render does nothing (it ends the voice at once and writes no block): commit and page-drawing fixtures, with no sound to check. */
-const SILENT_MACHINES = new Set(['test/commit-demo', 'test/glyph-params', 'test/glyph-set']);
+/** Machine fixtures whose render does nothing (it ends the voice at once and writes no block): commit, page-drawing and claim fixtures, with no sound to check. */
+const SILENT_MACHINES = new Set(['test/commit-demo', 'test/glyph-params', 'test/glyph-set', 'test/sample-table']);
 
 /** The two rig suites already exclude these runtime fault and commit fixtures. */
 export function conformanceKind(manifest) {
