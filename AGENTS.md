@@ -111,7 +111,7 @@ The per-work targets for a single project are in [testing](docs/TESTING.md) "Whi
 
 Rules:
 
-- Run no more than `test:changed` prints: no `test:all` while iterating, no test directories, no `--all-affected`, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/agent_guard.py` blocks the common mistakes.
+- Run no more than `test:changed` prints: no `test:all` while iterating, no test directories, no `--all-affected`, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/agent_guard.py` blocks the common mistakes. A run of more device test files than `fanOutLimit` (25) needs Em: `--wide` asks Em for a click in every session. Before you ask, narrow the shared input that the gate names; a selection wider than the change can reach is a bug.
 - While another session or an audit has the machine (`out/device-window` exists), run only `node tools/nx/gate.mjs --level test`.
 - Do not repeat passed checks without a new change or an unresolved concern.
 - An "undeclared artifact" error means fix the test's record (modules, aliases, sources), never the test.
