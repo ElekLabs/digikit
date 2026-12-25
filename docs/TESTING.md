@@ -93,6 +93,8 @@ So the order is: iterate with `mise run test:changed` and at most 9 named device
 
 The launcher (`tools/nx/nx.mjs`) counts from the invocation, without reading the task graph: a `test-device--<file>--<dev>` target is one run and a `test-device--<dev>` target one per project in `-p`. It counts as many whatever the names do not say: no `-p`, a project pattern, a bare `test-device` or a `*-device-check` group. Cached replays count too. `mise run test:all` checks its own selection before the host checks; the full tier and `--all-affected` are refused when Nx is about to start the command that holds the device tests. `dk:dev --test` runs one file through Vitest and is not counted.
 
+The hook (`tools/devtools/agent_guard.py`) asks Em before a command that sets `DIGI_DEVICE_RUN_OK` or starts Nx itself (`pnpm exec nx`, `npx nx`, `node_modules/.bin/nx`) with a test-device target.
+
 Only Em gives an exception: `DIGI_DEVICE_RUN_OK="<reason>"` lets the run start and writes the reason into the run's record (`device-run-ok.json` in its run or trace directory, and `deviceRunOk` in `selection.json`).
 
 ### Device window
