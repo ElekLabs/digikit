@@ -311,7 +311,7 @@ fn lfo_packs_to_a_dks_that_owns_lfo_shape_and_its_users_need_it() {
 }
 
 #[test]
-fn fx_packs_to_a_dks_that_owns_effect_and_takes_eight_hooks_by_entry() {
+fn fx_packs_to_a_dks_that_owns_effect_and_takes_seven_hooks_by_entry() {
     if !toolchain() {
         return;
     }
