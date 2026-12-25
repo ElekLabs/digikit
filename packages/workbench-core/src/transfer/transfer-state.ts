@@ -1,6 +1,9 @@
 // The Transfer page's state (Modules mode and the mode), kept for the life of the app: closing the page and opening it again shows the last list at once
 // (it is refreshed behind it), and an install's verify results stay until the next restart. One `TransferState` per app (createTransferApp).
 import { OperationLog } from '../log/operation-log.ts';
+import { combineView, type LibraryListing } from '../modules/build-view.ts';
+import type { DeviceListing } from '../modules/device-listing.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
 import { batch, createSignal } from 'solid-js';
 import { isDeviceId, runtimeDeviceIds } from '../data/device-profiles.ts';
 import type { JobsApp } from '../jobs/jobs.ts';
@@ -39,19 +42,58 @@ export function createTransferState({
   storage: KeyValue;
   jobs: JobsApp;
 }) {
+  /** The two sides of the list and the header reader; `lastView` is made from them (`combineView`) each time one of them changes. The library listing
+   * is kept across disconnects, including when Transfer is unmounted. */
+  let deviceListing: DeviceListing | undefined;
+  let libraryListing: LibraryListing | undefined;
+  let headerReader: HeaderReader | undefined;
   const [lastView, setLastView] = createSignal<TransferView>();
+  const compose = (): void => {
+    batch(() => {
+      // the library of another device says nothing about this one
+      const library =
+        libraryListing && (!deviceListing || libraryListing.device === deviceListing.info.port)
+          ? libraryListing
+          : undefined;
+      setBrowsing(!deviceListing);
+      setLastView(
+        deviceListing || library
+          ? combineView(deviceListing ?? null, library ?? null, headerReader ?? null)
+          : undefined,
+      );
+    });
+  };
+  const setDeviceListing = (listing: DeviceListing): void => {
+    deviceListing = listing;
+    compose();
+  };
+  /** The listing the list shows, or none. */
+  const shownListing = (): DeviceListing | undefined => deviceListing;
+  /** The device is gone or did not answer: the library shows alone. */
+  const dropDevice = (): void => {
+    batch(() => {
+      deviceListing = undefined;
+      setDeviceInfo(undefined);
+      compose();
+    });
+  };
+  const setLibraryListing = (listing: LibraryListing): void => {
+    libraryListing = listing;
+    compose();
+  };
+  const setHeaderReader = (reader: HeaderReader): void => {
+    if (headerReader === reader) return;
+    headerReader = reader;
+    compose();
+  };
+  /** The device whose library goes with the list: the connected one, else the one chosen to browse. */
+  const libraryDevice = (): string => deviceListing?.info.port ?? browseDevice();
   /** The store usage read in the Samples mode (the Modules mode has it in its view). */
   const [sampleUsage, setSampleUsage] = createSignal<StoreUsage | undefined>();
-  // Retain the local scan across disconnects, including when Transfer is unmounted.
-  let libraryView: TransferView | undefined;
-  const rememberLibrary = (view: TransferView) => {
-    libraryView = view;
-  };
   const forgetDevice = () => {
     if (lastView() && !browsing()) setTicks(new Set<string>());
-    setLastView(libraryView);
+    dropDevice();
     setBrowsing(true);
-    setDeviceInfo(undefined);
     setVerified({});
     setLiveResults({});
     setSampleUsage(undefined);
@@ -113,8 +155,10 @@ export function createTransferState({
 
   /** The library side's own busy action ('' when none): a `library`-group job, never held by the target's job or a device read. */
   const libraryBusy = (): string => jobs.jobs().list.find((j) => j.group === 'library')?.label ?? '';
-  /** The error of the last library action or read (the page's banner); every job's lines go to the Log. */
+  /** The error of the last library action (shown in the Library pane); every job's lines go to the Log. */
   const [libraryError, setLibraryError] = createSignal<string>();
+  /** Why the latest library read failed; a read that succeeds clears it. */
+  const [libraryReadError, setLibraryReadError] = createSignal<string>();
   let libraryReadSeq = 0;
   const nextLibraryRead = (): number => ++libraryReadSeq;
   const isLatestLibraryRead = (id: number): boolean => id === libraryReadSeq;
@@ -184,12 +228,16 @@ export function createTransferState({
   const [noRuntime, setNoRuntime] = createSignal(false);
 
   return {
-    rememberLibrary,
+    setDeviceListing,
+    deviceListing: shownListing,
+    dropDevice,
+    setLibraryListing,
+    setHeaderReader,
+    libraryDevice,
     forgetDevice,
     lastView,
     sampleUsage,
     setSampleUsage,
-    setLastView,
     ticks,
     setTicks,
     delTicks,
@@ -225,6 +273,8 @@ export function createTransferState({
     libraryBusy,
     libraryError,
     setLibraryError,
+    libraryReadError,
+    setLibraryReadError,
     nextLibraryRead,
     isLatestLibraryRead,
     waiting,

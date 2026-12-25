@@ -16,12 +16,41 @@ export async function cardFacts(
   card: DkEntry[],
   library: LibraryModule[],
   known: Record<string, Uint8Array | null> = {},
-): Promise<{
+): Promise<CardFacts> {
+  const headers = { ...known };
+  const mine = new Map(library.map((m) => [m.path, m]));
+  for (const c of card) {
+    if (!hasFacts(c.path) || headers[c.path] !== undefined || libraryBytes(mine, c)) continue;
+    headers[c.path] = await headerWithKeys(s, c.path).catch((e) => {
+      if (e instanceof DkError && e.kind === 'device') return null;
+      throw e;
+    });
+  }
+  return factsOf(reader, card, library, headers);
+}
+
+export interface CardFacts {
   needs: { path: string; needs: Need[] }[];
   provides: Record<string, number>;
   portFw: Record<string, string>;
   unread: number;
-}> {
+}
+
+const hasFacts = (path: string): boolean => isProvider(path) || path.endsWith('.dkm');
+
+/** The bytes of the library file that is the card file (same size and hash). */
+const libraryBytes = (mine: Map<string, LibraryModule>, c: DkEntry): Uint8Array | undefined => {
+  const m = mine.get(c.path);
+  return m && m.file_size === c.size && m.hash === c.hash ? m.bytes : undefined;
+};
+
+/** The same facts from header buffers already read; a file with none counts as `unread`. */
+export function factsOf(
+  reader: HeaderReader,
+  card: DkEntry[],
+  library: LibraryModule[],
+  headers: Record<string, Uint8Array | null>,
+): CardFacts {
   const mine = new Map(library.map((m) => [m.path, m]));
   const needs: { path: string; needs: Need[] }[] = [];
   const provides: Record<string, number> = {};
@@ -29,15 +58,8 @@ export async function cardFacts(
   let unread = 0;
   for (const c of card) {
     const isService = isProvider(c.path);
-    if (!isService && !c.path.endsWith('.dkm')) continue;
-    const m = mine.get(c.path);
-    let bytes: Uint8Array | null | undefined =
-      m && m.file_size === c.size && m.hash === c.hash ? m.bytes : known[c.path];
-    if (bytes === undefined)
-      bytes = await headerWithKeys(s, c.path).catch((e) => {
-        if (e instanceof DkError && e.kind === 'device') return null;
-        throw e;
-      });
+    if (!hasFacts(c.path)) continue;
+    const bytes = libraryBytes(mine, c) ?? headers[c.path];
     if (!bytes) {
       unread++;
       continue;

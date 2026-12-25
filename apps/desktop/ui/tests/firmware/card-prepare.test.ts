@@ -1,5 +1,6 @@
 // The card of a new workspace is prepared from the page's own plan: only for a stock image booted with the runtime, with the modules the page compiled
 // kept in the host's library first, and a plan that cannot be made leaves the card to the after-boot install.
+import { WAITING_NOTE } from '@digi/workbench-core/library/wasm/waiting-compiler.ts';
 import type { LibraryModule } from '@digi/workbench-core/modules/transfer-types.ts';
 import { expect, test, vi } from 'vitest';
 import { createCardPrepare } from '../../src/firmware/card-prepare';
@@ -15,8 +16,11 @@ function setup(
     library?: LibraryModule[];
     failures?: string[];
     driveSelection?: string[];
+    /** The library says this while it builds. */
+    libraryNote?: string;
   } = {},
 ) {
+  let listener: ((text: string | undefined) => void) | undefined;
   const ids = options.ticked ?? ['digikit/debug'];
   const storeModule = vi.fn(async () => {});
   const log = vi.fn();
@@ -32,7 +36,13 @@ function setup(
     installer: { ticked: () => ids },
     systemPackage: async () => PACKAGE,
     transfer: () => ({
+      env: {
+        library: {
+          onNote: (l: (text: string | undefined) => void) => ((listener = l), () => (listener = undefined)),
+        },
+      } as never,
       loadCompiled: async (_device, _ids, emit) => {
+        listener?.(options.libraryNote);
         for (const id of options.failures ?? []) emit({ event: 'compile-failed', id, log: 'E1' });
         return { library: options.library ?? ids.map(compiled), failed: options.failures ?? [], files: [] };
       },
@@ -63,6 +73,13 @@ test('a stock image with the runtime gets the package, the modules the page comp
     setUp: true,
   });
   expect(storeModule).toHaveBeenCalledExactlyOnceWith('dev', 'digikit/debug', new Uint8Array([9]));
+});
+
+test('a wait for the compiler build is told to the start job', async () => {
+  const { prepare } = setup({ libraryNote: WAITING_NOTE });
+  const note = vi.fn();
+  await prepare('/fw.syx', true, note);
+  expect(note).toHaveBeenCalledExactlyOnceWith(WAITING_NOTE);
 });
 
 test('the folder the card starts from keeps its own selection ahead of the defaults', async () => {

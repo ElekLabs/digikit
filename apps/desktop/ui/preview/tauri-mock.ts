@@ -122,8 +122,8 @@ export async function invoke<T>(
     case 'workbench_menu_set':
       // the native menu: a browser has none, so the spec is accepted and nothing is drawn
       return undefined as T;
-    case 'assets_building':
-      return false as T;
+    case 'asset_status':
+      return { app: { state: 'ready' }, compiler: { state: 'ready' } } as T;
     case 'app_edition':
       return { listsRepoModules: true } as T;
     case 'dkprof_wasm':

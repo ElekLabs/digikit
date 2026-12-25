@@ -54,9 +54,13 @@ export class AlreadyInLibraryError extends Error {
   }
 }
 
+/** A listing builds nothing, so it needs no versions. */
+export type ListTarget = Omit<LibraryTarget, 'runtimeVersion' | 'sdkVersion'> &
+  Partial<Pick<LibraryTarget, 'runtimeVersion' | 'sdkVersion'>>;
+
 export interface Library {
   /** The entries of every source for the target, each with its compatibility. Nothing is packed or compiled: a package or folder is listed from its manifest (id, version, type, devices, needs). With `only`, just the entries of those sources (an import refreshes its own source and leaves the others unread). */
-  list(target: LibraryTarget, only?: { sources: string[] }): Promise<LibraryEntry[]>;
+  list(target: ListTarget, only?: { sources: string[] }): Promise<LibraryEntry[]>;
   /**
    * The `.dkm` of an entry for the target's device: a built file as it is; a package or folder compiled by the compiler (from the build cache when the same
    * package was built for this device, runtime, SDK and toolchain before). Throws `CompileError` with the toolchain's log when it does not build.
@@ -140,7 +144,7 @@ export function createLibrary({
   function sourceEntry(
     base: Omit<LibraryEntry, 'compatibility' | 'devices' | 'manifest' | 'id' | 'version'>,
     manifest: ModuleManifest,
-    target: LibraryTarget,
+    target: ListTarget,
   ): Pending {
     const devices = manifestDevices(manifest);
     const entry: Pending = { ...base, id: manifest.id, version: manifest.version, devices, manifest };

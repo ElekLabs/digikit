@@ -130,12 +130,23 @@ The window opens with no emulator. The emulator starts when a firmware is loaded
 `[acceptance].ready_dir` in `devices/*.toml` (`DIGI_EMU_READY_DIR` or `DIGI_EMU_READY_DIR_<DEV>` override it). A missing or
 mismatched ready set reports `mise run emu:ready -- <dev>` and the load runs ColdFire-only.
 
-The assets (Nx `@digi/desktop:wb-assets`: the patchkit wasm, ports, services and the module toolchain, gcc-wasm) build in the
-background. The marker `out/native/run/wb-assets.pending` exists while they build, and the log is
-`out/native/run/wb-assets.log`. The module compiler is resolved at the first module build, not at startup: while the marker
-exists the build waits for the toolchain (progress text "Waiting for the module compiler to finish building", at most 30
-minutes, `assets_building` in `apps/desktop/src-tauri/src/toolchain.rs`) and then goes on. `--no-assets` skips the build; a
-module build then fails with "run `mise run wb:compiler`".
+The assets build in the background (`tools/nx/wb-assets.mjs`; log: `out/native/run/wb-assets.log`). There are two groups.
+First `app` (Nx `@digi/desktop:wb-assets-app`: patchkit wasm, ports, services, runtime package). Then `compiler`
+(`@digi/desktop:wb-assets-compiler`: the module toolchain, gcc-wasm). If one group fails, the other group still builds.
+A second `mise run wb` does not start a second build. `mise run wb:assets` and `mise run wb:compiler` use the same script,
+so a success removes a failed state.
+
+When you close the app or the terminal, or press Ctrl-C, the background build stops. The toolchain build
+(`gcc_wasm_build.sh`) writes its stamp only at the end, so a stop loses that work. A later change will let it resume.
+
+Each group has a state file, `out/native/run/wb-assets-<group>.json`, with `state` (`building` or `failed`), `pid` and
+`started` (the start time of the builder). A group with no file is ready. A `building` state is valid only while the
+process with this `pid` and start time runs, or the build process that it started (`child`) runs.
+
+While a group builds, the app does not read the files of that group. The status bar shows "Preparing assets…" or
+"Building compiler…". When `app` is ready, the app reads the library again. A module build waits for `compiler` (at most 30
+minutes). If a group fails, the app shows the log path. `--no-assets` skips the build; a module build then fails with
+"run `mise run wb:compiler`".
 
 `mise run wb:app` is the old launch through `tools/emulator/native_emu.py` and `workbench:inputs`. `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
 files in `apps/web/public`, the port files in `dist/ports`, every production service in `dist/modules/<device>` (all projects tagged `release-service`, that is every non-fixture manifest with `role = "service"`; a new service needs no list edit) and the

@@ -1,4 +1,5 @@
 import { Show, type JSX } from 'solid-js';
+import type { AssetGroups } from '@digi/workbench-core/assets/asset-status.ts';
 import type { Job } from '@digi/workbench-core/jobs/jobs-core.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
 import { percent, type DeviceHealth } from '../target/device-health';
@@ -18,6 +19,15 @@ function Meter(props: { value: number; worst?: number; tone?: 'teal' | 'amber'; 
   );
 }
 
+const assetsBuilding = (assets?: AssetGroups): string | undefined => {
+  if (assets?.app.state === 'building') return 'Preparing assets…';
+  return assets?.compiler.state === 'building' ? 'Building compiler…' : undefined;
+};
+const assetsFailedLog = (assets?: AssetGroups): string | undefined => {
+  if (assets?.app.state === 'failed') return assets.app.log;
+  return assets?.compiler.state === 'failed' ? assets.compiler.log : undefined;
+};
+
 export default function StatusBar(props: {
   isEmulator: boolean;
   inactive: boolean;
@@ -34,6 +44,8 @@ export default function StatusBar(props: {
   load?: NativeAudioStatus['load'];
   remoteHealth?: Pick<DeviceHealth, 'cpu' | 'dsp'>;
   currentJob?: Job;
+  /** The background asset build (`createAssetStatus`); it is no job. */
+  assets?: AssetGroups;
   jobCount: number;
   statusMessage: string;
   unreadErrors: number;
@@ -140,6 +152,15 @@ export default function StatusBar(props: {
           >
             DSP {percent(props.remoteHealth?.dsp)}
           </button>
+        </Show>
+        <Show when={assetsBuilding(props.assets)}>{(text) => <span class="muted">{text()}</span>}</Show>
+        <Show when={assetsFailedLog(props.assets)}>
+          {(log) => (
+            <button type="button" class="reading warn" title={`See ${log()}`} onClick={props.onShowLog}>
+              <Icon d={WARNING} />
+              Asset build failed
+            </button>
+          )}
         </Show>
         <span class="sp" />
         <Show

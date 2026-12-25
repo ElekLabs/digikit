@@ -1,4 +1,5 @@
 import { createPreviewStores } from './module-store';
+import { createAssetStatus } from '@digi/workbench-core/assets/asset-status.ts';
 import type { EmuRpc } from '@digi/workbench-core/host/host.ts';
 import { bindModuleFiles } from '@digi/workbench-core/module-ui/module-files.ts';
 import { createPreviewChannels } from './module-channels';
@@ -63,7 +64,11 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
     (await resolveEdition(host, supportsDevice)).edition,
     storage,
     previewSessions(stores, emulator.hasRuntime),
-    { blobs: memoryBlobStore(), compiler: () => previewCompiler(fixture) },
+    {
+      blobs: memoryBlobStore(),
+      compiler: () => previewCompiler(fixture),
+      assets: createAssetStatus(() => host.firmware.assetStatus()),
+    },
   );
   bindSimApp(apps.app);
   if (page === 'firmware') {

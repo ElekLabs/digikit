@@ -43,6 +43,8 @@ export interface TransferRow {
   fits?: boolean | null;
   warnings?: string[];
   known?: boolean;
+  /** A card-only file whose header is not read or cannot be decoded yet: its name, group and version are not known. */
+  unread?: boolean;
   /** The library services a module needs, with their state on the card. */
   services?: ServiceRef[];
   /** Hard service needs of the copy on the card, including dependencies of its installed services. */
@@ -74,6 +76,12 @@ export interface TransferView {
   usage?: StoreUsage;
   /** Keep service files selectable when incomplete card reads prevent automatic service cleanup. */
   incomplete_card_needs?: boolean;
+  /** The library of this device is not known (not read yet, or it failed): nothing is said of what it does or does not hold. */
+  library_unknown?: boolean;
+  /** Card headers are still to be read or decoded: nothing is said of unused services or the port file. */
+  facts_pending?: boolean;
+  /** Why the device's header reads ended early: shown on the device side with Try Again. */
+  read_error?: string;
   /** The service refusals of the library modules (also on their rows); set only when the view was built with `InstallDeps`. */
   refusals?: ServiceRefusal[];
 }

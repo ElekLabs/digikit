@@ -25,7 +25,8 @@ import { openSamples } from '@digi/dk-session/samples';
 import { test } from 'vitest';
 import {
   PROGRESS_EVENTS,
-  buildView,
+  combineView,
+  createDeviceReader,
   deleteFiles,
   install,
   libraryModule,
@@ -71,6 +72,17 @@ setFitReader(everythingFits);
 
 const session = (dev: DkTransport, o: Partial<ConstructorParameters<typeof DkSession>[1]> = {}) =>
   new DkSession(dev, { timeoutMs: 20, retries: 1, ...o });
+
+/** The page's list of one device: its listing, combined with the library. */
+const buildView = async (
+  s: DkSession,
+  reader: Parameters<typeof combineView>[2],
+  modules: Parameters<typeof install>[3],
+  deps?: Parameters<typeof install>[5],
+) => {
+  const listing = (await createDeviceReader().read(s))!;
+  return combineView(listing, { device: listing.info.port, modules, deps }, reader);
+};
 
 test('framing: the vectors of the spec, round trips, partial groups, message splitting', () => {
   // `80 01 02 03 04 05 06` packs to `40 00 01 02 03 04 05 06`; `FF` packs to `40 7F` (tests/digikit/test_dkupload.py has the same)

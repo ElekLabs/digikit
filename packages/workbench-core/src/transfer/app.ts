@@ -7,6 +7,7 @@ import type { KeyValue } from '../storage.ts';
 import { createConnection, type ConnectionApp } from './connection-state.ts';
 import type { TransferEnv } from './env.ts';
 import { createModuleInventory } from './module-inventory.ts';
+import { readLibrary } from './read-library.ts';
 import type { SessionHub } from './session-core.ts';
 import { createTarget, type TargetApp } from './target.ts';
 import { createTransferBackend, type BackendDeps, type TransferBackendApp } from './transfer-backend.ts';
@@ -33,7 +34,7 @@ export interface TransferApp {
   /** The service-aware install inputs for a device, or none when the library has no service (`transferBackend.installDeps`). */
   installDeps: TransferBackendApp['installDeps'];
   /** The decoder of the header of a `.dkm`, `.dks` or port file (patchkit.wasm, loaded at the first use). */
-  headers: TransferBackendApp['headers'];
+  headers: TransferBackendApp['transferBackend']['headers'];
 }
 
 export function createTransferApp(
@@ -51,9 +52,12 @@ export function createTransferApp(
   const jobs = createJobs((line) => env.logJob(line));
   const state = createTransferState({ env, storage, jobs });
   let rereading = false;
+  // set once the backend is made
+  let dropRead: () => void = () => {};
   const connection = createConnection(
     env,
     () => {
+      dropRead();
       inventory.clear();
       state.forgetDevice();
     },
@@ -77,7 +81,7 @@ export function createTransferApp(
     },
   );
   const target = createTarget({ env, storage, sessions, connection });
-  const { transferBackend, loadLibrary, loadLibraryFiles, loadCompiled, installDeps, headers } = createTransferBackend({
+  const { transferBackend, loadLibrary, loadLibraryFiles, loadCompiled, installDeps } = createTransferBackend({
     env,
     target,
     inventory,
@@ -86,7 +90,8 @@ export function createTransferApp(
     runtimeIdentity: deps.runtimeIdentity,
     runtimeServices: deps.runtimeServices,
   });
-  return {
+  dropRead = transferBackend.dropRead;
+  const app: TransferApp = {
     env,
     storage,
     inventory,
@@ -99,6 +104,9 @@ export function createTransferApp(
     loadLibraryFiles,
     loadCompiled,
     installDeps,
-    headers,
+    headers: transferBackend.headers,
   };
+  // the library could not be read while its files were being built; the device is not asked again
+  env.assets.onReady('app', () => void readLibrary(app));
+  return app;
 }

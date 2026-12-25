@@ -4,6 +4,7 @@
 //   desktop: apps/desktop/ui/src/desktop-env.ts (Tauri commands: the library folder, MIDI ports, the emulator, samples, the card)
 //   site:    apps/web/src/transfer/web-env.ts (WebMIDI, the built modules the site ships, their sources)
 import type { JSX } from 'solid-js';
+import type { AssetStatus } from '../assets/asset-status.ts';
 import type { BulkOpener } from '@digi/dk-session/bulk-select';
 import type { DkTransport } from '@digi/dk-session';
 import type { JobLogLine } from '../jobs/jobs.ts';
@@ -132,6 +133,8 @@ export interface TransferEnv {
   library: TransferLibrary;
   /** The wasm files of the app (`patchkit.wasm`: its `pk_needs` tells what a .dkm takes of the device). */
   wasm: WasmSource;
+  /** Whether the files the app reads on demand are built (the site: always). */
+  assets: AssetStatus;
   /** The name of the device with this id (`[device] name`). */
   deviceName(device: string): Promise<string>;
   targets: TransferTargets;

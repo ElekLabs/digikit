@@ -1,0 +1,53 @@
+// The asset status owner and what the app does with it (packages/workbench-core/src/assets/asset-status.ts), over a fake host answer and a sleep the
+// test releases.
+import assert from 'node:assert/strict';
+import { test, vi } from 'vitest';
+import { createAssetStatus, type AssetGroups } from '../src/assets/asset-status.ts';
+import { toolchainInputs } from '../src/library/wasm/wasm-compiler.ts';
+import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
+
+test('the library is read once when the app assets are ready, the device is not, and the polling stops', async () => {
+  let answer: AssetGroups = { app: { state: 'building' }, compiler: { state: 'building' } };
+  let reads = 0;
+  const sleeps: (() => void)[] = [];
+  const assets = createAssetStatus(
+    async () => (reads++, answer),
+    () => new Promise<void>((go) => sleeps.push(go)),
+  );
+  let scans = 0;
+  const app = createFakeTransferApp({
+    env: {
+      assets,
+      library: { scan: async () => (scans++, []), read: async () => new Uint8Array() },
+    },
+  });
+  await assets.refresh();
+  assert.equal(scans, 0);
+
+  answer = { app: { state: 'ready' }, compiler: { state: 'building' } };
+  sleeps.shift()!();
+  await vi.waitFor(() => assert.equal(sleeps.length, 1));
+  await vi.waitFor(() => assert.equal(scans, 1));
+
+  answer = { app: { state: 'ready' }, compiler: { state: 'ready' } };
+  const compiled = assets.settled('compiler');
+  sleeps.shift()!();
+  assert.deepEqual(await compiled, { state: 'ready' });
+  assert.equal(reads, 3);
+  assert.equal(sleeps.length, 0, 'no further poll');
+  assert.equal(scans, 1);
+  assert.deepEqual(app.sessions.made, [], 'no device read');
+});
+
+test('a failed read of the inputs bundle is not kept', async () => {
+  let fail = true;
+  const inputs = toolchainInputs({
+    bytes: async () => {
+      if (fail) throw new Error('not built yet');
+      return new ArrayBuffer(1);
+    },
+  });
+  await assert.rejects(inputs(), /not built yet/);
+  fail = false;
+  assert.match(await inputs(), /^[0-9a-f]{64}$/);
+});

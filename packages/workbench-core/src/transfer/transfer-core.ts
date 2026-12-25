@@ -10,7 +10,7 @@ import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
-import { GROUPS, groupRows, isSystemRow, portLine, unusedServices, type RowGroup } from './pane-groups.ts';
+import { GROUPS, ON_DEVICE, groupRows, isSystemRow, portLine, unusedServices, type RowGroup } from './pane-groups.ts';
 import type { Target } from './target.ts';
 export type { Group, TransferEvent, TransferRow, TransferView };
 export { GROUPS };
@@ -58,9 +58,18 @@ export function available(view: TransferView, showTests: boolean): RowGroup[] {
   return groupRows(view.modules.filter((r) => showTests || !r.test));
 }
 
-/** The "On device" list in the same groups as `available`, plus "Not in library"; a group without rows is left out. */
+/** The "On device" list in the same groups as `available`, plus "Not in library"; a group without rows is left out. While the library is unknown
+ * nothing is "Not in library", and a file of unknown kind is in the neutral "On device" group. */
 export function deviceGroups(view: TransferView, p: Progress | undefined, installing = false): RowGroup[] {
-  return groupRows(onDeviceWithPending(view, p, installing), { notInLibrary: true }).filter((g) => g.rows.length);
+  const rows = onDeviceWithPending(view, p, installing);
+  const unknown = view.library_unknown ? rows.filter((r) => r.unread) : [];
+  return [
+    ...groupRows(
+      rows.filter((r) => !unknown.includes(r)),
+      { notInLibrary: !view.library_unknown },
+    ),
+    { group: ON_DEVICE, rows: unknown } as RowGroup,
+  ].filter((g) => g.rows.length);
 }
 
 /** Dependency refusals to show alongside the visible library rows. */

@@ -96,9 +96,7 @@ test('Files keeps its card inventory, usage, READ and VERIFY in a core-only boot
 
 test('Transfer keeps both lists and clears the loaded inventory when the package is absent', async () => {
   const { app, card, session } = setupStore();
-  const showLibrary = vi.fn();
-  const showCard = vi.fn();
-  const normal = await app.backend.list(info.port, showLibrary, showCard);
+  const normal = await app.backend.list();
   expect(normal.coreOnly).toBeUndefined();
   expect(normal.loaded).toEqual(['test/card']);
   expect(normal.free_bytes).toBe(120 * 1024);
@@ -108,17 +106,20 @@ test('Transfer keeps both lists and clears the loaded inventory when the package
   session.modules.mockRejectedValue(pkgAbsent());
   session.capacity.mockClear();
   session.loadStates.mockClear();
-  const coreOnly = await app.backend.list(info.port, showLibrary, showCard);
-  for (const view of [showCard.mock.lastCall?.[0], coreOnly]) {
-    expect(view).toMatchObject({
-      coreOnly: true,
-      free_bytes: info.free_bytes,
-      capacity: null,
-      loaded: [],
-      modules: [{ id: 'test/local' }],
-      card_only: [{ path: card.path, loaded: false }],
-    });
-  }
+  // the page's read, as it grows: core-only, with the inventory cleared
+  const shown = vi.fn();
+  await app.backend.readDevice(shown);
+  expect(shown.mock.lastCall?.[0]).toMatchObject({ coreOnly: true, capacity: null, loaded: [] });
+  expect(app.inventory.modules()).toEqual([]);
+  const coreOnly = await app.backend.list();
+  expect(coreOnly).toMatchObject({
+    coreOnly: true,
+    free_bytes: info.free_bytes,
+    capacity: null,
+    loaded: [],
+    modules: [{ id: 'test/local' }],
+    card_only: [{ path: card.path, loaded: false }],
+  });
   expect(app.inventory.modules()).toEqual([]);
   expect(installModules(coreOnly, new Set(['test/local']))).toEqual([]);
   expect(session.capacity).not.toHaveBeenCalled();
@@ -140,7 +141,7 @@ test('Transfer offers repair for a stale system package outside safe mode', asyn
   const { app, session } = setupStore();
   session.info.mockResolvedValue(legacyInfo);
   session.modules.mockRejectedValue(new LegacyModulesReplyError());
-  const view = await app.backend.list(info.port, () => {});
+  const view = await app.backend.list();
   expect(view).toMatchObject({ coreOnly: true, loaded: [] });
   expect(session.capacity).not.toHaveBeenCalled();
   expect(session.loadStates).not.toHaveBeenCalled();
@@ -153,14 +154,14 @@ test('Files and Transfer propagate unrelated failures from their protocol reads'
   session.info.mockResolvedValue({ ...info, safe_mode: false });
   session.capacity.mockRejectedValue(reason);
   await expect(store.snapshot()).rejects.toBe(reason);
-  await expect(app.backend.list(info.port, () => {})).rejects.toBe(reason);
+  await expect(app.backend.list()).rejects.toBe(reason);
 
   session.info.mockResolvedValue(info);
   const timeout = new DkError({ error: 'Missing answer', kind: 'timeout' });
   session.capacity.mockRejectedValue(timeout);
   await expect(store.snapshot()).rejects.toBe(timeout);
   session.list.mockRejectedValue(reason);
-  await expect(app.backend.list(info.port, () => {})).rejects.toBe(reason);
+  await expect(app.backend.list()).rejects.toBe(reason);
 });
 
 function setupWrite(files: Map<string, Uint8Array> = new Map()) {

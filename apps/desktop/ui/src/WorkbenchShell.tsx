@@ -368,10 +368,7 @@ export default function WorkbenchShell(
         publishRun: props.host.dspQuality?.targetFixture,
         openRunFolder: (run) => props.host.shell.openRunFolder(run),
         provision: {
-          rows: async () => {
-            const { port } = await (await binding.session()).info();
-            return (await app.backend.list(port, () => {})).modules;
-          },
+          rows: async () => (await app.backend.list()).modules,
           install: (ids) => app.backend.install(ids, () => {}),
           addToBootSelection: (paths) => app.backend.addToBootSelection(paths, () => {}),
         },
@@ -633,8 +630,8 @@ export default function WorkbenchShell(
         log: (text, detail) => logEvent('app', 'warn', text, detail),
       }),
       cardModules: {
-        rows: (device) => cardRows(app.backend, device),
-        update: (device, ids) => updateStaleModules(app.backend, device, ids),
+        rows: () => cardRows(app.backend),
+        update: (_device, ids) => updateStaleModules(app.backend, ids),
       },
       // not while the target switches: the workspace's card and target are settling
       holds: () =>
@@ -1216,6 +1213,7 @@ export default function WorkbenchShell(
         load={load_()}
         remoteHealth={remoteHealth()}
         currentJob={currentJob()}
+        assets={app.env.assets.groups()}
         jobCount={jobs().list.length}
         statusMessage={statusMessage.text()}
         unreadErrors={log.unread()}

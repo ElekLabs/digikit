@@ -60,6 +60,7 @@ function setup(
   const packaged: string[] = [];
   const comp = over.compiler === undefined ? fakeCompiler() : over.compiler;
   let loads = 0;
+  let versioned = 0;
   const deps: ModulesTransferDeps = {
     base: async () => (over.repo === null ? undefined : base.lib),
     ...(over.repoModules
@@ -94,10 +95,18 @@ function setup(
           },
         }
       : {}),
-    versions: async () => ({ runtimeVersion: 'r1', sdkVersion: 's1' }),
+    versions: async () => (versioned++, { runtimeVersion: 'r1', sdkVersion: 's1' }),
     devices: [A, B],
   };
-  return { library: modulesTransferLibrary(deps), imported, base, packaged, comp, loads: () => loads };
+  return {
+    library: modulesTransferLibrary(deps),
+    imported,
+    base,
+    packaged,
+    comp,
+    loads: () => loads,
+    versioned: () => versioned,
+  };
 }
 
 const paths = async (lib: TransferLibrary, device = A) => (await lib.scan(device)).map((f) => f.path).toSorted();
@@ -166,7 +175,7 @@ test('the repository library is scanned once per list', async () => {
 });
 
 test('Add keeps a .dkm and a .dkmod in the imported folder and compiles nothing', async () => {
-  const { library, imported, comp, loads } = setup();
+  const { library, imported, comp, loads, versioned } = setup();
   const lines = await library.addFiles!([
     { name: 'mine.dkmod', data: pkg('em/mine') },
     { name: 'x.dkm', data: dkm('em/x') },
@@ -174,6 +183,7 @@ test('Add keeps a .dkm and a .dkmod in the imported folder and compiles nothing'
   assert.deepEqual(lines, ['Added mine.dkmod (em/mine 0.1.0) to the list', 'Added x.dkm (em/x 0.1.2) to the list']);
   assert.deepEqual(imported.calls, ['keep mine.dkmod', 'keep x.dkm']);
   assert.deepEqual(comp!.calls, [], 'the compile is the install');
+  assert.equal(versioned(), 0, 'no compiler version is asked');
   assert.equal(loads(), 1);
   assert.deepEqual(await paths(library), [
     `${A}.dkport`,

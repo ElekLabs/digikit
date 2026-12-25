@@ -9,8 +9,8 @@ import type { TransferBackendApp } from './transfer-backend.ts';
 export type StaleBackend = Pick<TransferBackendApp['transferBackend'], 'list' | 'install' | 'addToBootSelection'>;
 
 /** The files of the card as the Transfer list has them: the library's modules and the card-only files. */
-export async function cardRows(backend: StaleBackend, device: string): Promise<TransferRow[]> {
-  const view = await backend.list(device, () => {});
+export async function cardRows(backend: StaleBackend): Promise<TransferRow[]> {
+  const view = await backend.list();
   return [...view.modules, ...view.card_only];
 }
 
@@ -33,11 +33,10 @@ export interface StaleUpdate {
  */
 export async function updateStaleModules(
   backend: StaleBackend,
-  device: string,
   ids: string[],
   emit: (e: TransferEvent) => void = () => {},
 ): Promise<StaleUpdate> {
-  const rows = await cardRows(backend, device);
+  const rows = await cardRows(backend);
   const pathOf = (id: string) => rows.find((r) => r.id === id && r.on_card !== 'no')?.path;
   const installed = await backend.install(ids, emit);
   const left = new Map<string, string>();

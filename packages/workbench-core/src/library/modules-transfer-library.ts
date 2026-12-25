@@ -20,7 +20,6 @@ import { AlreadyInLibraryError, createLibrary, type Library } from './library.ts
 import type { LibrarySource } from './library-source.ts';
 import type { CompilerProvider } from './module-compiler.ts';
 import { transferLibrarySource } from './transfer-source.ts';
-import { errorText } from '@digi/error-text';
 
 export interface ModulesTransferDeps {
   /** The app's library of built files, services and port files; resolves to undefined in an edition that lists no repository modules. Asked once. */
@@ -137,7 +136,8 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   /** The entries for the device (from the manifests: nothing is compiled). */
   async function entries(device: string, only?: { sources: string[] }): Promise<LibraryEntry[]> {
     const { library } = await start();
-    return library.list({ device, ...(await deps.versions(device)) }, only);
+    // the build versions are not asked here: a listing must not need the toolchain
+    return library.list({ device }, only);
   }
 
   /** The loaded pages by module id and package hash: a page is checked and imported once. */
@@ -210,10 +210,14 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       return files;
     },
     async read(device, path) {
-      const { library } = await start();
+      const { library, compiler } = await start();
       const entry = uncompiled.get(`${device}:${path}`);
       // the install asks for the ticked modules: compiled for the device here (the build cache answers a module built before)
-      if (entry) return (await library.compile(entry, { device, ...(await deps.versions(device)) })).bytes;
+      if (entry) {
+        // the compiler first: it waits for a toolchain that is still building, and the versions are read from it
+        await compiler?.();
+        return (await library.compile(entry, { device, ...(await deps.versions(device)) })).bytes;
+      }
       const have = bytes.get(`${device}:${path}`);
       if (have) return have;
       if (!base) throw new Error(`${path} is not in the library any more`);
@@ -242,18 +246,10 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       const lines: string[] = [];
       try {
         for (const f of files) {
-          if (f.name.endsWith('.dkmod')) {
-            const reason = await noting('Checking the module compiler…', async () => {
-              try {
-                return (await compiler?.()) ? undefined : 'the module compiler is not available in this app';
-              } catch (e) {
-                return errorText(e);
-              }
-            });
-            if (reason) {
-              lines.push(`${f.name} was not added: ${reason}`);
-              continue;
-            }
+          // adding compiles nothing: only an app with no compiler at all refuses a package (it could never be installed)
+          if (f.name.endsWith('.dkmod') && !compiler) {
+            lines.push(`${f.name} was not added: the module compiler is not available in this app`);
+            continue;
           }
           try {
             say(`Adding ${f.name}…`);

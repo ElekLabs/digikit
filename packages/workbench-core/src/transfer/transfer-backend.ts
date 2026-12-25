@@ -2,7 +2,7 @@
 // What differs between the apps comes from the environment (env.ts): the library of built modules, patchkit.wasm and the transports.
 // Nothing is built here and no process is started.
 import { DkNeeds, type NeedsLike } from '../modules/dkneeds.ts';
-import type { HeaderReader } from '../modules/header-reader.ts';
+import { createDeviceReader } from '../modules/device-listing.ts';
 import { setFitReader } from '../modules/fit.ts';
 import { RUNTIME_SERVICE_NAMES, fileHashHex, fmtVersion, storePath } from '@digi/dk-session';
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
@@ -19,14 +19,13 @@ import {
 import {
   PORT_EXT,
   SERVICE_EXT,
-  buildView,
+  combineView,
   deleteFiles,
   install,
   libraryModule,
   ensureNeededServices,
   liveModules,
   listModuleFiles,
-  mergeView,
   moduleFilePath,
   moduleFilesFolder,
   putModuleFile,
@@ -34,7 +33,9 @@ import {
   removeModuleFile,
   restartDevice,
   refreshServices,
+  type DeviceListing,
   type InstallDeps,
+  type LibraryListing,
   type LibraryModule,
   type LiveOp,
   type TransferEvent,
@@ -279,68 +280,76 @@ export function createTransferBackend({
     return { s, info };
   }
 
-  function libraryView(reader: HeaderReader, device: string, library: LibraryModule[]): TransferView {
-    return {
-      device,
-      runtime: '',
-      free_bytes: 0,
-      loaded: [],
-      capacity: null,
-      ...mergeView(reader, library, [], [], null, {}),
-    };
-  }
+  const deviceReader = createDeviceReader();
+  /** An operation that writes the card: header reads pause for it, and a read in progress lists the device again after it. */
+  const writing =
+    <A extends unknown[], R>(operation: (...args: A) => Promise<R>) =>
+    (...args: A): Promise<R> =>
+      deviceReader.write(() => operation(...args));
 
   const transferBackend = {
-    /** The merged list: the library folder and what the device holds (INFO, LIST, MODULES, CAPACITY, READ). */
-    async list(
-      device: string,
-      showLibrary: (view: TransferView) => void,
-      showModules?: (view: TransferView) => void,
-    ): Promise<TransferView> {
+    /** The needs reader (patchkit.wasm), loaded at the first use. */
+    headers: needs,
+    /** What the selected device holds (INFO, LIST, MODULES, CAPACITY, READ): nothing of the library or patchkit.wasm is needed. `show` gets the
+     * listing as it grows. A read in progress is shared. Nothing when the read was dropped with its connection. */
+    async readDevice(show?: (listing: DeviceListing) => void): Promise<DeviceListing | undefined> {
       const selected = target();
-      let actualDevice: string | undefined;
-      const local = env.library.scan(device).then(async (files) => {
-        const library = await loadLibrary(device, files);
-        if (!actualDevice || actualDevice === device) showLibrary(libraryView(await needs(), device, library));
-        return { files, library };
-      });
-      // The provisional library can fail, or belong to a different device. Only the selected device's library is required.
-      void local.catch(() => {});
-      let remote: Awaited<ReturnType<typeof opened>>;
-      try {
-        remote = await opened();
-      } catch (error) {
-        await local.catch(() => {});
-        throw error;
-      }
-      const { s, info } = remote;
-      actualDevice = info.port;
-      if (target() !== selected) throw new Error('The selected target changed.');
+      const current = () => target() === selected;
+      const { s, info } = await opened();
+      if (!current()) throw new Error('The selected target changed.');
       const readLoaded = inventory.reader();
-      const same = info.port === device ? await local : undefined;
-      const files = same?.files ?? (await env.library.scan(info.port));
-      const library = same?.library ?? (await loadLibrary(info.port, files));
-      if (!same) showLibrary(libraryView(await needs(), info.port, library));
-      const deps = await installDeps(info.port, files);
-      if (target() !== selected) throw new Error('The selected target changed.');
-      const reader = await needs();
-      return asked(() => buildView(s, reader, library, deps, { info, readLoaded, showModules }));
+      const listing = await asked(() =>
+        deviceReader.read(s, { target: selected, current, info, readLoaded, show }),
+      ).catch((e) => {
+        // a target switch also drops the read: say what happened
+        throw current() ? e : new Error('The selected target changed.');
+      });
+      if (listing && !current()) throw new Error('The selected target changed.');
+      return listing;
+    },
+    /** End the header reads of a device read that only the page follows, so that a queued action does not wait for them. */
+    stopRead(): void {
+      deviceReader.stop();
+    },
+    /** The device is gone: a read in progress is not resumed. */
+    dropRead(): void {
+      deviceReader.drop();
     },
     /** The library alone, for a device id: nothing is read from a device. */
-    async listLibrary(device: string): Promise<TransferView> {
-      const library = await loadLibrary(device);
-      return libraryView(await needs(), device, library);
+    async listLibrary(device: string): Promise<LibraryListing> {
+      const files = await env.library.scan(device);
+      const modules = await loadLibrary(device, files);
+      return { device, modules, deps: await installDeps(device, files) };
+    },
+    /** The merged list of the connected device and its library; it fails when either side does. */
+    async list(): Promise<TransferView> {
+      const selected = target();
+      const listing = await (deviceReader.join(selected) ?? transferBackend.readDevice());
+      if (target() !== selected) throw new Error('The selected target changed.');
+      // a caller of the merged list asked for it: without a device there is none to give
+      if (!listing) throw new Error('The device read was dropped: the device is gone.');
+      // nor may it act on partial facts (the page's read keeps the rows with the error)
+      if (listing.error) throw listing.error;
+      const library = await transferBackend.listLibrary(listing.info.port);
+      return combineView(listing, library, await needs());
     },
     /** Upload and VERIFY the modules (the same file hash is not sent again), with the services they need when the library has them. The device's selection is not touched. */
     async install(modules: string[], onEvent: (e: TransferEvent) => void): Promise<InstallResult> {
-      const { s, info } = await opened();
+      const selected = target();
+      const { info } = await opened();
+      // compiled and prepared before the card is held: a compiler that is still building holds no device read back
       const { library, failed, files } = await loadCompiled(info.port, modules, onEvent);
       const ids = modules.filter((id) => !failed.includes(id));
-      if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed };
-      const deps = await installDeps(info.port, files);
+      const deps = ids.length ? await installDeps(info.port, files) : undefined;
       const reader = await needs();
-      const out = await asked(() => install(s, reader, ids, library, onEvent, deps));
-      return { uploaded: out.uploaded, onCard: out.onCard, refused: out.refused ?? [], failed };
+      return deviceReader.write(async () => {
+        if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed };
+        if (target() !== selected) throw new Error('The selected target changed.');
+        const now = await opened();
+        if (now.info.port !== info.port) throw new Error('The connected device changed.');
+        const out = await asked(() => install(now.s, reader, ids, library, onEvent, deps));
+        return { uploaded: out.uploaded, onCard: out.onCard, refused: out.refused ?? [], failed };
+      });
     },
     /**
      * The Flash job's share, once the flashed runtime answers (it may still be booting: asked again for about a minute): the services the modules on
@@ -355,34 +364,44 @@ export function createTransferBackend({
       const deps = await installDeps(device);
       if (!deps) return [];
       let last: unknown;
-      for (let i = 0; i < 30; i++) {
-        signal?.throwIfAborted();
-        try {
-          // the emulator's own session whatever the selected target is (the Provisioner runs after the emulator's boot)
-          const { s, port } =
-            where === 'emulator'
-              ? { s: await emulatorSession(), port: device }
-              : await opened().then((o) => ({ s: o.s, port: o.info.port }));
-          const library = await loadLibrary(port);
-          const reader = await needs();
-          return await asked(() => refreshServices(s, reader, deps, library, onEvent));
-        } catch (e) {
-          if (isCancelled(e)) throw e;
-          last = e;
+      /** The device that is read was held: it is listed again once, at the end. */
+      let held = false;
+      try {
+        for (let i = 0; i < 30; i++) {
           signal?.throwIfAborted();
-          await sleepOrAbort(2000, signal);
+          try {
+            // the emulator's own session whatever the selected target is (the Provisioner runs after the emulator's boot)
+            const { s, port } =
+              where === 'emulator'
+                ? { s: await emulatorSession(), port: device }
+                : await opened().then((o) => ({ s: o.s, port: o.info.port }));
+            const library = await loadLibrary(port);
+            const reader = await needs();
+            const refresh = () => asked(() => refreshServices(s, reader, deps, library, onEvent));
+            // the emulator's card is not the one read while another target is selected
+            if (where === 'emulator' && target().kind !== 'emulator') return await refresh();
+            held = true;
+            return await deviceReader.hold(refresh);
+          } catch (e) {
+            if (isCancelled(e)) throw e;
+            last = e;
+            signal?.throwIfAborted();
+            await sleepOrAbort(2000, signal);
+          }
         }
+        throw last;
+      } finally {
+        if (held) deviceReader.changed();
       }
-      throw last;
     },
     /** DELETE the files from the card (one request each, confirmed with LIST). The device's selection is not touched. */
-    async remove(paths: string[], onEvent: (e: TransferEvent) => void): Promise<void> {
+    remove: writing(async (paths: string[], onEvent: (e: TransferEvent) => void): Promise<void> => {
       const selected = target();
       await asked(async () => checkRuntime(selected));
       const s = await asked(running);
       const reader = await needs();
       await asked(() => deleteFiles(s, reader, paths, onEvent));
-    },
+    }),
     /** The files of a module under `data/<module id>/` on the card: name and size. */
     async listModuleFiles(moduleId: string): Promise<{ name: string; size: number }[]> {
       const { s } = await opened();
@@ -391,15 +410,17 @@ export function createTransferBackend({
       return entries.map((e) => ({ name: e.path.slice(folder.length), size: e.size }));
     },
     /** Upload one file of a module and VERIFY it on the card. */
-    async putModuleFile(
-      moduleId: string,
-      name: string,
-      bytes: Uint8Array,
-      progress: (sent: number, total: number) => void,
-    ): Promise<void> {
-      const s = await asked(running);
-      await asked(() => putModuleFile(s, moduleId, name, bytes, progress));
-    },
+    putModuleFile: writing(
+      async (
+        moduleId: string,
+        name: string,
+        bytes: Uint8Array,
+        progress: (sent: number, total: number) => void,
+      ): Promise<void> => {
+        const s = await asked(running);
+        await asked(() => putModuleFile(s, moduleId, name, bytes, progress));
+      },
+    ),
     /** The bytes of one file of a module on the card (READ). */
     async readModuleFile(moduleId: string, name: string): Promise<Uint8Array> {
       const s = await asked(running);
@@ -407,12 +428,12 @@ export function createTransferBackend({
       return asked(() => readStoreFile(s, path));
     },
     /** DELETE one file of a module from the card. */
-    async removeModuleFile(moduleId: string, name: string): Promise<void> {
+    removeModuleFile: writing(async (moduleId: string, name: string): Promise<void> => {
       const s = await asked(running);
       await asked(() => removeModuleFile(s, moduleId, name));
-    },
+    }),
     /** LOAD, UNLOAD or RELOAD the module (or service) files at `paths` without a boot: `liveModules`, the function `wb transfer load|unload|reload` calls. A refusal or a failure is in the result, not thrown. */
-    async live(op: LiveOp, paths: string[], onEvent: (e: TransferEvent) => void = () => {}) {
+    live: writing(async (op: LiveOp, paths: string[], onEvent: (e: TransferEvent) => void = () => {}) => {
       const selected = target();
       await asked(async () => checkRuntime(selected));
       const s = await asked(running);
@@ -424,19 +445,21 @@ export function createTransferBackend({
         }
         return liveModules(s, op, paths, onEvent);
       });
-    },
+    }),
     /** RESTART the emulated device, wait for the boot and report what loaded. */
-    async restart(onEvent: (e: TransferEvent) => void): Promise<void> {
+    restart: writing(async (onEvent: (e: TransferEvent) => void): Promise<void> => {
       const s = await asked(running);
       await asked(() => restartDevice(s, onEvent));
-    },
+    }),
     /** Add the card paths to the device's boot selection (the old entries stay), restart, wait for the boot and report what loaded (`addToBootSelection`). */
-    async addToBootSelection(paths: string[], onEvent: (e: TransferEvent) => void): Promise<BootSelectionResult> {
-      const s = await asked(running);
-      return asked(() => addToBootSelection(s, paths, { emit: onEvent }));
-    },
+    addToBootSelection: writing(
+      async (paths: string[], onEvent: (e: TransferEvent) => void): Promise<BootSelectionResult> => {
+        const s = await asked(running);
+        return asked(() => addToBootSelection(s, paths, { emit: onEvent }));
+      },
+    ),
     /** Put .dkm files from outside the library on the card (the same file hash is not sent again); returns what was done, one line each. */
-    async add(files: { name: string; data: Uint8Array }[]): Promise<string[]> {
+    add: writing(async (files: { name: string; data: Uint8Array }[]): Promise<string[]> => {
       const s = await asked(running);
       return asked(async () => {
         const onCard = new Map((await s.list()).map((e) => [e.path, e.hash]));
@@ -452,9 +475,9 @@ export function createTransferBackend({
         }
         return lines;
       });
-    },
+    }),
   };
 
-  return { transferBackend, loadLibrary, loadLibraryFiles, loadCompiled, installDeps, headers: needs };
+  return { transferBackend, loadLibrary, loadLibraryFiles, loadCompiled, installDeps };
 }
 export type TransferBackendApp = ReturnType<typeof createTransferBackend>;

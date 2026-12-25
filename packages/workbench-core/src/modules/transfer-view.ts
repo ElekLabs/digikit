@@ -107,6 +107,8 @@ function cardServiceRefs(
   providers: ReadonlyMap<number, Extract<CardServiceRef, { state: 'on device' }>>,
   library: Map<number, string>,
   runtime: ReadonlySet<number>,
+  /** Every service header on the card is known: only then is a service without a provider missing (else it is left out, unknown). */
+  allProvidersKnown: boolean,
 ): CardServiceRef[] {
   const out: CardServiceRef[] = [];
   const seen = new Set([nameHash(PORT_NAME), ...runtime]);
@@ -116,12 +118,12 @@ function cardServiceRefs(
       seen.add(n.hash32);
       const file = providers.get(n.hash32);
       if (file) visit(needsByPath.get(file.path) ?? []);
-      out.push(
-        file ?? {
+      if (file) out.push(file);
+      else if (allProvidersKnown)
+        out.push({
           label: library.get(n.hash32) ?? `Service 0x${n.hash32.toString(16).padStart(8, '0')}`,
           state: 'not on device',
-        },
-      );
+        });
     }
   };
   visit(needs);
@@ -172,10 +174,11 @@ export function mergeView(
   }
   const libraryLabels = new Map(sv?.services.map(({ file }) => [file.hash32, file.label]));
   const runtime = new Set([...RUNTIME_SERVICE_NAMES.map(nameHash), ...(sv?.runtimeServices ?? [])]);
+  const allProvidersKnown = card.every((c) => !c.path.endsWith(SERVICE_EXT) || headers[c.path]);
   const cardServices = (path: string) => {
     const needs = path.endsWith('.dkm') ? needsByPath.get(path) : undefined;
     if (!needs?.length) return {};
-    const refs = cardServiceRefs(needs, needsByPath, providers, libraryLabels, runtime);
+    const refs = cardServiceRefs(needs, needsByPath, providers, libraryLabels, runtime, allProvidersKnown);
     return refs.length ? { card_services: refs } : {};
   };
   const seen = new Set<string>();
@@ -229,13 +232,14 @@ export function mergeView(
     card_only.push({
       id: null,
       path: c.path,
-      name: h?.name || (c.path.split('/').pop() ?? c.path),
+      name: h?.name || (headers[c.path] ? (c.path.split('/').pop() ?? c.path) : leafName(c.path)),
       group: h?.group ?? 'Tools',
       known: h !== null,
       version: h?.version ?? null,
       file_size: c.size,
       test: false,
       on_card: 'yes',
+      ...(headers[c.path] ? {} : { unread: true }),
       loaded: h ? loaded.includes(h.name) : false,
       ...whyNot(c.path, h ? loaded.includes(h.name) : false),
       ...cardServices(c.path),

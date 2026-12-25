@@ -9,7 +9,9 @@ export const GROUPS: Group[] = ['Machines', 'Effects', 'LFO shapes', 'Tools'];
 export const NOT_IN_LIBRARY = 'Not in library';
 /** The line under that group's heading. */
 export const NOT_IN_LIBRARY_NOTE = 'digikit has no copy of these. You can remove them, but not reinstall them.';
-export type PaneGroup = Group | typeof NOT_IN_LIBRARY;
+/** The device pane's group for files whose kind is not known. */
+export const ON_DEVICE = 'On device';
+export type PaneGroup = Group | typeof NOT_IN_LIBRARY | typeof ON_DEVICE;
 
 export interface RowGroup<R extends TransferRow = TransferRow> {
   group: PaneGroup;
@@ -47,6 +49,7 @@ const portStem = (path: string): string => (path.split('/').pop() ?? path).repla
 
 /** The port line of the device pane header, from the port files in the card inventory. `missing` is a warning only when a module on the card needs a service (a card with none needs no port file). */
 export function portLine(view: TransferView): PortLine | undefined {
+  if (view.facts_pending) return undefined;
   const files = [...view.modules.filter((r) => r.on_card !== 'no'), ...view.card_only].filter(isPortRow);
   const stale = files.filter((r) => r.for_firmware !== undefined).map((r) => r.path);
   const good = files.find((r) => r.for_firmware === undefined);
@@ -69,6 +72,7 @@ export interface UnusedServices {
 
 /** The service files on the card that no module needs: not in the services of a module on the card, and no file names them in `needed_by`. */
 export function unusedServices(view: TransferView): UnusedServices {
+  if (view.facts_pending) return { paths: [], verified: false };
   const rows = [...view.modules.filter((r) => r.on_card !== 'no'), ...view.card_only];
   const attached = new Set(rows.flatMap((r) => (r.card_services ?? []).map((s) => s.path)));
   const paths = rows

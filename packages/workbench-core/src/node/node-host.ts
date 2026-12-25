@@ -327,7 +327,8 @@ function nodeFirmware(root: string, outDir: string | undefined): FirmwareHost {
     patchkitWasm: () => wasm('patchkit.wasm'),
     sampleWasm: () => wasm('dksample.wasm'),
     toolchainFile: unsupported('firmware.toolchainFile'),
-    assetsBuilding: async () => false,
+    // nothing is built in the background here
+    assetStatus: async () => ({ app: { state: 'ready' }, compiler: { state: 'ready' } }),
     dkprofWasm: () => wasm('dkprof.wasm'),
   };
 }
