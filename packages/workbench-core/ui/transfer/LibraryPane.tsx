@@ -58,7 +58,13 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
   } = app.state;
   // while the app's files are being built the library read says nothing; the library is read again when they are there
   const libraryRead = () => (app.env.assets.groups().app.state === 'building' ? undefined : app.libraryReader.state());
-  const reading = () => libraryRead()?.state === 'reading';
+  // only while the list shows nothing of the device being read
+  const reading = () => {
+    const read = libraryRead();
+    if (read?.state !== 'reading') return false;
+    const v = lastView();
+    return !v || !!v.library_unknown || v.device !== read.device;
+  };
   const readError = () => {
     const read = libraryRead();
     return read?.state === 'failed' ? read.error : undefined;

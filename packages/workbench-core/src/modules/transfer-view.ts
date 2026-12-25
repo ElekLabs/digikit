@@ -149,14 +149,19 @@ export function mergeView(
   deviceRuntime?: number,
 ): Pick<TransferView, 'modules' | 'card_only'> {
   /** The refusal or load failure of the file at `path` (the runtime keeps the file name, 27 characters at most). */
-  const whyNot = (path: string, isLoaded: boolean): { not_loaded?: string; load_state?: ModuleStateName } => {
+  const whyNot = (
+    path: string,
+    isLoaded: boolean,
+  ): { not_loaded?: string; load_state?: ModuleStateName; built_runtime?: number } => {
     const base = (path.split('/').pop() ?? path).slice(0, 27);
     const f = isLoaded ? undefined : states.find((x) => x.name === base);
     const head = headers[path];
     const built = head && readRuntimeWord(head);
     const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
     const text = f && moduleStateText(f, words, poolTitle);
-    return f && text ? { not_loaded: text, load_state: f.state } : {};
+    return f && text
+      ? { not_loaded: text, load_state: f.state, ...(built ? { built_runtime: built.version } : {}) }
+      : {};
   };
   const onCard = new Map(card.map((c) => [c.path, c]));
   const needsByPath = new Map(sv?.card.map((file) => [file.path, file.needs]));

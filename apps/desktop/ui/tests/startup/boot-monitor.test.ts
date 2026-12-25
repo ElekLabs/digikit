@@ -1,11 +1,14 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { DkBootReport, DkInfoFull, DkSession } from '@digi/dk-session';
+import { E_CONTRACT, type DkBootReport, type DkInfoFull, type DkSession, type ModuleState } from '@digi/dk-session';
+import { bootFailures } from '@digi/workbench-core/modules/stale-modules.ts';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { CMD } from '@digi/dk-session/gen_proto';
 import type { Target, TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { createBootMonitor } from '../../src/startup/boot-monitor.ts';
 import type { LogInput } from '@digi/workbench-core/log/log-entry.ts';
+
+const E_MISSING = -73;
 
 function info(boot?: Partial<DkBootReport>, safe = false): DkInfoFull {
   return {
@@ -46,14 +49,15 @@ function info(boot?: Partial<DkBootReport>, safe = false): DkInfoFull {
 function fakeTarget(target: Target, first: DkInfoFull) {
   const read = vi.fn<DkSession['info']>().mockResolvedValue(first);
   const request = vi.fn<DkSession['request']>().mockRejectedValue(new Error('Settings unavailable'));
-  const session = { info: read, request } as unknown as DkSession;
+  const loadStates = vi.fn<DkSession['loadStates']>().mockRejectedValue(new Error('LOADS unavailable'));
+  const session = { info: read, request, loadStates } as unknown as DkSession;
   const binding = {
     target,
     check() {},
     beforeLeave: () => () => true,
     session: vi.fn<TargetBinding['session']>().mockResolvedValue(session),
   } satisfies TargetBinding;
-  return { binding, read, request };
+  return { binding, read, request, loadStates };
 }
 
 let dispose: (() => void) | undefined;
@@ -72,7 +76,8 @@ function monitor(start: TargetBinding) {
   const entries: LogInput[] = [];
   const message = createRoot((clean) => {
     dispose = clean;
-    return createBootMonitor({ binding, enabled, generation, push: (rows) => entries.push(...rows), shown });
+    const failures = async (states: ModuleState[]) => bootFailures(states, []);
+    return createBootMonitor({ binding, enabled, generation, push: (rows) => entries.push(...rows), failures, shown });
   });
   return { entries, message, select, enable, setGeneration, show };
 }
@@ -91,7 +96,7 @@ test('logs settled results once per emulator generation, even before the boot is
   emu.read.mockResolvedValue(info({ loaded: 1, results: [0, -8] }));
   await vi.advanceTimersByTimeAsync(2000);
   expect(entries).toMatchObject([
-    { source: 'emulator', level: 'error', text: 'Emulator boot: 1/2 modules loaded, 1 failed' },
+    { source: 'emulator', level: 'error', text: "1 module didn't load, and the reason couldn't be read" },
   ]);
   expect(message()).toBeUndefined();
 
@@ -105,7 +110,7 @@ test('logs settled results once per emulator generation, even before the boot is
   expect(entries).toHaveLength(1);
   emu.read.mockResolvedValue(info({ stable: true, loaded: 2, results: [0, 0] }));
   await vi.advanceTimersByTimeAsync(2000);
-  expect(entries[1]?.text).toBe('Emulator boot: 2/2 modules loaded');
+  expect(entries[1]?.text).toBe('2 modules loaded');
   expect(entries[1]?.level).toBe('info');
   expect(entries[1]?.detail).toContain('stable=true');
 });
@@ -192,6 +197,26 @@ test('pauses probing while hidden or disabled and disposes the scheduled poll', 
   dispose?.();
   await vi.advanceTimersByTimeAsync(4000);
   expect(emu.binding.session).toHaveBeenCalledTimes(3);
+});
+
+test.each([
+  [E_CONTRACT, "2 modules didn't load: debug, remote. They were built for an older runtime."],
+  [E_MISSING, /^2 modules didn't load: debug: .+; remote: .+/],
+])('a boot with refusals %d logs one line with names and reasons, without a log sink', async (result, text) => {
+  const emu = fakeTarget({ kind: 'emulator' }, info({ results: [result, result] }));
+  emu.loadStates.mockResolvedValue(
+    ['debug.dkm', 'remote.dkm'].map((name, index) => ({
+      index,
+      name,
+      state: 'REFUSED' as const,
+      result,
+      detail: [0, 0] as [number, number],
+    })),
+  );
+  const { entries } = monitor(emu.binding);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(entries).toHaveLength(1);
+  expect(entries[0]?.text).toMatch(text);
 });
 
 function faultReply(kind: 'dsp' | 'panic') {

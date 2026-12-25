@@ -22,6 +22,8 @@ export interface Notice {
   readonly tone: NoticeTone;
   readonly text: string;
   readonly actions: readonly NoticeAction[];
+  /** It has no dismiss button: only its action or its owner ends it. */
+  readonly sticky?: boolean;
 }
 
 export interface NoticeInput {
@@ -29,6 +31,7 @@ export interface NoticeInput {
   text: string;
   key?: string;
   actions?: readonly NoticeAction[];
+  sticky?: boolean;
 }
 
 const SEVERITY: Record<NoticeTone, number> = { info: 0, warn: 1, error: 2 };
@@ -70,7 +73,15 @@ export function createNotices(deps: {
       ...(input.actions ?? []),
       ...(input.tone === 'error' ? [{ label: 'Show Log', run: deps.showLog }] : []),
     ];
-    const notice: Notice = { id: shown?.id ?? next++, at: ++clock, key, tone: input.tone, text: input.text, actions };
+    const notice: Notice = {
+      id: shown?.id ?? next++,
+      at: ++clock,
+      key,
+      tone: input.tone,
+      text: input.text,
+      actions,
+      sticky: input.sticky,
+    };
     setNotices((all) => (shown ? all.map((n) => (n === shown ? notice : n)) : [...all, notice]));
     record(input.tone, input.text, cause);
   }

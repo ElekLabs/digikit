@@ -48,6 +48,8 @@ export interface TransferRow {
   not_loaded?: string;
   /** The module's state at the last boot (REFUSED, FAILED or SKIPPED) when `not_loaded` is set. */
   load_state?: ModuleStateName;
+  /** The runtime word the card file was built for, when `not_loaded` is set and its header is read. */
+  built_runtime?: number;
   fits?: boolean | null;
   warnings?: string[];
   known?: boolean;

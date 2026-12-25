@@ -47,11 +47,13 @@ import WorkspaceMenu, { type WorkspaceMenuApi } from './workspace/WorkspaceMenu'
 import WorkspaceDraftDialog from './workspace/WorkspaceDraftDialog';
 import Notices from './notices/Notice';
 import { createNotices } from './notices/notices';
+import { holdReload } from './startup/held-reload';
 import { createStatusMessage, realClock } from './shell/status-message';
 import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
 import { cardRows, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
-import { modulesLoaded } from './emulator/modules-loaded';
+import { firmwareReady, modulesLoaded } from './emulator/modules-loaded';
+import { bootFailures } from '@digi/workbench-core/modules/stale-modules.ts';
 import { createCardPrepare } from './firmware/card-prepare';
 import { createWorkspaceSession } from './session/session';
 import { createWorkspaces } from './workspace/workspaces';
@@ -169,6 +171,20 @@ export default function WorkbenchShell(
   });
   const editionFailure = untrack(() => props.editionFailure);
   if (editionFailure) notices.post({ tone: 'error', text: editionFailureText(editionFailure) });
+  // development only: a production build has no `import.meta.hot`
+  if (import.meta.hot) {
+    const reload = holdReload((event, listener) => import.meta.hot!.on(event, listener));
+    createEffect(() => {
+      if (reload.held())
+        notices.post({
+          key: 'code-changed',
+          tone: 'info',
+          text: 'App code changed',
+          sticky: true,
+          actions: [{ label: 'Reload', run: reload.reload }],
+        });
+    });
+  }
   /** A failure to tell the user: a notice, which writes the Log line unless a job or the executor wrote it (`cause`). */
   const reportError = (cause: unknown) => notices.post({ tone: 'error', text: errorText(cause) }, cause);
   /** The emulator's own error line: it replaces the one before, and '' ends it. */
@@ -244,12 +260,14 @@ export default function WorkbenchShell(
     () => (page() === 'module' ? { id: moduleId() } : undefined),
     () => setPage('transfer'),
   );
-  /** The modules of the emulator's boot, answered when the runtime says it is through. */
-  const emulatorModulesLoaded = async () => {
+  /** The modules of the emulator's boot, answered when its boot report has none still loading. */
+  const emulatorModulesLoaded = async () => modulesLoaded(await emulatorSession());
+  /** The emulator's firmware is ready (FW_READY in the debug log): the health the clean stop asks for. */
+  const emulatorFirmwareReady = async () => {
     const session = await emulatorSession();
-    return modulesLoaded(session, new RuntimeEvents(session, session.clock));
+    return firmwareReady(session, new RuntimeEvents(session, session.clock));
   };
-  /** The load codes of the emulator's boot now, for a boot that has no FW_READY to wait for (a resume). */
+  /** The load codes of the emulator's boot now, for a boot that is not waited for (a resume). */
   const emulatorLoadStates = async () => (await emulatorSession()).loadStates();
   let live: LivePanelApi | undefined;
   const screenFrame = createScreenFrame();
@@ -340,6 +358,8 @@ export default function WorkbenchShell(
       (!isEmulator() || (emulatorLoaded() && !paused() && !emulatorBusy())),
     generation: emulatorGeneration,
     push: logWriter.logInputs,
+    // the card's rows only add the files' runtime versions: without them the line has none
+    failures: async (states) => bootFailures(states, await cardRows(app.backend).catch(() => [])),
     shown: windowShown,
   });
   const journal = keyValueJournal(app.storage);
@@ -584,6 +604,7 @@ export default function WorkbenchShell(
       runtime: {
         session: emulatorSession,
         modulesLoaded: emulatorModulesLoaded,
+        firmwareReady: emulatorFirmwareReady,
         loadStates: emulatorLoadStates,
         debug: (text, detail) => logEvent('app', 'debug', text, detail),
       },

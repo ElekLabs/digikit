@@ -149,7 +149,7 @@ function deps(): {
   const emu = fakeEmu({ dsp: 'link' });
   const io = {
     manifest: (id: string) => lib.get(id)!,
-    storePath: (id: string) => modulePath(id, groupOfType(lib.get(id)!.type) ?? 'Tools'),
+    storePath: (id: string) => modulePath(id, groupOfType(lib.get(id)!.type ?? '') ?? 'Tools'),
     patchSets: () => sets,
     closure: (roots: readonly string[]) => closureOf(roots, (id) => lib.get(id)!),
     patchkit: async (args: string[]) => {

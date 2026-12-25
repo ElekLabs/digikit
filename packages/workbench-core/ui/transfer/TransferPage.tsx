@@ -16,6 +16,7 @@ import {
   createSignal,
   on,
   onMount,
+  untrack,
   type JSX,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -171,7 +172,8 @@ export default function TransferPage(props: {
   // the status bar shows the same fraction and line
   createEffect(() => {
     const b = bar();
-    if (activeMode() === 'modules' && b?.running) jobProgress(b.info.fraction, b.info.message);
+    // the job takes the run's own message, not the bar's placeholder
+    if (activeMode() === 'modules' && b?.running) jobProgress(b.info.fraction, untrack(progress)?.message || undefined);
   });
 
   return (

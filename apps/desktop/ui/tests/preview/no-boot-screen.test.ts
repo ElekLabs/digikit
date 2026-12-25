@@ -66,6 +66,27 @@ test('real clicks through every sidebar page never show the boot screen', async 
   expect(lost.filter((at, i) => !(at.startsWith('0:') && lost.indexOf(at) === i))).toEqual([]);
 });
 
+test('the logo shows at the first start of a window and never on a reload', async () => {
+  const p = await preview.newPage();
+  // runs before the page's own scripts in every document: every mutation and frame counts
+  await p.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__logo = false;
+      const look = () => {
+        if (document.querySelector('.boot-logo')?.getClientRects().length) window.__logo = true;
+      };
+      new MutationObserver(look).observe(document, { childList: true, subtree: true });
+      const frame = () => { look(); requestAnimationFrame(frame); };
+      requestAnimationFrame(frame);
+    })()`,
+  });
+  // `open`, not `openClean`: that one loads the app once before, which is already the window's first start
+  await p.open('page=emulator');
+  expect(await p.eval('window.__logo')).toBe(true);
+  await p.reload();
+  expect(await p.eval('window.__logo')).toBe(false);
+});
+
 test('the DSP test panel loads, refreshes and switches input inside a page that stays mounted', async () => {
   const p = await preview.newPage();
   await p.openClean('page=remote');

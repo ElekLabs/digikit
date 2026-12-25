@@ -70,6 +70,12 @@ export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnviron
   }, container);
   // the page's early catcher (index.html) stands down: from here a failure shows in the error boundary, then in the app's Log
   (window as { dkBootDone?: () => void }).dkBootDone?.();
+  // a reload of this window shows no logo (index.html)
+  try {
+    sessionStorage.setItem('dk.started', '1');
+  } catch {
+    // no storage: a reload looks like a first start
+  }
 }
 
 /** The loading screen when the page brought none of its own. */

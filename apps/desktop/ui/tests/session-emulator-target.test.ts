@@ -46,7 +46,8 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     }),
   };
   const runtime = {
-    modulesLoaded: vi.fn(() => new Promise<ModuleState[]>((resolve) => (boot.ready = () => resolve([])))),
+    modulesLoaded: vi.fn(() => new Promise<ModuleState[]>(() => {})),
+    firmwareReady: vi.fn(() => new Promise<ModuleState[]>((resolve) => (boot.ready = () => resolve([])))),
     loadStates: vi.fn(async (): Promise<ModuleState[]> => []),
     session: async () => session as never,
     debug: () => {},

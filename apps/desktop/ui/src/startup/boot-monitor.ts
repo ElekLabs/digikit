@@ -1,19 +1,21 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import {
+  bootLoading,
   describeSafeBoot,
   faultSummary,
+  fmtVersion,
   loadResultText,
   readFault,
   type DkBootReport,
   type DkInfoFull,
+  type ModuleState,
 } from '@digi/dk-session';
+import type { BootFailure } from '@digi/workbench-core/modules/stale-modules.ts';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { targetLabel, type TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import type { LogInput } from '@digi/workbench-core/log/log-entry.ts';
 import { windowShown } from '../log/log-follow-core.ts';
-
-const LOADING = 1; // The boot result for a module whose DSP part is still loading.
 
 function safeMessage(info: DkInfoFull): string | undefined {
   return describeSafeBoot(info)?.summary;
@@ -29,12 +31,36 @@ function reportDetail(boot: DkBootReport | undefined): string {
   ].join('\n');
 }
 
+const modules = (n: number) => `${n} module${n === 1 ? '' : 's'}`;
+
+/** Why the stale files were refused; the versions only when every file gives the same one. */
+function staleText(failed: BootFailure[], device: number): string {
+  const lead = failed.length === 1 ? 'It was' : 'They were';
+  const built = new Set(failed.map((f) => (f.built === undefined ? undefined : f.built & 0x7fffffff)));
+  const [version] = built;
+  const own = device & 0x7fffffff;
+  if (built.size !== 1 || version === undefined || version === own) return `${lead} built for an older runtime`;
+  const age = version < own ? 'an older' : 'a newer';
+  return `${lead} built for ${age} runtime (${fmtVersion(version)}, this one is ${fmtVersion(own)})`;
+}
+
+function failureLine(count: number, failed: BootFailure[] | undefined, device: number): string {
+  const head = `${modules(count)} didn't load`;
+  if (!failed?.length) return `${head}, and the reason couldn't be read`;
+  if (failed.every((f) => f.stale))
+    return `${head}: ${failed.map((f) => f.label).join(', ')}. ${staleText(failed, device)}.`;
+  const each = failed.map((f) => `${f.label}: ${f.stale ? 'built for another runtime' : f.reason}`);
+  return `${head}: ${each.join('; ')}`;
+}
+
 interface BootMonitorOptions {
   binding(): TargetBinding;
   enabled(): boolean;
   /** Local emulator boot generation. MIDI targets use the INFO fields alone. */
   generation(): number;
   push(inputs: LogInput[]): void;
+  /** The failed modules among the boot's load states, by name and reason. */
+  failures(states: ModuleState[]): Promise<BootFailure[]>;
   shown?(): boolean;
 }
 
@@ -91,15 +117,26 @@ export function createBootMonitor(options: BootMonitorOptions) {
           boot ? [boot.sequence, boot.counter, boot.reason, boot.coreCause] : info.safe_mode,
         ]);
         if (observed.get(key) === identity) return;
-        if (!safe && boot?.results.includes(LOADING)) return;
+        if (!safe && boot && bootLoading(boot)) return;
         const failures = boot?.results.filter((result) => result < 0).length ?? 0;
-        const loadSummary =
-          boot && `${boot.loaded}/${boot.selected} modules loaded${failures ? `, ${failures} failed` : ''}`;
-        const summary = safe ?? loadSummary;
-        if (!summary) {
+        if (!safe && !boot) {
           observed.set(key, identity);
           return;
         }
+        let failed: BootFailure[] | undefined;
+        if (!safe && failures) {
+          try {
+            check();
+            failed = await options.failures(await session.loadStates());
+          } catch {
+            // The line says that the reason could not be read.
+          }
+        }
+        const text = safe
+          ? `${label} boot: ${safe}`
+          : failures
+            ? failureLine(failures, failed, info.runtime)
+            : `${modules(boot!.loaded)} loaded`;
         let detail = reportDetail(boot);
         const expectedFault =
           boot?.reason === BOOT_LEVEL.SAFE_DSP ? 'dsp' : boot?.reason === BOOT_LEVEL.SAFE_PANIC ? 'panic' : undefined;
@@ -123,7 +160,7 @@ export function createBootMonitor(options: BootMonitorOptions) {
           {
             source: origin,
             level: safe || failures ? 'error' : 'info',
-            text: `${label} boot: ${summary}`,
+            text,
             detail,
             rt: { origin, module: '' },
           },
