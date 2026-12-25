@@ -82,11 +82,17 @@ pub trait CoreApi: crate::mem::FwMem {
     fn irq_restore(&self, sr: u32);
 
     // ---- settings --------------------------------------------------------------------------------------------------------
-    // The calls of `Settings` in the system package (`package/settings.rs`): each names the owner, and each write its scope. UI task only.
+    // The calls of `Settings` in the system package (`package/settings.rs`): each names the owner, and each write its scope.
     /// The value that applies: the project's (a module or a reserved owner), else the device's. The length, or why there is none.
+    ///
+    /// # Safety
+    /// UI task only.
     unsafe fn settings_get(&self, owner: Owner, key: &[u8], out: &mut [u8])
         -> Result<u32, Refusal>;
     /// The value of one scope.
+    ///
+    /// # Safety
+    /// UI task only.
     unsafe fn settings_get_from(
         &self,
         scope: Scope,
@@ -95,6 +101,9 @@ pub trait CoreApi: crate::mem::FwMem {
         out: &mut [u8],
     ) -> Result<u32, Refusal>;
     /// Save `value` in one scope. A project write with no project is `Refusal::NoProject`: it does not fall back to the device.
+    ///
+    /// # Safety
+    /// UI task only.
     unsafe fn settings_put(
         &self,
         scope: Scope,
@@ -103,6 +112,9 @@ pub trait CoreApi: crate::mem::FwMem {
         value: &[u8],
     ) -> Result<(), Refusal>;
     /// Remove `key` from the project. The device scope refuses (`Refusal::Scope`) until the resident core has a remove that leaves the project alone.
+    ///
+    /// # Safety
+    /// UI task only.
     unsafe fn settings_remove(&self, scope: Scope, owner: Owner, key: &[u8])
         -> Result<(), Refusal>;
 

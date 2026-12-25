@@ -217,7 +217,7 @@ pub struct FakeCore {
     /// The device record: stored keys (`Owner::stored_key`) and values.
     pub settings: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
     /// The values of the current project under `<id>/<key>`; `None` (as at the start): there is no project.
-    pub project: RefCell<Option<Vec<(Vec<u8>, Vec<u8>)>>>,
+    pub project: RefCell<Option<Entries>>,
     pub link: RefCell<&'static mut Link<FakeLink>>,
     pub name: String,
     /// The info entries `CoreApi::info` hands out, by name hash: the words of each. Empty: the image has no table.
@@ -672,7 +672,8 @@ impl dkrt_abi::mem::FwMem for FakeCore {
     }
 }
 
-type Entries = Vec<(Vec<u8>, Vec<u8>)>;
+/// The keys and values of a store.
+pub type Entries = Vec<(Vec<u8>, Vec<u8>)>;
 
 fn stored_key(owner: SettingsOwner, key: &[u8]) -> Result<Vec<u8>, Refusal> {
     let mut out = [0u8; KEY_MAX];
