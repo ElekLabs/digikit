@@ -16,8 +16,8 @@ import { ENCODER, enc, overlayAt } from './overlay-screen.ts';
 import { onScreen } from './second-page-rig.ts';
 import { afterAll, expect, test } from 'vitest';
 
-// Two cases on one boot (the same card, with an empty pool): the controls page drawn over the stock SYN page, and the click on SMP. The overlay case runs first: it changes no
-// stored word and no pool entry, and it ends on the page a boot starts on, so the click case takes nothing from it.
+// Two cases in one file (the same card, with an empty pool): the controls page drawn over the stock SYN page, and the click on SMP. Each case ends on the stock track's page, so
+// its first wait on the SHOT track's overlay is not already true, and each case works alone and in either order.
 //
 // SHOT's controls page draws over the stock SYN page on the Syntakt as on the other devices: the machines service hooks the machine page's draw (the stock draw first, then the
 // module's overlay), and only for the SRC page of a track whose machine has the page. Only the firmware shows that the hook reaches the page and that the page's bitmap, font and
@@ -101,8 +101,9 @@ describeOn('st', 'SHOT overlay and SMP click on the Syntakt', () => {
       // the AMP page shares the stock draw routine and must not take the overlay
       await landOnPage(rt, watch, 'AMP', base);
       await pollUntil(rt.clock, () => grid(rt.session), hidden, { withinMs: 10_000, intervalMs: 250, message: () => 'the AMP page has no overlay' });
-      // back to the SYN page: the next case starts where a boot does
+      // back to the SYN page, then to the stock track: the next case must find no overlay on the screen
       await ui.tap('SYN', onScreen(rt, shown, 'SYN goes back from AMP to the overlay page'));
+      await ui.tap(`TRIG ${STOCK_TRACK}`, onScreen(rt, hidden, 'the case ends on the stock track, without the overlay'));
     });
   });
 
@@ -170,6 +171,7 @@ describeOn('st', 'SHOT overlay and SMP click on the Syntakt', () => {
       await ui.tap('YES', { holdMs: 40, until: closed });
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'YES on the filled slot 1 selects it' });
       expect(await top(), 'selecting closed the whole flow to the page').toBe(base.object);
+      await ui.tap(`TRIG ${STOCK_TRACK}`, onScreen(rt, hidden, 'the case ends on the stock track, without the overlay'));
     });
   });
 });
