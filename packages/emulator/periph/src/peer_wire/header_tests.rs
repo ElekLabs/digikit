@@ -1,7 +1,8 @@
 //! The mailbox of `wire.h` as the runtime and the emulator share it: the runtime reads and writes the same window, so a field that moves in the C struct
-//! fails here. The numbers of the wire (version, commands, replies) are not compared: they are generated from one table (`patchkit-gen/src/peer_wire.rs`).
+//! fails here. So does a word of the packed voice's header (`peer/payload.h`), which patchkit writes and both receivers read. The numbers of the wire (version, commands, replies) are not compared: they are generated from one table (`patchkit-gen/src/peer_wire.rs`).
 
 use super::layout::*;
+use super::voice;
 
 fn read(relative: &str) -> String {
     let path = format!("{}/../../../{relative}", env!("CARGO_MANIFEST_DIR"));
@@ -69,4 +70,40 @@ fn the_fields_of_the_mailbox_are_at_the_word_indices_of_the_model() {
         expected.iter().map(|(n, i)| (n.to_string(), *i)).collect();
     assert_eq!(seen, expected);
     assert_eq!(word::PCM_WORDS, CHUNK_FRAMES as usize / 2);
+}
+
+#[test]
+fn the_words_of_the_voice_header_are_at_the_indices_of_the_model() {
+    let text = without_comments(&read("runtime/platform/peer-audio/src/peer/payload.h"));
+    let value = |name: &str| -> usize {
+        let line = text
+            .lines()
+            .map(str::trim)
+            .find(|l| l.split_whitespace().next() == Some(name))
+            .unwrap_or_else(|| panic!("{name}"));
+        let number = line.split('=').nth(1).unwrap().trim();
+        number.trim_end_matches(',').parse().unwrap()
+    };
+    let words = [
+        ("PEER_VOICE_W_MAGIC", 0),
+        ("PEER_VOICE_W_ABI", voice::W_ABI),
+        ("PEER_VOICE_W_NOTE_ON", voice::W_NOTE_ON),
+        ("PEER_VOICE_W_RENDER", voice::W_RENDER),
+        ("PEER_VOICE_W_CONTRACT", voice::W_CONTRACT),
+        ("PEER_VOICE_W_N_PARAMS", voice::W_N_PARAMS),
+        ("PEER_VOICE_W_VOICES", voice::W_VOICES),
+        ("PEER_VOICE_W_STATE_BYTES", voice::W_STATE_BYTES),
+        ("PEER_VOICE_W_STATE_CLEAR_BYTES", voice::W_STATE_CLEAR_BYTES),
+        ("PEER_VOICE_W_CODE_BYTES", voice::W_CODE_BYTES),
+        ("PEER_VOICE_W_POOL_OFFSET", voice::W_POOL_OFFSET),
+        ("PEER_VOICE_W_POOL_ENTRIES", voice::W_POOL_ENTRIES),
+        ("PEER_VOICE_W_DEFAULT", voice::W_DEFAULT),
+        ("PEER_VOICE_DEFAULTS", voice::DEFAULTS),
+        ("PEER_VOICE_W_PLAYHEAD_OFFSET", voice::W_PLAYHEAD_OFFSET),
+        // a new ABI: the model has to learn its words
+        ("PEER_VOICE_WORDS", voice::W_PLAYHEAD_OFFSET + 1),
+    ];
+    for (name, index) in words {
+        assert_eq!(value(name), index, "{name}");
+    }
 }

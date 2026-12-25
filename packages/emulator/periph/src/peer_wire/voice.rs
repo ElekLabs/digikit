@@ -1,7 +1,8 @@
 //! The voice commands of `peer/host_body.h`: which types are installed, with what machine type and pool geometry. No code is kept.
 
 // The magic, the ABIs and their header sizes come from `dkheader`, the Rust owner of the packed voice. The word indices of `peer/payload.h` and
-// the machine constants of `sdk/include/dk/machines/gen/machine_consts.h` and `gen/sample.h` are written by hand; an ABI only appends words.
+// the machine constants of `sdk/include/dk/machines/gen/machine_consts.h` and `gen/sample.h` are written by hand (`header_tests` compares
+// the former); an ABI only appends words.
 use dkheader::peer_voice::{ABI, HEADER_BYTES, HEADER_BYTES_ABI_3, MAGIC, header_bytes};
 
 use super::layout::*;

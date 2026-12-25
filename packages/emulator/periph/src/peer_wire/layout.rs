@@ -1,4 +1,4 @@
-//! The wire of `wire.h` (version 9) as Rust: word indices of the 512-byte mailbox, command numbers, replies, and the device's geometry.
+//! The wire of `wire.h` as Rust: word indices of the 512-byte mailbox, command numbers, replies, and the device's geometry.
 
 use std::fmt;
 

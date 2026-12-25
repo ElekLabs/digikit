@@ -75,7 +75,7 @@ impl PeerWireModel {
         let number = w.word(word::COMMAND);
         let Some(command) = Command::from_number(number) else {
             return Err(PeerWireError(format!(
-                "command {number} (request {}) is not one of enum PeerAudioCommand of wire version 9; the real receiver would answer INVALID",
+                "command {number} (request {}) is not one of enum PeerAudioCommand; the real receiver would answer INVALID",
                 w.word(word::REQUEST)
             )));
         };
