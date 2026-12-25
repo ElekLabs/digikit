@@ -86,3 +86,30 @@ fn a_send_only_effect_in_an_image_without_a_send_page_is_refused_and_logged_as_a
         "`fx: no send page`, for the effect row"
     );
 }
+
+/// A write of the amounts that the settings refuse is logged with its status.
+#[test]
+fn a_refused_save_of_the_send_amounts_is_logged_with_its_status() {
+    use dkrt_sdk::proto::E_SET_FULL;
+    use dkrt_test_support::{FakeCore, ServiceCall};
+    let _g = crate::test_lock::hold();
+    let core = FakeCore::new();
+    core.put_result.set(E_SET_FULL);
+    let effect = effect(1, b"mod1", ROUTE_MASTER, ROUTE_MASTER, false);
+    // SAFETY: the lock is held
+    unsafe {
+        let mut sends: std::boxed::Box<Sends> = std::boxed::Box::new(core::mem::zeroed());
+        sends.put_amounts(&core, &effect, 1);
+    }
+    let said: std::vec::Vec<_> = core
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            ServiceCall::Log { kind, args, .. } if *kind == dkrt_sdk::logk::MOD_LOG => {
+                Some(args[4] as i32)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said, [E_SET_FULL]);
+}

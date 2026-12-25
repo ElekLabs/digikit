@@ -42,6 +42,7 @@ mod processor;
 mod provider_sites;
 mod relay;
 mod settings_page;
+mod settings_scopes;
 mod workbench;
 
 fn repo() -> PathBuf {

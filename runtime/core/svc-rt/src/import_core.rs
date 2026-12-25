@@ -2,6 +2,9 @@
 use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ITEMS_TOO_SMALL};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::settings_owner::Owner as SettingsOwner;
+use dkrt_abi::settings_reply::SettingsReply;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
 /// The imports (`dkrt_abi::core_imports`): the names the runtime's `SVC_IMPORTS` resolves when the file is loaded.
@@ -110,21 +113,54 @@ impl CoreApi for ImportCore {
             let _ = sr;
         }
     }
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
-        dkc_settings_get(
+    #[inline]
+    unsafe fn settings_get(
+        &self,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_get(
+            core::ptr::from_ref(owner).cast(),
             key.as_ptr(),
             key.len() as u32,
             out.as_mut_ptr(),
             out.len() as u32,
-        )
+        ))
     }
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        dkc_settings_put(
+    #[inline]
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_get_from(
+            scope.code(),
+            core::ptr::from_ref(owner).cast(),
+            key.as_ptr(),
+            key.len() as u32,
+            out.as_mut_ptr(),
+            out.len() as u32,
+        ))
+    }
+    #[inline]
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_put(
+            scope.code(),
+            core::ptr::from_ref(owner).cast(),
             key.as_ptr(),
             key.len() as u32,
             value.as_ptr(),
             value.len() as u32,
-        )
+        ))
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         dkc_settings_overlay_set(overlay)

@@ -1,4 +1,5 @@
 //! The UI-loop pass: stored amounts into the Sound arrays and turns back to the settings.
+use super::send_log::{send_error, words};
 use super::Sends;
 use crate::effects::{Effect, Effects, RowSet};
 use crate::image::send_layout::*;
@@ -6,6 +7,8 @@ use crate::image::{counts, fx_slot, kit, send_info, tracks};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_scope::Scope;
 
 pub(crate) fn words_of(amt: &[u8; AMOUNTS]) -> [u32; 4] {
     let mut out = [0u32; 4];
@@ -18,11 +21,17 @@ pub(crate) fn words_of(amt: &[u8; AMOUNTS]) -> [u32; 4] {
 }
 
 impl Sends {
-    /// The amounts of effect row `k` into the settings (`fx/send/<module id>`, one byte for each track).
+    /// The amounts of effect row `k` into the device's settings (`fx/send/<module id>`, one byte for each track). A refused write is logged: the amounts play on and the
+    /// next turn writes them again.
     pub(crate) unsafe fn put_amounts<C: CoreApi>(&mut self, core: &C, effect: &Effect, k: usize) {
         let mut key = [0u8; KEY_MAX];
-        let kn = effect.id().key(b"fx/send/", &mut key);
-        core.settings_put(&key[..kn], &self.amt[k]);
+        let kn = effect.id().key(b"send/", &mut key);
+        let reply = core.settings_put(Scope::Device, &Owner::FX, &key[..kn], &self.amt[k]);
+        if !reply.is_ok() {
+            let source = effect.module().byte();
+            let text = const { &words(b"fx: send not sav") };
+            send_error(core, source, text, reply.status() as u32);
+        }
         self.puts += 1;
     }
 

@@ -4,12 +4,16 @@
 use crate::shape::MAX_SHAPES;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::service::SettleCtx;
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::records::{KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::sticky::{assign, clean, Event, Range, STICKY_KEYS};
 use dkrt_sdk::*;
 
-/// The settings key of the sticky map: `MAX_SHAPES` words, big endian (`hash24 << 8 | number`).
-pub const SETTING: &[u8] = b"lfo.shapes";
+/// The service's settings on the device (`lfo.<key>`).
+const OWNER: Owner = Owner::service(b"lfo");
+/// The settings key of the sticky map (`lfo.shapes`): `MAX_SHAPES` words, big endian (`hash24 << 8 | number`).
+const SHAPES: &[u8] = b"shapes";
 
 /// The keys of the boot's selection and the wave numbers `settle` gave them. All-zero bytes are the state before the first `settle`.
 pub struct WaveNumbers {
@@ -39,10 +43,11 @@ impl WaveNumbers {
     fn stored<C: CoreApi>(core: &C) -> [u32; MAX_SHAPES] {
         let mut raw = [0u8; MAX_SHAPES * 4];
         // SAFETY: a plain read of a setting into `raw`
-        let got = unsafe { core.settings_get(SETTING, &mut raw) };
+        let got = unsafe { core.settings_get_from(Scope::Device, &OWNER, SHAPES, &mut raw) };
+        let got = got.status().max(0) as usize;
         // a map saved for fewer waves (an older file, a narrower ceiling) is a map with the rest empty; anything else is no map
-        if got > 0 && got as usize % 4 == 0 && got as usize <= raw.len() {
-            raw[got as usize..].fill(0);
+        if got > 0 && got % 4 == 0 && got <= raw.len() {
+            raw[got..].fill(0);
             Self::words(&raw)
         } else {
             [0; MAX_SHAPES]
@@ -57,7 +62,10 @@ impl WaveNumbers {
             i += 1;
         }
         // SAFETY: a plain write of a setting
-        unsafe { core.settings_put(SETTING, &raw) == OK }
+        unsafe {
+            core.settings_put(Scope::Device, &OWNER, SHAPES, &raw)
+                .is_ok()
+        }
     }
 
     /// The boot's plan of numbers: each shape key of the selection gets a number from the sticky map in the setting `lfo.shapes` (within `range`, the numbers of this

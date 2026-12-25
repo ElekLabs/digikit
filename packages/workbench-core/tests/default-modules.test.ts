@@ -38,7 +38,7 @@ class Fake implements DefaultOps {
   paths = new Map([
     ['digikit/remote', 'modules/remote.dkm'],
     ['digikit/debug', 'modules/debug.dkm'],
-    ['fx/other', 'modules/other.dkm'],
+    ['em/other', 'modules/other.dkm'],
   ]);
   card = new Set<string>();
   /** Modules whose file on the card differs from the fresh build: `upload` replaces it. */
@@ -91,7 +91,7 @@ class Fake implements DefaultOps {
 
 test('uploads each module, selects the ones not loaded (the loaded stay), restarts once', async () => {
   const d = new Fake();
-  d.now = ['fx/other'];
+  d.now = ['em/other'];
   const seen: string[] = [];
   const lines = await installDefaults(d, ['digikit/remote', 'digikit/debug'], (p) =>
     seen.push(`${p.done}/${p.total} ${p.text}`),

@@ -75,7 +75,7 @@ fn without_a_module_step_the_row_shows_the_core_step() {
         kind: KIND_DSP,
         site: SITE_FX_MASTER,
         stage: STAGE_CALL,
-        name: name("fx/gain"),
+        name: name("em/gain"),
         ..Fault::empty()
     };
     assert_eq!(text(&rows_of(&f)[2]), "FX MASTER CALL");
