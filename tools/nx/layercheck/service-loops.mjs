@@ -4,14 +4,15 @@
 // without the others. A module is "looped" when it is in a cycle of that graph (a strongly connected set of two or more modules). Tests (`tests.rs`, `tests/`) are left out.
 // The count of looped modules of each service is in config/service-loops-baseline.json (`{ "NAME": { "looped": n, "of": m } }`) and only goes down: a higher count
 // is a violation, and so is a lower one that the baseline does not say yet (lower the baseline in the same change).
-// The layout baseline (tools/lint/service-layout-baseline.json, read by `patchkit service-check`) only shrinks: an entry that the merge-base does not have is a violation.
+// The layout and pools baselines (tools/lint/service-layout-baseline.json and service-pools-baseline.json, read by `patchkit service-check`) only shrink: an entry that
+// the merge-base does not have is a violation.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { growth } from '../../lint/ratchet.mjs';
 import { violation } from './violation.mjs';
 
 const LOOPS = 'config/service-loops-baseline.json';
-const LAYOUT = 'tools/lint/service-layout-baseline.json';
+const LAYOUT = ['tools/lint/service-layout-baseline.json', 'tools/lint/service-pools-baseline.json'];
 
 /** The top-level modules of a crate's `src`: `a.rs` and `a/` are `a`. */
 const topLevel = (src, excluded) => {
@@ -377,20 +378,24 @@ export function checkServiceLoops(root) {
 }
 
 export function checkServiceLayoutBaseline(root) {
-  if (!existsSync(join(root, LAYOUT))) return [];
+  return LAYOUT.flatMap((file) => grownEntries(root, file));
+}
+
+const grownEntries = (root, file) => {
+  if (!existsSync(join(root, file))) return [];
   const pick = (data) => Object.entries(data).flatMap(([name, ids]) => ids.map((id) => `${name}: ${id}`));
   let grown;
   try {
-    grown = growth(root, LAYOUT, pick);
+    grown = growth(root, file, pick);
   } catch {
     return []; // no merge-base to compare with (a shallow clone)
   }
   return grown.map((x) =>
     violation(
-      LAYOUT,
+      file,
       'service-layout-baseline',
       `the baseline lists \`${x}\`, which the merge-base does not`,
       'fix what the service lacks; the list only shrinks',
     ),
   );
-}
+};

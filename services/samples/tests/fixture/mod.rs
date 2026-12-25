@@ -176,6 +176,13 @@ impl ServiceFixture for SamplesFixture {
         })
     }
 
+    fn pools_judged_elsewhere() -> &'static [(&'static str, &'static str)] {
+        &[(
+            "clients",
+            "the package manager judges it at load from the claim in the file's header; the service's own client slots (dsp.rs) guard a file with no claim",
+        )]
+    }
+
     fn salt_same() -> &'static [(&'static str, &'static str)] {
         &[
             (

@@ -45,10 +45,13 @@ pub fn a_reload_that_ends_leaves_no_placeholder<S: Subject>(f: &Fixture) {
     );
     // the module is not loaded, as after a plain unload: the firmware words are those a plain unload leaves (a machine row is MISSING in both)
     let failed = l.snapshot();
-    let plain = Lifecycle::<S>::new(f);
-    assert_eq!(plain.load(0, &f.a), OK);
-    plain.unload(0);
-    let plain = plain.snapshot();
+    // the second service ends here: a fixture reads the latest started one (`subject`), and the check below is of `l`
+    let plain = {
+        let plain = Lifecycle::<S>::new(f);
+        assert_eq!(plain.load(0, &f.a), OK);
+        plain.unload(0);
+        plain.snapshot()
+    };
     assert!(
         plain.mem == failed.mem,
         "{} ({}): the memory after a failed reload differs from a plain unload\n{}",

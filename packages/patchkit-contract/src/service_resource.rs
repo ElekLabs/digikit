@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-/// A number in the manifest or a name that the check resolves: `limit` is a number, `"profile:<key>"`, `"table:<name>"` or `"init"`; `scale` is a number or `"profile:<key>"`.
+/// A number in the manifest or a name that the check resolves: `limit` is a number, `"profile:<key>"`, `"device:<key>"`, `"table:<name>"` or `"init"`; `scale` is a number or `"profile:<key>"`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum Quantity {
@@ -53,7 +53,9 @@ impl LimitKind {
 #[serde(deny_unknown_fields)]
 pub struct ServiceResource {
     pub name: String,
-    /// The capacity: a number, `"profile:<key>"` (a key of `[limits]` or `[digikit]` in `devices/*.toml`), `"table:<name>"` (the capacity of a platform table in the flashed
+    /// The capacity: a number, `"profile:<key>"` (a key of `[limits]` or `[digikit]` in `devices/*.toml`, read from the image's profile: for what the image holds),
+    /// `"device:<key>"` (the same key, written as a number into the file packed for a device: for what the service itself holds, so that it is right on any image),
+    /// `"table:<name>"` (the capacity of a platform table in the flashed
     /// image) or `"init"` (the service declares it in `start`). None: the pool has no limit of its own and draws from another.
     #[serde(default)]
     pub limit: Option<Quantity>,
