@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-device-check-basic",
-  "description": "Fixed basic device check on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST device run) (docs/TESTING.md \"basic device check\"): boot-restart, reload (holds the missing-machine checks and the former live checks), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code. The `harness-device-check` target is the reduced basic device check of a harness edit: boot-restart, transfer-live, machine-pcm and the digikit-menu zero menu test on the primary device (docs/TESTING.md \"Helper contracts\"). The `fx-track-ui-device-check`, `fx-pages-ui-device-check`, `project-menus-device-check` and `transfer-cli-device-check` targets are the same kind for the other harness groups (2 to 4 device runs each of the primary device; the device runs `affected` reaches).",
+  "description": "Fixed basic device check on DT2 and DN2, plus two ST device runs: the card-guard boot and wave-detail (a content module that reads the card on the worker and draws) (docs/TESTING.md \"basic device check\"): boot-restart, reload (holds the missing-machine checks and the former live checks), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code. The `harness-device-check` target is the reduced basic device check of a harness edit: boot-restart, transfer-live, machine-pcm and the digikit-menu zero menu test on the primary device (docs/TESTING.md \"Helper contracts\"). The `fx-track-ui-device-check`, `fx-pages-ui-device-check`, `project-menus-device-check` and `transfer-cli-device-check` targets are the same kind for the other harness groups (2 to 4 device runs each of the primary device; the device runs `affected` reaches).",
   "targets": {
     "device": {
       "executor": "nx:noop",
@@ -108,6 +108,12 @@
             "core/runtime-storage-tests"
           ],
           "target": "test-device--card-guard--st"
+        },
+        {
+          "projects": [
+            "digikit/shot-peer-tests"
+          ],
+          "target": "test-device--wave-detail--st"
         }
       ]
     },
