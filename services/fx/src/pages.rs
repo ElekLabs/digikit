@@ -7,7 +7,7 @@
 //! - the page row k of the page rows of this service (`DKRT_FXP_ROWS`): tab label, title and the nine parameter codes (the knobs at their positions, MIX on the level slot),
 //! - eight parameter rows (`params.fp<8k + j>`): knob j (the effect's parameter word p_j) and MIX (j = 7), each pointing at the kit's value array index
 //!   `value_indices[8k + j]` as its mirror index, so the firmware's own page code shows and edits the value there,
-//! - the list of pages of the FX view (the stock three, then the pages of the loaded effects in row order).
+//! - a page in the view of its route (`page_plan`, `view_pages`).
 //!
 //! `tick` (once per UI-loop pass) reads the values of the loaded effects from the kit's array and sends a changed value to the effect's row in the DSP, one word
 //! per transfer through window 2 of `core/dsp-link`: knob j as a float in [min, max] into p_j (min + (max - min) * raw / 0x7f00), MIX as a float 0 .. 1 into the row's
@@ -22,9 +22,8 @@
 //!
 //! Everything runs in the UI task. No float arithmetic runs in an interrupt; the arithmetic is the compiler's soft float.
 //!
-//! `Pages`: the page rows of the effect pages and the list of the FX view that the firmware reads. Both are statics (`DKRT_FXP_ROWS`, `DKRT_FXP_LIST_BUF`, in `image/`), because the
-//! assembler of the hooks reads them by symbol; only `Pages` writes them. The strings the page rows point to are its own.
-mod effect_list;
+//! `Pages`: the page rows of the effect pages that the firmware reads (`DKRT_FXP_ROWS`, in `image/`: the assembler of the hooks reads it by symbol; only `Pages` writes it). The
+//! strings the page rows point to are its own. Which view shows which page is `page_plan`'s and `view_pages`'.
 
 use crate::effects::Effects;
 use crate::image::*;
@@ -35,8 +34,8 @@ use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
 use dkrt_svc_rows::make_rep;
 
-/// The owner of the page rows. All-zero bytes are its start state (no page): `Fx` makes it in place. The verbs are `publish` (an effect's page and the list with it), `unlist` (the
-/// pages of effects that left, out of the list) and `retract` (one page row back to the reserved state).
+/// The owner of the page rows. All-zero bytes are its start state (no page): `Fx` makes it in place. The verbs are `publish` (an effect's page row), `retract` (one page row back to
+/// the reserved state) and `publish_owners`.
 pub struct Pages {
     /// The tab label and the title of each page, and the firmware strings (`make_rep`) that the page row's first two words point to.
     tab: [[u8; TEXT]; MAX_FX],
@@ -46,8 +45,7 @@ pub struct Pages {
 }
 
 impl Pages {
-    /// The page of effect row `k` for the EFFECT record `b`: its tab and title, the nine `codes` of its knobs, and the list of the FX view with the page in it. `effects` already holds
-    /// the effect (the list is built from the loaded rows).
+    /// The page row of effect row `k` for the EFFECT record `b`: its tab and title and the nine `codes` of its knobs. `effects` already holds the effect.
     ///
     /// # Safety
     /// `b` is a validated EFFECT record; `k` is below the pages the image reserves.
@@ -69,7 +67,7 @@ impl Pages {
             self.title[k].as_ptr(),
             false,
         );
-        // the page row: codes, then the strings; the list publishes it
+        // the page row: codes, then the strings; a view lists it after this
         let mut c = 0;
         while c < 9 {
             core.wr(row + 8 + 4 * c as u32, codes[c]);
@@ -77,20 +75,6 @@ impl Pages {
         }
         core.wr(row, tab);
         core.wr(row + 4, title);
-        self.relist(core, inf, effects);
-        self.publish_owners(effects);
-    }
-
-    /// The pages of effects that left: out of the list first (`effects` no longer holds them), so the firmware lists no page of them. `retract` then clears each page row.
-    ///
-    /// # Safety
-    /// As `publish`.
-    pub unsafe fn unlist<C: CoreApi>(&mut self, core: &C, effects: &Effects) {
-        let inf = info(core);
-        if inf.is_null() {
-            return;
-        }
-        self.relist(core, inf, effects);
         self.publish_owners(effects);
     }
 
@@ -120,7 +104,7 @@ impl Pages {
     }
 
     /// Who owns each page, into `DKRT_FX_COUNTS`.
-    fn publish_owners(&self, effects: &Effects) {
+    pub(crate) fn publish_owners(&self, effects: &Effects) {
         let c = counts();
         for k in 0..MAX_FX {
             c.page_owner[k] = effects.effect(k).map_or(0, |e| e.module().byte());

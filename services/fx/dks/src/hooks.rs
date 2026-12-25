@@ -6,31 +6,23 @@
 //! instructions are redone by the hook, and it leaves by `jmp` to an exit that the port file resolves (`dk_exit_<hook>_<n>`, an absolute address: `fx_x_*`; n = 0 is the
 //! site plus its length, n >= 1 another place of the stock routine, the `exits` of the hook in `ports/fw/page.toml`). A routine that ends the hooked function leaves by
 //! `jmp fx_ret_acc` (`dk_ret_`), and `fxp_acc` calls the stock accessor with `jsr fx_stock_acc` (`dk_stock_`). `jmp abs.l` leaves every register and flag (the code behind
-//! `fxp_label` tests the flags of the compare). The aliases are the `[object.externs]` of module.toml; the stock page lists are `fx_stock` and `fx_keystock` (`dk_fw_`).
+//! `fxp_label` tests the flags of the compare). The aliases are the `[object.externs]` of module.toml; the stock page list of the FX view is `fx_stock` (`dk_fw_`).
 //! Registers: the hook may clobber what `ports/fw/page.toml` lists for it.
 //!
 //! - `fxp_acc`: the page descriptor accessor `row = f(int page)`. A page number `first + k` (k below the effect slots) answers with row k of `DKRT_FXP_ROWS`; the number
 //!   `first + slots` answers with the send row; every other number runs the stock code.
-//! - `fxp_list`: the FX view builder pushes its page count and loads the address of its list of page numbers: with `DKRT_FXP_COUNT` not 0 the count on the stack is
-//!   replaced and the list is `DKRT_FXP_LIST_BUF`.
-//! - `fxp_keylist`: the same for the track FX key's list (`DKRT_FXP_SEND_COUNT`, `DKRT_FXP_KEY_LIST`): the second page is the send page.
 //! - `fxp_label`: the tab label of the FX view's page: an effect page pushes the name of its row and runs the tail of the label code.
 //! - `fxp_graph`: the FX view skips the filter graph over the knobs 5 and 6 on page 15; the effect pages skip it too.
+//! - `fxp_master`: the default draw of the master view: the stock page, then for an effect page the tab label (`fxp_label` names it). A stock page that falls through there is as it was.
 //! - `fxp_sound`: the end of the sound loader counts the loads (`DKRT_FXP_NSOUND`).
 //! - `fxp_load`, `fxp_init`: the kit's effect values (design section 9 of digikit-project.md). The values are not in any stock file: the loader (which runs on a kit in place: a project
 //!   decode, Reload kit, the undo of a paste) only marks the kit it ran on (`DKRT_FXP_KITS`, bit `k`), and the next pass of fx gives the kit its saved values. The initialiser gives a
 //!   new or cleared kit the defaults of the placed effects. The loader gives the same defaults to an array that is not one of the project's kits (Load Kit makes one and copies it in).
 //!
-//! Table offsets (bytes): the words `image::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The stock lists and the return of each hook are
-//! the file's firmware words (`dk_fw_`, `dk_exit_`): `bind` puts the two list words into the table.
+//! Table offsets (bytes): the words `image::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The return of each hook is the
+//! file's firmware words (`dk_exit_`).
 #[cfg(target_arch = "m68k")]
 use core::arch::global_asm;
-#[cfg(target_arch = "m68k")]
-extern "C" {
-    /// Two words of the asm below: the stock page list of the FX view and the instruction of its builder that holds the stock count (`dk_fw_` words, resolved by the port file).
-    static DKRT_FXP_FW: [u32; 2];
-}
-
 #[cfg(target_arch = "m68k")]
 global_asm!(
     r#"
@@ -79,32 +71,34 @@ fxp_acc:
     move.l  %a1,%d0
     jmp     fx_ret_acc
 
-    .globl fxp_list
-fxp_list:
-    move.l  DKRT_FXP_COUNT,%d0
-    beq.s   1f
-    move.l  %d0,(%sp)                   | the count the builder pushed (the stock 3)
-    move.l  #DKRT_FXP_LIST_BUF,%d0
-    jmp     fx_x_list
-1:  move.l  #fx_stock,%d0               | the displaced instruction
-    jmp     fx_x_list
-
-    .globl fxp_keylist
-fxp_keylist:
-    move.l  DKRT_FXP_SEND_COUNT,%d0
-    beq.s   1f
-    move.l  %d0,(%sp)                   | the count the builder pushed (the stock 1)
-    move.l  #DKRT_FXP_KEY_LIST,%d0
-    jmp     fx_x_keylist
-1:  move.l  #fx_keystock,%d0            | the displaced instruction
-    jmp     fx_x_keylist
-
     .globl fxp_sound
 fxp_sound:
     addq.l  #1,DKRT_FXP_NSOUND               | D0 (the loader's result) is not touched
     movem.l (%sp),%d2-%d4/%a2-%a6       | the displaced instructions
     lea     0x20(%sp),%sp
     jmp     fx_x_sound
+
+    .globl fxp_master
+fxp_master:
+    movea.l 4(%sp),%a0                  | the view
+    movea.l (%a0),%a1
+    movea.l 0x88(%a1),%a1               | its "current page number" method
+    move.l  %a0,-(%sp)
+    jsr     (%a1)
+    addq.l  #4,%sp
+    sub.l   DKRT_FXP_TAB+T_FIRST,%d0
+    cmp.l   DKRT_FXP_TAB+T_SLOTS,%d0
+    bcc.s   1f                          | a stock page
+    move.l  8(%sp),-(%sp)               | the canvas
+    move.l  8(%sp),-(%sp)               | the view
+    jsr     fx_draw_page                | the stock draw (it may write its argument slots, so they are pushed again)
+    addq.l  #8,%sp
+    move.l  8(%sp),-(%sp)
+    move.l  8(%sp),-(%sp)
+    jsr     fx_tab_label
+    addq.l  #8,%sp
+    rts
+1:  jmp     fx_draw_page                | the displaced instruction
 
     .globl fxp_label
 fxp_label:
@@ -197,10 +191,5 @@ fxp_fill:
     lea     20(%sp),%sp
     rts
 
-    .data
-    .balign 4
-    .globl DKRT_FXP_FW
-DKRT_FXP_FW:
-    .long   fx_stock, fx_stock_n         | the stock list of the FX view, and the `moveq N,D1` of its builder (the byte at +1 is the stock count): `bind` resolves both
 "#
 );

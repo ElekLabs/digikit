@@ -20,12 +20,6 @@ extern "C" {
 pub extern "C" fn fxp_graph() {}
 #[cfg(target_arch = "m68k")]
 extern "C" {
-    pub fn fxp_list();
-}
-#[cfg(not(target_arch = "m68k"))]
-pub extern "C" fn fxp_list() {}
-#[cfg(target_arch = "m68k")]
-extern "C" {
     pub fn fxp_load();
 }
 #[cfg(not(target_arch = "m68k"))]
@@ -38,19 +32,19 @@ extern "C" {
 pub extern "C" fn fxp_init() {}
 #[cfg(target_arch = "m68k")]
 extern "C" {
-    pub fn fxp_keylist();
-}
-#[cfg(not(target_arch = "m68k"))]
-pub extern "C" fn fxp_keylist() {}
-#[cfg(target_arch = "m68k")]
-extern "C" {
     pub fn fxp_sound();
 }
 #[cfg(not(target_arch = "m68k"))]
 pub extern "C" fn fxp_sound() {}
+#[cfg(target_arch = "m68k")]
+extern "C" {
+    pub fn fxp_master();
+}
+#[cfg(not(target_arch = "m68k"))]
+pub extern "C" fn fxp_master() {}
 /// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
 #[inline(always)]
-pub fn hook_words() -> [(u32, *const u8); 8] {
+pub fn hook_words() -> [(u32, *const u8); 7] {
     [
         (
             dkrt_svc_rt::name_hash("cf.page.hook.page_desc"),
@@ -65,10 +59,6 @@ pub fn hook_words() -> [(u32, *const u8); 8] {
             fxp_graph as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.fx_view_list.load"),
-            fxp_list as *const () as *const u8,
-        ),
-        (
             dkrt_svc_rt::name_hash("cf.page.hook.fx_array.load"),
             fxp_load as *const () as *const u8,
         ),
@@ -77,12 +67,12 @@ pub fn hook_words() -> [(u32, *const u8); 8] {
             fxp_init as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.fx_key_list.load"),
-            fxp_keylist as *const () as *const u8,
-        ),
-        (
             dkrt_svc_rt::name_hash("cf.page.hook.sound_load_exit"),
             fxp_sound as *const () as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("cf.page.hook.master_page_draw.default"),
+            fxp_master as *const () as *const u8,
         ),
     ]
 }

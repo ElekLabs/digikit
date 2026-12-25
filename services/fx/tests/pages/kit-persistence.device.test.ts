@@ -106,7 +106,7 @@ for (const device of DEVICES) {
         await inspect(names, `${tag}-boot`, Number(epoch));
       };
       const page = async (tag: string) => {
-        await ui().fxPage(3);
+        await ui().fxPage(0);
         await runtime.ui.wait({ ms: 600, why: SETTLE });
         return shot(session, artifacts, tag);
       };
@@ -143,7 +143,7 @@ for (const device of DEVICES) {
           await ui().saveKit(1, 'k1');
           await mainPage(runtime);
         }
-        await ui().fxPage(3);
+        await ui().fxPage(0);
         const rowKit = pageKit(runtime, profile, 0);
         const turned = [await rowKit.setRaw('ENC A', 0, 0x6400), await rowKit.setRaw('LEVEL', 7, 0x4000)];
         await kit.poke(32, 0x3000);

@@ -1,5 +1,5 @@
 //! The owner object of the `fx` service. It owns the parts: the rows of the effect chain (`Effects`: who holds each row, its route and the routes it may take; `DspRows`: the words
-//! published to the DSP), the knobs (`Knobs`), the send cells (`Sends`), the page rows and list (`Pages`) and the route change in progress (`RouteChange`), with the collection of one
+//! published to the DSP), the knobs (`Knobs`), the send cells (`Sends`), the page rows (`Pages`), the page lists of the views (`ViewPages`) and the route change in progress (`RouteChange`), with the collection of one
 //! module's builder calls (`Builder`) and what the effect guard has logged (`FxGuard`). A part imports neither another part nor `Fx`: `Fx` is the one that knows the order of a load, an
 //! unload and a tick. What something outside the service reads by symbol (the page table, the hooks' tables, `DKRT_FX_COUNTS`) is a static in `image/`, written by the part that owns it
 //! (see README.md).
@@ -8,15 +8,20 @@ use crate::declared::Builder;
 use crate::dsp_guard::FxGuard;
 use crate::dsp_rows::DspRows;
 use crate::effects::Effects;
-use crate::image::RowTables;
+use crate::image::{self, RowTables};
 use crate::knobs::{Absent, Knobs, Notice, Notices, ProjectLink};
+use crate::page_plan::Placed;
 use crate::pages::Pages;
+use crate::route::Route;
 use crate::route_change::RouteChange;
 use crate::route_view::RouteView;
 use crate::sends::Sends;
+use crate::view_pages::{Firmware, ViewAnchors, ViewPages};
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dsp::MAX_FX;
+use dkrt_abi::mem::iw;
 
 /// The fx service: no row held, nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Fx {
@@ -25,6 +30,7 @@ pub struct Fx {
     sends: Sends,
     knobs: Knobs,
     pages: Pages,
+    view_pages: ViewPages,
     builder: Builder,
     guard: FxGuard,
     route_change: RouteChange,
@@ -46,6 +52,7 @@ impl Fx {
             Builder::make_in(addr_of_mut!((*at).builder));
             addr_of_mut!((*at).route_view).write(RouteView::new());
             (*at).route_view.clear();
+            addr_of_mut!((*at).view_pages).write(ViewPages::new(ViewAnchors::of_port()));
             (*at).sends.bind(tables.sends);
             (*at).knobs.bind(tables.knobs);
             addr_of_mut!((*at).ui).write(ui);
@@ -120,6 +127,44 @@ impl Fx {
         let live = self.dsp.live_rows(core);
         self.knobs.tick(core, &self.effects, live);
         self.sends.tick(core, &self.effects, live);
+    }
+
+    /// Use `anchors` for the effect views: the file takes its port's, a host test those of a fake main screen.
+    pub fn use_views(&mut self, anchors: ViewAnchors) {
+        self.view_pages = ViewPages::new(anchors);
+    }
+
+    /// Make the page lists of the effect views show the placed effects (`ViewPages::apply`).
+    ///
+    /// # Safety
+    /// The UI task runs it.
+    pub(crate) unsafe fn place_pages<C: CoreApi>(&mut self, core: &C) {
+        let mut routes = [None; MAX_FX];
+        for (k, route) in routes.iter_mut().enumerate() {
+            *route = self.effects.effect(k).map(|e| e.route());
+        }
+        self.show_pages(core, routes);
+    }
+
+    /// Put the stock page lists back into the views.
+    ///
+    /// # Safety
+    /// The UI task runs it.
+    pub(crate) unsafe fn drop_pages<C: CoreApi>(&mut self, core: &C) {
+        self.show_pages(core, [None; MAX_FX]);
+    }
+
+    unsafe fn show_pages<C: CoreApi>(&mut self, core: &C, routes: [Option<Route>; MAX_FX]) {
+        let inf = image::info(core);
+        if inf.is_null() {
+            return;
+        }
+        let placed = Placed {
+            first: iw(inf, image::w::FIRST),
+            slots: iw(inf, image::w::PAGES),
+            routes,
+        };
+        self.view_pages.apply(core, &mut Firmware, &placed);
     }
 
     /// The effect pages.

@@ -3,10 +3,13 @@ mod fixture;
 use core::ptr::addr_of;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::keys::KeysCopy;
+use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::DT2;
+use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self};
+use dkrt_svc_fx::view_pages::ViewAnchors;
 use dkrt_test_support::contract::{locked, Dsp, Lifecycle, Module};
-use dkrt_test_support::{FakeCore, Provided};
+use dkrt_test_support::{subject, FakeCore, Provided};
 #[allow(unused_imports)]
 pub use fixture::file::{builder, DK_SVC_OWNER};
 use fixture::*;
@@ -15,12 +18,43 @@ use fixture::*;
 const T_ROWS: usize = 3;
 const T_ROW_SIZE: usize = 4;
 const T_PAGES: usize = 6;
-const T_LIST: usize = 7;
-const T_COUNT: usize = 9;
 const T_IDS: usize = 28;
-const T_SEND_COUNT: usize = 41;
 
-/// What the service did since `from` calls of the core, as the places it wrote to, in order and each place once in a row: the list of the FX view (`list`), a page row (`page`), the
+/// Three fake effect views with room for every page, as the service leaves them: the main screen pointer at `MAIN`, each view's list at `VIEW + 0x100`.
+const MAIN: u32 = 0x0100_0000;
+const VPTR: u32 = 0x0100_0004;
+const VIEW: u32 = 0x0100_1000;
+const VIEW_STEP: u32 = 0x1000;
+
+fn views(core: &FakeCore) {
+    // SAFETY: the fake core's memory
+    let wr = |a: u32, v: u32| unsafe { core.wr(a, v) };
+    let screen = 0x0100_0200;
+    wr(MAIN, screen);
+    for (i, (field, stock)) in [(0x124u32, 1u32), (0x13c, 3), (0x144, 5)]
+        .into_iter()
+        .enumerate()
+    {
+        let view = VIEW + VIEW_STEP * i as u32;
+        let list = view + 0x100;
+        wr(screen + field, view);
+        wr(view, VPTR);
+        wr(view + 0x7c, list);
+        wr(view + 0x80, list + 4 * stock);
+        wr(view + 0x84, list + 32);
+        for n in 0..stock {
+            wr(list + 4 * n, 1 + n);
+        }
+    }
+    subject::<Fx, _>(|fx| {
+        fx.use_views(ViewAnchors {
+            main: MAIN,
+            vptr: [VPTR; 3],
+        })
+    });
+}
+
+/// What the service did since `from` calls of the core, as the places it wrote to, in order and each place once in a row: the page lists of the views (`list`), a page row (`page`), the
 /// effect IDs and the defaults the kit hooks read (`ids`, `defs`), a row of a table (`row` when it is given back), the link's live values (`forget`), a row of the send page
 /// (`send`) and the words of the DSP row (`dsp`: a write to the link's window by the chain, not the service's own).
 fn trace(_core: &FakeCore, from: usize) -> Vec<&'static str> {
@@ -28,14 +62,14 @@ fn trace(_core: &FakeCore, from: usize) -> Vec<&'static str> {
     let inf = addr_of!(image::DKRT_FXP_TAB) as *const u32;
     let w = |i: usize| unsafe { core::ptr::read_volatile(inf.add(i)) };
     let rows = w(T_ROWS)..w(T_ROWS) + w(T_PAGES) * w(T_ROW_SIZE);
-    let list = w(T_LIST)..w(T_LIST) + 4 * 32;
+    let list = VIEW..VIEW + 3 * VIEW_STEP;
     // the ID array and no more: the defaults array follows it in the statics, and a wider window would take their writes for IDs
     let ids_len = core::mem::size_of_val(unsafe { &*addr_of!(image::DKRT_FXP_IDS) }) as u32;
     let mut out: Vec<&'static str> = Vec::new();
     for call in _core.calls().iter().skip(from) {
         let at = match call {
             Wr(a, _) if rows.contains(a) => "page",
-            Wr(a, _) if list.contains(a) || *a == w(T_COUNT) || *a == w(T_SEND_COUNT) => "list",
+            Wr(a, _) if list.contains(a) => "list",
             Wr(..) => "send",
             Wr16(a, _) if (w(T_IDS)..w(T_IDS) + ids_len).contains(a) => "ids",
             Wr16(..) => "defs",
@@ -63,14 +97,15 @@ fn one_send(sel: u32, keys: fn() -> KeysCopy) -> Module {
 }
 
 /// The order of the writes of a load, an unload and a refused load (`Fx::load_effect`, `Fx::unload_module`, `forget_row`). What a hook, the DSP or the firmware's lists read goes in the
-/// order of the code before the parts were split. A load publishes the kit hooks' defaults and ID, the page row and the list. An unload takes the pages out of the list first, then
+/// order of the code before the parts were split. A load publishes the kit hooks' defaults and ID, the page row and the views' lists. An unload takes the pages out of the views first, then
 /// for each row: the page row (the kit hooks keep the parked row's ID and defaults; the parameter rows stay: the loader frees them at vacate, `PlatformTable::vacate_consumer`), the link's live values of the row (the first `forget` is the loader's clear of the
-/// DSP row, which runs before `detach`), then the send cell (its row, then the count of the send page). A refusal of the knob rows or of the send cell only gives the knob rows back.
+/// DSP row, which runs before `detach`), then the send cell's row. A refusal of the knob rows or of the send cell only gives the knob rows back.
 #[test]
 fn a_load_an_unload_and_a_refusal_write_in_one_order() {
     let _g = locked();
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    views(&l.core);
     let at = || l.core.calls().len();
     // a load, and the unload of the module
     let n = at();
@@ -89,7 +124,7 @@ fn a_load_an_unload_and_a_refusal_write_in_one_order() {
     l.unload(0);
     assert_eq!(
         trace(&l.core, n),
-        ["forget", "list", "page", "forget", "send", "row", "list"]
+        ["forget", "list", "page", "forget", "send", "row"]
     );
     // a knob row refused: the rows that were written go back, nothing else was taken
     let table = |first: u32| {
