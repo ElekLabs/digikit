@@ -369,6 +369,9 @@ fn a_reserved_owners_keys_have_slashes_and_meet_no_modules_keys() {
     for (owner, key, value) in all {
         assert_eq!(put(&mut i.0, owner, key, value), Ok(true));
     }
+    // as a reload reads them: from the sealed bytes of the file
+    seal(&mut i.0, 1);
+    assert!(check(&i.0[..head_of(&i.0).used as usize], DEV).is_ok());
     let mut out = [0u8; 4];
     for (owner, key, value) in all {
         assert_eq!(get(&i.0, owner, key, &mut out), 1);
