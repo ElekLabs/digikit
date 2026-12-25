@@ -2,7 +2,7 @@
 use super::*;
 use dkrt_test_support::{FakeCore, SettleBacking};
 
-const KEY: u32 = 0x00aa_00;
+const KEY: u32 = 0xaa00;
 
 fn numbers() -> TypeNumbers {
     TypeNumbers::new(std::boxed::Box::leak(std::boxed::Box::new(State::new())))
