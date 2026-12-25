@@ -682,11 +682,11 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 ### Where it stands (2026-12-25)
 
-- **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
+- **Done:** Phases 0 to 2, the shared settings interface (2b) included, except the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
 - **Left of 3b `machines`:** a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
-- **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
+- **Waiting on others:** the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Agreed:** 3c (module limits), S8 (service template) and the owners of `machines` (machines owners). Their design files are not on main yet.
 - **Not started:** 3e, the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
@@ -761,13 +761,13 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 **The rest of section 3.4** is done with the restructure of each service, so that a file is opened once: `machines` in 3b, `sequencer` in 3h, the dropped shortcut call with the shared binding list, and the generated lists in 3d.
 
-**PR 2b, one settings interface.** After page-scopes. Before the shared binding list, its first new user. Split in two: 2b-1 is the package side (built; no version of its own; no service and no `SVC_ABI` change), 2b-2 is the services and `CoreApi` (next).
+**PR 2b, one settings interface.** After page-scopes. Before the shared binding list, its first new user. Split in two: 2b-1 is the package side (built; no version of its own; no service and no `SVC_ABI` change), 2b-2 is the services and `CoreApi` (built).
 
 1. Add `Settings` with `Scope` (4.9) over the project layer and the device record. *2b-1 built:* `Scope`, `Owner` (module, service, bindings) and a typed `Refusal` in `dkrt-abi`; `Settings` in `package/settings.rs` over two ports, the overlay's `Provider` and the resident record (only `package::settings` can make that wrapper, and the table's settings slots ask for it). Two statuses: `E_SET_NO_PROJECT` (a project write with no project; it never falls back to the device) and `E_SET_SCOPE`.
-2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same. *2b-1 built:* the module calls (`dk_settings_get`, `put_with_card_copy`, `remove_with_card_copy`), the workbench edits, the `CoreApi` settings calls and the capacity read. Host tests recorded the record bytes, the layer calls and the save timing of each caller first and pass unchanged. *2b-2:* the services' own calls (`fx`, `machines`, `lfo`) name their `Owner` and scope.
-3. Remove the paths it replaces from `CoreApi`. *2b-2.*
+2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same. *2b-1 built:* the module calls (`dk_settings_get`, `put_with_card_copy`, `remove_with_card_copy`), the workbench edits, the `CoreApi` settings calls and the capacity read. Host tests recorded the record bytes, the layer calls and the save timing of each caller first and pass unchanged. *2b-2 built:* `CoreApi` has `settings_get`, `settings_get_from`, `settings_put` and `settings_remove`, each with an `Owner`, each write with a `Scope`, and answers with `Refusal`; nothing else in a service or the package writes. A service is `<name>.<key>` in device scope (`lfo.shapes`, `machines.types`; no key has a `/`). The reserved owners `~fx` (device `fx/`, project `~fx/`) and `~b` have both scopes and keys with `/`. `fx`, `lfo` and `machines` save in device scope, the same bytes at the same times (recorded first); a refused save of the send amounts is now logged. `SVC_ABI` moves, so every `.dks` is rebuilt; no import of a module changed, so the runtime version stays.
+3. Remove the paths it replaces from `CoreApi`. *2b-2 built.* Next user: the switch of an effect's route to project scope (`~fx`), then the shared binding list.
 
-*Open in 2b-1:* the resident table has no remove that leaves the project layer alone (`module_remove` also removes the project's key), so `Settings::remove` in the device scope answers `E_SET_SCOPE` for every owner until the Phase 5 flash, and the device port has no remove. The bindings' keys are spelled like a module's with the id `~b` (no `/` in the key part): the shared binding list names its keys to fit that.
+*Open in 2b-1:* the resident table has no remove that leaves the project layer alone (`module_remove` also removes the project's key), so `Settings::remove` in the device scope answers `E_SET_SCOPE` for every owner until the Phase 5 flash, and the device port has no remove. The bindings' keys are `~b/<key>`; since 2b-2 the key may hold `/`.
 
 *Proof:* host tests that record where each caller saves today, then pass unchanged, and tests for each scope with and without a project. One device run that saves, switches project and reloads.
 
