@@ -1515,6 +1515,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -1525,6 +1526,7 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]

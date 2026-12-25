@@ -4,25 +4,32 @@
 //!
 //! It implements `Provider` (start), `DspPart` (the track-table record of a module's DSP section: `check_sections`, `admit`, `claim`, `loaded`, `release`) and `Ticker` (one
 //! step of every track in the early phase of the UI pass). It owns no record kind of the `register` section.
-use crate::backing::Backing;
+mod reentry;
+
 use crate::dsp;
-use crate::entry::Entry;
-use crate::peakwin::{PeakJob, PeakJobs, PeakWindows};
+use crate::peak_windows::job_link::{JobFile, JobLink};
+use crate::peak_windows::window_ask::WindowAsk;
+use crate::peak_windows::PeakWindows;
+use crate::pool::answer::Answer;
+use crate::pool::backing::Backing;
+use crate::pool::entry::Entry;
+use crate::pool::store_pool::{Overviews, StorePool};
+use crate::pool::table::{PoolCell, PoolTable, POOL_TABLE};
+use crate::pool::tracks::Tracks;
 use crate::pool::Pool;
-use crate::store_pool::Overviews;
-use crate::table::{PoolCell, PoolTable, POOL_TABLE};
-use crate::tracks::Tracks;
-use crate::window_ask::WindowAsk;
+use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::provider::{DspPart, Provider, Status, Ticker};
 use dkrt_abi::service::{tick_phase, Claim};
-use dkrt_sdk::api::JobDoneFn;
+use dkrt_abi::store_reader::StoreReader;
+use dkrt_sdk::sample_store::SampleStore;
 use dkrt_sdk::E_CHANGED;
 
-pub struct Samples {
+/// `F` is the service file, which gives the peak windows its job cells and end routine at the start (`JobFile`); a test that makes the owner with `new` passes them itself.
+pub struct Samples<F = ()> {
     tracks: Tracks,
     pool: Pool,
     backing: Backing,
@@ -31,30 +38,34 @@ pub struct Samples {
     peaks: PeakWindows,
     /// The pool table (`table.rs`): a cell outside this object, shared with the exports that answer at once. The owner meets it in short sections.
     table: &'static PoolCell,
+    file: PhantomData<fn() -> F>,
 }
 
-impl Samples {
+impl<F> Samples<F> {
     /// A service over the backing `pool` (`Pool::none()`: no adapter, so every `sample_pool_add` refuses) and the pool table `table`. `Provider::start_in` empties the table and tells
     /// it whether an adapter is installed; this constructor leaves the table as it is.
-    pub fn new(pool: Pool, table: &'static PoolCell) -> Samples {
+    pub fn new(pool: Pool, table: &'static PoolCell, jobs: JobLink) -> Self {
         Samples {
             tracks: Tracks::new(),
             pool,
             backing: Backing::Card,
             overviews: Overviews::new(),
-            peaks: PeakWindows::new(),
+            peaks: PeakWindows::new(jobs),
             table,
+            file: PhantomData,
         }
     }
 
-    /// Test support: a service over a SampleStore backing.
-    #[cfg(test)]
-    pub(crate) fn with_store(
-        pool: crate::store_pool::StorePool,
+    /// A service over a SampleStore, the backing of a device with a peer core, and the pool table `table` (left as it is, as by `new`). `Provider::start_in` finds the
+    /// store in the image instead; a host test gives its own here, because a host image has no table of function addresses a 64-bit build could read.
+    pub fn on_store(
+        store: SampleStore,
+        reader: StoreReader,
         table: &'static PoolCell,
-    ) -> Samples {
-        let mut samples = Samples::new(Pool::none(), table);
-        samples.backing = Backing::Store(pool);
+        jobs: JobLink,
+    ) -> Self {
+        let mut samples = Self::new(Pool::none(), table, jobs);
+        samples.backing = Backing::Store(StorePool::new(store, reader));
         samples
     }
 
@@ -85,78 +96,34 @@ impl Samples {
     }
 
     /// `dk_sample_pool_peaks`. A store backing whose overview is another entry's starts the job that counts it (the answer is `E_CHANGED`, "not ready": the view asks again).
-    ///
-    /// # Safety
-    /// `out` is null or writable for `capacity` bytes.
-    #[allow(clippy::too_many_arguments)]
-    pub unsafe fn peaks<C: CoreApi>(
-        &mut self,
-        core: &C,
-        jobs: &PeakJobs,
-        done: JobDoneFn,
-        handle: u32,
-        index: u32,
-        token: u32,
-        out: *mut u8,
-        capacity: u32,
-    ) -> i32 {
+    pub fn peaks<C: CoreApi>(&mut self, core: &C, entry: Entry, answer: Answer) -> i32 {
         let r = self.backing.peaks(
             core,
             self.table,
             &self.tracks,
             &self.pool,
             &self.overviews,
-            handle,
-            index,
-            token,
-            out,
-            capacity,
+            entry,
+            answer,
         );
         if r == E_CHANGED && self.backing.is_store() {
             // an entry that is not READY with the token has no target: nothing to count
-            if let Ok(target) = self.backing.window_target(
-                core,
-                self.table,
-                &self.tracks,
-                &self.pool,
-                Entry::new(handle, index, token),
-            ) {
-                self.peaks.overview(core, jobs, done, target, index, token);
+            if let Ok(target) =
+                self.backing
+                    .window_target(core, self.table, &self.tracks, &self.pool, entry)
+            {
+                self.peaks.overview(core, target, entry);
             }
         }
         r
     }
 
-    /// `dk_sample_pool_peaks_window`. `jobs` is the cells of the peak-window jobs and `done` the job-end entry that posts the end to the owner (both the file's).
-    ///
-    /// # Safety
-    /// `out` is null or writable for `capacity` bytes.
-    pub unsafe fn peaks_window<C: CoreApi>(
-        &mut self,
-        core: &C,
-        jobs: &PeakJobs,
-        done: JobDoneFn,
-        ask: WindowAsk,
-        out: *mut u8,
-        capacity: u32,
-    ) -> i32 {
-        let entry = ask.entry();
-        let target = self
-            .backing
-            .window_target(core, self.table, &self.tracks, &self.pool, entry);
-        self.peaks.window(
-            core,
-            jobs,
-            done,
-            target,
-            entry.index(),
-            entry.token(),
-            ask.first(),
-            ask.frames(),
-            ask.columns(),
-            out,
-            capacity,
-        )
+    /// `dk_sample_pool_peaks_window`.
+    pub fn peaks_window<C: CoreApi>(&mut self, core: &C, ask: WindowAsk, answer: Answer) -> i32 {
+        let target =
+            self.backing
+                .window_target(core, self.table, &self.tracks, &self.pool, ask.entry());
+        self.peaks.window(core, target, &ask, answer)
     }
 
     /// The pool event `pool_done` (applied by `Reentry::apply`, after the call it arrived in): load `req` finished (`result` 0, E_POOL, E_READ or E_FORMAT).
@@ -165,17 +132,16 @@ impl Samples {
     }
 
     /// The pool event `PeakDone` (applied by `Reentry::apply`): a peak-window job ended; its window takes the result or starts the newer request.
-    pub(crate) fn peak_done<C: CoreApi>(&mut self, core: &C, job: &PeakJob) {
+    pub(crate) fn peak_done<C: CoreApi>(&mut self, core: &C) {
         let source = self.backing.window_source(&self.pool);
         self.peaks.finish(
             core,
+            source,
             |client, index, token| {
                 self.backing
                     .window_alive(core, self.table, &self.tracks, client, index, token)
             },
             |counted| self.backing.take_overview(&mut self.overviews, counted),
-            job,
-            source,
         );
     }
 
@@ -188,14 +154,17 @@ impl Samples {
     }
 }
 
-impl<C: CoreApi> Provider<C> for Samples {
+impl<C: CoreApi, F: JobFile> Provider<C> for Samples<F> {
     /// Discover the backing and initialize the tracks in place, without copying 35 kB through the stack.
-    fn start_in(core: &C, slot: &mut MaybeUninit<Samples>) -> Result<(), Status> {
+    fn start_in(core: &C, slot: &mut MaybeUninit<Self>) -> Result<(), Status> {
         let p = slot.as_mut_ptr();
         // SAFETY: each field is written whole through its own pointer; the three `init` calls work on `MaybeUninit` views of the fields
         unsafe {
             Tracks::init(&mut *(addr_of_mut!((*p).tracks) as *mut MaybeUninit<Tracks>));
-            PeakWindows::init(&mut *(addr_of_mut!((*p).peaks) as *mut MaybeUninit<PeakWindows>));
+            PeakWindows::init(
+                &mut *(addr_of_mut!((*p).peaks) as *mut MaybeUninit<PeakWindows>),
+                F::job_link(),
+            );
             let pool = Pool::from_info(core);
             Overviews::init(&mut *(addr_of_mut!((*p).overviews) as *mut MaybeUninit<Overviews>));
             addr_of_mut!((*p).pool).write(pool);
@@ -206,12 +175,13 @@ impl<C: CoreApi> Provider<C> for Samples {
         Ok(())
     }
     fn detach(&mut self, core: &C, consumer: dkrt_abi::provider::ConsumerId) {
-        self.backing
-            .detach(core, self.table, &mut self.peaks, consumer.get());
+        if let Some(client) = self.backing.detach(core, self.table, consumer.get()) {
+            self.peaks.reset(core, client);
+        }
     }
 }
 
-impl<C: CoreApi> DspPart<C> for Samples {
+impl<C: CoreApi, F> DspPart<C> for Samples<F> {
     fn check_sections(&mut self, _core: &C, sec: &DspSec, _job: &mut Job) -> Result<(), Status> {
         // SAFETY: the section was bounds-checked by the loader before its parts run
         unsafe { dsp::check_sections(sec) }
@@ -234,8 +204,8 @@ impl<C: CoreApi> DspPart<C> for Samples {
             self.table,
             &mut self.tracks,
             &self.pool,
-            &mut self.peaks,
             module,
+            |client| self.peaks.reset(core, client),
         );
     }
 
@@ -245,7 +215,7 @@ impl<C: CoreApi> DspPart<C> for Samples {
     }
 }
 
-impl Samples {
+impl<F> Samples<F> {
     fn start_backing<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
         self.backing = Backing::choose(core);
         let backed = self.backing.is_store() || self.pool.present();
@@ -262,7 +232,7 @@ impl Samples {
     }
 
     /// The adapter's `dkpool_tick` of one pass, over `pool`: in the early phase only. The adapter delivers completions and finds a stock reset here, before the tracks step. It fires
-    /// `pool_done` and `pool_lost`, which reach the owner as events (`events.rs`).
+    /// `pool_done` and `pool_lost`, which reach the owner as events (`samples/reentry.rs`).
     pub fn pre_tick_with(pool: &Pool, phase: u32) {
         if phase == tick_phase::EARLY {
             // SAFETY: the adapter's call
@@ -271,7 +241,7 @@ impl Samples {
     }
 }
 
-impl<C: CoreApi> Ticker<C> for Samples {
+impl<C: CoreApi, F: JobFile> Ticker<C> for Samples<F> {
     /// The adapter's tick runs before the owner is entered (the table's tick function calls this first, outside the guard), so its events run at once, with the owner idle, and apply
     /// before the writes pump and the track step of this pass, as before the owner had a guard. The adapter comes from the image's table (`sample_pool_info`), as at `start`.
     fn pre_tick(core: &C, phase: u32) {

@@ -1,5 +1,5 @@
-// Level integration: after the first paint the root boot screen ("Starting…") never comes back. A page that reads a pending resource
-// without a Suspense of its own suspends the root, and the whole window shows the boot screen for a moment. Only a real page shows that.
+// Level integration: after the first paint the boot screen ("Starting…") never comes back. A page that reads a pending resource
+// replaces the whole page area with "Loading…" for a moment (the outlet's Suspense). Only a real page shows that.
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { byRole, byTestId, startPreview, type Preview } from './preview';
 
@@ -12,6 +12,19 @@ afterAll(() => preview?.stop());
 const PAGES = byRole('navigation', 'Pages');
 // any boot screen: the page's first paint (index.html) and the app's own loading screen both carry the test id
 const BOOT = byTestId('boot-screen');
+// what each sidebar page shows as its own content; any other entry is a module page
+const CONTENT: Record<string, string> = {
+  Device: '[data-testid="device-stage"]',
+  DSP: 'main[aria-label="DSP quality"]',
+  Transfer: 'section[aria-label="Transfer"]',
+  Files: 'section[aria-label="Files"]',
+  Firmware: 'section[aria-label="Firmware"]',
+  Settings: 'main[aria-label="Settings"]',
+};
+const MODULE_PAGE = '[data-testid="page-content"] > main:not([aria-label])';
+// in the page: whether a mutation record shows the outlet's "Loading…" fallback taking over the page area
+const FELL_BACK = `(record) => record.target.dataset?.testid === 'page-content' &&
+  [...record.addedNodes].some((n) => n.nodeType === 1 && n.getAttribute('role') === 'status' && n.textContent.trim() === 'Loading…')`;
 
 test('real clicks through every sidebar page never show the boot screen', async () => {
   const p = await preview.newPage();
@@ -19,9 +32,15 @@ test('real clicks through every sidebar page never show the boot screen', async 
   await p.until(`${byRole('button', 'Transfer', { within: PAGES })}`);
   await p.eval(`(() => {
     window.__boot = [];
+    window.__lost = [];
     const seen = () => ${BOOT};
-    new MutationObserver(() => {
+    const fellBack = ${FELL_BACK};
+    // the faceplate stays mounted on every page: its removal means the page area was replaced
+    const stage = document.querySelector('[data-testid="device-stage"]');
+    new MutationObserver((records) => {
       if (seen()) window.__boot.push(window.__current ?? '?');
+      if (records.some((r) => fellBack(r) || [...r.removedNodes].some((n) => n.contains(stage))))
+        window.__lost.push(window.__current ?? '?');
     }).observe(document.body, { childList: true, subtree: true });
   })()`);
   // every page button of the sidebar: not its fold arrow, not About (a dialog, not a page)
@@ -32,11 +51,90 @@ test('real clicks through every sidebar page never show the boot screen', async 
   for (const round of [0, 1]) {
     for (const name of round ? [...names].reverse() : names) {
       const page = byRole('button', name, { within: PAGES });
-      await p.eval(`window.__current = ${JSON.stringify(name)}`);
+      await p.eval(`window.__current = ${JSON.stringify(`${round}:${name}`)}`);
       await p.click(page);
       await p.until(`${page}?.getAttribute('aria-current') === 'page'`);
-      await p.eval('new Promise((done) => setTimeout(done, 300))');
+      await p.until(
+        `document.querySelector(${JSON.stringify(CONTENT[name] ?? MODULE_PAGE)})?.getClientRects().length`,
+        `the content of the ${name} page`,
+      );
     }
   }
   expect(await p.eval<string[]>('window.__boot')).toEqual([]);
+  // a page may load lazily once, on its first visit (round 0)
+  const lost = await p.eval<string[]>('window.__lost');
+  expect(lost.filter((at, i) => !(at.startsWith('0:') && lost.indexOf(at) === i))).toEqual([]);
+});
+
+test('the DSP test panel loads, refreshes and switches input inside a page that stays mounted', async () => {
+  const p = await preview.newPage();
+  await p.openClean('page=remote');
+  await p.workspaceOpen();
+  // an earlier run's journal: the panel offers Restore, and a restore reads the panel's data again
+  await p.eval(
+    `localStorage.setItem('dsp.targetTest.project', JSON.stringify({ testSlot: -1, device: 'other', originalSlot: 0, slots: [] }))`,
+  );
+  const dsp = byRole('button', 'DSP', { within: PAGES });
+  await p.click(dsp);
+  await p.until(`${dsp}?.getAttribute('aria-current') === 'page'`);
+  const module = byRole('combobox', /^Module/);
+  await p.until(`${module}?.querySelector('option[value="acme/send-effect"]')`);
+  // every record counts, so a node that is added or removed only for a moment is seen
+  await p.eval(`(() => {
+    window.__seen = [];
+    const boot = '[data-testid="boot-screen"]';
+    const kept = {
+      sidebar: ${PAGES},
+      titleBar: ${byRole('button', 'Workspace')},
+      page: document.querySelector('[aria-label="DSP quality"]'),
+    };
+    const fellBack = ${FELL_BACK};
+    new MutationObserver((records) => {
+      if (records.some(fellBack)) window.__seen.push('page fallback');
+      // once the panel's data is in, a refresh keeps it on screen
+      if (window.__loaded) {
+        const text = document.querySelector('[aria-label="Target test"]')?.textContent ?? '';
+        if (text.includes('device): …') || !text.includes('An earlier run left')) window.__seen.push('panel content');
+      }
+      for (const record of records) {
+        for (const node of record.addedNodes)
+          if (node.nodeType === 1 && (node.matches(boot) || node.querySelector(boot))) window.__seen.push('boot screen');
+        for (const node of record.removedNodes)
+          for (const [name, element] of Object.entries(kept)) if (node.contains(element)) window.__seen.push(name);
+      }
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+    const select = ${module};
+    select.value = 'acme/send-effect';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+
+  const restore = byRole('button', /^Restore original project/);
+  const panel = `document.querySelector('[aria-label="Target test"]')`;
+  const ready = `${restore} && !${restore}.disabled`;
+  // every wait also ends on a recorded loss, so that the failure names it and not the control that went with it
+  const until = async (condition: string) => {
+    await p.until(`window.__seen.length || (${condition})`, condition);
+    expect(await p.eval('window.__seen'), 'the boot screen came back, or the shell, page or content was lost').toEqual(
+      [],
+    );
+  };
+  const loaded = `${ready} && !${panel}.textContent.includes('Checking device modules') && !${panel}.textContent.includes('device): …')`;
+  await until(loaded);
+  await p.eval('window.__loaded = true');
+  await p.click(restore);
+  await until(`${panel}?.textContent.includes('Restoring the original project failed')`);
+  await until(loaded);
+  await p.eval('window.__loaded = false');
+
+  const input = byRole('button', 'USB audio input');
+  await p.click(input);
+  await p.click(byRole('menuitemcheckbox', 'Off'));
+  await until(`document.body.textContent.includes('USB audio is Off')`);
+  await p.click(input);
+  await p.click(byRole('menuitemcheckbox', 'Elektron Digitone II'));
+  await until(loaded);
+
+  const refresh = byRole('button', 'Refresh Modules');
+  await p.click(refresh);
+  await until(`!${refresh}.disabled`);
 });
