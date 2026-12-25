@@ -194,15 +194,13 @@ export default function StatusBar(props: {
           )}
         </Show>
       </div>
-      <button type="button" class="sb" title="Show the Log" onClick={props.onShowLog}>
-        Log
-        <Show when={props.unreadErrors > 0}>
-          {' '}
-          <b class="badge" aria-label={`${props.unreadErrors} new error${props.unreadErrors === 1 ? '' : 's'}`}>
-            {props.unreadErrors}!
+      <Show when={props.unreadErrors > 0}>
+        <button type="button" class="sb" title="Show the Log" onClick={props.onShowLog}>
+          <b class="badge">
+            {props.unreadErrors} error{props.unreadErrors === 1 ? '' : 's'}
           </b>
-        </Show>
-      </button>
+        </button>
+      </Show>
     </footer>
   );
 }

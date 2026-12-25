@@ -5,7 +5,7 @@ import type { Command } from '../../src/session/command';
 import { explain } from '../../src/session/planner';
 import { EMULATOR_JOB, SWITCHING, targetJob } from '../../src/session/resources';
 import type { SessionFacts } from '../../src/session/session-state';
-import { targetMenuItems, type TargetMenuState } from '../../src/target/target-menu-items';
+import { dotState, isStopped, targetMenuItems, type TargetMenuState } from '../../src/target/target-menu-items';
 import { documentFacts, facts, savedDoc, situations as s } from '../fixtures/session-facts';
 
 const hidden = { visible: false, enabled: false };
@@ -85,6 +85,17 @@ test('the Emulator row says where the emulator is in its own life, whichever tar
   expect(detail('starting')).toMatchObject({ detail: 'Starting… · Model A 1.12' });
   expect(detail('running')).toMatchObject({ detail: 'Running · Model A 1.12' });
   expect(detail('stopped')).toMatchObject({ detail: 'Stopped · Model A 1.12' });
+});
+
+test('the dot is grey for a selected emulator that is only stopped, and red for any other lost target', () => {
+  expect(dotState('disconnected', 'emulator', isStopped('stopped', false))).toBe('stopped');
+  // running without a runtime reads as offline, but it is not stopped
+  expect(dotState('disconnected', 'emulator', isStopped('running', false))).toBe('disconnected');
+  // a failed boot that still holds its card
+  expect(dotState('disconnected', 'emulator', isStopped('stopped', true))).toBe('disconnected');
+  expect(dotState('disconnected', 'midi', true)).toBe('disconnected');
+  // the connection changes only at its next check
+  expect(dotState('connected', 'emulator', true)).toBe('stopped');
 });
 
 test('Stop Emulator runs the command; it is grey with the reason where the planner refuses it, and absent where the workspace has no emulator', () => {
