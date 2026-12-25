@@ -76,7 +76,24 @@ It also names the affected `integration` targets it did not run (`core/scenarios
 
 It also runs `pnpm exec commitlint --from BASE --to HEAD` over the branch's commits (skipped when none are ahead), the check of CI's commits job: agent commits skip the commit-msg hook, so a non-conventional type such as `style(...)` otherwise reaches the PR. A failure prints the rejected modules under test on one line and fails the command.
 
-Run the printed command at a milestone. The unit and static tasks print one line on a pass and only the failure blocks on a failure (`mise run test` keeps the full run summary). The preflight line (`rig preflight: N device runs, 0 problems`) must show 0 problems; a problem names the file, the device run and the fix. `mise run test:plan` narrates the same selection. The exit status is the unit tasks' status, or 1 when the preflight finds a problem.
+The printed command is the gate's selection, not the next step: while the code changes, name at most 9 of its device tests ("A big device run"). The unit and static tasks print one line on a pass and only the failure blocks on a failure (`mise run test` keeps the full run summary). The preflight line (`rig preflight: N device runs, 0 problems`) must show 0 problems; a problem names the file, the device run and the fix. `mise run test:plan` narrates the same selection. The exit status is the unit tasks' status, or 1 when the preflight finds a problem.
+
+### A big device run
+
+A launch that starts 10 or more device tests (`test-device*` targets) is refused unless the branch is ready (`tools/nx/device-ready.mjs`):
+
+1. no tracked file has uncommitted changes;
+2. an open PR (a draft counts) has HEAD as its head;
+3. no first-parent commit of `origin/main` older than 24 hours is missing (checked after a fetch);
+4. the required checks passed on that head.
+
+A commit already in `origin/main` needs only condition 1. Fewer than 10 always start, and a GitHub that cannot be reached refuses.
+
+So the order is: iterate with `mise run test:changed` and at most 9 named device tests; finish the code, merge main, push, wait for green CI; run the device gate once; after a failure rerun the failed tests, fix, then run one last gate.
+
+The launcher (`tools/nx/nx.mjs`) counts from the invocation, without reading the task graph: a `test-device--<file>--<dev>` target is one run and a `test-device--<dev>` target one per project in `-p`. It counts as many whatever the names do not say: no `-p`, a project pattern, a bare `test-device` or a `*-device-check` group. Cached replays count too. `mise run test:all` checks its own selection before the host checks; the full tier and `--all-affected` are refused when Nx is about to start the command that holds the device tests. `dk:dev --test` runs one file through Vitest and is not counted.
+
+Only Em gives an exception: `DIGI_DEVICE_RUN_OK="<reason>"` lets the run start and writes the reason into the run's record (`device-run-ok.json` in its run or trace directory, and `deviceRunOk` in `selection.json`).
 
 ### Device window
 
