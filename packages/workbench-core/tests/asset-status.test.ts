@@ -6,7 +6,7 @@ import { createAssetStatus, type AssetGroups } from '../src/assets/asset-status.
 import { toolchainInputs } from '../src/library/wasm/wasm-compiler.ts';
 import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
 
-test('the library is read once when the app assets are ready, the device is not, and the polling stops', async () => {
+test('a library asked for while the app is built is read once more when it is ready, the device is not, and the polling stops', async () => {
   let answer: AssetGroups = { app: { state: 'building' }, compiler: { state: 'building' } };
   let reads = 0;
   const sleeps: (() => void)[] = [];
@@ -23,11 +23,14 @@ test('the library is read once when the app assets are ready, the device is not,
   });
   await assets.refresh();
   assert.equal(scans, 0);
+  // the open Transfer page asks
+  await app.libraryReader.read(app.state.libraryDevice());
+  assert.equal(scans, 1);
 
   answer = { app: { state: 'ready' }, compiler: { state: 'building' } };
   sleeps.shift()!();
   await vi.waitFor(() => assert.equal(sleeps.length, 1));
-  await vi.waitFor(() => assert.equal(scans, 1));
+  await vi.waitFor(() => assert.equal(scans, 2));
 
   answer = { app: { state: 'ready' }, compiler: { state: 'ready' } };
   const compiled = assets.settled('compiler');
@@ -35,7 +38,7 @@ test('the library is read once when the app assets are ready, the device is not,
   assert.deepEqual(await compiled, { state: 'ready' });
   assert.equal(reads, 3);
   assert.equal(sleeps.length, 0, 'no further poll');
-  assert.equal(scans, 1);
+  assert.equal(scans, 2);
   assert.deepEqual(app.sessions.made, [], 'no device read');
 });
 

@@ -39,8 +39,10 @@ export function staleModules(loadStates: readonly ModuleState[], cardRows: reado
   const noSource: string[] = [];
   for (const state of loadStates.filter(isStale)) {
     const row = rowOf(state.name, cardRows);
-    if (row?.id) {
-      if (!update.includes(row.id)) update.push(row.id);
+    // by the header id, also when the refused file is a second copy
+    const id = row?.id ?? row?.second_copy;
+    if (id) {
+      if (!update.includes(id)) update.push(id);
     } else {
       const path = row?.card_path ?? `modules/${state.name}`;
       if (!noSource.includes(path)) noSource.push(path);

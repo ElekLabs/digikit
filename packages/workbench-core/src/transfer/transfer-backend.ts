@@ -18,6 +18,7 @@ import {
   type ServiceFile,
   type ServiceRefusal,
 } from '../modules/services.ts';
+import type { Migration } from '../modules/migration.ts';
 import {
   PORT_EXT,
   SERVICE_EXT,
@@ -76,6 +77,8 @@ export interface InstallResult {
   refused: ServiceRefusal[];
   /** The ticked modules that did not compile for the device (their log is in a `compile-failed` event); they were not installed. */
   failed: string[];
+  /** The modules whose module path on the card holds another file; they were not installed. */
+  conflicts: Migration['conflicts'];
 }
 
 export interface BackendDeps {
@@ -342,12 +345,13 @@ export function createTransferBackend({
       const deps = ids.length ? await installDeps(info.port, files) : undefined;
       const reader = await needs();
       return deviceReader.write(async () => {
-        if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed };
+        if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed, conflicts: [] };
         if (target() !== selected) throw new Error('The selected target changed.');
         const now = await opened();
         if (now.info.port !== info.port) throw new Error('The connected device changed.');
         const out = await asked(() => install(now.s, reader, ids, library, onEvent, deps));
-        return { uploaded: out.uploaded, onCard: out.onCard, refused: out.refused ?? [], failed };
+        const { uploaded, onCard, refused = [], conflicts = [] } = out;
+        return { uploaded, onCard, refused, failed, conflicts };
       });
     },
     /**

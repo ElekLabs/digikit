@@ -17,6 +17,7 @@ import {
   installServices,
   installOutcome,
   NothingInstalledError,
+  notInstalled,
   localTags,
   installBytes,
   spaceError,
@@ -100,9 +101,9 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
           if ('nothing' in out) throw new NothingInstalledError(out.nothing);
           done = out.message;
           if (atBoot) {
-            const refused = new Set([...res.refused.map((x) => x.module), ...res.failed]);
+            const left = new Set(notInstalled(res));
             const paths = v.modules
-              .filter((r) => r.id && modules.includes(r.id) && !refused.has(r.id))
+              .filter((r) => r.id && modules.includes(r.id) && !left.has(r.id))
               .map((r) => r.target_path!);
             if (paths.length) {
               const sel = await transferBackend.addToBootSelection(paths, onEvent);

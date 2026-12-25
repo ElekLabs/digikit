@@ -22,8 +22,8 @@ export interface TransferRow {
   target_path?: string;
   /** The header's id is not in the library (absent while the header is not read). */
   not_in_library?: boolean;
-  /** Another card file is this module. */
-  second_copy?: boolean;
+  /** The id of the module that this card file is a second copy of: another card file is that module. */
+  second_copy?: string;
   /** The library entry the row came from, when its path differs from the card path (an imported file's own path): what Remove acts on. */
   entry?: string;
   name: string;
@@ -110,7 +110,7 @@ export interface InstallDeps {
 /**
  * The events of install and delete. `upload`, `skip`, `progress` and `verify` of a service carry `kind: 'service'` (absent: a module); a service-aware
  * install also emits `{ event: 'refuse', refusal }` (a module that fails the service check), a delete emits `{ event: 'delete', path, why?: 'unused-service' }`
- * and `{ event: 'keep', path, by }` (a `.dks` that a module on the card still needs). A service that runs now keeps its card file: `{ event: 'held', id, kind: 'service', path }`.
+ * and `{ event: 'keep', path, by }` (a `.dks` that a module on the card still needs), and `{ event: 'unchecked', paths }` (files whose needs are unknown, so nothing is deleted as unused). A service that runs now keeps its card file: `{ event: 'held', id, kind: 'service', path }`.
  */
 export interface TransferEvent {
   event: string;
@@ -134,6 +134,8 @@ export interface HeaderInfo {
 /** A module of the library that can be installed: its type is known. */
 export interface InstallableModule extends LibraryModuleFields {
   group: Group;
+  /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). */
+  path: string;
   /** Set when `modulePath` refused the id (too long): the module is listed with this text and not installed. */
   path_error?: string;
 }
@@ -141,6 +143,7 @@ export interface InstallableModule extends LibraryModuleFields {
 /** A built file whose header table cannot be read: listed (refused as built for an older runtime) and removable, never installed. It has no card path. */
 export interface UnreadableModule extends LibraryModuleFields {
   group: null;
+  path?: never;
   path_error?: never;
 }
 
@@ -153,8 +156,6 @@ interface LibraryModuleFields extends Omit<HeaderInfo, 'group'> {
   id: string;
   label: string;
   test: boolean;
-  /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). Of an `UnreadableModule` only the file name, which is no card path. */
-  path: string;
   /** The library file this module was read from (its scan path), when that is not `path`. */
   entry?: string;
   /** `fileHashHex` of the file: what the store's LIST and VERIFY say of it. */

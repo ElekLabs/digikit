@@ -77,8 +77,8 @@ export function combineView(
     }));
     const facts = hasCap(info, 'READ')
       ? factsOf(reader, card, modules, headers)
-      : { needs: [], provides: {}, portFw: {}, unread: 0 };
-    incompleteCardNeeds = facts.unread > 0;
+      : { needs: [], provides: {}, portFw: {}, unknown: [] };
+    incompleteCardNeeds = facts.unknown.length > 0;
     sv = {
       services: files,
       card: facts.needs,
@@ -108,10 +108,14 @@ export function combineView(
     refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
   const pending = hasCap(info, 'READ') && card.some((c) => headers[c.path] === undefined);
+  const merged = mergeView(reader, checked, card, loaded, cap, headers, states, sv, info.runtime);
   return {
     ...identity,
-    ...mergeView(reader, checked, card, loaded, cap, headers, states, sv, info.runtime),
-    ...(own ? {} : { library_unknown: true }),
+    ...merged,
+    // without the library no card file is said to be missing from it
+    ...(own
+      ? {}
+      : { library_unknown: true, card_only: merged.card_only.map(({ not_in_library: _claim, ...row }) => row) }),
     ...(pending ? { facts_pending: true } : {}),
     ...(incompleteCardNeeds ? { incomplete_card_needs: true } : {}),
     ...(deps ? { refusals: refused } : {}),

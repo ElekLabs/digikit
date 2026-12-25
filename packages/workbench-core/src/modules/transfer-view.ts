@@ -250,7 +250,7 @@ export function mergeView(
       id: null,
       card_path: c.path,
       ...(match?.kind === 'notInLibrary' ? { not_in_library: true } : {}),
-      ...(second ? { second_copy: true, label: second.label } : {}),
+      ...(second ? { second_copy: second.id, label: second.label } : {}),
       name: h?.name || (headers[c.path] ? (c.path.split('/').pop() ?? c.path) : leafName(c.path)),
       group: h?.group ?? null,
       known: h !== null,

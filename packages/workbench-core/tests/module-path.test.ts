@@ -11,6 +11,6 @@ test('modulePath puts the module in its kind folder, the id with "-"', () => {
 });
 
 test('modulePath refuses an id or a path that is too long', () => {
-  assert.throws(() => modulePath('a/' + 'x'.repeat(40)), DkError);
+  assert.throws(() => modulePath('a/' + 'x'.repeat(40), 'Tools'), DkError);
   assert.throws(() => modulePath('a/b', 'LFO shapes', 'x'.repeat(40)), DkError);
 });

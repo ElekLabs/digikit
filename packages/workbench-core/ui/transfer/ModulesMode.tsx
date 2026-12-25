@@ -20,6 +20,7 @@ import {
   applyVerified,
   eventText,
   endStatus,
+  requireInstalled,
   type TransferEvent,
   type TransferRow,
 } from '../../src/transfer/transfer-core.ts';
@@ -167,7 +168,7 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
                 refresh={lastView}
                 prepareSend={async () => {
                   if (lastView()?.modules.find((row) => row.id === id)?.on_card === 'no') {
-                    await app.backend.install([id], () => {});
+                    requireInstalled(await app.backend.install([id], () => {}));
                   }
                 }}
               />

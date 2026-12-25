@@ -5,6 +5,8 @@
 import type { TransferRow } from '../modules/dktransfer.ts';
 import type { BootSelectionResult } from '../transfer/boot-selection.ts';
 import { bootSelectionText } from '../transfer/boot-selection.ts';
+import { requireInstalled } from '../transfer/transfer-core.ts';
+import type { Migration } from '../modules/migration.ts';
 
 /** The service the project flow needs on the device (the name a module's NEEDS carry, `service` of `services/project`). */
 export const PROJECT_SERVICE = 'project';
@@ -36,7 +38,9 @@ export interface ProvisionPort {
   /** The library rows with their state on the device (`TransferBackend.list`). */
   rows(): Promise<TransferRow[]>;
   /** Uploads the library modules by id with the services they need (`TransferBackend.install`). */
-  install(ids: string[]): Promise<{ refused: { module: string }[] }>;
+  install(
+    ids: string[],
+  ): Promise<{ refused: { module: string }[]; failed?: string[]; conflicts?: Migration['conflicts'] }>;
   addToBootSelection(paths: string[]): Promise<BootSelectionResult>;
 }
 
@@ -75,8 +79,10 @@ export async function provision(
 ): Promise<void> {
   const upload = needed.filter((n) => n.why !== 'not loaded').map((n) => n.id);
   if (upload.length) {
-    const { refused } = await port.install(upload);
+    const result = await port.install(upload);
+    const { refused } = result;
     if (refused.length) throw new Error(`The service check refused ${refused.map((r) => r.module).join(', ')}.`);
+    requireInstalled(result);
   }
   const result = await port.addToBootSelection(needed.map((n) => n.path));
   if (result.failed.length) throw new Error(bootSelectionText(result));

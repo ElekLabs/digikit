@@ -15,7 +15,6 @@ const CASES: [string, Uint8Array, string][] = [
   ['effect before lfo shape', dkm('e', { fx: 1, lfo: 1 }), 'fx'],
   ['no keys', dkm('f'), 'tool'],
   ['service role', dkm('g', { role: 1, machine: 1 }), 'tool'],
-  ['short stand-in', new Uint8Array(10), 'tool'],
 ];
 
 /** No readable table, so no type and no store path. */

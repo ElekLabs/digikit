@@ -37,7 +37,7 @@ export async function libraryModule(
     bytes,
   };
   // unknown type: no card path to expect
-  if (group === null) return { ...fields, group, path: `${h.name.replace(/\//g, '-')}.dkm` };
+  if (group === null) return { ...fields, group };
   let path: string;
   let path_error: string | undefined;
   try {

@@ -118,7 +118,7 @@ test('Transfer keeps both lists and clears the loaded inventory when the package
     capacity: null,
     loaded: [],
     modules: [{ id: 'test/local' }],
-    card_only: [{ path: card.path, loaded: false }],
+    card_only: [{ card_path: card.path, loaded: false }],
   });
   expect(app.inventory.modules()).toEqual([]);
   expect(installModules(coreOnly, new Set(['test/local']))).toEqual([]);

@@ -59,7 +59,8 @@ test('device rows show while the library is pending, and a library arriving late
   const files = scan.getMockImplementation()!;
   scan.mockImplementation(async (device) => (await held, files(device)));
   await readTransfer(app);
-  expect(app.state.lastView()).toMatchObject({ library_unknown: true, card_only: [{ path: PATH }] });
+  expect(app.state.lastView()).toMatchObject({ library_unknown: true, card_only: [{ card_path: PATH }] });
+  expect(app.state.lastView()?.card_only[0]?.not_in_library).toBeUndefined();
   expect(app.state.browsing()).toBe(false);
   release();
   await vi.waitFor(() => expect(ids(app)).toEqual(['a/x']));
@@ -72,7 +73,10 @@ test('rows appear before the header reads finish', async () => {
   session.header.mockReturnValue(new Promise((r) => (answer = r)));
   const read = readTransfer(app);
   await vi.waitFor(() => expect(session.header).toHaveBeenCalled());
-  expect(app.state.lastView()?.card_only).toMatchObject([{ path: PATH, file_size: cardBytes.length, unread: true }]);
+  expect(app.state.lastView()?.card_only).toMatchObject([
+    { card_path: PATH, file_size: cardBytes.length, unread: true },
+  ]);
+  expect(app.state.lastView()?.card_only[0]?.not_in_library).toBeUndefined();
   answer(cardBytes as Uint8Array<ArrayBuffer>);
   await read;
   await vi.waitFor(() => expect(app.state.lastView()?.card_only[0]?.name).toBe('test/card'));
@@ -201,17 +205,29 @@ test('a header read goes on while refreshServices waits to try again, and the de
   headers.add(service, { role: 1, table: { provides: [[nameHash('fx'), 1]] } });
   const files = ['a', 'b', 'c'].map((n) => entry(`modules/tools/${n}.dkm`, cardBytes));
   let failing = true;
+  let listFailed!: () => void;
+  const failed = new Promise<void>((r) => (listFailed = r));
   // the page's read lists the whole store; refreshServices lists by folder, and finds nothing there
   const list = vi.fn(async (prefix?: string) => {
     if (!prefix) return files;
     if (failing) {
       failing = false;
+      listFailed();
       throw new Error('card busy');
     }
     return [];
   });
   const held: ((bytes: Uint8Array) => void)[] = [];
-  const header = vi.fn(() => new Promise<Uint8Array>((r) => held.push(r)));
+  /** `asked[n]` resolves when the n-th header is asked for. */
+  const ask: (() => void)[] = [];
+  const asked = files.map(() => new Promise<void>((r) => ask.push(r)));
+  const header = vi.fn(
+    () =>
+      new Promise<Uint8Array>((r) => {
+        held.push(r);
+        ask[held.length - 1]?.();
+      }),
+  );
   const app = createFakeTransferApp({
     sessions: createFakeSessions(() => ({ info: async () => info, rpc: async () => new Uint8Array(), list, header })),
     env: { library: { scan: async () => [{ path: 'fx.dks', size: service.length }], read: async () => service } },
@@ -227,17 +243,17 @@ test('a header read goes on while refreshServices waits to try again, and the de
   const lists = () => list.mock.calls.filter(([prefix]) => !prefix).length;
   try {
     const read = app.backend.readDevice();
-    await flush();
+    await asked[0];
     const refresh = app.backend.refreshServices('dn2', () => {});
+    // no fake is called when the refresh starts to wait for the header in flight
     await flush();
     held[0]!(cardBytes);
-    await flush();
-    expect(header).toHaveBeenCalledTimes(2); // the first attempt failed, and the reads go on during its pause
+    await failed;
+    await asked[1]; // the first attempt failed, and the reads go on during its pause
     await vi.advanceTimersByTimeAsync(2000);
     held[1]!(cardBytes);
-    await flush();
     await refresh;
-    await flush();
+    await asked[2];
     held[2]!(cardBytes);
     await read;
     expect(lists()).toBe(2);

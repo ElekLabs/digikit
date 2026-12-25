@@ -9,6 +9,7 @@ import { formatBytes, isCancelled } from '../modules/backend.ts';
 import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
+import { conflictText, type Migration } from '../modules/migration.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
 import {
   GROUPS,
@@ -209,13 +210,18 @@ export function serviceRefusalRecovery(
 export const neededServiceText = (service: string, by: string[]): string =>
   `${service} service is needed by ${by.join(', ')}. Delete that module first (its services go with it).`;
 
-/** The lines after a delete job, from its `delete` and `keep` events, then the restart hint. */
+/** What a delete says of files whose needs are unknown (the `unchecked` event). */
+const uncheckedText = (paths: unknown): string =>
+  `Could not check what these files need: ${(paths as string[]).join(', ')}. No service or port file was deleted as unused.`;
+
+/** The lines after a delete job, from its `delete`, `keep` and `unchecked` events, then the restart hint. */
 export function deleteResultLines(events: TransferEvent[]): string[] {
   const lines: string[] = [];
   for (const e of events) {
     if (e.event === 'delete')
       lines.push(`Deleted ${e.path}${e.why === 'unused-service' ? ' (no module on the card needs it)' : ''}`);
     else if (e.event === 'keep') lines.push(`Kept ${e.path} (${(e.by ?? []).join(', ')} needs it)`);
+    else if (e.event === 'unchecked') lines.push(uncheckedText(e.paths));
   }
   if (lines.length) lines.push('Restart the device to apply.');
   return lines;
@@ -245,6 +251,8 @@ export function eventText(e: TransferEvent): string {
       return String(e.text);
     case 'keep':
       return `Kept ${e.path} (${(e.by ?? []).join(', ')} needs it)`;
+    case 'unchecked':
+      return uncheckedText(e.paths);
     case 'rename':
       return `Moving ${e.path} to ${s(e.to)}`;
     case 'select':
@@ -305,15 +313,35 @@ export function eventText(e: TransferEvent): string {
   }
 }
 
+/** What an install result says was asked for and not installed. */
+interface LeftOut {
+  refused?: readonly { module: string }[];
+  failed?: readonly string[];
+  conflicts?: Migration['conflicts'];
+}
+
+/** The ids of the modules an install did not put on the card: refused, not built, or their module path holds another file. */
+export const notInstalled = (r: LeftOut): string[] => [
+  ...new Set([...(r.refused ?? []).map((x) => x.module), ...(r.failed ?? []), ...(r.conflicts ?? []).map((c) => c.id)]),
+];
+
+/** For a caller that needs every module it asked for: throws, naming those that are not installed. */
+export function requireInstalled(r: LeftOut): void {
+  const names = notInstalled(r);
+  if (!names.length) return;
+  const why = r.conflicts?.length ? ` (${conflictText(r.conflicts)})` : '';
+  throw new Error(`not installed: ${names.join(', ')}${why}`);
+}
+
 /**
- * The end of an install from its result: nothing uploaded, nothing already on the card and something refused is a failure (`nothing`: the
- * modules; the Log has each refusal as its own warning and the failure refers to them); some refused adds the names to the done text; otherwise `done`.
+ * The end of an install from its result: nothing uploaded, nothing already on the card and something left out is a failure (`nothing`: the
+ * modules; the Log has the reason of each as its own warning and the failure refers to them); some left out adds the names to the done text; otherwise `done`.
  */
 export function installOutcome(
-  r: { uploaded: string[]; onCard: string[]; refused: ServiceRefusal[]; failed?: string[] },
+  r: LeftOut & { uploaded: string[]; onCard: string[] },
   done: string,
 ): { nothing: string[] } | { message: string } {
-  const names = [...new Set([...r.refused.map((x) => x.module), ...(r.failed ?? [])])];
+  const names = notInstalled(r);
   if (!names.length) return { message: done };
   if (r.uploaded.length === 0 && r.onCard.length === 0) return { nothing: names };
   return { message: `${done} Not installed: ${names.join(', ')}.` };

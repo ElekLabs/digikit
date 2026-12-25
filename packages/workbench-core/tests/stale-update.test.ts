@@ -13,7 +13,14 @@ function backend(patch: { install?: Partial<Awaited<ReturnType<StaleBackend['ins
     loads: [],
     failed: (patch.failed ?? []).map((path) => ({ path, reason: 'refused by contract' })),
   }));
-  const install = vi.fn(async () => ({ uploaded: [], onCard: [], refused: [], failed: [], ...patch.install }));
+  const install = vi.fn(async () => ({
+    uploaded: [],
+    onCard: [],
+    refused: [],
+    failed: [],
+    conflicts: [],
+    ...patch.install,
+  }));
   const list = vi.fn(async () => ({
     modules: [row('a/pluck', 'modules/a-pluck.dkm'), row('a/wash', 'modules/a-wash.dkm')],
     card_only: [],
