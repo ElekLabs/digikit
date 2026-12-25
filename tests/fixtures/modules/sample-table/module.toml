@@ -1,0 +1,39 @@
+[module]
+id = "test/sample-table"
+version = "0.1.0"
+name = "SAMPLE-TABLE"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Test machine with a sample track table and no sound: its packed file claims a sample client."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# The machine is declared by builder calls in init (src/module.c); it opens no pool and has no page. Its DSP object (src/dsp/machine.s) is a voice that ends at once
+# beside the two blocks of a track table. The rig's conformance suite leaves it out (`SILENT_MACHINES`).
+[[machine]]
+id = "sample_table"
+dsp = "st"
+
+[uses.dt2]
+"core.arena" = 208
+
+[uses.dn2]
+"core.arena" = 304
+
+[[object]]
+path = "build/sample-table-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/sample-table-dsp.dko.json"
+sources = ["src/dsp/machine.s"]
+place = "dsp.l2"
