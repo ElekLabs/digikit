@@ -1,0 +1,112 @@
+// Whether a launch of many device tests may start: the branch is ready for the device gate (docs/TESTING.md "A big device run").
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { pidAlive } from './resources.mjs';
+
+export const DEVICE_RUN_LIMIT = 10;
+const MAIN_MAY_BE_MISSING_S = 24 * 3600;
+
+// The device runs a launch names, from its targets and projects; Infinity when the names don't say. A per-file target
+// (`test-device--<file>--<dev>`) is one run, as its name is unique; `test-device--<dev>` is one run per project.
+export function namedDeviceRuns(targets, projects) {
+  const listed = projects.length > 0 && !projects.some((p) => /[*!~]|^tag:/.test(p));
+  let count = 0;
+  for (const target of targets) {
+    if (!/^test-device|^device$|-device-check$/.test(target)) continue;
+    const leaf = /^test-device(?:-full|-all-modules)?--(.+--)?(?:dt2|dn2|st)$/.exec(target);
+    if (!leaf || !listed) return Infinity;
+    count += leaf[1] ? 1 : projects.length;
+  }
+  return count;
+}
+
+// Why `count` device tests may not start, or undefined. `facts` are read only as far as the first unmet condition.
+export function refusal(count, facts, env, now = Date.now() / 1000) {
+  if (count < DEVICE_RUN_LIMIT || env.DIGI_DEVICE_RUN_OK?.trim()) return undefined;
+  const no = (why, next) =>
+    `Refused: a run of many device tests, but ${why}.\n${next}, then run this again. To test your change now, name up to ${DEVICE_RUN_LIMIT - 1} tests.`;
+  try {
+    if (facts.dirty()) return no('tracked files have uncommitted changes', 'Commit them, push, wait for CI');
+    if (facts.onMain()) return undefined;
+    const head = facts.head();
+    const pr = facts.prs().find((p) => p.headRefOid === head);
+    if (!pr) return no('no open PR has HEAD as its head', 'Push, open a PR (a draft counts), wait for CI');
+    const missing = facts.oldestMissingFromMain();
+    if (missing !== undefined && now - missing > MAIN_MAY_BE_MISSING_S)
+      return no('the branch misses commits of origin/main over 24 hours old', 'Merge origin/main, push, wait for CI');
+    const failed = facts.checksNotPassed(pr.number);
+    if (failed.length) return no(`CI isn't green on this commit yet (${failed.join(', ')})`, 'Push, wait for CI');
+    return undefined;
+  } catch (error) {
+    return no(`GitHub can't be reached (${error.message.trim().split('\n')[0]})`, 'Wait until it can');
+  }
+}
+
+// The facts of the checkout `cwd`, from git and gh. `run(file, args)` returns stdout and throws when the command fails.
+export function factsFrom(run) {
+  const git = (...args) => run('git', args).trim();
+  const gh = (...args) => JSON.parse(run('gh', args));
+  return {
+    onMain: () => {
+      try {
+        git('merge-base', '--is-ancestor', 'HEAD', 'origin/main');
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    dirty: () => git('status', '--porcelain', '--untracked-files=no') !== '',
+    head: () => git('rev-parse', 'HEAD'),
+    prs: () => gh('pr', 'list', '--state', 'open', '--limit', '500', '--json', 'number,headRefOid'),
+    oldestMissingFromMain: () => {
+      git('fetch', '--quiet', 'origin', 'main');
+      const times = git('log', '--first-parent', '--format=%ct', 'HEAD..origin/main').split('\n').filter(Boolean);
+      return times.length ? Math.min(...times.map(Number)) : undefined;
+    },
+    checksNotPassed: (number) => {
+      const required = gh('api', 'repos/{owner}/{repo}/rules/branches/main')
+        .filter((rule) => rule.type === 'required_status_checks')
+        .flatMap((rule) => rule.parameters.required_status_checks.map((check) => check.context));
+      if (!required.length) return ['no required check found'];
+      const checks = gh('pr', 'checks', String(number), '--json', 'name,bucket');
+      return required.filter((name) => !checks.some((c) => c.name === name && c.bucket === 'pass'));
+    },
+  };
+}
+
+// `gh pr checks` exits non-zero for a pending or failed check and still prints its JSON list.
+const runIn = (cwd, env) => (file, args) => {
+  const done = spawnSync(file, args, { cwd, env, encoding: 'utf8', timeout: 30_000 });
+  if (done.error) throw done.error;
+  if (done.status === 0 || done.stdout.startsWith('[')) return done.stdout;
+  if (done.stderr.includes('no checks reported')) return '[]';
+  throw new Error(`${file}: ${done.stderr}`);
+};
+
+// The one check of a launch: the refusal to print, or undefined. An exception of Em's goes into the run's record; a parent
+// that already checked (DIGI_DEVICE_CHECKED, its pid) covers the launches it starts.
+export function deviceGate(count, env = process.env, cwd = process.cwd()) {
+  const reason = env.DIGI_DEVICE_RUN_OK?.trim();
+  const dir = env.DIGI_TRACE_DIR ?? env.DIGI_RUN_DIR ?? `${cwd}/out/runs/nx/exception-${process.pid}`;
+  if (count >= DEVICE_RUN_LIMIT && reason) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(`${dir}/device-run-ok.json`, `${JSON.stringify({ reason })}\n`);
+  }
+  const parent = Number(env.DIGI_DEVICE_CHECKED);
+  if (parent > 0 && pidAlive(parent)) return undefined;
+  const refused = refusal(count, factsFrom(runIn(cwd, env)), env);
+  if (!refused) env.DIGI_DEVICE_CHECKED = String(process.pid);
+  return refused;
+}
+
+// `node tools/nx/device-ready.mjs TARGETS [PROJECTS]`: the check of a launch of those, for a task that must be refused before
+// it starts other work (module:check). Starts nothing.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [targets = '', projects = ''] = process.argv.slice(2);
+  const count = namedDeviceRuns(targets.split(','), projects.split(',').filter(Boolean));
+  const refused = deviceGate(count);
+  if (refused) console.error(`device-ready: ${refused}`);
+  else if (count >= DEVICE_RUN_LIMIT) console.log('device-ready: allowed');
+  process.exitCode = refused ? 2 : 0;
+}

@@ -6,6 +6,8 @@ export interface FunctionSymbol {
   name: string;
   signature: string;
   callable: Callable;
+  /** The signature as a code block shows it (`format-signature.ts`). */
+  block: string;
   doc: DocComment | undefined;
   line: number;
 }
