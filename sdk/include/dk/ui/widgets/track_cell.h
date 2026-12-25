@@ -69,14 +69,11 @@ static inline const dk_glyph *dk_track_cell_unavailable_glyph(void)
 static inline void dk_track_cell_draw(const dk_canvas *c, const dk_track_cell *cell,
                                       const dk_track_cell_style *style)
 {
-    dk_track_cell_style stock;
     int32_t w, h, left;
     if (!c || !cell || !c->fill_rect)
         return;
-    if (!style) {
-        stock = dk_track_cell_style_stock();
-        style = &stock;
-    }
+    /* by value: GCC on Linux reports a pointer to a local of an `if` block as dangling */
+    const dk_track_cell_style s = style ? *style : dk_track_cell_style_stock();
     w = (int32_t)c->width;
     h = (int32_t)c->height;
     if (cell->state == DK_TRACK_CELL_EMPTY) {
@@ -90,7 +87,7 @@ static inline void dk_track_cell_draw(const dk_canvas *c, const dk_track_cell *c
     }
     if (cell->label && c->text && c->text_width) {
         left = (w - c->text_width(c, cell->label)) / 2;
-        c->text(c, left < 0 ? 0 : left, style->text_y, cell->label);
+        c->text(c, left < 0 ? 0 : left, s.text_y, cell->label);
     }
     if (cell->state == DK_TRACK_CELL_ON && c->invert_rect) {
         /* the cell without its four corner pixels: the middle rows whole, the first and last rows without their ends */
@@ -104,9 +101,9 @@ static inline void dk_track_cell_draw(const dk_canvas *c, const dk_track_cell *c
         c->fill_rect(c, w - 1, 1, w - 1, h - 2, 1);
     }
     /* inverted, so the bar is dark on a lit cell and lit on an outlined one */
-    if (cell->mark && style->mark_w > 0 && c->invert_rect) {
-        left = (w - style->mark_w) / 2;
-        c->invert_rect(c, left, style->mark_y, left + style->mark_w - 1, style->mark_y);
+    if (cell->mark && s.mark_w > 0 && c->invert_rect) {
+        left = (w - s.mark_w) / 2;
+        c->invert_rect(c, left, s.mark_y, left + s.mark_w - 1, s.mark_y);
     }
 }
 
