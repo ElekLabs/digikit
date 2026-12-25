@@ -191,7 +191,6 @@
   "services/machines/src/native_page/table.rs: no-allow-too-many-arguments": 1,
   "services/machines/src/type_numbers.rs: no-static-mut": 1,
   "services/machines/src/voices/voice_faults.rs: no-static-mut": 1,
-  "services/machines/src/voices/voice_rows.rs: no-static-mut": 1,
   "services/samples/src/pool/backing.rs: no-allow-too-many-arguments": 1,
   "services/samples/src/pool/tracks.rs: no-static-mut": 2,
   "tests/conformance/load.device.test.ts: device-test-beside-its-code": 1,
