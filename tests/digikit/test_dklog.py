@@ -373,7 +373,7 @@ def test_the_stored_fault_gives_the_same_rows_as_the_menu():
         "FX SEND STEP 3",
     ]
     # without a module step the core step is shown; a CPU crash shows the PC
-    f = L.fault_value(fault_blob(2, 2, 4, 0, 0, 0, "fx/gain"))
+    f = L.fault_value(fault_blob(2, 2, 4, 0, 0, 0, "em/gain"))
     assert L.fault_rows(f)[2] == "FX MASTER CALL"
     f = L.fault_value(fault_blob(1, 0, 0, 0, 0, 0x0012A4F0, "test/crash"))
     assert L.fault_rows(f) == ["FAULT: CPU CRASH", "IN CRASH", "PC 0012A4F0"]

@@ -411,7 +411,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 
 | Key | Meaning |
 | --- | --- |
-| `id` | `AUTHOR/NAME`. |
+| `id` | `AUTHOR/NAME`. The author `fx` is refused at pack and load (the FX routing keeps its settings under `fx/`). |
 | `version` | `major.minor.patch`. Change it for every release. |
 | `name` | Display name. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |

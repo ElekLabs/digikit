@@ -83,15 +83,22 @@ fn an_owner_crosses_the_c_shape_as_itself() {
     }
 }
 
-/// Owners of every kind with keys made to meet: in each store no two (owner, key) pairs spell one stored key. The module ids have two parts, as the ids of effects do, and
-/// the FX routing's keys are the ones its service writes, `route/<id>` and `send/<id>`.
+/// Owners of every kind with keys made to meet: in each store no two (owner, key) pairs spell one stored key. The module ids have one, two and three parts, and only the ones a
+/// module can have are owners (`dkheader::valid_module_name`): `fx/route/em` with the key `x` would spell the route of the effect `em/x`. The FX routing's keys are the ones its
+/// service writes, `route/<id>` and `send/<id>`.
 #[test]
 fn no_two_owners_spell_one_stored_key_in_either_store() {
-    const IDS: [&[u8]; 6] = [
+    const IDS: [&[u8]; 12] = [
         b"test/m",
+        b"fx",
+        b"lfo",
+        b"em/x",
+        b"em/lo..fi",
+        b"em/a/b",
         b"fx/route",
         b"fx/send",
-        b"fx/gain",
+        b"fx/route/em",
+        b"fx/send/em",
         b"a.b/c",
         b"lfo.x/y",
     ];
@@ -106,13 +113,14 @@ fn no_two_owners_spell_one_stored_key_in_either_store() {
         b"fx/route/x",
         b"~b/x",
     ];
+    let modules = || IDS.into_iter().filter(|id| dkheader::valid_module_name(id));
     let mut cases: Vec<(Owner, Vec<u8>)> = Vec::new();
     for key in KEYS {
         cases.push((Owner::bindings(), key.to_vec()));
-        cases.extend(IDS.iter().map(|id| (Owner::module(id), key.to_vec())));
+        cases.extend(modules().map(|id| (Owner::module(id), key.to_vec())));
         cases.extend(SERVICES.iter().map(|n| (Owner::service(n), key.to_vec())));
     }
-    for id in IDS {
+    for id in modules() {
         cases.push((Owner::fx(), [&b"route/"[..], id].concat()));
         cases.push((Owner::fx(), [&b"send/"[..], id].concat()));
     }
@@ -138,7 +146,7 @@ fn no_two_owners_spell_one_stored_key_in_either_store() {
         }
     }
     assert!(
-        device.len() > 45,
+        device.len() > 55,
         "the cases reach the rules: {}",
         device.len()
     );
