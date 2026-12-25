@@ -1,5 +1,5 @@
 //! The pool `samples.clients` over the real packed outputs: a module with a track table claims one client in its header, a load that does not fit is refused by the pool's name before anything is
-//! placed, and a module that only opens a pool (`track-select`) claims none where a DSP plays the samples, so it loads with every client taken.
+//! placed, a file of before the pool on either side loads as it did, and a module that only opens a pool (`track-select`) claims none where a DSP plays the samples, so it loads with every client taken.
 use super::*;
 use crate::package::refusal_detail::RULE_POOL_SHORT;
 use dkrt_abi::plan::POOL_ARENA;
@@ -23,6 +23,24 @@ fn claim_in_header(dev: Dev, m: &Fixture) -> u32 {
     PackageHeader::parse(&table)
         .unwrap()
         .claim_of(name_hash("samples"), name_hash("clients"))
+}
+
+/// Renames the pool `clients` in the header table of `file` to a name nothing has: the samples service of before the pool (it declares none), or a module of before
+/// the claim (it claims none that exists).
+fn without_the_pool(file: &mut [u8]) {
+    let field = |at: u32| {
+        let at = at as usize;
+        u32::from_be_bytes(file[at..at + 4].try_into().unwrap()) as usize
+    };
+    let (off, len) = (field(dkheader::H_REG_OFF), field(dkheader::H_REG_SIZE));
+    let mut renamed = 0;
+    for word in file[off..off + len].chunks_exact_mut(4) {
+        if word == name_hash("clients").to_be_bytes() {
+            word.copy_from_slice(&name_hash("before the pool").to_be_bytes());
+            renamed += 1;
+        }
+    }
+    assert!(renamed > 0, "the file names the pool");
 }
 
 /// Takes every client that is left, as the service does at run time.
@@ -117,5 +135,78 @@ fn a_module_that_only_opens_a_pool_fits_with_every_client_taken() {
             assert_eq!(rt.reload_check(0, path.as_ptr()), OK, "{}", dev.name);
         }
         let _ = clean_state();
+    }
+}
+
+/// The limit is a number in the file of the samples service, the one of its device: the profile table of the image is not read, so an image of before the pool, whose
+/// profile lacks the key, holds the same limit.
+#[test]
+fn the_packed_samples_service_carries_the_number_of_its_device() {
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let table = table_of(&packed(dev, "samples", "dks", "core/services/samples"));
+        let pool = PackageHeader::parse(&table).unwrap().resource(0).unwrap();
+        let clients = dkrt_abi::profiles::limits(dev.profile.id)
+            .iter()
+            .find(|k| k.0 == name_hash("sample_clients"))
+            .map(|k| k.1);
+        assert_eq!(
+            (pool.name, pool.limit_src, Some(pool.limit)),
+            (name_hash("clients"), dkheader::limit_src::NUMBER, clients),
+            "{}",
+            dev.name
+        );
+    }
+}
+
+/// The four mixes of files of before and after the pool, with every client taken where there is a pool: only a module that claims, on a service that declares the pool,
+/// is refused. The verdict is the package manager's check of a live load (the host runs no `init`, so no machine is declared here).
+#[test]
+fn only_a_claiming_module_on_a_service_with_the_pool_is_judged() {
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        for (old_service, old_module, verdict) in [
+            (false, false, E_PLAN_FIT),
+            (false, true, OK),
+            (true, false, OK),
+            (true, true, OK),
+        ] {
+            let case = std::format!(
+                "{}: old samples.dks {old_service}, old module {old_module}",
+                dev.name
+            );
+            unsafe {
+                let modules = [&TRACK_SELECT, &SAMPLE_TABLE];
+                let mut files = card_of(dev, &modules, &SERVICES);
+                for (path, bytes) in &mut files {
+                    let old = (old_service && path.as_str() == "services/samples.dks")
+                        || (old_module
+                            && path.as_str() == std::format!("modules/{}.dkm", SAMPLE_TABLE.leaf));
+                    if old {
+                        without_the_pool(bytes);
+                        // the file's hash covers its header table
+                        seal(bytes);
+                    }
+                }
+                let (mut l, plan) = planned_over(dev, &image, &modules, files);
+                let _dsp = dsp_env(dev, &l, &plan);
+                // `track-select` brings the samples service up; the sample machine is checked as a live load
+                let rec = boot_record(&[TRACK_SELECT.leaf]);
+                let mut rt = Box::new(Runtime::new(&mut l as *mut _));
+                rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
+                assert_eq!(rt.refusal(0), None, "{case}");
+                let has_pool = pools(&mut rt)
+                    .iter()
+                    .any(|r| r.pool().name() == name_hash("clients"));
+                assert_eq!(has_pool, !old_service, "{case}");
+                if has_pool {
+                    take_every_client(&mut rt);
+                }
+                let path = std::format!("modules/{}.dkm\0", SAMPLE_TABLE.leaf).into_bytes();
+                assert_eq!(rt.live_check_load(1, path.as_ptr()), verdict, "{case}");
+            }
+            let _ = clean_state();
+        }
     }
 }

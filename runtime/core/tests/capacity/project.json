@@ -11,6 +11,8 @@
     "dkrt-sdk",
     "core/services/machines",
     "core/services/fx",
+    "core/services/samples",
+    "digikit/shot",
     "dkrt-svc-machines",
     "dkrt-svc-fx"
   ],
@@ -30,7 +32,9 @@
           "digikit/remote",
           "test/dyn-dn2",
           "test/sine",
-          "core/services/machines"
+          "digikit/shot",
+          "core/services/machines",
+          "core/services/samples"
         ],
         "plusdrive": true,
         "incidental": [
@@ -49,6 +53,14 @@
           {
             "module": "core/services/machines",
             "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          },
+          {
+            "module": "core/services/samples",
+            "reason": "loaded as the service SHOT needs; only the row of its pool in CAPACITY is asserted"
+          },
+          {
+            "module": "digikit/shot",
+            "reason": "loaded as a module that takes a sample client; its sound and pages are not asserted here"
           }
         ]
       },

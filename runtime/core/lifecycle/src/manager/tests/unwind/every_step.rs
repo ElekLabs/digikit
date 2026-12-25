@@ -1,9 +1,12 @@
-//! The walk over a load: fail each step in turn and find the world as it was before. The steps are not listed by hand: they are the calls a good load makes of the
-//! seams, and `effect` must say of every seam call what it takes or gives back, so a new one does not compile until it is judged.
+//! The walk over a load: fail each step in turn and find the world as it was before. The calls of the seams are not listed by hand: they are those a good load makes,
+//! and `effect` must say of every seam call what it takes or gives back, so a new one does not compile until it is judged. The manager's own checks between the calls
+//! are not seam calls: the declaration check has its own case here; `declare_resources` and `claim_wants` refuse only where the plan of the load, which has judged the
+//! same pools before anything is taken (`a_load_that_does_not_fit_takes_no_step`), and the ledger disagree, which no seam can cause.
 
 use super::super::*;
 use super::{reference, user};
 use crate::fake::Pkg;
+use dkrt_abi::provider::Limit;
 use dkrt_fit::ledger::{PoolReport, MAX_POOLS};
 use dkrt_sdk::E_MISSING;
 use std::collections::BTreeSet;
@@ -158,10 +161,30 @@ fn a_load_that_fails_at_any_step_leaves_the_world_as_it_was() {
     }
 }
 
-/// The later pass differs from the steps above in one point, which is today's behaviour: the module goes down with its consumers, and a service that this load brought
-/// up stays up without one.
+/// The declaration check, between `start` and the claims: a module whose `start` declares what its header does not say is refused and leaves nothing.
 #[test]
-fn an_attach_that_fails_on_a_later_pass_leaves_nothing_of_the_module() {
+fn a_load_that_fails_the_declaration_check_leaves_the_world_as_it_was() {
+    for service_up in [false, true] {
+        let (mut pm, probe, before) = start(&[reference(), claiming_user()], service_up);
+        pm.host.declares(id(2), std::vec![(7, Limit::Init)]);
+        assert_eq!(
+            err(pm.load(id(2))),
+            LifecycleError::Declaration { package: id(2) }
+        );
+        assert_eq!(
+            snapshot(&pm, &probe, None),
+            before,
+            "service up: {service_up}"
+        );
+        pm.host.declares(id(2), std::vec![]);
+        pm.load(id(2)).unwrap();
+    }
+}
+
+/// The later pass differs from the steps above in one point, which is today's behaviour: the module goes down with its consumers, and a service that this load brought
+/// up stays up without one. The same load then works.
+#[test]
+fn an_attach_that_fails_on_a_later_pass_keeps_the_service_this_load_brought_up() {
     for service_up in [false, true] {
         let (mut pm, probe, before) = start(&[reference(), claiming_user()], service_up);
         probe.pending_attach(id(2), 1);
@@ -181,6 +204,9 @@ fn an_attach_that_fails_on_a_later_pass_leaves_nothing_of_the_module() {
             assert!(after.held.iter().all(|&(_, p)| p == 1));
             assert!(after.ledger.iter().all(|pool| pool.used() == 0));
         }
+        pm.load(id(2)).unwrap();
+        pm.step();
+        assert_eq!(live(&pm, &[1, 2]), [1, 2], "service up: {service_up}");
     }
 }
 
