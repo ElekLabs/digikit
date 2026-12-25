@@ -1,17 +1,18 @@
 import type { Node, Parser } from 'web-tree-sitter';
 import { attachComments, type Attached } from './comment-attach.ts';
-import { callableOf, declaredName } from './declarator.ts';
+import { callableOf, declaredName, signatureParts } from './declarator.ts';
+import { formatSignature } from './format-signature.ts';
 import type { DocSymbol } from './doc-symbol.ts';
 import type { EnumSymbol } from './enum-symbol.ts';
 import type { EnumeratorSymbol } from './enumerator-symbol.ts';
 import type { DocComment } from './doc-comment.ts';
 import { parseDocComment } from './doc-comment-parse.ts';
+import { squash, summaryOf } from './first-sentence.ts';
 import type { HeaderDoc } from './header-doc.ts';
 import type { MemberSymbol } from './member-symbol.ts';
 import { noSkipped, type Skipped } from './skipped.ts';
 import type { StructSymbol } from './struct-symbol.ts';
 
-const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 const wrappers = new Set([
   'preproc_ifdef',
   'preproc_if',
@@ -146,8 +147,10 @@ function symbolsOf(item: Attached, skipped: Skipped): DocSymbol[] {
     const callable = callableOf(typeNode, declarator);
     if (!name || !callable) return [];
     const body = node.childForFieldName('body');
-    const signature = squash(node.text.slice(0, (body?.startIndex ?? node.endIndex) - node.startIndex));
-    return [{ kind: 'function', name: name.text, signature, callable, doc, line }];
+    const end = (body?.startIndex ?? node.endIndex) - node.startIndex;
+    const signature = squash(node.text.slice(0, end));
+    const block = formatSignature(signature, signatureParts(node, declarator, end));
+    return [{ kind: 'function', name: name.text, signature, block, callable, doc, line }];
   }
   const declarators = declaratorsOf(node);
   const isAggregate = typeNode && (typeNode.type === 'struct_specifier' || typeNode.type === 'enum_specifier');
@@ -161,11 +164,13 @@ function symbolsOf(item: Attached, skipped: Skipped): DocSymbol[] {
         skipped.data++;
         return [];
       }
+      const signature = squash(node.text.replace(/;\s*$/, ''));
       return [
         {
           kind: 'function',
           name: name.text,
-          signature: squash(node.text.replace(/;\s*$/, '')),
+          signature,
+          block: formatSignature(signature, signatureParts(node, d, node.text.length)),
           callable,
           doc,
           line,
@@ -178,11 +183,17 @@ function symbolsOf(item: Attached, skipped: Skipped): DocSymbol[] {
     const name = declaredName(d);
     if (!name) return [];
     if (isAggregate && typeNode.childForFieldName('body')) return list(aggregate(typeNode, name.text, item, skipped));
+    const aliasOf = withoutName(node, name).replace(/^typedef\s+/, '');
+    // the declaration's own text, else (several names in one typedef) the alias and the name
+    const own = declarators.length === 1;
+    const signature = own ? squash(node.text.replace(/;\s*$/, '')) : `typedef ${aliasOf} ${name.text}`;
+    const parts = own ? signatureParts(node, d, node.text.length) : undefined;
     return [
       {
         kind: 'typedef',
         name: name.text,
-        aliasOf: withoutName(node, name).replace(/^typedef\s+/, ''),
+        aliasOf,
+        block: `${formatSignature(signature, parts)};`,
         callable: callableOf(typeNode, d),
         doc,
         line,
@@ -198,12 +209,6 @@ function list<T>(v: T | undefined): T[] {
 function leadPattern(path: string): RegExp {
   const p = path.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   return new RegExp(`^(?:<${p}>|(?:sdk/include/)?${p})\\s*(?::|--|\u2014)\\s*`);
-}
-
-function summaryOf(description: string): string {
-  const first = description.split(/\n\s*\n/)[0] ?? '';
-  const sentence = /^(.*?\.)(?:\s|$)/s.exec(squash(first));
-  return squash(sentence?.[1] ?? first).replace(/\.$/, '');
 }
 
 /** The comments at the top of a file as one doc (the lead `<path>:` removed) and the summary of the one that names the header. */
