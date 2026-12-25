@@ -2,7 +2,7 @@
 //! running its program.
 //!
 //! [`PeerWireModel`] is the DSP link mode of a peer-CPU device (`dsp: 'link'`): the audio frame clock runs (`MailboxPeer`), and in every frame
-//! the model writes what the real receiver writes in the 512-byte mailbox (`peer/frame.c`): the boot epoch and the version word, the heartbeat,
+//! after the boot handshake the model writes what the real receiver writes in the 512-byte mailbox (`peer/frame.c`): the boot epoch and the version word, the heartbeat,
 //! and, for a request MAIN has made, the result and the response. It keeps what those answers depend on (the voice types and the heap
 //! accounting of the sample pool) and nothing else: no voice plays, no PCM is stored, the statistics block is zero. A request it cannot answer
 //! as the real receiver does is an error that stops the run, never a silent answer.

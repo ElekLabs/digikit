@@ -31,6 +31,11 @@ impl PeerWireModel {
             self.boot(w);
         }
         w.set_word(word::HEARTBEAT, w.word(word::HEARTBEAT).wrapping_add(1));
+        // `publish_playhead` for a track whose voice does not run: no position, under the generation of MAIN's selection
+        w.set_word(
+            word::PLAYHEAD,
+            w.word(word::PLAYHEAD_SELECT) & PLAYHEAD_GENERATION_MASK,
+        );
         let request = w.word(word::REQUEST);
         if request == w.word(word::RESPONSE) {
             return Ok(());

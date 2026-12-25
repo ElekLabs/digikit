@@ -1,15 +1,14 @@
 //! The voice commands of `peer/host_body.h`: which types are installed, with what machine type and pool geometry. No code is kept.
 
-// The header layout below is written by hand from `runtime/platform/peer-audio/src/peer/payload.h` (`PEER_VOICE_*`) and the machine constants from
-// `sdk/include/dk/machines/gen/machine_consts.h` and `gen/sample.h`; the wire's own numbers are generated (`wire_numbers.rs`). A change of the payload header moves both.
+// The magic, the ABIs and their header sizes come from `dkheader`, the Rust owner of the packed voice. The word indices of `peer/payload.h` and
+// the machine constants of `sdk/include/dk/machines/gen/machine_consts.h` and `gen/sample.h` are written by hand; an ABI only appends words.
+use dkheader::peer_voice::{ABI, HEADER_BYTES, HEADER_BYTES_ABI_3, MAGIC, header_bytes};
+
 use super::layout::*;
 use super::model::PeerWireModel;
 
-/// `PEER_VOICE_HEADER_BYTES` (peer/payload.h): the packed voice's header, the only part of a staged payload an install reads.
-pub(super) const HEADER_BYTES: u32 = 88;
-pub(super) const HEADER_HALVES: usize = HEADER_BYTES as usize / 2;
-pub(super) const MAGIC: u32 = 0x444b_5056;
-pub(super) const ABI: u32 = 3;
+/// The longest header, the only part of a staged payload an install reads.
+pub(super) const HEADER_HALVES: usize = HEADER_BYTES / 2;
 pub(super) const W_ABI: usize = 1;
 pub(super) const W_NOTE_ON: usize = 4;
 pub(super) const W_RENDER: usize = 5;
@@ -23,8 +22,9 @@ pub(super) const W_POOL_OFFSET: usize = 12;
 pub(super) const W_POOL_ENTRIES: usize = 13;
 pub(super) const W_DEFAULT: usize = 14;
 pub(super) const NO_DEFAULT: u32 = 0xffff_ffff;
-/// `PEER_VOICE_WORDS`: the header words the install checks; `count` below twice this is not a voice.
-pub(super) const HEADER_WORDS: u32 = 22;
+/// The word ABI 4 adds after the header of ABI 3.
+pub(super) const W_PLAYHEAD_OFFSET: usize = HEADER_BYTES_ABI_3 / 4;
+pub(super) const NO_PLAYHEAD: u32 = 0xffff_ffff;
 pub(super) const DEFAULTS: usize = 8;
 /// `DK_MACHINE_V1`, `DK_MACHINE_STEREO`, `DK_MACHINE_GATE` (sdk/include/dk/machines/gen/machine_consts.h) and `sizeof(dk_sample_pool_entry)`.
 pub(super) const MACHINE_V1: u32 = 1;
@@ -117,7 +117,7 @@ impl PeerWireModel {
             w.word(word::OFFSET),
             w.word(word::COUNT),
         );
-        let total = (HEADER_BYTES + self.geo.voice_code_bytes) / 2;
+        let total = (HEADER_BYTES as u32 + self.geo.voice_code_bytes) / 2;
         let t = &mut self.types[slot];
         if generation == 0
             || count == 0
@@ -185,11 +185,22 @@ impl PeerWireModel {
         if w.word(word::GENERATION) == 0
             || w.word(word::GENERATION) != t.staged_generation
             || count != t.staged_words
-            || count < HEADER_WORDS * 2
+            || count < HEADER_BYTES_ABI_3 as u32 / 2
         {
             return REPLY_INVALID;
         }
         let h = |i| t.header_word(i);
+        let Some(header_bytes) = header_bytes(h(W_ABI))
+            .map(|bytes| bytes as u32)
+            .filter(|bytes| count >= bytes / 2)
+        else {
+            return REPLY_INVALID;
+        };
+        let playhead = if h(W_ABI) == ABI {
+            h(W_PLAYHEAD_OFFSET)
+        } else {
+            NO_PLAYHEAD
+        };
         let (code_bytes, contract, note_on, render) =
             (h(W_CODE_BYTES), h(W_CONTRACT), h(W_NOTE_ON), h(W_RENDER));
         let (voices, state_bytes, clear_bytes, n_params) = (
@@ -200,11 +211,10 @@ impl PeerWireModel {
         );
         let (pool_offset, pool_entries) = (h(W_POOL_OFFSET), h(W_POOL_ENTRIES));
         if h(0) != MAGIC
-            || h(W_ABI) != ABI
             || code_bytes < 2
             || code_bytes > self.geo.voice_code_bytes
             || code_bytes & 1 != 0
-            || count * 2 != HEADER_BYTES + code_bytes
+            || count * 2 != header_bytes + code_bytes
             || note_on >= code_bytes
             || render >= code_bytes
             || (note_on | render) & 1 != 0
@@ -215,7 +225,7 @@ impl PeerWireModel {
         let capacity = self
             .geo
             .voice_stride
-            .saturating_sub((HEADER_BYTES + self.geo.voice_code_bytes + 15) & !15);
+            .saturating_sub((HEADER_BYTES as u32 + self.geo.voice_code_bytes + 15) & !15);
         if contract & 0xff != MACHINE_V1
             || contract & MACHINE_STEREO != 0
             || contract & !(0xff | MACHINE_GATE) != 0
@@ -236,6 +246,12 @@ impl PeerWireModel {
                 && (pool_offset < clear_bytes
                     || pool_offset > state_bytes
                     || pool_entries * POOL_ENTRY_BYTES > state_bytes - pool_offset))
+        {
+            return REPLY_INVALID;
+        }
+        // `peer_voice_playhead_fits`: none, or a whole word in the part of the state that note_on clears
+        if playhead != NO_PLAYHEAD
+            && (playhead & 3 != 0 || playhead >= clear_bytes || clear_bytes - playhead < 4)
         {
             return REPLY_INVALID;
         }
