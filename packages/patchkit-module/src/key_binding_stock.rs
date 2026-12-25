@@ -6,7 +6,7 @@
 
 use crate::dkm::Dkm;
 use crate::error::*;
-use crate::module_shortcuts::ModuleShortcuts;
+use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
 use crate::sdkgen::{KEY_GROUP_BASE, key_group_order};
 use crate::stock_keys::{Severity, StockKeys};
 use dkheader::PackageHeader;
@@ -44,7 +44,8 @@ impl BindingKeys {
             let hash = dkheader::name_hash(name);
             Ok(exports.iter().find(|p| p.a == hash).map(|p| p.b))
         };
-        let shortcuts = ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol, &|_| None)?;
+        let shortcuts =
+            ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol, TableSizes::Packed)?;
         Ok(shortcuts
             .bindings()
             .iter()

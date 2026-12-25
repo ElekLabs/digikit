@@ -16,8 +16,8 @@ struct Fx {
     /// The strings, appended behind the tables at `built` (a compiler keeps the tables of one kind together, and strings in `.rodata`).
     strings: Vec<String>,
     fixups: Vec<(u32, usize)>,
-    /// The byte sizes the object's symbol table gives for a table (none: not known).
-    sizes: Vec<(&'static str, u32)>,
+    /// The byte sizes of the object's symbol table that differ from what was written (`None`: the symbol has no size).
+    sizes: Vec<(&'static str, Option<u32>)>,
 }
 
 impl Fx {
@@ -161,8 +161,17 @@ impl Fx {
     }
     fn extract(&self) -> Result<ModuleShortcuts> {
         let sym = |n: &str| Ok(self.symbols.iter().find(|s| s.0 == n).map(|s| s.1));
-        let size = |n: &str| self.sizes.iter().find(|s| s.0 == n).map(|s| s.1);
-        ModuleShortcuts::extract(&self.built(), &self.relocs, &sym, &size)
+        let size = |n: &str| match self.sizes.iter().find(|s| s.0 == n) {
+            Some(s) => s.1,
+            None => self.extent(n),
+        };
+        ModuleShortcuts::extract(&self.built(), &self.relocs, &sym, TableSizes::Object(&size))
+    }
+    /// The bytes of the symbol `name` as a compiler would record them: up to the next symbol, or the end of the tables.
+    fn extent(&self, name: &str) -> Option<u32> {
+        let start = self.symbols.iter().find(|s| s.0 == name)?.1;
+        let next = self.symbols.iter().map(|s| s.1).filter(|&at| at > start);
+        Some(next.min().unwrap_or(self.bytes.len() as u32) - start)
     }
     fn refused(&self) -> String {
         self.extract().expect_err("refused").0
@@ -393,12 +402,37 @@ fn an_action_is_a_trigger_with_no_reserved_field_set() {
     type Case = (u32, (i32, i32), (u32, u32, u32), &'static str);
     let cases: [Case; 6] = [
         (1, (0, 0), (u32::MAX, u32::MAX, u32::MAX), "needs `on`"),
-        (1, (3, 0), (ON_FN, u32::MAX, u32::MAX), "reserved_a is reserved"),
-        (1, (0, 5), (ON_FN, u32::MAX, u32::MAX), "reserved_b is reserved"),
-        (1, (0, 0), (ON_FN, u32::MAX, SET_FN), "reserved_c is reserved"),
+        (
+            1,
+            (3, 0),
+            (ON_FN, u32::MAX, u32::MAX),
+            "reserved_a is reserved",
+        ),
+        (
+            1,
+            (0, 5),
+            (ON_FN, u32::MAX, u32::MAX),
+            "reserved_b is reserved",
+        ),
+        (
+            1,
+            (0, 0),
+            (ON_FN, u32::MAX, SET_FN),
+            "reserved_c is reserved",
+        ),
         // the old value kind: refused with the way out
-        (2, (0, 32), (u32::MAX, u32::MAX, SET_FN), "declare a parameter"),
-        (3, (0, 0), (ON_FN, u32::MAX, u32::MAX), "is not DK_ACTION_TRIGGER"),
+        (
+            2,
+            (0, 32),
+            (u32::MAX, u32::MAX, SET_FN),
+            "declare a parameter",
+        ),
+        (
+            3,
+            (0, 0),
+            (ON_FN, u32::MAX, u32::MAX),
+            "is not DK_ACTION_TRIGGER",
+        ),
     ];
     for (kind, minmax, fns, expect) in cases {
         let mut f = Fx::new();
@@ -413,15 +447,36 @@ fn an_action_is_a_trigger_with_no_reserved_field_set() {
 fn a_count_that_is_not_the_size_of_the_table_is_refused_with_the_sizeof_form() {
     let mut f = both();
     // two entries of 40 bytes in the symbol table, a count of 2: good
-    f.sizes = vec![("dk_module_actions", 80), ("dk_module_bindings", 16)];
+    f.sizes = vec![
+        ("dk_module_actions", Some(80)),
+        ("dk_module_bindings", Some(16)),
+    ];
     assert!(f.extract().is_ok());
     // the table grew to three entries and the count is still 2
-    f.sizes = vec![("dk_module_actions", 120)];
+    f.sizes = vec![("dk_module_actions", Some(120))];
     let why = f.refused();
-    assert!(why.contains("sizeof dk_module_actions / sizeof dk_module_actions[0]"), "{why}");
+    assert!(
+        why.contains("sizeof dk_module_actions / sizeof dk_module_actions[0]"),
+        "{why}"
+    );
     // a table that is shorter than its count
-    f.sizes = vec![("dk_module_bindings", 8)];
-    assert!(f.refused().contains("dk_module_bindings_count"), "{}", f.refused());
+    f.sizes = vec![("dk_module_bindings", Some(8))];
+    assert!(
+        f.refused().contains("dk_module_bindings_count"),
+        "{}",
+        f.refused()
+    );
+}
+
+#[test]
+fn a_table_without_a_size_in_the_object_is_refused() {
+    let mut f = both();
+    f.sizes = vec![("dk_module_bindings", None)];
+    let why = f.refused();
+    assert!(
+        why.contains("dk_module_bindings has no size") && why.contains("rebuild the object"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -480,6 +535,8 @@ fn the_table_frame_is_checked() {
     f.table("dk_module_actions");
     f.trigger("a", "A");
     f.count("dk_module_actions_count", 2);
+    // the symbol says two entries, but the image holds one
+    f.sizes = vec![("dk_module_actions", Some(80))];
     assert!(f.refused().contains("runs past"), "{}", f.refused());
     // too many entries
     let mut f = Fx::new();
@@ -560,7 +617,11 @@ fn with_one(f: impl FnOnce(&mut Fx)) -> Fx {
 #[test]
 fn a_binding_has_a_source_of_each_kind_and_a_key_may_have_no_hold() {
     use super::Source;
-    let kinds = [(2u8, Source::Cc(127)), (3, Source::Nrpn(0)), (4, Source::Note(60))];
+    let kinds = [
+        (2u8, Source::Cc(127)),
+        (3, Source::Nrpn(0)),
+        (4, Source::Note(60)),
+    ];
     for (kind, want) in kinds {
         let n = match want {
             Source::Cc(n) | Source::Nrpn(n) | Source::Note(n) => n,
@@ -583,7 +644,11 @@ fn a_source_that_is_no_kind_or_a_number_out_of_range_is_refused() {
         (3, 16384, "not an NRPN number"),
     ] {
         let f = with_one(|f| f.midi("a", kind, number));
-        assert!(f.refused().contains(expect), "{kind} {number}: {}", f.refused());
+        assert!(
+            f.refused().contains(expect),
+            "{kind} {number}: {}",
+            f.refused()
+        );
     }
 }
 
@@ -647,11 +712,7 @@ fn the_limits_are_the_declared_ones() {
     };
     assert!(build(MAX_ACTIONS, MAX_BINDINGS).extract().is_ok());
     assert!(build(MAX_ACTIONS + 1, 1).refused().contains("16 at most"));
-    assert!(
-        build(1, MAX_BINDINGS + 1)
-            .refused()
-            .contains("8 at most")
-    );
+    assert!(build(1, MAX_BINDINGS + 1).refused().contains("8 at most"));
 }
 
 #[test]

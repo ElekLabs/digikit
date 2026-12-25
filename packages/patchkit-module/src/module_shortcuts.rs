@@ -7,9 +7,11 @@
 
 mod action_decl;
 mod binding_decl;
+mod table_sizes;
 
 pub use action_decl::{ActionDecl, Trigger};
 pub use binding_decl::{BindingDecl, Source};
+pub use table_sizes::TableSizes;
 
 use crate::error::*;
 use crate::image_reader::ImageReader;
@@ -58,13 +60,13 @@ const BINDINGS: Exported = Exported {
 
 impl ModuleShortcuts {
     /// Reads both tables of the module. `relocs` are the module's relocations (image offset, kind) and `symbol` gives the image offset of a global symbol. A module with neither
-    /// table has an empty result; a binding that names an action the module does not declare is refused. `size` gives the byte size of a table symbol from the object's symbol table
-    /// (`None`: not known, as in a packed file); a count whose entries do not cover the symbol exactly is refused.
+    /// table has an empty result; a binding that names an action the module does not declare is refused. With the sizes of an object ([`TableSizes::Object`]), a count whose
+    /// entries do not cover the table symbol exactly is refused.
     pub fn extract(
         image: &[u8],
         relocs: &[(u32, u32)],
         symbol: &dyn Fn(&str) -> Result<Option<u32>>,
-        size: &dyn Fn(&str) -> Option<u32>,
+        sizes: TableSizes,
     ) -> Result<ModuleShortcuts> {
         if symbol(REPLACED_TABLE)?.is_some() {
             return Err(err!(
@@ -73,8 +75,8 @@ impl ModuleShortcuts {
             ));
         }
         let r = ImageReader::new(image, relocs);
-        let actions = entries(&r, symbol, size, &ACTIONS, ActionDecl::read)?;
-        let bindings = entries(&r, symbol, size, &BINDINGS, BindingDecl::read)?;
+        let actions = entries(&r, symbol, &sizes, &ACTIONS, ActionDecl::read)?;
+        let bindings = entries(&r, symbol, &sizes, &BINDINGS, BindingDecl::read)?;
         // the header and the runtime name an action by the hash of its id, so two ids with one hash are as bad as one id twice
         for (i, a) in actions.iter().enumerate() {
             for b in &actions[..i] {
@@ -99,10 +101,7 @@ impl ModuleShortcuts {
             }
         }
         let mut exports = vec![];
-        for (e, n) in [
-            (&ACTIONS, actions.len()),
-            (&BINDINGS, bindings.len()),
-        ] {
+        for (e, n) in [(&ACTIONS, actions.len()), (&BINDINGS, bindings.len())] {
             if n == 0 {
                 continue;
             }
@@ -143,10 +142,10 @@ impl ModuleShortcuts {
             .iter()
             .any(|b| b.keys().is_some())
             .then(|| dkheader::Need {
-            service: dkheader::name_hash(INPUT_SERVICE),
-            min_version: 0,
-            hard: true,
-        })
+                service: dkheader::name_hash(INPUT_SERVICE),
+                min_version: 0,
+                hard: true,
+            })
     }
 }
 
@@ -154,7 +153,7 @@ impl ModuleShortcuts {
 fn entries<T>(
     r: &ImageReader,
     symbol: &dyn Fn(&str) -> Result<Option<u32>>,
-    size: &dyn Fn(&str) -> Option<u32>,
+    sizes: &TableSizes,
     e: &Exported,
     read: fn(&ImageReader, u32) -> Result<T>,
 ) -> Result<Vec<T>> {
@@ -180,17 +179,24 @@ fn entries<T>(
         ));
     }
     // the count is a number the module wrote beside the table: the table must be as long as it says, or the count is stale
-    if let Some(bytes) = size(e.table).filter(|&b| b != 0)
-        && u64::from(bytes) != u64::from(n) * u64::from(stride)
-    {
-        return Err(err!(
-            "{} is {n} but {} is {bytes} bytes, {} entries of {stride}: write the count as `sizeof {} / sizeof {}[0]`",
-            e.count,
-            e.table,
-            u64::from(bytes) / u64::from(stride),
-            e.table,
-            e.table
-        ));
+    if let TableSizes::Object(size) = sizes {
+        let Some(bytes) = size(e.table) else {
+            return Err(err!(
+                "{} has no size in the object, so {} cannot be checked against it: rebuild the object (`mise run module:build`); a table written in assembly needs a `.size` directive",
+                e.table,
+                e.count
+            ));
+        };
+        if u64::from(bytes) != u64::from(n) * u64::from(stride) {
+            return Err(err!(
+                "{} is {n} but {} is {bytes} bytes, {} entries of {stride}: write the count as `sizeof {} / sizeof {}[0]`",
+                e.count,
+                e.table,
+                u64::from(bytes) / u64::from(stride),
+                e.table,
+                e.table
+            ));
+        }
     }
     let end = u64::from(table) + u64::from(n) * u64::from(stride);
     if end > r.len() as u64 {

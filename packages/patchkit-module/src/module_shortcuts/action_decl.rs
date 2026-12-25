@@ -76,7 +76,9 @@ impl ActionDecl {
             }
         }
         // a pointer in the reserved word (the old `set`) carries a relocation, so it is read as one
-        if r.target(at + RESERVED_C, &format!("{who} reserved_c"))?.is_some() {
+        if r.target(at + RESERVED_C, &format!("{who} reserved_c"))?
+            .is_some()
+        {
             return Err(err!("{who}: reserved_c is reserved: leave it NULL"));
         }
         let on = on.ok_or_else(|| err!("{who}: a trigger needs `on`"))?;

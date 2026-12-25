@@ -6,7 +6,7 @@ use patchkit::dkm::{self, Dkm};
 use patchkit::dko::{Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT};
 use patchkit::error::hex;
 use patchkit::key_binding_stock::BindingKeys;
-use patchkit::module_shortcuts::{ModuleShortcuts, Source};
+use patchkit::module_shortcuts::{ModuleShortcuts, Source, TableSizes};
 
 const RODATA: &[u8] = b"mantra\0Mantra page\0density\0Density\0nope\0";
 
@@ -34,6 +34,14 @@ fn sym(name: &str, section: &str, value: u64) -> DkoSymbol {
         value,
         global: true,
         size: 0,
+    }
+}
+
+/// A table symbol, with the byte size a compiler records.
+fn table(name: &str, value: u64, size: u64) -> DkoSymbol {
+    DkoSymbol {
+        size,
+        ..sym(name, ".data", value)
     }
 }
 
@@ -80,7 +88,7 @@ fn object_with(keys: &[(u16, u16)], action: i64, import: bool) -> Dko {
         sym("on_fn", ".text", 2),
         sym("ro", ".rodata", 0),
         sym("dk_module", ".data", 0),
-        sym("dk_module_actions", ".data", 16),
+        table("dk_module_actions", 16, 80),
         sym("dk_module_actions_count", ".data", 96),
     ];
     if !keys.is_empty() {
@@ -94,7 +102,7 @@ fn object_with(keys: &[(u16, u16)], action: i64, import: bool) -> Dko {
             relocs.push(rel(first + 16 * i as u64 + 4, "ro", action));
         }
         word(&mut d, keys.len() as u32);
-        symbols.push(sym("dk_module_bindings", ".data", first));
+        symbols.push(table("dk_module_bindings", first, 16 * keys.len() as u64));
         symbols.push(sym(
             "dk_module_bindings_count",
             ".data",
@@ -149,7 +157,7 @@ fn read_shortcuts(file: &[u8]) -> ModuleShortcuts {
     let dkm = Dkm::parse(file).unwrap();
     let exports: Vec<_> = header(file).exports().collect();
     let symbol = |name: &str| Ok(exports.iter().find(|p| p.a == name_hash(name)).map(|p| p.b));
-    ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol, &|_| None).unwrap()
+    ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol, TableSizes::Packed).unwrap()
 }
 
 #[test]

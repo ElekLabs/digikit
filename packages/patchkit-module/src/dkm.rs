@@ -8,7 +8,7 @@ use crate::dko::Dko;
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::link;
-use crate::module_shortcuts::ModuleShortcuts;
+use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
 use crate::registration_floor::RegistrationFloor;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -920,12 +920,14 @@ fn pack_inner(
     let shortcuts = if data_only {
         ModuleShortcuts::default()
     } else {
-        ModuleShortcuts::extract(&image, &relocs, &sym, &|n: &str| {
+        let size = |n: &str| {
             obj.symbols
                 .iter()
                 .find(|s| s.name == n && s.section.is_some())
                 .and_then(|s| u32::try_from(s.size).ok())
-        })?
+                .filter(|&bytes| bytes != 0)
+        };
+        ModuleShortcuts::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
     };
     if o.service.is_some() && !shortcuts.is_empty() {
         return Err(err!(
