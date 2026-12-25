@@ -80,6 +80,11 @@ export async function mainPage(rt: Rt) {
   await rt.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
 }
 
+/** Back to a track page. NO does not leave the master view, and FUNC+MOD on it steps to its next page, so a flow that opens it at page 0 again leaves it first. */
+export async function leaveMasterPages(rt: Rt) {
+  await rt.ui.tap('SRC', { until: { ms: 300, why: REDRAW } });
+}
+
 export async function openMasterPages(rt: Rt) {
   await rt.ui.tap('MOD', { until: { stack: stackChanged, what: 'the master view opens' }, held: 'FUNC' });
 }

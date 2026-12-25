@@ -1,6 +1,6 @@
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
 import { rows } from './dsp-state.ts';
-import { masterEffectPage } from './fx-pages-ui.ts';
+import { leaveMasterPages, masterEffectPage } from './fx-pages-ui.ts';
 import { shot, type FxProfile } from './fx-session.ts';
 import { kitMenu, kitSlotOne } from './fx-track-ui.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
@@ -51,6 +51,7 @@ export function createFxKitUi(runtime: Rt, plan: RuntimePlan, profile: FxProfile
   return {
     /** The knob page of the k-th master effect (FUNC+MOD). */
     async fxPage(k: number) {
+      await leaveMasterPages(runtime);
       await masterEffectPage(runtime, k);
     },
     async saveKit(n: number, tag: string) {

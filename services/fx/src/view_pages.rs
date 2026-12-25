@@ -10,7 +10,7 @@
 //! after it and is never lost. The stock pages are read from the view itself: no copy of a stock list is kept, and a view that was built again gets the effects' pages
 //! at the next run.
 //!
-//! Every open of a view sets page 0, so keeping the shown page matters only while the view is open. `setPage` of a view that is not open is what the stock BgWorker does at a
+//! An open of a view from another one sets page 0, so keeping the shown page matters only while the view is open. `setPage` of a view that is not open is what the stock BgWorker does at a
 //! project load: it writes the view's own index, knob motion and popup only (finding 241), so a change calls it whichever screen is open.
 //!
 //! The lists change only here, and the views are built once, so a change of the placed effects and a new main screen are the two times to apply (`has_new_screen`).
