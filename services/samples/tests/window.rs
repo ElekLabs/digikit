@@ -133,8 +133,10 @@ fn ask(handle: *mut u8, token: u32, out: &mut [i16; 8]) -> i32 {
 
 /// One pass of the file's own tick: how often it asked for a draw, which it does with the owner free.
 fn redraws() -> u32 {
+    // a second of block time since the call before
+    static BLOCKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let mut calls = 0;
-    redraw::tick_with(|| {
+    redraw::tick_with(BLOCKS.fetch_add(1500, SeqCst) + 1500, || {
         assert_eq!(DK_SVC_OWNER.with(|_| ()), Some(()), "the owner is free");
         calls += 1;
     });

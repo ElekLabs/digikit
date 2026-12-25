@@ -9,6 +9,7 @@
 //! - `owner`: `Owner<T>`, the cell that holds the owner object of a provider file.
 //! - `declare`: the `dk_service_declare_*` and `dk_provider_declare_row` calls of `init`, the declared entries and the module context of the file.
 //! - `module_def`: the record `dk_module` (`ModuleDef`).
+//! - `block_clock`: the reading of the block clock.
 //! - `top_view`: the view on top of the firmware's view stack.
 //!
 //! `#![no_std]`. The boundary is `extern "C"` with `repr(C)` types only (`improper_ctypes` is denied).
@@ -18,6 +19,7 @@
 #[cfg(test)]
 extern crate std;
 
+mod block_clock;
 mod declare;
 mod import_core;
 mod module_def;
@@ -28,6 +30,7 @@ mod shared;
 mod tests;
 mod top_view;
 
+pub use block_clock::blocks;
 pub use declare::*;
 pub use dkrt_abi;
 pub use dkrt_abi::provider::Reentry;

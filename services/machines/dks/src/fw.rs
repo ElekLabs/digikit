@@ -157,7 +157,7 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
 /// The tick of the file (the UI task, once per pass; `tick =` of `service!`): the click that waits runs outside the owner, so its callback may call `dk_machine_param_get` and
 /// `dk_machine_param_set`, which enter it (SHOT's open-picker reads the current slot). The owner only takes the click; before `init` and after `fini` there is none.
 pub unsafe extern "C" fn tick(_ctx: *mut u8) {
-    crate::playhead::tick(crate::clock::blocks());
+    crate::playhead::tick(dkrt_svc_rt::blocks());
     click_tick(|click| click.run());
 }
 
@@ -258,7 +258,7 @@ pub unsafe fn row_turn<F: Fw>(
                             enc,
                             (counts, coarse),
                             (now, held),
-                            crate::clock::blocks(),
+                            dkrt_svc_rt::blocks(),
                         )
                     })
                     .flatten();

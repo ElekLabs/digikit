@@ -22,7 +22,7 @@ use file::fw::{
     click_tick, dk_machine_page_set_turn_scale, dk_machine_param_get, dk_machine_param_set,
     dks_page_key, dks_page_turn, page_key, param_get, param_set, row_turn,
 };
-pub use file::{builder, clock, fw, glyph, native, playhead, source_pages, DK_SVC_OWNER};
+pub use file::{builder, fw, glyph, native, playhead, source_pages, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
 
 // the suite defines the `dkc_*` imports: a second copy of the stubs here is a duplicate symbol at the link

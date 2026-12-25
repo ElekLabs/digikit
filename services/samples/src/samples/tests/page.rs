@@ -1,15 +1,31 @@
-//! A page on screen, played over the real owner as SHOT's wave page draws it: each draw asks the overview until the page has it (or has
-//! heard a failure), then the window of its zoom. The jobs run to their end, and the page is drawn again when the owner asks for it.
-//! However a job ends, the draws stop after a few rounds, and a success is on the page after one more draw.
+//! A page on screen, played over the real owner as SHOT's wave page draws it, with a block clock of the test's own: each draw asks the overview until the page has it (or has
+//! heard a failure), then the window of its zoom. Data that arrives is on the page after one more draw, errors ask for none, and whatever a draw asks for, the page is drawn
+//! again at most four times in a second.
 use super::*;
 use crate::peak_windows::BUSY_STEPS_MAX;
 use crate::pool::table::{pool_add, pool_info, pool_set};
+use crate::redraws::PERIOD_BLOCKS;
+use dkrt_sdk::time::BLOCKS_PER_SECOND;
 use dkrt_sdk::{E_BUSY, E_CHANGED, E_READ};
 
 /// Most draws one change of the page may take.
 const ROUNDS: u32 = 3;
 /// The columns of the page's window.
 const COLUMNS: u32 = 95;
+/// Block time of one UI pass (60 a second).
+const PASS: u32 = 25;
+/// How long a page stays open with no input.
+const SECONDS: u32 = 10;
+
+std::thread_local! {
+    static NOW: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// The block clock a second on.
+fn later() -> u32 {
+    NOW.set(NOW.get() + BLOCKS_PER_SECOND);
+    NOW.get()
+}
 
 /// An owner with one entry whose page is on screen.
 trait Screen {
@@ -17,10 +33,32 @@ trait Screen {
     fn ask_overview(&mut self) -> i32;
     /// `dk_sample_pool_peaks_window` of the frames `[0, frames)`.
     fn ask_window(&mut self, frames: u32) -> i32;
+    /// The owner's tick of a UI pass.
+    fn pass(&mut self);
     /// The job task and the ends of the jobs, until nothing is left to do.
     fn run_jobs(&mut self);
-    /// The file's tick: is the page to be drawn again?
-    fn redraw(&mut self) -> bool;
+    /// The file's tick at block clock `now`: is the page to be drawn again?
+    fn redraw(&mut self, now: u32) -> bool;
+}
+
+/// A page open for [`SECONDS`] with no input, drawn once and then as often as it is asked: how often that was. No second holds more than four.
+fn redrawn<S: Screen>(screen: &mut S, mut draw: impl FnMut(&mut S)) -> u32 {
+    let start = later();
+    draw(screen);
+    let mut at = std::vec::Vec::new();
+    for now in (start..start + SECONDS * BLOCKS_PER_SECOND).step_by(PASS as usize) {
+        screen.pass();
+        screen.run_jobs();
+        if screen.redraw(now) {
+            at.push(now);
+            draw(screen);
+        }
+    }
+    NOW.set(start + SECONDS * BLOCKS_PER_SECOND);
+    for five in at.windows(5) {
+        assert!(five[4] - five[0] >= BLOCKS_PER_SECOND, "{five:?}");
+    }
+    at.len() as u32
 }
 
 /// What the page keeps between its draws.
@@ -28,8 +66,6 @@ trait Screen {
 struct Page {
     /// The frames of the zoomed window; `None`: not zoomed, the overview only.
     zoom: Option<u32>,
-    /// A second window, asked before the zoomed one in each draw.
-    other: Option<u32>,
     has_overview: bool,
     overview_failed: bool,
     /// What the last draw was told of the window.
@@ -51,30 +87,35 @@ impl Page {
             self.has_overview = rc > 0;
             self.overview_failed = rc <= 0 && rc != E_CHANGED && rc != E_BUSY;
         }
-        if let Some(frames) = self.other {
-            screen.ask_window(frames);
-        }
         if let Some(frames) = self.zoom {
             self.window = screen.ask_window(frames);
         }
     }
 
-    /// Draw as an input makes the page draw, then as often as the owner asks: how many draws that took. `before` runs before each draw.
-    fn settle_with<S: Screen>(&mut self, screen: &mut S, mut before: impl FnMut()) -> u32 {
+    /// Draw as an input makes the page draw, then as often as the service asks: how many draws that took.
+    fn settle(&mut self, screen: &mut impl Screen) -> u32 {
         for draws in 1..=ROUNDS {
-            before();
             self.draw(screen);
             screen.run_jobs();
-            if !screen.redraw() {
+            if !screen.redraw(later()) {
                 return draws;
             }
         }
         panic!("the page is drawn again and again");
     }
+}
 
-    fn settle(&mut self, screen: &mut impl Screen) -> u32 {
-        self.settle_with(screen, || {})
+/// A second window, asked only once the first one is there.
+fn chained(screen: &mut impl Screen) {
+    if screen.ask_window(900) > 0 {
+        screen.ask_window(500);
     }
+}
+
+/// Two windows in each draw.
+fn two_windows(screen: &mut impl Screen) {
+    screen.ask_window(500);
+    screen.ask_window(900);
 }
 
 // ---- the store backing (Syntakt): the overview and the window are jobs -------------------------------------------------------------
@@ -88,6 +129,10 @@ impl Screen for Store {
         self.window(0, self.tokens[0], 0, frames, COLUMNS).0
     }
 
+    fn pass(&mut self) {
+        self.tick(1);
+    }
+
     fn run_jobs(&mut self) {
         for _ in 0..10 * BUSY_STEPS_MAX {
             if self.core.jobs_queued() == 0 {
@@ -98,8 +143,8 @@ impl Screen for Store {
         panic!("the jobs never ended");
     }
 
-    fn redraw(&mut self) -> bool {
-        self.s.take_redraw(&self.core)
+    fn redraw(&mut self, now: u32) -> bool {
+        self.s.take_redraw(&self.core, now)
     }
 }
 
@@ -107,48 +152,31 @@ impl Screen for Store {
 fn syntakt() -> Store {
     let mut f = store(&[("a.nat", 40000, 2), ("b.nat", 700, 1)]);
     f.tick(2);
-    f.redraw();
+    f.redraw(later());
     f
 }
 
 #[test]
-fn a_store_page_shows_both_answers_at_its_second_draw() {
+fn a_store_page_shows_each_arrival_after_one_more_draw() {
     let mut f = syntakt();
     let mut page = Page::zoomed(5000);
     assert_eq!(page.settle(&mut f), 2);
     assert!(page.has_overview);
     assert_eq!(page.window, COLUMNS as i32);
-}
-
-#[test]
-fn a_store_page_shows_each_zoom_at_its_second_draw() {
-    let mut f = syntakt();
-    let mut page = Page::zoomed(5000);
-    page.settle(&mut f);
     for frames in [2000, 5000] {
         page.zoom = Some(frames);
         assert_eq!(page.settle(&mut f), 2, "{frames}");
         assert_eq!(page.window, COLUMNS as i32);
     }
-    // the same zoom again is there at once
+    // nothing is asked when nothing arrived
     assert_eq!(page.settle(&mut f), 1);
-    assert_eq!(page.window, COLUMNS as i32);
-}
-
-#[test]
-fn a_store_page_that_asks_two_windows_in_each_draw_settles() {
-    let mut f = syntakt();
-    let mut page = Page::zoomed(5000);
-    page.other = Some(2000);
-    assert_eq!(page.settle(&mut f), 2);
-    assert_eq!(page.settle(&mut f), 1);
+    assert_eq!(redrawn(&mut f, |f| page.draw(f)), 0);
 }
 
 #[test]
 fn a_store_page_of_a_slot_loaded_again_shows_the_new_sample() {
     let mut f = syntakt();
-    let mut page = Page::zoomed(500);
-    page.settle(&mut f);
+    Page::zoomed(500).settle(&mut f);
     add_file("c.nat", 900, 1);
     // SAFETY: NUL-terminated
     let rc = unsafe { pool_set(f.s.table, &f.core, f.handle, 0, c"c.nat".as_ptr().cast()) };
@@ -156,7 +184,7 @@ fn a_store_page_of_a_slot_loaded_again_shows_the_new_sample() {
     for _ in 0..400 {
         f.tick(1);
     }
-    assert!(f.redraw(), "READY");
+    assert!(f.redraw(later()), "READY");
     let mut info = [0u8; 16];
     // SAFETY: 16 bytes
     let rc = unsafe { pool_info(f.s.table, &f.core, f.handle, 0, info.as_mut_ptr()) };
@@ -168,129 +196,110 @@ fn a_store_page_of_a_slot_loaded_again_shows_the_new_sample() {
     assert_eq!(page.window, COLUMNS as i32);
 }
 
-/// The overview starts again at each draw and takes the job, and with it the window: the page is as it is without any redraw.
 #[test]
-fn a_store_page_whose_overview_cannot_be_read_settles() {
+fn a_store_page_asks_for_nothing_after_an_error_or_on_a_busy_store() {
     let mut f = syntakt();
-    // the window reads the first sectors only, the overview the whole file
-    HOST.with(|h| h.borrow_mut().fail_from_sector = Some(100));
-    let mut page = Page::zoomed(5000);
-    assert_eq!(page.settle(&mut f), 2);
-    assert_eq!(page.settle(&mut f), 1);
-    assert!(!page.has_overview && !page.overview_failed);
-    assert_eq!(page.window, 0);
-}
-
-#[test]
-fn a_store_page_gets_its_overview_at_the_draw_after_one_read_error() {
-    for zoom in [None, Some(5000)] {
-        let mut f = syntakt();
-        HOST.with(|h| h.borrow_mut().fail_from_sector = Some(0));
-        let mut page = Page {
-            zoom,
-            ..Page::default()
-        };
-        assert_eq!(page.settle(&mut f), 1, "an error asks for no draw");
-        HOST.with(|h| h.borrow_mut().fail_from_sector = None);
-        assert_eq!(page.settle(&mut f), 2);
-        assert!(page.has_overview);
-        if zoom.is_some() {
-            assert_eq!(page.window, COLUMNS as i32);
-        }
-    }
-}
-
-#[test]
-fn a_store_page_of_a_replaced_file_settles() {
-    let mut f = syntakt();
-    HOST.with(|h| h.borrow_mut().hash = 1);
+    HOST.with(|h| h.borrow_mut().fail_from_sector = Some(0));
     let mut page = Page::zoomed(5000);
     assert_eq!(page.settle(&mut f), 1);
-    assert_eq!(page.settle(&mut f), 1);
-    assert!(!page.has_overview);
-    assert_eq!(Page::default().settle(&mut f), 1);
-}
-
-#[test]
-fn a_store_page_whose_overview_stays_busy_settles() {
-    let mut f = syntakt();
-    let mut page = Page::zoomed(5000);
-    // the reads of one job, taken by the overview, which each draw starts first
-    let busy = || HOST.with(|h| h.borrow_mut().busy_reads = BUSY_STEPS_MAX + 1);
-    assert_eq!(page.settle_with(&mut f, busy), 2);
-    assert!(!page.has_overview);
-    // the next input asks again, and the store answers
-    HOST.with(|h| h.borrow_mut().busy_reads = 0);
+    // one read error: the next draw gets both
+    HOST.with(|h| h.borrow_mut().fail_from_sector = None);
     assert_eq!(page.settle(&mut f), 2);
     assert!(page.has_overview);
     assert_eq!(page.window, COLUMNS as i32);
-}
 
-#[test]
-fn a_store_page_on_a_busy_store_settles_and_gets_both_at_a_later_draw() {
     let mut f = syntakt();
     HOST.with(|h| h.borrow_mut().busy_reads = u32::MAX);
     let mut page = Page::zoomed(5000);
     assert_eq!(page.settle(&mut f), 1);
-    assert_eq!(Page::default().settle(&mut f), 1);
     HOST.with(|h| h.borrow_mut().busy_reads = 0);
     assert_eq!(page.settle(&mut f), 2);
     assert!(page.has_overview);
-    assert_eq!(page.window, COLUMNS as i32);
+
+    let mut f = syntakt();
+    HOST.with(|h| h.borrow_mut().hash = 1);
+    let mut page = Page::zoomed(5000);
+    assert_eq!(page.settle(&mut f), 1);
+    assert!(!page.has_overview);
 }
 
 #[test]
-fn a_store_page_without_a_zoom_shows_its_overview_at_the_second_draw() {
+fn data_that_arrives_soon_after_a_redraw_waits_for_the_quarter_second() {
     let mut f = syntakt();
-    let mut page = Page::default();
-    assert_eq!(page.settle(&mut f), 2);
-    assert!(page.has_overview);
-}
-
-/// A page that asks what `draw` asks, drawn by its inputs: each input's draws stop, and after the first one no draw asks for another.
-fn settles(f: &mut Store, mut draw: impl FnMut(&mut Store)) {
-    for input in 0..6 {
-        let mut draws = 1;
-        loop {
-            draw(f);
-            f.run_jobs();
-            if !f.redraw() {
-                break;
-            }
-            draws += 1;
-            assert!(draws <= ROUNDS, "the page is drawn again and again");
-        }
-        assert!(input == 0 || draws == 1, "input {input}: {draws} draws");
-    }
+    f.ask_window(5000);
+    f.run_jobs();
+    // no clock reading: the flag waits for one
+    assert!(!f.redraw(0));
+    let start = later();
+    assert!(f.redraw(start));
+    f.ask_window(2000);
+    f.run_jobs();
+    assert!(!f.redraw(start + 10));
+    assert!(!f.redraw(start + PERIOD_BLOCKS - 1));
+    assert!(f.redraw(start + PERIOD_BLOCKS));
+    assert!(!f.redraw(later()), "asked once");
 }
 
 /// Three entries; the last one holds the store's one overview.
 fn syntakt_three() -> Store {
     let mut f = store(&[("a.nat", 40000, 2), ("b.nat", 700, 1), ("c.nat", 900, 1)]);
     f.tick(2);
-    f.redraw();
+    f.redraw(later());
     f
 }
 
+type Draw = fn(&mut Store);
+
+/// Pages that replace what they just got: each is drawn again at the service's rate at most.
 #[test]
-fn a_store_page_with_the_overviews_of_two_or_three_entries_settles() {
-    for entries in [&[0, 1][..], &[0, 1, 2]] {
-        let mut f = syntakt_three();
-        settles(&mut f, |f| {
-            for &entry in entries {
+fn a_store_page_is_drawn_again_four_times_a_second_at_most_whatever_it_asks() {
+    let pages: [(&str, Draw); 5] = [
+        ("chained windows", chained),
+        ("two windows", two_windows),
+        ("two overviews", |f| {
+            f.overview(0, f.tokens[0]);
+            f.overview(1, f.tokens[1]);
+        }),
+        ("three overviews", |f| {
+            for entry in 0..3 {
                 f.overview(entry, f.tokens[entry as usize]);
             }
-        });
+        }),
+        // this one comes to rest after one redraw
+        ("an overview and another entry's window", |f| {
+            f.overview(0, f.tokens[0]);
+            f.window(1, f.tokens[1], 0, 500, COLUMNS);
+        }),
+    ];
+    for (name, draw) in pages {
+        let n = redrawn(&mut syntakt_three(), draw);
+        assert!(n <= 4 * SECONDS, "{name}: {n}");
     }
 }
 
+/// The overview starts again at each draw and takes the job from the window, whose end asks for the next draw: one bounded job after the other, at the service's rate.
 #[test]
-fn a_store_page_with_an_overview_and_a_window_of_another_entry_settles() {
-    let mut f = syntakt_three();
-    settles(&mut f, |f| {
-        f.overview(0, f.tokens[0]);
-        f.window(1, f.tokens[1], 0, 500, COLUMNS);
+fn a_store_page_of_a_broken_file_is_drawn_again_four_times_a_second_at_most() {
+    let mut f = syntakt();
+    // the window reads the first sectors only, the overview the whole file
+    HOST.with(|h| h.borrow_mut().fail_from_sector = Some(100));
+    let mut page = Page::zoomed(5000);
+    let n = redrawn(&mut f, |f| page.draw(f));
+    assert!(n <= 4 * SECONDS);
+}
+
+#[test]
+fn a_store_page_that_changes_its_pool_in_each_draw_is_drawn_again_four_times_a_second_at_most() {
+    let mut f = syntakt();
+    add_file("c.nat", 900, 1);
+    let mut draws = 0;
+    let n = redrawn(&mut f, |f| {
+        draws += 1;
+        let path = [c"b.nat", c"c.nat"][draws % 2];
+        // SAFETY: NUL-terminated
+        unsafe { pool_set(f.s.table, &f.core, f.handle, 1, path.as_ptr().cast()) };
     });
+    assert!(n > 1, "each load asks: {n}");
 }
 
 // ---- the card backing (DT2, DN2): the adapter answers the overview at once, the window is a job --------------------------------------
@@ -387,7 +396,7 @@ fn card() -> Card {
         0,
         "READY"
     );
-    s.take_redraw(&core);
+    assert!(s.take_redraw(&core, later()), "READY");
     let token = u32::from_be_bytes([info[12], info[13], info[14], info[15]]);
     Card { core, s, token }
 }
@@ -409,6 +418,12 @@ impl Screen for Card {
         self.s.peaks_window(&self.core, ask, answer)
     }
 
+    fn pass(&mut self) {
+        Ticker::<FakeCore>::tick(&mut *self.s, &self.core, tick_phase::EARLY);
+        // SAFETY: the test's link writes are its own
+        unsafe { self.core.link.borrow_mut().pump() };
+    }
+
     fn run_jobs(&mut self) {
         for _ in 0..10 * BUSY_STEPS_MAX {
             if self.core.jobs_queued() == 0 {
@@ -424,8 +439,8 @@ impl Screen for Card {
         panic!("the jobs never ended");
     }
 
-    fn redraw(&mut self) -> bool {
-        self.s.take_redraw(&self.core)
+    fn redraw(&mut self, now: u32) -> bool {
+        self.s.take_redraw(&self.core, now)
     }
 }
 
@@ -457,11 +472,19 @@ fn a_card_page_settles_however_its_answers_end() {
 }
 
 #[test]
-fn a_card_page_with_two_windows_in_each_draw_settles() {
+fn a_card_entry_asks_once_when_it_is_ready() {
+    // `card` took the one redraw of its load
+    let mut f = card();
+    assert_eq!(redrawn(&mut f, |_| {}), 0);
+}
+
+#[test]
+fn a_card_page_is_drawn_again_four_times_a_second_at_most_whatever_it_asks() {
     OVERVIEW.set(512);
     WINDOW.set(0);
-    let mut f = card();
-    let mut page = Page::zoomed(1000);
-    page.other = Some(500);
-    assert_eq!(page.settle(&mut f), 2);
+    let pages: [fn(&mut Card); 2] = [chained, two_windows];
+    for draw in pages {
+        let n = redrawn(&mut card(), draw);
+        assert!(n > SECONDS, "the page does not come to rest: {n}");
+    }
 }

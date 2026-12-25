@@ -1,4 +1,3 @@
-mod answers;
 mod page;
 
 use super::*;
@@ -105,7 +104,7 @@ fn release_stops_the_window_of(client: usize, s: &mut Sut, core: &FakeCore) -> b
     for event in ENDED.with(|e| e.borrow_mut().drain(..).collect::<Vec<_>>()) {
         assert_eq!(event, PoolEvent::PeakDone);
         // the card backing has no track of the made-up entry, so the entry is kept alive here
-        s.peaks.finish(core, None, |_, _, _| true, |_| false);
+        s.peaks.finish(core, None, |_, _, _| true, |_| {});
     }
     // a stopped job leaves no columns: the same question starts another
     ask_window(s, core, client, one_column, 1000, &mut out) == 0

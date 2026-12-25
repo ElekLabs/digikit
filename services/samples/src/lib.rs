@@ -14,7 +14,7 @@
 //! - `peak_windows::PeakWindows`: the peak windows, run on the job queue.
 //!
 //! Folders, each importing only the ones after it: `samples` (the owner), `peak_windows` (the waveform a page asks for), `pool` (which samples are loaded and where they are read), then
-//! `writes`, `extrema`, `files` and `pool_size`; `dsp` uses `pool`.
+//! `writes`, `redraws`, `extrema`, `files` and `pool_size`; `dsp` uses `pool`.
 //!
 //! Modules: `files` (the sample root of the device and the identity of a file), [`dsp`] (check and claim of the track-table record of a DSP section). The C entry points
 //! (`dk_sample_pool_*` and the two pool event slots) are in `dks/src/exports.rs`.
@@ -28,5 +28,6 @@ mod files;
 pub mod peak_windows;
 pub mod pool;
 mod pool_size;
+mod redraws;
 pub mod samples;
 mod writes;

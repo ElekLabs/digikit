@@ -15,6 +15,7 @@
 //! the copy of the path into the entry), `mirror` (32 entries, stores only) or `take_request` (up to 64 entries and one path copy). No I/O, no call out, no allocation.
 use crate::files::{root_of, rooted_path};
 use crate::pool_size::{CLIENTS, ENTRIES, POOL_CLIENTS};
+use crate::redraws::Redraws;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
 use dkrt_sdk::sample_tracks::{path_key, pool_pick, unrooted, Info, Pick, PATH, READY, UNUSED};
@@ -42,8 +43,6 @@ struct Slot {
     info: Info,
     /// The content hash of the card file a READY entry was loaded from (the store backing; 0 on the standard backing): what a window of the entry reads must be that file.
     stamp: u32,
-    /// An overview of this load has been counted (`first_overview`).
-    overviewed: bool,
 }
 
 const SLOT0: Slot = Slot {
@@ -60,7 +59,6 @@ const SLOT0: Slot = Slot {
         token: 0,
     },
     stamp: 0,
-    overviewed: false,
 };
 
 /// The table. All-zero bytes are the empty table, so the static is `.bss`.
@@ -72,8 +70,8 @@ pub struct PoolTable {
     open: [bool; POOL_CLIENTS],
     /// Counts the owner's ticks (`next_epoch`); a request carries the one it was made in.
     epoch: u32,
-    /// An entry became READY, and no tick has taken that yet (`take_loaded`).
-    loaded: bool,
+    /// An entry that becomes READY and a counted peak window or overview are drawn (`redraws.rs`): the owner's tick takes it.
+    redraws: Redraws,
     slots: [[Slot; ENTRIES]; POOL_CLIENTS],
 }
 
@@ -97,7 +95,7 @@ impl PoolTable {
             store_entries: 0,
             open: [false; POOL_CLIENTS],
             epoch: 0,
-            loaded: false,
+            redraws: Redraws::new(),
             slots: [[SLOT0; ENTRIES]; POOL_CLIENTS],
         }
     }
@@ -217,8 +215,7 @@ impl PoolTable {
         }
         match result {
             Ok((info, stamp)) => {
-                self.loaded = true;
-                slot.overviewed = false;
+                self.redraws.arrived();
                 slot.status = READY;
                 slot.info = info;
                 slot.stamp = stamp;
@@ -354,14 +351,14 @@ impl PoolTable {
         Some((c, k, req, s.plen))
     }
 
-    /// An overview of entry `k` of client `c` was counted: is it the first one since the entry became READY?
-    pub(crate) fn first_overview(&mut self, c: usize, k: usize) -> bool {
-        !core::mem::replace(&mut self.slots[c][k].overviewed, true)
+    /// A peak window or an overview was counted.
+    pub(crate) fn data_arrived(&mut self) {
+        self.redraws.arrived();
     }
 
-    /// Did an entry become READY since the last call of this?
-    pub(crate) fn take_loaded(&mut self) -> bool {
-        core::mem::take(&mut self.loaded)
+    /// Is a redraw to be asked for now, at block clock `blocks`?
+    pub(crate) fn take_redraw(&mut self, blocks: u32) -> bool {
+        self.redraws.take(blocks)
     }
 
     /// Publish what the state machine says: which clients are open, and the status (and the info of a READY entry) of each entry of an open client, except where a request is
@@ -378,8 +375,7 @@ impl PoolTable {
                     // another token is another sample
                     let new = s.status != READY || s.info.token != snap[c][k].info.token;
                     if new && snap[c][k].status == READY {
-                        self.loaded = true;
-                        s.overviewed = false;
+                        self.redraws.arrived();
                     }
                     s.status = snap[c][k].status;
                     s.info = snap[c][k].info;

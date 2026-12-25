@@ -9,7 +9,6 @@ concepts beside it. It differs from it in having no record kind (so no `Records`
 src/samples.rs   the owner `Samples`: private state, the module API that needs the object as methods (`open`, `peaks`, `peaks_window`), `Provider` (start_in), `DspPart` and `Ticker` in one block each
 src/peak_windows.rs  the waveform a page asks for: `PeakWindows`, one window for all clients, state in the owner
 src/peak_windows/  `peak_job.rs` (`PeakJob` in `PeakJobs`: the one job's data, outside the owner), `window_ask.rs` (`WindowAsk`: what a call asks for, and its checks),
-                 `redraws.rs` (`Redraws`: when a page is drawn again),
                  `job_link.rs` (`JobLink`: the job cells and the end routine the service file gives the owner at its start, through `JobFile`)
 src/pool/        which samples are loaded and where they are read:
   table.rs       `PoolTable` in the cell `POOL_TABLE` (outside the owner): what the pool calls read and write at once, and the bodies of those calls
@@ -20,6 +19,7 @@ src/pool/        which samples are loaded and where they are read:
   entry.rs       `Entry`: the entry a call names
   answer.rs      `Answer`: the buffer of a caller and its size
   window_source.rs, window_target.rs  what reads the frames of a window, and what a call resolves to
+src/redraws.rs   `Redraws`: when a page is drawn again for data that arrived (kept in the pool table)
 src/pool_size.rs how many client slots and entries each backing has
 src/writes.rs    `Writes`: the queued table writes over the DSP link (close, publish), one in flight at a time, and when a client's table may be written
 src/events.rs    `PoolEvent`; what the owner does with one is in `samples/reentry.rs`
@@ -52,14 +52,10 @@ What goes where:
   bytes). `publish` stores 32 entries (copied outside the section), `take_request` scans one entry for each client slot and copies one path.
 - Named statics stay only where something reads them by symbol: `DKRT_SMP_RECORDS` and `DKRT_SMP_CONTROL` (the L2 addresses of the 16 records and 16 control sets of each client;
   read by the device tests of the shot machine). `Tracks::reserve` is the only writer; the logic reads the copies in `Writes`.
-- A page is drawn only on input or while a voice sounds, so the owner asks for one draw when data a page may wait for is there (`Samples::take_redraw`): a peak window or an
-  overview that was counted (`PeakWindows`), and an entry that became READY (`PoolTable`). The file's own tick (`dks/src/redraw.rs`, once a UI pass, outside the owner) takes it
-  and marks the firmware's top view for drawing.
-- An error, a busy store and a job that was replaced or released ask for nothing: the next draw the page makes of its own shows them, or asks again.
-- A redraw is asked once for each answer, so a page that asks the same in each draw is not drawn without end, also when the draw starts a job again. A window asks when its key
-  is not that of the last window that asked (`peak_windows/redraws.rs`). An overview asks once for each load of its entry (a bit per slot in `PoolTable`): a store holds one
-  overview, so a page that shows two entries counts them again in turn, and those recounts ask nothing.
-  Not covered: a page whose draw asks another window than its draw before, for example a second window only once the first one is there, is drawn again while it is shown.
+- A page is drawn only on input or while a voice sounds, so the service asks for a redraw when data a page may wait for has arrived: a counted peak window or overview, or an
+  entry that became READY (`redraws.rs`). The file's tick (`dks/src/redraw.rs`, once a UI pass, outside the owner) marks the firmware's top view, a quarter of a second of
+  block-clock time after the redraw before at the earliest. A draw that asks for something new each time, or that replaces what it just got (two windows, the overviews of two
+  entries of a store, an overview that fails), is so drawn again at most four times a second while its page is open. With no clock reading the flag waits.
 - `Ticker::tick` runs in the early phase only. The adapter's `dkpool_tick` is the part's pre-tick step (`Ticker::pre_tick`): the table's tick function runs it first, before the owner
   is entered. It fires the pool events, which reach the owner as typed events (`events.rs`, the `Reentry` part: `PoolEvent::Done`, `Lost` and `PeakDone`): with the owner idle
   `DK_SVC_OWNER.post` runs each at once, so the completions apply before the writes pump and the track step of the pass, as before the owner had a guard. `tests/dsp.rs` covers the order.

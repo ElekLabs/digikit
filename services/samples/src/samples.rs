@@ -69,11 +69,9 @@ impl<F> Samples<F> {
         samples
     }
 
-    /// Has data a page may wait for arrived since the last call: a peak window or overview that was counted, or an entry that became READY? The file's tick takes it and has the
-    /// page drawn again.
-    pub fn take_redraw<C: CoreApi>(&mut self, core: &C) -> bool {
-        // `|`, so that both are taken
-        self.peaks.take_redraw() | self.table.with(core, |t| t.take_loaded())
+    /// Is a page to be drawn again now, at block clock `blocks` (`redraws.rs`)?
+    pub fn take_redraw<C: CoreApi>(&mut self, core: &C, blocks: u32) -> bool {
+        self.table.with(core, |t| t.take_redraw(blocks))
     }
 
     /// Does module record `rec` hold a track table?
@@ -141,19 +139,18 @@ impl<F> Samples<F> {
     /// The pool event `PeakDone` (applied by `Reentry::apply`): a peak-window job ended; its window takes the result or starts the newer request.
     pub(crate) fn peak_done<C: CoreApi>(&mut self, core: &C) {
         let source = self.backing.window_source(&self.pool);
-        self.peaks.finish(
+        let arrived = self.peaks.finish(
             core,
             source,
             |client, index, token| {
                 self.backing
                     .window_alive(core, self.table, &self.tracks, client, index, token)
             },
-            |counted| {
-                let (client, entry) = (counted.client, counted.index as usize);
-                self.backing.take_overview(&mut self.overviews, counted);
-                self.table.with(core, |t| t.first_overview(client, entry))
-            },
+            |counted| self.backing.take_overview(&mut self.overviews, counted),
         );
+        if arrived {
+            self.table.with(core, |t| t.data_arrived());
+        }
     }
 
     /// The pool event `pool_lost` (applied by `Reentry::apply`): the backing was lost, all handles are invalid.

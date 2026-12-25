@@ -105,7 +105,7 @@ src/hooks-*.s        the hooks: -common (page entries), -dt2, -dn2, -click (key 
 src/fw.rs            the firmware calls, the page's key and turn entries, dk_machine_param_get and dk_machine_param_set
 src/native.rs        the native pages over the firmware: the view, the stock draw routines, the content's callbacks, the `dks_native_*` entries the page hooks call
 src/source_pages.rs  the source view's live page count over the firmware, and the capacity patch
-src/playhead.rs      the playhead follower of the visible native page; clock.rs the block clock
+src/playhead.rs      the playhead follower of the visible native page
 src/builder.rs       the two builder exports that take a callback; gen_exports.rs (generated) lists all exports
 src/glyph.rs         the knob method of the Sound class (a patch of four bytes)
 src/guard.rs         `call_if_bound`: a firmware function whose address is missing is skipped with a neutral answer
