@@ -109,7 +109,7 @@ export function dkm(
 /** `libraryModule` of a file whose header table the test expects to be read: it has a store path. */
 export async function installableModule(...args: Parameters<typeof libraryModule>): Promise<InstallableModule | null> {
   const m = await libraryModule(...args);
-  if (m && m.group === null) throw new Error(`${m.id} has no readable header table`);
+  if (m?.group === null) throw new Error(`${m.id} has no readable header table`);
   return m;
 }
 

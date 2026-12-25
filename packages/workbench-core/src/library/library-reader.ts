@@ -35,6 +35,7 @@ export function createLibraryReader({ scan, publish, enabled = () => true }: Lib
   };
 
   async function run(device: string, current: Scan): Promise<void> {
+    const isStale = (): boolean => current.stale;
     try {
       do {
         current.stale = false;
@@ -49,8 +50,8 @@ export function createLibraryReader({ scan, publish, enabled = () => true }: Lib
           const error = e instanceof Error ? e.message : String(e);
           end = { state: 'failed', device, error, ...(listing && { listing }) };
         }
-        if (device === wanted) setState(current.stale ? reading(device) : end);
-      } while (current.stale && device === wanted);
+        if (device === wanted) setState(isStale() ? reading(device) : end);
+      } while (isStale() && device === wanted);
     } finally {
       scans.delete(device);
     }

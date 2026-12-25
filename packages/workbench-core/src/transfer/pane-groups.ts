@@ -83,7 +83,7 @@ export function unusedServices(view: TransferView): UnusedServices {
   const rows = [...view.modules.filter((r) => r.on_card !== 'no'), ...view.card_only];
   const attached = new Set(rows.flatMap((r) => (r.card_services ?? []).map((s) => s.path)));
   const paths = rows
-    .filter((r) => isServiceRow(r) && !attached.has(r.card_path!) && !r.needed_by?.length)
+    .filter((r) => isServiceRow(r) && !attached.has(r.card_path) && !r.needed_by?.length)
     .map((r) => r.card_path!)
     .toSorted();
   return { paths, verified: !view.incomplete_card_needs };

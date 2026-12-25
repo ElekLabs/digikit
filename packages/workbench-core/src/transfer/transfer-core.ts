@@ -73,7 +73,9 @@ export function available(view: TransferView, showTests: boolean): RowGroup[] {
 export function deviceGroups(view: TransferView, p: Progress | undefined, installing = false): RowGroup[] {
   const rows = onDeviceWithPending(view, p, installing);
   // a file of unknown kind of which nothing is claimed
-  const unknown = rows.filter((r) => r.group === null && !r.second_copy && (view.library_unknown || !r.not_in_library));
+  const unknown = rows.filter(
+    (r) => r.group === null && !r.second_copy && (view.library_unknown === true || !r.not_in_library),
+  );
   return [
     ...groupRows(
       rows.filter((r) => !unknown.includes(r)),

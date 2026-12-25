@@ -48,6 +48,7 @@ export function createCardPrepare(deps: CardPrepareDeps): PrepareCard {
       if (!installDeps) return undefined;
       // a module compiled by the page is kept in the host's library as `<id>.dkm`: the file the plan names
       let stored = false;
+      const anyStored = (): boolean => stored;
       const library = await Promise.all(
         built.library.map(async (m) => {
           if (!ids.includes(m.id) || m.entry || built.failures[m.id] !== undefined || m.bytes.length === 0) return m;
@@ -56,7 +57,7 @@ export function createCardPrepare(deps: CardPrepareDeps): PrepareCard {
           return { ...m, entry: `${m.id}.dkm` };
         }),
       );
-      if (stored) void transfer.libraryReader.invalidate();
+      if (anyStored()) void transfer.libraryReader.invalidate();
       const card = await planCard(
         { device, defaults: true, systemPackage: { read: async () => pkg, identity: { device } } },
         deps.installer,

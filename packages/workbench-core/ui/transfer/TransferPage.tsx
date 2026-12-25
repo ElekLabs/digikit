@@ -173,7 +173,10 @@ export default function TransferPage(props: {
   createEffect(() => {
     const b = bar();
     // the job takes the run's own message, not the bar's placeholder
-    if (activeMode() === 'modules' && b?.running) jobProgress(b.info.fraction, untrack(progress)?.message || undefined);
+    if (activeMode() === 'modules' && b?.running) {
+      const message = untrack(progress)?.message;
+      jobProgress(b.info.fraction, message === '' ? undefined : message);
+    }
   });
 
   return (

@@ -938,7 +938,7 @@ test('migration: an unfinished selection write with an ambiguous name writes not
 // the modules of the misfiled card that the tests act on
 const [MACHINE_A, MACHINE_B, , MACHINE_C] = MISFILED_MACHINES;
 const [TOOL_A, TOOL_B] = MISFILED_TOOLS;
-const labelOf = (id: string): string => id.split('/')[1]!;
+const labelOf = (id: string): string => id.split('/')[1];
 /** Where an install puts a machine of the misfiled card. */
 const machinePath = (id: string): string => misfiledPath(id).replace('modules/tool/', 'modules/machine/');
 

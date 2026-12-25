@@ -91,8 +91,8 @@ test('a scan that fails leaves "reading", keeps the last listing and can be read
   await second;
   const state = reader.state();
   assert.equal(state?.state, 'failed');
-  assert.equal(state?.state === 'failed' && state.error, 'no folder');
-  assert.equal(state?.listing?.device, 'a');
+  assert.equal(state.error, 'no folder');
+  assert.equal(state.listing?.device, 'a');
   const third = reader.read('a');
   await answer(2);
   await third;
