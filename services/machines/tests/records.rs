@@ -1,6 +1,7 @@
 //! The service over a `FakeCore` and a `FakeFw`: the record checks, `apply` and `remove` of parameter rows and click actions, the native page
 //! record and the capacity counts. The machine and page rows are written through `FwMem` (`wr`), so a host test reaches them: `tests/contract.rs` (the shared
 //! service suite) loads and unloads whole modules and compares the rows; the tests here cover the single handlers.
+mod owner;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::mem::FwMem;
@@ -14,7 +15,8 @@ use dkrt_sdk::*;
 use dkrt_svc_machines::controls::click_queue;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::module_report::module_info;
-use dkrt_svc_machines::published::types_of;
+use dkrt_svc_machines::published::{self, types_of};
+use dkrt_svc_machines::voices::Voices;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rows::{RowTable, MACHINE};
 use dkrt_test_support::contract::locked;
@@ -22,7 +24,7 @@ use dkrt_test_support::{start_boxed, FakeCore, FakeFw, OwnerBox, ServiceCall, SE
 use std::sync::Mutex;
 use std::vec::Vec;
 
-/// The tests that drive the tables the crate keeps by name (the owners of the machine rows, the voice rows, the guard) take this lock.
+/// The published view and the guard's words are cells outside the owner, one for the binary: the tests that write them take this lock.
 static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 const P_FIRST: u32 = 100;
@@ -88,7 +90,7 @@ fn types(core: &FakeCore) -> RowTable {
 }
 
 /// Machine row `k` is leased to module record `owner` - 1 (0: it is given back), as a loaded module's `apply` and `remove` leave it.
-fn own(core: &FakeCore, types: &RowTable, k: usize, owner: u8) {
+fn own(core: &FakeCore, types: &RowTable, voices: &Voices, k: usize, owner: u8) {
     let at = types.first() + k as u32;
     if owner == 0 {
         types.release(core, at);
@@ -97,7 +99,7 @@ fn own(core: &FakeCore, types: &RowTable, k: usize, owner: u8) {
             .add_at(core, at, owner, at, &[0u8; 64])
             .expect("a free machine row");
     }
-    dkrt_svc_machines::voices::voice_rows::vrows().publish(core, types);
+    voices.publish(core, types);
 }
 
 /// The first run-time machine type of the device the fake core stands for.
@@ -188,7 +190,7 @@ fn run_check(core: &FakeCore, step: u32, reg: &[u8]) -> i32 {
     match started(core) {
         Ok(mut owner) => run(&mut owner),
         // an image with no registry has no table to open: the check answers before it reads one
-        Err(_) => run(&mut Machines::new()),
+        Err(_) => run(&mut owner::owner()),
     }
 }
 
@@ -313,9 +315,9 @@ fn a_table_with_more_rows_than_the_state_has_or_no_table_refuses_the_records_tha
     // an image without `rows_info`: the section needs a registry, one without machine records does not
     assert_eq!(run_check(&core, check_step::COUNTS, &reg), E_NO_REGISTRY);
     assert_eq!(run_check(&core, check_step::COUNTS, &section(&[])), OK);
-    assert_eq!(attach(&mut Machines::new(), &core, &reg), E_NO_REGISTRY);
+    assert_eq!(attach(&mut owner::owner(), &core, &reg), E_NO_REGISTRY);
     // a section with no machine record needs no registry
-    assert_eq!(attach(&mut Machines::new(), &core, &section(&[])), OK);
+    assert_eq!(attach(&mut owner::owner(), &core, &section(&[])), OK);
     // a table that fits
     core.set_rows_info(table());
     core.place_param_blocks(dkrt_svc_rows::image_tables);
@@ -503,7 +505,7 @@ fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothi
 fn the_ui_pass_with_no_click_queued_runs_nothing() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut core = FakeCore::new();
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     core.place(&mut *owner);
     core.set_rows_info(table());
     // no click is queued: the pass in any phase runs nothing
@@ -515,9 +517,9 @@ fn the_machine_types_of_a_module_are_its_machine_rows_in_type_order() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
     let types = types(&core);
-    own(&core, &types, 1, 4);
-    own(&core, &types, 5, 4);
-    own(&core, &types, 2, 9);
+    own(&core, &types, &Voices::new(), 1, 4);
+    own(&core, &types, &Voices::new(), 5, 4);
+    own(&core, &types, &Voices::new(), 2, 9);
     let mut out = [0u8; limits::MACHINE_ROWS];
     let first = first_type() as u8;
     assert_eq!(types_of(&core, &types, 4, &mut out), 2);
@@ -532,17 +534,19 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
     let types = types(&core);
-    dkrt_svc_machines::voices::voice_rows::reset();
+    published::reset();
+    let mut voices = Voices::new();
     let first = first_type();
     // module record 1 (owner 2) has a machine row (type first + 3) and a voice row of another type (a DSP-only machine) and one of the type of its machine row
-    own(&core, &types, 3, 2);
-    let v = dkrt_svc_machines::voices::voice_rows::vrows();
-    for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
-        v.row_owner[k] = 2;
-        v.row_type[k] = t;
-    }
-    v.mod_rows[1] = 0b11;
-    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
+    own(&core, &types, &voices, 3, 2);
+    owner::seed(voices.rows_mut(), |v| {
+        for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
+            v.row_owner[k] = 2;
+            v.row_type[k] = t;
+        }
+        v.mod_rows[1] = 0b11;
+    });
+    voices.publish(&core, &types);
     let m = dkrt_svc_machines::module_report::module_info(&core, 2);
     assert_eq!(
         (m.rows, m.nt, m.types[0], m.types[1]),
@@ -559,20 +563,22 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     w[17] = 3 | 1 << 24;
     w[18] = 0x1e;
     w[23] = 0x1e;
-    DspPart::diag(&mut Machines::new(), &core, &w);
+    DspPart::diag(&mut owner::owner(), &core, &w);
     let m = dkrt_svc_machines::module_report::module_info(&core, 2);
     assert_eq!((m.faults, m.guard_off), (3, 1));
     // at most 8 types
-    for k in 0..8 {
-        v.row_owner[k] = 2;
-        v.row_type[k] = 0x40 + k as u32;
-    }
-    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
+    owner::seed(voices.rows_mut(), |v| {
+        for k in 0..8 {
+            v.row_owner[k] = 2;
+            v.row_type[k] = 0x40 + k as u32;
+        }
+    });
+    voices.publish(&core, &types);
     assert_eq!(
         dkrt_svc_machines::module_report::module_info(&core, 2).nt,
         8
     );
-    dkrt_svc_machines::voices::voice_rows::reset();
+    published::reset();
 }
 
 /// The five describe words of a module (what the MODULES reply carries for the machines service): the voice rows, the guard's faults, `nt` with the guard-off flag in bit 8, the
@@ -580,11 +586,11 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
 #[test]
 fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     use dkrt_abi::provider::WordSink;
-    let _tl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _lock = dkrt_test_support::contract::locked();
+    let _lock = locked();
     let core = core();
     let types = types(&core);
-    dkrt_svc_machines::voices::voice_rows::reset();
+    published::reset();
+    let mut voices = Voices::new();
     let first = first_type();
     let words = |who: u8| {
         let mut buf = [0u32; 8];
@@ -594,14 +600,15 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     };
     assert_eq!(words(2), Vec::<u32>::new(), "nothing loaded: no word");
     // module record 1 (owner 2): a machine row (type first + 3), a voice row of another type and one of the machine row's type
-    own(&core, &types, 3, 2);
-    let v = dkrt_svc_machines::voices::voice_rows::vrows();
-    for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
-        v.row_owner[k] = 2;
-        v.row_type[k] = t;
-    }
-    v.mod_rows[1] = 0b11;
-    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
+    own(&core, &types, &voices, 3, 2);
+    owner::seed(voices.rows_mut(), |v| {
+        for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
+            v.row_owner[k] = 2;
+            v.row_type[k] = t;
+        }
+        v.mod_rows[1] = 0b11;
+    });
+    voices.publish(&core, &types);
     assert_eq!(
         words(2),
         std::vec![0b11, 0, 2, (first + 3) | 0x1e << 8, 0],
@@ -612,17 +619,19 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     g[17] = 3 | 1 << 24;
     g[18] = 0x1e;
     g[23] = 0x1e;
-    DspPart::diag(&mut Machines::new(), &core, &g);
+    DspPart::diag(&mut owner::owner(), &core, &g);
     assert_eq!(
         words(2),
         std::vec![0b11, 3, 2 | 1 << 8, (first + 3) | 0x1e << 8, 0]
     );
     // eight types (the machine row's, then seven voice rows'): the second word holds types 4 to 7
-    for k in 0..8 {
-        v.row_owner[k] = 2;
-        v.row_type[k] = 0x40 + k as u32;
-    }
-    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
+    owner::seed(voices.rows_mut(), |v| {
+        for k in 0..8 {
+            v.row_owner[k] = 2;
+            v.row_type[k] = 0x40 + k as u32;
+        }
+    });
+    voices.publish(&core, &types);
     let w = words(2);
     assert_eq!(
         (w[2] & 0xff, w[3], w[4]),
@@ -635,7 +644,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     // another module and a record past the table have none
     assert_eq!(words(5), Vec::<u32>::new());
     assert_eq!(words(200), Vec::<u32>::new());
-    dkrt_svc_machines::voices::voice_rows::reset();
+    published::reset();
 }
 
 /// A stopped service leaves no row pointing into its memory (docs/plans/extensibility.md decision H): the parameter rows hold the table's vacant row, whose words are the image's.
@@ -742,23 +751,21 @@ fn module_info_is_one_state_when_the_rows_change_between_its_reads() {
     let _lock = dkrt_test_support::contract::locked();
     let first = first_type();
     let before = |core: &FakeCore| {
-        dkrt_svc_machines::voices::voice_rows::reset();
-        own(core, &types(core), 3, 2);
-        let v = dkrt_svc_machines::voices::voice_rows::vrows();
-        v.row_owner[0] = 2;
-        v.row_type[0] = 0x1e;
-        v.mod_rows[1] = 0b1;
-        dkrt_svc_machines::voices::voice_rows::vrows().publish(core, &types(core));
+        published::reset();
+        let mut voices = Voices::new();
+        own(core, &types(core), &voices, 3, 2);
+        owner::seed(voices.rows_mut(), |v| {
+            v.row_owner[0] = 2;
+            v.row_type[0] = 0x1e;
+            v.mod_rows[1] = 0b1;
+        });
+        voices.publish(core, &types(core));
     };
     // the module's machine row and voice row go away together (the table of a core that never leased the row: it is free)
     let after = || {
         let core = core();
         let types = types(&core);
-        let v = dkrt_svc_machines::voices::voice_rows::vrows();
-        v.row_owner[0] = 0;
-        v.row_type[0] = dkrt_abi::dsp::FREE_TYPE;
-        v.mod_rows[1] = 0;
-        dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
+        Voices::new().publish(&core, &types);
     };
     let mut seen = 0;
     for at in 1..=6 {
@@ -780,27 +787,30 @@ fn module_info_is_one_state_when_the_rows_change_between_its_reads() {
             got.1
         );
         seen += 1;
-        dkrt_svc_machines::voices::voice_rows::reset();
+        published::reset();
     }
     assert_eq!(seen, 6);
 }
 
-/// `voice_rows::reset` is the host tests' return to the start: the MODULES view published before it is gone too, so a later `Describe` does not answer with the rows of the run before.
+/// `published::reset` is the host tests' return to the start: the MODULES view published before it is gone, so a later `Describe` does not answer with the rows of the run
+/// before.
 #[test]
 fn reset_forgets_the_published_machines_of_a_module() {
     let _tl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
     let types = types(&core);
-    dkrt_svc_machines::voices::voice_rows::reset();
-    own(&core, &types, 3, 2);
-    let v = dkrt_svc_machines::voices::voice_rows::vrows();
-    v.row_owner[0] = 2;
-    v.row_type[0] = 0x1e;
-    v.mod_rows[1] = 0b1;
-    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
+    published::reset();
+    let mut voices = Voices::new();
+    own(&core, &types, &voices, 3, 2);
+    owner::seed(voices.rows_mut(), |v| {
+        v.row_owner[0] = 2;
+        v.row_type[0] = 0x1e;
+        v.mod_rows[1] = 0b1;
+    });
+    voices.publish(&core, &types);
     assert_eq!(module_info(&core, 2).rows, 0b1, "published");
-    dkrt_svc_machines::voices::voice_rows::reset();
+    published::reset();
     let m = module_info(&core, 2);
     assert_eq!((m.rows, m.nt), (0, 0), "reset forgot the published entry");
 }

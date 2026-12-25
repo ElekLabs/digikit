@@ -1,11 +1,11 @@
 //! The page rows of a module: their strings are the service's, and none of the firmware's words points into the service after its stop.
 mod fixture;
+mod owner;
 
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::provider::Provider;
 use dkrt_sdk::limits;
-use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_test_support::contract::Lifecycle;
 use dkrt_test_support::Driver;
@@ -90,7 +90,7 @@ fn a_service_stop_leaves_no_row_pointing_into_the_service_with_a_missing_row_hel
             !points_in(&l.core).is_empty(),
             "dev {dev}: the placeholder points into the service before the stop"
         );
-        Provider::stop(&mut Machines::new(), &l.core);
+        Provider::stop(&mut owner::owner(), &l.core);
         l.core
             .tables()
             .vacate(dkrt_test_support::SERVICE_PACKAGE, true);

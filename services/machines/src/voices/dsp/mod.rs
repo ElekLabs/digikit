@@ -1,5 +1,5 @@
-//! Voice-row part of the DSP loader: the voice row of a machine type, its declared ranges and the clearing of a module's voice rows. The rows are the service's own
-//! (`voice_rows::VoiceRows`); the table of the DSP's voice registry is read through `CoreApi::info` (`dyndsp`).
+//! The voice-row steps of the DSP loader, as `Voices` methods by behaviour (check, make room, claim and publication words, lookups, placeholders), and what needs no
+//! row: the DSP's voice registry (`CoreApi::info`, `dyndsp`), the section check and whether the loader is idle.
 
 mod admit;
 mod check;
@@ -7,8 +7,6 @@ mod claim;
 mod lookup;
 mod placeholder;
 
-pub(crate) use admit::*;
-pub(crate) use check::*;
-pub(crate) use claim::*;
-pub use lookup::*;
-pub(crate) use placeholder::*;
+pub(crate) use check::check_sections;
+pub use lookup::dyndsp;
+pub(crate) use placeholder::loader_idle;

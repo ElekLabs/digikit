@@ -1,5 +1,6 @@
 //! The builder calls of the machines and their commit over a `FakeCore`: the collection, its refusals, the lowering to the records of the `register` section (the records the packer
 //! wrote before builders, and `tests/fixtures/records/lowered.golden`, recorded before the collect moved into the services), and the two passes of `module_commit`.
+mod owner;
 use core::mem::size_of;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{ConsumerId, Provider, Records};
@@ -140,7 +141,7 @@ fn lower_err(b: &Build, p: &Profile, k: &KeysCopy) -> Result<(), i32> {
 
 #[test]
 fn a_call_outside_init_returns_the_placeholder_and_changes_nothing() {
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let ph = owner.builder().placeholder();
     let core = FakeCore::new();
     core.place(&mut *owner);
@@ -964,7 +965,7 @@ fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_rec
 #[test]
 fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_with_machines() {
     let _lock = locked();
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let k = keys(&[KEY], (1, 2, 0));
     // no rows_info in the image
     let core = FakeCore::new();
@@ -1213,15 +1214,11 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     core.device = dkrt_abi::profiles::DN2.id;
     // the module DSP part claimed a voice row for the pinned machine type 0x12, which has a note_on routine
     const PINNED: u32 = 0x12;
-    dkrt_svc_machines::voices::voice_rows::reset();
-    {
-        let d = dkrt_svc_machines::voices::voice_rows::vrows();
+    owner::seed(owner.voices_mut().rows_mut(), |d| {
         d.row_owner[0] = 1;
         d.row_type[0] = PINNED;
         d.row_note_on[0] = 1;
-        d.row_rng[0] = [0; 8];
-        d.row_latched[0] = 0;
-    }
+    });
     unsafe {
         begin_pools(&mut owner, 0);
         core.running.set(1);
@@ -1253,16 +1250,16 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     // the loader's walker refuses the block here: it never gives the declare pass, and the rows are as they were
     assert_eq!(
         (
-            dkrt_svc_machines::voices::voice_rows::vrows().row_rng[0],
-            dkrt_svc_machines::voices::voice_rows::vrows().row_latched[0],
+            owner.voices().rows().image().row_rng[0],
+            owner.voices().rows().image().row_latched[0],
         ),
         ([0; 8], 0)
     );
     Provider::detach(&mut *owner, &core, ConsumerId::new(1));
     assert_eq!(
         (
-            dkrt_svc_machines::voices::voice_rows::vrows().row_rng[0],
-            dkrt_svc_machines::voices::voice_rows::vrows().row_latched[0],
+            owner.voices().rows().image().row_rng[0],
+            owner.voices().rows().image().row_latched[0],
         ),
         ([0; 8], 0)
     );
@@ -1290,14 +1287,8 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
         commit(&mut owner, &core, commit_phase::DECLARE, &k, &mut out),
         OK
     );
-    assert_eq!(
-        dkrt_svc_machines::voices::voice_rows::vrows().row_latched[0],
-        1
-    );
-    assert_eq!(
-        dkrt_svc_machines::voices::voice_rows::vrows().row_rng[0][1],
-        100 * 256 << 16
-    );
+    assert_eq!(owner.voices().rows().image().row_latched[0], 1);
+    assert_eq!(owner.voices().rows().image().row_rng[0][1], 100 * 256 << 16);
 }
 
 /// The loader's step before `init`: the scratch sized from the keys and lent to `begin`; the bytes lent.
@@ -1310,7 +1301,7 @@ fn begin_over_keys(owner: &mut Machines, core: &FakeCore, k: &KeysCopy) -> usize
 #[test]
 fn the_scratch_is_the_bytes_of_the_collection_the_header_counts_allow() {
     let core = FakeCore::new();
-    let owner = Machines::new();
+    let owner = owner::owner();
     let ask = |k: &KeysCopy| Records::scratch_bytes(&owner, &core, k);
     assert_eq!(
         ask(&keys(&[], (0, 0, 0))),
@@ -1337,7 +1328,7 @@ fn the_scratch_is_the_bytes_of_the_collection_the_header_counts_allow() {
 #[test]
 fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_and_writes_nothing_past_the_block(
 ) {
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let core = FakeCore::new();
     core.place(&mut *owner);
     let k = keys(&[KEY], (1, 1, 1));
@@ -1388,7 +1379,7 @@ fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_a
 
 #[test]
 fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_calls_it_has_no_room_for() {
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let core = FakeCore::new();
     core.place(&mut *owner);
     let size = CollectionSize::pools();
@@ -1427,7 +1418,7 @@ fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_calls_it_has_no
 
 #[test]
 fn the_collection_is_dropped_when_it_ends_and_its_arrays_are_not_read_again() {
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let core = FakeCore::new();
     core.place(&mut *owner);
     begin_pools(&mut owner, 0);
