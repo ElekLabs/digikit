@@ -1,39 +1,40 @@
-/* <dk/ui/widgets/track_cell.h>: one cell of the track toggle grid (finding 211), as the stock CONTROL ALL CONFIG and COMPRESSOR ROUTING draw it. It fills the box it is given (13 x 13 in the
-   stock grid) and shows a label, a number or a short text such as L, R or FX, in one of four states:
-   - ON: the label inverted on a lit cell whose four corner pixels stay dark;
-   - OFF: the label under a one pixel outline of the same cell, the corners dark;
-   - UNAVAILABLE: the round MIDI connector picture in place of the label: the track cannot be switched (stock: a MIDI track, which Control All and the compressor routing leave out);
-   - EMPTY: the dotted outline (<dk/ui/widgets/dotted_frame.h>) of a place that holds nothing.
-   Display only: the caller owns the state of every cell. A canvas without `glyph` draws no picture for an unavailable cell. */
+/**
+ * @file dk/ui/widgets/track_cell.h
+ * A track cell is one cell of the track grid: a number or a short label that shows if a track is on.
+ *
+ * Use it when you draw your own grid of tracks; `dk_track_grid_draw` draws a full screen of them. Give `dk_track_cell_draw` a box of 13x13 pixels and the state of the cell.
+ */
 #ifndef DK_UI_WIDGETS_TRACK_CELL_H
 #define DK_UI_WIDGETS_TRACK_CELL_H
+/* For maintainers: the stock screens are CONTROL ALL CONFIG and COMPRESSOR ROUTING (finding 211). */
 #include <dk/design/glyph.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/track_grid.h>
 #include <dk/ui/widgets/dotted_frame.h>
 
-/** What a cell shows. */
+/** The state of a track cell. */
 typedef enum dk_track_cell_state {
-    DK_TRACK_CELL_OFF = 0,     /**< the label under an outline */
-    DK_TRACK_CELL_ON,          /**< the label inverted on a lit cell */
-    DK_TRACK_CELL_UNAVAILABLE, /**< the round MIDI connector picture, no label */
-    DK_TRACK_CELL_EMPTY        /**< a dotted outline, no label */
+    DK_TRACK_CELL_OFF = 0, /**< off: the label in an outline */
+    DK_TRACK_CELL_ON,      /**< on: the label, dark on a lit cell */
+    DK_TRACK_CELL_UNAVAILABLE, /**< a track that cannot be switched: a MIDI connector picture, no label */
+    DK_TRACK_CELL_EMPTY        /**< a place with no track: a dotted outline, no label */
 } dk_track_cell_state;
 
-/** One cell as a view: the state and its label. Plain data. */
+/** One cell: its state and label. */
 typedef struct dk_track_cell {
-    const char *label;         /**< the text of the cell; NULL for none */
-    dk_track_cell_state state; /**< what the cell shows */
+    const char
+        *label; /**< the text of the cell, for example a number, "L" or "FX"; NULL for none */
+    dk_track_cell_state state; /**< the state of the cell */
 } dk_track_cell;
 
-/** The measurements inside a cell. Plain data: copy the stock value, change a field, pass it. */
+/** The measurements of a track cell. Get the stock values with `dk_track_cell_style_stock`, change the fields that you need, and give the struct to `dk_track_cell_draw`. */
 typedef struct dk_track_cell_style {
-    int32_t text_y; /**< the label's top row in the cell */
+    int32_t text_y; /**< the top row of the label in the cell */
 } dk_track_cell_style;
 
 /**
- * The stock style, from <dk/ui/metrics/track_grid.h>.
- * @return the stock measurements
+ * Returns the style of the stock track cell.
+ * @return the style
  */
 static inline dk_track_cell_style dk_track_cell_style_stock(void)
 {
@@ -42,8 +43,8 @@ static inline dk_track_cell_style dk_track_cell_style_stock(void)
 }
 
 /**
- * The round connector picture of an unavailable cell: 13 x 13, a ring with four pins, as the stock draws it (finding 211 [D]: read from an emulator frame of a MIDI track).
- * @return the glyph, static and constant
+ * Returns the MIDI connector picture of an unavailable cell, 13x13 pixels.
+ * @return the glyph; it is static and never changes
  */
 static inline const dk_glyph *dk_track_cell_unavailable_glyph(void)
 {
@@ -56,8 +57,8 @@ static inline const dk_glyph *dk_track_cell_unavailable_glyph(void)
 }
 
 /**
- * Draws the cell in `c`, which is its box.
- * @param c the box (a cell of the grid of `dk_track_grid_style_stock`); NULL draws nothing
+ * Draws the cell in the box `c`.
+ * @param c the box of the cell; NULL or a canvas without a `fill_rect` call draws nothing
  * @param cell what to show; NULL draws nothing
  * @param style the measurements; NULL for the stock style
  */
@@ -88,7 +89,7 @@ static inline void dk_track_cell_draw(const dk_canvas *c, const dk_track_cell *c
         c->text(c, left < 0 ? 0 : left, style->text_y, cell->label);
     }
     if (cell->state == DK_TRACK_CELL_ON && c->invert_rect) {
-        /* the cell less its four corner pixels: the middle rows whole, the first and last rows without their ends */
+        /* the cell without its four corner pixels: the middle rows whole, the first and last rows without their ends */
         c->invert_rect(c, 1, 0, w - 2, 0);
         c->invert_rect(c, 0, 1, w - 1, h - 2);
         c->invert_rect(c, 1, h - 1, w - 2, h - 1);

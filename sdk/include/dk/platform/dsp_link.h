@@ -1,9 +1,12 @@
-/* <dk/platform/dsp_link.h>: the per-block callback of the DSP link (needs core/dsp-link). Hand-written.
-
-   `dk_dsp_link_open(ctx, &dl)` in `init`; without core/dsp-link it returns DK_E_MISSING. `dk_dsp_link_set_tick(dl, cb)` sets the one callback
-   `void cb(const volatile u16 *rec)` (0: off) that runs every block in the block interrupt with the copy of the previous DSP reply record. It must
-   be a short C function with no allocation and no logging. Clear it in `fini`: the runtime drops a callback that still points into the module after
-   `fini`, but a module should not rely on that. */
+/**
+ * @file dk/platform/dsp_link.h
+ *
+ * The DSP link calls your function on each audio block with the last reply of the DSP.
+ *
+ * Use it to read what the DSP sends back. Call `dk_dsp_link_open` in `init`, then give your function to `dk_dsp_link_set_tick` (<dk/dsp_link/gen/imports.h>). There is one function for the whole device; 0 turns it off.
+ * The function is `void cb(const volatile uint16_t *rec)`. It runs in the audio block interrupt, so it must be short and must not allocate or log. Set it to 0 in `fini`.
+ *
+ * Limits: it needs core/dsp-link. Without it, `dk_dsp_link_open` returns DK_E_MISSING. */
 #ifndef DK_DSP_LINK_H
 #define DK_DSP_LINK_H
 #include <dk/core/module.h>
