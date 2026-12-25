@@ -57,9 +57,9 @@ rule.dt2 = { kind = "cf_literal", hash = "ec70a039cd46fc8071a7e84112decfb1", off
 rule.dn2 = { kind = "cf_literal", hash = "e722721313b9899418dac1e1d039205c", offset = 0xa, len = 4 }
 rule.st = { kind = "cf_literal", hash = "54deb7456141c1db15b19223126a2f54", offset = 0xa, len = 4 }
 mark = "D"
-users = ["tests/regression"]
+users = ["tests/regression", "core/services/fx", "core/services/project"]
 codegen = false
-doc = "The variable that holds the Project singleton (`Project *`; the operand of the `tst.l` that `cf.project.fn.singleton` starts with): DT2 1.17 0x44f370a0, DN2 1.12 0x446488d0, ST 1.42 0x444e23f4. Its settings are at +0x30 (`cf.project.fn.settings`). Finding 212 reads the pattern page through it on the emulator."
+doc = "The variable that holds the Project singleton (`Project *`; the operand of the `tst.l` that `cf.project.fn.singleton` starts with): DT2 1.17 0x44f370a0, DN2 1.12 0x446488d0, ST 1.42 0x444e23f4. Its settings are at +0x30 (`cf.project.fn.settings`). Finding 212 reads the pattern page through it on the emulator. The project service reads the live stamp through it in the setter and save hooks: `*(*(*ptr + 0x10) + 8)` (the getter `Value<project_t>::vfunc_10` returns `*(this + 0x10)` on DT2 0x401a61ea, DN2 0x40195b5a and ST 0x401752f2 [V]; the stamp word at +8 is the one the stamp writer sets, DT2 0x40041c96 / DN2 0x4003e38c [V]; ST: the stamp writer is not checked [O])."
 
 [[fn]]
 name = "cf.project.fn.track_type"
@@ -125,6 +125,26 @@ mark = "D"
 users = ["core/services/project"]
 doc = "The offset of the first slot record in the `MmcFs` object (0x10 on DT2 1.17 and DN2 1.12, 0xc on Syntakt 1.42): the displacement byte of `move.b (rec_base,A0,D2*1),D2b` in the firmware's \"slot exists\" accessor (`MmcFs *, slot`: takes the listing lock, answers 0 for a slot above 0x80, else byte 0 of the record). It is a number, not an address (`cf_imm`): the record of slot s is at `MmcFs + rec_base + s * 0x1c`. The project service reads it as the address of an extern (`project_rec_base`, like `cf.project.value.slot_byte`), so the size and the field offsets inside a record stay constants of the service."
 
+[[value]]
+name = "cf.project.value.kit_base"
+cpu = "cf"
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "c3c1ccc681247f95773cc1acaa48880d", offset = 0xd4, len = 4 }
+rule.dn2 = { kind = "cf_imm", hash = "55d5f54ff2040fa5d3fb312a55fe013b", offset = 0x1da, len = 4 }
+mark = "D"
+users = ["core/services/fx"]
+doc = "The offset of the kit objects from the project's data block (`*(*project_ptr + 0x10)`), the immediate of the `adda.l #imm,A0` of the kit reload (DT2 1.17 0x40044608, DN2 1.12 0x4004489a; the reload `0x40044536` / `0x400446c2`). Kit `k` is at `data + kit_base - kit_skew + k * kit_stride`, where `kit_skew` is the device fact `[fx] kit_skew`: 0 on DT2 (0xedc61c, the kit itself), 0x34 on DN2 (0xef3750 is the start of the 16 Sound objects, which lie 0x34 into the kit object; the kit itself is `data + 0xef371c`, finding 236 sections 2 and 7). It is a number, read as the address of an extern (`project_kit_base`), like `rec_base`."
+
+[[value]]
+name = "cf.project.value.kit_stride"
+cpu = "cf"
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "c3c1ccc681247f95773cc1acaa48880d", offset = 0xc8, len = 4 }
+rule.dn2 = { kind = "cf_imm", hash = "55d5f54ff2040fa5d3fb312a55fe013b", offset = 0x144, len = 4 }
+mark = "D"
+users = ["core/services/fx"]
+doc = "The distance between two kit objects in the project: the immediate of the `move.l #imm,D1` before the multiplication in the kit reload (DT2 1.17 0x5574 at 0x400445fc, DN2 1.12 0x5d71 at 0x40044804). On DN2 it is odd: the kit objects are not aligned, so a halfword of a kit array is read and written a byte at a time. A number, read as the address of an extern (`project_kit_stride`)."
+
 [[site]]
 name = "cf.project.site.slot_set"
 cpu = "cf"
@@ -150,11 +170,33 @@ site = "cf.project.site.slot_set"
 cpu = "cf"
 mode = "replace"
 tail = true
-regs = { in = [], clobbers = ["d1", "ccr"] }
+regs = { in = [], clobbers = [] }
 mark = "D"
 context = "task"
 users = ["core/services/project"]
-doc = "Records the slot the setter was called with (also a call with the current slot: the setter ignores it, so the service does) and runs the displaced `mvs.b` in the tail. D1 and the flags are written by that instruction first."
+doc = "Records the slot the setter was called with and the live stamp of that moment (the setter is the last write of a load of the card, so the pair is the loaded project's; also a call with the current slot: the setter ignores it, the service decides) and runs the displaced `mvs.b` in the tail. The hook keeps every register and the flags."
+
+[[site]]
+name = "cf.project.site.save_entry"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0x0, len = 8 }
+rule.dn2 = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0x0, len = 8 }
+rule.st = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0x0, len = 8 }
+mark = "D"
+users = ["core/services/project"]
+doc = "DT2 0x40043a30, DN2 0x40040190, Syntakt 0x4001a6e6: the entry of the stock project save `int save(Project *, int slot, progress)` (slot at 8(SP); 0x80 is the live mirror): `lea -0x34(SP),SP; movem.l D2-D4/A2-A6,(SP)` (8 bytes, a plain copy)."
+
+[[hook]]
+name = "cf.project.hook.save_entry"
+site = "cf.project.site.save_entry"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = [] }
+mark = "D"
+context = "task"
+users = ["core/services/project"]
+doc = "A stock save of a slot 0 to 127 starts: it records the slot and the live stamp, so the project service can ask the parts before stock can load another project over the kits."
 
 [[site]]
 name = "cf.project.site.save_exit"
@@ -176,7 +218,7 @@ regs = { in = ["d0", "d3"], clobbers = [] }
 mark = "D"
 context = "task"
 users = ["core/services/project"]
-doc = "Before the rts of the save: when D0.b is nonzero and D3 is not 0x80 it records the slot D3. Strict liveness leaves every register and the flags live at the return, so the routine saves D1 and the flags and keeps D0 and D3."
+doc = "Before the rts of the save: when D0.b is nonzero and D3 is not 0x80 it records the slot D3 and the live stamp of that moment. Strict liveness leaves every register and the flags live at the return, so the routine saves D1 and the flags and keeps D0 and D3."
 
 [[site]]
 name = "cf.project.site.clear_one_exit"

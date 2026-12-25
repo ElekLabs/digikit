@@ -50,6 +50,7 @@ param_click_fn = "A click of the knob of a machine parameter (`dk_machine_param_
 page_draw_fn = "Draws a canvas page (`dk_machine_page_set_canvas`). It runs in the UI task. `canvas` is the area of the page and `state` is the data of the page. Both are valid only during the call."
 page_input_fn = "The input of a canvas page (`dk_machine_page_set_canvas`). It runs in the UI task. `event` is an encoder turn, with the local control of the page in `control`. `state` is the data of the page. Both are valid only during the call."
 ui_view_input_fn = "The input of a module screen (`input` of a `dk_ui_view_desc`). It runs in the UI task with a key or an encoder turn of a full-screen view. An overlay gets no events. Return 1 when the screen used the key, or 0 when it did not. A key that the screen did not use can go on. NO and the page keys close the screen, and some other keys stop. The rest go to the screen below (<dk/platform/ui.h>). A full-screen view takes every encoder turn."
+project_part_fn = "A record part event (`dk_project_part_register`). It runs in the UI task as the service that registered. It runs outside the call of the project service, so it can call the `dk_project_part_*` functions. `event` 0 means that a project image became current. `event` 1 means that a stock save is about to start. A repeat of an event must not change the state."
 
 # The callback types of the service imports (docs/plans/sdk.md section 10, Naming). The key ends in `_fn`; the C type is `dk_<key>` (the generated
 # imports header writes the typedef) and the Rust type `<Key>Fn`. A user-data pointer is `arg`; `ctx` is only the module context.
@@ -73,4 +74,4 @@ param_click_fn = "void (void *arg, u32 track)"
 page_draw_fn = "void (void *arg, const dk_canvas *canvas, const dk_page_state *state)"
 page_input_fn = "void (void *arg, const dk_input_event *event, const dk_page_state *state)"
 ui_view_input_fn = "i32 (void *arg, const dk_input_event *event)"
-
+project_part_fn = "void (void *arg, u32 event)"

@@ -14,7 +14,7 @@ mod menu_text;
 mod tests;
 mod ui_bridge;
 pub use menu_text::*;
-pub(crate) use ui_bridge::{apply, attach, poll};
+pub(crate) use ui_bridge::{apply, attach, poll, toast};
 
 use crate::effects::Effects;
 use crate::route::Route;

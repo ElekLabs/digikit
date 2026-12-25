@@ -9,7 +9,7 @@ use dkrt_svc_project::{JobSpec, Pending, CARRY_MAX, CARRY_VERSION, ST_DIRTY};
 use dkrt_test_support::FakeCore;
 
 mod host;
-use host::{hook_slot, TestHost, POST_STATUS};
+use host::{hook_slot, TestHost, HOOKS, POST_STATUS};
 
 type Owner = ProjectService<TestHost>;
 
@@ -127,8 +127,20 @@ fn can_stop_is_busy_while_a_stage_runs_or_a_job_is_posted() {
     // SAFETY: as above
     let p = unsafe { slot.assume_init_mut() };
     assert_eq!(Provider::can_stop(p, &core), Ok(()));
-    // the setter named a project: the next pass lists its files
-    hook_slot(3);
+    // one pass starts one piece of work: a clear and a load recorded together leave the load waiting after the pass
+    let mut clear = [0u8; 16];
+    clear[1] = 1;
+    HOOKS.with(|h| {
+        h.put_back(
+            &TestHost,
+            &Pending {
+                slot_val: 3,
+                slot_flag: 1,
+                clear,
+                ..Pending::new()
+            },
+        )
+    });
     p.pass();
     assert_eq!(Provider::can_stop(p, &core), Err(E_BUSY));
     for _ in 0..8 {

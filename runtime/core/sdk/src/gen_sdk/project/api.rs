@@ -3,6 +3,9 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// The callback type `project_part_fn` of `[handle.callbacks]`.
+pub type ProjectPartFn = unsafe extern "C" fn(arg: *mut u8, event: u32);
+
 /// `dk_project_current`: Gives the current project: its slot and its name. A module that calls it needs the `project` service.
 pub type DkProjectCurrentFn = unsafe extern "C" fn(slot: *mut u32, name: *mut u8) -> i32;
 
@@ -23,3 +26,15 @@ pub type DkProjectSettingsFn = unsafe extern "C" fn(slot: u32, module_id: *const
 
 /// `dk_project_read`: Reads the bytes of the `.dkp` file of a project. It reads the file on the card, also for the current project, so it does not have the changes that are not saved. The runtime first reads the file: call again while the result is DK_E_AGAIN. One call gives at most 768 bytes, so a call can give less than `max`.
 pub type DkProjectReadFn = unsafe extern "C" fn(slot: u32, version: u32, offset: u32, out: *mut u8, max: u32, total: *mut u32) -> i32;
+
+/// `dk_project_part_register`: Registers the record part of the calling service. A part is a block of bytes in the `.dkp` file of the current project. The project service calls `fn` in the UI task, as the service that registered. It calls `fn` with event 0 after a project image became current: a load, a restart, a clear, a new project or no project. It also calls `fn` with event 0 one time after this call, when a project is current. It calls `fn` with event 1 before a stock save takes the image of the project. Then the part brings its bytes up to date. It does not call `fn` with event 1 for a save that is dropped. A repeat of an event must be safe. When `fn` returns DK_E_NOT_FOUND, the registration ends. The service ignores all other values and does not repeat the call. Call this function from the `init` or the tick of a service. The registration ends when the service unloads. The bytes stay in the image and the next save writes them. A reload of the project service also reloads the services that use it, so register again in `init`. The project service holds one part. A second call for the same tag replaces the callback and keeps the reserve. A call that is due stays due. A current project makes the event 0 due again.
+pub type DkProjectPartRegisterFn = unsafe extern "C" fn(tag: u32, r#fn: Option<ProjectPartFn>, arg: *mut u8) -> i32;
+
+/// `dk_project_part_bytes`: Gives the bytes of part `tag` in the image of the current project. It does not copy them. The pointer is valid only until the next call into the project service. When you get it in `fn`, it is also valid only until `fn` returns. The address can be odd, so read the data one byte at a time.
+pub type DkProjectPartBytesFn = unsafe extern "C" fn(tag: u32, out: *mut *const u8) -> i32;
+
+/// `dk_project_part_splice`: Replaces `remove` bytes at `at` in part `tag` with `insert` bytes. The sections behind the part move. `out` receives the address of the `insert` bytes. These bytes keep their old values where the part did not grow. Bytes that the part gained are zero. Fill them in place, and write all of them before the next call. The pointer is valid only until the next call into the project service. When you get it in `fn`, it is also valid only until `fn` returns. The address can be odd, so write the data one byte at a time. The call marks the image as changed, so do not call it when the part has nothing new. A part of 0 bytes has no section.
+pub type DkProjectPartSpliceFn = unsafe extern "C" fn(tag: u32, at: u32, remove: u32, insert: u32, out: *mut *mut u8) -> i32;
+
+/// `dk_project_part_reserve`: Keeps free space in the 16 KiB image for the part `tag`. The module list and the settings cannot use this space. A change to them that needs the space returns DK_E_SET_FULL. The calls of `dk_project_part_splice` for this part can use it. A change that does not make the image larger always works. The service removes nothing from an image that is already fuller. This call does not change which calls to `fn` are due. Call it each time the need of the part changes. A repeat is safe.
+pub type DkProjectPartReserveFn = unsafe extern "C" fn(tag: u32, bytes: u32) -> i32;

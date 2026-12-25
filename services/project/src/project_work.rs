@@ -1,7 +1,8 @@
 //! The work on the card: what the hooks asked for, how it is listed, planned and done (docs/design/digikit-project.md sections 2 to 6, docs/design/project-structure.md).
 //!
 //! - [`ProjectWork`] (here; `add.rs`, `listing.rs`, `run.rs`, `step.rs`): the owner of the rest; one step of the work in a pass, which says what happened ([`Outcome`]).
-//! - [`HookRecord`] (`pending.rs`): what the five hooks of the stock project paths recorded since the last tick.
+//! - [`HookRecord`] (`pending.rs`): what the six hooks of the stock project paths recorded since the last tick.
+//! - [`SaveFact`] (`save_fact.rs`): a stock save as it was at its exit; [`Events`](events::Events) (`events.rs`): the loads and saves in the order they happened.
 //! - [`WorkQueue`] (`queue.rs`): the work the hooks asked for, in the order the tick starts it.
 //! - [`SlotScan`] (`scan.rs`): the listing of the store for the files of one slot; it ends in a [`ScanResult`].
 //! - `plan.rs`: pure planners from a scan result and a [`BoundView`](crate::current_project::BoundView) to tasks and an [`Effect`](crate::current_project::Effect).
@@ -14,6 +15,7 @@
 mod add;
 mod buffer;
 mod clock;
+mod events;
 mod job;
 mod listing;
 mod outcome;
@@ -21,21 +23,24 @@ mod pending;
 pub(crate) mod plan;
 mod queue;
 mod run;
+mod save_fact;
 mod scan;
+mod slot_set;
 mod step;
 mod task;
 mod writer;
 pub use buffer::FileBuffer;
-pub use clock::{is_busy, RETRY_MS};
+pub use clock::{is_busy, FIRST_RETRY_MS, RETRY_MS};
 pub use job::StoreJob;
 pub use outcome::Outcome;
 pub use pending::{HookRecord, Pending};
-pub use queue::{INDEX_RETRY_MS, REC_WAIT_MS};
+pub use queue::INDEX_RETRY_MS;
 pub use scan::ScanResult;
 pub use writer::{JobPoll, JobSpec, BUSY_RERUNS, IO_MORE};
 
 use clock::BusyClock;
 use queue::WorkQueue;
+use save_fact::SaveFact;
 use scan::SlotScan;
 use task::TaskRun;
 
@@ -51,6 +56,14 @@ enum Stage {
     Running,
 }
 
+/// A stock save that started and whose project's parts are not asked yet.
+#[repr(u8)] // an explicit tag, so that `None` is all zero
+#[derive(Clone, Copy)]
+enum Start {
+    None,
+    Seen(SaveFact),
+}
+
 /// The queue of work the hooks asked for, the listing and the plan of the piece being done, its tasks and the clock of a busy store. It drives them from the root's pass (UI task); the
 /// I/O task only runs the posted job's step. All zero is the initial state.
 pub struct ProjectWork {
@@ -59,6 +72,9 @@ pub struct ProjectWork {
     scan: SlotScan,
     run: TaskRun,
     clock: BusyClock,
+    start: Start,
+    /// The live stamp of the save the record part was last asked for: the save that writes must be that one.
+    asked_stamp: u32,
 }
 
 impl ProjectWork {
@@ -69,6 +85,8 @@ impl ProjectWork {
             scan: SlotScan::new(),
             run: TaskRun::new(),
             clock: BusyClock::new(),
+            start: Start::None,
+            asked_stamp: 0,
         }
     }
 

@@ -1,7 +1,7 @@
 //! `ProjectWork` while a listing runs: the scan, the plan of what it found, and a refused listing.
-use super::{ProjectWork, Stage};
+use super::{save_fact, ProjectWork, Stage};
 use crate::current_project::{Applied, CurrentProject};
-use crate::dkp::Ignore;
+use crate::dkp::{Ignore, Room, TOAST_SAVE_FAILED};
 use crate::env::Env;
 use crate::project_work::clock::{is_busy, BusyVerdict};
 use crate::project_work::job::StoreJob;
@@ -17,8 +17,9 @@ impl ProjectWork {
         env: &mut E,
         current: &mut CurrentProject,
         job: &StoreJob,
+        room: Room,
     ) -> Option<Outcome<'a>> {
-        let step = self.scan.step(env);
+        let step = self.scan.step(env, current.open());
         if step == ScanStep::Waiting {
             return None;
         }
@@ -49,10 +50,14 @@ impl ProjectWork {
         self.run.begin();
         let slot = result.slot();
         if result.scan_for() == ScanFor::Save && result.record().is_some() {
-            current.record_modules(env);
+            current.record_modules(env, room);
         }
         let plan = plan::plan(&result, &current.view(), &mut self.run);
         self.stage = Stage::Idle;
+        if result.scan_for() == ScanFor::Save && plan.is_none() {
+            // the hook could not read the live project: nothing is written, the file the slot has stays the one that matches
+            save_fact::refuse(env, slot, Ignore::SaveNoRecord, 0);
+        }
         let plan = plan?;
         if let Some(effect) = plan.effect {
             let applied = current.apply(env, job.lend(), effect);
@@ -67,8 +72,9 @@ impl ProjectWork {
                 });
             }
         }
+        // the plan is made: its first task is posted in this pass
         self.stage = Stage::Running;
-        None
+        self.advance_run(env, current, job)
     }
 
     /// The scan for a read of another project ended: no plan, no task; the result goes to the Project Manager.
@@ -117,7 +123,7 @@ impl ProjectWork {
         let repeat = load && current.failed_load() == Some(slot);
         if is_busy(status) {
             let BusyVerdict::GiveUp { waited, first } = self.clock.note_busy(env.now_ms()) else {
-                self.queue.requeue(&self.scan);
+                self.queue.requeue(&self.scan, env);
                 return None;
             };
             if first {
@@ -133,6 +139,10 @@ impl ProjectWork {
             );
         }
         self.clock.answered();
+        if self.scan.scan_for() == ScanFor::Save {
+            // the save is given up: the project stays unsaved, and a load after this may replace it
+            env.toast(TOAST_SAVE_FAILED);
+        }
         if load {
             let now = env.now_ms();
             current.fail_load(env, job.lend(), slot, now);

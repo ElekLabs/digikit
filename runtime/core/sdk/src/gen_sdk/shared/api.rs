@@ -41,7 +41,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 247] = [
+pub const IMPORT_NAMES: [&str; 251] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -288,6 +288,10 @@ pub const IMPORT_NAMES: [&str; 247] = [
     "dk_sample_slot_info_line",
     "dk_sample_file_info_count",
     "dk_sample_file_info_line",
+    "dk_project_part_register",
+    "dk_project_part_bytes",
+    "dk_project_part_splice",
+    "dk_project_part_reserve",
     "dk_focus_cells_pages",
 ];
 
@@ -443,7 +447,7 @@ pub const BUILTIN_NAMES: [&str; 147] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 52] = [
+pub const PROVIDED: [(&str, &str); 56] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -496,4 +500,8 @@ pub const PROVIDED: [(&str, &str); 52] = [
     ("sequencer", "dk_sequencer_freeze_rests"),
     ("machines", "dk_machine_param_set_bound"),
     ("machines", "dk_machine_page_set_turn_scale"),
+    ("project", "dk_project_part_register"),
+    ("project", "dk_project_part_bytes"),
+    ("project", "dk_project_part_splice"),
+    ("project", "dk_project_part_reserve"),
 ];

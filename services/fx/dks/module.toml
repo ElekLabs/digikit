@@ -9,7 +9,7 @@ callback_order = 300
 type = "raw"
 author = "digikit"
 status = "experimental"
-summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, exports the builder calls of the effects and takes the nine hooks of the effect pages"
+summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, exports the builder calls of the effects and takes the eight hooks of the effect pages"
 requires = ["core/rows", "core/dynfx"]
 conflicts = []
 
@@ -87,10 +87,6 @@ name = "cf.page.hook.fx_array.load"
 entry = "fxp_load"
 
 [[hook]]
-name = "cf.page.hook.fx_array.save"
-entry = "fxp_save"
-
-[[hook]]
 name = "cf.page.hook.fx_array.init_exit"
 entry = "fxp_init"
 
@@ -156,8 +152,10 @@ fx_x_label_tail = "hook.cf.page.hook.tab_label_test.exit.1"
 fx_x_graph = "hook.cf.page.hook.filter_graph_test.exit"
 fx_x_graph_skip = "hook.cf.page.hook.filter_graph_test.exit.1"
 fx_x_load = "hook.cf.page.hook.fx_array.load.exit"
-fx_x_save = "hook.cf.page.hook.fx_array.save.exit"
 fx_x_init = "hook.cf.page.hook.fx_array.init_exit.exit"
+project_kit_base = "cf.project.value.kit_base"
+project_kit_stride = "cf.project.value.kit_stride"
+project_project_ptr = "cf.project.value.project_ptr"
 fx_stock = "cf.page.data.fx_view_list"
 fx_stock_n = "cf.page.site.fx_view_list.count"
 fx_keystock = "cf.page.data.fx_key_list"

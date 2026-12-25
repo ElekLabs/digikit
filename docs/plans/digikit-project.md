@@ -303,7 +303,7 @@ Estimate: about 1.5 days of agent time.
    - One case in the shared contract suite: a project change drives the live load and unload through the same job.
    - Assembly: the service with the test port file, one fit and one refusal per seam.
    - Device, at most one per device, driving firmware paths: save, `projects/<number>-<name>.dkp` written, SAVED and LOADED events in the runtime log; a plain stock project with no `.dkp` loads with no popup and no change.
-8. [ ] Later: move FX send amounts and F4 effect values out of kit spare halfwords into the `.dkp` (per kit).
+8. [ ] Later: move FX send amounts into the `.dkp` (per kit). The effect knob values are there (design section 9, part 1).
 
 ## References
 
