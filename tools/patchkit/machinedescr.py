@@ -544,7 +544,7 @@ def main(argv=None):
         "--check-entry6",
         action="store_true",
         help="only run the entry-6 cross-check against "
-        "machinepatch.ENTRY6_FIELDS and exit",
+        "the entry-6 fields of the deleted machinepatch.py and exit",
     )
     args = ap.parse_args(argv)
 
@@ -631,7 +631,7 @@ def main(argv=None):
         for idx, e in enumerate(tdata["entries"]):
             print(format_entry(idx, e))
 
-    print("\n=== entry-6 cross-check (vs machinepatch.ENTRY6_FIELDS, 1.15C) ===")
+    print("\n=== entry-6 cross-check (vs the deleted machinepatch.py, 1.15C) ===")
     print("  expected: %s" % (ENTRY6_FIELDS_115C,))
     print("  got:      %s" % (entry6_got,))
     print("  %s" % ("MATCH" if entry6_ok else "MISMATCH"))

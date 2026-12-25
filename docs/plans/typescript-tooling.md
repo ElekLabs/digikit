@@ -44,7 +44,7 @@ tools import it. "Moves to" is the named owner. "Step" says when.
 
 | Tool (lines) | Callers | Moves to | Step |
 | --- | --- | --- | --- |
-| `device/dkupload` (1196), `dksettings` (190), `dktiming` (171), `modules_reply` (151), `dkmodule` (59), `winmidi` (283), `dkneeds` (179) | `dk:store` (mise-tasks.toml:649); `dkrun`, `dklog`, `dkprobe_run`, `devprobe`, `dkcardinfo`; `tests/digikit` | `wb store` over `packages/dk-session` and the Rust `dkupload` core (`dkupload-core.ts`); MIDI through `packages/dkmidi`; needs through Rust `dkheader` | 1a |
+| `device/dkupload` (1196), `dksettings` (190), `dktiming` (171), `modules_reply` (151), `winmidi` (283), `dkneeds` (179) | `dk:store` (mise-tasks.toml:649); `dkrun`, `dklog`, `dkprobe_run`, `devprobe`, `dkcardinfo`; `tests/digikit` | `wb store` over `packages/dk-session` and the Rust `dkupload` core (`dkupload-core.ts`); MIDI through `packages/dkmidi`; needs through Rust `dkheader` | 1a |
 | `device/dklog` (1076), `dklog_kinds` (102) | `dk:log` (:627); `dkrun`, `dkprobe_run` | `wb log follow/peek/crash/level/info` over `dk-session/src/runtime-log.ts` and `log-names.ts` | 1a |
 | `device/dkrun` (476) | `dk:run` (:619); `tests/digikit` | `wb run` (`tools/devtools/wb_run.mjs`); the library of the probes and checks stays | 1a |
 | `devtools/agent_guard` (294), `restrict_readonly_bash` (335) | `.claude/settings.json:9` (runs `.venv/bin/python`), reviewer agent | `tools/devtools/hooks/agent-guard.mjs`, `readonly-bash.mjs` | 1b |
