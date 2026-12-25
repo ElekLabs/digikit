@@ -7,6 +7,8 @@ passes (the coordinator, deliberately). Registered in .claude/settings.json. Std
 
 The hook reads one JSON object from stdin. Exit 2 with a reason on stderr blocks the command; exit 0 lets it
 run. Malformed input never blocks (a hook bug must not stop work).
+A device run past the fan-out limit (`--wide`, or that many device targets by name) is not blocked but asks Em, in every permission mode, and `DIGI_GUARD=off` does not
+lift it: the answer is the "ask" decision on stdout.
 Text inside quotes (commit messages, echo) is not checked; `bash -c '...'` is therefore not checked either.
 """
 
@@ -45,6 +47,12 @@ MERGE_GATE_RE = re.compile(r"\btest:all\b|\bgate\.mjs\b[^|;&\n]*--level[ =]all\b
 # A marker file: while it exists a device run or audit has the machine (docs/TESTING.md "Device window").
 DEVICE_WINDOW = Path("out/device-window")
 GUARD_OFF_RE = re.compile(r"^\s*DIGI_GUARD=off\s")
+# The gate refuses a run of more device test files than `fanOutLimit` (config/gate.json) unless it gets `--wide`.
+WIDE_RE = re.compile(
+    r"(?:\bgate\.mjs\b|\btest-subset\.mjs\b|\btest:[\w:-]+)[^|;&\n]*\s--wide(?=\s|$)"
+)
+EXPLAIN_RE = re.compile(r"--explain\b|--why\b")
+DEVICE_TARGETS_RE = re.compile(r"(?:-t|--targets?)[ =](\S*test-device\S*)")
 
 # Options of pytest and of the test runners that take a separate value; the value is not a test path.
 VALUE_OPTS = {
@@ -180,6 +188,43 @@ def device_window(cwd: Path) -> Path | None:
     )
 
 
+def fan_out_limit(cwd: Path) -> int:
+    """`fanOutLimit` of the checkout of `cwd`, the one number that the gate uses too; 25 when it cannot be read."""
+    for root in [cwd, *cwd.parents]:
+        try:
+            return int(
+                json.loads((root / "config/gate.json").read_text())["fanOutLimit"]
+            )
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return 25
+
+
+def named_device_targets(segment: str) -> int:
+    """How many device test targets one command names with `-t` or `--targets`. The gate picks its own; its limit is `--wide`."""
+    named = DEVICE_TARGETS_RE.search(segment)
+    if not named:
+        return 0
+    return sum("test-device" in target for target in named.group(1).split(","))
+
+
+def needs_em(command: str, cwd: Path) -> str | None:
+    """Why only Em may start `command`: a device run past the fan-out limit. None when it is not one."""
+    bare = unquoted(command)
+    for segment in SEGMENT_SPLIT_RE.split(bare):
+        if WIDE_RE.search(segment) and not EXPLAIN_RE.search(segment):
+            return (
+                "a device run past the fan-out limit (--wide). Without --wide the gate names the shared files that "
+                "select so many tests: narrow those first (docs/TESTING.md)"
+            )
+        count = named_device_targets(segment)
+        if count > fan_out_limit(cwd):
+            return (
+                f"a run of {count} device test targets by name, past the fan-out limit"
+            )
+    return None
+
+
 def check(command: str, cwd: Path) -> str | None:
     """The reason to block `command`, or None. The first match wins."""
     bare = unquoted(command)
@@ -277,6 +322,21 @@ def main() -> int:
             return 0
         cwd = Path(event.get("cwd") or Path.cwd())
     except (ValueError, AttributeError):
+        return 0
+    # before DIGI_GUARD=off: no session lifts this one for itself
+    wide = needs_em(command, cwd)
+    if wide:
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "permissionDecision": "ask",
+                        "permissionDecisionReason": f"agent_guard: only Em starts {wide}",
+                    }
+                }
+            )
+        )
         return 0
     if GUARD_OFF_RE.match(command):
         return 0
