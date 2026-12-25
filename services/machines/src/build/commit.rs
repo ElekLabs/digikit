@@ -1,6 +1,7 @@
 //! The commit (`Records::commit`) of the collection.
 use super::*;
-use crate::{assign, dsp};
+use crate::type_numbers;
+use crate::voices::dsp;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
@@ -15,7 +16,7 @@ impl Builder {
         reg: &dkrt_svc_rows::rows_info::RegState,
         rec: usize,
         c: &ModuleCommitCtx,
-        declared: &mut crate::declared::Declared,
+        declared: &mut crate::voices::voice_ranges::VoiceRanges,
     ) -> i32 {
         let b = &self.build;
         if !b.gate.is_open_for(rec) {
@@ -79,7 +80,7 @@ impl Builder {
             let key = machine_key(keys_of(c), &b.machines[m]);
             // the peer-CPU voice host clamps by word with these when its voice is installed
             declared.set(key, voice_word_ranges(b, &p, &plan, m));
-            let t = assign::resolve(core, key);
+            let t = type_numbers::resolve(core, key);
             if let Some(row) = dsp::voice_row(core, rec, t) {
                 let (rng, latched) = voice_declared(b, &p, &plan, m);
                 if latched != 0 {

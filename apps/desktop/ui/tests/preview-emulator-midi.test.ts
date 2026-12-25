@@ -1,7 +1,7 @@
 // The preview's Emulator target answers SysEx through `midi.usb.in` / `midi.usb.out` with the responder of the MIDI targets.
 import { expect, it, vi } from 'vitest';
 import { decode8in7, encode8in7 } from '@digi/dk-session';
-import { CAP, CMD, SERVICE_CMD } from '@digi/dk-session/gen_proto';
+import { CAP, CMD, SERVICE_CMD, STATUS } from '@digi/dk-session/gen_proto';
 import { latestFirmware, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 
 const dev = runtimeDeviceIds[0]!;
@@ -48,9 +48,12 @@ it('with digikit/debug on the card INFO advertises LOG, PEEK and LOGCFG and LOGC
   expect(Array.from(bodyOf(reply))).toEqual([0, 2, ...Array(8).fill(0xff), 1]); // status, default level, 8 module levels, debug_on
 });
 
-it('without digikit/debug on the card INFO has no debug capability and the commands are not answered', async () => {
+it('without digikit/debug on the card INFO has no debug capability and the commands answer E_PROTO', async () => {
   const { ask } = await emulator(['test/settings-a']);
   const info = bodyOf(await ask(CMD.INFO, 5));
   expect(new DataView(info.buffer, info.byteOffset).getUint32(info.length - 8 - 4, false) & DEBUG_CAPS).toBe(0);
-  for (const cmd of [SERVICE_CMD.LOG, SERVICE_CMD.PEEK, SERVICE_CMD.LOGCFG]) expect(await ask(cmd, 6, [0])).toBe('');
+  // a command no module registered is answered E_PROTO (runtime/core/src/rs/src/package/hooks.rs:186)
+  const eProto = STATUS.find(([, n]) => n === 'E_PROTO')![0] & 0xff;
+  for (const cmd of [SERVICE_CMD.LOG, SERVICE_CMD.PEEK, SERVICE_CMD.LOGCFG])
+    expect(Array.from(bodyOf(await ask(cmd, 6, [0])))).toEqual([eProto]);
 });

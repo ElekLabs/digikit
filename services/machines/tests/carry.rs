@@ -4,9 +4,9 @@ use dkrt_abi::provider::State;
 use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
-use dkrt_svc_machines::assign::{map_used, resolve, SETTING};
-use dkrt_svc_machines::carry::BYTES;
 use dkrt_svc_machines::machines::Machines;
+use dkrt_svc_machines::type_numbers::carry::BYTES;
+use dkrt_svc_machines::type_numbers::{map_used, resolve, SETTING};
 use dkrt_svc_rows::rows_info::w as r;
 use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, SettleBacking};
 
@@ -129,9 +129,11 @@ fn a_reload_keeps_every_number_even_when_the_settings_key_is_gone() {
 fn a_number_that_reads_missing_stays_reserved_and_is_held_again_at_the_start() {
     let _t = dkrt_test_support::contract::locked();
     let (mut old, old_core) = old_copy();
-    // A's module is down for the reload: its number reads MISSING
-    // SAFETY: the image has the registry
-    unsafe { old.hold_missing_for_test(&old_core, 0) };
+    // A's module is down for the reload: its number reads MISSING. The carry that names row 0 (the last word, one bit for each row) holds the row, as the start of a copy does
+    let mut held = export(&mut old, &old_core);
+    *held.last_mut().expect("the carry has bytes") |= 1;
+    State::<FakeCore>::import(&mut *old, &old_core, Some(&held)).expect("takes the carry");
+    assert!(reads_missing(&old_core, 0));
     let bytes = export(&mut old, &old_core);
     let core = core();
     let mut owner = started(&core);
