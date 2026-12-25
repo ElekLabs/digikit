@@ -2910,8 +2910,11 @@ fn rust_stock_combos(module: &str, facts: &Facts) -> Result<String> {
     let mut ids = vec![];
     for (dev, e) in &facts.docs {
         let chords = stock.global_chords(dev)?;
+        // a device with no table would have every key free on the SHORTCUTS page
         if chords.is_empty() {
-            continue;
+            return Err(err!(
+                "{module}: devices/{dev}: no global stock combination in its keys file"
+            ));
         }
         let up = dev.to_uppercase();
         let _ = writeln!(s, "\nconst {up}: [StockCombo; {}] = [", chords.len());
@@ -2945,12 +2948,12 @@ fn rust_stock_combos(module: &str, facts: &Facts) -> Result<String> {
     // compares, not a `match`: a match may compile to a jump table in the code section, which the ColdFire image check refuses
     let _ = writeln!(
         s,
-        "\n/// The table of the device with runtime id `id`; empty for a device the files do not list.\npub(crate) fn stock_combos(id: u32) -> &'static [StockCombo] {{"
+        "\n/// The table of the device with runtime id `id`; `None` for a device the files do not list.\npub(crate) fn stock_combos(id: u32) -> Option<&'static [StockCombo]> {{"
     );
     for (id, up) in &ids {
-        let _ = writeln!(s, "    if id == {id} {{\n        return &{up};\n    }}");
+        let _ = writeln!(s, "    if id == {id} {{\n        return Some(&{up});\n    }}");
     }
-    let _ = writeln!(s, "    &[]\n}}");
+    let _ = writeln!(s, "    None\n}}");
     Ok(s)
 }
 

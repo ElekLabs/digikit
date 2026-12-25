@@ -23,12 +23,19 @@ impl StockCombo {
     }
 }
 
-/// The name of what the device with runtime id `device` does on `keys` (the first combination of its keys file that they take); `None` when they are free, or for a device with no table.
+/// What a binding is said to take on a device the tables do not know: its keys are not known to be free.
+const UNKNOWN: &str = "UNKNOWN KEYS";
+
+/// The name of what the device with runtime id `device` does on `keys` (the combination of its keys file that they take); `None` when they are free. For a device with no table
+/// every binding takes [`UNKNOWN`]: the page asks, and never takes a key for free unasked.
 pub fn stock_action(device: u32, keys: &KeyPair) -> Option<&'static str> {
-    crate::stock_tables::stock_combos(device)
-        .iter()
-        .find(|combo| combo.taken_by(keys))
-        .map(|combo| combo.name)
+    match crate::stock_tables::stock_combos(device) {
+        Some(table) => table
+            .iter()
+            .find(|combo| combo.taken_by(keys))
+            .map(|combo| combo.name),
+        None => Some(UNKNOWN),
+    }
 }
 
 #[cfg(test)]

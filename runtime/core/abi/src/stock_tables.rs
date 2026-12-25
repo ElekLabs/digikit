@@ -4,7 +4,7 @@
 use crate::stock_combo::StockCombo;
 use dkrt_sdk::key_range::KeyRange;
 
-const DN2: [StockCombo; 38] = [
+const DN2: [StockCombo; 36] = [
     StockCombo::new(KeyRange::new(17, 1), KeyRange::new(4, 1), "SEQUENCER"),
     StockCombo::new(KeyRange::new(17, 1), KeyRange::new(3, 1), "SETUP MENU"),
     StockCombo::new(KeyRange::new(17, 1), KeyRange::new(5, 1), "SEND FX"),
@@ -23,8 +23,6 @@ const DN2: [StockCombo; 38] = [
     StockCombo::new(KeyRange::new(17, 1), KeyRange::new(16, 1), "MUTE MODE"),
     StockCombo::new(KeyRange::new(17, 1), KeyRange::new(10, 1), "SAVE PATTERN"),
     StockCombo::new(KeyRange::new(17, 1), KeyRange::new(25, 16), "MUTE TRACKS"),
-    StockCombo::new(KeyRange::new(17, 1), KeyRange::new(25, 16), "CHOOSE BANK"),
-    StockCombo::new(KeyRange::new(23, 1), KeyRange::new(25, 16), "CHOOSE BANK"),
     StockCombo::new(KeyRange::new(22, 1), KeyRange::new(10, 1), "FILL MODE"),
     StockCombo::new(KeyRange::new(23, 1), KeyRange::new(13, 1), "PREVIOUS BANK"),
     StockCombo::new(KeyRange::new(23, 1), KeyRange::new(15, 1), "NEXT BANK"),
@@ -37,12 +35,12 @@ const DN2: [StockCombo; 38] = [
     StockCombo::new(KeyRange::new(16, 1), KeyRange::new(19, 1), "COPY PRESET"),
     StockCombo::new(KeyRange::new(16, 1), KeyRange::new(21, 1), "PASTE PRESET"),
     StockCombo::new(KeyRange::new(16, 1), KeyRange::new(25, 16), "SELECT TRACK"),
-    StockCombo::new(KeyRange::new(16, 1), KeyRange::new(12, 1), "RELOAD PRESET"),
-    StockCombo::new(KeyRange::new(25, 16), KeyRange::new(12, 1), "RELOAD PRESET"),
     StockCombo::new(KeyRange::new(10, 1), KeyRange::new(22, 1), "FILL MODE"),
     StockCombo::new(KeyRange::new(1, 6), KeyRange::new(12, 1), "RELOAD PAGE"),
     StockCombo::new(KeyRange::new(1, 6), KeyRange::new(20, 1), "RESET PAGE"),
     StockCombo::new(KeyRange::new(1, 6), KeyRange::new(10, 1), "RANDOM PAGE"),
+    StockCombo::new(KeyRange::new(16, 1), KeyRange::new(12, 1), "RELOAD PRESET"),
+    StockCombo::new(KeyRange::new(25, 16), KeyRange::new(12, 1), "RELOAD PRESET"),
 ];
 
 const DT2: [StockCombo; 36] = [
@@ -76,12 +74,12 @@ const DT2: [StockCombo; 36] = [
     StockCombo::new(KeyRange::new(16, 1), KeyRange::new(19, 1), "COPY PRESET"),
     StockCombo::new(KeyRange::new(16, 1), KeyRange::new(21, 1), "PASTE PRESET"),
     StockCombo::new(KeyRange::new(16, 1), KeyRange::new(25, 16), "SELECT TRACK"),
-    StockCombo::new(KeyRange::new(16, 1), KeyRange::new(12, 1), "RELOAD PRESET"),
-    StockCombo::new(KeyRange::new(25, 16), KeyRange::new(12, 1), "RELOAD PRESET"),
     StockCombo::new(KeyRange::new(10, 1), KeyRange::new(22, 1), "FILL MODE"),
     StockCombo::new(KeyRange::new(1, 6), KeyRange::new(12, 1), "RELOAD PAGE"),
     StockCombo::new(KeyRange::new(1, 6), KeyRange::new(20, 1), "RESET PAGE"),
     StockCombo::new(KeyRange::new(1, 6), KeyRange::new(10, 1), "RANDOM PAGE"),
+    StockCombo::new(KeyRange::new(16, 1), KeyRange::new(12, 1), "RELOAD PRESET"),
+    StockCombo::new(KeyRange::new(25, 16), KeyRange::new(12, 1), "RELOAD PRESET"),
 ];
 
 const ST: [StockCombo; 31] = [
@@ -107,8 +105,6 @@ const ST: [StockCombo; 31] = [
     StockCombo::new(KeyRange::new(19, 1), KeyRange::new(20, 1), "LIVE RECORD"),
     StockCombo::new(KeyRange::new(19, 1), KeyRange::new(21, 1), "STEP RECORD"),
     StockCombo::new(KeyRange::new(16, 1), KeyRange::new(25, 12), "SELECT TRACK"),
-    StockCombo::new(KeyRange::new(16, 1), KeyRange::new(12, 1), "RELOAD SOUND"),
-    StockCombo::new(KeyRange::new(25, 12), KeyRange::new(12, 1), "RELOAD SOUND"),
     StockCombo::new(KeyRange::new(10, 1), KeyRange::new(22, 1), "FILL MODE"),
     StockCombo::new(KeyRange::new(1, 1), KeyRange::new(12, 1), "RELOAD PAGE"),
     StockCombo::new(KeyRange::new(3, 2), KeyRange::new(12, 1), "RELOAD PAGE"),
@@ -116,18 +112,20 @@ const ST: [StockCombo; 31] = [
     StockCombo::new(KeyRange::new(3, 2), KeyRange::new(20, 1), "RESET PAGE"),
     StockCombo::new(KeyRange::new(1, 1), KeyRange::new(10, 1), "RANDOM PAGE"),
     StockCombo::new(KeyRange::new(3, 2), KeyRange::new(10, 1), "RANDOM PAGE"),
+    StockCombo::new(KeyRange::new(16, 1), KeyRange::new(12, 1), "RELOAD SOUND"),
+    StockCombo::new(KeyRange::new(25, 12), KeyRange::new(12, 1), "RELOAD SOUND"),
 ];
 
-/// The table of the device with runtime id `id`; empty for a device the files do not list.
-pub(crate) fn stock_combos(id: u32) -> &'static [StockCombo] {
+/// The table of the device with runtime id `id`; `None` for a device the files do not list.
+pub(crate) fn stock_combos(id: u32) -> Option<&'static [StockCombo]> {
     if id == 2 {
-        return &DN2;
+        return Some(&DN2);
     }
     if id == 1 {
-        return &DT2;
+        return Some(&DT2);
     }
     if id == 3 {
-        return &ST;
+        return Some(&ST);
     }
-    &[]
+    None
 }
