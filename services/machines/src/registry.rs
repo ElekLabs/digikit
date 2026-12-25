@@ -32,6 +32,9 @@ pub fn param_first<C: CoreApi>(core: &C) -> u32 {
     }
 }
 
+/// The glyph table of the machine parameters: a row of each (the codes are the rows').
+pub type Glyphs = dkrt_svc_bitmap::glyph::GlyphTable<{ limits::PARAM_ROWS }>;
+
 pub(crate) const KNOB_PARAM: u32 = 0x8000_0000;
 pub(crate) const MAX_MACH: usize = limits::MACHINE_ROWS;
 pub(crate) const MAX_PARAM: usize = limits::PARAM_ROWS;
