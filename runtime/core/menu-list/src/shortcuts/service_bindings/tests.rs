@@ -47,6 +47,9 @@ impl Listed {
     }
 }
 
+/// One change asked of the user's bindings: the scope and source, or `None` for a reset.
+type Saved = Option<(Scope, [u8; 4])>;
+
 /// The service and the package's tables, played as a link.
 struct FakeLink {
     actions: Vec<Listed>,
@@ -62,8 +65,8 @@ struct FakeLink {
     /// The questions asked, and whether the confirm can open.
     asked: Vec<(std::string::String, std::string::String)>,
     refuse_confirm: bool,
-    /// The changes asked of the user's bindings (`None` for a reset).
-    saved: Vec<(TargetId, Option<(Scope, [u8; 4])>)>,
+    /// The changes asked of the user's bindings.
+    saved: Vec<(TargetId, Saved)>,
     refuse_save: Option<SaveRefusal>,
     record_off: bool,
 }
