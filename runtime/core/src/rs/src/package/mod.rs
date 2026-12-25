@@ -60,6 +60,8 @@ pub(crate) mod settings;
 mod settings_callers_tests;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
+#[cfg(feature = "package-image")]
+mod shortcuts_link;
 pub(crate) mod svc_imports;
 pub(crate) mod tables;
 pub(crate) mod ui_components;

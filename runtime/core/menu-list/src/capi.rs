@@ -121,6 +121,13 @@ pub struct ViewChords {
     push: SetChords,
 }
 
+impl ViewChords {
+    /// The sink of the chords of `view` through `push`, for a model that does not keep its view (the SHORTCUTS page).
+    pub fn new(view: *mut u8, push: SetChords) -> ViewChords {
+        ViewChords { view, push }
+    }
+}
+
 /// The sink of `b`'s chords through `push`.
 ///
 /// # Safety

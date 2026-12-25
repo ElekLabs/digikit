@@ -55,12 +55,15 @@ fn main() {
     for s in &sources {
         println!("cargo:rerun-if-changed={}", s.display());
     }
-    // sources outside sdk/stories that the stories include (the MODULES browser's screen, drawn by the view and by the menu stories)
+    // sources outside sdk/stories that the stories include (the screens of the DIGIKIT menu, drawn by the view and by the stories)
     for f in [
         "browser_screen.c",
         "browser_screen.h",
         "info_screen.c",
         "info_screen.h",
+        "shortcuts_draw.c",
+        "shortcuts_draw.h",
+        "dksp_page.h",
     ] {
         println!(
             "cargo:rerun-if-changed={}",

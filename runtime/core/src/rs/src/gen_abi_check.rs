@@ -10,6 +10,7 @@ const _: sig::dkrt_live_state = crate::menu_exports::dkrt_live_state;
 const _: sig::dkrt_module = crate::api::dkrt_module;
 const _: sig::dkrt_fx = crate::api::dkrt_fx;
 const _: sig::dkrt_service_query = crate::dkrt_service_query;
+const _: sig::dkrt_service_command = crate::dkrt_service_command;
 const _: sig::dkrt_health = crate::health::dkrt_health;
 const _: sig::dkrt_heap_refresh = crate::health::dkrt_heap_refresh;
 const _: sig::dkrt_capacity = crate::menu_exports::dkrt_capacity;

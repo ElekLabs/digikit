@@ -6,7 +6,7 @@ import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { readChoiceWindow } from '@digi/regression/runtime/choice-window.ts';
 import { cardStore } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
+import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
@@ -54,8 +54,7 @@ for (const device of DEVICES) {
 
     /** DIGIKIT > MODULES > the module's side panel > SETTINGS... (the module is the only row; the panel is UNLOAD, SETTINGS..., INFO). */
     async function openPage(rt: TestRuntime): Promise<void> {
-      await openDigikitMenu(rt);
-      for (let i = 0; i < 3; i++) await press(rt, 'DOWN');
+      await openDigikitRow(rt, 'MODULES');
       await press(rt, 'YES', 800);
       await press(rt, 'RIGHT');
       await press(rt, 'DOWN');
