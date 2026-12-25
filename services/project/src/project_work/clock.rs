@@ -2,8 +2,10 @@
 use dkrt_sdk::proto::E_FILE_IN_USE;
 use dkrt_sdk::E_BUSY;
 
-/// The tick tries a busy store again after this long.
+/// The tick tries a busy store again after this long, when the store has been busy for longer than the first try.
 pub const RETRY_MS: u32 = 1000;
+/// The first try after the store was found busy comes after this long: a store that is busy only for a moment delays a save by this, not by `RETRY_MS`.
+pub const FIRST_RETRY_MS: u32 = 100;
 /// After this long of a busy store the work gives up for now: one `PROJECT_DEFERRED`; the image stays dirty and the next save writes.
 pub const DEFER_MS: u32 = 30_000;
 
@@ -15,7 +17,7 @@ pub fn is_busy(status: i32) -> bool {
 /// What a busy store makes the tick do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BusyVerdict {
-    /// Try the same thing again after `RETRY_MS`.
+    /// Try the same thing again: after `FIRST_RETRY_MS` the first time, then after `RETRY_MS`.
     Retry,
     /// The store was busy for `waited` ms: give up for now. `first` is true only the first time since a write succeeded.
     GiveUp { waited: u32, first: bool },
@@ -68,8 +70,9 @@ impl BusyClock {
         self.since = None;
     }
 
-    /// The store was busy: retry after `RETRY_MS`, or give up after `DEFER_MS` of busy answers in a row.
+    /// The store was busy: retry after `FIRST_RETRY_MS` (the first answer) or `RETRY_MS`, or give up after `DEFER_MS` of busy answers in a row.
     pub fn note_busy(&mut self, now: u32) -> BusyVerdict {
+        let first = self.since.is_none();
         let since = *self.since.get_or_insert(now);
         let waited = now.wrapping_sub(since);
         if waited >= DEFER_MS {
@@ -77,7 +80,7 @@ impl BusyClock {
             self.deferred = true;
             return BusyVerdict::GiveUp { waited, first };
         }
-        self.hold_for(now, RETRY_MS);
+        self.hold_for(now, if first { FIRST_RETRY_MS } else { RETRY_MS });
         BusyVerdict::Retry
     }
 

@@ -16,7 +16,7 @@ pub(crate) fn file_with_modules(
 ) -> Vec<u8> {
     let mut i = Box::new(Image::new());
     dkp::reset(&mut i.0, DEV, slot, &n16(name), stamp);
-    dkp::set_modules(&mut i.0, modules).unwrap();
+    dkp::set_modules(&mut i.0, dkp::Room::whole(), modules).unwrap();
     dkp::seal(&mut i.0, counter);
     let used = dkp::head_of(&i.0).used as usize;
     i.0[..used].to_vec()

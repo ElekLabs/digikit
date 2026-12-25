@@ -20,6 +20,7 @@ pub use source_file::*;
 pub use write_live::*;
 
 use crate::dkp::{self, Image};
+use crate::open_project::OpenProject;
 use dkrt_sdk::E_NOT_FOUND;
 
 mod bind;
@@ -31,15 +32,15 @@ mod scope;
 /// How long a failed load waits before the service tries it again, quietly.
 pub const LOAD_RETRY_MS: u32 = 30_000;
 
-/// What the service holds of the current project. Owns the live image (the file's own bytes, the data the project scope reads and writes), the slot, the live mirror's stamp
-/// at the bind, the file the image belongs to, the change counter and the dirty and ignored flags. The tick binds and unbinds it (UI task); the project scope changes the image
+/// What the service holds of the current project. Owns the live image (the file's own bytes, the data the project scope reads and writes), the slot, the pair of slot and live stamp
+/// the image belongs to (`OpenProject`), the file the image belongs to, the change counter and the dirty and ignored flags. The tick binds and unbinds it (UI task); the project scope changes the image
 /// (UI task too).
 pub struct CurrentProject {
     /// The live image: the file's own bytes, the current project's data.
     live: Image,
     binding: Binding,
-    /// The live mirror's stamp when the image was bound: whether the live project is still the one the image belongs to.
-    live_stamp: Option<u32>,
+    /// The pair (slot and live stamp) the image belongs to, and whether the start still waits for the firmware's pair.
+    open: OpenProject,
     /// The file the image came from or was last written to.
     file: Option<SourceFile>,
     dirty: bool,
@@ -49,7 +50,6 @@ pub struct CurrentProject {
     ignored: bool,
     /// The generation of the image that `freeze_into` froze last.
     frozen_generation: u32,
-    start: StartBind,
     /// Counts the installs of an image (a project became current, or none): the restore of the module list takes the new list when it sees another count.
     epoch: u32,
     /// The scratch of a value comparison in `install` (a value is at most 1024 bytes).
@@ -61,13 +61,12 @@ impl CurrentProject {
         CurrentProject {
             live: Image::new(),
             binding: Binding::None,
-            live_stamp: None,
+            open: OpenProject::new(),
             file: None,
             dirty: false,
             generation: 0,
             ignored: false,
             frozen_generation: 0,
-            start: StartBind::Unnamed,
             epoch: 0,
             scratch: [0; 1024],
         }
@@ -96,6 +95,10 @@ impl CurrentProject {
             }
         }
         None
+    }
+    /// The owner of the pair the image belongs to.
+    pub fn open(&mut self) -> &mut OpenProject {
+        &mut self.open
     }
     pub fn live_image(&self) -> &Image {
         &self.live

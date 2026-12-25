@@ -11,8 +11,10 @@
     "dkheader",
     "core/services/machines",
     "core/services/fx",
+    "core/services/project",
     "dkrt-svc-machines",
-    "dkrt-svc-fx"
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
   ],
   "metadata": {
     "runtimeAcceptance": [
@@ -30,6 +32,7 @@
           "test/dyn-dn2",
           "test/sine",
           "core/services/fx",
+          "core/services/project",
           "core/services/machines"
         ],
         "incidental": [

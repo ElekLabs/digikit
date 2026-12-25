@@ -37,15 +37,10 @@ pub static mut DKRT_FXP_LAST_LOAD: u32 = 0;
 #[no_mangle]
 pub static mut DKRT_FXP_NLOAD: u32 = 0;
 #[no_mangle]
-pub static mut DKRT_FXP_NSAVE: u32 = 0;
-#[no_mangle]
-pub static mut DKRT_FXP_LAST_SAVE: u32 = 0;
-#[no_mangle]
-pub static mut DKRT_FXP_LOAD_SRC: u32 = 0;
-#[no_mangle]
-pub static mut DKRT_FXP_SAVE_DST: u32 = 0;
-#[no_mangle]
 pub static mut DKRT_FXP_NINIT: u32 = 0;
+/// The kits the stock loader ran on since the fx pass last looked: bit `k` of the 17 bytes is kit `k` (0 to 128). The loader hook sets a bit, `Knobs` takes the set (`knobs/kits_loaded.rs`).
+#[no_mangle]
+pub static mut DKRT_FXP_KITS: [u8; 17] = [0; 17];
 
 /// Four-byte alignment for a buffer that `make_rep` writes in words.
 #[repr(C, align(4))]

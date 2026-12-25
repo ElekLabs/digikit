@@ -2,7 +2,7 @@
 //!
 //! A load takes in order: the knob rows (`Knobs::lease`), then the send cell (`Sends::lease`); a refusal of the send cell gives the knob rows back (`Knobs::give_back`) and nothing else,
 //! since nothing of the effect was published and the cell leaves its own state as it was. Past the last refusal it publishes: the DSP row, the effect's row, the kit hooks' values, the page and list, the route view, the glyphs.
-//! An unload (also of a module whose effect is refused, or that is replaced: `detach`) parks the user's values, takes the effects out of the rows and the list, and runs `forget_row` for
+//! An unload (also of a module whose effect is refused, or that is replaced: `detach`) takes the effects out of the rows and the list, and runs `forget_row` for
 //! each row. Each verb is safe to repeat, so doing either twice changes nothing.
 //!
 //! The order of `forget_row` is the one of the code before the parts were split: the page row, the glyphs and the kit hooks' defaults, the knob state, the link's live values of the
@@ -64,7 +64,8 @@ impl Fx {
             .set_route(k, effect.route().wire().into(), self.sends.amounts(k));
         let placed = self.effects.place(k, effect);
         debug_assert!(placed, "the row is claimed by the module and not loaded");
-        self.knobs.seed(core, owner, k, b);
+        let notices = self.knobs.seed(core, self.project, owner, k, b);
+        self.show(notices);
         self.dsp.set_mix(k, self.knobs.mix_word(k));
         self.pages.publish(core, &self.effects, k, b, codes);
         self.route_view.publish(core, &self.effects);
@@ -73,7 +74,7 @@ impl Fx {
         OK
     }
 
-    /// The effects of module `module` leave their rows (which it still holds): what a load of the same effect needs to find the user's values is parked, the effects go out of their rows
+    /// The effects of module `module` leave their rows (which it still holds): the effects go out of their rows
     /// and the list, then `forget_row` gives back each row. Safe to repeat.
     ///
     /// # Safety
@@ -84,9 +85,7 @@ impl Fx {
         }
         let mut gone = RowSet::default();
         for k in self.effects.of_module(module).iter() {
-            if let Some(effect) = self.effects.effect(k) {
-                let hash = effect.id().hash();
-                self.knobs.park(core, k, hash);
+            if self.effects.effect(k).is_some() {
                 self.effects.unload(k);
                 gone.insert(k);
             }

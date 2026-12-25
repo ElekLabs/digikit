@@ -110,6 +110,24 @@ pub(crate) fn toast_start(id: &[u8]) -> Line {
     line
 }
 
+/// The toast when the values of an effect could not be kept in the project: `FX DATA NOT KEPT: NAME`.
+pub(crate) fn not_kept_line(name: &[u8]) -> Line {
+    let mut line = Line::new();
+    let end = name.iter().position(|c| *c == 0).unwrap_or(name.len());
+    line.put(b"FX DATA NOT KEPT: ").put(&name[..end]);
+    line
+}
+
+/// The toast when the part of the project that holds the module values cannot be read.
+pub(crate) fn part_ignored_line() -> Line {
+    Line::of("PROJECT DATA IGNORED")
+}
+
+/// The toast when a save could not take the values: stock had loaded another project's kits already.
+pub(crate) fn not_saved_line() -> Line {
+    Line::of("FX DATA NOT SAVED")
+}
+
 pub(crate) fn route_text(route: Route) -> &'static [u8] {
     ROUTE_TEXT[route.wire() as usize]
 }

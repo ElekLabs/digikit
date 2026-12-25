@@ -20,8 +20,8 @@ pub struct DeviceFacts {
     pub template_mix: u32,
     /// The address of the firmware's pointer to the live kit object.
     pub kit_ptr: u32,
-    /// The array index of the mark.
-    pub mark_index: u32,
+    /// Bytes from the start of the kit object to the number the port anchor `kit_base` gives.
+    pub kit_skew: u32,
     /// Send cells (`[limits] send_slots`, 0 on a device without a send page).
     pub send_cells: u32,
     /// The Sound array index of send cell 0 and 1.
@@ -33,10 +33,8 @@ pub struct DeviceFacts {
     pub sound_stride: u32,
     /// The track FX page number (0: no send page).
     pub track_page: u32,
-    /// Byte offset of the last word of the array that stock moves with the storage record.
+    /// Byte offset of the last word of the array that the stock loader copies from the storage record.
     pub tail_off: u32,
-    /// Byte offset of the spare halfwords in the storage record.
-    pub store_off: u32,
     /// The owner numbers of the blocks of `rows_info` that hold the effect knobs and the send knobs (the second and third `[[rows.block]]` of the device file).
     pub knob_block: u32,
     pub send_block: u32,

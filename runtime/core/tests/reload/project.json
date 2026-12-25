@@ -94,7 +94,8 @@
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-send",
           "core/services/machines",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "incidental": [
           {
