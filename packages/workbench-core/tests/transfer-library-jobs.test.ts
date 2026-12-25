@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
-import { readLibrary } from '../src/transfer/read-library.ts';
 import { runLibrary } from '../src/transfer/run-library.ts';
 import { runTransfer } from '../src/transfer/run-transfer.ts';
 import type { TransferEnv } from '../src/transfer/env.ts';
@@ -42,7 +41,7 @@ test('Import runs while a device read is in progress, shows its result and reads
 test('with no device (the target gone), the library lists, imports and fails readably', async () => {
   const app = offline();
   app.state.setBrowseDevice(device);
-  await readLibrary(app);
+  await app.libraryReader.read(device);
   assert.deepEqual(
     app.state.lastView()?.modules.map((r) => r.id),
     ['a/x'],
@@ -56,12 +55,23 @@ test('with no device (the target gone), the library lists, imports and fails rea
   assert.equal(app.state.libraryError(), undefined);
 });
 
+test('a job while browsing reads the wanted device again, not the connected one', async () => {
+  const scanned: string[] = [];
+  const app = createFakeTransferApp({
+    env: { library: { ...library(), scan: async (d) => (scanned.push(d), library().scan(d)) } },
+  });
+  app.connection.noteConnection({ type: 'answered', device: { id: 'dn2', name: 'dn2' } });
+  await app.libraryReader.read(device);
+  await runLibrary(app, 'Adding', async () => ['ok']);
+  assert.deepEqual(scanned, [device, device]);
+});
+
 test('a device read that never settles does not hold the library list', async () => {
   const app = offline();
   app.state.setBrowseDevice(device);
   void runTransfer(app, 'Reading', () => new Promise<void>(() => {}));
   await settle();
-  await readLibrary(app);
+  await app.libraryReader.read(device);
   assert.equal(app.state.lastView()?.modules.length, 1);
   assert.equal(app.state.busy(), 'Reading', 'still waiting for the device');
 });

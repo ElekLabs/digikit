@@ -7,7 +7,7 @@
 import type { BulkSession } from './bulk.ts';
 import { BulkDeviceError } from './bulk.ts';
 import { concat } from './bytes.ts';
-import { fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { fileHash, fileHashHex, hasCap, isFolderEntry, storeSpace } from './dkupload-core.ts';
 import { DkError } from './dk-error.ts';
 import type { DkEntry, DkInfoFull, DkSession } from './dkupload-core.ts';
 import type { Prepared, SampleConverter, SlotFormat } from './dksample.ts';
@@ -353,8 +353,6 @@ class RpcSamples implements SamplesBackend {
 export const STORE_FOLDER = 'samples';
 /** VERIFY covers at most this many bytes of a file at a time (one request for a whole large file could outlast the timeout). */
 export const VERIFY_PIECE = 1 << 20;
-
-const isFolderEntry = (e: DkEntry) => e.size === 0 && /^0+$/.test(e.hash);
 
 class StoreSamples implements SamplesBackend {
   readonly kind = 'digikit' as const;

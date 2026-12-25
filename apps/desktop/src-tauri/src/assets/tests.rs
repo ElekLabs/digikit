@@ -12,50 +12,99 @@ fn write(path: &Path, bytes: &[u8]) {
     std::fs::write(path, bytes).unwrap();
 }
 
-#[test]
-fn assets_are_pending_only_while_the_marker_exists() {
-    let root = scratch("pending");
-    assert_eq!(pending(&root), None);
-    let run = root.join("out/native/run");
-    std::fs::create_dir_all(&run).unwrap();
-    assert_eq!(pending(&root), None);
-    std::fs::write(run.join("wb-assets.pending"), b"").unwrap();
-    assert_eq!(pending(&root), None, "no pid: not building");
-    std::fs::write(
-        run.join("wb-assets.pending"),
-        std::process::id().to_string(),
-    )
-    .unwrap();
-    assert!(pending(&root).unwrap().contains("still building"));
-    std::fs::remove_dir_all(&root).unwrap();
+/// A state file of `group` as the builder with this process's pid and `started` writes it.
+fn mark(root: &Path, group: &str, state: &str, started: &str) {
+    let json = serde_json::json!({ "state": state, "pid": std::process::id(), "started": started });
+    write(
+        &root.join(format!("out/native/run/wb-assets-{group}.json")),
+        json.to_string().as_bytes(),
+    );
 }
 
+fn own_start() -> String {
+    started(u64::from(std::process::id())).unwrap()
+}
+
+#[cfg(unix)]
 #[test]
-fn building_follows_the_marker_of_the_checkout() {
+fn a_building_group_holds_back_only_its_own_assets() {
     let root = scratch("building");
-    assert!(!Assets::new(None, Some(root.clone())).building());
-    write(
-        &root.join("out/native/run/wb-assets.pending"),
-        std::process::id().to_string().as_bytes(),
-    );
-    assert!(Assets::new(None, Some(root.clone())).building());
-    assert!(!Assets::new(None, None).building());
+    write(&root.join("apps/web/public/patchkit.wasm"), b"p");
+    write(&root.join("dist/gcc-wasm/as.wasm"), b"a");
+    mark(&root, "compiler", "building", &own_start());
+    let assets = Assets::new(None, Some(root.clone()));
+    assert!(assets.file("wasm/patchkit.wasm").is_ok());
+    let err = assets.file("gcc-wasm/as.wasm").unwrap_err();
+    assert!(err.contains("still building"), "{err}");
+    assert_eq!(assets.status().compiler, GroupStatus::Building);
+    assert_eq!(assets.status().app, GroupStatus::Ready);
     std::fs::remove_dir_all(&root).unwrap();
 }
 
 #[cfg(unix)]
 #[test]
-fn a_marker_of_a_dead_process_is_not_building() {
-    let root = scratch("dead");
-    let mut child = std::process::Command::new("true").spawn().unwrap();
-    let pid = child.id();
-    child.wait().unwrap();
-    write(
-        &root.join("out/native/run/wb-assets.pending"),
-        pid.to_string().as_bytes(),
-    );
-    assert!(!Assets::new(None, Some(root.clone())).building());
+fn a_pid_with_another_start_time_is_stale() {
+    let root = scratch("stale");
+    write(&root.join("dist/gcc-wasm/as.wasm"), b"a");
+    mark(&root, "compiler", "building", "Thu Jan  1 00:00:00 1970");
+    let assets = Assets::new(None, Some(root.clone()));
+    assert!(assets.file("gcc-wasm/as.wasm").is_ok());
+    assert_eq!(assets.status().compiler, GroupStatus::Ready);
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_failed_group_reports_the_log_for_a_missing_file_only() {
+    let root = scratch("failed");
+    write(&root.join("dist/gcc-wasm/as.wasm"), b"a");
+    mark(&root, "compiler", "failed", "");
+    let assets = Assets::new(None, Some(root.clone()));
+    assert!(assets.file("gcc-wasm/as.wasm").is_ok());
+    let err = assets.file("gcc-wasm/cc1.wasm").unwrap_err();
+    assert!(err.contains("failed") && err.contains(LOG), "{err}");
+    assert_eq!(assets.status().compiler, GroupStatus::Failed { log: LOG });
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_zombie_has_no_start_time() {
+    assert_eq!(start_in_ps("Z    Thu Dec 25 10:00:00 2026\n"), None);
+    assert_eq!(
+        start_in_ps("S+   Thu Dec 25 10:00:00 2026\n").as_deref(),
+        Some("Thu Dec 25 10:00:00 2026")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_live_build_process_without_its_builder_is_building() {
+    let root = scratch("orphan");
+    let json = serde_json::json!({
+        "state": "building", "pid": std::process::id(), "started": "gone",
+        "child": { "pid": std::process::id(), "started": own_start() },
+    });
+    write(
+        &root.join("out/native/run/wb-assets-app.json"),
+        json.to_string().as_bytes(),
+    );
+    assert_eq!(
+        Assets::new(None, Some(root.clone())).status().app,
+        GroupStatus::Building
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn every_asset_name_has_a_group() {
+    for (name, _, group) in TABLE {
+        let expected = if name.starts_with("gcc-wasm/") {
+            Group::Compiler
+        } else {
+            Group::App
+        };
+        assert_eq!(group, expected, "{name}");
+    }
+    assert_eq!(lookup("services/dn2").unwrap().1, Group::App);
 }
 
 #[test]
@@ -142,17 +191,6 @@ fn a_missing_asset_says_how_to_build_it() {
     assert!(err.contains("mise run wb:assets"), "{err}");
     let err = assets.dir("ports").unwrap_err();
     assert!(err.contains("mise run wb:assets"), "{err}");
-    // while the assets are building, that is what is said
-    write(
-        &root.join("out/native/run/wb-assets.pending"),
-        std::process::id().to_string().as_bytes(),
-    );
-    assert!(
-        assets
-            .file("wasm/dkprof.wasm")
-            .unwrap_err()
-            .contains("still building")
-    );
     let none = Assets::new(None, None);
     assert!(
         none.file("wasm/dkprof.wasm")
