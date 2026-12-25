@@ -1,17 +1,19 @@
-/* <dk/ui/components/check_list.h>: one row of a check list, as the stock compact list draws it (finding 207 section 2 [V]). It is a selection row (<dk/ui/components/selection_row.h>) with the
-   stock check mark before the text: the mark (4 x 3, the character 0x1b of the UI font, <dk/ui/metrics/check_list.h>) at the row's text column, the text 5 columns right of it; an unchecked row
-   draws no mark and keeps the indent. The selected row is inverted whole after the mark, so a checked selected row shows a dark mark on the lit bar. The style is a `dk_check_list_style`, made by `dk_check_list_style_of` from a selection row style (the settings style, or
-   any other row) or by `dk_check_list_style_stock` (the stock compact style, the only stock check list); a plain row style does not compile. A canvas without `glyph` draws the indent without the mark. The box is a row of
-   `dk_layout_list_rows`. */
+/**
+ * @file dk/ui/components/check_list.h
+ * A check list row is a selection row with a check mark before the text.
+ *
+ * Use it for a list where the user switches items on and off. Cut the list box with `dk_layout_list_rows`, then give each row to `dk_check_list_draw` with its checked state. A row with no mark keeps the same indent.
+ */
 #ifndef DK_UI_COMPONENTS_CHECK_LIST_H
 #define DK_UI_COMPONENTS_CHECK_LIST_H
+/* For maintainers: the stock compact check list is finding 207 section 2; the mark is the character 0x1b of the stock UI font. */
 #include <dk/design/glyph.h>
 #include <dk/ui/components/selection_row.h>
 #include <dk/ui/metrics/check_list.h>
 
 /**
- * The stock check mark as a glyph: the columns `10 20 10 08` of the UI font's character 0x1b, 4 x 3.
- * @return the glyph, static and constant
+ * Returns the check mark of the stock firmware as a 4x3 glyph.
+ * @return the glyph; it is static and never changes
  */
 static inline const dk_glyph *dk_check_list_mark(void)
 {
@@ -31,18 +33,18 @@ static inline const dk_glyph *dk_check_list_mark(void)
     return &mark;
 }
 
-/** The style of a check list: the selection row style it is drawn with, and where the mark and the text sit in it. Made by `dk_check_list_style_of` or `dk_check_list_style_stock`. */
+/** The measurements of a check list. Make it with `dk_check_list_style_of` or `dk_check_list_style_stock`. */
 typedef struct dk_check_list_style {
-    dk_selection_row_style row; /* the row as given (stock compact, settings, ...) */
-    int32_t mark_x;             /* the mark's column in the row */
-    int32_t mark_y;             /* the mark's row in the row */
-    int32_t text_x; /* the text's column, in every row, checked or not (the indent is kept) */
+    dk_selection_row_style row; /**< the style of the row */
+    int32_t mark_x;             /**< the column of the mark in the row */
+    int32_t mark_y;             /**< the top row of the mark in the row */
+    int32_t text_x;             /**< the column of the text, in checked and unchecked rows */
 } dk_check_list_style;
 
 /**
- * The style of a check list over a row style: the mark at the row's text column, 1 blank column after it, the text 5 columns right of the mark's start.
- * @param row the selection row style of the list (stock compact or settings)
- * @return the style `dk_check_list_draw` takes
+ * Returns a check list style for a list with the row style `row`: the mark is at the text column of the row. The text is 5 columns to the right.
+ * @param row the style of the rows; not NULL
+ * @return the style
  */
 static inline dk_check_list_style dk_check_list_style_of(const dk_selection_row_style *row)
 {
@@ -55,8 +57,8 @@ static inline dk_check_list_style dk_check_list_style_of(const dk_selection_row_
 }
 
 /**
- * The stock check list style: the compact list row (the only stock check list) with its check column.
- * @return the style `dk_check_list_draw` takes
+ * Returns the style of the stock check list: the one-line popup list with check marks.
+ * @return the style
  */
 static inline dk_check_list_style dk_check_list_style_stock(void)
 {
@@ -65,13 +67,12 @@ static inline dk_check_list_style dk_check_list_style_stock(void)
 }
 
 /**
- * Draws one row of a check list in `c`, which is its box. The mark sits at (`mark_x`, `mark_y`), and the text starts at `text_x` in every row, a
- * checked one and an unchecked one alike (the indent is kept).
- * @param c the box; NULL or a canvas without the calls draws nothing
- * @param checked nonzero draws the mark; 0 keeps the indent without it
- * @param text the row's text; NULL for none
- * @param selected nonzero for the highlighted row
- * @param style the check list's style (`dk_check_list_style_of`); NULL for the stock one
+ * Draws one row of a check list in the box `c`.
+ * @param c the box of the row; the call draws nothing when `c` is NULL, is empty or has no `fill_rect`, `invert_rect` or `text` call. Without a `glyph` call there is no mark
+ * @param checked not 0 draws the mark
+ * @param text the text of the row; NULL for none
+ * @param selected not 0 for the selected row
+ * @param style the style; NULL for the stock style
  */
 static inline void dk_check_list_draw(const dk_canvas *c, int checked, const char *text,
                                       int selected, const dk_check_list_style *style)

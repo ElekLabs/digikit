@@ -1,14 +1,20 @@
-/* <dk/ui/layout/list_rows.h>: the rows of a list as boxes: one under the other from the top of the box at a pitch (<dk/ui/metrics/list.h>: DK_LIST_SETTINGS_PITCH for the stock settings list, DK_LIST_COMPACT_PITCH for the popup list), as wide as the box; a selection row component draws in each (its style's `pitch` is the pitch to pass). Stateless plain C; no allocation, no static state, no macro. */
+/**
+ * @file dk/ui/layout/list_rows.h
+ * The list row functions divide a list box into rows, one below the other.
+ *
+ * Use them to draw a list. The distance from one row to the next is the `pitch` of your row style. Get the number of rows that fit with `dk_layout_list_visible`, then the boxes with `dk_layout_list_rows`.
+ */
 #ifndef DK_UI_LAYOUT_LIST_ROWS_H
 #define DK_UI_LAYOUT_LIST_ROWS_H
+/* For maintainers: the stock pitches are DK_LIST_SETTINGS_PITCH and DK_LIST_COMPACT_PITCH (<dk/ui/metrics/list.h>). */
 #include <stdint.h>
 #include <dk/platform/sub_canvas.h>
 
 /**
- * How many whole list rows fit in `box`.
- * @param box the list box; NULL gives 0
+ * Returns the number of whole rows that fit in `box`.
+ * @param box the box of the list; NULL gives 0
  * @param pitch the rows from one row to the next; below 1 gives 0
- * @return the rows that fit
+ * @return the number of rows
  */
 static inline uint32_t dk_layout_list_visible(const dk_canvas *box, int32_t pitch)
 {
@@ -16,11 +22,11 @@ static inline uint32_t dk_layout_list_visible(const dk_canvas *box, int32_t pitc
 }
 
 /**
- * The boxes of the first `n` rows of a list in `box`. A row that does not lie in the box is cut by it.
- * @param box the list box
- * @param pitch the rows from one row to the next; also the height of a row box
+ * Writes the boxes of the first `n` rows. The box cuts a row that does not fit.
+ * @param box the box of the list; NULL writes nothing
+ * @param pitch the rows from one row to the next, also the height of a row box; below 1 counts as 1
  * @param n the number of rows; 0 writes nothing
- * @param out room for `n` boxes; row k is `out[k]`
+ * @param out room for `n` boxes; row k is `out[k]`; NULL writes nothing
  */
 static inline void dk_layout_list_rows(const dk_canvas *box, int32_t pitch, uint32_t n,
                                        dk_sub_canvas out[])

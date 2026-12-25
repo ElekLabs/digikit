@@ -1,31 +1,21 @@
-/* <dk/ui/controls/focus.h>: the focus chain of one view (docs/design/design-system.md, "Focus"). The module declares the focusable components of its view and routes every input event of the view through
-   `dk_focus_route`; the behaviour is the dkcontrols crate (`Focus`, `CellPage`), linked once into the system package and called through the imports declared below (sdk/decl/imports/runtime.toml, `kind = "helper"`),
-   so a module that calls one carries the runtime version that serves it (`since` of its import: an older runtime refuses the module at load). This header holds the state, the types and the docs.
-   Hand-written; no allocation. Flashed code never includes it.
-
-   Built now: the parameter page component (`dk_focus_add_cells`, the first user: tests/fixtures/modules/focus-page; mantra's knob page adopts it later) and the list component (`dk_focus_add_list`; its draw is
-   `dk_focus_list_draw` below). The other components of the dkcontrols crate (dialog, text field, track toggle) join the same state and `dk_focus_route` with their own `dk_focus_add_*` import and their own kind
-   and action codes, appended to the ones below. The side panel and the scroll view are used by the chooser view of the system package (<dk/ui/controls/chooser_view.h>) inside the package: they have no
-   import of their own until a second module needs one.
-
-   Order of handling (section 16): the focused component's behaviour (`dk_focus_route`), then the module's own handler, then the view pool's defaults.
-
-   - State: the caller owns a fixed-size `dk_focus`; `dk_focus_init` writes its `size` and `version` and the behaviour's empty state; every other call checks both and refuses a state that `dk_focus_init` did not write.
-   - Growth rule: the state is the Rust `Focus`, and the module owns it while the package writes it. It can grow (a `FOCUS_WORDS` that grows changes `DK_FOCUS_WORDS` and so `sizeof (dk_focus)`), but
-     only with a MINOR of the runtime: a module of an older PATCH loads on a newer runtime of the same MINOR, whatever the `since` of its imports, and its struct would be too small. The header's
-     `dk_focus_init` passes its size to the runtime (`dk_focus_init_sized`), which writes nothing and logs `dk_focus size` when it is smaller than the state it needs. That check is the net under the rule,
-     not the mechanism.
-   - Refusal: a null pointer, a state that was not initialised, a bad argument, or a cell the behaviour cannot step is logged as a warning event of the module (`dk_focus ...`, with a detail value) and changes nothing: the
-     call returns `DK_FOCUS_NONE`, 0 or "not handled". There is no silent no-op: it is in the log. A refusal inside `dk_focus_peeked_cell` or `dk_focus_cells_page`, which a module calls in `draw`, is logged once
-     per draw (the view pool redraws every pass): a module that sees it fixes the state it passed; the log is not rate limited (the same as `dk_ui_style_refused` of the style structs).
-   - Time: the glue reads the block clock `dk_time_blocks()` itself. The knob motions settle from the difference of two readings, so a module passes no time and calls no tick. The view pool redraws every open view
-     once per UI pass, so a value peek that ended shows in the next frame with no event and no `tick` of the view (`dk_focus_peeked_cell` reads the clock like `dk_focus_route`).
-   - Chords: the focus pushes the chords of the focused component to the view pool (`dk_ui_view_set_chords`, <dk/platform/ui.h>) whenever the focused component changes: in `dk_focus_init` (the empty list), when the first
-     component is added, and on every move of the focus. While a component has the focus, a shortcut does not fire on a key that component acts on, and none fires under a modal component (a dialog). The lists are static
-     data of the system package (the dkcontrols `CHORDS`), so a module keeps nothing for them. A push the pool refuses (the view is not open) is logged as `dk_focus chords` and changes nothing else.
-   - What a component does not take goes on to the module's handler and the pool's defaults as before. */
+/**
+ * @file dk/ui/controls/focus.h
+ *
+ * A focus gives the key and encoder events of a view to one component, and keeps the state of that component.
+ *
+ * Use it for a view with a page of parameter cells or with a list. You give the memory for a `dk_focus`, add the component, and give your cells or rows with each event.
+ * For each event, call `dk_focus_route` first. When `handled` is 0, handle the event in your module.
+ *
+ * Limits: the component that you add first gets all events, and a module cannot move the focus to another component. A focus has at most 4 components and one list.
+ * While a component has the focus, the shortcuts do not use the keys that the component uses. A refused call changes nothing and logs a `dk_focus` or `dk_cell` warning with a value.
+ */
 #ifndef DK_UI_CONTROLS_FOCUS_H
 #define DK_UI_CONTROLS_FOCUS_H
+/* For maintainers: the design is docs/design/design-system.md, "Focus". The behaviour is the dkcontrols crate (`Focus`, `CellPage`, `ListCursor`), linked once into the system package through the
+   imports in sdk/decl/imports/runtime.toml (`kind = "helper"`); `DK_FOCUS_WORDS` is generated (tools/nx/check-focus-words.mjs). Flashed code never includes this header.
+   Other components (dialog, text field, track toggle) join with their own `dk_focus_add_*` import, kind and action codes. The panel and scroll components are used only inside the package (the chooser view).
+   State growth: `dk_focus` holds the Rust `Focus`, so `DK_FOCUS_WORDS` may grow only with a MINOR of the runtime; `dk_focus_init_sized` refuses a smaller struct as a second guard.
+   Chords: every change of the focused component pushes its chord list to the view pool (`dk_ui_view_set_chords`). Knob motions read the block clock, so a module passes no time. */
 #include <dk/shared/keys.h>
 #include <dk/page/gen/page_consts.h>
 #include <dk/platform/input_event.h>
@@ -37,10 +27,10 @@
 struct dk_browser_view;
 struct dk_browser_list_style;
 
-/** Limits of the focus chain, fixed by the Rust owner. */
+/** The version of the focus state, and the limits of the parameter page keys. */
 enum {
-    DK_FOCUS_VERSION = 1,   /**< the version of `dk_focus` this header describes */
-    DK_FOCUS_PAGE_KEYS = 6, /**< the parameter page keys (the Rust `PAGE_KEYS`) */
+    DK_FOCUS_VERSION = 1,   /**< the version of `dk_focus` that this header describes */
+    DK_FOCUS_PAGE_KEYS = 6, /**< the number of parameter page keys */
     DK_FOCUS_NO_PAGE_KEY =
         DK_FOCUS_PAGE_KEYS, /**< `own_page_key` of `dk_focus_add_cells` for a page that handles no page key */
 };
@@ -48,108 +38,108 @@ enum {
 /** What a call returns for a component or cell that is not there, and for a refused call. */
 enum { DK_FOCUS_NONE = -1 };
 
-/** The state of one view's focus chain. Caller-owned, opaque: initialise with `dk_focus_init`, then only through the verbs. It is the Rust `Focus` (`DK_FOCUS_WORDS` words, generated into
-    <dk/ui/gen/focus_words.h> from `FOCUS_WORDS` in packages/dkcontrols/src/focus.rs and checked against the 32-bit layout by `tools/nx/check-focus-words.mjs`) and the view it was given: 540 bytes on ColdFire. */
+/** The focus state of one view. Your module gives the memory (540 bytes on the device). Set it up with `dk_focus_init`, then change it only with the `dk_focus_*` functions. */
 typedef struct dk_focus {
-    uint16_t
-        size; /**< written by `dk_focus_init`: the bytes of this struct the glue uses (the Rust state; `dk_focus_init` refuses a struct smaller than that, so it is no more than `sizeof (dk_focus)`) */
-    uint16_t version; /**< `DK_FOCUS_VERSION`, written by `dk_focus_init` */
-    dk_ui_view *view; /**< private: the view `dk_focus_init` was given, the one the chords go to */
-    uint32_t words[DK_FOCUS_WORDS]; /**< private: the Rust `Focus` */
+    uint16_t size;                  /**< set by `dk_focus_init`; do not change it */
+    uint16_t version;               /**< set by `dk_focus_init`; do not change it */
+    dk_ui_view *view;               /**< private */
+    uint32_t words[DK_FOCUS_WORDS]; /**< private */
 } dk_focus;
 
-/** One component of a focus, by the order it was added (0 for the first). */
+/** The number of a component of a focus, in the order that you added it. The first is 0. */
 typedef int32_t dk_component;
 
-/** The kind of a component, and so of the action it reports. */
+/** The kind of a component, and so of the action that it reports. */
 typedef enum dk_component_kind {
-    DK_COMPONENT_CELLS = 1,
-    DK_COMPONENT_LIST = 2,
-    DK_COMPONENT_PANEL = 3, /**< a side panel: rows beside a list (the file menu, an action list) */
-    DK_COMPONENT_SCROLL = 4, /**< a read-only page that is taller than the screen (INFO text) */
+    DK_COMPONENT_CELLS = 1,  /**< A parameter page of cells. */
+    DK_COMPONENT_LIST = 2,   /**< A list of rows with a cursor. */
+    DK_COMPONENT_PANEL = 3,  /**< A side panel: rows beside a list, for example a file menu. */
+    DK_COMPONENT_SCROLL = 4, /**< A read-only page that is taller than the screen. */
 } dk_component_kind;
 
-/** The feel of a cell's encoder, beside the stock `DK_ROW_*` roles (<dk/page/gen/page_consts.h>): three digikit defaults that have no stock role yet (design-system.md section 16, item 3).
-    The units of a cell follow its feel (one rule, so the two cannot be mixed): a `DK_ROW_*` role keeps `min`, `max` and `value` in module words (the knob unit times 256, as the stock rows do); a `DK_FEEL_*` keeps them
-    in plain integers. The three digikit feels have no dead zone at rest: the first detent of a resting knob steps. A stock role takes its curve from the device's feel table, the one the machine rows use. */
+/** How the knob of a cell turns, when you use no `DK_ROW_*` role (<dk/page/gen/page_consts.h>). The `min`, `max` and `value` of such a cell are plain numbers. The first click of a resting knob steps. */
 enum {
     DK_FEEL_DETENT =
-        0x100, /**< a small number: one step per detent, four pushed (`TurnCurve::detent`) */
+        0x100, /**< a small number: one step for each click, four while you push the knob */
     DK_FEEL_CHOICE =
-        0x101, /**< a choice: one step per three detents, pushed or not (`TurnCurve::choice(3)`) */
-    DK_FEEL_SWITCH =
-        0x102, /**< a two-state switch: one detent right is on, one left is off (`TurnCurve::switch()`) */
+        0x101, /**< a choice: one step for each three clicks, also while you push the knob */
+    DK_FEEL_SWITCH = 0x102, /**< an on/off switch: one click right is on, one click left is off */
 };
 
-/** One cell of a parameter page as the module shows it now. The module owns `value`; the behaviour only proposes a new one. */
+/** One parameter cell as it is now. The focus reads it on each event and does not change your value: on `DK_FOCUS_CELLS_CHANGED`, store the new value yourself. */
 typedef struct dk_cell {
     uint32_t
-        is_choice; /**< 0 a number from `min` to `max`, 1 a choice of `max + 1` labels (2 to 16; `min` is 0) */
+        is_choice; /**< 0: a number from `min` to `max`. 1: a choice of `max + 1` labels (2 to 16), with `min` 0 */
     int32_t min; /**< the lowest value of a number */
-    int32_t max; /**< the highest value of a number, or the last choice */
+    int32_t max; /**< the highest value of a number, or the number of the last label */
     int32_t
-        value; /**< the value now, a whole int32 in the units of the feel (see `DK_FEEL_DETENT`) */
+        value; /**< the value now, in the units of the feel; for a `DK_ROW_*` role it is in knob units times 256 */
     uint32_t
-        feel; /**< a `DK_ROW_*` role or a `DK_FEEL_*`; any other value is refused. Read on every event, so the range may pick the feel of the moment (a density of 16 or 128: `DK_FEEL_DETENT` or
-                   a role): that choice is the module's, made in `cell`, not state of the component. A cell whose range (`max - min`, above 0) is smaller than one step of its feel's unit (a `DK_ROW_*` role steps 256, so
-                   0 to 15 would jump to the end on the first detent) is refused in `dk_focus_add_cells` for the cells there are then, and in `dk_focus_route` for a range that changed since (nothing changes) */
+        feel; /**< how the knob turns the cell: a `DK_ROW_*` role or a `DK_FEEL_*`; other values are refused. The range (`max - min`) must be 0 or at least one step of the feel (256 for a `DK_ROW_*` role).
+                   For example, a range of 0 to 15 needs a `DK_FEEL_*`. The focus reads the feel on each event, so it can change with the range */
 } dk_cell;
 
-/** The cells of a parameter page, read on every event: nothing of them is copied, so the count and the kinds may change while the page is open. Both callbacks are required. */
+/** Your cells of a parameter page. The focus calls these functions on each event and copies nothing, so the number and the type of the cells can change. Both functions are required. */
 typedef struct dk_cells {
-    void *arg;                                             /**< passed to both calls */
-    uint32_t (*count)(void *arg);                          /**< how many cells there are now */
-    void (*cell)(void *arg, uint32_t index, dk_cell *out); /**< fills cell `index`, below `count` */
+    void *arg;                    /**< given to both functions */
+    uint32_t (*count)(void *arg); /**< returns the number of cells now */
+    void (*cell)(void *arg, uint32_t index,
+                 dk_cell *out); /**< writes cell `index` (below the count) into `out` */
 } dk_cells;
 
-/** What a component reported, one code per variant of the Rust action enums of the dkcontrols crate (`Unhandled` is `dk_route.handled == 0`). Payload in `arg0` and `arg1`. Codes are appended, never changed. */
+/** The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`. */
 typedef enum dk_focus_action {
-    DK_FOCUS_NO_ACTION = 0,
+    DK_FOCUS_NO_ACTION = 0, /**< No action. */
     DK_FOCUS_CELLS_CHANGED =
-        1, /**< cells: `arg0` the cell, `arg1` its new value (the module writes it, and may refuse) */
-    DK_FOCUS_CELLS_PAGE_CHANGED = 2,
-    DK_FOCUS_CELLS_PAGE_KEY = 3, /**< cells: `arg0` 1 next page, 2 peek start, 3 peek end */
-    DK_FOCUS_CELLS_CONSUMED = 4,
-    DK_FOCUS_LIST_MOVED = 5,  /**< list: the cursor moved to another row; draw to show it */
-    DK_FOCUS_LIST_PICKED = 6, /**< list: YES or the level push on a row; `arg0` is the row */
-    DK_FOCUS_LIST_BACK = 7,   /**< list: NO on a tap; the module closes the view */
+        1, /**< Cells: a knob changed a value. `arg0` is the cell and `arg1` is the new value. The module writes the value, or keeps the old one. */
+    DK_FOCUS_CELLS_PAGE_CHANGED = 2, /**< Cells: the page of cells changed. */
+    DK_FOCUS_CELLS_PAGE_KEY =
+        3, /**< Cells: the parameter page key of this page. `arg0` is 1 for the next page, 2 to start a peek and 3 to end it. */
+    DK_FOCUS_CELLS_CONSUMED = 4, /**< Cells: the component took the event and nothing changed. */
+    DK_FOCUS_LIST_MOVED = 5,     /**< List: the cursor moved to another row. Draw to show it. */
+    DK_FOCUS_LIST_PICKED = 6,    /**< List: YES or the level push on a row. `arg0` is the row. */
+    DK_FOCUS_LIST_BACK = 7,      /**< List: a tap of NO. The module closes the view. */
     DK_FOCUS_LIST_CONSUMED =
-        8, /**< list: the list took the key and nothing changed (an end of the list, a repeat or a release, LEFT or RIGHT that repeats) */
+        8, /**< List: the list took the key and nothing changed, for example at the end of the list. */
     DK_FOCUS_LIST_ADJUSTED =
-        9, /**< list: LEFT or RIGHT pressed on a row; `arg0` is the signed amount (below 0 for LEFT, above 0 for RIGHT). Open a panel on it */
-    DK_FOCUS_PANEL_MOVED = 10,  /**< panel: the cursor moved to another row; draw to show it */
-    DK_FOCUS_PANEL_PICKED = 11, /**< panel: YES or the level push on a row; `arg0` is the row */
+        9, /**< List: the first press of LEFT or RIGHT on a row. `arg0` is below 0 for LEFT and above 0 for RIGHT. Open a panel on the row. */
+    DK_FOCUS_PANEL_MOVED = 10,  /**< Panel: the cursor moved to another row. Draw to show it. */
+    DK_FOCUS_PANEL_PICKED = 11, /**< Panel: YES or the level push on a row. `arg0` is the row. */
     DK_FOCUS_PANEL_LEAVE =
-        12, /**< panel: it asks to close (NO, or the arrow that points back to the list); give the focus back to the list */
-    DK_FOCUS_PANEL_CONSUMED = 13, /**< panel: the panel took the key and nothing changed */
-    DK_FOCUS_SCROLL_MOVED = 14,   /**< scroll: the page moved; draw to show it */
-    DK_FOCUS_SCROLL_BACK = 15, /**< scroll: NO on a tap; close the page and give the focus back */
-    DK_FOCUS_SCROLL_CONSUMED = 16, /**< scroll: the page took the key and nothing changed */
+        12, /**< Panel: NO, or the arrow key that points to the list. Give the focus back to the list. */
+    DK_FOCUS_PANEL_CONSUMED = 13, /**< Panel: the panel took the key and nothing changed. */
+    DK_FOCUS_SCROLL_MOVED = 14,   /**< Scroll page: the page moved. Draw to show it. */
+    DK_FOCUS_SCROLL_BACK =
+        15, /**< Scroll page: a tap of NO. Close the page and give the focus back. */
+    DK_FOCUS_SCROLL_CONSUMED = 16, /**< Scroll page: the page took the key and nothing changed. */
 } dk_focus_action;
 
-/** What `dk_focus_route` did with an event. */
+/** The result of `dk_focus_route`. */
 typedef struct dk_route {
     uint32_t
-        handled; /**< 1 when the focused component took the event; 0 and the rest zero when it did not */
-    dk_component component; /**< which component took it */
-    uint32_t kind;          /**< its `dk_component_kind` */
-    uint32_t action;        /**< a `dk_focus_action` of that kind */
-    int32_t arg0;           /**< the action's first value, else 0 */
-    int32_t arg1;           /**< the action's second value, else 0 */
+        handled; /**< 1: the component used the event. 0: it did not, and the other members are 0 */
+    dk_component component; /**< the component that used it */
+    uint32_t kind;          /**< the `dk_component_kind` of that component */
+    uint32_t action;        /**< a `dk_focus_action`, which tells what `arg0` and `arg1` mean */
+    int32_t arg0;           /**< the first value of the action, or 0 */
+    int32_t arg1;           /**< the second value of the action, or 0 */
 } dk_route;
 
-/** What the module's own memory gives `dk_focus_route`, whichever component has the focus. The focus keeps no pointer to module memory (immediate mode), so the sources come with every call. Make it with
-    `dk_focus_sources_make`, which writes `size`. A `size` below the first version is refused: the call is logged and the event is not handled, before any other field is read. A field that a newer header
-    appends reads as absent for a module built with an older one. A source that the focused component needs and that is NULL is refused too. */
+/** Your data for one `dk_focus_route` call. Make it with `dk_focus_sources_make`. The focus keeps no pointer to it. */
 typedef struct dk_focus_sources {
     uint32_t
-        size; /**< `sizeof (dk_focus_sources)` of the header the module was built with: written by `dk_focus_sources_make` */
-    const dk_cells *cells; /**< the cells of a cells component; NULL for a focus with none */
-    const struct dk_browser_view *
-        rows; /**< the rows of a list component (<dk/ui/components/browser_list.h>); NULL for a focus with none */
+        size; /**< set by `dk_focus_sources_make`; do not change it. When it is too small, the route call logs a warning and does not handle the event */
+    const dk_cells *cells; /**< your cells, for a cells component; NULL if you have none */
+    const struct dk_browser_view
+        *rows; /**< your rows, for a list component; NULL if you have none */
 } dk_focus_sources;
 
-/** The one constructor of `dk_focus_sources`. Pass NULL for a source that no component of the focus needs. */
+/**
+ * Returns a `dk_focus_sources` with these pointers. Pass NULL for the one that your component does not use.
+ * @param cells your cells, or NULL
+ * @param rows your rows, or NULL
+ * @return the sources
+ */
 static inline dk_focus_sources dk_focus_sources_make(const dk_cells *cells,
                                                      const struct dk_browser_view *rows)
 {
@@ -160,68 +150,119 @@ static inline dk_focus_sources dk_focus_sources_make(const dk_cells *cells,
     return sources;
 }
 
-/* `dk_chord`, the list of chords one component acts on, is declared in <dk/platform/ui.h> with `dk_ui_view_set_chords`, the call this header's focus makes to push them. */
+/* `dk_chord` is in <dk/platform/ui.h> with `dk_ui_view_set_chords`. */
 
-/** The import behind `dk_focus_init`: `size` is the bytes of the caller's `dk_focus` (what its header was built with). Refused, nothing written and logged, on a null `focus` or a `size` below what the runtime's
-    state needs. Call `dk_focus_init`, which cannot pass a wrong size. */
+/**
+ * The function behind `dk_focus_init`. Call `dk_focus_init`, which passes the correct size.
+ * @param focus your memory
+ * @param view the view of the focus
+ * @param size the size of your `dk_focus` in bytes
+ * @since runtime 0.20.3
+ */
 void dk_focus_init_sized(dk_focus *focus, dk_ui_view *view, uint32_t size);
 
-/** Make `focus` an empty focus for `view`: writes the size and version and the empty state, and keeps `view`. Safe to repeat. Refused (logged, nothing written) on a null `focus`, and on a `dk_focus`
-    of this header that is smaller than the runtime's state (a module built against an older header on a newer runtime: see the growth rule above). */
+/**
+ * Makes `focus` an empty focus for `view`. Call it after the view is open and before the other `dk_focus_*` calls. A second call removes all components.
+ * The call is refused when `focus` is NULL, or when your `dk_focus` is smaller than the runtime needs. In the second case, build your module again with the new headers.
+ * @param focus your memory
+ * @param view the view of the focus
+ * @since runtime 0.20.3
+ */
 static inline void dk_focus_init(dk_focus *focus, dk_ui_view *view)
 {
     dk_focus_init_sized(focus, view, (uint32_t)sizeof(dk_focus));
 }
 
-/** Declare a parameter page of cells (the cells come with each `dk_focus_route` too). The first component added has the focus. The cells there are now are checked here: one that cannot be read (a callback that
-    is missing, `is_choice` not 0 or 1, a choice of other than 2 to 16 labels, an unknown `feel`) or whose range (`max - min`, above 0) is smaller than one step of its feel's unit is refused now, with its index in
-    the log, and not at the first turn of its knob. With `own_page_key` below `DK_FOCUS_PAGE_KEYS` the page also handles its parameter page key (a tap cycles, a hold peeks); `DK_FOCUS_NO_PAGE_KEY` leaves the
-    parameter page keys to the view pool, which closes the page and passes them on. Refused when the focus is full, when `cells` is NULL or `own_page_key` is above `DK_FOCUS_NO_PAGE_KEY`; the focus is then as it was.
-    @return the component, or `DK_FOCUS_NONE` when refused */
+/**
+ * Adds a parameter page of cells. Encoders A to D turn the four cells of a page. When there is more than one page, LEFT and RIGHT change the page.
+ * With `own_page_key` below `DK_FOCUS_PAGE_KEYS`, the component also reports that parameter page key: a tap asks for the next page, and a hold starts a peek.
+ * With `DK_FOCUS_NO_PAGE_KEY`, the parameter page keys close the view and go to the screen below.
+ * The call checks the cells at once. It is refused when the focus is full or a cell is not valid. It is also refused when `own_page_key` is too large, or when `cells` or one of its functions is NULL. The log gives the number of the cell.
+ * @param focus the focus of the view
+ * @param own_page_key the parameter page key of this page (0 to 5), or `DK_FOCUS_NO_PAGE_KEY`
+ * @param cells your cells; give them again with each `dk_focus_route` call
+ * @return the component, or `DK_FOCUS_NONE` when the call is refused
+ * @since runtime 0.20.3
+ */
 dk_component dk_focus_add_cells(dk_focus *focus, uint32_t own_page_key, const dk_cells *cells);
 
-/** Step 1 of the routing order: offer `event` to the focused component. `sources` is read for the kind of component that has the focus (a cells component reads `sources->cells`): a NULL `sources`, a `size`
-    below the first version and a missing source the focused component needs are refused, and the event is not handled. A cell that cannot be read, or whose range cannot fit its feel, is refused: the event is not
-    handled and nothing changes. Encoders A to D turn cells 0 to 3 of the page shown, LEFT and RIGHT move the pages, PAGE, YES and NO are not handled (the module's, then the pool's). Fills `out` on every call;
-    `out->handled` is 0 when the module's own handler is next. */
+/**
+ * Gives `event` to the component that has the focus. Call it first for each event.
+ *
+ * Cells: encoders A to D turn cells and E to H do nothing. LEFT and RIGHT change the page when there is more than one. YES, NO and PAGE are not handled.
+ *
+ * List: UP, DOWN and the level encoder move the cursor. FUNC with UP or DOWN moves it by the rows that the box holds. YES or a level push selects the row, and NO goes back. LEFT and RIGHT report `DK_FOCUS_LIST_ADJUSTED`.
+ *
+ * A refused call does not handle the event. For example, `sources` has no data for the component, or a cell is not valid.
+ * @param focus the focus of the view
+ * @param event the event
+ * @param sources your cells or rows, from `dk_focus_sources_make`
+ * @param out receives the result; the call fills it each time
+ * @since runtime 0.20.3
+ */
 void dk_focus_route(dk_focus *focus, const dk_input_event *event, const dk_focus_sources *sources,
                     dk_route *out);
 
-/** Declare the list of the view. The view has one list: a second call is refused. The list reads its rows from `dk_focus_sources.rows` on every `dk_focus_route`; the cursor, the window and the knob motion are
-    the focus's, so the module keeps no cursor. The first component added has the focus. A refusal is logged and the focus stays as it was.
-    @return the component, or `DK_FOCUS_NONE` when refused */
+/**
+ * Adds the list of the view. The focus keeps the cursor and the scroll position. Your rows come with each call. A second list is refused.
+ * @param focus the focus of the view
+ * @return the component, or `DK_FOCUS_NONE` when the call is refused
+ * @since runtime 0.20.4
+ */
 dk_component dk_focus_add_list(dk_focus *focus);
 
-/** The row the cursor of the list `list` is on. The call first checks the cursor against `rows` as they are now. A cursor past the last row moves to the last row. A cursor on a header moves to the nearest row
-    that can be selected. Use it to act on the row after `DK_FOCUS_LIST_PICKED`, or in `draw`.
-    @param rows the rows now, made by `dk_browser_view_make`
-    @return the row, or 0 when the call is refused */
+/**
+ * Returns the row of the cursor. The call first fits the cursor to `rows`. A cursor past the last row goes to the last row. A cursor on a header goes to the nearest other row.
+ * @param focus the focus of the view
+ * @param list the list component
+ * @param rows your rows now, from `dk_browser_view_make`
+ * @return the row, or 0 when the call is refused or there are no rows
+ * @since runtime 0.20.4
+ */
 uint32_t dk_focus_list_selected(dk_focus *focus, dk_component list,
                                 const struct dk_browser_view *rows);
 
-/** Put the cursor of the list `list` on `row` of `rows`. A `row` that cannot be selected (a header) gives the nearest row after it that can. The window follows. Call it when your rows change and the
-    cursor must stay on one of them, for example after a sort.
-    @param rows the rows now, made by `dk_browser_view_make`
-    @param row the row to select */
+/**
+ * Moves the cursor to `row`, and scrolls the list so that the row shows. Call it when your rows change and the cursor must stay on one item, for example after a sort.
+ * @param focus the focus of the view
+ * @param list the list component
+ * @param rows your rows now, from `dk_browser_view_make`
+ * @param row the new row; a row past the end gives the last row, and a header gives the nearest row that is not a header
+ * @since runtime 0.20.4
+ */
 void dk_focus_list_select(dk_focus *focus, dk_component list, const struct dk_browser_view *rows,
                           uint32_t row);
 
-/** The cell the cells component `component` shows its value for instead of its label (the cell turned last, until its knob has been still for 4 s of the block clock), or `DK_FOCUS_NONE`, for the `count` cells there are
-    now (none when its cell is gone). Call it in `draw`: it reads the clock, so the end of a peek shows with no event. */
+/**
+ * Returns the cell that shows its value instead of its label. This is the cell that the user turned last, until 4 seconds after the turn ends. Call it in `draw`.
+ * @param focus the focus of the view
+ * @param component the cells component
+ * @param count the number of cells now
+ * @return the cell, or `DK_FOCUS_NONE` when no cell shows its value or the call is refused
+ * @since runtime 0.20.3
+ */
 int32_t dk_focus_peeked_cell(dk_focus *focus, dk_component component, uint32_t count);
 
-/** The page of cells a cells component shows (0 for the first), for the `count` cells there are now (pulled back when the cells shrank, even with no event since). Call it in `draw`. */
+/**
+ * Returns the page of cells to show. The first page is 0. Call it in `draw`.
+ * @param focus the focus of the view
+ * @param component the cells component
+ * @param count the number of cells now
+ * @return the page, or 0 when the call is refused
+ * @since runtime 0.20.3
+ */
 uint32_t dk_focus_cells_page(dk_focus *focus, dk_component component, uint32_t count);
 
 /**
- * Draws the list that a focus serves (`dk_focus_add_list`) in `c`. The cursor is the focus's: the draw reads it, so the module sets no `cursor`. The draw tells the focus how many rows the box holds, and
- * a FUNC move steps by that number. Call it in `draw`. An import of the system package.
+ * Draws the list of a focus in the box `c`. The focus gives the cursor. Call it in `draw`.
+ * Draw the list before the first event: until then, a move with FUNC steps by 5 rows.
  * @param c the box; NULL draws nothing
- * @param focus the view's focus
- * @param list the component `dk_focus_add_list` returned
- * @param rows the rows now, made by `dk_browser_view_make` (<dk/ui/components/browser_list.h>); its `cursor` is ignored
- * @param style the measurements, made by `dk_browser_list_style_stock` (<dk/ui/components/browser_list.h>); NULL for the stock style
- * @return the rows the box holds, or 0 when nothing was drawn
+ * @param focus the focus of the view
+ * @param list the component that `dk_focus_add_list` returned
+ * @param rows your rows now, from `dk_browser_view_make`; the call does not use `rows->cursor`
+ * @param style the measurements, from `dk_browser_list_style_stock`; NULL for the stock style
+ * @return the number of rows that the box holds; 0 for an empty list or when nothing is drawn
+ * @since runtime 0.20.4
  */
 uint32_t dk_focus_list_draw(const dk_canvas *c, dk_focus *focus, dk_component list,
                             const struct dk_browser_view *rows,

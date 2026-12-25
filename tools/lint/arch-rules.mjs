@@ -9,6 +9,7 @@
 //     cases than the baseline allows fails; a total that fell asks for the baseline to shrink (`node tools/lint/arch-rules.mjs --write`);
 //   - only git-tracked files count (as in CI), so a scratch file cannot fail or pass a check;
 //   - every member of the Cargo workspace opts in to `[workspace.lints]` with `[lints] workspace = true`;
+//   - no new Python tool outside the analysis folders (new-python.mjs);
 //   - each ast-grep rule has an example that fails and one that passes (`ast-grep test`, tools/lint/arch/rule-tests).
 //
 //   node tools/lint/arch-rules.mjs                 the whole check (what the `arch-rules` Nx target runs)
@@ -19,6 +20,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspaceMembers } from '../nx/cargo-members.mjs';
+import { addedSince, newPythonProblems } from './new-python.mjs';
 import { filesAtMergeBase, renamedSince, tally, textAtMergeBase } from './ratchet.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -244,6 +246,7 @@ const main = (argv) => {
   const text = textAtMergeBase(root, REL);
   const problems = [
     ...crateProblems(),
+    ...newPythonProblems(addedSince(root)),
     ...ratchetProblems(
       now,
       baseline(),

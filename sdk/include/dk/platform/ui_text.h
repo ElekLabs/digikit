@@ -1,15 +1,20 @@
-/* ui_text.h: pixel widths and pixel padding of list text, shared by core/ui and the menu of the system package.
-   The list font is not monospace: each character takes its glyph width plus one pixel (a letter or digit 4, a space 3, '.' 2, '~' 5), from the
-   width table of <dk/ui/metrics/font_metrics.h> (generated from sdk/design, the one source of the stock widths; measured on the firmware list font).
-   A character outside 0x20 to 0x7e, such as 0x01, draws nothing and takes 4 pixels, so it pads a column the width of one letter. */
+/**
+ * @file dk/platform/ui_text.h
+ *
+ * These functions measure and pad the text of a list in pixels.
+ *
+ * Use them to line up columns in a list. The list font has a different width for each character: most letters and all digits take 4 pixels. "f", "j" and "t" take 3. "i", "l" and "." take 2. A space takes 3 and "~" takes 5.
+ * A character outside 0x20 to 0x7e draws nothing and takes 4 pixels. DK_UI_PAD is such a character. */
 #ifndef DK_UI_TEXT_H
 #define DK_UI_TEXT_H
+/* For maintainers: shared by core/ui and the menu of the system package. The widths come from <dk/ui/metrics/font_metrics.h> (generated from sdk/design, measured on the firmware list font). */
 #include <stdint.h>
 #include <dk/ui/metrics/font_metrics.h>
 
 #define DK_UI_PAD '\x01'
 
-/* The width of `s` in pixels. */
+/** Returns the width of the text `s` in pixels.
+    @param s the text, ended by NUL */
 static inline int dk_ui_px_of(const char *s)
 {
     int w = 0;
@@ -20,8 +25,12 @@ static inline int dk_ui_px_of(const char *s)
     return w;
 }
 
-/* Appends spaces (3 pixels) and PAD (4 pixels) to the NUL terminated text `buf` of `len` characters until it is `px` pixels wide or the next step
-   would pass it; never past `size - 1` characters. Returns the new length. */
+/** Adds spaces and DK_UI_PAD to `buf` until the text is `px` pixels wide, or the next one would make it wider.
+    @param buf the text, ended by NUL
+    @param len the number of characters in `buf`
+    @param size the size of `buf`
+    @param px the width to reach, in pixels
+    @return the new number of characters */
 static inline int dk_ui_pad_px(char *buf, int len, int size, int px)
 {
     int rest = px - dk_ui_px_of(buf);
@@ -35,7 +44,12 @@ static inline int dk_ui_pad_px(char *buf, int len, int size, int px)
     return len;
 }
 
-/* As dk_ui_pad_px, with spaces only, to the nearest 3 pixels: for text in a font that draws PAD (the choice popup shows a box for 0x01; the list does not). */
+/** Adds spaces to `buf` until the text is about `px` pixels wide, to the nearest 3 pixels. Use it for the choice popup, which draws a box for DK_UI_PAD.
+    @param buf the text, ended by NUL
+    @param len the number of characters in `buf`
+    @param size the size of `buf`
+    @param px the width to reach, in pixels
+    @return the new number of characters */
 static inline int dk_ui_pad_spaces(char *buf, int len, int size, int px)
 {
     for (int rest = px - dk_ui_px_of(buf); rest >= 2 && len < size - 1; rest -= 3)

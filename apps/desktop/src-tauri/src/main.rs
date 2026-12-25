@@ -46,7 +46,7 @@ struct Host {
     /// Where firmware files picked with Open... are put for `firmware.load` (`<run dir>/open`).
     open_dir: PathBuf,
     /// The firmware file the console shows, reloads and watches: the startup file, or the file set with `emu_set_source`
-    /// (Open, Auto-load firmware).
+    /// (Open, Start emulator when the app opens).
     source: std::sync::Mutex<Option<PathBuf>>,
     launch: Launch,
 }

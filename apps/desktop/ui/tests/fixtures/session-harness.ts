@@ -107,7 +107,7 @@ export const emptySlot = (): SavedWorkspace => ({
 
 export const launch = { loaded: false, syx: null, card: null, runtime: null };
 
-/** The app's start with no last workspace (Auto-load off): it opens the unsaved workspace. */
+/** The app's start with no last workspace (Start emulator when the app opens off): it opens the unsaved workspace. */
 export const started = async (made: ReturnType<typeof setup>, loadOnStart = false) => {
   await made.workspace.startup(launch, loadOnStart);
   return made;
