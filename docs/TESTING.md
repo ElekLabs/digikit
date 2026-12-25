@@ -350,7 +350,7 @@ A new service or runtime mechanism adds an assembly case before its first device
 
 ### Basic device check
 
-`gate-device-check-basic:device` runs a fixed set of 8 device tests, each on DT2 and DN2 (16 device runs), plus two runs on ST: the `card-guard` boot and SHOT's `wave-detail` (18 device runs). `wave-detail` is the content module run of the Syntakt: it loads SHOT, reads the card on the worker and draws. A change of the system package can shift timing or layout so that a content module fails on one device only (the shortcuts page, 2026-12-25). It proves: boot and selection (record, restart, boot loads the module), load, unload and reload while running with the entries back to stock, a ColdFire service hook installed and called, the SHARC audio path through a run-time machine, persistence on the card (settings), safe mode and its boot counter, transfer and store, and the DIGIKIT menu.
+`gate-device-check-basic:device` runs a fixed set of 8 device tests, each on DT2 and DN2 (16 device runs), plus the `card-guard` boot on ST (17 device runs: the one device test that runs on ST). It proves: boot and selection (record, restart, boot loads the module), load, unload and reload while running with the entries back to stock, a ColdFire service hook installed and called, the SHARC audio path through a run-time machine, persistence on the card (settings), safe mode and its boot counter, transfer and store, and the DIGIKIT menu.
 
 | Test | Project |
 |---|---|
@@ -362,13 +362,12 @@ A new service or runtime mechanism adds an assembly case before its first device
 | `safe-mode` | `core/runtime-boot-tests` |
 | `transfer-live` | `workbench-core-transfer-tests` |
 | digikit-menu `zero/menu` | `core/digikit-menu-zero-tests` |
-| `wave-detail` (ST only) | `digikit/shot-peer-tests` |
 
 ```text
 pnpm nx:pilot run gate-device-check-basic:device
 ```
 
-The target (`tools/gate/device-check-basic/project.json`) only depends on the existing `test-device--<file>--dt2` and `--dn2` targets, so it reuses their cached results and adds no test code. Best runs take about 7 min on DT2 and 12 min on DN2. When to run it: a change to one owner's firmware-facing code runs only that owner's device tests; a host-only change runs no device tests; a change to an input every device test reads (the runtime image, the SDK, patchkit, the platform) runs the device tests of the changed behaviour plus this basic device check, instead of every device test the change selects. `mise run test:all` runs the device runs of the basic device check that `affected` reaches, when it reaches one (see "Nx gate"); run it by hand with the command above. Nx skips a `dependsOn` target that does not exist, so a renamed device test leaves the set silently smaller: check `pnpm nx:pilot show project gate-device-check-basic --json` lists 18 device runs after renaming one. [device-test-inventory.md](plans/ledgers/device-test-inventory.md) maps the remaining device tests to the plan items that split them.
+The target (`tools/gate/device-check-basic/project.json`) only depends on the existing `test-device--<file>--dt2` and `--dn2` targets, so it reuses their cached results and adds no test code. Best runs take about 7 min on DT2 and 12 min on DN2. When to run it: a change to one owner's firmware-facing code runs only that owner's device tests; a host-only change runs no device tests; a change to an input every device test reads (the runtime image, the SDK, patchkit, the platform) runs the device tests of the changed behaviour plus this basic device check, instead of every device test the change selects. `mise run test:all` runs the device runs of the basic device check that `affected` reaches, when it reaches one (see "Nx gate"); run it by hand with the command above. Nx skips a `dependsOn` target that does not exist, so a renamed device test leaves the set silently smaller: check `pnpm nx:pilot show project gate-device-check-basic --json` lists 17 device runs after renaming one. [device-test-inventory.md](plans/ledgers/device-test-inventory.md) maps the remaining device tests to the plan items that split them.
 
 ### Runtime areas
 
