@@ -1470,6 +1470,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-svc-rows",
@@ -1514,6 +1515,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -1524,6 +1526,7 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -1622,6 +1625,7 @@ dependencies = [
  "cc",
  "dkheader",
  "dkrt-abi",
+ "dkrt-focus",
  "dkrt-input-keys",
  "dkrt-menu-list",
  "dkrt-sdk",

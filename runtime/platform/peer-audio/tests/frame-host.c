@@ -337,11 +337,14 @@ static void one_voice(unsigned track)
     stock.velocity[track] = 100 << 8;
 }
 
+/* A start of the stock frame and the block that opens the voice (the voice host starts a sound one block after the stock start, as the stock machines do): afterwards the voice has played
+ * its first block. */
 static void start_frame(unsigned track)
 {
     stock.start = (uint8_t)(1u << track);
     stock_frame();
     stock.start = 0;
+    stock_frame();
 }
 
 static void test_install_and_refusals(void)
@@ -592,9 +595,10 @@ static void test_start_release_and_kill(void)
     expect_lane(track, 0);
 
     /* A start and a release of one frame play the new note. */
-    stock.release = 1u << track;
-    start_frame(track);
-    stock.release = 0;
+    stock.release = stock.start = 1u << track;
+    stock_frame();
+    stock.release = stock.start = 0;
+    stock_frame();
     assert(seen_gate == 1 && lane(track)[0] == level && state.voices.voice[track].running);
     assert(wire.voice_starts == 2);
 
@@ -749,6 +753,7 @@ static void test_each_track_plays_the_voice_of_its_machine_type(void)
     stock.start = (uint8_t)(1u << track_a | 1u << track_b);
     stock_frame();
     stock.start = 0;
+    stock_frame(); /* the voices open in the block after the start */
     assert(lane(track_a)[0] == level_a && lane(track_b)[0] == level_b);
     assert(lane(0)[0] == STOCK_MARK && lane(3)[0] == STOCK_MARK && lane(7)[0] == STOCK_MARK);
     assert(calls_note_on == 2 && wire.voice_starts == 2);
@@ -856,8 +861,11 @@ static void test_guard(void)
     /* A failed note_on counts as a fault and starts no render. */
     bind(1, 0);
     stock.voice[track].word[4] = VOICE_FAULT_NOTE_ON + 0x100; /* parameter 2 (word 4) */
+    stock.start = 1u << track;
+    stock_frame(); /* the old voice renders in the block of the start */
+    stock.start = 0;
     uint32_t renders = calls_render;
-    start_frame(track);
+    stock_frame();
     assert(calls_render == renders && state.voices.voice[track].running == 0);
     expect_lane(track, 0);
     assert(state.stats.type[0].faults == 1);
@@ -911,7 +919,7 @@ static void test_counters(void)
     assert(state.voices.counting && state.stats.type[0].calls == 0);
     uint32_t frames = state.stats.frames;
     start_frame(track);
-    assert(state.stats.frames == frames + 1);
+    assert(state.stats.frames == frames + 2);
     assert(state.stats.type[0].calls == 2 &&
            state.stats.type[0].sum == TIMED_NOTE_ON + TIMED_RENDER);
     assert(state.stats.type[0].max_call == TIMED_RENDER);
@@ -928,6 +936,7 @@ static void test_counters(void)
     stock.start = 3;
     stock_frame();
     stock.start = 0;
+    stock_frame();
     assert(state.stats.type[0].max_block == 2 * (TIMED_NOTE_ON + TIMED_RENDER) &&
            state.stats.type[0].overruns == 2);
 
@@ -1727,7 +1736,7 @@ static void test_the_selected_track_is_answered_and_no_other(void)
     assert(wire.playhead == ANS(1, dk_playhead_pack(2, PEER_AUDIO_BLOCK_FRAMES)));
     /* a second voice of the type that plays on another track changes nothing of the answer */
     start_frame(3);
-    assert(wire.playhead == ANS(1, dk_playhead_pack(2, 2 * PEER_AUDIO_BLOCK_FRAMES)));
+    assert(wire.playhead == ANS(1, dk_playhead_pack(2, 3 * PEER_AUDIO_BLOCK_FRAMES)));
     /* the selection changes: the next frame answers for the other track, which ran one block before */
     wire.playhead_select = SEL(4, 1);
     stock_frame();
@@ -1917,6 +1926,256 @@ static void test_main_keeps_a_selection_made_before_the_peer_is_up(void)
     assert(wire.playhead_select == 5);
 }
 
+/* A start of the stock frame opens the new sound one block later, as the stock machines do: the stock amp spends the block of the start fading the old sound, and the class code reads the
+ * start copy (voice + 0x38) that the machine stage sets at the end of that block (finding 197). The note, the velocity and the knobs are those of the opening block: the class code reads them
+ * live in every block and the machine stage latches nothing. The old sound plays on in the block of the start, so the old and the new voice never render in one block of a track. */
+static int32_t magnitude(int32_t value)
+{
+    return value < 0 ? -value : value;
+}
+
+static void test_a_start_opens_the_voice_one_block_later(void)
+{
+    const unsigned track = 2;
+    const int32_t unit = 1 << 19;
+    one_voice(track);
+    assert(wire.voice_starts == 0);
+
+    /* A new note from silence: the block of the start is silent and calls nothing; the next block starts the voice and renders its first block, with the velocity of that block. */
+    stock.velocity[track] = 50 << 8;
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    expect_lane(track, 0);
+    assert(calls_note_on == 0 && calls_render == 0 && wire.voice_starts == 0);
+    assert(!state.voices.voice[track].running);
+    stock.velocity[track] = 30 << 8;
+    stock_frame();
+    assert(calls_note_on == 1 && calls_render == 1 && wire.voice_starts == 1);
+    assert(lane(track)[0] == 30 * unit && seen_gate == 1);
+    assert(state.voices.voice[track].running && state.voices.voice[track].block == 1);
+    stock_frame();
+    assert(calls_note_on == 1 && calls_render == 2 && wire.voice_starts == 1);
+
+    /* A retrigger while running: the old voice renders in the block of the start, the new one opens in the next. */
+    stock.velocity[track] = 60 << 8;
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    assert(calls_note_on == 1 && calls_render == 3 && wire.voice_starts == 1);
+    assert(magnitude(lane(track)[0]) == 30 * unit && state.voices.voice[track].block == 3);
+    stock_frame();
+    assert(calls_note_on == 2 && calls_render == 4 && wire.voice_starts == 2);
+    assert(lane(track)[0] == 60 * unit && state.voices.voice[track].block == 1);
+
+    /* Two starts in consecutive blocks open the voice twice, in the second and in the third block. */
+    stock.start = 1u << track;
+    stock_frame();
+    stock_frame();
+    stock.start = 0;
+    assert(calls_note_on == 3 && calls_render == 6 && wire.voice_starts == 3);
+    stock_frame();
+    assert(calls_note_on == 4 && calls_render == 7 && wire.voice_starts == 4);
+    assert(state.voices.voice[track].block == 1);
+}
+
+static void test_a_pending_start_meets_release_and_kill(void)
+{
+    const unsigned track = 2;
+    const int32_t level = 100 * (1 << 19);
+
+    /* A release in the block of the start (a stolen voice) belongs to the old sound, which ends in that block (DK_DONE); the new sound opens with its gate up. */
+    one_voice(track);
+    start_frame(track);
+    stock.release = stock.start = 1u << track;
+    stock_frame();
+    stock.release = stock.start = 0;
+    assert(seen_gate == 0 && !state.voices.voice[track].running);
+    uint32_t starts = wire.voice_starts;
+    stock_frame();
+    assert(wire.voice_starts == starts + 1 && lane(track)[0] == level && seen_gate == 1);
+    assert(state.voices.voice[track].running);
+
+    /* A release alone in the opening block: the voice opens, renders its block with the gate down and ends. */
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    stock.release = 1u << track;
+    starts = wire.voice_starts;
+    stock_frame();
+    stock.release = 0;
+    assert(wire.voice_starts == starts + 1 && seen_gate == 0);
+    assert(!state.voices.voice[track].running);
+    stock_frame();
+    expect_lane(track, 0);
+
+    /* A release with a new start in the opening block (the voice that opens now is stolen): it opens with its gate down, and the new start opens in the next block with its gate up. */
+    stock.start = 1u << track;
+    stock_frame();
+    stock.release = 1u << track;
+    starts = wire.voice_starts;
+    stock_frame();
+    stock.release = stock.start = 0;
+    assert(wire.voice_starts == starts + 1 && seen_gate == 0);
+    stock_frame();
+    assert(wire.voice_starts == starts + 2 && seen_gate == 1);
+    assert(state.voices.voice[track].running);
+
+    /* A release after the opening block ends the new voice as it did. */
+    start_frame(track);
+    stock.release = 1u << track;
+    stock_frame();
+    stock.release = 0;
+    assert(!state.voices.voice[track].running);
+
+    /* A kill in the opening block cancels the start, and the old voice (running at the start) is gone too. */
+    start_frame(track);
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    stock.kill = 1u << track;
+    starts = wire.voice_starts;
+    uint32_t notes = calls_note_on;
+    stock_frame();
+    stock.kill = 0;
+    assert(wire.voice_starts == starts && calls_note_on == notes &&
+           !state.voices.voice[track].running);
+    expect_lane(track, 0);
+    stock_frame();
+    assert(calls_note_on == notes && wire.voice_starts == starts);
+    expect_lane(track, 0);
+
+    /* A start and a kill in the same block: the kill cancels the start, as stock does (finding 173: stock computes `start & ~kill`). */
+    stock.start = stock.kill = 1u << track;
+    stock_frame();
+    stock.start = stock.kill = 0;
+    stock_frame();
+    stock_frame();
+    assert(wire.voice_starts == starts && calls_note_on == notes);
+    expect_lane(track, 0);
+
+    /* A kill in the block of a start (the start came a block before and is now the opening one) is the case above; a kill before the start was seen leaves nothing to cancel. */
+    stock.kill = 1u << track;
+    stock_frame();
+    stock.kill = 0;
+    start_frame(track);
+    assert(wire.voice_starts == starts + 1 && state.voices.voice[track].running);
+}
+
+/* A pending start belongs to the type and the voice it was seen for: a change of the machine type, a retire, a stock machine, a disabled type and a silent type all drop it. */
+static void test_a_pending_start_never_leaks_to_another_type(void)
+{
+    const unsigned track = 2;
+    const int32_t level_b = 100 * (1 << 21);
+    reset();
+    VoiceSpec a = good_spec();
+    VoiceSpec b = good_spec();
+    b.range_max[0] = 0x2fff;
+    assert(install(1, &a) == PEER_AUDIO_OK && install(2, &b) == PEER_AUDIO_OK);
+    for (unsigned t = 0; t < PEER_AUDIO_TRACKS; ++t) {
+        stock.voice[t].word[1] = PA_TUNE_CENTER;
+        stock.voice[t].word[2] = 0x4000;
+        stock.note[t] = 60 << 16;
+        stock.velocity[t] = 100 << 8;
+    }
+
+    /* The machine type of the track changes in the opening block. */
+    bind(track, 1);
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    bind(track, 2);
+    stock_frame();
+    stock_frame();
+    expect_lane(track, 0);
+    assert(wire.voice_starts == 0 && calls_note_on == 0 && !state.voices.voice[track].running);
+    start_frame(track);
+    assert(lane(track)[0] == level_b && wire.voice_starts == 1);
+
+    /* A retire in the block of the start, then the same type again. */
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 2, 0, 1, 0) == PEER_AUDIO_OK);
+    expect_lane(track, 0);
+    install_offset = 1;
+    assert(install(2, &b) == PEER_AUDIO_OK);
+    install_offset = 0;
+    stock_frame();
+    stock_frame();
+    expect_lane(track, 0);
+    assert(wire.voice_starts == 1 && !state.voices.voice[track].running);
+
+    /* The track goes to the stock machine and back. */
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    bind(track, 0);
+    stock_frame();
+    expect_lane(track, STOCK_MARK);
+    bind(track, 2);
+    stock_frame();
+    stock_frame();
+    expect_lane(track, 0);
+    assert(wire.voice_starts == 1);
+
+    /* A silent type takes the start and does not give it back to the voice that replaces it. */
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 2, 0, 0, 0) == PEER_AUDIO_OK);
+    wire.pcm[0] = 0;
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 1, install_at(2, 0), 0) == PEER_AUDIO_OK);
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 2, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(install(2, &b) == PEER_AUDIO_OK);
+    stock_frame();
+    stock_frame();
+    expect_lane(track, 0);
+    assert(wire.voice_starts == 1);
+}
+
+/* A disabled type starts nothing and keeps no start for the install that enables it again. */
+static void test_a_disabled_type_keeps_no_pending_start(void)
+{
+    const unsigned track = 0;
+    one_voice(track);
+    stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
+    for (unsigned fault = 0; fault < PEER_VOICE_FAULT_LIMIT; ++fault)
+        start_frame(track);
+    assert(state.voices.type[0].disabled);
+    uint32_t starts = wire.voice_starts;
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    stock_frame();
+    assert(wire.voice_starts == starts);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    VoiceSpec spec = good_spec();
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    stock.voice[track].word[3] = 0;
+    stock_frame();
+    stock_frame();
+    expect_lane(track, 0);
+    assert(wire.voice_starts == starts);
+}
+
+/* The counters count the blocks as before: the block of the start holds the old render, the opening block holds the note_on and the render, and no block holds two voices of a track. */
+static void test_the_start_block_adds_no_cost_to_the_opening_block(void)
+{
+    const unsigned track = 0;
+    one_voice(track);
+    assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 105, 1) == PEER_AUDIO_OK);
+    start_frame(track);
+    assert(state.stats.type[0].calls == 2 && state.stats.type[0].overruns == 1);
+    stock.start = 1u << track;
+    stock_frame();
+    stock.start = 0;
+    assert(state.stats.type[0].calls == 3 && state.stats.type[0].overruns == 1);
+    stock_frame();
+    assert(state.stats.type[0].calls == 5 && state.stats.type[0].overruns == 2);
+    assert(state.stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER);
+}
+
 int main(void)
 {
     test_removed_commands();
@@ -1924,6 +2183,11 @@ int main(void)
     test_install_and_refusals();
     test_silent_type_reserves_parks_and_is_taken_over();
     test_start_release_and_kill();
+    test_a_start_opens_the_voice_one_block_later();
+    test_a_pending_start_meets_release_and_kill();
+    test_a_pending_start_never_leaks_to_another_type();
+    test_a_disabled_type_keeps_no_pending_start();
+    test_the_start_block_adds_no_cost_to_the_opening_block();
     test_params();
     test_defaults_are_checked_at_install();
     test_bind_is_bounded_by_the_voices_of_the_type();

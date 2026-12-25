@@ -106,6 +106,17 @@ describe('wb run', () => {
     expect((await run(fakeDevice({ selected }))).end).toBe('loaded');
   });
 
+  it('names the files that make the selection unreadable and changes nothing', async () => {
+    const selected = ['modules/machine/a-b.dkm', 'modules/tool/a-b.dkm'];
+    for (const only of [false, true]) {
+      const device = fakeDevice({ selected });
+      const r = await run(device, { options: { only } });
+      expect([r.end, r.installed]).toEqual(['failed', []]);
+      expect(r.errors).toContain(selected.join(' and '));
+      expect(device.select).not.toHaveBeenCalled();
+    }
+  });
+
   it('stops after the selection under --no-restart', async () => {
     const device = fakeDevice();
     const r = await run(device, { options: { restart: false } });

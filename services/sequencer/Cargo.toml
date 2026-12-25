@@ -23,7 +23,8 @@ st = []
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../runtime/core/test-support" }
-# the service file's own source is compiled into the host contract by path (tests/contract.rs): it has its own cargo workspace, so it cannot be a dependency
+dkrt-service-suite = { path = "../../runtime/core/service-suite" }
+# the service file's own source is compiled into the host tests by path (tests/fixture/mod.rs, tests/grid_led.rs, tests/trig_edit.rs): it has its own cargo workspace, so it cannot be a dependency
 dkrt-svc-rt = { path = "../../runtime/core/svc-rt" }
 
 [lints]

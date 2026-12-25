@@ -45,6 +45,11 @@ name = "cf.lfo.hook.wave_name3"
 entry = "lfo_ui_name3"
 optional = true
 
+# The site of `wave_name3` only the Digitone II has (the hook above is `optional`: a hook installs where the port has its site).
+[[firmware]]
+name = "cf.lfo.site.wave_name3"
+devices = ["dn2"]
+
 [[hook]]
 name = "cf.lfo.hook.graph_vec"
 entry = "lfo_ui_graph"

@@ -3,11 +3,15 @@
 //! firmware's side only: the view's fields, the capacity patch and the hook entries. Where the port has no capacity anchor (the device keeps a page count of its own in page
 //! rows) nothing here runs.
 use crate::native::{
-    is_source_page, machine_type, word, VIEW_PAGE, VIEW_PAGES_BEGIN, VIEW_PAGES_END, VIEW_SOUNDS,
+    is_source_page, machine_type, track_machine, word, VIEW_PAGE, VIEW_PAGES_BEGIN, VIEW_PAGES_END,
+    VIEW_SOUNDS,
 };
 use core::ptr::write_volatile;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::source_pages::{PageCursor, SourcePages};
+use dkrt_svc_machines::native_page::source_knob::{SourceKnob, SourceView};
+use dkrt_svc_machines::native_page::source_pages::{PageCursor, SourcePages};
+use dkrt_svc_machines::native_page::track_machine::TrackMachine;
+use dkrt_svc_rt::ImportCore;
 
 /// Does this firmware have the live count? The port binds the capacity anchor (`cf.page.site.source_pages.capacity`) only where the view's page vector is built once for every track.
 #[cfg(target_arch = "m68k")]
@@ -79,26 +83,41 @@ pub unsafe fn sync(view: *const u8) {
     crate::DK_SVC_OWNER.with(|m| SourcePages::new(m.pages()).sync(ty, &FwCursor(view)));
 }
 
-/// The code of knob `knob` of the source view (`mf_code_hook`): the page's own code after the first page, -1 (the stock mapper) on the first page, on a type without the page and on
-/// a view that is not the source page.
+/// The firmware view as the knob hooks read it.
+struct FwView(*const u8);
+impl SourceView for FwView {
+    fn served(&self) -> bool {
+        // SAFETY: made only from the view a hook was called with
+        live() && unsafe { is_source_page(self.0) }
+    }
+    fn page(&self) -> u32 {
+        unsafe { word(self.0, VIEW_PAGE) }
+    }
+    fn machine(&self) -> TrackMachine {
+        unsafe { track_machine(self.0) }
+    }
+    fn track_type(&self, track: u32) -> i32 {
+        unsafe { track_type(word(self.0, VIEW_SOUNDS), track) }
+    }
+}
+
+/// The code the page `page` of type `ty` has for knob `knob`, from the owner's page table.
+fn page_code(ty: i32, page: u32, knob: u32) -> Option<i32> {
+    crate::DK_SVC_OWNER
+        .with(|m| SourcePages::new(m.pages()).code(ty, page, knob))
+        .flatten()
+}
+
+/// The code of knob `knob` of the source view (`mf_code_hook`): `SourceKnob::code`.
 ///
 /// # Safety
 /// `view` is the firmware view the hook was called with, on the UI task.
 pub unsafe fn code(view: *const u8, knob: u32) -> i32 {
-    if !is_source_page(view) {
-        return -1;
-    }
     sync(view);
-    let ty = machine_type(view);
-    let page = word(view, VIEW_PAGE);
-    crate::DK_SVC_OWNER
-        .with(|m| SourcePages::new(m.pages()).code(ty, page, knob))
-        .flatten()
-        .unwrap_or(-1)
+    SourceKnob::code(&FwView(view), |ty, page| page_code(ty, page, knob))
 }
 
-/// The code of knob `knob` for the multi-track edit of track `track` (`mf_multi_hook`): -1 resumes the stock lookup (a view that is not the source page, or a first page the track's type has no overlay for). On a
-/// later page the track gets that page's code of its own machine type; a track whose type has no such page gets `SourcePages::SKIP` (0): the firmware's multi-track loop (FUN_4003b016, `tst`/`beq` at 0x4003b0ee after its slot-28 call) skips a track whose code is 0.
+/// The code of knob `knob` for the multi-track edit of track `track` (`mf_multi_hook`): `SourceKnob::multi_code`. The firmware's multi-track loop (FUN_4003b016, `tst`/`beq` at 0x4003b0ee after its slot-28 call) skips a track whose code is 0; -1 resumes the stock lookup.
 ///
 /// # Safety
 /// `view` is the firmware view the hook was called with, on the UI task.
@@ -109,19 +128,7 @@ pub unsafe extern "C" fn dks_multi_code(
     _first: u32,
     knob: u32,
 ) -> i32 {
-    if !live() || !is_source_page(view) {
-        return -1;
-    }
-    let page = word(view, VIEW_PAGE);
-    let ty = track_type(word(view, VIEW_SOUNDS), track);
-    if page == 0 {
-        // the first page: a track whose module declares an overlay page 0 takes its bindings, any other track resumes the stock lookup
-        return crate::DK_SVC_OWNER
-            .with(|m| SourcePages::new(m.pages()).code(ty, 0, knob))
-            .flatten()
-            .unwrap_or(-1);
-    }
-    crate::DK_SVC_OWNER
-        .with(|m| SourcePages::new(m.pages()).multi_code(ty, page, knob))
-        .unwrap_or(SourcePages::SKIP)
+    SourceKnob::multi_code(&ImportCore, &FwView(view), track, |ty, page| {
+        page_code(ty, page, knob)
+    })
 }

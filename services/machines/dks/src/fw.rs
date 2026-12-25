@@ -4,9 +4,10 @@
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
 use dkrt_abi::fw::Fw;
-use dkrt_svc_machines::held_keys::HeldKeys;
-use dkrt_svc_machines::paramapi;
-use dkrt_svc_machines::slots::{Click, Slots};
+use dkrt_svc_machines::controls::click_queue::{Click, ClickQueue};
+use dkrt_svc_machines::controls::held_keys::HeldKeys;
+use dkrt_svc_machines::controls::parameter_access;
+use dkrt_svc_machines::controls::row_gate::RowGate;
 use dkrt_svc_rt::{ImportCore, Outside};
 
 /// The firmware's parameter page. Made from the [`Outside`] token that `Owner::step` gives its `act` phase and nothing else gives, so no code inside the owner can hold one: a
@@ -143,7 +144,7 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
             enc.map(|enc| {
                 (
                     fw.param_code(view as usize, enc),
-                    fw.view_track(Slots::track_ref(view)),
+                    fw.view_track(ClickQueue::track_ref(view)),
                 )
             })
         },
@@ -191,7 +192,8 @@ pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
 
 /// The turn of a module's parameter row: the service steps the value by the range the module declared (`dkcontrols`, the rule on every device) and stores it through
 /// the stock setter, so the stock encoder logic (which on a peer-audio device needs several counts per step) never edits a row of ours. The stock path keeps every other row, and a
-/// turn with a mode key or a step key held (the stock page refuses the first and records the second as a p-lock). The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
+/// turn with a mode key or a step key held (the stock page refuses the first and records the second as a p-lock). On a track that can hold none of our
+/// machines (`RowGate::Refused`) a turn on a module's row is consumed without a store, held keys or not. The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
 /// `true` when the turn was consumed.
 pub unsafe fn row_turn<F: Fw>(
     make: impl Fn(&Outside) -> F,
@@ -205,18 +207,24 @@ pub unsafe fn row_turn<F: Fw>(
     if enc >= 8 {
         return false;
     }
-    let code = crate::DK_SVC_OWNER.step(
+    let asked = crate::DK_SVC_OWNER.step(
         (),
         |m, ()| m.has_rows(&ImportCore),
         |has, out| {
             let fw = make(out);
-            if !has || fw.leaves_turn_to_stock() {
+            if !has {
                 return None;
             }
-            u32::try_from(fw.param_code(view as usize, enc)).ok()
+            let track = fw.view_track(ClickQueue::track_ref(view));
+            let gate = RowGate::of(&ImportCore, &fw, track);
+            if gate == RowGate::Stock {
+                return None;
+            }
+            let code = u32::try_from(fw.param_code(view as usize, enc)).ok()?;
+            Some((code, track, gate))
         },
     );
-    let Some(Some(code)) = code else {
+    let Some(Some((code, track, gate))) = asked else {
         return false;
     };
     crate::DK_SVC_OWNER
@@ -228,8 +236,11 @@ pub unsafe fn row_turn<F: Fw>(
                 let Some(partner) = decided else {
                     return false;
                 };
+                // a module's row on a track that can hold none: consumed, so the stock code does not write it either
+                if gate == RowGate::Refused {
+                    return true;
+                }
                 let fw = make(out);
-                let track = fw.view_track(Slots::track_ref(view));
                 let obj = fw.object(view as usize, code, track);
                 if obj == 0 {
                     return false;
@@ -265,11 +276,11 @@ pub unsafe fn row_turn<F: Fw>(
 }
 
 /// The machine list getter (`cf.machine.hook.list.getter`, `mf_list_getter`): the firmware's getter returns a `std::vector<int>` through the pointer it was given (the hidden result of
-/// the C++ call), which the caller frees with the firmware's operator delete. The hook builds the list from the rows and the stock order (`list::Registry::vector`) in a buffer of the
+/// the C++ call), which the caller frees with the firmware's operator delete. The hook builds the list from the rows and the stock order (`MachineList::vector`) in a buffer of the
 /// firmware's allocator `cf.mem.fn.new`, and leaves the stock builder, its static vector, the sort and the copy unrun. It reads the registry words bound by `start` and needs no owner.
 #[no_mangle]
 pub unsafe extern "C" fn dks_list_getter(slot: u32) {
-    dkrt_svc_machines::list::Registry::bound()
+    dkrt_svc_machines::machine_list::MachineList::bound()
         .vector(&ImportCore, slot, |bytes| native::alloc(bytes));
 }
 
@@ -294,7 +305,7 @@ pub unsafe extern "C" fn dk_machine_param_set(track: u32, word: u32, raw: i32) -
 pub unsafe extern "C" fn dk_machine_page_set_turn_scale(slot: u32, raw_per_step: u32) -> i32 {
     crate::DK_SVC_OWNER
         .with(|m| m.set_page_turn_scale(&ImportCore, slot, raw_per_step))
-        .unwrap_or(paramapi::E_STATE)
+        .unwrap_or(parameter_access::E_STATE)
 }
 
 /// `dk_machine_param_get` over any `Fw` made from the token: the owner resolves the target, the page is read outside it.
@@ -304,11 +315,11 @@ pub unsafe fn param_get<F: Fw>(make: impl FnOnce(&Outside) -> F, track: u32, wor
             (track, word),
             |m, (track, word)| m.param_target(&ImportCore, track, word),
             |t, out| match t {
-                Ok(t) => paramapi::read(&make(out), &t),
+                Ok(t) => parameter_access::read(&make(out), &t),
                 Err(e) => e,
             },
         )
-        .unwrap_or(paramapi::E_STATE)
+        .unwrap_or(parameter_access::E_STATE)
 }
 
 /// `dk_machine_param_set` over any `Fw` made from the token, as `param_get`: the stock setter fires hooks, which find the owner idle.
@@ -323,9 +334,9 @@ pub unsafe fn param_set<F: Fw>(
             (track, word),
             |m, (track, word)| m.param_target(&ImportCore, track, word),
             |t, out| match t {
-                Ok(t) => paramapi::write(&make(out), &t, raw),
+                Ok(t) => parameter_access::write(&make(out), &t, raw),
                 Err(e) => e,
             },
         )
-        .unwrap_or(paramapi::E_STATE)
+        .unwrap_or(parameter_access::E_STATE)
 }

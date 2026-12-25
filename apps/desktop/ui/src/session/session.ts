@@ -362,6 +362,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     warning,
     /** The Target menu's state of the emulator, from the emulator target's own lifecycle: it goes on while another target is selected. */
     emulatorLifecycle: () => emulator.facts().lifecycle,
+    emulatorCardHeld: () => emulator.facts().active,
     /** The Target menu's detail of the device: what the workspace saw on it last. */
     hardwareDetail: () => lastSeenText(saved()?.document.hardware?.lastSeen),
     /** Whether the open workspace restores its checkpoint on open; none without an emulator section. */

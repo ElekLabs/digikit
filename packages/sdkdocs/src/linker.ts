@@ -5,6 +5,8 @@ import type { SymbolIndex } from './symbol-index.ts';
 
 const ident = /(?<![\w])([A-Za-z_]\w*)(\(\))?/g;
 const sdkPrefix = /^(dk_|DK_)/;
+/** A header as comments write it: `<dk/platform/canvas.h>`. */
+const include = /<([\w./-]+\.h)>/g;
 
 /** A node kind the switch above does not list: a type error when the mdast union grows. */
 const unreachable = (n: never): never => {
@@ -57,8 +59,10 @@ export class Linker {
       .map((n) => {
         switch (n.type) {
           case 'text':
-            return this.splitText(n.value, selves, any);
+            return this.splitIncludes(n.value, selves, any);
           case 'inlineCode': {
+            const h = /^<([\w./-]+\.h)>$/.exec(n.value);
+            if (h?.[1]) return this.include(h[1]);
             const m = /^([A-Za-z_]\w*)(\(\))?$/.exec(n.value);
             return (m?.[1] ? this.link(m[1], [n], selves) : undefined) ?? n;
           }
@@ -94,6 +98,26 @@ export class Linker {
         }
       })
       .flat();
+  }
+
+  /** `<header>` as inline code, linked when that header has another page. */
+  private include(path: string): PhrasingContent {
+    const code: PhrasingContent = { type: 'inlineCode', value: `<${path}>` };
+    const page = this.index?.headerPage(path);
+    if (!page || page === this.from) return code;
+    this.made++;
+    return { type: 'link', url: relativeLink(this.from, page), children: [code] };
+  }
+
+  private splitIncludes(value: string, selves: readonly string[], any: boolean): PhrasingContent[] {
+    const out: PhrasingContent[] = [];
+    let last = 0;
+    for (const m of value.matchAll(include)) {
+      out.push(...this.splitText(value.slice(last, m.index), selves, any), this.include(m[1] ?? ''));
+      last = m.index + m[0].length;
+    }
+    out.push(...this.splitText(value.slice(last), selves, any));
+    return out;
   }
 
   private splitText(value: string, selves: readonly string[], any: boolean): PhrasingContent[] {

@@ -289,6 +289,12 @@ Every message reaches the app's Log panel by design; nothing prints.
   - Unit tests of the desktop crate call `log_sink::install_for_tests()` where a log record is the only trace of a skip or a number; it installs the same sink once, so the record prints to stderr under `cargo test -- --nocapture`.
 - **UI** (`apps/desktop/ui`, `packages/workbench-core`): write to the injected `logWriter` (`logEvent(source, level, text, detail?)`); a package that cannot see it uses the `JobLogLine` channel (`env.logJob`) or a callback its owner passes. `console.*` is an oxlint error in `src` and `ui`. `app-log.ts` feeds the Rust records to the same writer. In the panel the Show menu (Errors, Warnings, Info, Debug; Info at the start, kept between runs) lists the entries of that level and above, `warn` entries are marked, and the badge counts `error` alone. The card log's own Level menu is a different thing: it sets what the device logs.
 
+## SDK documentation
+
+`mise run sdk:docs` writes the pages from the public headers, `mise run sdk:docs:check` lists what is undocumented, `mise run sdk:docs:view` shows the
+site's Docs section on the dev server and `mise run sdk:docs:preview` shows the built site with search. Details and how to add a hand-written page:
+[packages/sdkdocs/README.md](../packages/sdkdocs/README.md#on-the-site).
+
 ## Web panel
 
 ```sh
@@ -554,7 +560,7 @@ mise run dk:log -- --emu card [on|off|get [--out DIR]]                   # the l
 
 1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.
 2. Build it: `mise run module:build -- AUTHOR/NAME [--check]` (`patchkit build`: ColdFire C, assembly and Rust, and SHARC+ with Selache as a library, all in the `patchkit` binary; an object whose sources did not change is skipped). The objects of a content module are build output in the cache `out/cache/dko/<module id>/` (not committed; `core/*` objects stay in their module); `mise run module:pack` and `dk:run` build what is stale themselves, so a module goes from source to `.dkm` in one command. `patchkit dko show FILE` prints what an object holds. `module:check` fails on a stale object.
-3. Check it with the module owner's tests: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (machine modules run the conformance suite, then the module's own tests; it prints the packed size by section per device).
+3. Check it with the module owner's tests: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (machine modules run the conformance suite, then the module's own tests, then its device tests; with 10 or more device runs it is refused at the start unless the branch is ready, [docs/TESTING.md](TESTING.md#a-big-device-run); it prints the packed size by section per device).
 4. Run it in the emulator: `mise run dk:run -- AUTHOR/NAME --emu`. An emulator must already run, not paused (`mise run workbench` or `mise run emu:serve -- --free`). See [Run a module](#run-a-module-wb-run).
 5. Run it on the device: `mise run dk:run -- AUTHOR/NAME --port Digitakt`. The device needs the digikit runtime (version 0.1.0 or newer for the log levels): `mise run patch`, then `mise run patch:preflight` on the image before you flash it. On Linux (WSL2 included) `dk:run` uploads through `dkmidi`, which is not verified there: upload with `uv run --with python-rtmidi python -m tools.device.dkupload --port NAME put FILE.dkm --chunk 8192` instead, then tick the module in SETTINGS > DIGIKIT > MODULES and restart.
 

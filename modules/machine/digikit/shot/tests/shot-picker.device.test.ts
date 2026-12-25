@@ -18,7 +18,7 @@ import { RATE, selectDynamicMachine, trackApi, wav } from './shot-support.ts';
 
 // DT2 1.17: the glue of digikit/shot with the shared sample picker (docs/design/sample-picker.md): a click on knob D (SMP) opens shot's slot list;
 // YES on an empty slot, a folder and a file loads the file into that pool slot and sets SMP; YES on a filled slot selects it (no load); RIGHT, REPLACE opens the
-// browser on that slot's file; a held TRIG refuses SMP but the file still loads; NO goes back
+// browser on that slot's file; a TRIG pressed inside the chooser reaches no step and the pick sets SMP; NO goes back
 // one level; a press with a turn opens no list. The picker logic (order, levels, cursor) is tested once, in runtime/platform/ui/host/tests/picker.rs;
 // this test is the only one that runs the real hooks (the page click, `smp_pick`, the keys). State comes from the pool API (`sample_pool_status`) and
 // SMP (the stock word the setter writes, read from the sound object); only which view is on top is read as a screen hash. It runs on link: shot's DSP part is part of its pack, and with no DSP at all (zero) the load fails with E_DSP_XFER (-35); link
@@ -76,7 +76,7 @@ runtimeTests(
 
       /** The screen hash: used only to tell the page from the list and the browser (no other state shows which view is on top). */
       const view = async () => (await session.client.framebufferGet({ hash: true, data: false })).sha256 ?? '';
-      /** SMP of track 1 as the sound object stores it: the word `dk_machine_param_set` writes (a held TRIG refuses it, so the base word stays). */
+      /** SMP of track 1 as the sound object stores it: the word `dk_machine_param_set` writes (a held TRK, FUNC or PAGE refuses it, so the base word stays). */
       const smpWord = deviceProfile('dt2').adapter!.machine!.param_slots![0]!;
       const smp = async () => (await storedKnobWord(runtime, 'dt2', 1, smpWord)) >> 8;
       /** Press D, turn `name` once, release D. */
@@ -211,21 +211,26 @@ runtimeTests(
       expect(await view(), 'NO again is the page').not.toBe(listAgain);
       expect(await smp(), 'NO changed nothing').toBe(0);
 
-      // A held TRIG refuses the SMP write (E_HELD): the file still loads into slot 1, SMP stays 0.
+      // TRIG 1 pressed inside the chooser: the full-screen view stops the press (the sequencer never sees it), so the pick writes the base SMP of slot 1. (Only TRK, FUNC and PAGE refuse the write.)
       await loadSlot(1, 'K1', false, true, true); // REPLACE on slot 1: the browser opens in KICKS, on K2
       const held = await api.settle(1);
-      expect(held.token, 'the file loaded into slot 1 although SMP was refused').not.toBe(ready1.token);
+      expect(held.token, 'the file loaded into slot 1').not.toBe(ready1.token);
       for (let i = 0; i < 4; i++) await ui.tap('NO', 200); // the list may still be open when the chord did not reach it
       await ui.settle(500);
-      expect(await smp(), 'a held TRIG left SMP at 0').toBe(0);
+      expect(await smp(), 'the pick set SMP to slot 1 although TRIG 1 was pressed').toBe(1);
 
       // A press with a turn is the stock coarse step, and a turn of the unused C also cancels the click: no list opens
       // (`dkrt_page_turn` reaches `turn_input` before the native page takes the event).
+      // The slot list as a click opens it now (SMP is 1, so the cursor is on slot 1): a press with a turn must show neither it nor the first list.
+      await ui.tap('PUSH D', 600);
+      const listNow = await view();
+      await runtime.ui.tap('NO', { until: { stack: stackChanged, what: 'the slot list closes on NO' } });
       for (const name of ['ENC D', 'ENC C'] as const) {
         await pressTurn(name);
         const after = await view();
         expect(after, `${name}: no slot list opened`).not.toBe(list);
         expect(after, `${name}: no slot list opened (cursor on slot 0)`).not.toBe(list0);
+        expect(after, `${name}: no slot list opened (cursor on slot 1)`).not.toBe(listNow);
       }
 
       // The largest free run of the pool (`dk_sample_pool_free`, samples 0.8.4): the pool holds two 3 s samples by now and has room for more.

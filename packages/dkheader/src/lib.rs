@@ -15,6 +15,7 @@ mod identity;
 mod inferred_needs;
 mod keys;
 mod labels;
+mod module_name;
 mod name_hash;
 mod needs;
 mod package_header;
@@ -40,6 +41,7 @@ pub use identity::{category_of, type_of, Identity, AUTHOR_BYTES, IDENTITY_BYTES}
 pub use inferred_needs::{arena_block, listing_of, needs_of, HardNeeds, Listing, Needs};
 pub use keys::{group_in, Group, GroupRef, KeyId, KeyList, GROUP_HEAD};
 pub use labels::{Label, LABEL_BYTES};
+pub use module_name::valid_module_name;
 pub use name_hash::{name_hash, name_hash_bytes};
 pub use needs::{Need, NEED_HARD, NEED_PLATFORM};
 pub use package_header::PackageHeader;

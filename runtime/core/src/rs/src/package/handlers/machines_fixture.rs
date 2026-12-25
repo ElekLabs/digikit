@@ -2,8 +2,8 @@
 //! test seeds and reads them here (the core names no service crate outside `handlers`). Take the test lock first (`test_lock::LOCK`): the rows are a static.
 
 /// The machines service's voice rows.
-pub(crate) fn vrows() -> &'static mut dkrt_svc_machines::rows::VoiceRows {
-    dkrt_svc_machines::rows::vrows()
+pub(crate) fn vrows() -> &'static mut dkrt_svc_machines::voices::voice_rows::VoiceRows {
+    dkrt_svc_machines::voices::voice_rows::vrows()
 }
 
 /// The builder call `dk_machine_add` of the module whose context is `ctx` (its `init` is open), for the machine of `index` of its header table.

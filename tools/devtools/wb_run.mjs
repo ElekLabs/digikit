@@ -34,6 +34,12 @@ const USAGE =
 /** The modules a safe boot reports in LOADS: those of the selection record's head, not of its tail file (runtime/core/src/rs/src/boot.rs). */
 const SAFE_BOOT_NAMES = 8;
 
+/** The module files on the card that share a file name, in groups: LOADS names a selected module by its file name alone. */
+export function sameNames(files) {
+  const groups = Map.groupBy(files, ({ path: p }) => p.slice(p.lastIndexOf('/') + 1));
+  return [...groups.values()].filter((g) => g.length > 1).map((g) => g.map((f) => f.path));
+}
+
 /** The selection of the next boot: the one of before at the paths its files have now (`moved`: [from, to] pairs), then `add`. */
 export function bootSelection({ before, moved, add }) {
   const to = new Map(moved);
@@ -138,6 +144,12 @@ export async function runModule(
     try {
       state.before = await currentSelection(session);
     } catch (e) {
+      const twins = sameNames(await session.list('modules/'));
+      if (twins.length)
+        return stop(
+          'failed',
+          `the boot selection can't be read, because these files have the same name: ${twins.map((t) => t.join(' and ')).join('; ')}. Remove the one you do not use: mise run dk:store -- ${target} rm PATH`,
+        );
       if (!only)
         return stop(
           'failed',

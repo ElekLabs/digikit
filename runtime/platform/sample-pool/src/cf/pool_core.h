@@ -15,10 +15,16 @@
 #define SP_POOL_LIMIT                                                                              \
     0x19000400u /* the loader's append limit on the block offset space (finding 109 section 2) */
 
+/* The stock loader's block offsets (record +0x10) carry a 1024-byte bias: the DSP slot table starts the PCM 1024 bytes below block + 32
+ * (stereo) or block + 64 (mono). Measured once on the DT2 1.17 emulator: stereo block 295936 -> DSP slot start 294944 (= block - 1024 + 32),
+ * mono block 295936 -> 294976 (= block - 1024 + 64); the right plane starts extent/2 after the left. The bias is also inside SP_POOL_LIMIT
+ * (0x19000400 = 0x19000000 + the bias). Found by lalzart in PR #1356. */
+#define SP_NATIVE_BLOCK_BIAS 1024u
+
 /* Fill the handle's planes and frame count for a loaded block (finding 81 "Stereo storage"):
  * block = record +0x10, extent = record +0x14 (A, the loader's own rounded size), pcm = P from the file header (bytes 4..8; the frames
  * come from it, the 16-byte trailer is optional), file_bytes = key word 2 (must hold 64 + P), pool_base = the DSP view of the pool origin.
- * Mono: PCM at block + 64, both planes the same. Stereo: left at block + 32, right at block + A/2 + 32. Frames = P / (2 * channels).
+ * Mono: PCM at block - bias + 64, both planes the same. Stereo: left at block - bias + 32, right at block - bias + A/2 + 32. Frames = P / (2 * channels).
  * Also sets rate (SP_NATIVE_RATE) and channels. Returns 0, or DKPOOL_E_FORMAT when the numbers do not describe a PCM16 block that lies inside its extent. */
 static inline int32_t sp_geometry(uint32_t pool_base, uint32_t block, uint32_t extent,
                                   uint32_t stereo, uint32_t pcm, uint32_t file_bytes,
@@ -32,8 +38,10 @@ static inline int32_t sp_geometry(uint32_t pool_base, uint32_t block, uint32_t e
     if (extent == 0 || (stereo ? (plane > extent / 2u || extent / 2u + 32u + plane > extent)
                                : (64u + plane > extent)))
         return DKPOOL_E_FORMAT;
-    l = pool_base + block + (stereo ? 32u : 64u);
-    r = stereo ? pool_base + block + extent / 2u + 32u : l;
+    if (block < SP_NATIVE_BLOCK_BIAS || block >= SP_POOL_LIMIT || extent > SP_POOL_LIMIT - block)
+        return DKPOOL_E_FORMAT;
+    l = pool_base + block - SP_NATIVE_BLOCK_BIAS + (stereo ? 32u : 64u);
+    r = stereo ? pool_base + block - SP_NATIVE_BLOCK_BIAS + extent / 2u + 32u : l;
     out->base_l = sp_nw32(l);
     out->base_r = sp_nw32(r);
     out->frames = pcm / frame_bytes;
