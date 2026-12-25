@@ -168,7 +168,7 @@ fn answer_from_the_directory(core: &FakeCore) {
     core.set_bindings(bindings::revision(), &keys, None);
 }
 
-/// TRK held, `press` tapped, both released, and the UI pass: what the service asked the core to fire.
+/// A UI pass (the service reads the list there, never at a key), TRK held, `press` tapped, both released, and the UI pass: what the service asked the core to fire.
 fn tap(
     s: &mut Shortcuts<NoPage>,
     core: &FakeCore,
@@ -177,6 +177,7 @@ fn tap(
 ) -> Vec<(TargetId, u32, bool)> {
     let before = core.fired().len();
     let down = 1 << p.key_flags.press;
+    dkrt_abi::provider::Ticker::tick(s, core, tick_phase::EARLY);
     for (key, flags) in [(TRK, down), (press, down), (press, 0), (TRK, 0)] {
         s.dispatch(core, p.key_code(key), flags);
     }
