@@ -182,54 +182,32 @@ pub const HOST_TABLE_BAD: u32 = 3;
 pub const HOST_PACKAGE_LO: u32 = 4;
 /// One past the last byte of that block.
 pub const HOST_PACKAGE_HI: u32 = 5;
-/// DK_LOAD of the DIGIKIT menu: the MODULES page's rows as text (40 rows of 24 bytes).
-pub const HOST_MENU_LOAD: u32 = 6;
-/// DK_LOAD_N of the DIGIKIT menu: the number of rows in MENU_LOAD.
-pub const HOST_MENU_LOAD_N: u32 = 7;
 /// DK_POPUP of the DIGIKIT menu: the title of the last dialog the menu opened.
 pub const HOST_MENU_POPUP: u32 = 8;
 /// DK_POPUP_TEXT of the DIGIKIT menu: the text of the last dialog the menu opened.
 pub const HOST_MENU_POPUP_TEXT: u32 = 9;
 /// DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened.
 pub const HOST_MENU_POPUPS: u32 = 10;
-/// DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes).
-pub const HOST_MENU_ABOUT: u32 = 11;
-/// DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT.
-pub const HOST_MENU_ABOUT_N: u32 = 12;
-/// DK_PANEL of the DIGIKIT menu: the rows of the last side panel as text (4 rows of 24 bytes).
-pub const HOST_MENU_PANEL: u32 = 13;
-/// DK_PANEL_N of the DIGIKIT menu: the number of rows in MENU_PANEL.
-pub const HOST_MENU_PANEL_N: u32 = 14;
-/// DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes).
-pub const HOST_MENU_MEM: u32 = 15;
-/// DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM.
-pub const HOST_MENU_MEM_N: u32 = 16;
-/// TICK of the DIGIKIT menu: the pending selection of the MODULES page: 1 for each ticked row.
+/// The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows.
 pub const HOST_MENU_TICK: u32 = 17;
-/// DK_APPLIES of the DIGIKIT menu: how many times an APPLY ran.
-pub const HOST_MENU_APPLIES: u32 = 21;
-/// LOADED of the DIGIKIT menu: 1 for each MODULES row whose file the runtime has loaded in this boot, 2 while its DSP part still loads.
+/// What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order.
 pub const HOST_MENU_LOADED: u32 = 24;
-/// DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes).
-pub const HOST_MENU_LINES: u32 = 25;
 /// DK_REDRAWS of the DIGIKIT menu: how many times the HEALTH page redrew.
 pub const HOST_MENU_REDRAWS: u32 = 26;
 /// DK_POLLS of the DIGIKIT menu: how many times the HEALTH page polled the runtime.
 pub const HOST_MENU_POLLS: u32 = 27;
 /// DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read.
 pub const HOST_MENU_HEALTH: u32 = 28;
-/// DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4).
-pub const HOST_MENU_HEALTH_MENU: u32 = 29;
 /// DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them).
 pub const HOST_DSP_RANGES: u32 = 30;
 /// The ids of the host directory this build knows (`[[host_dir]]` of abi.toml).
 pub const HOST_COUNT: usize = 31;
 /// The ids of the host directory the package fills (`owner = "package"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
-pub const HOST_PACKAGE_OWNED: [u32; 24] = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 24, 25, 26, 27, 28, 29, 30];
+pub const HOST_PACKAGE_OWNED: [u32; 13] = [0, 1, 2, 3, 8, 9, 10, 17, 24, 26, 27, 28, 30];
 /// The ids of the host directory the core fills (`owner = "core"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
 pub const HOST_CORE_OWNED: [u32; 2] = [4, 5];
 /// The ids of the host directory the removed fills (`owner = "removed"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
-pub const HOST_REMOVED_OWNED: [u32; 5] = [18, 19, 20, 22, 23];
+pub const HOST_REMOVED_OWNED: [u32; 16] = [6, 7, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 25, 29];
 /// Provider slots of the boot plan (`[limits.format] provider_max` of sdk/sdk.toml), separate from the selection.
 pub const PROVIDER_MAX: usize = 12;
 

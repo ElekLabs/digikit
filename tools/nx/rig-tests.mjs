@@ -53,7 +53,7 @@ const conformance = ({ root = '', file, inputs, reports, fixed = false, suiteAda
       'jsToolchain',
       '{workspaceRoot}/vitest.host.config.ts',
       '{workspaceRoot}/vitest.host/sharc-rig-conformance.json',
-      '{workspaceRoot}/tsconfig*.json',
+      `{workspaceRoot}/${RIG_KIT_ROOT}/tsconfig.json`,
       `{workspaceRoot}/${RIG_KIT_ROOT}/package.json`,
       'dspTestTooling',
       `{workspaceRoot}/${RIG_KIT_ROOT}/conformance/${file ?? '**/*'}`,

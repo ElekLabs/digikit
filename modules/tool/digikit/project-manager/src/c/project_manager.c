@@ -4,7 +4,7 @@
 #include <dk/core/module.h>
 #include <dk/platform/ui.h>
 
-#include "project_screen.h"
+#include "project_view.h"
 #include "workbench_descriptor.h"
 #include "workbench_queries.h"
 
@@ -23,8 +23,8 @@ static int32_t init(dk_module_ctx *ctx)
     r = dk_workbench_register_queries(ctx, dk_workbench_queries, DK_WORKBENCH_QUERY_COUNT);
     if (r != DK_OK)
         return r;
-    project_screen_init(ui);
-    return dk_ui_settings_row(ui, SETTINGS_ROW_TEXT, project_screen_open, 0);
+    project_view_init(ui);
+    return dk_ui_settings_row(ui, SETTINGS_ROW_TEXT, project_view_open, 0);
 }
 
 /* The runtime closes the module's views when it unloads. */

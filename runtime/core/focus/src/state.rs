@@ -4,7 +4,7 @@ use core::mem::{align_of, size_of, MaybeUninit};
 use dkcontrols::Focus;
 
 /// The version of the state layout, `DK_FOCUS_VERSION` of focus.h.
-pub(crate) const VERSION: u16 = 1;
+pub(crate) const VERSION: u16 = dkrt_sdk::focus::FOCUS_VERSION as u16;
 
 /// The state of one view's focus chain: the C `dk_focus` (focus.h), owned by the module. `dk_focus_init` writes it; every other call checks it first.
 ///

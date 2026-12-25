@@ -11,9 +11,11 @@ use crate::package::records;
 use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::init_once;
 use crate::package::resident::store;
+use core::cell::Cell;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
 use dkheader::{listing_of, Bytes};
 use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::ui_task::UiTask;
 use dkrt_abi::REC_CEIL;
 use dkrt_fit as fit;
 use dkrt_sdk::*;
@@ -29,6 +31,12 @@ static mut SECT: *mut u8 = core::ptr::null_mut();
 
 /// The sector reads the last scan made to read the needs.
 static mut READS: u32 = 0;
+
+/// Whether the store's list of the last `dkrt_scan` came back full. UI task.
+static FULL: UiTask<Cell<bool>> = UiTask::new(Cell::new(false));
+
+/// The DSP and CPU memory percents of the last `dkrt_fit`'s ticked set; `u32::MAX` for none. UI task.
+static LOAD: UiTask<Cell<[u32; 2]>> = UiTask::new(Cell::new([u32::MAX; 2]));
 
 const DKM_MAGIC: u32 = dkheader::MAGIC;
 
@@ -182,6 +190,8 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
     let providers = CardProviders::read(&mut RealImages, &mut *(list as *mut ListingBuf));
     let core = PlatformSet::read(&PLATFORM);
     let n = store::list(b"modules/\0".as_ptr(), list, SCAN_MAX as u32);
+    // the list stops at `SCAN_MAX` files of any kind and says no total: full means there may be more
+    FULL.get().set(n == SCAN_MAX as i32);
     if n < 0 {
         return n;
     }
@@ -260,9 +270,30 @@ pub unsafe fn store_find(dir: &[u8], name: &[u8], out: &mut [u8; 64]) -> i32 {
     store::find_name(prefix.as_ptr(), name, out)
 }
 
+/// `dkm_store_has(path)`: `OK` when the store has the file, `E_NOT_FOUND` when it does not, else the error of the read (`E_BUSY` while an upload holds the store). For the DIGIKIT menu (`dkm_scan.h`), not part of
+/// the runtime's ABI: the SDK's file lease is not in the resident table.
+/// It reads through the shared stage buffer and is called only on the UI task, like the scan.
+///
+/// # Safety
+/// `path` is NUL-terminated. UI task.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_store_has(path: *const u8) -> i32 {
+    match store::find(path) {
+        Ok(_) => OK,
+        Err(e) => e,
+    }
+}
+
 /// `dkrt_scan_reads()`: the sector reads the last `dkrt_scan` made to read the needs.
 pub unsafe extern "C" fn dkrt_scan_reads() -> u32 {
     core::ptr::read_volatile(addr_of!(READS))
+}
+
+/// `dkm_scan_full()`: 1 when the store's list of the last `dkrt_scan` came back full, so that it may not hold every module. For the DIGIKIT menu (`dkm_scan.h`), not part of the
+/// runtime's ABI.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_scan_full() -> u32 {
+    u32::from(FULL.get().get())
 }
 
 /// The most pools a `dkrt_fit` holds: the ledger's `MAX_POOLS` (`POOL_MAX` of runtime/core/abi.toml), the one bound of every pool list: the core pools and the pools the entries
@@ -277,6 +308,7 @@ pub unsafe extern "C" fn dkrt_fit(
     out: *mut DkrtFitOut,
 ) -> i32 {
     init_once();
+    LOAD.get().set([u32::MAX; 2]);
     let n = if n as usize > SCAN_MAX {
         SCAN_MAX
     } else {
@@ -310,8 +342,18 @@ pub unsafe extern "C" fn dkrt_fit(
     let Ok(k) = crate::package::capacity::fit_pools(&mut pools, e) else {
         return E_PLAN_FIT;
     };
-    fit::fit_set(&mut pools[..k], e, t, &mut *out);
+    let load = fit::fit_set(&mut pools[..k], e, t, &mut *out);
+    LOAD.get().set(load.map(|p| p.unwrap_or(u32::MAX)));
     OK
+}
+
+/// `dkm_fit_load(out)`: the percents behind the load line of the last `dkrt_fit` (`dkm_scan.h`), not part of the runtime's ABI.
+///
+/// # Safety
+/// `out` is valid for two words.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_fit_load(out: *mut [u32; 2]) {
+    *out = LOAD.get().get();
 }
 
 #[cfg(test)]

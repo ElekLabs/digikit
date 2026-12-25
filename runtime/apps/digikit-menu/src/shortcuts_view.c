@@ -1,5 +1,4 @@
-/* The SHORTCUTS page's view (shortcuts_view.h). One view at a time: `g_view` points at the arena block that holds the view's state, or is NULL. */
-#include <stddef.h>
+/* The SHORTCUTS page's view (shortcuts_view.h). One view at a time: `g_view` points at the arena block that holds the view's state, or is NULL (menu_view.h). */
 #include <dk/platform/ui.h>
 #include <dk/platform/input_event.h>
 #include <dk/core/time.h>
@@ -8,16 +7,17 @@
 #include "dksp_page.h"
 #include "shortcuts_draw.h"
 #include "shortcuts_view.h"
+#include "menu_view.h"
 
 #define VIEW_ID "shortcuts" /* the view's identity for this module (dk_ui_view_desc.id) */
 
 typedef struct shortcuts_state {
+    menu_view view;
     dksp_page *page;
-    dk_ui_view *handle;
     shortcuts_screen screen;
 } shortcuts_state;
 
-static shortcuts_state *g_view;
+static menu_view *g_view;
 
 /* What happened outside the page (a module that came or went, the chord the service captured) is taken on a redraw, then drawn. */
 static void view_draw(void *arg, const dk_canvas *c)
@@ -27,12 +27,11 @@ static void view_draw(void *arg, const dk_canvas *c)
     shortcuts_draw(c, &s->screen, s->page);
 }
 
-static void view_released(void *arg)
+static void view_release(menu_view *v)
 {
-    shortcuts_state *s = arg;
+    shortcuts_state *s = (shortcuts_state *)v;
     dksp_page_close(s->page);
     dkm_mem_free(s);
-    g_view = 0;
 }
 
 /* A key or a turn goes to the page; the view acts on what it answers. */
@@ -66,22 +65,19 @@ int shortcuts_view_open(dk_ui *ui)
             return SHORTCUTS_TOO_OLD;
         return why == DK_E_MISSING ? SHORTCUTS_NO_SERVICE : SHORTCUTS_NO_ROOM;
     }
-    s->handle = 0;
+    s->view.handle = 0;
+    s->view.release = view_release;
     shortcuts_screen_init(&s->screen);
-    dk_ui_view_desc desc = {sizeof desc, VIEW_ID, 0, view_draw, view_input, view_released, s, 0, 0};
-    s->handle = dk_ui_view_open(ui, &desc);
-    if (!s->handle) {
-        dksp_page_close(s->page);
-        dkm_mem_free(s);
+    if (!menu_view_open(ui, &s->view, &g_view, VIEW_ID, view_draw, view_input)) {
+        view_release(&s->view);
         return SHORTCUTS_NO_ROOM;
     }
-    dksp_page_connect(s->page, s->handle); /* the chords of the page's list go to the view pool */
-    g_view = s;
+    dksp_page_connect(s->page,
+                      s->view.handle); /* the chords of the page's list go to the view pool */
     return SHORTCUTS_OPENED;
 }
 
 void shortcuts_view_close(void)
 {
-    if (g_view && g_view->handle)
-        dk_ui_view_close(g_view->handle);
+    menu_view_close(g_view);
 }

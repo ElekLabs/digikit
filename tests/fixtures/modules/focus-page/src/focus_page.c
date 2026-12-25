@@ -2,7 +2,7 @@
  *
  * The list view (SETTINGS row FOCUS LIST): seven rows in two groups (two headers), drawn with `dk_focus_list_draw`. UP and DOWN move the cursor over the rows and skip the headers; YES picks.
  *
- * Six cells in two pages of four encoders: VOL a stock role (DK_ROW_ENCODER, module words), DENS a small number (DK_FEEL_DETENT, 0 to 15), WAVE a choice of four (DK_FEEL_CHOICE), SYNC a switch (DK_FEEL_SWITCH), and
+ * Six cells in two pages of four encoders: VOL a stock role (DK_ROW_ENCODER, module words), DENS a small number (DK_FEEL_STEPPED, 0 to 15), WAVE a choice of four (DK_FEEL_STEPPED), SYNC a switch (DK_FEEL_STEPPED), and
  * A and B, small numbers on the second page. The module owns the values: it writes the one a `DK_FOCUS_CELLS_CHANGED` names. The page draws through the package (`dk_param_row_draw`), and shows
  * the value of the cell turned last (`dk_focus_peeked_cell`, read in `draw`) in place of its label. A key the page does not take (PAGE, YES, NO) is the module's: it returns 0, so the view pool's defaults apply (NO closes).
  *
@@ -35,11 +35,11 @@ typedef struct spec {
 
 static const spec specs[CELLS] = {
     {"VOL", 0, 127 * 256, 64 * 256, DK_ROW_ENCODER, 0},
-    {"DENS", 0, 15, 8, DK_FEEL_DETENT, 0},
-    {"WAVE", 0, 3, 0, DK_FEEL_CHOICE, 1},
-    {"SYNC", 0, 1, 0, DK_FEEL_SWITCH, 0},
-    {"A", 0, 15, 0, DK_FEEL_DETENT, 0},
-    {"B", 0, 15, 0, DK_FEEL_DETENT, 0},
+    {"DENS", 0, 15, 8, DK_FEEL_STEPPED, 0},
+    {"WAVE", 0, 3, 0, DK_FEEL_STEPPED, 1},
+    {"SYNC", 0, 1, 0, DK_FEEL_STEPPED, 0},
+    {"A", 0, 15, 0, DK_FEEL_STEPPED, 0},
+    {"B", 0, 15, 0, DK_FEEL_STEPPED, 0},
 };
 
 static dk_ui *ui;

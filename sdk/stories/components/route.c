@@ -78,7 +78,7 @@ static const dk_story route_stories[] = {
     {"route-none", route_none, 0, "no route allowed: nothing is drawn", DK_STORY_PAGE},
     {"route-narrow", route_narrow, 0,
      "a box narrower than the tags: they start at its left edge and are cut at its right edge",
-     DK_STORY_PAGE},
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"route-style", route_style, 0, "a changed style: other words and taller tags", DK_STORY_PAGE},
 };
 
