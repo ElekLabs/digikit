@@ -10,7 +10,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { DEBUG_MODULE, describeSafeBoot, hasCap } from '../../packages/dk-session/src/index.ts';
+import { DEBUG_MODULE, PollTimeout, describeSafeBoot, hasCap, poll } from '../../packages/dk-session/src/index.ts';
 import { errorText } from '../../packages/error-text/src/index.ts';
 import { requireRuntime } from '../../packages/workbench-core/src/modules/card-store.ts';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
@@ -33,6 +33,36 @@ const USAGE =
 
 /** The modules a safe boot reports in LOADS: those of the selection record's head, not of its tail file (runtime/core/src/rs/src/boot.rs). */
 const SAFE_BOOT_NAMES = 8;
+
+/** A boot becomes stable about 30 s after its start; a device that is not stable after this long will not become so by waiting. */
+const STABLE_WITHIN_MS = 60_000;
+
+/**
+ * Wait until the running boot counts as good. The runtime counts a boot that ends earlier as failed, and two of those give a safe boot. A safe
+ * boot is not waited for (a restart ends it), nor is a runtime that does not report it. A boot that stays unstable is restarted all the same.
+ */
+export async function waitUntilStable(session, log) {
+  const waiting = (info) => !!info.boot && !info.boot.stable && !describeSafeBoot(info);
+  if (!waiting(await session.info())) return;
+  log(
+    'waiting until the last start counts as good (up to 30 s after it), so that this restart is not counted as a failed start',
+  );
+  try {
+    await poll(
+      session.clock,
+      () => session.info(),
+      (info) => !waiting(info),
+      {
+        withinMs: STABLE_WITHIN_MS,
+        intervalMs: 1000,
+        message: 'the running boot did not become stable',
+      },
+    );
+  } catch (e) {
+    if (!(e instanceof PollTimeout)) throw e;
+    log('the running start did not count as good in time: restarting anyway');
+  }
+}
 
 /** The selection of the next boot: the one of before at the paths its files have now (`moved`: [from, to] pairs), then `add`. */
 export function bootSelection({ before, moved, add }) {
@@ -95,8 +125,8 @@ export function deviceState(stage, { target, file, selection, before }) {
     ],
     booted: [`${file} is on the card and selected.`, was, cards, safeBoot, remove],
     safe: [
-      `${file} is on the card and selected; the selection is kept and nothing runs until a restart. Two restarts within 30 s of their boots`,
-      'give a safe boot too: then a restart is all it needs. If it comes up safe again, untick the module in SETTINGS > DIGIKIT > MODULES.',
+      `${file} is on the card and selected; the selection is kept and nothing runs until a restart. Restart it once: two starts that end within`,
+      '30 s give a safe boot too. If it comes up safe again, untick the module in SETTINGS > DIGIKIT > MODULES.',
       was,
       remove,
     ],
@@ -179,6 +209,7 @@ export async function runModule(
       log('not restarted: it loads at the next restart');
       return { end: 'selected' };
     }
+    await waitUntilStable(session, log);
     await logCheck.restarting();
     try {
       await restartDevice(

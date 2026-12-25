@@ -600,8 +600,9 @@ loaded digikit/pluck
 # writing .../out/runs/device-logs/2026-12-24.log
 ```
 
-Wait 30 s after a boot before the next run: a restart sooner than that counts the boot as failed, and after two of them the device comes up
-in safe mode (no module loads; one more restart brings the selection back). This is the runtime's rule and holds for every restart.
+Before it restarts, `wb run` waits until the running boot counts as good, about 30 s after its start. The runtime counts a boot that ends
+sooner as failed, and after two of them the device comes up in safe mode (no module loads; one more restart brings the selection back). A
+restart by hand or with `wb transfer` does not wait.
 
 Like every install, it first moves files on the card to their module paths: every file of the old flat layout (`modules/<name>.dkm`), and the
 module and `digikit/debug` wherever they are. An exact second copy is deleted. When the card holds two different files of one of the two modules,

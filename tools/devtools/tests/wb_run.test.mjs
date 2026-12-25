@@ -13,17 +13,20 @@ const DEBUG = { id: 'digikit/debug', path: 'modules/tool/digikit-debug.dkm', nee
 const OTHER = 'modules/fx/other.dkm';
 
 /** A device with `other.dkm` selected. `after` is what the new boot reports. */
-function fakeDevice({ after = {}, restart, safeNow = false, selected = [OTHER] } = {}) {
+function fakeDevice({ after = {}, restart, safeNow = false, selected = [OTHER], stableAt = 0 } = {}) {
   let booted = false;
+  let now = 0;
   const info = () => ({
     runtime: 100,
     port: 'dt2',
     image_id: 'aa',
     caps: 1 << CAP.POOLS,
     safe_mode: booted ? !!after.safe : safeNow,
-    boot: (booted ? after.safe : safeNow) ? { safe: true, reason: 1, core_cause: 0, results: [] } : undefined,
+    boot: { reason: (booted ? after.safe : safeNow) ? 1 : 0, coreCause: 0, stable: now >= stableAt, results: [] },
   });
   return {
+    clock: { now: async () => now, pause: async (ms) => void (now += ms) },
+    time: () => now,
     info: async () => info(),
     capacity: async () => [],
     list: async () => selected.map((p) => ({ path: p })),
@@ -115,6 +118,21 @@ describe('wb run', () => {
     expect(r.errors).toContain(conflicts[0].path);
     expect(r.apply).not.toHaveBeenCalled();
     expect(device.select).not.toHaveBeenCalled();
+  });
+
+  it('restarts only when the running boot counts as good, or never will', async () => {
+    const at = async (options) => {
+      const device = fakeDevice(options);
+      let restartedAt;
+      device.restart.mockImplementation(async () => void (restartedAt = device.time()));
+      const { end } = await run(device);
+      return [end, restartedAt];
+    };
+    expect(await at({ stableAt: 0 })).toEqual(['loaded', 0]);
+    expect(await at({ stableAt: 12_000 })).toEqual(['loaded', 12_000]);
+    expect(await at({ stableAt: Infinity })).toEqual(['loaded', 60_000]);
+    // a safe boot never becomes a good one: its restart brings the modules back
+    expect(await at({ stableAt: Infinity, safeNow: true })).toEqual(['loaded', 0]);
   });
 
   it('stops after the selection under --no-restart', async () => {
