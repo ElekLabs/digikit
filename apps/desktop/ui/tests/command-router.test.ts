@@ -70,3 +70,9 @@ test('Stop Emulator is a session command: it carries whether the planner offers 
   router.run('stop-emulator');
   expect(submit).not.toHaveBeenCalled();
 });
+
+test('Start Emulator submits the start command', () => {
+  const { router, submit } = setup();
+  router.run('start-emulator');
+  expect(submit).toHaveBeenCalledExactlyOnceWith({ kind: 'start' });
+});

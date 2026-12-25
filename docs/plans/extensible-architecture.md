@@ -685,7 +685,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half: built, the inside of the pool follows #1347).
-- **Being built:** 3b `machines`: steps 1 and 2 of 6 done, the file moves (3) in work, then the machine contract (4), then a second PR with one file per device (5) and page calls through the core (6).
+- **Being built:** 3b `machines`: steps 1 to 4 of 6 built (the machine contract of step 4 moved to the parameter table), then a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Not started:** 3c, 3e, the nine general tests of T3, S8, Phases 4 to 7.
@@ -808,9 +808,9 @@ A finding is fixed, or listed in the PR with the reason. A fix that changes beha
 
 **PR 3b, `machines` by concept.** Pure moves first, then the fixes, in their own commits.
 
-Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in two PRs: 1 generated hook list, 2 no import loops and no test-only methods, 3 folders by concept, 4 the standard suite and a contract every machine module runs; then 5 one file per device with facets and no silent skip of a missing address (`call_if_bound`), 6 page calls through the core, so that one place checks that the module is still loaded (decision 21: yes). The track limit became a fix of its own (#1495).
+Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in three PRs. **Built:** 1 generated hook list, 2 no import loops and test-only methods behind a feature, 3 folders by concept, 4 the standard suite (the contract every machine module runs moved to the parameter table). **Not built:** the owners `TypeNumbers` and `Voices`; then 5 one file per device with facets and no silent skip of a missing address (`call_if_bound`), 6 page calls through the core, so that one place checks that the module is still loaded (decision 21: yes). The track limit became a fix of its own (#1495).
 
-*Proof:* identical built files for steps 1 to 4, a host test for each fix, one device run for 5 and 6 covering clicks and pages.
+*Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 and 6 covering clicks and pages.
 
 **PR 3c, every limit in the ledger**
 
