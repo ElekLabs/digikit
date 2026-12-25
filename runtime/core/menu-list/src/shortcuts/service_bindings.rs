@@ -6,18 +6,21 @@
 //! - **Rebind and reset** are the shared binding list's, which does not exist yet: there is no store for a change until the settings interface and the binding list land. So
 //!   [`can_change`](BindingSource::can_change) answers false and the page offers no recording; [`rebind`](BindingSource::rebind) and [`reset`](BindingSource::reset) still answer [`Refused`] if asked.
 //!   The keys stay the module's and no row is `changed`.
-//! - **Stock combinations**: the card has no table of them (the generated per-device table of section 9 comes later), so no keys are stock and the confirm never opens.
+//!
+//! Stock combinations are not the service's: the table is generated from the device files (`dkrt_abi::stock_combo`), and the confirm is the link's.
 
 use super::{
     ActionId, ActionRow, BindingSource, Captured, LinkError, ModuleKey, Refused, ResidentLink,
     MODULE_NAME_BYTES,
 };
+use core::ffi::CStr;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, CURSOR_END, Q_LIST};
 use dkrt_abi::provider::shortcuts_wire::{
     phase, CaptureReport, ListedAction, CAPTURE_NEXT_REQUEST_BYTES, CAPTURE_REPLY_BYTES,
     C_CANCEL_CAPTURE, C_CAPTURE_NEXT, LIST_KIND_ACTION, MAX_ACTIONS, Q_CAPTURE, Q_REVISION,
     REVISION_REPLY_BYTES,
 };
+use dkrt_abi::stock_combo;
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
@@ -28,6 +31,13 @@ mod tests;
 
 /// The bytes of one page of the list (the service fills a reply with as many items as fit).
 const PAGE_BYTES: usize = 512;
+
+/// The first line of the confirm of a stock combination, before the name of what stock does with it.
+const USED_BY: &[u8] = b"USED BY ";
+/// The second line.
+const USE_ANYWAY: &CStr = c"USE ANYWAY?";
+/// Room for the first line and its NUL (a stock name has 14 characters at most).
+const TITLE_BYTES: usize = 24;
 
 /// One listed action, decoded for the page.
 #[derive(Clone, Copy)]
@@ -274,13 +284,22 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
         Err(Refused)
     }
 
-    /// None: the card has no table of stock combinations yet (docs/plans/shortcuts.md section 9; the generated per-device table comes later).
-    fn stock_action(&self, _keys: &KeyPair) -> Option<&str> {
-        None
+    fn stock_action(&self, keys: &KeyPair) -> Option<&str> {
+        stock_combo::stock_action(self.link.device_id(), keys)
     }
 
-    /// Refused: the source has no confirm, as it has no stock combinations to ask about.
-    fn confirm_stock(&mut self, _keys: &KeyPair) -> Result<(), Refused> {
-        Err(Refused)
+    /// `USED BY <name>` / `USE ANYWAY?`; refused for keys that are free.
+    fn confirm_stock(&mut self, keys: &KeyPair) -> Result<(), Refused> {
+        let name = stock_combo::stock_action(self.link.device_id(), keys).ok_or(Refused)?;
+        let mut title = [0u8; TITLE_BYTES];
+        // the last byte stays NUL
+        for (slot, b) in title[..TITLE_BYTES - 1]
+            .iter_mut()
+            .zip(USED_BY.iter().chain(name.as_bytes()))
+        {
+            *slot = *b;
+        }
+        let title = CStr::from_bytes_until_nul(&title).map_err(|_| Refused)?;
+        self.link.confirm(title, USE_ANYWAY)
     }
 }

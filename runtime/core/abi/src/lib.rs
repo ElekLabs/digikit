@@ -11,6 +11,7 @@
 //! - `hooks`: `PackageHooks`, what the resident core calls on the system package (one typed entry per crossing, grouped by owner; a missing entry has a default in the core).
 //! - `dev_addr`: `DevAddr`, a device address as its own type (the host maps it through an installed `AddressSpace`).
 //! - `module`: `Module`, `Ctx` and the names of the log (`LOG_NAME`, `PROVIDER_IDX`); `boot_path`: the selection index a file takes; `fw_id`: the image's firmware identity; `store_path`: string rules of store paths.
+//! - `stock_combo`: what the stock firmware does on a combination of keys (`stock_tables`: generated from `devices/*-keys.toml`), for the SHORTCUTS page.
 //! - `dsp`, `registry`, `mem`: types, constants and helpers with no state. The core owns the objects (`DKRT_DSP`, `DKRT_REG`) and hands them out through `CoreApi`.
 //!
 //! This crate never depends on the runtime crate: a function that needs the core's state belongs to `CoreApi`, so the dependency arrows between the core and the
@@ -71,6 +72,8 @@ pub mod sha256;
 pub mod shared;
 pub mod site_frame;
 pub mod state;
+pub mod stock_combo;
+mod stock_tables;
 pub mod storage;
 pub mod store_path;
 pub mod store_reader;

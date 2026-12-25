@@ -5,6 +5,7 @@ use crate::shortcuts::{
     ActionId, BindingSource, Captured, LinkError, Note, PageAction, Refused, ResidentLink,
     ShortcutsPage, MODULE_NAME_BYTES,
 };
+use core::ffi::CStr;
 use dkcontrols::{Control, ControlEvent, EventFlags};
 use dkrt_abi::provider::query_list::{ListItem, ListReply, ListRequest, Q_LIST};
 use dkrt_abi::provider::shortcuts_wire::*;
@@ -56,6 +57,10 @@ struct FakeLink {
     commands: Vec<(u32, Vec<u8>)>,
     list_calls: usize,
     revision: u32,
+    device: u32,
+    /// The questions asked, and whether the confirm can open.
+    asked: Vec<(std::string::String, std::string::String)>,
+    refuse_confirm: bool,
 }
 
 impl FakeLink {
@@ -69,6 +74,9 @@ impl FakeLink {
             commands: Vec::new(),
             list_calls: 0,
             revision: 0,
+            device: dkrt_abi::profiles::ALL[0].id,
+            asked: Vec::new(),
+            refuse_confirm: false,
         }
     }
 
@@ -84,6 +92,19 @@ impl FakeLink {
 }
 
 impl ResidentLink for FakeLink {
+    fn device_id(&self) -> u32 {
+        self.device
+    }
+
+    fn confirm(&mut self, title: &CStr, text: &CStr) -> Result<(), Refused> {
+        if self.refuse_confirm {
+            return Err(Refused);
+        }
+        let line = |l: &CStr| std::string::String::from(l.to_str().unwrap());
+        self.asked.push((line(title), line(text)));
+        Ok(())
+    }
+
     fn query(&mut self, op: u32, request: &[u8], reply: &mut [u8]) -> Result<usize, LinkError> {
         if self.down {
             return Err(E_MISSING);
@@ -349,4 +370,23 @@ fn the_page_over_the_service_offers_no_recording_while_no_change_can_be_kept() {
         first.keys,
         KeyPair::new(FUNC, KeyRange::single(keys::RIGHT as u8))
     );
+}
+
+#[test]
+fn a_stock_combination_is_asked_about_by_its_name_and_free_keys_are_not() {
+    let mut source = open(many());
+    let pair = |hold: u32, press: u32| KeyPair::new(hold as u8, KeyRange::single(press as u8));
+    let save = pair(keys::FUNC, keys::SETTINGS);
+    assert_eq!(source.stock_action(&save), Some("SAVE PROJECT"));
+    assert_eq!(source.confirm_stock(&save), Ok(()));
+    assert_eq!(
+        source.confirm_stock(&pair(keys::TRK, keys::SETTINGS)),
+        Err(Refused)
+    );
+    assert_eq!(
+        source.link_mut().asked,
+        [("USED BY SAVE PROJECT".into(), "USE ANYWAY?".into())]
+    );
+    source.link_mut().refuse_confirm = true;
+    assert_eq!(source.confirm_stock(&save), Err(Refused));
 }
