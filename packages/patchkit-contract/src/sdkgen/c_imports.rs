@@ -46,7 +46,7 @@ fn handles_h(sdk: &Sdk) -> Result<String> {
         let _ = writeln!(
             s,
             "{}\ntypedef {};",
-            c_doc("", doc(&n)?),
+            c_doc("", doc(n)?),
             c_decl(&sig.ret, &format!("dk_{n}({})", c_args(&sig)))
         );
     }
