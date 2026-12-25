@@ -3,7 +3,7 @@ use dkrt_abi::dsp::{FREE_TYPE, ROW_WORDS, WIN_VOICES};
 use dkrt_svc_machines::voices::voice_rows::{vrows, VoiceRows};
 use dkrt_test_support::FakeCore;
 
-use super::probe::rows_owned_by;
+use super::probe::{numbers, rows_owned_by};
 
 /// The type word of each of the four voice rows of the image (`image` gives `dyndsp_info` first row 2): the word that frees a row.
 pub const ENABLE: [(u32, u32, u32); 4] = [
@@ -29,7 +29,7 @@ pub fn kept_rows(_core: &FakeCore, off: usize, value: u8) -> bool {
     }
     if let Some((r, i)) = row_of(offset_of!(VoiceRows, row_type), 4) {
         return d.row_owner[r] == PLACEHOLDER_OWNER
-            && dkrt_svc_machines::type_numbers::holds(d.row_type[r])
+            && numbers().holds(d.row_type[r])
             && value == d.row_type[r].to_ne_bytes()[i];
     }
     if let Some((r, i)) = row_of(offset_of!(VoiceRows, row_pc), 4) {
@@ -120,7 +120,7 @@ pub fn absent_rows(core: &FakeCore) -> (usize, usize) {
     let d = vrows();
     let rows = rows_owned_by(core, dkrt_abi::dsp::PLACEHOLDER_OWNER).len();
     let held = (0..dkrt_sdk::sel::MAP_N)
-        .map(dkrt_svc_machines::type_numbers::number_at)
+        .map(|i| numbers().number_at(i))
         .filter(|t| {
             *t != 0
                 && !(0..dkrt_abi::dsp::MAX_ROWS).any(|k| {

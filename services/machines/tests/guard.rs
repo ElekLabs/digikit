@@ -1,6 +1,7 @@
 //! Host tests of what the machines service owns of the DSP diagnostics and the table checks: the machine guard's words (`DspPart::diag`), the check of the voice table
 //! against the module records (`Describe::table_check`), the fault site (`DspPart::attribute`), the state bytes of a DSP section (`dsp_check_sections`) and what a reset
 //! of the service's statics clears.
+mod owner;
 use dkrt_abi::dsp::{
     DspSec, Job, MAX_ROWS, PLACEHOLDER_OWNER, VOICE_NOTE_ON, VOICE_STATE_BYTES, VOICE_V3,
     VOICE_VOICES,
@@ -10,7 +11,6 @@ use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::TableFault;
 use dkrt_sdk::fault::{DIAG_WORDS, SITE_FX_MASTER, SITE_VOICE};
 use dkrt_sdk::logk;
-use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::voices::voice_rows::{self, vrows};
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
@@ -43,7 +43,7 @@ fn core() -> (MutexGuard<'static, ()>, FakeCore) {
 }
 
 fn diag(core: &FakeCore, words: &[u32; DIAG_WORDS]) {
-    DspPart::<FakeCore>::diag(&mut Machines::new(), core, words)
+    DspPart::<FakeCore>::diag(&mut owner::owner(), core, words)
 }
 
 fn logs(core: &FakeCore) -> Vec<(u16, u16, [u32; 5])> {
@@ -144,7 +144,7 @@ fn the_effect_words_of_the_block_are_not_the_machine_guards() {
 fn the_voice_site_names_the_module_of_the_machine_type_and_no_other_site_is_the_machines() {
     let (_g, core) = core();
     let at =
-        |site: u32, id: u32| DspPart::<FakeCore>::attribute(&mut Machines::new(), &core, site, id);
+        |site: u32, id: u32| DspPart::<FakeCore>::attribute(&mut owner::owner(), &core, site, id);
     assert_eq!(at(SITE_VOICE, 17), Some(REC));
     assert_eq!(at(SITE_VOICE, 18), None);
     assert_eq!(at(SITE_FX_MASTER, 17), None);
@@ -156,7 +156,7 @@ fn the_voice_site_names_the_module_of_the_machine_type_and_no_other_site_is_the_
 
 fn check(core: &FakeCore, used: &RecordMask) -> (u32, TableFault) {
     let mut f = TableFault::default();
-    let r = Describe::<FakeCore>::table_check(&Machines::new(), core, used, &mut f);
+    let r = Describe::<FakeCore>::table_check(&owner::owner(), core, used, &mut f);
     (r, f)
 }
 
@@ -270,7 +270,7 @@ fn section(n: u32, voices: u32, state: u32) -> (Vec<u8>, DspSec) {
 }
 
 fn check_sections(core: &FakeCore, sec: &DspSec, job: &mut Job) -> i32 {
-    match DspPart::<FakeCore>::check_sections(&mut Machines::new(), core, sec, job) {
+    match DspPart::<FakeCore>::check_sections(&mut owner::owner(), core, sec, job) {
         Ok(()) => 0,
         Err(code) => code,
     }

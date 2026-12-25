@@ -37,7 +37,7 @@ fn a_number_in_the_map_that_no_module_has_reads_missing_and_is_parked_once_the_l
         let rows = rows_owned_by(&l.core, PLACEHOLDER_OWNER);
         assert_eq!(
             rows.len() as u32,
-            dkrt_svc_machines::type_numbers::map_used(),
+            numbers().map_used(),
             "dev {dev}: one parked row for each absent number"
         );
         let d = vrows();
@@ -120,7 +120,7 @@ fn a_removal_writes_missing_only_when_a_voice_row_is_parked_and_a_busy_loader_is
     tick();
     assert_eq!(
         whys().iter().filter(|w| **w == 4).count() as u32,
-        dkrt_svc_machines::type_numbers::map_used(),
+        numbers().map_used(),
         "one event for each held number, logged once"
     );
     assert!(!missing_row(&l.core).2);
@@ -130,7 +130,7 @@ fn a_removal_writes_missing_only_when_a_voice_row_is_parked_and_a_busy_loader_is
     assert!(missing_row(&l.core).2);
     assert_eq!(
         rows_owned_by(&l.core, PLACEHOLDER_OWNER).len() as u32,
-        dkrt_svc_machines::type_numbers::map_used()
+        numbers().map_used()
     );
 }
 
@@ -173,7 +173,7 @@ fn a_real_load_takes_the_row_of_a_placeholder_and_the_number_is_parked_again_whe
     let tick = || unsafe { l.driver.tick(&l.core, tick_phase::LAST) };
     // every row is a placeholder: the boot's numbers (A, B and the refused module) are absent
     tick();
-    let held = dkrt_svc_machines::type_numbers::map_used() as usize;
+    let held = numbers().map_used() as usize;
     assert_eq!(rows_owned_by(&l.core, PLACEHOLDER_OWNER).len(), held);
     let free = unsafe { dkrt_abi::mem::iw(dyndsp(&l.core), I_VFREE) } as usize;
     // modules of numbers that have no row (pinned, in no map entry) load until the rows are full: a placeholder gives way to a real load, never the other way
@@ -310,7 +310,7 @@ fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_ru
             })
             .collect::<Vec<_>>()
     };
-    let held = dkrt_svc_machines::type_numbers::map_used() as usize;
+    let held = numbers().map_used() as usize;
     assert_eq!(
         events().len(),
         held - 1,
@@ -333,7 +333,7 @@ fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_ru
     tick();
     assert_eq!(
         rows_owned_by(&l.core, PLACEHOLDER_OWNER).len() as u32,
-        dkrt_svc_machines::type_numbers::map_used()
+        numbers().map_used()
     );
 }
 

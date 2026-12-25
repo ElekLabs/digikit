@@ -1,5 +1,6 @@
 //! `DspPart::admit`: a real load always wins a voice row.
 use super::*;
+use crate::type_numbers::TypeNumbers;
 use crate::voices::voice_rows::vrows;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
@@ -10,7 +11,12 @@ use dkrt_sdk::*;
 /// `DspPart::admit`: a real load always wins a voice row. When fewer free rows exist than voices that have no placeholder or own row of their type, the placeholders of
 /// other numbers are freed (the type word first, then the disabled word) until the rows are there, and `gave` is told each type: the caller turns its machine row into a gap
 /// row and logs it. `E_BUSY` when the DSP did not take a write (nothing is reserved yet; the load is tried again).
-pub(crate) unsafe fn make_room<C: CoreApi>(core: &C, job: &Job, gave: &mut dyn FnMut(u32)) -> i32 {
+pub(crate) unsafe fn make_room<C: CoreApi>(
+    core: &C,
+    numbers: &TypeNumbers,
+    job: &Job,
+    gave: &mut dyn FnMut(u32),
+) -> i32 {
     if dyndsp(core).is_null() {
         return OK;
     }
@@ -19,7 +25,7 @@ pub(crate) unsafe fn make_room<C: CoreApi>(core: &C, job: &Job, gave: &mut dyn F
         let mut i = 0;
         while i < job.nvoice as usize {
             let e = job.voices.add(job.vstride as usize * i);
-            if crate::type_numbers::resolve(core, rd32(e.add(VOICE_TYPE as usize))) == t {
+            if numbers.resolve(core, rd32(e.add(VOICE_TYPE as usize))) == t {
                 return true;
             }
             i += 1;
@@ -30,7 +36,7 @@ pub(crate) unsafe fn make_room<C: CoreApi>(core: &C, job: &Job, gave: &mut dyn F
     let mut i = 0;
     while i < job.nvoice as usize {
         let e = job.voices.add(job.vstride as usize * i);
-        let t = crate::type_numbers::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
+        let t = numbers.resolve(core, rd32(e.add(VOICE_TYPE as usize)));
         let mut have = false;
         let mut k = 0;
         while k < MAX_ROWS {

@@ -6,7 +6,7 @@ use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::type_numbers::carry::BYTES;
-use dkrt_svc_machines::type_numbers::{map_used, resolve, SETTING};
+use dkrt_svc_machines::type_numbers::SETTING;
 use dkrt_svc_rows::rows_info::w as r;
 use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, SettleBacking};
 
@@ -77,10 +77,9 @@ fn settle(owner: &mut Machines, core: &FakeCore, keys: &[u32]) {
     dkrt_abi::provider::Provider::<FakeCore>::settle(owner, core, &selection(&mut backing, keys));
 }
 
-fn number(core: &FakeCore, key: u32) -> u32 {
+fn number(owner: &Machines, core: &FakeCore, key: u32) -> u32 {
     core.boot_index.set(0);
-    // SAFETY: the test holds the turn
-    unsafe { resolve(core, key) }
+    owner.numbers().resolve(core, key)
 }
 
 fn export(owner: &mut Machines, core: &FakeCore) -> Vec<u8> {
@@ -95,7 +94,10 @@ fn old_copy() -> (OwnerBox<Machines>, FakeCore) {
     let core = core();
     let mut owner = started(&core);
     settle(&mut owner, &core, &[A, B]);
-    assert_eq!((number(&core, A), number(&core, B)), (first(), first() + 1));
+    assert_eq!(
+        (number(&owner, &core, A), number(&owner, &core, B)),
+        (first(), first() + 1)
+    );
     (owner, core)
 }
 
@@ -111,6 +113,7 @@ fn a_reload_keeps_every_number_even_when_the_settings_key_is_gone() {
     let _t = dkrt_test_support::contract::locked();
     let (mut old, old_core) = old_copy();
     let bytes = export(&mut old, &old_core);
+    drop(old);
     assert_eq!(bytes.len(), BYTES);
     // the next copy: a new core without the settings key, the modules in another order
     let core = core();
@@ -118,11 +121,17 @@ fn a_reload_keeps_every_number_even_when_the_settings_key_is_gone() {
     let mut owner = started(&core);
     State::<FakeCore>::import(&mut *owner, &core, Some(&bytes)).expect("takes the carry");
     settle(&mut owner, &core, &[B, A]);
-    assert_eq!((number(&core, A), number(&core, B)), (first(), first() + 1));
-    assert_eq!(map_used(), 2);
+    assert_eq!(
+        (number(&owner, &core, A), number(&owner, &core, B)),
+        (first(), first() + 1)
+    );
+    assert_eq!(owner.numbers().map_used(), 2);
     // the plan after it reads the settings key again, which the carried plan saved
     settle(&mut owner, &core, &[B, A]);
-    assert_eq!((number(&core, A), number(&core, B)), (first(), first() + 1));
+    assert_eq!(
+        (number(&owner, &core, A), number(&owner, &core, B)),
+        (first(), first() + 1)
+    );
 }
 
 #[test]
@@ -135,6 +144,7 @@ fn a_number_that_reads_missing_stays_reserved_and_is_held_again_at_the_start() {
     State::<FakeCore>::import(&mut *old, &old_core, Some(&held)).expect("takes the carry");
     assert!(reads_missing(&old_core, 0));
     let bytes = export(&mut old, &old_core);
+    drop(old);
     let core = core();
     let mut owner = started(&core);
     assert!(!reads_missing(&core, 0));
@@ -149,9 +159,9 @@ fn a_number_that_reads_missing_stays_reserved_and_is_held_again_at_the_start() {
     );
     // a new machine C comes while A is not there: it takes the lowest number no entry references, not A's
     settle(&mut owner, &core, &[B, 0x00cc_00]);
-    assert_eq!(number(&core, B), first() + 1);
+    assert_eq!(number(&owner, &core, B), first() + 1);
     assert_eq!(
-        number(&core, 0x00cc_00),
+        number(&owner, &core, 0x00cc_00),
         first() + 2,
         "A's number is not given away"
     );
@@ -162,6 +172,7 @@ fn a_carry_that_does_not_parse_or_is_absent_starts_as_a_first_start() {
     let _t = dkrt_test_support::contract::locked();
     let (mut old, old_core) = old_copy();
     let bytes = export(&mut old, &old_core);
+    drop(old);
     let mut held_row = bytes.clone();
     // a row past the machine rows
     held_row[4 * MAP_N..].copy_from_slice(&(1u32 << 31).to_be_bytes());
@@ -181,10 +192,10 @@ fn a_carry_that_does_not_parse_or_is_absent_starts_as_a_first_start() {
         // no map was taken: the plan numbers from the (empty) settings key as a boot does
         settle(&mut owner, &core, &[B]);
         assert_eq!(
-            number(&core, B),
+            number(&owner, &core, B),
             first(),
             "B is the first machine of an empty map"
         );
-        assert_eq!(map_used(), 1);
+        assert_eq!(owner.numbers().map_used(), 1);
     }
 }

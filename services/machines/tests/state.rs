@@ -1,5 +1,6 @@
 //! The owner `Machines` itself: what `start` and `start_in` do (the image table is bound into `DKRT_MF_TAB`, or the file is refused; the state is made where it lives, over
 //! whatever the slot held), and what a new owner holds (nothing collected, the gate closed, no action armed, nothing parked).
+mod owner;
 use core::mem::MaybeUninit;
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::machine_list::image_table::{self, w, DKRT_MF_TAB};
@@ -61,7 +62,7 @@ fn assert_initial(m: &mut Machines) {
 
 #[test]
 fn a_new_owner_has_nothing_collected_queued_or_parked() {
-    let mut m = Box::new(Machines::new());
+    let mut m = Box::new(owner::owner());
     assert_initial(&mut m);
 }
 

@@ -1,5 +1,6 @@
 //! The voice rows a module leaves: clearing them, parking a placeholder for an absent module and freeing placeholders.
 use super::*;
+use crate::type_numbers::TypeNumbers;
 use crate::voices::voice_rows::{vrows, VoiceRows};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
@@ -28,14 +29,19 @@ pub(super) unsafe fn reset_row(d: &mut VoiceRows, k: usize, owner: u8, ty: u32, 
 /// (docs/plans/extension-model.md E5 item 7, E5d). The next module that claims a voice of the same type takes the placeholder row itself (`claim`) and publishes its words
 /// over the disabled one. Any other row is freed (the type word first, so the scan skips the row at once). `free_placeholders` frees a placeholder when its number leaves
 /// the map. A row that was claimed but never published is freed with the module (`release`). False when a write failed: the caller keeps everything.
-pub(crate) unsafe fn clear_rows<C: CoreApi>(core: &C, types: &RowTable, rec: usize) -> bool {
+pub(crate) unsafe fn clear_rows<C: CoreApi>(
+    core: &C,
+    types: &RowTable,
+    numbers: &TypeNumbers,
+    rec: usize,
+) -> bool {
     let d = vrows();
     let first = iw(dyndsp(core), I_VFIRST);
     let reload = core.live_op() != 0;
     let mut k = 0;
     while k < MAX_ROWS {
         if d.row_owner[k] == rec as u8 + 1 && d.row_pub[k] != 0 {
-            let park = reload || crate::type_numbers::holds(d.row_type[k]);
+            let park = reload || numbers.holds(d.row_type[k]);
             let at = ROW_WORDS * (first + k as u32);
             let mut seq = Sequence::new();
             if park {
@@ -104,10 +110,10 @@ pub(crate) unsafe fn loader_idle<C: CoreApi>(core: &C) -> bool {
     d.phase == PH_IDLE && d.nwait == 0
 }
 
-/// Free every placeholder row whose number the sticky map no longer holds (`type_numbers::holds`): a reload that ended without the new version keeps the MISSING placeholder of a
+/// Free every placeholder row whose number the sticky map no longer holds (`TypeNumbers::holds`): a reload that ended without the new version keeps the MISSING placeholder of a
 /// number the map still holds, and an eviction that gave the number to another module is taken over at its claim. The type word first, then the disabled word; a failed write
 /// leaves the row for the next end of a reload.
-pub(crate) unsafe fn free_placeholders<C: CoreApi>(core: &C) {
+pub(crate) unsafe fn free_placeholders<C: CoreApi>(core: &C, numbers: &TypeNumbers) {
     if dyndsp(core).is_null() {
         return; // an image without the DSP loader has no voice rows
     }
@@ -115,7 +121,7 @@ pub(crate) unsafe fn free_placeholders<C: CoreApi>(core: &C) {
     let first = iw(dyndsp(core), I_VFIRST);
     let mut k = 0;
     while k < MAX_ROWS {
-        if d.row_owner[k] == PLACEHOLDER_OWNER && !crate::type_numbers::holds(d.row_type[k]) {
+        if d.row_owner[k] == PLACEHOLDER_OWNER && !numbers.holds(d.row_type[k]) {
             let at = ROW_WORDS * (first + k as u32);
             let mut seq = Sequence::new();
             seq.push(WIN_VOICES, at, FREE_TYPE);

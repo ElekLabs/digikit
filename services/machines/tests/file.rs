@@ -1,12 +1,12 @@
 //! The service file's own code over the owner cell, on the host: the builder exports reach the owner through `DK_SVC_OWNER.with` and answer the neutral way when there is none (a
 //! null handle, no effect), `dk_machine_param_get` and `dk_machine_param_set` answer "no flow" without an owner, the machine page's hooks pass without one, and the file's `init` step refuses an
 //! image without the machines table and leaves the cell empty. The imports of the file (`dkc_*`) are stubs here, and the stub image has no tables.
+mod owner;
 use core::ptr::{null, null_mut};
 use core::sync::atomic::Ordering::SeqCst;
 use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::controls::parameter_access::E_STATE;
-use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::native_page::source_pages::SourcePages;
 use dkrt_svc_rows::RowTable;
 
@@ -49,7 +49,7 @@ impl Started {
             .start(|slot| {
                 // the cell is a static of the file: its fields have device addresses (the file's `dk_svc_start` does the same)
                 let _ = dkrt_abi::dev_addr::DevAddr::of_static(slot.as_ptr());
-                let mut m = Machines::new();
+                let mut m = owner::owner();
                 // the table of the parameter rows, as `start_in` opens it (the stub core answers every call with zero)
                 m.bind_params_for_test(
                     RowTable::open(&dkrt_svc_rt::ImportCore, "machine_param_rows")

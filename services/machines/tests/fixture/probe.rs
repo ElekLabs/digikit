@@ -4,6 +4,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{I_VFIRST, ROW_WORDS, WIN_VOICES};
 use dkrt_abi::mem::FwMem;
 use dkrt_svc_machines::machines::Machines;
+use dkrt_svc_machines::type_numbers::TypeNumbers;
 use dkrt_svc_machines::voices::dsp::dyndsp;
 use dkrt_svc_machines::voices::voice_rows::vrows;
 use dkrt_svc_rows::rows_info::{w, RegState};
@@ -15,6 +16,12 @@ use dkrt_test_support::{subject, FakeCore, Provided};
 pub fn reg() -> &'static RegState {
     // SAFETY: the instance is the driver's, live while the test's `Lifecycle` is; the test is the only caller of the owner then
     subject::<Machines, _>(|m| unsafe { &*(m.reg() as *const RegState) })
+}
+
+/// The type numbers of the owner the suite's driver started (as `reg`).
+pub fn numbers() -> &'static TypeNumbers {
+    // SAFETY: as `reg`
+    subject::<Machines, _>(|m| unsafe { &*(m.numbers() as *const TypeNumbers) })
 }
 
 /// A pointer into the owner as a snapshot holds it (`OWNER_PTR_TAG | offset in the owner`): the words of the firmware's rows that point at strings of the owner.

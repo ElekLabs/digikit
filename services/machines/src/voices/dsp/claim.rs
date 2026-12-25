@@ -1,5 +1,6 @@
 //! Claiming and giving back the voice rows of a module, and the row words in publish order.
 use super::*;
+use crate::type_numbers::TypeNumbers;
 use crate::voices::voice_rows::vrows;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
@@ -9,7 +10,12 @@ use dkrt_svc_rows::RowTable;
 
 /// Claim the voice rows (lowest free ones first): the state blocks follow image and bss (8-aligned), one block of `voices * stride`
 /// per voice record, in record order.
-pub(crate) unsafe fn claim<C: CoreApi>(core: &C, types: &RowTable, c: &mut Claim) {
+pub(crate) unsafe fn claim<C: CoreApi>(
+    core: &C,
+    types: &RowTable,
+    numbers: &TypeNumbers,
+    c: &mut Claim,
+) {
     let (rec, job, base, byte_shift) = (c.rec, c.job, c.base, c.byte_shift);
     let d = vrows();
     let mut state_at = c.state_at;
@@ -22,7 +28,7 @@ pub(crate) unsafe fn claim<C: CoreApi>(core: &C, types: &RowTable, c: &mut Claim
             row += 1;
         }
         let e = job.voices.add(job.vstride as usize * v);
-        let t = crate::type_numbers::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
+        let t = numbers.resolve(core, rd32(e.add(VOICE_TYPE as usize)));
         // the placeholder row of this type, if a module of the same number was unloaded: its disabled word keeps the type silent until the row is published
         let mut parked = MAX_ROWS;
         let mut p = 0;

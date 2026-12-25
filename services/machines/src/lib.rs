@@ -4,7 +4,7 @@
 //! state, the type map, the parameter rows, the native page calls), and `Fw` (the firmware's parameter page, for a click's flow). Every function that needs
 //! one takes it by reference (`core: &C`, `fw: &impl Fw`): the runtime passes its `RealCore` and `RuntimeFw` (zero-sized types, so the calls are static) and a
 //! host test passes a `FakeCore` and a `FakeFw`. The click state, the collection of the builder calls, the parking passes and the state between `attach` and `apply` belong to the owner `Machines`; the
-//! registry, the numbers, the voice rows and the guard are tables the service keeps by name (README.md). The runtime's hooks (`dkrt_page_key`, `dkrt_page_turn`) are thin wrappers in `handlers.rs`.
+//! numbers are `TypeNumbers`; the registry, the voice rows and the guard are tables the service keeps by name (README.md). The runtime's hooks (`dkrt_page_key`, `dkrt_page_turn`) are thin wrappers in `handlers.rs`.
 //! Layout (README.md): `machines` (the owner `Machines` with `Provider`, `Ticker` and `Describe`; its folder holds the `Records` and `DspPart` impl blocks and the `State`), `registry`
 //! (row counts and owners that most parts read), `published` (what the MODULES reply reads), `module_report` (the MODULES reply), and one folder or file for each concept:
 //! `type_numbers` (sticky numbers, their carry over a reload, the rows of the firmware tables), `machine_list` (the list, the image table, the selection view), `module_records`

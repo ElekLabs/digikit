@@ -1,6 +1,7 @@
 //! The service over a `FakeCore` and a `FakeFw`: the record checks, `apply` and `remove` of parameter rows and click actions, the native page
 //! record and the capacity counts. The machine and page rows are written through `FwMem` (`wr`), so a host test reaches them: `tests/contract.rs` (the shared
 //! service suite) loads and unloads whole modules and compares the rows; the tests here cover the single handlers.
+mod owner;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::mem::FwMem;
@@ -188,7 +189,7 @@ fn run_check(core: &FakeCore, step: u32, reg: &[u8]) -> i32 {
     match started(core) {
         Ok(mut owner) => run(&mut owner),
         // an image with no registry has no table to open: the check answers before it reads one
-        Err(_) => run(&mut Machines::new()),
+        Err(_) => run(&mut owner::owner()),
     }
 }
 
@@ -313,9 +314,9 @@ fn a_table_with_more_rows_than_the_state_has_or_no_table_refuses_the_records_tha
     // an image without `rows_info`: the section needs a registry, one without machine records does not
     assert_eq!(run_check(&core, check_step::COUNTS, &reg), E_NO_REGISTRY);
     assert_eq!(run_check(&core, check_step::COUNTS, &section(&[])), OK);
-    assert_eq!(attach(&mut Machines::new(), &core, &reg), E_NO_REGISTRY);
+    assert_eq!(attach(&mut owner::owner(), &core, &reg), E_NO_REGISTRY);
     // a section with no machine record needs no registry
-    assert_eq!(attach(&mut Machines::new(), &core, &section(&[])), OK);
+    assert_eq!(attach(&mut owner::owner(), &core, &section(&[])), OK);
     // a table that fits
     core.set_rows_info(table());
     core.place_param_blocks(dkrt_svc_rows::image_tables);
@@ -503,7 +504,7 @@ fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothi
 fn the_ui_pass_with_no_click_queued_runs_nothing() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut core = FakeCore::new();
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     core.place(&mut *owner);
     core.set_rows_info(table());
     // no click is queued: the pass in any phase runs nothing
@@ -559,7 +560,7 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     w[17] = 3 | 1 << 24;
     w[18] = 0x1e;
     w[23] = 0x1e;
-    DspPart::diag(&mut Machines::new(), &core, &w);
+    DspPart::diag(&mut owner::owner(), &core, &w);
     let m = dkrt_svc_machines::module_report::module_info(&core, 2);
     assert_eq!((m.faults, m.guard_off), (3, 1));
     // at most 8 types
@@ -612,7 +613,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     g[17] = 3 | 1 << 24;
     g[18] = 0x1e;
     g[23] = 0x1e;
-    DspPart::diag(&mut Machines::new(), &core, &g);
+    DspPart::diag(&mut owner::owner(), &core, &g);
     assert_eq!(
         words(2),
         std::vec![0b11, 3, 2 | 1 << 8, (first + 3) | 0x1e << 8, 0]

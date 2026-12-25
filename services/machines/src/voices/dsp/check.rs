@@ -1,5 +1,6 @@
 //! The checks of a DSP section and of the voice table against the module records.
 use super::*;
+use crate::type_numbers::TypeNumbers;
 use crate::voices::voice_rows::vrows;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
@@ -56,7 +57,7 @@ pub(crate) unsafe fn check_sections<C: CoreApi>(core: &C, sec: &DspSec, job: &mu
 
 /// DSP section: voice rows are free for the module's voices. A placeholder is free for any real load (`make_room` gives it back first); a row of the module being reloaded is
 /// free for a voice of its type (the teardown that comes before the load parks it).
-pub(crate) unsafe fn check_rows<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
+pub(crate) unsafe fn check_rows<C: CoreApi>(core: &C, numbers: &TypeNumbers, sec: &DspSec) -> i32 {
     let nvoice = sec.nvoice;
     let d = vrows();
     let mut own = 0;
@@ -65,7 +66,7 @@ pub(crate) unsafe fn check_rows<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
         let e = sec
             .s
             .add(sec.voice_off as usize + sec.vstride as usize * i as usize);
-        let t = crate::type_numbers::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
+        let t = numbers.resolve(core, rd32(e.add(VOICE_TYPE as usize)));
         let mut k = 0;
         while k < MAX_ROWS {
             if d.row_owner[k] as u32 == core.live_op() && d.row_owner[k] != 0 && d.row_type[k] == t
@@ -85,7 +86,7 @@ pub(crate) unsafe fn check_rows<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
 
 /// DSP section: the voices' types are in the run-time range, their entries are inside the image, and no loaded or loading module or
 /// earlier voice of this file has the type.
-pub(crate) unsafe fn check_types<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
+pub(crate) unsafe fn check_types<C: CoreApi>(core: &C, numbers: &TypeNumbers, sec: &DspSec) -> i32 {
     let (s, voice_off, vstride, nvoice, image_size) = (
         sec.s,
         sec.voice_off,
@@ -98,7 +99,7 @@ pub(crate) unsafe fn check_types<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
     while i < nvoice {
         let e = s.add(voice_off as usize + vstride as usize * i as usize);
         // the voice names its machine by key (or by a pinned number): `assign` has the type
-        let t = crate::type_numbers::resolve(core, rd32(e.add(VOICE_TYPE as usize)));
+        let t = numbers.resolve(core, rd32(e.add(VOICE_TYPE as usize)));
         let entry = rd32(e.add(VOICE_ENTRY as usize));
         if !crate::profile(core).is_some_and(|p| p.is_dyn_type(t))
             || entry >= image_size
@@ -120,7 +121,7 @@ pub(crate) unsafe fn check_types<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
         }
         let mut j = 0;
         while j < i {
-            if crate::type_numbers::resolve(
+            if numbers.resolve(
                 core,
                 rd32(
                     s.add(voice_off as usize + vstride as usize * j as usize + VOICE_TYPE as usize),

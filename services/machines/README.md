@@ -11,7 +11,7 @@ Two crates:
 
 ## The crate
 
-The owner is `Machines` (`machines.rs`): private parts, and `Provider`, `Ticker` and `Describe`. Its fields are `reg` (RegState), `builder`, `clicks` (ClickQueue), `glyphs`, `steps`, `declared`, `parking`, `applied`, `carry`, `pages` (PageTable) and, with `peer-audio`, `peer_voices`.
+The owner is `Machines` (`machines.rs`): private parts, and `Provider`, `Ticker` and `Describe`. Its fields are `reg` (RegState), `builder`, `clicks` (ClickQueue), `glyphs`, `steps`, `declared`, `parking`, `applied`, `numbers` (TypeNumbers), `pages` (PageTable) and, with `peer-audio`, `peer_voices`.
 
 Each concept has a folder; the parts that most others read stay at the top. Why the folders are these: [machines structure](../../docs/design/machines-structure.md).
 
@@ -21,7 +21,7 @@ registry.rs      the registry helpers (`mach_owner`) and the glyph table type of
 published.rs     what the MODULES reply reads, published by whoever changes a machine or voice row
 module_report.rs the MODULES reply: the voice rows a module owns, the guard's fault count, the types
 build.rs         the builder calls (build/: `Builder`, the collection and its gate, `lower`, the commit)
-type_numbers.rs  the sticky type numbers (DKRT_ASSIGN); type_numbers/:
+type_numbers.rs  `TypeNumbers`, the owner of the sticky type numbers (its table is DKRT_ASSIGN); type_numbers/:
   carry.rs         the bytes a reload hands to the next copy
   type_tables.rs   the whole row of `machine_types` for a type, and the per-type tables behind it
 machine_list.rs  the machine list the firmware's list getter returns (`MachineList`); machine_list/:
@@ -67,7 +67,7 @@ Four tables stay named statics of the crate, each with its reader:
 
 | Static | Reader |
 | --- | --- |
-| `DKRT_ASSIGN` (`type_numbers.rs`) | device tests by symbol (`machines-kit`, `fx-evidence`); the sticky map |
+| `DKRT_ASSIGN` (`type_numbers.rs`) | device tests by symbol (`machines-kit`, `fx-evidence`); only `TypeNumbers` holds a reference to it |
 | `DKRT_VROWS` (`voice_rows.rs`) | the runtime's DSP code (`abi/dsp.rs`); the voice rows; `Describe` on the MODULES task |
 | `DKRT_GUARD` (`voice_faults.rs`) | the MODULES reply (`Describe`), on another task than the poll that writes it |
 | `DKRT_MF_TAB` (`image_table.rs`) | the assembler hooks (the `T_*` offsets of `hooks-*.s`) |

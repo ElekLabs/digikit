@@ -1,6 +1,6 @@
 //! The owner object of the `machines` service. It holds the state that the old statics held: the collection of the builder calls (`Builder`), the click state of the machine
-//! page (`ClickQueue`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The registry state, the sticky numbers, the voice
-//! rows and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `type_numbers::DKRT_ASSIGN`, `voice_rows::DKRT_VROWS`, `voice_faults::DKRT_GUARD`), and the image table the
+//! page (`ClickQueue`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The type numbers are `TypeNumbers` (its table is `DKRT_ASSIGN`). The registry state, the voice
+//! rows and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `voice_rows::DKRT_VROWS`, `voice_faults::DKRT_GUARD`), and the image table the
 //! assembler hooks read is `image_table::DKRT_MF_TAB`: README.md names the reader of each.
 //! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `machines/records_part.rs` and `machines/dsp_part.rs` hold the other two (`impl` blocks of the owner in its folder: the parts of the service import no owner).
 use crate::build::Builder;
@@ -12,8 +12,7 @@ use crate::module_records::parking::Parking;
 use crate::module_records::unload;
 use crate::native_page::PageTable;
 use crate::registry;
-use crate::type_numbers;
-use crate::type_numbers::carry::Carry;
+use crate::type_numbers::TypeNumbers;
 use crate::voices::dsp;
 use crate::voices::voice_ranges::VoiceRanges;
 use core::mem::MaybeUninit;
@@ -50,8 +49,8 @@ pub struct Machines {
     declared: VoiceRanges,
     parking: Parking,
     applied: Applied,
-    /// The sticky map the copy before a reload handed over, until the first plan of numbers takes it.
-    carry: Carry,
+    /// The type numbers of the machines, and the map a reload carried over.
+    numbers: TypeNumbers,
     /// The native pages of the registered machines (`native_page/`): the hooks of the service file read it, and its descriptors are addresses of it, so it stays where the owner
     /// is made.
     pages: PageTable,
@@ -61,8 +60,8 @@ pub struct Machines {
 }
 
 impl Machines {
-    /// An owner with nothing collected, no action set and the gate closed; no image table is bound (`start` binds it).
-    pub fn new() -> Machines {
+    /// An owner with nothing collected, no action set and the gate closed over `numbers`; no image table is bound (`start` binds it).
+    pub fn new(numbers: TypeNumbers) -> Machines {
         Machines {
             // SAFETY: all-zero bytes are the state of a registry with no row owned
             reg: unsafe { core::mem::zeroed() },
@@ -73,7 +72,7 @@ impl Machines {
             declared: VoiceRanges::new(),
             parking: Parking::new(),
             applied: Applied::new(),
-            carry: Carry::new(),
+            numbers,
             pages: PageTable::new(0),
             #[cfg(feature = "peer-audio")]
             peer_voices: crate::voices::peer_voices::PeerVoices::absent(),
@@ -90,11 +89,6 @@ impl Machines {
         &self.reg
     }
 
-    /// The parking passes and the registry state, for the DSP part (`machines/dsp_part.rs`): one borrow of each field.
-    pub(crate) fn parking_and_reg(&mut self) -> (&mut Parking, &mut RegState) {
-        (&mut self.parking, &mut self.reg)
-    }
-
     /// The commit of the open module's collection: the free rows it needs are read from the registry state.
     ///
     /// # Safety
@@ -105,8 +99,14 @@ impl Machines {
         module: usize,
         c: &dkrt_abi::service::ModuleCommitCtx,
     ) -> i32 {
-        self.builder
-            .commit(core, &self.reg, module, c, &mut self.declared)
+        self.builder.commit(
+            core,
+            &self.reg,
+            &self.numbers,
+            module,
+            c,
+            &mut self.declared,
+        )
     }
 
     /// `dk_machine_param_get` and `dk_machine_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
@@ -282,6 +282,11 @@ impl Machines {
         &self.pages
     }
 
+    /// The type numbers (read only).
+    pub fn numbers(&self) -> &TypeNumbers {
+        &self.numbers
+    }
+
     /// The parking passes of absent numbers (read only).
     pub fn parking(&self) -> &Parking {
         &self.parking
@@ -300,8 +305,8 @@ impl Machines {
     ) -> i32 {
         self.applied.native_page(
             core,
-            kind,
-            body,
+            &self.numbers,
+            (kind, body),
             consumer,
             self.builder.args(),
             &mut self.pages,
@@ -317,12 +322,6 @@ impl Machines {
 mod carry;
 mod dsp_part;
 mod records_part;
-
-impl Default for Machines {
-    fn default() -> Machines {
-        Machines::new()
-    }
-}
 
 /// The result of an old-style check, apply or commit: 0 or a status code.
 pub(crate) fn status(code: i32) -> Result<(), Status> {
@@ -371,6 +370,8 @@ impl<C: CoreApi> Provider<C> for Machines {
         unsafe {
             at.write_bytes(0, 1);
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
+            // the file has one owner: the service starts one at a time
+            core::ptr::addr_of_mut!((*at).numbers).write(TypeNumbers::at_its_place());
             core::ptr::addr_of_mut!((*at).clicks).write(ClickQueue::new());
             core::ptr::addr_of_mut!((*at).glyphs).write(Glyphs::new());
             core::ptr::addr_of_mut!((*at).declared).write(VoiceRanges::new());
@@ -414,6 +415,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 inf,
                 self.builder.args(),
                 &mut self.reg,
+                &self.numbers,
                 &mut self.parking,
                 &mut self.clicks,
                 &mut self.glyphs,
@@ -428,14 +430,20 @@ impl<C: CoreApi> Provider<C> for Machines {
         self.builder.end();
         // SAFETY: the rows are the registry's; `consumer` is a module record + 1
         unsafe {
-            unload::remove(
+            unload::remove_machines(
+                core,
+                &mut self.reg,
+                &self.numbers,
+                consumer.get(),
+                |k, hold| self.parking.row_removed(k, hold),
+                &mut self.pages,
+            );
+            unload::remove_parameters(
                 core,
                 &mut self.reg,
                 consumer.get(),
-                |k, hold| self.parking.row_removed(k, hold),
                 &mut self.clicks,
                 &mut self.glyphs,
-                &mut self.pages,
             )
         }
     }
@@ -456,14 +464,14 @@ impl<C: CoreApi> Provider<C> for Machines {
         // a new plan of the numbers: the parking state of the earlier one is not carried over
         self.parking.plan_changed();
         // SAFETY: `s` is the loader's plan of the numbers
-        unsafe { type_numbers::plan(core, s, self.carry.take()) }
+        unsafe { self.numbers.plan(core, s) }
     }
 
     fn reload_done(&mut self, core: &C) {
         // SAFETY: the rows and the registry are this service's; the core gives the image tables
         unsafe {
             // the placeholder rows whose number the sticky map no longer holds
-            dsp::free_placeholders(core);
+            dsp::free_placeholders(core, &self.numbers);
             // the machine rows of a pinned number whose module did not come back (a MISSING row with no voice row would play the first stock machine's sound): gap rows. A
             // number the map holds stays MISSING (E5d), and `tick` parks its voice row if it has none.
             let inf = dkrt_svc_rows::rows_info(core);
@@ -495,7 +503,7 @@ impl<C: CoreApi> Ticker<C> for Machines {
             }
             // SAFETY: the UI task runs the tick (the queued click is taken by the file's tick, outside the owner)
             unsafe {
-                self.parking.park_absent(core, &mut self.reg);
+                self.parking.park_absent(core, &mut self.reg, &self.numbers);
             }
         }
     }
@@ -530,7 +538,7 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
         key: u32,
         bytes: &[u8],
     ) -> Result<(), Status> {
-        let ty = crate::voices::peer_voices::machine_type(core, key)?;
+        let ty = crate::voices::peer_voices::machine_type(&self.numbers, core, key)?;
         self.peer_voices.stage(owner, key, ty, bytes)
     }
 
