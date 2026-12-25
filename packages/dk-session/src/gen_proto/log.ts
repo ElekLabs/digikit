@@ -83,6 +83,7 @@ export const LOG_KIND = {
   JOB_NO_EXECUTOR: 81,
   RESTART_SETTLED: 82,
   VIEWPORT_REFUSED: 83,
+  FX_PART: 84,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -144,7 +145,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   57: ['TEXT_INPUT_DONE', ['owner', '-', '-', '-', '-']],
   58: ['CARD_GUARD_REFUSED', ['sector', 'sectors', 'class_kind', 'refused_writes', 'refused_erases']],
   59: ['PROJECT_LOADED', ['slot', 'bytes', 'modules', 'counter', '-']],
-  60: ['PROJECT_SAVED', ['slot', 'bytes', 'counter', 'result', '-']],
+  60: ['PROJECT_SAVED', ['slot', 'bytes', 'counter', 'result', 'ms']],
   61: ['PROJECT_IGNORED', ['slot', 'reason', 'status', '-', '-']],
   62: ['PROJECT_DEFERRED', ['slot', 'status', 'seconds', '-', '-']],
   63: ['PROJECT_MODULE', ['slot', 'what', 'status', 'index', 'id_hash']],
@@ -168,6 +169,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   81: ['JOB_NO_EXECUTOR', ['executor', '-', '-', '-', '-']],
   82: ['RESTART_SETTLED', ['outcome', 'reason', 'seq', 'version', 'rsr']],
   83: ['VIEWPORT_REFUSED', ['cause', 'call', '-', '-', '-']],
+  84: ['FX_PART', ['reason', 'detail', '-', '-', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

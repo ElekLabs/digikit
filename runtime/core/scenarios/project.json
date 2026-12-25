@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/scenarios",
-  "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-tables", "dkrt-lifecycle", "dkrt-table-fakes", "dkrt-test-support", "dkrt-svc-rt"],
+  "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-tables", "dkrt-lifecycle", "dkrt-table-fakes", "dkrt-test-support", "dkrt-svc-rt", "dkrt-service-suite", "dkrt-svc-fx", "dkrt-svc-project", "dkrt-svc-rows", "dkrt-svc-bitmap"],
   "targets": {
     "rust-tests": {
       "executor": "nx:run-commands",
@@ -11,9 +11,11 @@
         "{projectRoot}/**/*",
         {
           "input": "production",
-          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-tables", "dkrt-lifecycle", "dkrt-table-fakes", "dkrt-test-support", "dkrt-svc-rt"]
+          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-tables", "dkrt-lifecycle", "dkrt-table-fakes", "dkrt-test-support", "dkrt-svc-rt", "dkrt-service-suite", "dkrt-svc-fx", "dkrt-svc-project", "dkrt-svc-rows", "dkrt-svc-bitmap"]
         },
         "{workspaceRoot}/tests/fixtures/modules/local-ping/{Cargo.toml,src/**/*}",
+        "{workspaceRoot}/services/fx/{dks/module.toml,dks/src/**/*,tests/fixture/**/*}",
+        "{workspaceRoot}/services/project/tests/service/{fake,files,rig}.rs",
         { "dependentTasksOutputFiles": "dist/bytes/images/*/*.tables.json", "transitive": true },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
@@ -23,7 +25,7 @@
       "dependsOn": ["patchkit:device-images"],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/scenarios/Cargo.toml --lib --offline --locked",
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/scenarios/Cargo.toml --lib --test fx_project --offline --locked",
         "cwd": "."
       }
     }

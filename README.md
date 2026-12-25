@@ -144,7 +144,7 @@ The emulator's DSP does not run in real time yet, so audio plays slower than on 
 
 ### Write a module
 
-Start with `mise run module:new -- machine AUTHOR/NAME` (or `fx`, `service`) and follow [the module guide](docs/MODULE-AUTHORING.md). `mise run module:check ID` runs the module's conformance tests and its own tests.
+Start with `mise run module:new -- machine AUTHOR/NAME` (or `fx`, `tool`, `lfo-shape`; `service NAME` for a runtime service) and follow [the module guide](docs/MODULE-AUTHORING.md). `mise run module:check ID` runs the module's conformance tests and its own tests.
 
 ### Further reading
 

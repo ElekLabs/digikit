@@ -91,6 +91,7 @@ enum {
     DK_LOG_JOB_NO_EXECUTOR = 81,
     DK_LOG_RESTART_SETTLED = 82,
     DK_LOG_VIEWPORT_REFUSED = 83,
+    DK_LOG_FX_PART = 84,
 };
 
 #endif /* DK_GEN_LOG_KINDS_H */

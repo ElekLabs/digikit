@@ -87,11 +87,12 @@ fn a_machine_needs_machines_an_effect_needs_fx_and_what_fx_needs_and_a_module_wi
     let (dir, files) = pack(&["test/dyn-dn2", "test/dyn-fx-gain", "test/dyn-demo"]);
     assert_eq!(services(&files[0..1]), ["machines"]);
     // fx draws its own knob glyphs (the Fx class's knob method, docs/design/design-system.md section 11): it needs no machines service
-    assert_eq!(services(&files[1..2]), ["fx"]);
+    // the knob values are kept in the project's file, so fx hard-needs the project service
+    assert_eq!(services(&files[1..2]), ["fx", "project"]);
     assert!(services(&files[2..3]).is_empty());
     assert_eq!(
         services(&files),
-        ["fx", "machines"],
+        ["fx", "machines", "project"],
         "joined once, in name order"
     );
     let _ = std::fs::remove_dir_all(&dir);

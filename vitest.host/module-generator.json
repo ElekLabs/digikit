@@ -1,0 +1,6 @@
+{
+  "name": "module-generator",
+  "dir": "tools/generators/module",
+  "include": "tests/*.test.ts",
+  "exclude": ["**/*.integration.test.ts"]
+}

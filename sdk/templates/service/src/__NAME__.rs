@@ -1,43 +1,61 @@
-//! The owner `__CAMEL__`: what the consumers that came up hold, counted. Its state is private and changes through its methods; the `Provider` and `Records` parts are one block each.
+//! The owner [`__CAMEL__`]: which module holds which item of the pool. Its state is private and changes through `claim` and `release`; the `Provider`, `Records` and `Query` parts
+//! are one block each.
 use crate::records::{key_of, validate};
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::provider::query_list::{ListItem, ListReply, ListRequest, LocalKind, Q_LIST};
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Query, Records, Status};
 use dkrt_abi::service::Problem;
+use dkrt_sdk::records::KIND___UPPER___ITEM;
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, E_POOL};
 
-/// The most items the service holds (the `items` pool of its manifest has the same limit).
+/// The size of the pool `items`; the suite compares it with the limit in `dks/module.toml`.
 const ITEMS: usize = 4;
 
-/// The owner object: the items of the consumers that are up, as (consumer id, key) pairs; a consumer id of 0 is a free place.
+/// One item of the pool: the module that holds it and the key of its record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Item {
+    module: ConsumerId,
+    key: u32,
+}
+
+/// The owner object: the items that the modules hold.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct __CAMEL__ {
-    items: [(u8, u32); ITEMS],
+    items: [Option<Item>; ITEMS],
 }
 
 impl __CAMEL__ {
-    /// The items held now.
-    pub fn held(&self) -> usize {
-        self.items.iter().filter(|i| i.0 != 0).count()
+    /// Give `module` the item `key`. An item that the module holds already stays as it is; a full pool is refused and nothing changes.
+    fn claim(&mut self, module: ConsumerId, key: u32) -> Result<(), Status> {
+        let item = Some(Item { module, key });
+        if self.items.contains(&item) {
+            return Ok(());
+        }
+        let free = self.items.iter_mut().find(|i| i.is_none()).ok_or(E_POOL)?;
+        *free = item;
+        Ok(())
     }
 
-    /// The key of the first item the consumer `id` holds, if any.
-    pub fn key_of(&self, id: u8) -> Option<u32> {
-        self.items.iter().find(|i| i.0 == id).map(|i| i.1)
+    /// Take back every item of `module`. Safe to repeat.
+    fn release(&mut self, module: ConsumerId) {
+        for item in &mut self.items {
+            if item.is_some_and(|i| i.module == module) {
+                *item = None;
+            }
+        }
     }
 }
 
 impl<C: CoreApi> Provider<C> for __CAMEL__ {
-    /// The file's `init`, before the declarations: make the object. No consumer is attached yet.
+    /// The file's `init`, before the declarations: make the object. No module is attached yet.
     fn start_in(_core: &C, slot: &mut core::mem::MaybeUninit<__CAMEL__>) -> Result<(), Status> {
         slot.write(__CAMEL__::default());
         Ok(())
     }
 
-    /// A consumer went down: give its items back. Safe to repeat.
+    /// A module went down: give its items back.
     fn detach(&mut self, _core: &C, consumer: ConsumerId) {
-        for item in self.items.iter_mut().filter(|i| i.0 == consumer.get()) {
-            *item = (0, 0);
-        }
+        self.release(consumer);
     }
 }
 
@@ -46,7 +64,7 @@ impl<C: CoreApi> Records<C> for __CAMEL__ {
         validate(kind, bodies, report)
     }
 
-    /// Take the item of one record for its consumer. Told again of an item the consumer holds, it does nothing; a full pool is refused by name and changes nothing.
+    /// One record claims one item for its module.
     fn apply(
         &mut self,
         _core: &C,
@@ -54,20 +72,25 @@ impl<C: CoreApi> Records<C> for __CAMEL__ {
         body: &[u8],
         consumer: &Consumer<'_>,
     ) -> Result<(), Status> {
-        let key = key_of(body).ok_or(E_FORMAT)?;
-        let id = consumer.id().get();
-        if self.items.contains(&(id, key)) {
-            return Ok(());
-        }
-        let free = self.items.iter_mut().find(|i| i.0 == 0).ok_or(E_POOL)?;
-        *free = (id, key);
-        Ok(())
+        self.claim(consumer.id(), key_of(body).ok_or(E_FORMAT)?)
     }
 }
 
-/// The resident query part: a resident app asks the service for its items (`Q_LIST`). This one lists nothing yet; every operation answers "not found" until you give it a reply.
+/// The resident query: `Q_LIST` answers who holds what, one item for each held place of the pool.
 impl<C: CoreApi> Query<C> for __CAMEL__ {
-    fn query(&self, _core: &C, _op: u32, _req: &[u8], _reply: &mut [u8]) -> Result<usize, Status> {
-        Err(E_NOT_FOUND)
+    fn query(&self, _core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
+        if op != Q_LIST {
+            return Err(E_NOT_FOUND);
+        }
+        let held = self.items.iter().flatten().map(|item| ListItem {
+            key: item.key,
+            kind: KIND___UPPER___ITEM as LocalKind,
+            consumer: item.module.get(),
+            body: &[],
+        });
+        ListReply::new(reply)?.fill(&ListRequest::parse(req)?, held)
     }
 }
+
+#[cfg(test)]
+mod tests;

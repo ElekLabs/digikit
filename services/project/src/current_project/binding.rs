@@ -30,12 +30,3 @@ impl Binding {
         None
     }
 }
-
-/// Is the project that was current at the start named yet? The stock setter is not called for a project that was already current, so the first save would look like a save-as
-/// and archive its file: until a setter call or a read of the firmware names the project, the tick asks the firmware for its slot.
-#[derive(Clone, Copy)]
-#[repr(u8)] // zero first: the service is a bss static
-pub(super) enum StartBind {
-    Unnamed,
-    Named,
-}

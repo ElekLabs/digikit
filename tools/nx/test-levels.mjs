@@ -208,6 +208,7 @@ export const VITEST_PROJECTS = {
   'web-compile': 'test-compile',
   'module-rig': 'test-dsp',
   'module-pack-tests': 'test-host-integration',
+  'module-generator-integration': 'test-host-integration',
   'module-host-c': 'test-host-c',
   'sharc-rig-conformance': 'test-dsp-conformance',
   // regression config

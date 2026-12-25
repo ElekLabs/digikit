@@ -89,3 +89,13 @@ message ParamRefused {
   uint32 word = 4;
   uint32 value = 5;
 }
+
+// The part of the project that holds the module values of fx (docs/design/digikit-project.md section 9) could not be used. `reason` 1: the values of the effect with the key in `detail` were not
+// kept, the part has no room; 2: the same, the part is not one this code reads (it is kept as it is); 3: the part cannot be read at an install or a save, the kits got the defaults;
+// 4: the project service refused the registration (`detail` is its status; fx keeps no values in any project until it is registered, and asks again at each pass). A toast tells the user
+// of 1 to 3, once until the state changes.
+message FxPart {
+  option (dk.log_id) = 84;
+  uint32 reason = 1;
+  uint32 detail = 2;
+}

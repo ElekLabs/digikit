@@ -71,6 +71,21 @@ pub(crate) fn poll<C: CoreApi>(change: &mut RouteChange, core: &C, handle: usize
     }
 }
 
+/// Show `text` as a toast with the UI of `handle`; nothing for no UI.
+pub(crate) fn toast(handle: usize, text: &super::Line) {
+    #[cfg(target_arch = "m68k")]
+    {
+        use super::Ui;
+        if handle != 0 {
+            HandleUi(handle).toast(text);
+        }
+    }
+    #[cfg(not(target_arch = "m68k"))]
+    {
+        let _ = (handle, text);
+    }
+}
+
 /// The UI handle for the FX ROUTING row, from the service file (`dks/src/ui.rs`: `dk_ui_open` and `dk_ui_settings_row`, both optional imports): 0 when the image has no UI or refuses the
 /// row. A host build has no file, so no row.
 pub(crate) fn attach() -> usize {
