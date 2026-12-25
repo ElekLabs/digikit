@@ -7,6 +7,7 @@
 //!   (`draws_from`, `aggregate = "max"`, no limit of its own), is written in the fixture (`ServiceFixture::pools_judged_elsewhere`) with the reason, so that a review sees it.
 //!
 //!   A number that the service's code keeps as well, with no `pool_claim`, is written in `ServiceFixture::pools_held_by_the_service`, and the suite compares the two.
+//!
 //! What the suite does not run and the fixture does not say fails the case, and the message says what to add. A part that `module.toml` does not declare, or a pool that is not on
 //! the device (its profile has no such key, or its limit is 0 here), is said by name with its reason (`ServiceRun::not_applicable`).
 use crate::service_fixture::HeldPool;
