@@ -4,6 +4,8 @@ use crate::effects::{Effect, ModuleId, Routes};
 use dkchain::{Planner, Reach, Refusal, Route, Slots, Used, Wish};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_scope::Scope;
 
 /// The device: master always; the send bus when the image has a send page, whatever its cells (`Some(cells)`: with 0 cells the bus is full, not absent); the pool is the effect rows.
 pub(crate) fn reach(cells: Option<u32>) -> Reach {
@@ -29,12 +31,12 @@ pub(crate) fn pick(
     Planner::route(&reach(cells), &wish, &Used::counted(0, [0, sends as u8, 0]))
 }
 
-/// The route in the settings, `fx/route/<id>`, or none when it holds no route.
+/// The route in the device's settings, `fx/route/<id>`, or none when it holds no route.
 pub(crate) unsafe fn setting<C: CoreApi>(core: &C, id: &ModuleId) -> Option<Route> {
     let mut key = [0u8; crate::image::send_layout::KEY_MAX];
-    let kn = id.key(b"fx/route/", &mut key);
+    let kn = id.key(b"route/", &mut key);
     let mut v = [0u8; 4];
-    if core.settings_get(&key[..kn], &mut v) == 1 {
+    if core.settings_get_from(Scope::Device, Owner::fx(), &key[..kn], &mut v) == Ok(1) {
         Route::from_wire(v[0])
     } else {
         None

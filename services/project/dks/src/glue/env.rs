@@ -7,6 +7,9 @@ use super::sdk_imports::{FILE_KIND, POLL_END, POLL_ROW, STORE};
 use super::toast::{show, show_name};
 use core::ptr::{addr_of, read_volatile};
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_svc_project::dkp::Ignore;
 use dkrt_svc_project::{
     Env, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath, ModuleWarning, SlotRecord,
@@ -157,9 +160,9 @@ impl Env for DkHost {
             }],
         );
     }
-    fn record_get(&mut self, key: &[u8], out: &mut [u8]) -> i32 {
+    fn record_get(&mut self, owner: Owner, key: &[u8], out: &mut [u8]) -> i32 {
         // SAFETY: the settings record of the runtime (device scope), through the core.
-        unsafe { CORE.settings_get(key, out) }
+        Refusal::status_of(unsafe { CORE.settings_get_from(Scope::Device, owner, key, out) })
     }
     fn changed(&mut self, owner: &[u8]) {
         // SAFETY: the runtime reloads the module of that id when it opened its settings.

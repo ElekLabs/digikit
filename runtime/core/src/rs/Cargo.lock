@@ -107,6 +107,7 @@ dependencies = [
  "dkrt-svc-lfo-dks",
  "dkrt-svc-machines",
  "dkrt-svc-machines-dks",
+ "dkrt-svc-project",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
  "dkrt-tables",

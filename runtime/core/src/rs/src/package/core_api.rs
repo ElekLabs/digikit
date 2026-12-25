@@ -188,15 +188,39 @@ impl CoreApi for RealCore {
     fn irq_restore(&self, sr: u32) {
         PLATFORM.irq_restore(sr)
     }
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
-        Refusal::status_of(settings().get(SettingsOwner::service(b""), key, out))
+    unsafe fn settings_get(
+        &self,
+        owner: SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> Result<u32, Refusal> {
+        settings().get(owner, key, out)
     }
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        Refusal::status_of(
-            settings()
-                .put(Scope::Device, SettingsOwner::service(b""), key, value)
-                .map(|()| 0),
-        )
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> Result<u32, Refusal> {
+        settings().get_from(scope, owner, key, out)
+    }
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> Result<(), Refusal> {
+        settings().put(scope, owner, key, value)
+    }
+    unsafe fn settings_remove(
+        &self,
+        scope: Scope,
+        owner: SettingsOwner,
+        key: &[u8],
+    ) -> Result<(), Refusal> {
+        settings().remove(scope, owner, key)
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         crate::package::settings_overlay::set(overlay)

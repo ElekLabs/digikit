@@ -22,13 +22,15 @@ pub(crate) mod type_tables;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::service::SettleCtx;
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
-use dkrt_sdk::sel::MAP_N;
+use dkrt_sdk::sel::{MAP_KEY, MAP_N};
 use dkrt_sdk::sticky::{assign, clean, in_range, Event, Range, STICKY_KEYS};
 use dkrt_sdk::*;
 
-/// The settings key of the map: `MAP_N` words, big endian.
-pub const SETTING: &[u8] = dkrt_sdk::sel::MAP_KEY;
+/// The owner of the service's settings; the map is its key `MAP_KEY`, on the device.
+const OWNER: Owner = Owner::service(dkrt_sdk::sel::MAP_OWNER);
 
 /// The boot's assignment, peekable by the proof tools (`DKRT_ASSIGN`): `magic` "DKAS", `n` machines planned, `dirty` 1 when the map changed.
 #[repr(C, align(4))]
@@ -133,7 +135,8 @@ fn words(raw: &[u8; MAP_N * 4]) -> [u32; MAP_N] {
 /// The stored map: the settings key; while the key is not there, the bytes the selection record kept (`legacy`: true then).
 unsafe fn stored<C: CoreApi>(core: &C) -> ([u32; MAP_N], bool) {
     let mut raw = [0u8; MAP_N * 4];
-    if core.settings_get(SETTING, &mut raw) == raw.len() as i32 {
+    let got = core.settings_get_from(Scope::Device, OWNER, MAP_KEY, &mut raw);
+    if got == Ok(raw.len() as u32) {
         return (words(&raw), false);
     }
     (words(&core.legacy_state()), true)
@@ -147,7 +150,8 @@ unsafe fn save<C: CoreApi>(core: &C, map: &[u32; MAP_N]) -> bool {
         raw[4 * i..4 * i + 4].copy_from_slice(&map[i].to_be_bytes());
         i += 1;
     }
-    core.settings_put(SETTING, &raw) == OK
+    core.settings_put(Scope::Device, OWNER, MAP_KEY, &raw)
+        .is_ok()
 }
 
 /// The map as it is now (the old copy's half of a reload's carry).

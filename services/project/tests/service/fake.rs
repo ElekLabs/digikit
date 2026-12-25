@@ -1,5 +1,6 @@
 //! The fake store, firmware list and log.
 use crate::*;
+use dkrt_abi::settings_owner::Owner;
 use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RELOAD_PLAYING, LIVE_LOAD, OK};
 use dkrt_svc_project::dkp::AREA;
 use dkrt_svc_project::*;
@@ -273,8 +274,10 @@ impl Env for Fake {
     fn toast(&mut self, reason: u32) {
         self.toasts.push(reason);
     }
-    fn record_get(&mut self, key: &[u8], out: &mut [u8]) -> i32 {
-        match self.record.get(key) {
+    fn record_get(&mut self, owner: Owner, key: &[u8], out: &mut [u8]) -> i32 {
+        let mut stored = [0; dkrt_sdk::settings::KEY_MAX];
+        let n = owner.stored_key(key, &mut stored).unwrap();
+        match self.record.get(&stored[..n]) {
             None => dkrt_sdk::proto::E_SET_NOKEY,
             Some(v) => {
                 out[..v.len()].copy_from_slice(v);

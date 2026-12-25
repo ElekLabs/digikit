@@ -6,6 +6,9 @@ use crate::image::{counts, fx_slot, kit, send_info, tracks};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_scope::Scope;
+use dkrt_sdk::logk;
 
 pub(crate) fn words_of(amt: &[u8; AMOUNTS]) -> [u32; 4] {
     let mut out = [0u32; 4];
@@ -18,11 +21,26 @@ pub(crate) fn words_of(amt: &[u8; AMOUNTS]) -> [u32; 4] {
 }
 
 impl Sends {
-    /// The amounts of effect row `k` into the settings (`fx/send/<module id>`, one byte for each track).
+    /// The amounts of effect row `k` into the device's settings (`fx/send/<module id>`, one byte for each track). A refused write is logged: the amounts play on and the
+    /// next turn writes them again.
     pub(crate) unsafe fn put_amounts<C: CoreApi>(&mut self, core: &C, effect: &Effect, k: usize) {
         let mut key = [0u8; KEY_MAX];
-        let kn = effect.id().key(b"fx/send/", &mut key);
-        core.settings_put(&key[..kn], &self.amt[k]);
+        let kn = effect.id().key(b"send/", &mut key);
+        if let Err(refusal) =
+            core.settings_put(Scope::Device, Owner::fx(), &key[..kn], &self.amt[k])
+        {
+            core.log(
+                logk::MOD_LOG,
+                logk::F_ERROR | (effect.module().byte() as u16) << logk::SOURCE_SHIFT,
+                [
+                    u32::from_be_bytes(*b"fx: "),
+                    u32::from_be_bytes(*b"send"),
+                    u32::from_be_bytes(*b" not"),
+                    u32::from_be_bytes(*b" sav"),
+                    refusal.status() as u32,
+                ],
+            );
+        }
         self.puts += 1;
     }
 

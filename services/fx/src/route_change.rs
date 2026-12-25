@@ -7,6 +7,8 @@ use crate::route_choice::Choice;
 use crate::route_view::RouteView;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::{E_BUSY, E_RELOAD_PLAYING, LIVE_RELOAD, OK};
 
 /// What a request of a route change comes to; the menu shows it.
@@ -123,23 +125,25 @@ impl RouteChange {
         }
     }
 
-    /// Save `route` as the setting of this change's effect row (`fx/route/<module id>`) and publish the route view with it: the status of the put. A row with no loaded effect has no
-    /// module id: nothing is saved and the status is 1. UI task.
+    /// Save `route` on the device as the setting of this change's effect row (`fx/route/<module id>`) and publish the route view with it: was it saved? A row with no loaded effect has no
+    /// module id: nothing is saved. UI task.
     pub(crate) unsafe fn save_route<C: CoreApi>(
         &self,
         core: &C,
         effects: &Effects,
         view: &mut RouteView,
         route: Route,
-    ) -> i32 {
+    ) -> bool {
         let Some(e) = effects.effect(self.row) else {
-            return 1;
+            return false;
         };
         let mut key = [0u8; KEY_MAX];
-        let kn = e.id().key(b"fx/route/", &mut key);
-        let status = core.settings_put(&key[..kn], &[route.wire()]);
+        let kn = e.id().key(b"route/", &mut key);
+        let saved = core
+            .settings_put(Scope::Device, Owner::fx(), &key[..kn], &[route.wire()])
+            .is_ok();
         view.publish(core, effects);
-        status
+        saved
     }
 
     /// Change the route of the effect `effect` (row `self.row`, `effect` as `route_choice::choice` gave it) to `route`. A changed route is saved first (a failed save queues nothing), then
@@ -159,7 +163,7 @@ impl RouteChange {
         if let Some(w) = waiting.filter(|w| w.deferred) {
             if route != effect.saved {
                 // SAFETY: the UI task runs the callbacks of the service
-                if unsafe { self.save_route(core, effects, view, route) } != 0 {
+                if unsafe { !self.save_route(core, effects, view, route) } {
                     return Request::NotSaved;
                 }
             }
@@ -173,7 +177,7 @@ impl RouteChange {
         }
         if route != effect.saved {
             // SAFETY: as above
-            if unsafe { self.save_route(core, effects, view, route) } != 0 {
+            if unsafe { !self.save_route(core, effects, view, route) } {
                 return Request::NotSaved;
             }
             // SAFETY: as above; the path is NUL terminated and lives in the runtime's module table

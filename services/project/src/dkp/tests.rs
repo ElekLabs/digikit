@@ -355,3 +355,24 @@ fn a_header_edit_reaches_the_file_and_the_crc_follows() {
     let g = check(b, DEV).unwrap();
     assert_eq!((g.slot, g.counter, g.stamp, g.name_len), (99, 4, 5, 3));
 }
+
+/// A project holds a reserved owner's keys beside a module's: `~fx/route/<id>` is its own entry, whatever a module of the same names holds.
+#[test]
+fn a_reserved_owners_keys_have_slashes_and_meet_no_modules_keys() {
+    let mut i = image(&name16(b"p"));
+    let all: [(&[u8], &[u8], &[u8]); 4] = [
+        (b"~fx", b"route/fx/gain", b"1"),
+        (b"~b", b"route/fx/gain", b"2"),
+        (b"fx/gain", b"route", b"3"),
+        (b"fx/route", b"gain", b"4"),
+    ];
+    for (owner, key, value) in all {
+        assert_eq!(put(&mut i.0, owner, key, value), Ok(true));
+    }
+    let mut out = [0u8; 4];
+    for (owner, key, value) in all {
+        assert_eq!(get(&i.0, owner, key, &mut out), 1);
+        assert_eq!(&out[..1], value);
+    }
+    assert_eq!(put(&mut i.0, b"fx/route", b"a/b", b"5"), Err(E_SET_KEY));
+}

@@ -1,4 +1,5 @@
 //! What the service reaches outside itself: the traits [`Env`] (UI task) and [`Files`] (I/O task) and the plain values they pass. The host tests give fakes for both.
+use dkrt_abi::settings_owner::Owner;
 /// A record of the firmware's project list: the name as the listing read it (16 bytes) and the save stamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SlotRecord {
@@ -102,9 +103,9 @@ pub trait Env {
     fn log(&mut self, kind: u16, args: [u32; 5]);
     /// One toast for a file that is not used (`reason` as `Ignore`).
     fn toast(&mut self, reason: u32);
-    /// The value of the settings record (device scope) under the stored key `key` (`<module id>/<key>`): its length, or a negative status. What a module reads when the
-    /// current project holds no value of its own.
-    fn record_get(&mut self, key: &[u8], out: &mut [u8]) -> i32;
+    /// The value of the settings record (device scope) of `owner` under `key`: its length, or a negative status. What a module reads when the current project holds no
+    /// value of its own.
+    fn record_get(&mut self, owner: Owner, key: &[u8], out: &mut [u8]) -> i32;
     /// The content module loaded in the runtime's module record `record` (0 to `MODULES_MAX - 1`), `None` for a record with no module.
     fn loaded_module(&self, record: usize) -> Option<LoadedModule>;
     /// The store hash of the file at `path` (the four bytes of the table's hash slot, big-endian), 0 when the store has none.

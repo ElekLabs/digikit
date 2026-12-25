@@ -36,8 +36,8 @@ unsafe fn heap_row() -> Figures {
 /// The entries of the sticky type map in use: the nonzero words of its settings key (none stored: 0).
 unsafe fn map_used() -> u32 {
     let mut raw = [0u8; dkrt_sdk::sel::MAP_N * 4];
-    if settings().get(Owner::service(b""), dkrt_sdk::sel::MAP_KEY, &mut raw) != Ok(raw.len() as u32)
-    {
+    let map = Owner::service(dkrt_sdk::sel::MAP_OWNER);
+    if settings().get(map, dkrt_sdk::sel::MAP_KEY, &mut raw) != Ok(raw.len() as u32) {
         return 0;
     }
     raw.chunks_exact(4)

@@ -13,12 +13,14 @@ use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::shape::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES};
 use dkrt_svc_lfo::shape_pictures as graph;
 use dkrt_svc_lfo::shape_table::{highest, name_into, name_of, shape, unipolar_of, used};
-use dkrt_svc_lfo::wave_numbers::SETTING;
 use dkrt_test_support::{FakeCore, OwnerBox, ServiceCall, SettleBacking, Write};
 use std::sync::MutexGuard;
 use std::vec::Vec;
 
 mod support;
+
+/// The stored key of the sticky map.
+const SETTING: &[u8] = b"lfo.shapes";
 
 type Owner = Lfo;
 
@@ -166,8 +168,15 @@ fn the_numbers_are_kept_in_the_settings_key_across_boots() {
     assert_eq!((lfo.number_of(0, KEY_A), lfo.number_of(1, KEY_B)), (7, 8));
     let mut raw = [0u8; MAX_SHAPES * 4];
     assert_eq!(
-        unsafe { dkrt_abi::core_api::CoreApi::settings_get(&core, SETTING, &mut raw) },
-        raw.len() as i32
+        unsafe {
+            dkrt_abi::core_api::CoreApi::settings_get(
+                &core,
+                dkrt_abi::settings_owner::Owner::service(b"lfo"),
+                b"shapes",
+                &mut raw,
+            )
+        },
+        Ok(raw.len() as u32)
     );
     assert_eq!(
         u32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]),

@@ -11,6 +11,8 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::{logk, E_PLAN_FIT, OK};
 
 /// The pool of the send cells in the ledger (`send_slots` of this service's manifest): a send effect takes one unit while it holds a cell.
@@ -65,8 +67,9 @@ impl Sends {
         let want = picked == Ok(Route::Send);
         let mut key = [0u8; KEY_MAX];
         let mut a = [0u8; AMOUNTS];
-        let kn = effect.id().key(b"fx/send/", &mut key);
-        if core.settings_get(&key[..kn], &mut a) != AMOUNTS as i32 {
+        let kn = effect.id().key(b"send/", &mut key);
+        let got = core.settings_get_from(Scope::Device, Owner::fx(), &key[..kn], &mut a);
+        if got != Ok(AMOUNTS as u32) {
             a = [0u8; AMOUNTS];
         }
         let mut t = 0;

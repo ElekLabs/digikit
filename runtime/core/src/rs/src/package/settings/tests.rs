@@ -151,7 +151,7 @@ fn with<R>(
 }
 
 const M: Owner<'static> = Owner::module(b"test/m");
-const S: Owner<'static> = Owner::service(b"");
+const S: Owner<'static> = Owner::service(b"lfo");
 
 #[test]
 fn a_project_write_with_no_project_is_refused_and_touches_nothing() {
@@ -204,9 +204,9 @@ fn a_device_write_goes_to_the_record_alone_under_the_stored_key() {
     for project in [Project::Absent, Project::Off, Project::Open] {
         with(project, None, |s, calls| unsafe {
             assert_eq!(s.put(Scope::Device, M, b"k", b"v"), Ok(()));
-            assert_eq!(s.put(Scope::Device, S, b"lfo.shapes", b"w"), Ok(()));
+            assert_eq!(s.put(Scope::Device, S, b"shapes", b"w"), Ok(()));
             assert_eq!(
-                s.put(Scope::Device, Owner::service(b"fx."), b"route", b"r"),
+                s.put(Scope::Device, Owner::fx(), b"route/a/b", b"r"),
                 Ok(())
             );
             assert_eq!(s.put(Scope::Device, Owner::bindings(), b"h", b"b"), Ok(()));
@@ -215,7 +215,7 @@ fn a_device_write_goes_to_the_record_alone_under_the_stored_key() {
                 [
                     "record.put test/m/k=v",
                     "record.put lfo.shapes=w",
-                    "record.put fx.route=r",
+                    "record.put fx/route/a/b=r",
                     "record.put ~b/h=b"
                 ]
             );
@@ -277,11 +277,39 @@ fn a_read_takes_the_project_value_then_the_device_value() {
 }
 
 #[test]
+fn the_fx_routing_is_read_from_the_project_and_falls_back_to_the_device_spelling() {
+    for project in [Project::Absent, Project::Off, Project::Open] {
+        with(project, None, |s, calls| unsafe {
+            let (fx, mut out) = (Owner::fx(), [0u8; 4]);
+            s.put(Scope::Device, fx, b"route/a/b", b"d").unwrap();
+            assert_eq!(s.get(fx, b"route/a/b", &mut out), Ok(1));
+            assert_eq!(&out[..1], b"d");
+            if project == Project::Open {
+                s.put(Scope::Project, fx, b"route/a/b", b"p").unwrap();
+                assert_eq!(s.get(fx, b"route/a/b", &mut out), Ok(1));
+                assert_eq!(&out[..1], b"p");
+                s.remove(Scope::Project, fx, b"route/a/b").unwrap();
+                assert_eq!(s.get(fx, b"route/a/b", &mut out), Ok(1));
+                assert_eq!(&out[..1], b"d");
+            } else {
+                assert_eq!(
+                    s.put(Scope::Project, fx, b"route/a/b", b"p"),
+                    Err(Refusal::NoProject)
+                );
+            }
+            let calls = calls.borrow();
+            assert_eq!(calls[0], "record.put fx/route/a/b=d");
+            assert_eq!(calls[1], "layer.get ~fx/route/a/b");
+        });
+    }
+}
+
+#[test]
 fn a_service_reads_the_device_alone_and_the_layer_is_not_asked() {
     with(Project::Open, None, |s, calls| unsafe {
         let mut out = [0u8; 4];
-        s.put(Scope::Device, S, b"lfo.shapes", b"ab").unwrap();
-        assert_eq!(s.get(S, b"lfo.shapes", &mut out), Ok(2));
+        s.put(Scope::Device, S, b"shapes", b"ab").unwrap();
+        assert_eq!(s.get(S, b"shapes", &mut out), Ok(2));
         assert!(calls.borrow().iter().all(|c| !c.starts_with("layer.")));
     });
 }

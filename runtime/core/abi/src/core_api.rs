@@ -11,7 +11,10 @@
 //!
 //! Platform facts: a service reads the few it needs through `CoreApi` (`device_id`, `storage_stat`, `storage_stat_head`, `irq_mask`, `info`). The device profile comes with the device id.
 use crate::dsp::DspState;
-use crate::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use crate::link::{LinkResult, Owner as LinkOwner, Sequence, Slot, Stream, Ticket};
+use crate::settings_owner::Owner;
+use crate::settings_refusal::Refusal;
+use crate::settings_scope::Scope;
 use crate::storage::Stat;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
@@ -79,8 +82,29 @@ pub trait CoreApi: crate::mem::FwMem {
     fn irq_restore(&self, sr: u32);
 
     // ---- settings --------------------------------------------------------------------------------------------------------
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32;
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32;
+    // The calls of `Settings` in the system package (`package/settings.rs`): each names the owner, and each write its scope. UI task only.
+    /// The value that applies: the project's (a module or a reserved owner), else the device's. The length, or why there is none.
+    unsafe fn settings_get(&self, owner: Owner, key: &[u8], out: &mut [u8])
+        -> Result<u32, Refusal>;
+    /// The value of one scope.
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: Owner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> Result<u32, Refusal>;
+    /// Save `value` in one scope. A project write with no project is `Refusal::NoProject`: it does not fall back to the device.
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: Owner,
+        key: &[u8],
+        value: &[u8],
+    ) -> Result<(), Refusal>;
+    /// Remove `key` from the project. The device scope refuses (`Refusal::Scope`) until the resident core has a remove that leaves the project alone.
+    unsafe fn settings_remove(&self, scope: Scope, owner: Owner, key: &[u8])
+        -> Result<(), Refusal>;
 
     // ---- the settings overlay and the live job ----------------------------------------------------------------------------------
     /// A service gives the runtime the table its settings calls forward to (`SettingsOverlay`; valid while the service's file is loaded: the runtime drops it with the record).
@@ -193,11 +217,11 @@ pub trait CoreApi: crate::mem::FwMem {
     /// Drop the live values of the `count` words from `first` of window `win` (their row is gone): nothing more is sent for them.
     fn link_forget(&self, win: u32, first: u32, count: u32);
     /// Queue a request of `owner`. `None` when the queue is full or the request is not valid (an empty or odd-sized transfer, a reserved window).
-    unsafe fn link_submit(&self, owner: Owner, stream: &Stream) -> Option<Ticket>;
+    unsafe fn link_submit(&self, owner: LinkOwner, stream: &Stream) -> Option<Ticket>;
     /// The result of a request, for its owner only. A terminal result is given once.
     fn link_result(&self, t: Ticket) -> LinkResult;
     /// Cancel the queued requests of `owner` and wait for its transfer in flight. `false` when that did not end in time.
-    unsafe fn link_drain(&self, owner: Owner) -> bool;
+    unsafe fn link_drain(&self, owner: LinkOwner) -> bool;
     /// Send `seq` for `owner` and wait for the result (error paths and unload clears). `true` when every step was taken.
-    unsafe fn link_run(&self, owner: Owner, seq: &Sequence) -> bool;
+    unsafe fn link_run(&self, owner: LinkOwner, seq: &Sequence) -> bool;
 }
