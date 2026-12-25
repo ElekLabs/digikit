@@ -6,6 +6,7 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { For, Show, createMemo, onCleanup, untrack, type JSX } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
+import { requireInstalled } from '@digi/workbench-core/transfer/transfer-core.ts';
 import {
   buildRows,
   dspText,
@@ -100,7 +101,7 @@ export default function ProfilePanel(props: {
       installDebug: (current) =>
         app.jobs.runJob('Install debug module', { group: 'target' }, async () => {
           source.check();
-          await app.backend.install([DEBUG_MODULE], () => {});
+          requireInstalled(await app.backend.install([DEBUG_MODULE], () => {}));
           if (!current()) return;
           source.check();
           await app.backend.restart(() => {});

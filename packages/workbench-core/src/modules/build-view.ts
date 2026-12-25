@@ -1,75 +1,72 @@
-// The merged view for the device behind a session: reads the card, the loaded modules and CAPACITY, then merges.
-import { DkError, DkSession, fmtVersion, hasCap, storeFree } from '@digi/dk-session';
+// The merged view: a pure function of what the device holds, what the library holds and the header reader. Either side, or the reader, may be unknown.
+import { fmtVersion, hasCap, storeFree } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
-import { systemPackageReads } from '../runtime/system-package.ts';
 import { usageOf } from '../target-ops/store.ts';
 import { type ServiceRefusal } from './services.ts';
-import type { DkInfoFull, DkModule } from '@digi/dk-session';
 import { checkModules, needsOfManifest, serviceRefusalOf, type CompatibilityTarget } from '../library/compatibility.ts';
-import type { TransferView, InstallDeps, LibraryModule } from './transfer-types.ts';
+import type { TransferRow, TransferView, InstallDeps, LibraryModule } from './transfer-types.ts';
 import { type ServiceView, mergeView } from './transfer-view.ts';
-import { requireRuntime, listModules, listServices, listPorts, headerWithKeys } from './card-store.ts';
-import { cardFacts } from './card-facts.ts';
+import { leafName } from './card-store.ts';
+import { factsOf } from './card-facts.ts';
+import type { DeviceListing } from './device-listing.ts';
 
-export async function readLoadedModules(
-  s: DkSession,
-  info: DkInfoFull,
-  pkg = systemPackageReads(info),
-): Promise<DkModule[]> {
-  const modules = (await pkg.command('MODULES', () => s.modules())) ?? [];
-  if (hasCap(info, 'MODULE_UI')) return modules;
-  return modules.map(({ uiInstance: _reserved, ...module }) => module);
+/** The library side for one device: its modules, and its services and ports when it has any. */
+export interface LibraryListing {
+  device: string;
+  modules: LibraryModule[];
+  deps?: InstallDeps;
 }
 
-/** The merged view for the device behind `s`. READ supplies installed dependency data. With `deps` the library rows list the services they need and any install refusal. */
-export async function buildView(
-  s: DkSession,
-  reader: HeaderReader,
-  library: LibraryModule[],
-  deps?: InstallDeps,
-  options: {
-    info?: DkInfoFull;
-    readLoaded?: typeof readLoadedModules;
-    showModules?: (view: TransferView) => void;
-  } = {},
-): Promise<TransferView> {
-  const info = options.info ?? (await s.info());
-  requireRuntime(info);
-  // one LIST of the whole store per read: the folders and the usage are cut from it
-  const everything = await s.list();
-  const modules = await listModules(s, info, everything);
-  const pkg = systemPackageReads(info);
-  const readLoaded = options.readLoaded ?? readLoadedModules;
-  let loaded = (await readLoaded(s, info, pkg)).map((m) => m.name);
-  const identity = { device: info.port, runtime: fmtVersion(info.runtime) };
-  options.showModules?.({
-    ...identity,
+/** The card files by name and size alone: without a reader nothing is known of their headers. */
+const unreadRows = (device: DeviceListing): TransferRow[] =>
+  device.card.map((c) => ({
+    id: null,
+    card_path: c.path,
+    name: leafName(c.path),
+    group: null,
+    test: false,
+    version: null,
+    file_size: c.size,
+    on_card: 'yes',
+    loaded: false,
+    unread: true,
+  }));
+
+/** With `deps` the library rows list the services they need and any install refusal. Without a device the library shows alone; without a reader
+ * the library cannot be decoded, so only the device's names and sizes show. */
+export function combineView(
+  device: DeviceListing | null,
+  library: LibraryListing | null,
+  reader: HeaderReader | null,
+): TransferView {
+  if (!device) {
+    return {
+      device: library?.device ?? '',
+      runtime: '',
+      free_bytes: 0,
+      loaded: [],
+      capacity: null,
+      ...(library && reader
+        ? mergeView(reader, library.modules, [], [], null, {})
+        : { library_unknown: true, modules: [], card_only: [] }),
+    };
+  }
+  const { info, card, loaded, capacity: cap, headers, states, everything } = device;
+  const identity = {
+    device: info.port,
+    runtime: fmtVersion(info.runtime),
     loaded,
-    free_bytes: storeFree(info, null).free,
-    capacity: null,
-    ...(pkg.coreOnly ? { coreOnly: true } : {}),
-    ...mergeView(reader, library, modules, loaded, null, {}),
-  });
-  const card = [...modules, ...(await listServices(s, info, everything)), ...(await listPorts(s, info, everything))];
-  const capacity = await pkg.command('POOLS', () => s.capacity());
-  const states = (await pkg.command('LOADS', () => s.loadStates())) ?? [];
-  const cap = pkg.coreOnly ? null : (capacity ?? null);
-  // If the package disappeared after MODULES, clear the inventory without sending another package command.
-  if (pkg.coreOnly && loaded.length > 0) {
-    await readLoaded(s, info, pkg);
-    loaded = [];
-  }
-  const mine = new Set(library.map((m) => m.path));
-  const headers: Record<string, Uint8Array | null> = {};
-  if (hasCap(info, 'READ')) {
-    for (const c of card) {
-      if (mine.has(c.path)) continue;
-      headers[c.path] = await headerWithKeys(s, c.path).catch((e) => {
-        if (e instanceof DkError && e.kind === 'device') return null;
-        throw e;
-      });
-    }
-  }
+    free_bytes: storeFree(info, cap).free,
+    capacity: cap,
+    usage: usageOf(everything, storeFree(info, cap)),
+    ...(device.coreOnly ? { coreOnly: true } : {}),
+    ...(device.error ? { read_error: device.error.message } : {}),
+  };
+  if (!reader)
+    return { ...identity, library_unknown: true, facts_pending: true, modules: [], card_only: unreadRows(device) };
+  const own = library?.device === info.port ? library : null;
+  const modules = own?.modules ?? [];
+  const deps = own?.deps;
   let sv: ServiceView | undefined;
   let incompleteCardNeeds = false;
   let refused: ServiceRefusal[] = [];
@@ -79,9 +76,9 @@ export async function buildView(
       needs: deps?.needsOf?.(file.bytes),
     }));
     const facts = hasCap(info, 'READ')
-      ? await cardFacts(s, reader, card, library, headers)
-      : { needs: [], provides: {}, portFw: {}, unread: 0 };
-    incompleteCardNeeds = facts.unread > 0;
+      ? factsOf(reader, card, modules, headers)
+      : { needs: [], provides: {}, portFw: {}, unknown: [] };
+    incompleteCardNeeds = facts.unknown.length > 0;
     sv = {
       services: files,
       card: facts.needs,
@@ -92,7 +89,7 @@ export async function buildView(
     };
   }
   // the model decides what each library module may do on this target (library/compatibility.ts)
-  let checked = library;
+  let checked = modules;
   if (deps) {
     const target: CompatibilityTarget = {
       identity: deps.runtimeIdentity(info),
@@ -102,24 +99,24 @@ export async function buildView(
     };
     const compat = checkModules(
       reader,
-      library.map((m) =>
+      modules.map((m) =>
         m.uncompiled ? { id: m.id, needs: needsOfManifest(m.uncompiled.needs) } : { id: m.id, bytes: m.bytes },
       ),
       target,
     );
-    checked = library.map((m) => ({ ...m, compatibility: compat.get(m.id) }));
+    checked = modules.map((m) => ({ ...m, compatibility: compat.get(m.id) }));
     refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
+  const pending = hasCap(info, 'READ') && card.some((c) => headers[c.path] === undefined);
   const merged = mergeView(reader, checked, card, loaded, cap, headers, states, sv, info.runtime);
-  const usage = usageOf(everything, storeFree(info, cap));
   return {
     ...identity,
-    loaded,
-    free_bytes: storeFree(info, cap).free,
-    capacity: cap,
-    usage,
-    ...(pkg.coreOnly ? { coreOnly: true } : {}),
     ...merged,
+    // without the library no card file is said to be missing from it
+    ...(own
+      ? {}
+      : { library_unknown: true, card_only: merged.card_only.map(({ not_in_library: _claim, ...row }) => row) }),
+    ...(pending ? { facts_pending: true } : {}),
     ...(incompleteCardNeeds ? { incomplete_card_needs: true } : {}),
     ...(deps ? { refusals: refused } : {}),
   };

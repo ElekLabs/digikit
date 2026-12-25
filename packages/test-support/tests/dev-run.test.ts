@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'vitest';
+import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { closureOf, type ModuleManifest } from '../src/emulator/module-manifests.ts';
 import { assertDspMode, runDevice, withDebugModule, type BootArgs, type DevIo } from '../src/dev/run.ts';
 import { describe } from '../src/dev/report.ts';
@@ -57,6 +58,8 @@ function world(): World {
   let packed = 'one';
   w.io = {
     manifest: read,
+    // the packed files are stand-ins with no header: every one is a tool
+    storePath: (id) => modulePath(id, 'Tools'),
     patchSets: () => ({ emulator: ['core/ui'] }),
     closure: (roots) => closureOf(roots, read),
     async patchkit(args) {

@@ -153,17 +153,22 @@ export function createEffects(deps: EffectsDeps) {
   }
 
   /** What a plan's `create` builds. */
-  async function create(spec: Extract<Step, { kind: 'create' }>['spec']): Promise<SavedWorkspace> {
+  async function create(
+    spec: Extract<Step, { kind: 'create' }>['spec'],
+    job: JobHandle | undefined,
+  ): Promise<SavedWorkspace> {
+    const waiting = (text: string) => note(job, text);
     switch (spec.kind) {
       case 'unsaved': {
         const { kind: _kind, ...input } = spec;
         // a card the user gave is their own: nothing is prepared on it
-        const prepared = input.card === undefined ? await deps.prepareCard(input.firmware, input.runtime) : undefined;
+        const prepared =
+          input.card === undefined ? await deps.prepareCard(input.firmware, input.runtime, waiting) : undefined;
         return host.createUnsaved({ ...input, ...(prepared && { prepared }) });
       }
       case 'folder': {
         const { kind: _kind, ...input } = spec;
-        const prepared = await deps.prepareCard(input.firmware, input.runtime);
+        const prepared = await deps.prepareCard(input.firmware, input.runtime, waiting);
         return host.create({ ...input, ...(prepared && { prepared }) });
       }
       case 'hardware':
@@ -240,7 +245,7 @@ export function createEffects(deps: EffectsDeps) {
       case 'saveAs':
         return void staged.put('saveAs', await saveAs(step));
       case 'create':
-        return void staged.put('create', await create(step.spec));
+        return void staged.put('create', await create(step.spec, job));
       case 'openSlot':
         return void staged.put('openSlot', await host.openSlot());
       case 'resetSlot':
