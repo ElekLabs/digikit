@@ -40,11 +40,10 @@ macro_rules! core_imports {
             fn dkc_irq_mask() -> u32;
             fn dkc_irq_restore(sr: u32);
             // ---- settings
-            // `scope` is a `Scope` code; `get` and `get_from` give the length or a refusal's status, `put` and `remove` 0 or one
+            // `scope` is a `Scope` code; `get` and `get_from` give the length or a refusal's status, `put` 0 or one
             fn dkc_settings_get(owner: *const $crate::settings_owner::OwnerWire, key: *const u8, key_len: u32, out: *mut u8, out_len: u32) -> i32;
             fn dkc_settings_get_from(scope: u32, owner: *const $crate::settings_owner::OwnerWire, key: *const u8, key_len: u32, out: *mut u8, out_len: u32) -> i32;
             fn dkc_settings_put(scope: u32, owner: *const $crate::settings_owner::OwnerWire, key: *const u8, key_len: u32, value: *const u8, value_len: u32) -> i32;
-            fn dkc_settings_remove(scope: u32, owner: *const $crate::settings_owner::OwnerWire, key: *const u8, key_len: u32) -> i32;
             // ---- log and source: `args` points at five words
             fn dkc_log(kind: u16, flags: u16, args: *const u32);
             fn dkc_current_source() -> u8;

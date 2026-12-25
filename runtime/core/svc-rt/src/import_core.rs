@@ -160,20 +160,6 @@ impl CoreApi for ImportCore {
         ))
         .map(|_| ())
     }
-    unsafe fn settings_remove(
-        &self,
-        scope: Scope,
-        owner: SettingsOwner,
-        key: &[u8],
-    ) -> Result<(), Refusal> {
-        Refusal::of_status(dkc_settings_remove(
-            scope.code(),
-            &owner.wire(),
-            key.as_ptr(),
-            key.len() as u32,
-        ))
-        .map(|_| ())
-    }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         dkc_settings_overlay_set(overlay)
     }

@@ -214,14 +214,6 @@ impl CoreApi for RealCore {
     ) -> Result<(), Refusal> {
         settings().put(scope, owner, key, value)
     }
-    unsafe fn settings_remove(
-        &self,
-        scope: Scope,
-        owner: SettingsOwner,
-        key: &[u8],
-    ) -> Result<(), Refusal> {
-        settings().remove(scope, owner, key)
-    }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         crate::package::settings_overlay::set(overlay)
     }

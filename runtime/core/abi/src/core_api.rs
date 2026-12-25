@@ -83,7 +83,8 @@ pub trait CoreApi: crate::mem::FwMem {
 
     // ---- settings --------------------------------------------------------------------------------------------------------
     // The calls of `Settings` in the system package (`package/settings.rs`): each names the owner, and each write its scope.
-    /// The value that applies: the project's (a module or a reserved owner), else the device's. The length, or why there is none.
+    /// The value that applies: the project's (a module or a reserved owner), else the device's. The length, or why there is none. No service calls it yet: its first user is the
+    /// switch of the FX routes to project scope (docs/plans/extensible-architecture.md, PR 2b).
     ///
     /// # Safety
     /// UI task only.
@@ -111,12 +112,6 @@ pub trait CoreApi: crate::mem::FwMem {
         key: &[u8],
         value: &[u8],
     ) -> Result<(), Refusal>;
-    /// Remove `key` from the project. The device scope refuses (`Refusal::Scope`) until the resident core has a remove that leaves the project alone.
-    ///
-    /// # Safety
-    /// UI task only.
-    unsafe fn settings_remove(&self, scope: Scope, owner: Owner, key: &[u8])
-        -> Result<(), Refusal>;
 
     // ---- the settings overlay and the live job ----------------------------------------------------------------------------------
     /// A service gives the runtime the table its settings calls forward to (`SettingsOverlay`; valid while the service's file is loaded: the runtime drops it with the record).

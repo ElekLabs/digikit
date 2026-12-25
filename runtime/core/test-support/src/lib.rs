@@ -971,22 +971,6 @@ impl CoreApi for FakeCore {
             }
         }
     }
-    unsafe fn settings_remove(
-        &self,
-        scope: Scope,
-        owner: SettingsOwner,
-        key: &[u8],
-    ) -> Result<(), Refusal> {
-        if scope != Scope::Project || !owner.allows(scope) {
-            return Err(Refusal::Scope);
-        }
-        stored_key(owner, key)?;
-        let key = filed_key(owner, key)?;
-        let mut project = self.project.borrow_mut();
-        let entries = project.as_mut().ok_or(Refusal::NoProject)?;
-        entries.retain(|(k, _)| *k != key);
-        Ok(())
-    }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         self.settings_overlay.set(overlay);
     }

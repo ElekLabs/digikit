@@ -37,11 +37,6 @@ unsafe fn answers<C: CoreApi>(core: &C) -> Vec<String> {
                 said.push(std::format!("{owner:?} {key:?} put {scope:?}: {r:?}"));
                 read(&mut said, "after put");
             }
-            for scope in [Scope::Device, Scope::Project] {
-                let r = core.settings_remove(scope, owner, key);
-                said.push(std::format!("{owner:?} {key:?} remove {scope:?}: {r:?}"));
-                read(&mut said, "after remove");
-            }
         }
     }
     said

@@ -169,26 +169,6 @@ pub mod shims {
         )
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_settings_remove(
-        scope: u32,
-        owner: *const OwnerWire,
-        key: *const u8,
-        key_len: u32,
-    ) -> i32 {
-        let (Ok(scope), Some(owner)) = (Scope::from_code(scope), (*owner).owner()) else {
-            return Refusal::Scope.status();
-        };
-        Refusal::status_of(
-            REAL_CORE
-                .settings_remove(
-                    scope,
-                    owner,
-                    core::slice::from_raw_parts(key, key_len as usize),
-                )
-                .map(|()| 0),
-        )
-    }
-    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_log(kind: u16, flags: u16, args: *const u32) {
         let a = core::slice::from_raw_parts(args, 5);
         REAL_CORE.log(kind, flags, [a[0], a[1], a[2], a[3], a[4]])
