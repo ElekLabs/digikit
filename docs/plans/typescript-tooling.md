@@ -181,13 +181,16 @@ Approved by Em, 2026-12-24.
 the cases the Python guard blocks (listed in its source and tests) through both; the decision cases then sit as unit tests
 beside the `.mjs`. Not a device step. It can run beside 1a.
 
-### Step 1c: one deletion PR (about 1 day, plus Em's check)
+### Step 1c: one deletion PR (in review; list checked by Em, 2026-12-25)
 
-Delete the non-RE Python that nothing calls, with its Python tests. The PR body lists each file with its line count and why it
-is uncalled, and which callers were searched (mise tasks, CI, hooks, JSON config, TypeScript and `.mjs`, Python imports).
-Measured today: about 16,600 lines. Em checks the list before merge. A file Em keeps is removed from the PR. Run
-`mise run test:ledger` before and after with `--diff`; it must show only the removed Python tests. The new-file lint rule
-(step 3) lands in this PR.
+A parse of every Python import, with a search in mise tasks, CI, hooks, JSON config, TypeScript, Rust, skills and guides, found 55 files (about
+11,000 lines) that nothing reaches; the 16,600 above came from a name match. A closer look kept 18 of them, which a hook, the SDK kernel tests, the
+patch proofs or firmware analysis need. Deleted: 17 files that only old findings name, 5 that only their own tests import, and `machinepatch.py`
+with `machinebuild.py` (the eighth machine as a static patch; modules replaced it). Kept for now, because a guide names them: `palette`, `audiotone`,
+`mmon`, `pk_ctxprobe`, `dspi_log`, `boot_phases`, `fast_timeline`, `xctrace_bottleneck`, `dt2fx`, `app_soak`, `pk_variant`, `pcdump_names`. Kept
+with an open question: `site_firmware_scan.py` looks for firmware bytes in the built site, but nothing runs it; CI should.
+
+The rule against new Python tools is `tools/lint/new-python.mjs`, part of `arch-rules`. It compares with the merge-base, so it has no list to keep.
 
 ### Step 2: BenchLock (about 2 days)
 
@@ -201,11 +204,8 @@ merge it when no timed run is going.
 No scheduled work. Whoever changes a tool in the table ports it to its named owner in the same PR, with the proof its row
 implies, and deletes the Python. One part is scheduled:
 
-- **A lint rule fails a new non-RE Python file under `tools/`**, so the set only shrinks. It lives in
-  `tools/lint/arch-rules.mjs`, as a check over tracked files: every `tools/**/*.py` outside the RE folders (`tools/coldfire`,
-  `tools/sharc_dev`, the firmware analysis files, `tools/patchkit/port_resolve.py`) must be in a baseline list. The list sits
-  in `config/arch-rules-baseline.json` with the other counts and only goes down (`tools/lint/ratchet.mjs`). An ast-grep rule
-  cannot do it, because it reads file contents, not file names. Land it with step 1c.
+- **A lint rule fails a new Python file under `tools/`** outside `tools/coldfire`, `tools/sharc_dev` and `tools/firmware`, so the set only
+  shrinks (`tools/lint/new-python.mjs`, landed with step 1c).
 
 Close-out, when the table is empty: narrow `pyproject.toml`, `lefthook.yml`, the CI `setup-uv` steps and `mise-tasks.toml`
 (`uv run --with python-rtmidi`, `lint:py`, `fmt:py`), and update AGENTS.md "Development and analysis" and docs/TOOLS.md.
