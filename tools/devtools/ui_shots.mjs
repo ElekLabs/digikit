@@ -157,7 +157,7 @@ const pickTarget = async (p, label) => {
       const popover = document.querySelector('.menu-popover[aria-label="Target"]');
       if (!popover?.matches(':popover-open')) { trigger.click(); return false; }
       const row = [...popover.querySelectorAll('.menu-row')].find((r) => r.textContent.includes(${JSON.stringify(label)}));
-      if (!row) return false;
+      if (!row || row.getAttribute('aria-disabled') === 'true') return false;
       row.click();
       return true;
     })()`);
@@ -2099,7 +2099,7 @@ const SCENES = [
   // README shots: the site's modules and its device screens
   // ---- the workbench layout: the title bar's menus, the split dock, the enlarged screen, Settings › Layout and the New Workspace dialog ----
   {
-    // the Workspace menu with its Firmware submenu opened from the keyboard
+    // the Workspace menu with its Open Recent submenu opened from the keyboard
     name: 'titlebar-workspace-menu',
     q: 'page=emulator&setup',
     size: WIDE,
@@ -2107,11 +2107,12 @@ const SCENES = [
       await openMenu(p, '.workspace-trigger', 'Workspace');
       await p.eval("document.querySelector('.workspace-trigger').focus()");
       await p.key('ArrowDown', { code: 'ArrowDown', vk: 40 });
-      await p.key('f', { code: 'KeyF', vk: 70 });
+      await p.key('ArrowDown', { code: 'ArrowDown', vk: 40 });
+      await p.key('ArrowDown', { code: 'ArrowDown', vk: 40 });
       await p.key('ArrowRight', { code: 'ArrowRight', vk: 39 });
       await p.until(
-        "[...document.querySelectorAll('.menu-popover')].some((m) => m.getAttribute('aria-label') === 'Firmware' && m.matches(':popover-open'))",
-        'The Firmware submenu did not open',
+        "[...document.querySelectorAll('.menu-popover')].some((m) => m.getAttribute('aria-label') === 'Open Recent' && m.matches(':popover-open'))",
+        'The Open Recent submenu did not open',
       );
     },
   },
@@ -2210,16 +2211,16 @@ const SCENES = [
     },
   },
   {
-    // an emulator workspace (Change Firmware opens the unsaved one) with the Card submenu of the Workspace menu open
+    // an emulator workspace (Change Firmware opens the unsaved one) with the Card submenu of the Target menu open
     name: 'workspace-card-menu',
     q: 'page=emulator&setup',
     size: WIDE,
     steps: async (p) => {
-      await openMenu(p, '.workspace-trigger', 'Workspace');
+      await openMenu(p, '.target-trigger', 'Target');
       await p.click(/^Firmware/, '.menu-row');
       await p.click(/^Change Firmware…/, '.menu-row');
       await p.wait(1500);
-      await openMenu(p, '.workspace-trigger', 'Workspace');
+      await openMenu(p, '.target-trigger', 'Target');
       await p.click(/^Card/, '.menu-row');
       await p.until(
         "[...document.querySelectorAll('.menu-popover')].some((m) => m.getAttribute('aria-label') === 'Card' && m.matches(':popover-open'))",

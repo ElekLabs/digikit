@@ -38,6 +38,9 @@ pub const VERSION: u32 = 1;
 pub const INFO_NAME: &[u8] = b"sample_pool_info";
 
 /// The adapter of the pool: its calls, or none (no backing). The owner holds one, found at `start` from `sample_pool_info`; a host test gives its own.
+///
+/// Without an adapter a call with an answer refuses; `tick`, `release` and `cancel` do nothing. That hides no failure a user can meet: a card-backed service without
+/// its adapter is refused at the start, `add` and `set` refuse, and a refusal in `tick` or `release` would break the clean-up of a module.
 #[derive(Clone, Copy)]
 pub struct Pool {
     fns: Option<PoolFns>,

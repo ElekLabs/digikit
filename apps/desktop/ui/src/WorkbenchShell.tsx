@@ -871,6 +871,26 @@ export default function WorkbenchShell(
         emulatorDetail={status() ? `${status()!.device.toUpperCase()} ${status()!.version}` : undefined}
         onError={reportError}
         targetWorkspace={workspace}
+        targetEmulatorFiles={{
+          watching: firmware.watching,
+          toggleWatching: firmware.toggleWatching,
+          firmwarePath: () => {
+            const saved = workspace?.saved()?.document.emulator?.firmware.path;
+            // an empty saved path falls through to the loaded file too
+            if (saved) return saved;
+            return firmware.source()?.path;
+          },
+          canLoadSampleFolder: () => {
+            const id = workspace?.saved()?.document.device;
+            return (
+              !workspace?.empty() &&
+              id !== undefined &&
+              registry.ids.includes(id) &&
+              registry.get(id).capabilities.card === 'path-fs' &&
+              !!runtime()?.cards
+            );
+          },
+        }}
         workspace={
           <Show when={workspaceMenuVisible() && workspace}>
             {(current) => (
@@ -878,19 +898,6 @@ export default function WorkbenchShell(
                 workspace={current()}
                 router={router}
                 platform={platform}
-                watching={firmware.watching}
-                firmwarePath={() => firmware.source()?.path}
-                toggleWatching={firmware.toggleWatching}
-                canLoadSampleFolder={() => {
-                  const id = current().saved()?.document.device;
-                  return (
-                    !current().empty() &&
-                    id !== undefined &&
-                    registry.ids.includes(id) &&
-                    registry.get(id).capabilities.card === 'path-fs' &&
-                    !!runtime()?.cards
-                  );
-                }}
                 api={(api) => (workspaceMenu = api)}
               />
             )}

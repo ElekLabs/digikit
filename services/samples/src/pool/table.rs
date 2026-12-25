@@ -6,31 +6,23 @@
 //!
 //! The owner (`Samples`) keeps the state machine of the tracks (`dkrt_sdk::sample_tracks`: phases, references, the load) and the heavy work. It meets the table in short sections only:
 //! - Requests: a call writes the entry's status and path here (`QUEUED` for add and set, `UNUSED` for clear: the result of the call and what the next `status` shows) and leaves a
-//!   request. At the start of its tick (and before a loss of the backing) the owner takes each request out ([`Tracks::intake`](crate::tracks::Tracks)) and applies it to the
+//!   request. At the start of its tick (and before a loss of the backing) the owner takes each request out ([`Tracks::intake`](crate::pool::tracks::Tracks)) and applies it to the
 //!   state machine as `select` or `unbind`, so the machine changes at the same place as before, in the UI task.
-//! - Publication: after a tick, a loss or a release the owner copies the status of each entry and the info of each READY entry here ([`Tracks::mirror`](crate::tracks::Tracks)),
+//! - Publication: after a tick, a loss or a release the owner copies the status of each entry and the info of each READY entry here ([`Tracks::mirror`](crate::pool::tracks::Tracks)),
 //!   except for an entry with a request waiting: the newer request wins, so a status the owner computed for an older one is never written over it.
 //!
 //! Sections are bounded: the longest is the scan of `add` (16 entries, one compare of the 32-bit key each, and one byte compare of at most `PATH` bytes where keys are equal, plus
 //! the copy of the path into the entry), `mirror` (32 entries, stores only) or `take_request` (up to 64 entries and one path copy). No I/O, no call out, no allocation.
 use crate::files::{root_of, rooted_path};
-use crate::store_pool::STORE_CLIENTS;
-use crate::tracks::{CLIENTS, ENTRIES};
+use crate::pool_size::{CLIENTS, ENTRIES, POOL_CLIENTS};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
 use dkrt_sdk::sample_tracks::{path_key, pool_pick, unrooted, Info, Pick, PATH, READY, UNUSED};
 use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_POOL, E_SEL_PATH};
 
-/// Client slots of the table: the standard backing's `CLIENTS` or, on a platform host that keeps the PCM, one for each voice type the host can install (`STORE_CLIENTS`).
-pub(crate) const POOL_CLIENTS: usize = if STORE_CLIENTS > CLIENTS {
-    STORE_CLIENTS
-} else {
-    CLIENTS
-};
-
 /// What the owner still has to do for an entry (the last request wins).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Req {
+pub(crate) enum PoolRequest {
     None,
     /// Queue a load of the stored path (`select`).
     Select,
@@ -41,7 +33,7 @@ pub(crate) enum Req {
 #[derive(Clone, Copy)]
 struct Slot {
     status: i32,
-    req: Req,
+    req: PoolRequest,
     /// The table's `epoch` when the request was left: which UI pass the module's call was made in (see `take_request`).
     asked: u32,
     key: u32,
@@ -54,7 +46,7 @@ struct Slot {
 
 const SLOT0: Slot = Slot {
     status: UNUSED,
-    req: Req::None,
+    req: PoolRequest::None,
     asked: 0,
     key: 0,
     plen: 0,
@@ -132,7 +124,7 @@ impl PoolTable {
         self.open[c] = false;
         for s in self.slots[c].iter_mut() {
             s.status = UNUSED;
-            s.req = Req::None;
+            s.req = PoolRequest::None;
             s.plen = 0;
             s.key = 0;
         }
@@ -140,7 +132,7 @@ impl PoolTable {
 
     /// Is a request waiting for entry `k` of client `c`?
     pub(crate) fn has_request(&self, c: usize, k: usize) -> bool {
-        self.slots[c][k].req != Req::None
+        self.slots[c][k].req != PoolRequest::None
     }
 
     /// The host started again and holds nothing: every entry that has a file (loading, queued or ready) is selected again from it, in slot order, as a request of the current epoch. The
@@ -155,9 +147,9 @@ impl PoolTable {
                 let held = s.status == READY
                     || s.status == dkrt_sdk::sample_tracks::LOADING
                     || s.status == dkrt_sdk::sample_tracks::QUEUED;
-                if held && s.plen > 0 && s.req != Req::Unbind {
+                if held && s.plen > 0 && s.req != PoolRequest::Unbind {
                     s.status = dkrt_sdk::sample_tracks::QUEUED;
-                    s.req = Req::Select;
+                    s.req = PoolRequest::Select;
                     s.asked = self.epoch;
                 }
             }
@@ -167,14 +159,17 @@ impl PoolTable {
     /// Try the same selection again after a temporary backing refusal. A request that arrived meanwhile already owns the entry.
     pub(crate) fn retry(&mut self, c: usize, k: usize) {
         let slot = &mut self.slots[c][k];
-        if self.open[c] && slot.req == Req::None && slot.status == dkrt_sdk::sample_tracks::QUEUED {
-            slot.req = Req::Select;
+        if self.open[c]
+            && slot.req == PoolRequest::None
+            && slot.status == dkrt_sdk::sample_tracks::QUEUED
+        {
+            slot.req = PoolRequest::Select;
         }
     }
 
     pub(crate) fn loading(&mut self, c: usize, k: usize) {
         let slot = &mut self.slots[c][k];
-        if self.open[c] && slot.req == Req::None {
+        if self.open[c] && slot.req == PoolRequest::None {
             slot.status = dkrt_sdk::sample_tracks::LOADING;
         }
     }
@@ -211,7 +206,7 @@ impl PoolTable {
     /// The load of entry `k` of client `c` ended with `result`; a newer request for the entry stays as it is.
     pub(crate) fn finish(&mut self, c: usize, k: usize, result: Result<(Info, u32), i32>) {
         let slot = &mut self.slots[c][k];
-        if !self.open[c] || slot.req != Req::None {
+        if !self.open[c] || slot.req != PoolRequest::None {
             return;
         }
         match result {
@@ -231,7 +226,7 @@ impl PoolTable {
         s.plen = path.len();
         s.key = key;
         s.status = dkrt_sdk::sample_tracks::QUEUED;
-        s.req = Req::Select;
+        s.req = PoolRequest::Select;
         s.asked = self.epoch;
     }
 
@@ -276,7 +271,7 @@ impl PoolTable {
         }
         let s = &mut self.slots[c][index as usize];
         s.status = UNUSED;
-        s.req = Req::Unbind;
+        s.req = PoolRequest::Unbind;
         0
     }
 
@@ -324,12 +319,12 @@ impl PoolTable {
     pub(crate) fn take_request(
         &mut self,
         out: &mut [u8; PATH],
-    ) -> Option<(usize, usize, Req, usize)> {
+    ) -> Option<(usize, usize, PoolRequest, usize)> {
         let mut first: Option<(usize, usize)> = None;
         for c in 0..POOL_CLIENTS {
             for k in 0..ENTRIES {
                 let s = &self.slots[c][k];
-                if s.req == Req::None {
+                if s.req == PoolRequest::None {
                     continue;
                 }
                 let newer = match first {
@@ -344,8 +339,8 @@ impl PoolTable {
         let (c, k) = first?;
         let s = &mut self.slots[c][k];
         let req = s.req;
-        s.req = Req::None;
-        if req == Req::Select {
+        s.req = PoolRequest::None;
+        if req == PoolRequest::Select {
             out[..s.plen].copy_from_slice(&s.path[..s.plen]);
         }
         Some((c, k, req, s.plen))
@@ -360,8 +355,8 @@ impl PoolTable {
                 let s = &mut self.slots[c][k];
                 if !open[c] {
                     s.status = UNUSED;
-                    s.req = Req::None;
-                } else if s.req == Req::None {
+                    s.req = PoolRequest::None;
+                } else if s.req == PoolRequest::None {
                     s.status = snap[c][k].status;
                     s.info = snap[c][k].info;
                 }
@@ -382,7 +377,7 @@ impl PoolTable {
         });
         for c in 0..POOL_CLIENTS {
             for k in 0..ENTRIES {
-                // SAFETY: all-zero bytes are the empty slot (`SLOT0`): integers, `Req::None` is the first variant.
+                // SAFETY: all-zero bytes are the empty slot (`SLOT0`): integers, `PoolRequest::None` is the first variant.
                 cell.with(core, |t| unsafe {
                     (&mut t.slots[c][k] as *mut Slot).write_bytes(0, 1)
                 });
