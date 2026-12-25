@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./gen_proto": "./src/gen_proto.ts",
     "./gen_host_dir": "./src/gen_host_dir.ts",
+    "./gen_module_words": "./src/gen_module_words.ts",
     "./host-directory": "./src/host-directory.ts",
     "./dksample": "./src/dksample.ts",
     "./dkprof": "./src/dkprof.ts",

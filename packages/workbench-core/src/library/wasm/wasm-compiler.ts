@@ -193,11 +193,15 @@ export async function wasmModuleCompilerIfAvailable(
   }
 }
 
-/** Names the SDK and runtime headers a build is made against: the hash of the inputs bundle (it keys the build cache); a fixed word where the app has none. */
-export async function toolchainInputsId(wasm: WasmSource): Promise<string> {
-  try {
-    return await sha256Hex(new Uint8Array(await wasm.bytes(INPUTS_FILE)));
-  } catch {
-    return 'no-inputs';
-  }
+/**
+ * Names the SDK and runtime headers a build is made against: the hash of the inputs bundle (it keys the build cache). It is kept once read; a failed read
+ * throws and is tried again at the next call.
+ */
+export function toolchainInputs(wasm: WasmSource): () => Promise<string> {
+  let id: Promise<string> | undefined;
+  return () =>
+    (id ??= (async () => sha256Hex(new Uint8Array(await wasm.bytes(INPUTS_FILE))))().catch((e) => {
+      id = undefined;
+      throw e;
+    }));
 }

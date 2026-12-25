@@ -37,8 +37,8 @@ export const LIVE_LABEL: Record<LiveOp, string> = { load: 'Load', unload: 'Unloa
 const PAST: Record<LiveOp, string> = { load: 'Loaded', unload: 'Unloaded', reload: 'Reloaded' };
 
 /** The actions of a module row on the card: a loaded module reloads or unloads, one that is on the card and not loaded loads. A row only the library has, a service file and a port file get none. */
-export function liveActions(r: Pick<TransferRow, 'path' | 'loaded' | 'on_card'>): LiveOp[] {
-  if (r.on_card === 'no' || !r.path.endsWith('.dkm')) return [];
+export function liveActions(r: Pick<TransferRow, 'card_path' | 'loaded' | 'on_card'>): LiveOp[] {
+  if (r.on_card === 'no' || !r.card_path?.endsWith('.dkm')) return [];
   return r.loaded ? ['reload', 'unload'] : ['load'];
 }
 
@@ -156,7 +156,7 @@ export function reconcileLiveResults(
   view: TransferView,
 ): Record<string, LiveResult> {
   const rows = new Map<string, TransferRow>();
-  for (const r of [...view.modules, ...view.card_only]) if (r.on_card !== 'no') rows.set(r.path, r);
+  for (const r of [...view.modules, ...view.card_only]) if (r.card_path) rows.set(r.card_path, r);
   const servicePaths = new Set(
     [...view.modules, ...view.card_only].flatMap((r) =>
       (r.card_services ?? []).flatMap((sv) => (sv.state === 'on device' && 'path' in sv && sv.path ? [sv.path] : [])),
@@ -180,7 +180,7 @@ export function refusalNamesOf(view: TransferView | undefined): RefusalNames {
   for (const r of [...(view?.modules ?? []), ...(view?.card_only ?? [])]) {
     for (const sv of r.services ?? []) names.add(sv.stem);
     for (const sv of r.card_services ?? []) names.add(sv.label);
-    if (r.path.endsWith('.dks')) names.add((r.path.split('/').pop() ?? r.path).slice(0, -4));
+    if (r.card_path?.endsWith('.dks')) names.add((r.card_path.split('/').pop() ?? r.card_path).slice(0, -4));
   }
   return { services: [...names] };
 }

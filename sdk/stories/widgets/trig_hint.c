@@ -22,7 +22,7 @@ static const dk_story trig_hint_stories[] = {
     {"trig-hint-showcase", trig_hint_showcase, 0,
      "the footer hint of the TRIG keys: the text and the pad of 4 x 2 squares", DK_STORY_SCREEN},
     {"trig-hint-style", trig_hint_style, 0,
-     "a style: the hint 20 columns left and 10 rows up of the stock place", DK_STORY_SCREEN},
+     "a changed style: the hint 20 columns to the left and 10 rows higher", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_widgets_trig_hint(unsigned *count)

@@ -1,11 +1,13 @@
-/* <dk/platform/samples.h>: the module's sample pool (dk_sample_pool_open and the dk_sample_pool_* calls). Hand-written.
-
-   The pool is the 16-entry stereo sample store a module declares with DK_SAMPLE_TRACKS (<dk/sample/pool.h> has the entry layout and the rules of the
-   states, paths and peaks). `dk_sample_pool_open(ctx, &pool)` in `init` gives the handle; each call takes it as the first argument.
-   The drawing helpers and the picker stay in <dk/sample/view.h> and <dk/sample/picker.h>. Today the service is in the runtime image; it
-   moves to a `samples` service module without a change to the module (docs/plans/runtime-and-services.md). */
+/**
+ * @file dk/platform/samples.h
+ *
+ * The sample pool is a store of 16 stereo samples that your module loads and its voices play.
+ *
+ * Use it in a sampler machine. Call `dk_sample_pool_open` in `init`, and give the handle to each `dk_sample_pool_*` call (<dk/sample/gen/imports.h>).
+ * <dk/sample/pool.h> has the states of an entry and the paths. <dk/sample/view.h> draws entries, and <dk/sample/picker.h> lets the user select one. */
 #ifndef DK_PLATFORM_SAMPLES_H
 #define DK_PLATFORM_SAMPLES_H
+/* For maintainers: the service is in the runtime image today; it moves to a `samples` service module without a change to the module (docs/plans/runtime-and-services.md). */
 #include <dk/core/module.h>
 #include <dk/sample/pool.h>
 #endif

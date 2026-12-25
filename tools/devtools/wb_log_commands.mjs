@@ -56,6 +56,14 @@ function count(text, what) {
   return n;
 }
 
+/** The file `follow` appends to without `--out`: one a day. */
+export function defaultLogFile(root) {
+  const today = new Date();
+  const two = (n) => String(n).padStart(2, '0');
+  const date = `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())}`;
+  return path.join(root, 'out/runs/device-logs', `${date}.log`);
+}
+
 /** The options of one command, read and checked before the target is opened. */
 function parse(sub, rest, opts, root) {
   const modules = opts.module ?? [];
@@ -63,11 +71,8 @@ function parse(sub, rest, opts, root) {
     if (modules.length > 1) throw new Error('follow takes one --module');
     const seconds = opts.interval === undefined ? 1 : Number(opts.interval);
     if (!(seconds >= 0)) throw new Error(`--interval: not a number of seconds: "${opts.interval}"`);
-    const today = new Date();
-    const two = (n) => String(n).padStart(2, '0');
-    const date = `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())}`;
     return {
-      out: opts.out ?? path.join(root, 'out/runs/device-logs', `${date}.log`),
+      out: opts.out ?? defaultLogFile(root),
       intervalMs: seconds * 1000,
       once: !!opts.once,
       from: opts.from === undefined ? 0 : count(opts.from, '--from'),
@@ -153,7 +158,7 @@ async function cardGet(session, { root, out, log }) {
 }
 
 /** A signal that Ctrl-C aborts, once: a second Ctrl-C ends the process. */
-function onInterrupt() {
+export function onInterrupt() {
   const control = new AbortController();
   const stop = () => control.abort();
   process.once('SIGINT', stop);

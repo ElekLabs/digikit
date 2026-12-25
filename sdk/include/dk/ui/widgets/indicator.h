@@ -1,19 +1,21 @@
-/* <dk/ui/widgets/indicator.h>: shows a status as a status glyph: the busy spinner (`status/busy`), the load state (`status/load`), the progress (`status/progress`), the health
-   (`status/health`) or the LED (`widget/led`). The glyph is placed in the box it is given. A value glyph (busy, progress) takes `value` of 0..`max` and shows the frame
-   `dk_glyph_frame_at` picks (a spinner's `value` is its step: the caller advances it); a states glyph (load, health, LED) takes `value` as the state's index and an index past the last
-   state uses the last one (`max` is not used). A NULL glyph draws nothing. Display only. */
+/**
+ * @file dk/ui/widgets/indicator.h
+ * An indicator shows a status as a glyph: busy, load, progress, health or an LED.
+ *
+ * Use it to show the state of an operation. Give `dk_indicator_draw` the box, the status glyph and the value. For a busy glyph, advance the value from 0 to `max`, then start again at 0.
+ */
 #ifndef DK_UI_WIDGETS_INDICATOR_H
 #define DK_UI_WIDGETS_INDICATOR_H
 #include <dk/platform/canvas.h>
 #include <dk/ui/layout/align.h>
 
 /**
- * Draws the status glyph `g` for `value`, placed in `box`.
- * @param box the box to draw in
- * @param place where the glyph sits in the box
- * @param g the status glyph
- * @param value the progress (value glyph) or the state index (states glyph)
- * @param max the value of the last frame of a value glyph; not used for a states glyph
+ * Draws the frame of the status glyph `g` for `value`, in the box `box`.
+ * @param box the box to draw in; NULL or a canvas without a `glyph` call draws nothing
+ * @param place where the glyph stands in the box
+ * @param g the status glyph; NULL draws nothing
+ * @param value for a progress or busy glyph, 0 to `max`; for a load, health or LED glyph, the number of the state. A value too large shows the last frame
+ * @param max the value of the last frame of a progress or busy glyph; not used for the other glyphs
  */
 static inline void dk_indicator_draw(const dk_canvas *box, dk_place place, const dk_glyph *g,
                                      uint32_t value, uint32_t max)
