@@ -6,7 +6,9 @@ wrapper = "exports"
 since = "0.8.3"
 context = "init"
 sig = "i32 (dk_module_ctx *ctx, dk_sample_pool **out)"
-doc = "Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then."
+doc = "Gives the sample pool of your module, 16 entries. Call it in `init`. See <dk/platform/samples.h>."
+params = { ctx = "the context of your module", out = "receives the handle; not changed on an error" }
+returns = "0, or a negative DK_E_* error when the module has no pool or you do not call it in `init`"
 
 [[import]]
 name = "dk_sample_pool_add"
@@ -16,7 +18,9 @@ wrapper = "exports"
 since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, const char *path)"
-doc = "Add a stereo-capable sample file to the pool (copies the path, no file IO here). Returns the pool index 0..15: the first free entry, or the entry that already holds this path. DK_E_POOL when all 16 are in use; DK_E_SEL_PATH for an empty or too long path. See <dk/sample/pool.h>."
+doc = "Adds a sample file to the pool. It copies the path and does not wait for the card. See <dk/sample/pool.h>."
+params = { p = "the pool, from `dk_sample_pool_open`", path = "the path of the file in the samples folder" }
+returns = "the entry, 0 to 15: the first free one, or the one that has this path already. Or a negative error: DK_E_POOL (all 16 are in use), DK_E_SEL_PATH (empty or too long path) or DK_E_CONTRACT (no sample memory)"
 
 [[import]]
 name = "dk_sample_pool_clear"
@@ -26,7 +30,9 @@ wrapper = "exports"
 since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index)"
-doc = "Close the entry's generation, drop its reference and set it UNUSED, a hole in the pool. Returns 0 or a negative error."
+doc = "Removes the sample of an entry. The entry is then unused."
+params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15" }
+returns = "0, or a negative error"
 
 [[import]]
 name = "dk_sample_pool_status"
@@ -36,7 +42,9 @@ wrapper = "exports"
 since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index)"
-doc = "DK_SAMPLE_UNUSED, QUEUED, LOADING, READY, or a negative error; an error is sticky until the entry is added again or cleared."
+doc = "Returns the state of an entry. An error stays until you add the sample again or clear the entry."
+params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15" }
+returns = "DK_SAMPLE_UNUSED, DK_SAMPLE_QUEUED, DK_SAMPLE_LOADING, DK_SAMPLE_READY, DK_SAMPLE_UNAVAILABLE, or a negative error"
 
 [[import]]
 name = "dk_sample_pool_info"
@@ -46,7 +54,9 @@ wrapper = "exports"
 since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, void *out)"
-doc = "Copy a 16-byte dk_sample_info (frames, rate, channels, token) of a READY entry; otherwise a negative error and `out` is untouched."
+doc = "Reads the information of a sample that is ready: frames, rate, channels and token."
+params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", out = "receives a `dk_sample_info`, 16 bytes; not changed on an error" }
+returns = "0, or a negative error"
 
 [[import]]
 name = "dk_sample_pool_path"
@@ -56,7 +66,9 @@ wrapper = "exports"
 since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, char *buf, u32 cap)"
-doc = "Copy the root-relative path of the entry into `buf` and return its length without the NUL. `cap` too small: DK_E_SEL_PATH and `buf` is untouched."
+doc = "Copies the path of an entry, from the root of the samples."
+params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", buf = "receives the path, ended by NUL", cap = "the size of `buf`" }
+returns = "the length without the NUL, or a negative error; DK_E_SEL_PATH when `buf` is too small, and `buf` is not changed"
 
 [[import]]
 name = "dk_sample_pool_set"
@@ -66,7 +78,9 @@ wrapper = "exports"
 since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, const char *path)"
-doc = "Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error."
+doc = "Loads a sample file into one entry, in place of the sample there. The other entries do not move. It copies the path and does not wait for the card: read the result with `dk_sample_pool_status`."
+params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", path = "the path of the file" }
+returns = "0, or a negative error: DK_E_POOL (the device does not have the entry) among others"
 
 [[import]]
 name = "dk_sample_pool_free"
@@ -76,7 +90,9 @@ wrapper = "exports"
 since = "0.8.4"
 context = "ui"
 sig = "i32 (dk_sample_pool *p)"
-doc = "The largest run of pool memory a load could be given now, in mono frames (a stereo sample needs twice its frames in one run; first fit, so the total free space can be larger). Returns the frames (0 or more), DK_SAMPLE_E_BUSY when the backing has not answered yet (ask again in a later UI pass), or a negative error."
+doc = "Returns the largest sample that the pool memory can take now. A stereo sample needs two mono frames for each of its frames. The total free memory can be larger."
+params = { p = "the pool, from `dk_sample_pool_open`" }
+returns = "the number of mono frames, DK_SAMPLE_E_BUSY (not known yet: ask again in a later UI pass) or another negative error"
 
 [[import]]
 name = "dk_sample_pool_peaks"
@@ -86,7 +102,9 @@ wrapper = "exports"
 since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, u32 token, void *out, u32 capacity)"
-doc = "Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal."
+doc = "Copies the overview of a sample that is ready: the lowest and highest 16-bit value of each part."
+params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", token = "the token from `dk_sample_pool_info`", out = "receives the pairs, on a 2-byte boundary; not changed on an error", capacity = "the size of `out` in bytes: give 2048" }
+returns = "the number of pairs, 1 to 512, or a negative error"
 
 [[import]]
 name = "dk_sample_pool_peaks_window"
@@ -96,5 +114,7 @@ wrapper = "exports"
 since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, u32 token, u32 first, u32 frames, u32 columns, void *out, u32 capacity)"
-doc = "Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback."
+doc = "Gives the lowest and highest value of `columns` equal parts of a range of a sample. The runtime computes them in the background: call it from your draw function until they are ready."
+params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", token = "the token from `dk_sample_pool_info`", first = "the first frame of the range", frames = "the number of frames; the range must be inside the sample", columns = "the number of parts, 1 to 128", out = "receives the pairs, on a 2-byte boundary", capacity = "the size of `out` in bytes, at least `columns` * 4" }
+returns = "`columns` when ready, 0 while they are computed, or a negative error"
 
