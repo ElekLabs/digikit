@@ -2946,10 +2946,10 @@ fn rust_stock_combos(module: &str, facts: &Facts) -> Result<String> {
         rows.len()
     );
     for ([h, hn, p, pn, at, len], devices) in &rows {
-        // laid out as rustfmt does: an argument on each line
+        // one line each, as rustfmt lays it out: the longest is under 100 columns
         let _ = writeln!(
             s,
-            "    StockCombo::new(\n        KeyRange::new({h}, {hn}),\n        KeyRange::new({p}, {pn}),\n        {at},\n        {len},\n        {devices},\n    ),"
+            "    StockCombo::new(KeyRange::new({h}, {hn}), KeyRange::new({p}, {pn}), {at}, {len}, {devices}),"
         );
     }
     // compares, not a `match`: a match may compile to a jump table in the code section, which the ColdFire image check refuses
