@@ -9,6 +9,7 @@ concepts beside it. It differs from it in having no record kind (so no `Records`
 src/samples.rs   the owner `Samples`: private state, the module API that needs the object as methods (`open`, `peaks`, `peaks_window`), `Provider` (start_in), `DspPart` and `Ticker` in one block each
 src/peak_windows.rs  the waveform a page asks for: `PeakWindows`, one window for all clients, state in the owner
 src/peak_windows/  `peak_job.rs` (`PeakJob` in `PeakJobs`: the one job's data, outside the owner), `window_ask.rs` (`WindowAsk`: what a call asks for, and its checks),
+                 `redraws.rs` (`Redraws`: when a page is drawn again),
                  `job_link.rs` (`JobLink`: the job cells and the end routine the service file gives the owner at its start, through `JobFile`)
 src/pool/        which samples are loaded and where they are read:
   table.rs       `PoolTable` in the cell `POOL_TABLE` (outside the owner): what the pool calls read and write at once, and the bodies of those calls
@@ -26,7 +27,7 @@ src/extrema.rs   the arithmetic of a peak
 src/files.rs     the sample root of the device and the identity of a file (`probe`)
 src/dsp/mod.rs   check, admit and claim of the track-table record of a DSP section
 src/lib.rs       docs, `mod` and `pub use` only
-dks/             the service file: `lib.rs` (the `service!` call), `exports.rs` (the C entry points and the two pool event slots, which reach the owner), `redraw.rs` (the file's tick: draw again when an answer changed), `gen_exports.rs` (generated)
+dks/             the service file: `lib.rs` (the `service!` call), `exports.rs` (the C entry points and the two pool event slots, which reach the owner), `redraw.rs` (the file's tick: draw again when data a page waits for is there), `gen_exports.rs` (generated)
 tests/           host tests over `FakeCore`: `contract.rs` (the shared suite on every target; what it needs is in `fixture/mod.rs`), `window.rs` (the waveform from a module's call to
                  the columns, on both backings), `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `file.rs` (the service file's own code over the
                  cell), `support/store.rs` (a made-up SampleStore). The `dkc_*` imports are `runtime/core/test-support/stubs`. Unit tests sit beside the code in `src/*/tests.rs`.
@@ -51,10 +52,13 @@ What goes where:
   bytes). `publish` stores 32 entries (copied outside the section), `take_request` scans one entry for each client slot and copies one path.
 - Named statics stay only where something reads them by symbol: `DKRT_SMP_RECORDS` and `DKRT_SMP_CONTROL` (the L2 addresses of the 16 records and 16 control sets of each client;
   read by the device tests of the shot machine). `Tracks::reserve` is the only writer; the logic reads the copies in `Writes`.
-- A page is drawn only on input or while a voice sounds, so the owner says when an answer it may wait for has changed (`Samples::take_answer_changed`): a peak window that ended
-  `Ready` or `Failed`, an overview that was counted (`PeakWindows`), and an entry whose status the owner changed (`PoolTable`). A job that was replaced or whose module left says
-  nothing, and neither does an overview that failed (the page asks for it on every draw, which would start it again without end). The file's own tick (`dks/src/redraw.rs`, once a
-  UI pass, outside the owner) takes it and marks the firmware's top view for drawing.
+- A page is drawn only on input or while a voice sounds, so the owner asks for one draw when data a page may wait for is there (`Samples::take_redraw`): a peak window or an
+  overview that was counted (`PeakWindows`), and an entry that became READY (`PoolTable`). The file's own tick (`dks/src/redraw.rs`, once a UI pass, outside the owner) takes it
+  and marks the firmware's top view for drawing.
+- An error, a busy store and a job that was replaced or released ask for nothing: the next draw the page makes of its own shows them, or asks again.
+- A redraw is asked once for each answer (`peak_windows/redraws.rs` keeps the key of the last window and of the last overview that asked), so a page that asks the same in each
+  draw is not drawn without end, also when the draw starts a job again (a failed overview takes the job from the window). The exception: a client that asks the overviews of two
+  entries of a store in each draw gets neither to stay, and is drawn again and again while it is shown.
 - `Ticker::tick` runs in the early phase only. The adapter's `dkpool_tick` is the part's pre-tick step (`Ticker::pre_tick`): the table's tick function runs it first, before the owner
   is entered. It fires the pool events, which reach the owner as typed events (`events.rs`, the `Reentry` part: `PoolEvent::Done`, `Lost` and `PeakDone`): with the owner idle
   `DK_SVC_OWNER.post` runs each at once, so the completions apply before the writes pump and the track step of the pass, as before the owner had a guard. `tests/dsp.rs` covers the order.

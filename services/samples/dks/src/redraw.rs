@@ -1,11 +1,11 @@
-//! The tick of the file (the UI task, once a pass; `tick =` of `service!`): a page that waits for sample data is drawn again when the answer it waits for has changed.
+//! The tick of the file (the UI task, once a pass; `tick =` of `service!`): a page that waits for sample data is drawn again when the data is there.
 use crate::DK_SVC_OWNER;
 use dkrt_svc_rt::ImportCore;
 
-/// The tick over any way to draw again (a host test counts the calls: a host image has no view to draw). The owner only says whether an answer changed; the draw is asked for
+/// The tick over any way to draw again (a host test counts the calls: a host image has no view to draw). The owner only says whether data arrived; the draw is asked for
 /// outside it, so what the firmware does with the call never meets a busy owner. Before `init` and after `fini` there is none.
 pub fn tick_with(redraw: impl FnOnce()) {
-    if DK_SVC_OWNER.with(|s| s.take_answer_changed(&ImportCore)) == Some(true) {
+    if DK_SVC_OWNER.with(|s| s.take_redraw(&ImportCore)) == Some(true) {
         redraw();
     }
 }

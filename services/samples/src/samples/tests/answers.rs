@@ -1,12 +1,12 @@
-//! When the owner says that an answer a page may wait for has changed (`Samples::take_answer_changed`): once for a window that ends and for an entry's status that changes, never
-//! for a job that no page waits for, and never twice.
+//! When the owner asks for a redraw (`Samples::take_redraw`): once for a window or an overview that is counted and for an entry that becomes READY, never for an error, a busy
+//! store or a job that no page waits for, and never twice for the same answer.
 use super::*;
 use crate::pool::table::{pool_add, pool_set};
 use dkrt_sdk::sample_tracks::{FileId, READY};
 
 impl Store {
     fn changed(&mut self) -> bool {
-        self.s.take_answer_changed(&self.core)
+        self.s.take_redraw(&self.core)
     }
 
     /// `passes` UI passes with nothing to report.
@@ -52,14 +52,36 @@ fn a_pending_window_reports_nothing_and_its_end_reports_once() {
 }
 
 #[test]
-fn a_window_that_fails_reports_once_and_asking_again_does_not() {
+fn a_window_that_fails_reports_nothing_and_asking_again_answers_it() {
     let mut f = settled(&[("a.nat", 40000, 2)]);
     let token = f.tokens[0];
     HOST.with(|h| h.borrow_mut().fail_from_sector = Some(100));
     assert_eq!(f.window(0, token, 0, 40000, 95).0, 0);
-    assert_eq!(f.reports(50), 1, "Failed");
+    assert_eq!(f.reports(50), 0);
     assert_eq!(f.window(0, token, 0, 40000, 95).0, dkrt_sdk::E_READ);
-    f.quiet(20);
+}
+
+#[test]
+fn a_window_reports_once_for_its_key_and_again_for_another() {
+    let mut f = settled(&[("a.nat", 40000, 2)]);
+    let token = f.tokens[0];
+    // A, B and back to A each count again; A again after an overview took the job does not report
+    for (first, reports) in [(0, 1), (1000, 1), (0, 1)] {
+        assert_eq!(f.window(0, token, first, 5000, 95).0, 0);
+        assert_eq!(f.reports(50), reports, "from {first}");
+    }
+    add_file("b.nat", 700, 1);
+    let path = b"b.nat\0";
+    // SAFETY: NUL-terminated
+    assert_eq!(
+        unsafe { pool_set(f.s.table, &f.core, f.handle, 1, path.as_ptr()) },
+        0
+    );
+    assert_eq!(f.reports(400), 1, "READY");
+    assert_eq!(f.overview(0, token).0, dkrt_sdk::E_CHANGED);
+    assert_eq!(f.reports(50), 1, "the overview");
+    assert_eq!(f.window(0, token, 0, 5000, 95).0, 0);
+    assert_eq!(f.reports(50), 0, "the same window");
 }
 
 #[test]
@@ -94,17 +116,20 @@ fn an_overview_that_is_counted_reports_once() {
     f.quiet(20);
 }
 
-/// The page asks for an overview that is not there on every draw, so a report of its failure would draw, ask, fail and draw again without end.
 #[test]
-fn an_overview_that_fails_reports_nothing() {
+fn an_overview_that_fails_reports_nothing_and_the_next_ask_counts_it_again() {
     let mut f = settled(&[("a.nat", 20000, 2), ("b.nat", 700, 1)]);
     HOST.with(|h| h.borrow_mut().fail_from_sector = Some(1));
     assert_eq!(f.overview(0, f.tokens[0]).0, dkrt_sdk::E_CHANGED);
     assert_eq!(f.reports(50), 0);
+    HOST.with(|h| h.borrow_mut().fail_from_sector = None);
+    assert_eq!(f.overview(0, f.tokens[0]).0, dkrt_sdk::E_CHANGED);
+    assert_eq!(f.reports(50), 1);
+    assert!(f.overview(0, f.tokens[0]).0 > 0);
 }
 
 #[test]
-fn a_load_of_a_store_entry_reports_each_change_of_its_status() {
+fn a_load_of_a_store_entry_reports_once_when_it_is_ready() {
     let mut f = settled(&[("a.nat", 40000, 2)]);
     add_file("b.nat", 700, 1);
     let path = b"b.nat\0";
@@ -113,14 +138,12 @@ fn a_load_of_a_store_entry_reports_each_change_of_its_status() {
         unsafe { pool_set(f.s.table, &f.core, f.handle, 1, path.as_ptr()) },
         0
     );
-    f.tick(1);
-    assert!(f.changed(), "LOADING");
     for _ in 0..400 {
         f.tick(1);
         if pool_status(f.s.table, &f.core, f.handle, 1) == READY {
             break;
         }
-        assert!(!f.changed(), "no report while the status stays");
+        assert!(!f.changed(), "no report before READY");
     }
     assert!(f.changed(), "READY");
     f.quiet(20);
@@ -147,9 +170,9 @@ unsafe extern "C" fn room() -> u32 {
     1 << 20
 }
 
-/// The card backing over a made-up adapter: the table takes the state of the tracks after each pass, and only a change of it is reported.
+/// The card backing over a made-up adapter: the table takes the state of the tracks after each pass, and only an entry that becomes READY is reported.
 #[test]
-fn a_card_entry_reports_when_the_tracks_publish_another_status() {
+fn a_card_entry_reports_once_when_the_tracks_publish_it_ready() {
     let core = FakeCore::on_device(dkrt_abi::profiles::DT2.id);
     core.host.storage.add_file(
         dkrt_sdk::files::SAMPLES,
@@ -169,10 +192,7 @@ fn a_card_entry_reports_when_the_tracks_publish_another_status() {
     }));
     assert!(s.tracks.reserve(&core, t, 4, 1, 0x1000, 0x2000));
     s.tracks.ready(4);
-    assert!(
-        !s.take_answer_changed(&core),
-        "an open client with no entry"
-    );
+    assert!(!s.take_redraw(&core), "an open client with no entry");
     let path = b"SND/A\0";
     // SAFETY: NUL-terminated
     assert_eq!(unsafe { pool_add(t, &core, 1, path.as_ptr()) }, 0);
@@ -180,25 +200,22 @@ fn a_card_entry_reports_when_the_tracks_publish_another_status() {
         Ticker::<FakeCore>::tick(s, &core, tick_phase::EARLY);
         // SAFETY: the test's link writes are its own
         unsafe { core.link.borrow_mut().pump() };
-        s.take_answer_changed(&core)
+        s.take_redraw(&core)
     };
     let mut reports = 0;
     for _ in 0..50 {
         reports += u32::from(pass(&mut s));
     }
     assert_eq!(pool_status(t, &core, 1, 0), READY);
-    assert!(reports >= 1, "READY");
+    assert_eq!(reports, 1, "READY");
     for _ in 0..20 {
         assert!(!pass(&mut s), "nothing changed");
     }
     s.pool_lost(&core);
-    assert!(s.take_answer_changed(&core), "the backing was lost");
+    assert!(!s.take_redraw(&core), "the backing was lost: no success");
     for _ in 0..20 {
         assert!(!pass(&mut s), "nothing changed");
     }
     DspPart::<FakeCore>::release(&mut *s, &core, 4);
-    assert!(
-        !s.take_answer_changed(&core),
-        "no page of a module that left"
-    );
+    assert!(!s.take_redraw(&core), "no page of a module that left");
 }

@@ -11,9 +11,10 @@
 //!   Failed  the job of a window ended with an error; it is returned until the key changes (no retry), except `E_BUSY` (the store stayed busy for `BUSY_STEPS_MAX` steps): the next ask starts a new job
 //! A newer window request (of any client) cancels the running window. An overview is bounded and never cancelled by a request: the newer request waits in `next` and starts when it ends.
 //!
-//! The job and its data cell are in `peak_job.rs`, what a call asks for in `window_ask.rs` and what the service file gives at its start in `job_link.rs`.
+//! The job and its data cell are in `peak_job.rs`, what a call asks for in `window_ask.rs`, when a page is drawn again in `redraws.rs` and what the service file gives at its start in `job_link.rs`.
 pub mod job_link;
 mod peak_job;
+mod redraws;
 pub mod window_ask;
 
 use crate::pool::answer::Answer;
@@ -26,8 +27,11 @@ use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::{CoreApi, JOB_E_CANCELLED};
 use dkrt_sdk::{logk, E_BUSY};
 use job_link::JobLink;
+#[cfg(test)]
+pub(crate) use peak_job::BUSY_STEPS_MAX;
 use peak_job::{Key, WindowRequest, KEY0, WINDOW_REQUEST0};
 pub use peak_job::{PeakJob, PeakJobs};
+use redraws::Redraws;
 use window_ask::WindowAsk;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -65,8 +69,7 @@ const WINDOW0: Window = Window {
 pub(crate) struct PeakWindows {
     win: Window,
     link: JobLink,
-    /// A job ended with an answer a page may wait for, and no tick has taken that yet (`take_answered`).
-    answered: bool,
+    redraws: Redraws,
 }
 
 // ---- state machine ----------------------------------------------------------------------------------------------------------------
@@ -167,7 +170,7 @@ impl PeakWindows {
         PeakWindows {
             win: WINDOW0,
             link,
-            answered: false,
+            redraws: Redraws::new(),
         }
     }
 
@@ -178,14 +181,13 @@ impl PeakWindows {
         unsafe {
             addr_of_mut!((*p).win).write(WINDOW0);
             addr_of_mut!((*p).link).write(link);
-            addr_of_mut!((*p).answered).write(false);
+            addr_of_mut!((*p).redraws).write(Redraws::new());
         }
     }
 
-    /// Did a job end with an answer since the last call? A window that is `Ready` or `Failed` and an overview that is counted are answers. A job that a newer request replaced or whose
-    /// client left answers nobody. An overview that fails is none either: the page asks for it on every draw, so drawing again would start it again without end.
-    pub(crate) fn take_answered(&mut self) -> bool {
-        core::mem::take(&mut self.answered)
+    /// Is a page to be drawn again for a window or an overview that was counted since the last call?
+    pub(crate) fn take_redraw(&mut self) -> bool {
+        self.redraws.take()
     }
 
     /// Client teardown (`Samples::release`).
@@ -245,7 +247,7 @@ impl PeakWindows {
                 width: key.width,
                 pairs,
             });
-            self.answered = true;
+            self.redraws.ask(key);
         }
         if w.has_next {
             w.has_next = false;
@@ -255,8 +257,6 @@ impl PeakWindows {
             } else {
                 w.state = State::Idle;
             }
-            // a waiting request that could not start: its page must ask again to hear why
-            self.answered |= w.state == State::Idle;
             return;
         }
         w.abandon = false;
@@ -269,7 +269,9 @@ impl PeakWindows {
         } else {
             State::Failed(status)
         };
-        self.answered |= matches!(w.state, State::Ready | State::Failed(_));
+        if w.state == State::Ready {
+            self.redraws.ask(key);
+        }
     }
 
     /// `sample_pool_peaks_window`, UI task. `target` is what the backing made of the call (`Backing::window_target`). A call is refused for its entry first (`target`),
