@@ -2,23 +2,21 @@
 //! chord it took (`Q_CAPTURE`) through a [`ResidentLink`]. The page decides everything; this adapter only translates: the byte layouts are `dkrt_abi::provider::shortcuts_wire` and the paging
 //! is `dkrt_abi::provider::query_list`, neither is parsed here.
 //!
-//! What the service cannot do yet is refused, not faked (docs/plans/shortcuts.md section 9):
-//! - **Rebind and reset** are the shared binding list's, which does not exist yet: there is no store for a change until the settings interface and the binding list land. So
-//!   [`can_change`](BindingSource::can_change) answers false and the page offers no recording; [`rebind`](BindingSource::rebind) and [`reset`](BindingSource::reset) still answer [`Refused`] if asked.
-//!   The keys stay the module's and no row is `changed`.
+//! Saving is not the service's: a change goes through the link to the runtime's `UserBindings`, with the module and the action as their stable ids and the source as the service reported it.
 //!
 //! Stock combinations are not the service's: the table is generated from the device files (`dkrt_abi::stock_combo`), and the confirm is the link's.
 
 use super::{
-    ActionId, ActionRow, BindingSource, Captured, LinkError, ModuleKey, Refused, ResidentLink,
-    MODULE_NAME_BYTES,
+    ActionId, ActionRow, BindingSource, Captured, Chord, LinkError, ModuleKey, Refused,
+    ResidentLink, SaveRefusal, Scope, MODULE_NAME_BYTES,
 };
 use core::ffi::CStr;
+use dkrt_abi::binding::{layer, TargetId};
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, CURSOR_END, Q_LIST};
 use dkrt_abi::provider::shortcuts_wire::{
     phase, CaptureReport, ListedAction, CAPTURE_NEXT_REQUEST_BYTES, CAPTURE_REPLY_BYTES,
-    C_CANCEL_CAPTURE, C_CAPTURE_NEXT, LIST_KIND_ACTION, MAX_ACTIONS, Q_CAPTURE, Q_REVISION,
-    REVISION_REPLY_BYTES,
+    C_CANCEL_CAPTURE, C_CAPTURE_NEXT, C_REFRESH, FLAG_NO_ROOM, LIST_KIND_ACTION, MAX_ACTIONS,
+    Q_CAPTURE, Q_REVISION, REVISION_REPLY_BYTES,
 };
 use dkrt_abi::stock_combo;
 use dkrt_sdk::key_pair::KeyPair;
@@ -51,6 +49,8 @@ struct Row {
     /// The module that keeps this action's keys.
     keeper: Option<u8>,
     page_only: bool,
+    changed: bool,
+    dropped: bool,
 }
 
 impl Row {
@@ -62,6 +62,8 @@ impl Row {
         keys: KeyPair::none(),
         keeper: None,
         page_only: false,
+        changed: false,
+        dropped: false,
     };
 }
 
@@ -190,7 +192,23 @@ impl<L: ResidentLink> ServiceBindings<L> {
         }
         row.keeper = action.keeper.filter(|_| action.clashed()).map(|(o, _)| o);
         row.page_only = action.scope != 0;
+        row.changed = action.layer != layer::MODULE_DEFAULT;
+        row.dropped = action.flags & FLAG_NO_ROOM != 0;
         row
+    }
+
+    /// The runtime's name of action `id`: the hashes of its module's id and of its own.
+    fn target(&self, id: ActionId) -> Option<TargetId> {
+        let row = self.rows().iter().find(|r| r.id == id)?;
+        let module = text(&row.module);
+        (!module.is_empty())
+            .then(|| TargetId::new(dkheader::name_hash_bytes(module.as_bytes()), id.0 as u32))
+    }
+
+    /// A change was saved: the service reads it now, so that the page shows it at once. A service that does not answer reads it at its next pass.
+    fn saved(&mut self) {
+        let _ = self.link.command(C_REFRESH, &[]);
+        self.sync();
     }
 
     /// The link, for a host that plays the other side of it.
@@ -226,7 +244,8 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
                     .map(|r| text(&r.module))
             }),
             page_only: row.page_only,
-            changed: false,
+            changed: row.changed,
+            dropped: row.dropped,
         }
     }
 
@@ -257,10 +276,13 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
             Some(r) if r.phase == phase::WAITING => Captured::Pending,
             Some(r) if r.phase == phase::CAPTURED => {
                 self.cancel_capture();
-                Captured::Chord(KeyPair::new(
-                    r.hold as u8,
-                    KeyRange::new(r.press_first as u8, r.press_count),
-                ))
+                Captured::Chord(Chord {
+                    keys: KeyPair::new(
+                        r.hold as u8,
+                        KeyRange::new(r.press_first as u8, r.press_count),
+                    ),
+                    source: r.source,
+                })
             }
             _ => {
                 self.cancel_capture();
@@ -269,19 +291,26 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
         }
     }
 
-    /// False: a change has no store until the settings interface and the shared binding list exist (docs/plans/shortcuts.md section 9), so the page offers no recording.
     fn can_change(&self) -> bool {
-        false
+        self.link.can_save()
     }
 
-    /// Refused: the shared binding list does not exist yet (docs/plans/shortcuts.md section 9), so nothing keeps the keys.
-    fn rebind(&mut self, _id: ActionId, _keys: KeyPair) -> Result<(), Refused> {
-        Err(Refused)
+    fn has_project(&self) -> bool {
+        self.link.has_project()
     }
 
-    /// Refused: the shared binding list does not exist yet (docs/plans/shortcuts.md section 9), so there are no user keys to reset.
-    fn reset(&mut self, _id: ActionId) -> Result<(), Refused> {
-        Err(Refused)
+    fn rebind(&mut self, id: ActionId, chord: Chord, scope: Scope) -> Result<(), SaveRefusal> {
+        let target = self.target(id).ok_or(SaveRefusal::ModuleGone)?;
+        self.link.rebind(target, scope, chord.source)?;
+        self.saved();
+        Ok(())
+    }
+
+    fn reset(&mut self, id: ActionId) -> Result<(), SaveRefusal> {
+        let target = self.target(id).ok_or(SaveRefusal::ModuleGone)?;
+        self.link.reset(target)?;
+        self.saved();
+        Ok(())
     }
 
     fn stock_action(&self, keys: &KeyPair) -> Option<&str> {

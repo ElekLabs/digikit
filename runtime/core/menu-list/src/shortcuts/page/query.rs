@@ -1,6 +1,6 @@
 //! What the screen reads from the page.
 
-use super::{Level, Mode, ShortcutsPage};
+use super::{Level, Mode, ShortcutsPage, SCOPES};
 use crate::shortcuts::{ActionId, ActionRow, BindingSource, KeyText, Marks, Note, RowView};
 
 impl<S: BindingSource> ShortcutsPage<S> {
@@ -8,8 +8,19 @@ impl<S: BindingSource> ShortcutsPage<S> {
         self.level
     }
 
-    /// The rows of the level: the modules, or the actions of the open module.
+    /// The keys the page asks where to save, while it asks.
+    pub fn choosing_keys(&self) -> Option<KeyText> {
+        match self.mode {
+            Mode::Choosing { chord, .. } => Some(KeyText::of(&chord.keys)),
+            _ => None,
+        }
+    }
+
+    /// The rows of the level: the modules, the actions of the open module, or the places to save to.
     pub fn count(&self) -> usize {
+        if self.choosing_keys().is_some() {
+            return self.scopes.count();
+        }
         match self.level {
             Level::Modules => self.modules.count(),
             Level::Actions => self.actions.count(),
@@ -18,6 +29,9 @@ impl<S: BindingSource> ShortcutsPage<S> {
 
     /// The row the cursor is on in the level (0 when there is none).
     pub fn cursor(&self) -> usize {
+        if self.choosing_keys().is_some() {
+            return self.scopes.selected();
+        }
         match self.level {
             Level::Modules => self.modules.selected(),
             Level::Actions => self.actions.selected(),
@@ -26,6 +40,9 @@ impl<S: BindingSource> ShortcutsPage<S> {
 
     /// The first row of the window the list shows.
     pub fn top(&self) -> usize {
+        if self.choosing_keys().is_some() {
+            return self.scopes.top();
+        }
         match self.level {
             Level::Modules => self.modules.top(),
             Level::Actions => self.actions.top(),
@@ -43,6 +60,9 @@ impl<S: BindingSource> ShortcutsPage<S> {
 
     /// What row `row` of the level shows, or `None` past the last row.
     pub fn row(&self, row: usize) -> Option<RowView<'_>> {
+        if self.choosing_keys().is_some() {
+            return SCOPES.get(row).map(|&(_, name)| RowView::Choice { name });
+        }
         match self.level {
             Level::Modules => {
                 let span = self.span(row)?;
@@ -67,17 +87,19 @@ impl<S: BindingSource> ShortcutsPage<S> {
     }
 
     fn clashes(&self, index: usize) -> bool {
-        self.source.action(index).clashed_by.is_some()
+        let row = self.source.action(index);
+        row.clashed_by.is_some() || row.dropped
     }
 
-    /// The line under the list: the prompt while capturing, else empty.
+    /// The line under the list: the prompt while capturing, or what was not done; else empty.
     pub fn note(&self) -> Note<'_> {
         match self.mode {
             Mode::Capturing(id) => Note::Capturing {
                 label: self.action_by_id(id).map_or("", |a| a.label),
             },
             Mode::Refused => Note::NothingChanged,
-            Mode::Confirming { .. } | Mode::Browsing => Note::None,
+            Mode::NotSaved(why) => Note::NotSaved(why),
+            Mode::Confirming { .. } | Mode::Choosing { .. } | Mode::Browsing => Note::None,
         }
     }
 
@@ -91,7 +113,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
         (index < span.end).then(|| self.source.action(index).id)
     }
 
-    fn action_by_id(&self, id: ActionId) -> Option<ActionRow<'_>> {
+    pub(super) fn action_by_id(&self, id: ActionId) -> Option<ActionRow<'_>> {
         (0..self.source.len())
             .map(|i| self.source.action(i))
             .find(|a| a.id == id)

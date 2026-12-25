@@ -1,6 +1,6 @@
 /* dksp_page.h: the model behind the SHORTCUTS page, as the one place that links it defines it (the stories, and the system package: `package/shortcuts_link.rs` of core/runtime). The model is Rust (`dkrt-menu-list`, `ShortcutsPage` of
    `shortcuts/`): it owns the level (the list of modules, or the actions of one module), the cursor of each level and what the page is doing (browsing, capturing keys, waiting for the answer to the confirm
-   of a stock combination), decides the marks and the bottom line, and draws nothing. Where its actions come from is its source (`BindingSource`), given when the page is made. These functions are
+   of a stock combination, asking where to save), decides the marks and the bottom line, and draws nothing. Where its actions come from is its source (`BindingSource`), given when the page is made. These functions are
    package-internal; no module links them. Hand-written. */
 #ifndef DKSP_PAGE_H
 #define DKSP_PAGE_H
@@ -10,7 +10,7 @@ typedef struct dksp_page dksp_page; /* opaque: one page and its source */
 
 /* One row of the level as the screen draws it (`CRow` of the Rust crate): upper case, NUL-ended text. */
 typedef struct dksp_row {
-    uint8_t kind;  /* DKSP_ROW_* */
+    uint8_t kind;  /* DKSP_ROW_* (DKSP_ROW_CHOICE: a place to save to, with a name alone) */
     uint8_t marks; /* DKSP_MARK_* bits */
     char
         mark; /* the row's dk_column_mark (<dk/ui/components/column_row.h>), shown before the keys; 0 for none */
@@ -18,7 +18,7 @@ typedef struct dksp_row {
     char keys[24]; /* an action's keys (FUNC+LEFT, TRK+TRIG1-16); a module's number of actions */
 } dksp_row;
 
-enum { DKSP_ROW_MODULE = 0, DKSP_ROW_ACTION = 1 };
+enum { DKSP_ROW_MODULE = 0, DKSP_ROW_ACTION = 1, DKSP_ROW_CHOICE = 2 };
 enum { DKSP_MARK_CLASH = 1, DKSP_MARK_STOCK = 2, DKSP_MARK_CHANGED = 4, DKSP_MARK_PAGE_ONLY = 8 };
 
 /* A line of text (`CLine`): the title, or the bottom line. */
@@ -35,7 +35,7 @@ uint32_t dksp_page_top(const dksp_page *p);
 void dksp_page_shown(dksp_page *p, uint32_t rows);
 /* Fills `out` with row `row` of the level; 0 past the last row. */
 uint32_t dksp_page_row(const dksp_page *p, uint32_t row, dksp_row *out);
-/* The title (SHORTCUTS, or SHORTCUTS > MODULE) and the bottom line (about the selected row, or what the page waits for; empty for nothing). */
+/* The title (SHORTCUTS, SHORTCUTS > MODULE, or SAVE <keys> FOR while the page asks where to save) and the bottom line (about the selected row, or what the page waits for; empty for nothing). */
 void dksp_page_title(const dksp_page *p, dksp_line *out);
 void dksp_page_note(const dksp_page *p, dksp_line *out);
 

@@ -2,11 +2,12 @@ extern crate std;
 
 use super::ServiceBindings;
 use crate::shortcuts::{
-    ActionId, BindingSource, Captured, LinkError, Note, PageAction, Refused, ResidentLink,
-    ShortcutsPage, MODULE_NAME_BYTES,
+    ActionId, BindingSource, Captured, Chord, LinkError, Note, PageAction, Refused, ResidentLink,
+    SaveRefusal, Scope, ShortcutsPage, MODULE_NAME_BYTES,
 };
 use core::ffi::CStr;
 use dkcontrols::{Control, ControlEvent, EventFlags};
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::provider::query_list::{ListItem, ListReply, ListRequest, Q_LIST};
 use dkrt_abi::provider::shortcuts_wire::*;
 use dkrt_sdk::key_pair::KeyPair;
@@ -40,7 +41,7 @@ impl Listed {
         if let Some((owner, action)) = self.keeper {
             b[FLAGS] |= FLAG_CLASHED;
             b[KEEPER_OWNER] = owner;
-            b[KEEPER_ACTION..BODY_BYTES].copy_from_slice(&action.to_be_bytes());
+            b[KEEPER_ACTION..LAYER].copy_from_slice(&action.to_be_bytes());
         }
         b
     }
@@ -61,6 +62,10 @@ struct FakeLink {
     /// The questions asked, and whether the confirm can open.
     asked: Vec<(std::string::String, std::string::String)>,
     refuse_confirm: bool,
+    /// The changes asked of the user's bindings (`None` for a reset).
+    saved: Vec<(TargetId, Option<(Scope, [u8; 4])>)>,
+    refuse_save: Option<SaveRefusal>,
+    record_off: bool,
 }
 
 impl FakeLink {
@@ -77,6 +82,9 @@ impl FakeLink {
             device: dkrt_abi::profiles::ALL[0].id,
             asked: Vec::new(),
             refuse_confirm: false,
+            saved: Vec::new(),
+            refuse_save: None,
+            record_off: false,
         }
     }
 
@@ -87,11 +95,35 @@ impl FakeLink {
         r[CAPTURE_PRESS_FIRST..CAPTURE_PRESS_COUNT]
             .copy_from_slice(&u16::from(keys.1).to_be_bytes());
         r[CAPTURE_PRESS_COUNT] = keys.2;
+        r[CAPTURE_SOURCE..].copy_from_slice(&[0, keys.0, 0, keys.1]);
         r
     }
 }
 
 impl ResidentLink for FakeLink {
+    fn can_save(&self) -> bool {
+        !self.record_off
+    }
+
+    fn has_project(&self) -> bool {
+        true
+    }
+
+    fn rebind(
+        &mut self,
+        target: TargetId,
+        scope: Scope,
+        source: [u8; 4],
+    ) -> Result<(), SaveRefusal> {
+        self.saved.push((target, Some((scope, source))));
+        self.refuse_save.map_or(Ok(()), Err)
+    }
+
+    fn reset(&mut self, target: TargetId) -> Result<(), SaveRefusal> {
+        self.saved.push((target, None));
+        self.refuse_save.map_or(Ok(()), Err)
+    }
+
     fn device_id(&self) -> u32 {
         self.device
     }
@@ -310,14 +342,20 @@ fn the_captured_chord_is_read_once_and_frees_the_capture() {
     s.link.report = Some(FakeLink::report(phase::CAPTURED, (FUNC, TRIG1, 1)));
     assert_eq!(
         s.take_captured(),
-        Captured::Chord(KeyPair::new(FUNC, KeyRange::single(TRIG1)))
+        Captured::Chord(Chord {
+            keys: KeyPair::new(FUNC, KeyRange::single(TRIG1)),
+            source: [0, FUNC, 0, TRIG1]
+        })
     );
     assert_eq!(s.link.commands, [(C_CANCEL_CAPTURE, Vec::new())]);
     // a group chord keeps its count
     s.link.report = Some(FakeLink::report(phase::CAPTURED, (TRK, TRIG1, 16)));
     assert_eq!(
         s.take_captured(),
-        Captured::Chord(KeyPair::new(TRK, KeyRange::new(TRIG1, 16)))
+        Captured::Chord(Chord {
+            keys: KeyPair::new(TRK, KeyRange::new(TRIG1, 16)),
+            source: [0, TRK, 0, TRIG1]
+        })
     );
 }
 
@@ -334,25 +372,54 @@ fn a_cancelled_idle_or_unreadable_capture_ends_without_a_chord() {
     }
 }
 
-#[test]
-fn rebind_and_reset_are_refused_and_no_row_changes() {
-    let mut s = open(many());
-    let id = s.action(0).id;
-    let before = s.action(0).keys;
-    assert_eq!(
-        s.rebind(id, KeyPair::new(FUNC, KeyRange::single(TRIG1))),
-        Err(Refused)
-    );
-    assert_eq!(s.reset(id), Err(Refused));
-    assert_eq!(s.action(0).keys, before);
-    assert!(!s.action(0).changed);
-    assert!(s.link.commands.is_empty());
-    assert_eq!(s.stock_action(&before), None);
+fn chord_of_trig() -> Chord {
+    Chord {
+        keys: KeyPair::new(FUNC, KeyRange::single(TRIG1)),
+        source: [0, FUNC, 0, TRIG1],
+    }
 }
 
 #[test]
-fn the_page_over_the_service_offers_no_recording_while_no_change_can_be_kept() {
+fn a_change_names_the_module_and_action_by_their_hashes_and_is_read_again_at_once() {
+    let mut s = open(many());
+    let id = s.action(0).id;
+    let name = s.action(0).module;
+    let target = TargetId::new(dkheader::name_hash_bytes(name.as_bytes()), 10);
+    let lists = s.link.list_calls;
+    s.link.revision += 1;
+    assert_eq!(s.rebind(id, chord_of_trig(), Scope::Project), Ok(()));
+    assert_eq!(
+        s.link.saved,
+        [(target, Some((Scope::Project, [0, FUNC, 0, TRIG1])))]
+    );
+    assert_eq!(s.link.commands, [(C_REFRESH, Vec::new())]);
+    assert!(s.link.list_calls > lists);
+    assert_eq!(s.reset(id), Ok(()));
+    assert_eq!(s.link.saved[1], (target, None));
+}
+
+#[test]
+fn a_refused_change_is_passed_on_and_a_gone_action_is_not_asked_for() {
+    let mut s = open(many());
+    let id = s.action(0).id;
+    assert_eq!(
+        s.rebind(ActionId(99), chord_of_trig(), Scope::Device),
+        Err(SaveRefusal::ModuleGone)
+    );
+    assert!(s.link.saved.is_empty());
+    s.link.refuse_save = Some(SaveRefusal::Newer);
+    assert_eq!(
+        s.rebind(id, chord_of_trig(), Scope::Device),
+        Err(SaveRefusal::Newer)
+    );
+    assert_eq!(s.reset(id), Err(SaveRefusal::Newer));
+    assert!(s.link.commands.is_empty());
+}
+
+#[test]
+fn the_page_offers_no_recording_while_the_device_record_is_off() {
     let mut link = FakeLink::new(many());
+    link.record_off = true;
     link.report = Some(FakeLink::report(phase::CAPTURED, (FUNC, TRIG1, 1)));
     let mut page = ShortcutsPage::new(ServiceBindings::open(link).unwrap());
     let key = |c: Control, bits: u8| ControlEvent::key(c, EventFlags::from_bits(bits));
@@ -360,16 +427,10 @@ fn the_page_over_the_service_offers_no_recording_while_no_change_can_be_kept() {
         p.input(0, &key(c, EventFlags::DOWN));
         p.input(0, &key(c, EventFlags::TAP))
     };
-    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed); // open TRACK
-    assert_eq!(tap(&mut page, Control::Yes), PageAction::Consumed); // YES on NEXT: no capture
+    tap(&mut page, Control::Yes);
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Consumed);
     assert_eq!(page.note(), Note::None);
-    assert!(!page.poll());
-    assert!(page.source().link.commands.is_empty());
-    let first = page.source().action(0);
-    assert_eq!(
-        first.keys,
-        KeyPair::new(FUNC, KeyRange::single(keys::RIGHT as u8))
-    );
+    assert!(page.source_mut().link_mut().commands.is_empty());
 }
 
 #[test]

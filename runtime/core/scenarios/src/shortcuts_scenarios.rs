@@ -233,6 +233,30 @@ struct DrivenLink<'a> {
 }
 
 impl dkrt_menu_list::shortcuts::ResidentLink for DrivenLink<'_> {
+    fn can_save(&self) -> bool {
+        false
+    }
+
+    fn has_project(&self) -> bool {
+        false
+    }
+
+    fn rebind(
+        &mut self,
+        _target: dkrt_abi::binding::TargetId,
+        _scope: dkrt_menu_list::shortcuts::Scope,
+        _source: [u8; 4],
+    ) -> Result<(), dkrt_menu_list::shortcuts::SaveRefusal> {
+        Err(dkrt_menu_list::shortcuts::SaveRefusal::Store)
+    }
+
+    fn reset(
+        &mut self,
+        _target: dkrt_abi::binding::TargetId,
+    ) -> Result<(), dkrt_menu_list::shortcuts::SaveRefusal> {
+        Err(dkrt_menu_list::shortcuts::SaveRefusal::Store)
+    }
+
     fn query(&mut self, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, i32> {
         let n = unsafe { self.d.query(self.core, op, req, reply) };
         if n < 0 {

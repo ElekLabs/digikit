@@ -1,6 +1,8 @@
 //! [`BindingSource`]: what the SHORTCUTS page asks of the world, passed in as an effect. The page decides; the source knows the actions, their keys and marks, captures the next chord and
 //! changes bindings.
 
+pub use dkrt_abi::save_refusal::SaveRefusal;
+pub use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::key_pair::KeyPair;
 
 /// The identity of an action across rebuilds of the list: the module that declares it and the action's id hash (two modules may declare the same id).
@@ -11,18 +13,25 @@ pub struct ActionId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModuleKey(pub u8);
 
+/// A chord the user completed: its keys for the screen, and the source of a key binding as the service reported it. The page passes the source back and never makes one of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Chord {
+    pub keys: KeyPair,
+    pub source: [u8; 4],
+}
+
 /// What [`BindingSource::take_captured`] found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Captured {
     /// Still waiting for a chord.
     Pending,
     /// The chord the user completed.
-    Chord(KeyPair),
+    Chord(Chord),
     /// Capturing ended with no chord.
     Ended,
 }
 
-/// A change the source did not make: nothing changed. The page says so on its bottom line.
+/// Something the source did not do (a capture or a confirm it cannot start): nothing changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refused;
 
@@ -42,6 +51,8 @@ pub struct ActionRow<'a> {
     pub page_only: bool,
     /// The keys are the user's, not the module's default.
     pub changed: bool,
+    /// A binding of the action has no room in the shortcuts' table: it does not fire.
+    pub dropped: bool,
 }
 
 /// The data and effects of the page. A fake serves the tests and the stories; the real one asks the shortcuts service and the binding list. Every verb is safe to repeat.
@@ -61,9 +72,12 @@ pub trait BindingSource {
     /// Action `index` (0 to `len() - 1`).
     fn action(&self, index: usize) -> ActionRow<'_>;
 
-    /// Whether a change can be kept now: the shortcuts service can record keys and the binding list can save them. While it is false the page offers no recording and no reset, and the
+    /// Whether a change can be kept now: the shortcuts service can record keys and the device record is on. While it is false the page offers no recording and no reset, and the
     /// source is never asked to capture, rebind or reset.
     fn can_change(&self) -> bool;
+
+    /// Whether a project service is there, so that a change can be for this project alone. Without one the page asks no scope and saves for every project.
+    fn has_project(&self) -> bool;
 
     /// Starts capturing keys for action `id`: the next chord the user completes is reported by [`take_captured`](Self::take_captured) and does not fire anything. Arming twice is arming once.
     /// Refused for an action that no key can fire or that is gone; the source is then as it was.
@@ -75,11 +89,11 @@ pub trait BindingSource {
     /// What the capture has now: nothing yet, the chord (handed out once; capturing has ended), or an end without a chord (the source's own NO, or a capture that is gone).
     fn take_captured(&mut self) -> Captured;
 
-    /// Gives action `id` the keys `keys`. An action that is gone is left alone. Refused when the source cannot keep the change; it is then as it was.
-    fn rebind(&mut self, id: ActionId, keys: KeyPair) -> Result<(), Refused>;
+    /// Gives action `id` the keys of `chord`, in this project or in every project. A refusal says why and changes nothing.
+    fn rebind(&mut self, id: ActionId, chord: Chord, scope: Scope) -> Result<(), SaveRefusal>;
 
-    /// Gives action `id` its module's default keys back. Refused when the source cannot keep the change.
-    fn reset(&mut self, id: ActionId) -> Result<(), Refused>;
+    /// Gives action `id` its module's default keys back, in the scope that decides them. A refusal says why and changes nothing.
+    fn reset(&mut self, id: ActionId) -> Result<(), SaveRefusal>;
 
     /// What the firmware does on `keys` when they are a stock combination.
     fn stock_action(&self, keys: &KeyPair) -> Option<&str>;

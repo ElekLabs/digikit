@@ -7,12 +7,17 @@ mod query;
 
 use super::level_list::LevelList;
 use super::{
-    module_count, module_of, module_span, ActionId, BindingSource, Captured, Level, ModuleKey,
-    PageAction, Refused,
+    module_count, module_of, module_span, ActionId, BindingSource, Captured, Chord, Level,
+    ModuleKey, PageAction, SaveRefusal, Scope,
 };
 use core::ops::Range;
 use dkcontrols::{ChordSink, ListCursor};
-use dkrt_sdk::key_pair::KeyPair;
+
+/// The rows of the question where to save, in their order.
+const SCOPES: [(Scope, &str); 2] = [
+    (Scope::Device, "EVERY PROJECT"),
+    (Scope::Project, "THIS PROJECT"),
+];
 
 #[cfg(test)]
 mod tests;
@@ -21,14 +26,21 @@ mod tests;
 #[derive(Clone, Copy, Debug)]
 enum Mode {
     Browsing,
-    /// A change was refused (the source kept nothing): browsing, with the bottom line saying so until the next key.
+    /// A capture was refused: browsing, with the bottom line saying so until the next key.
     Refused,
+    /// A change was not saved (the source kept nothing): browsing, with the bottom line saying why until the next key.
+    NotSaved(SaveRefusal),
     /// Waiting for the source to report the new keys of this action.
     Capturing(ActionId),
     /// The captured keys are a stock combination and the source was asked to confirm: [`answer`](ShortcutsPage::answer) decides.
     Confirming {
         action: ActionId,
-        keys: KeyPair,
+        chord: Chord,
+    },
+    /// The list asks where to save the captured keys ([`SCOPES`]).
+    Choosing {
+        action: ActionId,
+        chord: Chord,
     },
 }
 
@@ -41,6 +53,8 @@ pub struct ShortcutsPage<S: BindingSource> {
     modules: LevelList,
     /// The list of the actions of the open module (made again each time a module opens).
     actions: LevelList,
+    /// The list of the question where to save (made again each time it is asked).
+    scopes: LevelList,
     /// The action under the cursor of the second level as the page last saw it: the source may change before the page reads it again, and the cursor follows this action.
     anchor: Option<ActionId>,
     /// The same for the module under the cursor of the list of modules (the open one, on the second level).
@@ -58,6 +72,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
             level: Level::Modules,
             modules: LevelList::new(0, ListCursor::STOCK_VISIBLE),
             actions: LevelList::new(0, ListCursor::STOCK_VISIBLE),
+            scopes: LevelList::new(SCOPES.len(), ListCursor::STOCK_VISIBLE),
             anchor: None,
             module_anchor: None,
             mode: Mode::Browsing,
@@ -82,6 +97,8 @@ impl<S: BindingSource> ShortcutsPage<S> {
             .write(LevelList::new(0, ListCursor::STOCK_VISIBLE));
         core::ptr::addr_of_mut!((*slot).actions)
             .write(LevelList::new(0, ListCursor::STOCK_VISIBLE));
+        core::ptr::addr_of_mut!((*slot).scopes)
+            .write(LevelList::new(SCOPES.len(), ListCursor::STOCK_VISIBLE));
         core::ptr::addr_of_mut!((*slot).anchor).write(None);
         core::ptr::addr_of_mut!((*slot).module_anchor).write(None);
         core::ptr::addr_of_mut!((*slot).mode).write(Mode::Browsing);
@@ -100,6 +117,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
         self.shown = rows;
         self.modules.set_shown(rows);
         self.actions.set_shown(rows);
+        self.scopes.set_shown(rows);
     }
 
     /// The source, for a host that plays the other side of it (the chord the user pressed, in a test or a story).
@@ -155,6 +173,12 @@ impl<S: BindingSource> ShortcutsPage<S> {
         }
         self.anchor = self.selected_action();
         self.module_anchor = self.selected_module();
+        // the question is about an action that is gone: nothing is saved, and the page says so
+        if let Mode::Choosing { action, .. } = self.mode {
+            if self.action_by_id(action).is_none() {
+                self.mode = Mode::NotSaved(SaveRefusal::ModuleGone);
+            }
+        }
     }
 
     /// YES on a module: its actions, from the first.
@@ -184,49 +208,60 @@ impl<S: BindingSource> ShortcutsPage<S> {
         self.take_chord() || moved
     }
 
-    /// The captured chord, when the source has one: a stock combination asks the source to confirm (the answer comes through [`answer`](Self::answer)), any other becomes the action's keys.
+    /// The captured chord, when the source has one: a stock combination asks the source to confirm (the answer comes through [`answer`](Self::answer)), any other goes on to the question
+    /// where to save it.
     fn take_chord(&mut self) -> bool {
         let Mode::Capturing(action) = self.mode else {
             return false;
         };
-        let keys = match self.source.take_captured() {
+        let chord = match self.source.take_captured() {
             Captured::Pending => return false,
             Captured::Ended => {
                 self.mode = Mode::Browsing;
                 return true;
             }
-            Captured::Chord(keys) => keys,
+            Captured::Chord(chord) => chord,
         };
-        if self.source.stock_action(&keys).is_some() {
-            self.mode = Mode::Confirming { action, keys };
-            if self.source.confirm_stock(&keys).is_err() {
+        if self.source.stock_action(&chord.keys).is_some() {
+            self.mode = Mode::Confirming { action, chord };
+            if self.source.confirm_stock(&chord.keys).is_err() {
                 self.answer(false);
             }
         } else {
-            self.save(action, keys);
+            self.choose_scope(action, chord);
         }
         true
     }
 
-    /// The answer to the source's confirm: YES saves the captured keys, NO drops them. Returns whether the page changed; an answer with no confirm
+    /// The answer to the source's confirm: YES goes on to the question where to save, NO drops the captured keys. Returns whether the page changed; an answer with no confirm
     /// pending changes nothing, so a repeat is harmless.
     pub fn answer(&mut self, yes: bool) -> bool {
-        let Mode::Confirming { action, keys } = self.mode else {
+        let Mode::Confirming { action, chord } = self.mode else {
             return false;
         };
         if yes {
-            self.save(action, keys);
+            self.choose_scope(action, chord);
         } else {
             self.mode = Mode::Browsing;
         }
         true
     }
 
-    /// The action gets `keys`, and the page goes back to the list on it.
-    fn save(&mut self, action: ActionId, keys: KeyPair) {
-        self.mode = match self.source.rebind(action, keys) {
+    /// Ask where to save `chord`; with no project service there is one place, and no question.
+    fn choose_scope(&mut self, action: ActionId, chord: Chord) {
+        if self.source.has_project() {
+            self.scopes = LevelList::new(SCOPES.len(), self.shown);
+            self.mode = Mode::Choosing { action, chord };
+        } else {
+            self.save(action, chord, Scope::Device);
+        }
+    }
+
+    /// The action gets the keys of `chord` in `scope`, and the page goes back to the list on it.
+    fn save(&mut self, action: ActionId, chord: Chord, scope: Scope) {
+        self.mode = match self.source.rebind(action, chord, scope) {
             Ok(()) => Mode::Browsing,
-            Err(Refused) => Mode::Refused,
+            Err(why) => Mode::NotSaved(why),
         };
         self.refresh();
     }
@@ -235,7 +270,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
     fn reset(&mut self, action: ActionId) {
         self.mode = match self.source.reset(action) {
             Ok(()) => Mode::Browsing,
-            Err(Refused) => Mode::Refused,
+            Err(why) => Mode::NotSaved(why),
         };
         self.refresh();
     }

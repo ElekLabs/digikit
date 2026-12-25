@@ -17,7 +17,7 @@ fn yes_tap(page: &mut Page) {
 
 /// A page that captured a stock combination on its first action and waits for the answer.
 fn asked() -> Box<Page> {
-    let mut page = Box::new(Page::new(FakeSource::sample()));
+    let mut page = Box::new(Page::new(FakeSource::sample().without_project()));
     yes_tap(&mut page); // opens the module
     yes_tap(&mut page); // records the action
     page.source_mut()

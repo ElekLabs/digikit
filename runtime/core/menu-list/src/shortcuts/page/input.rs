@@ -1,13 +1,15 @@
 //! The page's keys: the list's stock behaviour on each level, YES or RIGHT to open a module, YES to record an action (only when the source can keep a change), NO to cancel or to go back, FUNC + NO to reset. While a confirm is pending the page takes every key.
 
-use super::{Level, Mode, ShortcutsPage};
-use crate::shortcuts::{BindingSource, PageAction, Refused};
+use super::{Level, Mode, ShortcutsPage, SCOPES};
+use crate::shortcuts::{ActionId, BindingSource, Chord, PageAction, Refused};
 use dkcontrols::{Control, ControlEvent, ListAction};
 
 impl<S: BindingSource> ShortcutsPage<S> {
     /// One input event at the block clock reading `now`. Route a raw event through `dkcontrols::control_event` first (the one key map).
     pub fn input(&mut self, now: u32, event: &ControlEvent) -> PageAction {
-        if let Mode::Refused = self.mode {
+        // the line about what was not done stays until the next key or turn, not until the release of the key that asked for it
+        if matches!(self.mode, Mode::Refused | Mode::NotSaved(_)) && (event.down() || !event.tap())
+        {
             self.mode = Mode::Browsing;
         }
         let mode = self.mode;
@@ -23,7 +25,37 @@ impl<S: BindingSource> ShortcutsPage<S> {
             // the stock confirm is open and takes the keys; the answer comes through `answer`
             return PageAction::Consumed;
         }
+        if let Mode::Choosing { action, chord } = mode {
+            return self.choose(now, event, action, chord);
+        }
         self.browse(now, event)
+    }
+
+    /// The question where to save: YES saves to the row under the cursor, NO drops the captured keys. The page takes every key.
+    fn choose(
+        &mut self,
+        now: u32,
+        event: &ControlEvent,
+        action: ActionId,
+        chord: Chord,
+    ) -> PageAction {
+        let choice = self.scopes.route(now, event);
+        if choice == ListAction::Moved {
+            PageAction::Moved
+        } else if choice == ListAction::Back {
+            self.mode = Mode::Browsing;
+            PageAction::Changed
+        } else if let ListAction::Picked(row) = choice {
+            match SCOPES.get(row) {
+                Some(&(scope, _)) => {
+                    self.save(action, chord, scope);
+                    PageAction::Changed
+                }
+                None => PageAction::Consumed,
+            }
+        } else {
+            PageAction::Consumed
+        }
     }
 
     fn browse(&mut self, now: u32, event: &ControlEvent) -> PageAction {

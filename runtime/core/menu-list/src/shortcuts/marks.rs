@@ -5,7 +5,7 @@ use super::ActionRow;
 /// One thing worth saying about an action's keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// Another module holds these keys: this action does not fire.
+    /// Another module holds these keys, or the shortcuts have no room for them: the action does not fire.
     Clash,
     /// The keys are a combination the firmware uses.
     Stock,
@@ -50,7 +50,7 @@ impl Marks {
     pub fn of(row: &ActionRow, stock: bool) -> Marks {
         let mut bits = 0;
         for (mark, on) in [
-            (Mark::Clash, row.clashed_by.is_some()),
+            (Mark::Clash, row.clashed_by.is_some() || row.dropped),
             (Mark::Stock, stock),
             (Mark::Changed, row.changed),
             (Mark::PageOnly, row.page_only),

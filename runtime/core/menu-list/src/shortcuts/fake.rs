@@ -3,7 +3,9 @@
 
 extern crate std;
 
-use super::{ActionId, ActionRow, BindingSource, Captured, ModuleKey, Refused};
+use super::{
+    ActionId, ActionRow, BindingSource, Captured, Chord, ModuleKey, Refused, SaveRefusal, Scope,
+};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 use dkrt_sdk::keys;
@@ -17,6 +19,7 @@ struct Action {
     default: KeyPair,
     keys: KeyPair,
     page_only: bool,
+    dropped: bool,
 }
 
 /// One call the page made, in order, for a test to read.
@@ -24,7 +27,7 @@ struct Action {
 pub enum Call {
     CaptureNext,
     CancelCapture,
-    Rebind(ActionId, KeyPair),
+    Rebind(ActionId, KeyPair, Scope),
     Reset(ActionId),
     /// The stock confirm was asked; its question names what the combination does on stock.
     ConfirmStock(&'static str),
@@ -37,10 +40,11 @@ pub struct FakeSource {
     /// The list changed since the page last asked.
     moved: bool,
     captured: Option<KeyPair>,
+    no_project: bool,
     calls: Vec<Call>,
     refuse_capture: bool,
     refuse_confirm: bool,
-    refuse_changes: bool,
+    refuse_changes: Option<SaveRefusal>,
     can_change: bool,
 }
 
@@ -58,10 +62,11 @@ impl FakeSource {
             armed: false,
             moved: false,
             captured: None,
+            no_project: false,
             calls: Vec::new(),
             refuse_capture: false,
             refuse_confirm: false,
-            refuse_changes: false,
+            refuse_changes: None,
             can_change: true,
         }
     }
@@ -92,6 +97,7 @@ impl FakeSource {
             default: keys,
             keys,
             page_only,
+            dropped: false,
         });
         self
     }
@@ -108,13 +114,32 @@ impl FakeSource {
         self
     }
 
-    /// The source refuses to rebind and to reset, as the real one does until the binding list exists.
-    pub fn refusing_changes(mut self) -> FakeSource {
-        self.refuse_changes = true;
+    /// The source refuses to rebind and to reset, saying `why`.
+    pub fn refusing_changes(mut self, why: SaveRefusal) -> FakeSource {
+        self.refuse_changes = Some(why);
         self
     }
 
-    /// The source cannot keep a change (`can_change` answers false), as the real one cannot until the binding list exists.
+    /// From now on the source refuses with `why`, for a story that shows a refusal.
+    pub fn refuse_changes(&mut self, why: SaveRefusal) {
+        self.refuse_changes = Some(why);
+    }
+
+    /// No project service is there.
+    pub fn without_project(mut self) -> FakeSource {
+        self.no_project = true;
+        self
+    }
+
+    /// The last action added has no room in the shortcuts' table.
+    pub fn dropped(mut self) -> FakeSource {
+        if let Some(a) = self.actions.last_mut() {
+            a.dropped = true;
+        }
+        self
+    }
+
+    /// The source cannot keep a change (`can_change` answers false): no device record.
     pub fn unable_to_change(mut self) -> FakeSource {
         self.can_change = false;
         self
@@ -247,11 +272,16 @@ impl BindingSource for FakeSource {
             clashed_by: over.first().copied(),
             page_only: a.page_only,
             changed: a.keys != a.default,
+            dropped: a.dropped,
         }
     }
 
     fn can_change(&self) -> bool {
         self.can_change
+    }
+
+    fn has_project(&self) -> bool {
+        !self.no_project
     }
 
     fn capture_next(&mut self, _id: ActionId) -> Result<(), Refused> {
@@ -270,26 +300,29 @@ impl BindingSource for FakeSource {
     }
 
     fn take_captured(&mut self) -> Captured {
-        self.captured
-            .take()
-            .map_or(Captured::Pending, Captured::Chord)
+        self.captured.take().map_or(Captured::Pending, |keys| {
+            Captured::Chord(Chord {
+                keys,
+                source: [0, keys.hold(), 0, keys.press().first()],
+            })
+        })
     }
 
-    fn rebind(&mut self, id: ActionId, keys: KeyPair) -> Result<(), Refused> {
-        self.calls.push(Call::Rebind(id, keys));
-        if self.refuse_changes {
-            return Err(Refused);
+    fn rebind(&mut self, id: ActionId, chord: Chord, scope: Scope) -> Result<(), SaveRefusal> {
+        self.calls.push(Call::Rebind(id, chord.keys, scope));
+        if let Some(why) = self.refuse_changes {
+            return Err(why);
         }
         if let Some(a) = self.actions.iter_mut().find(|a| a.id == id) {
-            a.keys = keys;
+            a.keys = chord.keys;
         }
         Ok(())
     }
 
-    fn reset(&mut self, id: ActionId) -> Result<(), Refused> {
+    fn reset(&mut self, id: ActionId) -> Result<(), SaveRefusal> {
         self.calls.push(Call::Reset(id));
-        if self.refuse_changes {
-            return Err(Refused);
+        if let Some(why) = self.refuse_changes {
+            return Err(why);
         }
         if let Some(a) = self.actions.iter_mut().find(|a| a.id == id) {
             a.keys = a.default;

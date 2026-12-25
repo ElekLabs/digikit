@@ -1,8 +1,11 @@
 extern crate std;
 
+use std::vec::Vec;
+
 use crate::shortcuts::fake::{chord, Call, FakeSource};
 use crate::shortcuts::{
-    ActionId, ActionRow, Level, Mark, Marks, Note, PageAction, RowView, ShortcutsPage,
+    ActionId, ActionRow, Level, Mark, Marks, Note, PageAction, RowView, SaveRefusal, Scope,
+    ShortcutsPage,
 };
 use dkcontrols::{Control, ControlEvent, EventFlags};
 use dkrt_sdk::keys;
@@ -271,22 +274,98 @@ fn no_cancels_the_capture_and_keeps_the_keys() {
     assert_eq!(tap(&mut page, Control::No), PageAction::Close);
 }
 
-#[test]
-fn a_captured_chord_becomes_the_keys_and_the_row_shows_the_change() {
-    let mut page = sample();
+/// The page after `FUNC + press` was captured on NEXT TRACK.
+fn captured(source: FakeSource, press: u32) -> Page {
+    let mut page = ShortcutsPage::new(source);
     on(&mut page, "NEXT TRACK");
     tap(&mut page, Control::Yes);
-    assert!(!page.poll());
-    page.source_mut()
-        .complete_chord(chord(keys::FUNC, keys::UP));
+    page.source_mut().complete_chord(chord(keys::FUNC, press));
     assert!(page.poll());
+    page
+}
+
+fn saves(page: &Page) -> Vec<Scope> {
+    page.source()
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            Call::Rebind(_, _, scope) => Some(*scope),
+            _ => None,
+        })
+        .collect()
+}
+
+fn choices(page: &Page) -> Vec<&str> {
+    (0..page.count())
+        .filter_map(|r| match page.row(r) {
+            Some(RowView::Choice { name }) => Some(name),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_captured_chord_asks_where_to_save_with_every_project_first() {
+    let mut page = captured(FakeSource::sample(), keys::UP);
+    assert_eq!(page.choosing_keys().unwrap().as_str(), "FUNC+UP");
+    assert_eq!(choices(&page), ["EVERY PROJECT", "THIS PROJECT"]);
+    assert_eq!(page.cursor(), 0);
+    assert!(saves(&page).is_empty());
+    // polling again changes nothing
+    assert!(!page.poll());
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
+    assert_eq!(saves(&page), [Scope::Device]);
+    assert!(page.choosing_keys().is_none());
     assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+UP");
     let Some(RowView::Action { marks, .. }) = page.row(page.cursor()) else {
         panic!("the cursor stays on the action")
     };
     assert!(marks.has(Mark::Changed));
-    // polling again changes nothing
-    assert!(!page.poll());
+}
+
+#[test]
+fn the_second_row_saves_for_this_project_and_no_drops_the_chord() {
+    let mut page = captured(FakeSource::sample(), keys::UP);
+    tap_down(&mut page);
+    tap(&mut page, Control::Yes);
+    assert_eq!(saves(&page), [Scope::Project]);
+    let mut page = captured(FakeSource::sample(), keys::UP);
+    assert_eq!(tap(&mut page, Control::No), PageAction::Changed);
+    assert!(saves(&page).is_empty());
+    assert_eq!(page.level(), Level::Actions);
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
+}
+
+#[test]
+fn with_no_project_service_the_chord_is_saved_for_every_project_at_once() {
+    let page = captured(FakeSource::sample().without_project(), keys::UP);
+    assert!(page.choosing_keys().is_none());
+    assert_eq!(saves(&page), [Scope::Device]);
+}
+
+#[test]
+fn a_change_that_is_not_saved_says_why_until_the_next_key() {
+    let source = FakeSource::sample().refusing_changes(SaveRefusal::NoRoom);
+    let mut page = captured(source, keys::UP);
+    page.input(0, &key(Control::Yes, EventFlags::DOWN));
+    page.input(0, &key(Control::Yes, EventFlags::TAP));
+    assert_eq!(page.note(), Note::NotSaved(SaveRefusal::NoRoom));
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
+    // the release of a key still held does not clear it
+    page.input(0, &key(Control::Yes, EventFlags::TAP));
+    assert_eq!(page.note(), Note::NotSaved(SaveRefusal::NoRoom));
+    tap_down(&mut page);
+    assert_eq!(page.note(), Note::None);
+}
+
+#[test]
+fn a_module_that_goes_while_the_page_asks_where_to_save_is_said() {
+    let mut page = captured(FakeSource::sample(), keys::UP);
+    page.source_mut().remove_module("TRACK MANAGER");
+    assert!(page.poll());
+    assert_eq!(page.note(), Note::NotSaved(SaveRefusal::ModuleGone));
+    assert!(page.choosing_keys().is_none());
+    assert!(saves(&page).is_empty());
 }
 
 /// The page with a stock combination captured on NEXT TRACK and the confirm pending.
@@ -328,12 +407,14 @@ fn a_stock_combination_asks_once_through_the_confirm() {
 }
 
 #[test]
-fn yes_saves_the_stock_combination() {
+fn yes_on_the_confirm_goes_on_to_the_question_where_to_save() {
     let mut page = asked();
     assert!(page.answer(true));
-    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+FLTR");
+    assert!(page.choosing_keys().is_some());
     // a repeat of the answer changes nothing
     assert!(!page.answer(true));
+    tap(&mut page, Control::Yes);
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+FLTR");
 }
 
 #[test]
@@ -487,17 +568,4 @@ fn a_refused_capture_leaves_the_page_browsing_and_the_bottom_line_says_so() {
     // the next key clears the line and acts as it always does
     tap_down(&mut page);
     assert_eq!(page.note(), Note::None);
-}
-
-#[test]
-fn a_refused_rebind_keeps_the_old_keys_and_says_nothing_changed() {
-    let mut page = ShortcutsPage::new(FakeSource::sample().refusing_changes());
-    on(&mut page, "NEXT TRACK");
-    tap(&mut page, Control::Yes);
-    page.source_mut()
-        .complete_chord(chord(keys::FUNC, keys::UP));
-    assert!(page.poll());
-    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
-    assert_eq!(page.note(), Note::NothingChanged);
-    assert!(!page.source().armed());
 }

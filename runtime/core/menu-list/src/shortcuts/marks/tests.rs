@@ -15,6 +15,7 @@ fn row() -> ActionRow<'static> {
         clashed_by: None,
         page_only: false,
         changed: false,
+        dropped: false,
     }
 }
 
@@ -31,6 +32,9 @@ fn each_fact_sets_its_own_mark() {
     r.clashed_by = Some("other");
     assert!(Marks::of(&r, false).has(Mark::Clash));
     assert!(Marks::of(&row(), true).has(Mark::Stock));
+    r = row();
+    r.dropped = true;
+    assert!(Marks::of(&r, false).has(Mark::Clash));
     r = row();
     r.changed = true;
     assert!(Marks::of(&r, false).has(Mark::Changed));

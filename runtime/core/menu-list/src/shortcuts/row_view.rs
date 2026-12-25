@@ -1,6 +1,6 @@
 //! What the page shows on one row, and the line under the list.
 
-use super::{ActionRow, KeyText, Marks};
+use super::{ActionRow, KeyText, Marks, SaveRefusal};
 
 /// One row as the screen draws it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +17,8 @@ pub enum RowView<'a> {
         keys: KeyText,
         marks: Marks,
     },
+    /// A place to save to, while the page asks.
+    Choice { name: &'a str },
 }
 
 /// The line under the list: what the page asks of the user while it waits.
@@ -26,6 +28,8 @@ pub enum Note<'a> {
     None,
     /// Waiting for the new keys of the action called `label`.
     Capturing { label: &'a str },
-    /// The last change was refused: nothing changed. Until the next key.
+    /// A capture could not start: nothing changed. Until the next key.
     NothingChanged,
+    /// A change was not saved: nothing changed. Until the next key.
+    NotSaved(SaveRefusal),
 }

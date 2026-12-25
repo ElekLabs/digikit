@@ -1,13 +1,13 @@
 //! The C boundary of the SHORTCUTS page (`runtime/apps/digikit-menu/src/dksp_page.h` declares it): plain functions over a [`ShortcutsPage`] that C holds as an opaque pointer, and [`export_c_api!`], which
 //! defines the `dksp_*` symbols for the one source type of the one place that links the page (the stories now, the system package later).
 
-use super::{BindingSource, Mark, Note, PageAction, RowView, ShortcutsPage};
+use super::{BindingSource, Mark, Note, PageAction, RowView, SaveRefusal, ShortcutsPage};
 use dkcontrols::control_event;
 
 /// The text of a row as C draws it: fixed arrays of NUL-ended upper case text, cut to fit (`dksp_row` of the header).
 #[repr(C)]
 pub struct CRow {
-    /// 0 a module, 1 an action.
+    /// 0 a module, 1 an action, 2 a place to save to.
     pub kind: u8,
     /// The marks as bits of [`mark_bit`].
     pub marks: u8,
@@ -118,23 +118,49 @@ pub fn row<S: BindingSource>(page: &ShortcutsPage<S>, row: u32, out: &mut CRow) 
             }
             out.marks = marks.iter().fold(0, |bits, m| bits | mark_bit(m));
         }
+        RowView::Choice { name } => {
+            out.kind = 2;
+            put(&mut out.name, name);
+        }
     }
     true
 }
 
-/// The title for C: SHORTCUTS, and on the second level the open module after it.
+/// The title for C: SHORTCUTS, on the second level the open module after it, and SAVE <keys> FOR while the page asks where to save.
 pub fn title<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
+    if let Some(keys) = page.choosing_keys() {
+        return put_parts(&mut out.text, &["SAVE ", keys.as_str(), " FOR"]);
+    }
     match page.open_module_name() {
         Some(module) => put_parts(&mut out.text, &["SHORTCUTS > ", module]),
         None => put_parts(&mut out.text, &["SHORTCUTS"]),
     }
 }
 
-/// The bottom line for C: the capture prompt while the page waits for keys; empty otherwise.
+/// The words of a refusal on the bottom line.
+const fn reason(why: SaveRefusal) -> &'static str {
+    // compares, not a `match`: a match over the variants may compile to a jump table, which the ColdFire image check refuses
+    if matches!(why, SaveRefusal::NoProject) {
+        "NO PROJECT"
+    } else if matches!(why, SaveRefusal::NoRoom) {
+        "NO ROOM"
+    } else if matches!(why, SaveRefusal::ModuleGone) {
+        "MODULE GONE"
+    } else if matches!(why, SaveRefusal::Newer) {
+        "NEWER VERSION"
+    } else if matches!(why, SaveRefusal::ShortcutsFull) {
+        "SHORTCUTS FULL"
+    } else {
+        "CARD ERROR"
+    }
+}
+
+/// The bottom line for C: the capture prompt while the page waits for keys, or why something was not done; empty otherwise.
 pub fn note<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
     match page.note() {
         Note::None => put_parts(&mut out.text, &[]),
         Note::NothingChanged => put_parts(&mut out.text, &["NOTHING CHANGED"]),
+        Note::NotSaved(why) => put_parts(&mut out.text, &["NOT SAVED: ", reason(why)]),
         Note::Capturing { .. } => put_parts(&mut out.text, &["PRESS THE NEW KEYS  NO CANCELS"]),
     }
 }
