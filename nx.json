@@ -91,7 +91,6 @@
         "externalDependencies": [
           "vitest",
           "typescript",
-          "vite",
           "@types/node",
           "smol-toml",
           "@napi-rs/canvas",

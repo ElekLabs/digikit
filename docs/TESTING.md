@@ -1258,11 +1258,13 @@ Documentation does not select tests. The named input `source` (`nx.json`: `defau
 ### JS tool inputs and the Vitest project list
 
 The named input `jsToolchain` (`nx.json`) holds the Node and pnpm versions, the environment switches, a slice of
-`pnpm-workspace.yaml` and `externalDependencies` for the packages that targets execute: vitest, typescript, vite, `@types/node`,
+`pnpm-workspace.yaml` and `externalDependencies` for the packages that targets execute: vitest, typescript, `@types/node`,
 smol-toml, `@napi-rs/canvas` and solid-js. It holds no lockfile and no root `package.json`. Nx hashes an external dependency from its
 lockfile entry and those of its dependencies, so a version change of one of these packages re-keys every target that uses
 the input, and a lockfile change that only adds or edits workspace importers (a new package, another project's dependency)
-re-keys none. The slice (`node tools/nx/package-slice.mjs pnpm-workspace.yaml`) leaves out the settings whose whole effect is in
+re-keys none. A listed name stands for every installed version of it: with two versions Nx (pnpm 9 and later lockfiles) has no
+plain `npm:NAME` node and hashes both, one that only an app uses included. So list a package only when no listed one already depends
+on it: vite comes through vitest, which names the version that the runner resolves. The slice (`node tools/nx/package-slice.mjs pnpm-workspace.yaml`) leaves out the settings whose whole effect is in
 the lockfile (`overrides`, `packages`, `catalog`, `catalogs`, `packageExtensions`, `patchedDependencies`, `minimumReleaseAge*`) and
 comments; a setting that it does not know, `allowBuilds` among them, is hashed. So an override of a website package moves no device
 key, and an override that changes a dependency of vitest or vite moves them all through that package.
@@ -1282,6 +1284,10 @@ A cached target that runs no npm package (Cargo, patchkit, gate scripts) sets `{
 `lint` and `fmt:check` scripts, oxlint, prettier and their plugins) is an input of the `lint` and `fmt-check` targets only. A
 package that a target executes and that is in none of these lists must be added to the target's inputs as
 `{ "externalDependencies": [...] }`; `pnpm nx:pilot show target inputs PROJECT:TARGET --json` lists the `external` packages that a target hashes.
+
+A changed `pnpm-lock.yaml` still makes `affected` list every project with device tests, one that only an app's package changed
+included. The keys decide: a task whose key did not move replays in a lane that has its result; a lane with an
+empty cache runs it, unless the remote cache holds it.
 
 Each Vitest project is one file, `vitest.host/NAME.json`, which `vitest.host.config.ts` reads. A project's Nx target lists its own
 file as an input (`hostTests` does not hold them), so adding a project or editing an entry re-keys only that project's tests;
