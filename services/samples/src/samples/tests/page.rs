@@ -273,7 +273,7 @@ fn a_store_page_is_drawn_again_four_times_a_second_at_most_whatever_it_asks() {
     ];
     for (name, draw) in pages {
         let n = redrawn(&mut syntakt_three(), draw);
-        assert!(n <= 4 * SECONDS, "{name}: {n}");
+        assert!((1..=4 * SECONDS).contains(&n), "{name}: {n}");
     }
 }
 
@@ -285,7 +285,7 @@ fn a_store_page_of_a_broken_file_is_drawn_again_four_times_a_second_at_most() {
     HOST.with(|h| h.borrow_mut().fail_from_sector = Some(100));
     let mut page = Page::zoomed(5000);
     let n = redrawn(&mut f, |f| page.draw(f));
-    assert!(n <= 4 * SECONDS);
+    assert!((2..=4 * SECONDS).contains(&n), "{n}");
 }
 
 #[test]

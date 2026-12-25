@@ -23793,7 +23793,8 @@
       "users": [
         "core/digikit-menu",
         "core/ui",
-        "core/services/machines"
+        "core/services/machines",
+        "core/services/samples"
       ],
       "was": [
         "cf.menu.fn.invalidate"
