@@ -39,7 +39,10 @@ export const POSITION = { smp: slots[0]!, start: slots[1]!, end: slots[2]!, play
 export const WAVE_ENCODER = { start: 4, zoom: 6, end: 7 } as const;
 export { enc };
 
-/** Pool slots 0 and 1 name the store file. */
+/**
+ * Pool slots 0 and 1 name the store file. With `dsp: 'link'` a model stands in for the audio peer and never finishes SHOT's voice install, so the runtime takes SHOT down about 55 s
+ * of emulated time after the boot (finding 241): a file on it must be shorter. Use 'cold' otherwise.
+ */
 export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'cold' = 'link') {
   let dir: string | undefined;
   afterAll(() => {
