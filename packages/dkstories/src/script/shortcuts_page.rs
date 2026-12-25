@@ -65,6 +65,7 @@ impl StoryShortcuts {
             SaveRefusal::Newer,
             SaveRefusal::ShortcutsFull,
             SaveRefusal::Store,
+            SaveRefusal::NotHere,
         ];
         self.page.source_mut().refuse_changes(reasons[why as usize]);
     }

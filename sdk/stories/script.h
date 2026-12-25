@@ -40,7 +40,8 @@ typedef enum dk_story_refusal {
     DK_REFUSE_MODULE_GONE = 2,
     DK_REFUSE_NEWER = 3,
     DK_REFUSE_SHORTCUTS_FULL = 4,
-    DK_REFUSE_STORE = 5
+    DK_REFUSE_STORE = 5,
+    DK_REFUSE_NOT_HERE = 6
 } dk_story_refusal;
 
 /** A chord of keys: a hold key and a press key, or a run of `count` consecutive press keys (`DK_KEY_TRIG1` and 16: the 16 TRIG keys). */

@@ -1,7 +1,7 @@
 /* Scenario: the SHORTCUTS page (DIGIKIT > SHORTCUTS) under key script (script.h). The behaviour is the device's own page model (dkrt-menu-list's `ShortcutsPage`) over a sample source with made-up modules,
    keys and stock combinations; the frames are the page's own draw (runtime/apps/digikit-menu/src/shortcuts_draw.c, included here), the same C the device runs, so a frame is a pure function of the script.
    Scripts: browse the list of modules and open one, then its actions and their marks; in a module record new keys, cancel, record, save, reset, go back; record a stock combination and answer the stock confirm;
-   the question where to save; each reason a change is not saved. The stock confirm is the firmware's own dialog and is not drawn. */
+   the question where to save; the line that asks to save the project after a change it holds; each reason a change is not saved. The stock confirm is the firmware's own dialog and is not drawn. */
 #include <dk/ui/ui.h>
 #include "../script.h"
 #include "../stories.h"
@@ -92,6 +92,25 @@ REFUSED(gone_steps, DK_REFUSE_MODULE_GONE);
 REFUSED(newer_steps, DK_REFUSE_NEWER);
 REFUSED(full_steps, DK_REFUSE_SHORTCUTS_FULL);
 REFUSED(store_steps, DK_REFUSE_STORE);
+REFUSED(not_here_steps, DK_REFUSE_NOT_HERE);
+
+/* ---- project: a change the project holds asks to save it: for this project, then for every project, which drops the project's entry ---- */
+
+#define SAVE_FOR_THIS_PROJECT                                                                      \
+    TAP2(DK_KEY_YES, 0), TAP2(DK_KEY_YES, 0), CAPTURE(CHORD_FUNC_UP), TAP2(DK_KEY_DOWN, 0),        \
+        TAP2(DK_KEY_YES, 0)
+
+enum { PROJECT_SAVED_STEPS = 9, PROJECT_STEPS = 14, PROJECT_RESET_STEPS = 11 };
+static const dk_story_step project_steps[PROJECT_STEPS] = {
+    SAVE_FOR_THIS_PROJECT, TAP2(DK_KEY_YES, 0), CAPTURE(CHORD_FUNC_UP),
+    TAP2(DK_KEY_YES, 0) /* EVERY PROJECT */
+};
+
+/* ---- project reset: FUNC+NO on keys the project holds ---- */
+
+static const dk_story_step project_reset_steps[PROJECT_RESET_STEPS] = {
+    SAVE_FOR_THIS_PROJECT, KEY_PRESS(DK_KEY_NO, DK_INPUT_FLAG_FUNC),
+    KEY_TAP(DK_KEY_NO, DK_INPUT_FLAG_FUNC)};
 
 /* ---- read only: a source that cannot keep a change shows the actions and offers no recording ---- */
 
@@ -212,6 +231,23 @@ static void refused_store(const dk_canvas *c)
     shortcuts_frame(c, store_steps, REFUSED_STEPS, 8);
 }
 
+static void refused_not_here(const dk_canvas *c)
+{
+    shortcuts_frame(c, not_here_steps, REFUSED_STEPS, 8);
+}
+static void saved_this_project(const dk_canvas *c)
+{
+    shortcuts_frame(c, project_steps, PROJECT_STEPS, PROJECT_SAVED_STEPS);
+}
+static void saved_every_project(const dk_canvas *c)
+{
+    shortcuts_frame(c, project_steps, PROJECT_STEPS, PROJECT_STEPS);
+}
+static void saved_reset(const dk_canvas *c)
+{
+    shortcuts_frame(c, project_reset_steps, PROJECT_RESET_STEPS, PROJECT_RESET_STEPS);
+}
+
 static void read_only_1(const dk_canvas *c)
 {
     shortcuts_frame_in(c, DK_SCRIPT_SHORTCUTS_READ_ONLY, read_only_steps, READ_ONLY_STEPS, 4);
@@ -280,6 +316,18 @@ static const dk_story shortcuts_stories[] = {
      DK_STORY_SCREEN},
     {"shortcuts-scenario-14-read-only", read_only_1, 0,
      "scenario, read only, step 1, YES on an action when no change can be kept: the actions of a module with no recording, no prompt on the bottom line",
+     DK_STORY_SCREEN},
+    {"shortcuts-scenario-24-saved-this-project", saved_this_project, 0,
+     "scenario, project, step 1, YES on THIS PROJECT: the keys are saved and the bottom line asks to save the project",
+     DK_STORY_SCREEN},
+    {"shortcuts-scenario-25-saved-every-project", saved_every_project, 0,
+     "scenario, project, step 2, the keys again, YES on EVERY PROJECT: the project's own entry is dropped, which the project has to be saved for",
+     DK_STORY_SCREEN},
+    {"shortcuts-scenario-26-reset-project", saved_reset, 0,
+     "scenario, project reset, FUNC+NO on keys of this project: the default keys again, and the project has to be saved",
+     DK_STORY_SCREEN},
+    {"shortcuts-scenario-27-not-here", refused_not_here, 0,
+     "scenario, refused: every project has the new keys and this one keeps its own",
      DK_STORY_SCREEN},
 };
 
