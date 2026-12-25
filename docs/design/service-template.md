@@ -1,15 +1,15 @@
 # The service template and its generator
 
-Status: agreed with Em 2026-12-25 (plan item S8). The template, the two rules and the generator are built on `lane/service-template`, not merged. First real user: the `midi` service.
+Status: agreed with Em 2026-12-25 (plan item S8). Built: the template, the two rules and the generator. First real user: the `midi` service.
 
-## Today
+## Before
 
-`mise run module:new -- service NAME` runs a Python script that copies 13 files from `sdk/templates/service`. The copy is older than the layout `sequencer` and `samples` have now:
+`mise run module:new -- service NAME` ran a Python script that copied 13 files from `sdk/templates/service`. The copy was older than the layout `sequencer` and `samples` had:
 
 - no Syntakt target, no generated hook list, no `rlib` build, no lints;
-- the README names files that are gone;
-- nothing proves that a fresh service builds;
-- a new service must be added by hand to `.github/dependabot.yml` and `tools/nx/cargo.mjs`.
+- the README named files that were gone;
+- nothing proved that a fresh service built;
+- a new service had to be added by hand to `.github/dependabot.yml` and `tools/nx/cargo.mjs`.
 
 ## After
 
@@ -30,7 +30,6 @@ services/midi/
     records.rs          the rule for one module's records;  records/tests.rs
   dks/
     module.toml         records, pools, targets, the resident query
-    surface.toml        the version baseline
     Cargo.toml, Cargo.lock
     src/lib.rs          the `service!` call
   tests/
@@ -51,11 +50,15 @@ impl Midi {
 
 ## Choices
 
-1. **One generator for all five kinds** (service, machine, fx, tool, LFO shape), as an Nx generator in TypeScript. They all do the same: check the name, copy a template, fill in names, generate, build. Moving only the service would leave two tools for one job. `pk_new.py` and its file-list test go. The command and its options stay.
+1. **One generator for all five kinds** (service, machine, fx, tool, LFO shape), as an Nx generator in TypeScript. They all do the same: check the name, copy a template, fill in names, generate, build. Moving only the service would leave two tools for one job. `pk_new.py` and its file-list test go. The command and its options stay. `mise run module:new` reads its own command line and calls the generator, because `nx generate` turns a value that looks like a number into one (`--short 007` arrived as 7), so the generator is not registered for `nx generate`.
 2. **The lists go instead of being edited by the generator.** Dependabot takes `/services/*/dks`. In `cargo.mjs` every crate under `services/` is cached by rule; only extra inputs are still named.
 3. **Nothing per device in the template.** The README says when to add it: a different number is device data, different code is a facet with one answer per file in `dks/src/device/`.
 4. **No function that modules call, hook, commented-out code or empty folder.** A public SDK call is a promise, and a fresh service has no caller for one. It would also need a line in the hand-edited `sdk/decl/imports/order.toml`. The README gives the steps to add a call and links to the service that shows the rest: calls in `samples`, hooks in `sequencer`, a carry over a reload in `machines`.
 5. **The resident query stays.** `patchkit` reads which services `sdk/decl` names from the copy it was built with, so on the first `patchkit gen` a new service is not one of them yet and needs an `[[export]]`. The query is that export. It is no SDK call: `Q_LIST` lists who holds what, and the contract fixture reads the state through it.
+
+6. **A new service has no version baseline.** `tools/nx/service-versions.mjs` compares a service without `dks/surface.toml` with what `origin/main` has; one that is not there is new and has nothing to break, so replacing the example is free.
+
+**Open.** The limit 4 is written twice: `limit` in `dks/module.toml` and `ITEMS` in the owner. `limit = "init"` gives the ledger no number (it reads 0, `pool_sheet.rs`), so every claim of a record would be refused. `profile:KEY` needs a line in each device file and a constant written by hand in `devgen.rs` for each service. One source needs `patchkit gen` to write the number of a pool beside the `POOL_` names it writes already.
 
 ## What a new service adds to generated files
 
@@ -84,8 +87,7 @@ The generator runs `patchkit gen`; nobody edits these. Commit them with the serv
 | Level | What |
 | --- | --- |
 | Unit | the generator on Nx's in-memory tree: names, refused names, a folder that exists is left alone |
-| Integration | one test makes a service in a copy of the repository (`patchkit gen` changes committed files), packs its three files and runs its suite. This keeps the template from going stale again |
-| Integration | one content module of each other kind is generated and built, unless a test does that already |
+| Integration | one test makes a module of each kind in a copy of the repository (`patchkit gen` changes committed files) with one `patchkit gen`, and builds each; the service also packs for three devices, passes `service-check` and its suite, and the generated registries compile with it. It runs the binaries the repository built (`patchkit:cli`, `patchkit-tools:cli`) and compiles no patchkit |
 | Device | none: no shipped file changes |
 
 Size on the device: none.
