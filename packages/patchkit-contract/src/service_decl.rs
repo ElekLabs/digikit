@@ -21,16 +21,45 @@ pub struct ServiceDecl {
     pub record: Vec<ServiceRecord>,
     #[serde(default)]
     pub uses: Vec<ServiceUse>,
+    /// Said by a service that declares no pool, with [`Self::pools_reason`]: none of its limits is shared by all modules and known from a module's file.
+    #[serde(default)]
+    pub pools: Option<NoPools>,
+    #[serde(default)]
+    pub pools_reason: Option<String>,
+}
+
+/// The one word `[service] pools` takes.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NoPools {
+    None,
 }
 
 impl ServiceDecl {
     pub fn is_empty(&self) -> bool {
-        self.resource.is_empty() && self.record.is_empty() && self.uses.is_empty()
+        self.resource.is_empty()
+            && self.record.is_empty()
+            && self.uses.is_empty()
+            && self.pools.is_none()
     }
 
     /// Checks one service's declarations: unique names and kinds, `profile:` keys that every runtime device file has, `draws_from` that resolves,
     /// `scale` only with `max`. `has_key` says whether a profile key exists.
     pub fn validate(&self, id: &str, has_key: &dyn Fn(&str) -> bool) -> Result<()> {
+        if self.pools.is_some() && !self.resource.is_empty() {
+            return Err(err!(
+                "{id}: [service] pools = \"none\" and a [[service.resource]]: say one of the two"
+            ));
+        }
+        let reason = self
+            .pools_reason
+            .as_deref()
+            .is_some_and(|r| !r.trim().is_empty());
+        if self.pools.is_some() != reason {
+            return Err(err!(
+                "{id}: [service] pools = \"none\" and pools_reason go together"
+            ));
+        }
         let mut names = BTreeSet::new();
         for r in &self.resource {
             let who = format!("{id}: [[service.resource]] {:?}", r.name);

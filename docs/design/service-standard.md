@@ -95,6 +95,8 @@ The existing cases keep their code. They get names in place of numbers.
 
 A service that does not follow yet is listed with what is missing. **The list can only shrink.** It starts with all seven.
 
+The checker also asks each service file for its limits: a `[[service.resource]]` for each pool, or `[service] pools = "none"` with `pools_reason` ([module limits](module-limits.md)). The services that say neither yet are in `tools/lint/service-pools-baseline.json`, which only shrinks too.
+
 ## 6. The template
 
 `mise run module:new -- service NAME` gives a service that passes the checker and the suite as it is: the layout above, an owner with one part, a fixture with four small modules, and a README to fill in. The `digikit-service` skill describes the same thing.
