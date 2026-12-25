@@ -19,10 +19,10 @@ typedef struct dk_input_event dk_input_event; /**< The input event type. */
 /** One key event or encoder turn. */
 struct dk_input_event {
     uint32_t kind; /**< DK_INPUT_KEY or DK_INPUT_ENCODER */
-    uint32_t
-        control; /**< a key: a `DK_KEY_*` value of <dk/shared/keys.h>. A turn on a screen: the encoder, 0 (A) to 7 (H) or DK_INPUT_ENCODER_LEVEL. A turn on a canvas page: the local control of `dk_machine_page_bind_local` */
-    uint32_t
-        flags; /**< DK_INPUT_FLAG_* bits. A key has DK_INPUT_FLAG_DOWN when pressed, not when released. A turn has only DK_INPUT_FLAG_FUNC, while FUNC is held. A release that the system makes when a screen closes has no bit */
+    /** a key: a `DK_KEY_*` value of <dk/shared/keys.h>. A turn on a screen: the encoder, 0 (A) to 7 (H) or DK_INPUT_ENCODER_LEVEL. A turn on a canvas page: the local control of `dk_machine_page_bind_local` */
+    uint32_t control;
+    /** DK_INPUT_FLAG_* bits. A key has DK_INPUT_FLAG_DOWN when pressed, not when released. A turn has only DK_INPUT_FLAG_FUNC, while FUNC is held. A release that the system makes when a screen closes has no bit */
+    uint32_t flags;
     int32_t delta;   /**< a turn: the number of encoder counts, with its sign */
     uint32_t coarse; /**< a turn: 1 while the user pushes the encoder in (a coarse turn) */
 };
