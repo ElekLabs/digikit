@@ -19,16 +19,14 @@
 //!
 //! Everything runs in the UI task (the settings store is not for other tasks). `Sends` is a part of `Fx`: it imports no other part, only `effects`, `route` and `image`.
 //!
-//! `Sends`: the send cells, the amount of each track and the send page's rows and count cell.
+//! `Sends`: the send cells, the amount of each track and the send page's row.
 mod amounts;
 mod send_cell;
 #[cfg(test)]
 mod tests;
 
 use crate::image::send_layout::*;
-use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
-use dkrt_abi::mem::iw;
 
 /// The owner of the send cells. All-zero bytes are its start state (no cell in use, the table of the send rows closed): `Fx` makes it in place. The verbs are `lease` (give an effect
 /// row its cell), `tick` (the UI-loop pass over the Sound arrays) and `release`.
@@ -77,11 +75,5 @@ impl Sends {
     /// The four amount words effect row `k` publishes with its route.
     pub fn amounts(&self, k: usize) -> [u32; 4] {
         self.dsp.get(k).copied().unwrap_or([0; 4])
-    }
-
-    /// The count cell of the track FX key's list: 2 (the send page follows the stock page) while a cell is in use, else 0 (the stock list).
-    #[inline]
-    unsafe fn publish_count<C: CoreApi>(&self, core: &C, inf: *const u32) {
-        core.wr(iw(inf, w::COUNT), if self.used() != 0 { 2 } else { 0 });
     }
 }
