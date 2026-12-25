@@ -96,9 +96,9 @@ test('requestFor always sends 8 records, also for a short or empty config', () =
 });
 
 test('the Level button text and the choices of a row', () => {
-  assert.equal(levelLabel(undefined), 'Level');
-  assert.equal(levelLabel(2, off()), 'Level: info');
-  assert.equal(levelLabel(4, [0xff, 1, 0, ...Array(5).fill(0xff)]), 'Level: trace +2');
+  assert.equal(levelLabel(undefined), 'Record level');
+  assert.equal(levelLabel(2, off()), 'Record level: info');
+  assert.equal(levelLabel(4, [0xff, 1, 0, ...Array(5).fill(0xff)]), 'Record level: trace +2');
   assert.deepEqual(
     levelChoices('default').map((c) => c.label),
     ['error', 'warn', 'info', 'debug', 'trace'],

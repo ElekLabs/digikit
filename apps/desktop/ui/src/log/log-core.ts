@@ -65,7 +65,7 @@ export function sourceMenu(o: { emulator: OriginMenu; device: OriginMenu & { por
 /**
  * The drawer opens by itself for a failed reload, a failed build, and the app's own emulator errors (a guest fault, stall or DSP halt). Of the
  * runtime logs (origin `emulator` and `device`) only the `fault: …` entry the follower makes from dk/fault opens it; an error row does not
- * (it counts in the badge of the Log button). The follower makes each fault once, so a closed drawer stays closed until a new fault.
+ * (it counts in the error count of the status bar). The follower makes each fault once, so a closed drawer stays closed until a new fault.
  */
 export const autoOpens = (e: Pick<LogInput, 'source' | 'level' | 'text' | 'rt'>): boolean => {
   if (e.level !== 'error') return false;
