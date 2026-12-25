@@ -126,7 +126,10 @@ fn digikit_menu_rows() {
     let _g = digikit();
     open_digikit();
     assert_eq!(title(), "DIGIKIT");
-    assert_eq!(render(), ["ABOUT", "HEALTH", "MEMORY", "MODULES"]);
+    assert_eq!(
+        render(),
+        ["ABOUT", "HEALTH", "MEMORY", "MODULES", "SHORTCUTS"]
+    );
 }
 
 /// The MEMORY page over the fake CAPACITY pools (`menu_fake.c`): the rows are `mem_row` / `fill_mem` of menu.c, written out by hand. The CPU pool is a percent of its limit with a bar of

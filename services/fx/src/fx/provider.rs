@@ -32,8 +32,22 @@ impl<C: CoreApi> Provider<C> for Fx {
         if r != dkrt_sdk::OK {
             return Err(r);
         }
+        // the project service takes the registration of the part from `init` only; a refusal refuses the start, so no effect is placed whose values nothing keeps
+        let status = crate::knobs::register(core, Fx::initial_link());
+        if status != OK {
+            return Err(status);
+        }
         Fx::make_in(slot, route_menu::attach(), tables);
+        // SAFETY: `make_in` wrote every field
+        unsafe { slot.assume_init_mut() }.knobs.note_registered();
         Ok(())
+    }
+
+    /// The file goes (a reload of fx, or of the project service, which takes fx down first): the values of every row go into the project's part, or the next start would install the
+    /// part's older bytes over them. The effect modules are down by then: their rows hold their values parked.
+    fn stop(&mut self, core: &C) {
+        // SAFETY: the UI task runs `stop`
+        unsafe { self.knobs.save(core, self.project) };
     }
 
     // An effect module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the row's pc to "free" first, so the chain skips it at once: the

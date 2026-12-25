@@ -122,7 +122,7 @@ for (const device of devices ?? DEVICES) {
         await inspect(stock, 'stock-boot', false);
         if (!audio) await expectNoPages(stock, plan, false);
         if (sine) await selectSine(stock, profile);
-        const indices = [...profile.fx.value_indices, profile.fx.mark_index];
+        const indices = profile.fx.value_indices;
         const stockKit = pageKit(stock, profile);
         // the stock pixels and PCM of the image without the page hook are fx-track-route's (its base capture); the stock set is the
         // reference for the pages after the effect is removed

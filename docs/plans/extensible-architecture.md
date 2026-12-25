@@ -402,7 +402,7 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`), and the inst
 - The owner passes parts to each other. Parts never import the owner, which removes the loops in 3.3.
 - Anything a module can be refused for is a declared pool (4.5).
 - Six or more arguments means a missing type.
-- A service may use another service, but only through its declared, versioned calls and as a hard need. Never its state, hooks or statics. None does today. What several services need goes through the core.
+- A service may use another service, but only through its declared, versioned calls and as a hard need. Never its state, hooks or statics. One does since the module fx values moved into the `.dkp`: `fx` calls the record part of `project` (`dk_project_part_register`, `_bytes`, `_splice`), so `fx.dks` hard-needs `project.dks`, which loads before it, and a reload of `project` reloads `fx`, which registers again. Card preparation follows the needs of services (module, then `fx`, then `project`). What several services need goes through the core.
 
 ### 4.7 Device differences
 
@@ -532,7 +532,7 @@ settings.remove(scope, owner, key)
 - It decides where a value goes. The project layer and the device record are behind it, and nothing else writes them.
 - A project write with no project service returns a named refusal. The caller chooses what to do, so a scope never changes in silence.
 - A module's `dk_settings_put` stays as it is for authors: it saves to the project and remembers the value on the card, so that a new project starts with the last used values. That is a named choice inside the interface, not a side effect.
-- An effect's route and send amounts, and the number maps, stay in device scope. Saving routes per project would change existing projects and is a decision of its own.
+- The number maps stay in device scope. An effect's route and send amounts are saved per project (Em, 2026-12-23), with `Scope::Project` writes under the owner `~fx` (keys `~fx/send/<module id>`, `~fx/route/<module id>`; planned in 2b-2, which lifts the service limit and the `/` rule for `~` owners). The device keys `fx/send/<id>` and `fx/route/<id>` stay as the starting point: a project with no value of its own reads the device value, and the first change in a project writes that project only (the device value is no longer written). Design: [digikit-project](design/digikit-project.md) section 9.
 - `CoreApi` changes, so every service is rebuilt. The flashed runtime keeps storing the device record, so there is no flash.
 
 ### 4.10 The module contract
@@ -566,6 +566,7 @@ One coordinated break, in Phase 3, for the calls that load from the card. Each s
 - **Base value plus offset,** as in the [CLAP plugin standard](https://cleveraudio.org/1-feature-overview/_modulation/).
 - **Ports and adapters:** logic behind traits with fakes. `sequencer` is the model.
 - **Pure decisions:** what to do is a function with no effects, as `Planner` is. The owner carries it out.
+- **Pure decisions for screens** (Em, 2026-12-25): what should be visible is a pure function of the model, and one owner makes the screen match; the screen decides nothing. The model reads the firmware's state where the firmware owns it, and keeps no second copy. This is the idea of MVVM as a rule, not a framework. For effects: `packages/chain` decides the place, a page plan turns places into page lists, `ViewPages` puts them into the firmware's open views.
 - **Capability checks before loading,** which the package graph does.
 - **Typed IDs,** so a machine number cannot be passed as a filter number.
 
@@ -683,11 +684,12 @@ A change to one idea should touch one place, plus what is generated from it. The
 ### Where it stands (2026-12-25)
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
-- **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half: built, the inside of the pool follows #1347).
-- **Being built:** 3b `machines`: steps 1 to 4 of 6 built (the machine contract of step 4 moved to the parameter table), then a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
+- **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
+- **Left of 3b `machines`:** a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
-- **Not started:** 3c, 3e, the nine general tests of T3, S8, Phases 4 to 7.
+- **Agreed:** 3c (module limits), S8 (service template) and the owners of `machines` (machines owners). Their design files are not on main yet.
+- **Not started:** 3e, the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
 - **Learned on the way:** run `test:integration` before a merge, since the merge check does not cover all of it; a pure move can re-key a test when the compiler emits other bytes; a folder is checked for import loops like a file.
 
@@ -811,11 +813,11 @@ Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md
 
 *Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 and 6 covering clicks and pages.
 
-**PR 3c, every limit in the ledger**
+**PR 3c, shared limits in the ledger**
 
-After mantra-freeze and page-scopes merge, which hold `sequencer` and `shortcuts`.
+Design agreed with Em on 2026-12-25: module limits (`docs/design/module-limits.md`, not on main yet). The ledger takes a limit that all modules share, that is a plain count and that the module's file states. Track claims in `sequencer` and the 16 sample entries of each module stay with their owners.
 
-1. Declare pools for track claims in `sequencer`, binding slots in `shortcuts` and pool entries in `samples`, and claim from them.
+1. Declare pools for sample clients in `samples`, then for key bindings and actions in `shortcuts` (after that service's open PRs). The packer states what a module takes.
 2. Add the checks in 4.13 for pools and for a load that fails at each step. Fix what that test finds.
 3. Take over the open capacity work in [extensibility](extensibility.md) Phase 3: what the menu and the workbench show.
 
@@ -888,7 +890,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 ### Features: after Phase 3
 
-**The goal of this plan is the architecture, not the features** (Em, 2026-12-25). Phase 3 is finished first: `machines` and `samples`, the parameter table, one way to read and set any parameter (3e), every limit in the ledger (3c), and the service template (S8). Nothing of Phases 4 to 6 is pulled forward, even where it could be built without them.
+**The goal of this plan is the architecture, not the features** (Em, 2026-12-25). Phase 3 is finished first: `machines` and `samples`, the parameter table, one way to read and set any parameter (3e), every shared limit in the ledger (3c), and the service template (S8). Nothing of Phases 4 to 6 is pulled forward, even where it could be built without them.
 
 Each feature after that is a test of the architecture. It is chosen for what it proves, not for what it adds, and in this order (the phase numbers are kept, because other documents use them):
 
@@ -1029,7 +1031,7 @@ These can run at any time unless noted. No device runs except where noted.
   The path is a handful of boxes in a fixed order, so plain SVG in Solid comes first. xyflow has official versions for React and Svelte, and the workbench uses Solid. It earns its place if people need to drag and connect boxes. The model decides what fits. The picture only shows it.
 - **S9, a device test of the start of a note** (proposed 2026-12-24, waits for Em): [signal path](../design/signal-path.md) section 3. After the stereo fix (`pair-gate`), before Phase 5.
 - **S5, effects in the order the user chooses:** on the master they run in load order today. After PR 3a.
-- **S6, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2b and 3a.
+- **S6, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2b and 3a. **[C]** The knob values are now in the `.dkp` and no longer use the spare halfwords ([digikit-project.md](../design/digikit-project.md) section 9, part 1); the sends are its part 2.
 - **S7, what a refused load says on the device:** the modules menu shows NO FIT for a load that fails late and does not name what ran out. FX ROUTING lists loaded effects only, so the route of a refused one cannot be changed there. After PR 2a.
 
 - **S8, the service template and its generator** (Em, 2026-12-24; no date set): bring `sdk/templates/service` to the layout the restructured services have, and move the scaffolding from Python (`tools/patchkit/pk_new`) to an Nx generator. After `machines`, `sequencer` and `samples`, before the first new service (`midi`, Phase 6), which is its first real user. Design to Em first.
@@ -1130,6 +1132,7 @@ These can run at any time unless noted. No device runs except where noted.
 18. An effect loads on its route or it does not load. It never moves to another one, for a default route either (2026-12-21).
 19. Architecture before features, a design shown to Em before each piece, and work that is safe to repeat (2026-12-21).
 20. The test steps T1 to T4 (2026-12-21).
+29. Effect pages without a restart, in the right place (entry 27) comes right after the PR that moves the `fx` values to the `.dkp`, ahead of the remaining steps of Phase 3 (2026-12-25).
 
 **Before PR 3b**
 
@@ -1153,7 +1156,9 @@ These can run at any time unless noted. No device runs except where noted.
 
 **When someone wants it**
 
-26. Effect routes and send amounts per project (S6).
+26. ~~Effect routes and send amounts per project (S6).~~ Decided 2026-12-23: part 2 of [digikit-project](design/digikit-project.md) section 9, after 2b-2.
+27. **Effect pages without a restart, in the right place** (Em, 2026-12-25; comes right after the PR that moves the `fx` values to the `.dkp`, ahead of the remaining steps of Phase 3). Today `fx` adds its pages while the firmware builds the main screen, once at the start, so an effect that is loaded live has no page until a restart. New owner `ViewPages` in `services/fx`; send effects under FX and FUNC + FX, master effects as the last page of FUNC + MOD. Two hooks go. `machines` already changes the page list of the SRC view in place; the layout of that list (begin, end, current page) gets one home that both use. Design and firmware checks come first.
+28. **What the chain gives to screens** (Em, 2026-12-25; when it has a second reader): the page plan is the first reader of the places in `packages/chain` on the device, the workbench picture (S4) the first one on the host. When both exist, look at what they share before anything moves into the chain crate. The chain gives places and imports nothing from a service. Machine pages or buses can use `ViewPages` when they need it; no general page service before that.
 
 ## 11. Documents to delete
 

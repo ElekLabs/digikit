@@ -22,8 +22,18 @@ dkrt-fixture-local-ping = { path = "../../../tests/fixtures/modules/local-ping" 
 # the real services, started over the fakes: the scenarios of the services that were put on the contract in Phase 2
 dkrt-svc-shortcuts = { path = "../../../services/shortcuts" }
 dkrt-svc-lfo = { path = "../../../services/lfo" }
+dkrt-menu-list = { path = "../menu-list" }
+dkcontrols = { path = "../../../packages/dkcontrols" }
 dkrt-svc-local-count = { path = "../../../tests/fixtures/services/local-count" }
 dkheader = { path = "../../../packages/dkheader" }
+# fx and the project service joined (tests/fx_project): the fx service file is compiled into it by path, with what that file uses
+dkrt-svc-fx = { path = "../../../services/fx" }
+dkrt-svc-project = { path = "../../../services/project" }
+dkrt-svc-rows = { path = "../../../services/rows" }
+dkrt-svc-bitmap = { path = "../../../services/bitmap" }
+dkrt-svc-rt = { path = "../svc-rt" }
+dkrt-service-suite = { path = "../service-suite" }
+dkchain = { path = "../../../packages/chain", default-features = false }
 
 # Like the runtime crate, it depends on a fixture that is a workspace of its own: it is built on its own.
 [workspace]

@@ -25,7 +25,8 @@ const out = path.resolve(root, values.out);
 // the card: the debug module (it carries the BROWSER switch) and code-only modules of every kind the list shows, the debug module checked
 const CARD = 'digikit/debug*,synth:b-short:64,synth:a-module-with-a-long-name:64,synth:c-third:64';
 // SETTINGS, DIGIKIT (the ninth row: a loaded module's own row comes after it), its fourth row (MODULES)
-const OPEN = 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:DOWN*3,tap:YES,wait:600,tap:UP*3,wait:300';
+const OPEN =
+  'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:UP*8,tap:DOWN*3,tap:YES,wait:600,tap:UP*3,wait:300';
 // the same keys on both sides; `list` is where the sides meet: A is the stock list, B the view the debug switch opens (RIGHT on the first row, the last row of its panel: LOAD, INFO, BROWSER)
 const OPEN_B = 'tap:RIGHT,wait:300,tap:DOWN,wait:300,tap:DOWN,wait:300,tap:YES,wait:600';
 const BODY = [

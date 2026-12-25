@@ -78,6 +78,7 @@ const dk_story *dk_stories_scenarios_demo_machine(unsigned *count);
 const dk_story *dk_stories_scenarios_menu_current(unsigned *count);
 const dk_story *dk_stories_scenarios_menu_proposed(unsigned *count);
 const dk_story *dk_stories_scenarios_browser(unsigned *count);
+const dk_story *dk_stories_scenarios_shortcuts(unsigned *count);
 const dk_story *dk_stories_scenarios_cells_peek(unsigned *count);
 const dk_story *dk_stories_scenarios_cells_pages(unsigned *count);
 const dk_story *dk_stories_scenarios_panel(unsigned *count);

@@ -20,11 +20,11 @@ export {
 
 export const levelName = (level: number): string => LOG_LEVELS[level] ?? String(level);
 
-/** The text of the Level button: `Level: info`, with the number of modules that have a level of their own. */
+/** The text of the Record level button: `Record level: info`, with the number of modules that have a level of their own. */
 export function levelLabel(level: number | undefined, modules: number[] = []): string {
-  if (level === undefined) return 'Level';
+  if (level === undefined) return 'Record level';
   const own = modules.filter((m) => m !== USE_DEFAULT).length;
-  return `Level: ${levelName(level)}${own ? ` +${own}` : ''}`;
+  return `Record level: ${levelName(level)}${own ? ` +${own}` : ''}`;
 }
 
 /** The Level buttons of a row: the default row has the five levels, a module row has `default` first. */

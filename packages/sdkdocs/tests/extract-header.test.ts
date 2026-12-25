@@ -23,6 +23,30 @@ const named = (name: string) => {
 };
 
 describe('extractHeader', () => {
+  it('reads the page text of a Doxygen @file comment and leaves out the note for maintainers', () => {
+    const h = extractHeader(
+      parser,
+      'dk/demo/lamp.h',
+      `/**
+ * @file dk/demo/lamp.h
+ * The lamp shows one state.
+ *
+ * Use it for a value that is on or off.
+ * - on: lit
+ */
+/* For maintainers: measured on one device. */
+#ifndef DK_LAMP_H
+#define DK_LAMP_H
+/** Draws the lamp. */
+void dk_lamp_draw(void);
+#endif
+`,
+    );
+    expect(h.summary).toBe('The lamp shows one state');
+    expect(h.doc?.description).toBe('The lamp shows one state.\n\nUse it for a value that is on or off.\n- on: lit');
+    expect(h.doc?.notes).toEqual([]);
+  });
+
   it('reads the file comment and its summary', () => {
     const h = header();
     expect(h.summary).toBe('A widget that draws a box');
@@ -62,6 +86,65 @@ describe('extractHeader', () => {
     expect(call?.doc?.style).toBe('plain');
     expect(call?.doc?.description).toBe('Width of `text` in pixels; 0 for NULL.');
     expect(s.members[3]?.doc).toBeUndefined();
+  });
+
+  it('keeps the const of a member type', () => {
+    const h = extractHeader(
+      parser,
+      'dk/demo/names.h',
+      `typedef struct dk_names {
+    const char *label, *other; /**< Two texts. */
+    char const *tail; /**< A text. */
+    const int32_t sizes[2]; /**< Sizes. */
+    const char *(*line)(uint32_t i); /**< A call. */
+} dk_names;
+`,
+    );
+    const s = h.symbols[0];
+    if (s?.kind !== 'struct') throw new Error('not a struct');
+    expect(s.members.map((m) => m.type)).toEqual([
+      'const char *',
+      'const char *',
+      'char const *',
+      'const int32_t [2]',
+      expect.stringContaining('(*)'),
+    ]);
+  });
+
+  it('gives each name of one declaration its own comment', () => {
+    const h = extractHeader(
+      parser,
+      'dk/demo/pair.h',
+      `typedef struct dk_pair {
+    int16_t min, /**< The lowest. */
+        max; /**< The highest. */
+} dk_pair;
+`,
+    );
+    const s = h.symbols[0];
+    if (s?.kind !== 'struct') throw new Error('not a struct');
+    expect(s.members.map((m) => m.doc?.description)).toEqual(['The lowest.', 'The highest.']);
+  });
+
+  it('keeps the text after @endcode', () => {
+    const h = extractHeader(
+      parser,
+      'dk/demo/split.h',
+      `/**
+ * @file dk/demo/split.h
+ * The split divides a box.
+ *
+ * @code
+ * split(box);
+ * @endcode
+ *
+ * Rules:
+ * - A gap below 0 counts as 0.
+ */
+`,
+    );
+    expect(h.doc?.examples).toEqual(['split(box);']);
+    expect(h.doc?.description).toBe('The split divides a box.\n\nRules:\n- A gap below 0 counts as 0.');
   });
 
   it('reads an enum with leading and trailing comments', () => {

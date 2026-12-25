@@ -3,12 +3,15 @@
 //! profile with the keys has them.
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
+use dkrt_abi::provider::shortcuts_wire::REVISION_REPLY_BYTES;
+use dkrt_abi::provider::Query;
 use dkrt_sdk::keys::{PAGE, TRIG1, TRK};
 use dkrt_sdk::shortcuts::{
     ACTION_DEF_ID, ACTION_DEF_LABEL, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION,
 };
 use dkrt_sdk::{logk, E_FORMAT, E_TABLE_FULL};
 use dkrt_svc_shortcuts::chords::KeyFlags;
+use dkrt_svc_shortcuts::query::Q_REVISION;
 use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 
@@ -71,7 +74,7 @@ fn attach_registers_the_actions_and_binds_the_default_keys_and_detach_drops_them
         assert!(s.actions().find(1, id("density")).is_some());
         assert_eq!(s.bindings().count(), 1);
         let b = s.bindings().get(0).unwrap();
-        assert_eq!((b.owner, b.disabled, b.inactive), (1, false, false));
+        assert_eq!((b.owner, b.clashed, b.inactive), (1, false, false));
         assert_eq!(
             (b.keys.hold(), b.keys.press().first()),
             (TRK as u8, PAGE as u8)
@@ -137,7 +140,7 @@ fn a_binding_fires_its_callback_with_the_argument_and_the_index_of_the_key_in_th
 }
 
 #[test]
-fn a_binding_that_clashes_with_an_earlier_modules_keys_is_disabled_and_logged() {
+fn a_binding_that_clashes_with_an_earlier_modules_keys_is_clashed_and_logged() {
     let p = profiles().next().unwrap();
     let core = core(&p);
     let mut s = Shortcuts::new();
@@ -146,9 +149,9 @@ fn a_binding_that_clashes_with_an_earlier_modules_keys_is_disabled_and_logged() 
     attach(&mut s, &core, 0, 1).unwrap();
     attach(&mut s, &core, 1, 2).unwrap();
     assert_eq!(s.bindings().count(), 2);
-    assert!(!s.bindings().get(0).unwrap().disabled);
+    assert!(!s.bindings().get(0).unwrap().clashed);
     assert!(
-        s.bindings().get(1).unwrap().disabled,
+        s.bindings().get(1).unwrap().clashed,
         "the later binding does nothing"
     );
     assert_eq!(
@@ -161,7 +164,7 @@ fn a_binding_that_clashes_with_an_earlier_modules_keys_is_disabled_and_logged() 
     assert_eq!(core.module_calls.borrow()[0].1, 0x7000);
     // once the first module is gone the second one's binding works
     detach(&mut s, &core, 1);
-    assert!(!s.bindings().get(1).unwrap().disabled);
+    assert!(!s.bindings().get(1).unwrap().clashed);
 }
 
 #[test]
@@ -184,7 +187,7 @@ fn a_refused_module_leaves_the_registrations_of_another_module_alone() {
     assert!(s.actions().find(1, id("first")).is_some());
     assert!(s.actions().find(2, id("second")).is_none());
     let b = s.bindings().get(0).unwrap();
-    assert_eq!((b.owner, b.disabled, b.action), (1, false, id("first")));
+    assert_eq!((b.owner, b.clashed, b.action), (1, false, id("first")));
     // module 1's binding still fires its callback
     key(&mut s, &p, &core, TRK, 0);
     key(&mut s, &p, &core, PAGE, 0);
@@ -204,7 +207,7 @@ fn a_key_group_the_device_lacks_binds_nothing_that_could_fire_and_logs_it() {
     module(&core, 0, "odd", 0x7000, TRK, KEY_GROUP_BASE as u16 + 40);
     attach(&mut s, &core, 0, 1).unwrap();
     let b = s.bindings().get(0).unwrap();
-    assert!(b.disabled && b.inactive);
+    assert!(!b.clashed && b.inactive);
     assert_eq!(logs(&core)[0].0, logk::SHORTCUT_INACTIVE);
 }
 
@@ -526,4 +529,31 @@ fn a_table_exported_without_its_count_refuses_the_module_and_a_count_without_its
         (Ok(()), 1, 0),
         "no key binding table"
     );
+}
+
+#[test]
+fn the_revision_moves_when_a_module_comes_or_goes_and_not_otherwise() {
+    let p = profiles().next().unwrap();
+    let core = core(&p);
+    let mut s = Shortcuts::new();
+    header(
+        &core,
+        0,
+        &[trigger("mantra", 0x100)],
+        &[binding("mantra", 0x200, TRK as u8, PAGE as u16)],
+    );
+    entry(&core, 0x100, 40, 0x7000, 0x7010, 0x55);
+    let revision = |s: &Shortcuts| {
+        let mut reply = [0u8; REVISION_REPLY_BYTES];
+        let n = Query::query(s, &core, Q_REVISION, &[], &mut reply).unwrap();
+        assert_eq!(n, REVISION_REPLY_BYTES);
+        u32::from_be_bytes(reply)
+    };
+    let first = revision(&s);
+    attach(&mut s, &core, 0, 1).unwrap();
+    let attached = revision(&s);
+    assert_ne!(attached, first);
+    assert_eq!(revision(&s), attached);
+    detach(&mut s, &core, 1);
+    assert_ne!(revision(&s), attached);
 }

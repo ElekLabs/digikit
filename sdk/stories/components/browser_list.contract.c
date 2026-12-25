@@ -16,7 +16,7 @@ static void browser_list_contract(const dk_canvas *c)
 
 static const dk_story browser_list_contract_stories[] = {
     {"browser-list-contract", browser_list_contract, "browser_list",
-     "seven items, the first in the tall block, the last row below cut by the screen bottom",
+     "seven items with the cursor on the first; the bottom edge cuts the last row",
      DK_STORY_SCREEN},
 };
 

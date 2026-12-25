@@ -6,10 +6,12 @@
   ],
   "implicitDependencies": [
     "core/services/fx",
+    "core/services/project",
     "core/fx",
     "core/dynfx",
     "core/runtime-package",
-    "dkrt-svc-fx"
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
   ],
   "metadata": {
     "runtimeAcceptance": [
@@ -21,24 +23,46 @@
         "dsp": "link",
         "modules": [
           "test/dyn-fx-gain-bipolar",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "plusdrive": true
       },
       {
-        "firmwareOnly": "the kit save and load and the project save and load reacting to the FX values and effect ids (kit objects of another pattern, Load Kit, project save menu), the registry row words the ColdFire writes after a load, and the storage record of the save hook; the page and row tables exist only in firmware memory (the reorder tables are host-tested: services/fx/tests/contract.rs)",
+        "firmwareOnly": "the kit save and load reacting to the FX values and effect ids (kit objects of another pattern, Load Kit), the registry row words the ColdFire writes after a load, and the defaults of a kit without values; the page and row tables exist only in firmware memory (the reorder tables are host-tested: services/fx/tests/contract.rs)",
         "files": [
           "kit-persistence.device.test.ts"
         ],
         "modules": [
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-b",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "sources": [
           "tools/patchkit/hook_ab.py"
         ],
         "plusdrive": true
+      },
+      {
+        "firmwareOnly": "the module fx values in the project's .dkp through the stock save and load menus, the freeze of the project image and the restart: the file holds a part of fx after the first save, and both kits hold the saved values after a load, a save before a load, a restart and a load, and a load of the open project (the rules of the part are host-tested: services/fx/tests)",
+        "files": [
+          "project-values.device.test.ts"
+        ],
+        "modules": [
+          "test/dyn-fx-gain",
+          "test/dyn-fx-gain-b",
+          "core/services/fx",
+          "core/services/project",
+          "digikit/debug"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (the log and panel hooks of the project flows); its own behaviour is not asserted here"
+          }
+        ]
       },
       {
         "firmwareOnly": "stock FUNC pixels, the page list words, the strings in firmware format, the kit and DSP words after a knob turn and removal after SELECT and restart (page row codes and parameter records are host-tested: services/fx/tests/contract.rs)",
@@ -47,7 +71,8 @@
         ],
         "modules": [
           "test/dyn-fx-gain",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "plusdrive": true
       },
@@ -64,6 +89,7 @@
           "test/dyn-fx-gain",
           "test/sine",
           "core/services/fx",
+          "core/services/project",
           "core/services/machines"
         ],
         "plusdrive": true,
@@ -87,6 +113,7 @@
           "test/dyn-fx-gain",
           "test/sine",
           "core/services/fx",
+          "core/services/project",
           "core/services/machines"
         ],
         "plusdrive": true,

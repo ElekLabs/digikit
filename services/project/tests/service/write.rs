@@ -3,7 +3,7 @@ use crate::*;
 use dkrt_sdk::logk::{PROJECT_DEFERRED, PROJECT_IGNORED, PROJECT_SAVED};
 use dkrt_sdk::proto::E_SET_NOKEY;
 use dkrt_sdk::E_BUSY;
-use dkrt_svc_project::dkp::{self, Ignore};
+use dkrt_svc_project::dkp::{self, Ignore, TOAST_SAVE_FAILED};
 use dkrt_svc_project::*;
 
 #[test]
@@ -92,10 +92,12 @@ fn a_busy_store_that_frees_within_a_second_writes_without_an_event() {
     r.put(b"k", b"v");
     r.f().busy = true;
     r.hook_save(12);
+    // the write is tried in the pass of the hook; the pass after it takes the store's answer
+    r.pass();
     r.pass();
     assert!(r.f().store.is_empty());
     r.f().busy = false;
-    r.f().now += 1000;
+    r.f().now += FIRST_RETRY_MS;
     r.settle();
     assert!(r.f().store.contains_key(&path(12, b"MY SONG")));
     assert_eq!(r.f().count(PROJECT_DEFERRED), 0);
@@ -103,9 +105,47 @@ fn a_busy_store_that_frees_within_a_second_writes_without_an_event() {
 }
 
 #[test]
-fn a_cut_in_the_middle_of_a_write_keeps_the_old_file() {
+fn a_save_is_listed_planned_and_posted_in_the_pass_that_takes_its_record() {
     let mut r = Rig::new();
     r.rec(12, b"MY SONG", 5);
+    r.load(12);
+    r.put(b"k", b"v");
+    r.hook_save(12);
+    r.p.pass();
+    assert!(r.f().posted, "the write job was posted in the first pass");
+}
+
+#[test]
+fn a_busy_store_is_asked_again_after_a_tenth_of_a_second_and_then_every_second() {
+    let mut r = Rig::new();
+    r.rec(12, b"MY SONG", 5);
+    r.load(12);
+    r.put(b"k", b"v");
+    r.f().busy = true;
+    r.hook_save(12);
+    r.pass();
+    r.pass();
+    let asked = |r: &mut Rig| r.f().creates;
+    let mut last = asked(&mut r);
+    // (time since the answer, whether the store is asked again at that time)
+    for (wait, again) in [
+        (FIRST_RETRY_MS - 1, false),
+        (1, true),
+        (RETRY_MS - 1, false),
+        (1, true),
+    ] {
+        r.f().now += wait;
+        r.pass();
+        r.pass();
+        assert_eq!(asked(&mut r) > last, again, "after {wait} ms more");
+        last = asked(&mut r);
+    }
+}
+
+#[test]
+fn a_cut_in_the_middle_of_a_write_keeps_the_old_file() {
+    let mut r = Rig::new();
+    r.rec_live(12, b"MY SONG", 5);
     let old = file_bytes(12, b"MY SONG", 5, 1, &[(b"test/owner/k", b"old")]);
     r.f().store.insert(path(12, b"MY SONG"), old.clone());
     r.load(12);
@@ -125,7 +165,7 @@ fn a_cut_in_the_middle_of_a_write_keeps_the_old_file() {
 fn a_save_as_keeps_the_data_and_a_new_project_does_not() {
     // save-as: the setter and the save name slot 30, the firmware's live stamp is the one the image was bound to
     let mut r = Rig::new();
-    r.rec(7, b"WORK", 0x10);
+    r.rec_live(7, b"WORK", 0x10);
     r.load(7);
     r.put(b"k", b"mine");
     r.rec(30, b"WORK", 0x10);
@@ -145,14 +185,8 @@ fn a_save_as_keeps_the_data_and_a_new_project_does_not() {
     r.rec(7, b"WORK", 0x10);
     r.load(7);
     r.put(b"k", b"mine");
-    r.f().recs.insert(
-        0x80,
-        SlotRecord {
-            name: n16(b"live"),
-            stamp: 0xbbbb_0002,
-        },
-    );
-    r.rec(31, b"NEW PROJECT", 0x20);
+    r.live(b"NEW PROJECT", 0xbbbb_0002);
+    r.rec(31, b"NEW PROJECT", 0xbbbb_0002);
     r.hook_slot(31);
     r.hook_save(31);
     r.settle();
@@ -197,33 +231,27 @@ fn a_load_waits_while_a_live_operation_runs() {
 }
 
 #[test]
-fn a_save_waits_for_the_firmwares_record_of_its_slot_and_drops_after_two_seconds() {
+fn a_save_does_not_wait_for_the_firmwares_record_of_its_slot() {
+    // the live project's stamp and name are what the save writes; the slot's own record is refreshed seconds later
     let mut r = Rig::new();
     r.rec(7, b"WORK", 1);
     r.load(7);
     r.put(b"k", b"v");
-    r.hook_save(7);
+    r.live(b"WORK", 0x77);
     r.f().recs.remove(&7);
+    r.hook_save(7);
     r.pass();
-    assert!(r.f().store.is_empty());
-    r.f().recs.insert(
-        7,
-        SlotRecord {
-            name: n16(b"WORK"),
-            stamp: 1,
-        },
-    );
     r.settle();
-    assert!(r.f().store.contains_key(&path(7, b"WORK")));
-    // no record for longer than the wait: the save is dropped
+    let head = dkrt_svc_project::dkp::head_of(&r.f().store[&path(7, b"WORK")]);
+    assert_eq!(head.stamp, 0x77);
+    // the hook finds no live project to read: the save is dropped at once and logged
     let mut r = Rig::new();
     r.rec(7, b"WORK", 1);
     r.load(7);
     r.put(b"k", b"v");
-    r.f().recs.remove(&7);
+    r.f().recs.remove(&0x80);
+    r.live_gone();
     r.hook_save(7);
-    r.pass();
-    r.f().now += REC_WAIT_MS + 1;
     r.settle();
     assert!(r.f().store.is_empty());
     assert_eq!(
@@ -231,6 +259,7 @@ fn a_save_waits_for_the_firmwares_record_of_its_slot_and_drops_after_two_seconds
         [7, Ignore::SaveNoRecord as u32, 0, 0, 0],
         "the dropped save is logged"
     );
+    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "and told");
 }
 
 #[test]

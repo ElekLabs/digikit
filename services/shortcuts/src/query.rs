@@ -1,64 +1,43 @@
-//! `shortcuts` service, the `Query` part: `Q_LIST` lists every binding with the module that registered it (docs/plans/extensibility.md, section 7).
+//! `shortcuts` service, the `Query` part (docs/plans/extensibility.md, section 7). Reads only; the changes are the `Command` part (`command`).
 //!
-//! An item is one binding, in the order of the table: its key is the hold key and the first press key (`hold << 8 | first`), its kind `LIST_KIND_BINDING`, its consumer the module record + 1 that
-//! registered it. The body is the binding's action id hash (4 bytes, big-endian), its label (24) and four bytes: disabled (another owner keeps keys that clash), inactive (a key has no panel
-//! code on this device), the press count, then the page flags: bit 0 the binding is for a page (`FLAG_PAGE`), bit 1 it takes keys of an enabled global binding and wins them while its page is on top (`FLAG_SHADOWS`).
-use crate::bindings::{LABEL_BYTES, MAX_BINDINGS};
+//! - `Q_LIST` ([`list`]): every action of every loaded module, bound or not, with the keys it has and what is wrong with them.
+//! - `Q_REVISION`: the revision of that list ([`Shortcuts::revision`]).
+//! - `Q_CAPTURE` ([`capture`]): where the capture stands and the chord it took, with the checks the service can make on it.
+mod capture;
+mod list;
+
+pub use capture::{
+    CaptureReply, CAPTURE_CLASHED_ACTION, CAPTURE_CLASH_OWNER, CAPTURE_FLAGS,
+    CAPTURE_FLAG_INACTIVE, CAPTURE_HOLD, CAPTURE_OWNER, CAPTURE_PHASE, CAPTURE_PRESS_COUNT,
+    CAPTURE_PRESS_FIRST, CAPTURE_REPLY_BYTES, CAPTURE_TARGET_ACTION,
+};
+pub use list::{
+    ACTION_ID, ACTION_KIND, ACTION_LABEL, ACTION_SCOPE, BODY_BYTES, FLAGS, FLAG_BOUND,
+    FLAG_CLASHED, FLAG_INACTIVE, FLAG_SHADOWS, HOLD, KEEPER_ACTION, KEEPER_OWNER, LIST_KIND_ACTION,
+    PRESS_COUNT, PRESS_FIRST,
+};
+
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::query_list::{ListItem, ListReply, ListRequest, Q_LIST};
+use dkrt_abi::provider::query_list::Q_LIST;
 use dkrt_abi::provider::{Query, Status};
-use dkrt_sdk::E_NOT_FOUND;
+use dkrt_sdk::{E_NOT_FOUND, E_TOO_BIG};
 
-/// The kind of the items `Q_LIST` gives: a binding.
-pub const LIST_KIND_BINDING: u16 = 1;
-
-/// The page flags of the last body byte.
-pub const FLAG_PAGE: u8 = 1;
-pub const FLAG_SHADOWS: u8 = 2;
-
-/// Bytes of the body of one listed binding.
-pub const BODY_BYTES: usize = 4 + LABEL_BYTES + 4;
+use dkrt_abi::provider::shortcuts_wire::REVISION_REPLY_BYTES;
+pub use dkrt_abi::provider::shortcuts_wire::{Q_CAPTURE, Q_REVISION};
 
 impl<C: CoreApi, R: KeyRoutine> Query<C> for Shortcuts<R> {
-    fn query(&self, _core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
-        if op != Q_LIST {
-            return Err(E_NOT_FOUND);
+    fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
+        match op {
+            Q_LIST => list::list(self, req, reply),
+            Q_REVISION => {
+                let out = reply.get_mut(..REVISION_REPLY_BYTES).ok_or(E_TOO_BIG)?;
+                out.copy_from_slice(&self.revision().to_be_bytes());
+                Ok(REVISION_REPLY_BYTES)
+            }
+            Q_CAPTURE => capture::report(self, core, reply),
+            _ => Err(E_NOT_FOUND),
         }
-        let req = ListRequest::parse(req)?;
-        // the bindings in table order, compacted: the keys and owner of each, and its body
-        let mut head = [(0u32, 0u8); MAX_BINDINGS];
-        let mut bodies = [[0u8; BODY_BYTES]; MAX_BINDINGS];
-        let mut n = 0;
-        for (i, b) in (0..MAX_BINDINGS).filter_map(|i| self.bindings().get(i).map(|b| (i, b))) {
-            head[n] = (
-                u32::from(b.keys.hold()) << 8 | u32::from(b.keys.press().first()),
-                b.owner,
-            );
-            let body = &mut bodies[n];
-            body[..4].copy_from_slice(&b.action.to_be_bytes());
-            body[4..4 + LABEL_BYTES].copy_from_slice(&b.label);
-            body[4 + LABEL_BYTES] = b.disabled as u8;
-            body[4 + LABEL_BYTES + 1] = b.inactive as u8;
-            body[4 + LABEL_BYTES + 2] = b.keys.press().count();
-            body[4 + LABEL_BYTES + 3] = if b.scope == 0 { 0 } else { FLAG_PAGE }
-                | if self.bindings().shadows_global(i) {
-                    FLAG_SHADOWS
-                } else {
-                    0
-                };
-            n += 1;
-        }
-        let items = head[..n]
-            .iter()
-            .zip(&bodies)
-            .map(|(&(key, consumer), body)| ListItem {
-                key,
-                kind: LIST_KIND_BINDING,
-                consumer,
-                body,
-            });
-        ListReply::new(reply)?.fill(&req, items)
     }
 }

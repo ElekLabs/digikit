@@ -1,0 +1,228 @@
+//! [`ShortcutsPage`]: the one owner of the state of DIGIKIT > SHORTCUTS: the level the user is on (the modules, or the actions of one module), the list of each level ([`LevelList`], which owns its selected row) and what the page is doing (browsing,
+//! capturing keys, waiting for the answer to a confirm of a stock combination). The actions, their keys and marks, the capture, the confirm and the changes belong to the [`BindingSource`] passed in;
+//! the page keeps none of them, so it reads the source again whenever it draws.
+
+mod input;
+mod query;
+
+use super::level_list::LevelList;
+use super::{
+    module_count, module_of, module_span, ActionId, BindingSource, Captured, Level, PageAction,
+    Refused,
+};
+use core::ops::Range;
+use dkcontrols::{ChordSink, ListCursor};
+use dkrt_sdk::key_pair::KeyPair;
+
+#[cfg(test)]
+mod tests;
+
+/// What the page is doing.
+#[derive(Clone, Copy, Debug)]
+enum Mode {
+    Browsing,
+    /// A change was refused (the source kept nothing): browsing, with the bottom line saying so until the next key.
+    Refused,
+    /// Waiting for the source to report the new keys of this action.
+    Capturing(ActionId),
+    /// The captured keys are a stock combination and the source was asked to confirm: [`answer`](ShortcutsPage::answer) decides.
+    Confirming {
+        action: ActionId,
+        keys: KeyPair,
+    },
+}
+
+/// The page over a source of bindings. Verbs: [`input`](Self::input) for a key or the encoder and [`poll`](Self::poll) for what happened outside the page (a module that came or went, the captured
+/// chord); the queries (`level`, `count`, `cursor`, `row`, `note`) are what the screen draws.
+pub struct ShortcutsPage<S: BindingSource> {
+    source: S,
+    level: Level,
+    /// The list of modules; on the second level its selected row is the open module, so going back finds it there.
+    modules: LevelList,
+    /// The list of the actions of the open module (made again each time a module opens).
+    actions: LevelList,
+    /// The action under the cursor of the second level as the page last saw it: the source may change before the page reads it again, and the cursor follows this action.
+    anchor: Option<ActionId>,
+    mode: Mode,
+    /// The rows the box of the list holds, as the last draw reported them ([`set_shown`](Self::set_shown)). A key can arrive before the first draw: until then it is the stock list's window.
+    shown: usize,
+}
+
+impl<S: BindingSource> ShortcutsPage<S> {
+    /// A page on the first module of `source`'s actions.
+    pub fn new(source: S) -> ShortcutsPage<S> {
+        let mut page = ShortcutsPage {
+            source,
+            level: Level::Modules,
+            modules: LevelList::new(0, ListCursor::STOCK_VISIBLE),
+            actions: LevelList::new(0, ListCursor::STOCK_VISIBLE),
+            anchor: None,
+            mode: Mode::Browsing,
+            shown: ListCursor::STOCK_VISIBLE,
+        };
+        page.refresh();
+        page
+    }
+
+    /// A page on the first module of a source that `init_source` writes into the page's own storage: the page is built in `slot`, so no page-sized value is ever on the stack. On an error
+    /// `init_source` left nothing in its slot and so does the page.
+    ///
+    /// # Safety
+    /// `slot` is valid for writes and aligned; on `Ok` it holds a page the caller drops in place. `init_source` writes a whole source into the pointer it is given, or returns an error and writes nothing it keeps.
+    pub unsafe fn init<E>(
+        slot: *mut ShortcutsPage<S>,
+        init_source: impl FnOnce(*mut S) -> Result<(), E>,
+    ) -> Result<(), E> {
+        init_source(core::ptr::addr_of_mut!((*slot).source))?;
+        core::ptr::addr_of_mut!((*slot).level).write(Level::Modules);
+        core::ptr::addr_of_mut!((*slot).modules)
+            .write(LevelList::new(0, ListCursor::STOCK_VISIBLE));
+        core::ptr::addr_of_mut!((*slot).actions)
+            .write(LevelList::new(0, ListCursor::STOCK_VISIBLE));
+        core::ptr::addr_of_mut!((*slot).anchor).write(None);
+        core::ptr::addr_of_mut!((*slot).mode).write(Mode::Browsing);
+        core::ptr::addr_of_mut!((*slot).shown).write(ListCursor::STOCK_VISIBLE);
+        (*slot).refresh();
+        Ok(())
+    }
+
+    /// The chords of the page's lists to `sink`, once its view is open: both levels are lists with the same chords, so a change of level pushes nothing.
+    pub fn connect(&mut self, sink: &mut dyn ChordSink) {
+        self.modules.connect(sink);
+    }
+
+    /// The rows the box of the list holds: the draw reports them on every frame, so the cursor stays in the window it shows and a FUNC move steps by it.
+    pub fn set_shown(&mut self, rows: usize) {
+        self.shown = rows;
+        self.modules.set_shown(rows);
+        self.actions.set_shown(rows);
+    }
+
+    /// The source, for a host that plays the other side of it (the chord the user pressed, in a test or a story).
+    pub fn source_mut(&mut self) -> &mut S {
+        &mut self.source
+    }
+
+    pub fn source(&self) -> &S {
+        &self.source
+    }
+
+    fn module_name<'a>(&'a self) -> impl Fn(usize) -> &'a str + 'a {
+        move |i| self.source.action(i).module
+    }
+
+    /// The actions of module `k`.
+    fn span(&self, k: usize) -> Option<Range<usize>> {
+        module_span(self.source.len(), self.module_name(), k)
+    }
+
+    /// The source's list changed: on the second level the cursor stays on the same action, and when that action is gone the page goes back to the modules.
+    fn refresh(&mut self) {
+        self.modules
+            .set_count(module_count(self.source.len(), self.module_name()));
+        if self.level == Level::Actions {
+            let len = self.source.len();
+            let found = self
+                .anchor
+                .and_then(|id| (0..len).find(|&i| self.source.action(i).id == id));
+            match found.and_then(|i| Some((i, module_of(len, self.module_name(), i)?))) {
+                Some((i, k)) => {
+                    let span = self.span(k).unwrap_or(i..i + 1);
+                    self.modules.select(k);
+                    self.actions.set_count(span.len());
+                    self.actions.select(i - span.start);
+                }
+                None => self.level = Level::Modules,
+            }
+        }
+        self.anchor = self.selected_action();
+    }
+
+    /// YES on a module: its actions, from the first.
+    fn open(&mut self, module: usize) {
+        let Some(span) = self.span(module) else {
+            return;
+        };
+        self.modules.select(module);
+        self.actions = LevelList::new(span.len(), self.shown);
+        self.level = Level::Actions;
+        self.anchor = self.selected_action();
+    }
+
+    /// NO on the actions: the modules, on the one that was open.
+    fn close(&mut self) {
+        self.level = Level::Modules;
+        self.anchor = None;
+    }
+
+    /// Takes in the source's changed list and the captured chord. Returns whether the page changed.
+    pub fn poll(&mut self) -> bool {
+        let moved = self.source.sync();
+        if moved {
+            self.refresh();
+        }
+        self.take_chord() || moved
+    }
+
+    /// The captured chord, when the source has one: a stock combination asks the source to confirm (the answer comes through [`answer`](Self::answer)), any other becomes the action's keys.
+    fn take_chord(&mut self) -> bool {
+        let Mode::Capturing(action) = self.mode else {
+            return false;
+        };
+        let keys = match self.source.take_captured() {
+            Captured::Pending => return false,
+            Captured::Ended => {
+                self.mode = Mode::Browsing;
+                return true;
+            }
+            Captured::Chord(keys) => keys,
+        };
+        if self.source.stock_action(&keys).is_some() {
+            self.mode = Mode::Confirming { action, keys };
+            if self.source.confirm_stock(&keys).is_err() {
+                self.answer(false);
+            }
+        } else {
+            self.save(action, keys);
+        }
+        true
+    }
+
+    /// The answer to the source's confirm: YES saves the captured keys, NO drops them. Returns whether the page changed; an answer with no confirm
+    /// pending changes nothing, so a repeat is harmless.
+    pub fn answer(&mut self, yes: bool) -> bool {
+        let Mode::Confirming { action, keys } = self.mode else {
+            return false;
+        };
+        if yes {
+            self.save(action, keys);
+        } else {
+            self.mode = Mode::Browsing;
+        }
+        true
+    }
+
+    /// The action gets `keys`, and the page goes back to the list on it.
+    fn save(&mut self, action: ActionId, keys: KeyPair) {
+        self.mode = match self.source.rebind(action, keys) {
+            Ok(()) => Mode::Browsing,
+            Err(Refused) => Mode::Refused,
+        };
+        self.refresh();
+    }
+
+    /// The action gets its default keys, and the page shows them.
+    fn reset(&mut self, action: ActionId) {
+        self.mode = match self.source.reset(action) {
+            Ok(()) => Mode::Browsing,
+            Err(Refused) => Mode::Refused,
+        };
+        self.refresh();
+    }
+
+    fn end_capture(&mut self) -> PageAction {
+        self.source.cancel_capture();
+        self.mode = Mode::Browsing;
+        PageAction::Changed
+    }
+}

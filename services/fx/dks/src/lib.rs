@@ -1,4 +1,4 @@
-//! The `fx` service as a service file (`services/fx.dks`): the `service!` call and the exports. The nine hooks of the effect pages are assembler in `hooks.rs`; the builder calls of the
+//! The `fx` service as a service file (`services/fx.dks`): the `service!` call and the exports. The eight hooks of the effect pages are assembler in `hooks.rs`; the builder calls of the
 //! effects are the exports of `exports.rs` (they reach the owner), and `gen_exports.rs` (written by `patchkit gen`) lists them.
 // a host build (the assembly test of the runtime) has std; the file is `no_std` on the ColdFire
 #![cfg_attr(target_arch = "m68k", no_std)]

@@ -62,8 +62,8 @@ const NO_RECORD: SlotRecord = SlotRecord {
     stamp: 0,
 };
 
-/// A slot became current: the winner's file becomes the image, the other usable files are superseded copies. Without a usable file the slot is bound empty (and a refused file is
-/// reported).
+/// A slot became current: the winner's file becomes the image, the other usable files are superseded copies. The file keeps the name it has: a load matches the slot and the stamp,
+/// never the name. Without a usable file the slot is bound empty (and a refused file is reported).
 fn plan_load(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
     let slot = result.slot();
     let files = result.files();
@@ -72,7 +72,7 @@ fn plan_load(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
         let Ok(head) = files[win].head else {
             return None;
         };
-        // the other usable files of the slot are superseded copies; a stock rename moves the file to the new name
+        // the other usable files of the slot are superseded copies
         let mut at = 0;
         while at < files.len() {
             if at != win
@@ -88,19 +88,6 @@ fn plan_load(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
             at += 1;
         }
         run.set_data_after(slot, true);
-        let to = store_name::file_path(slot, &record.name);
-        if !bytes_equal(to.as_bytes(), files[win].path.as_bytes()) {
-            let mut superseded = [Path::EMPTY; 3];
-            superseded[0] = files[win].path;
-            run.push(Task::WriteLive(WriteLive {
-                to,
-                slot: slot as u8,
-                record,
-                counter: head.counter.wrapping_add(1),
-                superseded,
-                superseded_count: 1,
-            }));
-        }
         return Some(Plan {
             effect: Some(Effect::BindFile {
                 slot,
@@ -245,6 +232,7 @@ fn plan_save(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Optio
         slot,
         bytes,
         counter,
+        since: result.since(),
     });
     Some(Plan {
         effect: Some(Effect::AdoptForSave { slot }),

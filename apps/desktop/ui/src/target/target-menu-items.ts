@@ -1,6 +1,7 @@
 // What the Target menu lists, from the app's state and the open workspace's: pure, so a test reads the list without a DOM.
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
+import type { Connection } from '@digi/workbench-core/transfer/connection-core.ts';
 import { fileManagerName, type Platform } from '@digi/workbench-core/platform.ts';
 import type { Command } from '../session/command';
 import { holdNote, row } from '../hold-note';
@@ -59,13 +60,20 @@ export interface TargetMenuActions {
   rescan(): void;
 }
 
+/** The emulator is stopped and can be started. A held card counts as running, so after a failed boot it is not. */
+export const isStopped = (lifecycle: Lifecycle, cardHeld: boolean) => lifecycle === 'stopped' && !cardHeld;
+
+/** The state of the title bar's dot: a selected emulator that is only stopped is `stopped` (grey), whatever the connection still says. */
+export const dotState = (state: Connection['state'], target: Target['kind'], stopped: boolean) =>
+  target === 'emulator' && stopped ? 'stopped' : state;
+
 const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 /** Start Emulator or Stop Emulator, whichever the emulator's state asks for; neither where it is stopped and not selected. */
 function startOrStop(state: TargetMenuState, actions: TargetMenuActions, holders: (string | undefined)[]): MenuItem[] {
   const { start, stop } = state;
-  // a held card counts as running, so after a failed boot Stop shows with a device selected too
-  const running = state.emulatorLifecycle !== 'stopped' || state.cardHeld;
+  // after a failed boot Stop shows with a device selected too
+  const running = !isStopped(state.emulatorLifecycle, state.cardHeld);
   if (start.visible && !running) {
     if (!start.enabled) holders.push(start.holder);
     return [{ kind: 'action', id: 'start-emulator', label: 'Start Emulator', ...row(start), run: actions.startEmulator }];

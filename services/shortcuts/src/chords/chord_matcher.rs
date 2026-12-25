@@ -4,8 +4,9 @@
 //! never see them, so a combination like [TRK]+[YES] does not also act as YES. The hold key is never swallowed (the stock firmware needs [TRK] itself). `on` runs with the index of
 //! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
-use super::{ChordScope, KeyState, Precedence};
+use super::{Capture, CapturePhase, CaptureTarget, ChordScope, KeyState, Precedence};
 use crate::bindings::{Binding, KeyBindings};
+use crate::key_range::KeyRange;
 use crate::page::TopPage;
 use dkrt_abi::module_callback::ModuleCallback;
 
@@ -53,6 +54,8 @@ pub struct ChordMatcher {
     held: KeyState,
     /// The page the chord in progress was started on (docs/plans/shortcuts.md 8.6a).
     scope: ChordScope,
+    /// The next chord taken instead of fired (`Capture`): while it waits every press is its, and `press` is not asked.
+    capture: Capture,
     /// The binding that is active (its `on` ran, no key of it has been released since): its index in the table plus 1; 0 when none (so all-zero bytes are the initial state).
     active: usize,
     /// The press key that made `active` active (its release ends the binding).
@@ -64,6 +67,7 @@ impl ChordMatcher {
         ChordMatcher {
             held: KeyState::new(),
             scope: ChordScope::new(),
+            capture: Capture::new(),
             active: NONE,
             active_key: 0,
         }
@@ -122,9 +126,57 @@ impl ChordMatcher {
         (Verdict::Pass, Fires::NONE)
     }
 
+    /// Whether a capture waits: the next key press is `press_captured`'s, not `press`'s.
+    pub fn capturing(&self) -> bool {
+        self.capture.is_waiting()
+    }
+
+    /// The logical key `key` went down while a capture waits: the capture takes it and the stock firmware never sees it (a claim, the hold key of the chord too: a stock view that the key opens
+    /// would cover the page that is asking). No binding fires. `group_of` is the key group that has a key on the device.
+    pub fn press_captured(
+        &mut self,
+        key: u32,
+        group_of: impl Fn(u32) -> Option<KeyRange>,
+    ) -> Verdict {
+        self.held.press(key);
+        self.capture.press(key, group_of);
+        Verdict::Swallow
+    }
+
+    /// The capture: its state and its verbs (`start`, `cancel`).
+    pub fn capture(&self) -> &Capture {
+        &self.capture
+    }
+
+    /// Take the next chord for `target` for the page `page` that is on top (`Capture::start`).
+    pub fn capture_next(&mut self, target: CaptureTarget, page: &TopPage) {
+        self.capture.start(target, page);
+    }
+
+    /// The capture ends when the page it was started on is not on top (`Capture::keep_on`); `top` is core/ui's answer now.
+    pub fn keep_capture_on(&mut self, top: Option<&TopPage>) {
+        self.capture.keep_on(top);
+    }
+
+    /// Whether a capture is in progress or kept (not idle): the page it belongs to decides whether it goes on.
+    pub fn has_capture(&self) -> bool {
+        self.capture.phase() != CapturePhase::Idle
+    }
+
+    /// End the capture and forget its result (`Capture::cancel`).
+    pub fn cancel_capture(&mut self) {
+        self.capture.cancel();
+    }
+
+    /// The module `owner` unloads: a capture for one of its actions ends.
+    pub fn end_capture_of(&mut self, owner: u8) {
+        self.capture.forget_owner(owner);
+    }
+
     /// The logical key `key` went up: the `off` of the active binding when this key or its hold key ended it.
     pub fn release(&mut self, key: u32, table: &KeyBindings) -> Option<Fire> {
         self.held.release(key);
+        self.capture.release(key);
         let held = self.held;
         if !table.hold_down(|k| held.is_held(k)) {
             self.scope.end();

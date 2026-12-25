@@ -361,6 +361,12 @@ fn device_run(dev: Dev) -> Golden {
             nx: f.nx,
         })
         .collect();
+    // the fx service hard-needs the project service
+    let project = &SERVICES[6];
+    services.push(Fixture {
+        leaf: project.leaf,
+        nx: project.nx,
+    });
     services.push(Fixture {
         leaf: LOCAL_PING.leaf,
         nx: LOCAL_PING.nx,
@@ -455,6 +461,12 @@ fn device_errors_run(dev: Dev) -> Golden {
             nx: f.nx,
         })
         .collect();
+    // the fx service hard-needs the project service
+    let project = &SERVICES[6];
+    services.push(Fixture {
+        leaf: project.leaf,
+        nx: project.nx,
+    });
     services.push(Fixture {
         leaf: LOCAL_PING.leaf,
         nx: LOCAL_PING.nx,

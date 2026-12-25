@@ -1,7 +1,7 @@
 # fx service
 
 A service of the digikit runtime for run-time effects: a module's effect gets a page after CHO in the FX view, its knobs and MIX are written to its row of the effect chain, its route
-(master or send bus) and send amounts are kept in the settings, and the kit values of the effect are saved with the kit. The service owns the effect record kind and takes nine hooks
+(master or send bus) and send amounts are kept in the settings, and the knob values of the effects are kept in the project's `.dkp` (never in a kit or project file of the firmware). The service owns the effect record kind and takes eight hooks
 of the effect pages. The design is in `docs/design/digikit-registry.md` ("Effect pages") and `docs/findings/61-fx-pages.md`, `64-fx-send-page.md`, `65-fx-routes.md`.
 
 Layout (the template is `services/shortcuts`, see its README for the pattern):
@@ -13,7 +13,7 @@ src/fx/provider.rs the parts of the contract over the owner: `Provider` (start, 
 src/effects.rs    `Effects`: who holds each effect row (`Row`: free, claimed by a module, or loaded with its `Effect`: module id, allowed routes, route it runs on). The one owner of "who owns row k"
 src/dsp_rows.rs   `DspRows`: the words published to the DSP for each effect row; claim, release, clear. `dsp_rows/publish.rs` the steps of a row's words, `dsp_rows/check.rs` the section and table checks
 src/dsp_guard.rs  the effect guard: the fault sites and the diagnostics (`FxGuard`)
-src/knobs.rs      `Knobs`: the parameter rows (`knobs/lease.rs`), the kit's values (`seed.rs`, `park`, `release`), the tick that sends changed values (`tick.rs`), `kit_values.rs`, and the glyph table that `dks_knob` reads (`knob_glyphs.rs`)
+src/knobs.rs      `Knobs`: the parameter rows (`knobs/lease.rs`), the kit hooks' view of a row (`seed.rs`), the tick that sends changed values (`tick.rs`), `kit_values.rs`, and the glyph table that `dks_knob` reads (`knob_glyphs.rs`). The values in the project: `knobs/module_values.rs` (the verbs of `Knobs`: `seed`, `project_pass`), over the pure rules `row_values.rs` (`RowValues`: which effect's values each row holds; arrival, leaving, install, collect, reload), `part_entry.rs` and `part_bytes.rs` (the entry in the part and its format), `identity.rs` (the key of an effect), `kit_arrays.rs` (the 129 kits' arrays as `KitWords`), `kits_loaded.rs` (the set the loader hook fills), `project_link.rs` (`ProjectLink`: the three calls into the project service and the kit layout, the window `ProjectWindow`, and the note of the project service's events)
 src/pages.rs      `Pages`: the page rows and the list of the FX view (`publish`, `retract`); `pages/effect_list.rs` builds the list
 src/sends.rs      `Sends`: the send cells and amounts (`sends/send_cell.rs`: `lease`, `release`; `amounts.rs`), settings, the tick over the 16 Sound objects
 src/route.rs      the route of a record: `Route` (`dkchain`'s) and `routes_of`, what the record's flags allow and default to
@@ -34,7 +34,7 @@ src/image/        what the hooks and the owners read of the image, one file for 
                   `counts` (`DKRT_FX_COUNTS`), `hook_statics` (the `DKRT_FXP_*` statics and `Aligned16`)
 src/slots.rs      docs only: the file fills no pointer slot (`patchkit-tools service-check` wants the file because the manifest has DSP `[[fill]]`s)
 src/lib.rs        docs, `mod` and `pub use` only
-dks/              the service file: `lib.rs` (the `service!` call), `hooks.rs` (the nine hooks, assembler), `exports.rs` (the builder exports, which reach the owner), `ui.rs` (the FX ROUTING row; its three callbacks hand an `Event` to the owner's `Reentry` queue, so a pick that arrives while the service is busy runs after it, and a full queue shows `BUSY: TRY AGAIN`). A pick saves the route, queues the reload and shows its toast when the job ends (`RouteChange::poll` from the tick): `NAME: ROUTE`, or `NAME: ROUTE ON STOP` when the transport plays (the runtime then reloads the module at stop: `dkc_reload_when_possible`; no toast follows that reload), or `NAME: RESTART TO APPLY`; the job is matched by its serial (`DkrtLive::serial`), and a wait ends when the effect is torn down by anything but that job (`RouteChange::effect_gone` from `detach`). Picking the saved route while its reload is queued shows `NAME: ROUTE PENDING`. A pick while the reload is deferred to the stop saves a changed route, calls `dkc_reload_when_possible` again (the runtime ignores it while the module is queued and marks it again when its queue gave up, so no second reload job starts) and shows `NAME: ROUTE ON STOP`. `gen_exports.rs` (generated: never edit); `dsp/*.s` is the effect dispatch of the DSP
+dks/              the service file: `lib.rs` (the `service!` call), `hooks.rs` (the eight hooks, assembler), `exports.rs` (the builder exports, which reach the owner), `ui.rs` (the FX ROUTING row; its three callbacks hand an `Event` to the owner's `Reentry` queue, so a pick that arrives while the service is busy runs after it, and a full queue shows `BUSY: TRY AGAIN`). A pick saves the route, queues the reload and shows its toast when the job ends (`RouteChange::poll` from the tick): `NAME: ROUTE`, or `NAME: ROUTE ON STOP` when the transport plays (the runtime then reloads the module at stop: `dkc_reload_when_possible`; no toast follows that reload), or `NAME: RESTART TO APPLY`; the job is matched by its serial (`DkrtLive::serial`), and a wait ends when the effect is torn down by anything but that job (`RouteChange::effect_gone` from `detach`). Picking the saved route while its reload is queued shows `NAME: ROUTE PENDING`. A pick while the reload is deferred to the stop saves a changed route, calls `dkc_reload_when_possible` again (the runtime ignores it while the module is queued and marks it again when its queue gave up, so no second reload job starts) and shows `NAME: ROUTE ON STOP`. `gen_exports.rs` (generated: never edit); `dsp/*.s` is the effect dispatch of the DSP
 tests/            host tests over `FakeCore`. `contract.rs` is the shared suite (`service_contract!`) and nothing else; `fixture/` is what fx gives it (`mod.rs`: the four example effects and what the service
                   holds; `modules.rs`: their builder calls; `device_image.rs`: the image and the words compared; `probe.rs`: what a test asks the owner). The own tests are named after what they check:
                   `page_rows.rs` (page row, codes, signed knob), `kit_defaults.rs` (the defaults and IDs the kit hooks read), `send_cells.rs` (route and amount words, the cell that comes back),
@@ -44,7 +44,7 @@ tests/            host tests over `FakeCore`. `contract.rs` is the shared suite 
 
 ## Owns
 
-The effect rows (who holds each, with its module id, allowed routes and running route), the words published to the DSP row, the knobs' parameter rows and kit values, the page rows and the list of the FX view,
+The effect rows (who holds each, with its module id, allowed routes and running route), the words published to the DSP row, the knobs' parameter rows and which effect's values each row holds, the page rows and the list of the FX view,
 the send cells and amounts, the route change in progress, and the builder's collection. The settings `fx/route/<id>` and `fx/send/<id>`.
 
 ## Offers
@@ -58,11 +58,11 @@ and the describe words of the effect rows (`Describe`).
 
 ## Firmware
 
-The nine hooks of the effect pages and the kit hooks (assembler in `dks/src/hooks.rs`; the sites come from the port files), the kit object's layout and the page numbers of the device facts (`image/gen_device_facts.rs`).
+The eight hooks of the effect pages and the kit hooks (assembler in `dks/src/hooks.rs`; the sites come from the port files), the kit object's layout and the page numbers of the device facts (`image/gen_device_facts.rs`).
 
 ## Needs
 
-`core/rows` (`rows_info` and the two blocks of parameter rows), the DSP loader's effect rows, the settings and the ledger pool of the runtime, and `dkchain` for the one rule of the route (`placement.rs`).
+the `project` service (a hard need: `dk_project_part_register`, `_reserve`, `_bytes` and `_splice`; `project.dks` loads before `fx.dks` and a reload of it reloads fx, which registers again; a card with `fx.dks` and no `project.dks` refuses fx and names the project service), `core/rows` (`rows_info` and the two blocks of parameter rows), the DSP loader's effect rows, the settings and the ledger pool of the runtime, and `dkchain` for the one rule of the route (`placement.rs`).
 
 State: the owner holds what is private to it, in parts that import neither each other nor `Fx` (they share the types of `effects.rs` and `image/`, and `Fx` calls them in order): the rows
 (`Effects`: who holds each, its module id, route and allowed routes; `DspRows`: the words published to the DSP), the knobs, the send cells, the page strings, the route change in progress, the
@@ -70,8 +70,9 @@ builder's collection and gate, and what the guard has logged. Only what somethin
 
 | Static | File | Writer | Reader |
 | --- | --- | --- | --- |
-| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_LIST_BUF`, `DKRT_FXP_COUNT`, `DKRT_FXP_EMPTY` | `src/image/hook_statics.rs` | `Pages`, and `PageTable` for the table (`bind`, `unbind`) | the assembler of the nine hooks (`dks/src/hooks.rs`) |
+| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_LIST_BUF`, `DKRT_FXP_COUNT`, `DKRT_FXP_EMPTY` | `src/image/hook_statics.rs` | `Pages`, and `PageTable` for the table (`bind`, `unbind`) | the assembler of the eight hooks (`dks/src/hooks.rs`) |
 | `DKRT_FXP_IDS`, `DKRT_FXP_DEFS` | `src/image/hook_statics.rs` | `Knobs` | the kit hooks |
+| `DKRT_FXP_KITS` | `src/image/hook_statics.rs` | the loader hook (bit `k`: the stock loader ran in place on kit `k`) | `Knobs` (`kits_loaded::take`, which also clears it) |
 | `DKRT_FXP_SEND_COUNT`, `DKRT_FXP_SEND_ROW`, `DKRT_FXP_KEY_LIST`, `DKRT_FXP_NSOUND` | `src/image/hook_statics.rs` | `Sends` and the hook | the track FX key's hooks |
 | the other `DKRT_FXP_*` counters and cells | `src/image/hook_statics.rs` | the hooks | `Knobs` (the kit load and init counts) and the device tests |
 | the glyph table | `src/knobs/knob_glyphs.rs` | `Knobs` | `dks_knob` (`glyph_entry`) |
@@ -91,7 +92,7 @@ How it works:
 - A module's `init` calls the builder exports; they reach the owner through `DK_SVC_OWNER.with` and fill its `Builder`. With no owner (before `init` or after `fini`) an export that
   opens a handle returns null and a setter does nothing. `Records::commit` checks and lowers the collection to `EFFECT` records and declares the route flags and defaults of the effect's
   DSP row; `check` runs the rule (`declared::effects`) over the block; `apply` loads the effect of one record (`Fx::load_effect`: the parameter rows, the send cell, then the page and the list entry).
-- `Provider::detach` is the teardown of an effect module, whatever route it runs on: page, list entry, send cell and defaults go back (the `DspPart::clear` before it frees the DSP row).
+- `Provider::detach` is the teardown of an effect module, whatever route it runs on: page, list entry and send cell go back (the kit hooks keep the parked row's ID and defaults until an install forgets it or another effect takes the row) (the `DspPart::clear` before it frees the DSP row).
   `can_stop` keeps its default: the service never holds up a reload. The route and the send amounts are settings keyed by the module id, so the next load of the module gets them back; the
   knob values stay in the kit's array.
 - The service has no Query part and no `dk_service_query_v1` export: the menu no longer asks which routes fit, because the service shows the choices itself (`route_menu/`).
@@ -110,3 +111,13 @@ registry row of core/rows is the table's second column, so it is written and vac
 Measured claims: `declared::RowWants::of` counts from the builder calls the rows a module's effects take (the knobs of each page and one MIX row; one send row for each effect with a page that may run
 on a send bus). The `DECLARE` pass of the commit logs them as `MODULE_FX_ROWS`; `module:check` writes them as `"fx.param_rows"` and `"fx.send_rows"` in `[uses]`, the packer claims them in the
 header, and the ledger refuses a shortage before the load. The lease at apply time stays as the backstop.
+
+## The knob values (design: docs/design/digikit-project.md section 9)
+
+The values of an effect's knobs are in the kits' RAM arrays (all 129 kits: the 128 of the project and the scratch kit) and, for the saved state, in fx's part of the project (tag 3 of the `.dkp`): for each effect identity (the 32-bit FNV-1a of `<module id>:<effect id>`) its defaults and the kits that differ from them. `RowValues` is the one owner of which effect's values a row holds; `Knobs` gives it the kits (`KitArrays`) and the part (`ProjectWindow`).
+
+- **Registration.** The file's `init` registers the part once (`Knobs::register_part`, `dk_project_part_register`; it makes `installed` due), and a refusal refuses the start (`FX_PART` reason 4). Whenever the number of placed effects changes, the pass tells the project service the reserve with `dk_project_part_reserve`: one full entry (2326 bytes) for each placed effect, plus the version byte. A change of the reserve makes nothing due, so it never installs the part's bytes over unsaved values.
+- **An effect arrives** (`Fx::load_effect` calls `Knobs::seed`): the same identity as the row held: its values stay, and a knob the module did not have before gets its default in every kit. Another identity: the row's values are folded into the part under their own key, then the arriving effect's saved values (else its defaults) go into all 129 kits. A fold the part cannot take drops the values with a log event (`FX_PART` reason 1 or 2) and the toast `FX DATA NOT KEPT: NAME`, once for each row until its state changes (a save that works, an effect that arrives). **An effect leaves** (`release`): its values stay in the row's words of the kits (a kit clear or copy follows the row), and the kit hooks keep its ID and defaults until an install forgets the row.
+- **Events of the project service** are only noted by `part_event` and worked off at the next pass: `installed` (a load, restart, clear or new project made an image current) gives every placed effect its saved values in all kits and drops the set of loaded kits; `before_freeze` (the project service asks in the first pass that sees a stock save) folds the values of every row into the part, placed rows first; when the stock loader ran on kits since the pass before, another project's kits are in place: nothing is folded, the part keeps what it has (`FX_PART` reason 5, the toast `FX DATA NOT SAVED`). A part that is malformed or newer than this code is kept as it is, the kits get the defaults, and the user is told once until a save or an install reads it (`FX_PART` reason 3, `PROJECT DATA IGNORED`). An event that comes while the kits cannot be reached (the firmware has made no project) stays noted until a pass can work it off. When the file goes (`Provider::stop`: a reload of fx, or of the project service, which takes fx down first) the values of every row, placed or parked, are folded into the part first, so the next start finds them.
+- **The stock loader** (the hook `fx_array.load`) runs in place on a kit at a project decode, Reload kit, Reload pattern and the undo of a paste. It writes none of our words; the hook only sets bit `k` of `DKRT_FXP_KITS` (the kit from the array's address, the kit layout of the port anchors `cf.project.value.kit_base`, `kit_stride`, `project_ptr`), and the next pass gives kit `k` its saved values, before `before_freeze` in the same pass. At a project decode all bits are set; the install that follows writes all kits and drops the set, so no kit keeps a value of the project that was open before. A load that runs after the install marks its kit again and is worked off against the new image. The work in one pass is bounded by the placed rows (at most three) times the marked kits (at most 129). The initialiser hook (`fx_array.init_exit`) gives a new or cleared kit the defaults of the placed effects.
+- **Nothing of ours reaches a stock record**: the saver is not hooked, the spare halfwords of the kit records are not written, and the mark is gone. DT2 keeps its 24th value at array index 70 (the stock saver writes index 24 to a stock field).

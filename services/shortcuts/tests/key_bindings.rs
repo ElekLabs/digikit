@@ -75,10 +75,10 @@ fn a_group_clashes_with_a_key_inside_it_and_the_first_owner_keeps_the_keys() {
     let inside = KeyPair::new(TRK as u8, KeyRange::single(TRIG1 + 2));
     let outside = KeyPair::new(TRK as u8, KeyRange::single(PAGE as u8));
     assert_eq!(t.bind(binding(1, group)), Added::Enabled);
-    assert_eq!(t.bind(binding(2, inside)), Added::Disabled { owner: 1 });
+    assert_eq!(t.bind(binding(2, inside)), Added::Clashed { owner: 1 });
     assert_eq!(t.bind(binding(2, outside)), Added::Enabled);
     t.unbind(1);
-    // the disabled binding works once its keeper is gone
+    // the clashed binding works once its keeper is gone
     assert!(t
         .completed(
             u32::from(TRIG1 + 2),
