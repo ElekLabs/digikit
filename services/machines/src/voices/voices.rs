@@ -45,7 +45,7 @@ impl Voices {
     }
 
     /// The ranges of machine `key`, if a commit declared it.
-    #[cfg(feature = "peer-audio")]
+    #[cfg(any(feature = "peer-audio", test))]
     pub(crate) fn ranges(&self, key: u32) -> Option<[(i32, i32); 8]> {
         self.ranges.ranges(key)
     }
@@ -61,3 +61,6 @@ impl Default for Voices {
         Voices::new()
     }
 }
+
+#[cfg(test)]
+mod tests;

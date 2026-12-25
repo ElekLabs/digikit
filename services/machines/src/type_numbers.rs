@@ -280,3 +280,6 @@ impl TypeNumbers {
         0
     }
 }
+
+#[cfg(test)]
+mod tests;
