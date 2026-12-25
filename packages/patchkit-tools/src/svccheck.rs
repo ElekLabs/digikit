@@ -6,7 +6,8 @@
 //! - **Layout.** The standard layout of `docs/design/service-standard.md` section 2: `Cargo.toml` (package `dkrt-svc-NAME`), `README.md` with the five answers (owns, offers,
 //!   limits, firmware, needs), `src/lib.rs` (docs, `mod` and `pub use` only), `src/NAME.rs` (the owner), `tests/contract.rs` (the shared suite and nothing else) and
 //!   `tests/fixture/mod.rs`; a service with record kinds exports the free `validate` at its crate root (the rule that `patchkit records --check` and the record rules of
-//!   `packages/service-rules` call). A service that does not follow yet is listed in `tools/lint/service-layout-baseline.json` with what it lacks; the list can only shrink: an
+//!   `packages/service-rules` call). A service file also declares its pools or says `pools = "none"` with a reason (`declared_pools`; its own list,
+//!   `tools/lint/service-pools-baseline.json`). A service that does not follow yet is listed in `tools/lint/service-layout-baseline.json` with what it lacks; the list can only shrink: an
 //!   entry that no longer applies is an error. Other modules in `src/` are the service's own.
 //! - **The service file.** `dks/` holds `module.toml` (id `core/services/NAME`, `role = "service"`, `service = "NAME"`), `Cargo.toml`, `src/lib.rs` (the
 //!   `service!(...)` call and nothing else) and, when needed, `src/hooks.rs` (every hook as assembler; required when the module has `[[hook]]` entries) and
@@ -25,6 +26,8 @@
 //! - **Declarations equal the manifest.** The manifest of a service is its `[[service]]` row in `sdk/decl` and its
 //!   `[[service.record]]` entries (`service = "NAME"`). The `service!(Owner, "NAME", KINDS, parts = [...])` call of `dks/src/lib.rs` takes its kinds from `KINDS_NAME`, the list `patchkit gen`
 //!   writes from those entries (`&[]` for a service without kinds); any other expression is a problem.
+
+mod declared_pools;
 
 use patchkit::error::*;
 use regex_lite::Regex;
@@ -1135,10 +1138,13 @@ fn only_the_suite(text: &str) -> bool {
         .is_match(&code)
 }
 
-/// The ids the baseline allows for service `name`.
-fn layout_baseline(root: &Path, name: &str) -> Vec<String> {
-    let text = std::fs::read_to_string(root.join("tools/lint/service-layout-baseline.json"))
-        .unwrap_or_default();
+/// The baselines, each under `tools/lint/`: what a service may still lack of the layout, and of saying its pools.
+const LAYOUT_BASELINE: &str = "tools/lint/service-layout-baseline.json";
+const POOLS_BASELINE: &str = "tools/lint/service-pools-baseline.json";
+
+/// The ids the baseline `file` allows for service `name`.
+fn baseline(root: &Path, file: &str, name: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
     serde_json::from_str::<std::collections::BTreeMap<String, Vec<String>>>(&text)
         .ok()
         .and_then(|m| m.get(name).cloned())
@@ -1146,7 +1152,7 @@ fn layout_baseline(root: &Path, name: &str) -> Vec<String> {
 }
 
 /// The lines to report: what is lacking and not in the baseline, and each baseline entry that is not lacking any more (it must go: the list only shrinks).
-fn apply_baseline(found: Vec<(String, String)>, allowed: &[String]) -> Vec<String> {
+fn apply_baseline(found: Vec<(String, String)>, file: &str, allowed: &[String]) -> Vec<String> {
     let mut out: Vec<String> = found
         .iter()
         .filter(|(id, _)| !allowed.contains(id))
@@ -1155,7 +1161,7 @@ fn apply_baseline(found: Vec<(String, String)>, allowed: &[String]) -> Vec<Strin
     for id in allowed {
         if !found.iter().any(|(f, _)| f == id) {
             out.push(format!(
-                "tools/lint/service-layout-baseline.json lists `{id}`, which the service has now: remove it (the list can only shrink)"
+                "{file} lists `{id}`, which the service has now: remove it (the list can only shrink)"
             ));
         }
     }
@@ -1208,9 +1214,13 @@ pub fn check_with_root(dir: &Path, sdk: &Path, root: &Path) -> Result<Vec<String
         })
         .unwrap_or(true);
     let found = layout_problems(dir, &name, kindless);
-    let allowed = layout_baseline(root, &name);
-    for p in apply_baseline(found, &allowed) {
-        problem(p);
+    for (file, found) in [
+        (LAYOUT_BASELINE, found),
+        (POOLS_BASELINE, declared_pools::lacking(dir)),
+    ] {
+        for p in apply_baseline(found, file, &baseline(root, file, &name)) {
+            problem(p);
+        }
     }
     let srcs = sources(dir);
 
@@ -1558,10 +1568,10 @@ mod tests {
             ("b".to_string(), "b is lacking".to_string()),
         ];
         assert_eq!(
-            apply_baseline(found.clone(), &["a".into()]),
+            apply_baseline(found.clone(), LAYOUT_BASELINE, &["a".into()]),
             ["b is lacking"]
         );
-        let stale = apply_baseline(found, &["a".into(), "b".into(), "c".into()]);
+        let stale = apply_baseline(found, LAYOUT_BASELINE, &["a".into(), "b".into(), "c".into()]);
         assert_eq!(stale.len(), 1);
         assert!(
             stale[0].contains("`c`") && stale[0].contains("remove it"),

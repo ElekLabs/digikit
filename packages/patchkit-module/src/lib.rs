@@ -24,6 +24,7 @@ pub mod peer_voice;
 pub mod platform_needs;
 pub mod prim;
 pub mod register;
+mod sample_client;
 pub mod relocator;
 pub mod service_takes;
 #[cfg(not(target_arch = "wasm32"))]
