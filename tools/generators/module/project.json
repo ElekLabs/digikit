@@ -20,14 +20,16 @@
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Level integration: a module of every kind from sdk/templates, made by the generator in a copy of the repository, is generated and built by the built patchkit; the service also packs for the three devices, passes service-check and its suite. Needs the ColdFire and SHARC toolchains (out/tools).",
+      "description": "Level integration: a module of every kind from sdk/templates, made by the generator in a copy of the repository, is generated and built (content modules with the commands of module:new); the service also packs for the three devices, passes service-check and its suite. Needs the ColdFire and SHARC toolchains (out/tools).",
       "inputs": [
         "hostTests",
         "{workspaceRoot}/vitest.host/module-generator-integration.json",
         "{workspaceRoot}/sdk/templates/**/*",
         "{workspaceRoot}/runtime/core/{abi,sdk,svc-rt,service-suite,test-support}/{src/**/*,Cargo.toml,build.rs}",
         "{workspaceRoot}/packages/{dkheader,patchkit,patchkit-build,patchkit-contract,patchkit-gen,patchkit-module,patchkit-tools}/{src/**/*,Cargo.toml,build.rs}",
-        "{workspaceRoot}/tools/patchkit/toolchain/**/*"
+        "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+        "{workspaceRoot}/tools/patchkit/patchkit.py",
+        "{workspaceRoot}/tools/nx/module-build.mjs"
       ],
       "outputs": [],
       "options": {

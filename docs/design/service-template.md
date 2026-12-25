@@ -61,7 +61,7 @@ impl Midi {
 
 6. **A new service has no version baseline.** `tools/nx/service-versions.mjs` compares a service without `dks/surface.toml` with what `origin/main` has; one that is not there is new and has nothing to break, so replacing the example is free.
 
-7. **The limit is written twice, and the suite compares the two.** 4 is `limit` in `dks/module.toml` and `ITEMS` in the owner. The fixture names the pool in `pools_held_by_the_service` with a module that claims the whole pool and one that claims more; the suite fails when the numbers differ. There is no generator for limits: `limit = "init"` gives the ledger no number (it reads 0, `pool_sheet.rs`), so every claim of a record would be refused, `profile:KEY` needs a line in each device file and a constant written by hand in `devgen.rs` for each service, and one source needs `patchkit gen` to write the number of a pool beside the `POOL_` names it writes already.
+7. **The limit is written twice, and the suite compares the two.** 4 is `limit` in `dks/module.toml` and `ITEMS` in the owner. The fixture names the pool in `pools_held_by_the_service` with a module that claims the whole pool, a second one with other keys that does the same after the first has left, and one that claims one more; the suite fails when the numbers differ, when units stay behind, or when the service also calls `pool_claim`. There is no generator for limits: `limit = "init"` gives the ledger no number (it reads 0, `pool_sheet.rs`), so every claim of a record would be refused, `profile:KEY` needs a line in each device file and a constant written by hand in `devgen.rs` for each service, and one source needs `patchkit gen` to write the number of a pool beside the `POOL_` names it writes already.
 
 ## What a new service adds to generated files
 
@@ -90,7 +90,7 @@ The generator runs `patchkit gen`; nobody edits these. Commit them with the serv
 | Level | What |
 | --- | --- |
 | Unit | the generator on Nx's in-memory tree: names, refused names, a folder that exists is left alone |
-| Integration | one test (152 s on the development Mac) makes a module of each kind in a copy of the repository (`patchkit gen` changes committed files) with one `patchkit gen`, and builds each; the service also packs for three devices, passes `service-check` and its suite, and the generated registries compile with it. It runs the binaries the repository built (`patchkit:cli`, `patchkit-tools:cli`) and compiles no patchkit. It is not cached: it runs in a copy of the whole repository, so a list of inputs could not be complete |
+| Integration | one test makes a module of each kind in a copy of the repository (`patchkit gen` changes committed files). It generates and builds them with the commands of `module:new` (the content modules compile patchkit once in the copy). The service is built, packed for three devices and checked by `patchkit` and `patchkit-tools` as the repository built them (`patchkit:cli`, `patchkit-tools:cli`), passes its suite, and the generated registries compile with it; the Nx target that `module:new` runs for its build must exist (running it in the copy is too slow). It is not cached: it runs in a copy of the whole repository, so a list of inputs could not be complete |
 | Device | none: no shipped file changes |
 
 Size on the device: none.
