@@ -147,6 +147,8 @@ impl Drop for Done {
             reload::test_reset();
             crate::package::settings_reload::forget_all();
             (*crate::package::loader::real()).sel_of_rec[MODULE] = 0;
+            // the table is the service's record's: it must not outlive the test
+            crate::package::settings_overlay::withdraw(PROVIDER_BASE);
             fake::teardown();
         }
     }
