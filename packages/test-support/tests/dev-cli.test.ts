@@ -139,7 +139,11 @@ function deps(): {
   const ran: string[] = [];
   const quit: string[] = [];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-cli-'));
-  const lib = manifests(m('core/base', 'framework'), m('example/voice', 'machine', ['core/base']));
+  const lib = manifests(
+    m('core/base', 'framework'),
+    m('example/voice', 'machine', ['core/base']),
+    m('digikit/debug', 'tool'),
+  );
   const emu = fakeEmu({ dsp: 'link' });
   const io = {
     manifest: (id: string) => lib.get(id)!,
@@ -161,6 +165,8 @@ function deps(): {
     attach: async () => undefined,
     boot: async () => emu,
     buildCard: async () => '/card',
+    logMemory: () => ({ load: async () => undefined, save: async () => undefined }),
+    saveLog: () => undefined,
     now: () => 0,
     log: () => {},
   } as unknown as DevIo;

@@ -1,25 +1,21 @@
-# Dependabot: one pull request a month per ecosystem for version updates, and one
-# for security updates. Routine major updates are off: we do those on purpose, one
-# at a time. `ignore` with update-types does not apply to security updates.
+# Dependabot: security updates only, one grouped pull request per ecosystem.
+# `open-pull-requests-limit: 0` turns version updates off and does not limit security
+# updates. We do version updates by hand, on purpose. `schedule` is a required key.
 # Titles read `build(deps): ...` and pass commitlint.
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: "/"
+    directories:
+      - "/"
+      - "/tools/nx/cache-server"
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       prefix-development: build
       include: scope
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
     groups:
-      npm-updates:
-        applies-to: version-updates
-        patterns: ["*"]
       npm-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -40,18 +36,12 @@ updates:
       - "/services/shortcuts/dks"
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       prefix-development: build
       include: scope
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
     groups:
-      cargo-updates:
-        applies-to: version-updates
-        patterns: ["*"]
       cargo-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -59,18 +49,12 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       prefix-development: build
       include: scope
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
     groups:
-      uv-updates:
-        applies-to: version-updates
-        patterns: ["*"]
       uv-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -78,17 +62,11 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: ci
       include: scope
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
     groups:
-      github-actions-updates:
-        applies-to: version-updates
-        patterns: ["*"]
       github-actions-security:
         applies-to: security-updates
         patterns: ["*"]

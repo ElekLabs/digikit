@@ -1,7 +1,14 @@
 // The test:changed plan on a synthetic graph: the gate's pairs become one command, the other-device runs a second, and the rig
 // preflight line counts both and lists a problem.
 import { describe, expect, it } from 'vitest';
-import { commitReport, devicePlan, gateReport, planLines } from '../changed-tests.mjs';
+import {
+  commitReport,
+  devicePlan,
+  gateReport,
+  affectedIntegration,
+  planLines,
+  unrunIntegration,
+} from '../changed-tests.mjs';
 
 const deviceRun = (device, declared = '') => ({
   executor: 'nx:run-commands',
@@ -40,6 +47,18 @@ describe('test:changed device plan', () => {
     );
   });
 
+  it('prints no command from 10 device runs up, across the joined launches too', () => {
+    const planOf = (count) => {
+      const targets = Array.from({ length: count }, (_, i) => `test-device--t${i}--dn2`);
+      const nodes = [{ name: 'p', config: {}, targets }];
+      return planLines(devicePlan({ pairs: targets.map(pair), primary: 'dn2', projects: nodes, facts }));
+    };
+    expect(planOf(9).join('\n')).toContain('pnpm nx:pilot run-many');
+    const many = planOf(10).join('\n');
+    expect(many).not.toContain('nx:pilot');
+    expect(many).toContain('10 device runs: they run once at the end with `mise run test:all`');
+  });
+
   it('prints no merge line when the gate adds nothing', () => {
     const lines = planLines(devicePlan({ pairs: [x], primary: 'dn2', projects: projects(), facts }));
     expect(lines.join('\n')).not.toMatch(/at merge/);
@@ -51,6 +70,54 @@ describe('test:changed device plan', () => {
     expect(planLines(bad)[1]).toMatch(/declared pack missing for dn2/);
     const none = devicePlan({ pairs: [], primary: 'dn2', projects: projects(), facts });
     expect(planLines(none)).toContain('test:changed: no primary-device test selected');
+  });
+});
+
+describe('test:changed unrun integration tests', () => {
+  const nodes = [
+    { name: 'core/scenarios', tags: [], targets: ['rust-tests'] },
+    { name: 'hermetic', tags: ['rust-cached'], targets: ['rust-tests'] },
+    { name: 'web', tags: [], targets: ['test-host-c', 'test-wasm', 'lint'] },
+  ];
+  const affected = new Set([
+    'core/scenarios:rust-tests',
+    'hermetic:rust-tests',
+    'web:test-host-c',
+    'web:test-wasm',
+    'web:lint',
+    'gone:test-wasm',
+  ]);
+
+  it('keeps the affected integration targets that the changed level does not run', () => {
+    expect(unrunIntegration({ affected, projects: nodes, ran: ['test-host-c', 'lint'] })).toEqual([
+      { project: 'core/scenarios', target: 'rust-tests' },
+      { project: 'web', target: 'test-wasm' },
+    ]);
+  });
+
+  it('says the list could not be computed when the query fails, never none', async () => {
+    expect(await affectedIntegration('/nowhere', 'main', undefined, async () => ({ status: 1 }))).toBeNull();
+    const lines = planLines(devicePlan({ pairs: [], primary: 'dn2', projects: nodes, facts, integration: null }));
+    expect(lines.at(-1)).toMatch(/could not be computed/);
+    expect(lines.join('\n')).not.toMatch(/no affected integration test/);
+  });
+
+  it('names a test whose build a host-proven change reaches (no cut of reach)', () => {
+    // plain affected holds the assembly test of a change that the device selection's cut drops
+    const found = unrunIntegration({ affected: new Set(['web:test-wasm']), projects: nodes, ran: [] });
+    expect(found).toEqual([{ project: 'web', target: 'test-wasm' }]);
+  });
+
+  it('prints the names and the one command, or one short line', () => {
+    const found = unrunIntegration({ affected, projects: nodes, ran: ['test-host-c', 'lint'] });
+    const lines = planLines(devicePlan({ pairs: [], primary: 'dn2', projects: nodes, facts, integration: found }));
+    expect(lines.join('\n')).toMatch(
+      /2 affected integration tests not run here \(information, not a failure\): core\/scenarios:rust-tests web:test-wasm/,
+    );
+    expect(lines.at(-1)).toMatch(/^ {2}to run exactly those: pnpm nx:pilot run-many .*rust-tests/);
+    expect(planLines(devicePlan({ pairs: [], primary: 'dn2', projects: nodes, facts })).at(-1)).toBe(
+      'test:changed: no affected integration test left unrun',
+    );
   });
 });
 

@@ -3,7 +3,7 @@
 //! Body layout (the record without its kind and length words; every field a big endian word unless noted): `OFF_VERSION`, `OFF_TYPE` (the machine's type), `OFF_DRAW` and `OFF_INPUT` (offsets of
 //! the callbacks in the module image), `OFF_TITLE` (`TITLE_LEN` bytes, NUL terminated), then v1: the bindings from `OFF_BINDINGS_V1`; v2: `OFF_PAGE` (0 or 1), `OFF_FLAGS`, the bindings from `OFF_BINDINGS_V2`.
 //! A binding is `BINDING_BYTES` long: kind (0 absent, 1 PARAM, 2 LOCAL), value, encoder position.
-use super::{PageTable, ENCODERS};
+use super::{PageTable, ENCODERS, FLAG_PLAYHEAD, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::rd32;
 use dkrt_sdk::*;
@@ -56,9 +56,9 @@ pub unsafe fn check(kind: u32, body: *const u8, params: u32, image_size: u32) ->
     } else {
         0
     };
-    if flags & !3 != 0
-        || (flags & 1 != 0 && page_index(kind, body) != 0)
-        || (flags & 2 != 0 && page_index(kind, body) != 1)
+    if flags & !(FLAG_STOCK_OVERLAY | FLAG_WIDE_CANVAS | FLAG_PLAYHEAD) != 0
+        || (flags & FLAG_STOCK_OVERLAY != 0 && page_index(kind, body) != 0)
+        || (flags & FLAG_WIDE_CANVAS != 0 && page_index(kind, body) != 1)
     {
         return E_FORMAT;
     }
@@ -147,7 +147,7 @@ pub unsafe fn apply<C: CoreApi>(
         };
         binding[2] = rd32(b.add(8));
     }
-    let ty = crate::assign::resolve(core, rd32(body.add(OFF_TYPE))) as u32;
+    let ty = crate::type_numbers::resolve(core, rd32(body.add(OFF_TYPE))) as u32;
     let (mode, index, flags) = if kind == KIND_V2 {
         (2, page_index(kind, body), rd32(body.add(OFF_FLAGS)))
     } else {

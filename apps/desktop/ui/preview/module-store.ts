@@ -22,7 +22,7 @@ import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
 import { heapPool, pool } from './heap-capacity';
 import type { PreviewLibrary } from './module-library';
 import { MODULE_FILES } from '@digi/workbench-core/transfer/module-files.generated.ts';
-import { deviceRevision, sim } from './sim';
+import { deviceRevision, sim, uploadGate } from './sim';
 import { parseDkmHeader } from '@digi/workbench-core/target-ops/store.ts';
 import { packedVersion, previewRuntimeVersion } from './runtime-version';
 
@@ -307,6 +307,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
         const { files } = await store();
         const step = Math.max(1, Math.round(sim.speed * 1024 * KiB * 0.1));
         let sent = 0;
+        await uploadGate();
         do {
           await wait(100, signal);
           sent = Math.min(bytes.length, sent + step);

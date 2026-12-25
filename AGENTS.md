@@ -30,6 +30,7 @@ packages/
   test-support/     Shared test fixtures and helpers
   dkupload/         Rust upload protocol
   dkports/          Port lockfile types and the one Rust reader of ports/
+  dkpatchrecord/    The patch record DKPR of a patched image: its format and the one reader (below patchkit; the emulator's boot reads it)
   dkbs/             Boot screen format, player and authoring CLI
   dksample/         WAV, native sample format and hashing
   dkdecl/           The declaration folder sdk/decl/ and its one Rust loader
@@ -89,9 +90,9 @@ Tests come in three levels, split at the firmware line ([testing](docs/TESTING.m
 
 Four steps, no judging which tests to run:
 
-1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems.
-2. **Device proof:** run exactly the printed `device proof now` command (primary device) batched at a milestone; the `at merge` line is information, not a command. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
-3. **Before merge:** `mise run test:all` once; quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; `mise run test:full` only when Em asks.
+1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the merge gate's primary-device command (only under 10 runs; preflighted, not run). Fix what it reports. Its `rig preflight` line must show 0 problems. Its `integration` line names the affected integration tests it did not run (information); run its command at a milestone.
+2. **Named device runs:** while the code changes, run at most 9 named device tests. A by-eye `dk:dev` check is no proof.
+3. **Device gate:** finish the code, merge main, push, green CI; then `mise run test:all` once ([testing](docs/TESTING.md) "A big device run"). After a failure rerun the failed tests, fix, then one last gate. Quote its selected and skipped lines in the PR. `test:plan` runs nothing; `test:full` only when Em asks.
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
    approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
    `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main
@@ -110,7 +111,7 @@ The per-work targets for a single project are in [testing](docs/TESTING.md) "Whi
 
 Rules:
 
-- Run no more than `test:changed` prints: no `test:all` while iterating, no test directories, no `--all-affected`, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/agent_guard.py` blocks the common mistakes.
+- Name at most 9 device tests; no `test:all` while iterating, no test directories, no `--all-affected`, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/agent_guard.py` blocks the common mistakes. A run of more device test files than `fanOutLimit` (25) needs Em: `--wide` asks Em for a click in every session. Before you ask, narrow the shared input that the gate names; a selection wider than the change can reach is a bug.
 - While another session or an audit has the machine (`out/device-window` exists), run only `node tools/nx/gate.mjs --level test`.
 - Do not repeat passed checks without a new change or an unresolved concern.
 - An "undeclared artifact" error means fix the test's record (modules, aliases, sources), never the test.
@@ -121,6 +122,7 @@ Rules:
 - Tests test our behaviour: never tooling, task wiring, layout, CLI text, generated-file freshness, constants or data against themselves, or third-party behaviour. Such checks are gate commands.
 - A PCM pin is set from a numeric report of the captured signal, never from a hash alone; a change in how a module sounds goes to Em.
 - Before changing `cache: true` or a target's inputs, read [testing](docs/TESTING.md) "Nx cache".
+- When you work in an area, put its device tests beside the code they prove: a topic folder in that project's `tests/` with its own small `project.json` (example: `packages/emulator/tests/daemon`). Move what a host or assembly test can prove down a level first, with the same assertions and real code on both sides of the call. Keep every reference that selects the test today (`runtime-areas.json`, the basic device check) pointing at the new path. If it doesn't fit your PR, leave it and say so in the PR.
 
 The full rules (selection, keys, device test records, helpers, fixtures, fakes) are in [testing](docs/TESTING.md) "Rules for tests and the gate".
 

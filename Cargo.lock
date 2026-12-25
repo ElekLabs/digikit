@@ -1304,6 +1304,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkpatchrecord"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "dkports"
 version = "0.1.0"
 dependencies = [
@@ -1411,6 +1418,7 @@ name = "dkrt-svc-bitmap"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
+ "dkrt-sdk",
  "dkrt-test-support",
 ]
 
@@ -1462,6 +1470,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-svc-rows",
@@ -1506,6 +1515,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -1516,6 +1526,7 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -1613,6 +1624,8 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkheader",
+ "dkrt-abi",
+ "dkrt-focus",
  "dkrt-input-keys",
  "dkrt-menu-list",
  "dkrt-sdk",
@@ -1768,13 +1781,12 @@ version = "0.1.0"
 dependencies = [
  "coldfire",
  "device-profile",
+ "dkpatchrecord",
+ "dkports",
  "dt2-firmware-loader",
  "emmc-card",
  "live-audio",
  "machine",
- "patchkit-apply",
- "patchkit-firmware",
- "patchkit-module",
  "periph",
  "plusdrive-format",
  "serde",
@@ -3819,6 +3831,7 @@ dependencies = [
  "coldfire",
  "dkaddrmap",
  "dkheader",
+ "dkpatchrecord",
  "dkrt-fit",
  "dkrt-sdk",
  "dkupload",
@@ -3879,6 +3892,7 @@ dependencies = [
 name = "patchkit-firmware"
 version = "0.1.0"
 dependencies = [
+ "dkpatchrecord",
  "dkports",
  "dkupload",
  "dt2-firmware-loader",
@@ -3899,8 +3913,12 @@ dependencies = [
  "patchkit-contract",
  "patchkit-firmware",
  "patchkit-module",
+ "prettyplease",
+ "proc-macro2",
+ "quote",
  "serde",
  "serde_json",
+ "syn 3.0.6",
  "toml 0.9.12+spec-1.1.0",
 ]
 
@@ -4178,6 +4196,16 @@ name = "precomputed-hash"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
+
+[[package]]
+name = "prettyplease"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
+dependencies = [
+ "proc-macro2",
+ "syn 3.0.6",
+]
 
 [[package]]
 name = "proc-macro-crate"

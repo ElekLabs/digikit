@@ -68,6 +68,7 @@ enum {
     DK_E_PTR_RANGE = -93, /* a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
     DK_E_CLAIMED = -94, /* the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */
     DK_E_PEER_NOT_READY = -95, /* peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
+    DK_E_NO_EXECUTOR = -96, /* a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
 };
 
 /* Replies of the upload commands ([protocol.status]). */
@@ -98,6 +99,8 @@ enum {
     DK_E_MODULE_UI_SCOPE = -89, /* project settings are active; change this setting on the device */
     DK_E_MODULE_UI_METHOD = -90, /* the module has no query with this method number */
     DK_E_MODULE_UI_TOO_BIG = -91, /* the query reply does not fit the reply budget */
+    DK_E_SET_NO_PROJECT = -96, /* a project setting was written with no project to hold it; the value was not saved on the device either */
+    DK_E_SET_SCOPE = -97, /* the settings scope is not 1 (project) or 2 (device), or the owner has no such scope */
 };
 
 #endif /* DK_CORE_STATUS_H */

@@ -109,7 +109,7 @@ export function patchkitTools(args: string[], options: Options = {}): Promise<{ 
   return run(patchkitToolsBinary(), args, options);
 }
 
-/** `patchkit apply --set` for runtime-plan.ts only: its image, plan and address map are hashed in dist/bytes/images.sha256, so no flag is needed. */
+/** `patchkit apply --set` for runtime-plan.ts only: its image, plan and address map are hashed in dist/bytes/images-<device>.sha256, so no flag is needed. */
 export function patchkitCovered(args: string[], options: Options = {}): Promise<{ stdout: string; stderr: string }> {
   if (args[0] !== 'apply' || !args.includes('--set')) throw new Error('patchkitCovered runs only `apply --set`');
   return run(patchkitBinary(), args, options);

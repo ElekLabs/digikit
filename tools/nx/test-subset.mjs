@@ -10,6 +10,7 @@
 // source files are decided by area first (tools/nx/runtime-areas.json, docs/TESTING.md "Runtime areas"): the mapped tests of the area, or none for a host-proven
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
+import { deviceGate } from './device-ready.mjs';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflig
 import { deviceParallel, emulatorBudget, startAtOnce, workCores } from './resources.mjs';
 import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
-import { gateContext } from './gate-context.mjs';
+import { gateContext, stopOnGateError } from './gate-context.mjs';
 import {
   closureInputs,
   fileFeeds,
@@ -39,7 +40,8 @@ import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-d
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
-import { provenLines, splitReprove } from './reprove.mjs';
+import { builderMoved, isBuilderFile, provenLines, splitReprove } from './reprove.mjs';
+import { objectsIndex } from './objects-index.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -752,7 +754,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let selection;
   let primary;
   if (base) {
-    ({ selection, primary } = baseSelection(root, projects, { base, names, gate, allDevices }));
+    ({ selection, primary } = stopOnGateError(() => baseSelection(root, projects, { base, names, gate, allDevices })));
   } else
     selection = {
       ...namedSelection(names, projects),
@@ -801,7 +803,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     if (run || guardOnly) process.exit(2);
   }
-  if (guardOnly) process.exit(0);
   let picked = selectedPairs(projects, selection, { base, gate });
   const { fixed, basicCheck, conformance } = picked;
   const pairs = limit
@@ -811,6 +812,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       `test:subset: --limit ${limit}: ${pairs.length} device runs of ${picked.pairs.length} selected, no basic device check`,
     );
+  // Before anything starts: the calls below are smaller than the whole selection.
+  if (guardOnly || (run && !prebuild && !checkTasks)) {
+    const runs = withBasicDeviceRuns(pairs, picked.basicDeviceRuns).filter((p) => p.target.startsWith('test-device'));
+    const refused = deviceGate(runs.length);
+    if (refused) {
+      console.error(`test:subset: ${refused}`);
+      process.exit(2);
+    }
+  }
+  if (guardOnly) process.exit(0);
   console.log(`test:subset: ${[...names, ...(base ? [`--base ${base}`] : [])].join(' ')}`);
   for (const note of selection.areaNotes ?? []) console.log(`  ${note}`);
   for (const { file, project } of mapped.slice(0, 20)) console.log(`  owner ${project} <- ${file}`);
@@ -961,14 +972,46 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         return answers.has(h) || remoteDown ? false : undefined;
       });
       if (reproveFrom) {
-        const since = baseSelection(root, projects, { base: reproveFrom, gate: true });
+        const since = stopOnGateError(() => baseSelection(root, projects, { base: reproveFrom, gate: true }));
         const sincePicked = selectedPairs(projects, since.selection, { base: reproveFrom, gate: true });
+        const sinceFiles = changedFiles(root, reproveFrom, { untracked: false }).files;
+        let maps = { before: {}, after: {} };
+        if (sinceFiles.some(isBuilderFile))
+          try {
+            const blobs = (rev) =>
+              Object.fromEntries(Object.entries(objectsIndex(root, rev).objects).map(([p, e]) => [p, e.object_blob]));
+            maps = {
+              // the branch's own builder change since the gate: its commits outside main, which no index holds
+              ownBuilder: defaultGit(
+                root,
+                'log',
+                '--format=',
+                '--name-only',
+                `${reproveFrom}..HEAD`,
+                '^origin/main',
+              ).some(isBuilderFile),
+              // main against main: the gated head is a branch commit with no index of its own
+              before: blobs(defaultGit(root, 'merge-base', reproveFrom, 'origin/main')[0]),
+              after: blobs(),
+            };
+          } catch (e) {
+            maps = { unreadable: String(e.message).split('\n')[0] };
+          }
+        const builder = builderMoved({
+          files: sinceFiles,
+          ...maps,
+        });
+        if (builder) console.log(`test:subset: re-proof waives nothing: ${builder}`);
         const split = splitReprove({
           tasks: ids,
           moved: new Set(ids.filter((id) => status[id] === 'rerun')),
           unknown: new Set(ids.filter((id) => status[id] === 'unknown')),
           selectedSince: new Set(
-            withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map((p) => `${p.project}:${p.target}`),
+            builder
+              ? ids
+              : withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map(
+                  (p) => `${p.project}:${p.target}`,
+                ),
           ),
           unkeyed: new Set(ids.filter((id) => !hashes[id])),
         });

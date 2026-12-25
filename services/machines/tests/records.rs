@@ -1,20 +1,24 @@
 //! The service over a `FakeCore` and a `FakeFw`: the record checks, `apply` and `remove` of parameter rows and click actions, the native page
-//! record and the capacity counts. The machine and page rows are written through `FwMem` (`wr`), so a host test reaches them: `tests/contract.rs` loads and
-//! unloads whole modules and compares the rows (the contract suite); the tests here cover the single handlers.
+//! record and the capacity counts. The machine and page rows are written through `FwMem` (`wr`), so a host test reaches them: `tests/contract.rs` (the shared
+//! service suite) loads and unloads whole modules and compares the rows; the tests here cover the single handlers.
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::package::PackageId;
-use dkrt_abi::provider::{Consumer, ConsumerId, Describe, DspPart, Provider, Records, Ticker};
+use dkrt_abi::provider::{
+    Consumer, ConsumerId, Describe, DspPart, Provider, Records, Status, Ticker,
+};
 use dkrt_abi::service::*;
 use dkrt_sdk::records::*;
 use dkrt_sdk::*;
+use dkrt_svc_machines::controls::click_queue;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::records::*;
-use dkrt_svc_machines::slots;
+use dkrt_svc_machines::module_report::module_info;
+use dkrt_svc_machines::published::types_of;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rows::{RowTable, MACHINE};
-use dkrt_test_support::{FakeCore, FakeFw, ServiceCall, SERVICE_PACKAGE};
+use dkrt_test_support::contract::locked;
+use dkrt_test_support::{start_boxed, FakeCore, FakeFw, OwnerBox, ServiceCall, SERVICE_PACKAGE};
 use std::sync::Mutex;
 use std::vec::Vec;
 
@@ -41,6 +45,8 @@ fn table() -> Vec<u32> {
     t[w::O_OWN] = 52;
     t[w::O_NAME] = 56;
     t[w::O_SNAME] = 60;
+    t[w::DEVICE] = dkrt_abi::profiles::DT2.id;
+    t[w::LIST_STOCK] = 0x4700_0000;
     t[w::M_DYN_N] = 8;
     t[w::P_FIRST] = P_FIRST;
     t[w::P_DYN0] = P_DYN0;
@@ -91,7 +97,7 @@ fn own(core: &FakeCore, types: &RowTable, k: usize, owner: u8) {
             .add_at(core, at, owner, at, &[0u8; 64])
             .expect("a free machine row");
     }
-    dkrt_svc_machines::records::publish(core, types);
+    dkrt_svc_machines::voices::voice_rows::vrows().publish(core, types);
 }
 
 /// The first run-time machine type of the device the fake core stands for.
@@ -174,13 +180,22 @@ fn check_ctx(reg: &[u8]) -> CheckCtx {
 }
 
 fn run_check(core: &FakeCore, step: u32, reg: &[u8]) -> i32 {
-    let mut owner = Machines::new();
-    owner.bind_params_for_test(
-        core.as_service(|| RowTable::open(core, MACHINE).unwrap_or(RowTable::CLOSED)),
-    );
-    Records::check(&mut owner, core, step, &check_ctx(reg))
-        .err()
-        .unwrap_or(OK)
+    let run = |owner: &mut Machines| {
+        Records::check(owner, core, step, &check_ctx(reg))
+            .err()
+            .unwrap_or(OK)
+    };
+    match started(core) {
+        Ok(mut owner) => run(&mut owner),
+        // an image with no registry has no table to open: the check answers before it reads one
+        Err(_) => run(&mut Machines::new()),
+    }
+}
+
+/// The owner started over `core` as the lifecycle starts it (`Provider::start_in`): it opens the tables of the parameter, machine-type and page rows.
+fn started(core: &FakeCore) -> Result<OwnerBox<Machines>, Status> {
+    let _lock = locked();
+    start_boxed::<Machines>(core)
 }
 
 /// The consumer of module record `OWNER - 1` over section `reg`, loaded at `BASE`.
@@ -190,9 +205,6 @@ fn consumer(reg: &[u8]) -> Consumer<'_> {
 
 /// `Provider::attach` of the owner over section `reg`: 0 or the refusal.
 fn attach(owner: &mut Machines, core: &FakeCore, reg: &[u8]) -> i32 {
-    owner.bind_params_for_test(
-        core.as_service(|| RowTable::open(core, MACHINE).unwrap_or(RowTable::CLOSED)),
-    );
     Provider::attach(owner, core, &consumer(reg))
         .err()
         .unwrap_or(OK)
@@ -206,15 +218,21 @@ fn apply_record(owner: &mut Machines, core: &FakeCore, kind: u32, body: &[u8], r
 }
 
 /// Press and release of encoder `enc` on `VIEW`, with the page answering that `code` is under it.
-fn click(owner: &mut Machines, core: &FakeCore, code: i32, track: u32, enc: u32) -> slots::Pending {
+fn click(
+    owner: &mut Machines,
+    core: &FakeCore,
+    code: i32,
+    track: u32,
+    enc: u32,
+) -> click_queue::Pending {
     let fw = FakeFw {
         param_code: code,
         track,
         ..FakeFw::default()
     };
     let event = |flags: u32| [0u32, 0, 0, 0, flags]; // the key code at +0xc, the flags at +0x10
-    let mut press = event(slots::F_PRESS);
-    let mut release = event(slots::F_RELEASE);
+    let mut press = event(click_queue::F_PRESS);
+    let mut release = event(click_queue::F_RELEASE);
     // the owner of a test has no start, so it takes the click id of encoder 0 here (the Digitone II's)
     let first = 41;
     owner.clicks().bind_encoders(first);
@@ -267,7 +285,7 @@ fn a_bad_action_a_bad_parameter_or_a_page_without_page_rows_is_refused() {
         action(0, 8),
         action(0, 12),
     ]);
-    // the rule of the validator (`validate::Acc`), which the COUNTS step runs
+    // the rule of the validator (`record_rules::Acc`), which the COUNTS step runs
     assert_eq!(run_check(&core, check_step::COUNTS, &reg), E_FORMAT);
     // a callback outside the image
     let reg = section(&[param(0, SLOT_BASE, 0, 255, 0, "LEVEL"), action(0, 0x100)]);
@@ -316,13 +334,14 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let turn_of = |rec: (u32, Vec<u8>)| {
         let core = core();
-        let mut owner = Box::new(Machines::new());
-        core.place(&mut *owner);
+        let mut owner = started(&core).expect("the owner starts");
         assert_eq!(attach(&mut owner, &core, &section(&[rec])), OK);
         let mut value = 0;
         (0..8)
             .map(|_| {
-                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value, 0) }.unwrap();
+                let next =
+                    unsafe { owner.row_turn(&core, P_DYN0, 0, (4, false), (value, None), 0) }
+                        .unwrap();
                 let step = next - value;
                 value = next;
                 step
@@ -341,8 +360,7 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
 fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
@@ -366,7 +384,7 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
     let p = click(&mut owner, &core, (P_DYN0 + 1) as i32, 6, 0);
     assert_eq!((p.callback, p.track, p.code), (BASE + 8, 6, P_DYN0 + 1));
     assert_eq!(
-        slots::click_context(
+        click_queue::click_context(
             &core,
             &owner
                 .reg()
@@ -397,8 +415,7 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
 fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
@@ -408,6 +425,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
+        bound: [(0, 0); limits::PARAM_ROWS],
     };
     args.glyph[1] = 0x7000; // the second record of the file
     owner.builder().set_args_for_test(args);
@@ -431,8 +449,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
 fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothing() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     owner.set_first_reserved(0x10);
     // the key of the machine is a pinned type number of the run-time range
     let (kind, body) = native(0x12);
@@ -515,18 +532,18 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
     let types = types(&core);
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::voice_rows::reset();
     let first = first_type();
     // module record 1 (owner 2) has a machine row (type first + 3) and a voice row of another type (a DSP-only machine) and one of the type of its machine row
     own(&core, &types, 3, 2);
-    let v = dkrt_svc_machines::rows::vrows();
+    let v = dkrt_svc_machines::voices::voice_rows::vrows();
     for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
         v.row_owner[k] = 2;
         v.row_type[k] = t;
     }
     v.mod_rows[1] = 0b11;
-    dkrt_svc_machines::records::publish(&core, &types);
-    let m = dkrt_svc_machines::records::module_info(&core, 2);
+    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
+    let m = dkrt_svc_machines::module_report::module_info(&core, 2);
     assert_eq!(
         (m.rows, m.nt, m.types[0], m.types[1]),
         (0b11, 2, first as u8 + 3, 0x1e),
@@ -534,7 +551,7 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     );
     // a module with neither
     assert_eq!(
-        dkrt_svc_machines::records::module_info(&core, 5),
+        dkrt_svc_machines::module_report::module_info(&core, 5),
         Default::default()
     );
     // the guard's counts of its types
@@ -543,16 +560,19 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     w[18] = 0x1e;
     w[23] = 0x1e;
     DspPart::diag(&mut Machines::new(), &core, &w);
-    let m = dkrt_svc_machines::records::module_info(&core, 2);
+    let m = dkrt_svc_machines::module_report::module_info(&core, 2);
     assert_eq!((m.faults, m.guard_off), (3, 1));
     // at most 8 types
     for k in 0..8 {
         v.row_owner[k] = 2;
         v.row_type[k] = 0x40 + k as u32;
     }
-    dkrt_svc_machines::records::publish(&core, &types);
-    assert_eq!(dkrt_svc_machines::records::module_info(&core, 2).nt, 8);
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
+    assert_eq!(
+        dkrt_svc_machines::module_report::module_info(&core, 2).nt,
+        8
+    );
+    dkrt_svc_machines::voices::voice_rows::reset();
 }
 
 /// The five describe words of a module (what the MODULES reply carries for the machines service): the voice rows, the guard's faults, `nt` with the guard-off flag in bit 8, the
@@ -564,7 +584,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
     let types = types(&core);
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::voice_rows::reset();
     let first = first_type();
     let words = |who: u8| {
         let mut buf = [0u32; 8];
@@ -575,13 +595,13 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     assert_eq!(words(2), Vec::<u32>::new(), "nothing loaded: no word");
     // module record 1 (owner 2): a machine row (type first + 3), a voice row of another type and one of the machine row's type
     own(&core, &types, 3, 2);
-    let v = dkrt_svc_machines::rows::vrows();
+    let v = dkrt_svc_machines::voices::voice_rows::vrows();
     for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
         v.row_owner[k] = 2;
         v.row_type[k] = t;
     }
     v.mod_rows[1] = 0b11;
-    dkrt_svc_machines::records::publish(&core, &types);
+    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
     assert_eq!(
         words(2),
         std::vec![0b11, 0, 2, (first + 3) | 0x1e << 8, 0],
@@ -602,7 +622,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
         v.row_owner[k] = 2;
         v.row_type[k] = 0x40 + k as u32;
     }
-    dkrt_svc_machines::records::publish(&core, &types);
+    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
     let w = words(2);
     assert_eq!(
         (w[2] & 0xff, w[3], w[4]),
@@ -615,7 +635,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     // another module and a record past the table have none
     assert_eq!(words(5), Vec::<u32>::new());
     assert_eq!(words(200), Vec::<u32>::new());
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::voice_rows::reset();
 }
 
 /// A stopped service leaves no row pointing into its memory (docs/plans/extensibility.md decision H): the parameter rows hold the table's vacant row, whose words are the image's.
@@ -628,8 +648,7 @@ fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere
     inf[w::SPEC + 3] = 0x103;
     inf[w::SPEC + 4] = 0x104;
     core.set_rows_info(inf);
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
@@ -668,8 +687,7 @@ fn a_module_refused_on_its_second_parameter_leaves_no_rows_owned_after_the_detac
 {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    let mut owner = Box::new(Machines::new());
-    core.place(&mut *owner);
+    let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param_with_role(1, SLOT_BASE + 1, 99),
@@ -695,7 +713,7 @@ fn apply_refuses_a_machine_without_a_run_time_type_number_instead_of_indexing_th
     inf[w::M_DYN_N] = 8;
     let mut core = core();
     core.set_rows_info(inf);
-    let mut owner = Machines::new();
+    let mut owner = started(&core).expect("the owner starts");
     // a machine key that `assign` has no number for (nothing was planned for the module being loaded: the boot index is not the module's), and a pinned number below the range
     for key in [0x1100u32, 0x5] {
         let mut b = std::vec![0u8; LEN_MACHINE as usize - 8];
@@ -724,23 +742,23 @@ fn module_info_is_one_state_when_the_rows_change_between_its_reads() {
     let _lock = dkrt_test_support::contract::locked();
     let first = first_type();
     let before = |core: &FakeCore| {
-        dkrt_svc_machines::rows::reset();
+        dkrt_svc_machines::voices::voice_rows::reset();
         own(core, &types(core), 3, 2);
-        let v = dkrt_svc_machines::rows::vrows();
+        let v = dkrt_svc_machines::voices::voice_rows::vrows();
         v.row_owner[0] = 2;
         v.row_type[0] = 0x1e;
         v.mod_rows[1] = 0b1;
-        dkrt_svc_machines::records::publish(core, &types(core));
+        dkrt_svc_machines::voices::voice_rows::vrows().publish(core, &types(core));
     };
     // the module's machine row and voice row go away together (the table of a core that never leased the row: it is free)
     let after = || {
         let core = core();
         let types = types(&core);
-        let v = dkrt_svc_machines::rows::vrows();
+        let v = dkrt_svc_machines::voices::voice_rows::vrows();
         v.row_owner[0] = 0;
         v.row_type[0] = dkrt_abi::dsp::FREE_TYPE;
         v.mod_rows[1] = 0;
-        dkrt_svc_machines::records::publish(&core, &types);
+        dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
     };
     let mut seen = 0;
     for at in 1..=6 {
@@ -762,27 +780,176 @@ fn module_info_is_one_state_when_the_rows_change_between_its_reads() {
             got.1
         );
         seen += 1;
-        dkrt_svc_machines::rows::reset();
+        dkrt_svc_machines::voices::voice_rows::reset();
     }
     assert_eq!(seen, 6);
 }
 
-/// `rows::reset` is the host tests' return to the start: the MODULES view published before it is gone too, so a later `Describe` does not answer with the rows of the run before.
+/// `voice_rows::reset` is the host tests' return to the start: the MODULES view published before it is gone too, so a later `Describe` does not answer with the rows of the run before.
 #[test]
 fn reset_forgets_the_published_machines_of_a_module() {
     let _tl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
     let types = types(&core);
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::voice_rows::reset();
     own(&core, &types, 3, 2);
-    let v = dkrt_svc_machines::rows::vrows();
+    let v = dkrt_svc_machines::voices::voice_rows::vrows();
     v.row_owner[0] = 2;
     v.row_type[0] = 0x1e;
     v.mod_rows[1] = 0b1;
-    dkrt_svc_machines::records::publish(&core, &types);
+    dkrt_svc_machines::voices::voice_rows::vrows().publish(&core, &types);
     assert_eq!(module_info(&core, 2).rows, 0b1, "published");
-    dkrt_svc_machines::rows::reset();
+    dkrt_svc_machines::voices::voice_rows::reset();
     let m = module_info(&core, 2);
     assert_eq!((m.rows, m.nt), (0, 0), "reset forgot the published entry");
+}
+
+/// The two additive features of the turn through the owner: the bound a module declared (read by `attach` from the commit's arguments), the turn scale of the page that is drawn
+/// (its statuses and the log of a refusal, the reset by the next draw) and the end of both with the module.
+#[test]
+fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = core();
+    let mut owner = started(&core).expect("the owner starts");
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 127 * 256, 0, "START"),
+        param(1, SLOT_BASE + 1, 0, 127 * 256, 127, "END"),
+    ]);
+    let mut args = dkrt_svc_machines::build::ApplyArgs {
+        click: [0; 32],
+        native: [0; 8],
+        glyph: [0; limits::PARAM_ROWS],
+        tune: [0; limits::PARAM_ROWS],
+        bound: [(0, 0); limits::PARAM_ROWS],
+    };
+    args.bound[0] = (2, 16);
+    owner.builder().set_args_for_test(args);
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    let turn = |owner: &mut Machines, code: u32, enc: u32, counts: i32, now: i32, partner: i32| unsafe {
+        // the knob at rest swallows the first counts: settle it with one event
+        let _ = owner.row_turn(&core, code, enc, (8, false), (now, Some(partner)), 0);
+        owner.row_turn(&core, code, enc, (counts, false), (now, Some(partner)), 0)
+    };
+    // a scale out of 1 ..= 256, or for an encoder out of the page: refused and logged
+    for (slot, raw) in [(8, 16), (0, 0), (0, 257)] {
+        assert_eq!(
+            unsafe { owner.set_page_turn_scale(&core, slot, raw) },
+            dkrt_svc_machines::controls::parameter_access::E_ARG
+        );
+    }
+    let refused = core
+        .calls
+        .borrow()
+        .iter()
+        .filter(|c| matches!(c, ServiceCall::Log { kind, .. } if *kind == logk::PARAM_REFUSED))
+        .count();
+    assert_eq!(refused, 3, "every refusal is logged");
+    // START's encoder steps 16 words; END's, which the page did not scale, a unit
+    assert_eq!(unsafe { owner.set_page_turn_scale(&core, 0, 16) }, 0);
+    assert_eq!(
+        turn(&mut owner, P_DYN0, 0, 3, 0x1005, 0x7f00),
+        Some(0x1005 + 16)
+    );
+    assert_eq!(
+        turn(&mut owner, P_DYN0 + 1, 7, 3, 0x7005, 0x1000),
+        Some(0x7005 + 256)
+    );
+    // the page draws again: its scales are the default until it sets them
+    owner.clear_page_scales();
+    assert_eq!(
+        turn(&mut owner, P_DYN0, 0, 3, 0x1005, 0x7f00),
+        Some(0x1005 + 256)
+    );
+    // the bound: START stops 16 below END, END above START; the partner's code is the other row
+    assert_eq!(
+        unsafe { owner.row_partner(&core, P_DYN0) },
+        Some(P_DYN0 + 1)
+    );
+    assert_eq!(
+        unsafe { owner.row_partner(&core, P_DYN0 + 1) },
+        Some(P_DYN0)
+    );
+    assert_eq!(turn(&mut owner, P_DYN0, 0, 3, 0x0ff5, 0x1010), Some(0x1000));
+    // the module unloads: the bound is gone at once, and a module that comes back into the rows (one that declares none) steps by the default
+    Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
+    core.tables().vacate(PackageId(OWNER - 1), false);
+    assert_eq!(unsafe { owner.row_partner(&core, P_DYN0) }, None);
+    owner
+        .builder()
+        .set_args_for_test(dkrt_svc_machines::build::ApplyArgs {
+            click: [0; 32],
+            native: [0; 8],
+            glyph: [0; limits::PARAM_ROWS],
+            tune: [0; limits::PARAM_ROWS],
+            bound: [(0, 0); limits::PARAM_ROWS],
+        });
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    // the machine page draws again before it is turned
+    owner.clear_page_scales();
+    assert_eq!(
+        turn(&mut owner, P_DYN0, 0, 3, 0x1005, 0x1010),
+        Some(0x1005 + 256)
+    );
+}
+
+/// Every knob a module declares is offered by the stock LFO destination list (finding 237): the list keeps a row whose word +0x24 covers the LFO's mask, and the stock
+/// default-glyph row (DT2) and on/off row (DN2) hold 0 there. The word the row takes is the device's fader row's, whatever template the knob copies.
+#[test]
+fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // (device, row size, the destination word of the stock rows the six knob kinds copy: encoder, fader, pan, onoff, tune, play)
+    let devices: [(u32, u32, [u32; 6], u32); 3] = [
+        (
+            dkrt_abi::profiles::DT2.id,
+            0x3c,
+            [0, 0x1e00, 0x1e00, 0x1e00, 0x1e00, 0x1e00],
+            0x1e00,
+        ),
+        (
+            dkrt_abi::profiles::DN2.id,
+            0x3c,
+            [0x1e00, 0x1e00, 0x1e00, 0, 0x1e00, 0x1e00],
+            0x1e00,
+        ),
+        (dkrt_abi::profiles::ST.id, 0x34, [0xe00; 6], 0xe00),
+    ];
+    for (device, size, stock, want) in devices {
+        let mut t = table();
+        t[w::DEVICE] = device;
+        t[w::PF_SIZE] = size;
+        t[w::SPEC + 9] = 0x24;
+        // the stock template rows (codes 20 .. 25), then one knob of each kind in order
+        for i in 0..6 {
+            t[w::P_TPL + i] = 20 + i as u32;
+        }
+        let mut core = FakeCore::new();
+        core.set_rows_info(t);
+        core.place_param_blocks(dkrt_svc_rows::image_tables);
+        core.device = device;
+        for (i, word) in stock.iter().enumerate() {
+            unsafe { core.wr(P_TABLE + (20 + i as u32) * size + 0x24, *word) };
+        }
+        let mut owner = started(&core).expect("the owner starts");
+        let kinds = [0usize, 1, 2, 3, 4, 5];
+        let records: Vec<(u32, Vec<u8>)> = kinds
+            .iter()
+            .enumerate()
+            .map(|(k, kind)| {
+                let (id, mut body) = param(k as u32, SLOT_BASE + k as u32, 0, 127 * 256, 0, "K");
+                put(&mut body, 4, 20 + *kind as u32);
+                (id, body)
+            })
+            .collect();
+        assert_eq!(attach(&mut owner, &core, &section(&records)), OK);
+        for k in 0..kinds.len() as u32 {
+            let at = P_TABLE + (P_DYN0 + k) * size + 0x24;
+            assert_eq!(
+                unsafe { core.rd(at) },
+                want,
+                "device {device}, knob kind {}",
+                kinds[k as usize]
+            );
+        }
+    }
 }

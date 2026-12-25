@@ -12,6 +12,7 @@ import {
   PATCHKIT_KEY_FILES,
   buildSourcesInput,
 } from './not-build-inputs.mjs';
+import { deviceImageTargets } from './device-image-targets.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
@@ -151,40 +152,22 @@ const CRATE_TARGETS = {
       outputs: ['{workspaceRoot}/dist/bytes/pack-verdicts.json'],
       options: { command: 'node tools/nx/pack-verdicts.mjs', cwd: '.' },
     },
-    'device-images': {
+    ...deviceImageTargets(),
+    'device-profiles': {
       executor: 'nx:run-commands',
-      cache: true, // a hit restores the hash files and dist/bytes/images; the key holds the firmware bytes and everything patchkit apply reads
+      cache: false, // under a second: the files it writes are part of the key of every device task
       parallelism: true,
       description:
-        'Writes dist/bytes/images.sha256, images-<device>.sha256 and the split digests images-<device>-set-<set>.sha256, images-<device>-roots.sha256 and images-<stem>-profile.sha256: the hash of the image `patchkit apply` makes from each acceptance firmware with each patch set, in one file for all devices, one per device and one per set, and the digest of each device file but its patch sets.',
+        "Writes dist/bytes/images-<stem>-profile.sha256 for every device file: the digest of each table of devices/<stem>.toml but its patch sets. No image is built, so a device task reads the profile of every device without waiting for another device's images.",
       inputs: [
-        '{workspaceRoot}/tools/nx/device-images.mjs',
-        '{workspaceRoot}/tools/nx/image-jobs.mjs',
-        '{workspaceRoot}/tools/nx/device-inputs.mjs',
-        '{workspaceRoot}/tools/nx/device-files.mjs',
+        '{workspaceRoot}/tools/nx/device-profiles.mjs',
         '{workspaceRoot}/tools/nx/device-tables.mjs',
-        '{workspaceRoot}/tools/nx/port-entries.mjs',
-        '{workspaceRoot}/tools/nx/module-manifests.mjs',
-        '{workspaceRoot}/tests/regression/runtime/image-roots.json',
-        // patchkit apply reads these at run time (the binary embeds only some of them): the device files, the ports and the manifests.
-        '{workspaceRoot}/devices/**/*',
-        '{workspaceRoot}/ports/*-*/**/*.toml',
-        '{workspaceRoot}/ports/fw/**/*',
-        '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
-        '{workspaceRoot}/tests/fixtures/modules/**/module.toml',
-        // the stock images are untracked: hash their bytes and the environment overrides (a module root override refuses reuse)
-        // the files the loader opens besides module.toml (payloads, registry index tables): derived from the manifests
-        { runtime: 'node tools/nx/firmware-hash.mjs --syx --overrides --module-files' },
-        BUILD_DEP_OUTPUTS,
+        '{workspaceRoot}/tools/nx/device-files.mjs',
+        '{workspaceRoot}/devices/*.toml',
         { externalDependencies: ['smol-toml'] },
       ],
-      dependsOn: ['cli', { target: 'build-objects', projects: ['tag:acceptance-image'] }],
-      outputs: [
-        '{workspaceRoot}/dist/bytes/images.sha256',
-        '{workspaceRoot}/dist/bytes/images-*.sha256',
-        '{workspaceRoot}/dist/bytes/images',
-      ],
-      options: { command: 'node tools/nx/device-images.mjs', cwd: '.' },
+      outputs: ['{workspaceRoot}/dist/bytes/images-*-profile.sha256'],
+      options: { command: 'node tools/nx/device-profiles.mjs', cwd: '.' },
     },
   },
   dkprof: {
@@ -221,6 +204,7 @@ const DAEMON_BUILD_SOURCES = [
   '!{workspaceRoot}/packages/emulator/README.md',
   '{workspaceRoot}/packages/dkaddrmap/**/*',
   '{workspaceRoot}/packages/dkports/**/*',
+  '{workspaceRoot}/packages/dkpatchrecord/**/*',
   '{workspaceRoot}/packages/dksharc/**/*',
   '{workspaceRoot}/packages/chain/**/*',
   '{workspaceRoot}/packages/dkheader/**/*',
@@ -426,6 +410,7 @@ export const HERMETIC = {
   'emmc-card': [],
   dkaddrmap: [],
   dkports: [],
+  dkpatchrecord: [],
   dkprof: [],
   dkheader: [],
   dkdecl: ['{workspaceRoot}/sdk/decl/**/*.toml', '{workspaceRoot}/sdk/proto/**/*.proto'], // build.rs embeds both
@@ -464,7 +449,13 @@ export const HERMETIC = {
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
   'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`
-  'dkrt-abi': [],
+  'dkrt-abi': [
+    // playhead tests: `include_str!`, the Rust constants against the C and DSP ones
+    '{workspaceRoot}/sdk/include/dk/host/playhead.h',
+    '{workspaceRoot}/sdk/dsp/contract/dk_playhead.inc',
+    '{workspaceRoot}/runtime/platform/dsp-link/src/dsp/dsp-link.inc',
+    '{workspaceRoot}/runtime/platform/peer-audio/src/wire.h',
+  ],
   'dkrt-link': [],
   'dkrt-svc-rt': [],
   'dkrt-test-support': CC_ENV,

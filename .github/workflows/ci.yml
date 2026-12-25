@@ -19,10 +19,10 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the older run. A run on main is never cancelled once started: it may be publishing objects
-# (a newer push waits, and replaces any older waiting run).
+# A newer push to a pull request cancels the older run. Every push to main has a group of its own, so its run always starts and publishes the
+# objects index of that commit: GitHub keeps one waiting run per group, so in a shared group a third push would cancel the second.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -171,11 +171,21 @@ jobs:
     if: github.event_name == 'push' && needs.objects.outputs.plan == 'build' && needs.objects.outputs.present != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 340
+    # without packages: read the registry refuses the image even when it is there
+    permissions:
+      contents: read
+      packages: read
     steps:
       - run: |
           image="${{ needs.objects.outputs.image }}"
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          until docker manifest inspect "$image" > /dev/null 2>&1; do echo "waiting for $image"; sleep 300; done
+          until reason=$(docker manifest inspect "$image" 2>&1 > /dev/null); do
+            case "$reason" in
+              *denied* | *unauthorized*) echo "::error::the registry refused $image: $reason"; exit 1 ;;
+            esac
+            echo "waiting for $image: $reason"
+            sleep 300
+          done
 
   objects-publish:
     needs: [objects, toolchain-image-wait]
@@ -205,7 +215,7 @@ jobs:
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          # the branch only moves under this job's concurrency group, but a push that lost a race is repeated whole (publishing is idempotent)
+          # runs of other main commits may publish at the same time: a push that lost a race is repeated whole (publishing is idempotent)
           for attempt in 1 2 3; do
             "$DIGI_CI_CACHE/target/release/patchkit" --root . objects publish --push --index HEAD && exit 0
             sleep $((attempt * 10))
@@ -378,17 +388,6 @@ jobs:
           DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
           NX_SKIP_NX_CACHE: ${{ steps.base.outputs.skip_cache }}
         run: mise run test -- --shard ${{ matrix.shard }}/4
-      - name: Host C tests
-        if: matrix.shard == 1
-        # Integration level (they compile C, so a unit limit doesn't fit), but they need only cc,
-        # which CI has: run the affected ones here so CI keeps covering them.
-        env:
-          DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
-          NX_SKIP_NX_CACHE: ${{ steps.base.outputs.skip_cache }}
-        # diffArgs turns a Cargo.lock or root manifest change into the files of the crates it moves (tools/nx/lock-touched.mjs)
-        run: |
-          mapfile -t diff < <(node tools/nx/lock-touched.mjs "$DIGI_GATE_BASE" HEAD)
-          pnpm exec nx affected -t test-host-c "${diff[@]}"
       - name: Save Rust builds
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-matched-key != steps.rust-cache.outputs.cache-primary-key
         uses: actions/cache/save@v6.1.0

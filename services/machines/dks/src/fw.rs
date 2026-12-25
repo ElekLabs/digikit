@@ -4,9 +4,10 @@
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
 use dkrt_abi::fw::Fw;
-use dkrt_svc_machines::held_keys::HeldKeys;
-use dkrt_svc_machines::paramapi;
-use dkrt_svc_machines::slots::{Click, Slots};
+use dkrt_svc_machines::controls::click_queue::{Click, ClickQueue};
+use dkrt_svc_machines::controls::held_keys::HeldKeys;
+use dkrt_svc_machines::controls::parameter_access;
+use dkrt_svc_machines::controls::row_gate::RowGate;
 use dkrt_svc_rt::{ImportCore, Outside};
 
 /// The firmware's parameter page. Made from the [`Outside`] token that `Owner::step` gives its `act` phase and nothing else gives, so no code inside the owner can hold one: a
@@ -128,6 +129,7 @@ impl Fw for DkFw {
 /// The hook entry of the machine page's key event: the click detector of the owner. Without an owner (before `init` made it, after `fini`) the event passes.
 #[no_mangle]
 pub unsafe extern "C" fn dks_page_key(view: *const u8, ev: *const u8) {
+    crate::source_pages::sync(view);
     page_key(DkFw::new, view, ev);
 }
 
@@ -142,7 +144,7 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
             enc.map(|enc| {
                 (
                     fw.param_code(view as usize, enc),
-                    fw.view_track(Slots::track_ref(view)),
+                    fw.view_track(ClickQueue::track_ref(view)),
                 )
             })
         },
@@ -155,6 +157,7 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
 /// The tick of the file (the UI task, once per pass; `tick =` of `service!`): the click that waits runs outside the owner, so its callback may call `dk_machine_param_get` and
 /// `dk_machine_param_set`, which enter it (SHOT's open-picker reads the current slot). The owner only takes the click; before `init` and after `fini` there is none.
 pub unsafe extern "C" fn tick(_ctx: *mut u8) {
+    crate::playhead::tick(crate::clock::blocks());
     click_tick(|click| click.run());
 }
 
@@ -177,8 +180,7 @@ pub unsafe fn click_tick(run: impl FnOnce(Click)) {
 pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
     match crate::DK_SVC_OWNER.with(|m| m.clicks().page_turn_input(view, ev)) {
         Some(()) => {
-            // the peer-audio file has no native pages (the click is its only page hook)
-            #[cfg(not(feature = "peer-audio"))]
+            // a native page's LOCAL binding (a wave page's ZOOM) turns on every device, whichever file holds the hook
             if crate::native::turn(view, ev) != 0 {
                 return 1;
             }
@@ -190,7 +192,8 @@ pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
 
 /// The turn of a module's parameter row: the service steps the value by the range the module declared (`dkcontrols`, the rule on every device) and stores it through
 /// the stock setter, so the stock encoder logic (which on a peer-audio device needs several counts per step) never edits a row of ours. The stock path keeps every other row, and a
-/// turn with a mode key or a step key held (the stock page refuses the first and records the second as a p-lock). The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
+/// turn with a mode key or a step key held (the stock page refuses the first and records the second as a p-lock). On a track that can hold none of our
+/// machines (`RowGate::Refused`) a turn on a module's row is consumed without a store, held keys or not. The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
 /// `true` when the turn was consumed.
 pub unsafe fn row_turn<F: Fw>(
     make: impl Fn(&Outside) -> F,
@@ -204,44 +207,57 @@ pub unsafe fn row_turn<F: Fw>(
     if enc >= 8 {
         return false;
     }
-    let code = crate::DK_SVC_OWNER.step(
+    let asked = crate::DK_SVC_OWNER.step(
         (),
         |m, ()| m.has_rows(&ImportCore),
         |has, out| {
             let fw = make(out);
-            if !has || fw.leaves_turn_to_stock() {
+            if !has {
                 return None;
             }
-            u32::try_from(fw.param_code(view as usize, enc)).ok()
+            let track = fw.view_track(ClickQueue::track_ref(view));
+            let gate = RowGate::of(&ImportCore, &fw, track);
+            if gate == RowGate::Stock {
+                return None;
+            }
+            let code = u32::try_from(fw.param_code(view as usize, enc)).ok()?;
+            Some((code, track, gate))
         },
     );
-    let Some(Some(code)) = code else {
+    let Some(Some((code, track, gate))) = asked else {
         return false;
     };
     crate::DK_SVC_OWNER
         .step(
             code,
-            |m, code| m.row_range(&ImportCore, code),
-            |range, out| {
-                if range.is_none() {
+            // a module's row is stepped here; its bound names the row whose stored word the turn is held against
+            |m, code| m.row_partner(&ImportCore, code),
+            |decided, out| {
+                let Some(partner) = decided else {
                     return false;
+                };
+                // a module's row on a track that can hold none: consumed, so the stock code does not write it either
+                if gate == RowGate::Refused {
+                    return true;
                 }
                 let fw = make(out);
-                let track = fw.view_track(Slots::track_ref(view));
                 let obj = fw.object(view as usize, code, track);
                 if obj == 0 {
                     return false;
                 }
                 let now = fw.page_value(view as usize, code);
+                // the partner's stored word at this moment, read as the row's own is: a bound is declared once and covers every page, so the partner need not sit on this one
+                let held =
+                    (partner != 0).then(|| fw.page_value(view as usize, partner) as i16 as i32);
                 // the knob's motion is the owner's state: the turn runs inside it, the store outside
                 let raw = crate::DK_SVC_OWNER
                     .with(|m| {
                         m.row_turn(
                             &ImportCore,
                             code,
-                            counts,
-                            coarse,
-                            now,
+                            enc,
+                            (counts, coarse),
+                            (now, held),
                             crate::clock::blocks(),
                         )
                     })
@@ -260,11 +276,11 @@ pub unsafe fn row_turn<F: Fw>(
 }
 
 /// The machine list getter (`cf.machine.hook.list.getter`, `mf_list_getter`): the firmware's getter returns a `std::vector<int>` through the pointer it was given (the hidden result of
-/// the C++ call), which the caller frees with the firmware's operator delete. The hook builds the list from the rows and the stock order (`list::Registry::vector`) in a buffer of the
+/// the C++ call), which the caller frees with the firmware's operator delete. The hook builds the list from the rows and the stock order (`MachineList::vector`) in a buffer of the
 /// firmware's allocator `cf.mem.fn.new`, and leaves the stock builder, its static vector, the sort and the copy unrun. It reads the registry words bound by `start` and needs no owner.
 #[no_mangle]
 pub unsafe extern "C" fn dks_list_getter(slot: u32) {
-    dkrt_svc_machines::list::Registry::bound()
+    dkrt_svc_machines::machine_list::MachineList::bound()
         .vector(&ImportCore, slot, |bytes| native::alloc(bytes));
 }
 
@@ -280,6 +296,18 @@ pub unsafe extern "C" fn dk_machine_param_set(track: u32, word: u32, raw: i32) -
     param_set(DkFw::new, track, word, raw)
 }
 
+/// `dk_machine_page_set_turn_scale` (an `[[export]]` of the file): the page being drawn sets how many raw words one emitted step of the encoder `slot` is worth. Only the owner is
+/// asked (no firmware call); without an owner there is no service (`E_STATE`).
+///
+/// # Safety
+/// Called by a module on the UI task.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_machine_page_set_turn_scale(slot: u32, raw_per_step: u32) -> i32 {
+    crate::DK_SVC_OWNER
+        .with(|m| m.set_page_turn_scale(&ImportCore, slot, raw_per_step))
+        .unwrap_or(parameter_access::E_STATE)
+}
+
 /// `dk_machine_param_get` over any `Fw` made from the token: the owner resolves the target, the page is read outside it.
 pub unsafe fn param_get<F: Fw>(make: impl FnOnce(&Outside) -> F, track: u32, word: u32) -> i32 {
     crate::DK_SVC_OWNER
@@ -287,11 +315,11 @@ pub unsafe fn param_get<F: Fw>(make: impl FnOnce(&Outside) -> F, track: u32, wor
             (track, word),
             |m, (track, word)| m.param_target(&ImportCore, track, word),
             |t, out| match t {
-                Ok(t) => paramapi::read(&make(out), &t),
+                Ok(t) => parameter_access::read(&make(out), &t),
                 Err(e) => e,
             },
         )
-        .unwrap_or(paramapi::E_STATE)
+        .unwrap_or(parameter_access::E_STATE)
 }
 
 /// `dk_machine_param_set` over any `Fw` made from the token, as `param_get`: the stock setter fires hooks, which find the owner idle.
@@ -306,9 +334,9 @@ pub unsafe fn param_set<F: Fw>(
             (track, word),
             |m, (track, word)| m.param_target(&ImportCore, track, word),
             |t, out| match t {
-                Ok(t) => paramapi::write(&make(out), &t, raw),
+                Ok(t) => parameter_access::write(&make(out), &t, raw),
                 Err(e) => e,
             },
         )
-        .unwrap_or(paramapi::E_STATE)
+        .unwrap_or(parameter_access::E_STATE)
 }

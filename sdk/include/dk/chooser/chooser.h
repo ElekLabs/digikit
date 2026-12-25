@@ -1,6 +1,7 @@
 /* <dk/chooser/chooser.h>: the slot list, a chooser for a module with numbered slots that files are loaded into (docs/design/ui-rules.md, "The
-   chooser component"). Shared source, not a runtime call: the packer links sdk/src/chooser/chooser.c, logic.c and the core text and path
-   sources when the module calls them. It sits on <dk/platform/ui.h> (core/ui lists, the firmware font) and the listing of <dk/platform/files.h>.
+   chooser component"). Shared source, not a runtime call: the packer links sdk/src/chooser/chooser.c and screen.c when the module
+   calls them; the sort, text and path functions are imports of the system package (<dk/chooser/logic.h>). The screen (sdk/src/chooser/screen.h) is one view on the components of <dk/ui/ui.h> and the focus of
+   <dk/ui/controls/focus.h>; the flow here uses the listing of <dk/platform/files.h>.
 
    The flow (every slot is a row, an empty slot too):
      list of slots   YES on a slot that `selectable` names selects it: the whole flow closes and done(arg, slot) runs (no fill);
@@ -13,14 +14,14 @@
    The rules it keeps (ui-rules.md):
      - a folder that is gone is left for the nearest one above it that lists (at last the root); the cursor goes to the file when the listing is complete, by name,
        and only when it is in the listing (otherwise it stays on the first row); at most DK_CHOOSER_ROWS rows are kept, so a file past them is not found;
-     - the list opens with the current slot marked and the cursor on it (the row callback draws the mark, dk_ui_menu_select puts the cursor);
+     - the list opens with the current slot marked and the cursor on it (the cell callback puts the '>' in `left`);
      - YES on a file finishes the flow: every level closes in one step, then done runs, on the page the flow started from;
      - NO goes back one level and changes nothing;
-     - LEFT or NO closes the side panel;
+     - LEFT or NO closes the side panel; the file browser looks and keys as the stock sample browser (FUNC pages, FUNC with LEFT or RIGHT walks the folders, the level knob does nothing);
      - fill's error closes the flow and shows its text in a message (the list title and the text); done is not called;
-     - while busy() says rows change by themselves, the list refreshes on dk_ui_tick.
+     - the list is drawn from the cell callback on every frame, so a row that changes by itself (a load) shows at once, with no refresh and no timer.
 
-   One chooser exists at a time (statics); a second open reuses it. Its menus are built on the first open, so the title of the first open stays.
+   One chooser exists at a time (statics); a second open reuses it.
 
      init:       dk_files_open(ctx, &files); dk_ui_open(ctx, &ui); dk_chooser_init(files, ui);
      click:      dk_chooser_open(&desc, current);     desc is static (kept)
@@ -35,19 +36,20 @@
 #include <dk/core/status.h>
 #include <dk/platform/files.h>
 #include <dk/platform/ui.h>
+#include <dk/chooser/logic.h>
+#include <dk/ui/controls/chooser_view.h>
 
 #define DK_CHOOSER_E_PATH                                                                          \
     DK_E_SEL_PATH /* the browser's path does not fit 255 bytes: fill is not called, the flow fails with this code */
 
+typedef struct dk_chooser_panel dk_chooser_panel;
+
 typedef struct dk_chooser_desc {
     const char *title; /* list title */
     int32_t count;     /* slots 0 .. count-1 */
-    /* Writes the text of slot i (at most DK_UI_ROW - 1 characters). is_current: the slot is the current one; mark it in the text. An
-       empty slot gets a row too (for example "-"). */
-    void (*row)(void *arg, int32_t i, int32_t is_current, char *text);
-    int32_t (*busy)(
-        void *
-            arg); /* optional: 1 while any row changes without a key (a load); the list then refreshes every 250 ms */
+    /* Fills the cell of slot i: the two digits and '>' when it is current, the name and the tail (see <dk/chooser/logic.h>). An empty slot gets a cell too
+       (for example the name "-"). Called for the rows on screen each frame: keep it short and pure of effects. */
+    void (*cell)(void *arg, int32_t i, int32_t is_current, dk_chooser_cell *out);
     uint32_t root; /* DK_FILES_* root of the browser */
     /* Optional: 1 when YES on slot i selects it. The flow then ends with done(arg, i); fill is not called. */
     int32_t (*selectable)(void *arg, int32_t slot);
@@ -59,8 +61,8 @@ typedef struct dk_chooser_desc {
     int32_t (*fill)(void *arg, int32_t slot, const char *path, uint32_t size);
     /* The text of an error (at most 31 characters) for the message; optional (the default is "ERROR -n"). */
     void (*error_text)(void *arg, int32_t code, char *text);
-    /* RIGHT on slot i: add side-panel rows with dk_ui_menu_add_action. Optional. */
-    void (*panel)(void *arg, dk_ui_menu *panel, int32_t slot);
+    /* RIGHT on slot i: add side-panel rows with dk_chooser_panel_add (at most four). Optional. */
+    void (*panel)(void *arg, int32_t slot, dk_chooser_panel *panel);
     /* The flow finished: the slot fill returned. Every level is closed. Optional. */
     void (*done)(void *arg, int32_t slot);
     void *arg; /* passed to every callback above */
@@ -73,10 +75,11 @@ int32_t dk_chooser_init(dk_files *files, dk_ui *ui);
 int32_t dk_chooser_open(const dk_chooser_desc *d, int32_t current);
 /* Opens the file browser for `slot` of the open list, as YES on it does for a slot that is not selectable (for a side-panel action such as REPLACE). Does nothing when no list is open. */
 void dk_chooser_browse(int32_t slot);
-/* Fills the open list again (a panel action changed a row). */
-void dk_chooser_refresh(void);
-/* Text rows of at most 16 characters, broken at a space or after a '/': for a module's own text page. */
-void dk_chooser_wrap(dk_ui_menu *m, const char *s);
-/* Stops the timer and the listing, and lets go of the handles; call in `fini`. */
+/* Adds a row to a side panel: `label` (at most 15 characters, copied), and `fn(arg, slot)` that runs on YES on it (the panel is closed then). Fewer than five rows; more are dropped. */
+void dk_chooser_panel_add(dk_chooser_panel *panel, const char *label,
+                          void (*fn)(void *arg, int32_t slot), void *arg, int32_t slot);
+/* Opens the INFO page over `lines` (<dk/ui/controls/chooser_view.h>; kept by pointer, static memory). The page pulls the lines at every draw, wraps them by width, scrolls them, and NO closes it. */
+void dk_chooser_info(const dk_chooser_lines *lines);
+/* Stops the listing, closes the screen and lets go of the handles; call in `fini`. */
 void dk_chooser_fini(void);
 #endif

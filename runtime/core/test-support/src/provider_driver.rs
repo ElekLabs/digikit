@@ -160,11 +160,7 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
     pub fn start(self, core: &FakeCore) -> Result<Started, Status> {
         // started where it lives (`start_in`, as the file's `init` does): a service whose rows point into its own state must not be moved after `start`
         let mut slot = Box::new(core::mem::MaybeUninit::<P>::uninit());
-        let at = slot.as_mut_ptr() as *mut u8;
-        if let Err(e) = start_in_as_service(core, &mut slot) {
-            core.addresses().release(at);
-            return Err(e);
-        }
+        start_in_as_service(core, &mut slot)?;
         let instance = Box::into_raw(slot) as *mut c_void;
         let parts: &'static [PartRef] = Box::leak(self.parts.into_boxed_slice());
         let row: &'static ProviderRow = Box::leak(Box::new(ProviderRow::new(
@@ -378,11 +374,12 @@ impl<R: Recipe> ProviderDriver<R> {
 }
 
 /// Start the owner object of `P` over `core` where it lives, in a box that keeps its address (`Provider::start_in`, as the file's `init` does): for a host test that has no row.
-pub fn start_boxed<P: Provider<FakeCore>>(core: &FakeCore) -> Result<Box<P>, Status> {
+pub fn start_boxed<P: Provider<FakeCore>>(core: &FakeCore) -> Result<OwnerBox<P>, Status> {
     let mut slot = Box::new(core::mem::MaybeUninit::<P>::uninit());
     start_in_as_service(core, &mut slot)?;
     // SAFETY: `start_in` wrote the whole value; `MaybeUninit<T>` and `T` have one layout
-    Ok(unsafe { Box::from_raw(Box::into_raw(slot) as *mut P) })
+    let boxed = unsafe { Box::from_raw(Box::into_raw(slot) as *mut P) };
+    Ok(OwnerBox::new(boxed, core))
 }
 
 impl<R: Recipe> Driver for ProviderDriver<R> {
@@ -512,16 +509,25 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
     }
 }
 
+mod owner_box;
+pub use owner_box::OwnerBox;
+
 #[cfg(test)]
 mod payload_tests;
 
 /// `Provider::start_in` as the lifecycle runs it: the tables hand out handles to `SERVICE_PACKAGE` for the call. The slot is placed in `core`'s map first, because the service
-/// converts the addresses of its own state while it starts; `Provider::stop` of the box ends it (`RowBuilder` releases the placement).
+/// converts the addresses of its own state while it starts; `Provider::stop` of the box ends it (`RowBuilder` releases the placement); a refused start releases it here.
 pub fn start_in_as_service<P: Provider<FakeCore>>(
     core: &FakeCore,
     slot: &mut core::mem::MaybeUninit<P>,
 ) -> Result<(), Status> {
+    crate::contract::assert_locked("a service started");
     core.addresses()
         .place(slot.as_mut_ptr() as *mut u8, core::mem::size_of::<P>());
-    core.within(|| starting(core, || P::start_in(core, slot)))
+    let started = core.within(|| starting(core, || P::start_in(core, slot)));
+    if started.is_err() {
+        // a refused start leaves nothing placed: the caller frees the slot
+        core.addresses().release(slot.as_mut_ptr() as *mut u8);
+    }
+    started
 }

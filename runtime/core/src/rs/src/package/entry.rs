@@ -10,11 +10,13 @@
 use crate::package::files;
 use crate::package::module_scope::ModuleScope;
 use crate::package::resident::platform::PLATFORM;
-use crate::package::resident::{dlog, settings, store, store_writer};
+use crate::package::resident::{dlog, store, store_writer};
+use crate::package::settings::settings;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::module::{Ctx, CTX_MAGIC};
 use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::REC_CEIL;
 use dkrt_abi::REC_MAX;
 use dkrt_sdk::*;
@@ -183,7 +185,7 @@ pub unsafe extern "C" fn dk_settings_open(ctx: *mut u8, out: *mut *mut u8) -> i3
     if out.is_null() || own_rec(ctx).is_none() {
         return E_CONTRACT;
     }
-    give(out, settings::module_client())
+    give(out, settings().module_client())
 }
 
 pub unsafe extern "C" fn dk_settings_get(
@@ -192,7 +194,7 @@ pub unsafe extern "C" fn dk_settings_get(
     out: *mut u8,
     cap: u32,
 ) -> i32 {
-    settings::module_get(client(s), key, out, cap)
+    module_get(client(s), key, out, cap)
 }
 
 pub unsafe extern "C" fn dk_settings_put(
@@ -208,12 +210,19 @@ pub unsafe extern "C" fn dk_settings_remove(s: *mut u8, key: *const u8) -> i32 {
     module_remove(client(s), key)
 }
 
+/// The value of a module's own key, as `dk_settings_get` gives it: the length (0 is valid) or the store's refusal.
+pub(super) unsafe fn module_get(client: u32, key: *const u8, out: *mut u8, cap: u32) -> i32 {
+    Refusal::status_of(settings().module_get(client, key, out, cap))
+}
+
 pub(super) unsafe fn module_put(client: u32, key: *const u8, value: *const u8, len: u32) -> i32 {
-    note_setting_change(settings::module_put(client, key, value, len), client, key)
+    let result = settings().put_with_card_copy(client, key, value, len);
+    note_setting_change(Refusal::status_of(result.map(|()| 0)), client, key)
 }
 
 pub(super) unsafe fn module_remove(client: u32, key: *const u8) -> i32 {
-    note_setting_change(settings::module_remove(client, key), client, key)
+    let result = settings().remove_with_card_copy(client, key);
+    note_setting_change(Refusal::status_of(result.map(|()| 0)), client, key)
 }
 
 unsafe fn note_setting_change(result: i32, client: u32, key: *const u8) -> i32 {

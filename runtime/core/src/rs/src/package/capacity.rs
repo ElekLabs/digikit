@@ -6,9 +6,11 @@ use crate::package::dsp;
 use crate::package::lifecycle::{pool_row_at, pool_shape_at};
 use crate::package::resident::platform::PLATFORM;
 use crate::package::resident::state::{init_once, st};
-use crate::package::resident::{arena, boot, settings, store};
+use crate::package::resident::{arena, boot, store};
+use crate::package::settings::settings;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{CORE, POOL_ARENA, POOL_DSP_COST};
+use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::REC_CEIL;
 use dkrt_fit::ledger::PoolReport;
 use dkrt_sdk::proto::*;
@@ -34,7 +36,8 @@ unsafe fn heap_row() -> Figures {
 /// The entries of the sticky type map in use: the nonzero words of its settings key (none stored: 0).
 unsafe fn map_used() -> u32 {
     let mut raw = [0u8; dkrt_sdk::sel::MAP_N * 4];
-    if settings::get(dkrt_sdk::sel::MAP_KEY, &mut raw) != raw.len() as i32 {
+    if settings().get(Owner::service(b""), dkrt_sdk::sel::MAP_KEY, &mut raw) != Ok(raw.len() as u32)
+    {
         return 0;
     }
     raw.chunks_exact(4)
@@ -75,7 +78,7 @@ unsafe fn core_figures() -> [Figures; CORE_POOLS.len()] {
     let stage = STAGE_BYTES as u32;
     // the store: its area in KiB (0 when the card is too small for it), and what the headers say is used (a card with no header: nothing)
     let (st_total, st_used) = store::capacity();
-    let (set_limit, set_used) = settings::capacity();
+    let (set_limit, set_used) = settings().capacity();
     // the DSP load: the headroom of the device profile; the load is the ledger's (the pool `core.dsp_cost`)
     let (dsp_used, dsp_top) = crate::package::lifecycle::dsp_load();
     let mut f = [(0, 0, 0); CORE_POOLS.len()];

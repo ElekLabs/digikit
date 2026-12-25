@@ -5,9 +5,17 @@ It keeps the card, firmware choice and a collection of captures or listening fil
 you can still open on its own, with no firmware, card or MIDI connection.
 
 The **Workspace** menu sits in the title bar, left of the target. It shows for
-every target on every page. While a device is the target, or when the workspace has no
-emulator section, the items that only make sense for the emulator (Start Emulator, Revert to
-Checkpoint, Firmware) are hidden; the workspace stays open.
+every target on every page. It has only the items of the workspace. While a device is the
+target, or when the workspace has no emulator section, **Revert to Checkpoint** is hidden.
+
+The items of the emulator are in the **Target** menu. One row shows **Start Emulator** when
+the emulator is stopped, and **Stop Emulator** when it runs. **Firmware** and **Card** are
+below it. While a device is the target, Start Emulator, Firmware and Card are hidden. Stop
+Emulator stays while the emulator runs. One exception: after a failed start that still holds
+the card, Stop Emulator stays enabled while a device is the target.
+
+The Target button is locked only during a target switch. While an install, upload or flash
+runs, the menu opens, and the rows that change the target or the emulator are grey.
 
 ## Targets
 
@@ -155,7 +163,7 @@ card or the checkpoint itself). A start that never had a checkpoint says nothing
 3. Choose **Workspace → Save As…**. The initial name is **Untitled Workspace**.
    The picker suggests a new folder under `~/Music/Digikit Workspaces/` when
    available. You can put the folder elsewhere.
-4. Choose **Start emulator** in the Workspace menu when you want to switch
+4. Choose **Start Emulator** in the Target menu when you want to switch
    from the normal card to the private copy. Saving the copy does not stop
    playback or change the original card. **Not mounted** means the workspace is
    open for inspection, and the currently running emulator, if any, is separate.

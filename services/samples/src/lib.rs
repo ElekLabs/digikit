@@ -6,26 +6,27 @@
 //! Owner objects, each with private state:
 //! - [`samples::Samples`]: the owner of the service, one instance in the file's cell. It holds the three below and implements `Provider` (start), `DspPart` (the track-table
 //!   record of a module's DSP section) and `Ticker` (one step of every track).
-//! - `tracks::Tracks`: the clients' tracks. The state machine of a track is `dkrt_sdk::sample_tracks`; `tracks` binds it to the backing adapter and to the table writes. The
+//! - `pool::tracks::Tracks`: the clients' tracks. The state machine of a track is `dkrt_sdk::sample_tracks`; `tracks` binds it to the backing adapter and to the table writes. The
 //!   tables `DKRT_SMP_RECORDS` and `DKRT_SMP_CONTROL` stay named statics, because device tests read them by symbol; `Tracks::reserve` is their only writer.
 //! - `writes::Writes`: the table writes over the DSP link (close, publish), one in flight at a time.
 //! - [`pool::Pool`]: the backing adapter (the calls of `dkrt_pool.h` from the adapter's table `sample_pool_info`).
-//! - `backing::Backing`: what holds the PCM, chosen at start: the standard backing (the tracks over `pool::Pool`) or a platform host's SampleStore (`store_pool::StorePool`, the pools of the modules of a device with a peer core).
-//! - `peakwin::PeakWindows`: the peak windows, run on the job queue.
+//! - `pool::backing::Backing`: what holds the PCM, chosen at start: the standard backing (the tracks over `pool::Pool`) or a platform host's SampleStore (`pool::store_pool::StorePool`, the pools of the modules of a device with a peer core).
+//! - `peak_windows::PeakWindows`: the peak windows, run on the job queue.
+//!
+//! Folders, each importing only the ones after it: `samples` (the owner), `peak_windows` (the waveform a page asks for), `pool` (which samples are loaded and where they are read), then
+//! `writes`, `extrema`, `files` and `pool_size`; `dsp` uses `pool`.
 //!
 //! Modules: `files` (the sample root of the device and the identity of a file), [`dsp`] (check and claim of the track-table record of a DSP section). The C entry points
-//! (`dk_sample_pool_*` and the two pool event slots) are in `dks/src/glue.rs`.
+//! (`dk_sample_pool_*` and the two pool event slots) are in `dks/src/exports.rs`.
 #![no_std]
 #[cfg(test)]
 extern crate std;
-mod backing;
 pub mod dsp;
 pub mod events;
+mod extrema;
 mod files;
-pub mod peakwin;
+pub mod peak_windows;
 pub mod pool;
+mod pool_size;
 pub mod samples;
-mod store_pool;
-pub mod table;
-mod tracks;
 mod writes;

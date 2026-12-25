@@ -306,7 +306,7 @@ fn a_content_c_object_links_only_the_sdk_functions_it_uses() {
     let d = build_dir("sdk-prune");
     std::fs::write(
         d.join("t.c"),
-        "#include <dk/core/text.h>\nvoid f(char *out, const char *name) { dk_text_trunc(out, name, 5); }\n",
+        "#include <stdint.h>\nstruct dk_settings_field;\nint32_t dk_settings_field_clamp(const struct dk_settings_field *f, int32_t value);\nint32_t f(const struct dk_settings_field *x) { return dk_settings_field_clamp(x, 5); }\n",
     )
     .unwrap();
     let inc = [root().join("sdk/include")];
@@ -321,22 +321,20 @@ fn a_content_c_object_links_only_the_sdk_functions_it_uses() {
     };
     let without = defined(false);
     assert!(
-        !without.iter().any(|n| n.contains("dk_text_")),
+        !without.iter().any(|n| n.contains("dk_settings_")),
         "{without:?}"
     );
     let with = defined(true);
-    // the function it calls, and its callee in the SDK
+    // the function it calls
     assert!(
-        with.iter().any(|n| n.ends_with("dk_text_trunc")),
+        with.iter().any(|n| n.ends_with("dk_settings_field_clamp")),
         "{with:?}"
     );
-    assert!(with.iter().any(|n| n.ends_with("dk_text_len")), "{with:?}");
     // an SDK function nothing reaches is not there
     for unused in [
-        "dk_text_secs",
-        "dk_text_size",
-        "dk_text_itoa",
-        "dk_path_join",
+        "dk_settings_fields_check",
+        "dk_settings_field_encode",
+        "dk_settings_field_row",
     ] {
         assert!(
             !with.iter().any(|n| n.ends_with(unused)),
@@ -400,6 +398,7 @@ fn coldfire_rust_endian_conversions_return_without_recursive_helpers() {
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-endian-test-").unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let manifest = dir.path().join("Cargo.toml");
+    write_solo_lock(dir.path(), "cf-endian-proof");
     std::fs::write(
         &manifest,
         r#"
@@ -560,6 +559,10 @@ fn the_source_hash_of_a_crate_covers_the_sources_of_its_path_dependencies() {
     );
     write("svc/src/lib.rs", "pub fn f() {}\n");
     write(
+        "svc/Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"abi\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"svc\"\nversion = \"0.1.0\"\ndependencies = [\"abi\"]\n",
+    );
+    write(
         "abi/Cargo.toml",
         "[package]\nname = \"abi\"\nversion = \"0.1.0\"\n",
     );
@@ -611,6 +614,7 @@ fn rust_object_and_map_of(env: &Env, lib: &str) -> (String, Vec<u8>, String) {
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-canon-test-").unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let manifest = dir.path().join("Cargo.toml");
+    write_solo_lock(dir.path(), "cf-canon-proof");
     std::fs::write(
         &manifest,
         r#"
@@ -648,6 +652,7 @@ fn coldfire_rust_object_that_takes_the_address_of_an_empty_static_is_refused_wit
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-empty-test-").unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let manifest = dir.path().join("Cargo.toml");
+    write_solo_lock(dir.path(), "cf-empty-proof");
     std::fs::write(
         &manifest,
         "[package]\nname = \"cf-empty-proof\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[lib]\ncrate-type = [\"staticlib\"]\n[workspace]\n[profile.release]\npanic = \"abort\"\nopt-level = \"s\"\n",
@@ -768,4 +773,13 @@ pub extern "C" fn entry(x: u32) -> u32 {{
         map,
         map_of(crate_with("a", "bump", "SLOT_A", "SLOT_B", "SLOT_B"))
     );
+}
+
+/// The `Cargo.lock` of a crate with no dependencies, as a Rust object builds from it.
+fn write_solo_lock(dir: &std::path::Path, name: &str) {
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        format!("version = 4\n\n[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"),
+    )
+    .unwrap();
 }

@@ -198,7 +198,7 @@ description = "Prepare the card builder and runtime packs for an emulator refere
 
 ["wb:device-inputs"]
 hide = true
-depends = ["dkmidi:build", "dkbulk:build", "services:pack"]
+depends = ["dkmidi:build", "dkbulk:build", "services:pack", "ports:pack", "wasm:patchkit"]
 description = "Prepare the MIDI and USB bridges and Transfer service packs for device-facing wb:cli commands"
 
 ["bootscreen"]
@@ -624,8 +624,9 @@ run = "uv run --with python-rtmidi python -m tools.device.dkprobe run"
 description = "One command from a clean device to a probe capture and back: mise run dk:probe -- --port Digitakt --modules test/dsp-facts --capture out/probe/facts.json [--compare REF.json] [--keep] (packs the probe modules and digikit/remote and digikit/probe, uploads what changed, selects, restarts, checks for faults, captures, compares, restores the old selection; the target is --port NAME, --emu or --spawn dt2|dn2)"
 
 ["dk:log"]
-run = "uv run --with python-rtmidi python -m tools.device.dklog"
-description = "The digikit runtime's debug log over USB: mise run dk:log -- --port Digitakt follow (or --emu follow; the target is --emu or --port NAME; also crash, peek ADDR LEN, info; `level` prints the log levels, `level debug` sets the default, `level --module NAME=trace` one module; `follow --level L --module NAME` filters)"
+depends = ["dkmidi:build", "wasm:dkprof"]
+run = "node tools/devtools/wb.mjs log"
+description = "The digikit runtime's debug log (wb log): mise run dk:log -- --port Digitakt follow [--level L] [--module NAME] | crash [--image X.syx] | level [L] [--module NAME=L] | peek ADDR LEN | card [on|off|get] (the target is --port NAME or --emu [--run-dir DIR]; one of them is required)"
 
 ["dk:screen"]
 run = "node tools/devtools/wb.mjs screen"
@@ -641,13 +642,30 @@ run = "pnpm nx:pilot run-many -t pack -p tag:release-service --output-style=stre
 description = "Pack the services (dist/modules/<device>/*.dks) from the committed objects; Transfer and wb:cli read them there"
 
 [transfer]
-depends = ["dkmidi:build", "services:pack"]
+depends = ["dkmidi:build", "services:pack", "ports:pack", "wasm:patchkit"]
 run = "node tools/devtools/wb.mjs transfer"
 description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME, default Digitakt, or --emu [--run-dir DIR]; the services a module needs go on the card as built, with the port file of the device's firmware)"
 
+["ports:pack"]
+hide = true
+run = "pnpm nx:pilot run patchkit:ports"
+description = "Build the port files (dist/ports/<device>-<version>.dkport) a service install needs; Transfer and wb flash read them there"
+
+["flash:inputs"]
+hide = true
+depends = ["wasm:patchkit", "ports:pack"]
+run = "pnpm nx:pilot run-many -t pack -p digikit/debug,digikit/remote --output-style=stream"
+description = "Pack the default modules from this checkout (dist/modules/<device>/*.dkm); wb flash installs them, never an older build"
+
+[flash]
+env = { DIGI_WB_MISE = "1" } # wb.mjs prepares the device tools and, when modules will be installed, packs them (flash:inputs)
+run = "node tools/devtools/wb.mjs flash"
+description = "Flash a device or the emulator and set it up like the workbench (wb flash): mise run flash -- FIRMWARE (--port NAME | --emu [--run-dir DIR]) [--set NAME] [--restore] [--yes] [--dry-run] [--modules ID,...] [--library DIR]; packs the services and (unless --dry-run or --restore) the default modules from this checkout first, then flashes, installs them, restarts once and confirms they load. Modules named with --modules need their own pack (nx run ID:pack)"
+
 ["dk:store"]
-run = "uv run --with python-rtmidi python -m tools.device.dkupload"
-description = "The module store on the card: mise run dk:store -- --port Digitakt info | ls | modules | put FILE.dkm modules/NAME.dkm | rm PATH | clear (or --emu; the target is --emu or --port NAME)"
+depends = ["dkmidi:build"]
+run = "node tools/devtools/wb.mjs store"
+description = "The module store on the card (wb store): mise run dk:store -- --port Digitakt info | ls [PREFIX] | modules | put FILE [PATH] | rm PATH | clear | mkdir PATH | mv SRC DST (the target is --port NAME or --emu [--run-dir DIR]; one of them is required)"
 
 ["sdk:docs"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs"
@@ -655,7 +673,11 @@ description = "SDK documentation from the public headers (sdk/include/dk/**/*.h)
 
 ["sdk:docs:view"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs && cd apps/web && pnpm exec astro dev --open /docs/sdk/"
-description = "Browse the SDK documentation as the site shows it: regenerates dist/sdk-docs, then runs the site dev server on /docs/sdk/ (mise run sdk:docs:view -- --port 4400; search needs a built site). Details: packages/sdkdocs/README.md"
+description = "Browse the SDK documentation as the site shows it: regenerates dist/sdk-docs, then runs the site dev server on /docs/sdk/ (mise run sdk:docs:view -- --port 4400; search needs a built site: sdk:docs:preview). Details: packages/sdkdocs/README.md"
+
+["sdk:docs:preview"]
+run = "pnpm nx:pilot run @digi/web:build && cd apps/web && pnpm exec astro preview --open /docs/sdk/"
+description = "The built site on /docs/sdk/, with search (mise run sdk:docs:preview -- --port 4500). Details: packages/sdkdocs/README.md"
 
 ["sdk:docs:check"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs-check"

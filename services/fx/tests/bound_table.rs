@@ -8,11 +8,7 @@ use dkrt_sdk::{E_MISSING, E_NO_REGISTRY, OK};
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self, DeviceFacts};
 use dkrt_test_support::FakeCore;
-use std::sync::Mutex;
 use std::vec::Vec;
-
-/// The service keeps its bound table in statics: one test at a time.
-static LOCK: Mutex<()> = Mutex::new(());
 
 /// The first parameter code of the effect knob block and of the send block in the fake `rows_info`.
 const KNOBS_FIRST: u32 = 40;
@@ -67,7 +63,7 @@ unsafe fn bound_words() -> Vec<u32> {
 /// assembler of the hooks names the same offsets: `the_offsets_the_hooks_name_are_the_word_indexes_of_the_table`).
 #[test]
 fn the_bound_table_equals_the_generated_facts_of_each_device() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = dkrt_test_support::contract::locked();
     let all = image::all_device_facts();
     assert!(
         !all.is_empty(),
@@ -134,7 +130,7 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
 
 #[test]
 fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = dkrt_test_support::contract::locked();
     let device = image::all_device_facts()[0].device;
     unsafe {
         image::PageTable.unbind();
@@ -186,7 +182,7 @@ fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
 /// The owner's `start_in` is the file's `init` step: it binds the table and refuses the file when the image has no `rows_info` with the blocks.
 #[test]
 fn the_owner_starts_over_the_blocks_of_the_image_and_refuses_the_file_without_them() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = dkrt_test_support::contract::locked();
     let device = image::all_device_facts()[0].device;
     unsafe { image::PageTable.unbind() };
     let mut bare = FakeCore::new();
@@ -209,7 +205,7 @@ fn the_owner_starts_over_the_blocks_of_the_image_and_refuses_the_file_without_th
 /// A refused start leaves the state as it was: a first one binds nothing, and a later one (a reload of the file) keeps the table the live file's hooks read, word for word.
 #[test]
 fn a_refused_start_leaves_the_bound_table_as_it_was() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = dkrt_test_support::contract::locked();
     let device = image::all_device_facts()[0].device;
     // the image has the blocks of `rows_info` but not the platform tables the rows are opened from
     let refusing = || {
@@ -268,7 +264,7 @@ fn the_effect_rows_are_the_free_rows_of_the_image_and_the_chain_in_use() {
 
 #[test]
 fn a_current_table_binds_and_gives_the_pages_and_the_send_limit() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = dkrt_test_support::contract::locked();
     unsafe {
         image::PageTable.unbind();
         let core = core_with_blocks(1);
@@ -289,7 +285,7 @@ fn a_current_table_binds_and_gives_the_pages_and_the_send_limit() {
 
 #[test]
 fn the_send_limit_is_the_cells_of_the_table_up_to_what_the_service_holds() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = dkrt_test_support::contract::locked();
     unsafe {
         for (cells, limit) in [(0, 0), (1, 1), (2, 2), (5, 2)] {
             image::PageTable.unbind();
@@ -340,7 +336,7 @@ fn the_offsets_the_hooks_name_are_the_word_indexes_of_the_table() {
 /// The two firmware words of the hooks' file land in the words 10 and 11 of the bound table (the stock list and the builder's `moveq N,D1`).
 #[test]
 fn the_firmware_words_of_the_file_are_put_into_the_table() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = dkrt_test_support::contract::locked();
     unsafe {
         image::PageTable.unbind();
         let core = core_with_blocks(1);
@@ -356,7 +352,7 @@ fn the_firmware_words_of_the_file_are_put_into_the_table() {
 
 #[test]
 fn a_second_start_keeps_the_live_table() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = dkrt_test_support::contract::locked();
     unsafe {
         image::PageTable.unbind();
         assert_eq!(

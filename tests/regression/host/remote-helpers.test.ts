@@ -172,7 +172,7 @@ function fakeDk() {
  */
 const readFiles = (text: string) =>
   fake.read.mockImplementation((file: string) =>
-    String(file).endsWith('images.sha256')
+    String(file).endsWith('images-dt2.sha256')
       ? 'dt2-1.17 emulator image x plan y addrmap z\n'
       : String(file).endsWith('.dkm')
         ? Buffer.alloc(16)

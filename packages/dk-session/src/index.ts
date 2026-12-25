@@ -33,7 +33,11 @@ export * from './modules-reply.ts';
 export * from './lifecycle-event.ts';
 export * from './peer-event.ts';
 export * from './runtime-log.ts';
+export * from './crash-record.ts';
+export * from './log-file.ts';
+export * from './log-levels.ts';
 export * from './runtime-events.ts';
+export * from './log-check.ts';
 export {
   matchesParameterChange,
   ParameterObserverUnsupported,

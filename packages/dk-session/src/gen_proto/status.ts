@@ -32,6 +32,12 @@ export const STATUS: [number, string, string][] = [
   [-89, 'E_MODULE_UI_SCOPE', 'project settings are active; change this setting on the device'],
   [-90, 'E_MODULE_UI_METHOD', 'the module has no query with this method number'],
   [-91, 'E_MODULE_UI_TOO_BIG', 'the query reply does not fit the reply budget'],
+  [
+    -96,
+    'E_SET_NO_PROJECT',
+    'a project setting was written with no project to hold it; the value was not saved on the device either',
+  ],
+  [-97, 'E_SET_SCOPE', 'the settings scope is not 1 (project) or 2 (device), or the owner has no such scope'],
 ];
 
 /** [code, name, text] */
@@ -147,6 +153,11 @@ export const LOAD_STATUS: [number, string, string][] = [
     -95,
     'E_PEER_NOT_READY',
     'peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up)',
+  ],
+  [
+    -96,
+    'E_NO_EXECUTOR',
+    "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)",
   ],
 ];
 
