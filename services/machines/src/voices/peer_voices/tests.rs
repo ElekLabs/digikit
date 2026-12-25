@@ -4,7 +4,6 @@ use dkrt_sdk::voice_host::{InstallStep, RANGES};
 use dkrt_sdk::E_NOT_FOUND;
 use dkrt_test_support::FakeCore;
 use std::collections::VecDeque;
-use std::sync::Mutex;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Call {
@@ -399,12 +398,8 @@ fn a_failed_retire_is_retried_and_frees_the_type_when_the_host_answers() {
     assert_eq!(v.active_type(OWNER), None);
 }
 
-/// The assignment table is the crate's (`DKRT_ASSIGN`): tests that seed it run one at a time.
-static ASSIGNMENT: Mutex<()> = Mutex::new(());
-
 #[test]
 fn the_machine_type_is_the_one_the_assignment_gave_the_machine_being_loaded() {
-    let _guard = ASSIGNMENT.lock().unwrap_or_else(|e| e.into_inner());
     let mut core = FakeCore::new();
     core.device = dkrt_abi::profiles::DT2.id;
     core.boot_index.set(3);
@@ -420,19 +415,18 @@ fn the_machine_type_is_the_one_the_assignment_gave_the_machine_being_loaded() {
             key,
         );
     }
-    dkrt_abi::provider::Provider::<FakeCore>::settle(
-        &mut crate::machines::Machines::new(),
-        &core,
-        &selection,
-    );
-    let first = machine_type(&core, 0x00aa_00).unwrap();
+    let table = std::boxed::Box::leak(std::boxed::Box::new(crate::type_numbers::State::new()));
+    let mut numbers = crate::type_numbers::TypeNumbers::new(table);
+    // SAFETY: the selection is the test's own
+    unsafe { numbers.plan(&core, &selection) };
+    let first = machine_type(&numbers, &core, 0x00aa_00).unwrap();
     assert_ne!(first, 0);
-    assert_eq!(machine_type(&core, 0x00bb_00), Ok(first + 1));
+    assert_eq!(machine_type(&numbers, &core, 0x00bb_00), Ok(first + 1));
     // a key the plan did not assign has no type: nothing is installed for it
-    assert_eq!(machine_type(&core, 0x00cc_00), Err(E_NOMEM));
+    assert_eq!(machine_type(&numbers, &core, 0x00cc_00), Err(E_NOMEM));
     // another module's machine is not this module's
     core.boot_index.set(4);
-    assert_eq!(machine_type(&core, 0x00aa_00), Err(E_NOMEM));
+    assert_eq!(machine_type(&numbers, &core, 0x00aa_00), Err(E_NOMEM));
 }
 
 /// The state is about `INSTALLATIONS * PAYLOAD_BYTES` and no more (the buffers and a few words): a field that grows it past this bound is a deliberate change.

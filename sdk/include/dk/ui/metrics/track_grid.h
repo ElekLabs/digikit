@@ -15,6 +15,8 @@ enum {
     DK_TRACK_GRID_X = 5,        /**< the left column of the first cell */
     DK_TRACK_GRID_Y = 21,       /**< the top row of the first cell */
     DK_TRACK_CELL_TEXT_Y = 3,   /**< the top row of the label in a cell */
+    DK_TRACK_CELL_MARK_Y = 10,  /**< the row of the mark in a cell */
+    DK_TRACK_CELL_MARK_W = 5,   /**< the width of the mark */
     DK_TRACK_GRID_SUBTITLE_Y = 10, /**< the top row of the subtitle */
     DK_TRACK_GRID_SPAN_Y = 13,     /**< the top row of the label over a group of cells */
     DK_TRACK_GRID_BRACKET_Y = 16,  /**< the top row of the bracket */

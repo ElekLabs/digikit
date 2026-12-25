@@ -75,7 +75,7 @@ typedef struct dk_story_script {
     uint32_t entry_count;          /**< LIST */
     uint32_t own_page_key;         /**< CELLS */
     const dk_cell *
-        cells; /**< CELLS: the cells and their values at the start (DK_FEEL_DETENT, DK_FEEL_CHOICE or DK_FEEL_SWITCH) */
+        cells; /**< CELLS: the cells and their values at the start (DK_FEEL_STEPPED or a DK_ROW_* role) */
     uint32_t cell_count; /**< CELLS */
     uint32_t pages; /**< TOGGLE: the pages of the screen (a page holds the cells of one grid) */
     uint32_t

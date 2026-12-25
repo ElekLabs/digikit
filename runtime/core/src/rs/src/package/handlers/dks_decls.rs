@@ -44,7 +44,9 @@ pub fn machines_start() -> *mut u8 {
     }
     dkrt_svc_machines_dks::DK_SVC_OWNER
         .start(|slot| {
-            slot.write(dkrt_svc_machines::machines::Machines::new());
+            // SAFETY: as in the file's `init`: one owner of the file at a time
+            let numbers = unsafe { dkrt_svc_machines::type_numbers::TypeNumbers::at_its_place() };
+            slot.write(dkrt_svc_machines::machines::Machines::new(numbers));
             Ok(())
         })
         .expect("the owner of the machines file starts") as *mut u8

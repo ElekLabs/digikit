@@ -25,13 +25,14 @@ pub struct Pools {
 }
 
 /// Lowers the `[[service.resource]]` and `[[service.uses]]` of the service `service` (the name its file provides). The checks of `ServiceDecl::validate` have run: a profile key exists,
-/// `scale` goes with `max`, `draws_from` resolves.
-pub fn lower(service: &str, decl: &ServiceDecl) -> Result<Pools> {
+/// `scale` goes with `max`, `draws_from` resolves. `device` is the one the file is packed for, whose values the `device:` limits take (none: the manifest is only checked,
+/// and such a limit is 0).
+pub fn lower(service: &str, decl: &ServiceDecl, device: Option<&str>) -> Result<Pools> {
     let mut pools = Pools::default();
     for r in &decl.resource {
         let who = format!("{service}: [[service.resource]] {:?}", r.name);
         let name = name_hash(&r.name);
-        pools.resources.push(item(service, r, &who)?);
+        pools.resources.push(item(service, r, device, &who)?);
         if let Some(label) = &r.label {
             let mut text = [b' '; 4];
             text[..label.len()].copy_from_slice(label.as_bytes());
@@ -48,7 +49,22 @@ pub fn lower(service: &str, decl: &ServiceDecl) -> Result<Pools> {
     Ok(pools)
 }
 
-fn item(service: &str, r: &ServiceResource, who: &str) -> Result<Resource> {
+/// The number a `device:<key>` limit writes: the value in the device file of `device`, so that the file is right on any image.
+fn device_number(device: Option<&str>, key: &str, who: &str) -> Result<u32> {
+    let Some(device) = device else { return Ok(0) };
+    patchkit_firmware::devdata::profile_value(device, key)
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or_else(|| err!("{who}: the device file of {device} has no `{key}`"))
+}
+
+/// Whether a pool of `decl` takes its number from the device the file is packed for.
+pub fn needs_device(decl: &ServiceDecl) -> bool {
+    decl.resource
+        .iter()
+        .any(|r| matches!(&r.limit, Some(Quantity::Text(t)) if t.starts_with("device:")))
+}
+
+fn item(service: &str, r: &ServiceResource, device: Option<&str>, who: &str) -> Result<Resource> {
     let (limit_src, limit) = match &r.limit {
         None => (limit_src::NUMBER, LIMIT_NONE),
         Some(Quantity::Number(n)) => (
@@ -56,6 +72,10 @@ fn item(service: &str, r: &ServiceResource, who: &str) -> Result<Resource> {
             u32::try_from(*n).map_err(|_| err!("{who}: limit {n} is over 32 bits"))?,
         ),
         Some(Quantity::Text(t)) if t == "init" => (limit_src::INIT, 0),
+        Some(Quantity::Text(t)) if t.starts_with("device:") => (
+            limit_src::NUMBER,
+            device_number(device, &t["device:".len()..], who)?,
+        ),
         Some(Quantity::Text(t)) => match (t.strip_prefix("profile:"), t.strip_prefix("table:")) {
             (Some(key), _) => (limit_src::PROFILE, name_hash(key)),
             (_, Some(table)) => (limit_src::TABLE, name_hash(table)),

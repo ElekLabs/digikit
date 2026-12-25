@@ -2,6 +2,8 @@
 
 #[path = "gen_sdk/shared/api.rs"]
 pub mod api;
+#[path = "gen_sdk/ui/focus.rs"]
+pub mod focus;
 #[path = "gen_sdk/shared/keys.rs"]
 pub mod keys;
 #[path = "gen_sdk/ui/knob_box.rs"]

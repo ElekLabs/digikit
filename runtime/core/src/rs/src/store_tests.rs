@@ -1927,3 +1927,34 @@ fn a_fresh_card_with_one_failed_read_of_header_b_refuses_one_upload_and_takes_th
     card(|c| c.bad_reads.clear());
     assert_eq!(begin("modules/a.dkm", 1000, sha), OK);
 }
+
+/// `dkm_store_has` of a NUL ended path.
+fn store_has(path: &str) -> i32 {
+    unsafe { crate::package::scan::dkm_store_has(zpath(path).as_ptr()) }
+}
+
+#[test]
+fn dkm_store_has_says_not_found_only_of_a_file_the_store_does_not_have() {
+    let _f = Fixture::new();
+    assert_eq!(upload("modules/a.dkm", &pattern(600, 3)), OK);
+    assert_eq!(store_has("modules/a.dkm"), OK);
+    assert_eq!(store_has("modules/b.dkm"), dkrt_sdk::E_NOT_FOUND);
+}
+
+#[test]
+fn dkm_store_has_gives_the_error_of_a_busy_store() {
+    let _f = Fixture::new();
+    assert_eq!(upload("modules/a.dkm", &pattern(600, 3)), OK);
+    assert!(sw::try_lock(), "the store lock is free");
+    let r = store_has("modules/a.dkm");
+    sw::unlock();
+    assert_eq!(r, dkrt_sdk::E_BUSY);
+}
+
+#[test]
+fn dkm_store_has_gives_the_error_of_a_card_it_cannot_read() {
+    let _f = Fixture::new();
+    assert_eq!(upload("modules/a.dkm", &pattern(600, 3)), OK);
+    card(|c| c.bad_reads = (L.first..L.first + L.sectors).collect());
+    assert_eq!(store_has("modules/a.dkm"), dkrt_sdk::E_READ);
+}

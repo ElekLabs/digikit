@@ -1,7 +1,10 @@
 //! The memory of the MODULES browser view for the C harness (tests/c/browser_fake.c): the host's heap behind the `dkm_*` symbols that the system package defines over the module arena.
 //! It counts the blocks that are out, so a test sees a view that leaks.
 
+use dkrt_abi::ui_task::UiTask;
+use dkrt_menu_list::{ApplyRun, Selection};
 use std::alloc::{alloc, dealloc, Layout};
+use std::cell::UnsafeCell;
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
 /// What a block carries before the bytes the caller asked for: its size, kept to give the same layout back (16 keeps the block's own bytes aligned as the arena does).
@@ -43,7 +46,35 @@ unsafe fn host_set_chords(_view: *mut u8, _chords: *const u8, count: u32, modal:
     0
 }
 
-dkrt_menu_list::export_c_api!(alloc: heap_alloc, free: heap_free, set_chords: host_set_chords);
+/// The harness's own selection and apply run (the system package's are its statics): the tests run one at a time.
+static SELECTION: UiTask<UnsafeCell<Selection>> = UiTask::new(UnsafeCell::new(Selection::new()));
+static APPLY_RUN: UiTask<UnsafeCell<ApplyRun>> = UiTask::new(UnsafeCell::new(ApplyRun::new()));
+
+fn selection() -> *mut Selection {
+    SELECTION.get().get()
+}
+
+fn apply_run() -> *mut ApplyRun {
+    APPLY_RUN.get().get()
+}
+
+/// A fresh selection and no run, as after a boot.
+#[no_mangle]
+pub extern "C" fn bh_reset_menu() {
+    // SAFETY: the tests run one at a time and no reference into the statics is held
+    unsafe {
+        *selection() = Selection::new();
+        *apply_run() = ApplyRun::new();
+    }
+}
+
+dkrt_menu_list::export_c_api!(
+    alloc: heap_alloc,
+    free: heap_free,
+    set_chords: host_set_chords,
+    selection: selection,
+    run: apply_run
+);
 
 /// The chords the browser pushed last (how many), whether they were modal, and how many pushes there were.
 #[no_mangle]

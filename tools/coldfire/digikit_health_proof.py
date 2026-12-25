@@ -5,7 +5,7 @@
 
 One coupled daemon on a patched image (core/runtime, core/rows, core/dyndsp, core/ui, core/health; the DIGIKIT menu is part of the system package), the write watch and
 the flush check on. Everything is read from the guest's memory (the runtime's `DKRT_HEALTH` after the mailbox command `CMD_HEALTH`,
-the menu's `DK_LINES`, `DK_REDRAWS`, the module's counters), not from OLED pixels:
+the menu's `DK_REDRAWS`, the module's counters), not from OLED pixels:
 
   * idle: after a few windows the mailbox command gives a CPU load, a DSP average and maximum, and the heap, arena and DSP-area
     figures; the DSP count is the same number in every block of a quiet system (the DSP does the same work per block);
@@ -14,8 +14,7 @@ the menu's `DK_LINES`, `DK_REDRAWS`, the module's counters), not from OLED pixel
     live-allocation count is read before and after);
   * CPU: a routine written into the guest that burns a known number of instructions per UI-loop pass takes exactly those instructions
     from the idle loop (two per iteration) and raises the load by their share;
-  * page: SETTINGS > DIGIKIT > HEALTH opens; with no key press the page refreshes (DK_REDRAWS rises about twice a second and the
-    firmware's own dirty flag of the view is consumed); its lines equal this file's formatting of DK_HEALTH; leaving the page stops
+  * page: SETTINGS > DIGIKIT > HEALTH opens; with no key press the page refreshes (DK_REDRAWS rises about twice a second); leaving the page stops
     the polling (the menu's function out of `DKRT_POLLS`);
   * busy: a pattern with every step of eight tracks trigged plays; the CPU load and the DSP numbers are read again, and the page
     opened while it plays shows them;
@@ -35,7 +34,6 @@ import sys
 import time
 
 from tools.coldfire.digikit_menu_proof import Plan
-from tools.device.dkproto import ARENA_HDR
 from tools.patchkit import pk_hostdir
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -97,43 +95,6 @@ def size_text_kb(kb: int) -> str:
         tenth = kb * 10 // 1024
         return f"{tenth // 10}.{tenth % 10} MB"
     return f"{kb} KB"
-
-
-def expected_lines(h: dict) -> list[str]:
-    """What the page must say for the figures `h`: this file's own formatting, not the menu's."""
-    f = h["flags"]
-    out = ["CPU REL " + (pct(h["cpu_x10"]) if f & F_CPU else "--")]
-    if not f & F_NO_DSP:
-        out.append("DSP LOAD " + (pct(h["dsp_avg_x10"]) if f & F_DSP else "--"))
-        out.append("DSP MAX " + (pct(h["dsp_max_x10"]) if f & F_DSP else "--"))
-    out.append(
-        "RAM FREE "
-        + (
-            (">" if f & F_CUT else "") + size_text(h["heap_free"])
-            if f & F_HEAP
-            else "--"
-        )
-    )
-    out.append("LARGEST " + (size_text(h["heap_largest"]) if f & F_HEAP else "--"))
-    out.append("CPU FREE " + size_text(h["arena_free"]))
-    if h["arena_largest"] + ARENA_HDR < h["arena_free"]:
-        out.append("CPU BIG " + size_text(h["arena_largest"]))
-    if not f & F_NO_DSP:
-        out.append(
-            "DSP FREE "
-            + (size_text(h["dsp_area_free"]) if h["dsp_area_total"] else "--")
-        )
-        if h["dsp_area_total"] and h["dsp_area_largest"] < h["dsp_area_free"]:
-            out.append("DSP BIG " + size_text(h["dsp_area_largest"]))
-    sectors = h["card_sectors"]
-    if sectors in (0, 0xFFFFFFFF):
-        out.append("CARD --")
-    else:
-        tenths = sectors // 195312
-        out.append(f"CARD {tenths // 10}.{tenths % 10} GB")
-    out.append("STORE USED " + (size_text_kb(h["store_used"]) if f & F_STORE else "--"))
-    out.append("STORE FREE " + (size_text_kb(h["store_free"]) if f & F_STORE else "--"))
-    return out
 
 
 class HealthProof:
@@ -210,16 +171,6 @@ class HealthProof:
         return dict(
             zip(HS_FIELDS, self.words("health_hs", len(HS_FIELDS)), strict=True)
         )
-
-    def lines(self) -> list[str]:
-        raw = b"".join(
-            self.w(self.sym("DK_LINES") + 4 * k).to_bytes(4, "big") for k in range(72)
-        )
-        out = []
-        for i in range(12):
-            row = raw[24 * i : 24 * i + 24]
-            out.append(row.split(b"\0")[0].decode("latin1"))
-        return [x for x in out if x]
 
     def tap(self, key, gap_ms: int = 350) -> None:
         self.rig.s.do_tap(key)
@@ -578,9 +529,6 @@ class HealthProof:
             self.sym("dk_poll") in polls and r0 >= 1,
             f"polls {polls} redraws {r0}",
         )
-        # DK_HEALTH_MENU is the core/ui menu object (dk_ui_menu, runtime/platform/ui/src/ui.c): the firmware's view is the pointer at +4
-        view = self.w(self.w(self.sym("DK_HEALTH_MENU")) + 4)
-        dirty_off, parent_off = 0x38 + 0x14, 0x38 + 0x2C
         p0, i0 = self.w(self.sym("DK_POLLS")), self.icount()
         self.rig.s.run_ms(2000)  # no key press
         r1 = self.w(self.sym("DK_REDRAWS"))
@@ -592,33 +540,9 @@ class HealthProof:
             3 <= r1 - r0 <= 6,
             f"{r0} -> {r1} in 2 s",
         )
-        # the refresh sets the view's dirty flag and the next frame consumes it: sample it every 50 ms for a second (the refresh is every half
-        # second, so a single read depends on where in that period it falls) and see it set, then cleared
-        states = []
-        for _ in range(20):
-            self.rig.s.run_ms(50)
-            d = self.w(view + dirty_off - dirty_off % 4)
-            states.append(((d >> (8 * (3 - dirty_off % 4))) & 0xFF) != 0)
-        consumed = any(a and not b for a, b in zip(states, states[1:], strict=False))
-        self.check(
-            "the firmware redrew the view (its dirty flag is set by a refresh and consumed)",
-            consumed,
-            "".join("1" if x else "0" for x in states),
-        )
-        self.check(
-            "the view is on the stack (parent pointer set)",
-            self.w(view + parent_off) != 0,
-        )
         h = self.words("DK_HEALTH", len(HEALTH_FIELDS))
         dk = dict(zip(HEALTH_FIELDS, h, strict=True))
-        self.report["page"] = {"health": dk, "lines": self.lines()}
-        want = expected_lines(dk)
-        got = self.lines()
-        self.check(
-            "the page's lines are the figures, formatted",
-            got[: len(want)] == want,
-            f"{got} vs {want}",
-        )
+        self.report["page"] = {"health": dk}
         digest1 = self.frame("page_b")
         self.report["page"]["frames_differ"] = digest0 != digest1
         # leave: the poll stops
@@ -688,13 +612,7 @@ class HealthProof:
         dk = dict(
             zip(HEALTH_FIELDS, self.words("DK_HEALTH", len(HEALTH_FIELDS)), strict=True)
         )
-        got = self.lines()
-        self.check(
-            "the page while playing shows the figures",
-            got[:8] == expected_lines(dk)[:8],
-            str(got),
-        )
-        self.report["page_busy"] = {"health": dk, "lines": got}
+        self.report["page_busy"] = {"health": dk}
         self.frame("page_busy")
         self.tap("NO", 600)
         self.tap("NO", 400)

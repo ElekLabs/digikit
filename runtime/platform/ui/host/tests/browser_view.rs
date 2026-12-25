@@ -1,6 +1,7 @@
 //! The MODULES browser view (runtime/apps/digikit-menu/src/browser_view.c) over the real model (`dkrt-menu-list`) and the real design-system components, on a canvas that records its text
 //! (tests/c/browser_fake.c). The decisions it owns: which module the cursor is on after a key, what a YES does, what the screen says about a module, and that every way of closing gives the memory back.
 use dkui_host::driver::*;
+use dkui_host::modules_view::{open_views, pick_root};
 use dkui_host::*;
 use std::ffi::{c_char, c_int, CStr, CString};
 
@@ -9,8 +10,6 @@ extern "C" {
     fn fk_add(path: *const c_char, flags: u32, arena: u32, fx_slots: u32, machines: u32);
     fn fk_select(path: *const c_char);
     fn fk_open_digikit() -> c_int;
-    fn fk_open_browser();
-    fn fk_debug(on: c_int);
     fn fk_tick(i: c_int) -> c_int;
     fn bf_fail_open(on: c_int);
     fn bf_is_open() -> c_int;
@@ -62,10 +61,17 @@ fn session_on_modules() -> std::sync::MutexGuard<'static, ()> {
     g
 }
 
-fn open_modules() {
+fn open_digikit() {
     assert_eq!(unsafe { fk_open_digikit() }, 0);
-    press_yes(MODULES);
-    assert_eq!(title(), "MODULES");
+}
+
+/// Opens MODULES from the DIGIKIT root: the view.
+fn open_modules() {
+    if open_views() == 0 {
+        open_digikit();
+    }
+    pick_root(MODULES);
+    assert_eq!(unsafe { bf_is_open() }, 1);
 }
 
 /// The text drawn in the last frame, in the order it was drawn.
@@ -120,7 +126,6 @@ fn the_view_opens_on_the_first_module_by_name_and_shows_what_the_menu_knows() {
     let _g = session_on_modules();
     card();
     open_modules();
-    unsafe { fk_open_browser() };
     assert_eq!(unsafe { bf_is_open() }, 1);
     // name order, not file order: GAIN-FX first, the status of a loaded module and its kind in words
     assert_eq!(on_cursor(), "GAIN-FX");
@@ -138,7 +143,6 @@ fn the_cursor_moves_by_key_and_by_encoder_with_the_stock_feel_and_stops_at_the_e
     let _g = session_on_modules();
     card();
     open_modules();
-    unsafe { fk_open_browser() };
     assert_eq!(key(KEY_UP), 1);
     assert_eq!(on_cursor(), "GAIN-FX");
     assert_eq!(key(KEY_DOWN), 1);
@@ -160,7 +164,6 @@ fn yes_checks_the_module_under_the_cursor_and_the_screen_follows() {
     let _g = session_on_modules();
     card();
     open_modules();
-    unsafe { fk_open_browser() };
     key(KEY_DOWN); // SEQ, file index 1
     assert_eq!(unsafe { fk_tick(1) }, 0);
     assert_eq!(key(KEY_YES), 1, "the press is taken, nothing acts yet");
@@ -194,7 +197,6 @@ fn a_module_that_does_not_fit_is_refused_as_on_the_stock_list() {
     let _g = session_on_modules();
     add("modules/huge.dkm", OK, 900, 0, 1);
     open_modules();
-    unsafe { fk_open_browser() };
     assert!(has("TOO BIG"));
     tap(KEY_YES);
     assert_eq!(unsafe { fk_tick(0) }, 0, "refused: not checked");
@@ -205,13 +207,13 @@ fn a_module_that_does_not_fit_is_refused_as_on_the_stock_list() {
 fn no_closes_the_view_and_gives_every_block_back() {
     let _g = session_on_modules();
     card();
-    open_modules();
+    open_digikit();
     let before = unsafe { bh_live() };
-    unsafe { fk_open_browser() };
+    open_modules();
     assert_eq!(
         unsafe { bh_live() },
-        before + 2,
-        "the model and the view's rows"
+        before + 3,
+        "the model, the view and its rows"
     );
     assert_eq!(key(KEY_NO), 1, "the press is taken");
     assert_eq!(unsafe { bf_is_open() }, 1);
@@ -224,30 +226,30 @@ fn no_closes_the_view_and_gives_every_block_back() {
 fn a_close_by_the_system_gives_every_block_back_too() {
     let _g = session_on_modules();
     card();
-    open_modules();
+    open_digikit();
     let before = unsafe { bh_live() };
-    unsafe { fk_open_browser() };
+    open_modules();
     unsafe { bf_system_close() };
     assert_eq!(unsafe { bh_live() }, before);
     // and the view can open again
-    unsafe { fk_open_browser() };
+    open_modules();
     assert_eq!(unsafe { bf_is_open() }, 1);
 }
 
 #[test]
-fn opening_twice_changes_nothing_and_a_refused_open_leaks_nothing() {
+fn a_refused_open_says_so_and_leaks_nothing() {
     let _g = session_on_modules();
     card();
-    open_modules();
+    open_digikit();
     let before = unsafe { bh_live() };
-    unsafe { fk_open_browser() };
-    unsafe { fk_open_browser() };
+    open_modules();
     assert_eq!(unsafe { bf_opens() }, 1);
-    assert_eq!(unsafe { bh_live() }, before + 2);
+    assert_eq!(unsafe { bh_live() }, before + 3);
     tap(KEY_NO);
     unsafe { bf_fail_open(1) };
-    unsafe { fk_open_browser() };
+    pick_root(MODULES);
     assert_eq!(unsafe { bf_is_open() }, 0);
+    assert_eq!(dialog().unwrap().2, "NOT ENOUGH MEMORY");
     assert_eq!(
         unsafe { bh_live() },
         before,
@@ -259,25 +261,9 @@ fn opening_twice_changes_nothing_and_a_refused_open_leaks_nothing() {
 fn other_keys_pass_on_and_an_empty_card_draws_its_message() {
     let _g = session_on_modules();
     open_modules();
-    unsafe { fk_open_browser() };
     assert_eq!(key(KEY_FUNC), 0, "not the view's key");
     assert_eq!(key(KEY_YES), 0, "YES with no row is not the list's");
-    assert!(has("NO MODULES"));
-}
-
-#[test]
-fn the_panel_offers_the_browser_only_with_the_debug_module() {
-    let _g = session_on_modules();
-    card();
-    open_modules();
-    press_right(0);
-    assert_eq!(render(), ["LOAD", "INFO"]);
-    press_no();
-    unsafe { fk_debug(1) };
-    press_right(0);
-    assert_eq!(render(), ["LOAD", "INFO", "BROWSER"]);
-    choose_panel_row(2);
-    assert_eq!(unsafe { bf_is_open() }, 1, "the row opens the view");
+    assert!(has_prefix("NO MODULES"));
 }
 
 #[test]
@@ -287,7 +273,6 @@ fn a_module_with_an_unmet_service_need_is_not_in_the_view() {
     add("modules/needs-svc.dkm", OK | UNMET, 20, 0, 0);
     add("modules/plain.dkm", OK, 20, 0, 0);
     open_modules();
-    unsafe { fk_open_browser() };
     assert_eq!(on_cursor(), "PLAIN");
     assert!(!has("NEEDS-SVC"), "{:?}", frame());
     // the only listed module is the last row: the cursor cannot reach the hidden one
@@ -321,9 +306,9 @@ fn tick_kind(word: &str) {
 fn the_left_panel_opens_over_the_list_offers_sort_and_filter_and_gives_every_block_back() {
     let _g = session_on_modules();
     card();
-    open_modules();
+    open_digikit();
     let before = unsafe { bh_live() };
-    unsafe { fk_open_browser() };
+    open_modules();
     assert!(!has("FILTER"), "closed: its edge tab only");
     assert_eq!(key(KEY_LEFT), 1);
     assert!(has_prefix("SORT NA") && has("FILTER"), "{:?}", frame());
@@ -334,7 +319,7 @@ fn the_left_panel_opens_over_the_list_offers_sort_and_filter_and_gives_every_blo
     assert!(!has("FILTER"), "NO closes the panel and keeps the view");
     assert_eq!(unsafe { bf_is_open() }, 1);
     // the panel keeps no memory of its own: open, filtered and closed, the blocks are the view's and the model's
-    assert_eq!(unsafe { bh_live() }, before + 2);
+    assert_eq!(unsafe { bh_live() }, before + 3);
     tick_kind("FX");
     tap(KEY_NO); // the FILTER page back to the first
     tap(KEY_NO); // the panel closes
@@ -349,7 +334,6 @@ fn sort_by_kind_changes_the_rows_and_the_cursor_stays_on_its_module() {
     let _g = session_on_modules();
     card();
     open_modules();
-    unsafe { fk_open_browser() };
     assert_eq!(on_cursor(), "GAIN-FX");
     key(KEY_LEFT);
     tap(KEY_YES); // SORT
@@ -368,7 +352,6 @@ fn a_filter_narrows_the_rows_shows_its_bar_and_clear_takes_it_off() {
     let _g = session_on_modules();
     card();
     open_modules();
-    unsafe { fk_open_browser() };
     assert!(!has("FILTER: "), "no filter, no bar");
     tick_kind("FX");
     key(KEY_RIGHT);
@@ -389,7 +372,6 @@ fn a_filter_with_no_rows_says_so_and_an_empty_card_keeps_its_own_words() {
     let _g = session_on_modules();
     card();
     open_modules();
-    unsafe { fk_open_browser() };
     tick_kind("LFO SHAPE");
     key(KEY_RIGHT);
     assert!(
@@ -405,15 +387,14 @@ fn a_change_the_filter_hides_is_still_asked_about_when_the_view_closes() {
     let _g = session_on_modules();
     card();
     open_modules();
-    unsafe { fk_open_browser() };
     key(KEY_DOWN); // SEQ
     tap(KEY_YES); // checked: a load is pending
     tick_kind("FX"); // SEQ is hidden now
-    key(KEY_RIGHT);
+    tap(KEY_NO);
+    tap(KEY_NO); // the panel closes
     assert!(!has("SEQ"));
-    tap(KEY_NO); // closes the view
-    assert_eq!(unsafe { bf_is_open() }, 0);
-    press_no(); // leaves the stock list
+    tap(KEY_NO); // the menu asks, the view stays
+    assert_eq!(unsafe { bf_is_open() }, 1);
     assert_eq!(dialog().unwrap().1, "APPLY 1 CHANGE?");
 }
 
@@ -422,7 +403,6 @@ fn the_right_panel_offers_unload_or_load_and_info_and_load_is_the_change_yes_mak
     let _g = session_on_modules();
     card();
     open_modules();
-    unsafe { fk_open_browser() };
     assert_eq!(key(KEY_RIGHT), 1);
     assert!(has("UNLOAD") && has("INFO"), "{:?}", frame());
     assert_eq!(key(KEY_LEFT), 1);
@@ -441,9 +421,9 @@ fn info_opens_over_the_list_with_the_facts_of_the_module_and_no_closes_it_and_gi
 ) {
     let _g = session_on_modules();
     card();
-    open_modules();
+    open_digikit();
     let before = unsafe { bh_live() };
-    unsafe { fk_open_browser() };
+    open_modules();
     let opened = unsafe { bh_live() };
     key(KEY_RIGHT);
     key(KEY_DOWN);
@@ -491,7 +471,6 @@ fn the_chords_of_the_screen_that_has_the_focus_reach_the_view_pool() {
     let _g = session_on_modules();
     card();
     open_modules();
-    unsafe { fk_open_browser() };
     let on_list = unsafe { bh_chord_count() };
     assert!(
         on_list > 0,

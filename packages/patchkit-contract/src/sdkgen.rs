@@ -63,6 +63,8 @@ pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
 pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
 /// The constants of `[knob_box] consts`: the public header.
 pub const C_KNOB_BOX_OUT: &str = "sdk/include/dk/ui/gen/knob_box.h";
+/// The numbers of `[focus]`: the data header that <dk/ui/controls/focus.h> includes.
+pub const C_FOCUS_CONSTS_OUT: &str = "sdk/include/dk/ui/gen/focus_consts.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
@@ -139,6 +141,7 @@ struct Sdk {
     import: Vec<Import>,
     page: PageToml,
     knob_box: KnobBoxToml,
+    focus: FocusToml,
     dsp: DspToml,
     core_table: Vec<CoreTableVerb>,
 }
@@ -227,6 +230,29 @@ struct PageToml {
     /// Glyphs, display kinds and routes that builders use: written to the public header.
     consts: Vec<MachineConst>,
 }
+/// The numbers of `dk_focus`: `[focus]` of `sdk/decl`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusToml {
+    consts: Vec<FocusConst>,
+    /// `dk_component_kind`.
+    kinds: Vec<FocusConst>,
+    /// `dk_focus_action`.
+    actions: Vec<FocusConst>,
+}
+
+/// One number of `[focus]`. It may be below 0 (`DK_FOCUS_NONE`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusConst {
+    name: String,
+    value: i64,
+    doc: String,
+    /// A host build may define the name before the header, so it is a macro and no enumerator.
+    #[serde(default)]
+    host_override: bool,
+}
+
 /// The stock knob box: `[knob_box]` of `sdk/decl`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3239,6 +3265,45 @@ fn knob_box_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/ui/gen/focus_consts.h`: the numbers of `[focus]`, as enums with the names of the public API.
+fn focus_consts_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/**\n * @file dk/ui/gen/focus_consts.h\n *\n * These are the numbers of `dk_focus`. Include <dk/ui/controls/focus.h>, not this file. */\n/* {HEADER} */\n#ifndef DK_GEN_FOCUS_CONSTS_H\n#define DK_GEN_FOCUS_CONSTS_H\n"
+    );
+    let f = &sdk.focus;
+    for c in f.consts.iter().filter(|c| c.host_override) {
+        let _ = writeln!(
+            s,
+            "\n{}\n#ifndef {name}\n#define {name} {}\n#endif",
+            c_doc("", &c.doc),
+            c.value,
+            name = c.name
+        );
+    }
+    for (doc, tag, consts) in [
+        ("The limits and special values of the focus.", None, &f.consts),
+        ("The kind of a component, and so of the action that it reports.", Some("dk_component_kind"), &f.kinds),
+        ("The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`.", Some("dk_focus_action"), &f.actions),
+    ] {
+        let open = tag.map_or("enum".to_string(), |t| format!("typedef enum {t}"));
+        let _ = writeln!(s, "\n{}\n{open} {{", c_doc("", doc));
+        for c in consts.iter().filter(|c| !c.host_override) {
+            let value = if c.value >= 0x100 {
+                format!("0x{:x}", c.value)
+            } else {
+                c.value.to_string()
+            };
+            let _ = writeln!(s, "{}\n    {} = {value},", c_doc("    ", &c.doc), c.name);
+        }
+        let _ = match tag {
+            Some(t) => writeln!(s, "}} {t};"),
+            None => writeln!(s, "}};"),
+        };
+    }
+    s.push_str("\n#endif /* DK_GEN_FOCUS_CONSTS_H */\n");
+    s
+}
+
 /// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
 fn input_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
@@ -3334,6 +3399,7 @@ pub fn render(
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
         (C_KNOB_BOX_OUT.to_string(), knob_box_h(&sdk)),
+        (C_FOCUS_CONSTS_OUT.to_string(), focus_consts_h(&sdk)),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
         (C_INPUT_CONSTS_OUT.to_string(), input_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),

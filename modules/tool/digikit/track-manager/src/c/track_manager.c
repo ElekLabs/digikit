@@ -7,8 +7,8 @@
 #include <dk/platform/bindings.h>
 #include <dk/platform/ui.h>
 
-#include "hint_overlay.h"
-#include "manager_screen.h"
+#include "hint_view.h"
+#include "manager_view.h"
 #include "track_names.h"
 
 #define SETTINGS_ROW_TEXT "TRACK MANAGER"
@@ -31,9 +31,9 @@ static int32_t init(dk_module_ctx *ctx)
     int32_t r = dk_ui_open(ctx, &ui);
     if (r != DK_OK)
         return r;
-    manager_screen_init(ui, &names, settings);
-    hint_overlay_init(ui, &names);
-    return dk_ui_settings_row(ui, SETTINGS_ROW_TEXT, manager_screen_open, 0);
+    manager_view_init(ui, &names, settings);
+    hint_view_init(ui, &names);
+    return dk_ui_settings_row(ui, SETTINGS_ROW_TEXT, manager_view_open, 0);
 }
 
 /* [TRK]+[YES] shows the name of the active track while it is held (the shortcuts service binds the tables when the module loads). */
@@ -42,8 +42,8 @@ const dk_action_def dk_module_actions[] = {
      .id = "hint",
      .label = "Track name hint",
      .kind = DK_ACTION_TRIGGER,
-     .on = hint_overlay_show,
-     .off = hint_overlay_hide},
+     .on = hint_view_show,
+     .off = hint_view_hide},
 };
 const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
 
