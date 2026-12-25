@@ -1,14 +1,17 @@
 use super::*;
 use crate::package::bindings;
 use crate::package::boot_idx;
+use crate::package::core_api::REAL_CORE;
 use crate::package::handlers::test_seams::{KeyRoutine, Shortcuts, TopPage};
 use crate::package::lifecycle::Rt;
+use crate::settings::tests as layer;
 use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
 use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::service::tick_phase;
-use dkrt_sdk::keys::{PAGE, TRK, YES};
+use dkrt_abi::settings_scope::Scope;
+use dkrt_sdk::keys::{LEFT, PAGE, TRK, UP, YES};
 use dkrt_sdk::shortcuts::binding_source;
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
 use dkrt_test_support::FakeCore;
@@ -219,6 +222,71 @@ fn a_key_fires_the_action_of_its_module_and_stops_when_the_module_unloads() {
             answer_from_the_directory(&core);
             assert!(tap(&mut s, &core, &p, PAGE).is_empty(), "{}", dev.name);
             assert_eq!(tap(&mut s, &core, &p, YES).len(), 2, "{}", dev.name);
+        }
+        let _ = clean_state();
+    }
+}
+
+/// A saved rebind through the real directory, settings record and project layer, as the service then reads it: the new keys fire and the old do not, this project's choice goes with
+/// its project, and the choice for every project is still there after the modules load again.
+#[test]
+fn a_saved_rebind_fires_its_new_keys_and_follows_its_scope() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        let p = dev.profile;
+        let chord = |press: u32| [0, TRK as u8, 0, press as u8];
+        unsafe {
+            layer::record_and_project();
+            let both = [&SHORTCUT_DEMO, &ACTION_TABLES];
+            let mut core = FakeCore::new();
+            core.device = p.id;
+            core.load_module(1, b"demo");
+            core.load_module(2, b"tables");
+            let boot = || {
+                bindings::reset();
+                let (l, _plan) = planned(*dev, &image, &both, &SERVICES[5..6]);
+                let mut l = Box::new(l);
+                let record = boot_record(&["shortcut-demo", "action-tables"]);
+                let mut rt = Box::new(Rt::new(&mut *l as *mut _));
+                rt.boot(&BootPaths::of_head(&record));
+                boot_idx::set(u32::MAX);
+                // the loader and the manager own what is loaded: the caller keeps them
+                (l, rt)
+            };
+            let first = boot();
+            let hint = target(0, "hint");
+            let fired = [(hint, 0, true), (hint, 0, false)];
+            let mut s = Shortcuts::<NoPage>::new();
+            let mut fires = |press: u32| {
+                answer_from_the_directory(&core);
+                tap(&mut s, &core, &p, press)
+            };
+            assert_eq!(fires(YES), fired, "{}: the module's keys", dev.name);
+            assert_eq!(bindings::rebind(hint, Scope::Device, chord(LEFT)), Ok(()));
+            assert_eq!(fires(LEFT), fired, "{}: the new keys", dev.name);
+            assert!(fires(YES).is_empty(), "{}: the old keys", dev.name);
+            assert_eq!(bindings::rebind(hint, Scope::Project, chord(UP)), Ok(()));
+            assert_eq!(fires(UP), fired, "{}: this project's keys", dev.name);
+            // another action may have these keys; `hint` has not
+            assert_ne!(fires(LEFT), fired, "{}", dev.name);
+            // another project is loaded: its install names the owners whose values differ
+            let before = bindings::revision();
+            let mine = layer::swap_project(Default::default());
+            REAL_CORE.settings_changed(b"~b");
+            assert_ne!(bindings::revision(), before, "{}", dev.name);
+            assert_eq!(fires(LEFT), fired, "{}: every project's keys", dev.name);
+            // another action may have these keys; `hint` has not
+            assert_ne!(fires(UP), fired, "{}", dev.name);
+            layer::swap_project(mine);
+            REAL_CORE.settings_changed(b"~b");
+            assert_eq!(fires(UP), fired, "{}: the first project again", dev.name);
+            // a restart without a project: the device value is what is left
+            layer::close_project();
+            drop(first);
+            let _ = clean_state();
+            let _second = boot();
+            assert_eq!(fires(LEFT), fired, "{}: after a restart", dev.name);
         }
         let _ = clean_state();
     }
