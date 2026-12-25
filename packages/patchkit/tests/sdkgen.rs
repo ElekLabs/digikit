@@ -138,9 +138,7 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     assert!(h.contains("typedef int32_t dk_io_step_fn(void *arg);"));
     assert!(h.contains("typedef struct dk_page_state dk_page_state;"));
     assert!(h.contains("typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_state *state);"));
-    assert!(h.contains(
-        "Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING."
-    ));
+    assert!(h.contains("Needs core/usb-bulk: without it, the call returns DK_E_MISSING."));
     // a module that is not in the image gives DK_E_MISSING (E_MISSING of [load.status]) from `_open`; the accessor's stub records its provider as the module's need before it returns DK_E_MISSING; a void call does nothing
     assert!(rs.contains(
         "pub unsafe extern \"C\" fn dk_usb_bulk_open(_a0: *mut u8, _a1: *mut *mut u8) -> i32 { crate::loader::stub_missing(\"core/usb-bulk\"); -73 as _ }"
@@ -426,7 +424,7 @@ fn a_params_key_that_is_no_parameter_and_a_comment_end_in_a_text_are_refused() {
     let stray = text.replacen(", text = \"the message", ", nope = \"the message", 1);
     assert_ne!(stray, text);
     assert!(render(&stray).unwrap_err().0.contains("not a parameter"));
-    let closing = text.replacen("doc = \"Close a menu.\"", "doc = \"Close a menu. */\"", 1);
+    let closing = text.replacen("doc = \"Closes a menu.", "doc = \"Closes a menu. */", 1);
     assert_ne!(closing, text);
     assert!(render(&closing).unwrap_err().0.contains("comment end"));
 }
