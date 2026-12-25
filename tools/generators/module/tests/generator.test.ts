@@ -60,6 +60,14 @@ describe('a refused module', () => {
     expect(tree.listChanges()).toHaveLength(before);
   });
 
+  it('refuses a value that nx read as a number, and names the way that takes it', () => {
+    const tree = createTreeWithEmptyWorkspace();
+    const before = tree.listChanges().length;
+    const read = { kind: 'tool', id: 'alice/drone', short: 808 } as unknown as Options;
+    expect(() => moduleGenerator(tree, read)).toThrow(/mise run module:new/);
+    expect(tree.listChanges()).toHaveLength(before);
+  });
+
   it('leaves a folder that exists alone', () => {
     const tree = createTreeWithEmptyWorkspace();
     tree.write('modules/machine/alice/drone/notes.txt', 'mine');

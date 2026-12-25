@@ -1,5 +1,5 @@
-// The command line of `mise run module:new`. It reads every value as the text that was typed: `nx generate` turns a value that looks
-// like a number into one before its schema sees it (`--short 007` would arrive as 7), so it is not the way in.
+// The command line of `mise run module:new`. It reads every value as the text that was typed: `nx generate` makes a number of a
+// value that looks like one (`--short 808`), which the generator then refuses.
 import { parseArgs } from 'node:util';
 import { MODULE_KINDS, type ModuleKind } from './module-kind.ts';
 import type { Options } from './generator.ts';

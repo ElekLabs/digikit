@@ -1,5 +1,5 @@
-// The Nx generator of `mise run module:new`: a new module from a template. Every check is made before a file is written; what
-// follows runs after the tree is written (new-module.ts).
+// The generator of a new module from a template, behind `nx g ./tools/generators/module:module` and `mise run module:new`
+// (module-new.ts). Every check is made before a file is written; what follows runs after the tree is written (new-module.ts).
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import type { Tree } from '@nx/devkit';
@@ -19,7 +19,18 @@ export interface Options {
   build?: boolean;
 }
 
+/**
+ * `nx generate` makes a number of a value that looks like one before the generator sees it (`--short 0x1F` arrives as 31), so
+ * the text that was typed is gone: such a value is refused. schema.json lets a number through to here.
+ */
+function refuseNumbers(options: Options): void {
+  for (const [name, value] of Object.entries(options))
+    if (typeof value === 'number')
+      throw new Error(`nx read ${name} as the number ${value}: use \`mise run module:new\`, which takes it as typed`);
+}
+
 export default function moduleGenerator(tree: Tree, options: Options): () => void {
+  refuseNumbers(options);
   const { kind, id, dir } = options;
   const values = templateValues(kind, id, options);
   const folder = moduleFolder(tree.root, kind, values, dir);

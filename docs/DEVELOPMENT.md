@@ -575,6 +575,8 @@ next: answer the questions of services/midi/README.md, then
       mise run module:check -- service/midi
 ```
 
+`nx g ./tools/generators/module:module service NAME` is the same generator through Nx, and takes `--dry-run`; a value that looks like a number is refused there.
+
 No file is edited by hand: the workspace takes the folder (`services/*`), Dependabot and the Nx cache rules cover every service, and `patchkit gen` writes the `[[service]]` row in `sdk/decl`, the record rule
 and the declarations from the manifest. Commit the generated files with the service ([design](design/service-template.md)). The record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and
 `[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`. `mise run module:check -- service/NAME` runs `patchkit-tools service-check services/NAME`

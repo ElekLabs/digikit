@@ -1,6 +1,6 @@
 # The service template and its generator
 
-Status: agreed with Em 2026-12-25 (plan item S8). Built: the template, the two rules and the generator. First real user: the `midi` service.
+Status: agreed with Em 2026-12-25 (plan item S8), and done: the template, the two rules and the generator. First real user: the `midi` service.
 
 ## Before
 
@@ -50,7 +50,10 @@ impl Midi {
 
 ## Choices
 
-1. **One generator for all five kinds** (service, machine, fx, tool, LFO shape), as an Nx generator in TypeScript. They all do the same: check the name, copy a template, fill in names, generate, build. Moving only the service would leave two tools for one job. `pk_new.py` and its file-list test go. The command and its options stay. `mise run module:new` reads its own command line and calls the generator, because `nx generate` turns a value that looks like a number into one (`--short 007` arrived as 7), so the generator is not registered for `nx generate`.
+1. **One generator for all five kinds** (service, machine, fx, tool, LFO shape), as an Nx generator in TypeScript. They all do the same: check the name, copy a template, fill in names, generate, build. Moving only the service would leave two tools for one job. `pk_new.py` and its file-list test go. The command and its options stay. There are two ways into the one generator function:
+
+   - `mise run module:new -- KIND ID` reads its own command line (`command-line.ts`) and takes every value as typed.
+   - `nx g ./tools/generators/module:module KIND ID` is Nx's own way, with `--dry-run`. Nx makes a number of a value that looks like one before the generator sees it (`--short 0x1F` arrives as 31), so the generator refuses a number and names `mise run module:new`.
 2. **The lists go instead of being edited by the generator.** Dependabot takes `/services/*/dks`. In `cargo.mjs` every crate under `services/` is cached by rule; only extra inputs are still named.
 3. **Nothing per device in the template.** The README says when to add it: a different number is device data, different code is a facet with one answer per file in `dks/src/device/`.
 4. **No function that modules call, hook, commented-out code or empty folder.** A public SDK call is a promise, and a fresh service has no caller for one. It would also need a line in the hand-edited `sdk/decl/imports/order.toml`. The README gives the steps to add a call and links to the service that shows the rest: calls in `samples`, hooks in `sequencer`, a carry over a reload in `machines`.
@@ -87,7 +90,7 @@ The generator runs `patchkit gen`; nobody edits these. Commit them with the serv
 | Level | What |
 | --- | --- |
 | Unit | the generator on Nx's in-memory tree: names, refused names, a folder that exists is left alone |
-| Integration | one test makes a module of each kind in a copy of the repository (`patchkit gen` changes committed files) with one `patchkit gen`, and builds each; the service also packs for three devices, passes `service-check` and its suite, and the generated registries compile with it. It runs the binaries the repository built (`patchkit:cli`, `patchkit-tools:cli`) and compiles no patchkit |
+| Integration | one test (152 s on the development Mac) makes a module of each kind in a copy of the repository (`patchkit gen` changes committed files) with one `patchkit gen`, and builds each; the service also packs for three devices, passes `service-check` and its suite, and the generated registries compile with it. It runs the binaries the repository built (`patchkit:cli`, `patchkit-tools:cli`) and compiles no patchkit. It is not cached: it runs in a copy of the whole repository, so a list of inputs could not be complete |
 | Device | none: no shipped file changes |
 
 Size on the device: none.
