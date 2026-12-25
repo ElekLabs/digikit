@@ -12,7 +12,7 @@
 //! queue, held keys, key capture, knob turns, parameter access, row gate), `device` (profile, service device, machine tracks), `native_page/` (the native pages, the source
 //! view's pages and knobs, `track_machine`) and `build/` (the builder calls and their commit). Tests that cross the crate are in `tests/`.
 #![no_std]
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 extern crate std;
 
 pub mod build;

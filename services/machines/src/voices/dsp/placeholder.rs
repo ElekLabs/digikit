@@ -10,7 +10,7 @@ use dkrt_svc_rows::RowTable;
 
 impl Voices {
     /// Take the rows module record `rec` published out of the DSP, so the module's code can go. A row whose number stays MISSING (the module is reloading, or the sticky map
-    /// holds the number: `type_numbers::holds`) becomes a placeholder: the disabled word (word 10) takes the row's type and the pc a harmless value, then the row belongs to no
+    /// holds the number: `TypeNumbers::holds`) becomes a placeholder: the disabled word (word 10) takes the row's type and the pc a harmless value, then the row belongs to no
     /// record (`PLACEHOLDER_OWNER`). The dispatch finds the type and renders a silent block for it, where a freed row would send the type to the first stock machine's sound
     /// (docs/plans/extension-model.md E5 item 7, E5d). The next module that claims a voice of the same type takes the placeholder row itself (`claim`) and publishes its words
     /// over the disabled one. Any other row is freed (the type word first, so the scan skips the row at once). `free_placeholders` frees a placeholder when its number leaves

@@ -1,7 +1,10 @@
 //! Each verb of `Voices` on a fresh object, over a core with four voice rows.
 use super::*;
 use crate::type_numbers::{State, TypeNumbers};
-use dkrt_abi::dsp::{FREE_TYPE, PLACEHOLDER_OWNER};
+use dkrt_abi::dsp::{
+    DspSec, Job, FREE_TYPE, L2_BYTE_BASE, PLACEHOLDER_OWNER, VOICE_ENTRY, VOICE_TYPE, VOICE_V3,
+};
+use dkrt_abi::service::Claim;
 use dkrt_test_support::FakeCore;
 
 /// A DT2 core with the DSP's voice registry (rows from 2, four of them).
@@ -103,4 +106,169 @@ fn the_ranges_of_a_machine_are_kept_by_its_key() {
     v.set_ranges(7, [(1, 2); 8]);
     assert_eq!(v.ranges(7), Some([(1, 2); 8]));
     assert_eq!(v.ranges(8), None);
+}
+
+/// A map that holds no number.
+fn no_numbers() -> TypeNumbers {
+    TypeNumbers::new(std::boxed::Box::leak(std::boxed::Box::new(State::new())))
+}
+
+/// The voice table of a DSP section for the pinned types `types`, each with entry address `entry`.
+fn table(types: &[u32], entry: u32) -> std::vec::Vec<u8> {
+    let mut s = std::vec![0u8; VOICE_V3 as usize * types.len()];
+    for (i, t) in types.iter().enumerate() {
+        let mut put = |at: u32, v: u32| {
+            s[VOICE_V3 as usize * i + at as usize..][..4].copy_from_slice(&v.to_be_bytes())
+        };
+        put(VOICE_TYPE, *t);
+        put(VOICE_ENTRY, entry);
+    }
+    s
+}
+
+fn job(s: &[u8]) -> Job {
+    let mut job = Job::empty();
+    job.voices = s.as_ptr();
+    job.vstride = VOICE_V3;
+    job.nvoice = s.len() as u32 / VOICE_V3;
+    job
+}
+
+fn section(s: &[u8]) -> DspSec {
+    DspSec {
+        s: s.as_ptr(),
+        version: 3,
+        size: s.len() as u32,
+        image_size: 0x1000,
+        image_off: 0,
+        reloc_off: 0,
+        nreloc: 0,
+        import_off: 0,
+        nimport: 0,
+        voice_off: 0,
+        nvoice: s.len() as u32 / VOICE_V3,
+        fx_off: 0,
+        nfx: 0,
+        vstride: VOICE_V3,
+        bank_off: 0,
+    }
+}
+
+/// Module record 0 claims rows for `types`, and the DSP holds them.
+fn loaded(v: &mut Voices, core: &FakeCore, types: &[u32]) {
+    let s = table(types, 0x40);
+    let job = job(&s);
+    let mut c = Claim {
+        rec: 0,
+        job: &job,
+        base: L2_BYTE_BASE,
+        byte_shift: 0,
+        state_at: 0,
+    };
+    // SAFETY: the voice entries lie in `s`, which outlives the call
+    unsafe { v.claim(core, &RowTable::CLOSED, &no_numbers(), &mut c) };
+    for k in 0..types.len() {
+        *v.rows.publish_mark(k) = 1;
+    }
+}
+
+#[test]
+fn clear_frees_a_published_row_parks_it_in_a_reload_and_keeps_it_when_the_dsp_refuses() {
+    let (core, mut v) = (core(), Voices::new());
+    let numbers = no_numbers();
+    // SAFETY (here and below): the core gives the image's table
+    let clear = |v: &mut Voices| unsafe { v.clear(&core, &RowTable::CLOSED, &numbers, 0) };
+    loaded(&mut v, &core, &[16]);
+    core.link.borrow_mut().t.script.push_back(Some(92));
+    assert!(!clear(&mut v));
+    assert_eq!((rows(&v)[0], v.rows.published(0)), ((1, 16), 1));
+    assert!(clear(&mut v));
+    // freed for the DSP, the module's until its release
+    assert_eq!((rows(&v)[0], v.rows.published(0)), ((1, 16), 0));
+    // SAFETY: the core gives the image's table
+    unsafe { v.release(&core, &RowTable::CLOSED, 0) };
+    loaded(&mut v, &core, &[17]);
+    core.live_op.set(1);
+    assert!(clear(&mut v));
+    assert_eq!(rows(&v)[0], parked(17));
+    assert_eq!(v.rows.mod_rows(0) & 1, 0);
+}
+
+#[test]
+fn make_room_frees_only_the_placeholders_the_job_needs_and_none_of_its_types() {
+    let (core, mut v) = (core(), Voices::new());
+    let numbers = no_numbers();
+    let mut gave = std::vec::Vec::new();
+    let mut room = |v: &mut Voices, types: &[u32]| {
+        let s = table(types, 0x40);
+        // SAFETY: the voice entries lie in `s`; the core gives the image's table
+        let r = unsafe { v.make_room(&core, &numbers, &job(&s), &mut |t| gave.push(t)) };
+        (r, core::mem::take(&mut gave))
+    };
+    for t in 16..20 {
+        // SAFETY: the core gives the image's table
+        assert_eq!(unsafe { v.park_missing(&core, t) }, Some(true));
+    }
+    assert_eq!(room(&mut v, &[16]), (dkrt_sdk::OK, std::vec![]));
+    core.link.borrow_mut().t.script.push_back(Some(92));
+    assert_eq!(room(&mut v, &[20]), (dkrt_sdk::E_BUSY, std::vec![]));
+    assert_eq!(rows(&v), [16, 17, 18, 19].map(parked));
+    assert_eq!(room(&mut v, &[19, 20]), (dkrt_sdk::OK, std::vec![18]));
+    assert_eq!(
+        rows(&v),
+        [parked(16), parked(17), FREE, parked(19)],
+        "one row for one voice without a placeholder"
+    );
+}
+
+#[test]
+fn check_rows_counts_free_rows_placeholders_and_the_rows_of_the_module_in_reload() {
+    let (core, mut v) = (core(), Voices::new());
+    let numbers = no_numbers();
+    let check = |v: &Voices, types: &[u32]| {
+        let s = table(types, 0x40);
+        // SAFETY: the voice table lies in `s`; the core gives the image's table
+        unsafe { v.check_rows(&core, &numbers, &section(&s)) }
+    };
+    let four = [16, 17, 18, 19];
+    assert_eq!(check(&v, &four), dkrt_sdk::OK);
+    assert_eq!(check(&v, &[16, 17, 18, 19, 20]), dkrt_sdk::E_DSP_ROWS);
+    loaded(&mut v, &core, &[16]);
+    // SAFETY: as above
+    assert_eq!(unsafe { v.park_missing(&core, 17) }, Some(true));
+    assert_eq!(check(&v, &[18, 19, 20]), dkrt_sdk::OK);
+    assert_eq!(check(&v, &four), dkrt_sdk::E_DSP_ROWS);
+    core.live_op.set(1);
+    assert_eq!(check(&v, &four), dkrt_sdk::OK);
+}
+
+#[test]
+fn check_types_refuses_a_type_out_of_range_in_use_or_twice_and_a_bad_entry() {
+    let (core, mut v) = (core(), Voices::new());
+    let numbers = no_numbers();
+    let check = |v: &Voices, types: &[u32], entry: u32| {
+        let s = table(types, entry);
+        // SAFETY: the voice table lies in `s`; the core gives the image's table
+        unsafe { v.check_types(&core, &numbers, &section(&s)) }
+    };
+    assert_eq!(check(&v, &[16, 17], 0x40), dkrt_sdk::OK);
+    for (types, entry) in [
+        (&[5][..], 0x40),
+        (&[16, 16][..], 0x40),
+        (&[16][..], 0x41),
+        (&[16][..], 0x1000),
+    ] {
+        assert_eq!(
+            check(&v, types, entry),
+            dkrt_sdk::E_DSP_TYPE,
+            "{types:?} {entry:#x}"
+        );
+    }
+    loaded(&mut v, &core, &[16]);
+    // SAFETY: as above
+    assert_eq!(unsafe { v.park_missing(&core, 17) }, Some(true));
+    assert_eq!(check(&v, &[16], 0x40), dkrt_sdk::E_DSP_TYPE);
+    assert_eq!(check(&v, &[17], 0x40), dkrt_sdk::OK);
+    core.live_op.set(1);
+    assert_eq!(check(&v, &[16], 0x40), dkrt_sdk::OK);
 }

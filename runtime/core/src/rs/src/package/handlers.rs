@@ -47,27 +47,11 @@ pub(crate) mod test_seams {
         for key in keys {
             selection.add_key(at as usize, SERVICE_MACHINE, KIND_MACHINE, *key);
         }
-        // SAFETY: the plan is the only use of the table during this call
-        unsafe {
-            dkrt_svc_machines::type_numbers::TypeNumbers::at_its_place().plan(&core, &selection)
-        };
-    }
-    /// The voice rows of module record `rec` (a bit mask) as a DSP load would leave them; `None` forgets every voice row.
-    pub(crate) fn set_voice_rows(rec: usize, mask: Option<u32>) {
-        match mask {
-            Some(m) => {
-                let mut voices = dkrt_svc_machines::voices::Voices::new();
-                let mut rows = voices.rows().image();
-                rows.mod_rows[rec] = m;
-                voices.rows_mut().load(rows);
-                // what a DSP load does when it is complete: the MODULES reply reads the published entry
-                voices.publish(
-                    &dkrt_test_support::FakeCore::new(),
-                    &dkrt_svc_rows::RowTable::CLOSED,
-                );
-            }
-            None => crate::package::handlers::machines_fixture::reset_rows(),
-        }
+        crate::package::handlers::dks_decls::machines_start();
+        // the plan goes through the owner: it holds the one reference to the table of the numbers
+        dkrt_svc_machines_dks::DK_SVC_OWNER
+            .with(|m| dkrt_abi::provider::Provider::<FakeCore>::settle(m, &core, &selection))
+            .expect("the machines owner is idle");
     }
 }
 

@@ -23,11 +23,12 @@ pub(crate) const NO_VIEW: View = View {
 
 /// The machine rows, the voice rows and the types they hold, for each module record, published as one table. `Describe` runs on the MODULES command handler's task and may
 /// preempt the task that claims, parks or frees rows, so it never reads the owners of the machine rows, the voice rows and the profile one field after another (a claim in between
-/// would give a mix of two states). Whoever changes these (the claim and release of voice rows, `clear_rows`, the fill and the removal of a machine row, the host tests that stand for
+/// would give a mix of two states). Whoever changes these (the claim and release of voice rows, `Voices::clear`, the fill and the removal of a machine row, the host tests that stand for
 /// them) calls `publish` when its change is complete; `module_info` copies one entry in one section.
 pub(crate) static VIEW: Shared<[View; REC_MAX]> = Shared::new([NO_VIEW; REC_MAX]);
 
 /// Forget what `publish` made known (the reset of a host test; the service starts with nothing published). No task runs meanwhile.
+#[cfg(any(test, feature = "test-support"))]
 pub fn reset() {
     // SAFETY: a host test calls it between runs; no task runs meanwhile
     unsafe { VIEW.set_unmasked([NO_VIEW; REC_MAX]) };

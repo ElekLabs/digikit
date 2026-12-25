@@ -136,7 +136,7 @@ impl Voices {
         let (offset, value) = self.rows.step_word(row, want);
         let word = at + offset;
         // A fresh row goes live at the type word (the last step): from then on the DSP may hold it, so a failure frees it again (`undo`, and its mark says so
-        // for `clear_rows`). A row that reuses a placeholder (`claim` set its mark to 2) is live, disabled, with its type word in place: it goes live at the word-10
+        // for `clear`). A row that reuses a placeholder (`claim` set its mark to 2) is live, disabled, with its type word in place: it goes live at the word-10
         // clear, one step before the type write, so that step carries the mark and the undo (the disabled word takes the type again), and the type write, which
         // changes nothing, has neither.
         let reused = self.rows.published(row) == 2;

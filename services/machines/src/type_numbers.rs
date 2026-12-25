@@ -21,6 +21,7 @@
 //! The keys of one boot are unique: the boot planner refuses a key that two modules provide or one module provides twice (`E_PLAN_KEY`), so the assignment has no rule for a repeat.
 pub mod carry;
 pub(crate) mod type_tables;
+#[cfg(not(feature = "test-support"))]
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::service::SettleCtx;
@@ -70,9 +71,31 @@ impl Default for State {
     }
 }
 
-/// The table at its fixed place: the proof tools read it by this name. `TypeNumbers::at_its_place` takes the one reference to it.
+/// The table at its fixed place: the proof tools read it by this name. `place` takes the reference to it.
 #[no_mangle]
 pub static mut DKRT_ASSIGN: State = State::new();
+
+/// The reference `TypeNumbers` keeps to the table of the boot: the one to `DKRT_ASSIGN`.
+///
+/// The service never has two. The file's `init` starts the owner through its cell (`Owner::start`), which refuses a second start (`E_LOADED`) without calling `start_in`
+/// while the cell holds a value, and `stop` drops that value before another start. A reload loads a new copy of the file, which has a `DKRT_ASSIGN` of its own.
+///
+/// # Safety
+/// No other reference to `DKRT_ASSIGN` is alive.
+#[cfg(not(feature = "test-support"))]
+#[inline(always)]
+unsafe fn place() -> &'static mut State {
+    &mut *addr_of_mut!(DKRT_ASSIGN)
+}
+
+/// Host tests: a table of its own for each owner. One test process starts an owner while another is alive (two cores of one suite case), which the device does not.
+///
+/// # Safety
+/// None on the host; `unsafe` as the device's `place`.
+#[cfg(feature = "test-support")]
+unsafe fn place() -> &'static mut State {
+    std::boxed::Box::leak(std::boxed::Box::new(State::new()))
+}
 
 /// The run-time machine types of the device (its profile's); a device without a profile has none (an empty range).
 pub fn range<C: CoreApi>(core: &C) -> Range {
@@ -131,13 +154,13 @@ impl TypeNumbers {
         }
     }
 
-    /// The numbers kept in `DKRT_ASSIGN`: the file's owner takes them when it starts.
+    /// The numbers kept in `DKRT_ASSIGN` (`place`): the file's owner takes them when it starts.
     ///
     /// # Safety
     /// No other `TypeNumbers` of `DKRT_ASSIGN` is alive: the file has one owner at a time.
     #[inline(always)]
     pub unsafe fn at_its_place() -> TypeNumbers {
-        TypeNumbers::new(&mut *addr_of_mut!(DKRT_ASSIGN))
+        TypeNumbers::new(place())
     }
 
     /// `at_its_place` in place, over zero bytes (nothing carried): only the table's reference is written.
@@ -146,7 +169,7 @@ impl TypeNumbers {
     /// `at` points to zero bytes of a `TypeNumbers`; as `at_its_place`.
     #[inline(always)]
     pub(crate) unsafe fn init_in(at: *mut TypeNumbers) {
-        core::ptr::addr_of_mut!((*at).table).write(&mut *addr_of_mut!(DKRT_ASSIGN));
+        core::ptr::addr_of_mut!((*at).table).write(place());
     }
 
     /// Entries of the sticky map in use now.

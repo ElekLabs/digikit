@@ -72,6 +72,14 @@ voices/
   dsp/                   impl Voices, by behaviour: admit, check, claim, lookup, placeholder
 ```
 
+## Text to correct with the next real change
+
+`runtime/core/abi/src/dsp.rs` (lines 2 and 135) still names `DKRT_VROWS`: the voice rows are `Voices`' own, and the symbol is gone. A change of that file changes `SVC_ABI`, so it waits for a change that must change it anyway.
+
+## Host tests
+
+Each started owner has a table of numbers of its own on the host (`type_numbers.rs`, `place`, under `test-support`): a suite case starts a second core while the first is alive. The core's host tests claim voice rows through the loader's calls (`machines_fixture.rs`). `VoiceRows::image` and `load` and `voices_mut` stay, under `test-support`: the service's own tests seed guard and table states that no run gives on demand, and the core's seed a MISSING placeholder, which needs a run-time machine type (its host device has no profile).
+
 ## Steps
 
 1. `TypeNumbers`: state private, callers pass it. `Carry` joins it.
