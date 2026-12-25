@@ -22,7 +22,6 @@ version = "0.1.0"
 name = "dkrt-svc-__KEBAB__"
 version = "0.1.0"
 dependencies = [
- "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
 ]

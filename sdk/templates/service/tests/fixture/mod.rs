@@ -1,4 +1,6 @@
-//! What `__NAME__` gives the shared suite: four modules of items, and what the service holds.
+//! What `__NAME__` gives the shared suite: two small modules, one that is refused, and what the service holds.
+use dkrt_abi::provider::query_list::Q_LIST;
+use dkrt_abi::provider::Query;
 use dkrt_sdk::records::KIND___UPPER___ITEM as ITEM;
 use dkrt_service_suite::{key_module, subject, Changed, FakeCore, Modules, ServiceFixture};
 use dkrt_svc___NAME__::__CAMEL__;
@@ -11,7 +13,7 @@ pub struct __CAMEL__Fixture;
 impl ServiceFixture for __CAMEL__Fixture {
     type Service = __CAMEL__;
 
-    /// An item is its key, so no module can differ from another of the same key (`Changed::Nothing`). `refused` holds more items than the service's pool of 4.
+    /// An item is its key, so no module can differ from another of the same key (`Changed::Nothing`). `refused` holds more items than the pool has.
     fn modules() -> Modules {
         Modules {
             a: key_module!(0, ITEM, [0x11]),
@@ -23,19 +25,15 @@ impl ServiceFixture for __CAMEL__Fixture {
         }
     }
 
-    /// The items held, and the key of the item each of the first two modules (consumers 1 and 2) holds.
-    fn state(_: &FakeCore) -> Vec<u32> {
-        subject::<__CAMEL__, _>(|s| {
-            vec![
-                s.held() as u32,
-                s.key_of(1).unwrap_or(0),
-                s.key_of(2).unwrap_or(0),
-            ]
-        })
+    /// What the service's own list query answers for every kind, from the first item.
+    fn state(core: &FakeCore) -> Vec<u32> {
+        let mut reply = [0u8; 256];
+        let len = subject::<__CAMEL__, _>(|s| s.query(core, Q_LIST, &[0; 4], &mut reply))
+            .expect("the list of the held items");
+        reply[..len].iter().map(|&b| u32::from(b)).collect()
     }
 
-    /// The pool `items` is claimed by the records of its modules (`claims` in `module.toml`): the package manager judges it when a module loads, from the numbers of the manifest.
-    /// The service takes no unit of it at run time (`pool_claim`).
+    /// The records of a module claim the pool (`claims` in `module.toml`), so the package manager judges it at load.
     fn pools_judged_elsewhere() -> &'static [(&'static str, &'static str)] {
         &[(
             "items",

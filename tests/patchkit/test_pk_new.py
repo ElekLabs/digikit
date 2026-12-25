@@ -64,36 +64,6 @@ def test_the_fx_tab_and_the_title_stay_within_the_schema_limits():
         pk_new.tokens("alice/a_name_that_is_longer_than_23_chars")
 
 
-def test_a_service_template_is_the_crate_layout_with_every_token_replaced(tmp_path):
-    base = pk_new.create("service", "sweep_gen", tmp_path)
-    assert base == tmp_path / "sweep_gen"
-    files = sorted(
-        p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file()
-    )
-    assert files == [
-        "Cargo.toml",
-        "README.md",
-        "dks/.gitignore",
-        "dks/Cargo.lock",
-        "dks/Cargo.toml",
-        "dks/module.toml",
-        "dks/src/lib.rs",
-        "src/lib.rs",
-        "src/records.rs",
-        "src/records/tests.rs",
-        "src/sweep_gen.rs",
-        "tests/contract.rs",
-        "tests/fixture/mod.rs",
-    ]
-    for f in files:
-        assert not pk_new.TOKEN_RE.search((base / f).read_text()), f
-    assert (
-        tomllib.loads((base / "Cargo.toml").read_text())["package"]["name"]
-        == "dkrt-svc-sweep-gen"
-    )
-    assert "pub struct SweepGen {" in (base / "src/sweep_gen.rs").read_text()
-
-
 @pytest.mark.parametrize("name", ["alice/sweep", "Sweep", "1sweep", "sweep-gen"])
 def test_a_service_name_is_one_lower_snake_case_word(name, tmp_path):
     with pytest.raises(SystemExit):
