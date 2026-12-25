@@ -101,3 +101,6 @@ pub(crate) fn offer_peer_irq<const TRACE: bool>(
         Err(stop) => Err(format!("PeerDeliveryPoisoned({stop:?})")),
     }
 }
+
+#[cfg(test)]
+mod tests;
