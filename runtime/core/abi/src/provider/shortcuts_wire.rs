@@ -29,8 +29,6 @@ pub const REVISION_REPLY_BYTES: usize = 4;
 pub const C_CAPTURE_NEXT: u32 = Q_OWN;
 /// Command: end the capture (no request).
 pub const C_CANCEL_CAPTURE: u32 = Q_OWN + 1;
-/// Command: read the core's binding list again now, so that the next `Q_REVISION` and `Q_LIST` hold a change the page just saved (no request).
-pub const C_REFRESH: u32 = Q_OWN + 2;
 /// Bytes of the request of `C_CAPTURE_NEXT`: `[owner u8, 3 reserved, action u32 BE]`.
 pub const CAPTURE_NEXT_REQUEST_BYTES: usize = 8;
 

@@ -383,19 +383,22 @@ fn chord_of_trig() -> Chord {
 }
 
 #[test]
-fn a_change_names_the_module_and_action_by_their_hashes_and_is_read_again_at_once() {
+fn a_change_names_the_module_and_action_by_their_hashes_and_is_read_again_when_the_service_has_it()
+{
     let mut s = open(many());
     let id = s.action(0).id;
     let name = s.action(0).module;
     let target = TargetId::new(dkheader::name_hash_bytes(name.as_bytes()), 10);
     let lists = s.link.list_calls;
-    s.link.revision += 1;
     assert_eq!(s.rebind(id, chord_of_trig(), Scope::Project), Ok(()));
     assert_eq!(
         s.link.saved,
         [(target, Some((Scope::Project, [0, FUNC, 0, TRIG1])))]
     );
-    assert_eq!(s.link.commands, [(C_REFRESH, Vec::new())]);
+    assert!(s.link.commands.is_empty());
+    assert!(!s.sync(), "the service has not ticked yet");
+    s.link.revision += 1;
+    assert!(s.sync());
     assert!(s.link.list_calls > lists);
     assert_eq!(s.reset(id), Ok(()));
     assert_eq!(s.link.saved[1], (target, None));

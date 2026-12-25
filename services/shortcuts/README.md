@@ -21,7 +21,7 @@ const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_
 `patchkit pack` reads both tables from the built module and lists their symbols and counts as exports in the file's header table (`dk_module_actions`, `dk_module_actions_count`,
 `dk_module_bindings`, `dk_module_bindings_count`; a table without entries has none); a non-empty key binding table gives the module a hard need on this service. The runtime core reads and
 checks the tables (the one reader, `runtime/core/src/rs/src/package/bindings/`; a damaged table refuses the module); the service reads none of them. It asks the core (`CoreApi::bindings_revision`,
-`bindings`, `actions`, `action`, `fire`), keeps one table of key bindings derived from those reads, and rebuilds it when the revision has moved, at its tick or at the next key. A binding is a hold key
+`bindings`, `actions`, `action`, `fire`), keeps one table of key bindings derived from those reads, and rebuilds it when the revision has moved, at its tick only (the key walker reads nothing; a call queued from the old table is dropped at the tick when its target is gone or loaded anew). A binding is a hold key
 and a press range: one logical key or a group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not
 panel codes; a key group is resolved by the device profile (`DeviceProfile::key_group`, from `devices/*-keys.toml`). The plan is [shortcuts](../../docs/plans/shortcuts.md).
 

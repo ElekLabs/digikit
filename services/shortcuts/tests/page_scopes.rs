@@ -112,7 +112,9 @@ fn both() -> (DeviceProfile, FakeCore, Shortcuts, Modules) {
     let mut m = Modules::default();
     module(&mut m, &core, 1, &[Spec("global", None, TRK, PAGE)]);
     module(&mut m, &core, 2, &[Spec("local", Some(PAGE_ID), TRK, PAGE)]);
-    (p, core, Shortcuts::new(), m)
+    let mut s = Shortcuts::new();
+    s.refresh(&core);
+    (p, core, s, m)
 }
 
 #[test]

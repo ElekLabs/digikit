@@ -5,7 +5,6 @@
 //!   `E_NOT_FOUND` for a module or action that is not loaded or that no key can fire, `E_CONTEXT` when no module page is on top (a capture belongs to the page that starts it, and ends when that page is
 //!   no longer on top); the capture is then as it was. The result is read with `Q_CAPTURE`.
 //! - `C_CANCEL_CAPTURE` (no request): end the capture and forget its result.
-//! - `C_REFRESH` (no request): read the core's binding list again when it moved, so that the list the page asks next holds a change it has just saved.
 use crate::chords::CaptureTarget;
 use crate::core_lists::{actions, key_bindings, key_source};
 use crate::shortcuts::Shortcuts;
@@ -16,7 +15,7 @@ use dkrt_abi::provider::{Command, Status};
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND};
 
 pub use dkrt_abi::provider::shortcuts_wire::{
-    CAPTURE_NEXT_REQUEST_BYTES, C_CANCEL_CAPTURE, C_CAPTURE_NEXT, C_REFRESH,
+    CAPTURE_NEXT_REQUEST_BYTES, C_CANCEL_CAPTURE, C_CAPTURE_NEXT,
 };
 
 impl<C: CoreApi, R: KeyRoutine> Command<C> for Shortcuts<R> {
@@ -34,10 +33,6 @@ impl<C: CoreApi, R: KeyRoutine> Command<C> for Shortcuts<R> {
                 let target = capture_target(core, owner, action).ok_or(E_NOT_FOUND)?;
                 let page = R::top_page(core).ok_or(E_CONTEXT)?;
                 self.chords_mut().capture_next(target, &page);
-                Ok(0)
-            }
-            C_REFRESH => {
-                self.refresh(core);
                 Ok(0)
             }
             C_CANCEL_CAPTURE => {

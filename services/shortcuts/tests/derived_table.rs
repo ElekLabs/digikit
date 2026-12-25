@@ -93,6 +93,7 @@ fn the_table_holds_the_bindings_of_the_loaded_modules_and_an_unloaded_modules_ke
             [(b_target(), 0, true), (b_target(), 0, false)]
         );
         m.unload(&core, 1);
+        tick(&mut s, &core);
         assert_eq!(key(&mut s, &p, &core, PAGE, 0), Verdict::Pass);
         assert_eq!(s.bindings().count(), 0);
         assert_eq!(core.fired().len(), 2, "nothing more was fired");
@@ -104,7 +105,7 @@ fn b_target() -> dkrt_abi::binding::TargetId {
 }
 
 #[test]
-fn a_change_reaches_the_table_at_the_next_key_and_the_revision_answered_is_the_tables() {
+fn a_change_reaches_the_table_at_the_next_tick_and_a_key_before_it_fires_nothing_that_went() {
     let (p, core, mut s, mut m) = start();
     let first = revision(&s, &core);
     m.load(&core, 1, &[act("old", TRK, PAGE)]);
@@ -114,13 +115,22 @@ fn a_change_reaches_the_table_at_the_next_key_and_the_revision_answered_is_the_t
     assert_ne!(loaded, first);
     tick(&mut s, &core);
     assert_eq!(revision(&s, &core), loaded);
-    // the module is loaded anew with another action: the next key is matched against the new table
+    // the module is loaded anew with another action, and the chord comes before the tick: the key walker reads nothing
     m.load(&core, 1, &[act("new", TRK, PAGE)]);
-    key(&mut s, &p, &core, TRK, 0);
+    let press = 1 << p.key_flags.press;
+    s.dispatch(&core, p.key_code(TRK), press);
+    assert_eq!(
+        s.dispatch(&core, p.key_code(PAGE), press),
+        Verdict::Swallow,
+        "the table as it was"
+    );
+    assert_eq!(revision(&s, &core), loaded);
+    tick(&mut s, &core);
+    assert_eq!(core.fired(), [], "the queued call was for the earlier load");
+    assert_ne!(revision(&s, &core), loaded);
+    key(&mut s, &p, &core, PAGE, KeyFlags::RELEASE);
     key(&mut s, &p, &core, PAGE, 0);
     assert_eq!(core.fired(), [(target(1, "new"), 0, true)]);
-    assert_eq!(s.bindings().count(), 1);
-    assert_ne!(revision(&s, &core), loaded);
 }
 
 #[test]

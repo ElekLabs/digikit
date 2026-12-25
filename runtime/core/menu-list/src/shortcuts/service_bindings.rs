@@ -3,6 +3,7 @@
 //! is `dkrt_abi::provider::query_list`, neither is parsed here.
 //!
 //! Saving is not the service's: a change goes through the link to the runtime's `UserBindings`, with the module and the action as their stable ids and the source as the service reported it.
+//! The service reads a saved change at its next tick; the list here follows at the next `sync` after that.
 //!
 //! Stock combinations are not the service's: the table is generated from the device files (`dkrt_abi::stock_combo`), and the confirm is the link's.
 
@@ -15,8 +16,8 @@ use dkrt_abi::binding::{layer, TargetId};
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, CURSOR_END, Q_LIST};
 use dkrt_abi::provider::shortcuts_wire::{
     phase, CaptureReport, ListedAction, CAPTURE_NEXT_REQUEST_BYTES, CAPTURE_REPLY_BYTES,
-    C_CANCEL_CAPTURE, C_CAPTURE_NEXT, C_REFRESH, FLAG_NO_ROOM, LIST_KIND_ACTION, MAX_ACTIONS,
-    Q_CAPTURE, Q_REVISION, REVISION_REPLY_BYTES,
+    C_CANCEL_CAPTURE, C_CAPTURE_NEXT, FLAG_NO_ROOM, LIST_KIND_ACTION, MAX_ACTIONS, Q_CAPTURE,
+    Q_REVISION, REVISION_REPLY_BYTES,
 };
 use dkrt_abi::stock_combo;
 use dkrt_sdk::key_pair::KeyPair;
@@ -205,12 +206,6 @@ impl<L: ResidentLink> ServiceBindings<L> {
             .then(|| TargetId::new(dkheader::name_hash_bytes(module.as_bytes()), id.0 as u32))
     }
 
-    /// A change was saved: the service reads it now, so that the page shows it at once. A service that does not answer reads it at its next pass.
-    fn saved(&mut self) {
-        let _ = self.link.command(C_REFRESH, &[]);
-        self.sync();
-    }
-
     /// The link, for a host that plays the other side of it.
     pub fn link_mut(&mut self) -> &mut L {
         &mut self.link
@@ -301,16 +296,12 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
 
     fn rebind(&mut self, id: ActionId, chord: Chord, scope: Scope) -> Result<(), SaveRefusal> {
         let target = self.target(id).ok_or(SaveRefusal::ModuleGone)?;
-        self.link.rebind(target, scope, chord.source)?;
-        self.saved();
-        Ok(())
+        self.link.rebind(target, scope, chord.source)
     }
 
     fn reset(&mut self, id: ActionId) -> Result<(), SaveRefusal> {
         let target = self.target(id).ok_or(SaveRefusal::ModuleGone)?;
-        self.link.reset(target)?;
-        self.saved();
-        Ok(())
+        self.link.reset(target)
     }
 
     fn stock_action(&self, keys: &KeyPair) -> Option<&str> {
