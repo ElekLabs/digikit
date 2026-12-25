@@ -111,9 +111,9 @@ selection, patchkit scripts). This file keeps the items below. Order:
 4. **`pk_harness.py`, `pk_dkrt*.py`, `pk_services.py`, `tools/emulator/card_check.py`** move with
    docs/plans/python-test-triage.md (test-architecture session); this plan does not duplicate it. The Python gate targets
    (card, smoke, fast-roots, pins, dt2-tone) go with them.
-5. **`dkrun` becomes `dk:dev --port`** (see "Later"); **`dklog` becomes `wb log follow` and `wb peek`.** Then
-   `tools/device/dkupload.py` and its helpers (`dksettings`, `dktiming`, `modules_reply`, `winmidi`, `dkneeds`) are deleted,
-   not kept as a transport: typescript-tooling.md step 1a owns the CLIs and the deletion.
+5. **The `dk:run` command is `wb run`** (not `dk:dev --port`); **`dklog` becomes `wb log follow` and `wb peek`.**
+   `tools/device/dkupload.py`, its helpers and the rest of `dkrun.py` stay for the probes and checks until those are next
+   changed (Em, 2026-12-24): typescript-tooling.md step 1a.
 6. **The run and card parts of `tools/emulator/native_emu.py`** (`plusdrive_card`, `--daemon`) move to the TS card builder
    and launcher; typescript-tooling.md step 3 owns the launcher and the build side, when touched.
 7. **`tools/control/digi_client.py`** goes with its last Python caller (typescript-tooling.md step 3); `wb emu`
@@ -125,6 +125,6 @@ as staying (`dkprobe`, `devprobe`, `rt_matrix`, `coupled`, `coupled_ab`, `sharc_
 
 ## Later, not in this plan
 
-- `--port SUB` for a real device (now step 1a3 of [typescript-tooling.md](typescript-tooling.md)): the same steps and shots through `digikit/remote` (KEY, TURN) and the stock screenshot
+- `--port SUB` for a real device (running a module on one is `wb run`, typescript-tooling.md step 1a3): the same steps and shots through `digikit/remote` (KEY, TURN) and the stock screenshot
   command, after the real-device checks of docs/plans/remote-control.md (finding 58). The reload part already works there
   (`wb transfer install --reload`).

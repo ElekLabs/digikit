@@ -198,6 +198,33 @@ describe('follow', () => {
     expect(memory.save).toHaveBeenLastCalledWith({ last: first[1], boot: BOOT });
   });
 
+  it('ends after the seconds of the session clock and reads once more', async () => {
+    let now = 0;
+    let reads = 0;
+    const source = session(() => {
+      reads += 1;
+      return [BOOT, ...(now >= 2000 ? [ev(2, 'MENU', [1])] : [])];
+    });
+    // a clock that passes the time of each pause at once
+    source.clock = { now: async () => now, pause: async (ms) => void (now += ms), wall: true };
+    const shown = [];
+    await follow(
+      source,
+      { out: path.join(dir, 'timed.log'), intervalMs: 60_000, once: false, from: 0, seconds: 2 },
+      {
+        memory: { load: async () => undefined, save: async () => {} },
+        signal: new AbortController().signal,
+        emulated: false,
+        setStatus: vi.fn(),
+        log: () => {},
+        error: () => {},
+        shown: (seq) => shown.push(seq),
+      },
+    );
+    expect(shown).toEqual([1, 2]);
+    expect(reads).toBeGreaterThan(1);
+  });
+
   it('stops when the device stops answering', async () => {
     const { setStatus, lines } = await run((n) => {
       if (n > 2) throw new Error('no reply from the device');

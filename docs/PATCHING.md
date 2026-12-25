@@ -960,7 +960,7 @@ Options: `--set`, `--route`, `--chunk`, `--restore`, `--yes` and `--dry-run` go 
 The steps: (1) `patchkit flash`, which sends the image, writes and activates the system package and confirms the new boot; (2) the services on the card are replaced by this
 checkout's build; (3) each default module is uploaded and verified; (4) one restart; (5) INFO and MODULES confirm the boot and that every module asked for, `digikit/debug`
 included, is loaded. A refused or failed step ends the command with exit 1 and its reason; nothing is retried. The flash stays done and the device usable, and
-`wb transfer install ID... --restart` repeats the setup. A restore and a dry run stop after step 1.
+`wb transfer install ID... --restart` (with `--port NAME` or `--emu`) repeats the setup. A restore and a dry run stop after step 1.
 
 `--chunk N` sets the stream bytes per chunk (the largest size a real device takes is not known). It prints the checks and the steps for the device (power
 adapter, the cable stays in), asks once, and sends. With `--route menu` it prints the old steps (SETTINGS > SYSTEM > OS UPGRADE until WAITING FOR SYSEX),
@@ -1291,17 +1291,14 @@ selection of rung C4 keeps both.
 
 **3. Check the runtime version** (read-only): `mise run dk:store -- --port Digitakt info` must print `runtime: 0.0.4 (4)`.
 
-**4. Run a module** (build, pack, upload if the sha256 differs, SELECT, RESTART, wait for the boot, then the log for 30 s; the Digitakt restarts and its USB port
-comes back, the tool connects again within 90 s):
+**4. Run a module** ([DEVELOPMENT.md](DEVELOPMENT.md#run-a-module-wb-run); the Digitakt restarts):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dkrun digikit/pluck --port Digitakt --seconds 30
-# or: mise run dk:run -- digikit/pluck --port Digitakt --seconds 30
+mise run dk:run -- digikit/pluck --port Digitakt --seconds 30
 ```
 
-It prints one `dk run:` line per step, then the boot's `MOD_LOAD ... result=1` (the DSP part is loading) and `MOD_DSP ... result=0` (loaded), and exits 1 with the reason
-when a step fails (a runtime older than 4 says "flash a runtime-4 image"; a card that is not ours and not blank says so). The selection becomes this module
-only. Play a note of the machine on track 1.
+It exits 1 with the reason when the module did not load. It adds the module to the boot selection (`--only`: the module and
+`digikit/debug` alone). Play a note of the machine on track 1.
 
 **5. Screenshot** (the firmware's own MidiRpc Screenshot, read-only, no runtime needed):
 

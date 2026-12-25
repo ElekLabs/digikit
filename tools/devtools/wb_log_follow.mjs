@@ -1,5 +1,5 @@
 // `wb log follow`: poll the log and write each new event to the terminal and to a file, until it is interrupted, the device restarts or it
-// stops answering. The cursor is `LogCursor` (packages/dk-session), the lines and the file are the desktop's.
+// stops answering, or after `seconds` of the session's clock. The cursor is `LogCursor` (packages/dk-session), the lines and the file are the desktop's.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -12,6 +12,7 @@ import {
   logGapText,
   moduleNames,
   runtimeEvent,
+  waitClock,
 } from '../../packages/dk-session/src/index.ts';
 import { LOG_LEVELS } from '../../packages/dk-session/src/gen_proto.ts';
 import { errorText } from '../../packages/error-text/src/index.ts';
@@ -39,10 +40,11 @@ export function shows({ level, source, from = 0 }, d) {
 }
 
 /**
- * `options`: `out` (the file), `intervalMs`, `once`, `from`, `level`, `module` (name or record index). `signal` ends the follow. `memory` is
- * the saved position of the target (LogMemory). `emulated`: the target is the emulator (its waits count emulated time).
+ * `options`: `out` (the file), `intervalMs`, `once`, `from`, `level`, `module` (name or record index), `seconds` (ends the follow after that
+ * time on the session's clock: emulated time on the emulator). `signal` ends the follow. `memory` is the saved position of the target
+ * (LogMemory). `emulated`: the target is the emulator (its waits count emulated time). `shown` is told the sequence number of each event printed.
  */
-export async function follow(session, options, { memory, signal, emulated, setStatus, log, error }) {
+export async function follow(session, options, { memory, signal, emulated, setStatus, log, error, shown: tell }) {
   if (!hasCap(await session.info(), 'LOG')) throw new Error(NO_DEBUG_MODULE);
   const out = path.resolve(options.out);
   mkdirSync(path.dirname(out), { recursive: true });
@@ -60,6 +62,14 @@ export async function follow(session, options, { memory, signal, emulated, setSt
   const filter = { level: options.level, from: options.from };
   error(`# writing ${out}`);
   write(`# wb log follow, started ${isoLocal(Date.now(), false)}`);
+  let ends = signal;
+  if (options.seconds !== undefined) {
+    const timeUp = new AbortController();
+    const up = () => timeUp.abort();
+    // a clock that stands still (a stopped emulator) ends the follow as the time does
+    waitClock(session.clock, options.seconds * 1000).then(up, up);
+    ends = AbortSignal.any([signal, timeUp.signal]);
+  }
   for (let first = true; ; first = false) {
     let batch;
     try {
@@ -84,17 +94,15 @@ export async function follow(session, options, { memory, signal, emulated, setSt
       const d = runtimeEvent(e);
       if (!shows(filter, d)) continue;
       shown.add(e);
+      tell?.(e.seq);
       const line = eventLine(d, names);
       log(line);
       write(...eventFileLines(line, d, Date.now()));
     }
     const position = mark.see(events, cursor.position().boot, (e) => shown.has(e));
     if (position) await memory.save(position);
-    if (options.once || signal.aborted) return;
-    try {
-      await sleep(options.intervalMs, undefined, { signal });
-    } catch {
-      return; // interrupted
-    }
+    if (options.once || ends.aborted) return;
+    // an end during the pause: one more read, so that what the last interval logged is shown
+    await sleep(options.intervalMs, undefined, { signal: ends }).catch(() => {});
   }
 }
