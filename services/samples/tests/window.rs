@@ -22,7 +22,7 @@ use file::exports::{
     dk_sample_pool_add, dk_sample_pool_info, dk_sample_pool_open, dk_sample_pool_peaks_window,
     dk_sample_pool_status, File,
 };
-pub use file::{exports, Owner, DK_SVC_OWNER};
+pub use file::{exports, redraw, Owner, DK_SVC_OWNER};
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
@@ -131,11 +131,23 @@ fn ask(handle: *mut u8, token: u32, out: &mut [i16; 8]) -> i32 {
     }
 }
 
+/// One pass of the file's own tick: how often it asked for a draw, which it does with the owner free.
+fn redraws() -> u32 {
+    let mut calls = 0;
+    redraw::tick_with(|| {
+        assert_eq!(DK_SVC_OWNER.with(|_| ()), Some(()), "the owner is free");
+        calls += 1;
+    });
+    calls
+}
+
 /// Ask, run the job and take the columns.
 fn columns(core: &FakeCore, handle: *mut u8, token: u32) -> [i16; 8] {
     let mut out = [0i16; 8];
+    redraws(); // what the load changed
     assert_eq!(ask(handle, token, &mut out), 0, "pending");
     assert_eq!(core.jobs_queued(), 1);
+    assert_eq!(redraws(), 0, "no draw for a pending window");
     for _ in 0..50 {
         // SAFETY: the job's cell is the file's static
         unsafe { core.job_pump() };
@@ -143,7 +155,10 @@ fn columns(core: &FakeCore, handle: *mut u8, token: u32) -> [i16; 8] {
             break;
         }
     }
+    assert_eq!(redraws(), 1, "the window is there: draw again");
+    assert_eq!(redraws(), 0, "once");
     assert_eq!(ask(handle, token, &mut out), 4);
+    assert_eq!(redraws(), 0, "a ready window changes nothing");
     out
 }
 

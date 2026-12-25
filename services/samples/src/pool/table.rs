@@ -69,6 +69,8 @@ pub struct PoolTable {
     open: [bool; POOL_CLIENTS],
     /// Counts the owner's ticks (`next_epoch`); a request carries the one it was made in.
     epoch: u32,
+    /// The owner changed what a call answers for an entry, and no tick has taken that yet (`take_changed`).
+    changed: bool,
     slots: [[Slot; ENTRIES]; POOL_CLIENTS],
 }
 
@@ -85,6 +87,12 @@ pub(crate) struct Snap {
     pub(crate) info: Info,
 }
 
+/// The owner's side of a status: what the next `status` call answers. `changed` is set when that is another answer.
+fn show(slot: &mut Slot, changed: &mut bool, status: i32) {
+    *changed |= slot.status != status;
+    slot.status = status;
+}
+
 impl PoolTable {
     pub const fn new() -> PoolTable {
         PoolTable {
@@ -92,6 +100,7 @@ impl PoolTable {
             store_entries: 0,
             open: [false; POOL_CLIENTS],
             epoch: 0,
+            changed: false,
             slots: [[SLOT0; ENTRIES]; POOL_CLIENTS],
         }
     }
@@ -148,7 +157,7 @@ impl PoolTable {
                     || s.status == dkrt_sdk::sample_tracks::LOADING
                     || s.status == dkrt_sdk::sample_tracks::QUEUED;
                 if held && s.plen > 0 && s.req != PoolRequest::Unbind {
-                    s.status = dkrt_sdk::sample_tracks::QUEUED;
+                    show(s, &mut self.changed, dkrt_sdk::sample_tracks::QUEUED);
                     s.req = PoolRequest::Select;
                     s.asked = self.epoch;
                 }
@@ -170,7 +179,7 @@ impl PoolTable {
     pub(crate) fn loading(&mut self, c: usize, k: usize) {
         let slot = &mut self.slots[c][k];
         if self.open[c] && slot.req == PoolRequest::None {
-            slot.status = dkrt_sdk::sample_tracks::LOADING;
+            show(slot, &mut self.changed, dkrt_sdk::sample_tracks::LOADING);
         }
     }
 
@@ -211,11 +220,11 @@ impl PoolTable {
         }
         match result {
             Ok((info, stamp)) => {
-                slot.status = READY;
+                show(slot, &mut self.changed, READY);
                 slot.info = info;
                 slot.stamp = stamp;
             }
-            Err(status) => slot.status = status,
+            Err(status) => show(slot, &mut self.changed, status),
         }
     }
 
@@ -346,6 +355,11 @@ impl PoolTable {
         Some((c, k, req, s.plen))
     }
 
+    /// Did the owner change what a call answers for an entry since the last call of this? (A call of a module changes the table too: its caller knows that.)
+    pub(crate) fn take_changed(&mut self) -> bool {
+        core::mem::take(&mut self.changed)
+    }
+
     /// Publish what the state machine says: which clients are open, and the status (and the info of a READY entry) of each entry of an open client, except where a request is
     /// waiting. A client that is not open has no entries and no requests.
     pub(crate) fn publish(&mut self, open: &[bool; CLIENTS], snap: &[[Snap; ENTRIES]; CLIENTS]) {
@@ -357,7 +371,9 @@ impl PoolTable {
                     s.status = UNUSED;
                     s.req = PoolRequest::None;
                 } else if s.req == PoolRequest::None {
-                    s.status = snap[c][k].status;
+                    // a READY entry with another token is another sample
+                    self.changed |= s.status == READY && s.info.token != snap[c][k].info.token;
+                    show(s, &mut self.changed, snap[c][k].status);
                     s.info = snap[c][k].info;
                 }
             }

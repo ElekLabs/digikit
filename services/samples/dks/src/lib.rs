@@ -7,6 +7,7 @@
 #[rustfmt::skip]
 mod gen_exports;
 pub mod exports;
+pub mod redraw;
 
 pub use exports::Owner;
 
@@ -21,5 +22,6 @@ dkrt_svc_rt::service!(
         ("pool_done", exports::pool_done_fill, dsp = "sharc"),
         ("pool_lost", exports::pool_lost_fill, dsp = "sharc")
     ],
-    exports = gen_exports::exports()
+    exports = gen_exports::exports(),
+    tick = redraw::tick
 );

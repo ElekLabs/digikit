@@ -1,3 +1,5 @@
+mod answers;
+
 use super::*;
 use crate::events::PoolEvent;
 use crate::extrema::tests::brute;

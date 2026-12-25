@@ -69,6 +69,13 @@ impl<F> Samples<F> {
         samples
     }
 
+    /// Has an answer a page may wait for changed since the last call: a peak window or overview that ended, or an entry whose status the owner changed? The file's tick takes it and
+    /// has the page drawn again, since a page is drawn only on input or while a voice sounds.
+    pub fn take_answer_changed<C: CoreApi>(&mut self, core: &C) -> bool {
+        // `|`, so that both are taken
+        self.peaks.take_answered() | self.table.with(core, |t| t.take_changed())
+    }
+
     /// Does module record `rec` hold a track table?
     pub fn has_table(&self, rec: usize) -> bool {
         self.tracks.has(rec)

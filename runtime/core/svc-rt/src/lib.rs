@@ -9,6 +9,7 @@
 //! - `owner`: `Owner<T>`, the cell that holds the owner object of a provider file.
 //! - `declare`: the `dk_service_declare_*` and `dk_provider_declare_row` calls of `init`, the declared entries and the module context of the file.
 //! - `module_def`: the record `dk_module` (`ModuleDef`).
+//! - `top_view`: the view on top of the firmware's view stack.
 //!
 //! `#![no_std]`. The boundary is `extern "C"` with `repr(C)` types only (`improper_ctypes` is denied).
 #![no_std]
@@ -25,6 +26,7 @@ mod service;
 mod shared;
 #[cfg(test)]
 mod tests;
+mod top_view;
 
 pub use declare::*;
 pub use dkrt_abi;
@@ -35,3 +37,4 @@ pub use import_core::{sys, ImportCore};
 pub use module_def::{ModuleDef, TickFn};
 pub use owner::{Events, NoEvent, NoEvents, Outside, Owner, Post};
 pub use shared::Shared;
+pub use top_view::top_view;

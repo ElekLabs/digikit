@@ -65,6 +65,8 @@ const WINDOW0: Window = Window {
 pub(crate) struct PeakWindows {
     win: Window,
     link: JobLink,
+    /// A job ended with an answer a page may wait for, and no tick has taken that yet (`take_answered`).
+    answered: bool,
 }
 
 // ---- state machine ----------------------------------------------------------------------------------------------------------------
@@ -162,7 +164,11 @@ fn reset_window<C: CoreApi>(core: &C, w: &mut Window, client: u32) {
 
 impl PeakWindows {
     pub(crate) const fn new(link: JobLink) -> PeakWindows {
-        PeakWindows { win: WINDOW0, link }
+        PeakWindows {
+            win: WINDOW0,
+            link,
+            answered: false,
+        }
     }
 
     /// Make the window in `slot` (the initial state is not all-zero bytes: `State` is written one by one).
@@ -172,7 +178,14 @@ impl PeakWindows {
         unsafe {
             addr_of_mut!((*p).win).write(WINDOW0);
             addr_of_mut!((*p).link).write(link);
+            addr_of_mut!((*p).answered).write(false);
         }
+    }
+
+    /// Did a job end with an answer since the last call? A window that is `Ready` or `Failed` and an overview that is counted are answers. A job that a newer request replaced or whose
+    /// client left answers nobody. An overview that fails is none either: the page asks for it on every draw, so drawing again would start it again without end.
+    pub(crate) fn take_answered(&mut self) -> bool {
+        core::mem::take(&mut self.answered)
     }
 
     /// Client teardown (`Samples::release`).
@@ -232,6 +245,7 @@ impl PeakWindows {
                 width: key.width,
                 pairs,
             });
+            self.answered = true;
         }
         if w.has_next {
             w.has_next = false;
@@ -241,6 +255,8 @@ impl PeakWindows {
             } else {
                 w.state = State::Idle;
             }
+            // a waiting request that could not start: its page must ask again to hear why
+            self.answered |= w.state == State::Idle;
             return;
         }
         w.abandon = false;
@@ -253,6 +269,7 @@ impl PeakWindows {
         } else {
             State::Failed(status)
         };
+        self.answered |= matches!(w.state, State::Ready | State::Failed(_));
     }
 
     /// `sample_pool_peaks_window`, UI task. `target` is what the backing made of the call (`Backing::window_target`). A call is refused for its entry first (`target`),

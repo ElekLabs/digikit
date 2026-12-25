@@ -4,12 +4,12 @@
 use core::cell::Cell;
 use dkrt_abi::ui_task::UiTask;
 use dkrt_svc_machines::native_page::{Follow, Screen, Voice};
+use dkrt_svc_rt::top_view;
 
 #[cfg(target_arch = "m68k")]
 extern "C" {
     fn dk_playhead_select(track: i32);
     fn dk_playhead_position(track: u32, frame: *mut u32, slot: *mut u32) -> i32;
-    fn dk_debug_top_view(out: *mut u32) -> i32;
 }
 
 struct RuntimeVoice;
@@ -37,19 +37,6 @@ impl Voice for RuntimeVoice {
         #[cfg(not(target_arch = "m68k"))]
         false
     }
-}
-
-/// The firmware's top view (0 when the port has no view stack or the data is not ready): while the machine page is shown it is the screen that holds the page's own view.
-fn top_view() -> usize {
-    #[cfg(target_arch = "m68k")]
-    {
-        let mut out = [0u32; 2];
-        // SAFETY: the UI task calls it; `out` holds the two words
-        if unsafe { dk_debug_top_view(out.as_mut_ptr()) } == 0 {
-            return out[0] as usize;
-        }
-    }
-    0
 }
 
 struct FwScreen;
