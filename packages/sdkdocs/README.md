@@ -107,6 +107,8 @@ The docs section of `apps/web` (`/docs/`) is [Starlight](https://starlight.astro
 `starlight.css` holds only what Starlight has no setting for, each block with its reason. The selectors that depend on the markup Starlight writes are
 listed in `src/docs/starlight-selectors.mjs`, and the site build fails when one is no longer in `starlight.css` or matches nothing on a built page.
 
+`apps/web/package.json` names `@astrojs/mdx` (8.1.1) only to hold the version Starlight takes, because 8.2 needs astro 7.5; drop it when astro is 7.5 or newer.
+
 The SDK pages here are Starlight's `docs` content collection (`src/content.config.ts`): a glob loader reads `SDK_DOCS_DIR` (`dist/sdk-docs`), and the web
 `build`, `dev` and `check` targets depend on `@digi/sdkdocs:docs`. A page is at `docs/sdk/<path>.h/` (a folder index at `docs/sdk/<folder>/`; the root page
 at `docs/sdk/`). One mdast plugin (`src/docs/remark-sdk-links.mjs`) turns the relative `.md` links into routes and drops the page's title and breadcrumb
