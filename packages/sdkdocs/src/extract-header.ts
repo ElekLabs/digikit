@@ -68,9 +68,7 @@ function withoutName(node: Node, name: Node | undefined): string {
 
 /** The type of a declaration with its qualifiers, in source order. */
 function specifiersOf(node: Node, typeNode: Node | null): string {
-  return node.children
-    .flatMap((c) => (c && (c.type === 'type_qualifier' || c.id === typeNode?.id) ? [c.text] : []))
-    .join(' ');
+  return node.children.flatMap((c) => (c.type === 'type_qualifier' || c.id === typeNode?.id ? [c.text] : [])).join(' ');
 }
 
 /** Counts the `#if` blocks in a struct or enum body; their members are not read. */
