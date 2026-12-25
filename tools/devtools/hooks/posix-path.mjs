@@ -29,6 +29,7 @@ export function ancestors(path) {
 
 const ABSENT = new Set(['ENOENT', 'ENOTDIR', 'EBADF', 'ELOOP']);
 // Python cannot pass these to the system at all
+/** @param {string} path */
 const unencodable = (path) => path.includes('\0') || !path.isWellFormed();
 
 function kind(path) {

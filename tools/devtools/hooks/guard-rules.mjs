@@ -134,7 +134,8 @@ export function commands(command) {
   return found.filter((simple) => simple.length);
 }
 
-/** The comma-separated values of every option in `names`. */
+/** The comma-separated values of every option in `names`.
+ *  @returns {string[]} */
 function optionValues(words, names) {
   const values = [];
   for (const [i, word] of words.entries()) {

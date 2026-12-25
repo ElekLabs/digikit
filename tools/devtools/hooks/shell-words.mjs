@@ -15,7 +15,9 @@ class Lexer {
   #at = 0;
   #punctuation;
   #pushedBack = '';
-  #state = ' '; // ' ' between words, 'a' in a word, 'c' in punctuation, a quote, '\\', or null past the end
+  /** ' ' between words, 'a' in a word, 'c' in punctuation, a quote, '\\', or null past the end.
+   *  @type {string | null} */
+  #state = ' ';
   constructor(text, punctuation) {
     this.#text = text;
     this.#punctuation = punctuation;

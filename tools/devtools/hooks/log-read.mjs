@@ -62,8 +62,11 @@ export function logRead(command) {
         let bounded = false;
         for (const later of stages.slice(i + 1)) {
           const next = later.length ? baseName(later[0]) : '';
-          if (next === 'head' || next === 'tail') bounded = (lineCount(later.slice(1)) || 10) <= LOG_LINES_LIMIT;
-          else if (next === 'grep' || next === 'rg' || next === 'wc') bounded = true;
+          if (next === 'head' || next === 'tail') {
+            const count = lineCount(later.slice(1));
+            // 0 lines counts as the default too
+            bounded = (count === null || count === 0 ? 10 : count) <= LOG_LINES_LIMIT;
+          } else if (next === 'grep' || next === 'rg' || next === 'wc') bounded = true;
         }
         if (!bounded) {
           return `${name} of a whole test log (${file}): node tools/nx/failures.mjs ${file} prints the first failure block`;
