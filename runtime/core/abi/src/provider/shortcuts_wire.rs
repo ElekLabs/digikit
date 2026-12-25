@@ -4,13 +4,14 @@
 //!
 //! A listed action (`Q_LIST`, kind [`LIST_KIND_ACTION`]) has the item key `hold << 8 | first press key` (0 for an action no keys are bound to) and, as consumer, the module record + 1 that
 //! declares it. Its body is big-endian: the action id hash, the label (NUL padded), the hash of the page the action is for (0: global), the binding's hold key, first press key and press count
-//! (all 0 for an unbound action), the flags, the action kind, and the binding that keeps the keys when this one is clashed (its owner and action; 0 when none).
+//! (all 0 for an unbound action), the flags, the action kind, the binding that keeps the keys when this one is clashed (its owner and action; 0 when none), and the layer that decided the keys
+//! (`dkrt_abi::binding::layer`).
 //!
 //! The revision (`Q_REVISION`) is a u32, big-endian: it moves when the list `Q_LIST` gives may have changed, so a page reads the list again only then. It is the core's bindings revision as the service last read it (0 before
 //! its first read), never a count of the service's own: a reload of the service's file takes its consumers down and up again, so the number cannot repeat across instances.
 //!
-//! The capture report (`Q_CAPTURE`) is 20 bytes, big-endian: the phase, the module and the action id hash the capture is for, the chord's hold key, first press key and press count (all 0 unless
-//! the phase is `Captured`), the flags, and the binding that has the chord's keys already (its owner and action; 0 when none).
+//! The capture report (`Q_CAPTURE`) is 24 bytes, big-endian: the phase, the module and the action id hash the capture is for, the chord's hold key, first press key and press count (all 0 unless
+//! the phase is `Captured`), the flags, and the binding that has the chord's keys already (its owner and action; 0 when none), and the chord as the source of a key binding (what a saved change keeps).
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 
 use super::query_list::{ListItem, Q_OWN};
@@ -28,6 +29,8 @@ pub const REVISION_REPLY_BYTES: usize = 4;
 pub const C_CAPTURE_NEXT: u32 = Q_OWN;
 /// Command: end the capture (no request).
 pub const C_CANCEL_CAPTURE: u32 = Q_OWN + 1;
+/// Command: read the core's binding list again now, so that the next `Q_REVISION` and `Q_LIST` hold a change the page just saved (no request).
+pub const C_REFRESH: u32 = Q_OWN + 2;
 /// Bytes of the request of `C_CAPTURE_NEXT`: `[owner u8, 3 reserved, action u32 BE]`.
 pub const CAPTURE_NEXT_REQUEST_BYTES: usize = 8;
 
@@ -44,8 +47,9 @@ pub const FLAGS: usize = PRESS_COUNT + 1;
 pub const ACTION_KIND: usize = FLAGS + 1;
 pub const KEEPER_OWNER: usize = ACTION_KIND + 1;
 pub const KEEPER_ACTION: usize = KEEPER_OWNER + 1;
+pub const LAYER: usize = KEEPER_ACTION + 4;
 /// Bytes of the body of one listed action.
-pub const BODY_BYTES: usize = KEEPER_ACTION + 4;
+pub const BODY_BYTES: usize = LAYER + 1;
 
 /// Flag: a binding of a page takes keys of a live global binding and wins them while its page is on top.
 pub const FLAG_SHADOWS: u8 = 1;
@@ -55,6 +59,8 @@ pub const FLAG_BOUND: u8 = 2;
 pub const FLAG_CLASHED: u8 = 4;
 /// Flag: a key of the binding has no panel code on this device.
 pub const FLAG_INACTIVE: u8 = 8;
+/// Flag: a binding of the action does not fit the shortcuts' table (more bindings than they hold, after a module came): it does nothing until one goes.
+pub const FLAG_NO_ROOM: u8 = 16;
 
 pub const CAPTURE_PHASE: usize = 0;
 pub const CAPTURE_OWNER: usize = 1;
@@ -65,8 +71,9 @@ pub const CAPTURE_PRESS_COUNT: usize = 12;
 pub const CAPTURE_FLAGS: usize = 13;
 pub const CAPTURE_CLASH_OWNER: usize = 14;
 pub const CAPTURE_CLASHED_ACTION: usize = 16;
+pub const CAPTURE_SOURCE: usize = 20;
 /// Bytes of the capture report.
-pub const CAPTURE_REPLY_BYTES: usize = 20;
+pub const CAPTURE_REPLY_BYTES: usize = CAPTURE_SOURCE + 4;
 
 /// Capture flag: a key of the chord has no panel code on this device.
 pub const CAPTURE_FLAG_INACTIVE: u8 = 1;
@@ -103,6 +110,8 @@ pub struct ListedAction<'a> {
     pub kind: u8,
     /// The binding that keeps this one's keys: its owner (module record + 1) and action id hash.
     pub keeper: Option<(u8, u32)>,
+    /// The layer that decided the keys (`dkrt_abi::binding::layer`).
+    pub layer: u8,
 }
 
 impl<'a> ListedAction<'a> {
@@ -125,6 +134,7 @@ impl<'a> ListedAction<'a> {
             flags: b[FLAGS],
             kind: b[ACTION_KIND],
             keeper: (b[KEEPER_OWNER] != 0).then(|| (b[KEEPER_OWNER], word(b, KEEPER_ACTION))),
+            layer: b[LAYER],
         })
     }
 
@@ -149,6 +159,8 @@ pub struct CaptureReport {
     pub inactive: bool,
     /// The binding that has the chord's keys already: its owner and action id hash.
     pub clash: Option<(u8, u32)>,
+    /// The chord as a key binding's source.
+    pub source: [u8; 4],
 }
 
 impl CaptureReport {
@@ -165,6 +177,7 @@ impl CaptureReport {
             press_count: b[CAPTURE_PRESS_COUNT],
             inactive: b[CAPTURE_FLAGS] & CAPTURE_FLAG_INACTIVE != 0,
             clash: (clash_owner != 0).then(|| (clash_owner, word(b, CAPTURE_CLASHED_ACTION))),
+            source: word(b, CAPTURE_SOURCE).to_be_bytes(),
         })
     }
 }

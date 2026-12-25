@@ -10,8 +10,8 @@ use dkrt_sdk::keys::{NO, TRK, YES};
 use dkrt_sdk::shortcuts::{action_kind, ACTION_LABEL_BYTES};
 use dkrt_svc_shortcuts::query::{
     ACTION_ID, ACTION_KIND, ACTION_LABEL, ACTION_SCOPE, FLAGS, FLAG_BOUND, FLAG_CLASHED,
-    FLAG_INACTIVE, FLAG_SHADOWS, HOLD, KEEPER_ACTION, KEEPER_OWNER, LIST_KIND_ACTION, PRESS_COUNT,
-    PRESS_FIRST,
+    FLAG_INACTIVE, FLAG_NO_ROOM, FLAG_SHADOWS, HOLD, KEEPER_ACTION, KEEPER_OWNER, LIST_KIND_ACTION,
+    PRESS_COUNT, PRESS_FIRST,
 };
 use dkrt_test_support::{start_boxed, FakeCore, OwnerBox};
 use support::{act, core_with_table, unbound, Act, Modules, Owner};
@@ -213,4 +213,18 @@ fn an_operation_of_another_number_is_refused() {
         Query::query(&*s, &core, 0x1ff, &[0; 4], &mut reply),
         Err(dkrt_sdk::E_NOT_FOUND)
     );
+}
+
+/// A module loaded after the user's bindings can declare more than the table has room for: the action past it keeps its keys and is flagged, never dropped from the list unsaid.
+#[test]
+fn an_action_whose_binding_is_past_the_table_is_flagged_with_its_keys() {
+    let _g = dkrt_test_support::contract::locked();
+    let mut full = act("many", TRK, 1);
+    for press in 2..=dkrt_sdk::limits::SHORTCUT_BINDINGS as u32 {
+        full = full.also(TRK, press);
+    }
+    let (core, s, _m) = started(&[(3, &[full]), (5, &[act("late", TRK, NO)])]);
+    let late = rows(&s, &core).pop().unwrap();
+    assert_eq!(late.flags, FLAG_BOUND | FLAG_NO_ROOM);
+    assert_eq!((late.hold, late.press), (TRK as u16, (NO as u16, 1)));
 }

@@ -241,6 +241,9 @@ fn an_action_whose_declared_binding_is_a_group_is_captured_as_a_group() {
     down(&mut s, TRK);
     down(&mut s, TRIG1 + 2);
     assert!(state(&s, &core).press_count > 1);
+    // the source a saved binding keeps names the group, as the module's declaration did
+    let group = (KEY_GROUP_BASE as u16 + 1).to_be_bytes();
+    assert_eq!(state(&s, &core).source, [0, TRK, group[0], group[1]]);
     start(&mut s, &core, 1, "single");
     down(&mut s, TRK);
     down(&mut s, TRIG1 + 2);

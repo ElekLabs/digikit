@@ -26,6 +26,8 @@ pub struct Binding {
     pub generation: u16,
     /// The hash of the id of the page the binding is for (the action's `scope`); 0 for a global binding.
     pub scope: u32,
+    /// The layer that decided the binding (`dkrt_abi::binding::layer`).
+    pub layer: u8,
     /// The action the binding fires.
     pub target: TargetId,
 }
@@ -57,6 +59,7 @@ impl Binding {
             inactive: false,
             generation: 0,
             scope: 0,
+            layer: 0,
             target: TargetId::new(0, 0),
         }
     }
