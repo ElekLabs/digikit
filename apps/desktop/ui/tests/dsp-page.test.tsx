@@ -7,11 +7,13 @@ import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.t
 import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { expect, test, vi } from 'vitest';
-import { createSignal } from 'solid-js';
+import { Suspense, createComponent, createSignal } from 'solid-js';
+import type { ProvisionPort } from '@digi/workbench-core/audition/provision.ts';
 import { render } from 'solid-js/web';
 import DspPage from '../src/dsp/DspPage';
 import ComparisonAudio from '../src/dsp/ComparisonAudio';
-import { memoryJournal } from '@digi/workbench-core/audition/test-project.ts';
+import { memoryJournal, type TestProjectRecord } from '@digi/workbench-core/audition/test-project.ts';
+import TargetTest from '../src/dsp/TargetTest';
 import type { AuditionTarget } from '../src/dsp/Audition';
 
 const pickFolder = vi.fn<() => Promise<string | null>>();
@@ -247,6 +249,92 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
     dispose();
     root.remove();
     url.mockRestore();
+  }
+});
+
+/** The target test on a device whose session fails, under a Suspense that shows if a read suspends. */
+function renderOfflineTargetTest(readJournal: () => Promise<TestProjectRecord | undefined>, provision?: ProvisionPort) {
+  const target: AuditionTarget = {
+    binding: {
+      target: { kind: 'midi', port: 'MIDI port' },
+      check: () => {},
+      beforeLeave: () => () => true,
+      session: async () => {
+        throw new Error('Offline');
+      },
+    },
+    source: { kind: 'usb', selected: () => ({ inputs: [], choice: 'auto' }) },
+    capture: { start: vi.fn(), finish: vi.fn() },
+    saveWav: vi.fn(),
+    journal: { read: readJournal, write: vi.fn(), clear: vi.fn() },
+  };
+  const root = document.createElement('div');
+  document.body.append(root);
+  // createComponent, not JSX: its result is typed
+  const dispose = render(
+    () =>
+      createComponent(Suspense, {
+        fallback: 'suspended',
+        get children() {
+          return createComponent(TargetTest, {
+            target,
+            source: { kind: 'usb', input: 'usb' },
+            module: 'acme/fx',
+            busy: false,
+            beginOperation: () => () => {},
+            renderTakes: () => null,
+            provision,
+          });
+        },
+      }),
+    root,
+  );
+  return { root, dispose };
+}
+
+test('the target test shows a failed device read as an error, not as still loading', async () => {
+  const offline = async () => {
+    throw new Error('Offline');
+  };
+  const { root, dispose } = renderOfflineTargetTest(async () => undefined, {
+    rows: offline,
+    install: offline,
+    addToBootSelection: offline,
+  });
+  try {
+    await vi.waitFor(() => expect(root.textContent).toContain('Device modules failed to read. Offline'));
+    await vi.waitFor(() => expect(root.textContent).toContain('not readable'));
+    expect(root.textContent).not.toContain('Checking device modules');
+    expect(button(root, 'Run Target Test').disabled).toBe(true);
+  } finally {
+    dispose();
+    root.remove();
+  }
+});
+
+test('the target test keeps its content, and offers no action, while its journal is read again', async () => {
+  const left = { testSlot: -1, device: 'other', originalSlot: 0, slots: [] } as unknown as TestProjectRecord;
+  let finish!: () => void;
+  const reread = new Promise<undefined>((resolve) => (finish = () => resolve(undefined)));
+  const journalRead = vi
+    .fn<() => Promise<TestProjectRecord | undefined>>()
+    .mockResolvedValueOnce(left)
+    .mockReturnValue(reread);
+  const { root, dispose } = renderOfflineTargetTest(journalRead);
+  const restore = () =>
+    Array.from(root.querySelectorAll('button')).find((b) => b.textContent.startsWith('Restore original project'));
+  try {
+    await vi.waitFor(() => expect(restore()).toBeDefined());
+    restore()!.click();
+    await vi.waitFor(() => expect(journalRead).toHaveBeenCalledTimes(2));
+    expect(root.textContent).toContain('An earlier run left');
+    expect(restore()!.disabled).toBe(true);
+    expect(button(root, 'Run Target Test').disabled).toBe(true);
+    finish();
+    await vi.waitFor(() => expect(restore()).toBeUndefined());
+  } finally {
+    dispose();
+    root.remove();
   }
 });
 

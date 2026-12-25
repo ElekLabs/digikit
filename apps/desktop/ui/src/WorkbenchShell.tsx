@@ -971,159 +971,167 @@ export default function WorkbenchShell(
                   </>
                 )}
               </Show>
-              {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}
-              <div class="emu-page" hidden={page() !== 'run'}>
-                <div class="emu-row">
-                  <main
-                    hidden={!isEmulator()}
-                    class="stage"
-                    data-testid="device-stage"
-                    aria-label={`${panel().name} front panel`}
-                    style={{ visibility: booting() && !knownDevice() ? 'hidden' : undefined }}
-                  >
-                    <Show when={screenFocus.focused()}>
-                      <ScreenFocusView source={screenFrame} onRestore={screenFocus.exit} />
-                    </Show>
-                    <div class="surface" data-testid="device-surface" hidden={screenFocus.focused()}>
-                      <LivePanel
-                        panel={panel()}
-                        screen={screenFrame}
-                        onEnlarge={() => {
-                          live?.releaseAll();
-                          screenFocus.enter();
-                        }}
-                        runtime={runtime}
-                        onError={reportError}
-                        ref={(api) => (live = api)}
-                      />
-                    </div>
-                  </main>
-                  <Show when={sidePanelsShown() && !isEmulator() && !app.target.switching() && selected()} keyed>
-                    {(source) => <RemotePage source={source} />}
-                  </Show>
-                </div>
-              </div>
-              <Show when={page() === 'module'}>
-                <Show
-                  when={modulePage()}
-                  keyed
-                  fallback={
-                    <p class="note" role="status">
-                      This module is not loaded on {targetLabel(target())}.
-                    </p>
-                  }
-                >
-                  {(view) => <ModulePageView page={view} current={() => modulePage() === view} />}
-                </Show>
-              </Show>
-              <DspPage
-                active={page() === 'dsp'}
-                fs={props.host.fs}
-                rig={props.host.dspQuality}
-                runFixture={
-                  props.host.dspQuality?.targetFixture
-                    ? (module, device, { signal, onProgress }) =>
-                        runHostFixture({
-                          port: props.host.dspQuality!.targetFixture!,
-                          devices: registry,
-                          panel: (id) => panels[id],
-                          module,
-                          device,
-                          signal,
-                          onProgress,
-                          sampleWasm: () => props.host.firmware.sampleWasm(),
-                        })
-                    : undefined
+              <Suspense
+                fallback={
+                  <p class="note" role="status">
+                    Loading…
+                  </p>
                 }
-                audition={audition()}
-                fixtureEmulator={isEmulator()}
-                fixtureDevice={emulatorLoaded() ? status()?.device : undefined}
-                workspace={workspace?.dspWorkspace()}
-                workspaceBusy={workspace?.occupied()}
-                saveDsp={workspace?.saveDsp}
-                openTransfer={() => setPage('transfer')}
-              />
-              <Show when={page() === 'transfer'}>
-                <TransferPage
-                  onEmulator={() => setPage('run')}
-                  onFlash={() => {
-                    setFirmwareTab('flash');
-                    setPage('firmware');
-                  }}
-                  pages={{ has: (id) => modulePages().some((item) => item.id === id), open: openModule }}
-                />
-              </Show>
-              <Show when={page() === 'files' && !app.target.switching() && selected()} keyed>
-                {(ops) => (
-                  <FilesPage
-                    store={ops.store}
-                    refresh={cardRefresh}
-                    halted={() =>
-                      target().kind === 'emulator' && paused()
-                        ? 'The emulator is paused. Press Run to read its card.'
-                        : null
-                    }
-                    save={(name, bytes) => props.host.fs.saveLog(bytes, name, 'file')}
-                    extra={
-                      <Show when={target().kind === 'emulator'}>
-                        <CardPanel host={props.host} reload={controls.reset} logWriter={logWriter} />
+              >
+                {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}
+                <div class="emu-page" hidden={page() !== 'run'}>
+                  <div class="emu-row">
+                    <main
+                      hidden={!isEmulator()}
+                      class="stage"
+                      data-testid="device-stage"
+                      aria-label={`${panel().name} front panel`}
+                      style={{ visibility: booting() && !knownDevice() ? 'hidden' : undefined }}
+                    >
+                      <Show when={screenFocus.focused()}>
+                        <ScreenFocusView source={screenFrame} onRestore={screenFocus.exit} />
                       </Show>
-                    }
-                  />
-                )}
-              </Show>
-              <Show when={page() === 'firmware'}>
-                <div class="firmware-workspace">
-                  <Show when={props.host.symbols?.catalogFrame}>
-                    <div class="firmware-tabs">
-                      <Segmented
-                        label="Firmware view"
-                        options={
-                          [
-                            { id: 'flash', label: 'Flash' },
-                            { id: 'catalog', label: 'Catalog' },
-                          ] as const
-                        }
-                        value={firmwareTab()}
-                        onChange={setFirmwareTab}
-                      />
-                    </div>
-                  </Show>
-                  <Show
-                    when={firmwareTab() === 'catalog' && props.host.symbols?.catalogFrame}
-                    fallback={<FirmwarePage />}
-                  >
-                    <FirmwareCatalog
-                      symbols={props.host.symbols!}
-                      selection={catalogSelection()}
-                      source={symbolSource()}
-                      imageRevision={isEmulator() ? info() : connectionState()}
-                      imageFor={(source) => selectedSymbolImage(props.host, source)}
-                      select={setCatalogSelection}
-                      settings={() => setPage('settings')}
-                      back={fromProfile() ? () => setPage('run') : undefined}
-                    />
-                  </Show>
+                      <div class="surface" data-testid="device-surface" hidden={screenFocus.focused()}>
+                        <LivePanel
+                          panel={panel()}
+                          screen={screenFrame}
+                          onEnlarge={() => {
+                            live?.releaseAll();
+                            screenFocus.enter();
+                          }}
+                          runtime={runtime}
+                          onError={reportError}
+                          ref={(api) => (live = api)}
+                        />
+                      </div>
+                    </main>
+                    <Show when={sidePanelsShown() && !isEmulator() && !app.target.switching() && selected()} keyed>
+                      {(source) => <RemotePage source={source} />}
+                    </Show>
+                  </div>
                 </div>
-              </Show>
-              <SettingsPage
-                shown={page() === 'settings'}
-                host={props.host}
-                platform={platform}
-                appearance={props.appearance}
-                startup={firmware}
-                buildInfo={buildInfo()}
-                keyHints={keyHints}
-                device={device()}
-                router={router}
-                symbols={{
-                  source: symbolSource(),
-                  imageRevision: isEmulator() ? info() : connectionState(),
-                  imageFor: (binding) => selectedSymbolImage(props.host, binding),
-                  targetName: targetLabel(target()),
-                  openCatalog: props.host.symbols?.catalogFrame ? (sha256) => openCatalog({ sha256 }) : undefined,
-                }}
-              />
+                <Show when={page() === 'module'}>
+                  <Show
+                    when={modulePage()}
+                    keyed
+                    fallback={
+                      <p class="note" role="status">
+                        This module is not loaded on {targetLabel(target())}.
+                      </p>
+                    }
+                  >
+                    {(view) => <ModulePageView page={view} current={() => modulePage() === view} />}
+                  </Show>
+                </Show>
+                <DspPage
+                  active={page() === 'dsp'}
+                  fs={props.host.fs}
+                  rig={props.host.dspQuality}
+                  runFixture={
+                    props.host.dspQuality?.targetFixture
+                      ? (module, device, { signal, onProgress }) =>
+                          runHostFixture({
+                            port: props.host.dspQuality!.targetFixture!,
+                            devices: registry,
+                            panel: (id) => panels[id],
+                            module,
+                            device,
+                            signal,
+                            onProgress,
+                            sampleWasm: () => props.host.firmware.sampleWasm(),
+                          })
+                      : undefined
+                  }
+                  audition={audition()}
+                  fixtureEmulator={isEmulator()}
+                  fixtureDevice={emulatorLoaded() ? status()?.device : undefined}
+                  workspace={workspace?.dspWorkspace()}
+                  workspaceBusy={workspace?.occupied()}
+                  saveDsp={workspace?.saveDsp}
+                  openTransfer={() => setPage('transfer')}
+                />
+                <Show when={page() === 'transfer'}>
+                  <TransferPage
+                    onEmulator={() => setPage('run')}
+                    onFlash={() => {
+                      setFirmwareTab('flash');
+                      setPage('firmware');
+                    }}
+                    pages={{ has: (id) => modulePages().some((item) => item.id === id), open: openModule }}
+                  />
+                </Show>
+                <Show when={page() === 'files' && !app.target.switching() && selected()} keyed>
+                  {(ops) => (
+                    <FilesPage
+                      store={ops.store}
+                      refresh={cardRefresh}
+                      halted={() =>
+                        target().kind === 'emulator' && paused()
+                          ? 'The emulator is paused. Press Run to read its card.'
+                          : null
+                      }
+                      save={(name, bytes) => props.host.fs.saveLog(bytes, name, 'file')}
+                      extra={
+                        <Show when={target().kind === 'emulator'}>
+                          <CardPanel host={props.host} reload={controls.reset} logWriter={logWriter} />
+                        </Show>
+                      }
+                    />
+                  )}
+                </Show>
+                <Show when={page() === 'firmware'}>
+                  <div class="firmware-workspace">
+                    <Show when={props.host.symbols?.catalogFrame}>
+                      <div class="firmware-tabs">
+                        <Segmented
+                          label="Firmware view"
+                          options={
+                            [
+                              { id: 'flash', label: 'Flash' },
+                              { id: 'catalog', label: 'Catalog' },
+                            ] as const
+                          }
+                          value={firmwareTab()}
+                          onChange={setFirmwareTab}
+                        />
+                      </div>
+                    </Show>
+                    <Show
+                      when={firmwareTab() === 'catalog' && props.host.symbols?.catalogFrame}
+                      fallback={<FirmwarePage />}
+                    >
+                      <FirmwareCatalog
+                        symbols={props.host.symbols!}
+                        selection={catalogSelection()}
+                        source={symbolSource()}
+                        imageRevision={isEmulator() ? info() : connectionState()}
+                        imageFor={(source) => selectedSymbolImage(props.host, source)}
+                        select={setCatalogSelection}
+                        settings={() => setPage('settings')}
+                        back={fromProfile() ? () => setPage('run') : undefined}
+                      />
+                    </Show>
+                  </div>
+                </Show>
+                <SettingsPage
+                  shown={page() === 'settings'}
+                  host={props.host}
+                  platform={platform}
+                  appearance={props.appearance}
+                  startup={firmware}
+                  buildInfo={buildInfo()}
+                  keyHints={keyHints}
+                  device={device()}
+                  router={router}
+                  symbols={{
+                    source: symbolSource(),
+                    imageRevision: isEmulator() ? info() : connectionState(),
+                    imageFor: (binding) => selectedSymbolImage(props.host, binding),
+                    targetName: targetLabel(target()),
+                    openCatalog: props.host.symbols?.catalogFrame ? (sha256) => openCatalog({ sha256 }) : undefined,
+                  }}
+                />
+              </Suspense>
             </div>
             <Show when={!app.target.switching() && selected()} keyed>
               {(source) => (

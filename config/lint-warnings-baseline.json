@@ -152,7 +152,6 @@
   "apps/desktop/ui/tests/open-module.test.ts: solid/reactivity": 1,
   "apps/desktop/ui/tests/pgo-training-setting.test.tsx: typescript/no-unsafe-return": 1,
   "apps/desktop/ui/tests/preview-emulator-midi.test.ts: typescript/no-unsafe-assignment": 1,
-  "apps/desktop/ui/tests/preview-runtime.contract.test.ts: vitest/no-conditional-expect": 3,
   "apps/desktop/ui/tests/preview/key-hints.test.ts: typescript/no-unnecessary-condition": 1,
   "apps/desktop/ui/tests/preview/key-hints.test.ts: typescript/no-unsafe-member-access": 1,
   "apps/desktop/ui/tests/preview/log-dock.test.ts: typescript/no-unnecessary-condition": 1,
