@@ -286,6 +286,27 @@
       },
       "description": "The key of every device-test half names the test file, the sources its record lists and the files its test imports (read independently of the import reader that builds the key); the devices a record declares are the ones the test source pins; the test-source exclusions of nx.json and of subjectInputs are the ones the rule derives (reads the resolved project graph)."
     },
+    "device-settings": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/**/project.json",
+        "{workspaceRoot}/**/package.json",
+        "{workspaceRoot}/nx.json",
+        "{workspaceRoot}/tools/nx/*.{mjs,json}",
+        "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
+        "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
+        "{workspaceRoot}/**/Cargo.toml",
+        "{workspaceRoot}/{modules,runtime,services,tests,packages}/**/*.{ts,tsx}",
+        { "externalDependencies": [] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/check-device-settings.mjs",
+        "cwd": "."
+      },
+      "description": "No device-level target or test-dsp target (by the level of its name) hashes a file of an app or a whole general settings file (reads the resolved inputs that Nx plans)."
+    },
     "focus-words": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -356,7 +377,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists, and every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once)."
     },
     "lint": {
-      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "test-levels", "device-keys", "runtime-areas", "port-users", "focus-words", "windows-paths", "layercheck", { "projects": ["@digi/web"], "target": "sync" }],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "test-levels", "device-keys", "device-settings", "runtime-areas", "port-users", "focus-words", "windows-paths", "layercheck", { "projects": ["@digi/web"], "target": "sync" }],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],

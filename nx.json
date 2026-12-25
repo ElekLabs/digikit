@@ -86,8 +86,7 @@
       "{workspaceRoot}/ports/bindings/include/**/*"
     ],
     "jsToolchain": [
-      "{workspaceRoot}/pnpm-workspace.yaml",
-      "{workspaceRoot}/nx.json",
+      { "runtime": "node tools/nx/package-slice.mjs pnpm-workspace.yaml" },
       {
         "externalDependencies": [
           "vitest",

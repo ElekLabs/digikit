@@ -92,7 +92,7 @@ Runtime source (`runtime/core/**` and every `runtime/platform/*` module) is clas
 
 `affected` sees git changes only: after a change to untracked inputs (firmware, ready snapshots, override binaries) or to what `tools/nx/device-inputs.mjs` or `coupled-inputs.mjs` hash, run the named targets. When selection is unclear, run `mise run test:plan` first. A stack of PRs shares one subset gate and merges together; the PR quotes the gate's selected and skipped lines.
 
-**Cache keys.** Every device test file keys its cache on what the test loads, so a change that reaches it only through shared inputs replays its last result ("What a device test's cache key contains"). A test that reads a source file at run time lists it in its record's `sources`. A test that runs patchkit-tools imports `tests/regression/runtime/patchkit.ts`, which puts the patchkit key of its device in the key and sets `DIGI_PATCHKIT_LIVE`. `pnpm-lock.yaml` is no key input: the named input `jsToolchain` lists the npm packages that targets run as `externalDependencies` ("JS tool inputs and the Vitest project list"). Each Vitest project is its own file `vitest.host/NAME.json` named in its target's inputs; `pnpm lint` (target `workspace:vitest-host`) fails when a target and its file do not match.
+**Cache keys.** Every device test file keys its cache on what the test loads, so a change that reaches it only through shared inputs replays its last result ("What a device test's cache key contains"). A test that reads a source file at run time lists it in its record's `sources`. A test that runs patchkit-tools imports `tests/regression/runtime/patchkit.ts`, which puts the patchkit key of its device in the key and sets `DIGI_PATCHKIT_LIVE`. `pnpm-lock.yaml` is no key input: the named input `jsToolchain` lists the npm packages that targets run as `externalDependencies`, and no device key holds a whole general settings file ("JS tool inputs and the Vitest project list"). Each Vitest project is its own file `vitest.host/NAME.json` named in its target's inputs; `pnpm lint` (target `workspace:vitest-host`) fails when a target and its file do not match.
 
 **Layers.** Unit tests per component own logic and edge cases. Assembly tests (`core/runtime:test-assembly`, host, seconds) own the seams between separately built real artifacts: per seam one case that fits and one typical refusal; a case that starts to test logic is a unit test. Device tests own only what the firmware or hardware shows, and the record names that reason. Rules:
 
@@ -1257,12 +1257,23 @@ Documentation does not select tests. The named input `source` (`nx.json`: `defau
 
 ### JS tool inputs and the Vitest project list
 
-The named input `jsToolchain` (`nx.json`) holds the Node and pnpm versions, the environment switches, `pnpm-workspace.yaml`
-and `nx.json`, and `externalDependencies` for the packages that targets execute: vitest, typescript, vite, `@types/node`,
+The named input `jsToolchain` (`nx.json`) holds the Node and pnpm versions, the environment switches, a slice of
+`pnpm-workspace.yaml` and `externalDependencies` for the packages that targets execute: vitest, typescript, vite, `@types/node`,
 smol-toml, `@napi-rs/canvas` and solid-js. It holds no lockfile and no root `package.json`. Nx hashes an external dependency from its
 lockfile entry and those of its dependencies, so a version change of one of these packages re-keys every target that uses
 the input, and a lockfile change that only adds or edits workspace importers (a new package, another project's dependency)
-re-keys none. Targets with `^production` also hash the npm packages of their project and its dependencies through the project
+re-keys none. The slice (`node tools/nx/package-slice.mjs pnpm-workspace.yaml`) leaves out the settings whose whole effect is in
+the lockfile (`overrides`, `packages`, `catalog`, `catalogs`, `packageExtensions`, `patchedDependencies`, `minimumReleaseAge*`) and
+comments; a setting that it does not know, `allowBuilds` among them, is hashed. So an override of a website package moves no device
+key, and an override that changes a dependency of vitest or vite moves them all through that package.
+
+Nx hashes `nx.json`, `.gitignore`, `.nxignore` and the root `tsconfig.base.json` into every task, whatever its inputs name, so any
+edit of `nx.json` re-keys everything. Do not list it as an input to get that; no input can take it out.
+
+A device-level target (level `e2e` of its name, `tools/nx/test-levels.mjs`) or a `test-dsp*` target holds no file under `apps/` and
+no root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `nx.json` or `tsconfig*.json`: `pnpm lint` (target
+`workspace:device-settings`, `node tools/nx/check-device-settings.mjs`, about a minute) reads the inputs that Nx plans and fails on one.
+Its `EXCEPTIONS` table, with a reason for each, is the only place for an exception. Targets with `^production` also hash the npm packages of their project and its dependencies through the project
 graph (checked with `show target inputs @digi/web:test-wasm --json` and `@digi/web:check`: `@astrojs/check`, `astro`,
 `@astrojs/solid-js`, `solid-js` are in the `external` list); an app target without `^` lists the app's own packages itself (web
 `test-host` names `astro` and `@astrojs/solid-js`; desktop names them once as the project's named input `desktopPackages`).
