@@ -15,6 +15,13 @@ pub(crate) struct BindingList<'a, P, D> {
     user: &'a UserBindings,
 }
 
+/// A change that is not written yet: `target` would have `keys` keys of the user's (0: its module's).
+#[derive(Clone, Copy)]
+pub(crate) struct Pending {
+    pub(crate) target: TargetId,
+    pub(crate) keys: usize,
+}
+
 impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
     pub(crate) fn over(
         from: &'a Sources<'a, P, D>,
@@ -35,7 +42,7 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
         if out.is_empty() {
             return 0;
         }
-        self.each(kind, &mut |row| {
+        self.each(kind, None, &mut |row| {
             if skip > 0 {
                 skip -= 1;
                 return true;
@@ -47,52 +54,60 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
         copied
     }
 
-    /// Give `row` every binding of `kind`, in order, until it answers `false`.
-    pub(crate) unsafe fn each(&self, kind: SourceKind, row: &mut dyn FnMut(BindingRow) -> bool) {
-        for (owner, module) in self.from.directory.live() {
-            let changes = self
-                .user
-                .of_module(self.from.settings, (self.from.name)(owner));
-            let id = module.module();
-            for action in module.actions() {
-                let Some((decided, saved)) = changes.own(action.item, kind) else {
-                    continue;
-                };
-                let target = TargetId {
-                    module: id,
-                    item: action.item,
-                };
-                for source in saved.sources(action.item, kind) {
-                    if !row(BindingRow {
-                        source: source.code(),
-                        target,
+    /// Give `row` every binding of `kind`, in order, until it answers `false`. With `pending`, the list as it would be after that change (its new rows have no source yet).
+    pub(crate) unsafe fn each(
+        &self,
+        kind: SourceKind,
+        pending: Option<Pending>,
+        row: &mut dyn FnMut(BindingRow) -> bool,
+    ) {
+        let pending_of = |target: TargetId| pending.filter(|p| p.target == target).map(|p| p.keys);
+        // the user's bindings of all modules, then the defaults
+        for defaults in [false, true] {
+            for (owner, module) in self.from.directory.live() {
+                let changes = self
+                    .user
+                    .of_module(self.from.settings, (self.from.name)(owner));
+                let id = module.module();
+                let mut give = |item, source, layer| {
+                    row(BindingRow {
+                        source,
+                        target: TargetId { module: id, item },
                         owner,
-                        layer: decided,
-                    }) {
-                        return;
+                        layer,
+                    })
+                };
+                if defaults {
+                    for entry in module.defaults() {
+                        let (item, source) = (entry.target(), entry.source());
+                        let users = match pending_of(TargetId { module: id, item }) {
+                            Some(keys) => keys != 0,
+                            None => changes.own(item, kind).is_some(),
+                        };
+                        if source.kind() == kind
+                            && !users
+                            && !give(item, source.code(), layer::MODULE_DEFAULT)
+                        {
+                            return;
+                        }
                     }
-                }
-            }
-        }
-        for (owner, module) in self.from.directory.live() {
-            let changes = self
-                .user
-                .of_module(self.from.settings, (self.from.name)(owner));
-            for entry in module.defaults() {
-                let source = entry.source();
-                if source.kind() != kind || changes.own(entry.target(), kind).is_some() {
                     continue;
                 }
-                if !row(BindingRow {
-                    source: source.code(),
-                    target: TargetId {
-                        module: module.module(),
-                        item: entry.target(),
-                    },
-                    owner,
-                    layer: layer::MODULE_DEFAULT,
-                }) {
-                    return;
+                for action in module.actions() {
+                    let item = action.item;
+                    if let Some(keys) = pending_of(TargetId { module: id, item }) {
+                        for _ in 0..keys {
+                            if !give(item, [0; 4], layer::PROJECT) {
+                                return;
+                            }
+                        }
+                    } else if let Some((decided, saved)) = changes.own(item, kind) {
+                        for source in saved.sources(item, kind) {
+                            if !give(item, source.code(), decided) {
+                                return;
+                            }
+                        }
+                    }
                 }
             }
         }

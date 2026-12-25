@@ -4,7 +4,7 @@
 //! A change is all or nothing: a refusal (`SaveRefusal`) leaves every value as it was. "Every project" writes the device value first and then drops the project's entry of that
 //! action; when the drop fails the device value is put back.
 
-use super::binding_list::BindingList;
+use super::binding_list::{BindingList, Pending};
 use super::directory::Directory;
 use super::saved_bindings::{Choice, SavedBindings, Unreadable};
 use super::source::Source;
@@ -15,6 +15,7 @@ use dkrt_abi::save_refusal::SaveRefusal;
 use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::settings_scope::Scope;
+use dkrt_sdk::limits;
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_NOKEY, E_SET_VALUE};
 
@@ -124,7 +125,7 @@ impl UserBindings {
         } else {
             return Ok(());
         };
-        self.fits(from, target, from.defaults_of(target))?;
+        self.fits(from, target, 0)?;
         self.change(
             from.settings,
             name,
@@ -134,23 +135,38 @@ impl UserBindings {
         )
     }
 
-    /// The Directory's rule on the key bindings of all modules together, asked for `target` having `after` of them. A change that adds none is never refused.
+    /// Judge the table the shortcuts would hold after `target` got `keys` keys of the user's (0: its module's again): every other binding that has a place in it now keeps one, and
+    /// new keys have a place too. Else nothing is saved.
     unsafe fn fits<P: ProjectLayer, D: DeviceRecord>(
         &self,
         from: &Sources<'_, P, D>,
         target: TargetId,
-        after: usize,
+        keys: usize,
     ) -> Result<(), SaveRefusal> {
-        let (mut all, mut own) = (0, 0);
-        BindingList::over(from, self).each(SourceKind::KEY, &mut |row| {
-            all += 1;
-            own += usize::from(row.target == target);
-            true
-        });
-        if after > own && !from.directory.keys_fit(all - own + after) {
+        let (others, _) = self.places(from, target, None);
+        let (after, past) = self.places(from, target, Some(Pending { target, keys }));
+        if after < others || (keys != 0 && past != 0) {
             return Err(SaveRefusal::ShortcutsFull);
         }
         Ok(())
+    }
+
+    /// How many bindings of other targets the table holds, and how many of `target` do not fit in it.
+    unsafe fn places<P: ProjectLayer, D: DeviceRecord>(
+        &self,
+        from: &Sources<'_, P, D>,
+        target: TargetId,
+        pending: Option<Pending>,
+    ) -> (usize, usize) {
+        let (mut at, mut others, mut past) = (0, 0, 0);
+        BindingList::over(from, self).each(SourceKind::KEY, pending, &mut |row| {
+            let held = at < limits::SHORTCUT_BINDINGS;
+            at += 1;
+            others += usize::from(held && row.target != target);
+            past += usize::from(!held && row.target == target);
+            true
+        });
+        (others, past)
     }
 
     unsafe fn change<P: ProjectLayer, D: DeviceRecord>(
@@ -213,16 +229,6 @@ impl<P: ProjectLayer, D: DeviceRecord> Sources<'_, P, D> {
     fn name_of(&self, target: TargetId) -> Option<&'static [u8]> {
         let (owner, _) = self.directory.find(target)?;
         Some((self.name)(owner))
-    }
-
-    /// The key bindings the module declares for `target`.
-    fn defaults_of(&self, target: TargetId) -> usize {
-        self.directory
-            .live()
-            .filter(|(_, module)| module.module() == target.module)
-            .flat_map(|(_, module)| module.defaults())
-            .filter(|b| b.source().kind() == SourceKind::KEY && b.target() == target.item)
-            .count()
     }
 }
 

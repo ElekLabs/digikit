@@ -138,8 +138,8 @@ impl Directory {
         copied
     }
 
-    /// Do the shortcuts hold `keys` key bindings? The rule of `fits`, for a change of the user's that adds one.
-    pub(super) fn keys_fit(&self, keys: usize) -> bool {
+    /// Do the shortcuts hold `keys` key bindings?
+    fn keys_fit(&self, keys: usize) -> bool {
         keys <= limits::SHORTCUT_BINDINGS
     }
 

@@ -1,7 +1,7 @@
 //! `UserBindings` over fake ports: a directory of two modules, a project layer and a device record that can refuse.
 use super::*;
 use crate::package::bindings::fixture::*;
-use crate::package::bindings::testing::{FakeSettings, Store, ONE};
+use crate::package::bindings::testing::{FakeSettings, Store, ONE, TWO};
 use dkrt_abi::binding::BindingRow;
 
 /// The effective key rows: (action, hold, press, layer).
@@ -193,4 +193,25 @@ fn a_change_that_adds_a_binding_past_what_the_shortcuts_hold_is_refused() {
         rebind(&f, &user, target(ONE, "idle"), Scope::Device, 31),
         Err(SaveRefusal::ShortcutsFull)
     );
+}
+
+/// A module that comes back brings its saved keys, so the last default is past the table: a change may not move it back in at another's cost.
+#[test]
+fn a_change_that_would_cost_another_binding_its_place_is_refused_whatever_the_action_was() {
+    let (f, user) = (FakeSettings::crowded(), UserBindings::new());
+    let idle = SavedBindings::new()
+        .with(
+            target(ONE, "idle").item,
+            Choice::Keys(Source::new(SourceKind::KEY, [0, 16, 0, 31])),
+        )
+        .unwrap();
+    f.set(Scope::Device, idle.bytes());
+    let device = f.value(Scope::Device);
+    assert_eq!(
+        rebind(&f, &user, target(TWO, "tail"), Scope::Device, 30),
+        Err(SaveRefusal::ShortcutsFull)
+    );
+    assert_eq!(f.value(Scope::Device), device);
+    // one that has its place keeps it
+    assert_eq!(rebind(&f, &user, open(), Scope::Device, 30), Ok(()));
 }

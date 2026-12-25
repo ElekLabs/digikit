@@ -61,6 +61,15 @@ impl FakeSettings {
         FakeSettings::with(one, two)
     }
 
+    /// Full too: `solo` on seven keys, `bake` on seven and `tail`, the last binding of all, on one.
+    pub fn crowded() -> FakeSettings {
+        let mut one = vec![key("open", 16, 22)];
+        one.extend((1..8).map(|press| key("solo", 17, press)));
+        let mut two: Vec<Bind> = (1..8).map(|press| key("bake", 18, press)).collect();
+        two.push(key("tail", 19, 1));
+        FakeSettings::with(one, two)
+    }
+
     fn with(one: Vec<Bind>, two: Vec<Bind>) -> FakeSettings {
         let core = FakeCore::new();
         let mut directory = Directory::new();
@@ -75,7 +84,12 @@ impl FakeSettings {
                 ],
                 one,
             ),
-            (1, TWO, vec![action("bake", "Bake")], two),
+            (
+                1,
+                TWO,
+                vec![action("bake", "Bake"), action("tail", "Tail")],
+                two,
+            ),
         ] {
             core.load_module(rec as u8 + 1, id);
             let image = lay_out(0x10000 * (rec as u32 + 1), &actions, &bindings);
