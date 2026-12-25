@@ -181,6 +181,7 @@ pub fn note<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
             };
             put_parts(&mut out.text, &[lead, REASONS[why as usize]])
         }
+        Note::SaveProject => put_parts(&mut out.text, &["SAVE THE PROJECT TO KEEP IT"]),
         Note::Capturing { .. } => put_parts(&mut out.text, &["PRESS THE NEW KEYS  NO CANCELS"]),
     }
 }

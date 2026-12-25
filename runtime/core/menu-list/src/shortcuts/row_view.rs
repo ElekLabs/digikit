@@ -32,4 +32,6 @@ pub enum Note<'a> {
     NothingChanged,
     /// A change was not saved: nothing changed, or for `NotHere` not in this project. Until the next key.
     NotSaved(SaveRefusal),
+    /// A change was stored in the project: it lasts once the project is saved. Until the next key.
+    SaveProject,
 }

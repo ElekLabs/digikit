@@ -8,7 +8,10 @@ impl<S: BindingSource> ShortcutsPage<S> {
     /// One input event at the block clock reading `now`. Route a raw event through `dkcontrols::control_event` first (the one key map).
     pub fn input(&mut self, now: u32, event: &ControlEvent) -> PageAction {
         // the line about what was not done stays until the next key or turn, not until the release of the key that asked for it
-        if matches!(self.mode, Mode::Refused | Mode::NotSaved(_)) && (event.down() || !event.tap())
+        if matches!(
+            self.mode,
+            Mode::Refused | Mode::NotSaved(_) | Mode::SaveProject
+        ) && (event.down() || !event.tap())
         {
             self.mode = Mode::Browsing;
         }

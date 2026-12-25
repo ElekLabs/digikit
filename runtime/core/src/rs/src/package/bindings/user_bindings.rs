@@ -16,6 +16,7 @@ use dkrt_abi::save_refusal::SaveRefusal;
 use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::settings_scope::Scope;
+use dkrt_abi::written_stores::WrittenStores;
 use dkrt_sdk::limits;
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_NOKEY, E_SET_VALUE};
@@ -109,14 +110,14 @@ impl UserBindings {
         }
     }
 
-    /// Give `target` the keys `keys`, in this project or in every project.
+    /// Give `target` the keys `keys`, in this project or in every project. The answer says which stores were written.
     pub(crate) unsafe fn rebind<P: ProjectLayer, D: DeviceRecord>(
         &self,
         from: &Sources<'_, P, D>,
         target: TargetId,
         scope: Scope,
         keys: [u8; 4],
-    ) -> Result<(), SaveRefusal> {
+    ) -> Result<WrittenStores, SaveRefusal> {
         let (owner, name) = from.module_of(target)?;
         self.fits(from, target, 1)?;
         let choice = Choice::Keys(Source::new(SourceKind::KEY, keys));
@@ -127,17 +128,19 @@ impl UserBindings {
             writable(from.settings, scope, name, &mut saved)?;
         }
         let wrote = !saved.holds(target.item, choice);
+        let mut written = WrittenStores::NONE;
         if wrote {
-            self.give(from, (owner, name), scope, &mut saved, target, choice)?;
+            written = self.give(from, (owner, name), scope, &mut saved, target, choice)?;
         }
         if scope == Scope::Device && here {
             let dropped = writable(from.settings, Scope::Project, name, &mut saved)
                 .and_then(|()| self.take(from, name, Scope::Project, &mut saved, target.item));
-            if let Err(why) = dropped {
-                return Err(if wrote { SaveRefusal::NotHere } else { why });
+            match dropped {
+                Ok(project) => written = written.and(project),
+                Err(why) => return Err(if wrote { SaveRefusal::NotHere } else { why }),
             }
         }
-        Ok(())
+        Ok(written)
     }
 
     /// Give `target` its module's keys again, in the scope that decides them now: its entry there is dropped, except in a project over an entry of every project, which the
@@ -146,7 +149,7 @@ impl UserBindings {
         &self,
         from: &Sources<'_, P, D>,
         target: TargetId,
-    ) -> Result<(), SaveRefusal> {
+    ) -> Result<WrittenStores, SaveRefusal> {
         let (owner, name) = from.module_of(target)?;
         let kind = SourceKind::KEY;
         let mut saved = SavedBindings::new();
@@ -162,7 +165,7 @@ impl UserBindings {
                 return Err(SaveRefusal::Newer);
             }
             if !everywhere {
-                return Ok(());
+                return Ok(WrittenStores::NONE);
             }
         }
         self.fits(from, target, 0)?;
@@ -174,7 +177,7 @@ impl UserBindings {
         if !hidden {
             self.take(from, name, Scope::Project, &mut saved, target.item)
         } else if saved.holds(target.item, marker) {
-            Ok(())
+            Ok(WrittenStores::NONE)
         } else {
             self.give(
                 from,
@@ -196,7 +199,7 @@ impl UserBindings {
         saved: &mut SavedBindings,
         target: TargetId,
         choice: Choice,
-    ) -> Result<(), SaveRefusal> {
+    ) -> Result<WrittenStores, SaveRefusal> {
         let live = |item| {
             let other = TargetId {
                 module: target.module,
@@ -207,11 +210,11 @@ impl UserBindings {
         let forgot = saved
             .set(target.item, choice, live)
             .map_err(|_| SaveRefusal::NoRoom)?;
-        self.write(from.settings, scope, name, saved)?;
+        let written = self.write(from.settings, scope, name, saved)?;
         if let Some(item) = forgot {
             (from.forgot)(owner, item);
         }
-        Ok(())
+        Ok(written)
     }
 
     /// Write `saved`, the value of `scope`, without the entry of `item`.
@@ -222,7 +225,7 @@ impl UserBindings {
         scope: Scope,
         saved: &mut SavedBindings,
         item: ItemId,
-    ) -> Result<(), SaveRefusal> {
+    ) -> Result<WrittenStores, SaveRefusal> {
         saved.take_out(item, SourceKind::KEY);
         self.write(from.settings, scope, name, saved)
     }
@@ -235,7 +238,7 @@ impl UserBindings {
         scope: Scope,
         name: &[u8],
         saved: &SavedBindings,
-    ) -> Result<(), SaveRefusal> {
+    ) -> Result<WrittenStores, SaveRefusal> {
         let written = if saved.is_empty() && scope == Scope::Project {
             settings.remove(scope, Owner::BINDINGS, name)
         } else {
@@ -243,7 +246,7 @@ impl UserBindings {
         };
         written.map_err(refusal)?;
         self.project_changed();
-        Ok(())
+        Ok(WrittenStores::of(scope))
     }
 
     /// Judge the table the shortcuts would hold after `target` got `keys` keys of the user's (0: its module's again): every other binding that has a place in it now keeps one, and

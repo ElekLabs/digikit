@@ -5,6 +5,7 @@ extern crate std;
 
 use super::{
     ActionId, ActionRow, BindingSource, Captured, Chord, ModuleKey, Refused, SaveRefusal, Scope,
+    WrittenStores,
 };
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
@@ -20,6 +21,8 @@ struct Action {
     keys: KeyPair,
     page_only: bool,
     dropped: bool,
+    /// The keys are an entry of the project's.
+    in_project: bool,
 }
 
 /// One call the page made, in order, for a test to read.
@@ -98,6 +101,7 @@ impl FakeSource {
             keys,
             page_only,
             dropped: false,
+            in_project: false,
         });
         self
     }
@@ -308,26 +312,44 @@ impl BindingSource for FakeSource {
         })
     }
 
-    fn rebind(&mut self, id: ActionId, chord: Chord, scope: Scope) -> Result<(), SaveRefusal> {
+    fn rebind(
+        &mut self,
+        id: ActionId,
+        chord: Chord,
+        scope: Scope,
+    ) -> Result<WrittenStores, SaveRefusal> {
         self.calls.push(Call::Rebind(id, chord.keys, scope));
         if let Some(why) = self.refuse_changes {
             return Err(why);
         }
+        let mut written = WrittenStores::of(scope);
         if let Some(a) = self.actions.iter_mut().find(|a| a.id == id) {
             a.keys = chord.keys;
+            // for every project, the project's own entry goes
+            if a.in_project && scope == Scope::Device {
+                written = written.and(WrittenStores::of(Scope::Project));
+            }
+            a.in_project = scope == Scope::Project;
         }
-        Ok(())
+        Ok(written)
     }
 
-    fn reset(&mut self, id: ActionId) -> Result<(), SaveRefusal> {
+    fn reset(&mut self, id: ActionId) -> Result<WrittenStores, SaveRefusal> {
         self.calls.push(Call::Reset(id));
         if let Some(why) = self.refuse_changes {
             return Err(why);
         }
+        let mut written = WrittenStores::NONE;
         if let Some(a) = self.actions.iter_mut().find(|a| a.id == id) {
             a.keys = a.default;
+            written = WrittenStores::of(if a.in_project {
+                Scope::Project
+            } else {
+                Scope::Device
+            });
+            a.in_project = false;
         }
-        Ok(())
+        Ok(written)
     }
 
     fn stock_action(&self, keys: &KeyPair) -> Option<&str> {

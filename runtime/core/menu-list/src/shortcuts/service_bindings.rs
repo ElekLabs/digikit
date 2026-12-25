@@ -9,7 +9,7 @@
 
 use super::{
     ActionId, ActionRow, BindingSource, Captured, Chord, LinkError, ModuleKey, Refused,
-    ResidentLink, SaveRefusal, Scope, MODULE_NAME_BYTES,
+    ResidentLink, SaveRefusal, Scope, WrittenStores, MODULE_NAME_BYTES,
 };
 use core::ffi::CStr;
 use dkrt_abi::binding::{layer, TargetId};
@@ -294,12 +294,17 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
         self.link.has_project()
     }
 
-    fn rebind(&mut self, id: ActionId, chord: Chord, scope: Scope) -> Result<(), SaveRefusal> {
+    fn rebind(
+        &mut self,
+        id: ActionId,
+        chord: Chord,
+        scope: Scope,
+    ) -> Result<WrittenStores, SaveRefusal> {
         let target = self.target(id).ok_or(SaveRefusal::ModuleGone)?;
         self.link.rebind(target, scope, chord.source)
     }
 
-    fn reset(&mut self, id: ActionId) -> Result<(), SaveRefusal> {
+    fn reset(&mut self, id: ActionId) -> Result<WrittenStores, SaveRefusal> {
         let target = self.target(id).ok_or(SaveRefusal::ModuleGone)?;
         self.link.reset(target)
     }

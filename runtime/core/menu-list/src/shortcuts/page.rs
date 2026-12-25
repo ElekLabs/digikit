@@ -8,7 +8,7 @@ mod query;
 use super::level_list::LevelList;
 use super::{
     module_count, module_of, module_span, ActionId, BindingSource, Captured, Chord, Level,
-    ModuleKey, PageAction, SaveRefusal, Scope,
+    ModuleKey, PageAction, SaveRefusal, Scope, WrittenStores,
 };
 use core::ops::Range;
 use dkcontrols::{ChordSink, ListCursor};
@@ -30,6 +30,8 @@ enum Mode {
     Refused,
     /// A change was not saved (the source kept nothing): browsing, with the bottom line saying why until the next key.
     NotSaved(SaveRefusal),
+    /// A change wrote the project's store: browsing, with the bottom line asking to save the project until the next key.
+    SaveProject,
     /// Waiting for the source to report the new keys of this action.
     Capturing(ActionId),
     /// The captured keys are a stock combination and the source was asked to confirm: [`answer`](ShortcutsPage::answer) decides.
@@ -42,6 +44,18 @@ enum Mode {
         action: ActionId,
         chord: Chord,
     },
+}
+
+impl Mode {
+    /// The page after a change, saved or reset: the one rule for what the bottom line says of it. A refusal says why; a change that wrote the project's store lasts only with
+    /// the project saved; one on the device alone says nothing.
+    fn after(change: Result<WrittenStores, SaveRefusal>) -> Mode {
+        match change {
+            Err(why) => Mode::NotSaved(why),
+            Ok(written) if written.has(Scope::Project) => Mode::SaveProject,
+            Ok(_) => Mode::Browsing,
+        }
+    }
 }
 
 /// The page over a source of bindings. Verbs: [`input`](Self::input) for a key or the encoder and [`poll`](Self::poll) for what happened outside the page (a module that came or went, the captured
@@ -269,19 +283,13 @@ impl<S: BindingSource> ShortcutsPage<S> {
 
     /// The action gets the keys of `chord` in `scope`, and the page goes back to the list on it.
     fn save(&mut self, action: ActionId, chord: Chord, scope: Scope) {
-        self.mode = match self.source.rebind(action, chord, scope) {
-            Ok(()) => Mode::Browsing,
-            Err(why) => Mode::NotSaved(why),
-        };
+        self.mode = Mode::after(self.source.rebind(action, chord, scope));
         self.refresh();
     }
 
     /// The action gets its default keys, and the page shows them.
     fn reset(&mut self, action: ActionId) {
-        self.mode = match self.source.reset(action) {
-            Ok(()) => Mode::Browsing,
-            Err(why) => Mode::NotSaved(why),
-        };
+        self.mode = Mode::after(self.source.reset(action));
         self.refresh();
     }
 

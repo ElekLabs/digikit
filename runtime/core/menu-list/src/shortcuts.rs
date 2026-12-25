@@ -20,6 +20,7 @@ pub mod fake;
 
 pub use binding_source::{
     ActionId, ActionRow, BindingSource, Captured, Chord, ModuleKey, Refused, SaveRefusal, Scope,
+    WrittenStores,
 };
 pub use key_text::KeyText;
 pub use level::Level;

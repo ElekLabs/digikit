@@ -20,6 +20,7 @@ use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::provider::name_hash;
 use dkrt_abi::ui_task::UiTask;
+use dkrt_abi::written_stores::WrittenStores;
 use dkrt_menu_list::capi::ViewChords;
 use dkrt_menu_list::shortcuts::{
     LinkError, PageSlot, Refused, ResidentLink, SaveRefusal, Scope, ServiceBindings, ShortcutsPage,
@@ -106,11 +107,11 @@ impl ResidentLink for PackageLink {
         target: TargetId,
         scope: Scope,
         source: [u8; 4],
-    ) -> Result<(), SaveRefusal> {
+    ) -> Result<WrittenStores, SaveRefusal> {
         bindings::rebind(target, scope, source)
     }
 
-    fn reset(&mut self, target: TargetId) -> Result<(), SaveRefusal> {
+    fn reset(&mut self, target: TargetId) -> Result<WrittenStores, SaveRefusal> {
         bindings::reset_keys(target)
     }
 

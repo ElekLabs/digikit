@@ -3,7 +3,7 @@ extern crate std;
 use super::ServiceBindings;
 use crate::shortcuts::{
     ActionId, BindingSource, Captured, Chord, LinkError, Note, PageAction, Refused, ResidentLink,
-    SaveRefusal, Scope, ShortcutsPage, MODULE_NAME_BYTES,
+    SaveRefusal, Scope, ShortcutsPage, WrittenStores, MODULE_NAME_BYTES,
 };
 use core::ffi::CStr;
 use dkcontrols::{Control, ControlEvent, EventFlags};
@@ -117,14 +117,14 @@ impl ResidentLink for FakeLink {
         target: TargetId,
         scope: Scope,
         source: [u8; 4],
-    ) -> Result<(), SaveRefusal> {
+    ) -> Result<WrittenStores, SaveRefusal> {
         self.saved.push((target, Some((scope, source))));
-        self.refuse_save.map_or(Ok(()), Err)
+        self.refuse_save.map_or(Ok(WrittenStores::of(scope)), Err)
     }
 
-    fn reset(&mut self, target: TargetId) -> Result<(), SaveRefusal> {
+    fn reset(&mut self, target: TargetId) -> Result<WrittenStores, SaveRefusal> {
         self.saved.push((target, None));
-        self.refuse_save.map_or(Ok(()), Err)
+        self.refuse_save.map_or(Ok(WrittenStores::NONE), Err)
     }
 
     fn device_id(&self) -> u32 {
@@ -390,7 +390,10 @@ fn a_change_names_the_module_and_action_by_their_hashes_and_is_read_again_when_t
     let name = s.action(0).module;
     let target = TargetId::new(dkheader::name_hash_bytes(name.as_bytes()), 10);
     let lists = s.link.list_calls;
-    assert_eq!(s.rebind(id, chord_of_trig(), Scope::Project), Ok(()));
+    assert_eq!(
+        s.rebind(id, chord_of_trig(), Scope::Project),
+        Ok(WrittenStores::of(Scope::Project))
+    );
     assert_eq!(
         s.link.saved,
         [(target, Some((Scope::Project, [0, FUNC, 0, TRIG1])))]
@@ -400,7 +403,7 @@ fn a_change_names_the_module_and_action_by_their_hashes_and_is_read_again_when_t
     s.link.revision += 1;
     assert!(s.sync());
     assert!(s.link.list_calls > lists);
-    assert_eq!(s.reset(id), Ok(()));
+    assert_eq!(s.reset(id), Ok(WrittenStores::NONE));
     assert_eq!(s.link.saved[1], (target, None));
 }
 

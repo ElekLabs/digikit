@@ -100,6 +100,8 @@ impl<S: BindingSource> ShortcutsPage<S> {
             }
         } else if let Mode::NotSaved(why) = self.mode {
             Note::NotSaved(why)
+        } else if matches!(self.mode, Mode::SaveProject) {
+            Note::SaveProject
         } else if matches!(self.mode, Mode::Refused) {
             Note::NothingChanged
         } else {

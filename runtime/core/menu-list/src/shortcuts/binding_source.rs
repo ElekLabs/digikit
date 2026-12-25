@@ -3,6 +3,7 @@
 
 pub use dkrt_abi::save_refusal::SaveRefusal;
 pub use dkrt_abi::settings_scope::Scope;
+pub use dkrt_abi::written_stores::WrittenStores;
 use dkrt_sdk::key_pair::KeyPair;
 
 /// The identity of an action across rebuilds of the list: the module that declares it and the action's id hash (two modules may declare the same id).
@@ -89,11 +90,16 @@ pub trait BindingSource {
     /// What the capture has now: nothing yet, the chord (handed out once; capturing has ended), or an end without a chord (the source's own NO, or a capture that is gone).
     fn take_captured(&mut self) -> Captured;
 
-    /// Gives action `id` the keys of `chord`, in this project or in every project. A refusal says why and changes nothing.
-    fn rebind(&mut self, id: ActionId, chord: Chord, scope: Scope) -> Result<(), SaveRefusal>;
+    /// Gives action `id` the keys of `chord`, in this project or in every project, and says which stores were written. A refusal says why and changes nothing.
+    fn rebind(
+        &mut self,
+        id: ActionId,
+        chord: Chord,
+        scope: Scope,
+    ) -> Result<WrittenStores, SaveRefusal>;
 
     /// Gives action `id` its module's default keys back, in the scope that decides them. A refusal says why and changes nothing.
-    fn reset(&mut self, id: ActionId) -> Result<(), SaveRefusal>;
+    fn reset(&mut self, id: ActionId) -> Result<WrittenStores, SaveRefusal>;
 
     /// What the firmware does on `keys` when they are a stock combination.
     fn stock_action(&self, keys: &KeyPair) -> Option<&str>;

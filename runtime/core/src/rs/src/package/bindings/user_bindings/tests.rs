@@ -3,6 +3,7 @@ use super::*;
 use crate::package::bindings::fixture::*;
 use crate::package::bindings::testing::{FakeSettings, Store, ONE, TWO};
 use dkrt_abi::binding::BindingRow;
+use dkrt_abi::written_stores::WrittenStores;
 
 /// The effective key rows: (action, hold, press, layer).
 fn rows(f: &FakeSettings, user: &UserBindings) -> Vec<(TargetId, u8, u8, u8)> {
@@ -25,13 +26,17 @@ fn rebind(
     target: TargetId,
     scope: Scope,
     press: u8,
-) -> Result<(), SaveRefusal> {
+) -> Result<WrittenStores, SaveRefusal> {
     let settings = f.settings();
     // SAFETY: fake ports.
     unsafe { user.rebind(&f.sources(&settings), target, scope, [0, 16, 0, press]) }
 }
 
-fn reset(f: &FakeSettings, user: &UserBindings, target: TargetId) -> Result<(), SaveRefusal> {
+fn reset(
+    f: &FakeSettings,
+    user: &UserBindings,
+    target: TargetId,
+) -> Result<WrittenStores, SaveRefusal> {
     let settings = f.settings();
     // SAFETY: fake ports.
     unsafe { user.reset(&f.sources(&settings), target) }
@@ -53,12 +58,49 @@ fn of_open(f: &FakeSettings, user: &UserBindings) -> Vec<(u8, u8)> {
 #[test]
 fn a_change_for_every_project_is_the_device_value_and_drops_the_projects_entry() {
     let (f, user) = (FakeSettings::new(), UserBindings::new());
-    assert_eq!(rebind(&f, &user, open(), Scope::Project, 30), Ok(()));
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Project, 30),
+        Ok(in_project())
+    );
     assert_eq!(of_open(&f, &user), [(30, layer::PROJECT)]);
-    assert_eq!(rebind(&f, &user, open(), Scope::Device, 31), Ok(()));
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Device, 31),
+        Ok(on_device().and(in_project()))
+    );
     assert_eq!(of_open(&f, &user), [(31, layer::ALL_PROJECTS)]);
     assert_eq!(f.value(Scope::Project), None);
     assert!(f.value(Scope::Device).is_some());
+}
+
+fn in_project() -> WrittenStores {
+    WrittenStores::of(Scope::Project)
+}
+
+fn on_device() -> WrittenStores {
+    WrittenStores::of(Scope::Device)
+}
+
+#[test]
+fn a_change_reports_the_stores_it_wrote() {
+    let (f, user) = (FakeSettings::new(), UserBindings::new());
+    let none = Ok(WrittenStores::NONE);
+    // with no entry of the project's, a change for every project is the device's alone, and a repeat writes nothing
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Device, 31),
+        Ok(on_device())
+    );
+    assert_eq!(rebind(&f, &user, open(), Scope::Device, 31), none);
+    assert_eq!(reset(&f, &user, open()), Ok(on_device()));
+    // a reset over every project's writes the project's "default", once
+    rebind(&f, &user, open(), Scope::Device, 31).unwrap();
+    rebind(&f, &user, open(), Scope::Project, 30).unwrap();
+    assert_eq!(reset(&f, &user, open()), Ok(in_project()));
+    assert_eq!(reset(&f, &user, open()), none);
+    // every project has 31: only the project's entry is dropped
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Device, 31),
+        Ok(in_project())
+    );
 }
 
 #[test]
@@ -78,7 +120,7 @@ fn a_reset_drops_the_entry_of_the_scope_that_decides_and_marks_default_only_over
     let (f, user) = (FakeSettings::new(), UserBindings::new());
     let module = [(22, layer::MODULE_DEFAULT)];
     // nothing of the user's: nothing is written
-    assert_eq!(reset(&f, &user, open()), Ok(()));
+    assert_eq!(reset(&f, &user, open()), Ok(WrittenStores::NONE));
     assert_eq!(
         (f.value(Scope::Project), f.value(Scope::Device)),
         (None, None)
@@ -221,7 +263,10 @@ fn a_project_entry_that_cannot_be_dropped_is_said_to_be_kept_here() {
 fn a_change_that_adds_a_binding_past_what_the_shortcuts_hold_is_refused() {
     let (f, user) = (FakeSettings::full(), UserBindings::new());
     // `open` has a binding: moving it adds none. `idle` has none
-    assert_eq!(rebind(&f, &user, open(), Scope::Device, 30), Ok(()));
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Device, 30),
+        Ok(on_device())
+    );
     assert_eq!(
         rebind(&f, &user, target(ONE, "idle"), Scope::Device, 31),
         Err(SaveRefusal::ShortcutsFull)
@@ -247,5 +292,8 @@ fn a_change_that_would_cost_another_binding_its_place_is_refused_whatever_the_ac
     );
     assert_eq!(f.value(Scope::Device), device);
     // one that has its place keeps it
-    assert_eq!(rebind(&f, &user, open(), Scope::Device, 30), Ok(()));
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Device, 30),
+        Ok(on_device())
+    );
 }

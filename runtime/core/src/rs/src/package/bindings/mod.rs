@@ -43,6 +43,7 @@ use dkrt_abi::provider::Status;
 use dkrt_abi::save_refusal::SaveRefusal;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_abi::ui_task::UiTask;
+use dkrt_abi::written_stores::WrittenStores;
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::E_CONTEXT;
 
@@ -204,13 +205,17 @@ pub(crate) fn rows(kind: u8, from: u32, out: &mut [BindingRow]) -> Result<usize,
 }
 
 /// Give `target` the keys `keys` in `scope` (`UserBindings::rebind`). The page's call, on the UI task.
-pub(crate) fn rebind(target: TargetId, scope: Scope, keys: [u8; 4]) -> Result<(), SaveRefusal> {
+pub(crate) fn rebind(
+    target: TargetId,
+    scope: Scope,
+    keys: [u8; 4],
+) -> Result<WrittenStores, SaveRefusal> {
     // SAFETY: the UI task, where the settings are written.
     with_sources(|sources| unsafe { USER.get().rebind(sources, target, scope, keys) })
 }
 
 /// Give `target` its module's keys again (`UserBindings::reset`).
-pub(crate) fn reset_keys(target: TargetId) -> Result<(), SaveRefusal> {
+pub(crate) fn reset_keys(target: TargetId) -> Result<WrittenStores, SaveRefusal> {
     // SAFETY: as `rebind`.
     with_sources(|sources| unsafe { USER.get().reset(sources, target) })
 }

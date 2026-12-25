@@ -11,6 +11,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::service::tick_phase;
 use dkrt_abi::settings_scope::Scope;
+use dkrt_abi::written_stores::WrittenStores;
 use dkrt_sdk::keys::{LEFT, PAGE, TRK, UP, YES};
 use dkrt_sdk::shortcuts::binding_source;
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
@@ -264,10 +265,16 @@ fn a_saved_rebind_fires_its_new_keys_and_follows_its_scope() {
                 tap(&mut s, &core, &p, press)
             };
             assert_eq!(fires(YES), fired, "{}: the module's keys", dev.name);
-            assert_eq!(bindings::rebind(hint, Scope::Device, chord(LEFT)), Ok(()));
+            assert_eq!(
+                bindings::rebind(hint, Scope::Device, chord(LEFT)),
+                Ok(WrittenStores::of(Scope::Device))
+            );
             assert_eq!(fires(LEFT), fired, "{}: the new keys", dev.name);
             assert!(fires(YES).is_empty(), "{}: the old keys", dev.name);
-            assert_eq!(bindings::rebind(hint, Scope::Project, chord(UP)), Ok(()));
+            assert_eq!(
+                bindings::rebind(hint, Scope::Project, chord(UP)),
+                Ok(WrittenStores::of(Scope::Project))
+            );
             assert_eq!(fires(UP), fired, "{}: this project's keys", dev.name);
             // another action may have these keys; `hint` has not
             assert_ne!(fires(LEFT), fired, "{}", dev.name);

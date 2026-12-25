@@ -1,7 +1,7 @@
 //! [`ResidentLink`]: the calls a resident page makes to the shortcuts service, as an effect. The system package implements it over `dkrt_service_query` and `dkrt_service_command` (the provider
 //! `shortcuts`); a test gives a fake or the real service behind a driver. Every call is synchronous, on the UI task.
 
-use super::{Refused, SaveRefusal, Scope};
+use super::{Refused, SaveRefusal, Scope, WrittenStores};
 use core::ffi::CStr;
 use dkrt_abi::binding::TargetId;
 
@@ -37,10 +37,10 @@ pub trait ResidentLink {
         target: TargetId,
         scope: Scope,
         source: [u8; 4],
-    ) -> Result<(), SaveRefusal>;
+    ) -> Result<WrittenStores, SaveRefusal>;
 
     /// Give `target` its module's keys again.
-    fn reset(&mut self, target: TargetId) -> Result<(), SaveRefusal>;
+    fn reset(&mut self, target: TargetId) -> Result<WrittenStores, SaveRefusal>;
 
     /// The name of the loaded module record `record` (NUL padded) into `out`; `false` when no module is loaded there.
     fn module_name(&self, record: u8, out: &mut [u8; MODULE_NAME_BYTES]) -> bool;

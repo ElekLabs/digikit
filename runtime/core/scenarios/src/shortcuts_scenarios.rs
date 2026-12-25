@@ -246,14 +246,16 @@ impl dkrt_menu_list::shortcuts::ResidentLink for DrivenLink<'_> {
         _target: dkrt_abi::binding::TargetId,
         _scope: dkrt_menu_list::shortcuts::Scope,
         _source: [u8; 4],
-    ) -> Result<(), dkrt_menu_list::shortcuts::SaveRefusal> {
+    ) -> Result<dkrt_abi::written_stores::WrittenStores, dkrt_menu_list::shortcuts::SaveRefusal>
+    {
         Err(dkrt_menu_list::shortcuts::SaveRefusal::Store)
     }
 
     fn reset(
         &mut self,
         _target: dkrt_abi::binding::TargetId,
-    ) -> Result<(), dkrt_menu_list::shortcuts::SaveRefusal> {
+    ) -> Result<dkrt_abi::written_stores::WrittenStores, dkrt_menu_list::shortcuts::SaveRefusal>
+    {
         Err(dkrt_menu_list::shortcuts::SaveRefusal::Store)
     }
 

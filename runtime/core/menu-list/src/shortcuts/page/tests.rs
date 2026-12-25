@@ -570,3 +570,61 @@ fn a_refused_capture_leaves_the_page_browsing_and_the_bottom_line_says_so() {
     tap_down(&mut page);
     assert_eq!(page.note(), Note::None);
 }
+
+/// The page after `FUNC + UP` was captured on NEXT TRACK and saved on the row `down` rows under EVERY PROJECT.
+fn saved(source: FakeSource, down: usize) -> Page {
+    let mut page = captured(source, keys::UP);
+    for _ in 0..down {
+        tap_down(&mut page);
+    }
+    tap(&mut page, Control::Yes);
+    page
+}
+
+/// Records `FUNC + press` for the action under the cursor and saves it for every project.
+fn record_for_every_project(page: &mut Page, press: u32) {
+    tap(page, Control::Yes);
+    page.source_mut().complete_chord(chord(keys::FUNC, press));
+    page.poll();
+    tap(page, Control::Yes);
+}
+
+#[test]
+fn a_change_for_this_project_asks_to_save_the_project_until_the_next_key() {
+    let mut page = saved(FakeSource::sample(), 1);
+    assert_eq!(page.note(), Note::SaveProject);
+    // the release of a key still held does not clear it
+    page.input(0, &key(Control::Yes, EventFlags::TAP));
+    assert_eq!(page.note(), Note::SaveProject);
+    tap_down(&mut page);
+    assert_eq!(page.note(), Note::None);
+}
+
+#[test]
+fn a_change_for_every_project_that_drops_the_projects_entry_asks_to_save_the_project() {
+    let mut page = saved(FakeSource::sample(), 1);
+    record_for_every_project(&mut page, keys::DOWN);
+    assert_eq!(page.note(), Note::SaveProject);
+}
+
+#[test]
+fn a_reset_that_wrote_the_project_asks_to_save_the_project() {
+    let mut page = saved(FakeSource::sample(), 1);
+    func_tap(&mut page, Control::No);
+    assert_eq!(page.note(), Note::SaveProject);
+}
+
+#[test]
+fn a_change_on_the_device_alone_shows_nothing() {
+    let mut page = saved(FakeSource::sample(), 0);
+    assert_eq!(page.note(), Note::None);
+    func_tap(&mut page, Control::No);
+    assert_eq!(page.note(), Note::None);
+}
+
+#[test]
+fn a_change_the_project_kept_out_of_says_that_and_not_to_save_it() {
+    let source = FakeSource::sample().refusing_changes(SaveRefusal::NotHere);
+    let page = saved(source, 0);
+    assert_eq!(page.note(), Note::NotSaved(SaveRefusal::NotHere));
+}
