@@ -129,12 +129,12 @@ export const areaSelection = (projects, changed, areas = loadAreas(), abi) => {
     else reasons.push(`${file} -> host-proven (no device test)`);
   }
   for (const [area, files] of hit) notes.push(`area ${area}: ${files.length} file(s), e.g. ${files[0]}`);
-  for (const [area, { wide, why, breaking }] of stances) {
+  for (const [area, { wide, why, breaking: cells }] of stances) {
     if (areas.areas[area].dependents?.length)
       notes.push(
         `area ${area}: ${why}: ${wide ? 'its tests and dependents run' : 'its tests only, its dependents are left to the full tier'}`,
       );
-    else if (breaking) notes.push(`area ${area}: ${why}: the conformance cells run`);
+    else if (cells) notes.push(`area ${area}: ${why}: the conformance cells run`);
   }
   if (hit.has('image')) notes.push('area image: a whole-image file changed, so the tests of every area run');
   notes.push(...reasons);
