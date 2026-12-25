@@ -1,5 +1,5 @@
 //! The DSP side's shared types and constants: the words of the info tables, the loader's state (`DspState`), the loader's pending load, the checked
-//! section (`Job`, `DspSec`). The core owns the object `DKRT_DSP`; a service reaches it through `CoreApi::dsp`. The voice rows and the effect rows are the services' own (`DKRT_VROWS`, `DKRT_FROWS`).
+//! section (`Job`, `DspSec`). The core owns the object `DKRT_DSP`; a service reaches it through `CoreApi::dsp`. The voice rows and the effect rows are the services' own (`Voices` of machines, `DKRT_FROWS`).
 use dkheader;
 use dkrt_sdk::*;
 
@@ -132,7 +132,7 @@ pub struct Pending {
     pub send_buf: crate::dev_addr::DevAddr,
 }
 
-/// The DSP loader's state: one object a host can peek (`DKRT_DSP`). The voice rows are the machines service's (`DKRT_VROWS`), the effect rows the fx service's (`DKRT_FROWS`).
+/// The DSP loader's state: one object a host can peek (`DKRT_DSP`). The voice rows are the machines service's (`Voices`), the effect rows the fx service's (`DKRT_FROWS`).
 #[repr(C)]
 pub struct DspState {
     pub magic: u32,

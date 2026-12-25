@@ -59,11 +59,11 @@ fn a_placeholder_voice_row_has_no_record_and_is_consistent_and_another_owner_of_
         *dsp::col() = core::mem::zeroed();
         crate::package::handlers::fx_fixture::reset_rows();
         *addr_of_mut!(DKRT_TABLE_BAD) = 0;
-        let v = crate::package::handlers::machines_fixture::vrows();
-        v.row_owner[1] = dkrt_abi::dsp::PLACEHOLDER_OWNER;
-        v.row_type[1] = 16;
+        use crate::package::handlers::machines_fixture::vrows;
+        vrows().row_owner[1] = dkrt_abi::dsp::PLACEHOLDER_OWNER;
+        vrows().row_type[1] = 16;
         assert_eq!(check(), 0);
-        v.row_owner[1] = 3; // a record that is not used
+        vrows().row_owner[1] = 3; // a record that is not used
         assert_eq!(check(), 3);
         assert!(bad());
         *addr_of_mut!(DKRT_TABLE_BAD) = 0; // a failed check latches the flag for every later test

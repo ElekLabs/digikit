@@ -2,11 +2,10 @@
 mod fixture;
 
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::dsp::{FREE_TYPE, I_VFREE};
+use dkrt_abi::dsp::I_VFREE;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::{DN2, DT2};
 use dkrt_svc_machines::voices::dsp::dyndsp;
-use dkrt_svc_machines::voices::voice_rows::vrows;
 use dkrt_test_support::contract::Lifecycle;
 use dkrt_test_support::Driver;
 use dkrt_test_support::Provided;
@@ -40,7 +39,7 @@ fn a_number_in_the_map_that_no_module_has_reads_missing_and_is_parked_once_the_l
             numbers().map_used(),
             "dev {dev}: one parked row for each absent number"
         );
-        let d = vrows();
+        let d = row_table();
         for r in &rows {
             assert_eq!(d.row_pc[*r], PLACEHOLDER_PC);
             assert_eq!(
@@ -102,8 +101,9 @@ fn a_removal_writes_missing_only_when_a_voice_row_is_parked_and_a_busy_loader_is
     };
     // the unload of a module whose voice row was never published: no voice row stands for the number, so the row is the gap row, not MISSING
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
-    let row = rows_owned_by(&l.core, 1)[0];
-    vrows().row_pub[row] = 0;
+    // claimed again and never published, as a load whose publication never ran leaves the rows
+    unsafe { l.driver.dsp_release(&l.core, 0) };
+    l.claim_only(0, &f.a);
     l.unload(0);
     assert!(rows_owned_by(&l.core, PLACEHOLDER_OWNER).is_empty());
     assert!(
@@ -145,8 +145,9 @@ fn settle_forgets_the_parking_state_of_the_earlier_plan() {
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
-    let row = rows_owned_by(&l.core, 1)[0];
-    vrows().row_pub[row] = 0;
+    // claimed again and never published, as a load whose publication never ran leaves the rows
+    unsafe { l.driver.dsp_release(&l.core, 0) };
+    l.claim_only(0, &f.a);
     l.unload(0);
     // a busy loader: every pass counts
     l.core.dsp().phase = PH_IDLE + 1;
@@ -217,7 +218,7 @@ fn a_real_load_takes_the_row_of_a_placeholder_and_the_number_is_parked_again_whe
     let lost = gave[0].0;
     assert!(rows_owned_by(&l.core, PLACEHOLDER_OWNER)
         .iter()
-        .all(|r| vrows().row_type[*r] != lost));
+        .all(|r| row_table().row_type[*r] != lost));
     tick();
     assert_eq!(
         rows_owned_by(&l.core, PLACEHOLDER_OWNER).len(),
@@ -286,11 +287,17 @@ fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_ru
     assert!(!missing_row(&l.core).2, "no MISSING row was written");
     l.core.live_op.set(0);
     // only one voice row is free: the first absent number is parked, the other waits without an error (it plays what a gap row plays until a row is free)
-    let inf = unsafe { dyndsp(&l.core) };
-    let free = unsafe { dkrt_abi::mem::iw(inf, I_VFREE) } as usize;
-    for k in 1..free {
-        vrows().row_owner[k] = 9;
-        vrows().row_type[k] = 0x77 + k as u32;
+    let free = unsafe { dkrt_abi::mem::iw(dyndsp(&l.core), I_VFREE) } as usize;
+    // modules of pinned numbers take every other row
+    let pinned = [
+        keys_pinned_other as fn() -> KeysCopy,
+        keys_pinned_third,
+        keys_pinned_last,
+    ];
+    assert_eq!(free, pinned.len() + 1);
+    for (i, keys) in pinned.into_iter().enumerate() {
+        let m = module(i as u32 + 2, keys, sine, 3);
+        assert_eq!(l.load(i + 2, &m), dkrt_sdk::OK);
     }
     tick();
     assert_eq!(rows_owned_by(&l.core, PLACEHOLDER_OWNER).len(), 1);
@@ -326,9 +333,8 @@ fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_ru
         held - 1,
         "an event is logged once, not at every pass"
     );
-    for k in 1..free {
-        vrows().row_owner[k] = 0;
-        vrows().row_type[k] = FREE_TYPE;
+    for rec in 2..5 {
+        l.unload(rec);
     }
     tick();
     assert_eq!(
@@ -344,7 +350,10 @@ fn many_types_loaded_and_reloaded_do_not_use_up_the_voice_rows() {
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
     let used = |l: &Lifecycle<Provided<MachinesRecipe>>| unsafe {
-        dkrt_svc_machines::voices::dsp::rows_counts(&l.core).1
+        dkrt_test_support::subject::<dkrt_svc_machines::machines::Machines, _>(|m| {
+            m.voices().rows_counts(&l.core)
+        })
+        .1
     };
     for round in 0..24 {
         for (rec, m) in [(0usize, &f.a), (1, &f.b)] {

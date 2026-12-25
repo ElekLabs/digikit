@@ -3,7 +3,7 @@ use crate::controls::click_queue::ClickQueue;
 use crate::native_page::PageTable;
 use crate::registry::{mach_owner, machine_text, Glyphs, KNOBS, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use crate::type_numbers::TypeNumbers;
-use crate::voices::dsp;
+use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
 #[cfg(not(target_arch = "m68k"))]
 use dkrt_abi::dev_addr::DevAddr;
@@ -16,7 +16,7 @@ const MISSING_SHORT: [u8; MACH_TEXT] = *b"MISS\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0
 
 /// Machine row `k` given back to the table: a MISSING placeholder the service holds while its module is not there (`missing`), else a free row, the table's vacant value (a gap row).
 /// The placeholder shows MISSING / MISS where the page or the track label names the type and is hidden from the list (an empty list name), and the DSP gets its own number, which no
-/// engine has (the voice row of the module, parked as a placeholder, makes it silent: `dsp::clear_rows`). Its strings are the row's own buffers, which the module's next load
+/// engine has (the voice row of the module, parked as a placeholder, makes it silent: `Voices::clear`). Its strings are the row's own buffers, which the module's next load
 /// overwrites. A row a module leases is parked at once (its stop no longer vacates it); a free one is held; anything else is released.
 pub(crate) unsafe fn reset_machine_row<C: CoreApi>(
     core: &C,
@@ -80,6 +80,7 @@ pub(crate) unsafe fn remove_machines<C: CoreApi>(
     core: &C,
     s: &mut RegState,
     numbers: &TypeNumbers,
+    voices: &Voices,
     owner: u8,
     mut row_removed: impl FnMut(usize, bool),
     pages: &mut PageTable,
@@ -97,10 +98,10 @@ pub(crate) unsafe fn remove_machines<C: CoreApi>(
             let held = numbers.holds(t);
             // MISSING only while a parked voice row makes it silent (`dsp_clear` ran before this `remove`); otherwise the gap row, and `park_absent` writes MISSING once it
             // has parked a row
-            let missing = (held || core.live_op() != 0) && dsp::has_parked_row(core, t);
+            let missing = (held || core.live_op() != 0) && voices.has_parked_row(t);
             reset_machine_row(core, s, inf, k, missing);
             row_removed(k, missing && !held);
-            crate::voices::voice_rows::vrows().publish(core, &s.types);
+            voices.publish(core, &s.types);
         }
         k += 1;
     }

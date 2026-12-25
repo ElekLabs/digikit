@@ -11,6 +11,7 @@ use crate::native_page::PageTable;
 use crate::registry::Glyphs;
 use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
 use crate::type_numbers::TypeNumbers;
+use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
@@ -86,6 +87,7 @@ impl Applied {
         args: Option<&ApplyArgs>,
         s: &mut RegState,
         numbers: &TypeNumbers,
+        voices: &Voices,
         parking: &mut Parking,
         slots: &mut ClickQueue,
         glyphs: &mut Glyphs,
@@ -329,7 +331,7 @@ impl Applied {
             if let Err(e) = s.types.add_at(core, t, owner, t, &row) {
                 return e;
             }
-            crate::voices::voice_rows::vrows().publish(core, &s.types);
+            voices.publish(core, &s.types);
             parking.row_filled(k);
         }
         // what the native pages need when the walker reaches them in file order

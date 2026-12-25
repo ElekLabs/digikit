@@ -47,7 +47,7 @@ The owners below are the target; `MachineList` is one already, the other two are
 | `MachineList` | the entries and their order | build, find, refresh |
 | `Voices` | the voice rows, claims, placeholders | claim, place, release |
 
-Parts take what they need as arguments and never import the owner; that removes the loops. Tables that assembly or tools read by address (`DKRT_MF_TAB`, `DKRT_VROWS`, `DKRT_ASSIGN`) stay at fixed places behind their owner.
+Parts take what they need as arguments and never import the owner; that removes the loops. Tables that assembly or tools read by address (`DKRT_MF_TAB`, `DKRT_ASSIGN`) stay at fixed places behind their owner.
 
 ### Folders, and why these (step 3)
 

@@ -1,5 +1,5 @@
 //! What the MODULES reply reads, published as one table: the machines of each module record (`publish` writes it from the machine rows and from the voice rows its caller gives,
-//! `module_report::module_info` and `describe` read it), its reset for the host tests (`voice_rows::reset`), and the machine types the rows of a module record hold (`types_of`).
+//! `module_report::module_info` and `describe` read it), its reset for the host tests (`reset`), and the machine types the rows of a module record hold (`types_of`).
 use crate::registry::{mach_owners, MAX_MACH};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_ROWS;
@@ -22,13 +22,13 @@ pub(crate) const NO_VIEW: View = View {
 };
 
 /// The machine rows, the voice rows and the types they hold, for each module record, published as one table. `Describe` runs on the MODULES command handler's task and may
-/// preempt the task that claims, parks or frees rows, so it never reads the owners of the machine rows, `DKRT_VROWS` and the profile one field after another (a claim in between
+/// preempt the task that claims, parks or frees rows, so it never reads the owners of the machine rows, the voice rows and the profile one field after another (a claim in between
 /// would give a mix of two states). Whoever changes these (the claim and release of voice rows, `clear_rows`, the fill and the removal of a machine row, the host tests that stand for
 /// them) calls `publish` when its change is complete; `module_info` copies one entry in one section.
 pub(crate) static VIEW: Shared<[View; REC_MAX]> = Shared::new([NO_VIEW; REC_MAX]);
 
 /// Forget what `publish` made known (the reset of a host test; the service starts with nothing published). No task runs meanwhile.
-pub(crate) fn reset() {
+pub fn reset() {
     // SAFETY: a host test calls it between runs; no task runs meanwhile
     unsafe { VIEW.set_unmasked([NO_VIEW; REC_MAX]) };
 }

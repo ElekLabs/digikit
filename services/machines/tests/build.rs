@@ -1214,15 +1214,11 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     core.device = dkrt_abi::profiles::DN2.id;
     // the module DSP part claimed a voice row for the pinned machine type 0x12, which has a note_on routine
     const PINNED: u32 = 0x12;
-    dkrt_svc_machines::voices::voice_rows::reset();
-    {
-        let d = dkrt_svc_machines::voices::voice_rows::vrows();
+    owner::seed(owner.voices_mut().rows_mut(), |d| {
         d.row_owner[0] = 1;
         d.row_type[0] = PINNED;
         d.row_note_on[0] = 1;
-        d.row_rng[0] = [0; 8];
-        d.row_latched[0] = 0;
-    }
+    });
     unsafe {
         begin_pools(&mut owner, 0);
         core.running.set(1);
@@ -1254,16 +1250,16 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     // the loader's walker refuses the block here: it never gives the declare pass, and the rows are as they were
     assert_eq!(
         (
-            dkrt_svc_machines::voices::voice_rows::vrows().row_rng[0],
-            dkrt_svc_machines::voices::voice_rows::vrows().row_latched[0],
+            owner.voices().rows().image().row_rng[0],
+            owner.voices().rows().image().row_latched[0],
         ),
         ([0; 8], 0)
     );
     Provider::detach(&mut *owner, &core, ConsumerId::new(1));
     assert_eq!(
         (
-            dkrt_svc_machines::voices::voice_rows::vrows().row_rng[0],
-            dkrt_svc_machines::voices::voice_rows::vrows().row_latched[0],
+            owner.voices().rows().image().row_rng[0],
+            owner.voices().rows().image().row_latched[0],
         ),
         ([0; 8], 0)
     );
@@ -1291,14 +1287,8 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
         commit(&mut owner, &core, commit_phase::DECLARE, &k, &mut out),
         OK
     );
-    assert_eq!(
-        dkrt_svc_machines::voices::voice_rows::vrows().row_latched[0],
-        1
-    );
-    assert_eq!(
-        dkrt_svc_machines::voices::voice_rows::vrows().row_rng[0][1],
-        100 * 256 << 16
-    );
+    assert_eq!(owner.voices().rows().image().row_latched[0], 1);
+    assert_eq!(owner.voices().rows().image().row_rng[0][1], 100 * 256 << 16);
 }
 
 /// The loader's step before `init`: the scratch sized from the keys and lent to `begin`; the bytes lent.

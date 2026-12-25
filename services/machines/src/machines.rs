@@ -1,6 +1,6 @@
 //! The owner object of the `machines` service. It holds the state that the old statics held: the collection of the builder calls (`Builder`), the click state of the machine
-//! page (`ClickQueue`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The type numbers are `TypeNumbers` (its table is `DKRT_ASSIGN`). The registry state, the voice
-//! rows and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `voice_rows::DKRT_VROWS`, `voice_faults::DKRT_GUARD`), and the image table the
+//! page (`ClickQueue`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The type numbers are `TypeNumbers` (its table is `DKRT_ASSIGN`), the voice rows `Voices`. The registry state
+//! and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `voice_faults::DKRT_GUARD`), and the image table the
 //! assembler hooks read is `image_table::DKRT_MF_TAB`: README.md names the reader of each.
 //! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `machines/records_part.rs` and `machines/dsp_part.rs` hold the other two (`impl` blocks of the owner in its folder: the parts of the service import no owner).
 use crate::build::Builder;
@@ -13,8 +13,7 @@ use crate::module_records::unload;
 use crate::native_page::PageTable;
 use crate::registry;
 use crate::type_numbers::TypeNumbers;
-use crate::voices::dsp;
-use crate::voices::voice_ranges::VoiceRanges;
+use crate::voices::Voices;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::WordSink;
@@ -45,8 +44,8 @@ pub struct Machines {
     glyphs: Glyphs,
     /// The declared range of each parameter row: the turn of a module's row steps by it (`steps`).
     steps: KnobTurns,
-    /// The ranges the voice of each machine reads its words in (for the peer-CPU voice host).
-    declared: VoiceRanges,
+    /// The voice rows and the ranges the voice of each machine reads its words in.
+    voices: Voices,
     parking: Parking,
     applied: Applied,
     /// The type numbers of the machines, and the map a reload carried over.
@@ -69,7 +68,7 @@ impl Machines {
             clicks: ClickQueue::new(),
             glyphs: Glyphs::new(),
             steps: KnobTurns::new(),
-            declared: VoiceRanges::new(),
+            voices: Voices::new(),
             parking: Parking::new(),
             applied: Applied::new(),
             numbers,
@@ -99,14 +98,8 @@ impl Machines {
         module: usize,
         c: &dkrt_abi::service::ModuleCommitCtx,
     ) -> i32 {
-        self.builder.commit(
-            core,
-            &self.reg,
-            &self.numbers,
-            module,
-            c,
-            &mut self.declared,
-        )
+        self.builder
+            .commit(core, &self.reg, &self.numbers, module, c, &mut self.voices)
     }
 
     /// `dk_machine_param_get` and `dk_machine_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
@@ -282,6 +275,17 @@ impl Machines {
         &self.pages
     }
 
+    /// The voice rows and declared ranges (read only).
+    pub fn voices(&self) -> &Voices {
+        &self.voices
+    }
+
+    /// The voices, for a host test to seed rows (`VoiceRows::load`).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn voices_mut(&mut self) -> &mut Voices {
+        &mut self.voices
+    }
+
     /// The type numbers (read only).
     pub fn numbers(&self) -> &TypeNumbers {
         &self.numbers
@@ -374,7 +378,8 @@ impl<C: CoreApi> Provider<C> for Machines {
             core::ptr::addr_of_mut!((*at).numbers).write(TypeNumbers::at_its_place());
             core::ptr::addr_of_mut!((*at).clicks).write(ClickQueue::new());
             core::ptr::addr_of_mut!((*at).glyphs).write(Glyphs::new());
-            core::ptr::addr_of_mut!((*at).declared).write(VoiceRanges::new());
+            // every voice row is free before the first claim
+            Voices::init_in(core::ptr::addr_of_mut!((*at).voices));
             (*at).reg.params = params;
             (*at).reg.types = types;
             (*at).reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
@@ -416,6 +421,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 self.builder.args(),
                 &mut self.reg,
                 &self.numbers,
+                &self.voices,
                 &mut self.parking,
                 &mut self.clicks,
                 &mut self.glyphs,
@@ -434,6 +440,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 core,
                 &mut self.reg,
                 &self.numbers,
+                &self.voices,
                 consumer.get(),
                 |k, hold| self.parking.row_removed(k, hold),
                 &mut self.pages,
@@ -471,7 +478,7 @@ impl<C: CoreApi> Provider<C> for Machines {
         // SAFETY: the rows and the registry are this service's; the core gives the image tables
         unsafe {
             // the placeholder rows whose number the sticky map no longer holds
-            dsp::free_placeholders(core, &self.numbers);
+            self.voices.free_placeholders(core, &self.numbers);
             // the machine rows of a pinned number whose module did not come back (a MISSING row with no voice row would play the first stock machine's sound): gap rows. A
             // number the map holds stays MISSING (E5d), and `tick` parks its voice row if it has none.
             let inf = dkrt_svc_rows::rows_info(core);
@@ -503,7 +510,8 @@ impl<C: CoreApi> Ticker<C> for Machines {
             }
             // SAFETY: the UI task runs the tick (the queued click is taken by the file's tick, outside the owner)
             unsafe {
-                self.parking.park_absent(core, &mut self.reg, &self.numbers);
+                self.parking
+                    .park_absent(core, &mut self.reg, &self.numbers, &mut self.voices);
             }
         }
     }
@@ -511,8 +519,7 @@ impl<C: CoreApi> Ticker<C> for Machines {
 
 impl<C: CoreApi> Describe<C> for Machines {
     fn table_check(&self, _core: &C, used: &RecordMask, out: &mut TableFault) -> u32 {
-        // SAFETY: reads the rows this crate owns
-        unsafe { dsp::table_check(used, out) }
+        self.voices.table_check(used, out)
     }
 
     /// The five words of the MODULES reply for module record `who` - 1 (`module_report::describe`); none for a module with no voice row, no machine type and no guard count.
@@ -543,8 +550,8 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
     }
 
     fn activate_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
-        let declared = &self.declared;
-        self.peer_voices.activate(owner, |key| declared.ranges(key))
+        let voices = &self.voices;
+        self.peer_voices.activate(owner, |key| voices.ranges(key))
     }
 
     fn retire_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {

@@ -8,6 +8,8 @@ use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::controls::parameter_access::E_STATE;
 use dkrt_svc_machines::native_page::source_pages::SourcePages;
+use dkrt_svc_machines::published;
+use dkrt_svc_machines::voices::Voices;
 use dkrt_svc_rows::RowTable;
 
 // the service file's source, as the ColdFire build has it: the builder calls reach the owner as `crate::DK_SVC_OWNER`
@@ -180,10 +182,11 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
     .unwrap();
     let core =
         &dkrt_svc_rt::ImportCore as *const dkrt_svc_rt::ImportCore as *const core::ffi::c_void;
-    dkrt_svc_machines::voices::voice_rows::reset();
-    dkrt_svc_machines::voices::voice_rows::vrows().mod_rows[1] = 0b101;
+    published::reset();
+    let mut voices = Voices::new();
+    owner::seed(voices.rows_mut(), |v| v.mod_rows[1] = 0b101);
     let types = DK_SVC_OWNER.with(|m| m.reg().types).unwrap();
-    dkrt_svc_machines::voices::voice_rows::vrows().publish(&dkrt_svc_rt::ImportCore, &types);
+    voices.publish(&dkrt_svc_rt::ImportCore, &types);
     let ask = || {
         let mut w = [0u32; 8];
         // SAFETY: `core` is the file's `ImportCore`, a zero-sized value
@@ -205,7 +208,7 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
         ask()
     });
     assert_eq!(busy, Some(idle));
-    dkrt_svc_machines::voices::voice_rows::reset();
+    published::reset();
 }
 
 /// A page whose every firmware read and write enters the owner as a hook of the firmware does (the page's code hook, the hooks a setter fires): the call is answered when the

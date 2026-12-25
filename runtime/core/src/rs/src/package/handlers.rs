@@ -56,14 +56,17 @@ pub(crate) mod test_seams {
     pub(crate) fn set_voice_rows(rec: usize, mask: Option<u32>) {
         match mask {
             Some(m) => {
-                dkrt_svc_machines::voices::voice_rows::vrows().mod_rows[rec] = m;
+                let mut voices = dkrt_svc_machines::voices::Voices::new();
+                let mut rows = voices.rows().image();
+                rows.mod_rows[rec] = m;
+                voices.rows_mut().load(rows);
                 // what a DSP load does when it is complete: the MODULES reply reads the published entry
-                dkrt_svc_machines::voices::voice_rows::vrows().publish(
+                voices.publish(
                     &dkrt_test_support::FakeCore::new(),
                     &dkrt_svc_rows::RowTable::CLOSED,
                 );
             }
-            None => dkrt_svc_machines::voices::voice_rows::reset(),
+            None => crate::package::handlers::machines_fixture::reset_rows(),
         }
     }
 }

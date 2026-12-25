@@ -6,7 +6,7 @@ use dkrt_abi::mem::FwMem;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::type_numbers::TypeNumbers;
 use dkrt_svc_machines::voices::dsp::dyndsp;
-use dkrt_svc_machines::voices::voice_rows::vrows;
+use dkrt_svc_machines::voices::voice_rows::{RowsImage, VoiceRows};
 use dkrt_svc_rows::rows_info::{w, RegState};
 use dkrt_test_support::contract::{Lifecycle, Module};
 use dkrt_test_support::{subject, FakeCore, Provided};
@@ -22,6 +22,16 @@ pub fn reg() -> &'static RegState {
 pub fn numbers() -> &'static TypeNumbers {
     // SAFETY: as `reg`
     subject::<Machines, _>(|m| unsafe { &*(m.numbers() as *const TypeNumbers) })
+}
+
+/// A copy of the voice rows of the owner the suite's driver started.
+pub fn row_table() -> RowsImage {
+    subject::<Machines, _>(|m| m.voices().rows().image())
+}
+
+/// The voice rows of that owner, to seed (`VoiceRows::load`).
+pub fn with_rows<R>(f: impl FnOnce(&mut VoiceRows) -> R) -> R {
+    subject::<Machines, _>(|m| f(m.voices_mut().rows_mut()))
 }
 
 /// A pointer into the owner as a snapshot holds it (`OWNER_PTR_TAG | offset in the owner`): the words of the firmware's rows that point at strings of the owner.
@@ -49,7 +59,7 @@ pub fn voice_row_word(core: &FakeCore, row: usize, word: u32) -> Option<u32> {
 
 pub fn rows_owned_by(_core: &FakeCore, owner: u8) -> Vec<usize> {
     (0..dkrt_abi::dsp::MAX_ROWS)
-        .filter(|k| vrows().row_owner[*k] == owner)
+        .filter(|k| row_table().row_owner[*k] == owner)
         .collect()
 }
 

@@ -6,7 +6,7 @@ use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::machine_list::image_table::{self, w, DKRT_MF_TAB};
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w as r;
-use dkrt_test_support::{start_boxed, start_in_as_service, FakeCore, OwnerBox, SERVICE_PACKAGE};
+use dkrt_test_support::{start_boxed, start_in_as_service, FakeCore, OwnerBox};
 
 /// `rows_info` of an image with a registry of rows from type 7.
 fn table(device: u32) -> Vec<u32> {
