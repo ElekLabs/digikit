@@ -34,14 +34,26 @@ The plan said "every limit in the ledger". That is too wide. Three questions sor
   [[service.resource]]
   name = "clients"
   title = "modules that play samples"
-  limit = "profile:sample_clients"
+  limit = "device:sample_clients"
   limit_kind = "budget"
   label = "SMPL"
   unit = "modules"
   ```
 
-- The number in the code and the number in the pool come from one place, so they cannot differ: `[limits] sample_clients` of the DT2 and DN2 files, and `voice_types` of `[adapter.peer_audio]` where there is one.
+- The number in the code and the number in the pool come from one place, so they cannot differ: `[limits] sample_clients` of the DT2 and DN2 files, and `voice_types` of `[adapter.peer_audio]` where there is one. A device with neither does not pack `samples.dks`.
+- The number is written into `samples.dks`, which is packed per device (`device:<key>`, not `profile:<key>`; changed 2026-12-25 after review): `profile:` is read from the table inside the flashed image, and an image of before the pool lacks the key, which counts as 0 and would refuse every sample module. An old image cannot be changed, so the file must be right by itself.
 - The services keep their own check: a file packed before this change states no claim.
+
+**Mixed files.** Every combination loads what loaded before; only the last row is judged by the pool. The image makes no difference.
+
+| `samples.dks` | Module file | At load |
+| --- | --- | --- |
+| before the pool | before the claim | as before: the service's own check |
+| before the pool | with the claim | the claim names no declared pool and is skipped; the service's own check |
+| with the pool | before the claim | nothing claimed; the service's own check |
+| with the pool | with the claim | judged: `REFUSED FULL SMPL` when both clients are taken |
+
+A module that claims therefore needs no least version of `samples`.
 
 **Not in the ledger, against the plan:**
 
@@ -69,7 +81,7 @@ A third sample module on a DT2 or DN2 is refused as today, but before it loads a
 | Level | What |
 | --- | --- |
 | Unit | the packer's count: none, one, several, a full table |
-| Contract | the standard suite already empties and fills every declared pool; both services get it by declaring |
+| Contract | the standard suite does not fill `samples.clients`: it fills a pool that the service claims from at run time, and this one is claimed by the package manager from the module's header. The fixture names it in `pools_judged_elsewhere` |
 | Integration | a real packed module that does not fit is refused by the pool's name, and nothing is left behind |
 | Device | one existing capacity test, with the new rows |
 

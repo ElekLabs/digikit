@@ -82,7 +82,10 @@ impl ServiceDecl {
                         ));
                     }
                 }
-                Some(Quantity::Text(t)) => profile_key(&who, "limit", t, has_key)?,
+                Some(Quantity::Text(t)) => match t.strip_prefix("device:") {
+                    Some(key) if has_key(key) => {}
+                    _ => profile_key(&who, "limit", t, has_key)?,
+                },
             }
             if let Some(unit) = &r.unit
                 && (!(1..=16).contains(&unit.len())
@@ -198,7 +201,7 @@ fn profile_key(who: &str, field: &str, text: &str, has_key: &dyn Fn(&str) -> boo
         None => Err(err!(
             "{who}: {field} {text:?} is not a number, \"profile:<key>\"{}",
             if field == "limit" {
-                ", \"table:<name>\" or \"init\""
+                ", \"device:<key>\", \"table:<name>\" or \"init\""
             } else {
                 ""
             }

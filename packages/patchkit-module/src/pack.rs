@@ -353,7 +353,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         trace: o.trace,
         stereo: false,
         gate: false,
-        service: crate::module::service_of(m)?,
+        service: crate::module::service_of(m, o.device.as_deref())?,
         payloads: m.payloads.clone(),
         identity: None,
     };

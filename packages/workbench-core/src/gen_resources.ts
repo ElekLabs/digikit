@@ -8,7 +8,7 @@ export interface PoolInfo {
   ownerHash: number;
   /** `name_hash` of the pool name. */
   hash: number;
-  /** The limit as the owner writes it: a number, `profile:<key>`, `table:<name>`, `init`, or none (the pool draws from another). */
+  /** The limit as the owner writes it: a number, `profile:<key>`, `device:<key>`, `table:<name>`, `init`, or none (the pool draws from another). */
   limit: string | null;
   /** Why the limit is what it is: `format`, `physical`, `budget` or `slots`. */
   limitKind: string | null;
@@ -409,7 +409,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'samples.clients',
     ownerHash: 0x5c26f3bc,
     hash: 0x70cc3f97,
-    limit: 'profile:sample_clients',
+    limit: 'device:sample_clients',
     limitKind: 'budget',
     label: 'SMPL',
     unit: 'modules',

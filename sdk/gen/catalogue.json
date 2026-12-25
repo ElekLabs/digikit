@@ -551,7 +551,7 @@
           "hash": "0x70cc3f97",
           "id": "samples.clients",
           "label": "SMPL",
-          "limit": "profile:sample_clients",
+          "limit": "device:sample_clients",
           "limit_kind": "budget",
           "name": "clients",
           "scale": null,

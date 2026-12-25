@@ -663,13 +663,19 @@ pub fn profile_values() -> Vec<(String, Vec<(String, u64)>)> {
             voice_types.is_none() || written.is_none(),
             "devices/{n}: [limits] sample_clients is derived from [adapter.peer_audio] voice_types here; remove it"
         );
-        keys.insert(
-            "sample_clients".to_string(),
-            voice_types.or(written).unwrap_or(0),
-        );
+        // a device that says neither has no key: a `device:sample_clients` limit then does not pack for it
+        if let Some(n) = voice_types.or(written) {
+            keys.insert("sample_clients".to_string(), n);
+        }
         out.push((short.to_string(), keys.into_iter().collect()));
     }
     out
+}
+
+/// The value of the profile key `key` of the device `short` ([`profile_values`]): what a `device:<key>` limit writes into a file packed for it.
+pub fn profile_value(short: &str, key: &str) -> Option<u64> {
+    let (_, keys) = profile_values().into_iter().find(|(d, _)| d == short)?;
+    keys.into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
 /// Whether `key` is an integer in `[limits]` or `[digikit]` of every device file that is a runtime target (has `[digikit]`): the names a service

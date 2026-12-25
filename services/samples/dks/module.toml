@@ -24,7 +24,8 @@ conflicts = []
 [[service.resource]]
 name = "clients"        # the client slots of the pool table (`src/pool_size.rs`)
 title = "modules that play samples"
-limit = "profile:sample_clients"
+# the number of the device the file is packed for, written into the file: an image of before the pool has no such key in its profile
+limit = "device:sample_clients"
 limit_kind = "budget"   # device memory: a table of 16 entries for each client
 label = "SMPL"
 unit = "modules"
