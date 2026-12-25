@@ -1,0 +1,45 @@
+[module]
+id = "test/sample-table"
+version = "0.1.0"
+name = "SAMPLE-TABLE"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Test machine with a sample track table: the pitched sine of test/sine beside an empty pool table, so its file claims a sample client."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# The machine is declared by builder calls in init (src/module.c); it opens no pool. The DSP object is the sine of test/sine and the two blocks of a track table
+# (src/dsp/table.s), so the DSP symbols start with `sn`.
+[[machine]]
+id = "sample_table"
+dsp = "sn"
+
+[uses.dt2]
+"machines.param_rows" = 1
+"machines.page_rows" = 0
+"core.arena" = 208
+"machines.voice_cost" = 1752
+
+[uses.dn2]
+"machines.param_rows" = 1
+"machines.page_rows" = 1
+"core.arena" = 304
+"machines.voice_cost" = 1920
+
+[[object]]
+path = "build/sample-table-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/sample-table-dsp.dko.json"
+sources = ["../sine/src/dsp/sine.s", "src/dsp/table.s"]
+place = "dsp.l2"

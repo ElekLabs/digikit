@@ -1,4 +1,4 @@
-//! The pool `samples.clients` over the real packed outputs: SHOT claims one client in its header, a load that does not fit is refused by the pool's name before anything is
+//! The pool `samples.clients` over the real packed outputs: a module with a track table claims one client in its header, a load that does not fit is refused by the pool's name before anything is
 //! placed, and a module that only opens a pool (`track-select`) claims none where a DSP plays the samples, so it loads with every client taken.
 use super::*;
 use crate::package::refusal_detail::RULE_POOL_SHORT;
@@ -7,9 +7,9 @@ use dkrt_fit::ledger::{Owner, PoolKey, PoolReport, MAX_POOLS};
 
 type Runtime = crate::package::lifecycle::Rt<FakePlatform, Card, DeviceRegistry>;
 
-const SHOT: Fixture = Fixture {
-    leaf: "shot",
-    nx: "digikit/shot",
+const SAMPLE_TABLE: Fixture = Fixture {
+    leaf: "sample-table",
+    nx: "test/sample-table",
 };
 
 fn pools(rt: &mut Runtime) -> Vec<PoolReport> {
@@ -46,11 +46,11 @@ fn take_every_client(rt: &mut Runtime) {
 fn a_sample_machine_that_does_not_fit_is_refused_by_the_pool_and_leaves_nothing() {
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
-        assert_eq!(claim_in_header(dev, &SHOT), 1, "{}", dev.name);
+        assert_eq!(claim_in_header(dev, &SAMPLE_TABLE), 1, "{}", dev.name);
         let image = Image::read(dev, "emulator");
         unsafe {
-            // `track-select` is up and has brought the samples service; SHOT is loaded live
-            let (mut l, plan) = planned(dev, &image, &[&TRACK_SELECT, &SHOT], &SERVICES);
+            // `track-select` is up and has brought the samples service; the module with a track table is loaded live
+            let (mut l, plan) = planned(dev, &image, &[&TRACK_SELECT, &SAMPLE_TABLE], &SERVICES);
             let _dsp = dsp_env(dev, &l, &plan);
             let rec = boot_record(&[TRACK_SELECT.leaf]);
             let mut rt = Box::new(Runtime::new(&mut l as *mut _));
@@ -63,7 +63,7 @@ fn a_sample_machine_that_does_not_fit_is_refused_by_the_pool_and_leaves_nothing(
                 .any(|r| r.pool() == PoolKey::new(Owner::Core, POOL_ARENA)));
             let writes = l.p.calls.borrow().len();
 
-            let path = std::format!("modules/{}.dkm\0", SHOT.leaf).into_bytes();
+            let path = std::format!("modules/{}.dkm\0", SAMPLE_TABLE.leaf).into_bytes();
             // the live job's order: the check before anything is taken, then the load
             assert_eq!(
                 rt.live_check_load(1, path.as_ptr()),
