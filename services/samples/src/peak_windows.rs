@@ -181,7 +181,8 @@ impl PeakWindows {
         unsafe {
             addr_of_mut!((*p).win).write(WINDOW0);
             addr_of_mut!((*p).link).write(link);
-            addr_of_mut!((*p).redraws).write(Redraws::new());
+            // all-zero bytes are `Redraws::new()`: `KEY0` and no redraw due. Written whole, the keys cost 200 bytes of code.
+            addr_of_mut!((*p).redraws).write_bytes(0, 1);
         }
     }
 
@@ -247,7 +248,7 @@ impl PeakWindows {
                 width: key.width,
                 pairs,
             });
-            self.redraws.ask(key);
+            self.redraws.ask(&key);
         }
         if w.has_next {
             w.has_next = false;
@@ -270,7 +271,7 @@ impl PeakWindows {
             State::Failed(status)
         };
         if w.state == State::Ready {
-            self.redraws.ask(key);
+            self.redraws.ask(&key);
         }
     }
 

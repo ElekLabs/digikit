@@ -19,10 +19,10 @@ impl Redraws {
     }
 
     /// The job of `key` was counted.
-    pub(super) fn ask(&mut self, key: Key) {
+    pub(super) fn ask(&mut self, key: &Key) {
         let asked = &mut self.asked[usize::from(key.is_window())];
-        self.due |= *asked != key;
-        *asked = key;
+        self.due |= *asked != *key;
+        *asked = *key;
     }
 
     pub(super) fn take(&mut self) -> bool {
