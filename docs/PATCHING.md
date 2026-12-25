@@ -367,13 +367,12 @@ module family) are slower and are run before a merge, not in the loop.
 ```sh
 mise run module:new -- machine alice/drone     # a run-time machine
 mise run module:new -- fx alice/crunch         # a run-time effect
-mise run module:new -- tool alice/hello     # a ColdFire service in C
+mise run module:new -- tool alice/hello        # a ColdFire tool in C
 mise run module:build                         # rebuild all objects (`-- modules/fx/alice/my_effect` for one, `-- --check` only checks)
 ```
 
-The command writes `modules/<category>/<name>/` (manifest, source stubs, `tests/smoke.toml`, `README.md`, `gallery/icon.svg`) and
-builds it, so the template is known to compile. [modules/README.md](../modules/README.md) is the authoring guide and
-the manifest reference.
+The command writes `modules/<kind>/AUTHOR/NAME` from `sdk/templates` (manifest, source, `README.md`) and builds it, so the template is known to compile.
+[The module guide](MODULE-AUTHORING.md) section 3 lists the options and the files.
 
 ### Register liveness at a hook site
 

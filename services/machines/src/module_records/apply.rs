@@ -10,6 +10,8 @@ use crate::native_page::record;
 use crate::native_page::PageTable;
 use crate::registry::Glyphs;
 use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
+use crate::type_numbers::TypeNumbers;
+use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
@@ -84,6 +86,8 @@ impl Applied {
         inf: *const u32,
         args: Option<&ApplyArgs>,
         s: &mut RegState,
+        numbers: &TypeNumbers,
+        voices: &Voices,
         parking: &mut Parking,
         slots: &mut ClickQueue,
         glyphs: &mut Glyphs,
@@ -96,7 +100,7 @@ impl Applied {
         for body in consumer.records(SERVICE_MACHINE, KIND_MACHINE) {
             let b = body.as_ptr();
             if refused == OK {
-                let t = crate::type_numbers::resolve(core, rd32(b));
+                let t = numbers.resolve(core, rd32(b));
                 refused = capacity::machine_type(
                     t,
                     iw(inf, w::M_DYN0),
@@ -265,7 +269,7 @@ impl Applied {
             // the page belongs to its machine from this store on
             row.set_at(
                 iw(inf, w::PGO_MACH) as usize,
-                &crate::type_numbers::resolve(core, rd32(b)).to_be_bytes(),
+                &numbers.resolve(core, rd32(b)).to_be_bytes(),
             );
             if let Err(e) = s.pages.add_at(
                 core,
@@ -281,7 +285,7 @@ impl Applied {
         let knobs = iw(inf, w::KNOBS) as usize;
         for body in consumer.records(SERVICE_MACHINE, KIND_MACHINE) {
             let b = body.as_ptr();
-            let t = crate::type_numbers::resolve(core, rd32(b));
+            let t = numbers.resolve(core, rd32(b));
             let k = (t - iw(inf, w::M_DYN0)) as usize;
             // the machine's knob words: the code of its own parameter, or the stock code or value the record names
             let mut fields = [0u32; KNOBS];
@@ -327,7 +331,7 @@ impl Applied {
             if let Err(e) = s.types.add_at(core, t, owner, t, &row) {
                 return e;
             }
-            crate::voices::voice_rows::vrows().publish(core, &s.types);
+            voices.publish(core, &s.types);
             parking.row_filled(k);
         }
         // what the native pages need when the walker reaches them in file order
@@ -341,8 +345,8 @@ impl Applied {
     pub(crate) unsafe fn native_page<C: CoreApi>(
         &mut self,
         core: &C,
-        kind: u32,
-        b: *const u8,
+        numbers: &TypeNumbers,
+        (kind, b): (u32, *const u8),
         consumer: &Consumer<'_>,
         args: Option<&ApplyArgs>,
         pages: &mut PageTable,
@@ -387,6 +391,7 @@ impl Applied {
         if rc == OK {
             rc = record::apply(
                 core,
+                numbers,
                 pages,
                 kind,
                 b,

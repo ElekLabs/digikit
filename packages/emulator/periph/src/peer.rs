@@ -304,8 +304,13 @@ impl MailboxPeer {
         self.wire = Some((model, base));
     }
 
-    /// The model and its mailbox offset, taken out to run a frame against the window the board owns (`put_wire` returns them).
+    /// The model and its mailbox offset, taken out to run a frame against the window the board owns (`put_wire` returns them). `None` until
+    /// the receiver runs: the real one enters its frame loop after the boot handshake (`BOOT_IRQ4`, finding 136), so its words come after
+    /// the stock fill of the mailbox (`fill_before`).
     pub fn take_wire(&mut self) -> Option<(PeerWireModel, u32)> {
+        if self.irq4_delivered < BOOT_IRQ4 {
+            return None;
+        }
         self.wire.take()
     }
 

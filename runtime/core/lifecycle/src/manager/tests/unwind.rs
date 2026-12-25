@@ -7,6 +7,8 @@ use dkrt_fit::ledger::LedgerError;
 use dkrt_sdk::E_MISSING;
 use SeamCall::*;
 
+mod every_step;
+
 /// `ref` (1) is up; the log is cleared; loading `a` (2) fails with `fault`.
 fn load_a_failing(fault: SeamCall) -> (Vec<SeamCall>, FakeManager, LifecycleError) {
     let (mut pm, probe) = world(&[reference(), user(2)]);

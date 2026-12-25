@@ -175,6 +175,13 @@ struct FakeJob {
     ended: Option<i32>,
 }
 
+/// What [`FakeCore::journal_start`] records.
+struct Journal {
+    lines: Vec<String>,
+    /// The words of the link's wire listed already.
+    wire_seen: usize,
+}
+
 /// A core that records what services ask of it. Its link is the real queue over a model of `core/dsp-link` (`link::fake::FakeLink`): the tests read the
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
@@ -186,6 +193,8 @@ pub struct FakeCore {
     /// The firmware words written so far, by address.
     pub mem: mem_rows::Memory,
     pub calls: RefCell<Vec<ServiceCall>>,
+    /// The ordered record a test asked for with [`FakeCore::journal_start`]; none by default.
+    journal: RefCell<Option<Journal>>,
     pub source: Cell<u8>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
     pub running: Cell<u8>,
@@ -451,6 +460,7 @@ impl FakeCore {
             addresses,
             mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
+            journal: RefCell::new(None),
             source: Cell::new(0),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
@@ -600,7 +610,50 @@ impl FakeCore {
         self.jobs.borrow().len()
     }
     fn rec(&self, c: ServiceCall) {
+        if matches!(
+            c,
+            ServiceCall::Log { .. } | ServiceCall::SettingsPut(..) | ServiceCall::LinkForget { .. }
+        ) {
+            self.note(|| std::format!("{c:?}"));
+        }
         self.calls.borrow_mut().push(c);
+    }
+
+    /// Start a record of what reaches the DSP link, the log and the settings, in one order: each word on the wire (window, word, bytes) before the call that follows
+    /// it, each `log`, each write of a setting and each read of the settings or of the legacy state.
+    pub fn journal_start(&self) {
+        let wire_seen = self.link.borrow().t.wire.len();
+        *self.journal.borrow_mut() = Some(Journal {
+            lines: Vec::new(),
+            wire_seen,
+        });
+    }
+
+    /// The lines recorded since the last call (the words still to be listed included); empty without [`FakeCore::journal_start`].
+    pub fn journal_take(&self) -> Vec<String> {
+        self.note_wire();
+        self.journal
+            .borrow_mut()
+            .as_mut()
+            .map_or_else(Vec::new, |j| core::mem::take(&mut j.lines))
+    }
+
+    fn note_wire(&self) {
+        if let Some(j) = self.journal.borrow_mut().as_mut() {
+            let link = self.link.borrow();
+            for w in &link.t.wire[j.wire_seen..] {
+                j.lines
+                    .push(std::format!("wire {} {:#x} {:02x?}", w.win, w.dst, w.bytes));
+            }
+            j.wire_seen = link.t.wire.len();
+        }
+    }
+
+    fn note(&self, line: impl FnOnce() -> String) {
+        self.note_wire();
+        if let Some(j) = self.journal.borrow_mut().as_mut() {
+            j.lines.push(line());
+        }
     }
     /// The two bytes of `v` at `a` (high byte first) into the words that hold them; one recorded call.
     fn put16(&self, a: u32, v: u32) {
@@ -805,9 +858,11 @@ impl CoreApi for FakeCore {
         Ok(count)
     }
     fn legacy_state(&self) -> [u8; 32] {
+        self.note(|| "legacy_state".into());
         self.legacy.get()
     }
     unsafe fn legacy_state_clear(&self) -> i32 {
+        self.note(|| "legacy_state_clear".into());
         let r = self.legacy_clear_result.get();
         if r == 0 {
             self.legacy.set([0; 32]);
@@ -863,6 +918,7 @@ impl CoreApi for FakeCore {
         self.host.restore_irq(sr)
     }
     unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
+        self.note(|| std::format!("SettingsGet({key:?})"));
         for (k, v) in self.settings.borrow().iter() {
             if k == key {
                 out[..v.len()].copy_from_slice(v);

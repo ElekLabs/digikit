@@ -1,13 +1,16 @@
 // The Rust files `cargo fmt` reaches in CI (`workspace:rust-fmt`): the crates of CRATES and the runtime crate. One owner for the crate
-// list, rust-fmt.mjs's cargo mode (crates) and file mode (the pre-commit hook, via `checkedByCi`).
-import { dirname } from 'node:path';
+// list, rust-fmt.mjs's cargo mode (crates) and file mode (the pre-commit hook, via `checkedByCi`). The crates under services/ are in it by
+// rule (service-crates.mjs); the others are named.
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { serviceCrates } from './service-crates.mjs';
 
-export const CRATES =
+const NAMED =
   `elektron-native-boot sharc-peer digi-wasm-core coldfire device-profile dt2-firmware-loader emmc-card periph live-audio
 machine patchkit dkupload dkports dkpatchrecord sharc-rt plusdrive-format dksample sharc-fast-wasm sharc-fast-cl sharc-native sharc-rig sharc-gen
 sharc-stats bootstrap-emu digi-control digi-engine digi-coupled dkmidi dkbulk dkui-host digiemu-desktop dkheader dkrt-sdk dkrt-abi
-dkrt-fit dkrt-menu-list dkrt-lifecycle dkrt-link dkrt-svc-rt dkrt-test-support dkrt-service-suite dkrt-svc-fx dkrt-svc-rows dkrt-svc-bitmap dkrt-svc-machines
-dkrt-svc-lfo dkrt-svc-shortcuts dkrt-svc-samples dkrt-svc-project dkrt-svc-sequencer`.split(/\s+/);
+dkrt-fit dkrt-menu-list dkrt-lifecycle dkrt-link dkrt-svc-rt dkrt-test-support dkrt-service-suite`.split(/\s+/);
+export const CRATES = [...NAMED, ...serviceCrates(resolve(dirname(fileURLToPath(import.meta.url)), '../..'))];
 export const RUNTIME_MANIFEST = 'runtime/core/src/rs/Cargo.toml';
 
 const packageName = (toml) => toml.match(/^\[package\][^[]*?^\s*name\s*=\s*"([^"]+)"/ms)?.[1] ?? null;

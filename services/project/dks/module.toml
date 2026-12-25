@@ -21,6 +21,9 @@ conflicts = []
 "st-1.42" = "experimental"
 
 # What the service owns (docs/plans/extensibility.md section 6): no record kind and no pool (the overlay and the project files take memory from the core's arena only).
+[service]
+pools = "none"
+pools_reason = "its limits (store slots, image size, file operations) are the store's own, not a count shared by the modules that use it"
 
 # The hooks it takes (ports/fw/project.toml): sites on the stock project paths, listed in the port file. Each is a routine of this file (`src/hooks.s`) that only records into the
 # service's `Pending` and leaves into the stock code through the tail (the displaced instructions, then the end of the site). `init` repeats them with dk_service_declare_hook (`service!`).
