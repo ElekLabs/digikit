@@ -62,6 +62,7 @@
     "tests/regression/runtime/card-rig.ts": 3,
     "tests/regression/runtime/debug-kit.ts": 2,
     "tests/regression/runtime/flows/menu.ts": 2,
+    "tests/regression/runtime/flows/stock-sampler.ts": 1,
     "tests/regression/runtime/fx-kit-ui.ts": 9,
     "tests/regression/runtime/fx-pages-ui.ts": 9,
     "tests/regression/runtime/fx-routing-ui.ts": 1,
