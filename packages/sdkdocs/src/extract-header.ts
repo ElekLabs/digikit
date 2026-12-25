@@ -66,6 +66,13 @@ function withoutName(node: Node, name: Node | undefined): string {
   return squash(text.replace(/;\s*$/, ''));
 }
 
+/** The type of a declaration with its qualifiers, in source order. */
+function specifiersOf(node: Node, typeNode: Node | null): string {
+  return node.children
+    .flatMap((c) => (c && (c.type === 'type_qualifier' || c.id === typeNode?.id) ? [c.text] : []))
+    .join(' ');
+}
+
 /** Counts the `#if` blocks in a struct or enum body; their members are not read. */
 function countBodyConditionals(body: Node, skipped: Skipped): void {
   skipped.bodyConditionals += body.namedChildren.filter(
@@ -77,27 +84,38 @@ function membersOf(body: Node, skipped: Skipped): MemberSymbol[] {
   countBodyConditionals(body, skipped);
   const fields = attachComments(body.namedChildren, (n) => n.type === 'field_declaration');
   return fields.flatMap(({ node, doc }): MemberSymbol[] =>
-    declaratorsOf(node).flatMap((d): MemberSymbol[] => {
+    declaratorsOf(node).flatMap((d, i, all): MemberSymbol[] => {
       const name = declaredName(d);
       if (!name) return [];
       const typeNode = node.childForFieldName('type');
       const callable = callableOf(typeNode, d);
-      const declared = `${typeNode?.text ?? ''} ${d.text}`;
+      // a member keeps the qualifiers of its type (`const`); a call member is shown without them, as its return type is
+      const type = callable ? (typeNode?.text ?? '') : specifiersOf(node, typeNode);
+      const declared = `${type} ${d.text}`;
       return [
         {
           kind: 'member',
           name: name.text,
           signature: squash(declared),
           type: squash(
-            `${typeNode?.text ?? ''} ${d.text.slice(0, name.startIndex - d.startIndex)}${d.text.slice(name.endIndex - d.startIndex)}`,
+            `${type} ${d.text.slice(0, name.startIndex - d.startIndex)}${d.text.slice(name.endIndex - d.startIndex)}`,
           ),
           callable,
-          doc,
+          doc: innerDoc(node, d, all[i + 1]) ?? doc,
           line: node.startPosition.row + 1,
         },
       ];
     }),
   );
+}
+
+/** In `uint32_t a, /**< of a *\/ b;`, the comment between two declarators is the doc of the first. */
+function innerDoc(node: Node, declarator: Node, next: Node | undefined): DocComment | undefined {
+  if (!next) return undefined;
+  const comment = node.namedChildren.find(
+    (c) => c.type === 'comment' && c.startIndex >= declarator.endIndex && c.endIndex <= next.startIndex,
+  );
+  return comment && parseDocComment(comment.text);
 }
 
 function enumeratorsOf(body: Node, skipped: Skipped): EnumeratorSymbol[] {
@@ -212,8 +230,11 @@ function leadPattern(path: string): RegExp {
 }
 
 /** The comments at the top of a file as one doc (the lead `<path>:` removed) and the summary of the one that names the header. */
-function fileDoc(path: string, comments: readonly Node[]): { doc: DocComment | undefined; summary: string } {
+function fileDoc(path: string, leading: readonly Node[]): { doc: DocComment | undefined; summary: string } {
   const lead = leadPattern(path);
+  // beside a Doxygen comment, an ordinary one is a note for maintainers
+  const doxygen = leading.filter((c) => parseDocComment(c.text).style === 'doxygen');
+  const comments = doxygen.length > 0 ? doxygen : leading;
   const docs = comments.map((c) => {
     const d = parseDocComment(c.text);
     return { ...d, description: d.description.replace(lead, '') };
