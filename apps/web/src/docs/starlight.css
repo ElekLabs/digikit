@@ -173,7 +173,7 @@ nav a span {
 }
 
 /* a header page: the summary, the captions, the examples in two columns, names over their text. `:is(x, :has(> x))` is the heading or what wraps it. */
-.docs-header :not(li) > p:first-child {
+.docs-header > div > p:first-child {
   color: var(--ink-2);
   font-size: var(--t-md);
 }
