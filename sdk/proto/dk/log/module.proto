@@ -124,7 +124,7 @@ message BindingsRefused {
   uint32 limit = 5;
 }
 
-// a key binding has no room in the shortcuts' table (warn level): a module loaded after the user's changes declares more than are left. It does nothing until one goes. The
+// a key binding has no room in the shortcuts' table (warn level): the loaded modules' defaults and the user's keys are more than it holds. It does nothing until one goes. The
 // module's record index + 1, the hold key and the press key or key group (`dk_key`).
 message ShortcutNoRoom {
   option (dk.log_id) = 86;

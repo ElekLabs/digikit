@@ -23,8 +23,9 @@ impl KeyBindings {
     /// Read the table again when the core's revision is not the table's; `true` when it was. A list the core refuses leaves the table as it was, to be read at the next call.
     ///
     /// The rows are taken in the core's order (module load order), so the first owner of clashing keys keeps them. A row whose action is gone is no binding. A key the device lacks
-    /// is logged when the binding is new to the table; a clash when it appears or its keeper changes, however long the losing binding has been in the table. The first `MAX_BINDINGS` rows are the table: the user's bindings come first in the core's order, so
-    /// only a module's default can fall past it, and each one past it is logged. Then one `action` and one search of the table for each.
+    /// is logged when the binding is new to the table; a clash when it appears or its keeper changes, however long the losing binding has been in the table. The first `MAX_BINDINGS` rows are the table. The user's bindings come first in the core's order, so
+    /// a module's default falls past it before them; the user's alone can be more too (the saved values of a module that comes back, or this project's beside every project's: a
+    /// save is judged by the table of the moment). Each row past the table is logged, the user's as a default, and the list flags its action. Then one `action` and one search of the table for each.
     pub fn refresh<C: CoreApi>(&mut self, core: &C, profile: Option<&DeviceProfile>) -> bool {
         let revision = core.bindings_revision();
         if revision == self.revision {

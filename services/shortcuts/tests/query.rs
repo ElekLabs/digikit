@@ -1,19 +1,21 @@
 //! `Q_LIST` of the shortcuts service: every action with the keys it has, what is wrong with them, and the module that declares it.
 mod support;
 
+use dkrt_abi::binding::{layer, BindingRow, SourceKind};
 use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::provider::query_list::{
     ListItem, ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST,
 };
 use dkrt_abi::provider::{name_hash, Query, Status};
 use dkrt_sdk::keys::{NO, TRK, YES};
+use dkrt_sdk::logk;
 use dkrt_sdk::shortcuts::{action_kind, ACTION_LABEL_BYTES};
 use dkrt_svc_shortcuts::query::{
     ACTION_ID, ACTION_KIND, ACTION_LABEL, ACTION_SCOPE, FLAGS, FLAG_BOUND, FLAG_CLASHED,
     FLAG_INACTIVE, FLAG_NO_ROOM, FLAG_SHADOWS, HOLD, KEEPER_ACTION, KEEPER_OWNER, LIST_KIND_ACTION,
     PRESS_COUNT, PRESS_FIRST,
 };
-use dkrt_test_support::{start_boxed, FakeCore, OwnerBox};
+use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, ServiceCall};
 use support::{act, core_with_table, unbound, Act, Modules, Owner};
 
 const PAGE: &str = "the-page";
@@ -227,4 +229,34 @@ fn an_action_whose_binding_is_past_the_table_is_flagged_with_its_keys() {
     let late = rows(&s, &core).pop().unwrap();
     assert_eq!(late.flags, FLAG_BOUND | FLAG_NO_ROOM);
     assert_eq!((late.hold, late.press), (TRK as u16, (NO as u16, 1)));
+}
+
+/// The user's keys alone can be more than the table holds (the values of a module that comes back, or this project's beside every project's): the same mark and log as for a default.
+#[test]
+fn a_user_binding_past_the_table_is_flagged_and_logged_as_a_default_is() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, mut s, _m) = started(&[(3, &[unbound("many")]), (5, &[unbound("late")])]);
+    let row = |owner, name, press: u32| {
+        (
+            SourceKind::KEY.0,
+            BindingRow {
+                source: [0, TRK as u8, 0, press as u8],
+                target: support::target(owner, name),
+                owner: support::owner(owner),
+                layer: layer::ALL_PROJECTS,
+            },
+        )
+    };
+    let mut saved: Vec<_> = (1..=dkrt_sdk::limits::SHORTCUT_BINDINGS as u32)
+        .map(|press| row(3, "many", press))
+        .collect();
+    saved.push(row(5, "late", NO));
+    core.set_bindings(100, &saved, None);
+    s.refresh(&core);
+    let late = rows(&s, &core).pop().unwrap();
+    assert_eq!(late.flags, FLAG_BOUND | FLAG_NO_ROOM);
+    let logged = core.calls().iter().any(|c| {
+        matches!(c, ServiceCall::Log { kind, args, .. } if *kind == logk::SHORTCUT_NO_ROOM && args[0] == 5)
+    });
+    assert!(logged);
 }

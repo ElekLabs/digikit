@@ -126,8 +126,9 @@ How it works:
 
 - The core lists the bindings in module load order, so the first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log
   (`SHORTCUT_CLASH`, when the clash appears or its keeper changes) and its binding is not active. Bindings of other sources (CC, NRPN, note) are not asked for. All modules together declare at most `[limits.max] shortcut_bindings` default
-  key bindings (a group counts as one, a clashed or inactive one too) and `shortcut_actions` actions: the core refuses a module past either at its load (`BINDINGS_REFUSED`, `E_TABLE_FULL`), so the
-  table and `Q_LIST` hold everything.
+  key bindings (a group counts as one, a clashed or inactive one too) and `shortcut_actions` actions: the core refuses a module past either at its load (`BINDINGS_REFUSED`, `E_TABLE_FULL`). The user's
+  keys come first in the core's list and are not admitted that way, so the list can pass the table, with the user's rows alone too: every row past it does not fire, is logged (`SHORTCUT_NO_ROOM`)
+  and its action is flagged in `Q_LIST`.
 - A binding whose key the device has no panel code for, or a key group the device lacks, is kept but inactive (`SHORTCUT_INACTIVE` is logged); it works on a device that has the key.
 - The hook sees every key event before the stock firmware. The hold key is never swallowed (the firmware needs it). When a press key completes a binding, that press,
   its repeats and its release are swallowed, so the stock screen never sees them; every other event passes, so [TRK]+[TRIG] still selects a track. While the hold key stays down, each further
