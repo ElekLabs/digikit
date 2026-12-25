@@ -10,6 +10,12 @@ pub(super) fn job() -> &'static mut Job {
     unsafe { &mut *core::ptr::addr_of_mut!(JOB) }
 }
 
+/// Host tests: no job queued or finished, so a test that queued one leaves nothing for the next.
+#[cfg(test)]
+pub(crate) fn test_reset() {
+    *job() = Job::new();
+}
+
 /// The `RELOAD`, `LOAD` and `UNLOAD` commands and `dkrt_live`: queue job `op` for the module at `path` (see `Job::queue`).
 pub unsafe fn cmd_queue(op: u32, path: *const u8) -> i32 {
     job().queue(&mut RealOps, op, path)

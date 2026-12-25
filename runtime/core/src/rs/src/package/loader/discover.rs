@@ -94,6 +94,12 @@ impl Found {
             n_shared: 0,
         }
     }
+    /// Host tests: the site `hash` takes `owners`, as the port file of the store says for a chain site.
+    #[cfg(test)]
+    pub(crate) fn share_site(&mut self, hash: u32, owners: u32) {
+        self.shared[self.n_shared] = (hash, owners);
+        self.n_shared += 1;
+    }
     /// How many owners the hook site `hash` takes: the owners the port file's policy gives it, one for any other site.
     pub fn site_owners(&self, hash: u32) -> u32 {
         self.shared[..self.n_shared]

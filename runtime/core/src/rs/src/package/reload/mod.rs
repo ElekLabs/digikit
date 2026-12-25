@@ -13,6 +13,8 @@ pub use phase::phase;
 pub(crate) use phase::{note_reloaded, set_phase};
 #[cfg(test)]
 use real::job;
+#[cfg(test)]
+pub(crate) use real::test_reset;
 pub use real::{cmd_queue, dkrt_live, dkrt_live_state, poll, state, RealOps, State};
 pub(crate) use refusal::refusal_for;
 pub use refusal::{refusal, Facts};

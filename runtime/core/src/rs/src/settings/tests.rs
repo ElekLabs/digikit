@@ -158,7 +158,7 @@ unsafe extern "C" fn p_remove(id: *const u8, il: u32, key: *const u8, kl: u32) -
     ENTRIES.lock().unwrap().remove(&full(id, il, key, kl));
     REMOVE_ANSWER.lock().unwrap().unwrap_or(0)
 }
-static SCOPE: SettingsOverlay = SettingsOverlay {
+pub(crate) static SCOPE: SettingsOverlay = SettingsOverlay {
     version: SETTINGS_OVERLAY_VERSION,
     get: p_get,
     put: p_put,

@@ -31,8 +31,10 @@ mod patch_assembly_tests;
 mod payloads;
 mod plan;
 mod port;
+mod project_settings;
 mod provider_reload;
 mod refusal_walk;
+mod relay_order;
 mod seam_tests;
 mod service_versions;
 mod settle;
@@ -302,6 +304,7 @@ impl Images for FakeImages {
     unsafe fn enter_init(&mut self, rec: usize, init: u32, ctx: *const Ctx) -> i32 {
         self.log.push(Ev::Init(rec, init));
         order("init");
+        project_settings::on_init(rec);
         if rec >= PROVIDER_BASE && PROBE_FILES.load(std::sync::atomic::Ordering::SeqCst) {
             // what `dk_files_open` of a service file asks of the runtime: the listing client of the running record, in its `init`
             crate::dlog::set_source_for_test(rec as u8 + 1);
