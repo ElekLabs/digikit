@@ -3,7 +3,7 @@
 use super::c_types::{CChord, CEvent};
 use dkrt_menu_list::shortcuts::capi::{self, input_result};
 use dkrt_menu_list::shortcuts::fake::FakeSource;
-use dkrt_menu_list::shortcuts::ShortcutsPage;
+use dkrt_menu_list::shortcuts::{SaveRefusal, ShortcutsPage};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 
@@ -54,6 +54,19 @@ impl StoryShortcuts {
     /// The user answers the stock confirm the source was asked for.
     pub fn answer(&mut self, yes: bool) {
         self.page.answer(yes);
+    }
+
+    /// The source saves no change from here on, for reason `why` (`dk_story_refusal`).
+    pub fn refuse(&mut self, why: u32) {
+        let reasons = [
+            SaveRefusal::NoProject,
+            SaveRefusal::NoRoom,
+            SaveRefusal::ModuleGone,
+            SaveRefusal::Newer,
+            SaveRefusal::ShortcutsFull,
+            SaveRefusal::Store,
+        ];
+        self.page.source_mut().refuse_changes(reasons[why as usize]);
     }
 
     /// The block clock moved on: the view redraws, and reads the source.

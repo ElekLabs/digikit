@@ -9,6 +9,8 @@ pub const STEP_ADVANCE: u32 = 2;
 pub const STEP_CAPTURE: u32 = 3;
 /// `dk_story_step.kind`: the user answers the stock confirm the page asked, YES when `blocks` is 1 and NO when 0.
 pub const STEP_ANSWER: u32 = 4;
+/// `dk_story_step.kind`: from here on the SHORTCUTS source saves no change, for reason `blocks` (`dk_story_refusal`).
+pub const STEP_REFUSE: u32 = 5;
 
 /// `dk_story_script.component`: the MODULES browser of the device (`dkrt-menu-list`'s `Browser`, as the C view drives it).
 pub const SCRIPT_LIST: u32 = 1;

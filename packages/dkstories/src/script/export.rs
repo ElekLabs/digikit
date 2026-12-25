@@ -16,7 +16,11 @@ dkrt_menu_list::export_shortcuts_c_api!(dkrt_menu_list::shortcuts::fake::FakeSou
 /// The page of the last SHORTCUTS script played, as the `dksp_page` that `dksp_page.h` declares; NULL when the last script was another component. It stays valid until the next script is played.
 #[no_mangle]
 pub extern "C" fn dk_story_shortcuts_page() -> *const c_void {
-    LAST_PAGE.with(|p| p.borrow().as_deref().map_or(std::ptr::null(), |page| (page as *const StoryPage).cast()))
+    LAST_PAGE.with(|p| {
+        p.borrow()
+            .as_deref()
+            .map_or(std::ptr::null(), |page| (page as *const StoryPage).cast())
+    })
 }
 
 /// Plays the first `steps` steps of `script` on a fresh player. `observe` (when not NULL) is called with the state before the first step and after each step, the story clock at the moment the

@@ -146,6 +146,13 @@ impl Player {
             page.answer(step.blocks != 0);
             return;
         }
+        if step.kind == STEP_REFUSE {
+            let Behaviour::Shortcuts(page) = &mut self.behaviour else {
+                panic!("only a SHORTCUTS script has a source that refuses");
+            };
+            page.refuse(step.blocks);
+            return;
+        }
         assert!(
             step.kind == STEP_EVENT,
             "a story step is an event, an advance or a chord"

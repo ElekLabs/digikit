@@ -28,8 +28,20 @@ typedef enum dk_story_step_kind {
     DK_STEP_CAPTURE =
         3, /**< SHORTCUTS: the user completes chord number `blocks` of the script's `chords`; a page that waits for a chord takes it, one that does not never sees it */
     DK_STEP_ANSWER =
-        4 /**< SHORTCUTS: the user answers the stock confirm the page asked: YES when `blocks` is 1, NO when 0 (the firmware's dialog, not a key of the page) */
+        4, /**< SHORTCUTS: the user answers the stock confirm the page asked: YES when `blocks` is 1, NO when 0 (the firmware's dialog, not a key of the page) */
+    DK_STEP_REFUSE =
+        5 /**< SHORTCUTS: from here on the source saves no change, for reason `blocks` (dk_story_refusal) */
 } dk_story_step_kind;
+
+/** Why the SHORTCUTS source of a script saves no change. */
+typedef enum dk_story_refusal {
+    DK_REFUSE_NO_PROJECT = 0,
+    DK_REFUSE_NO_ROOM = 1,
+    DK_REFUSE_MODULE_GONE = 2,
+    DK_REFUSE_NEWER = 3,
+    DK_REFUSE_SHORTCUTS_FULL = 4,
+    DK_REFUSE_STORE = 5
+} dk_story_refusal;
 
 /** A chord of keys: a hold key and a press key, or a run of `count` consecutive press keys (`DK_KEY_TRIG1` and 16: the 16 TRIG keys). */
 typedef struct dk_story_chord {

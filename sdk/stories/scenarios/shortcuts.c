@@ -1,6 +1,7 @@
 /* Scenario: the SHORTCUTS page (DIGIKIT > SHORTCUTS) under key script (script.h). The behaviour is the device's own page model (dkrt-menu-list's `ShortcutsPage`) over a sample source with made-up modules,
    keys and stock combinations; the frames are the page's own draw (runtime/apps/digikit-menu/src/shortcuts_draw.c, included here), the same C the device runs, so a frame is a pure function of the script.
-   Scripts: browse the list of modules and open one, then its actions and their marks; in a module record new keys, cancel, record, reset, go back; record a stock combination and answer the stock confirm. */
+   Scripts: browse the list of modules and open one, then its actions and their marks; in a module record new keys, cancel, record, save, reset, go back; record a stock combination and answer the stock confirm;
+   the question where to save; each reason a change is not saved. The stock confirm is the firmware's own dialog and is not drawn. */
 #include <dk/ui/ui.h>
 #include "../script.h"
 #include "../stories.h"
@@ -29,15 +30,16 @@ static const dk_story_step browse_steps[BROWSE_STEPS] = {
     TAP2(DK_KEY_DOWN, 0)  /* RANDOM MANTRA: a stock combination */
 };
 
-/* ---- record: open a module, new keys, cancel, new keys, reset, back ---- */
+/* ---- record: open a module, new keys, cancel, new keys, save, reset, back ---- */
 
-enum { RECORD_STEPS = 13 };
+enum { RECORD_STEPS = 15 };
 static const dk_story_step record_steps[RECORD_STEPS] = {
     TAP2(DK_KEY_YES, 0), /* opens TRACK MANAGER on NEXT TRACK */
     TAP2(DK_KEY_YES, 0), /* record: the page waits for the keys */
     TAP2(DK_KEY_NO, 0),  /* cancel */
     TAP2(DK_KEY_YES, 0),
-    CAPTURE(CHORD_FUNC_UP),
+    CAPTURE(CHORD_FUNC_UP), /* the question where to save */
+    TAP2(DK_KEY_YES, 0),    /* EVERY PROJECT */
     KEY_PRESS(DK_KEY_NO, DK_INPUT_FLAG_FUNC),
     KEY_TAP(DK_KEY_NO, DK_INPUT_FLAG_FUNC), /* reset */
     TAP2(DK_KEY_NO, 0)                      /* back to the modules */
@@ -47,13 +49,43 @@ static const dk_story_step record_steps[RECORD_STEPS] = {
 
 #define ANSWER(yes) {DK_STEP_ANSWER, {0, 0, 0, 0, 0}, (yes)}
 
-enum { STOCK_STEPS = 10 };
-static const dk_story_step stock_steps[STOCK_STEPS] = {
-    TAP2(DK_KEY_YES, 0),                           /* opens TRACK MANAGER on NEXT TRACK */
-    TAP2(DK_KEY_YES, 0), CAPTURE(CHORD_FUNC_FLTR), /* a stock combination: the firmware's confirm is open, the list stays */
-    ANSWER(0),                                     /* NO: dropped */
-    TAP2(DK_KEY_YES, 0), CAPTURE(CHORD_FUNC_FLTR), ANSWER(1) /* YES: kept */
+enum { STOCK_STEPS = 12 };
+static const dk_story_step stock_steps[STOCK_STEPS] =
+    {
+        TAP2(DK_KEY_YES, 0), /* opens TRACK MANAGER on NEXT TRACK */
+        TAP2(DK_KEY_YES, 0),
+        CAPTURE(CHORD_FUNC_FLTR), /* a stock combination: the firmware's confirm is open, the list stays */
+        ANSWER(0),                /* NO: dropped */
+        TAP2(DK_KEY_YES, 0),
+        CAPTURE(CHORD_FUNC_FLTR),
+        ANSWER(1),          /* YES: the question where to save */
+        TAP2(DK_KEY_YES, 0) /* kept */
 };
+
+/* ---- where: the second choice of the question where to save ---- */
+
+enum { WHERE_STEPS = 7 };
+static const dk_story_step where_steps[WHERE_STEPS] = {
+    TAP2(DK_KEY_YES, 0), TAP2(DK_KEY_YES, 0), CAPTURE(CHORD_FUNC_UP),
+    TAP2(DK_KEY_DOWN, 0) /* THIS PROJECT */
+};
+
+/* ---- refused: each reason a change is not saved ---- */
+
+#define REFUSE(why) {DK_STEP_REFUSE, {0, 0, 0, 0, 0}, (why)}
+
+enum { REFUSED_STEPS = 8 };
+#define REFUSED(name, why)                                                                         \
+    static const dk_story_step name[REFUSED_STEPS] = {TAP2(DK_KEY_YES, 0), TAP2(DK_KEY_YES, 0),    \
+                                                      REFUSE(why), CAPTURE(CHORD_FUNC_UP),         \
+                                                      TAP2(DK_KEY_YES, 0)}
+
+REFUSED(no_project_steps, DK_REFUSE_NO_PROJECT);
+REFUSED(no_room_steps, DK_REFUSE_NO_ROOM);
+REFUSED(gone_steps, DK_REFUSE_MODULE_GONE);
+REFUSED(newer_steps, DK_REFUSE_NEWER);
+REFUSED(full_steps, DK_REFUSE_SHORTCUTS_FULL);
+REFUSED(store_steps, DK_REFUSE_STORE);
 
 /* ---- read only: a source that cannot keep a change shows the actions and offers no recording ---- */
 
@@ -113,17 +145,21 @@ static void record_2(const dk_canvas *c)
 {
     shortcuts_frame(c, record_steps, RECORD_STEPS, 6);
 }
-static void record_3(const dk_canvas *c)
+static void record_where(const dk_canvas *c)
 {
     shortcuts_frame(c, record_steps, RECORD_STEPS, 9);
 }
-static void record_4(const dk_canvas *c)
+static void record_3(const dk_canvas *c)
 {
     shortcuts_frame(c, record_steps, RECORD_STEPS, 11);
 }
-static void record_5(const dk_canvas *c)
+static void record_4(const dk_canvas *c)
 {
     shortcuts_frame(c, record_steps, RECORD_STEPS, 13);
+}
+static void record_5(const dk_canvas *c)
+{
+    shortcuts_frame(c, record_steps, RECORD_STEPS, 15);
 }
 static void stock_1(const dk_canvas *c)
 {
@@ -135,7 +171,35 @@ static void stock_2(const dk_canvas *c)
 }
 static void stock_3(const dk_canvas *c)
 {
-    shortcuts_frame(c, stock_steps, STOCK_STEPS, 10);
+    shortcuts_frame(c, stock_steps, STOCK_STEPS, 12);
+}
+static void where_2(const dk_canvas *c)
+{
+    shortcuts_frame(c, where_steps, WHERE_STEPS, 7);
+}
+static void refused_no_project(const dk_canvas *c)
+{
+    shortcuts_frame(c, no_project_steps, REFUSED_STEPS, 8);
+}
+static void refused_no_room(const dk_canvas *c)
+{
+    shortcuts_frame(c, no_room_steps, REFUSED_STEPS, 8);
+}
+static void refused_gone(const dk_canvas *c)
+{
+    shortcuts_frame(c, gone_steps, REFUSED_STEPS, 8);
+}
+static void refused_newer(const dk_canvas *c)
+{
+    shortcuts_frame(c, newer_steps, REFUSED_STEPS, 8);
+}
+static void refused_full(const dk_canvas *c)
+{
+    shortcuts_frame(c, full_steps, REFUSED_STEPS, 8);
+}
+static void refused_store(const dk_canvas *c)
+{
+    shortcuts_frame(c, store_steps, REFUSED_STEPS, 8);
 }
 
 static void read_only_1(const dk_canvas *c)
@@ -165,14 +229,32 @@ static const dk_story shortcuts_stories[] = {
     {"shortcuts-scenario-7-cancel", record_2, 0,
      "scenario, record, step 2, key NO: the capture ends and the keys stay as they were",
      DK_STORY_SCREEN},
+    {"shortcuts-scenario-15-where", record_where, 0,
+     "scenario, record, step 3, YES then the chord FUNC+UP: the page asks where to save, EVERY PROJECT first",
+     DK_STORY_SCREEN},
+    {"shortcuts-scenario-16-this-project", where_2, 0,
+     "scenario, where, key DOWN on the question: THIS PROJECT", DK_STORY_SCREEN},
+    {"shortcuts-scenario-17-no-project", refused_no_project, 0,
+     "scenario, refused: there is no project to save to", DK_STORY_SCREEN},
+    {"shortcuts-scenario-18-no-room", refused_no_room, 0,
+     "scenario, refused: the settings have no room", DK_STORY_SCREEN},
+    {"shortcuts-scenario-19-module-gone", refused_gone, 0, "scenario, refused: the module is gone",
+     DK_STORY_SCREEN},
+    {"shortcuts-scenario-20-newer", refused_newer, 0,
+     "scenario, refused: the saved changes are of a newer version", DK_STORY_SCREEN},
+    {"shortcuts-scenario-21-full", refused_full, 0,
+     "scenario, refused: the modules would have more key bindings than the shortcuts hold",
+     DK_STORY_SCREEN},
+    {"shortcuts-scenario-22-card-error", refused_store, 0,
+     "scenario, refused: the settings store did not take it", DK_STORY_SCREEN},
     {"shortcuts-scenario-8-recorded", record_3, 0,
-     "scenario, record, step 3, YES then the chord FUNC+UP: the new keys, marked as the user's (+)",
+     "scenario, record, step 4, YES on EVERY PROJECT: the new keys are saved and the row is marked as the user's (+)",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-9-reset", record_4, 0,
-     "scenario, record, step 4, FUNC+NO: the module's default keys again, no mark",
+     "scenario, record, step 5, FUNC+NO: the module's default keys again, no mark",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-10-back", record_5, 0,
-     "scenario, record, step 5, key NO: back to the list of modules, the cursor on the module that was open",
+     "scenario, record, step 6, key NO: back to the list of modules, the cursor on the module that was open",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-11-confirm", stock_1, 0,
      "scenario, stock, step 1, YES then a stock combination: the stock confirm is open, the page shows its list unchanged",
@@ -181,7 +263,7 @@ static const dk_story shortcuts_stories[] = {
      "scenario, stock, step 2, NO on the confirm: the combination is dropped and the keys stay",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-13-kept", stock_3, 0,
-     "scenario, stock, step 3, YES and the same combination again, YES on the confirm: the stock combination is the action's keys, marked * (stock before changed)",
+     "scenario, stock, step 3, the same combination again, YES on the confirm and on EVERY PROJECT: the stock combination is the action's keys, marked * (stock before changed)",
      DK_STORY_SCREEN},
     {"shortcuts-scenario-14-read-only", read_only_1, 0,
      "scenario, read only, step 1, YES on an action when no change can be kept: the actions of a module with no recording, no prompt on the bottom line",
