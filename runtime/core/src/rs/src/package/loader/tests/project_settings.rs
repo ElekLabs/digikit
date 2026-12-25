@@ -1,13 +1,12 @@
 //! The contract of settings per project over the real wiring: a service file registers a settings overlay in its `init`, a module reads its settings in `init` through
 //! `dk_settings_open` and `dk_settings_get`, the service names the module whose values changed, the tick queues its reload, and the service file's record takes the overlay
 //! with it. The rules of the overlay and of the reload queue on their own are in `settings_overlay/tests.rs` and `settings_reload/tests.rs`; here the loader, the package
-//! hooks and the core API are the callers. The service stands for the project service: what it layers for a module is the map of `settings::tests`.
+//! hooks and the imports a service links (`svc_imports`) are the callers. The service stands for the project service: what it layers for a module is the map of `settings::tests`.
 use super::*;
-use crate::package::core_api::REAL_CORE;
 use crate::package::entry;
 use crate::package::reload;
+use crate::package::svc_imports::shims;
 use crate::settings::tests as fake;
-use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::hooks::tick_phase;
 use dkrt_sdk::{LIVE_RELOAD, OK};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -30,7 +29,7 @@ pub(super) unsafe fn on_init(rec: usize) {
     }
     crate::dlog::set_source_for_test(rec as u8 + 1);
     if rec >= PROVIDER_BASE {
-        REAL_CORE.settings_overlay_set(&fake::SCOPE);
+        shims::dkc_settings_overlay_set(&fake::SCOPE);
     } else if rec == MODULE {
         let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
         let mut handle = core::ptr::null_mut();
@@ -166,7 +165,7 @@ fn another_project_reloads_the_module_that_read_its_settings_and_it_reads_the_ne
 
         // the service loads another project: it holds other values and names the module
         fake::set_overlay_entry(&key, b"B");
-        REAL_CORE.settings_changed(&id);
+        shims::dkc_settings_changed(id.as_ptr(), id.len() as u32);
         ui_pass();
         assert_eq!(
             (reload::state().phase, reload::state().op as u32),
@@ -192,10 +191,10 @@ fn a_reload_the_service_asks_for_by_name_is_queued_at_the_next_ui_pass() {
         let (id, _) = module();
         // forget that it opened its settings: this call does not ask for that
         crate::package::settings_reload::note_unloaded(MODULE);
-        REAL_CORE.settings_changed(&id);
+        shims::dkc_settings_changed(id.as_ptr(), id.len() as u32);
         ui_pass();
         assert_eq!(reload::state().phase, 0);
-        REAL_CORE.reload_when_possible(&id);
+        shims::dkc_reload_when_possible(id.as_ptr(), id.len() as u32);
         ui_pass();
         assert_eq!(
             (reload::state().phase, reload::state().op as u32),
@@ -216,7 +215,7 @@ fn when_the_service_goes_the_modules_keep_their_values_and_no_reload_waits() {
         assert_eq!(fake::overlay_value(&key), Some(b"mine".to_vec()));
         fake::set_overlay_entry(&key, b"B");
         assert_eq!(read(), Ok(b"B".to_vec()));
-        REAL_CORE.settings_changed(&id);
+        shims::dkc_settings_changed(id.as_ptr(), id.len() as u32);
 
         assert_eq!(rt.unload(PROVIDER_BASE), OK);
 
