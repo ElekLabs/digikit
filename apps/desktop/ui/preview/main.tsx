@@ -50,7 +50,13 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
   };
   const host = {
     ...base,
-    firmware: { ...base.firmware, systemPackage: undefined },
+    firmware: {
+      ...base.firmware,
+      systemPackage: undefined,
+      // the build versions hash the toolchain's inputs bundle; the preview's compiler needs none, so a fixed one stands for it
+      toolchainFile: async (name: string) =>
+        name === 'inputs.bin' ? new TextEncoder().encode('preview inputs').buffer : base.firmware.toolchainFile(name),
+    },
     rpc,
     library: fixture.library,
     analyzer: createPreviewAnalyzer(),

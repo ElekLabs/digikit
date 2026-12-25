@@ -60,7 +60,13 @@ import { conflictText } from '@digi/workbench-core/modules/migration.ts';
 import { mergeView } from '@digi/workbench-core/modules/transfer-view.ts';
 import { libraryMarks } from '@digi/workbench-core/target-ops/store.ts';
 import { parseSoftwareVersion } from '@digi/workbench-core/transfer/connection-core.ts';
-import { OWNER_CARD_IDS, ownerCard, ownerCardPath } from '@digi/test-support/card/owner-card';
+import {
+  MISFILED_IDS,
+  MISFILED_MACHINES,
+  MISFILED_TOOLS,
+  misfiledCard,
+  misfiledPath,
+} from '@digi/test-support/card/misfiled-card';
 import { FakeDevice } from '@digi/test-support/fakedevice';
 import {
   FW,
@@ -929,10 +935,17 @@ test('migration: an unfinished selection write with an ambiguous name writes not
   );
 });
 
-/** A device with `ownerCard()`; `headers` decodes its files as the real decoder does, with no readable table. */
-function ownerDevice(): FakeDevice {
+// the modules of the misfiled card that the tests act on
+const [MACHINE_A, MACHINE_B, , MACHINE_C] = MISFILED_MACHINES;
+const [TOOL_A, TOOL_B] = MISFILED_TOOLS;
+const labelOf = (id: string): string => id.split('/')[1]!;
+/** Where an install puts a machine of the misfiled card. */
+const machinePath = (id: string): string => misfiledPath(id).replace('modules/tool/', 'modules/machine/');
+
+/** A device with `misfiledCard()`; `headers` decodes its files as the real decoder does, with no readable table. */
+function misfiledDevice(): FakeDevice {
   const dev = deviceOn();
-  const card = ownerCard();
+  const card = misfiledCard();
   for (const [path, bytes] of card.files) {
     if (path.endsWith('.dkm')) headers.add(bytes, { table: null });
     dev.files.set(path, bytes);
@@ -942,38 +955,38 @@ function ownerDevice(): FakeDevice {
 }
 
 test('install on a card of old builds moves only the installed module to its folder', async () => {
-  const dev = ownerDevice();
+  const dev = misfiledDevice();
   const before = [...dev.files.keys()];
-  const shot = (await libraryModule(headers, dkm('digikit/shot', { machine: 1, size: 900, salt: 9 }), needsOf))!;
-  await install(session(dev), headers, ['digikit/shot'], [shot]);
+  const shot = (await libraryModule(headers, dkm(MACHINE_B, { machine: 1, size: 900, salt: 9 }), needsOf))!;
+  await install(session(dev), headers, [MACHINE_B], [shot]);
   assert.deepEqual(
     [...dev.files.keys()].toSorted(),
-    [...before.filter((p) => p !== ownerCardPath('digikit/shot')), 'modules/machine/digikit-shot.dkm'].toSorted(),
+    [...before.filter((p) => p !== misfiledPath(MACHINE_B)), machinePath(MACHINE_B)].toSorted(),
   );
-  assert.deepEqual(dev.files.get('modules/machine/digikit-shot.dkm'), shot.bytes);
+  assert.deepEqual(dev.files.get(machinePath(MACHINE_B)), shot.bytes);
 });
 
-/** A current build of every module of the owner's card (the salt tells its header apart from the old file's). */
-const ownerLibrary = async () =>
+/** A current build of every module of the misfiled card (the salt tells its header apart from the old file's). */
+const misfiledLibrary = async () =>
   Promise.all(
-    OWNER_CARD_IDS.map(
+    MISFILED_IDS.map(
       async (id) => (await libraryModule(headers, dkm(id, { machine: 1, size: 900, salt: 9 }), needsOf))!,
     ),
   );
 
-/** The module files of the owner's card as LIST names them, and their header bytes. */
-const ownerModuleFiles = () => {
-  const files = [...ownerDevice().files].filter(([path]) => path.endsWith('.dkm'));
+/** The module files of the misfiled card as LIST names them, and their header bytes. */
+const misfiledModuleFiles = () => {
+  const files = [...misfiledDevice().files].filter(([path]) => path.endsWith('.dkm'));
   return {
     card: files.map(([path, b]) => ({ path, size: b.length, hash: fileHashHex(b) })),
     read: Object.fromEntries(files),
   };
 };
 
-test("Transfer on the owner's card: every module matches its file in modules/tool/; unread headers claim nothing", async () => {
-  const lib = await ownerLibrary();
-  const view = await buildView(session(ownerDevice()), headers, lib);
-  assert.deepEqual(view.modules.map((r) => r.card_path).toSorted(), OWNER_CARD_IDS.map(ownerCardPath).toSorted());
+test('Transfer on the misfiled card: every module matches its file in modules/tool/; unread headers claim nothing', async () => {
+  const lib = await misfiledLibrary();
+  const view = await buildView(session(misfiledDevice()), headers, lib);
+  assert.deepEqual(view.modules.map((r) => r.card_path).toSorted(), MISFILED_IDS.map(misfiledPath).toSorted());
   assert.deepEqual(
     view.card_only.map((r) => r.card_path),
     ['ports/dt2-1.17.dkport'],
@@ -981,19 +994,19 @@ test("Transfer on the owner's card: every module matches its file in modules/too
   assert.ok(!deviceGroups(view, undefined).some((g) => g.group === NOT_IN_LIBRARY));
   assert.match(storageLine(view), /^Modules: 14 files, /);
   // a file in the "wrong" folder is deleted and loaded by where it is, not by where an install puts it
-  const shot = view.modules.find((r) => r.id === 'digikit/shot')!;
-  assert.equal(shot.target_path, 'modules/machine/digikit-shot.dkm');
-  assert.deepEqual(deletePaths(view, new Set([ownerCardPath('digikit/shot')])), [ownerCardPath('digikit/shot')]);
+  const shot = view.modules.find((r) => r.id === MACHINE_B)!;
+  assert.equal(shot.target_path, machinePath(MACHINE_B));
+  assert.deepEqual(deletePaths(view, new Set([misfiledPath(MACHINE_B)])), [misfiledPath(MACHINE_B)]);
   assert.deepEqual(liveActions(shot), ['load']);
 
-  const unread = mergeView(headers, lib, ownerModuleFiles().card, [], null, {});
+  const unread = mergeView(headers, lib, misfiledModuleFiles().card, [], null, {});
   assert.ok(unread.modules.every((r) => r.on_card === 'no'));
   assert.ok(unread.card_only.every((r) => !r.not_in_library && !r.second_copy));
 });
 
 test('Transfer: card headers that give no id claim nothing about any library module or card file', async () => {
-  const lib = await ownerLibrary();
-  const { card } = ownerModuleFiles();
+  const lib = await misfiledLibrary();
+  const { card } = misfiledModuleFiles();
   const failed = Object.fromEntries(card.map((c) => [c.path, null]));
   const view = mergeView(headers, lib, card, [], null, failed);
   assert.ok(view.modules.every((r) => localTags(r).length === 0));
@@ -1001,11 +1014,11 @@ test('Transfer: card headers that give no id claim nothing about any library mod
 });
 
 test('install: a selected module in another folder still gives the key warning', async () => {
-  const dev = ownerDevice();
-  const other = dev.files.get(ownerCardPath('digikit/debug'))!;
-  dev.loadFailures = [{ name: 'digikit-debug.dkm', result: 0, state: 1 }];
+  const dev = misfiledDevice();
+  const other = dev.files.get(misfiledPath(TOOL_A))!;
+  dev.loadFailures = [{ name: misfiledPath(TOOL_A).split('/').pop()!, result: 0, state: 1 }];
   const lib = [
-    ...(await ownerLibrary()).filter((m) => m.id === 'digikit/shot'),
+    ...(await misfiledLibrary()).filter((m) => m.id === MACHINE_B),
     (await anyModule(headers, other, needsOf))!,
   ];
   setFitReader({
@@ -1014,10 +1027,12 @@ test('install: a selected module in another folder still gives the key warning',
   });
   try {
     const events: TransferEvent[] = [];
-    await install(session(dev), headers, ['digikit/shot'], lib, (e) => events.push(e), depsOf([]));
+    await install(session(dev), headers, [MACHINE_B], lib, (e) => events.push(e), depsOf([]));
     assert.deepEqual(
       events.filter((e) => e.event === 'keys').map((e) => e.text),
-      ['shot and debug both have the machine key 0x00a10100: the second is refused at the next boot'],
+      [
+        `${labelOf(MACHINE_B)} and ${labelOf(TOOL_A)} both have the machine key 0x00a10100: the second is refused at the next boot`,
+      ],
     );
   } finally {
     setFitReader(everythingFits);
@@ -1025,30 +1040,30 @@ test('install: a selected module in another folder still gives the key warning',
 });
 
 test('Transfer: of two files with one id, the one not at the target path is a second copy', async () => {
-  const dev = ownerDevice();
-  const lib = await ownerLibrary();
-  const shot = lib.find((m) => m.id === 'digikit/shot')!;
+  const dev = misfiledDevice();
+  const lib = await misfiledLibrary();
+  const shot = lib.find((m) => m.id === MACHINE_B)!;
   dev.files.set(shot.path, shot.bytes);
   const view = await buildView(session(dev), headers, lib);
   assert.equal(view.modules.find((r) => r.id === shot.id)!.card_path, shot.path);
-  const copy = view.card_only.find((r) => r.card_path === ownerCardPath(shot.id))!;
+  const copy = view.card_only.find((r) => r.card_path === misfiledPath(shot.id))!;
   assert.deepEqual([copy.id, copy.second_copy, copy.not_in_library], [null, shot.id, undefined]);
   assert.deepEqual(deletePaths(view, new Set([copy.card_path!])), [copy.card_path]);
 });
 
-test("Files on the owner's card: the modules are in the library; an unread header gets no mark", async () => {
-  const lib = await ownerLibrary();
-  const { card, read } = ownerModuleFiles();
+test('Files on the misfiled card: the modules are in the library; an unread header gets no mark', async () => {
+  const lib = await misfiledLibrary();
+  const { card, read } = misfiledModuleFiles();
   assert.deepEqual(
     [...libraryMarks(headers, card, read, { modules: lib }).values()],
-    OWNER_CARD_IDS.map(() => 'other version'),
+    MISFILED_IDS.map(() => 'other version'),
   );
   assert.equal(libraryMarks(headers, card, {}, { modules: lib }).size, 0);
 });
 
 test('stale update: a refused machine lying in modules/tool/ is updated and ends in modules/machine/', async () => {
-  const dev = ownerDevice();
-  const lib = await ownerLibrary();
+  const dev = misfiledDevice();
+  const lib = await misfiledLibrary();
   const booted: string[][] = [];
   const backend = {
     list: () => buildView(session(dev), headers, lib),
@@ -1062,28 +1077,36 @@ test('stale update: a refused machine lying in modules/tool/ is updated and ends
     },
   } as unknown as StaleBackend;
   const stale = staleModules(
-    [{ index: 0, name: 'digikit-shot.dkm', state: 'REFUSED', result: E_CONTRACT, detail: [0, 0] }],
+    [
+      {
+        index: 0,
+        name: misfiledPath(MACHINE_B).split('/').pop()!,
+        state: 'REFUSED',
+        result: E_CONTRACT,
+        detail: [0, 0],
+      },
+    ],
     await cardRows(backend),
   );
-  assert.deepEqual(stale, { update: ['digikit/shot'], noSource: [] });
+  assert.deepEqual(stale, { update: [MACHINE_B], noSource: [] });
   await updateStaleModules(backend, stale.update);
-  assert.deepEqual(booted, [['modules/machine/digikit-shot.dkm']]);
-  assert.ok(dev.files.has('modules/machine/digikit-shot.dkm'));
-  assert.ok(!dev.files.has(ownerCardPath('digikit/shot')));
+  assert.deepEqual(booted, [[machinePath(MACHINE_B)]]);
+  assert.ok(dev.files.has(machinePath(MACHINE_B)));
+  assert.ok(!dev.files.has(misfiledPath(MACHINE_B)));
 });
 
 test('stale update: a differing second copy gives that module the conflict text, the others update', async () => {
-  const dev = ownerDevice();
-  const lib = await ownerLibrary();
-  const target = 'modules/machine/digikit-shot.dkm';
-  const other = dkm('digikit/shot', { machine: 1, size: 900, salt: 7 });
+  const dev = misfiledDevice();
+  const lib = await misfiledLibrary();
+  const target = machinePath(MACHINE_B);
+  const other = dkm(MACHINE_B, { machine: 1, size: 900, salt: 7 });
   dev.files.set(target, other);
   const backend = {
     list: () => buildView(session(dev), headers, lib),
     install: async (ids: string[], emit: (e: TransferEvent) => void) => {
       const out = await install(session(dev), headers, ids, lib, emit, depsOf([]));
       assert.deepEqual(installOutcome({ ...out, refused: [] }, DONE_ON_CARD), {
-        message: `${DONE_ON_CARD} Not installed: digikit/shot.`,
+        message: `${DONE_ON_CARD} Not installed: ${MACHINE_B}.`,
       });
       return { ...out, refused: out.refused ?? [], failed: [], conflicts: out.conflicts ?? [] };
     },
@@ -1093,58 +1116,56 @@ test('stale update: a differing second copy gives that module the conflict text,
     },
   } as unknown as StaleBackend;
   const booted: string[][] = [];
-  const out = await updateStaleModules(backend, ['digikit/shot', 'digikit/pluck']);
-  assert.deepEqual(booted, [['modules/machine/digikit-pluck.dkm']], 'the other file at the target is not loaded');
+  const out = await updateStaleModules(backend, [MACHINE_B, MACHINE_A]);
+  assert.deepEqual(booted, [[machinePath(MACHINE_A)]], 'the other file at the target is not loaded');
   assert.deepEqual(out.outcomes, [
     {
-      id: 'digikit/shot',
+      id: MACHINE_B,
       ok: false,
-      reason: conflictText([{ id: 'digikit/shot', path: ownerCardPath('digikit/shot'), to: target }]),
+      reason: conflictText([{ id: MACHINE_B, path: misfiledPath(MACHINE_B), to: target }]),
     },
-    { id: 'digikit/pluck', ok: true },
+    { id: MACHINE_A, ok: true },
   ]);
   assert.deepEqual(dev.files.get(target), other);
-  assert.ok(dev.files.has(ownerCardPath('digikit/shot')));
+  assert.ok(dev.files.has(misfiledPath(MACHINE_B)));
 });
 
-/** The boot report of the owner's card: every file selected by its old leaf name, those of `refused` refused as built for an older runtime. */
-const ownerBoot = (refused: string[] = []) =>
-  OWNER_CARD_IDS.map((id) => {
-    const name = ownerCardPath(id).split('/').pop()!;
+/** The boot report of the misfiled card: every file selected by its old leaf name, those of `refused` refused as built for an older runtime. */
+const misfiledBoot = (refused: string[] = []) =>
+  MISFILED_IDS.map((id) => {
+    const name = misfiledPath(id).split('/').pop()!;
     return refused.includes(id) ? { name, result: E_CONTRACT, state: 2 } : { name, result: 0, state: 1 };
   });
 
-/** The owner card's selection with the modules of `moved` in modules/machine/. */
-const ownerSelection = (moved: string[]) =>
-  OWNER_CARD_IDS.map((id) =>
-    moved.includes(id) ? ownerCardPath(id).replace('modules/tool/', 'modules/machine/') : ownerCardPath(id),
-  );
+/** The misfiled card's selection with the modules of `moved` in modules/machine/. */
+const misfiledSelection = (moved: string[]) =>
+  MISFILED_IDS.map((id) => (moved.includes(id) ? machinePath(id) : misfiledPath(id)));
 
-test("install of one machine on the owner's card, with the app's deps: nothing else is moved or deleted", async () => {
-  const dev = ownerDevice();
+test("install of one machine on the misfiled card, with the app's deps: nothing else is moved or deleted", async () => {
+  const dev = misfiledDevice();
   // a port file that reads, which no file is known to need
   dev.files.set('ports/dt2-1.17.dkport', portFile('dt2-1.17').bytes);
-  dev.loadFailures = ownerBoot();
+  dev.loadFailures = misfiledBoot();
   const before = [...dev.files.keys()];
-  const bd = (await libraryModule(headers, dkm('fadedlimes/bd', { machine: 1, size: 900, salt: 9 }), needsOf))!;
+  const bd = (await libraryModule(headers, dkm(MACHINE_C, { machine: 1, size: 900, salt: 9 }), needsOf))!;
   await install(session(dev), headers, [bd.id], [bd], () => {}, depsOf([service('fx')]));
   assert.deepEqual(
     [...dev.files.keys()].toSorted(),
-    [...before.filter((p) => p !== ownerCardPath(bd.id)), bd.path].toSorted(),
+    [...before.filter((p) => p !== misfiledPath(bd.id)), bd.path].toSorted(),
   );
   assert.deepEqual(
     dev.seen.filter((c) => ['RENAME', 'DELETE'].includes(c)),
     ['RENAME'],
   );
-  assert.deepEqual(dev.selection, ownerSelection([bd.id]));
+  assert.deepEqual(dev.selection, misfiledSelection([bd.id]));
 });
 
-test("update on the owner's card: the two refused modules are rebuilt, the others are untouched, one restart", async () => {
-  const dev = ownerDevice();
-  const refused = ['digikit/debug', 'digikit/remote'];
-  dev.loadFailures = ownerBoot(refused);
+test('update on the misfiled card: the two refused modules are rebuilt, the others are untouched, one restart', async () => {
+  const dev = misfiledDevice();
+  const refused: string[] = [TOOL_A, TOOL_B];
+  dev.loadFailures = misfiledBoot(refused);
   const before = new Map(dev.files);
-  const lib = await ownerLibrary();
+  const lib = await misfiledLibrary();
   const booted: string[][] = [];
   const backend = {
     list: () => buildView(session(dev), headers, lib),
@@ -1161,10 +1182,10 @@ test("update on the owner's card: the two refused modules are rebuilt, the other
   const rebuilt = refused.map((id) => lib.find((m) => m.id === id)!);
   assert.deepEqual(booted, [rebuilt.map((m) => m.path)]);
   for (const m of rebuilt) assert.deepEqual(dev.files.get(m.path), m.bytes);
-  const old = refused.map(ownerCardPath);
+  const old = refused.map(misfiledPath);
   for (const [path, bytes] of before) if (!old.includes(path)) assert.deepEqual(dev.files.get(path), bytes, path);
   assert.equal(dev.files.size, before.size);
-  assert.deepEqual(dev.selection, ownerSelection(refused));
+  assert.deepEqual(dev.selection, misfiledSelection(refused));
 });
 
 test('unknown needs keep every service; once every file reads, the unused one is deleted', async () => {
@@ -1196,10 +1217,10 @@ test('delete: with a file whose needs are unknown no service goes, and the file 
 });
 
 test('a refused install leaves the card as it is', async () => {
-  const dev = ownerDevice();
+  const dev = misfiledDevice();
   const before = [...dev.files];
-  const shot = (await libraryModule(headers, needing('digikit/shot', ['ghost']), needsOf))!;
-  const out = await install(session(dev), headers, ['digikit/shot'], [shot], () => {}, depsOf([]));
+  const shot = (await libraryModule(headers, needing(MACHINE_B, ['ghost']), needsOf))!;
+  const out = await install(session(dev), headers, [MACHINE_B], [shot], () => {}, depsOf([]));
   assert.equal(out.refused?.length, 1);
   assert.deepEqual([...dev.files], before);
   assert.deepEqual(
